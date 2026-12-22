@@ -156,9 +156,10 @@ class Losses:
         base = story.fleet.parked.get(ship)
         parts = [*seen, *(self.stored(unit, units, base) for unit, units in sorted((+back).items()) if base)]
         self.words["gain:salvaged"] = self.unfit(rack, holds, parts)
-        astray = {unit: units if listed is None else 0 if base else min(units, back[unit]) for unit, units in (+holds).items()}
-        where = Cell("goods", rack, {"begins": "plant"}, lot=rack)
-        story.strange(fact, "missing", [(where, unit, units) for unit, units in sorted(astray.items()) if units], self.dims())
+        nowhere = Cell("goods", rack, {}, "elsewhere")
+        astray = [(unit, units if listed is None else min(units, back[unit]), nowhere) for unit, units in sorted((+holds).items()) if listed is None or not base]
+        self.unfit(rack, holds, astray)
+        story.strange(fact, "missing", [(where, unit, units) for unit, units, where in astray], self.dims())
         for lot, left in (rack, any(holds.values())), (f"ship:{ship}", True):
             if story.lots.pop(lot, None) and left:
                 self.put(f"close/{lot}", "close", {"into": [{"as": "disposal"}]}, lot=lot)

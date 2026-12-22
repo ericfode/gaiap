@@ -23,7 +23,7 @@ class Story:
         self.pairs = {}
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
-            self.pairs[fact.id] = pairs(export.register, fact, legs, self.marks)
+            self.pairs[fact.id] = self.dealt(fact, pairs(export.register, fact, legs, self.marks))
         self.open()
         self.between()
         looks = collections.deque(export.looks)
@@ -93,15 +93,41 @@ class Story:
         orders = list(dict.fromkeys(pair.order for pair in told if pair.order))
         scenes = collections.OrderedDict()
         for pair in told:
-            scenes.setdefault(pair.order or (orders[0] if len(orders) == 1 else None), []).append(pair)
+            scenes.setdefault((pair.order or (orders[0] if len(orders) == 1 else None), pair.deal), []).append(pair)
         if (fact.sunk or fact.did(SCRAPPED) or fact.did(REFITTED)) and not scenes:
-            scenes[fact.event.get("order_id")] = []
-        for order, part in scenes.items():
-            Scene(self, fact, order, part).tell()
+            scenes[fact.event.get("order_id"), None] = []
+        for (order, deal), part in scenes.items():
+            Scene(self, fact, order, part, deal).tell()
         if not told and "spacemolt_facility/job_cancel" in fact.causes:
             job = self.jobs.get(f"job:{fact.named('job_id')}")
             if job:
                 Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
+
+    def dealt(self, fact, made):
+        if len({(fill.side, fill.unit, fill.party) for fill in fact.fills}) < 2:
+            return made
+        rest, queues, want, have = [], collections.defaultdict(list), collections.Counter(), collections.Counter()
+        for fill in fact.fills:
+            want[fill.side, fill.unit] += fill.units
+            want[fill.side, "cr"] += fill.worth
+        for pair in made:
+            cause, way = (pair.sink, "out") if pair.source.held else (pair.source, "in")
+            side = None if cause.held else Scene.word(fact, cause, way)
+            have[side, pair.unit] += pair.amount
+            queues[side, pair.unit].append(pair)
+        if any(have[key] != amount for key, amount in want.items()):
+            self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
+            return made
+        for fill in fact.fills:
+            for unit, amount in (fill.unit, fill.units), ("cr", fill.worth):
+                while amount:
+                    pair = queues[fill.side, unit].pop(0)
+                    part = min(amount, pair.amount)
+                    amount -= part
+                    rest.append(pair._replace(amount=part, deal=(fill.party, fill.unit)))
+                    if pair.amount > part:
+                        queues[fill.side, unit].insert(0, pair._replace(amount=pair.amount - part))
+        return rest + [pair for queue in queues.values() for pair in queue]
 
     def touches(self, pair):
         ends = {pair.source.role, pair.sink.role}
@@ -352,18 +378,18 @@ class Story:
     def between(self):
         gives, gets, pilots = collections.defaultdict(list), [], self.export.pilots
         for fact in self.facts:
-            ours = self.export.member(fact.other(), fact.at)
             fueled = "spacemolt/refuel" in fact.causes and self.export.member(fact.args.get("target"), fact.at)
             for at, pair in enumerate(self.pairs[fact.id]):
                 left = None if pair.sink.held else Scene.word(fact, pair.sink, "out")
                 came = None if pair.source.held else Scene.word(fact, pair.source, "in")
                 if "gap" in (pair.source.role, pair.sink.role):
                     continue
+                ours = self.export.member(self.peer(fact, pair.deal), fact.at)
                 if pair.sink.role == "between" or pair.source.held and (ours and left in MARKET or fueled and left == "missing"):
-                    other = fact.other("target")
+                    other = self.peer(fact, pair.deal, "target")
                     gives[pair.unit, pair.amount].append((fact, at, pair, pilots.get(other, other)))
                 if pair.source.role == "between" or pair.sink.held and (ours and came in MARKET):
-                    other = fact.other("senderId", "sender")
+                    other = self.peer(fact, pair.deal, "senderId", "sender")
                     gets.append((fact, at, pair, pilots.get(other, other)))
                 elif came == "found" and pair.unit == "item:fuel" and pair.sink.held:
                     gets.append((fact, at, pair, FUELED))
@@ -393,8 +419,12 @@ class Story:
             if paid:
                 self.inside.append({"event": id, "place": giver.place, "amount": str(paid)})
 
-    def party(self, fact):
-        named = fact.other()
+    @staticmethod
+    def peer(fact, deal, *keys):
+        return deal[0] if deal else fact.other(*keys)
+
+    def party(self, fact, deal=None):
+        named = self.peer(fact, deal)
         return None if self.export.member(named, fact.at) else named
 
     @staticmethod

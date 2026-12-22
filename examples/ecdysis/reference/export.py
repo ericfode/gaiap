@@ -16,6 +16,7 @@ SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spac
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
 Look = collections.namedtuple("Look", "at id places")
+Fill = collections.namedtuple("Fill", "side unit units worth party")
 PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
@@ -51,6 +52,7 @@ class Fact:
         later = payload.get("detail") or {} if payload.get("signal") == "command_resolved" else {}
         asked = payload if payload.get("tool") else later
         self.seen = {one["name"]: one.get("detail") or {} for one in payload.get("events") or []}
+        self.fills = self.filled([one.get("detail") or {} for one in payload.get("events") or [] if one["name"] == "exchange_fill"])
         self.details = asked.get("details") or {}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
@@ -66,6 +68,13 @@ class Fact:
         if self.causes & SUNK or self.done and self.causes & SCUTTLED:
             return "casualty"
         return "capture" if self.pilot and (self.seen.get("ship_captured") or {}).get("formerOwnerId") == self.pilot else None
+
+    def filled(self, told):
+        if len(told) > 1:
+            self.seen["exchange_fill"] = {key: value for key, value in told[0].items() if all(one.get(key) == value for one in told)}
+            self.seen["exchange_fill"]["quantity"] = sum(int(one.get("quantity") or 0) for one in told)
+        return [Fill(one.get("side"), f"item:{one.get('itemId')}", int(one.get("quantity") or 0), centi(int(one.get("quantity") or 0) * (one.get("priceEach") or 0)),
+                     one.get("counterpartyPilotId")) for one in told if not one.get("factionOrder")]
 
     def did(self, name):
         return self.done and name in self.causes
@@ -88,6 +97,29 @@ class Fact:
 
     def total(self, key):
         return sum(centi(one[key]) for one in self.results() if one.get(key) is not None)
+
+    def traded(self, *keys):
+        for places in self.results(), [self.seen.get("exchange_fill", {})]:
+            found = [value for value in (self.found(keys, [place]) for place in places) if value is not None]
+            if found:
+                return found
+        return []
+
+    def item(self):
+        found = set(self.traded("item_id", "itemId"))
+        return found.pop() if len(found) == 1 else None
+
+    def units(self, *keys):
+        found = self.traded(*keys)
+        return sum(map(int, found)) if found else None
+
+    def waiting(self):
+        for one in self.results():
+            units, price = one.get("quantity_listed"), one.get("price_each", self.args.get("price_each"))
+            if one.get("remaining_escrowed") is not None:
+                yield centi(one["remaining_escrowed"])
+            elif units is not None and price is not None:
+                yield int(units) * centi(price)
 
     def order(self):
         digits = re.findall(r"\d+", self.id)
@@ -272,7 +304,8 @@ class Export:
         if kind == "late":
             return self.fact(group, at, int(rest)), None
         need(kind in ("prior_cash_release", "bounty_prior_settle"), f"{group}: unknown kind of group")
-        source = self.facts.get(rest) if kind == "prior_cash_release" else self.owner.get(group.rsplit(":", 1)[1])
+        named = re.match(r"postgres:\d+", rest) if kind == "prior_cash_release" else None
+        source = self.facts.get(named and named[0]) if kind == "prior_cash_release" else self.owner.get(group.rsplit(":", 1)[1])
         known = self.clock(kind, group)
         return (source, known) if source else (self.fact(group.replace("|", "/"), at, known), None)
 
@@ -284,7 +317,7 @@ class Export:
     def clock(self, kind, group):
         tool = next(tool for start, tool in CONTROLS.items() if kind.startswith(start))
         named = [row for row in self.tables["audit_actions"] if row["tool"] == tool]
-        exact = [row for row in named if (row["args_json"].get("sourceGroupId") or "?") in group]
+        exact = [row for row in named if f"{group}:".startswith(f"{kind}:{row['args_json'].get('sourceGroupId')}:")]
         return max((int(row["at_ms"]) for row in exact or named), default=self.snapshot)
 
     def reread(self, group, version):

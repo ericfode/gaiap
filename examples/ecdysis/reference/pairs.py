@@ -5,7 +5,7 @@ import re
 from rows import need
 
 HELD = {"cash", "escrow", "claim", "goods", "plant", "between", "guest", "gap"}
-Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot")
+Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot deal", defaults=[None])
 
 
 def line(unit, amount, hold, /, **more):
@@ -108,7 +108,7 @@ def matched(run):
 
 def linked(made):
     ways = {(pair.unit, pair.sink.key) for pair in made if not pair.sink.held}
-    ways &= {(pair.unit, pair.source.key) for pair in made if not pair.source.held}
+    ways &= {(pair.unit, pair.source.key) for pair in made}
     for unit, key in sorted(ways):
         ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key)]
         outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key)]

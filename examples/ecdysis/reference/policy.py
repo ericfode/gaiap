@@ -5,14 +5,14 @@ from export import NAME
 from rows import need
 
 AIMS = {"revenue": "earn", "production": "make", "investment": "build", "logistics": "move", "defense": "defend", "upkeep": "support"}
-STATES = {"active": "active", "draft": "paused", "ended": "closed", "withdrawn": "closed"}
+ENDS = {"ended": "ended_at_ms", "withdrawn": "withdrawn_at_ms"}
 KINDS = {"wallet": "account", "treasury": "account", "prior-cash": "account", "hold": "ship", "tank": "ship", "fitted": "ship", "bay": "ship",
          "field": "ship", "locker": "storage", "bunker": "storage", "elsewhere": "unknown"}
 
 
 def epoch(export):
-    named = [row for row in export.tables["game_epochs"] if int(row["started_at_ms"]) <= export.start]
-    need(named, "no epoch covers the start of the window")
+    named = [row for row in export.tables["game_epochs"] if int(row["started_at_ms"]) <= export.start + 1]
+    need(named, "no epoch covers the moment the books begin")
     return max(named, key=lambda row: int(row["started_at_ms"]))["epoch_id"]
 
 
@@ -45,24 +45,30 @@ def places(events, export):
 
 
 def purposes(export):
-    ceilings = collections.defaultdict(list)
+    made = collections.defaultdict(list)
     for row in sorted(export.tables["order_revisions"], key=lambda row: (row["order_id"], int(row["revision_num"]))):
-        ceilings[row["order_id"]].append(row)
+        made[row["order_id"]].append(row)
     out = []
     known = {row["order_id"] for row in export.tables["orders"]}
     for row in sorted(export.tables["orders"], key=lambda row: row["order_id"]):
-        revisions, last = [], -1
-        for one in ceilings[row["order_id"]]:
-            at = int(one["activated_at_ms"] or one["created_at_ms"])
-            if at <= last:
-                continue
-            last = at
-            revisions.append({"revision": len(revisions) + 1, "effectiveMs": str(at), "admittedMs": str(max(at, int(one["created_at_ms"]))),
-                              "status": STATES[row["status"]] if one is ceilings[row["order_id"]][-1] else "active",
-                              "officer": one["created_by"], "authority": one["order_revision_id"], "ceiling": row["budget_cr_scaled"]})
         parent = row["parent_order_id"] if row["parent_order_id"] in known else None
-        out.append({"id": row["order_id"], "parent": parent, "title": row["title"] or row["order_id"], "level": "standing" if row["kind"] == "upkeep" else "order",
-                    "aim": AIMS[row["kind"]], "goals": [], "revisions": revisions})
+        out.append({"id": row["order_id"], "parent": parent, "title": row["title"] or row["order_id"],
+                    "level": "standing" if row["kind"] == "upkeep" else "order", "aim": AIMS[row["kind"]], "goals": [],
+                    "revisions": revisions(row, made[row["order_id"]])})
+    return out
+
+
+def revisions(order, made):
+    draft, end = order["status"] == "draft", order.get(ENDS.get(order["status"]))
+    steps = [(one["activated_at_ms"] or one["created_at_ms"], "paused" if draft else "active", one) for one in made if draft or one["status"] != "draft"]
+    if end and made:
+        steps.append((end, "closed", steps[-1][2] if steps else made[-1]))
+    out = []
+    for at, status, one in steps:
+        if out and int(at) <= int(out[-1]["effectiveMs"]):
+            at = out.pop()["effectiveMs"]
+        out.append({"revision": len(out) + 1, "effectiveMs": at, "admittedMs": at, "status": status, "officer": one["created_by"],
+                    "authority": one["order_revision_id"], "ceiling": order["budget_cr_scaled"]})
     return out
 
 
