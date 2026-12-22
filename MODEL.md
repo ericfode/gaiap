@@ -7,7 +7,7 @@ A proof here holds for every input that fits the types, not for a sample. The pr
 | `tally`, `posting`, `views` | Shares of an amount add up to it. A shelf gives back all of its cost, the last hundredth with its last unit. One bid, ship or batch never serves more than it holds. What leaves one account arrives in another. No cost counts twice when jobs are added up. [All of it](docs/proofs/tally.md) | Everybody who reads a total |
 | `value` | Each price that takes `gets` or `full` is reached by its own chain, and no known offer or way is cheaper | The manager who acts on a lever |
 | `wheel` | Left over, outside money and what does not repeat equal what was put in, paid out and kept. More than the turn before is exactly its three parts. Each turn has one verdict, and `turns` only if every condition holds | The manager who buys the next ship |
-| `judge` | `agrees` and `differs` only if the public files force it | Outsiders, and the manager who checks the books against public counters |
+| `judge` | The least and the most that a public counter can have risen between two files, whatever happened at their edges. Only a number outside of that `differs` | Outsiders, and the manager who checks the books against public counters |
 | `digest` | A sealed journal cannot be changed unseen, unless somebody finds two texts with the same SHA-256 | Members and lenders who hold a seal |
 | All others | No reading outside of memory. A sum that does not fit stops the program instead of giving a wrong number | Whoever runs it |
 

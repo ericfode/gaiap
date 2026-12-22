@@ -22,20 +22,11 @@ EXAMPLES, CASES, TABLES, SENTENCES = {}, {}, {}, {}
 FREE = {"202": [9], "203": [5, 62, 6], "306": [Fraction(12, 5)], "311": [12, 2], "312": [100], "314": [70, 9], "315": [50], "317": [10]}
 
 
-def example(rule):
-    return lambda run: EXAMPLES.setdefault(rule, run)
+def listed(tests):
+    return lambda place: lambda run: tests.setdefault(place, run)
 
 
-def case(number):
-    return lambda run: CASES.setdefault(number, run)
-
-
-def drawn(title):
-    return lambda run: TABLES.setdefault(title, run)
-
-
-def told(start):
-    return lambda run: SENTENCES.setdefault(start, run)
+example, case, drawn, told = map(listed, (EXAMPLES, CASES, TABLES, SENTENCES))
 
 
 def number(text):
@@ -621,6 +612,12 @@ def make_or_buy(units, bought, made):
     same([int(row["units"]), *money(row, "saves", "cost")], [units, bought - made, made])
 
 
+@told("For these plates")
+def next_hundred(takes, before):
+    opening, on_shelf = worth()["openings"][0], next(row for row in worth()["prices"] if (row["item"], row["place"]) == ("plate", "aurora"))
+    same([money(opening, "first")[0] / int(opening["units"]), *money(on_shelf["gets"], "amount")], [takes, before])
+
+
 @told('  V["Vega"]')
 def arrows(sold, *paid):
     uses = [("fuel", "sell-plates"), ("fuel", "bring-ore"), (None, "smelt"), ("hauler", None)]
@@ -666,7 +663,7 @@ def paybacks(*shown):
 
 
 @told("Lantern saves for a second smelter")
-def target(purse, reserve, saved, price, week):
+def target(price, purse, reserve, saved, week):
     kept = cr(reserve) + sum(WEEKS[at].moved("asset:cash") for at in range(1, int(week) + 1))
     same([*money(WHEELS[week]["target"], "saved", "price"), Fraction(kept, 100)], [saved, price, purse])
     same(int(POLICIES[week]["reserve"]), cr(reserve))

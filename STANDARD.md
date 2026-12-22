@@ -96,7 +96,7 @@ Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would 
 | Paid for one more hauler | −700 |
 | **More in the purse** | **0** |
 
-**Do:** Ask what of it repeats. A gift, a sold ship or an insurance payment makes you richer once. Spend only what stands above your reserve: 2,000 − 2,000 = 0.
+**Do:** Ask what of it repeats. A gift, a sold ship or an insurance payment makes you richer once. Buy ships and pay members only from what stands above your reserve: 2,000 − 2,000 = 0.
 
 ### Where did it come from, where did it go? · `went`
 
@@ -206,14 +206,16 @@ After week 1 Vega still wants 100 plates a week:
 
 | Lever | Adds a week | Needs once | Ends |
 |---|---:|---|---|
-| `open`: the new hauler carries plates from bought ore | 1,200 − 400 − 100 − 200 = +500 | 700 for ore, fee and fuel, until the plates are sold | When Vega has 200 a week |
+| `open`: the new hauler carries plates from bought ore | (12.00 − 7.00) × 100 = +500 | 400 for ore + 100 + 200 for fuel = 700, until the plates are sold | When Vega has 200 a week |
 | `move`: the hauler that mines carries them instead | 500 − 200 = +300 | The same, and 200 more: ore must be bought that was mined | The same |
+
+For these plates `gets` is 7.00 and not 5.00: the hauler that mines has no more trips, so their ore is bought.
 
 **404 · A bid above `full` is a better use of a ship than the average one. A ship without work takes any bid above `gets`.** Vega pays 12.00 for plates that take 10.00 with ship hours.
 
 **401 · Nothing serves two uses at a time: no credit, good, ship or bid.** Both levers need the same 100 plates of Vega's bid, so they name each other, and a plan takes one. If several places want one bid, the order of the plan decides, else they share it by quantity.
 
-**Do:** Start at the top, as far as ships and free credits reach.
+**Do:** Start at the top, as far as ships and credits reach. What comes back with the next sale may come from the reserve. It is there for that.
 
 ### Does it grow by itself? · `wheel`
 
@@ -242,7 +244,7 @@ That is why a profit is not enough. A small station receives 52 cr and uses 4 wa
 | 10.00 | 52 − 40 = 12 | can spare 12 |
 | 14.00 | 52 − 56 = −4 | `runs down`, with a profit |
 
-**504 · Left over + outside money + what does not repeat = put in + paid out + kept.** This is exact in every turn. Put in is what you have more: ships, stations, stock. What only replaces a loss is no part of it. Kept is the change of your free credits, with what others owe you and less what you owe them.
+**504 · Left over + outside money + what does not repeat = put in + paid out + kept.** This is exact in every turn. Put in is what you have more: ships, stations, stock. What only replaces a loss is no part of it. Kept is the change of your credits, with what others owe you, less what you owe and what your shelves lack.
 
 Your own part of what was put in is the smaller of put in and left over. What earlier turns kept may pay the rest. If a loan, a gift or savings from before the first turn paid it, you were pushed.
 
@@ -284,7 +286,7 @@ The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 70
 | Credits | | Free them, or keep more of what is left over |
 | Places | | Rent or build a berth, a shelf, a machine |
 
-Lantern saves for a second smelter and has 3,900 − 2,000 = 1,900 of the 4,000 after week 3. Without a new buyer it would add nothing.
+Lantern saves for a second smelter, which costs 4,000 today. It has 3,900 − 2,000 = 1,900 after week 3. Without a new buyer the smelter would add nothing.
 
 **507 · Leaks are listed for each turn: losses, fees, tolls, taxes, gaps and additions that stand idle.**
 
@@ -467,7 +469,7 @@ flowchart LR
 | **601** | Position | **What you own and owe at one moment, each in full.** Goods of others and gaps have lines of their own |
 | **602** | Performance | **What the period earned, what that cost and what was lost.** What does not repeat stands apart |
 | **603** | Cash | **Where credits came from and went: running it, ships and stations, owners and lenders, unexplained in and out** |
-| **604** | Net assets | **Opening + result + paid in − taken out = closing** |
+| **604** | Net assets | **Opening ± corrections + result + paid in − taken out + found − missing = closing** |
 | **605** | The wheel | **Whether you can do it again, and more** (500) |
 | **606** | Notes | **What the numbers do not say:** who is inside, what is estimated or unexplained, what does not repeat, promises and what is pledged for them, what came from allies or from one big buyer, corrections, and what came in too late |
 
@@ -551,7 +553,7 @@ flowchart TD
 | You set | Lantern | It means |
 |---|---|---|
 | The turn | A week | How often you close |
-| The reserve | 2,000 | What stays in the purse: all that the next turn pays before its first sale, and a loss you can bear |
+| The reserve | 2,000 | What the purse holds when a turn starts: all that it pays before its first sale, and a loss you can bear |
 | What each shelf must hold | Nothing | It is filled before anything is saved for the target |
 | What matters | 10 | Smaller differences are noise |
 | The limit for gaps | 1% | Above it the books are `unsure` |
@@ -598,7 +600,7 @@ For a pilot who has to decide now:
 | **The trip makes** | **40** | **20** |
 | Per hour | 10.00 | 5.00 |
 
-Usual is 7.50. So carry plates while Vega buys, then mine.
+Usual is 7.50, says the page. So carry plates while Vega buys, then mine.
 
 Without a program one line for each trip is enough to answer most of the ten questions:
 
@@ -626,7 +628,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | Getting and making | Event | In the books | Rule |
 |---|---|---|---|
 | A trip starts and burns fuel | `begin` `run`, `use` | Its cost gathers in the trip | 304 |
-| It lands ore, loot or salvage | `yield` | The goods take that cost | 304 |
+| It lands ore, loot or salvage | `yield` | The goods take that cost. Several kinds: by `weight`, what each brings | 304 |
 | It lands nothing | `close` | A cost of its job | 304 |
 | Goods are found, or are a gift | `gain` | They cost nothing, or the trip | 304 |
 | You craft, refine or recycle | `begin` `job`, `use`, `spend`, `yield` | The product takes parts and fees | 305 |
