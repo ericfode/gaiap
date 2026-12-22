@@ -393,12 +393,39 @@ def unlike(one, other, least):
     return [(way, one[way], other[way]) for way in {*one, *other} if abs(one[way] - other[way]) > least]
 
 
+def weight(name, row):
+    if name in ("handed", "stock", "assets"):
+        return row["cost"]
+    if name in ("lots", "hours"):
+        return row["result" if name == "lots" else "ms"]
+    return (int(row["opening"]) + int(row["added"]) if name == "origins" else row["amount"]) if row.get("unit") == "cr" or row.get("key", "").startswith("cr,") or not {"unit", "key"} & set(row) else None
+
+
+def cut(whole, short, most, unit="cr"):
+    wrong = []
+    for name, part in whole.items():
+        if not isinstance(part, dict) or "rows" not in part:
+            wrong += [("cut", name)] if short[name] != part else []
+            continue
+        rows, kept = part["rows"], short[name]["rows"]
+        if name == "origins":
+            keys = {row["key"]: row for row in rows}
+            wrong += [fault for row in kept for fault in cut({**keys[row["key"]]}, row, most, "amount")]
+            kept = [keys[row["key"]] for row in kept]
+        left, sizes = [row for row in rows if row not in kept], lambda some: [-1 if weight(name, row) is None else abs(int(weight(name, row))) for row in some]
+        rest = {"count": str(len(left)), "ms" if name == "hours" else unit: str(sum(int(weight(name, row) or 0) for row in left))} if left else None
+        if [row for row in rows if row in kept] != kept or len(kept) != min(most, len(rows)) or left and min(sizes(kept)) < max(sizes(left)) or short[name]["rest"] != rest:
+            wrong.append(("cut", name, most, short[name], rest))
+    return wrong
+
+
 def trails(ask, page, text, policy, pick):
     twin = Twin(text, policy)
     wrong, least, ranks = [], rounding(twin), {entry.id: rank for rank, entry in enumerate(twin.entries)}
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     entry = pick(twin.entries).id
-    one, other = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry))
+    one, other, most = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry)), pick(range(1, 9))
+    wrong += cut(page, ask(rows=most), most) + cut(ask("--trace", entry), ask("--trace", entry, rows=most), most)
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
 
