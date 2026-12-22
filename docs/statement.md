@@ -410,10 +410,12 @@ flowchart TD
 |---|---|
 | `happened` | Something was used, sold, lost, reached or worked for it in the period |
 | `runs` `endsMs` | An order or project runs for 30 days from its first entry, or until somebody closes it. The others have no end and are never `unfinished` |
-| `sales` | Goods, services, interest and ships. Support, grants and recoveries are no sales |
+| `sales` | Goods, services, interest, ships, rights, and gains on goods that went to and fro. Support, grants and recoveries are no sales |
 | `goodsSales` `goodsCost` | The part that was goods or ships, and what these had cost |
+| `returnGains` | The part that was gained on goods, ships or rights that went to and fro with one party |
+| `rightsSales` | The part that somebody paid for a right. One that goes back to its giver is a return |
 | `cost` `worked` | What it used in credits. Whether it used hours, or goods that nobody priced |
-| `feeds` | It has no goal, and goods of it went to another purpose |
+| `feeds` | It has no goal, and goods of it went to another purpose. Goods that came back feed nobody |
 | `holds` | What it can still sell, by cost |
 | `fromFriends` | The part of `sales` that friends paid above the independent price |
 
@@ -429,6 +431,14 @@ flowchart TD
 | It holds crates for 20 cr, and they bring 10 cr more | `order-that-holds-too-little/verdicts/pays:purpose:order-1/answer` | `no` |
 | It holds enough, but its 30 days are over | `order-after-its-month/verdicts/pays:purpose:order-1/answer` | `no` |
 | One purpose bought water, and the shop sold it | `supply-for-the-shop/verdicts/pays:purpose:supply/answer` | `feeds` |
+
+A sale can matter although it earns nothing. In [just-its-cost](../examples/close/just-its-cost) a patron gives 5 cr, and plates that cost 80 cr go for 76 cr. Nobody can show that sale. Without it the shop has more, but it sold nothing.
+
+| What | Where | cr |
+|---|---|---:|
+| With the sale: 5 + 76 − 80 | `a-typed-sale/verdicts/pays:purpose:shop/low` | 1.00 |
+| Without it | `a-typed-sale/verdicts/pays:purpose:shop/high` | 5.00 |
+| Sales that may not be there | `a-typed-sale/doubts/asserted\|-\|-\|shop/shifts/pays:purpose:shop/fewer` | 76.00 |
 
 ### Whose loss, whose work?
 
@@ -529,7 +539,7 @@ The independent price of a sale is what the bids at that place would have paid, 
 | `trust`: one row for each related or unknown party, and for whoever else paid in lately | Meaning |
 |---|---|
 | `owes` | What it owes and what it holds, by line. `came` is what arrived after the end and before the cutoff. `rest` adds up what is still open |
-| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for. On line `disposal-gains`: what it gave up on them |
+| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for. On line `disposal-gains`: what it gave up on them. `claimPlace` and `claimPurpose` say whose claim it is, if the goods came back to another one |
 | `paidIn` | Paid in as capital within the last 7 days, or within the idle limit if that is longer. Anybody could ask it back: a pilot who joined, an owner, a friend |
 | `paidAbove` | What a related or unknown party paid or gave up beyond independent prices in the same days, whatever it is called: a price, support, a grant, insurance, a gain |
 | `paidInMoney` `paidAboveMoney` | The part of both that lies in free cash at the end |
@@ -722,6 +732,7 @@ flowchart TD
 | `firm` | All three answers are the same |
 | `friendly` | How much of the value is what friends paid above the independent price. It is part of `low` |
 | `elsewhere` | Losses of the goods of this purpose that name another purpose. They are part of `low` |
+| `together` | What the open entries do all at once, less what their rows add up to: `low`, `high`, `fewer`, `more`. See [below](#what-follows-from-an-open-entry) |
 | `doubts` | How many open items touch it |
 | `span` | `period`, `start` (everything since the first entry) or `end` |
 
@@ -846,6 +857,98 @@ An entry that did not happen also gives something back. In [never-counted](../ex
 
 `late` shows how much the last three periods were corrected after their cutoffs, for each verdict. If that repeats, this period is expected to be corrected too.
 
+### What follows from an open entry
+
+An entry that nobody can show may never have happened. One without a time may belong to another moment. What comes later then costs something else. So the program books the rest again for each case, and the worst and the best case count.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart LR
+  E(["an open entry"]) --> C["<b>each case</b><br/>it did not happen,<br/>or at another moment"]
+  C --> P["<b>its pools</b><br/>what leaves them later<br/>costs more or less"]
+  C --> D["<b>deals with its party</b><br/>what came back or went back<br/>is matched again"]
+  P --> J["<b>jobs</b><br/>what they made<br/>costs more or less"]
+  P --> A["every answer that moves,<br/>for every purpose"]
+  J --> A
+  D --> A
+```
+
+**Its pools.** In [what-follows](../examples/close/what-follows) ten plates cost 100 cr. An order buys 90 more for 9 cr, and the shop sells ten for 50 cr.
+
+| What | Where | cr |
+|---|---|---:|
+| With a record: ten of 100 plates cost 10.90 cr | `with-a-record/verdicts/pays:purpose:shop/value` | 39.10 |
+| Nobody can show the purchase. Without it ten cost 100 cr: 50 − 100 | `nobody-can-show-it/verdicts/pays:purpose:shop/low` | −50.00 |
+| Two purchases of ten for 10 cr show the same receipt. If there was only one, ten cost 55 cr: 50 − 55 | `booked-twice/verdicts/pays:purpose:shop/low` | −5.00 |
+| Nobody saw the end of a job that made ten plates. Without it they have no price, and others ask 90 cr: 20 + 50 − 90 | `a-product-that-nobody-saw/verdicts/pays:purpose:shop/low` | −20.00 |
+| Raiders take 30 of 60 plates. The shop bought half of the 60: 200 − 150 | `whose-goods-were-lost/verdicts/pays:purpose:shop/value` | 50.00 |
+| Nobody can show who bought the other half. Without it all 30 were the shop's: 200 − 300 | `whose-goods-were-lost/verdicts/pays:purpose:shop/low` | −100.00 |
+
+**Its moment.** An entry without a time is not in the books. At its worst it is, at any moment from the start of what is judged until somebody saw it. The program tries those at which an answer can change:
+
+| Tried | Because |
+|---|---|
+| Right after each entry in its pools, and after each deal with its party | The pool costs something else, and other goods come back |
+| Where the idle limit to such a deal begins or ends | The two deals are one return, or they are not |
+| Where another offer counts | The price of a friend is held against that one |
+| Right after another entry without a time | One may need the other |
+
+| [without-a-time](../examples/close/without-a-time) | Where | cr |
+|---|---|---:|
+| Guests paid 10 cr. Nobody noted when nine water were sold for 60 cr. Before cheap water came: 10 + 60 − 72 | `the-pool-changes/verdicts/pays:purpose:shop/low` | −2.00 |
+| After it: 10 + 60 − 36 | `the-pool-changes/verdicts/pays:purpose:shop/high` | 34.00 |
+| Ten plates went to Vega for 200 cr on day 12. Nobody noted when ten had come from Vega for 210 cr. If less than 7 days before: 200 − 210 | `a-limit-begins/verdicts/pays:purpose:shop/low` | −10.00 |
+| A friend paid 100 cr for crates that cost 80 cr. On some days nobody else bid, and all of it may be a gift: 0 − 80 | `a-price-ends/verdicts/pays:purpose:shop/low` | −80.00 |
+
+**Its party.** What is sold to somebody and comes back within the idle limit was not sold, and what is bought and goes back was not bought. Only the difference of the two prices counts.
+
+| [to-and-fro](../examples/close/to-and-fro) | Where | cr |
+|---|---|---:|
+| Ten crates that cost 80 cr went to Kestrel for 200 cr. Nobody noted when ten came back for 150 cr. If later than the limit: 200 − 80 | `back-nobody-noted-when/verdicts/pays:purpose:shop/value` | 120.00 |
+| Within the limit: 200 − 150 | `back-nobody-noted-when/verdicts/pays:purpose:shop/low` | 50.00 |
+| Ten plates in the store cost 100 cr. Vega sells ten for 10 cr and takes ten back for 90 cr | `goes-back-to-its-seller/verdicts/pays:purpose:shop/value` | 80.00 |
+| Nobody can show what Vega sold. Then ten from the store were sold: 90 − 100 | `the-purchase-is-typed/verdicts/pays:purpose:shop/low` | −10.00 |
+| Vega takes ten plates at Aurora for 200 cr and sells ten at Borealis for 210 cr. With an outsider these are two deals: 200 − 100 | `at-another-station/verdicts/pays:purpose:shop/value` | 100.00 |
+| With a friend it is one return: 200 − 210 | `a-friend-at-another-station/verdicts/pays:purpose:shop/value` | −10.00 |
+
+A ship in the dock belongs to its station, with its hold. A right goes to and fro like goods.
+
+| [at-the-dock](../examples/close/at-the-dock) | Where | cr |
+|---|---|---:|
+| A friend pays 200 cr for plates out of the hold. Others bid 90 cr at the station, and they cost 100 cr: 90 − 100 | `out-of-the-hold/verdicts/pays:purpose:shop/low` | −10.00 |
+| Vega takes ten plates at the station for 200 cr and sells ten into the hold for 210 cr | `into-the-hold/verdicts/pays:purpose:shop/value` | −10.00 |
+
+| [a-right](../examples/close/a-right) | Where | cr |
+|---|---|---:|
+| A berth for 80 cr goes to somebody else for 120 cr: a sale of | `sold-to-another/purposes/shop/case/rightsSales` | 120.00 |
+| It goes back to the one who gave it, for 120 cr: a gain of | `given-back/purposes/shop/case/returnGains` | 40.00 |
+
+**All of them at once.** One entry may hurt only beside another one. So the program also turns them together.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  S(["Twice: with every open entry in the books,<br/>and with none of them"]) --> A["Turn each one alone,<br/>in each of its cases"]
+  A --> B["Turn every two that share<br/>a pool or a party"]
+  B --> C["Keep the worse of the two:<br/>all that hurt alone,<br/>or the worst pair"]
+  C --> D{"does the answer<br/>get worse?"}
+  D -- "yes" --> A
+  D -- "no" --> E(["the worst that was seen<br/>on the way counts"])
+```
+
+| [without-a-time](../examples/close/without-a-time) | Where | cr |
+|---|---|---:|
+| Nobody noted when ten dear water came for 110 cr, and when ten were sold for 40 cr. Neither hurts alone | `two-that-only-hurt-together/doubts/no-clock\|-\|-\|shop/shifts/pays:purpose:shop/low` | 0.00 |
+| Together, on a shelf where ten more had cost 10 cr: 10 + 40 − 60 | `two-that-only-hurt-together/verdicts/pays:purpose:shop/low` | −10.00 |
+| So `together` holds what the rows do not | `two-that-only-hurt-together/verdicts/pays:purpose:shop/together/low` | −20.00 |
+
+**What was not tried.** Some entries cannot be followed. A note `not-followed` names them, and no answer that they could move has a limit: `low` and `high` are `null`.
+
+| `side` of the note | Why |
+|---|---|
+| `late-sale` | The sale was booked after the purchase that came back for it. Its entry shows only the return, and not what the sale would be without it |
+| `too-many` | Too many open entries for one search. The cheapest go first: 1,000,000 steps for each one alone, and 3,000,000 for all pairs. A step is one entry that is booked again, and each case costs 20 more |
+
 ## Notes and lists
 
 `notes` has one row for each fact that a sum would hide. `lists` puts them in the order of section [606](../STANDARD.md#606--notes-and-exceptions), and says `none` where a list is empty, so that a reader can tell empty from forgotten. `notKept` names what neither file can say.
@@ -856,7 +959,7 @@ An entry that did not happen also gives something back. In [never-counted](../ex
 | `choices` Which rules were chosen or changed? | `policy-gap` (`place-not-listed`, `stock-without-use`, `no-materiality`, `no-baseline`, `no-public-subjects`, `no-prior`), `high-limit` (`materiality`), `policy-change` (`period-gap`, `period-length`, `standard`, `pools`, `materiality`, `fresh-limit`, `idle-limit`) |
 | `purposes` What was it all for? | `attribution` (`cost-with-a-purpose`, `revenue-with-a-known-party`), `other-purpose` (goods bought for one purpose and used for another), `policy-gap` (`purpose-not-listed`, `purpose-without-goal`, `purpose-without-date`, `goal-without-result`, `goal-set-late`) |
 | `gaps` What can nobody explain or price? | `unidentified` (`in`, `out`), `unexplained-goods` (`in`, `out`), `unpriced` (`held`, `used`), `policy-gap` (`price-not-tested`, `bid-at-most`, `bid-without-depth`, `bid-below-half`) |
-| `evidence` What was not seen? | `count` (`missing`, `late`, `stale`, `open`, `differs`), `stale-price` (`bid`, `ask`), `clock-missing` (`effective`, `admitted`, `observed`), `no-evidence`, `suspected-repeat`, `repeated-lines`, `uncertain` |
+| `evidence` What was not seen? | `count` (`missing`, `late`, `stale`, `open`, `differs`), `stale-price` (`bid`, `ask`), `clock-missing` (`effective`, `admitted`, `observed`), `no-evidence`, `suspected-repeat`, `repeated-lines`, `uncertain`, [`not-followed`](#what-follows-from-an-open-entry) (`late-sale`, `too-many`) |
 | `judgment` What was judged, and by whom? | `estimated`, `asserted`, `unexplained`, by line |
 | `friends` Which deals were with friends? | `related-party` (`self`, `member`, `related`, `authority`, `unknown`), `both-ways` (bought and sold with one party), `round-trip` (`sold-and-bought-back`, `sold-before`, `undone-after-the-end`, and `already-taken-out` if the books show no sale any more), `with-others` |
 | `open-items` What waits, and for how long? | `sits-still` (`claimed`, `found`, `missing`, `owed-to-us`, `tied-up`, `work`), `wrong-side`, `insurance-claims` (`asked-for`), `pledged` (`behind-our-debts`, `behind-claims`) |
@@ -1095,7 +1198,9 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Sale | The bids at the place of the sale, highest first |
 | Purchase | The asks at the place of the purchase, cheapest first, then those of other places |
 | Return | Goods that come back take back the same share of what was priced |
-| Goods sold back | They return to their pool at the old cost. What a friend or somebody unknown took less than it had paid is a gain, and all of it is `above`. It is no sale |
+| Goods sold back | They return to their pool at the old cost. What a friend or somebody unknown took less than it had paid is a gain, and all of it is `above`. It is no sale of goods, but the gain counts among the `sales` of a purpose |
+| Goods that went back to their seller | They never came. No offer is held against them, and what a friend had saved on them goes back too. Asks serve first the units that stay |
+| Which place | The station, with its lockers and its docked ships. A ship on its way is at none. The place of an offer and that of a deal are compared this way |
 | Where a favor goes | It stays with the units in the pool of their place, and leaves with them in proportion |
 | `withoutFriends` | `net` − `friends.deals` − `friends.stays` − `friends.favors`, over all rows that are not `toFriend` |
 | `stays` | For each sale: the cost of the units that others bid for, less those bids, never below 0. Without a bid the cost leaves with the deal |
@@ -1112,7 +1217,8 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | The owner of a lot | The purpose that the first entry about it names. Of several at one moment, one that names a purpose. Hours and goals reached are no entry about a lot |
 | Order at one moment | What comes from outside, what goes into work, what comes out of work, the rest, then corrections |
 | What arrives | From outside: the purpose of the entry, else the owner. In work, plant or a right: the owner. As another item: the purpose named. Else the shares as they were |
-| What leaves | Takes its part of each share. What goes back outside takes the purpose of its own entry first |
+| What leaves | Takes its part of each share. What goes back to its seller or giver takes the purpose of its own entry first, with all that it cost. A gift is shared if some of it had not come from there |
+| What a pool does not hold | Belongs to the purpose of the entry that takes it out |
 | A write-down | Falls on the shares of the cost, which stay. Its release at the sale takes from them |
 | Which losses | Casualties, impairment, uncollectible claims, waste and idle capacity, if they name no purpose |
 | Recoveries | If they name none: by the losses of their lot, else of their item |
@@ -1128,13 +1234,13 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 
 | Topic | Rule |
 |---|---|
-| `sales` | Lines `sales`, `services` and `finance-income`, and what ships and facilities brought that were sold |
+| `sales` | Lines `sales`, `services` and `finance-income`, what ships, facilities and rights brought that were sold, and gains on what went to and fro. A right counts in the entry in which it leaves |
 | `worked` | A move of time that is not idle, offline or available, or unpriced units that were sold, used, lost or given |
-| `feeds` | No goal above 0, and in the span units of it were sold, used, lost or given under another purpose, went into another one's lot, or arrived at another place |
+| `feeds` | No goal above 0, and in the span units of it were sold, used, lost or given under another purpose, went into another one's lot, or arrived at another place. What came back is taken off, and goods that only lie with others are at no other place |
 | `holds` | The largest of three, at least 0. Its shares of stock and work, less write-offs. Its open lots, with the cost of what is set aside in them. The units it brought to a place less those that it took away there, as far as they still lie there, at the cost of that pool |
 | Does it close the gap? | `holds` × (`goodsSales` − `goodsCost`) ≥ gap × `goodsCost`, with a margin above 0. If only services were sold, it is enough that it holds something |
 | Nothing sold yet | It is `unfinished` while it runs, if it holds something or has no `cost` |
-| At its worst | `net` + all `low` − `friendly` − `elsewhere`. `sales` − all `fewer` − `fromFriends`. `holds` − all `stuck`. `cost` + what each `low` takes beyond its `fewer`. Without a limit the net is below 0 |
+| At its worst | `net` + all `low` − `friendly` − `elsewhere`. `sales` − all `fewer` − `fromFriends`. `holds` − all `stuck`. `cost` + what each `low` takes beyond its `fewer`. Without a limit the net is below 0. The lowest net and the fewest sales count together, also if no single case has both |
 | At its best | `net` + all `high`. `sales` + all `more`. `cost` − what each `high` adds beyond its `more` |
 | `happened` at both ends | Also if an open item moves the net or `wakes` it. Only `no-purpose` does not |
 
@@ -1152,11 +1258,11 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 
 | Topic | Rule |
 |---|---|
-| `low` | `value` − `friendly` − `elsewhere` + all lows, but what several items take from one thing is at most the thing |
+| `low` | `value` − `friendly` − `elsewhere` + all lows + `together`, but what several items take from one thing is at most the thing |
 | An entry without a record | All of it is taken back. With a record, only the moves that are asserted |
 | A changed entry | The truth is its last state with a record, with or without what is only asserted in it, or any later state. The worst and the best of them count. A change that leaves nothing needs a record that the entry did not name before |
 | One deal, several rows | First, for each verdict, what the rows about its party and price take: paid too much, owes, may take back, waits past its limit, goods without a price. Then for each possible truth its effect, less what the party could still do in it. The row of the entry gets the difference to the worst truth, or nothing |
-| `without-friends` of an unknown party | The whole deal stands in the row of the party: the worse of a friend, and of an outsider whose doubted deals did not happen and who never pays |
+| `without-friends` of an unknown party | Two sums over its deals. `out`: what they brought and what stays without them, with the sign turned. `owes`: what may never come. At worst the lowest of `out`, −`owes` and 0, at best the higher of `out` and 0. Every case of an open entry changes the two sums, and the row of the entry gets the difference |
 | What an undone entry gives back | If other rows doubt all of the thing, it is lost with the thing. `solvent` and `pays-debts` cannot lose more than there is |
 | Owed for goods that came back | Lost as far as the group paid for the return or booked a gain on it, not as far as the return was a gift. What a friend waived is no payment while its claim is open. The gain is lost first, at the purpose that booked it, then what was paid, at the purpose of the sale |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
@@ -1167,10 +1273,32 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Who pays for them | The purpose of the entry. For lost and missing ones also the purpose that they came from, by units |
 | Nobody counted them | The units without a price have the same part in what may be gone as in the store |
 | `unknown-party` | One row for each party. It is tested by itself first. Only what turns nothing and stays below the limit may share a row |
-| `round-trip` | The same goods, sold to a party and bought from it within the idle limit, the oldest sale first. The loss is what the purchase cost more than the goods stood at before |
+| `round-trip` | The same goods, sold to a party and bought from it within the idle limit, the oldest sale first. With an outsider only at one station. The loss is what the purchase cost more than the goods stood at before |
 | `jointly` | For an answer that no item turns alone: the items by size, until together they turn it. Repeated without them until the rest does not turn it |
 | Sums | By kind, by line and by party, before anything is capped |
 | `late-receipts` | For each of three slices as long as the period, back from the start: what was admitted after the cutoff of that slice. The cutoff is that of the prior report, or as far after the end of the slice as this one |
+
+### Open entries, booked again
+
+| Topic | Rule |
+|---|---|
+| Which | `no-clock`, `asserted`, `no-evidence` and `suspected-repeat`, each with its corrections. The cases of an entry are the possible truths above. One without a time is out, or at one of its moments |
+| A correction that follows from others | Its records are all ids of other entries. It is no open item of its own and proves nothing. It stands or falls with those entries, and is worked out again as one with its entry |
+| Pools | Goods of one item at one place, or in the group with `pools: entity`. A lot is a pool of its own if a cost names it, or if it is on its way or with others. A job or trip is one by its lot |
+| What leaves | The share of the cost by units, to the nearest, halves up, and all of it with the last unit. From a job or trip all that is there. What goes back to its seller goes first in its moment, at the price at which it came, at most with all that the pool holds |
+| What is not there | Units that a pool does not hold come in without a price in the moment in which they leave |
+| What stays as it was booked | Money and claims, fees, a write-down as far as the pool still holds it, what a job used that made nothing, and every price |
+| Which deals are matched | Those of one party and item in time order, for an outsider also of one station. What comes back looks for the sale that its entry names, then for one of the same lot, then for the oldest. What goes back does the same with purchases. Each unit counts once. Of a deal that came back in part, the units and the price are split return by return |
+| Limits of a match | At most the idle limit apart, the later one after the earlier one. At one moment what comes in counts first |
+| A deal with a friend that is matched again | Its plain part is held against the offers that all other deals leave. All of a gain is `above` |
+| Moments of an entry without a time | From the opening of the books, and for what is judged from its start on, up to when it was seen: at that start, after each entry that moves one of its pools or is a deal with its party, at the first moment of an idle limit and at the first one after it, at the first moment at which other offers count, and after each other entry without a time where that one can stand. One at which goods would leave before they came counts only if there is no better one |
+| Seen before the start of what is judged | It belongs to another period. For answers about the end it stands at its last moment, and an order that it names itself still counts it |
+| Rounds | Every item alone, every two that share pools or parties, then all that hurt alone or the worst pair, whichever is worse, until nothing gets worse. Begun twice. Items whose pools and parties never meet need no pairs |
+| `without-friends` | In each round also: for each unknown party, every item turned as is worst if that party leaves, if it never pays, and if neither counts |
+| Equal neighbours | Entries that follow each other and are equal but for id and time count as one kind. It does not matter which of them is turned |
+| `fewer` `more` | The largest loss and the largest gain of sales in any case, also if another case has the worse result |
+| A row with a range of 0 | The entry changes this answer only beside another one |
+| `together` | The worst of the rounds, less the sum of the rows of these entries |
 
 ### Public totals
 
@@ -1211,6 +1339,12 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | What would it cost to replace what was used? | `replacement` is `null` with a note until the program for section [500](../STANDARD.md#500--statement-of-replacement-and-growth) is joined |
 | Was a write-off too high? | A write-off that nobody needed makes this result worse and the next one better. The books keep the amount and not the bids of that day |
 | What did a cheap ship from a friend save? | It counts when the ship is sold, lost or given away, and not with its wear |
+| What would a sale be without a purchase that came back before the sale was booked? | Its entry shows only the return. The note `not-followed` names it |
+| Would a pool be written down in another case? | The write-down of the books stays, and the bids are not asked again for each case |
+| Would two deals be a round trip in another case? | A [round trip](#doubts) is looked for in the books as they are |
+| What would a dear purchase from a friend be worth in another case? | Its price is tested once, as booked. A cheap one is tested again |
+| Which of two friends' deals does a bid serve in another case? | Each bid and each ask serves the deals in the order of the books. A deal that falls away frees nothing for the others |
+| What did a correction without a record do to the units of a deal? | The pools are worked out again, and the matching takes the units that a record shows |
 | Is a job worth its cost if nobody said what it makes? | `untestedCost` is `null`, and the row is there |
 | Are licences and rights still there? | They have no units that somebody could count |
 | Who controls the group, when did somebody join, what did pilots do for themselves? | Neither file says it. `notKept` of each list names all such questions |

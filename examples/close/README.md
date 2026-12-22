@@ -102,6 +102,19 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [small-gaps](small-gaps) | Three small gaps, just above and just at the limit |
 | [quiet-and-unsaid](quiet-and-unsaid) | A purpose where nothing happened, and a goal that nobody measured |
 
+## Open entries and what follows from them
+
+These stories are told as events, in `<part>.events.ndjson`. `gaiap book` makes the journals from them, and `python3 examples/close/make.py --book gaiap` writes those again.
+
+| Story | What happens |
+|---|---|
+| [what-follows](what-follows) | Nobody can show an entry. Without it later goods cost more or less: from the pool, out of a job, in a raid |
+| [without-a-time](without-a-time) | Nobody noted when it happened. Another moment changes the pool, a limit in days, or the price of others |
+| [to-and-fro](to-and-fro) | Goods come back from their buyer or go back to their seller, and one of the two deals is open |
+| [at-the-dock](at-the-dock) | Plates leave the hold of a docked ship, or go into it |
+| [a-right](a-right) | A berth is bought, passed on, sold for less, or given back |
+| [just-its-cost](just-its-cost) | A sale brings about what the goods had cost. Its result says little, but it decides whether anything was sold |
+
 ## Outsiders
 
 | Story | What happens |
