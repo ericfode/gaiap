@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use wire::{J, R, parse};
 use crate::model::{require, valid};
 use crate::read::natural;
@@ -137,6 +138,7 @@ pub fn read(text: &str) -> R<Policy> {
         quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side: word(q, "side")?,
             price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
     }
+    let quotes = prices(quotes);
     let pools = match row.get("pools") {
         None => Pools::Place,
         Some(v) => match v.text()? {
@@ -173,6 +175,34 @@ fn revisions(p: &J) -> R<Vec<Revision>> {
     Ok(out)
 }
 
+const ASKED_LATELY: u64 = 86_400_000;
+
+fn prices(quotes: Vec<Quote>) -> Vec<Quote> {
+    let mut asks: BTreeMap<String, Vec<Quote>> = BTreeMap::new();
+    for ask in quotes.iter().filter(|quote| quote.side == "ask") { asks.entry(ask.item.clone()).or_default().push(ask.clone()); }
+    quotes.into_iter().filter(|quote| quote.side != "bid" || !asks.get(&quote.item).is_some_and(|asks| hopes(quote, asks))).collect()
+}
+
+fn hopes(bid: &Quote, asks: &[Quote]) -> bool {
+    let known = |ask: &Quote| ask.at <= bid.at && bid.at - ask.at <= ASKED_LATELY;
+    let mut newest: BTreeMap<&str, u64> = BTreeMap::new();
+    for ask in asks.iter().filter(|ask| known(ask)) {
+        let last = newest.entry(ask.place.as_str()).or_insert(ask.at);
+        *last = ask.at.max(*last);
+    }
+    let mut offers: Vec<(bool, u64, u64)> = asks.iter().filter(|ask| ask.price > 0 && known(ask) && newest.get(ask.place.as_str()) == Some(&ask.at))
+        .map(|ask| (ask.place != bid.place, ask.price, ask.depth.unwrap_or(0))).collect();
+    offers.sort();
+    let (mut wanted, mut brings, mut costs) = (bid.depth.unwrap_or(0), 0u128, 0u128);
+    for (_, price, depth) in offers {
+        let units = depth.min(wanted);
+        wanted -= units;
+        brings += units as u128 * bid.price as u128;
+        costs += units as u128 * price as u128;
+    }
+    brings < costs.saturating_sub(brings)
+}
+
 pub fn period(v: &J) -> R<Period> {
     v.only(&["fromMs", "toMs", "knownByMs"])?;
     let p = Period { from: natural(v.at("fromMs")?)?, to: natural(v.at("toMs")?)?, known: natural(v.at("knownByMs")?)? };
@@ -199,7 +229,7 @@ impl Policy {
 
     pub fn party(&self, id: &str) -> &str {
         for p in &self.parties { if p.id == id { return p.kind.as_str(); } }
-        "independent"
+        "unknown"
     }
 
     pub fn inside(&self, party: &str) -> bool {

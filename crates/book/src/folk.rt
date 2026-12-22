@@ -5,6 +5,8 @@ use ledger::policy::Policy;
 use wire::R;
 use crate::books::{Books, Deal};
 use crate::event::Event;
+use crate::money::GIVES;
+use crate::shape::Line;
 use crate::words::KINDS;
 
 pub struct Folk {
@@ -30,21 +32,41 @@ impl Folk {
         let silent = self.inside.len() + self.related.len() + self.outside.len() == 0;
         !party.is_none() && j.text(party) != "unknown" && (silent || self.circle(party) || self.outside.contains(&party))
     }
+
+    pub fn giver(&self, j: &Journal, party: Sym) -> &'static str {
+        if self.known(j, party) && !self.circle(party) { "revenue:support" } else { "equity:contributed" }
+    }
 }
+
+type Side = (Sym, Sym);
+
+const OWED: [&str; 3] = ["asset:receivable", "asset:advance", "asset:lent"];
+const DEBTS: [&str; 6] = ["liability:payable", "liability:deposit", "liability:unearned", "liability:borrowed", "liability:interest", "liability:declared"];
 
 pub fn fair(b: &Books, e: &Event) -> R<()> {
     let (kind, d) = (KINDS[e.kind].name, &e.deed);
     if ["sell", "earn", "buy"].contains(&kind) {
         for party in d.by.iter().map(|line| line.own.party).chain([b.at.party]) { traded(b, party)?; }
     }
-    for g in d.goods.iter().filter(|g| kind == "buy" && !g.of.is_none()) {
-        for deal in b.deals(g.of, g.item).iter().filter(|deal| deal.sold) { passed(b, deal, b.fill(g.own).party)?; }
+    let how = if kind == "gain" { b.j.text(d.word) } else { kind };
+    for g in d.goods.iter().chain(d.plant.iter().map(|p| &p.goods)) {
+        if !["buy", "given", "contributed"].contains(&how) || g.of.is_none() { continue; }
+        for deal in b.deals(g.of, g.item).iter().filter(|deal| deal.handed) { passed(b, deal, b.fill(g.own).party)?; }
     }
-    if kind == "gain" && b.j.text(d.word) == "contributed" { given(b, "equity:contributed", b.at.party)?; }
-    for line in d.by.iter().chain(&d.back).chain(&d.services).chain(&d.into).chain(&d.charges) {
-        given(b, b.j.text(line.account), b.fill(line.own).party)?;
+    if how == "contributed" { given(b, "equity:contributed", b.at.party)?; }
+    let sides = |lines: &[Line]| lines.iter().map(|line| (line.account, b.fill(line.own).party)).collect::<Vec<Side>>();
+    let (from, mut to) = (sides(&d.by), sides(&d.back));
+    to.extend(sides(&d.into));
+    for (account, party) in from.iter().chain(&to).chain(&sides(&d.services)).chain(&sides(&d.charges)) { given(b, b.j.text(*account), *party)?; }
+    if kind != "buy" { spared(b, &from, &to)?; }
+    waived(b, &from, &to)?;
+    for raw in &d.raws {
+        let (from, to) = ((raw.from.0, b.fill(raw.from.1).party), (raw.to.0, b.fill(raw.to.1).party));
+        for (account, party) in [from, to] { given(b, b.j.text(account), party)?; }
+        if from == to { continue; }
+        spared(b, &[from], &[to])?;
+        waived(b, &[from], &[to])?;
     }
-    for (account, own) in d.raws.iter().flat_map(|raw| [raw.from, raw.to]) { given(b, b.j.text(account), b.fill(own).party)?; }
     Ok(())
 }
 
@@ -53,20 +75,44 @@ fn traded(b: &Books, party: Sym) -> R<()> {
 }
 
 fn passed(b: &Books, deal: &Deal, party: Sym) -> R<()> {
-    let friends = b.folk.related.contains(&deal.party) && b.folk.related.contains(&party);
-    require(deal.party == party || friends, "").map_err(|_| format!("{} went to {}, not to {}", b.j.text(deal.event), b.j.text(deal.party), b.j.text(party)))
+    let friends = b.folk.circle(deal.party) && b.folk.circle(party);
+    require(deal.party == party || friends || !b.named(deal.party), "").map_err(|_| format!("{} went to {}, not to {}", b.j.text(deal.event), b.j.text(deal.party), b.j.text(party)))
 }
 
 fn given(b: &Books, account: &str, party: Sym) -> R<()> {
     let (circle, known, name) = (b.folk.circle(party), b.folk.known(&b.j, party), b.j.text(party));
     let outside = b.folk.outside.contains(&party);
     match code(account) {
-        "revenue:support" | "revenue:grant" if circle => Err(format!("{name} belongs to your own circle. What it gives is a contribution")),
+        "revenue:support" | "revenue:grant" if circle => Err(friendly(name)),
         "expense:aid" if circle => Err(format!("{name} belongs to your own circle. What it gets is a distribution")),
         "equity:contributed" if outside => Err(format!("{name} stands outside your own circle. What it gives is support or a gift")),
         "equity:distributed" if outside => Err(format!("{name} stands outside your own circle. What it gets is aid")),
-        "revenue:support" if !known => Err("Nobody knows who gives this support. What an unknown party gives is a contribution".to_string()),
+        "revenue:support" if !known => Err(NOBODY.to_string()),
         "equity:distributed" if !known => Err("Nobody knows who gets this distribution. What an unknown party gets is aid".to_string()),
         _ => Ok(()),
     }
+}
+
+const NOBODY: &str = "Nobody knows who gives this. What an unknown party gives is a contribution";
+
+fn friendly(name: &str) -> String { format!("{name} belongs to your own circle. What it gives is a contribution") }
+
+fn spared(b: &Books, from: &[Side], to: &[Side]) -> R<()> {
+    let debts: Vec<Sym> = to.iter().filter(|side| DEBTS.contains(&code(b.j.text(side.0)))).map(|side| side.1).collect();
+    for (_, party) in from.iter().filter(|side| code(b.j.text(side.0)) == "revenue:gain") {
+        for giver in debts.iter().chain([party]) {
+            require(!b.folk.circle(*giver), "").map_err(|_| friendly(b.j.text(*giver)))?;
+            require(b.folk.known(&b.j, *giver) || giver.is_none() && debts.is_empty(), NOBODY)?;
+        }
+    }
+    Ok(())
+}
+
+fn waived(b: &Books, from: &[Side], to: &[Side]) -> R<()> {
+    for (_, party) in to.iter().filter(|side| GIVES.contains(&code(b.j.text(side.0)))) {
+        let own = from.iter().any(|side| side.1 == *party && OWED.contains(&code(b.j.text(side.0))));
+        let name = if party.is_none() { "somebody" } else { b.j.text(*party) };
+        require(!own, "").map_err(|_| format!("Giving up what {name} owes is a cost. Use spend into credit"))?;
+    }
+    Ok(())
 }

@@ -84,7 +84,7 @@ The numbers in brackets are the stories below.
 | ---: | --- | --- | --- | --- |
 | 1 | **A route burns more than it brings home.** Pilot-5 carries tea to Borealis by night. It costs 50 and sells for 80, but each trip burns 48 of fuel. | `tea-1-*`<br/>`tea-2-*`<br/>`tea-3-*`<br/>`tea-4-*` | `night-route` does not pay: 4 × (80 − 50 − 48 − 10 − 1) = −116.00 | `costs`. Leak `route-loss` 116.00, fuel 192.00 |
 | 2 | **A job never finishes.** Thirty plates wait for an engine that nobody ordered. | `hull-start`<br/>`hull-run`<br/>`hull-fee` | Work in progress 180 + 45 = 225.00, lot `hull-1`, open since 4 December | `new-hauler` is `unfinished`, 0 of 1. Leaks `unfinished-job` 225.00 and `over-budget` 5.00: 45 spent, 40 allowed |
-| 3 | **A loss, and a claim that is still open.** Pirates take a hauler with 20 plates. The claim of 1,250.00 was due on 9 December and is not paid. | `trip-3-start`<br/>`trip-3-fuel`<br/>`trip-3-wear`<br/>`raid`<br/>`trip-3-lost`<br/>`claim`<br/>`claim-cut`<br/>`cover-end` | Casualties 1,395 + 120 + 35 = 1,550.00. No recovery. Open claim 1,250.00, only a note. With it the result would be 47.00 | Leaks `loss` 1,395.00, 120.00 and 35.00, recovered 0, and `old-claim` 1,250.00. `sell-plates` waits for `claim-1` |
+| 3 | **A loss, and a claim that is still open.** Pirates take a hauler with 20 plates. The claim of 1,250.00 was due on 9 December and is not paid. | `trip-3-start`<br/>`trip-3-fuel`<br/>`trip-3-wear`<br/>`raid`<br/>`trip-3-lost`<br/>`claim`<br/>`claim-cut`<br/>`cover-end` | Casualties 1,395 + 120 + 35 = 1,550.00. No recovery. Open claim 1,250.00, only a note. With it the result would be 53.67 | Leaks `loss` 1,395.00, 120.00 and 35.00, recovered 0, and `old-claim` 1,250.00. `sell-plates` waits for `claim-1` |
 | 4 | **Two receipts nobody can explain, and one is explained later.** On day 7 Vega shows that the first was its bill of November. The second stays a riddle. | `mystery-1`<br/>`mystery-1-solved`<br/>`mystery-2` | The 90.00 are no income: the claim on Vega is gone. 31.00 stay on their own line in net assets. With `day-3.policy.json`: claim and unexplained money 90.00 each then, both 0.00 now | Leak `unexplained` 31.00. The first one leaves no trace among the leaks |
 | 5 | **A move between own stations.** Aurora sends water to Borealis, and Borealis sends money home. | `own-water`<br/>`own-money` | No sale, no cost, no change in net assets. 30 water leave Aurora at 10.00 and arrive at 10.00 | Two arrows between own places: 300.00 of water and 300.00 of cash |
 | 6 | **A late receipt changes day three.** The freight for the water of day 3 turns up on day 6. | `freight-day-3`<br/>`guests-3-used`<br/>`guests-4-used`<br/>`guests-5-used`<br/>`count-5-money` | With `day-3.policy.json`: result 26.00 then and 20.00 now, cash 5,086.00 then and 5,050.00 now | Water costs 10.50 instead of 10.00 from that day on. Four entries get a correction, and nothing is erased |
@@ -117,10 +117,10 @@ flowchart LR
 | `fleet` | −70 − 25 = −95.00 | Insurance, a repair | `serves` |
 | `night-route` | 4 × (80 − 50 − 48 − 10 − 1) = −116.00 | Tea, fuel, wear, fee | `costs` |
 | `borealis-upkeep` | −24 × 10 = −240.00 | Water for the crew | `serves` |
-| `sell-plates` | 1,040 − 755 − 11 − 30 − 1,550 = −1,306.00 | 100 plates, their cost, fees, licence, the raid | `costs` |
+| `sell-plates` | 1,040 − 748.33 − 11 − 30 − 1,550 = −1,299.33 | 100 plates, their cost, fees, licence, the raid | `costs` |
 | None named | −4 − 80 = −84.00 | The toll, the relics | `unknown` |
 
-Together −1,203.00. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.
+Together −1,196.33. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.
 
 ## What is there
 
@@ -129,14 +129,14 @@ Together −1,203.00. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pa
 | Cash | 5,600.00 | 5,152.00 | Four tills |
 | Set aside | 0.00 | 500.00 | `reserve:water` |
 | Claims | 90.00 | 0.00 | Vega's bill of November |
-| Stock | 2,295.00 | 1,667.00 |  |
+| Stock | 2,295.00 | 1,673.67 |  |
 | Work in progress | 0.00 | 225.00 | `hull-1` |
 | Ships, stations, machines | 12,300.00 | 12,604.00 | One hauler lost, one bought, one tank built |
 | Rights | 0.00 | 60.00 | Licence with 20 days left |
 | Debts | −1,060.00 | −1,875.00 | Loan 800, yard 1,060, interest 15 |
-| **Net assets** | **19,225.00** | **18,333.00** |  |
+| **Net assets** | **19,225.00** | **18,339.67** |  |
 
-19,225 + 400 brought by pilot-6 − 120 shared out + 31 unexplained − 1,203 = 18,333.00.
+19,225 + 380 brought by pilot-6 − 100 shared out + 31 unexplained − 1,196.33 = 18,339.67.
 
 ## What an outsider can check
 
@@ -177,14 +177,14 @@ The rules are in [Public data](../../docs/public-data.md). `public/` holds the f
 | `count-5-money` | 36.00 short on day 5. The late receipt of story 6 explains it, and the books close the gap themselves |
 | `water-day-6` | Freight inside the price: 60 water cost 600 + 30, so 10.50 each |
 | `trip-2-land`, `trip-4-land` | One trip, two goods. The bids seen on landing share the 35.00: 20 × 10 against 10 × 20, so 17.50 each |
-| `parcel-1` | Kestrel carries 200 ore for 110.00. It costs 1.05 each instead of 0.85, and the plates 7.00 instead of 6.00 |
+| `parcel-1` | Kestrel carries 200 ore for 110.00. It costs 1.05 each instead of 0.85. The next haul joins the pool before the job ends: (210 + 170) ÷ 400 = 0.95 each, so 80 plates cost 6.50 instead of 6.00 |
 | `bid-1`, `ask-1` | Orders that fill in part. The rest comes back |
 | `package` | One price for three services, shared by the posted prices |
 | `berth-ahead`, `berth-done` | Paid on day 3, earned on day 7 |
 | `crates-1` | Thirty medicine of Vega on board. They are never stock of Lantern |
 | `contract-1` | A promise to buy 100 water: a commitment of 1,000.00, no debt |
 | `reserve:water` | 500.00 set aside. It is counted, so nobody calls it forgotten |
-| `share`, `share-paid` | 120.00 for the members. No cost |
+| `share`, `share-paid` | 120.00 for the members. No cost. Pilot-6 had paid in 100.00 less than a week before, so these 20.00 are a loan that goes back, and 100 − 20 = 80 stay paid in |
 | `toll` | 4.00 without a purpose. The flows ask what it was for |
 
 ## Change the world

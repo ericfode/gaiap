@@ -126,6 +126,7 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `"weight":"0"` on an asset | Nobody can say what it is worth. It takes no share and is unpriced |
 | `weight` on goods | Refused. What you think goods are worth is no price |
 | `"of":"count-1"` | This explains part of what `count-1` could not |
+| `"of":"fill-2"` on goods or a ship | They [come back](#it-comes-back) from that sale, gift or loss |
 
 ### Money words
 
@@ -162,6 +163,17 @@ What a gift is called depends on the other side ([312](../STANDARD.md)). The `pa
 | Somebody joins or leaves | The policy is asked when an event enters the books. What stands in `--prior` is not judged again. A run without `--prior` judges every event by the policy of today |
 | Somebody buys shares of the group | They have a right to a part of it now, so the policy calls them `related` ([101](../STANDARD.md)). Their money is `contributed`, what they get is `distributed` |
 | The policy has no `parties` | Every name is good for every word. Only support and distributions without a name are refused |
+| The other side gets back what it gave within a week | It was [a loan](#it-goes-back), no gift |
+| Somebody cannot pay what they owe you | No gift either. Giving up a claim is a cost, whoever owed it: `spend` `by` the claim `into` `credit` ([310](../examples/book/cases/310-nobody-pays.ndjson)) |
+
+A friend gets no more than the goods would still have brought. The rest is a loss of the group.
+
+| 10 plates that cost 80.00 cr go to a friend for nothing | `distributed` | `expense:impairment:price` |
+|---|---|---|
+| The bids take all 10 at 1.00 cr | 10.00 | 80.00 − 10.00 = 70.00 |
+| The bids take 4 at 1.00 cr. Nobody bids for the other 6 | 4.00 + 48.00 = 52.00 | 32.00 − 4.00 = 28.00 |
+| Nobody bids | 80.00 | |
+| The bids take all 10 at 9.00 cr | 80.00 | |
 
 ## Lots
 
@@ -249,40 +261,10 @@ Charges of the purchase are part of the cost ([303](../STANDARD.md)).
 | Goods given in return | *state* | `out:sold` | |
 | More money back than they cost | `revenue:goods`, `revenue:gain` | *money* | |
 | The same when the game made the swap, and `by` says `grant` | `revenue:grant` | *money* | |
-| Goods that [come back](#goods-sold-and-bought-back), what the sale had brought | *money* | `revenue:goods` | |
-| You paid less than that | `revenue:gain` | `revenue:goods` | |
-| You paid more | *money* | `expense:other` | |
-| Their cost | `expense:goods` | `asset:stock` | |
-| The goods themselves | `out:sold` | *state* | |
 | Goods found before (`of` the gap) | `in:bought` | `in:found` | |
 | They are no longer unpriced | *state* | `in:found` | |
 
-#### Goods sold and bought back
-
-What the same party sells back to you within the limit was never sold ([317](../STANDARD.md)). Nobody has to point it out. The limit is `limits.idleMs` of the policy, or a week if it says nothing.
-
-```mermaid
-flowchart LR
-  B["buy with a party<br/>and a price"] --> Q{{"Sold to that party<br/>within the limit?"}}
-  Q -- "as many units as were sold,<br/>oldest sale first" --> K["back at their old cost"] --> D["price and charges<br/>− what the sale had brought<br/>= other cost, or a gain"]
-  Q -- "every other unit" --> P["an ordinary purchase"]
-```
-
-| 10 water that cost 100.00 cr went to Vega for 200.00 cr. Vega sells you | Sales left | Other cost | Gain | Stock |
-|---|---|---|---|---|
-| 10 for 210.00 cr | 0.00 | 210.00 − 200.00 = 10.00 | | 100.00 |
-| 10 for 180.00 cr | 0.00 | | 200.00 − 180.00 = 20.00 | 100.00 |
-| 4 for 90.00 cr | 120.00 | 90.00 − 80.00 = 10.00 | | 40.00 |
-| 15 for 330.00 cr | 0.00 | 220.00 − 200.00 = 20.00 | | 100.00 + 110.00 = 210.00 |
-
-| Not seen by itself | Write |
-|---|---|
-| A sale longer ago, at the same moment, or to a party whose name nobody saved (`unknown` or none) | `of` on the goods names the sale |
-| Goods you pay for with other goods | The same |
-| A go-between brings the goods back, and the policy calls both `related` ([317](../examples/book/cases/317-go-between.ndjson)) | The same |
-| A price nobody knows, or goods found before (`of` names the gap) | An ordinary `buy`. `gaiap close` lists the two trades |
-
-A sale named with `of` comes back before all others.
+What this party had bought or got from you [comes back](#it-comes-back) at its old cost.
 
 ### `sell`
 
@@ -294,9 +276,9 @@ A sale named with `of` comes back before all others.
 |---|---|---|---|
 | Price of goods | `revenue:goods` | *money* | 60.00 cr |
 | Price of a service in the bundle | *income* | *money* | |
-| Price of an asset, up to its carrying amount | `asset:plant` | *money* | |
+| Price of a ship, facility or right, up to its carrying amount | `asset:plant`, `asset:right` | *money* | |
 | Price above it | `revenue:gain` | *money* | |
-| Carrying amount the price does not cover | `asset:plant` | `expense:impairment` | |
+| Carrying amount the price does not cover | `asset:plant`, `asset:right` | `expense:impairment` | |
 | Charges | *money* | *cost* | 2.00 cr |
 | Cost of the goods, 4 × 300 ÷ 30 | `asset:stock` | `expense:goods` | 40.00 cr |
 | The goods or the asset | *state* | `out:sold` | 4 water |
@@ -326,6 +308,8 @@ A sale named with `of` comes back before all others.
 | Stated cost of what an owner contributes | `equity:contributed` | `asset:stock`, `asset:plant` | |
 | Goods you had lost (`of` the loss), at the cost of that time | `revenue:recovery` | `asset:stock` | |
 
+What this party had bought or got from you [comes back](#it-comes-back) at its old cost. Leave its amount out.
+
 ### `move`
 
 A place, a hold, a wallet and a lot are all places to be.
@@ -353,14 +337,16 @@ A price inside the own books is no income. It stays in the same entry as the goo
 
 ### `begin`
 
+What waits for an order, a contract or a job stays in the pool of its place ([303](../examples/book/cases/303-set-aside.ndjson)). Only a trip, a shipment or a locker takes its cost along.
+
 ```json
 {"id":"queue-1","kind":"begin","at":{"lot":"job-1","place":"foundry","purpose":"plates","actor":"pilot-2"},"data":{"as":"job","goods":[{"item":"ore","units":"30"}],"cash":[{"place":"treasury","amount":"900"}],"from":{"place":"foundry"},"makes":[{"item":"plate","units":"10"}]}}
 ```
 
 | What | From | To | Here |
 |---|---|---|---|
-| Cost of goods set aside, 80 × 30 ÷ 40 | `asset:stock` | `asset:stock`, `asset:plant` | 60.00 cr |
-| Those goods | *state* | *state* | 30 ore |
+| Goods that wait, travel or become an asset | *state* | *state* | 30 ore |
+| Cost of those that travel or become an asset | `asset:stock` | `asset:stock`, `asset:plant` | |
 | Money set aside | `asset:cash` | `asset:restricted` | 9.00 cr |
 | Price of a right or a policy | `asset:cash` | `asset:right`, `asset:advance` | |
 | Goods of others | `custody:owner` | `held:custody` | |
@@ -379,7 +365,7 @@ Without `into`, the lot in `at` takes the cost.
 
 | What | From | To | Here |
 |---|---|---|---|
-| Cost | `asset:stock` | *cost* | 60.00 cr |
+| Cost, 80 × 30 ÷ 40 | `asset:stock` | *cost* | 60.00 cr |
 | Goods into a job | *state* | `held:job` | 30 ore |
 | Goods into anything else | *state* | `out:used`, `out:spent`, `out:given`, `out:lost` | |
 | Goods missed before (`of` the gap), their cost | `equity:unidentified` | *cost* | |
@@ -434,8 +420,8 @@ What still lies in the lot goes back. Cost that is left needs an `into`.
 
 | What | From | To | Here |
 |---|---|---|---|
-| Goods still set aside, their cost | `asset:stock` | `asset:stock` | 50.00 cr |
-| Those goods | *state* | *state* | 5 water |
+| Goods still in the lot | *state* | *state* | 5 water |
+| Their cost, if they had travelled | `asset:stock` | `asset:stock` | |
 | Money still set aside | `asset:restricted` | `asset:cash` | |
 | Cost so far | `asset:wip`, `asset:plant` | *cost* | |
 | Goods already inside a job | `held:job` | `out:lost`, `out:used`, `out:given` | |
@@ -635,12 +621,88 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
 | It is settled, used up or over | `memo:due`, `memo:life`, `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` |
 
+## What comes back, and what goes back
+
+Two deals with the same party can be one deal that never was. The books find it by themselves if both lie within `limits.idleMs` of the policy, or a week if it says nothing.
+
+```mermaid
+flowchart LR
+  S["You sell it or<br/>give it away"] -- "the same party<br/>brings it back" --> N(["Never sold,<br/>never given"])
+  G["A party gives it<br/>or pays it in"] -- "it goes back<br/>to the same party" --> L(["A loan<br/>from the start"])
+```
+
+### It comes back
+
+What the group gets back was neither sold nor given ([317](../STANDARD.md)). It stands at its old cost again. What it costs now, less what it had brought, is other cost or a gain.
+
+```mermaid
+flowchart LR
+  I["buy, gain,<br/>or begin a right"] --> Q{{"Did this party buy or get<br/>such things from you<br/>within the limit?"}}
+  Q -- "yes. The oldest deal first" --> K["back at the old cost"] --> D["what you pay now<br/>− what it had brought<br/>= other cost, or a gain"]
+  Q -- "no, or more units<br/>than had left" --> P["an ordinary purchase<br/>or gift"]
+```
+
+| 10 water that cost 100.00 cr went to Vega for 200.00 cr. Vega sells you | Sales left | Other cost | Gain | Stock |
+|---|---|---|---|---|
+| 10 for 210.00 cr | 0.00 | 210.00 − 200.00 = 10.00 | | 100.00 |
+| 10 for 180.00 cr | 0.00 | | 200.00 − 180.00 = 20.00 | 100.00 |
+| 4 for 90.00 cr | 120.00 | 90.00 − 80.00 = 10.00 | | 40.00 |
+| 15 for 330.00 cr | 0.00 | 220.00 − 200.00 = 20.00 | | 100.00 + 110.00 = 210.00 |
+
+| It left as | And comes back | What you pay now |
+|---|---|---|
+| A sale | With `buy`. A right with `begin` | Price and charges, as one amount |
+| A sale | With `gain`, `given` or `contributed` | The price of the sale. That is what the party gave or [paid in](../examples/book/cases/317-joins.ndjson) |
+| A gift | With `gain` | Nothing. The aid or the distribution is [taken back](../examples/book/cases/317-gift-returned.ndjson) |
+| A gift | With `buy` | Price and charges. It had brought nothing, so all of it is other cost |
+| Goods given for other goods and credits | With any of these | As after a sale. The credits [had been the price](../examples/book/cases/317-after-a-swap.ndjson), if they were more than the goods had cost |
+| A ship, a facility or a right | As a thing of the same kind, also [under another name](../examples/book/cases/317-ship.ndjson) | As above |
+
+| What is undone | From | To |
+|---|---|---|
+| What it had brought | *money*, `asset:stock`, `asset:plant` | `revenue:goods`, `revenue:gain` |
+| You pay more than that | *money* | `expense:other` |
+| Its old cost | `expense:goods`, `expense:aid`, `expense:impairment`, `equity:distributed` | `asset:stock`, `asset:plant` |
+| The goods, the ship | `out:sold`, `out:given` | *state* |
+
+| Not seen by itself | Then |
+|---|---|
+| It left longer ago | `of` on the goods names the event, which then comes back before all others |
+| [Another friend](../examples/book/cases/317-go-between.ndjson) brings it | The same, if the policy calls both `related` |
+| Nobody saved the name of the buyer, or it is `unknown` | It stays a sale. `gaiap close` lists both |
+| Nobody knows the price, or the goods were found before | The same |
+| It leaves and comes in the same moment | [What comes in counts first](#one-moment). It was there before the sale, and nothing came back |
+
+### It goes back
+
+What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). The books correct the entry of that time.
+
+| Pilot-5, a friend, pays in 500.00 cr on day 2. On day 5 the friend gets back | `contributed` | `distributed` | `borrowed` on day 4 |
+|---|---|---|---|
+| 0.00 | 500.00 | 0.00 | 0.00 |
+| 200.00 | 500.00 − 200.00 = 300.00 | 0.00 | 200.00 |
+| 500.00 | 0.00 | 0.00 | 500.00 |
+| 700.00 | 0.00 | 700.00 − 500.00 = 200.00 | 500.00 |
+
+| It came in as | It goes back as |
+|---|---|
+| Money: `contributed`, `support` | Money: `distributed`, `aid`. A share for all owners counts too, from the day it is `declared` |
+| Goods or a ship with a stated cost | As many units of the same item, or a ship of the same kind |
+
+| What was a loan | From | To |
+|---|---|---|
+| It was not paid in or given | *money*, `asset:stock`, `asset:plant` | `equity:contributed`, `revenue:support` |
+| It was borrowed | `liability:borrowed` | *money*, `asset:stock`, `asset:plant` |
+| It goes back | *money*, `asset:stock`, `asset:plant` | `liability:borrowed` |
+| The goods cost more by now | `asset:stock`, `asset:plant` | `expense:other` |
+| They cost less by now | `revenue:gain` | `liability:borrowed` |
+
 ## How a cost is found
 
 ```mermaid
 flowchart TD
   A{{"Do goods leave a place<br/>or a lot?"}}
-  A -- yes --> B["Moving average of that item there:<br/>cost × units ÷ all units"]
+  A -- yes --> B["Moving average of that item there,<br/>also of what waits there for an order:<br/>cost × units ÷ all units"]
   A -- "no, one amount belongs<br/>to several things" --> C{{"More than one<br/>kind of thing?"}}
   C -- no --> D["All of it, by units"]
   C -- yes --> E{{"Has any of them<br/>a price that counts?"}}
@@ -669,6 +731,7 @@ flowchart TD
 | Where | Any place. The best first, each for as many units as its `depth` |
 | When | Seen at most a day before the event, or as long as `limits.freshMs` says. Of each place only the newest |
 | Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
+| Nor | A bid that [only hopes for a bargain](../examples/book/cases/403-bargain.ndjson): below half of what others ask for as many units ([403](../STANDARD.md)) |
 
 Keep old quotes in the policy. The books work out the past again and need the prices of that time.
 
@@ -676,8 +739,9 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 |---|---|
 | Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
 | Fees and freight of a purchase follow what each thing took of the price. If nobody knows one of the prices, they are shared like a price | 0.90 cr over ore for 6.00 cr and gas for 3.00 cr are 0.60 + 0.30 |
-| A pool is one item at one place. With `"pools":"entity"` it is one item everywhere | [303](../examples/book/cases/303-unpriced-pool.ndjson) |
-| Unpriced units leave a pool in proportion. What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
+| A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
+| What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
+| Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
 | Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [308](../examples/book/cases/308-coming-back.ndjson) |
 | For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
@@ -701,10 +765,11 @@ flowchart TD
 | Adds cost to a lot whose cost it takes |
 | Begins a lot, changes a term or books an event that it names |
 | Needs a lot that it ends |
+| Brings something from a party that it hands something to for nothing |
 
 Money has no order inside a moment. What is still below zero when it is over is unexplained.
 
-If two sales or two departures of one moment could both come back, the smaller id comes back first ([103.2](../STANDARD.md)).
+If two sales, gifts or departures of one moment could both come back, the smaller id comes back first ([103.2](../STANDARD.md)).
 
 ## What nobody can explain
 
@@ -743,7 +808,7 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | A gap that it explains | The gap. A later action cannot be the cause, and nobody knows an earlier moment |
 | Two gaps that it joins | The later one |
 | A gap that it gives up | The day you give up |
-| A sale or a loss whose goods come back | The day they come back |
+| A sale, a gift or a loss whose goods come back | The day they come back |
 
 What an event does not explain stays open and keeps its age. If several gaps fit alike, name the oldest ([203](../STANDARD.md)).
 
@@ -796,10 +861,13 @@ Nothing is guessed. The message names the line or the event.
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
 | Support from somebody of your own circle | `pilot-5 belongs to your own circle. What it gives is a contribution` |
 | A distribution to somebody outside | `vega stands outside your own circle. What it gets is aid` |
-| Support from somebody the policy does not list | `Nobody knows who gives this support. What an unknown party gives is a contribution` |
+| Support from somebody the policy does not list | `Nobody knows who gives this. What an unknown party gives is a contribution` |
+| A claim on a friend, given up as a gift | `Giving up what pilot-5 owes is a cost. Use spend into credit` |
 | Another purpose without a decision | `Name in evidence who gave this work another purpose` |
 | A due time or a pledge for a debt that is not there | `loan-9 is no open claim or debt` |
 | Goods bought back from somebody who never had them | `fill-2 went to vega, not to kestrel` |
+| Goods brought back at another price than the sale | `vega had paid 6000 for the water that comes back, not 5000` |
+| Goods bought back in the moment of their sale | `fill-2 is of the same moment, and what comes in counts first. Write this without of` |
 | An explanation larger than the gap | `count-1 leaves 800 unexplained that way here` |
 | An explanation younger than the gap | `A later event cannot explain count-1. Give it the time of count-1` |
 | An explanation older than the gap | `This happened before count-1. Write it without of` |
@@ -812,8 +880,8 @@ Nothing is guessed. The message names the line or the event.
 | `places`, `purposes` | If the list is not empty, every name must be in it |
 | `parties` | Refuses a trade with `self` or a `member`, and a [gift](#gifts) under the wrong word |
 | `pools` | One pool for each place, or one for all |
-| `quotes` | [Shares](#how-a-cost-is-found) one amount over several things |
-| `limits` | `freshMs`: how long a price is good. `idleMs`: how long goods may be away, or sold, and still come back |
+| `quotes` | [Shares](#how-a-cost-is-found) one amount over several things, and tests what a [gift to a friend](#gifts) would have brought |
+| `limits` | `freshMs`: how long a price is good. `idleMs`: how long something may be away, sold, given or lent and still [come or go back](#what-comes-back-and-what-goes-back) |
 
 ## Agreement with the schedules of section 1000
 

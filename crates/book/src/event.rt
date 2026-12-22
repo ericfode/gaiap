@@ -96,7 +96,7 @@ pub fn events(text: &str, j: &mut Journal, scope: &Scope) -> R<Vec<Event>> {
     for e in &mut out {
         e.root = roots.get(&e.id).copied().unwrap_or(e.id);
         let d = &mut e.deed;
-        for of in d.goods.iter_mut().chain(&mut d.used).map(|g| &mut g.of) { *of = roots.get(of).copied().unwrap_or(*of); }
+        for of in d.goods.iter_mut().chain(&mut d.used).chain(d.plant.iter_mut().map(|p| &mut p.goods)).map(|g| &mut g.of) { *of = roots.get(of).copied().unwrap_or(*of); }
         for of in d.by.iter_mut().chain(&mut d.back).map(|l| &mut l.of) { *of = roots.get(of).copied().unwrap_or(*of); }
         for of in d.raws.iter_mut().map(|r| &mut r.of) { *of = roots.get(of).copied().unwrap_or(*of); }
     }

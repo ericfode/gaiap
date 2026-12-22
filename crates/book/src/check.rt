@@ -2,7 +2,7 @@ use ledger::model::{Dims, Journal, require};
 use wire::R;
 use crate::books::MOST;
 use crate::event::{Deed, Event};
-use crate::shape::{Goods, Line, Price, Raw};
+use crate::shape::{Goods, Line, Plant, Price, Raw};
 use crate::words::{GAINS, KINDS, TIMED};
 
 pub fn sound(j: &Journal, e: &Event) -> R<()> {
@@ -69,10 +69,13 @@ fn renamed(e: &Event, raw: &Raw) -> bool {
 fn explained(e: &Event) -> R<()> {
     let (kind, d) = (KINDS[e.kind].name, &e.deed);
     let goods = d.goods.iter().chain(&d.used).any(|g| !g.of.is_none());
+    let assets = |assets: &[Plant]| assets.iter().any(|p| !p.goods.of.is_none());
+    let back = assets(&d.plant);
     let rest = d.by.iter().chain(&d.back).map(|l| l.of).chain(d.raws.iter().map(|r| r.of)).any(|of| !of.is_none());
     let may = ["buy", "gain", "use", "lose", "sell", "move"].contains(&kind);
     require(!goods || may, "These goods cannot explain a gap")?;
-    require(e.effective.is_some() || !goods && !rest, "An event without a time explains nothing")
+    require(!back && !assets(&d.traded) || ["buy", "gain"].contains(&kind) && !assets(&d.traded), "Only an asset that comes back names another event")?;
+    require(e.effective.is_some() || !goods && !back && !rest, "An event without a time explains nothing")
 }
 
 fn gained(how: &str, e: &Event) -> R<()> {

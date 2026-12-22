@@ -176,10 +176,11 @@ impl Desk<'_> {
     }
 
     pub fn plant(&mut self, row: &J) -> R<Plant> {
-        only(row, &DIMS, &["amount", "weight", "wear", "life", "residual"])?;
+        only(row, &DIMS, &["amount", "weight", "wear", "life", "residual", "of"])?;
         let own = self.dims(row)?;
         let mut goods = if own.item.is_none() { Goods::named(self.j, "", Some(1), own) } else { self.stuff(row, Some(1))? };
         goods.price = Price::read(row, "amount")?;
+        goods.of = self.sym(row, "of")?;
         require(goods.price == Price::Silent || row.get("weight").is_none(), BOTH)?;
         let lot = goods.own.or(self.at).lot;
         require(!lot.is_none(), "A plant asset needs its own lot")?;

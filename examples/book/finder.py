@@ -239,8 +239,9 @@ row("Dismantle, or scrap a ship",
     ["asset:cash → asset:plant", "in:bought → held:service", "asset:plant → asset:stock", "asset:plant → expense:impairment", "held:service → out:spent", "in:salvaged → held:free"],
     ("buy", {"plant": [asset("outpost-1", 160000, item="outpost")], "by": [cash()]}, {"place": "quarry", "party": "vega"}),
     ("yield", {"goods": [good("core", 1, 60000)], "into": [line("disposal")], "final": True, "to": {"place": "quarry"}}, {"lot": "outpost-1", "purpose": "fleet"}))
-row("Sell a ship, facility or station", ["asset:plant → asset:cash", "revenue:gain → asset:cash", "asset:cash → expense:fee", "held:service → out:sold"],
-    ("sell", {"plant": [asset("ship-2", 400000)], "charges": [line("fee", 4000)], "by": [cash()]}, {"party": "vega", "purpose": "fleet"}))
+row("Sell a ship, facility or station", ["asset:plant → asset:cash", "revenue:gain → asset:cash", "asset:cash → expense:fee", "asset:plant → expense:impairment", "held:service → out:sold"],
+    ("sell", {"plant": [asset("ship-2", 400000)], "charges": [line("fee", 4000)], "by": [cash()]}, {"party": "vega", "purpose": "fleet"}),
+    ("sell", {"plant": [asset("borealis-station", 1000000)], "by": [cash()]}, {"party": "vega", "purpose": "fleet"}), note="A ship above its carrying amount, then a station below it")
 row("Buy a station with everything in it", ["asset:cash → asset:plant", "asset:cash → asset:stock", "in:bought → held:service", "in:bought → held:free"],
     ("buy", {"total": "840000", "plant": [asset("farm-1", item="farm", weight="500000"), asset("ship-4", item="scout", weight="100000")],
              "goods": [good("water", 100)], "by": [cash()]}, {"place": "borealis", "party": "yard", "purpose": "fleet"}),
@@ -258,7 +259,7 @@ row("Fight in the arena", ["asset:stock → expense:supplies", "held:free → ou
     ("use", {"goods": [good("charge", 2)], "into": [line("supplies")]}, {**AURORA, "purpose": "fleet", "actor": "pilot-3"}), note="The ship comes back whole")
 row("A ship's generator feeds a station", ["asset:stock → expense:upkeep", "asset:stock → expense:aid", "held:free → out:used", "held:free → out:given"],
     ("use", {"goods": [good("fuel", 3)], "into": [line("upkeep")]}, {**AURORA, "purpose": "guest-water", "actor": "pilot-3"}),
-    ("use", {"goods": [good("fuel", 3)], "into": [line("aid")]}, {**AURORA, "party": "kestrel", "actor": "pilot-3"}), note="An own station, then the station of a friend")
+    ("use", {"goods": [good("fuel", 3)], "into": [line("aid")]}, {**AURORA, "party": "vega", "actor": "pilot-3"}), note="An own station, then the station of somebody else")
 row("A store is confiscated or cannot be reached", ["held:free → held:away"],
     ("begin", {"as": "parcel", "goods": [good("water", 5)], "from": {"place": "borealis"}}, {"place": "borealis", "lot": "out-of-reach", "party": "empire"}),
     note="Same cost, with someone else")
@@ -356,8 +357,9 @@ row("Owners or friends pay in", ["equity:contributed → asset:cash", "equity:co
     ("collect", {"from": [line("contributed")], "to": [cash(10000)]}, {"party": "pilot-5"}),
     ("gain", {"how": "contributed", "goods": [good("fuel", 10, 5000)]}, {**AURORA, "party": "pilot-5"}))
 row("Declare and pay a distribution", ["liability:declared → equity:distributed", "asset:cash → liability:declared"],
-    ("apply", {"from": [line("declared", lot="share-out-1")], "to": [line("distributed", 2000)]}, {"party": "pilot-5"}),
-    ("pay", {"from": [cash()], "to": [line("declared", 2000, lot="share-out-1")]}, {"party": "pilot-5"}))
+    ("apply", {"from": [line("declared", lot="share-out-1")], "to": [line("distributed", 2000)]}, {"party": "pilot-6"}),
+    ("pay", {"from": [cash()], "to": [line("declared", 2000, lot="share-out-1")]}, {"party": "pilot-6"}),
+    note="To someone who paid in within the last week it is a loan that goes back")
 row("Borrow, owe interest, repay",
     ["liability:borrowed → asset:cash", "liability:interest → expense:interest", "asset:cash → liability:borrowed", "asset:cash → liability:interest"],
     ("collect", {"from": [line("borrowed", lot="loan-1", dueMs="8000000")], "to": [cash(10000)]}, {"party": "bank"}),
@@ -370,14 +372,14 @@ row("Lend, earn interest, give up on it", ["asset:cash → asset:lent", "revenue
     ("impair", {"claims": [line("lent", 6000, lot="note-1")]}, {"party": "vega"}))
 row("Hold a deposit", ["liability:deposit → asset:cash"], ("collect", {"from": [line("deposit", lot="berth-of-vega")], "to": [cash(500)]}, {"party": "vega"}))
 row("Issue shares or notes", ["equity:contributed → asset:cash", "liability:borrowed → asset:cash", "holder:outstanding → holder:register"],
-    ("collect", {"from": [line("contributed", 5000), line("borrowed", 5000, lot="notes-a", party="bank")], "to": [cash()]}, {"party": "pilot-5"}),
+    ("collect", {"from": [line("contributed", 5000), line("borrowed", 5000, lot="notes-a")], "to": [cash()]}, {"party": "pilot-5"}),
     ("post", {"moves": [{"unit": "share:common", "amount": "50", "from": {"account": "holder:outstanding", "lot": "common"},
                          "to": {"account": "holder:register", "lot": "common", "party": "pilot-5"}}]}))
 row("A borrower you guaranteed stops paying", ["liability:provision → expense:credit", "asset:cash → liability:provision"],
     ("spend", {"by": [line("provision", 3000, lot="guarantee-1")], "into": [line("credit")]}, {"party": "bank"}),
     ("pay", {"from": [cash()], "to": [line("provision", 3000, lot="guarantee-1")]}, {"party": "bank"}))
 row("The group ends", ["asset:cash → equity:distributed", "asset:plant → expense:loss", "held:service → out:lost"],
-    ("pay", {"from": [cash()], "to": [line("distributed", 3000)]}, {"party": "pilot-5"}),
+    ("pay", {"from": [cash()], "to": [line("distributed", 3000)]}, {"party": "pilot-6"}),
     ("lose", {"cause": "given-up", "plant": [asset("mill-1")]}, {**FOUNDRY, "purpose": "refining"}), note="Cash is shared out. What nobody takes over is lost")
 row("Pay a pilot", ["liability:payable → expense:labor", "asset:cash → liability:payable"],
     ("spend", {"by": [line("payable", 600, lot="pay-1")], "into": [line("labor")]}, {"party": "pilot-2", "actor": "pilot-2", "purpose": "trade"}),
@@ -389,7 +391,7 @@ row("Give a ship or facility to a pilot", ["asset:cash → asset:plant", "in:bou
 row("Pilots inside refuel from the faction tank", ["asset:stock → asset:stock", "held:free → held:free"],
     ("move", {"goods": [good("fuel", 5)], "from": AURORA, "to": {"place": "hold:pilot-1"}}, {"actor": "pilot-1"}))
 row("Allies refuel for free", ["asset:stock → expense:aid", "held:free → out:given"],
-    ("use", {"goods": [good("fuel", 5)], "into": [line("aid")]}, {**AURORA, "party": "kestrel"}))
+    ("use", {"goods": [good("fuel", 5)], "into": [line("aid")]}, {**AURORA, "party": "vega"}))
 row("Refuel for free at an ally", ["in:given → held:free"],
     ("gain", {"how": "given", "goods": [good("fuel", 5, None)]}, {"place": "hold:pilot-1", "party": "kestrel", "actor": "pilot-1"}), note="The fuel is unpriced")
 row("A pilot works, travels, waits, is idle or offline",
@@ -423,8 +425,9 @@ row("Nobody finds the cause of a loss in time", ["equity:unidentified → expens
     ("lose", {"cause": "shrinkage", "goods": [good("ore", 4, of="hole")]}, FOUNDRY))
 row("A count is taken", ["memo:contra → memo:counted"], ("count", {"goods": [good("meal", 97)]}, AURORA), note="Here it agrees")
 row("Nobody could count", ["memo:contra → memo:unknown"], ("count", {"goods": [good("gas", None)]}, FOUNDRY))
-row("A debt is forgiven", ["revenue:gain → liability:payable"],
-    ("apply", {"from": [line("gain")], "to": [line("payable", 500, lot="rent-1")]}, {"party": "yard"}))
+row("A debt is forgiven", ["revenue:gain → liability:payable", "equity:contributed → liability:borrowed"],
+    ("apply", {"from": [line("gain")], "to": [line("payable", 500, lot="rent-1")]}, {"party": "yard"}),
+    ("apply", {"from": [line("contributed")], "to": [line("borrowed", 5000, lot="notes-a")]}, {"party": "pilot-5"}), note="A friend or an unknown party pays it in")
 row("The server says the result is uncertain", [], note="Say nothing until a record or a count settles it")
 row("Reset, rollback, new version", ["asset:cash → expense:fee", "expense:fee → asset:cash"],
     ("spend", {"by": [cash(75)], "into": [line("fee")]}, {}, {"id": "undone", "t": 9000000}),

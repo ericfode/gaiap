@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require};
 use ledger::policy::Pools;
-use tally::release;
+use tally::{release, split};
 use wire::R;
 use crate::folk::Folk;
 use crate::price::{Part, Prices, Taker};
 use crate::shape::{Goods, Hold};
-use crate::words::{CUSTODY, SHELLS};
+use crate::words::{ASIDE, CUSTODY, SHELLS};
 
 const SHORT: &str = "The books hold less than this takes";
 pub const MOST: u128 = i64::MAX as u128;
@@ -33,6 +33,7 @@ pub struct Lot {
     pub life: Sym,
     pub residual: u64,
     pub worn: Worn,
+    pub handed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,16 +45,14 @@ pub struct Worn {
     pub charged: u64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Gone {
     pub units: u64,
     pub blank: u64,
-    pub cost: u64,
-    pub price: u64,
-    pub income: u32,
-    pub expense: u32,
-    pub out: u32,
-    pub void: u32,
+    pub plain: u64,
+    pub income: Vec<(u32, u64)>,
+    pub expense: Vec<(u32, u64)>,
+    pub out: Option<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,12 +63,38 @@ pub struct When {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Deal {
-    pub sold: bool,
+    pub handed: bool,
+    pub right: bool,
     pub party: Sym,
     pub item: Sym,
     pub when: When,
     pub turn: u64,
     pub event: Sym,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Gift {
+    pub party: Sym,
+    pub item: Sym,
+    pub when: When,
+    pub turn: u64,
+    pub event: Sym,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Given {
+    pub units: u64,
+    pub amount: u64,
+    pub giver: u32,
+    pub into: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Loan {
+    pub giver: u32,
+    pub into: u32,
+    pub debt: u32,
+    pub amount: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -85,6 +110,8 @@ pub enum Old {
     Lot(Sym, Option<Lot>),
     Gone(Deal, Option<Gone>),
     Trip(Trip, Option<(u64, u64)>),
+    Gift(Gift, Option<Given>),
+    Loan(Sym, Loan),
     Moved(u32, u64),
 }
 
@@ -130,6 +157,7 @@ pub struct Books {
     pub cr: Sym,
     pub watched: BTreeSet<u32>,
     pub folk: Folk,
+    pub stirred: BTreeSet<Sym>,
     full: Option<u32>,
     idle: u64,
     prices: Prices,
@@ -140,34 +168,57 @@ pub struct Books {
     turns: u64,
     gone: BTreeMap<Deal, Gone>,
     deals: BTreeMap<(Sym, Sym), Vec<Deal>>,
+    gifts: BTreeMap<Gift, Given>,
+    loans: BTreeMap<Sym, Vec<Loan>>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     gaps: BTreeMap<(Sym, u32, bool), i128>,
     cells: BTreeMap<Sym, Vec<u32>>,
-    pools: BTreeMap<(Sym, Sym), i128>,
+    pools: BTreeMap<Basin, i128>,
     pledges: BTreeMap<Sym, Vec<u32>>,
 }
+
+type Basin = (Sym, Sym, Sym);
 
 const LONGEST: usize = 192;
 
 impl Gone {
+    pub fn price(&self) -> u64 { self.plain + sum(&self.income) }
+
+    pub fn cost(&self) -> u64 { self.plain + sum(&self.expense) }
+
     fn part(&self, units: u64) -> Gone {
         let of = |amount: u64| share(amount, self.units, units);
-        Gone { units, blank: of(self.blank), cost: of(self.cost), price: of(self.price), ..*self }
+        let plain = of(self.plain);
+        let cut = |ends: &[(u32, u64)]| cut(ends, of(self.plain + sum(ends)) - plain);
+        Gone { units, blank: of(self.blank), plain, income: cut(&self.income), expense: cut(&self.expense), out: self.out }
     }
 
-    fn less(&self, now: Gone) -> Gone {
-        Gone { units: self.units - now.units, blank: self.blank - now.blank, cost: self.cost - now.cost, price: self.price - now.price, ..*self }
+    fn less(&self, now: &Gone) -> Gone {
+        let rest = |all: &[(u32, u64)], some: &[(u32, u64)]| all.iter().zip(some).map(|(all, some)| (all.0, all.1 - some.1)).collect();
+        Gone {
+            units: self.units - now.units, blank: self.blank - now.blank, plain: self.plain - now.plain,
+            income: rest(&self.income, &now.income), expense: rest(&self.expense, &now.expense), out: self.out,
+        }
     }
 }
 
+fn sum(ends: &[(u32, u64)]) -> u64 { ends.iter().map(|end| end.1).sum() }
+
+fn cut(ends: &[(u32, u64)], total: u64) -> Vec<(u32, u64)> {
+    let held: Vec<u64> = ends.iter().map(|end| end.1).collect();
+    ends.iter().zip(split(total, &held).unwrap_or(held.clone())).map(|(end, amount)| (end.0, amount)).collect()
+}
+
 impl Pool {
+    pub fn plain(cost: u32) -> Pool { Pool { units: cost, blank: cost, cost, written: cost, place: NONE, rests: NONE, gap: NONE } }
+
     pub fn near(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
 }
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 } }
+        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false }
     }
 }
 
@@ -177,7 +228,8 @@ impl Books {
         let Rules { scope, idle, prices, folk } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), folk, full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(),
+            watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
+            deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
         }
     }
@@ -319,9 +371,12 @@ impl Books {
                 Old::Lot(id, None) => { self.lots.remove(id); }
                 Old::Lot(id, Some(lot)) => { self.lots.insert(*id, lot.clone()); }
                 Old::Gone(deal, None) => { self.forget(*deal); }
-                Old::Gone(deal, Some(before)) => { self.gone.insert(*deal, *before); }
+                Old::Gone(deal, Some(before)) => { self.gone.insert(*deal, before.clone()); }
                 Old::Trip(trip, None) => { self.trips.remove(trip); }
                 Old::Trip(trip, Some(before)) => { self.trips.insert(*trip, *before); }
+                Old::Gift(gift, None) => { self.gifts.remove(gift); }
+                Old::Gift(gift, Some(before)) => { self.gifts.insert(*gift, *before); }
+                Old::Loan(event, loan) => { self.lend(*event, *loan, false); }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
             }
         }
@@ -336,13 +391,18 @@ impl Books {
         self.sums[cell as usize] += delta;
         let mut now = self.sums[cell as usize].unsigned_abs();
         if !step.gap.is_none() && self.loose(cell) { *self.gaps.entry((step.gap, cell, step.found)).or_insert(0) += delta; }
-        if self.scope == Pools::Entity && self.j.element(cell) == Element::Held {
-            let c = self.j.cells[cell as usize];
-            let pool = self.pools.entry((c.unit, c.at.lot)).or_insert(0);
+        if let Some(basin) = self.basin(cell) {
+            let pool = self.pools.entry(basin).or_insert(0);
             *pool += delta;
             now = now.max(pool.unsigned_abs());
         }
         if now > MOST { self.full = Some(cell); }
+    }
+
+    fn basin(&self, cell: u32) -> Option<Basin> {
+        let c = self.j.cells[cell as usize];
+        let lot = match self.code(cell) { ASIDE => NONE, "held:free" | "held:transit" | "held:away" => c.at.lot, _ => return None };
+        Some((c.unit, if self.scope == Pools::Entity { NONE } else { c.at.place }, lot))
     }
 
     pub fn loose(&self, cell: u32) -> bool {
@@ -359,10 +419,16 @@ impl Books {
     }
 
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool) -> R<Vec<Part>> {
-        self.prices.fair(takers, amount, bid, self.times.get(&self.id).map(|when| when.time))
+        self.prices.fair(takers, amount, bid, self.now())
     }
 
+    pub fn test(&self, takers: &mut [Taker]) -> R<()> { self.prices.test(takers, self.now()) }
+
+    fn now(&self) -> Option<u64> { self.times.get(&self.id).map(|when| when.time) }
+
     pub fn lot(&self, id: Sym) -> Option<&Lot> { self.lots.get(&id) }
+
+    pub fn vacant(&self, id: Sym) -> bool { self.lots.get(&id).map(|lot| !lot.open && lot.handed).unwrap_or(true) }
 
     pub fn live(&self, id: Sym) -> R<Lot> {
         match self.lots.get(&id) {
@@ -376,17 +442,19 @@ impl Books {
         self.saved.push(Old::Lot(id, old));
     }
 
-    pub fn leave(&mut self, sold: bool, item: Sym, party: Sym, gone: Gone) {
-        let wanted = sold && self.named(party) || self.asked.contains(&self.id);
-        let when = match self.times.get(&self.id) { Some(when) if wanted => *when, _ => return };
+    pub fn leave(&mut self, handed: bool, item: Sym, party: Sym, gone: Gone) {
+        let wanted = handed && self.named(party) || self.asked.contains(&self.id);
+        let when = match self.times.get(&self.id) { Some(when) if wanted && gone.units > 0 => *when, _ => return };
         self.turns += 1;
-        let deal = Deal { sold, party, item, when, turn: self.turns, event: self.id };
+        let deal = Deal { handed, right: gone.out.is_none(), party, item, when, turn: self.turns, event: self.id };
         self.gone.insert(deal, gone);
         self.deals.entry((self.id, item)).or_insert_with(Vec::new).push(deal);
         self.saved.push(Old::Gone(deal, None));
     }
 
-    fn named(&self, party: Sym) -> bool { !party.is_none() && self.j.text(party) != "unknown" }
+    pub fn named(&self, party: Sym) -> bool { !party.is_none() && self.j.text(party) != "unknown" }
+
+    pub fn past(&self, deal: &Deal) -> bool { self.now() > Some(deal.when.time) }
 
     fn forget(&mut self, deal: Deal) {
         self.gone.remove(&deal);
@@ -397,30 +465,95 @@ impl Books {
 
     pub fn deals(&self, event: Sym, item: Sym) -> Vec<Deal> { self.deals.get(&(event, item)).cloned().unwrap_or_default() }
 
-    pub fn recent(&self, party: Sym, item: Sym, units: u64) -> Vec<Deal> {
-        let now = match self.times.get(&self.id) { Some(when) if self.named(party) => when.time, _ => return Vec::new() };
-        let since = Deal { sold: true, party, item, when: self.since(now), turn: 0, event: NONE };
+    pub fn recent(&mut self, party: Sym, item: Sym, right: bool, units: u64) -> Vec<Gone> {
+        let now = match self.now() { Some(now) if self.named(party) => now, _ => return Vec::new() };
+        let since = Deal { handed: true, right, party, item, when: self.since(now), turn: 0, event: NONE };
         let (mut deals, mut open) = (Vec::new(), 0u64);
         for (deal, gone) in self.gone.range(since..Deal { when: When { time: now, name: 0 }, ..since }) {
             if open >= units { break; }
             open += gone.units;
             deals.push(*deal);
         }
-        deals
+        self.back(&deals, units)
     }
 
     pub fn back(&mut self, deals: &[Deal], units: u64) -> Vec<Gone> {
         let (mut rest, mut back) = (units, Vec::new());
         for deal in deals {
-            let before = match self.gone.get(deal) { Some(gone) if rest > 0 => *gone, _ => continue };
+            let before = match self.gone.get(deal) { Some(gone) if rest > 0 => gone.clone(), _ => continue };
             let now = before.part(rest.min(before.units));
+            if now.units == before.units { self.gone.remove(deal); } else { self.gone.insert(*deal, before.less(&now)); }
             self.saved.push(Old::Gone(*deal, Some(before)));
-            if now.units == before.units { self.gone.remove(deal); } else { self.gone.insert(*deal, before.less(now)); }
             rest -= now.units;
             back.push(now);
         }
         back
     }
+
+    pub fn receive(&mut self, item: Sym, given: Given) {
+        let (when, party) = (self.times.get(&self.id).copied(), self.j.cells[given.giver as usize].at.party);
+        let when = match when { Some(when) if given.amount > 0 && self.named(party) => when, _ => return };
+        self.turns += 1;
+        let gift = Gift { party, item, when, turn: self.turns, event: self.id };
+        self.gifts.insert(gift, given);
+        self.saved.push(Old::Gift(gift, None));
+    }
+
+    pub fn repay(&mut self, party: Sym, item: Sym, units: u64) -> R<(u64, u64)> {
+        let now = match self.now() { Some(now) if self.named(party) => now, _ => return Ok((0, 0)) };
+        let since = Gift { party, item, when: self.since(now), turn: 0, event: NONE };
+        let known: Vec<(Gift, Given)> = self.gifts.range(since..Gift { when: When { time: now, name: usize::MAX }, ..since }).map(|(gift, given)| (*gift, *given)).collect();
+        let debt = if known.is_empty() { return Ok((0, 0)) } else { self.money("liability:borrowed", Dims { party, ..NOWHERE })? };
+        let (mut back, mut owed) = (0, 0);
+        for (gift, before) in known {
+            let some = before.units.min(units - back);
+            let amount = share(before.amount, before.units, some);
+            if some == 0 { continue; }
+            if some == before.units { self.gifts.remove(&gift); } else { self.gifts.insert(gift, Given { units: before.units - some, amount: before.amount - amount, ..before }); }
+            self.saved.push(Old::Gift(gift, Some(before)));
+            let loan = Loan { giver: before.giver, into: before.into, debt, amount };
+            self.lend(gift.event, loan, true);
+            self.saved.push(Old::Loan(gift.event, loan));
+            back += some;
+            owed += amount;
+        }
+        Ok((back, owed))
+    }
+
+    fn lend(&mut self, event: Sym, loan: Loan, more: bool) {
+        let loans = self.loans.entry(event).or_insert_with(Vec::new);
+        let same = loans.iter().position(|old| (old.giver, old.into, old.debt) == (loan.giver, loan.into, loan.debt));
+        match same {
+            None => loans.push(loan),
+            Some(at) => {
+                loans[at].amount = if more { loans[at].amount + loan.amount } else { loans[at].amount - loan.amount };
+                if loans[at].amount == 0 { loans.remove(at); }
+            }
+        }
+        let amount = if more { loan.amount as i128 } else { -(loan.amount as i128) };
+        self.sums[loan.debt as usize] -= amount;
+        self.sums[loan.giver as usize] += amount;
+        self.stirred.insert(event);
+    }
+
+    pub fn lent(&self, event: Sym, steps: Vec<Step>) -> Vec<Step> {
+        let mut loans = match self.loans.get(&event) { Some(loans) if !loans.is_empty() => loans.clone(), _ => return steps };
+        let mut out = Vec::new();
+        for step in steps {
+            let mut left = step.amount;
+            for loan in loans.iter_mut().filter(|loan| loan.giver == step.from && loan.into == step.to) {
+                let some = loan.amount.min(left);
+                if some == 0 { continue; }
+                if loan.debt != step.to { out.push(Step { amount: some, from: loan.debt, ..step }); }
+                loan.amount -= some;
+                left -= some;
+            }
+            if left > 0 { out.push(Step { amount: left, ..step }); }
+        }
+        out
+    }
+
+    pub fn time(&self, event: Sym) -> Option<u64> { self.times.get(&event).map(|when| when.time) }
 
     pub fn cells(&self, lot: Sym) -> Vec<u32> {
         let mut found = match self.cells.get(&lot) { None => Vec::new(), Some(cells) => cells.clone() };
@@ -449,12 +582,12 @@ impl Books {
 
     pub fn pool(&mut self, hold: Hold, item: Sym, unit: Sym, blank: Sym) -> R<Pool> {
         let (account, at) = self.shelf(hold)?;
-        let fitted = account == "held:service";
-        let wide = Dims { place: if self.scope == Pools::Entity && !fitted { NONE } else { at.place }, item, ..at };
+        let (fitted, aside) = (account == "held:service", account == ASIDE);
+        let wide = Dims { place: if self.scope == Pools::Entity && !fitted { NONE } else { at.place }, item, lot: if aside { NONE } else { at.lot }, ..at };
         let (cost, written) = if fitted { ("asset:plant", "asset:wear") } else { ("asset:stock", "asset:writedown") };
-        let rests = if ["held:free", "held:reserved"].contains(&account) { at.place } else { NONE };
+        let rests = if aside || account == "held:free" { at.place } else { NONE };
         Ok(Pool {
-            units: self.cell(unit, account, at)?, blank: self.cell(blank, account, wide)?,
+            units: self.cell(unit, account, at)?, blank: self.cell(blank, if aside { "held:free" } else { account }, wide)?,
             cost: self.money(cost, wide)?, written: self.money(written, wide)?, place: at.place, rests, gap: NONE,
         })
     }
@@ -468,9 +601,7 @@ impl Books {
 
     pub fn stock(&self, pool: &Pool) -> u64 {
         if !pool.gap.is_none() { return self.lost(pool.gap, pool.units); }
-        let c = self.j.cells[pool.units as usize];
-        if self.scope == Pools::Place { return self.has(pool.units); }
-        whole(self.pools.get(&(c.unit, c.at.lot)).copied().unwrap_or(0))
+        match self.basin(pool.units) { None => self.has(pool.units), Some(basin) => whole(self.pools.get(&basin).copied().unwrap_or(0)) }
     }
 
     pub fn value(&self, pool: &Pool, units: u64) -> u64 {
@@ -484,11 +615,10 @@ impl Books {
             require(!self.strict, SHORT)?;
             self.find(pool, units - here)?;
         }
-        let all = self.stock(pool);
-        Ok(Load {
-            units, blank: share(self.has(pool.blank), all, units), cost: share(self.has(pool.cost), all, units),
-            written: share(self.owes(pool.written), all, units), moved: share(self.moved(pool.cost), all, units),
-        })
+        let (all, written) = (self.stock(pool), self.owes(pool.written));
+        let part = |amount: u64| share(amount, all, units);
+        let net = part(whole(self.balance(pool.cost) + self.balance(pool.written)));
+        Ok(Load { units, blank: part(self.has(pool.blank)), cost: net + part(written), written: part(written), moved: part(self.moved(pool.cost)) })
     }
 
     fn reclaim(&mut self, pool: &Pool, units: u64) -> R<Load> {
@@ -501,9 +631,9 @@ impl Books {
     }
 
     pub fn find(&mut self, pool: &Pool, units: u64) -> R<()> {
+        let at = Dims { place: pool.place, ..self.j.cells[pool.units as usize].at };
         for cell in [pool.units, pool.blank] {
-            let c = self.j.cells[cell as usize];
-            let from = self.cell(c.unit, "in:found", Dims { place: pool.place, ..c.at })?;
+            let from = self.cell(self.j.cells[cell as usize].unit, "in:found", at)?;
             self.step(units, from, cell, Basis::Unexplained, self.id);
         }
         Ok(())

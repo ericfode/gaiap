@@ -12,16 +12,17 @@ MINER, OLD_HAULER, NEW_HAULER, SCOUT, NEW_SCOUT, SMELTER, HALL, DRONE = 1000, 15
 MINED = 20 * FUEL + 2 * MINER
 HAULED = MINED + 10 * FUEL + 2 * OLD_HAULER
 CARRIED = MINED + 11000
-SMELTED, SMELTED_DEAR = HAULED + 10 * FUEL + SMELTER, CARRIED + 10 * FUEL + SMELTER
+SMELTED, SMELTED_MIXED = HAULED + 10 * FUEL + SMELTER, (CARRIED + HAULED) // 2 + 10 * FUEL + SMELTER
 TRIP = 5 * FUEL + OLD_HAULER
 LAMPS = SMELTED // 4 + 1000 + TRIP // 2
 TEA = 5000 + 12 * FUEL + 2 * SCOUT
-LAST_POOL = SMELTED_DEAR // 2 + SMELTED
+LAST_POOL = SMELTED_MIXED // 2 + SMELTED_MIXED
 
 WATER_POOL_AT_BOREALIS = 30 * WATER
 GUEST_WATER = 24 * WATER + 100 * WATER_WITH_FREIGHT
-PLATES_SOLD = 15500 + (15500 + SMELTED // 2 + TRIP // 2) + (SMELTED_DEAR // 2 + TRIP // 2)
+PLATES_SOLD = 15500 + (15500 + SMELTED // 2 + TRIP // 2) + (SMELTED_MIXED // 2 + TRIP // 2)
 LAST_TRIP = LAST_POOL // 2 + TRIP
+SOLD_FROM_THE_ASK = (2 * LAST_TRIP * 20 + 30) // (2 * 30)
 RAIDED_SHIP = 150000 - 7 * OLD_HAULER
 
 TREASURY = (500000 - 50000 - 9000 - 7000 - 50000 + 180000 - 36000 - 3600 - 63000 + 30000 + 9000 + 3100 - 76000 - 4500 - 80000 - 11000 + 10000
@@ -40,7 +41,7 @@ CLOSING = {
     "asset:stock place=aurora item=filter": 2 * FILTER,
     "asset:stock place=aurora item=fuel": (100 + 50 - 4 * 12 - 20 - 10) * FUEL,
     "asset:stock place=borealis item=water": 6 * WATER,
-    "asset:stock place=borealis item=plate": LAST_TRIP // 3,
+    "asset:stock place=borealis item=plate": LAST_TRIP - SOLD_FROM_THE_ASK,
     "asset:stock place=borealis item=relic": 48000,
     "asset:stock place=foundry item=plate": LAST_POOL // 2,
     "asset:stock place=foundry item=fuel": (60 + 40 - 5 * 10 - 5 * 5) * FUEL,
@@ -70,8 +71,8 @@ CLOSING = {
     "liability:payable lot=hauler-2-bill party=yard": -100000,
     "liability:payable lot=upkeep-bill-2 party=yard": -6000,
     "equity:opening": -1922500,
-    "equity:contributed party=pilot-6": -(30000 + 10000),
-    **{f"equity:distributed party=pilot-{number}": 2000 for number in range(1, 7)},
+    "equity:contributed party=pilot-6": -(30000 + 10000 - 2000),
+    **{f"equity:distributed party=pilot-{number}": 2000 for number in range(1, 6)},
     "equity:unidentified place=treasury": -3100,
     "revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=guests": -120 * 1500,
     "revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=vega": -6000,
@@ -85,7 +86,7 @@ CLOSING = {
     "revenue:goods place=borealis item=lamp purpose=lamps actor=pilot-4 party=vega": -2 * 20000,
     "revenue:goods place=borealis item=tea purpose=night-route actor=pilot-5 party=vega": -4 * 8000,
     "expense:goods place=borealis item=plate purpose=sell-plates actor=pilot-4 party=vega": PLATES_SOLD,
-    "expense:goods place=borealis item=plate lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": 2 * LAST_TRIP // 3,
+    "expense:goods place=borealis item=plate lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": SOLD_FROM_THE_ASK,
     "expense:goods place=borealis item=lamp purpose=lamps actor=pilot-4 party=vega": 2 * LAMPS,
     "expense:goods place=borealis item=tea purpose=night-route actor=pilot-5 party=vega": 4 * TEA,
     "expense:fee place=borealis purpose=sell-plates actor=pilot-4 party=vega": 200 + 400 + 300,
@@ -258,14 +259,14 @@ TRAPS = [
     ("`count-5-money`", "36.00 short on day 5. The late receipt of story 6 explains it, and the books close the gap themselves"),
     ("`water-day-6`", "Freight inside the price: 60 water cost 600 + 30, so 10.50 each"),
     ("`trip-2-land`, `trip-4-land`", "One trip, two goods. The bids seen on landing share the 35.00: 20 × 10 against 10 × 20, so 17.50 each"),
-    ("`parcel-1`", "Kestrel carries 200 ore for 110.00. It costs 1.05 each instead of 0.85, and the plates 7.00 instead of 6.00"),
+    ("`parcel-1`", "Kestrel carries 200 ore for 110.00. It costs 1.05 each instead of 0.85. The next haul joins the pool before the job ends: (210 + 170) ÷ 400 = 0.95 each, so 80 plates cost 6.50 instead of 6.00"),
     ("`bid-1`, `ask-1`", "Orders that fill in part. The rest comes back"),
     ("`package`", "One price for three services, shared by the posted prices"),
     ("`berth-ahead`, `berth-done`", "Paid on day 3, earned on day 7"),
     ("`crates-1`", "Thirty medicine of Vega on board. They are never stock of Lantern"),
     ("`contract-1`", "A promise to buy 100 water: a commitment of 1,000.00, no debt"),
     ("`reserve:water`", "500.00 set aside. It is counted, so nobody calls it forgotten"),
-    ("`share`, `share-paid`", "120.00 for the members. No cost"),
+    ("`share`, `share-paid`", "120.00 for the members. No cost. Pilot-6 had paid in 100.00 less than a week before, so these 20.00 are a loan that goes back, and 100 − 20 = 80 stay paid in"),
     ("`toll`", "4.00 without a purpose. The flows ask what it was for"),
 ]
 
@@ -280,7 +281,7 @@ WORKINGS = [
     ("fleet", "−70 − 25", "Insurance, a repair"),
     ("night-route", "4 × (80 − 50 − 48 − 10 − 1)", "Tea, fuel, wear, fee"),
     ("borealis-upkeep", "−24 × 10", "Water for the crew"),
-    ("sell-plates", "1,040 − 755 − 11 − 30 − 1,550", "100 plates, their cost, fees, licence, the raid"),
+    ("sell-plates", "1,040 − 748.33 − 11 − 30 − 1,550", "100 plates, their cost, fees, licence, the raid"),
     ("unassigned", "−4 − 80", "The toll, the relics"),
 ]
 
@@ -389,7 +390,7 @@ def guide(events):
         "## What came of each purpose", "", *table(("Purpose", "Result", "What the numbers are", "Verdict of `flows`"), purposes, (1,)), "",
         f"Together {money(NET)}. `mine-ore`, `haul-ore`, `make-plates` and `fuel-stores` pass all their cost on: `feeds`. `aurora-tank` built its tank: `serves`. `new-hauler` is `unfinished`.", "",
         "## What is there", "", *table(("Line", "1 December", "11 December", "What it is"), lines, (1, 2)), "",
-        f"19,225 + 400 brought by pilot-6 − 120 shared out + 31 unexplained − 1,203 = {money(1922500 + 40000 - 12000 + 3100 + NET)}.", "",
+        f"19,225 + 380 brought by pilot-6 − 100 shared out + 31 unexplained − 1,196.33 = {money(1922500 + 38000 - 10000 + 3100 + NET)}.", "",
         "## What an outsider can check", "", "```mermaid", "flowchart LR",
         '  S["plates-sold-3<br/>20 plates go to Vega"] --> B["Books<br/>20 × 12 = 240"] & P["Posted fill<br/>20 × 10 = 200"]',
         '  B --> X["Statement<br/>sold on exchanges 1,760.00"]', '  P --> C["Counters of the pilots<br/>rose by 1,720.00"]', '  X & C --> N{{"contradicted"}}', "```", "",

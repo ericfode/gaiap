@@ -1,0 +1,72 @@
+use ledger::model::{Basis, Dims, NONE, Sym, require};
+use wire::R;
+use crate::books::{Books, Given, Gone, MOST, Pool};
+use crate::money::End;
+use crate::shape::{Goods, Price};
+
+pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Vec<Gone>, Sym)> {
+    let (party, units) = (b.fill(g.own).party, g.units.unwrap_or(0));
+    let named = b.deals(g.of, g.item);
+    for deal in &named {
+        let of = b.j.text(g.of);
+        require(deal.handed, "").map_err(|_| format!("{of} lost these goods. Use gain as recovered"))?;
+        require(b.named(deal.party), "").map_err(|_| format!("{of} does not name who took the {}. Write this without of", b.j.text(g.item)))?;
+        require(b.past(deal), "").map_err(|_| format!("{of} is of the same moment, and what comes in counts first. Write this without of"))?;
+        require(priced, "Nobody knows what was paid for the goods that came back. Write this without of")?;
+    }
+    let mut back = b.back(&named, units);
+    if !priced || named.is_empty() && !g.of.is_none() { return Ok((back, g.of)); }
+    let rest = units - units_of(&back);
+    back.extend(b.recent(party, g.item, false, rest));
+    Ok((back, NONE))
+}
+
+pub fn units_of(back: &[Gone]) -> u64 { back.iter().map(|gone| gone.units).sum() }
+
+pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[Gone], price: u64) -> R<Vec<End>> {
+    let gain = b.money("revenue:gain", at)?;
+    let (mut rest, mut ends) = (price, Vec::new());
+    for gone in back {
+        for (cell, amount) in std::iter::once((to.cost, gone.plain)).chain(gone.income.iter().copied()) {
+            let paid = amount.min(rest);
+            rest -= paid;
+            ends.push(End { cell, amount: paid, basis: b.basis, gap: NONE });
+            b.step(amount - paid, gain, cell, b.basis, NONE);
+        }
+        for (cell, amount) in &gone.expense { b.step(*amount, *cell, to.cost, Basis::Allocated, NONE); }
+        if let Some((out, void)) = gone.out {
+            b.step(gone.units, out, to.units, b.basis, NONE);
+            b.step(gone.blank, void, to.blank, Basis::Allocated, NONE);
+        }
+    }
+    ends.push(End { cell: b.money("expense:other", at)?, amount: rest, basis: b.basis, gap: NONE });
+    Ok(ends)
+}
+
+pub fn regain(b: &mut Books, to: &Pool, giver: &str, g: &Goods) -> R<Goods> {
+    let at = b.fill(g.own);
+    let (back, of) = returned(b, g, true)?;
+    if back.is_empty() { return Ok(g.clone()); }
+    let units = g.units.unwrap_or(0) - units_of(&back);
+    let paid = free(b, to, giver, at, &back)?;
+    let price = match g.price {
+        Price::Is(all) => {
+            require(all == paid || all > paid && units > 0, "")
+                .map_err(|_| format!("{} had paid {paid} for the {} that comes back, not {all}", b.j.text(at.party), b.j.text(g.item)))?;
+            if all > paid { Price::Is(all - paid) } else { Price::Unknown }
+        }
+        price => price,
+    };
+    Ok(Goods { units: Some(units), price, of, ..g.clone() })
+}
+
+pub fn free(b: &mut Books, to: &Pool, giver: &str, at: Dims, back: &[Gone]) -> R<u64> {
+    let paid: u128 = back.iter().map(|gone| gone.price() as u128).sum();
+    require(paid <= MOST, "These numbers add up to more than the books can keep")?;
+    let from = b.money(giver, at)?;
+    for end in undo(b, to, at, back, paid as u64)? {
+        b.step(end.amount, from, end.cell, end.basis, NONE);
+        b.receive(NONE, Given { units: end.amount, amount: end.amount, giver: from, into: end.cell });
+    }
+    Ok(paid as u64)
+}

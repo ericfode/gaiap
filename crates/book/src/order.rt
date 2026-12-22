@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::model::{NONE, Sym};
+use ledger::chart::code;
+use ledger::model::{Dims, NONE, Sym};
 use ledger::policy::Pools;
 use crate::books::Books;
 use crate::event::Event;
-use crate::shape::{Goods, Hold, Line, Sort};
-use crate::words::{CUSTODY, KINDS, PLANT, SHELLS};
+use crate::money::{GIVERS, GIVES};
+use crate::shape::{Hold, Line, Sort};
+use crate::words::{ASIDE, CUSTODY, KINDS, PLANT, RIGHT, SHELLS, shell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Well {
@@ -14,7 +16,9 @@ pub enum Well {
     Terms(Sym),
     Cost(Sym),
     Goods(Sym, Sym),
+    Pool(Sym, Sym),
     Return(Sym),
+    Gift(Sym),
 }
 
 pub struct Ties {
@@ -34,9 +38,17 @@ pub struct Queue {
     pub looped: BTreeSet<usize>,
 }
 
+#[derive(Debug, Clone, Copy)]
 struct Berth {
     place: Sym,
-    plant: bool,
+    shell: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Shelf {
+    key: Sym,
+    lot: Sym,
+    pool: Sym,
 }
 
 pub struct Moment<'a> {
@@ -148,17 +160,17 @@ impl<'a> Moment<'a> {
         let mut berths = BTreeMap::new();
         for e in events {
             if KINDS[e.kind].name == "begin" {
-                berths.insert(e.at.lot, Berth { place: e.at.place, plant: books.j.text(e.deed.word) == SHELLS[PLANT].name });
+                berths.insert(e.at.lot, Berth { place: e.at.place, shell: shell(books.j.text(e.deed.word)).unwrap_or(RIGHT) });
             }
             if !fresh(KINDS[e.kind].name) { continue; }
-            for p in &e.deed.plant { berths.insert(p.lot, Berth { place: p.goods.own.or(e.at).place, plant: true }); }
+            for p in &e.deed.plant { berths.insert(p.lot, Berth { place: p.goods.own.or(e.at).place, shell: PLANT }); }
         }
         Moment { books, berths }
     }
 
     pub fn ties(&self, e: &Event) -> Ties {
         let (kind, d) = (KINDS[e.kind].name, &e.deed);
-        let place = if e.at.place.is_none() { self.berth(e.at.lot).0 } else { e.at.place };
+        let place = if e.at.place.is_none() { self.place(e.at.lot) } else { e.at.place };
         let mut tie = Ties { feeds: vec![Well::Event(e.root)], draws: Vec::new() };
         if d.doubt { return tie; }
         let ends = kind == "close" || kind == "yield" && d.last;
@@ -176,8 +188,12 @@ impl<'a> Moment<'a> {
         for lot in d.cash.iter().map(|line| line.own.lot).chain([d.from, d.to].iter().flatten().map(|hold| hold.lot)) { tie.needs(lot); }
         for lot in d.cash.iter().filter_map(|line| line.onward).map(|hold| hold.lot).chain(d.pledged.iter().flatten().copied()) { tie.needs(lot); }
         for line in &d.into { self.into(&mut tie, line, place); }
+        self.gifts(&mut tie, e, kind);
         if d.into.is_empty() && ["use", "spend", "wear"].contains(&kind) { tie.feeds.push(Well::Cost(e.at.lot)); }
-        for p in &d.plant { self.plant(&mut tie, kind, p.lot); }
+        for p in &d.plant {
+            tie.explains(p.goods.of);
+            self.plant(&mut tie, kind, p.lot);
+        }
         for p in &d.traded { tie.ends(p.lot); }
         self.goods(&mut tie, e, kind, place);
         if kind == "post" { self.raws(&mut tie, e); }
@@ -187,29 +203,43 @@ impl<'a> Moment<'a> {
 
     fn goods(&self, tie: &mut Ties, e: &Event, kind: &str, place: Sym) {
         let d = &e.deed;
-        let inside = Some(Hold { place: NONE, lot: e.at.lot });
+        let (here, inside) = (Hold { place, lot: NONE }, Hold { place: NONE, lot: e.at.lot });
         let word = self.books.j.text(d.word);
         let takes = ["move", "use", "sell", "lose"].contains(&kind) || kind == "begin" && word != SHELLS[CUSTODY].name || kind == "gap" && word == "missing";
         let gives = ["open", "buy", "gain", "yield"].contains(&kind) || kind == "gap" && !takes;
         for g in &d.goods {
             tie.explains(g.of);
             let landed = kind == "yield" && self.books.j.text(g.how.or(d.word)) == "landed";
-            let into = if kind == "begin" { inside } else if kind == "move" { Some(d.to.unwrap_or(Hold { place, lot: NONE })) } else { None };
-            let (out, sink) = (self.well(g, d.from, place), into.map(|hold| self.key(hold)));
-            if sink == Some(out.0) { continue; }
-            if kind == "gap" && takes && self.berth(g.own.lot).1 { tie.ends(g.own.lot); }
-            if takes && g.of.is_none() { tie.takes(out.0, out.1, g.item); }
-            if landed { tie.takes(e.at.lot, Some(e.at.lot), g.item); }
-            if gives { let to = self.well(g, d.to, place); tie.gives(to.0, to.1, g.item); }
-            if let (Some(to), Some(hold)) = (sink, into) { tie.gives(to, if hold.lot.is_none() { None } else { Some(hold.lot) }, g.item); }
+            let into = if kind == "begin" { Some(inside) } else if kind == "move" { Some(d.to.unwrap_or(here)) } else { None };
+            let (out, sink) = (self.shelf(g.hold.or(d.from).unwrap_or(here)), into.map(|hold| self.shelf(hold)));
+            if sink.map(|to| to.key) == Some(out.key) { continue; }
+            let alike = sink.map(|to| to.pool) == Some(out.pool);
+            if kind == "gap" && takes && self.berth(g.own.lot).map(|berth| berth.shell) == Some(PLANT) { tie.ends(g.own.lot); }
+            if takes && g.of.is_none() { tie.takes(out, g.item, !alike); }
+            if landed { tie.takes(self.shelf(inside), g.item, true); }
+            if gives { tie.gives(self.shelf(g.hold.or(d.to).unwrap_or(here)), g.item, true); }
+            if let Some(to) = sink { tie.gives(to, g.item, !alike); }
         }
-        let from = if kind == "buy" { None } else { inside };
         for g in &d.used {
-            let out = self.well(g, from, place);
             tie.explains(g.of);
-            if g.of.is_none() { tie.takes(out.0, out.1, g.item); }
+            if g.of.is_none() { tie.takes(self.shelf(g.hold.unwrap_or(if kind == "buy" { here } else { inside })), g.item, true); }
         }
-        if kind == "close" { tie.feeds.push(Well::Return(self.key(d.to.unwrap_or(Hold { place, lot: NONE })))); }
+        if let ("close", Some(to)) = (kind, d.to) { tie.feeds.push(Well::Return(self.shelf(to).key)); }
+    }
+
+    fn gifts(&self, tie: &mut Ties, e: &Event, kind: &str) {
+        let d = &e.deed;
+        let home = self.books.lot(e.at.lot).map(|lot| lot.at.party).unwrap_or(NONE);
+        let of = |own: Dims| own.party.or(e.at.party).or(home);
+        let among = |line: &Line, table: &[&str]| table.contains(&code(self.books.j.text(line.account)));
+        let word = self.books.j.text(d.word);
+        let (mut comes, mut goes) = (Vec::new(), Vec::new());
+        for line in d.by.iter().filter(|line| among(line, &GIVERS)) { comes.push(of(line.own)); }
+        for line in d.back.iter().chain(&d.into).filter(|line| among(line, &GIVES)) { goes.push(of(line.own)); }
+        if kind == "gain" && ["given", "contributed"].contains(&word) { comes.extend(d.goods.iter().chain(d.plant.iter().map(|p| &p.goods)).map(|g| of(g.own))); }
+        if kind == "begin" && d.cash.is_empty() { comes.push(of(e.at)); }
+        tie.feeds.extend(comes.into_iter().filter(|party| self.books.named(*party)).map(Well::Gift));
+        tie.draws.extend(goes.into_iter().filter(|party| self.books.named(*party)).map(Well::Gift));
     }
 
     fn raws(&self, tie: &mut Ties, e: &Event) {
@@ -219,9 +249,9 @@ impl<'a> Moment<'a> {
                 tie.needs(at.lot);
                 if !account.starts_with("held:") && !account.starts_with("asset:stock") { continue; }
                 let named = self.books.j.text(raw.unit).split_once(':').and_then(|unit| self.books.j.names.find(unit.1));
-                let key = self.key(Hold { place: at.place, lot: at.lot });
+                let shelf = Shelf { lot: NONE, ..self.shelf(Hold { place: at.place, lot: at.lot }) };
                 let item = named.unwrap_or(at.item);
-                if leaves { tie.takes(key, None, item); } else { tie.gives(key, None, item); }
+                if leaves { tie.takes(shelf, item, true); } else { tie.gives(shelf, item, true); }
             }
         }
     }
@@ -232,8 +262,9 @@ impl<'a> Moment<'a> {
             tie.feeds.push(Well::Cost(line.to));
         }
         if line.sort == Sort::Stock {
-            let hold = Hold { place: line.own.place.or(place), lot: line.own.lot };
-            tie.gives(self.key(hold), if hold.lot.is_none() { None } else { Some(hold.lot) }, line.own.item);
+            let shelf = self.shelf(Hold { place: line.own.place.or(place), lot: line.own.lot });
+            tie.feeds.push(Well::Pool(shelf.pool, line.own.item));
+            tie.needs(shelf.lot);
         }
     }
 
@@ -244,21 +275,21 @@ impl<'a> Moment<'a> {
         }
     }
 
-    fn well(&self, g: &Goods, other: Option<Hold>, place: Sym) -> (Sym, Option<Sym>) {
-        let hold = g.hold.or(other).unwrap_or(Hold { place, lot: NONE });
-        (self.key(hold), if hold.lot.is_none() { None } else { Some(hold.lot) })
-    }
-
-    fn key(&self, hold: Hold) -> Sym {
-        if !hold.lot.is_none() { return hold.lot; }
-        if self.books.scope == Pools::Entity { NONE } else { hold.place }
+    fn shelf(&self, hold: Hold) -> Shelf {
+        let home = |place: Sym| if self.books.scope == Pools::Entity { NONE } else { place };
+        if hold.lot.is_none() { return Shelf { key: home(hold.place), lot: NONE, pool: home(hold.place) }; }
+        let pool = match self.berth(hold.lot) { Some(berth) if SHELLS[berth.shell].held == ASIDE => home(berth.place), _ => hold.lot };
+        Shelf { key: hold.lot, lot: hold.lot, pool }
     }
 
     fn vessel(&self, lot: Sym) -> bool { self.books.lot(lot).is_some() || self.berths.contains_key(&lot) }
 
-    fn berth(&self, lot: Sym) -> (Sym, bool) {
-        if let Some(known) = self.books.lot(lot) { return (known.at.place, known.shell == PLANT); }
-        match self.berths.get(&lot) { None => (NONE, false), Some(berth) => (berth.place, berth.plant) }
+    fn place(&self, lot: Sym) -> Sym { self.berth(lot).map(|berth| berth.place).unwrap_or(NONE) }
+
+    fn berth(&self, lot: Sym) -> Option<Berth> {
+        let known = self.books.lot(lot);
+        let fresh = self.berths.get(&lot).copied().filter(|_| known.map(|lot| !lot.open).unwrap_or(true));
+        fresh.or(known.map(|lot| Berth { place: lot.at.place, shell: lot.shell }))
     }
 }
 
@@ -284,14 +315,16 @@ impl Ties {
         if !event.is_none() { self.draws.push(Well::Event(event)); }
     }
 
-    fn takes(&mut self, key: Sym, lot: Option<Sym>, item: Sym) {
-        self.draws.extend([Well::Goods(key, item), Well::Return(key)]);
-        self.needs(lot.unwrap_or(NONE));
+    fn takes(&mut self, shelf: Shelf, item: Sym, leaves: bool) {
+        self.draws.extend([Well::Goods(shelf.key, item), Well::Return(shelf.key)]);
+        if leaves { self.draws.push(Well::Pool(shelf.pool, item)); }
+        self.needs(shelf.lot);
     }
 
-    fn gives(&mut self, key: Sym, lot: Option<Sym>, item: Sym) {
-        self.feeds.push(Well::Goods(key, item));
-        self.needs(lot.unwrap_or(NONE));
+    fn gives(&mut self, shelf: Shelf, item: Sym, comes: bool) {
+        self.feeds.push(Well::Goods(shelf.key, item));
+        if comes { self.feeds.push(Well::Pool(shelf.pool, item)); }
+        self.needs(shelf.lot);
     }
 
     fn level(&mut self) {

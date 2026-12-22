@@ -193,10 +193,10 @@ impl<'a> Fold<'a> {
     fn publish(&mut self, first: usize, known: Vec<usize>, new: &[usize], now: u64) -> R<()> {
         self.issue.open(new.iter().map(|i| &self.events[*i]).find(|e| e.effective.is_some()).map(|e| e.id).unwrap_or(NONE), now);
         let mut done: BTreeMap<usize, bool> = BTreeMap::new();
-        for at in first..self.applied.len() {
+        for at in self.stirred(first).into_iter().chain(first..self.applied.len()) {
             let chain = self.applied[at].chain;
             done.insert(chain, true);
-            let (place, steps) = (self.applied[at].at, self.applied[at].steps.clone());
+            let (place, steps) = (self.applied[at].at, self.books.lent(self.event(chain).root, self.applied[at].steps.clone()));
             self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], place, steps)?;
         }
         let mut gone: Vec<usize> = known.into_iter().filter(|c| !done.contains_key(c)).collect();
@@ -206,6 +206,13 @@ impl<'a> Fold<'a> {
             self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], at, Vec::new())?;
         }
         Ok(())
+    }
+
+    fn stirred(&mut self, first: usize) -> Vec<usize> {
+        let stirred = std::mem::take(&mut self.books.stirred);
+        let Some(since) = stirred.iter().filter_map(|event| self.books.time(*event)).min() else { return Vec::new() };
+        let begins = self.applied[..first].partition_point(|a| self.event(a.chain).effective.unwrap_or(0) < since);
+        (begins..first).filter(|at| stirred.contains(&self.event(self.applied[*at].chain).root)).collect()
     }
 
     fn settled(&self) -> R<()> {

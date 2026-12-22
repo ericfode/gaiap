@@ -14,7 +14,8 @@ PARTIES = {"lantern": "self", "pilot-5": "related", "pilot-6": "related", "kestr
            "reserve": "autonomous", "insurer": "autonomous", "yard": "autonomous", "empire": "authority", "guests": "unknown"}
 PRICES = [("crystal", "bid", 10_00, 10, "aurora"), ("pearl", "bid", 10_00, 4, "aurora"), ("lamp", "bid", 8_00, 100, "borealis"), ("plate", "bid", 7_50, 100, "foundry"),
           ("scrap", "bid", 2_00, 100, "foundry"), ("silver-ore", "bid", 6_00, 100, "aurora"), ("wreck", "bid", 50_00, 5, "aurora"), ("module", "bid", 50_00, 20, "aurora"),
-          ("water", "ask", 10_00, 1000, "aurora"), ("tea", "ask", 20_00, 100, "aurora")]
+          ("old-plate", "bid", 1_00, 10, "aurora"), ("amber", "bid", 10, 1000, "aurora"),
+          ("amber", "ask", 9_00, 50, "aurora"), ("water", "ask", 10_00, 1000, "aurora"), ("tea", "ask", 20_00, 100, "aurora")]
 PURPOSES = {"trade": "earn", "guest-water": "serve", "mining": "make", "refining": "make", "haul": "move", "fleet": "build", "search": "explore"}
 
 

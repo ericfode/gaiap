@@ -266,6 +266,30 @@
    "atMs": "0"
   },
   {
+   "item": "old-plate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "100",
+   "depth": "10",
+   "atMs": "0"
+  },
+  {
+   "item": "amber",
+   "place": "aurora",
+   "side": "bid",
+   "price": "10",
+   "depth": "1000",
+   "atMs": "0"
+  },
+  {
+   "item": "amber",
+   "place": "aurora",
+   "side": "ask",
+   "price": "900",
+   "depth": "50",
+   "atMs": "0"
+  },
+  {
    "item": "water",
    "place": "aurora",
    "side": "ask",

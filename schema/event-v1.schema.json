@@ -162,6 +162,7 @@
         "wear": {"$ref": "#/$defs/natural"},
         "life": {"anyOf": [{"$ref": "#/$defs/life"}, {"type": "null"}]},
         "residual": {"$ref": "#/$defs/natural"},
+        "of": {"$ref": "#/$defs/name"},
         "place": {"$ref": "#/$defs/maybe"},
         "purpose": {"$ref": "#/$defs/maybe"},
         "actor": {"$ref": "#/$defs/maybe"},

@@ -24,8 +24,8 @@ pub struct Prices {
 pub struct Taker {
     pub price: Price,
     pub cost: Option<u64>,
-    item: Sym,
-    units: u64,
+    pub item: Sym,
+    pub units: u64,
     weight: Option<u64>,
     solid: bool,
     seen: u64,
@@ -47,6 +47,15 @@ impl Taker {
 
     pub fn line(line: &Line) -> Taker {
         Taker { price: line.price, cost: None, item: NONE, units: 1, weight: line.weight, solid: true, seen: 0, worth: 0 }
+    }
+
+    pub fn thing(item: Sym, units: u64, weight: u64) -> Taker {
+        Taker { price: Price::Silent, cost: None, item, units, weight: Some(weight), solid: true, seen: 0, worth: 0 }
+    }
+
+    pub fn brings(&self, cost: u64) -> [u64; 2] {
+        let seen = share(cost, self.units, self.seen);
+        [seen.min(self.worth), cost - seen]
     }
 
     pub fn silent(self) -> Taker {
@@ -82,10 +91,14 @@ impl Prices {
         fill(takers, amount, &open)
     }
 
+    pub fn test(&self, takers: &mut [Taker], now: Option<u64>) -> R<()> {
+        match now { None => Ok(()), Some(now) => self.look(takers, true, now) }
+    }
+
     fn look(&self, takers: &mut [Taker], bid: bool, now: u64) -> R<()> {
         for first in 0..takers.len() {
             let item = takers[first].item;
-            if item.is_none() || takers[..first].iter().any(|t| t.item == item) { continue; }
+            if item.is_none() || takers[first].units == 0 || takers[..first].iter().any(|t| t.item == item && t.units > 0) { continue; }
             let units: Vec<u64> = takers.iter().map(|t| if t.item == item { t.units } else { 0 }).collect();
             let (seen, worth) = self.walk(item, bid, units.iter().sum(), now)?;
             let (seen, worth) = (split(seen, &units).unwrap_or_default(), split(worth, &units).unwrap_or_default());

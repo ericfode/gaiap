@@ -1,0 +1,61 @@
+use ledger::chart::code;
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym};
+use wire::R;
+use crate::books::{Books, Gone};
+use crate::money::{GIVES, Sink};
+use crate::plant::Thing;
+use crate::price::Taker;
+use crate::shape::{Goods, Line};
+
+#[derive(Debug, Clone, Copy)]
+pub struct Cut {
+    pub sink: Sink,
+    pub amount: u64,
+    pub basis: Basis,
+}
+
+pub fn gives(b: &Books, line: &Line) -> bool { GIVES.contains(&code(b.j.text(line.account))) }
+
+pub fn shares(b: &Books, line: &Line) -> bool { code(b.j.text(line.account)) == "equity:distributed" }
+
+pub fn owed(b: &mut Books, line: &Line, item: Sym, units: u64) -> R<(u64, u64)> {
+    if gives(b, line) { b.repay(b.fill(line.own).party, item, units) } else { Ok((0, 0)) }
+}
+
+pub fn refund(b: &mut Books, pot: u32, gap: Sym, at: Dims, cost: u64, owed: u64) -> R<()> {
+    if cost == 0 && owed == 0 { return Ok(()); }
+    let debt = b.money("liability:borrowed", Dims { party: at.party, ..NOWHERE })?;
+    let (gain, other) = (b.money("revenue:gain", at)?, b.money("expense:other", at)?);
+    let back = cost.min(owed);
+    b.step(back, pot, debt, Basis::Allocated, gap);
+    b.step(cost - back, pot, other, Basis::Allocated, gap);
+    b.step(owed - back, gain, debt, b.basis, NONE);
+    Ok(())
+}
+
+pub fn cuts(b: &mut Books, cell: u32, at: Dims, amount: u64, worth: [u64; 2]) -> R<Vec<Cut>> {
+    let known = worth[0].min(amount);
+    let open = worth[1].min(amount - known);
+    let loss = b.money("expense:impairment:price", at)?;
+    Ok(vec![
+        Cut { sink: Sink::Cell(cell), amount: known, basis: Basis::Estimated },
+        Cut { sink: Sink::Cell(cell), amount: open, basis: Basis::Allocated },
+        Cut { sink: Sink::Cell(loss), amount: amount - known - open, basis: Basis::Estimated },
+    ])
+}
+
+pub fn tests(b: &Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) -> R<Vec<Taker>> {
+    let mut out = Vec::new();
+    for (g, parts) in goods.iter().zip(parts) {
+        for (line, units) in into.iter().zip(parts) {
+            let asked = shares(b, line);
+            out.push(Taker::thing(if asked { g.item } else { NONE }, if asked { *units } else { 0 }, 0));
+        }
+    }
+    b.test(&mut out)?;
+    Ok(out)
+}
+
+pub fn hand(b: &mut Books, party: Sym, thing: &Thing, expense: Vec<(u32, u64)>) {
+    b.leave(true, thing.item, party, Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out });
+}
