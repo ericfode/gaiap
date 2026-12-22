@@ -734,7 +734,7 @@ Goods keep their cost in every square state. They give it up only at a round end
 
 **Revenue is payment from outside the group for something that is finished.**
 
-1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is paid, or is a claim that the game enforces, or one on a party that has paid the group at least as much before. What is only promised for later fails the second ([302] (6)).
+1. Three tests, all needed. The other side is outside ([101]). The goods are handed over or the service is performed. The amount is fixed, and it is paid or owed. What is only promised for later fails the second ([302] (6)). Whether what is owed will come is no part of the test: [805] asks it.
 2. Book the full price before fees. Fees are a cost on their own line. When the group only acts for someone else, its fee is the revenue, not the price.
 3. The cost of what was given leaves in the same entry ([303]).
 4. For several promises at one price, share the price by [403.1]. A promise that has neither a price nor a cost waits until all are kept.
@@ -753,7 +753,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Fill, delivery or completion record; price; fee; party; the promises in a bundle and their prices | Revenue, fee, released cost | Paid but not finished: unearned ([302]). Finished but no record: not booked, listed. Handed over, but the claim fails the third test: goods with others until the money comes ([102]) |
+| Fill, delivery or completion record; price; fee; party; the promises in a bundle and their prices | Revenue, fee, released cost | Paid but not finished: unearned ([302]). Finished but no record: not booked, listed. Handed over, but no amount is fixed: goods with others until it is ([102]) |
 
 ### 302 · Orders, escrow and advances
 
@@ -2426,7 +2426,7 @@ flowchart LR
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it arose in what is judged, it is a loss there: a sale brought nothing, even if the goods are back, and a loan or an advance was a gift | All of it comes |
-| What an `independent` party still owes for a sale, if it has never paid the group as much before ([301] (1)), as far as nothing came by the cutoff | It never comes, and the sale brought nothing | All of it comes |
+| What an `independent` party still owes for a sale, if the game does not enforce it and the party has never paid the group as much before, as far as nothing came by the cutoff | It never comes, and the sale brought nothing | All of it comes |
 | A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share | What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back | It paid with money of its own |
 | Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something | It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing | It paid with money of its own |
 | Dear both ways: an `independent` party paid the group more than others bid ([403]), or gave it something for nothing, and less than the idle limit ([318]) before or after, the group paid it more than others ask | The smaller of the two excesses only went to and fro, the earliest sale first. The sale or the gift brought that much less, and what was bought cost that much less. A thing without an independent price is printed as "price not tested" | Both were agreed apart |
@@ -3526,7 +3526,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart. On credit only to who has paid as much before | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
+| [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart. What is owed counts, and [805] asks whether it comes | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
 | [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, what is set aside is counted like a purse, and money now for something later is no sale | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
