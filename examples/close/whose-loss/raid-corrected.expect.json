@@ -1,0 +1,10 @@
+{
+ "journal": "raid-corrected.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-400",
+  "verdicts/pays:purpose:order-1/value": "-400",
+  "verdicts/pays:purpose:order-1/high": "-400",
+  "purposes/order-1/inherited": "-2000",
+  "purposes/-/inherited": "2000"
+ }
+}

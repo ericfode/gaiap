@@ -6,6 +6,7 @@ use wire::R;
 use crate::favors::Favor;
 use crate::frame::{Amount, Frame, RELATED, Stage, earning, stage};
 use crate::habit::Habits;
+use crate::origin::{NOTHING, Origins};
 
 pub struct View {
     pub period: Period,
@@ -24,6 +25,7 @@ pub struct View {
     pub stays: i128,
     pub favors: i128,
     pub endless: bool,
+    pub origins: Origins,
     friendly: Vec<bool>,
 }
 
@@ -48,7 +50,7 @@ impl View {
         for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
         let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
             through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, stays: 0, favors: 0, endless: false, friendly: vec![false; f.order.len()] };
+            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, stays: 0, favors: 0, endless: false, origins: NOTHING, friendly: vec![false; f.order.len()] };
         view.befriend(f);
         for at in 0..f.order.len() {
             if view.visible(at) { view.habits.note(f, at); }

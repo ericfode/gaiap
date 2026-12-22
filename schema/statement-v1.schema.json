@@ -58,8 +58,8 @@
         "unpriced-within-stock", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "own-dealings-eliminated",
         "listed-entries-match-counts", "weak-parts-equal-their-notes", "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period",
         "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines", "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price",
-        "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes",
-        "late-receipts-repeat", "public-totals-equal-lines", "prior-report-comes-out-again"
+        "trust-faces-the-books", "dear-things-face-their-cost", "losses-follow-their-goods", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines",
+        "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines", "prior-report-comes-out-again"
       ]
     },
     "period": {
@@ -794,7 +794,7 @@
       "additionalProperties": false,
       "required": [
         "id", "parent", "title", "level", "aim", "standing", "officer", "authority", "ceiling", "listed", "lines", "revenue", "cost", "net", "direct", "friendly",
-        "committed", "active", "span", "toDate", "prior", "count", "entries"
+        "inherited", "elsewhere", "committed", "active", "span", "toDate", "prior", "count", "entries"
       ],
       "properties": {
         "id": {"$ref": "#/$defs/name-or-none"},
@@ -813,14 +813,22 @@
         "net": {"$ref": "#/$defs/signed"},
         "direct": {"$ref": "#/$defs/signed"},
         "friendly": {"$ref": "#/$defs/signed-or-none"},
+        "inherited": {"$ref": "#/$defs/signed"},
+        "elsewhere": {"$ref": "#/$defs/count"},
         "committed": {"$ref": "#/$defs/signed"},
         "active": {"$ref": "#/$defs/flag"},
         "span": {"enum": ["period", "start"]},
         "toDate": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["revenue", "cost", "net", "direct"],
-          "properties": {"revenue": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}, "net": {"$ref": "#/$defs/signed"}, "direct": {"$ref": "#/$defs/signed"}}
+          "required": ["revenue", "cost", "net", "direct", "elsewhere"],
+          "properties": {
+            "revenue": {"$ref": "#/$defs/signed"},
+            "cost": {"$ref": "#/$defs/signed"},
+            "net": {"$ref": "#/$defs/signed"},
+            "direct": {"$ref": "#/$defs/signed"},
+            "elsewhere": {"$ref": "#/$defs/count"}
+          }
         },
         "prior": {"anyOf": [{"$ref": "#/$defs/then-and-now"}, {"type": "null"}]},
         "count": {"$ref": "#/$defs/count"},
@@ -1262,7 +1270,7 @@
     "verdict": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "asks", "subject", "unit", "span", "value", "friendly", "low", "high", "bar", "answer", "atLow", "atHigh", "firm", "doubts"],
+      "required": ["id", "asks", "subject", "unit", "span", "value", "friendly", "elsewhere", "low", "high", "bar", "answer", "atLow", "atHigh", "firm", "doubts"],
       "properties": {
         "id": {"$ref": "#/$defs/name"},
         "asks": {"$ref": "#/$defs/text"},
@@ -1271,6 +1279,7 @@
         "span": {"enum": ["period", "start", "end"]},
         "value": {"$ref": "#/$defs/signed"},
         "friendly": {"$ref": "#/$defs/signed-or-none"},
+        "elsewhere": {"$ref": "#/$defs/count"},
         "low": {"$ref": "#/$defs/signed-or-none"},
         "high": {"$ref": "#/$defs/signed-or-none"},
         "bar": {"$ref": "#/$defs/count"},
@@ -1294,7 +1303,7 @@
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
             "suspected-repeat", "late-opening", "unknown-party", "friend-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip", "unpriced-cost",
-            "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "late-receipts"
+            "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "no-purpose", "late-receipts"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},

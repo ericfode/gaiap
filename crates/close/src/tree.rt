@@ -70,6 +70,7 @@ impl Tree {
             let sym = axis.pick(c.at);
             if !sym.is_none() { named.push((f.rank(sym), sym)); }
         }
+        if axis == Axis::Purpose { for e in &f.j.entries { if !e.at.purpose.is_none() { named.push((f.rank(e.at.purpose), e.at.purpose)); } } }
         named.sort();
         named.dedup();
         let mut of = Vec::new();

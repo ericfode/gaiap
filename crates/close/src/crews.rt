@@ -1,0 +1,155 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Move, Sym};
+use crate::cuts::Cut;
+use crate::frame::{Frame, earning, ends};
+use crate::friends::Deal;
+use crate::origin::{Drawn, inherits};
+use crate::outcomes::{ACHIEVED, started};
+use crate::tree::Tree;
+use crate::view::View;
+
+pub struct Crew<'a> {
+    keepers: Vec<Option<&'a str>>,
+    worked: BTreeSet<(&'a str, usize)>,
+    since: Vec<Option<u64>>,
+}
+
+pub struct Stray {
+    pub node: usize,
+    pub metric: Sym,
+    pub down: i128,
+    pub up: i128,
+    pub amount: i128,
+    pub entries: Vec<usize>,
+}
+
+type Doer<'a> = (Option<&'a str>, Sym);
+
+#[derive(Default)]
+struct Loose<'a> {
+    whole: i128,
+    cost: i128,
+    owned: BTreeMap<Sym, i128>,
+    by: BTreeMap<Doer<'a>, i128>,
+    done: BTreeMap<(Doer<'a>, Sym), i128>,
+}
+
+fn keeps(f: &Frame, cell: usize) -> bool { f.cash(cell) || matches!(f.class(cell).line, "stock" | "work-in-progress" | "plant") || f.class(cell).code.starts_with("held:") }
+
+impl<'a> Crew<'a> {
+    pub fn new(f: &Frame<'a>, now: &View, purposes: &Cut, places: &Tree) -> Crew<'a> {
+        let mut pilots: BTreeSet<&'a str> = f.p.parties.iter().filter(|party| party.kind == "member").map(|party| party.id.as_str()).collect();
+        for at in 0..f.order.len() { if now.visible(at) { pilots.extend(signed(f, at).map(|who| f.text(who))); } }
+        let own = |cell: usize| places.reach(cell).iter().find_map(|node| places.ids.get(*node).and_then(|id| pilots.get(id.as_str()).copied()));
+        let keepers = (0..f.j.cells.len()).map(|cell| if keeps(f, cell) { own(cell) } else { None }).collect();
+        let mut out = Crew { keepers, worked: BTreeSet::new(), since: started(f, now, &purposes.tree) };
+        for at in 0..f.order.len() {
+            if !now.visible(at) { continue; }
+            let e = f.entry(at);
+            for m in &e.moves {
+                let Some(who) = out.who(f, at, m) else { continue };
+                for name in [f.cell(m.from as usize).at.purpose, f.cell(m.to as usize).at.purpose, e.at.purpose] {
+                    if name.is_none() { continue; }
+                    for node in purposes.tree.over(f.text(name)) { if now.during(at) || purposes.lives(f, *node) { out.worked.insert((who, *node)); } }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn who(&self, f: &Frame<'a>, at: usize, m: &Move) -> Option<&'a str> {
+        let e = f.entry(at);
+        let named = f.cell(m.to as usize).at.actor.or(f.cell(m.from as usize).at.actor).or(e.at.actor);
+        if !named.is_none() { return Some(f.text(named)); }
+        if signed(f, at).next().is_some() { return None; }
+        let keepers: BTreeSet<&'a str> = e.moves.iter().filter_map(|m| self.keepers[m.from as usize]).collect();
+        if keepers.len() > 1 { self.keepers[m.from as usize] } else { keepers.first().copied() }
+    }
+
+    pub fn team(&self, who: Option<&str>, time: Option<u64>, purposes: &Cut, f: &Frame) -> Vec<usize> {
+        let Some(who) = who else { return Vec::new() };
+        (0..purposes.tree.known).filter(|node| self.worked.contains(&(who, *node)) && self.begun(*node, time, purposes, f)).collect()
+    }
+
+    fn begun(&self, node: usize, time: Option<u64>, purposes: &Cut, f: &Frame) -> bool { !purposes.lives(f, node) || matches!((self.since[node], time), (Some(since), Some(time)) if since <= time) }
+
+    pub fn strays(&self, f: &Frame<'a>, now: &View, purposes: &Cut, deals: [&[Deal<'a>]; 2]) -> Vec<Stray> {
+        let loose: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.cell(cell).at.purpose.is_none() && (earning(f.class(cell)) || f.class(cell).code == ACHIEVED)).collect();
+        let above = deals.map(|deals| {
+            let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
+            for bill in deals.iter().filter(|deal| deal.purpose.is_none()).flat_map(|deal| deal.bills.iter()) { *sums.entry(bill.start).or_insert(0) += bill.above; }
+            sums
+        });
+        let mut out: BTreeMap<(usize, u32), Stray> = BTreeMap::new();
+        for start in 0..f.order.len() {
+            if f.chain(start) != start || f.alone(start) && !f.entry(start).moves.iter().any(|m| loose[m.from as usize] || loose[m.to as usize]) { continue; }
+            let links: Vec<usize> = f.links(start).into_iter().filter(|at| now.visible(*at)).collect();
+            let mut spans = [Loose::default(), Loose::default()];
+            for at in &links { self.read(f, now, *at, &loose, &mut spans); }
+            for node in 0..purposes.tree.known {
+                let lives = purposes.lives(f, node);
+                if !self.begun(node, f.entry(start).effective, purposes, f) { continue; }
+                let sums = &spans[lives as usize];
+                for (metric, effect, risky) in self.effects(f, node, purposes, sums) {
+                    let less = if risky { above[lives as usize].get(&start).copied().unwrap_or(0) } else { 0 };
+                    let (down, up) = ((effect - less).min(0), effect.max(0));
+                    if down == 0 && up == 0 { continue; }
+                    let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: 0, up: 0, amount: 0, entries: Vec::new() });
+                    row.down += down;
+                    row.up += up;
+                    row.amount += up.max(-down);
+                    row.entries.extend(&links);
+                }
+            }
+        }
+        out.into_values().collect()
+    }
+
+    fn read(&self, f: &Frame<'a>, now: &View, at: usize, loose: &[bool], spans: &mut [Loose<'a>; 2]) {
+        let e = f.entry(at);
+        let first = if now.during(at) { 0 } else { 1 };
+        for (index, m) in e.moves.iter().enumerate() {
+            for (cell, delta) in ends(m) {
+                if !loose[cell] { continue; }
+                let doer = (self.who(f, at, m), e.at.purpose);
+                let mine: Vec<&Drawn> = now.origins.of(at, index).iter().filter(|row| row.cell == cell).collect();
+                for sums in spans[first..].iter_mut() {
+                    if !earning(f.class(cell)) {
+                        *sums.done.entry((doer, f.cell(cell).unit)).or_insert(0) += delta;
+                        continue;
+                    }
+                    let mut left = delta;
+                    for row in &mine {
+                        for (owner, part) in &row.parts { if inherits(f, row) { left -= *part; } else { *sums.owned.entry(*owner).or_insert(0) += *part; } }
+                    }
+                    let other = if cell == m.to as usize { m.from } else { m.to } as usize;
+                    if now.origins.home(other) && !mine.iter().any(|row| inherits(f, row)) { sums.cost += delta; }
+                    sums.whole -= left;
+                    *sums.by.entry(doer).or_insert(0) -= left;
+                }
+            }
+        }
+    }
+
+    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose) -> Vec<(Sym, i128, bool)> {
+        let ours = |doer: &Doer| doer.0.is_some_and(|who| self.worked.contains(&(who, node))) || !doer.1.is_none() && purposes.tree.over(f.text(doer.1)).contains(&node);
+        let mut out = Vec::new();
+        if sums.by.keys().any(|doer| ours(doer)) {
+            out.push((ledger::model::NONE, sums.by.iter().filter(|x| ours(x.0)).map(|x| *x.1).sum(), true));
+        } else if sums.cost != 0 {
+            let part: i128 = sums.owned.iter().filter(|x| purposes.tree.over(f.text(*x.0)).contains(&node)).map(|x| *x.1).sum();
+            if part != 0 { out.push((ledger::model::NONE, near(sums.whole * part, sums.cost), true)); }
+        }
+        let mut done: BTreeMap<Sym, i128> = BTreeMap::new();
+        for ((doer, unit), amount) in &sums.done { if ours(doer) { *done.entry(*unit).or_insert(0) += *amount; } }
+        out.extend(done.into_iter().map(|(unit, amount)| (unit, amount, false)));
+        out
+    }
+}
+
+fn near(sum: i128, by: i128) -> i128 { sum.signum() * by.signum() * ((sum.abs() * 2 + by.abs()) / (by.abs() * 2)) }
+
+fn signed<'b>(f: &'b Frame, at: usize) -> impl Iterator<Item = Sym> + 'b {
+    let e = f.entry(at);
+    std::iter::once(e.at.actor).chain(e.moves.iter().flat_map(|m| [f.cell(m.from as usize).at.actor, f.cell(m.to as usize).at.actor])).filter(|who| !who.is_none())
+}

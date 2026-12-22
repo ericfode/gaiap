@@ -50,7 +50,7 @@ class Lists:
             tied = {*owed, *(c for c in mine if of(c).code in ("equity:contributed", "equity:distributed", "expense:labor"))}
             paid, taken = -turned("equity:contributed"), turned("equity:distributed")
             holds = sum(now.last[c] for c in self.book.cells if of(c).element == "asset" and name in self.up("place", c.place)) if self.has_place(name) else None
-            worked = {c.purpose for e in now.during for m in e.moves for c in (m.a, m.b) if c.actor == name and c.purpose}
+            worked = {c.purpose for e in now.during for m in e.moves for c in (m.a, m.b) if c.purpose and self.who(e, m) == name}
             out.append({"member": name, "paidIn": str(paid), "takenOut": str(taken), "net": str(paid - taken), "paidForWork": str(turned("expense:labor")),
                         "owed": str(-sum(now.last[c] for c in owed)), "holds": big(holds), **dict(zip(("gained", "lost"), map(str, self.prices(name)))), "purposes": sorted(worked), **self.trail_of(now.during, tied)})
         return out

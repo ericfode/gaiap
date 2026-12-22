@@ -733,13 +733,12 @@ fn helped(scene: &Scene) -> Vec<Note> {
 
 fn attributed(scene: &Scene) -> Vec<Note> {
     let f = scene.f;
-    let (mut costs, mut aimed, mut sales, mut known) = (0, 0, 0, 0);
+    let (mut costs, mut sales, mut known) = (0, 0, 0);
     for cell in 0..f.j.cells.len() {
         let turned = scene.now.turnover(cell);
         match f.class(cell).element {
             Element::Expense => {
                 costs += turned;
-                if !f.cell(cell).at.purpose.is_none() { aimed += turned; }
             }
             Element::Revenue => {
                 sales -= turned;
@@ -749,6 +748,7 @@ fn attributed(scene: &Scene) -> Vec<Note> {
         }
     }
     let mut out = Vec::new();
+    let aimed = costs - scene.purposes.parts[scene.purposes.tree.ids.len()].cost;
     if costs != 0 { out.push(Note::new("attribution").side("cost-with-a-purpose").amount(aimed).of(costs)); }
     if sales != 0 { out.push(Note::new("attribution").side("revenue-with-a-known-party").amount(known).of(sales)); }
     out

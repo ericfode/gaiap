@@ -8,6 +8,7 @@ use crate::frame::{Frame, Trail, UNKNOWN, earning, ends, natural};
 use crate::friends::Deal;
 use crate::lines::{Past, pair};
 use crate::open::{OURS, THEIRS, kind};
+use crate::origin::{inherits, returns, spoils};
 use crate::tree::{Axis, ROOT, Tree};
 use crate::view::View;
 
@@ -23,6 +24,7 @@ pub struct Life {
     pub cost: i128,
     pub direct: i128,
     pub toil: bool,
+    pub elsewhere: i128,
     friendly: i128,
     endless: bool,
 }
@@ -33,6 +35,8 @@ pub struct Part {
     pub revenue: i128,
     pub cost: i128,
     pub direct: i128,
+    inherited: i128,
+    elsewhere: i128,
     pub then: i128,
     pub now: i128,
     pub holds: i128,
@@ -62,7 +66,7 @@ pub struct Cut {
 }
 
 impl Life {
-    fn new() -> Life { Life { revenue: 0, cost: 0, direct: 0, toil: false, friendly: 0, endless: false } }
+    fn new() -> Life { Life { revenue: 0, cost: 0, direct: 0, toil: false, elsewhere: 0, friendly: 0, endless: false } }
 
     pub fn net(&self) -> i128 { self.revenue - self.cost }
 
@@ -70,12 +74,12 @@ impl Life {
 
     pub fn quiet(&self) -> bool { self.revenue == 0 && self.cost == 0 && !self.toil }
 
-    fn show(&self) -> J { obj(vec![("revenue", big(self.revenue)), ("cost", big(self.cost)), ("net", big(self.net())), ("direct", big(self.direct))]) }
+    fn show(&self) -> J { obj(vec![("revenue", big(self.revenue)), ("cost", big(self.cost)), ("net", big(self.net())), ("direct", big(self.direct)), ("elsewhere", big(self.elsewhere.max(0)))]) }
 }
 
 impl Part {
     fn new() -> Part {
-        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, then: 0, now: 0, holds: 0, direct_holds: 0, average: 0, direct_average: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, gained: 0, lost: 0, favors: 0, endless: false,
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, inherited: 0, elsewhere: 0, then: 0, now: 0, holds: 0, direct_holds: 0, average: 0, direct_average: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, gained: 0, lost: 0, favors: 0, endless: false,
             trail: Trail::new(), life: Life::new(), used: false, busy: false, active: false, committed: 0 }
     }
 
@@ -83,7 +87,20 @@ impl Part {
 
     pub fn friendly(&self) -> Option<i128> { if self.endless { None } else { Some(self.above + self.favors) } }
 
-    pub fn span(&self) -> Life { Life { revenue: self.revenue, cost: self.cost, direct: self.direct, toil: self.busy, friendly: self.above + self.favors, endless: self.endless } }
+    pub fn span(&self) -> Life { Life { revenue: self.revenue, cost: self.cost, direct: self.direct, toil: self.busy, elsewhere: self.elsewhere, friendly: self.above + self.favors, endless: self.endless } }
+
+    fn bear(&mut self, head: usize, revenue: bool, amount: i128, [during, direct]: [bool; 2]) {
+        self.used |= during;
+        let taken = if during { amount } else { 0 };
+        self.inherited += taken;
+        *self.lines.entry(head).or_insert(0) += taken;
+        if revenue { self.revenue += taken; } else { self.cost -= taken; }
+        if revenue { self.life.revenue += amount; } else { self.life.cost -= amount; }
+        if !direct { return; }
+        self.direct += taken;
+        self.life.direct += amount;
+        if revenue { self.direct_revenue += taken; }
+    }
 
     fn live(&self, axis: Axis) -> bool {
         self.used || self.then != 0 || self.now != 0 || match axis {
@@ -139,10 +156,12 @@ impl Cut {
                 }
             }
         }
+        let aims = axis == Axis::Purpose;
+        let mut own = if aims { now.origins.drawn.as_slice() } else { &[] };
         for at in 0..f.order.len() {
+            while !own.is_empty() && own[0].at < at { own = &own[1..]; }
             if !now.during(at) { continue; }
             let e = f.entry(at);
-            let aims = axis == Axis::Purpose;
             if aims { for node in tree.over(f.text(e.at.purpose)) { parts[*node].active = true; } }
             for m in &e.moves {
                 for (cell, delta) in ends(m) {
@@ -150,6 +169,23 @@ impl Cut {
                     if !earning(f.class(cell)) { continue; }
                     for node in tree.reach(cell) { parts[*node].trail.add(at, delta, f.refs); }
                 }
+            }
+            for row in own.iter().take_while(|row| row.at == at) {
+                if !inherits(f, row) { continue; }
+                for (who, amount) in &row.parts {
+                    for node in tree.over(f.text(*who)) {
+                        parts[*node].trail.add(at, *amount, f.refs);
+                        parts[*node].active = true;
+                    }
+                    parts[nobody].trail.add(at, -*amount, f.refs);
+                }
+            }
+        }
+        if aims {
+            inherit(f, now, &tree, &mut parts);
+            if let Some(p) = past {
+                for (part, amount) in parts.iter_mut().zip(shifted(f, &p.then, &tree)) { part.then += amount; }
+                for (part, amount) in parts.iter_mut().zip(shifted(f, &p.now, &tree)) { part.now += amount; }
             }
         }
         if axis == Axis::Place { waiting(f, now, &tree, &mut parts); }
@@ -197,7 +233,7 @@ impl Cut {
             match self.tree.axis {
                 Axis::Place => row.extend([("friendly", limit(part.friendly())), ("holds", big(part.holds)), ("directHolds", big(part.direct_holds)), ("average", big(part.average)), ("directAverage", big(part.direct_average))]),
                 Axis::Party => row.extend([("above", big(part.above)), ("gained", big(part.gained)), ("lost", big(part.lost)), ("owedToUs", big(part.ours)), ("owedByUs", big(part.theirs)), ("tied", big(part.tied))]),
-                Axis::Purpose => row.extend([("friendly", limit(part.friendly())), ("committed", big(part.committed)), ("active", J::Bool(part.active)), ("span", s(if self.lives(f, i) { "start" } else { "period" })), ("toDate", part.life.show())]),
+                Axis::Purpose => row.extend([("friendly", limit(part.friendly())), ("inherited", big(part.inherited)), ("elsewhere", big(part.elsewhere.max(0))), ("committed", big(part.committed)), ("active", J::Bool(part.active)), ("span", s(if self.lives(f, i) { "start" } else { "period" })), ("toDate", part.life.show())]),
             }
             row.push(("prior", if past.is_none() { J::Null } else { pair(part.then, part.now) }));
             row.extend(part.trail.show(f));
@@ -227,6 +263,40 @@ impl Cut {
         }
         row.push(("listed", J::Bool(listed)));
         row
+    }
+}
+
+fn shifted(f: &Frame, view: &View, tree: &Tree) -> Vec<i128> {
+    let mut out = vec![0; tree.ids.len() + 1];
+    for row in view.origins.drawn.iter().filter(|row| view.during(row.at) && inherits(f, row)) {
+        for (who, amount) in &row.parts {
+            for node in tree.over(f.text(*who)) { out[*node] -= *amount; }
+            out[tree.ids.len()] += *amount;
+        }
+    }
+    out
+}
+
+fn inherit(f: &Frame, now: &View, tree: &Tree, parts: &mut [Part]) {
+    let nobody = tree.ids.len();
+    for row in &now.origins.drawn {
+        let (during, head) = (now.during(row.at), f.head(row.cell));
+        if inherits(f, row) {
+            let revenue = returns(f, row.cell);
+            for (who, amount) in &row.parts {
+                for (i, node) in tree.over(f.text(*who)).iter().enumerate() { parts[*node].bear(head, revenue, -*amount, [during, i == 0]); }
+                parts[nobody].bear(head, revenue, *amount, [during, true]);
+            }
+        } else if spoils(f, row.cell) {
+            let there = tree.reach(row.cell);
+            for (who, amount) in &row.parts {
+                for node in tree.over(f.text(*who)) {
+                    if there.contains(node) { continue; }
+                    parts[*node].life.elsewhere += *amount;
+                    if during { parts[*node].elsewhere += *amount; }
+                }
+            }
+        }
     }
 }
 

@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_reference import ends, regular
+from close_reference import regular
 
 
 def nearest(amount, span, whole):
@@ -29,7 +29,7 @@ class Lately:
     def lateness(self):
         sums, touched = collections.defaultdict(lambda: [0, 0, 0]), {}
         for slot, e in self.came_late():
-            found = {v: d for v, d in self.weigh([(c, d, True, self.friendly(e)) for m in e.moves for c, d in ends(m)]).items() if v in self.board and d}
+            found = {v: d for v, d in self.weigh([touch._replace(during=True) for touch in self.touches(e)]).items() if v in self.board and d}
             for v, d in found.items():
                 sums[v][slot] += d
             if slot == 2:

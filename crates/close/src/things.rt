@@ -15,6 +15,7 @@ struct Thing {
     amount: i128,
     free: bool,
     shared: bool,
+    cells: Vec<usize>,
 }
 
 pub struct Things {
@@ -29,9 +30,10 @@ impl Things {
         for cell in f.sorted((0..f.j.cells.len()).filter(|cell| f.class(*cell).element == Element::Asset).collect()) {
             let (line, at) = (f.head(cell), f.cell(cell).at);
             let thing = *out.index.entry(key(f, line, at)).or_insert(out.rows.len());
-            if thing == out.rows.len() { out.rows.push(Thing { line, at: plain(f, line, at), amount: 0, free: f.free(cell), shared: false }); }
+            if thing == out.rows.len() { out.rows.push(Thing { line, at: plain(f, line, at), amount: 0, free: f.free(cell), shared: false, cells: Vec::new() }); }
             out.of[cell] = Some(thing);
             out.rows[thing].amount += now.closing(cell);
+            out.rows[thing].cells.push(cell);
         }
         out
     }
@@ -51,6 +53,8 @@ impl Things {
         }
         out
     }
+
+    pub fn cells(&self, thing: usize) -> &[usize] { &self.rows[thing].cells }
 
     pub fn free(&self, thing: usize) -> bool { self.rows[thing].free }
 

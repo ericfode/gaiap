@@ -373,6 +373,8 @@ Three cuts of the same result. In each of them the rows without a parent add up 
 | `listed` | all | `false` if the policy does not know the name |
 | `friendly` | purposes, places | What friends paid above the independent price. `null` if nobody knows how much |
 | `parent` `level` `aim` `title` `officer` `authority` `ceiling` `standing` | purposes | From the policy, as in force at the end. `standing` is `active`, `paused` or `closed` |
+| `inherited` | purposes | What came from losses that name no purpose, see [below](#whose-loss-whose-work). It is part of `lines` and `net`. The row `null` holds the opposite |
+| `elsewhere` | purposes | Losses of its goods that name another purpose. They are not in `net`, and lower the `low` of its verdict |
 | `committed` | purposes | Promised to pay and not yet paid |
 | `span` | purposes | `start`: judged by everything since the first entry, for orders and projects. `period`: judged by the period |
 | `toDate` `active` | purposes | The same sums since the first entry, and whether anything happened in the period |
@@ -380,6 +382,29 @@ Three cuts of the same result. In each of them the rows without a parent add up 
 | `average` `directAverage` | places | Assets on average over the period. `net` ÷ `average` is what a place earns on what it ties up |
 | `owedToUs` `owedByUs` | parties | Claims and debts, never netted |
 | `gained` `lost` `above` `tied` | parties | See [friends](#friends-and-strangers) |
+
+### Whose loss, whose work?
+
+A loss follows the goods, not the purpose that somebody typed. In [whose-loss](../examples/close/whose-loss) an order buys crates for 100 cr, writes 60 cr off, and sells them for 50 cr.
+
+| What | Where | cr |
+|---|---|---:|
+| The write-off names no purpose: 50 − 40 − 60 | `written-off/purposes/order-1/net` | −50.00 |
+| of which it took over from the goods | `written-off/purposes/order-1/inherited` | −60.00 |
+| The write-off names another purpose: 50 − 40 | `under-the-watch/purposes/order-1/net` | 10.00 |
+| The loss of its goods, shown beside it | `under-the-watch/purposes/order-1/elsewhere` | 60.00 |
+| At worst it is a loss of this order | `under-the-watch/verdicts/pays:purpose:order-1/low` | −50.00 |
+
+A cost that names no purpose may belong to the one that its pilot worked for. In [forgotten-purpose](../examples/close/forgotten-purpose) a shop earns 20 cr, and somebody burns fuel for 25 cr.
+
+| Who burned it, and whose fuel was it? | Where | cr |
+|---|---|---:|
+| The pilot of the shop: at worst it was for the shop | `by-the-shops-pilot/verdicts/pays:purpose:shop/low` | −5.00 |
+| Another pilot, and nobody's fuel | `by-another-pilot/verdicts/pays:purpose:shop/low` | 20.00 |
+| Another pilot, and the shop had bought it | `bought-by-the-shop/verdicts/pays:purpose:shop/low` | −5.00 |
+| Nobody knows who, from the ship of the shop's pilot | `from-the-pilots-ship/verdicts/pays:purpose:shop/low` | −5.00 |
+
+### What was reached?
 
 `outcomes` puts what was reached beside the goal, in units of the goal:
 
@@ -399,6 +424,8 @@ Three cuts of the same result. In each of them the rows without a parent add up 
 | `span` | Which of the two the goal is held against: `start` for orders and projects, else `period` |
 | `missing` | How much is left to the goal |
 | `setMs` `begunMs` | When the goal was set, and when the work began |
+
+### Who worked?
 
 | Section | One row for each | Fields |
 |---|---|---|
@@ -617,6 +644,7 @@ flowchart TD
 | `atLow` `atHigh` | The answer there |
 | `firm` | All three answers are the same |
 | `friendly` | How much of the value is what friends paid above the independent price. It is part of `low` |
+| `elsewhere` | Losses of the goods of this purpose that name another purpose. They are part of `low` |
 | `doubts` | How many open items touch it |
 | `span` | `period`, `start` (everything since the first entry) or `end` |
 
@@ -648,6 +676,7 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `price-not-tested` | Nobody wants it: worth nothing | Worth its cost | An independent bid, or use |
 | `sits-still` | What waits past its limit is lost | It comes back | Evidence from outside, or a write-down |
 | `claimed-result` | What was only told is not true | It is | A record |
+| `no-purpose` | A cost that names no purpose was for this one | Income that names none was for it too | What the work was for |
 | `late-receipts` | This period will be corrected as the last ones were | It will not | A later cutoff |
 
 | Field | Meaning |
@@ -670,7 +699,13 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `amount` | is worth more than the limit of the policy, or nobody knows its worth |
 | `sum` | belongs to a kind, a line or a party that adds up to more than the limit. `over` lists which |
 
-`price-not-tested` counts only by the first two. Nearly every group holds goods that nobody bids for, and no report could ever be closed by size.
+Three kinds count only by the first two:
+
+| `kind` | Why its size does not matter |
+|---|---|
+| `price-not-tested` | Nearly every group holds goods that nobody bids for. No report could ever be closed |
+| `paid-in-lately` | The money is there. Only whether it stays is open |
+| `no-purpose` | The cost is certain. Only whose it is is open |
 
 The story is [small-gaps](../examples/close/small-gaps): three purses miss 0.80 cr each. No gap is large, and no answer changes. With a limit of 2 cr the kind as a whole is over it, with 2.40 cr it is not.
 
@@ -782,6 +817,7 @@ The program recomputes each sum from the finished document and prints both sides
 | **Purposes, people and contracts** | | |
 | `cuts-sum-to-result` | Purposes, places, parties | `result/net` |
 | `parts-add-up-to-their-parents` | A purpose or place | Itself and all below it |
+| `losses-follow-their-goods` | What each purpose took over from losses without one | Its lines less those that name it. 0 over all purposes |
 | `outcomes-face-their-goals` | What was reached | The goal, the state, the cost |
 | `members-equal-lines` | Members | The lines with their names |
 | `own-dealings-eliminated` | Sales to own places | 0 |
@@ -816,7 +852,7 @@ Change any number of a statement, and a check notices, except for numbers that o
 |---|---|
 | Moments | When it was lowest, seen, due, began, was corrected |
 | How many entries a note or a goal rests on | |
-| Amounts of the policy or of single entries | Ceilings, claimed results, depths of bids, rates, what was paid for dear things |
+| Amounts of the policy or of single entries | Ceilings, claimed results, depths of bids, rates, what was paid for dear things, losses that name another purpose than their goods |
 | What was known at another cutoff | Late receipts, corrections of a verdict |
 | History | The three periods before |
 
@@ -953,6 +989,26 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | `paidIn` | Contributions within the limit less what was paid out to the same party after them, never below 0. At one moment what comes in counts first. What is only promised does not count |
 | `paidAbove` | At most what the party itself paid within the limit before the end or by the cutoff, and at most what lies above the independent price and is not owed. Support, grants, recoveries, gains without a ship or facility and the price of a right have no independent price |
 
+### Whose goods, whose work
+
+| Topic | Rule |
+|---|---|
+| What remembers a purpose | Stock and its write-downs, work in progress, plant and its wear, and rights: for each line, item, lot, and place if there is no lot. Each keeps its cost by purpose, in the order of arrival |
+| The purpose of a move | That of the cell it goes to, else of the one it leaves, else of the entry |
+| The owner of a lot | The purpose that the first entry about it names. Of several at one moment, one that names a purpose. Hours and goals reached are no entry about a lot |
+| Order at one moment | What comes from outside, what goes into work, what comes out of work, the rest, then corrections |
+| What arrives | From outside: the purpose of the entry, else the owner. In work, plant or a right: the owner. As another item: the purpose named. Else the shares as they were |
+| What leaves | Takes its part of each share. What goes back outside takes the purpose of its own entry first |
+| A write-down | Falls on the shares of the cost, which stay. Its release at the sale takes from them |
+| Which losses | Casualties, impairment, uncollectible claims, waste and idle capacity, if they name no purpose |
+| Recoveries | If they name none: by the losses of their lot, else of their item |
+| `elsewhere` | The same shares of losses that name a purpose, unless the owner is that purpose or stands above it |
+| Whose loss a doubt is | `missing-goods`, `uncounted`, `stale-count`, `count-not-booked`, `impairment-indicated` and `sits-still` move the verdicts of the purposes that the goods came from |
+| Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
+| Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged |
+| `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used |
+| Its worst and best end | Only what costs, and only what earns. What a friend or somebody unknown paid above the independent price is no earning at the worst end |
+
 ### Ages
 
 | Topic | Rule |
@@ -967,7 +1023,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 
 | Topic | Rule |
 |---|---|
-| `low` | `value` − `friendly` + all lows, but what several items take from one thing is at most the thing |
+| `low` | `value` − `friendly` − `elsewhere` + all lows, but what several items take from one thing is at most the thing |
 | An entry without a record | All of it is taken back. With a record, only the moves that are asserted |
 | A changed entry | The truth is its last state with a record, with or without what is only asserted in it, or any later state. The worst and the best of them count. A change that leaves nothing needs a record that the entry did not name before |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |

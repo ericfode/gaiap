@@ -1,0 +1,10 @@
+{
+ "journal": "short-in-the-pocket.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "500",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "doubts/unidentified-payment|pilot-1/shifts/pays:purpose:shop/low": "-1500",
+  "doubts/no-purpose": null
+ }
+}

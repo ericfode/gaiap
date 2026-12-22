@@ -9,6 +9,7 @@ from close_dear import Dearly
 from close_late import Lately
 from close_listed import Listed
 from close_lists import Lists, about
+from close_origins import Owning
 from close_trust import Trusting
 from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
@@ -19,7 +20,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
-CERTAIN = ("price-not-tested", "paid-in-lately")
+CERTAIN = ("price-not-tested", "paid-in-lately", "no-purpose")
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "counted-otherwise", "other")
 SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
@@ -32,7 +33,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines")
+              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines", "losses-follow-their-goods")
 
 
 def plus(a, b):
@@ -40,9 +41,9 @@ def plus(a, b):
 
 
 class Verdict:
-    def __init__(self, name, unit, value, subject=None, bar=0, strict=True, quiet=False, blind=False, friendly=0, span="period"):
+    def __init__(self, name, unit, value, subject=None, bar=0, strict=True, quiet=False, blind=False, friendly=0, span="period", elsewhere=0):
         self.name, self.unit, self.value, self.subject, self.bar, self.strict, self.quiet, self.blind = name, unit, value, subject, bar, strict, quiet, blind
-        self.friendly, self.low, self.high, self.doubts, self.span = friendly, 0, 0, 0, span
+        self.friendly, self.low, self.high, self.doubts, self.span, self.elsewhere = friendly, 0, 0, 0, span, elsewhere
 
     def answer(self, shift, endless=None):
         if self.blind:
@@ -57,7 +58,7 @@ class Verdict:
     def less(self, low):
         if low is not None and self.name.startswith("in-stock:"):
             low = max(low, min(0, -self.value))
-        return None if self.friendly is None else plus(low, -self.friendly)
+        return None if self.friendly is None else plus(low, -self.friendly - self.elsewhere)
 
     def leans(self):
         return self.answer(self.less(0), "no") != self.answer(0)
@@ -69,7 +70,7 @@ class Verdict:
     def show(self):
         parts = self.name.split(":")
         kind = ":".join(parts[:2]) if parts[0] == "pays" else parts[0]
-        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "span": self.span, "value": str(self.value), "friendly": big(self.friendly),
+        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "span": self.span, "value": str(self.value), "friendly": big(self.friendly), "elsewhere": str(self.elsewhere),
                 "low": big(plus(self.value, self.less(self.low))), "high": big(plus(self.value, self.high)), "bar": str(self.bar), "answer": self.answer(0),
                 "atLow": self.answer(self.less(self.low), "no"), "atHigh": self.answer(self.high, "yes"),
                 "firm": not self.blind and not self.leans() and not self.turned(self.low, self.high), "doubts": str(self.doubts)}
@@ -104,7 +105,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
+class Judged(Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -112,8 +113,12 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
 
     def weigh(self, posts):
         out = collections.Counter()
-        for cell, delta, during, friendly in posts:
+        for cell, delta, during, friendly, owner in posts:
             c = of(cell)
+            if owner is not None:
+                for name in self.up("purpose", owner):
+                    out[f"pays:purpose:{name}"] -= delta if during or self.lives(name) else 0
+                continue
             if earning(cell):
                 for name in self.up("purpose", cell.purpose):
                     out[f"pays:purpose:{name}"] -= delta if during or self.lives(name) else 0
@@ -138,7 +143,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         return f"in-stock:{item}:{place}" if place else f"in-stock:{item}"
 
     def posts_of(self, entries):
-        return [(c, d, e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves for c, d in ends(m)]
+        return [touch for e in entries for touch in self.touches(e)]
 
     def build_board(self):
         now, value = self.now, self.weigh(self.posts_of(self.now.all))
@@ -153,7 +158,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                 sums = self.whole_life(name, part["under"], part["own"]) if whole else part
                 quiet = not whole and not sums["revenue"] and not sums["cost"] and not any(now.turn(c) for c in part["under"] if of(c).element == "time")
                 board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if sums["revenue"] > 0 else 1, strict=False, quiet=quiet,
-                                     friendly=self.leaning("purpose", name, whole), span="start" if whole else "period"))
+                                     friendly=self.leaning("purpose", name, whole), span="start" if whole else "period", elsewhere=self.elsewhere(name, whole)))
         for name, part in cuts["place"].items():
             if part["revenue"]:
                 board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False, friendly=self.leaning("place", name)))
@@ -216,7 +221,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
 
     def gather(self):
         out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
-               *self.still_doubts(), *self.claim_doubts(), *self.late_doubts()]
+               *self.still_doubts(), *self.claim_doubts(), *self.nameless_doubts(Doubt), *self.late_doubts()]
         for d in out:
             for v, takes in d.takes.items():
                 low, high = d.shifts.get(v, (0, 0))
@@ -312,6 +317,16 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             claim = (-rest, 0) if r.inward else (0, rest)
             for v in self.named(about["purpose"], place) if r.entry.effective > self.now.start else self.orders(about["purpose"]):
                 d.push(v, *income)
+            aims = set(self.up("purpose", about["purpose"])) if about["purpose"] else set()
+            if kind == "missing-goods":
+                pot = self.origin(self.now).unknown[f"{r.entry.id}:{r.index}"]
+                for name, part in self.paid_by(pot.share(rest)).items():
+                    if name not in aims and (r.entry.effective > self.now.start or self.lives(name)):
+                        d.push(f"pays:purpose:{name}", -part, 0)
+            elif not aims:
+                for name in self.teams(self.who(r.entry, r.entry.moves[r.index]), r.entry.effective):
+                    if r.entry.effective > self.now.start or self.lives(name):
+                        d.push(f"pays:purpose:{name}", *income)
             d.push("solvent", *claim)
             if of(r.end).line == "cash":
                 d.push("pays-debts", *claim)
@@ -349,18 +364,23 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                     d.push(self.shelf(item, place), low, high)
                 low, high = -self.worth_of(key, -low), 0
                 d.touch(line_at("plant" if tied == SERVES else "stock"), low)
+            thing = self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("plant", item, place, lot, "") if tied == SERVES else self.thing("stock", *self.stands(item, place, lot), "")
             for v in touched:
                 d.push(v, low, high)
-                d.take(v, self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("plant", item, place, lot, "") if tied == SERVES
-                       else self.thing("stock", *self.stands(item, place, lot), ""), -low)
+                d.take(v, thing, -low)
+            self.blame(d, thing, -low)
             out.append(d)
         return out
+
+    def blame(self, d, thing, amount):
+        for name, part in self.blamed(thing, amount).items():
+            d.lose([f"pays:purpose:{name}"], thing, part)
 
     def effects(self, posts, sign):
         verdicts = {v: sign * d for v, d in self.weigh(posts).items() if v in self.board and d}
         lines = collections.Counter()
-        for c, delta, _, _ in posts:
-            if of(c).element in MONEY:
+        for c, delta, _, _, owner in posts:
+            if of(c).element in MONEY and owner is None:
                 lines[head(c)] += delta
         return verdicts, {at: delta for at, delta in lines.items() if delta}
 
@@ -369,8 +389,8 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         for posts in truths:
             verdicts, lines = self.effects(posts, sign)
             lost = collections.Counter()
-            for c, delta, _, _ in posts:
-                if of(c).element == "asset":
+            for c, delta, _, _, owner in posts:
+                if of(c).element == "asset" and owner is None:
                     lost[self.thing_of(c)] -= sign * delta
             for v, delta in verdicts.items():
                 low, high = ranges.get(v, (0, 0))
@@ -403,7 +423,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         told = lambda m: m.basis == "asserted"
         for start, chain in self.chains.items():
             loose, links = [e for e in chain if e in self.now.loose], self.booked(start)
-            posts = lambda entries, wanted: [(c, d, e in self.now.loose or e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves if wanted(e, m) for c, d in ends(m)]
+            posts = lambda entries, wanted: [touch for e in entries for touch in self.touches(e, lambda m: wanted(e, m))]
             whole, weak, partly = (lambda e, m: True), (lambda e, m: not self.certain(e, m)), (lambda e, m: told(m) and not self.certain(e, m))
             sure = self.proved(links)
             open_ones = [e for k, e in enumerate(links) if k >= sure or any(map(told, e.moves))]
@@ -605,6 +625,8 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                 d = Doubt("impairment-indicated", "cr", amount, item=item, place=place, lot=lot, purpose=purpose)
                 d.touch(line_at(line), amount)
                 d.lose([*common, *self.paying(purpose, place)], self.thing(line, item, place, lot, ""), amount)
+                if not purpose:
+                    self.blame(d, self.thing(line, item, place, lot, ""), amount)
                 out.append(d)
         for item, w in self.worths().items():
             for p in w["pools"]:
@@ -661,7 +683,10 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             d.touch(line, left)
             for e in o.rests:
                 d.saw(e)
-            d.lose([*self.named(purpose, c.place), "solvent"], self.thing("stock", good(c.unit)[0], c.place, "", "") if goods else self.thing_of(c), left)
+            thing = self.thing("stock", good(c.unit)[0], c.place, "", "") if goods else self.thing_of(c)
+            d.lose([*self.named(purpose, c.place), "solvent"], thing, left)
+            if not purpose:
+                self.blame(d, thing, left)
         return [groups[k] for k in sorted(groups)]
 
     def claim_doubts(self):
@@ -919,12 +944,9 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
 
     def known_notes(self):
         turned = lambda element, wanted: sum(natural(element, self.now.turn(c)) for c in self.book.cells if of(c).element == element and wanted(c))
-        out = []
-        for side, element, wanted in (("cost-with-a-purpose", "expense", lambda c: c.purpose), ("revenue-with-a-known-party", "revenue", lambda c: self.dealing(c) != "unknown")):
-            total = turned(element, lambda c: True)
-            if total:
-                out.append(self.note("attribution", side, amount=turned(element, wanted), of=total))
-        return out
+        aimed = turned("expense", lambda c: c.purpose) + self.carried_over(self.now, None)[1]
+        parts = (("cost-with-a-purpose", aimed, turned("expense", lambda c: True)), ("revenue-with-a-known-party", turned("revenue", lambda c: self.dealing(c) != "unknown"), turned("revenue", lambda c: True)))
+        return [self.note("attribution", side, amount=amount, of=total) for side, amount, total in parts if total]
 
     def tax_note(self):
         now, cells = self.now, self.book.cells

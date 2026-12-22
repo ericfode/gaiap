@@ -608,7 +608,7 @@ def public_bridge():
     purse, hour = "asset:cash place=treasury", 3600000
 
     def sold(key, day, units, price, cost, **more):
-        return entry(key, "sell", day * DAY, [mv(price, "cr", "revenue:goods item=plate", purse), mv(cost, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+        return entry(key, "sell", day * DAY, [mv(price, "cr", "revenue:goods item=plate", purse), mv(cost, "cr", "asset:stock item=plate lot=-", "expense:goods item=plate", "allocated"),
                                               mv(units, "item:plate", "held:free lot=-", "out:sold lot=-")], place="aurora", party="vega", actor="pilot-1", **more)
 
     def lost(key, day, lot, item, cost, cause):
@@ -1620,6 +1620,92 @@ def dear_stranger():
             ("nobody-asks", bought("stranger-1"), rules([]), {**solvent(60000), row.format("stranger-1"): None}),
             ("from-a-friend", bought("pilot-5"), rules([]), {**solvent(60000 - 50000), row.format("pilot-5") + "/kind": "related", row.format("pilot-5") + "/open": 50000,
                                                              doubt.format("dear-from-friend", "pilot-5"): 50000})]
+
+
+@case
+def whose_loss():
+    purse, crates = "asset:cash place=treasury", "item=crate place=aurora"
+    buy = lambda key, cost, order: entry(key, "buy", DAY, [mv(cost, "cr", purse, f"asset:stock {crates}"), mv(10, "item:crate", "in:bought", "held:free")], place="aurora", party="vega", purpose=order)
+
+    def sell(key, price, cost, written=0, units=10, order="order-1", till=purse):
+        moves = [mv(price, "cr", "revenue:goods item=crate", till), mv(cost, "cr", f"asset:stock {crates}", "expense:goods item=crate", "allocated")]
+        moves += [mv(written, "cr", f"asset:stock {crates}", f"asset:writedown {crates}", "allocated")] if written else []
+        return entry(key, "sell", 3 * DAY, [*moves, mv(units, "item:crate", "held:free", "out:sold")], place="aurora", party="vega", purpose=order)
+
+    off = lambda amount, **more: entry("off", "impair", 2 * DAY, [mv(amount, "cr", f"asset:writedown {crates}", "expense:impairment item=crate", "estimated")], place="aurora", **more)
+    raid = entry("raid", "lose", 2 * DAY, [mv(5000, "cr", f"asset:stock {crates}", "expense:loss item=crate", "allocated"), mv(5, "item:crate", "held:free", "out:lost")], place="aurora")
+    less = entry("raid-again", "lose", 2 * DAY, [mv(3000, "cr", "expense:loss item=crate", f"asset:stock {crates}", "allocated"), mv(3, "item:crate", "out:lost", "held:free")], known=3 * DAY, corrects="raid", revision=2, place="aurora")
+    gone = entry("gone", "count", 2 * DAY, [mv(5000, "cr", f"asset:stock {crates}", f"equity:unidentified {crates}", "unexplained"), mv(5, "item:crate", "held:free", "out:missing")], place="aurora")
+    claim = "lot=claim-1 party=vega"
+    unpaid = entry("off", "impair", 3 * DAY, [mv(15000, "cr", f"asset:allowance {claim}", f"expense:credit {claim}", "estimated")])
+    insured = entry("insured", "collect", 4 * DAY, [mv(3000, "cr", "revenue:recovery item=crate", purse)], place="aurora", party="vega")
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("order-1", level="order", aim="earn"), purpose("order-2", level="order", aim="earn"), purpose("watch")],
+                   quotes=[quote("crate", "aurora", "bid", 400, 5, 7)])
+    first, rest, start = buy("buy-1", 10000, "order-1"), sell("sale", 6000, 5000, units=5), entry("open", "open", 0, cash(100000))
+    books = lambda cash_left, *more: [start, *more, count("count-cash", 7, cash_left, "cr", "treasury")]
+    ends = lambda low, value, high, order="order-1": {f"verdicts/pays:purpose:{order}/{end}": amount for end, amount in (("low", low), ("value", value), ("high", high))}
+    share = lambda low, kind: {f"doubts/{kind}|aurora|crate/shifts/pays:purpose:order-1/low": low}
+    return [("written-off", books(95000, first, off(6000), sell("sale", 5000, 4000, 6000)), rules, {
+                **ends(-5000, -5000, -5000), "purposes/order-1/net": -5000, "purposes/order-1/cost": 10000, "purposes/order-1/direct": -5000, "purposes/order-1/inherited": -6000, "purposes/order-1/elsewhere": 0,
+                "purposes/order-1/lines/2/line": "impairment", "purposes/order-1/lines/2/amount": -6000, "purposes/order-1/toDate/net": -5000, "purposes/-/inherited": 6000, "purposes/-/net": 0, "verdicts/earned/value": -5000,
+                "verdicts/pays:purpose:order-1/firm": True}),
+            ("claim-written-off", books(90000, first, sell("sale", 15000, 10000, till=f"asset:receivable {claim}"), unpaid), rules, {
+                **ends(-10000, -10000, -10000), "purposes/order-1/inherited": -15000, "purposes/order-1/lines/2/line": "uncollectible", "purposes/order-1/lines/2/amount": -15000}),
+            ("raided", books(96000, first, raid, rest), rules, {**ends(-4000, -4000, -4000), "purposes/order-1/inherited": -5000, "purposes/order-1/lines/2/line": "casualties", "purposes/order-1/lines/2/amount": -5000}),
+            ("raided-and-insured", books(99000, first, raid, rest, insured), rules, {
+                **ends(-1000, -1000, -1000), "purposes/order-1/inherited": -2000, "purposes/order-1/revenue": 9000, "purposes/order-1/lines/1/line": "recoveries", "purposes/order-1/lines/1/amount": 3000, "purposes/-/inherited": 2000}),
+            ("raid-corrected", books(99600, first, raid, less, sell("sale", 9600, 8000, units=8)), rules, {**ends(-400, -400, -400), "purposes/order-1/inherited": -2000, "purposes/-/inherited": 2000}),
+            ("missing", books(96000, first, gone, rest), rules, {**ends(-4000, 1000, 1000), **share(-5000, "missing-goods"), "verdicts/pays:purpose:order-1/firm": False, "purposes/order-1/inherited": 0}),
+            ("two-orders", books(100000, first, buy("buy-2", 6000, "order-2"), off(4000), sell("sale-1", 8000, 6000, 2000), sell("sale-2", 8000, 6000, 2000, order="order-2")), rules, {
+                **ends(-500, -500, -500), **ends(500, 500, 500, "order-2"), "purposes/order-1/inherited": -2500, "purposes/order-2/inherited": -1500, "purposes/-/inherited": 4000}),
+            ("under-the-watch", books(95000, first, off(6000, purpose="watch"), sell("sale", 5000, 4000, 6000)), rules, {
+                **ends(-5000, 1000, 1000), "verdicts/pays:purpose:order-1/elsewhere": 6000, "verdicts/pays:purpose:order-1/friendly": 0, "verdicts/pays:purpose:order-1/firm": False,
+                "purposes/order-1/inherited": 0, "purposes/order-1/elsewhere": 6000, "purposes/order-1/toDate/elsewhere": 6000, "purposes/watch/net": -6000}),
+            ("never-counted", books(96000, first, rest), rules, {**ends(-4000, 1000, 1000), **share(-5000, "uncounted")}),
+            ("not-written-off", [*books(96000, first, rest), count("count-crates", 7, 5, "item:crate", "aurora")], rules, {**ends(1000 - (5000 - 5 * 400), 1000, 1000), **share(-3000, "impairment-indicated")})]
+
+
+@case
+def forgotten_purpose():
+    purse, homes = "asset:cash place=treasury", [*PLACES, *({"id": key, "parent": up, "kind": kind} for key, up, kind in
+                                                          (("pilot-1", None, "pilot"), ("ship-1", "pilot-1", "ship"), ("pilot-2", None, "pilot"), ("ship-2", "pilot-2", "ship")))]
+    sale = lambda key, at, item, units, price, cost, **who: entry(key, "sell", at, [
+        mv(price, "cr", f"revenue:goods item={item}", purse), mv(cost, "cr", f"asset:stock item={item}", f"expense:goods item={item}", "allocated"), mv(units, f"item:{item}", "held:free", "out:sold")],
+        place="aurora", party="vega", **who)
+    shop, water = {"actor": "pilot-1", "purpose": "shop"}, sale("sale", DAY, "water", 4, 6000, 4000, actor="pilot-1", purpose="shop")
+    burn = lambda tank="aurora", cost=2500, at=2 * DAY, **who: entry("fuel", "use", at, [
+        mv(cost, "cr", f"asset:stock item=fuel place={tank}", "expense:fuel item=fuel", "allocated"), mv(25, "item:fuel", f"held:free place={tank}", "out:used")], place="aurora", **who)
+    begin = lambda *more: entry("open", "open", 0, cash(100000) + stock("water", 4, 4000, "aurora") + [part for place in more for part in stock("fuel", 25, 2500, place)])
+    rules = lambda **more: policy(7 * DAY, **{"places": homes, "parties": PARTIES, "purposes": [purpose("shop", aim="earn", goals=[("guests", 4)])], **more})
+    till = lambda amount, day=7: count("count-cash", day, amount, "cr", "treasury")
+    ends = lambda low, value, high: {f"verdicts/pays:purpose:shop/{end}": amount for end, amount in (("low", low), ("value", value), ("high", high))}
+    row = "doubts/no-purpose|-|-|shop"
+    found = {**ends(-500, 2000, 2000), "verdicts/pays:purpose:shop/firm": False, f"{row}/amount": 2500, f"{row}/shifts/pays:purpose:shop/low": -2500, f"{row}/shifts/pays:purpose:shop/high": 0, f"{row}/count": 1,
+             f"{row}/turns/0": "pays:purpose:shop", "verdicts/earned/value": -500, "verdicts/earned/low": -500, "purposes/-/net": -2500, "purposes/shop/inherited": 0}
+    sure = {**ends(2000, 2000, 2000), "verdicts/pays:purpose:shop/firm": True, "doubts/no-purpose": None}
+    fetched = entry("fetch", "buy", DAY // 24, [mv(2500, "cr", purse, "asset:stock item=fuel"), mv(25, "item:fuel", "in:bought", "held:free")], place="aurora", party="vega", actor="pilot-2", purpose="shop")
+    scrap = sale("scrap", 3 * DAY, "scrap", 2, 3000, 0, actor="pilot-1")
+    scrap["moves"] = [m for m in scrap["moves"] if m["amount"] != "0"]
+    heap = entry("heap", "open", 0, [mv(2, "item:scrap", "in:opening place=aurora", "held:free place=aurora")])
+    lost = entry("short", "count", 4 * DAY, [mv(1500, "cr", "asset:cash place=pilot-1", "equity:unidentified place=pilot-1", "unexplained")], place="pilot-1")
+    pocket = [entry("pocket", "open", 0, cash(4000, "pilot-1"), evidence=["proof-open"]), count("count-pocket", 7, 2500, "cr", "pilot-1")]
+    guest = lambda key, amount, **who: entry(key, "serve", 5 * DAY, [mv(amount, "metric:guests", "outcome:measured", "outcome:achieved")], place="aurora", **who)
+    order = lambda at: [begin("aurora"), burn(at=at, actor="pilot-1"), entry("start", "log", 2 * DAY, [mv(3600000, "ms", "time:available", "time:work")], actor="pilot-1", purpose="shop"),
+                        sale("sale", 8 * DAY, "water", 4, 6000, 4000, actor="pilot-1", purpose="shop"), till(106000, 14)]
+    since = rules(purposes=[purpose("shop", level="order", aim="earn")], period={"fromMs": str(7 * DAY), "toMs": str(14 * DAY), "knownByMs": str(14 * DAY)})
+    return [("by-the-shops-pilot", [begin("aurora"), water, burn(actor="pilot-1"), till(106000)], rules(), found),
+            ("by-another-pilot", [begin("aurora"), water, burn(actor="pilot-2"), till(106000)], rules(), sure),
+            ("with-its-purpose", [begin("aurora"), water, burn(**shop), till(106000)], rules(), {**ends(-500, -500, -500), "doubts/no-purpose": None}),
+            ("bought-by-the-shop", [begin(), fetched, water, burn(actor="pilot-2"), till(103500)], rules(), found),
+            ("from-the-pilots-ship", [begin("ship-1"), water, burn("ship-1"), till(106000)], rules(), found),
+            ("from-another-ship", [begin("ship-2"), water, burn("ship-2"), till(106000)], rules(), sure),
+            ("fuel-and-a-sale", [begin("aurora"), heap, water, burn(actor="pilot-1"), scrap, till(109000)], rules(), {**ends(-500, 2000, 5000), f"{row}/amount": 5500, f"{row}/count": 2}),
+            ("short-in-the-pocket", [begin(), *pocket, water, lost, till(106000)], rules(), {**ends(500, 2000, 2000), "doubts/unidentified-payment|pilot-1/shifts/pays:purpose:shop/low": -1500, "doubts/no-purpose": None}),
+            ("a-guest-nobody-wrote-down", [begin(), water, guest("guests-1", 3, **shop), guest("guest-4", 1, actor="pilot-1"), till(106000)], rules(), {
+                "verdicts/reached:shop:guests/value": 3, "verdicts/reached:shop:guests/low": 3, "verdicts/reached:shop:guests/high": 4, "verdicts/reached:shop:guests/firm": False,
+                f"{row}/unit": "metric:guests", f"{row}/amount": 1}),
+            ("before-the-order", order(DAY), since, sure),
+            ("after-its-first-entry", order(3 * DAY), since, {**ends(-500, 2000, 2000), "verdicts/pays:purpose:shop/span": "start", "verdicts/earned/value": 2000})]
 
 
 def files():

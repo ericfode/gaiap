@@ -53,7 +53,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",
          "sits-still": "outside evidence that it will come back, or a write-down",
-         "claimed-result": "a record of the result", "late-receipts": "a later cutoff, or receipts that come in time"}
+         "claimed-result": "a record of the result", "no-purpose": "what the work was for", "late-receipts": "a later cutoff, or receipts that come in time"}
 
 
 def read_chart():
@@ -1200,7 +1200,9 @@ class Close:
         for _, up in rows:
             if up:
                 parents.setdefault(up, None)
-        for name in sorted({getattr(c, axis) for c in self.book.cells} - {""}):
+        for name in sorted({getattr(c, axis) for c in self.book.cells} | {e.at["purpose"] for e in self.book.entries if axis == "purpose"} - {""}):
+            if not name:
+                continue
             parents.setdefault(name, None)
         return parents
 
@@ -1219,7 +1221,8 @@ class Close:
             under = [c for c in self.book.cells if name in self.up(axis, getattr(c, axis))]
             own = [c for c in under if (getattr(c, axis) or None) == name]
             side = lambda cells, element: natural(element, sum(now.turn(c) for c in cells if of(c).element == element))
-            yield {"id": name, "known": rows.get(name), "under": under, "own": own, "revenue": side(under, "revenue"), "cost": side(under, "expense"),
+            came, lost = self.carried_over(now, name) if axis == "purpose" else (0, 0)
+            yield {"id": name, "known": rows.get(name), "under": under, "own": own, "revenue": side(under, "revenue") + came, "cost": side(under, "expense") - lost,
                    "directRevenue": side(own, "revenue"), "holds": sum(now.last[c] for c in under if of(c).element == "asset"),
                    "directHolds": sum(now.last[c] for c in own if of(c).element == "asset"),
                    "average": sum(self.waited(axis, x) for x in [*self.tree(axis), None] if name in self.up(axis, x)), "directAverage": self.waited(axis, name), "above": self.above(axis, name, None if axis == "party" else "related"), "owedToUs": sum(now.last[c] for c in under if KINDS.get(of(c).code) == "owed-to-us"),
@@ -1242,8 +1245,10 @@ class Close:
 
     def whole_life(self, name, under, own):
         last = lambda cells, element: natural(element, sum(self.now.last[c] for c in cells if of(c).element == element))
-        revenue, cost = last(under, "revenue"), last(under, "expense")
-        return {"revenue": revenue, "cost": cost, "net": revenue - cost, "direct": last(own, "revenue") - last(own, "expense"), "friendly": self.leaning("purpose", name, True)}
+        (came, lost), direct = self.carried_over(self.now, name, True), sum(self.carried_over(self.now, name, True, True))
+        revenue, cost = last(under, "revenue") + came, last(under, "expense") - lost
+        return {"revenue": revenue, "cost": cost, "net": revenue - cost, "direct": last(own, "revenue") - last(own, "expense") + direct, "elsewhere": self.elsewhere(name, True),
+                "friendly": self.leaning("purpose", name, True)}
 
     def in_force(self, known):
         rows = [r for r in known["revisions"] if int(r["effectiveMs"]) <= self.now.end and int(r["admittedMs"]) <= self.now.known]
@@ -1259,7 +1264,9 @@ class Close:
         now, out = self.now, []
         for part in self.parts(axis):
             under, known, name = part["under"], part["known"], part["id"]
-            live = any(now.moved(c) for c in under if earning(c)) or any(self.net_of(look, under) for look in self.looks())
+            net_in = lambda look, cells=under, own=False: self.net_of(look, cells) + (sum(self.carried_over(look, name, own=own)) if axis == "purpose" else 0)
+            passed = self.passed_on(now, name) if axis == "purpose" else []
+            live = passed or any(now.moved(c) for c in under if earning(c)) or any(map(net_in, self.looks()))
             busy = any(now.turn(c) for c in under if of(c).element == "time")
             committed = sum(now.last[c] for c in under if of(c).code == "memo:committed" and c.unit == "cr")
             ever = self.whole_life(name, under, part["own"]) if axis == "purpose" else {}
@@ -1280,23 +1287,25 @@ class Close:
             for c in under:
                 if earning(c):
                     sums[head(c)] -= now.turn(c)
+            for _, c, amount in passed:
+                sums[head(c)] -= amount
             row.update(listed=known is not None, lines=[{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v], revenue=str(part["revenue"]),
-                       cost=str(part["cost"]), net=str(self.net_of(now, under)), direct=str(self.net_of(now, part["own"])))
+                       cost=str(part["cost"]), net=str(net_in(now)), direct=str(net_in(now, part["own"], True)))
             if axis == "party":
                 row.update(zip(("above", "gained", "lost"), map(str, (part["above"], *self.prices(name)))))
             else:
                 row["friendly"] = big(self.leaning(axis, name))
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds", "average", "directAverage"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
-                row.update(committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items() if k != "friendly"})
-            row["prior"] = self.prior(lambda look: self.net_of(look, under))
-            row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
+                row.update(inherited=str(-sum(amount for _, _, amount in passed)), elsewhere=str(self.elsewhere(name)), committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items() if k != "friendly"})
+            row["prior"] = self.prior(net_in)
+            row.update(followed([*((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)), *((e, amount) for e, _, amount in passed)]))
             out.append(row)
         return out
 
     def active(self, name):
         about = lambda purpose: name in self.up("purpose", purpose)
-        return any(about(e.at["purpose"]) and (e.at["purpose"] in self.tree("purpose") or not e.at["purpose"]) or e.touches(lambda c: about(c.purpose)) for e in self.now.during)
+        return any(about(e.at["purpose"]) and (e.at["purpose"] in self.tree("purpose") or not e.at["purpose"]) or e.touches(lambda c: about(c.purpose)) for e in self.now.during) or bool(self.passed_on(self.now, name))
 
     def purposes(self):
         return self.cut("purpose")
@@ -1333,11 +1342,12 @@ class Close:
             late = goal is not None and name in sets and begun is not None and sets[name] > begun
             state = "no-goal" if goal is None else "set-late" if late else "unknown" if not recorded else "reached" if measure >= goal else "short"
             own = [c for c in done if (c.purpose or None) == name]
+            spent = [sum(p[2] for p in self.passed_on(now, name, anytime) if of(p[1]).element == "expense") for anytime in (False, True)]
             row = {"purpose": name, "metric": metric, "goal": big(stated), "span": "period" if standing else "start",
                    "achieved": str(turn(now, done)) if seen else None, "direct": str(turn(now, own)) if seen else None, "claimed": str(turn(now, said)),
                    "toDate": str(last(done)) if ever else None, "claimedToDate": str(last(said)),
-                   "missing": str(max(goal - measure, 0)) if goal is not None and recorded else None, "state": state, "cost": str(turn(now, costs)),
-                   "costToDate": str(last(costs)), "setMs": big(sets.get(name)), "begunMs": big(begun), "prior": self.prior(lambda look: turn(look, done))}
+                   "missing": str(max(goal - measure, 0)) if goal is not None and recorded else None, "state": state, "cost": str(turn(now, costs) + spent[0]),
+                   "costToDate": str(last(costs) + spent[1]), "setMs": big(sets.get(name)), "begunMs": big(begun), "prior": self.prior(lambda look: turn(look, done))}
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during if standing else now.all, lambda c: c in done)))
             out[(name, metric)] = {"row": row, "measure": measure, "told": told, "recorded": recorded, "goal": goal, "late": late}
         return out

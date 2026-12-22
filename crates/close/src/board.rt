@@ -2,11 +2,13 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::crews::Crew;
 use crate::cuts::{Cut, Trade};
 use crate::equity::net;
 use crate::frame::{Frame, earning};
 use crate::goods::{Goods, blank};
 use crate::open::Root;
+use crate::origin::{Bag, inherits};
 use crate::outcomes::{ACHIEVED, Outcomes};
 use crate::things::Things;
 use crate::values::SUPPLY;
@@ -26,6 +28,7 @@ pub struct Verdict {
     pub quiet: bool,
     pub blind: bool,
     pub solid: bool,
+    pub elsewhere: i128,
     pub friendly: Option<i128>,
     pub down: Option<i128>,
     pub up: Option<i128>,
@@ -41,7 +44,7 @@ pub struct Board {
     pub debts: usize,
     pub purposes: Vec<usize>,
     pub places: Vec<usize>,
-    lives: Vec<bool>,
+    pub lives: Vec<bool>,
     pub goals: BTreeMap<usize, usize>,
     pub supplies: BTreeMap<usize, usize>,
     pub things: Things,
@@ -57,11 +60,12 @@ pub struct Scene<'a, 'b> {
     pub goods: &'b Goods<'a>,
     pub roots: &'b [Root],
     pub trade: &'b Trade<'a>,
+    pub crew: &'b Crew<'a>,
 }
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", quiet: false, blind: false, solid: false, friendly: Some(0), down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", quiet: false, blind: false, solid: false, elsewhere: 0, friendly: Some(0), down: Some(0), up: Some(0), doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -94,7 +98,7 @@ impl Verdict {
 
     fn beyond(&self, up: Option<i128>) -> &'static str { self.answer(up, "yes") }
 
-    fn less(&self) -> Option<i128> { self.friendly.map(|amount| -amount) }
+    fn less(&self) -> Option<i128> { self.friendly.map(|amount| -amount - self.elsewhere) }
 
     fn floor(&self, down: Option<i128>) -> Option<i128> { if self.solid { down.map(|down| down.max(-self.value.max(0))) } else { down } }
 
@@ -117,7 +121,7 @@ impl Verdict {
         let bound = |shift: Option<i128>| match shift { Some(d) => big(self.value + d), None => J::Null };
         let down = plus(self.floor(self.down), self.less());
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)), ("span", s(self.span)),
-            ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
+            ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("elsewhere", big(self.elsewhere)), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
             ("atLow", s(self.below(down))), ("atHigh", s(self.beyond(self.up))), ("firm", J::Bool(!self.blind && !self.leans() && !self.turned(self.down, self.up))),
             ("doubts", big(self.doubts as i128))])
     }
@@ -167,6 +171,7 @@ impl Board {
             if board.lives[i] { verdict.span = "start"; }
             verdict.quiet = sums.quiet() && !board.lives[i];
             verdict.friendly = sums.friendly();
+            verdict.elsewhere = sums.elsewhere.max(0);
             verdicts.push(verdict);
         }
         for i in 0..scene.places.tree.known {
@@ -227,6 +232,24 @@ impl Board {
                 }
             }
         }
+    }
+
+    pub fn borne(&self, scene: &Scene, [at, index]: [usize; 2], sign: i128, during: bool, out: &mut BTreeMap<usize, i128>) {
+        let f = scene.f;
+        for row in scene.now.origins.of(at, index).iter().filter(|row| inherits(f, row)) {
+            for (who, amount) in &row.parts {
+                for node in scene.purposes.tree.over(f.text(*who)) {
+                    let verdict = self.purposes[*node];
+                    if verdict != NOWHERE && (during || self.lives[*node]) { *out.entry(verdict).or_insert(0) -= sign * *amount; }
+                }
+            }
+        }
+    }
+
+    pub fn owners(&self, scene: &Scene, bag: &Bag) -> Vec<(usize, i128)> {
+        let mut out = Vec::new();
+        for (who, part) in bag { for node in scene.purposes.tree.over(scene.f.text(*who)) { if self.purposes[*node] != NOWHERE { out.push((*node, *part)); } } }
+        out
     }
 
     pub fn named(&self, scene: &Scene, purpose: &str, place: &str) -> Vec<usize> { [vec![self.earned, self.repeats, self.apart], self.cuts(scene, purpose, place)].concat() }

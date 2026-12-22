@@ -40,7 +40,10 @@ pub fn gather(scene: &Scene, board: &Board) -> Lates {
         let cutoff = match last { Some(last) if time > last.from => last.known as i128, _ => from - age / span * span + delay };
         if age / whole > 2 || told as i128 <= cutoff || cutoff < first { continue; }
         let mut found: BTreeMap<usize, i128> = BTreeMap::new();
-        for m in &e.moves { for (cell, delta) in ends(m) { board.effect(scene, cell, delta, true, scene.now.friendly(at), &mut found); } }
+        for (index, m) in e.moves.iter().enumerate() {
+            for (cell, delta) in ends(m) { board.effect(scene, cell, delta, true, scene.now.friendly(at), &mut found); }
+            board.borne(scene, [at, index], 1, true, &mut found);
+        }
         found.retain(|_, amount| *amount != 0);
         for (verdict, amount) in &found { sums.entry(*verdict).or_insert([0; 3])[2 - (age / whole) as usize] += *amount; }
         if age < whole { newest.push((at, found.into_keys().collect())); }

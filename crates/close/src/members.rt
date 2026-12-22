@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::crews::Crew;
 use crate::cuts::Cut;
 use crate::frame::{Frame, Trail, ends};
 use crate::friends::Deal;
@@ -34,7 +35,7 @@ fn tie(f: &Frame, cell: usize) -> Option<Tie> {
     }
 }
 
-pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal]) -> Vec<J> {
+pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal], crew: &Crew) -> Vec<J> {
     let mut members: BTreeMap<&str, Member> = BTreeMap::new();
     for p in &f.p.parties { if p.kind == "member" { members.insert(p.id.as_str(), Member { sums: [0; 4], prices: [0; 2], purposes: BTreeMap::new(), trail: Trail::new() }); } }
     for cell in 0..f.j.cells.len() {
@@ -50,7 +51,7 @@ pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal]) -> Vec<J> {
                 let own = f.cell(cell).at;
                 if tie(f, cell).is_some() { if let Some(member) = members.get_mut(f.text(own.party)) { member.trail.add(at, delta, f.refs); } }
                 if own.purpose.is_none() { continue; }
-                if let Some(member) = members.get_mut(f.text(own.actor)) { member.purposes.insert(f.text(own.purpose), true); }
+                if let Some(member) = crew.who(f, at, m).and_then(|who| members.get_mut(who)) { member.purposes.insert(f.text(own.purpose), true); }
             }
         }
     }

@@ -77,6 +77,13 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [long-loans](long-loans) | Loans that wait: without a date, with a far date, with one cent a week |
 | [loan-again](loan-again) | A loan is paid back and lent again |
 
+## Purposes
+
+| Story | What happens |
+|---|---|
+| [whose-loss](whose-loss) | An order loses its crates to a raid, a write-off, a buyer who never pays. Nobody typed which order |
+| [forgotten-purpose](forgotten-purpose) | A pilot of the shop burns fuel and does not say what for |
+
 ## Doubt and status
 
 | Story | What happens |

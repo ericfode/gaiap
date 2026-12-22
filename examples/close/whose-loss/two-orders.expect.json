@@ -1,0 +1,14 @@
+{
+ "journal": "two-orders.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:order-1/low": "-500",
+  "verdicts/pays:purpose:order-1/value": "-500",
+  "verdicts/pays:purpose:order-1/high": "-500",
+  "verdicts/pays:purpose:order-2/low": "500",
+  "verdicts/pays:purpose:order-2/value": "500",
+  "verdicts/pays:purpose:order-2/high": "500",
+  "purposes/order-1/inherited": "-2500",
+  "purposes/order-2/inherited": "-1500",
+  "purposes/-/inherited": "4000"
+ }
+}

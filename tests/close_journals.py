@@ -967,8 +967,104 @@ class Tardy(Story):
         return lines + "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in self.rows[told:])
 
 
+class Owned(Story):
+    sloppy, bare, crowd = 0, 0, PARTIES[:4]
+    pockets = ("pilot-1", "lamp-1", "pilot-2", None)
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.losses, self.gaps = [], []
+
+    def about(self):
+        r = self.r
+        return {"purpose": r.choice((*PURPOSES[:3], *PURPOSES)), "party": r.choice(self.crowd), "actor": r.choice(ACTORS)}
+
+    def aimless(self):
+        return {"purpose": self.r.choice((None, None, None, *PURPOSES[:2])), "actor": self.r.choice((None, *ACTORS))}
+
+    def loses(self):
+        r, keys = self.r, [key for key in self.filled() if self.stock[key][1]]
+        if not keys:
+            return self.buys()
+        key = r.choice(keys)
+        units = r.randrange(1, self.stock[key][0] + 1)
+        (cost, blank), (shelf, stock), place = self.take(key, units), self.shelf(key), key[1]
+        way = r.choice(("raid", "decay", "gone", "gone", "waste", "idle"))
+        booked, went = {"raid": ("expense:loss:raid", "out:lost"), "decay": ("expense:loss", "out:lost"), "gone": ("equity:unidentified", "out:missing"), "waste": ("expense:waste", "out:lost"), "idle": ("expense:idle", "out:lost")}[way]
+        moves = [move(cost, "cr", stock, end(booked, place=place, item=key[0]), "allocated"), *self.goods(key[0], units, blank, shelf, end(went, place=place))]
+        row = self.put("lose", moves, at=self.aimless())
+        if cost:
+            (self.gaps if way == "gone" else self.losses).append([row, key, cost])
+
+    def recovers(self):
+        r = self.r
+        if not self.losses:
+            return self.loses()
+        _, (item, place), cost = r.choice(self.losses)
+        paid = r.randrange(1, cost + 1)
+        self.cash += paid
+        self.put("collect", [move(paid, "cr", end("revenue:recovery", item=item, place=place), end("asset:cash", place="treasury"))], at={**self.aimless(), "party": r.choice(self.crowd)})
+
+    def finds(self):
+        r = self.r
+        if not self.gaps:
+            return self.loses()
+        gap = r.choice(self.gaps)
+        row, (item, place), left = gap
+        self.clock = max(self.clock, int(row["effectiveMs"]))
+        size, open_end = r.randrange(1, left + 1), end("equity:unidentified", place=place, item=item, lot=None)
+        gap[2] -= size
+        self.gaps = [g for g in self.gaps if g[2]]
+        self.stock[(item, place)][1] += size
+        back = move(size, "cr", open_end, end("asset:stock", place=place, item=item, lot=None))
+        if r.random() < 0.6:
+            self.stock[(item, place)][1] -= size
+            back["to"] = end("expense:loss:raid", place=place, item=item)
+        self.put("classify", [{**back, "clears": f"{row['id']}:0"}], at=self.aimless(), after=int(row["admittedMs"]))
+
+    def takes_back(self):
+        r = self.r
+        if not self.losses:
+            return self.loses()
+        row, key, cost = self.losses.pop(r.randrange(len(self.losses)))
+        self.put(row["kind"], [{**m, "from": m["to"], "to": m["from"]} for m in row["moves"]], at=row["at"], time=int(row["effectiveMs"]), corrects=row["id"], revision=row["revision"] + 1, after=int(row["admittedMs"]))
+        back = {word: sum(int(m["amount"]) for m in row["moves"] if m["unit"].startswith(word)) for word in ("item:", "unpriced:")}
+        self.give(key, back["item:"], cost, back["unpriced:"])
+
+    def roams(self):
+        r = self.r
+        pocket, size = r.choice(self.pockets), r.randrange(1, 30)
+        purse, till = end("asset:cash", place=pocket), end("asset:cash", place="treasury")
+        way = r.choice(("fill", "burn", "burn", "burn", "short", "short", "two", "guest", "guest", "earn"))
+        at = {"purpose": r.choice((None, None, *PURPOSES[:3])), "actor": r.choice((None, None, *ACTORS))}
+        if way == "guest":
+            return self.put("serve", [move(size % 4 + 1, f"metric:{r.choice(METRICS)}", end("outcome:measured"), end("outcome:achieved"))], at=at)
+        size = min(size, max(self.cash, 1)) if way == "fill" else size
+        self.cash = max(self.cash - size, 0) if way == "fill" else self.cash
+        moves = {"fill": [move(size, "cr", till, purse)], "burn": [move(size, "cr", purse, end("expense:fuel"))], "short": [move(size, "cr", purse, end("equity:unidentified", place=pocket), "unexplained")],
+                 "two": [move(size, "cr", purse, end("expense:fee")), move(size, "cr", end("asset:cash", place=r.choice(self.pockets)), end("expense:upkeep"))], "earn": [move(size, "cr", end("revenue:service"), purse)]}[way]
+        self.put(way, moves, at=at)
+
+    def journal(self):
+        self.crowd = self.r.choice((PARTIES[:4], PARTIES))
+        chosen = (self.loses, self.recovers, self.finds, self.takes_back, *[self.roams] * 4, self.buys, self.sells)
+        usual, self.lends = self.lends, lambda: self.r.choice(chosen)()
+        self.lends_again = self.borrows = self.pledges = self.promises = self.spends = self.buys_back = self.retypes = self.reopens = self.passes_on = self.lends
+        text = super().journal()
+        self.lends = usual
+        return text
+
+    def policy(self):
+        r, policy = self.r, json.loads(super().policy())
+        for purpose in policy["purposes"]:
+            purpose["aim"] = r.choice(("earn", "earn", "earn", "serve"))
+        policy["places"] = [p for p in policy["places"] if p["id"] not in ("pilot-1", "hold:kestrel")]
+        policy["places"] += [{"id": "pilot-1", "parent": None, "kind": "pilot"}, {"id": "lamp-1", "parent": "pilot-1", "kind": "ship"}, *([{"id": "pilot-2", "parent": None, "kind": "pilot"}] if r.random() < 0.7 else [])]
+        return json.dumps(policy) + "\n"
+
+
 def make(seed):
-    maker = (Maker, Story, Maker, Tidy, Tardy)[seed % 5](seed)
+    maker = (Maker, Story, Maker, Tidy, Tardy, Owned)[seed % 6](seed)
     return maker.journal(), maker.policy()
 
 

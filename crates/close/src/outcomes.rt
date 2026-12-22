@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
-use ledger::chart::Element;
 use ledger::model::Sym;
 use ledger::write::{big, clock};
 use wire::{J, obj, s};
+use crate::cuts::Cut;
 use crate::frame::{Frame, Trail, ends};
 use crate::lines::{Past, pair};
 use crate::tree::Tree;
@@ -38,8 +38,8 @@ pub struct Outcomes {
 }
 
 impl Outcomes {
-    pub fn gather(f: &Frame, now: &View, past: Option<&Past>, tree: &Tree) -> Outcomes {
-        let nobody = tree.ids.len();
+    pub fn gather(f: &Frame, now: &View, past: Option<&Past>, purposes: &Cut) -> Outcomes {
+        let tree = &purposes.tree;
         let mut index: BTreeMap<(usize, String), usize> = BTreeMap::new();
         let mut rows: Vec<Outcome> = Vec::new();
         for i in 0..tree.known {
@@ -75,17 +75,9 @@ impl Outcomes {
                 }
             }
         }
-        let mut costs = vec![(0i128, 0i128); nobody + 1];
-        for cell in 0..f.j.cells.len() {
-            if f.class(cell).element != Element::Expense { continue; }
-            for node in tree.reach(cell) {
-                costs[*node].0 += now.turnover(cell);
-                costs[*node].1 += now.closing(cell);
-            }
-        }
         let begun = started(f, now, tree);
         for row in rows.iter_mut() {
-            (row.cost, row.cost_to_date) = costs[row.node];
+            (row.cost, row.cost_to_date) = (purposes.parts[row.node].cost, purposes.parts[row.node].life.cost);
             row.begun = begun[row.node];
             if row.node < tree.known { row.set = f.p.purposes[row.node].revisions.first().map(|r| r.admitted); }
         }
@@ -162,7 +154,7 @@ impl Outcome {
 
 fn timed(f: &Frame, tree: &Tree, node: usize) -> bool { node >= tree.known || matches!(f.p.purposes[node].level.as_str(), "initiative" | "standing") }
 
-fn started(f: &Frame, now: &View, tree: &Tree) -> Vec<Option<u64>> {
+pub fn started(f: &Frame, now: &View, tree: &Tree) -> Vec<Option<u64>> {
     let mut out: Vec<Option<u64>> = vec![None; tree.ids.len() + 1];
     let mut nodes: BTreeMap<Sym, usize> = BTreeMap::new();
     let mut mark = |time: Option<u64>, chain: &[usize]| for node in chain { if out[*node].is_none() { out[*node] = time; } };

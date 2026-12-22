@@ -1,0 +1,268 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Entry, Move, NONE, Sym};
+use crate::frame::{Frame, ends};
+use crate::values::{PLANT, STOCK, WORK};
+use crate::view::View;
+
+pub type Bag = Vec<(Sym, i128)>;
+
+pub struct Drawn {
+    pub at: usize,
+    pub index: usize,
+    pub cell: usize,
+    pub parts: Bag,
+}
+
+pub struct Origins {
+    pub drawn: Vec<Drawn>,
+    homes: Vec<usize>,
+    held: Vec<Bag>,
+    roots: BTreeMap<(usize, usize), Bag>,
+}
+
+struct Tracer<'a, 'b> {
+    f: &'b Frame<'a>,
+    now: &'b View,
+    homes: Vec<usize>,
+    held: Vec<Bag>,
+    owners: BTreeMap<Sym, Sym>,
+    stood: BTreeMap<usize, Bag>,
+    roots: BTreeMap<(usize, usize), Bag>,
+    keys: BTreeMap<Sym, (usize, usize)>,
+    harm: BTreeMap<(bool, Sym), Bag>,
+    drawn: Vec<Drawn>,
+}
+
+pub const NOTHING: Origins = Origins { drawn: Vec::new(), homes: Vec::new(), held: Vec::new(), roots: BTreeMap::new() };
+
+const NO: usize = usize::MAX;
+
+pub fn spoils(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).line, "casualties" | "impairment" | "uncollectible" | "idle-capacity" | "waste") }
+
+pub fn returns(f: &Frame, cell: usize) -> bool { f.class(cell).line == "recoveries" }
+
+pub fn inherits(f: &Frame, row: &Drawn) -> bool { f.cell(row.cell).at.purpose.is_none() && (spoils(f, row.cell) || returns(f, row.cell)) }
+
+fn named(f: &Frame, e: &Entry, m: &Move) -> Sym { f.cell(m.to as usize).at.purpose.or(f.cell(m.from as usize).at.purpose).or(e.at.purpose) }
+
+fn put(bag: &mut Bag, who: Sym, amount: i128) {
+    if amount == 0 { return; }
+    match bag.iter_mut().find(|part| part.0 == who) { Some(part) => part.1 += amount, None => bag.push((who, amount)) }
+    bag.retain(|part| part.1 != 0);
+}
+
+fn sum(bag: &Bag) -> i128 { bag.iter().map(|part| part.1).sum() }
+
+fn cut(bag: &Bag, amount: i128) -> Bag {
+    let all = sum(bag);
+    let (mut upto, mut told) = (0, 0);
+    let mut out = Bag::new();
+    if all <= 0 { return out; }
+    for (who, part) in bag {
+        upto += *part;
+        let next = upto * amount / all;
+        put(&mut out, *who, next - told);
+        told = next;
+    }
+    out
+}
+
+fn draw(bag: &mut Bag, amount: i128) -> Bag {
+    let took = amount.min(sum(bag));
+    let mut out = cut(bag, took);
+    for (who, part) in &out { put(bag, *who, -*part); }
+    put(&mut out, NONE, amount - took);
+    out
+}
+
+fn homes(f: &Frame) -> Vec<usize> {
+    let mut index: BTreeMap<(&str, Sym, Sym, Sym), usize> = BTreeMap::new();
+    (0..f.j.cells.len()).map(|cell| {
+        let (class, at) = (f.class(cell), f.cell(cell).at);
+        if class.element != Element::Asset || !matches!(class.line, STOCK | WORK | PLANT | "rights") { return NO; }
+        let next = index.len();
+        *index.entry((class.line, at.item, if at.lot.is_none() { at.place } else { NONE }, at.lot)).or_insert(next)
+    }).collect()
+}
+
+impl Origins {
+    pub fn trace(f: &Frame, now: &View) -> Origins {
+        if f.j.cells.iter().all(|cell| cell.at.purpose.is_none()) && f.j.entries.iter().all(|e| e.at.purpose.is_none()) { return NOTHING; }
+        let homes = homes(f);
+        let size = homes.iter().filter(|home| **home != NO).map(|home| *home + 1).max().unwrap_or(0);
+        let mut tracer = Tracer { f, now, homes, held: vec![Bag::new(); size], owners: BTreeMap::new(), stood: BTreeMap::new(), roots: BTreeMap::new(), keys: BTreeMap::new(), harm: BTreeMap::new(), drawn: Vec::new() };
+        tracer.own();
+        for at in tracer.turns() { tracer.read(at); }
+        tracer.drawn.sort_by_key(|row| (row.at, row.index, row.cell));
+        Origins { drawn: tracer.drawn, homes: tracer.homes, held: tracer.held, roots: tracer.roots }
+    }
+
+    pub fn of(&self, at: usize, index: usize) -> &[Drawn] {
+        let first = self.drawn.partition_point(|row| (row.at, row.index) < (at, index));
+        let last = first + self.drawn[first..].partition_point(|row| (row.at, row.index) == (at, index));
+        &self.drawn[first..last]
+    }
+
+    pub fn home(&self, cell: usize) -> bool { self.homes.get(cell).is_some_and(|home| *home != NO) }
+
+    pub fn left(&self, at: usize, index: usize, amount: i128) -> Bag { self.roots.get(&(at, index)).map(|bag| cut(bag, amount)).unwrap_or_default() }
+
+    pub fn spread(&self, cells: &[usize], amount: i128) -> Bag {
+        let mut seen = Vec::new();
+        let mut all = Bag::new();
+        for cell in cells {
+            let home = self.homes.get(*cell).copied().unwrap_or(NO);
+            if home == NO || seen.contains(&home) { continue; }
+            seen.push(home);
+            for (who, part) in &self.held[home] { put(&mut all, *who, *part); }
+        }
+        cut(&all, amount)
+    }
+}
+
+impl<'a, 'b> Tracer<'a, 'b> {
+    fn own(&mut self) {
+        let f = self.f;
+        let mut first: BTreeMap<Sym, Option<u64>> = BTreeMap::new();
+        for at in 0..f.order.len() {
+            let e = f.entry(at);
+            if !self.now.visible(at) || e.moves.iter().all(|m| matches!(f.class(m.to as usize).element, Element::Time | Element::Operator | Element::Outcome)) { continue; }
+            for m in &e.moves {
+                let owner = named(f, e, m);
+                for lot in [f.cell(m.to as usize).at.lot, f.cell(m.from as usize).at.lot, e.at.lot] {
+                    if lot.is_none() || *first.entry(lot).or_insert(e.effective) != e.effective { continue; }
+                    let known = self.owners.entry(lot).or_insert(owner);
+                    if known.is_none() { *known = owner; }
+                }
+            }
+        }
+    }
+
+    fn turns(&self) -> Vec<usize> {
+        let mut out: Vec<(Option<u64>, usize, usize)> = Vec::new();
+        for at in 0..self.f.order.len() { if self.now.visible(at) { out.push((self.f.entry(at).effective, self.turn(self.f.entry(at)), at)); } }
+        out.sort();
+        out.into_iter().map(|x| x.2).collect()
+    }
+
+    fn turn(&self, e: &Entry) -> usize {
+        if !e.corrects.is_none() { return 4; }
+        let mut turn = 3;
+        for m in &e.moves {
+            let (from, to) = (self.homes[m.from as usize], self.homes[m.to as usize]);
+            if from == NO && to != NO { return 0; }
+            if self.works(m.to as usize) { turn = 1; } else if self.works(m.from as usize) { turn = turn.min(2); }
+        }
+        turn
+    }
+
+    fn works(&self, cell: usize) -> bool { self.homes[cell] != NO && self.f.class(cell).line == WORK }
+
+    fn ends_there(&self, cell: usize) -> bool { self.f.class(cell).element == Element::Expense || self.f.open(cell) }
+
+    fn owner(&self, e: &Entry, m: &Move) -> Sym {
+        let lots = [self.f.cell(m.from as usize).at.lot, self.f.cell(m.to as usize).at.lot, e.at.lot];
+        lots.iter().find_map(|lot| self.owners.get(lot).copied().filter(|owner| !owner.is_none())).unwrap_or(NONE)
+    }
+
+    fn read(&mut self, at: usize) {
+        let f = self.f;
+        let e = f.entry(at);
+        for (index, m) in e.moves.iter().enumerate() {
+            let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+            if !f.money(from) { continue; }
+            let (a, b, less) = (self.homes[from], self.homes[to], f.class(to).contra);
+            if a != NO && a == b {
+                if less && !f.class(from).contra { draw(&mut self.held[a], amount); }
+                continue;
+            }
+            let own = named(f, e, m);
+            let parts = self.leave(e, m, own);
+            if b != NO && !less { self.place(from, to, own, amount, &parts); }
+            if self.ends_there(from) { self.note(at, index, from, -1, &parts); }
+            if self.ends_there(to) {
+                let stood = self.stood.entry(to).or_insert_with(Bag::new);
+                for (who, part) in &parts { put(stood, *who, *part); }
+                if f.open(to) && m.clears.is_none() {
+                    self.roots.insert((at, index), parts.clone());
+                    if let Some(key) = f.j.names.find(&format!("{}:{index}", f.text(e.id))) { self.keys.insert(key, (at, index)); }
+                }
+                self.note(at, index, to, 1, &parts);
+            }
+        }
+        for (index, m) in e.moves.iter().enumerate() {
+            for (cell, delta) in ends(m) { if returns(f, cell) && f.cell(cell).at.purpose.is_none() { self.recover(at, index, cell, delta); } }
+        }
+    }
+
+    fn leave(&mut self, e: &Entry, m: &Move, own: Sym) -> Bag {
+        let f = self.f;
+        let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+        let home = self.homes[from];
+        if self.ends_there(from) {
+            let told = if f.open(from) { self.keys.get(&m.clears).copied().and_then(|root| self.roots.get_mut(&root)) } else { None };
+            return match told { Some(root) => draw(root, amount), None => draw(self.stood.entry(from).or_insert_with(Bag::new), amount) };
+        }
+        if home != NO && !f.class(from).contra {
+            let goes_back = self.homes[to] == NO && !self.ends_there(to);
+            let first = if goes_back { self.held[home].iter().find(|part| part.0 == own).map(|part| part.1.min(amount)).unwrap_or(0) } else { 0 };
+            let mut out = Bag::new();
+            put(&mut out, own, first);
+            put(&mut self.held[home], own, -first);
+            for (who, part) in draw(&mut self.held[home], amount - first) { put(&mut out, who, part); }
+            return out;
+        }
+        if home != NO {
+            let mut out = cut(&self.held[home], amount.min(sum(&self.held[home])));
+            let rest = amount - sum(&out);
+            put(&mut out, NONE, rest);
+            return out;
+        }
+        let owner = self.owner(e, m);
+        vec![(if self.ends_there(to) || own.is_none() { owner } else { own }, amount)]
+    }
+
+    fn place(&mut self, from: usize, to: usize, own: Sym, amount: i128, parts: &Bag) {
+        let f = self.f;
+        let home = self.homes[to];
+        let owner = if f.class(to).line == STOCK { NONE } else { self.owners.get(&f.cell(to).at.lot).copied().unwrap_or(NONE) };
+        let turned = self.homes[from] != NO && f.class(from).line == STOCK && f.class(to).line == STOCK && f.cell(from).at.item != f.cell(to).at.item;
+        let whole = if !owner.is_none() { owner } else if turned { own } else { NONE };
+        if whole.is_none() { for (who, part) in parts { put(&mut self.held[home], *who, *part); } } else { put(&mut self.held[home], whole, amount); }
+    }
+
+    fn note(&mut self, at: usize, index: usize, cell: usize, sign: i128, parts: &Bag) {
+        let f = self.f;
+        let bearer = f.cell(cell).at.purpose;
+        if spoils(f, cell) {
+            let m = &f.entry(at).moves[index];
+            let other = if cell == m.to as usize { m.from } else { m.to } as usize;
+            let lot = f.cell(cell).at.lot.or(f.cell(other).at.lot);
+            for key in [(false, lot), (true, f.cell(cell).at.item.or(f.cell(other).at.item))] {
+                if key.1.is_none() { continue; }
+                let harm = self.harm.entry(key).or_insert_with(Bag::new);
+                for (who, part) in parts { put(harm, if bearer.is_none() { *who } else { bearer }, sign * *part); }
+            }
+        }
+        if !bearer.is_none() && !spoils(f, cell) { return; }
+        let parts: Bag = parts.iter().filter(|part| !part.0.is_none()).map(|part| (part.0, sign * part.1)).collect();
+        if !parts.is_empty() { self.drawn.push(Drawn { at, index, cell, parts }); }
+    }
+
+    fn recover(&mut self, at: usize, index: usize, cell: usize, delta: i128) {
+        let f = self.f;
+        let e = f.entry(at);
+        let m = &e.moves[index];
+        let other = if cell == m.to as usize { m.from } else { m.to } as usize;
+        let keys = [(false, f.cell(cell).at.lot.or(f.cell(other).at.lot).or(e.at.lot)), (true, f.cell(cell).at.item.or(f.cell(other).at.item).or(e.at.item))];
+        for key in keys {
+            let Some(harm) = self.harm.get(&key) else { continue };
+            let borne: Bag = harm.iter().filter(|part| part.1 > 0).copied().collect();
+            if borne.is_empty() { continue; }
+            let parts: Bag = cut(&borne, delta.abs()).into_iter().filter(|part| !part.0.is_none()).map(|part| (part.0, delta.signum() * part.1)).collect();
+            if !parts.is_empty() { self.drawn.push(Drawn { at, index, cell, parts }); }
+            return;
+        }
+    }
+}

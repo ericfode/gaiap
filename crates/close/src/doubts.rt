@@ -11,7 +11,7 @@ use crate::inputs;
 use crate::jobs::Job;
 use crate::late::Lates;
 use crate::lines::{line, top};
-use crate::open::{Open, OURS, TIED, errands};
+use crate::open::{Open, OURS, Root, TIED, errands};
 use crate::things::{Takes, Things};
 use crate::trips::Trip;
 use crate::trust::Trust;
@@ -41,10 +41,11 @@ pub enum Kind {
     Untested,
     Still,
     Claimed,
+    Nameless,
     Late,
 }
 
-pub const KINDS: [(Kind, &str, &str); 23] = [
+pub const KINDS: [(Kind, &str, &str); 24] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -67,6 +68,7 @@ pub const KINDS: [(Kind, &str, &str); 23] = [
     (Kind::Untested, "price-not-tested", "an independent bid for what is for sale, or use within three periods"),
     (Kind::Still, "sits-still", "outside evidence that it will come back, or a write-down"),
     (Kind::Claimed, "claimed-result", "a record of the result"),
+    (Kind::Nameless, "no-purpose", "what the work was for"),
     (Kind::Late, "late-receipts", "a later cutoff, or receipts that come in time"),
 ];
 
@@ -75,7 +77,7 @@ impl Kind {
 
     pub fn needs(self) -> &'static str { KINDS[self as usize].2 }
 
-    fn sized(self) -> bool { self != Kind::Untested && self != Kind::Joined }
+    fn sized(self) -> bool { !matches!(self, Kind::Untested | Kind::Joined | Kind::Nameless) }
 }
 
 pub struct Shift {
@@ -258,6 +260,12 @@ impl Doubt {
         self.entries.extend(&trust.lately);
     }
 
+    fn trace(&mut self, scene: &Scene, board: &Board, thing: Option<usize>, amount: i128) {
+        let Some(own) = thing else { return };
+        let bag = scene.now.origins.spread(board.things.cells(own), amount);
+        for (node, part) in board.owners(scene, &bag) { self.lose(board.purposes[node], part, thing); }
+    }
+
     fn cap(&mut self, things: &Things) {
         for shift in self.shifts.iter_mut() {
             let twice = things.twice(&shift.takes);
@@ -319,6 +327,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> 
     untested(scene, board, found.worths, found.works, &mut out);
     still(scene, board, found.opens, &mut out);
     claimed(scene, board, &mut out);
+    nameless(scene, board, &mut out);
     late(board, found.lates, &mut out);
     for doubt in out.iter_mut() {
         doubt.cap(&board.things);
@@ -481,10 +490,24 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
         let (down, up) = if root.inward { (0, rest) } else { (-rest, 0) };
         let touched = if now.during(root.at) { board.named(scene, f.text(e.at.purpose), f.text(place)) } else { board.orders(scene, f.text(e.at.purpose)) };
         for v in touched { doubt.push(v, Some(down), Some(up)); }
+        if kind == Kind::Gone { came_from(scene, board, root, rest, doubt); }
+        if e.at.purpose.is_none() && !goods {
+            for node in scene.crew.team(scene.crew.who(f, root.at, &e.moves[root.index]), e.effective, scene.purposes, f) {
+                if now.during(root.at) || board.lives[node] { doubt.push(board.purposes[node], Some(down), Some(up)); }
+            }
+        }
         doubt.push(board.solvent, Some(-up), Some(-down));
         if f.free(root.end) { doubt.push(board.debts, Some(-up), Some(-down)); }
     }
     out.extend(groups.into_values());
+}
+
+fn came_from(scene: &Scene, board: &Board, root: &Root, rest: i128, doubt: &mut Doubt) {
+    let (tree, during) = (&scene.purposes.tree, scene.now.during(root.at));
+    let named = tree.over(scene.f.text(scene.f.entry(root.at).at.purpose));
+    for (node, part) in board.owners(scene, &scene.now.origins.left(root.at, root.index, rest)) {
+        if !named.contains(&node) && (during || board.lives[node]) { doubt.push(board.purposes[node], Some(-part), Some(0)); }
+    }
 }
 
 fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>) {
@@ -520,6 +543,7 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
             doubt.push(v, Some(down), Some(up));
             doubt.grab(v, -down, thing);
         }
+        doubt.trace(scene, board, thing, -down);
         out.push(doubt);
     }
 }
@@ -632,8 +656,9 @@ impl Effect {
 
     fn add(&mut self, scene: &Scene, board: &Board, at: usize, sign: i128, picks: impl Fn(&Move) -> bool) {
         let (f, now) = (scene.f, scene.now);
-        for m in &f.entry(at).moves {
+        for (index, m) in f.entry(at).moves.iter().enumerate() {
             if !picks(m) { continue; }
+            board.borne(scene, [at, index], sign, now.stages[at] != Stage::Before, &mut self.verdicts);
             for (cell, delta) in ends(m) {
                 board.effect(scene, cell, sign * delta, now.stages[at] != Stage::Before, now.friendly(at), &mut self.verdicts);
                 if f.money(cell) { *self.lines.entry(f.head(cell)).or_insert(0) += natural(f.class(cell).element, delta); }
@@ -915,6 +940,7 @@ fn impaired(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: 
         let thing = board.things.find(scene.f, line(at), Dims { item: scene.f.j.names.find(item).unwrap_or(NONE), place, lot, ..NO_DIMS });
         let cuts = board.cuts(scene, &doubt.purpose, scene.f.text(place));
         for v in [vec![board.earned, again, board.apart, board.solvent], cuts].concat() { doubt.lose(v, amount, thing); }
+        if purpose.is_none() { doubt.trace(scene, board, thing, amount); }
         Some(doubt)
     };
     for worth in worths { for pool in &worth.pools { out.extend(short(worth.item, pool.line, pool.loss().unwrap_or(0), [pool.place, pool.lot, NONE])); } }
@@ -992,6 +1018,7 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
         for piece in &o.rests { doubt.seen(*piece); }
         let thing = if goods { board.things.find(f, head, Dims { item: named(f, o.cell), place: at.place, ..NO_DIMS }) } else { board.things.of(o.cell) };
         for v in [board.named(scene, f.text(purpose), f.text(at.place)), vec![board.solvent]].concat() { doubt.lose(v, left, thing); }
+        if purpose.is_none() { doubt.trace(scene, board, thing, left); }
     }
     out.extend(groups.into_values());
 }
@@ -1005,6 +1032,20 @@ fn claimed(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
         let mut doubt = Doubt::new(Kind::Claimed, &format!("metric:{}", row.metric), row.told());
         doubt.purpose = scene.purposes.tree.ids[row.node].clone();
         doubt.push(*v, Some(row.told().min(0)), Some(row.told().max(0)));
+        out.push(doubt);
+    }
+}
+
+fn nameless(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
+    let f = scene.f;
+    for stray in scene.crew.strays(f, scene.now, scene.purposes, [&scene.trade.deals, &scene.trade.ever]) {
+        let metric = if stray.metric.is_none() { "" } else { f.text(stray.metric) };
+        let verdict = if metric.is_empty() { board.purposes[stray.node] } else { scene.outcomes.find(stray.node, &metric[7..]).and_then(|row| board.goals.get(&row)).copied().unwrap_or(NOWHERE) };
+        if verdict == NOWHERE { continue; }
+        let mut doubt = Doubt::new(Kind::Nameless, if metric.is_empty() { "cr" } else { metric }, stray.amount);
+        doubt.purpose = scene.purposes.tree.ids[stray.node].clone();
+        doubt.push(verdict, Some(stray.down), Some(stray.up));
+        doubt.entries = stray.entries;
         out.push(doubt);
     }
 }

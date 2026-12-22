@@ -31,12 +31,12 @@ KEYS = {
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "owes": ("line",), "unpaid": ("line", "place", "purpose"), "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
-    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"dear/(above|count|written)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|priced|units)|sold/units)", r"jobs/(products/units|written)", r"late/before",
+    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"dear/(above|count|written)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|priced|units)|sold/(cost|units))", r"jobs/(products/units|written)", r"late/before",
     r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",
     r"notes/(admitted-late|after-the-period|commitments|count|exposure|high-limit|insurance-claims|known-later|other-purpose|seen-and-not-said|suspected-repeat|without-wear)\|.*/(amount|of)",
     r"notes/(concentration\|revenue-by-place|prior-needs-restating\|verdict)/(amount|of)", r"notes/policy-change\|period-\w+/(amount|of|then|now)", r"notes/both-ways\|\w+/bought",
     r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|renewed|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|setMs|toDate)", r"performance/before",
-    r"purposes/(ceiling|committed)", r"rates/(atMs|fee|sold|tax)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks/(depth|price)|bids/depth|pools/written)", r"checks/.*")))
+    r"purposes/(ceiling|committed|elsewhere|toDate/elsewhere)", r"rates/(atMs|fee|sold|tax)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks/(depth|price)|bids/depth|pools/written)", r"checks/.*")))
 
 
 class Program:
@@ -92,8 +92,9 @@ def policy_of(path):
 
 
 def case(name):
+    name, _, part = name.partition("/")
     path = CASES / name
-    journal, policy = next(iter(sorted(path.glob("*.ndjson")))), sorted(path.glob("*policy.json"))[-1]
+    journal, policy = next(iter(sorted(path.glob(f"{part}*.ndjson")))), sorted(path.glob(f"{part}*policy.json"))[-1]
     return journal.read_text(), json.loads(policy.read_text())
 
 
@@ -131,7 +132,10 @@ def hand_worked(program):
         assert (CASES / path).read_text() == text, f"{path} is not what make.py writes"
     wrong, checked = [], 0
     for path, expect in told(False):
-        wrong += mistakes(path, json.loads(program.close(path.parent / expect["journal"], policy_of(path))), expect["values"])
+        doc = json.loads(program.close(path.parent / expect["journal"], policy_of(path)))
+        failing = [name for name, held in holds(doc).items() if not held and expect["values"].get(f"checks/{name}/holds") is not False]
+        wrong += [f"{path.relative_to(CASES)}: the check {name} fails" for name in failing]
+        wrong += mistakes(path, doc, expect["values"])
         checked += len(expect["values"])
     assert not wrong, "\n".join(wrong)
     return f"{checked} numbers worked out by hand"
@@ -470,6 +474,10 @@ def planted_mistakes(program):
                 key = "amount" if part is row else "observed"
                 part[key] = str(int(part[key]) + by)
 
+    def ownerless(doc):
+        for row in doc["purposes"]:
+            row["inherited"] = "0"
+
     table = {
         "a contra account with the wrong sign": ("losses", lambda doc: negate(find(doc, "position/stock"), "contra"), "contra-reduces-its-line"),
         "a payment to members taken from what they paid in": ("capital", paid_in_less, "result-explains-net-assets"),
@@ -486,6 +494,8 @@ def planted_mistakes(program):
         "a note left out": ("uncounted-tank", lambda doc: drop(doc["notes"], kind="count"), "notes-equal-lines"),
         "a friend's low price left out": ("favors", lambda doc: doc["favors"].pop(0), "friends-face-the-price"),
         "a row missing from the bridge to a counter": ("public-bridge", lambda doc: next(row for row in doc["public"] if row["bridge"])["bridge"].pop(), "public-totals-equal-lines"),
+        "a loss left without the purpose of its goods": ("whose-loss/written-off", ownerless, "losses-follow-their-goods"),
+        "a loss under another purpose not said": ("whose-loss/under-the-watch", lambda doc: find(doc, "verdicts/pays:purpose:order-1").update(elsewhere="0", low="1000"), "losses-follow-their-goods"),
         "a stale price called fresh": ("purchase-and-sale", lambda doc: next(b for v in doc["values"] for b in v["bids"] + v["asks"] if b["stale"]).update(stale=False), "ages-fit-the-period")}
     for name, (where, plant, check) in table.items():
         journal, policy = case(where)
