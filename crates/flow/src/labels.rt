@@ -258,15 +258,18 @@ impl<'a, 'b> Labels<'a, 'b> {
         let key = *self.tanks.key(step.from);
         let (job, _) = self.who(step);
         let what = if key.item.is_empty() { self.scope.names(self.moved(step).from).0 } else { key.item };
-        self.short = (self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, short), short);
+        let added = if self.tanks.end(step.from).is_some() { 0 } else { short };
+        self.short = (self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, added), short);
         self.short.0
     }
 
     pub fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) {
         if let Some(turned) = self.tape.last_mut() { turned.filled = parts.to_vec(); }
-        if !self.scope.inside(step.rank) { return; }
+        let kind = self.scope.kind(self.moved(step).to);
         for (colour, amount) in parts {
             let label = self.label(*colour);
+            if label.batch != 0 { self.batches[label.batch as usize].passed.add(kind, *amount as i128); }
+            if !self.scope.inside(step.rank) { continue; }
             let way = Way { end: End::Overdrawn, ..self.way(step.to, label.owner) };
             self.ends.entry((label.origin, way)).or_default().add(step.rank, *amount as i128);
         }
@@ -276,7 +279,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let scope = self.scope;
         let entry = scope.entry(rank);
         let sales = std::mem::take(&mut self.sales);
-        let mut prices: BTreeMap<&'a str, i128> = BTreeMap::new();
+        let mut prices: BTreeMap<&'a str, (i128, Sym)> = BTreeMap::new();
         for m in &entry.moves {
             let job = scope.job(entry, m);
             if scope.loose(m) { self.gape(rank, m, job, m.amount as i128)?; }
@@ -285,15 +288,20 @@ impl<'a, 'b> Labels<'a, 'b> {
                 if class.element != Element::Revenue && class.element != Element::In { continue; }
                 let (amount, (name, what)) = (sign * m.amount as i128, scope.names(cell));
                 self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::In { "" } else { what } }, amount);
-                let lot = scope.lot(entry, m);
-                if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { *prices.entry(item).or_insert(0) += amount; }
-                else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place: scope.near(entry, m, |at| at.place) }, amount); }
+                let (lot, place) = (scope.lot(entry, m), scope.near(entry, m, |at| at.place));
+                if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { prices.entry(item).or_insert((0, place)).0 += amount; }
+                else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
             }
         }
-        for (item, price) in prices {
-            let sold: Parts = sales.iter().filter(|sale| sale.0 == item).map(|sale| (sale.1, sale.2)).collect();
+        for (what, (price, place)) in prices {
+            let sold: Parts = sales.iter().filter(|sale| sale.0 == what).map(|sale| (sale.1, sale.2)).collect();
             let size = u64::try_from(price.unsigned_abs()).map_err(|_| "The price of a sale exceeds 64 bits".to_string())?;
-            for (batch, amount) in share(size, &sold)? { self.batches[batch as usize].received += price.signum() * amount as i128; }
+            for (at, amount) in share(size, &sold)? {
+                let (batch, amount) = (&mut self.batches[at as usize], price.signum() * amount as i128);
+                if !batch.item.is_empty() { batch.received += amount; continue; }
+                let lot = batch.lot;
+                if !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name: "sales", what, place }, amount); }
+            }
         }
         Ok(())
     }
@@ -452,12 +460,12 @@ impl<'a, 'b> Labels<'a, 'b> {
     fn moved(&self, step: &Step) -> Move { self.scope.entry(step.rank).moves[step.index] }
 
     fn shelve(&mut self, step: &Step, turn: &Turn<'a>) {
-        if turn.kind != Kind::Goods { return; }
+        if !matches!(turn.kind, Kind::Goods | Kind::Blank) { return; }
         if step.to != NO && step.fresh { self.shelves[step.to as usize].last = step.rank; }
         if step.from == NO { return; }
         let shelf = &mut self.shelves[step.from as usize];
         shelf.last = step.rank;
-        if !turn.inside || turn.end.is_some_and(End::loses) { return; }
+        if !turn.inside || turn.kind == Kind::Blank || turn.end.is_some_and(End::loses) { return; }
         shelf.used += step.amount;
         *self.takers.entry((step.from, turn.job)).or_insert(0) += step.amount;
     }

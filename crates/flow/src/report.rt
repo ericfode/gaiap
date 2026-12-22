@@ -118,7 +118,8 @@ fn stock(row: &Stock) -> J {
 }
 
 fn asset(row: &Asset) -> J {
-    obj(vec![("id", s(&row.id)), ("kind", s(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
+    let known = |text: &str| if text.is_empty() { J::Null } else { s(text) };
+    obj(vec![("id", known(&row.id)), ("kind", known(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
         ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
 }
 
@@ -135,7 +136,7 @@ fn origins(facts: &Facts, most: usize) -> J {
     let (scope, labels) = (facts.scope, &facts.labels);
     let mut ends: BTreeMap<u32, Vec<(&Way, &Sum)>> = BTreeMap::new();
     for ((origin, way), sum) in &labels.ends { if sum.amount != 0 { ends.entry(*origin).or_default().push((way, sum)); } }
-    let mut rows: Vec<(String, u32)> = labels.origins.iter().enumerate().filter(|(_, source)| source.opening + source.added.amount != 0)
+    let mut rows: Vec<(String, u32)> = labels.origins.iter().enumerate().filter(|(at, source)| source.opening + source.added.amount != 0 || ends.contains_key(&(*at as u32)))
         .map(|(at, _)| (facts.key(at as u32), at as u32)).collect();
     rows.sort();
     let size = |row: &(String, u32)| { let source = &labels.origins[row.1 as usize]; if row.0.starts_with("cr,") { Some(source.opening + source.added.amount) } else { None } };

@@ -100,7 +100,7 @@ impl<'a> Went<'a> {
             let ship = scope.works.get(&named).map(|work| work.ship).unwrap_or(named);
             let state = scope.class(cell).code.strip_prefix("time:").unwrap_or("");
             let (rests, job, size) = (["idle", "offline"].contains(&state), scope.job(entry, m), sign * m.amount as i128);
-            if sign > 0 && !rests { self.latest.insert(ship, rank); }
+            if sign > 0 && !rests && !ship.is_none() { self.latest.insert(ship, rank); }
             if !scope.inside(rank) { continue; }
             *self.hours.entry(Hour { job, ship, state }).or_insert(0) += size;
             if state == "idle" { self.idle.entry(job).or_default().add(rank, size); }

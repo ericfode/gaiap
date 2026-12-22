@@ -127,7 +127,7 @@ impl<'a> Finder<'_, 'a, '_> {
         let facts = self.facts;
         let mut busy: BTreeSet<Sym> = facts.scope.works.values().map(|work| work.ship).collect();
         busy.extend(facts.went.latest.keys().copied());
-        let kinds: BTreeSet<&str> = facts.tanks.keys.iter().filter(|key| busy.contains(&key.lot) && !key.lot.is_none()).map(|key| key.item).collect();
+        let kinds: BTreeSet<&str> = facts.kinds().into_iter().filter(|row| busy.contains(&row.0)).map(|row| row.1).collect();
         let mut rests: BTreeMap<(&str, &Option<String>, &Option<String>), Vec<&Asset>> = BTreeMap::new();
         for ship in &self.table.assets {
             let works = kinds.contains(ship.kind.as_str()) || ship.id.starts_with("ship:");
@@ -301,8 +301,8 @@ impl<'a> Finder<'_, 'a, '_> {
             out.extend(rows.into_values().filter(|deal| deal.units > 0 && deal.amount > 0));
         }
         for batch in self.facts.labels.batches.iter().filter(|batch| !batch.item.is_empty() && batch.out.units > 0 && batch.out.cost > 0 && scope.inside(batch.rank)) {
-            out.push(Deal { bid: false, time: scope.time(batch.rank), rank: batch.rank, job: scope.works.get(&batch.lot).map(|work| work.job).unwrap_or(NONE), item: batch.item, place: batch.place,
-                units: batch.out.units, amount: batch.out.cost });
+            let Some(work) = scope.works.get(&batch.lot).filter(|work| work.ended.is_none_or(|time| time > scope.policy.period.from)) else { continue };
+            out.push(Deal { bid: false, time: scope.time(batch.rank), rank: batch.rank, job: work.job, item: batch.item, place: batch.place, units: batch.out.units, amount: batch.out.cost });
         }
         out.sort_by_key(|deal| (deal.rank, deal.item, deal.bid));
         out

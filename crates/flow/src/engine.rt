@@ -162,7 +162,7 @@ fn step<'a>(scope: &Scope<'a>, tanks: &Tanks<'a>, labels: &mut Labels<'a, '_>, p
         parts = pot.take(pot.total.min(m.amount), |colour| labels.first(colour, job, lot))?;
         let short = (m.amount as u128 - sum(&parts)) as u64;
         if short > 0 {
-            pot.lack(short)?;
+            if tanks.end(from).is_none() { pot.lack(short)?; }
             plus(&mut parts, labels.missing(&step, short), short)?;
         }
     }
