@@ -651,7 +651,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | You fit a module or take it out | `move` | From stock to the ship, and back | 307 |
 | You repair, supply or crew it | `spend`, `use` | Upkeep of the period | 307 |
 | You sell it | `sell` | Price less cost: a gain or a loss, once | 307 |
-| You scrap it | `yield`, `impair` | The parts take its cost. Write down what they will never bring | 307 |
+| You scrap it | `yield` | The parts take its cost, up to what they bring. The rest is a loss | 307 |
 
 | Loss and help | Event | In the books | Rule |
 |---|---|---|---|
