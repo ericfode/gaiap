@@ -75,7 +75,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View) -> R<Vec<Claim<'a>>> {
     }
     let mut out = Vec::new();
     for cell in f.sorted(stories.keys().copied()) {
-        let due = dues.get(&[f.at(cell).lot, f.at(cell).party]).filter(|due| **due > 0).map(|due| *due as u64);
+        let due = dues.get(&[f.at(cell).lot, f.at(cell).party]).filter(|due| **due > 0).map(|due| u64::try_from(*due).unwrap_or(u64::MAX));
         out.push(Claim::new(f, now, cell, &stories[&cell], due)?);
     }
     Ok(out)

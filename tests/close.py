@@ -20,7 +20,7 @@ PROGRAM = Path(sys.argv.pop(1)).resolve()
 SEEDS = range(*map(int, sys.argv.pop(1).split("-"))) if len(sys.argv) > 1 and sys.argv[1][0].isdigit() else range(240)
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER, WEEKS = ROOT / "examples" / "close", ROOT / "examples" / "plates"
-DAY = 86_400_000
+DAY, LARGEST = 86_400_000, 2 ** 63 - 1
 GOODS = ("fuel", "ore", "plate", "hauler", "smelter")
 SCHEMA = Draft202012Validator(json.loads((ROOT / "schema" / "statement-v1.schema.json").read_text()))
 FALSE = (
@@ -430,6 +430,9 @@ class Refusals(unittest.TestCase):
         loop = [{"id": "aurora", "parent": "dock", "kind": "station"}, {"id": "dock", "parent": "aurora", "kind": "dock"}]
         crossed = copy.deepcopy(rows)
         crossed[1]["moves"][0]["to"]["account"] = "memo:open:job"
+        way = ["in:opening", "held:service lot=ship:hauler-1", "out:lost"]
+        fleet = [note.entry(f"fleet-{at}", "count", at, note.units("hauler", LARGEST, *way[at // 4:][:2])) for at in range(1, 6)]
+        forever = {**policy, "period": {"fromMs": "0", "toMs": str(LARGEST), "knownByMs": str(LARGEST)}}
         with tempfile.TemporaryDirectory() as folder:
             page = Path(folder) / "statement.json"
             page.write_text(gaiap("close", journal, first).stdout)
@@ -439,7 +442,8 @@ class Refusals(unittest.TestCase):
             other = Path(folder) / "other.json"
             for says, words, old, new in (("about another entity or epoch", (journal, again, "--prior"), '"entity":"lantern"', '"entity":"vega"'),
                                           ("about another entity or epoch", (journal, again, "--prior"), '"epoch":"s1"', '"epoch":"s2"'),
-                                          ("closing is not a plain whole number", ("--check",), '"closing":"278100"', '"closing":"0278100"')):
+                                          ("closing is too large or not a plain whole number", ("--check",), '"closing":"278100"', '"closing":"0278100"'),
+                                          ("gaps is too large or not a plain whole number", ("--check",), '"gaps":"', f'"gaps":"{2 ** 100}')):
                 other.write_text(page.read_text().replace(old, new))
                 self.refused(says, *words, other)
             for says, now, rules in (
@@ -448,6 +452,7 @@ class Refusals(unittest.TestCase):
                     ("The prior report knew more than this one", rows, later(knownByMs=str(int(period["knownByMs"]) + 1))),
                     ("The prior period overlaps this period", rows, later(toMs=str(int(period["toMs"]) - 1))),
                     ("contains itself", rows, {**policy, "places": loop}),
+                    ("The hours of ship:hauler-1 are too large a number", fleet, forever),
                     ("fuel-1: nothing can move from asset:cash to memo:open:job, they are separate books", crossed, policy)):
                 with self.subTest(says):
                     self.refused(says, *saved(folder, now, rules))
