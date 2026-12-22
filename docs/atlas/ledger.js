@@ -3,17 +3,20 @@ globalThis.G ??= {}
   const G = globalThis.G
   const { sum } = G
 
-  const titles = { job: 'Job', ships: 'Ships', out: 'Went out', back: 'Came back', lost: 'Ships lost', kept: 'Goods kept' }
+  const titles = { job: 'Job', ships: 'Ships', out: 'Went out', back: 'Came back', lost: 'Lost ships,\u00a0cr', kept: 'Unsold goods' }
   const accounts = { before: 'Wallet before', after: 'Wallet after', bought: 'Ships bought', otherIn: 'Other money in', otherOut: 'Other money out' }
   const amounts = ['out', 'back', 'lost', 'kept']
 
   const lent = /\b(loans?|lent|borrow\w*|deposits?|donat\w*|gifts?|invest\w*|advances?|prepa\w*)\b/i
   const shared = /\b(tax\w*|rents?|fees?|interest|insurance|wages|upkeep|dues)\b/i
+  const protects = /\b(escort\w*|guard\w*|defen[cs]e|defend\w*|patrol\w*|scout\w*|protect\w*|pickets?|sentry)\b/i
+  const guarding = (job, guards) => guards[job.name] ?? (protects.test(job.name) && !job.back)
+  const counted = job => job.lost > 0 && job.lost <= 2000 && Math.max(job.out ?? 0, job.back ?? 0) >= 50000
   const common = job => !job.ships && (job.ships === 0 || shared.test(job.name))
   const slight = 0.005
 
   const lay = jobs => {
-    const flown = jobs.filter(job => job.ships), usual = low => {
+    const flown = jobs.filter(job => job.ships && !job.guard), usual = low => {
       const alike = flown.filter(job => job.value < 0 === low), list = alike.length ? alike : flown
       return Math.abs(sum(list, job => Math.abs(job.value)) / (sum(list, job => job.ships) || 1))
     }
@@ -21,7 +24,7 @@ globalThis.G ??= {}
       const each = usual(job.value < 0), units = job.ships || (each ? Math.max(0.5, Math.abs(job.value) / each) : 1)
       return { ...job, units, each: job.value / units, common: common(job) }
     })
-    const rank = job => job.value < 0 ? job.ships ? 2 : 3 : job.ships ? 0 : 1
+    const rank = job => job.guard ? 4 : job.value < 0 ? job.ships ? 2 : 3 : job.ships ? 0 : 1
     let start = 0
     return sized.toSorted((a, b) => rank(a) - rank(b) || b.each - a.each || b.value - a.value).map((job, at) => {
       const bar = { ...job, at, start }
@@ -31,7 +34,7 @@ globalThis.G ??= {}
   }
 
   const flips = (bars, gap) => {
-    const flown = bars.filter(bar => bar.ships).toSorted((a, b) => b.each - a.each), change = bar => gap / bar.ships
+    const flown = bars.filter(bar => bar.ships && !bar.guard).toSorted((a, b) => b.each - a.each), change = bar => gap / bar.ships
     if (flown.length < 2) return flown.length ? Math.abs(gap) >= Math.abs(flown[0].value) : true
     const [best, second] = flown, [next, last] = flown.slice(-2), others = (skip, test) => flown.some(bar => bar !== skip && test(bar))
     return gap < 0
@@ -66,7 +69,7 @@ globalThis.G ??= {}
   }
 
   const question = (valued, wallet, shelf) => {
-    const of = (kind, list) => list.map(job => ({ kind, job: job.name, value: job.value })), low = valued.toSorted((a, b) => a.value - b.value)
+    const of = (kind, list) => list.map(job => ({ kind, job: job.name, value: job.value })), low = valued.filter(job => !job.guard).toSorted((a, b) => a.value - b.value)
     const paid = low.filter(job => job.out > 0 && !job.back && job.kept == null && !job.lost && !job.common)
     return [
       ...low.filter(job => job.kept == null && shelf[job.name] > 0).map(job => ({ kind: 'stock', job: job.name, value: shelf[job.name] })),
@@ -77,19 +80,32 @@ globalThis.G ??= {}
     ]
   }
 
+  const bare = bar => bar ? bar.value + (bar.lost ?? 0) : 0
+  const single = bar => bar?.ships ? bare(bar) / bar.ships : null
+  const judge = (promise, then, bars) => {
+    const now = Object.fromEntries(bars.map(bar => [bar.name, bar])), { from, to, ships } = promise, [giver, taker, left, came] = [then[from], then[to], now[from], now[to]]
+    if (!giver?.ships || !taker?.ships) return null
+    const stay = left ? left.ships : 0, sits = came ? came.ships : 0, moved = Math.max(0, Math.min(ships, giver.ships - (stay ?? 0), (sits ?? 0) - taker.ships))
+    const pairs = bars.filter(bar => bar.ships && !bar.guard && then[bar.name]?.ships).map(bar => [single(then[bar.name]), single(bar)]), drift = ([before, after]) => (after - before) / Math.max(1, Math.abs(before))
+    const others = pairs.length > 2 || pairs.length > 1 && !left, tide = others && pairs.every(pair => drift(pair) <= -0.1) ? 'down' : others && pairs.every(pair => drift(pair) >= 0.1) ? 'up' : ''
+    return {
+      ...promise, moved, stay, sits, tide, blank: stay === null ? from : sits === null ? to : '', change: bare(left) + bare(came) - bare(giver) - bare(taker), due: moved * (single(taker) - single(giver)),
+      lost: [left, came].filter(bar => bar?.lost).map(bar => ({ name: bar.name, value: bar.lost })), before: [giver, taker].filter(bar => bar.lost).map(bar => bar.name), came: single(came), old: single(left) ?? single(giver),
+    }
+  }
   const lookBack = (last, bars) => {
     const then = last?.week ?? last
     if (!then?.bars) return null
     const eachs = Object.fromEntries(Object.values(then.bars).filter(bar => bar.ships).map(bar => [bar.name, bar.each])), { promise } = last
-    const to = promise && bars.find(bar => bar.name === promise.to && bar.ships)
-    return { eachs, total: then.says ?? then.earned ?? null, promise: to ? { ...promise, came: to.each, old: bars.find(bar => bar.name === promise.from && bar.ships)?.each ?? eachs[promise.from] ?? 0 } : null }
+    return { eachs, total: then.says ?? then.earned ?? null, promise: promise ? judge(promise, then.bars, bars) : null }
   }
 
-  const reckon = ({ jobs, wallet = {}, last = null }) => {
+  const reckon = ({ jobs: given, wallet = {}, last = null, guards = {} }) => {
+    const jobs = given.map(job => counted(job) ? { ...job, lost: null } : job), numbered = given.filter(counted).map(job => ({ job: job.name, ships: job.lost / 100 }))
     const priced = jobs.filter(job => job.out !== null && job.back !== null)
     const empty = jobs.filter(job => !priced.includes(job)).map(job => ({ job: job.name, key: job.out === null ? 'out' : 'back' }))
     const told = priced.length > 0 && !empty.length
-    const valued = priced.map(job => ({ ...job, value: job.back - job.out - (job.lost ?? 0) + (job.kept ?? 0) }))
+    const valued = priced.map(job => ({ ...job, guard: guarding(job, guards), value: job.back - job.out - (job.lost ?? 0) + (job.kept ?? 0) }))
     const total = key => sum(valued, job => job[key] ?? 0)
     const { before, after, bought = 0, otherIn = 0, otherOut = 0 } = wallet
     const moved = before == null || after == null ? null : after - before
@@ -108,15 +124,15 @@ globalThis.G ??= {}
     const now = [...eachs, mean, gap ? gap / spare : 0], most = 1.4 * Math.max(1, ...now.map(Math.abs))
     const high = [...now, ...sorted.map(bar => Math.max(-most, Math.min(most, past?.eachs[bar.name] ?? 0)))]
 
-    const working = sorted.filter(bar => !bar.common), [least, second] = (working.length ? working : sorted).toSorted((a, b) => a.value - b.value), open = Math.abs(gap ?? 0)
-    const flown = sorted.filter(bar => bar.ships), weak = flown.toSorted((a, b) => a.each - b.each)[0] ?? least
+    const selling = sorted.filter(bar => !bar.guard), working = selling.filter(bar => !bar.common), [least, second] = (working.length ? working : selling).toSorted((a, b) => a.value - b.value), open = Math.abs(gap ?? 0)
+    const flown = selling.filter(bar => bar.ships), weak = flown.toSorted((a, b) => a.each - b.each)[0] ?? least
     const unsure = sorted.filter(job => job.lost === null).map(job => job.name)
     const worst = least?.value < 0 ? least : weak, loss = Math.max(0, -(least?.value ?? 0))
     const minor = open < slight * (total('out') + total('back')), turns = loss ? second ? least.value + open >= second.value : open >= loss : flips(sorted, gap ?? 0)
-    const first = !told || unsure.length ? null : { look: open && !minor && turns ? 'gap' : 'job', name: worst.name, loss, minor: open > 0 && minor }
+    const first = !told || unsure.length ? null : { look: open && !minor && turns ? 'gap' : 'job', name: worst?.name ?? '', loss, minor: open > 0 && minor }
     const line = (id, name, value, always = false) => value === null || !always && !value ? [] : [{ id, name, value }]
     return {
-      bars, blank: empty.map(one => one.job), empty, unsure, told, first, flat, mean, ships: crew, earned, says, gap: gap ?? 0, known: gap !== null, spare, units: flat ? crew : units,
+      bars, blank: empty.map(one => one.job), empty, unsure, numbered, told, first, flat, mean, ships: crew, earned, says, gap: gap ?? 0, known: gap !== null, spare, units: flat ? crew : units,
       up: Math.max(0, ...high), down: Math.max(0, ...high.map(value => -value)),
       sums: Object.fromEntries(amounts.map(key => [key, total(key)])),
       chain: [
@@ -125,7 +141,7 @@ globalThis.G ??= {}
           ...line('bought', bought < 0 ? 'Ships sold' : 'Ships bought', bought),
           ...line('lost', 'Ships lost', -total('lost')),
           ...line('other', otherOut > otherIn ? 'Money taken out, no cost' : 'Money put in, not earned', otherOut - otherIn),
-          ...line('kept', total('kept') < 0 ? 'Goods used up' : 'Goods kept', total('kept')),
+          ...line('kept', total('kept') < 0 ? 'Goods used up' : 'Unsold goods', total('kept')),
           ...line('week', 'So the week brought', says, true),
         ],
         ...line('jobs', 'All jobs together', earned, true),
@@ -152,5 +168,5 @@ globalThis.G ??= {}
     ].map(line => line.join('\t')).join('\n')
   }
 
-  G.ledger = { titles, accounts, amounts, reckon, trade, write }
+  G.ledger = { titles, accounts, amounts, reckon, trade, write, swaps, counted }
 }

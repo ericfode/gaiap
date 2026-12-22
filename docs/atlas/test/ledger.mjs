@@ -65,6 +65,36 @@ const wild = week([job('Ore', 2, 0, 200)], undefined, week([job('Ore', 2, 0, 900
 assert.deepEqual([wild.last.eachs.Ore, Math.round(wild.up), wild.down], [4500000, 14000, 0])
 assert.equal(week(calm, {}, { ...week(calm), promise: null }).change, 0)
 
+const guarded = week([job('Ore', 12, 18400, 31250), job('Mining', 6, 9000, 21000), job('Escort', 3, 3650, 0)])
+assert.deepEqual([guarded.first.name, guarded.bars.Escort.guard, guarded.doubts, guarded.earned], ['Ore', true, [], 2120000])
+assert.equal(Object.keys(guarded.bars).at(-1), 'Escort')
+assert.equal(week(calm).bars.Escort.guard, false)
+const freed = ledger.reckon({ jobs: [job('Ore', 12, 18400, 31250), job('Shield wing', 3, 3650, 0), job('Escort', 2, 500, 0)], guards: { 'Shield wing': true, Escort: false } })
+assert.deepEqual([freed.bars['Shield wing'].guard, freed.bars.Escort.guard, freed.first.name, kinds(freed)], [true, false, 'Escort', [['goods', 'Escort']]])
+for (const name of ['Guard', 'Station defence', 'Defense', 'Patrol', 'Scouts', 'Escorts']) assert.equal(week([job(name, 3, 3650, 0)]).bars[name].guard, true, name)
+for (const name of ['Watchmaking', 'Salvage', 'Guardian ore']) assert.equal(week([job(name, 3, 3650, 100)]).bars[name].guard, false, name)
+
+const wreck = week(swapped(calm, 'Mining', { lost: 100 }))
+assert.deepEqual([wreck.numbered, wreck.unsure, wreck.first], [[{ job: 'Mining', ships: 1 }], ['Mining'], null])
+assert.deepEqual(week(swapped(calm, 'Mining', { lost: 450000 })).numbered, [])
+
+const first = [job('Gas', 10, 20000, 18000), job('Bounty', 6, 16000, 58000), job('Copper', 9, 45000, 65000)]
+const plan = { from: 'Gas', to: 'Bounty', ...ledger.trade(week(first), 'Gas', 'Bounty', 2) }
+const next = (gas, bounty, copper = first[2]) => {
+  const { promise } = week([job('Gas', ...gas), job('Bounty', ...bounty), copper], {}, { week: week(first), promise: plan }).last
+  return [promise.moved, promise.change / 100, Math.round(promise.due) / 100, promise.lost.map(one => one.name), promise.tide]
+}
+assert.deepEqual(next([10, 20000, 18000], [6, 16000, 58000]), [0, 0, 0, [], ''])
+assert.deepEqual(next([10, 20000, 18000], [8, 16000, 72000]), [0, 14000, 0, [], ''])
+assert.deepEqual(next([8, 20000, 18400], [8, 16000, 72000, 60000]), [2, 14400, 14400, ['Bounty'], ''])
+assert.deepEqual(next([8, 20000, 18400], [8, 16000, 46000]), [2, -11600, 14400, [], ''])
+assert.deepEqual(next([8, 20000, 18400], [8, 16000, 58000]), [2, 400, 14400, [], ''])
+assert.deepEqual(next([9, 20000, 18200], [7, 16000, 65000]), [1, 7200, 7200, [], ''])
+assert.equal(next([8, 20000, 15000], [8, 16000, 40000], job('Copper', 9, 45000, 55000)).at(-1), 'down')
+assert.equal(next([8, 20000, 28000], [8, 16000, 90000], job('Copper', 9, 45000, 85000)).at(-1), 'up')
+const gone = week([job('Bounty', 16, 40000, 150000), first[2]], {}, { week: week(first), promise: { ...plan, ships: 10 } }).last.promise
+assert.deepEqual([gone.moved, gone.stay, gone.change], [10, 0, 7000000])
+
 let seed = 7
 const roll = most => (seed = seed * 48271 % 2147483647) % most
 for (const _ of range(400)) {

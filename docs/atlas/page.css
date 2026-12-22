@@ -66,6 +66,7 @@
 .spoken summary { cursor: pointer; min-height: 32px; font-weight: 600 }
 .hint { position: absolute; left: 50%; top: 24px; translate: -50% 0; padding: 12px 18px 8px; background: var(--ink); color: var(--ground); border-radius: 4px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.4s }
 .film[data-live][data-awake]:not([data-turned]):has(.doors[hidden]) .hint { opacity: 1 }
+.turn { display: none }
 .desk { position: relative; display: grid; grid-template: 38px var(--words) / auto 1fr repeat(3, auto); column-gap: 6px; align-items: center; height: var(--band); padding: 0 clamp(10px, 2vw, 24px) 10px }
 .desk[hidden] { display: none }
 .desk > :not(.said) { transition: opacity 0.3s }
@@ -167,7 +168,18 @@
 .sheet button[data-do]:not([aria-disabled], [data-look="strong"]):hover { background: var(--zone) }
 .sheet button[data-look="strong"], .sheet button[data-look="strong"]:hover { background: var(--ink); color: var(--ground); font-weight: 700 }
 .sheet button[data-look="strong"]:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
-.note { min-height: 1.5em; margin-top: 10px; font-weight: 600 }
+.note { margin-top: 10px; font-weight: 600 }
+.note:not(:empty) { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0 10px; background: var(--ground); border-top: 2px solid var(--ink) }
+.weeks { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 1.125rem }
+.weeks select { height: 44px; padding: 3px 6px 0; border: 2px solid var(--ink); border-radius: 4px; background: var(--ground); font-weight: 600 }
+.lines input::placeholder { color: var(--soft); font-weight: 400; opacity: 1 }
+.yours .fig { scroll-margin-top: 72px }
+.sheet button.verdict[data-do] { display: none }
+@media (max-width: 60em) {
+  .sheet button.verdict[data-do], .sheet button.verdict[data-do]:hover { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: 100%; margin-bottom: 18px; padding: 12px 14px 9px; border: 0; border-radius: 4px; background: var(--sign); color: var(--sign-ink); font-size: 1.0625rem; font-weight: 600; text-align: start }
+  .verdict b { font-size: 1.375rem; font-weight: 800 }
+  .verdict span { flex-basis: 100% }
+}
 .note textarea { display: block; width: 100%; height: 7em; margin-top: 6px; font: 400 0.9375rem/1.35 "Overpass Mono", ui-monospace, monospace; color: inherit; background: var(--zone); border: 0; padding: 10px }
 
 .rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px) }
@@ -251,6 +263,9 @@
   .doors { height: calc(0.405 * var(--high) + var(--words) + 20px); margin-bottom: calc(-20px - var(--words)) }
   .doors > * { flex: 1 1 auto }
   .doors [href="#yours"] { flex-basis: 100% }
+}
+@media (max-width: 30em) and (orientation: portrait) {
+  .turn { display: block; grid-area: 1 / 1 / 2 / -1; max-width: none; padding-top: 0.12em; font-weight: 600; text-align: center }
 }
 @media (max-width: 24em) {
   .desk { column-gap: 0 }

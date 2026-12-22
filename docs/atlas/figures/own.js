@@ -12,7 +12,7 @@
   const result = bar => `${bar.lost === null ? 'at most ' : ''}${money(bar.value)}`
 
   const missing = { name: 'Unexplained' }
-  const flown = week => Object.values(week.bars).filter(bar => bar.ships)
+  const flown = week => Object.values(week.bars).filter(bar => bar.ships && !bar.guard)
   const movable = week => week.told && flown(week).length > 1
   const ends = week => {
     const list = flown(week).toSorted((a, b) => a.each - b.each)
@@ -20,7 +20,7 @@
   }
   const trip = ({ step, week, move }) => {
     if (!step || !movable(week)) return null
-    const known = move && move.from !== move.to && [move.from, move.to].every(name => week.bars[name]?.ships)
+    const known = move && move.from !== move.to && [move.from, move.to].every(name => week.bars[name]?.ships && !week.bars[name].guard)
     return ledger.trade(week, ...known ? [move.from, move.to, move.ships] : [...ends(week), 1])
   }
   const listed = ({ week, step, move }) => {
@@ -28,7 +28,7 @@
     const bars = Object.values(week.bars).map(bar => ({ ...bar, start: bar.start + (way && bar.at > at ? n : 0), leaves: bar.name === way?.from ? n : 0, arrives: bar.name === way?.to ? n : 0, sent: way?.ships }))
     return [...bars, ...week.gap ? [{ ...missing, value: week.gap, each: week.gap / week.spare, units: week.spare, start: week.units + n, at: bars.length, leaves: 0, arrives: 0 }] : []]
   }
-  const third = (bar, lost) => lost ? [] : bar.leaves ? [`${num(bar.sent)} leave${bar.sent === 1 ? 's' : ''}`] : bar.arrives ? [`${num(bar.sent)} arrive${bar.sent === 1 ? 's' : ''}`] : bar.ships === 0 ? ['no ships'] : bar.ships || bar.common ? [] : ['ships?']
+  const third = (bar, lost) => lost ? [] : bar.leaves ? [`${num(bar.sent)} leave${bar.sent === 1 ? 's' : ''}`] : bar.arrives ? [`${num(bar.sent)} arrive${bar.sent === 1 ? 's' : ''}`] : bar.guard ? ['protects'] : bar.ships === 0 ? ['no ships'] : bar.ships || bar.common ? [] : ['ships?']
 
   const upright = (s, v) => {
     const { week, split } = s, bars = listed(s), size = 16, line = 20, more = sum(bars, bar => bar.arrives)
@@ -72,7 +72,7 @@
   const hollow = (x, y, wide, high) => G.box(x + 1, y + 1, wide - 2, high - 2, { fill: 'none', line: 'ink', size: 2, dash: '5 4' })
   const solid = ({ bar, each }, x, y, wide, high, way) => {
     if (bar.name === missing.name) return hollow(x, y, wide, high)
-    const fill = toneOf(each), n = bar.leaves
+    const fill = bar.guard ? 'soft' : toneOf(each), n = bar.leaves
     if (bar.arrives) {
       const share = bar.arrives / bar.units, [dx, dy, w, t] = way === 'h' ? [wide, 0, wide * share, high] : [0, high, wide, high * share]
       return [G.shape(comb(bar, x, y, wide, high, way), { fill }), G.shape(slots(bar.arrives, 0, bar.arrives, x + dx, y + dy, w, t, way), { fill, fade: 0.4 })]
@@ -103,7 +103,7 @@
           const last = one.side > 0 ? p.zero - one.away : p.zero + one.away + one.high - 5
           return G.group([
             one.away > one.long + 20 && G.rule(one.edge, p.zero - one.side * (one.long + 3), one.edge, p.zero - one.side * (one.away - 5), { tone: 'ink', size: 1.5 }),
-            one.lines.map((text, i) => G.text(one.right ? one.x + one.wide : one.x, last - (one.lines.length - 1 - i) * p.line, text, { size: p.size, weight: i ? 600 : 800, at: one.right ? 'end' : 'start', tone: i === 1 && one.bar.value < 0 && one.bar.name !== missing.name ? 'short' : i === 2 ? 'soft' : 'ink', halo: true })),
+            one.lines.map((text, i) => G.text(one.right ? one.x + one.wide : one.x, last - (one.lines.length - 1 - i) * p.line, text, { size: p.size, weight: i ? 600 : 800, at: one.right ? 'end' : 'start', tone: i === 1 && one.bar.value < 0 && one.bar.name !== missing.name && !one.bar.guard ? 'short' : i === 2 ? 'soft' : 'ink', halo: true })),
           ], { fade: seen * dim(one), k: `name-${one.bar.name}` })
         }),
         s.split === 1 && p.placed.filter(one => one.bar.name !== missing.name).map(one => {
@@ -162,7 +162,7 @@
           const right = one.bar.each < 0, x = right ? p.zero + 9 : p.zero - 9, at = right ? 'start' : 'end', value = under(one.bar)
           return G.group([
             G.text(x, one.mid - 3, shorter(one.bar.name), { size: p.size, weight: 800, at, room: right ? v.w - x : x, halo: true }),
-            G.text(x, one.mid + 15, [value, value.replace('at most ', '\u2264'), money(one.bar.value)], { size: 15, weight: 600, at, room: right ? v.w - x : x, tone: right && !one.lost ? 'short' : 'ink', halo: true }),
+            G.text(x, one.mid + 15, [value, value.replace('at most ', '\u2264'), money(one.bar.value)], { size: 15, weight: 600, at, room: right ? v.w - x : x, tone: right && !one.lost && !one.bar.guard ? 'short' : 'ink', halo: true }),
           ], { fade: seen * dim(one), k: `name-${one.bar.name}` })
         }),
         s.split === 1 && p.rows.filter(one => !one.lost).map(one => G.box(0, one.mid - Math.max(one.tall, 44) / 2, v.w, Math.max(one.tall, 44), { fill: 'transparent', tap: `look:${one.bar.name}`, on: one.bar.name === chosen(s), label: `${one.bar.name}, ${result(one.bar)}` })),
@@ -196,6 +196,14 @@
   }
   const looked = (bar, week) => {
     const then = week.last?.eachs[bar.name]
+    if (bar.guard) return {
+      sign: { state: 'holds', word: bar.name, figure: whole(bar.value), note: 'It protects and sells nothing, so nobody judges it by its credits.', act: [`guard:${bar.name}`, 'No, it should earn'] },
+      say: said(story(bar), 'Judge it by the ships it saves.'),
+    }
+    if (bar.value < 0 && !bar.back && bar.ships) return {
+      sign: { state: 'short', word: bar.name, figure: whole(bar.value), note: `${G.count(bar.ships, 'ship')}, ${whole(bar.each)} each.`, act: [`guard:${bar.name}`, 'It only protects'] },
+      say: said(story(bar), then != null && `Last week a ship ${did(then)}.`),
+    }
     return {
       sign: { state: bar.value < 0 ? 'short' : 'funded', word: bar.name, figure: whole(bar.value), note: bar.ships ? `${G.count(bar.ships, 'ship')}, ${whole(bar.each)} each.` : bar.ships === 0 ? 'No ships of its own.' : 'Write its ships to see what one brings.', act: bar.ships === null ? [`fix:${bar.name}:ships`, 'Write them'] : null },
       say: said(story(bar), then != null && `Last week a ship ${did(then)}.`),
@@ -228,28 +236,37 @@
   }
   const swapped = week => week.doubts.some(doubt => doubt.kind === 'replaced') && `You bought ships for ${bare(week.doubts.find(doubt => doubt.kind === 'replaced').value)} and lost none. Did one replace a lost ship?`
 
-  const kept = ({ from, to, each, came, old }) => {
-    const note = `A ship on ${to}. Promised: ${whole(each)}.`
-    if (came >= each * 0.98) return { sign: { state: 'funded', word: 'The move worked', figure: whole(came), note }, say: `On ${from} a ship ${did(old)}. Send the next one.` }
-    if (came > old) return { sign: { state: 'holds', word: 'Less than promised', figure: whole(came), note }, say: `Still better than ${from}, where a ship ${did(old)}. Keep them there, send no more.` }
-    return { sign: { state: 'short', word: 'Take them back', figure: whole(came), note }, say: `On ${from} a ship ${did(old)} the week before.` }
+  const kept = ({ from, to, ships, moved, stay, sits, blank, change, due, lost, before, tide, came, old }) => {
+    if (blank) return { sign: { state: 'unknown', word: 'Did the ships move?', note: `Write the ships of ${blank}.`, act: [`fix:${blank}:ships`, 'Go there'] }, say: `You wrote down ${G.count(ships, 'ship')} from ${from} to ${to}.` }
+    if (!moved) return { sign: { state: 'unknown', word: 'Not done yet', note: `${from} still has ${G.count(stay, 'ship')}, ${to} has ${num(sits)}.`, act: ['forget', 'Drop this plan'] }, say: `You wrote down ${G.count(ships, 'ship')} from ${from} to ${to}.` }
+    const part = moved < ships && `${num(moved)} of ${G.count(ships, 'ship')} moved.`, note = said(part, `Promised: ${whole(due)}${lost.length || before.length ? ', lost ships aside' : ''}.`), figure = whole(change)
+    const gone = [...lost.map(one => `the ship lost on ${one.name}, ${bare(one.value)}`), ...before.map(name => `last week\u2019s lost ship on ${name}`)], aside = gone.length > 0 && `Left out: ${G.list(gone)}.`
+    const each = `A ship on ${to} ${did(came)}, on ${from} it ${did(old)}.`, both = `${from} and ${to} together, against last week.`
+    if (tide === 'down' && change < due * 0.8) return { sign: { state: 'holds', word: 'A weak week for all', figure, note }, say: said(both, 'Every job brought less a ship, so this week cannot judge the move. Leave the ships there for one more.', aside) }
+    if (change >= due * 0.8 && change > 0) return { sign: { state: 'funded', word: 'The move worked', figure, note }, say: said(both, each, tide === 'up' ? 'Every job rose this week, so part of it is the week.' : part ? 'Send the rest.' : 'Send the next one.', aside) }
+    if (change > 0) return { sign: { state: 'holds', word: 'Less than promised', figure, note }, say: said(both, each, tide === 'up' && 'Every job rose this week, so even less of it is the move.', 'Send no more for now.', aside) }
+    return { sign: { state: 'short', word: 'The move did not pay', figure, note }, say: said(both, each, `Ask what happened on ${to}, or take them back.`, aside) }
   }
 
   const outlook = week => {
     const bars = Object.values(week.bars), worst = week.bars[week.first?.name], ranked = flown(week).toSorted((a, b) => b.each - a.each), [best] = ranked, weak = ranked.at(-1)
-    if (week.wrong) return { sign: { state: 'unknown', word: 'Check one cell', note: week.wrong, act: week.wrongAt ? [`fix:${week.wrongAt.job}:${week.wrongAt.key}`, 'Go there'] : null }, say: 'The picture waits for it.' }
+    if (week.wrong) return { sign: { state: 'unknown', word: 'Check one cell', note: week.wrong, act: week.mend ? week.mend : week.wrongAt ? [`fix:${week.wrongAt.job}:${week.wrongAt.key}`, 'Go there'] : null }, say: 'The picture waits for it.' }
     if (week.flat) return { sign: { state: 'unknown', word: 'Which job earned it?', figure: whole(week.says) }, say: 'One number for the whole faction cannot tell. Write what each job spent and what came back.' }
     if (!bars.length && !week.empty.length) return { sign: { state: 'unknown', word: 'Start with one job', note: 'Its ships, what it spent and what came back.' }, say: 'Add the wallet before and after, and you see whether your list is complete.' }
     if (!week.told) {
       const [{ job, key }] = week.empty
       return { sign: { state: 'unknown', word: `Fill in ${few(week.blank)}`, note: `${ledger.titles[key]} is still empty.`, act: [`fix:${job}:${key}`, 'Go there'] }, say: 'Write 0 if it was nothing. Without it there is no total, and nobody knows which job to look at first.' }
     }
+    if (week.numbered.length) {
+      const [{ job, ships }] = week.numbered
+      return { sign: { state: 'unknown', word: 'What had it cost?', note: `${job}, Lost ships: ${num(ships)} looks like a number of ships. Write their price.`, act: [`fix:${job}:lost`, 'Go there'] }, say: 'One lost ship can turn the best job into the worst.' }
+    }
     if (week.unsure.length) return { sign: { state: 'unknown', word: 'Did a ship get lost?', note: `Write what it had cost, or 0, for ${few(week.unsure)}.`, act: ['safe', 'No, none'] }, say: 'One lost ship can turn the best job into the worst.' }
 
     const [doubt] = week.doubts
-    if (doubt?.kind === 'stock') return { sign: { state: 'unknown', word: 'Is anything left?', figure: bare(doubt.value), note: `These goods lay with ${doubt.job} at the start.`, act: [`sold:${doubt.job}`, 'All sold or used'] }, say: 'Goods that are gone were not free, so they count against the money that came back. Some left? Write the difference under Goods kept.' }
+    if (doubt?.kind === 'stock') return { sign: { state: 'unknown', word: 'Is anything left?', figure: bare(doubt.value), note: `These goods lay with ${doubt.job} at the start.`, act: [`sold:${doubt.job}`, 'All sold or used'] }, say: 'Goods that are gone were not free, so they count against the money that came back. Some left? Write the difference under Unsold goods.' }
     if (doubt?.kind === 'loan') return { sign: { state: 'unknown', word: `Is ${doubt.job} a job?`, figure: whole(doubt.value), note: 'Lent, given or paid ahead is not earned.', act: [`loan:${doubt.job}`, 'Move it to the wallet'] }, say: `Without it the jobs brought ${whole(week.earned - doubt.value)} instead of ${whole(week.earned)}.` }
-    if (doubt?.kind === 'goods') return { sign: { state: 'unknown', word: doubt.job, figure: whole(doubt.value), note: 'Nothing came back yet.', act: [`shelf:${doubt.job}`, 'Count its goods'] }, say: 'Goods that are unsold, unused or handed to another job are not lost. Write what they cost, or 0.' }
+    if (doubt?.kind === 'goods') return { sign: { state: 'unknown', word: doubt.job, figure: whole(doubt.value), note: 'Nothing came back yet.', act: [`shelf:${doubt.job}`, 'Count unsold goods'] }, say: 'Goods still in store, or used by another job, are not lost. Write what they cost, or 0. Does it only protect? Tap its bar.' }
     if (week.first.look === 'gap') {
       const [slip] = week.suspects, why = week.first.loss ? 'It could change which job lost most.' : 'It could change which job is best.'
       const [ask, close] = slip ? slips[slip.why](slip) : []
@@ -259,14 +276,15 @@
     }
     if (week.last?.promise) {
       const { sign, say } = kept(week.last.promise)
-      return { sign, say: said(say, worst.value < 0 && `Then look at ${worst.name}, it lost ${bare(worst.value)}.`) }
+      return { sign, say: said(say, worst?.value < 0 && `Then look at ${worst.name}, it lost ${bare(worst.value)}${worst.lost && worst.value + worst.lost > 0 ? ' with its lost ship' : ''}.`) }
     }
+    if (!worst) return { sign: { state: 'holds', word: 'These jobs protect', figure: whole(week.says ?? week.earned), note: 'None of them is there to sell.' }, say: checked(week) }
     if (worst.value < 0) {
       const alone = worst.lost && worst.value + worst.lost > 0 && `Without its lost ships it would show ${whole(worst.value + worst.lost)}.`
-      return { sign: { state: 'short', word: worst.name, figure: whole(worst.value), note: 'Look here first.', act: worst.kept === null ? [`shelf:${worst.name}`, 'Goods left or handed on?'] : null }, say: said(alone, checked(week), swapped(week)) }
+      return { sign: { state: 'short', word: worst.name, figure: whole(worst.value), note: 'Look here first.', act: worst.kept === null ? [`shelf:${worst.name}`, 'Count unsold goods'] : null }, say: said(alone, checked(week), swapped(week)) }
     }
     const spread = ranked.length > 1 && `A ship brought ${bare(best.each)} on ${best.name} and ${bare(weak.each)} on ${weak.name}.`
-    return { sign: { state: 'holds', word: 'No job lost money', figure: whole(week.says ?? week.earned), note: spread ? `A ship brings least on ${weak.name}.` : ranked.length ? 'One job alone has nothing to compare.' : 'Write the ships of each job.', act: spread && weak.kept === null ? [`shelf:${weak.name}`, 'Goods left or handed on?'] : null }, say: said(spread || !ranked.length && 'Then you see what one ship brings.', checked(week), swapped(week)) }
+    return { sign: { state: 'holds', word: 'No job lost money', figure: whole(week.says ?? week.earned), note: spread ? `A ship brings least on ${weak.name}.` : ranked.length ? 'One job alone has nothing to compare.' : 'Write the ships of each job.', act: spread && weak.kept === null ? [`shelf:${weak.name}`, 'Count unsold goods'] : null }, say: said(spread || !ranked.length && 'Then you see what one ship brings.', checked(week), swapped(week)) }
   }
 
   const planned = ({ from, to, ships, each, gain }, week) => {
@@ -304,7 +322,7 @@
       look: (now, name) => {
         const way = trip(now)
         if (!way) return { set: { look: now.look === name ? '' : name }, ms: 200 }
-        if (name === way.from || !now.week.bars[name].ships) return null
+        if (name === way.from || !now.week.bars[name].ships || now.week.bars[name].guard) return null
         return { set: name === way.to ? plans(now.week, way.to, way.from, way.ships) : plans(now.week, way.from, name, way.ships), ms: 400 }
       },
     },
