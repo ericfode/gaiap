@@ -433,6 +433,9 @@ class Twin:
         named |= {cell.purpose for entry in self.loose for move in entry.moves for cell in (move.source, move.target)}
         self.ids = sorted(self.known_as.keys() | {name for name in named if name})
 
+    def idle(self):
+        return int((self.policy.get("limits") or {}).get("idleMs") or WEEK)
+
     def path(self, name):
         out = [name]
         while name in self.known_as and self.known_as[name]["parent"]:
@@ -1488,7 +1491,7 @@ class Twin:
 
     def waiting(self):
         piles, given, repaid, signs, levels = defaultdict(Pile), defaultdict(int), [], defaultdict(int), defaultdict(int)
-        idle, lots, self.paid = max(WEEK, int(self.policy.get("limits", {}).get("idleMs", WEEK))), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}, []
+        idle, lots, self.paid = max(WEEK, self.idle()), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}, []
         lent = lambda cell: code(cell) == "asset:lent" and cell.party
         real = lambda cell: about(cell).element in ("Asset", "Liability") and kin(cell) != "claims"
         for rank, entry in enumerate(self.entries):
@@ -1574,7 +1577,7 @@ class Twin:
             if spot(cell) == "plant":
                 worth[cell.lot] += amount if cell.lot in ships else 0
                 loose += 0 if cell.lot else amount
-        rested = min(self.start + (self.stop - self.start) // 2, max(self.stop - int(self.policy.get("limits", {}).get("idleMs", WEEK)) // 2, 0))
+        rested = min(self.start + (self.stop - self.start) // 2, max(self.stop - self.idle() // 2, 0))
         parked = {lot: (item, place, worth[lot], since) for lot, (item, place, since, busy) in ships.items() if item in kinds and busy <= 0 and since <= rested}
         shelves, sums = defaultdict(int), defaultdict(lambda: [0, 0])
         for item, place, amount, _ in parked.values():
@@ -1896,7 +1899,7 @@ class Again:
         twin.waiting()
         kinds, ended = {row["id"]: row["kind"] for row in twin.policy["parties"]}, twin.ended()
         covered = {(cell.lot, cell.party) for cell in twin.cells if code(cell) == "asset:allowance"}
-        half = int(twin.policy.get("limits", {}).get("idleMs", WEEK)) // 2
+        half = twin.idle() // 2
         rows = [(cell, piece, max(twin.stop - twin.entries[old.first].time for old in pile.pieces)) for cell, pile in twin.piles.items() if code(cell) in OWED_US and pile.sign > 0 for piece in pile.pieces]
         rows += [(cell, piece, twin.stop - twin.entries[piece.first].time) for cell, piece, entry, move in twin.paid if not entry.evidence or move.basis == "asserted" or entry.id in self.later]
         raised = Counter((piece.first, piece.index) for _, piece, _ in rows)
@@ -2216,8 +2219,8 @@ class Astray:
             self.add(named or [None], what, -left if outward else 0, 0 if outward else left, {event.id})
             shares = what == "missing-goods" and self.twin.owned.lacking.get((event.id, cell)) or {None: 1}
             owners = sorted(shares, key=self.twin.owned.numbers.__getitem__)
-            first = next(other for other in event.moves if cell in (other.source, other.target))
-            team = set() if purpose else self.team(event, self.twin.doer(event, first, event.whose(first.source, first.target, "actor")))
+            first = next((other for other in event.moves if cell in (other.source, other.target)), None)
+            team = set() if purpose or not first else self.team(event, self.twin.doer(event, first, event.whose(first.source, first.target, "actor")))
             for owner, part in zip(owners, split(max(left, 0), [shares[owner] for owner in owners])):
                 bearers = set(self.twin.path(owner) if owner else team) - set(named)
                 self.add(bearers if part else (), what, -part if outward else 0, 0 if outward else part, {event.id})
