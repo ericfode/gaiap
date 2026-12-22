@@ -93,19 +93,22 @@ impl Story<'_> {
             self.now = Now { id: fact.id, at: fact.at, seen: fact.at, place: fact.base, purpose: fact.order, actor: fact.pilot };
             self.ask(doubt.what, doubt.spot.name, doubt.unit, doubt.amount);
         }
-        self.notes(rows)?;
+        self.notes(rows, start)?;
         self.expire(end);
         self.periods.push((start, end, self.admitted));
         Ok(())
     }
 
-    fn notes(&mut self, rows: &Rows) -> R<()> {
+    fn notes(&mut self, rows: &Rows, start: i64) -> R<()> {
         let (mut sheet, cr) = (Sheet::new(), self.cr);
         for line in rows.all("rollup_base_hourly") {
             let row = sheet.read(line)?;
-            let base = self.names.intern(word(row, "base_id"));
-            self.now = Now { id: NONE, at: moment(row, "bucket_start_ms"), seen: 0, place: base, purpose: NONE, actor: NONE };
-            for (what, key) in [(RENT, "rent_centi"), (GUESTS, "tourism_delta_centi")] { if whole(row, key) != 0 { self.ask(what, base, cr, whole(row, key)); } }
+            let (from, base) = (moment(row, "bucket_start_ms"), self.names.intern(word(row, "base_id")));
+            let (key, all) = (self.names.intern(&format!("hour:{from}:{}", word(row, "base_id"))), [whole(row, "rent_centi"), whole(row, "tourism_delta_centi"), 0, 0]);
+            let old = self.hourly.insert(key, all).unwrap_or([0; 4]);
+            if from < start && self.periods.is_empty() { continue; }
+            self.now = Now { id: NONE, at: from, seen: 0, place: base, purpose: NONE, actor: NONE };
+            for (what, at) in [(RENT, 0_usize), (GUESTS, 1)] { if all[at] != old[at] { self.ask(what, base, cr, all[at] - old[at]); } }
         }
         for account in std::mem::take(&mut self.register.strange) { self.ask(STRANGE, account, cr, 0); }
         Ok(())
@@ -227,8 +230,9 @@ impl Story<'_> {
         self.now = Now { id, at: start, seen: start, place: NONE, purpose: NONE, actor: NONE };
         for (what, all) in [(APART, if first { Sums::new() } else { std::mem::take(&mut sums) }), (HIDDEN, hidden)] {
             for ((to, unit), amount) in all {
-                self.ask(what, to.name, unit, amount);
-                if first { *sums.entry((to, unit)).or_insert(0) += amount; continue; }
+                let older = to.kind == Kind::Payable || self.names.text(to.name) == "prior-cash";
+                if !older || what == HIDDEN { self.ask(what, to.name, unit, amount); }
+                if first || older { *sums.entry((to, unit)).or_insert(0) += amount; continue; }
                 let flow = if amount > 0 { Flow::came(unit, amount, to, FOUND) } else { Flow::went(unit, -amount, to, MISSING) };
                 self.gaps.push(Gap { now: self.now, proof: Vec::new(), flows: vec![flow] });
             }
@@ -393,7 +397,7 @@ impl Story<'_> {
         for line in rows.all("storage_observation_latest") {
             let row = sheet.read(line)?;
             let (base, owner, custody) = (word(row, "base_id"), word(row, "owner_id"), word(row, "custody"));
-            if owner == "station" { continue; }
+            if owner == "station" || owner.starts_with("faction:") { continue; }
             let place = match custody { "personal_storage" => format!("locker:{base}:{owner}"), "bunker" => format!("bunker:{base}"), _ => base.to_string() };
             let (place, id, mut seen) = (self.spot(Kind::Goods, &place), self.names.intern(word(row, "source_fact_id")), Vec::new());
             if let Some(J::Obj(held)) = row.get("quantities_json").map(|v| v.tree()) {

@@ -344,6 +344,7 @@
 {"table":"rollup_revision_pilot_hourly","row":{"bucket_start_ms":1800007200000,"order_revision_id":"trade-water-r1","order_id":"trade-water","pilot_id":"pilot-2","assigned_berth_ms":900000,"active_socket_ms":900000,"tokens_total":0,"direct_cash_usd_micro":0}}
 {"table":"rollup_revision_pilot_hourly","row":{"bucket_start_ms":1800010800000,"order_revision_id":"lantern-steel-r2","order_id":"lantern-steel","pilot_id":"pilot-1","assigned_berth_ms":180000,"active_socket_ms":180000,"tokens_total":0,"direct_cash_usd_micro":0}}
 {"table":"order_cycles","row":{"cycle_id":"postgres:82","order_id":"lantern-steel","pilot_id":"pilot-1","ended_at_ms":1800010980000}}
+{"table":"rollup_base_hourly","row":{"bucket_start_ms":1800000000000,"base_id":"aurora","rent_centi":193,"tourism_delta_centi":0}}
 {"table":"rollup_base_hourly","row":{"bucket_start_ms":1800003600000,"base_id":"aurora","rent_centi":198,"tourism_delta_centi":3000}}
 {"table":"rollup_base_hourly","row":{"bucket_start_ms":1800007200000,"base_id":"aurora","rent_centi":16,"tourism_delta_centi":2500}}
 {"table":"combat_conflicts","row":{"conflict_id":"inc:pilot-3:system-1:3000008","status":"ended","outcome":"defeat","system_id":"system-1","last_event_at_ms":1800004800000,"enemy_kills":0,"ships_captured":0}}
