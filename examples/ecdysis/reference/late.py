@@ -111,7 +111,7 @@ class Recall:
             hold, locker, store = f"stock:pilot_cargo:{late.pilot}:{item}", f"stock:pilot_storage:{late.pilot}:{late.place}:{item}", f"stock:lockbox:{late.place}:{item}"
             spots = {"cargo": hold, "storage": locker, "self": locker, "faction": store}
             far = spots.get(target, f"stock:gift_transit:{late.place}:{item}")
-            if item not in (None, "credits", "fuel"):
+            if item not in (None, "credits", "fuel") and source in spots:
                 yield f"item:{item}", *((spots[source], far) if gives else (far if source == "cargo" else spots[source], hold)), int(one.get("quantity") or 0)
 
     @staticmethod

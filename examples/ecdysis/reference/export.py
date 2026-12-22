@@ -311,7 +311,7 @@ class Export:
         owed = {}
         for fact in sorted(facts, key=Fact.order):
             with about(fact.id):
-                owed |= {one["baseId"]: (fact.at, centi(one.get("creditsOwed") or 0)) for one in fact.told.get("facility_rent_warning", ())}
+                owed |= {one["baseId"]: (fact.at, None if one.get("creditsOwed") is None else str(centi(one["creditsOwed"]))) for one in fact.told.get("facility_rent_warning", ())}
         return owed
 
     @staticmethod
@@ -367,7 +367,7 @@ class Export:
                 need(basis in self.register.bases, f"{group}: unknown basis {basis}")
                 need(basis == "nrv_mark" or self.register.bases[basis], f"{group}: rows with basis {basis} are no books")
                 other, known = leg["event_id"], since
-                if known is None and "|" not in group and other in self.received and other != fact.evidence:
+                if known is None and other in self.received and other != fact.evidence:
                     known = self.received[other]
                 known = known and min(known, self.met[leg["posting_id"]])
                 fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"])}))
@@ -411,7 +411,7 @@ class Export:
         if kind == "late":
             return self.fact(group, at, int(rest)), None
         need(kind in ("prior_cash_release", "bounty_prior_settle"), f"{group}: unknown kind of group")
-        named = re.match(r"postgres:\d+", rest) if kind == "prior_cash_release" else None
+        named = re.match(r"postgres:\d+", rest)
         source = self.facts.get(named and named[0]) if kind == "prior_cash_release" else self.owner.get(group.rsplit(":", 1)[1])
         known = self.clock(kind, group)
         return (source, known) if source else (self.fact(group.replace("|", "/"), at, known), None)

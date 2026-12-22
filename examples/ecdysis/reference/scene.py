@@ -200,10 +200,10 @@ class Scene(Losses, Jobs):
         story, fact, name, sums = self.story, self.fact, self.fact.named("order_id"), collections.Counter()
         for pair in self.passes:
             for where, way in (pair.sink, 1), (pair.source, -1):
-                if pair.unit == "cr" and (where.lot or "").startswith("bids:"):
+                if (where.lot or "").startswith("bids:"):
                     sums[where.key] += way * pair.amount
         for key, put in sums.items():
-            lot, left = key[2], abs(put)
+            lot, left = key[2], put
             if put > 0:
                 for order, worth, tax in list(fact.waiting()) or [(name, put - levied, levied)]:
                     worth = min(worth, left)
@@ -211,10 +211,8 @@ class Scene(Losses, Jobs):
                     left -= worth + tax
                     story.offer(lot, order, worth, tax)
                 story.offer(lot, order, 0, left)
-            elif put:
-                for order, amount in fact.returned() or ([(name, left)] if name else []):
-                    amount = min(amount, left)
-                    left -= amount
+            else:
+                for order, amount in fact.returned() or [(name, -put)]:
                     tax = story.share(lot, order, amount, True)
                     if lot != "bids:faction":
                         story.ahead[key, "cr"] += tax

@@ -588,7 +588,7 @@ class Story(Hearing, Recall):
                 if pair is None or "gap" in (pair.source.role, pair.sink.role):
                     continue
                 side = self.market(fact, pair)[1]
-                if pair.sink.role == "between" or fueled and side == "missing" and pair.source.held:
+                if pair.sink.role == "between" or fueled and side == "missing":
                     other = fact.other("target")
                     gives[pair.unit, pair.amount].append((fact, at, pair, pilots.get(other, other)))
                 if pair.source.role == "between":

@@ -127,7 +127,7 @@ def left_out(export, entity, story):
         "format": "gaiap-ecdysis-left-out/1",
         "estimates": [{"account": account, "amount": str(amount)} for account, amount in sorted(story.marks.items()) if amount],
         "stations": [{"place": base, "rent": str(sums["rent"]), "guests": str(sums["guests"])} for base, sums in rent.items()],
-        "rent_owed": [{"place": base, "amount": str(amount), "atMs": str(at)} for base, (at, amount) in sorted(export.owed.items())],
+        "rent_owed": [{"place": base, "amount": amount, "atMs": str(at)} for base, (at, amount) in sorted(export.owed.items())],
         "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
         "booked_before_seen": seen,
         "held_back": held,
