@@ -263,7 +263,7 @@ class Jobs:
 
     def called_off(self):
         story, fact, lot = self.story, self.fact, f"commission:{self.fact.commission}"
-        if not self.lead or not fact.did(CALLED_OFF) or lot not in story.lots or fact.proven("refund") is None:
+        if not fact.did(CALLED_OFF) or lot not in story.lots or fact.proven("refund") is None:
             return
         back = collections.Counter(cr=fact.total("refund")) + units(fact.details.get("materials_returned"))
         for pair in self.passes:

@@ -84,9 +84,14 @@ class Scene(Losses, Jobs):
             for where, _, amount in parts:
                 if where.gap:
                     where.gap.left += amount
-            self.story.strange(self.fact, how, [part for part in parts if part[0].role != "gap"], self.dims())
+            parts = [part for part in parts if part[0].role != "gap"]
+            self.story.strange(self.fact, how, [part for part in parts if self.owns(part[0])], self.dims())
+            self.story.strange(self.fact, how, [part for part in parts if not self.owns(part[0])], {}, slot=f"{how}/shared")
         left = sorted(word for word, parts in self.words.items() if parts)
         need(not left, f"{self.fact.id}: nobody handles {', '.join(left)}")
+
+    def owns(self, where):
+        return self.pilot is None or self.pilot in (where.lot or where.place).split(":")
 
     def dims(self, **more):
         return {"place": self.base, "purpose": self.order, "actor": self.pilot, **more}
@@ -162,7 +167,7 @@ class Scene(Losses, Jobs):
             return
         pilot = self.pilot
         own = [(where, pair.unit, pair.amount) for pair, where in parts]
-        personal = pilot is not None and all(pilot in (where.lot or where.place).split(":") for where, _, _ in own)
+        personal = pilot is not None and all(self.owns(where) for where, _, _ in own)
         joined = self.story.export.joined.get(pilot) if personal else None
         self.story.stand(self.fact, own, pilot if joined else None, joined)
 

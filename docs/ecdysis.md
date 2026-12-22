@@ -332,7 +332,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `expense:ship_license`<br>`expense:faction_creation_fee` | `spend` | `expense:fee` |
 | `expense:combat`<br>`expense:espionage`<br>`expense:personal_quarters` | `spend` | `expense:other` |
 | `expense:citizenship_fee` | `begin` | `asset:restricted` until the empire decides |
-| `equity:unattributed`<br>`revenue:unclassified`<br>`expense:unclassified`<br>`revenue:unclassified_volume`<br>`expense:unclassified_volume`<br>`revenue:faction_treasury_unattributed`<br>`expense:faction_treasury_unattributed`<br>`expense:station_mro_variance_volume`<br>`expense:lockbox_shrinkage_volume` | `gap` | `equity:unidentified`, until a receipt explains it |
+| `equity:unattributed`<br>`revenue:unclassified`<br>`expense:unclassified`<br>`revenue:unclassified_volume`<br>`expense:unclassified_volume`<br>`revenue:faction_treasury_unattributed`<br>`expense:faction_treasury_unattributed`<br>`expense:station_mro_variance_volume`<br>`expense:lockbox_shrinkage_volume` | `gap` | `equity:unidentified`, until a receipt explains it. In the treasury or a store it names no pilot and no order: who looks did not do it |
 | `expense:station_mro`<br>`expense:station_mro_variance`<br>`expense:lockbox_shrinkage`<br>`asset:inventory_lockbox`<br>`asset:ppe:facilities_materials`<br>`asset:ppe:bases_materials`<br>`equity:ppe_material_capitalization` | None | Units times a quoted price. Listed in `left-out.json` |
 
 **The same account after another command**
@@ -400,7 +400,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 |---|---|---|
 | `estimates` | Credits that ecdysis made from a quoted price | No receipt says them |
 | `stations` | Rent and guest income by station | ecdysis keeps sums by the hour and no receipts |
-| `rent_owed` | What the last warning of each station says that we owe | ecdysis books no rent |
+| `rent_owed` | What the last warning of each station says that we owe. `null` if it names no sum | ecdysis books no rent |
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
 | `booked_before_seen` | Money and goods that a receipt shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |

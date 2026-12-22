@@ -2946,6 +2946,24 @@ class Said(Small):
         world.fact("pilot-1", "ship_lost", {"events": [{"name": "player_died", "detail": {"cause": "combat"}}]}, [])
         self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 2000, "asset:stock": 1200, "expense:loss": 6800, "equity:opening": -10_000}, {}))
 
+    def test_a_ship_that_is_ready_is_told_once_with_the_name_and_the_place_that_are_known(self):
+        sales = Fills.told(("sell", "water", 1, 14, "vega"), ("sell", "water", 1, 15, "kestrel"))
+        sold = [(PAID, "revenue:market_sale", "cr", 2900, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 2, "cash_realized")]
+        for told, more, rows, place, plant in (
+            ({"shipId": "ship-9"}, [], [], "aurora", {"lot": "ship:ship-9", "item": "ship"}),
+            ({"baseId": "borealis", "shipClass": "hauler"}, sales, sold, "borealis", {"lot": "ship:order-1", "item": "hauler"}),
+        ):
+            for paid in 6000, 0:
+                world = self.stocked()
+                world.fact("pilot-1", "command", world.command("spacemolt_ship", "commission_ship", commission_id="order-1", credits_paid=paid / 100, materials_supplied=self.items(water=2)), [
+                    *([("asset:ship_commission", PAID, "cr", paid, "internal_transfer")] if paid else []), *self.loose("pilot-1", water=-2)])
+                world.fact("pilot-1", "observed", {"events": [{"name": "ship_commission_complete", "detail": {"commissionId": "order-1", **told}}, *more]}, rows)
+                income = {"revenue:goods": -2900, "expense:goods": 800} if rows else {}
+                self.assertEqual((self.ends(world), self.noted()), ({
+                    "asset:cash": 8000 - paid + 2900 * bool(rows), "asset:stock": 1200 - 800 * bool(rows), "asset:plant": 800 + paid, "equity:opening": -10_000, **income}, {}))
+                made, = self.events("yield")
+                self.assertEqual((made["at"]["place"], made["data"]["plant"], len(self.events("spend"))), (place, [plant], bool(paid)))
+
     def test_a_price_for_a_ship_is_no_order(self):
         world = self.stocked()
         world.fact("pilot-1", "command", world.command("spacemolt_ship", "commission_quote", materials_supplied=self.items(water=2)), self.loose("pilot-1", water=-2))
@@ -2971,6 +2989,24 @@ class Said(Small):
                 *([(PAID, "asset:ship_commission", "cr", came, "internal_transfer")] if came else []), *([(WATER, "stock:commission_materials:water", "item:water", water, "internal_transfer")] if water else [])])
             self.assertEqual((self.ends(world), self.early(), self.noted()), ({**want, "equity:opening": -10_000}, ahead, {}), details)
             self.assertEqual("commission:order-1" in self.closed(), "refund" in details)
+
+    def test_what_comes_back_from_an_order_comes_once_and_only_when_it_is_called_off(self):
+        box, back = ("locker:aurora:pilot-1", "item:water"), {"refund": 0, "materials_returned": self.items(water=2)}
+        cancel = lambda world, details, rows=(), sales=(): world.fact("pilot-1", "command", {
+            **world.command("spacemolt_ship", "cancel_commission", **details), "args": {"id": "order-1"}, "events": Fills.told(*sales)}, list(rows))
+        world = self.ordered()
+        world.fact("pilot-1", "command", world.command("spacemolt_ship", "commission_status", commission_id="order-1", refund=60), self.loose("pilot-1", -100))
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 1900, "asset:restricted": 6000, "asset:stock": 2000, "equity:unidentified": 100, "equity:opening": -10_000}, {}))
+        world = self.stocked()
+        cancel(world, {"refund": 60})
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 8000, "asset:stock": 2000, "equity:opening": -10_000}, {}))
+        world = self.ordered()
+        cancel(world, back, [("stock:pilot_storage:pilot-1:aurora:water", WATER, "item:water", 2, "internal_transfer")])
+        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 2000, "asset:stock": 2000, "expense:waste": 6000, "equity:opening": -10_000}, {box: 2}))
+        world = self.ordered()
+        cancel(world, back, [(PAID, "revenue:market_sale", "cr", 2900, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 2, "cash_realized")], [("sell", "water", 1, 14, "vega"), ("sell", "water", 1, 15, "kestrel")])
+        self.assertEqual((self.ends(world), self.early()), ({
+            "asset:cash": 4900, "asset:stock": 1200, "revenue:goods": -2900, "expense:goods": 800, "expense:waste": 6000, "equity:opening": -10_000}, {box: 2}))
 
     def test_goods_for_an_order_go_to_the_ship_that_the_command_names(self):
         world = self.stocked()
@@ -4133,6 +4169,18 @@ class Handed(Small):
         world.receive("pilot-1", "pilot-2", 500)
         world.answer("pilot-1", asked, {}, "asset:transfer_control_out:fleet", "expense", 500)
         self.stands(world, [], sums={**self.HELD, "asset:restricted": 500, "equity:unidentified": -500})
+
+    def test_who_sees_a_gap_in_the_treasury_is_not_the_one_who_made_it(self):
+        world = World(["pilot-1"], 10_000)
+        world.fact(None, "command", {}, [(self.CHEST, "equity:opening_balance", "cr", 5000, "starter_capital")], seen=False)
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [
+            (self.CHEST, "revenue:faction_treasury_unattributed", "cr", 700, "audit_adjustment"), ("equity:unattributed", PAID, "cr", 300, "audit_adjustment")])
+        for _, row in world.postings:
+            row["order_id"] = "order-1" if row["pilot_id"] else None
+        self.assertEqual(self.ends(world), {"asset:cash": 15_400, "equity:opening": -15_000, "equity:unidentified": -400})
+        self.assertEqual({event["id"]: (event["at"], event["data"]["cash"]) for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "gap"}, {
+            "postgres:3/missing": ({"place": "aurora", "purpose": "order-1", "actor": "pilot-1"}, [{"place": "wallet:pilot-1", "amount": "300"}]),
+            "postgres:3/found/shared": ({}, [{"place": "treasury", "amount": "700"}])})
 
     def test_an_equal_move_after_the_answer_is_another_move(self):
         world, ore = self.full(), {"item_id": "ore", "quantity": 1}

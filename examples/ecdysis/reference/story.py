@@ -414,7 +414,7 @@ class Story(Hearing, Recall):
         self.lots[lot].holds.update(dict(goods))
         self.put(fact, f"begin/{lot}", "begin", data, {**at, "lot": lot, "place": place, "party": party})
 
-    def strange(self, fact, how, parts, at, when=None):
+    def strange(self, fact, how, parts, at, when=None, slot=None):
         data, left, when = {"how": how}, [], fact.at if when is None else when
         for where, unit, amount in parts:
             rest = abs(self.explained(where, unit, amount if how == "found" else -amount))
@@ -427,7 +427,7 @@ class Story(Hearing, Recall):
             self.doubted.setdefault(where.place, when)
             self.shift(where, unit, rest if how == "found" else -rest)
         if left:
-            id = self.put(fact, how, "gap", data, at, effective=when)
+            id = self.put(fact, slot or how, "gap", data, at, effective=when)
             self.gaps += [Gap(id, when, how, where, unit, rest) for where, unit, rest in left]
 
     def open(self):
