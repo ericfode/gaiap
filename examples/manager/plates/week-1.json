@@ -239,7 +239,7 @@
    {
     "kind":"move",
     "name":"move bring-ore to plate aurora at 12.00",
-    "says":"take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It needs 700.00 for goods and fees first, and ends when the bid is filled.",
+    "says":"take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Also buy the 200 ore at Foundry that hauler-1 no longer brings. It needs 900.00 for goods and fees first, and ends when the bid is filled.",
     "job":"bring-ore",
     "item":"plate",
     "place":"aurora",
@@ -247,7 +247,7 @@
     "adds":"30000",
     "per":"turn",
     "once":"0",
-    "needs":{"credits":"70000","ships":[{"kind":"hauler","ships":"1","idle":"0","from":[{"job":"bring-ore","ships":"1"}],"buy":"0"}]},
+    "needs":{"credits":"90000","ships":[{"kind":"hauler","ships":"1","idle":"0","from":[{"job":"bring-ore","ships":"1"}],"buy":"0"}]},
     "hoursMs":"144000000",
     "perHour":"750",
     "ends":"bid",

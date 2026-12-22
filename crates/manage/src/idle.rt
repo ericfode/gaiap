@@ -34,7 +34,7 @@ pub fn read(facts: &Facts, prices: &Prices) -> R<Idle> {
     let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply")
         || policy.keep.iter().any(|row| row.item == item && row.place == place);
     let mut goods = Vec::new();
-    for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.used == 0 && !supply(&spot.0, &spot.1)) {
+    for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.still && !supply(&spot.0, &spot.1)) {
         let units = shelf.units.saturating_sub(shelf.aside + shelf.away);
         let brings: i128 = paid(prices, &spot.0, &spot.1, units)?.iter().map(|step| step.amount as i128).sum();
         if brings > 0 { goods.push(Good { item: spot.0.clone(), place: spot.1.clone(), units, cost: part(shelf.cost, shelf.units, units)?, brings }); }

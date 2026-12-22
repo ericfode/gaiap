@@ -155,6 +155,9 @@ class Twin:
             return goals, "quiet", "nothing-yet"
         return goals, *(("costs", "more-than-it-earns") if result < 0 else ("earns", "no-ships" if not hours else "below-usual" if self.above[name] < 0 else "above-usual"))
 
+    def kept(self, name):
+        return self.world.jobs[name].kept + sum(own[2] for rows in self.world.shelf.values() for own in rows if own[0] == name)
+
     def order(self):
         return sorted(self.world.jobs, key=lambda name: (-self.result[name], name))
 
@@ -192,7 +195,7 @@ class Twin:
 
     def stop(self, name):
         job, result = self.world.jobs[name], self.result[name]
-        if job.aim in SERVING or result + job.lost_all >= 0 or any(hand[0] == name and row[3] != "outside" for hand, row in self.hands.items()):
+        if job.aim in SERVING or result + job.lost_all >= 0 or not self.spared(name):
             return
         unsold = sum(price - min(price, sum(step[2] for step in self.free.paid(*hand[2:], units)[0])) for hand, (units, _, price, _) in self.hands.items() if hand[1] == name)
         wants = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
@@ -200,6 +203,9 @@ class Twin:
             wants += self.drained(self.outside.fill(*hand[2:], units)[2]) if hand[0] == name else []
         if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=wants):
             self.stops.append(name)
+
+    def spared(self, name):
+        return all(row[3] == "outside" for hand, row in self.hands.items() if hand[0] == name)
 
     def craft(self):
         for (item, place, name), row in self.world.crafts.items():
@@ -262,16 +268,23 @@ class Twin:
                             left[key] += some
                             after += [f"stop {key[2]}"] if key[2] else []
                 buy.update({ship: ships} if ships else {})
-            earned = 0
+            earned, more, given = 0, Fraction(0), defaultdict(int)
             if move:
-                hours = sum(row[2] for row in uses.values()) * part
-                own = self.world.jobs[move]
-                earned = Fraction((self.result[move] + ("lost" not in self.wrong and own.lost_all)) * hours, sum(own.hours.values()))
-            first = 0 if kind == "make" else nearest(costs * part)
+                own, worked = self.world.jobs[move], sum(self.world.jobs[move].hours.values())
+                rate = min(sum(row[2] for row in uses.values()) * part / worked, self.scale)
+                earned = (self.result[move] + ("lost" not in self.wrong and own.lost_all)) * rate
+                for hand, row in self.hands.items():
+                    given[hand[2:]] += row[0] if hand[0] == move else 0
+                for spot, held in given.items():
+                    cost, _, bought = self.outside.fill(*spot, nearest(held * rate))
+                    more += cost
+                    taken += [(use_key(*use[:3], self.world), row[0]) for use, row in bought.items() if use_key(*use[:3], self.world)]
+                more = max(0, more - max(0, sum(own.spent.values()) - self.kept(move)) * rate)
+            first = nearest(more) + (0 if kind == "make" else nearest(costs * part))
             offered = {row[0] for row in self.world.quotes if row[2] == "ask"}
             once = sum(PRICES[ship] * ships for ship, ships in buy.items()) if set(buy) <= offered else None
             wanted = [*taken, *((key, nearest(count_ * part)) for key, count_ in [*wants, *rows]), *([("credits", first)] if first > 0 else [])]
-            self.push(label, nearest((brings - costs) * part - earned), count, wanted, credits=first, after=after, crew=dict(taken), buy=sum(buy.values()), once=once)
+            self.push(label, nearest((brings - costs) * part - earned), count, wanted, credits=first, after=after, crew={key: some for key, some in taken if key[0] == "ships"}, buy=sum(buy.values()), once=once)
 
         if fits:
             lever(f"{kind} {name}", fits, {ship: math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
@@ -279,7 +292,7 @@ class Twin:
             lever(f"{kind} {name} with new ships", units - fits, {ship: count - math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
         if len(need) == 1:
             (ship, count), = need.items()
-            from_ = min((job for job in self.above if self.world.jobs[job].aim not in SERVING and job not in self.stops and self.room["ships", ship, job]), key=lambda job: (self.above[job], job), default=None)
+            from_ = min((job for job in self.above if self.world.jobs[job].aim not in SERVING and self.spared(job) and job not in self.stops and self.room["ships", ship, job]), key=lambda job: (self.above[job], job), default=None)
             if from_:
                 ships = min(count, self.room["ships", ship, from_])
                 some = units * ships // count
@@ -289,7 +302,7 @@ class Twin:
     def once(self):
         for (item, place), rows in self.world.shelf.items():
             units = sum(row[1] for row in rows)
-            if units and (item, place) not in self.world.used:
+            if units and (item, place) in self.world.old:
                 steps, rest, _ = self.free.paid(item, place, units)
                 if steps:
                     price = next((row[3] for row in self.world.quotes if row[:3] == (item, place, "bid")), 0)
@@ -348,7 +361,7 @@ def differences(report, twin):
         same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]["rows"]})
         same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]["rows"]})
         same(f"{name} books", job.books, int(row["books"]))
-        same(f"{name} kept", job.kept + sum(own[2] for rows in twin.world.shelf.values() for own in rows if own[0] == name), int(row["kept"]))
+        same(f"{name} kept", twin.kept(name), int(row["kept"]))
         same(f"{name} result", twin.result[name], int(row["result"]))
         same(f"{name} pilots", len(job.pilots), int(row["pilots"]))
         same(f"{name} ships", {kind: tuple(own) for kind, own in twin.crew[name].items()}, {part["kind"]: (int(part["ships"]), int(part["hoursMs"]) // HOUR) for part in row["ships"]})

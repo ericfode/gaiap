@@ -98,6 +98,7 @@ pub struct Shelf {
     pub moved: u64,
     pub used: u64,
     pub by: String,
+    pub still: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -391,11 +392,31 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(
             if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
         }
     }
+    let old = still(seen, policy)?;
     let shelves = out.into_iter().map(|((item, place), (shelf, units))| {
         let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
-        Ok(((item, place), Shelf { units, ..shelf }))
+        let still = old.contains(&(item.clone(), place.clone()));
+        Ok(((item, place), Shelf { units, still, ..shelf }))
     }).collect::<R<BTreeMap<Spot, Shelf>>>()?;
     Ok((shelves, service))
+}
+
+fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
+    let (to, known) = (policy.period.to, policy.period.known);
+    let since = policy.period.from.min(to.saturating_sub(policy.limits.idle));
+    let spot = |cell: u32| {
+        let own = seen.cells[cell as usize];
+        let item = seen.text(own.unit).strip_prefix("item:").filter(|_| ["held:free", "held:reserved"].contains(&seen.class(cell).code))?;
+        Some((item.to_string(), seen.text(own.at.place).to_string()))
+    };
+    let mut out: BTreeSet<Spot> = seen.balances(since, known)?.into_iter().enumerate().filter(|row| row.1 > 0).filter_map(|row| spot(row.0 as u32)).collect();
+    for entry in &seen.entries {
+        if !seen.visible(entry, to, known)? || entry.effective <= Some(since) { continue; }
+        for m in &entry.moves {
+            if let Some(from) = spot(m.from).filter(|from| spot(m.to).as_ref() != Some(from)) { out.remove(&from); }
+        }
+    }
+    Ok(out)
 }
 
 fn open(books: &close::table::Table) -> Vec<Open> {

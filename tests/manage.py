@@ -54,7 +54,7 @@ verdict    unknown  turns  turns stands
 holds        ships  goods buyers buyers
 """
 LEVERS = {
-    1: [["open plate aurora at 12.00", "50000", "100", "1250", "70000", "0", "bid"], ["move bring-ore to plate aurora at 12.00", "30000", "100", "750", "70000", "0", "bid"]],
+    1: [["open plate aurora at 12.00", "50000", "100", "1250", "70000", "0", "bid"], ["move bring-ore to plate aurora at 12.00", "30000", "100", "750", "90000", "0", "bid"]],
     2: [["make ore foundry", "20000", "200", "500", "0", "0", "need"]], 3: [], 4: []}
 GROWS = {"carried": "Only with your savings", "closed": "Not yet. The rise came from a service you owe and did not give", "dear": "Not yet. The rise came from better prices",
          "idle": "No, it stands still: what you added has no work", "loan": "Yes", "loan-2": "Only with money from outside", "old-stock": "No, it stands still: it eats up your stock",
@@ -178,6 +178,7 @@ class Plates(unittest.TestCase):
                 rows, plan = own["levers"]["rows"], own["levers"]["plan"]
                 self.assertEqual([[lever[key] for key in ("name", "adds", "units", "perHour")] + [lever["needs"]["credits"], lever["once"], lever["ends"]] for lever in rows], LEVERS[number])
                 self.assertEqual(([lever["lever"] for lever in plan["rows"]], plan["result"]), PLANS[number])
+                self.assertEqual([[(other["lever"], other["what"]) for other in lever["shares"]] for lever in rows], [[(lever["name"], "bid")] for lever in reversed(rows)] if number == 1 else [[] for _ in rows])
 
     def test_a_ship_that_must_be_bought_is_paid_once_and_is_no_part_of_the_plan(self):
         books = self.altered(lambda events, _: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000")))
@@ -353,6 +354,13 @@ class Small(unittest.TestCase):
         self.assertIn("DOES IT GROW BY ITSELF? Nobody can say: 20.00% of what moved in this week is unexplained.", text)
         self.assertIn("40.00 came in for fares.", text)
 
+    def test_ships_and_goods_that_were_put_in_are_told_apart(self):
+        at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
+        plant = [asset(f"ship:hauler-{number}", 700 * CR, item="hauler", place="foundry") for number in (1, 2)]
+        events = [pilot.event("start", 0, "open", {"balances": [cash(3000 * CR)]}), pilot.event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
+                  pilot.event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
+        self.assertIn("1,400.00 went into more ships and stations, and 50.00 into more goods.", " ".join(brief(booked("put-in", events, pilot.policy())).split()))
+
     def test_a_page_about_many_jobs_still_fits(self):
         halls = [f"hall-{number}" for number in range(14)]
         events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)]})]
@@ -386,7 +394,7 @@ class Small(unittest.TestCase):
         at = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}
         events = [
             pilot.event("start", -40, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="aurora")]}),
-            pilot.event("order", -30, "begin", {"as": "ask", "goods": [good("water", 5)]}, lot="ask-1", **at),
+            pilot.event("order", 30, "begin", {"as": "ask", "goods": [good("water", 5)]}, lot="ask-1", **at),
             pilot.event("go", -20, "begin", {"as": "run", "with": pilot.SHIP, "goods": [good("water", 4)]}, lot="trip-1", **at)]
         policy = {**pilot.policy(), "purposes": [{**pilot.policy()["purposes"][0], "id": "hall", "title": "Hall of Aurora"}], "quotes": [{"item": "water", "place": "aurora", "side": "bid", "price": "300", "depth": "100", "atMs": pilot.policy()["period"]["toMs"]}]}
         own = page(booked("aside", events, policy))

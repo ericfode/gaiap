@@ -28,8 +28,9 @@ WHAT TO DO NEXT
      hauler-3. It needs 700.00 for goods and fees first, and ends when the bid is filled. It needs the same
      bid as 2.
   2. +300.00 a week: take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell
-     100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It needs 700.00 for goods and
-     fees first, and ends when the bid is filled. It needs the same bid as 1.
+     100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Also buy the 200 ore at Foundry
+     that hauler-1 no longer brings. It needs 900.00 for goods and fees first, and ends when the bid is
+     filled. It needs the same bid as 1.
   Do 1. This week would have ended at 1,200.00 instead of 700.00.
 
 DOES IT GROW BY ITSELF?

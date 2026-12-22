@@ -55,8 +55,9 @@ WHAT TO DO NEXT
      hauler-3. It needs 700.00 for goods and fees first, and ends when the bid is filled. It needs the same
      bid as 2.
   2. +300.00 a week: take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell
-     100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It needs 700.00 for goods and
-     fees first, and ends when the bid is filled. It needs the same bid as 1.
+     100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Also buy the 200 ore at Foundry
+     that hauler-1 no longer brings. It needs 900.00 for goods and fees first, and ends when the bid is
+     filled. It needs the same bid as 1.
   Do 1. This week would have ended at 1,200.00 instead of 700.00.
 
 DOES IT GROW BY ITSELF?
@@ -88,6 +89,7 @@ flowchart LR
 | 7.50 is the usual hour | Two haulers earned 600 in 80 hours |
 | Crafting added 140.00 | At Foundry plates bring 5.60 and ore brings 1.60, both a fifth below what others paid. 560 − 320 − 100 fees |
 | +500.00 for 100 more plates | 1,200 − 400 for ore − 100 fees − 200 fuel, in 40 hours. That is 12.50 an hour, more than usual |
+| +300.00 if hauler-1 does it | 500 − the 200 that it earned with ore. First it needs the same 700, and 400 for the ore that it no longer brings. It saves 200 of fuel there: 900 |
 | Do 1, not 1 and 2 | Vega takes only 100 more plates |
 
 ## How it counts
@@ -100,7 +102,7 @@ flowchart LR
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
-| Which goods are stuck? | All units that are neither set aside nor under way, if nobody used any in the period, they are no supply, and somebody pays for them |
+| Which goods are stuck? | All units that are neither set aside nor under way, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |
@@ -110,7 +112,7 @@ flowchart LR
 | Lever | When | Adds |
 |---|---|---|
 | `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes |
-| `move` | The same, with ships from the job that is furthest below the usual hour | The same − what the ships earned there |
+| `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees. Where another job needs them, they cost less to buy | The difference |
 | `make` | We bought what a way of our own gives for less | The difference |
@@ -168,7 +170,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |
-| | `needs` `after` `shares` `evidence` | Credits that go out first, ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
+| | `needs` `after` `shares` `evidence` | Credits that go out first, also for goods that a moved ship no longer brings. Ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
 | | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `result` that this period would have had |
 | `wheel` | `turns` `loops` `target` `lots` | The last eight turns of [`gaiap-wheel/1`](formats.md#gaiap-wheel1) |
 | `ask` | `says` `worth` `sinceMs` `whom` | What to find out, the largest amount first |

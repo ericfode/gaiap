@@ -5,6 +5,7 @@ use crate::facts::Facts;
 use crate::shape::{Row, count, hourly, list, maybe, name, part};
 
 const OTHERS: usize = 5;
+const SHARED: [&str; 5] = ["bid", "ships", "way", "craft", "ask"];
 const LEADS: usize = 25;
 
 pub type Key = (&'static str, String);
@@ -124,13 +125,14 @@ fn once(uses: &[(Key, u64)]) -> Vec<(Key, u64)> {
 fn shared(rows: &mut [Lever], room: &BTreeMap<Key, u64>) {
     let mut wants: BTreeMap<Key, (u128, Vec<usize>)> = BTreeMap::new();
     for (at, row) in rows.iter().enumerate() {
-        for (key, count) in row.uses.iter().filter(|row| row.0.0 != "credits") {
+        for (key, count) in row.uses.iter().filter(|row| SHARED.contains(&row.0.0)) {
             let sum = wants.entry(key.clone()).or_default();
             sum.0 += *count as u128;
             sum.1.push(at);
         }
     }
-    for (key, (_, users)) in wants.iter().filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128) {
+    let short = wants.iter().filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128);
+    for (key, (_, users)) in SHARED.iter().flat_map(|what| short.clone().filter(move |row| row.0.0 == *what)) {
         for at in users {
             for other in users.iter().filter(|other| *other != at) {
                 let named = (rows[*other].name.clone(), key.0);
