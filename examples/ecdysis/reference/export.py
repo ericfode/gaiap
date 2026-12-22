@@ -19,6 +19,8 @@ FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
 GIVES, TAKES = "spacemolt_storage/deposit", "spacemolt_storage/withdraw"
 SALE, BID, ASK, CANCEL = "spacemolt/sell", "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
+DESK = {"spacemolt_faction_commerce/create_buy_order", "spacemolt_faction_commerce/create_sell_order"}
+BEFORE, OLDER, ENDED = "before", "older", 0
 TURNS = {"assigned", "released", "cycle_marked"}
 RECEIPTS = {"command_uncertain", "command_resolved", "cancel_reconciled"}
 BLOWN, DEATHS = "spacemolt/self_destruct", {"ship_lost", "player_died", "spacemolt/self_destruct"}
@@ -56,7 +58,7 @@ class Fact:
     def __init__(self, id, at, received, evidence=None, event=None):
         self.id, self.at, self.seen_at, self.received, self.evidence = id, at, at, received, evidence
         self.event = event or {}
-        self.legs = []
+        self.legs, self.asked, self.message = [], {}, self
         payload = self.event.get("payload_json") or {}
         later = payload.get("detail") or {} if payload.get("signal") == "command_resolved" else {}
         asked = payload if payload.get("tool") else later
@@ -111,10 +113,15 @@ class Fact:
 
     def answered(self, action):
         side = next((side for side in ("buy", "sell") if side in action), None)
-        for result in self.results() if side else []:
+        rows = self.results() if side else []
+        own, several = not self.causes & DESK, len({one.get("item_id") for one in rows}) > 1
+        for result in rows:
+            unit, worth = f"item:{result.get('item_id')}", self.found(("total_spent", "total_earned"), [result])
             for one in result.get("fills") or []:
                 units, bonus = int(one["quantity"]), centi(one.get("reserve_bonus") or 0)
-                yield True, side, f"item:{result.get('item_id')}", units, units * centi(one["price_each"]), bonus, one.get("counterparty")
+                yield own, side, unit, units, units * centi(one["price_each"]), bonus, one.get("counterparty")
+            if (several or not own) and not result.get("fills") and self.filled(result) and worth is not None:
+                yield own, side, unit, self.filled(result), centi(worth), 0, None
 
     @staticmethod
     def heard(told):
@@ -213,8 +220,14 @@ class Fact:
                 units = int(asked) - int(one.get("quantity_filled") or 0)
             worth = int(units) * centi(price) if units is not None and price is not None else None
             due = worth if one.get("remaining_escrowed") is None else centi(one["remaining_escrowed"])
+            if worth is not None and self.causes & DESK and one.get("total_escrowed") is not None:
+                due = centi(one["total_escrowed"]) - sum(centi(one.get(part) or 0) for part in ("total_spent", "escrow_refunded"))
             if due is not None:
                 yield one.get("order_id"), *((due, 0) if worth is None or worth > due else (worth, due - worth))
+
+    @property
+    def placed(self):
+        return {one.get("order_id") for one in self.results()} - {None} if self.done and self.causes & {*DESK, BID, ASK} else set()
 
     def ticket(self, one):
         name = one.get("order_id") or self.args.get("order_id")
@@ -229,15 +242,31 @@ class Fact:
         return self.revoked | {name for name, _, _ in self.repriced()}
 
     def before(self, fill):
-        prices = {name: old for name, old, _ in self.repriced()}
-        return fill.order in self.revoked or fill.order in prices and fill.worth == fill.units * prices[fill.order]
+        return self.stage(fill) == BEFORE
+
+    def stage(self, fill):
+        each, prices = fill.worth // (fill.units or 1), {name: (old, new) for name, old, new in self.repriced()}
+        old, new = prices.get(fill.order, (self.asked.get(fill.order) if fill.side == "buy" else None, None))
+        if old in (None, each):
+            return BEFORE if fill.order in self.touched else None
+        return OLDER if each != new else None
+
+    def asks(self):
+        placed = {one["order_id"]: self.found(("price_each",), (one, self.args)) for one in self.results() if one.get("order_id")} if self.done and not self.revoked else {}
+        return {**{name: centi(price) for name, price in placed.items() if price is not None}, **{name: new for name, _, new in self.repriced()}}
 
     def returned(self):
         return [(self.ticket(one), centi(one["returned_credits"])) for one in self.results() if one.get("returned_credits") is not None]
 
     def repriced(self):
-        rows = [(self.ticket(one), centi(one.get("old_price") or 0), centi(one.get("new_price") or 0)) for one in self.results()]
+        rows = [(self.ticket(one), centi(one.get("old_price") or 0), centi(one.get("new_price") or 0)) for one in self.results()] if self.done else []
         return [(name, old, new) for name, old, new in rows if old and new]
+
+    def again(self, shown, at):
+        payload = {key: value for key, value in self.event["payload_json"].items() if key != "events"}
+        new = Fact(f"{shown}/{self.id}", at, self.received, self.evidence, {**self.event, "payload_json": payload})
+        new.seen_at, new.message = self.at, self
+        return new
 
     def order(self):
         digits = re.findall(r"\d+", self.id)
@@ -401,14 +430,29 @@ class Export:
                 known = known and min(known, self.met[leg["posting_id"]])
                 fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"])}))
                 self.owner[leg["posting_id"]] = fact
-        for id, event in self.events.items():
-            if id in self.received and id not in self.facts:
-                fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
-                if fact.sunk or fact.causes & (FLIGHTS | HEARD) or fact.works or fact.unread:
-                    self.facts[id] = fact
+        rest = [Fact(id, int(event["at_ms"]), self.received[id], id, event) for id, event in self.events.items() if id in self.received and id not in self.facts]
+        both, prices = [*self.facts.values(), *rest], {}
+        self.faction_orders, self.pilot_orders = ({order for fact in both if fact.causes & names for order in fact.placed} for names in (DESK, {BID, ASK}))
+        sooner = list(self.sooner(both))
+        rest += sooner
+        for fact in sorted((*both, *sooner), key=Fact.order):
+            fact.asked = {fill.order: prices.get(fill.order) for fill in fact.fills}
+            prices.update({**fact.asks(), **dict.fromkeys(fact.revoked, ENDED)})
+        for fact in rest:
+            if fact.sunk or fact.causes & (FLIGHTS | HEARD) or fact.works or fact.unread or {order for order, _, _ in fact.repriced()} - self.pilot_orders:
+                self.facts[fact.id] = fact
         for id, at in self.before.items():
             if id in self.facts:
                 self.facts[id].at = min(at, self.facts[id].at)
+
+    def sooner(self, facts):
+        seen = sorted({(int(leg["at_ms"]), leg["event_id"]) for leg in self.tables["postings"] if leg["account_id"] == TREASURY and leg["event_id"]})
+        for fact in facts:
+            shown = [(at, id) for at, id in seen if self.since(fact) <= at < fact.at] if fact.late and {order for order, _, _ in fact.repriced()} - self.pilot_orders else []
+            if shown:
+                at, id = shown[0]
+                yield fact.again(id, at - 1)
+                fact.details = {}
 
     @staticmethod
     def balanced(group, legs):

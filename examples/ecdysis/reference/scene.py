@@ -3,7 +3,7 @@ import collections
 
 from jobs import Jobs
 from losses import Losses
-from pairs import Cell, Pair, Plant, add, line
+from pairs import Cell, Pair, Plant, Unpaid, add, line
 from rows import need
 from said import ACCEPTED, MARKET
 
@@ -222,12 +222,6 @@ class Scene(Losses, Jobs):
     def taxes(self, now):
         if now:
             self.words["buy"] = [(pair._replace(amount=pair.amount + self.story.taxed(self.fact, where, pair.amount, pair.deal)), where) for pair, where in self.words["buy"]]
-            paid = [number for number, (_, where) in enumerate(self.words["buy"]) if where.bids]
-            if paid and self.fact.revoked:
-                pair, lot = self.words["buy"][paid[-1]]
-                more = sum(self.story.corrected(lot.lot, self.fact))
-                self.words["buy"][paid[-1]] = pair._replace(amount=pair.amount - more), lot
-                self.story.veiled[lot.key, "cr"] += more
 
     def within(self, ends, lot, pair, where, has):
         if lot.key not in ends:
@@ -282,8 +276,7 @@ class Scene(Losses, Jobs):
 
     def owed(self, lot, offers):
         story, worth, tax = self.story, *(sum(offer.waits[at] for offer in offers.values()) for at in (0, 1))
-        hidden, rest, left = tax * (lot.lot != "bids:faction"), [], worth + tax
-        left -= hidden
+        rest, left = [], worth
         for pair, where in self.words["missing"] if offers else ():
             part = min(left, pair.amount) if (where.key, pair.unit) == (lot.key, "cr") else 0
             left -= part
@@ -291,10 +284,11 @@ class Scene(Losses, Jobs):
         if offers:
             self.words["missing"] = rest
             story.early(lot, "cr", -left)
-            story.veiled[lot.key, "cr"] -= hidden
+            story.veiled[lot.key, "cr"] -= tax
             gap, = story.unknown(self.fact, "missing", [(lot, "cr", worth + tax)], self.dims(), slot="missing/offer")
             prices = {name: old for name, old, _ in self.fact.repriced()}
-            story.unpaid.update({order: (offer, gap, prices.get(order)) for order, offer in offers.items()})
+            for order, offer in offers.items():
+                story.unpaid[order].append(Unpaid(offer, gap, prices.get(order)))
 
     def custody(self):
         story, fact = self.story, self.fact
@@ -333,14 +327,13 @@ class Scene(Losses, Jobs):
         self.handed(self.words.pop("handed", []), party)
 
     def prepaid(self, goods):
-        paid = []
+        paid, covered = [], self.story.covered(self.fact)
         for fill in self.fact.fills if goods else ():
-            if self.deal in (None, self.story.deal(self.fact, fill)) and (owing := self.story.owing(fill)):
-                offer, gap = owing
-                amount = min(fill.worth + offer.last(fill.worth), gap.left)
+            if fill.number in covered and self.deal in (None, self.story.deal(self.fact, fill)):
+                (offer, gap, _), amount = covered[fill.number]
+                offer.fill(fill.worth)
                 gap.left -= amount
                 where = gap.where.explaining(gap)
-                where.role = "gap"
                 paid.append((Pair("cr", amount, where, None, None, None, None), where))
         return paid
 

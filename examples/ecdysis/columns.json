@@ -139,6 +139,8 @@
         "priceEach": "credits",
         "reserve_bonus": "credits",
         "remaining_escrowed": "credits",
+        "total_escrowed": "credits",
+        "escrow_refunded": "credits",
         "escrow": "credits",
         "total_earned": "credits",
         "total_spent": "credits",

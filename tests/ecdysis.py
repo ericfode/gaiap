@@ -4537,6 +4537,292 @@ class Offers(Small):
             self.assertEqual((self.held(), self.noted()), ({"ore asks:aurora:pilot-1": 5 - units}, {}))
 
 
+class Desks(Small):
+    TAUGHT, SPENT = (), Offers.SPENT
+    OFFER = {"item_id": "ore", "quantity": 9, "price_each": 10, "total_escrowed": 94}
+    OLD = "the price of an offer from before the books changed, and nobody knows whose offer it is"
+
+    def setUp(self):
+        super().setUp()
+        self.fresh()
+
+    def fresh(self, waits=0, pilots=()):
+        self.world = World(pilots, 50_000)
+        self.world.fact(None, "command", {}, [(Desk.READ, "equity:opening_balance", "cr", 50_000, "starter_capital"), *Desk.moves("equity:opening_balance", Desk.BID, waits, basis="starter_capital")], seen=False)
+
+    def step(self, payload, rows, *fills):
+        events = [one for order, item, units, price, *party in fills for one in Fills.told(("buy", item, units, price, *(party or ["vega"])), factionOrder=True, orderId=order)]
+        rows = [*rows, *(row for _, item, units, price, *_ in fills for row in Desk.came(item, units, 100 * units * price))]
+        self.world.fact("pilot-1", "command" if payload else "observed", {**payload, "events": events}, rows, seen=False)
+
+    def place(self, *offers, fills=()):
+        results = [{"success": True, "order_id": f"order-{number}", "quantity_filled": 0, "quantity_listed": one["quantity"], **one} for number, one in enumerate(offers, 1)]
+        self.step(self.world.command("spacemolt_faction_commerce", "create_buy_order", results=results), Desk.placed(results), *fills)
+
+    def change(self, *prices, fills=(), outcome="ok"):
+        results = [{"success": True, "order_id": order, "old_price": old, "new_price": new, **({"listing_fee": fee[0]} if fee else {})} for order, old, new, *fee in prices]
+        self.step({**self.world.command("spacemolt_market", "modify_order", results=results), "outcome": outcome}, [], *fills)
+
+    def late(self, old, new, shown, *fills, fee=0):
+        asked, details = self.world.ask("spacemolt_market/modify_order"), {"order_id": "order-1", "old_price": old, "new_price": new, "listing_fee": fee / 100}
+        self.step({**asked, "outcome": "ambiguous"}, [])
+        self.read(shown)
+        self.step({"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, [], *fills)
+
+    def undo(self, order, back, *fills):
+        self.step(self.world.command("spacemolt_market", "cancel_order", faction_order=True, order_id=order, returned_credits=back / 100), Desk.moves(Desk.BID, Desk.TILL, back, basis="internal_transfer"), *fills)
+
+    def read(self, off=0):
+        self.world.fact("pilot-1", "read", {}, Desk.looked(self.world.sums["cr", Desk.TILL], off), seen=False)
+
+    def stands(self, cash, waits, cost, till=0, lot=0, noted=(), **more):
+        self.assertEqual(self.ends(self.world), some({"asset:cash": cash, "asset:restricted": waits, "asset:stock": cost, "equity:opening": -50_000, **more}))
+        self.assertEqual((self.early(), list(self.noted())), (some({("treasury", "cr"): till, ("bids:faction", "cr"): lot}), list(noted)))
+
+    def test_each_offer_of_one_answer_has_its_own_tax(self):
+        self.place(self.OFFER, {**self.OFFER, "quantity": 5, "total_escrowed": 52})
+        self.stands(35_400, 14_600, 0)
+        self.step({}, [], ("order-1", "ore", 9, 10))
+        self.stands(35_400, 5200, 9400, lot=-400)
+        self.step({}, [], ("order-2", "ore", 5, 10))
+        self.stands(35_400, 0, 14_600, lot=-600)
+
+    def test_the_part_of_an_offer_that_is_filled_at_once_has_paid_its_tax(self):
+        self.place({**self.OFFER, "quantity": 10, "quantity_filled": 4, "quantity_listed": 6, "total_escrowed": 104, "total_spent": 37.44, "escrow_refunded": 4.16})
+        self.stands(40_016, 6240, 3744)
+        self.step({}, [], ("order-1", "ore", 6, 10))
+        self.stands(40_016, 0, 9984, lot=-240)
+
+    def test_a_new_price_moves_money_between_the_treasury_and_the_offer(self):
+        for (new, moved, cost), fee in itertools.product(((11, 940, 4596), (9, -940, 3760)), (0, 200)):
+            self.fresh()
+            self.place(self.OFFER)
+            self.change(("order-1", 10, new, fee / 100))
+            cash, waits, paid = 40_600 - moved - fee, 9400 + moved, {"expense:fee": fee}
+            self.stands(cash, waits, 0, till=-moved - fee, lot=moved, **paid)
+            self.read(-moved - fee)
+            self.stands(cash, waits, 0, lot=moved, **paid)
+            self.step({}, [], ("order-1", "ore", 4, new))
+            self.stands(cash, waits - cost, cost, lot=moved - cost + 400 * new, **paid)
+            self.undo("order-1", waits - cost)
+            self.stands(cash + waits - cost, 0, cost, lot=moved - cost + 400 * new, **paid)
+
+    def test_fills_from_before_the_new_prices_are_told_with_them_or_later(self):
+        fills = ("order-1", "ore", 4, 10), ("order-2", "ore", 2, 20), ("order-2", "ore", 1, 20, "kestrel")
+        for how in "with", "after", "after a reading":
+            self.fresh()
+            self.place({**self.OFFER, "total_escrowed": 90}, {**self.OFFER, "quantity": 5, "price_each": 20, "total_escrowed": 105})
+            self.change(("order-1", 10, 11), ("order-2", 20, 15), fills=fills * (how == "with"))
+            if how == "after a reading":
+                self.read(550)
+            if how != "with":
+                self.step({}, [], *fills)
+            self.stands(31_050, 8650, 10_300, till=550 * (how != "after a reading"), lot=-850)
+            self.assertEqual(self.deals(), [("buy", "kestrel", "ore", 2100), ("buy", "vega", "ore", 8200)])
+
+    def test_fills_from_before_a_new_price_that_are_told_one_by_one_are_each_paid(self):
+        self.place({**self.OFFER, "price_each": 1, "total_escrowed": 9})
+        self.change(("order-1", 1, 2))
+        for party in "vega", "kestrel", "vega":
+            self.step({}, [], ("order-1", "ore", 1, 1, party))
+        self.stands(48_500, 1200, 300, till=-600, lot=600)
+        self.assertEqual(self.deals(), [("buy", "kestrel", "ore", 100), ("buy", "vega", "ore", 100), ("buy", "vega", "ore", 100)])
+
+    def test_one_answer_tells_fills_at_the_old_and_at_the_new_price(self):
+        for parties in ("vega", "vega"), ("vega", "kestrel"), ("kestrel", "vega"):
+            fills = [("order-1", "ore", 4, 10, parties[0]), ("order-1", "ore", 2, 11, parties[1])]
+            self.fresh()
+            self.place(self.OFFER)
+            self.change(("order-1", 10, 11), fills=fills)
+            self.stands(40_078, 3446, 6476, till=-522, lot=522 - 178 - 98)
+            self.fresh(pilots=["pilot-1"])
+            Offers.bid(self, self.world, order_id="order-1")
+            told = Fills.told(*(("buy", item, units, price, party) for _, item, units, price, party in fills), orderId="order-1")
+            self.world.fact("pilot-1", "command", {**self.world.command("spacemolt_market", "modify_order", order_id="order-1", old_price=10, new_price=11), "events": told}, [
+                (self.SPENT, PAID, "cr", 522, "cash_realized"), (self.SPENT, Shop.BID, "cr", 5700, "cash_realized"), (Shop.LOCKER.format("ore"), "revenue:purchase_volume:ore", "item:ore", 6, "cash_realized")])
+            self.assertEqual(self.ends(self.world), {"asset:cash": 90_078, "asset:restricted": 3446, "asset:stock": 6476, "equity:opening": -100_000})
+            self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): 146}, {}))
+
+    def test_a_fill_told_after_a_second_new_price_belongs_to_the_first(self):
+        first, second = ("order-1", "ore", 4, 10), ("order-1", "ore", 1, 11)
+        self.place(self.OFFER)
+        self.change(("order-1", 10, 11))
+        self.change(("order-1", 11, 12), fills=[first])
+        self.step({}, [], second)
+        self.stands(39_660, 5013, 5327, till=-940, lot=940 - 178 - 49)
+        self.fresh(pilots=["pilot-1"])
+        Offers.bid(self, self.world, order_id="order-1")
+        for old, paid, lot, fills in (10, 522, 3500, []), (11, 418, 700, [first]):
+            self.world.fact("pilot-1", "command", {**self.world.command("spacemolt_market", "modify_order", order_id="order-1", old_price=old, new_price=old + 1), "events": Fills.told(*(("buy", *one[1:], "vega") for one in fills), orderId="order-1")}, [
+                (self.SPENT, PAID, "cr", paid, "cash_realized"), (self.SPENT, Shop.BID, "cr", lot, "cash_realized"), *Desk.moves("revenue:purchase_volume:ore", Shop.LOCKER.format("ore"), 4 * len(fills), "item:ore")])
+        self.world.fact("pilot-1", "observed", {"events": Fills.told(("buy", *second[1:], "vega"), orderId="order-1")}, Desk.moves("revenue:purchase_volume:ore", Shop.LOCKER.format("ore"), 1, "item:ore"))
+        self.assertEqual(self.ends(self.world), {"asset:cash": 89_660, "asset:restricted": 5013, "asset:stock": 5327, "equity:opening": -100_000})
+        self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): 213}, {}))
+
+    def test_a_fill_told_too_late_is_paid_from_what_its_offer_still_has(self):
+        self.place(self.OFFER, self.OFFER)
+        for order, old, new in ("order-1", 10, 11), ("order-2", 10, 11), ("order-2", 11, 12):
+            self.change((order, old, new))
+        self.step({}, [], ("order-1", "ore", 4, 10), ("order-2", "ore", 2, 10))
+        self.stands(28_798, 14_935, 4178 + 2089, till=-522 - 940 - 940, lot=2135)
+
+    def test_a_fill_at_a_price_that_came_back_belongs_to_the_last_change(self):
+        self.place(self.OFFER)
+        self.change(("order-1", 10, 11))
+        self.read(-940)
+        self.change(("order-1", 11, 10), fills=[("order-1", "ore", 4, 10)])
+        self.read(940)
+        self.stands(40_600, 5222, 4178, lot=-178)
+        self.assertEqual(disagreed(self.journal), {})
+
+    def test_two_new_prices_that_cancel_out_still_count(self):
+        self.place({**self.OFFER, "quantity": 5, "total_escrowed": 50}, {**self.OFFER, "quantity": 5, "price_each": 20, "total_escrowed": 100})
+        self.change(("order-1", 10, 12), ("order-2", 20, 18))
+        self.stands(35_000, 15_000, 0)
+        self.step({}, [], ("order-1", "ore", 1, 12))
+        self.stands(35_000, 13_800, 1200)
+        self.undo("order-1", 4800)
+        self.stands(39_800, 9000, 1200)
+
+    def test_what_an_ended_offer_left_waits_for_its_own_message(self):
+        self.place(self.OFFER, self.OFFER, self.OFFER)
+        self.step({}, [], ("order-1", "ore", 4, 10))
+        self.undo("order-1", 5300)
+        self.stands(27_100, 18_800, 4178, lot=-100, **{"expense:fee": -78})
+        self.undo("order-2", 5222)
+        self.stands(32_322, 9400, 4178, lot=-4278, **{"expense:fee": -78, "equity:unidentified": 4178})
+        self.step({}, [], ("order-3", "ore", 4, 10))
+        self.stands(32_322, 5222, 8356, lot=-4456, **{"expense:fee": -78, "equity:unidentified": 4178})
+        self.step({}, [], ("order-2", "ore", 4, 10))
+        self.stands(32_322, 5222, 12_534, lot=-456, **{"expense:fee": -78})
+
+    def test_two_sellers_told_after_the_end_of_an_offer_share_what_did_not_come_back(self):
+        self.place({**self.OFFER, "price_each": 1, "total_escrowed": 10})
+        self.undo("order-1", 870)
+        self.step({}, [], ("order-1", "ore", 1, 1), ("order-1", "ore", 1, 1, "kestrel"))
+        self.stands(49_870, 0, 130, lot=-130 + 200)
+        self.assertEqual(self.deals(), [("buy", "kestrel", "ore", 65), ("buy", "vega", "ore", 65)])
+
+    def test_a_sale_told_with_the_answer_that_ends_or_changes_its_offer_is_a_sale(self):
+        sold = {"events": Fills.told(("sell", "water", 2, 7, "vega"), factionOrder=True, orderId="ask-1")}
+        for action, details, back, fee in ("cancel_order", {"faction_order": True, "returned_items": {"item_id": "water", "quantity": 3}}, 3, 0), ("modify_order", {"old_price": 7, "new_price": 9, "listing_fee": 1}, 0, 100):
+            self.fresh()
+            self.place({"item_id": "water", "quantity": 5, "price_each": 2, "quantity_filled": 5, "quantity_listed": 0, "total_escrowed": 10, "total_spent": 10})
+            store, listed = Desk.LOCKER.format("water"), {"order_id": "ask-1", "item_id": "water", "quantity": 5, "price_each": 7, "quantity_filled": 0, "quantity_listed": 5}
+            self.step(self.world.command("spacemolt_faction_commerce", "create_sell_order", **listed), Desk.moves(store, Desk.ASK, 5, "item:water", "internal_transfer"))
+            self.world.fact("pilot-1", "command", {**self.world.command("spacemolt_market", action, order_id="ask-1", **details), **sold}, [*Desk.moves(Desk.ASK, store, back, "item:water", "internal_transfer"), *Desk.left(2, 1400)], seen=False)
+            self.stands(50_400 - fee, 0, 600, till=-fee, **{"revenue:goods": -1400, "expense:goods": 400, "expense:fee": fee})
+            self.assertEqual(self.held(), {"water aurora": 3} if back else {"water asks:aurora:faction": 3})
+
+    def test_a_refused_change_changes_nothing(self):
+        self.place(self.OFFER)
+        self.change(("order-1", 10, 11, 2), outcome="error")
+        self.stands(40_600, 9400, 0)
+        self.change(("order-1", 10, 11, 2), fills=[("order-1", "ore", 4, 10)], outcome="error")
+        self.stands(40_600, 5222, 4178, lot=-178)
+
+    def test_a_new_price_whose_answer_comes_late_explains_what_the_treasury_had_shown(self):
+        for (new, moved), fee, other in itertools.product(((11, 940), (9, -940)), (0, 200), (0, 300)):
+            self.fresh()
+            self.place(self.OFFER)
+            self.late(10, new, -moved - fee - other, fee=fee)
+            self.stands(40_600 - moved - fee - other, 9400 + moved, 0, till=other * (moved < 0), lot=moved, **{"expense:fee": fee, "equity:unidentified": other})
+
+    def test_a_late_answer_tells_fills_from_before_an_earlier_new_price(self):
+        self.place(self.OFFER)
+        self.change(("order-1", 10, 11))
+        self.late(11, 12, -1044, ("order-1", "ore", 4, 10))
+        self.stands(39_556, 6266, 4178, lot=866)
+        self.assertEqual(disagreed(self.journal), {})
+
+    def test_a_new_price_explains_nothing_that_was_missing_before_its_command(self):
+        self.place(self.OFFER)
+        self.read(-940)
+        self.change(("order-1", 10, 11))
+        self.stands(38_720, 10_340, 0, till=-940, lot=940, **{"equity:unidentified": 940})
+
+    def test_a_fee_that_a_pilot_paid_is_paid_once(self):
+        self.fresh(pilots=["pilot-1"])
+        self.place(self.OFFER)
+        self.world.fact("pilot-1", "command", self.world.command("spacemolt_market", "modify_order", order_id="order-1", old_price=10, new_price=11, listing_fee=2), [(Desk.FEE, PAID, "cr", 200, "cash_realized")])
+        self.stands(89_460, 10_340, 0, till=-940, lot=940, **{"expense:fee": 200, "equity:opening": -100_000})
+
+    def test_an_answer_that_changes_an_offer_of_a_pilot_and_one_of_the_faction_charges_each_its_fee(self):
+        self.fresh(pilots=["pilot-1"])
+        self.place(self.OFFER)
+        Offers.bid(self, self.world, order_id="order-9")
+        results = [{"success": True, "order_id": order, "old_price": 10, "new_price": 11, "listing_fee": fee} for order, fee in (("order-1", 2), ("order-9", 3))]
+        self.world.fact("pilot-1", "command", self.world.command("spacemolt_market", "modify_order", results=results), [
+            (self.SPENT, PAID, "cr", 1240, "cash_realized"), (Shop.BID, self.SPENT, "cr", 900, "cash_realized"), (Desk.FEE, self.SPENT, "cr", 300, "cash_realized")])
+        self.assertEqual(self.ends(self.world), {"asset:cash": 100_000 - 2 * 9400 - 2 * 940 - 500, "asset:restricted": 2 * 10_340, "expense:fee": 500, "equity:opening": -100_000})
+        self.assertEqual((self.early(), self.noted()), ({("treasury", "cr"): -1140, ("bids:faction", "cr"): 940, ("bids:pilot-1", "cr"): 440}, {}))
+
+    def test_a_new_price_of_an_offer_from_before_the_books_is_noted(self):
+        for waits, name, noted in (9000, "order-9", [self.OLD]), (9000, "ask-1", []), (0, "order-9", []):
+            self.fresh(waits)
+            self.step(self.world.command("spacemolt_market", "create_sell_order", order_id="ask-1", item_id="ore", quantity=3, quantity_listed=3, price_each=10), [])
+            self.change((name, 10, 11))
+            self.read(-940)
+            self.stands(49_060, waits, 0, noted=noted, **{"equity:opening": -50_000 - waits, "equity:unidentified": 940})
+
+    def test_a_new_price_that_a_pilot_paid_for_is_no_price_of_the_faction(self):
+        self.fresh(9000, ["pilot-1"])
+        self.world.fact("pilot-1", "command", self.world.command("spacemolt_market", "modify_order", order_id="order-9", old_price=10, new_price=11), [
+            (Desk.SPENT, PAID, "cr", 900, "cash_realized"), (Shop.BID, Desk.SPENT, "cr", 900, "cash_realized")])
+        self.assertEqual((self.ends(self.world), self.OLD in self.noted()), ({"asset:cash": 99_100, "asset:restricted": 9900, "equity:opening": -109_000}, False))
+
+    def test_a_late_fill_of_a_pilot_explains_no_fill_of_the_faction(self):
+        self.fresh(pilots=["pilot-1"])
+        Offers.bid(self, self.world, order_id="order-9")
+        Offers.back(self, self.world, 5222, 9000, order_id="order-9")
+        self.world.fact("pilot-1", "observed", {"events": Fills.told(("buy", "ore", 4, 10, "vega"), orderId="order-9")}, [("stock:pilot_storage:pilot-1:aurora:ore", "revenue:purchase_volume:ore", "item:ore", 4, "cash_realized")])
+        self.stands(95_822, 0, 4178, **{"equity:opening": -100_000})
+        self.place(self.OFFER)
+        self.step({}, [], ("order-1", "ore", 4, 10))
+        self.stands(86_422, 5222, 8356, lot=-178, **{"equity:opening": -100_000})
+
+    def test_the_goods_of_a_fill_are_not_taken_for_its_money(self):
+        self.place({**self.OFFER, "quantity": 2, "total_escrowed": 24}, {**self.OFFER, "quantity": 400, "price_each": 1, "total_escrowed": 420})
+        self.world.fact("pilot-1", "observed", {"events": Fills.told(("buy", "ore", 400, 1, "vega"), factionOrder=True, orderId="order-2")}, Desk.came("ore", 400, 40_000)[::-1], seen=False)
+        self.stands(5600, 2400, 42_000, lot=-2000)
+
+    def test_an_answer_that_trades_two_goods_says_what_each_was_worth(self):
+        ours, orders = (Desk.TILL, Desk.LOCKER, "spacemolt_faction_commerce"), (("ore", 4, 36, 60), ("steel", 5, 150, 250))
+        for purse, store, tool in ours, (PAID, "stock:pilot_cargo:pilot-1:{}", "spacemolt_market"):
+            self.fresh(pilots=["pilot-1"] * (purse == PAID))
+            for action, side in ("create_buy_order", 2), ("create_sell_order", 3):
+                results = [{"success": True, "item_id": one[0], "quantity": one[1], "quantity_filled": one[1], "quantity_listed": 0, "total_spent" if side == 2 else "total_earned": one[side]} for one in orders]
+                rows = [row for one in orders for row in (*Desk.moves(*((purse, Desk.SPENT) if side == 2 else (Desk.SALE, purse)), 100 * one[side]),
+                                                          *Desk.moves(*((Desk.MADE, store) if side == 2 else (store, Desk.GONE)), one[1], f"item:{one[0]}"))]
+                rows = [tuple(name.format(unit[5:]) for name in ends) + (unit, amount, basis) for *ends, unit, amount, basis in rows]
+                self.world.fact("pilot-1", "command", self.world.command(tool, action, results=results), rows, seen=purse == PAID)
+                if side == 2:
+                    self.ends(self.world)
+                    self.assertEqual(stock(self.journal), {"ore": 3600, "steel": 15_000})
+            self.ends(self.world)
+            self.assertEqual(self.deals(), [("buy", None, "ore", 3600), ("buy", None, "steel", 15_000), ("sell", None, "ore", 6000), ("sell", None, "steel", 25_000)])
+
+    def test_what_is_bought_at_once_and_what_another_offer_gets_are_two_purchases(self):
+        self.place({**self.OFFER, "item_id": "water", "quantity": 4, "total_escrowed": 42})
+        self.place({**self.OFFER, "order_id": "order-2", "quantity": 4, "quantity_filled": 4, "quantity_listed": 0, "total_escrowed": 36, "total_spent": 36}, fills=[("order-1", "water", 4, 10)])
+        self.stands(42_200, 0, 7800, lot=-200)
+        self.assertEqual((stock(self.journal), self.deals()), ({"ore": 3600, "water": 4200}, [("buy", "vega", "water", 4200), ("buy", None, "ore", 3600)]))
+
+    def test_random_offers_of_the_faction_lose_no_centi(self):
+        for seed in *range(60), *self.TAUGHT:
+            with self.subTest(seed=seed):
+                desk = Desk(seed)
+                self.assertEqual(self.ends(desk), some({
+                    "asset:cash": desk.cash_left, "asset:restricted": desk.waits, "asset:stock": sum(desk.costs.values()), "expense:fee": desk.fees,
+                    "revenue:goods": -desk.earned, "expense:goods": 200 * (1000 - desk.water), "equity:opening": -10_000_000}))
+                self.assertEqual((stock(self.journal), self.held()), (desk.costs, desk.places))
+                self.assertEqual((self.early(), self.noted(), disagreed(self.journal)), (some({("bids:faction", "cr"): desk.waiting}), {}, {}))
+
+    def deals(self):
+        told = [event for event in read_lines(self.folder / "events.ndjson") if event["kind"] in ("buy", "sell")]
+        return sorted(((one["kind"], one["at"].get("party"), one["data"]["goods"][0]["item"], sum(int(part["amount"]) for part in one["data"]["by"])) for one in told), key=str)
+
+
 class Endings(Small):
     POT, TILL, SPENT, SALE, ASK = Offers.POT, Offers.TILL, Offers.SPENT, "revenue:market_sale", "stock:market_escrow:pilot-1:aurora:ore"
     STORE, GONE, MADE, NOBODY = "stock:pilot_storage:pilot-1:aurora:ore", "expense:cogs_volume:ore", "revenue:purchase_volume:ore", "equity:unattributed"
@@ -7336,6 +7622,200 @@ class Shop(World):
         now = how == "at once" or not units
         self.answer("cancel_order", {"order_id": ask.name}, {"order_id": ask.name, "returned_items": {"item_id": "water", "quantity": ask.units}}, back + rest * (how != "all later") + money * now, told if now else ())
         self.seen(rest * (how == "all later") + money * (not now), () if now else told)
+        self.asks.remove(ask)
+
+
+class Desk(Shop):
+    BID, TILL, READ, ASK = "asset:escrow:faction", "asset:treasury_clearing", "asset:faction_treasury", "stock:faction_market_escrow:aurora:water"
+    MORE, LESS = "revenue:faction_treasury_unattributed", "expense:faction_treasury_unattributed"
+    LOCKER, MADE = "stock:lockbox:aurora:{}", "revenue:purchase_volume:{}"
+
+    def __init__(self, seed, acts=20):
+        World.__init__(self, [])
+        self.dice, self.offers, self.asks = random.Random(seed), [], []
+        self.whole = self.dice.choice((None, None, None, "ROUND_FLOOR", "ROUND_HALF_UP", "ROUND_CEILING"))
+        self.cash_left, self.fees, self.earned, self.water, self.cost, self.stored = 10_000_000 - 200_000, 0, 0, 1000, Counter(), Counter()
+        self.fact(None, "command", {}, [(self.READ, "equity:opening_balance", "cr", 10_000_000, "starter_capital")])
+        self.desk("create_buy_order", {"order_id": "first", "item_id": "water", "quantity": 1000, "price_each": 2, "quantity_filled": 1000, "quantity_listed": 0, "total_escrowed": 2000, "total_spent": 2000}, [
+            *self.moves(self.TILL, self.SPENT, 200_000), *self.moves(self.MADE.format("water"), self.LOCKER.format("water"), 1000, "item:water")])
+        for _ in range(self.dice.randint(3, acts)):
+            acts = [(self.place, None), (self.show, None), (self.read, None), *((act, one) for one in self.offers for act in (self.fill, self.fill, self.undo, *[self.change] * (not self.whole), *[self.say] * bool(one.late))),
+                    *((act, one) for one in self.asks for act in (self.sell, self.sell, self.take, self.dress))]
+            act, one = self.dice.choice(acts)
+            act(*[one] * (one is not None))
+        for offer in self.offers:
+            self.say(offer)
+        self.read()
+
+    def fact(self, pilot, kind, payload, moves, **more):
+        return World.fact(self, pilot, kind, payload, moves, seen=False)
+
+    @property
+    def waiting(self):
+        return self.waits - self.sums["cr", self.BID]
+
+    @property
+    def costs(self):
+        return some({**self.cost, "water": 200 * self.water})
+
+    @property
+    def places(self):
+        shown = sum(ask.units for ask in self.asks)
+        return some({"water asks:aurora:faction": shown, "water aurora": self.water - shown, **{f"{item} aurora": units for item, units in self.stored.items()}})
+
+    @classmethod
+    def looked(cls, cleared, off):
+        return [*cls.moves(cls.TILL, cls.READ, cleared, basis="internal_transfer"), *cls.moves(cls.MORE if off > 0 else cls.LESS, cls.READ, off, basis="audit_adjustment")]
+
+    @classmethod
+    def placed(cls, results):
+        rows = []
+        for one in results:
+            put, spent, back, fee = (round(100 * one.get(name, 0)) for name in ("total_escrowed", "total_spent", "escrow_refunded", "listing_fee"))
+            rows += [*cls.moves(cls.TILL, cls.BID, put - spent, basis="internal_transfer"), *cls.moves(cls.TILL, cls.SPENT, spent), *cls.moves(cls.TILL, cls.FEE, fee), *cls.moves(cls.BID, cls.TILL, back, basis="internal_transfer"),
+                     *cls.moves(cls.MADE.format(one["item_id"]), cls.LOCKER.format(one["item_id"]), one["quantity_filled"], f"item:{one['item_id']}")]
+        return rows
+
+    @classmethod
+    def came(cls, item, units, worth):
+        return [*cls.moves(cls.BID, cls.SPENT, worth), *cls.moves(cls.MADE.format(item), cls.LOCKER.format(item), units, f"item:{item}")]
+
+    @classmethod
+    def left(cls, units, worth):
+        return [*cls.moves(cls.SALE, cls.TILL, worth), *cls.moves(cls.ASK, cls.GONE.format("water"), units, "item:water")]
+
+    def read(self):
+        cleared = self.sums["cr", self.TILL]
+        rows = self.looked(cleared, self.cash_left - cleared - self.sums["cr", self.READ])
+        if rows:
+            self.fact("pilot-1", "read", {}, rows)
+
+    def desk(self, action, details, rows, events=(), tool="spacemolt_faction_commerce"):
+        self.fact("pilot-1", "command", {**self.command(tool, action, **details), "events": list(events)}, rows)
+
+    def market(self, action, details, rows, events=()):
+        if action == "cancel_order" or self.dice.random() < 0.7:
+            self.desk(action, details, rows, events, "spacemolt_market")
+            return
+        asked = self.ask(f"spacemolt_market/{action}")
+        self.unclear("pilot-1", asked)
+        self.read()
+        self.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}, "events": list(events)}, rows)
+
+    def told(self, *trade):
+        return [{**one, "detail": {**one["detail"], "factionOrder": True}} for one in super().told(*trade)]
+
+    def bought(self, offer, units):
+        before = self.estimate(offer)
+        offer.gone += units
+        self.stored[offer.item] += units
+        self.cost[offer.item] += 100 * units * offer.price + before - self.estimate(offer)
+        if offer.gone == offer.units:
+            self.offers.remove(offer)
+        offer.late.append((self.came(offer.item, units, 100 * units * offer.price), self.told("buy", offer.item, units, offer)))
+
+    def heard(self, *offers):
+        news = [one for offer in offers for one in offer.late]
+        for offer in offers:
+            offer.late = []
+        return [row for rows, _ in news for row in rows], [one for _, told in news for one in told]
+
+    def say(self, offer):
+        self.seen(*self.heard(offer))
+
+    def fill(self, offer):
+        self.bought(offer, self.dice.randint(1, offer.units - offer.gone))
+        self.say(offer)
+
+    def unheard(self, offer):
+        left = offer.units - offer.gone
+        if left > 1 and self.dice.random() < 0.5:
+            self.bought(offer, self.dice.randint(1, left - 1))
+
+    def place(self):
+        others = [one for one in [self.dice.choice([None, None, *self.offers])] if one]
+        for one in others:
+            self.bought(one, self.dice.randint(1, one.units - one.gone))
+        rows, told = self.heard(*others)
+        results = []
+        for number in range(self.dice.choice((1, 1, 2, 3))):
+            units, price, rate, fee = self.dice.randint(1, 30), self.dice.randint(1, 40), self.dice.choice((0, 3, 5, 7)), 100 * self.dice.choice((0, 0, 1, 4))
+            item, done, name = self.dice.choice(("ore", "ore", "steel")), self.dice.choice((0, 0, self.dice.randint(0, units))), f"bid-{self.seq}-{number}"
+            most, least, rest = (100 * count * each for count, each in ((done, price), (done, self.dice.randint(1, price)), (units - done, price)))
+            held, spent, tax = (worth * named + self.rounded(Decimal(worth * rate) / 100) for worth, named in ((most, 1), (least, 1), (rest, 0)))
+            results.append({"success": True, "order_id": name, "item_id": item, "quantity": units, "price_each": price, "quantity_filled": done, "quantity_listed": units - done,
+                            "total_escrowed": (held + rest + tax) / 100, "total_spent": spent / 100, "escrow_refunded": (held - spent) / 100, "listing_fee": fee / 100})
+            self.cash_left, self.fees = self.cash_left - spent - rest - tax - fee, self.fees + fee
+            self.cost[item], self.stored[item] = self.cost[item] + spent, self.stored[item] + done
+            self.offers += [SimpleNamespace(name=name, item=item, units=units - done, price=price, been={price}, rate=rate, tax=tax, levied=tax, gone=0, late=[])] * (done < units)
+        self.desk("create_buy_order", results[0] if len(results) == 1 else {"results": results}, [*self.placed(results), *rows], told)
+
+    def ends(self, action, details, rows, offers, older):
+        now = self.dice.random() < 0.5
+        newer = [one.late[count:] for one, count in zip(offers, older)]
+        for one, count in zip(offers, older):
+            one.late = one.late if now else one.late[:count]
+        goods, told = self.heard(*offers)
+        self.market(action, details, rows + goods, told)
+        for one, late in zip(offers, newer * (not now)):
+            one.late = late
+            if late and (action == "cancel_order" or one not in self.offers or self.dice.random() < 0.5):
+                if self.dice.random() < 0.5:
+                    self.read()
+                self.say(one)
+
+    def change(self, offer):
+        others, results = [one for one in self.offers if one is not offer], []
+        changed = [offer, *self.dice.sample(others, min(len(others), self.dice.choice((0, 0, 1, 2))))]
+        older = [len(one.late) for one in changed]
+        for one in changed:
+            self.unheard(one)
+            price, left, kept, fee = self.dice.choice([price for price in range(1, 41) if price not in one.been]), one.units - one.gone, self.estimate(one), 100 * self.dice.choice((0, 0, 1, 4))
+            one.been.add(price)
+            levied = (2 * kept * price + one.price) // (2 * one.price)
+            self.cash_left, self.fees = self.cash_left - 100 * left * (price - one.price) - levied + kept - fee, self.fees + fee
+            results.append({"success": True, "order_id": one.name, "old_price": one.price, "new_price": price, "listing_fee": fee / 100})
+            one.tax, one.units, one.gone, one.price = levied, left, 0, price
+            if self.dice.random() < 0.3:
+                self.bought(one, self.dice.randint(1, left))
+        self.ends("modify_order", results[0] if len(results) == 1 else {"results": results}, [], changed, older)
+
+    def undo(self, offer):
+        older = len(offer.late)
+        self.unheard(offer)
+        rest, kept, heard = 100 * (offer.units - offer.gone) * offer.price, self.kept(offer), len(offer.late) > older
+        over = self.estimate(offer) - kept
+        self.cash_left, self.fees = self.cash_left + rest + kept, self.fees + over * (not heard)
+        self.cost[offer.item] += over * heard
+        self.offers.remove(offer)
+        self.ends("cancel_order", {"order_id": offer.name, "faction_order": True, "returned_credits": (rest + kept) / 100}, self.moves(self.BID, self.TILL, rest + kept, basis="internal_transfer"), [offer], [older])
+
+    def show(self):
+        units, price, name, fee = self.dice.randint(1, 30), self.dice.randint(1, 40), f"ask-{self.seq}", 100 * self.dice.choice((0, 0, 1, 4))
+        done, water, unit = self.dice.choice((0, 0, self.dice.randint(0, units))), self.LOCKER.format("water"), "item:water"
+        self.desk("create_sell_order", {"order_id": name, "item_id": "water", "price_each": price, "quantity": units, "quantity_filled": done, "quantity_listed": units - done, "total_earned": done * price, "listing_fee": fee / 100}, [
+            *self.moves(self.TILL, self.FEE, fee), *self.moves(self.SALE, self.TILL, 100 * done * price), *self.moves(water, self.ASK, units - done, unit, "internal_transfer"), *self.moves(water, self.GONE.format("water"), done, unit)])
+        self.asks += [SimpleNamespace(name=name, units=units - done, price=price)] * (done < units)
+        self.cash_left, self.fees, self.earned, self.water = self.cash_left + 100 * done * price - fee, self.fees + fee, self.earned + 100 * done * price, self.water - done
+
+    def sell(self, ask):
+        units = self.dice.randint(1, ask.units)
+        worth, told = self.sold(ask, units)
+        self.seen(self.left(units, worth), told)
+        if not ask.units:
+            self.asks.remove(ask)
+
+    def dress(self, ask):
+        price, fee = self.dice.choice([price for price in range(1, 41) if price != ask.price]), 100 * self.dice.choice((0, 1, 4))
+        old, ask.price, self.cash_left, self.fees = ask.price, price, self.cash_left - fee, self.fees + fee
+        self.market("modify_order", {"order_id": ask.name, "old_price": old, "new_price": price, "listing_fee": fee / 100}, [])
+
+    def take(self, ask):
+        units, now = self.dice.randint(0, ask.units - 1), self.dice.random() < 0.5
+        worth, told = self.sold(ask, units) if units else (0, [])
+        self.desk("cancel_order", {"order_id": ask.name, "faction_order": True, "returned_items": {"item_id": "water", "quantity": ask.units}}, [
+            *self.moves(self.ASK, self.LOCKER.format("water"), ask.units, "item:water", "internal_transfer"), *self.left(units, worth) * now], told * now, "spacemolt_market")
+        self.seen(self.left(units, worth) * (not now), told)
         self.asks.remove(ask)
 
 

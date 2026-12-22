@@ -24,6 +24,15 @@ def nearest(amount, part, whole):
     return (2 * amount * part + whole) // (2 * whole)
 
 
+def shares(amount, parts):
+    passed = shared = 0
+    for part in parts:
+        passed += part
+        share = nearest(amount, passed, sum(parts) or 1) - shared
+        shared += share
+        yield share
+
+
 def add(data, unit, one):
     data.setdefault("cash" if unit == "cr" else "goods", []).append(one)
 
@@ -37,7 +46,7 @@ class Cell:
         return Cell(self.role, self.account, self.row, self.place, lot)
 
     def explaining(self, gap):
-        return Cell(self.role, self.account, self.row, gap=gap)
+        return Cell("gap", self.account, self.row, gap=gap)
 
     @property
     def hold(self):
@@ -73,12 +82,13 @@ class Lot:
 
 class Offer:
     def __init__(self, worth, tax, old=None):
-        self.worth, self.tax, self.gone = worth, tax, 0
+        self.worth, self.tax, self.gone, self.kept = worth, tax, 0, (0, 0)
         self.fills, self.spent = (old.fills, old.spent) if old else (0, 0)
 
     @property
     def waits(self):
-        return self.worth - self.gone, self.tax - nearest(self.tax, self.gone, self.worth or 1)
+        worth, tax = self.kept
+        return worth + self.worth - self.gone, tax + self.tax - nearest(self.tax, self.gone, self.worth or 1)
 
     def fill(self, part):
         tax = self.waits[1]
@@ -92,10 +102,27 @@ class Offer:
         rest = sum(self.waits)
         return tax + rest if rest <= CREDIT * self.fills else tax
 
+    def divided(self, fills, back):
+        rest = Offer(*self.waits, self)
+        tax = sum(map(rest.fill, fills))
+        more = rest.over(back)
+        more = more if more < sum(fills, tax) else tax
+        part = Offer(sum(fills), tax - more, self)
+        part.kept = rest.waits[0], rest.waits[1] + more
+        return part if more else self
+
     def over(self, back):
         worth, tax = self.waits
         more = back - worth - tax
         return more if -min(tax, CREDIT * self.fills) <= more <= min(self.spent, CREDIT * self.fills) else 0
+
+
+class Unpaid(collections.namedtuple("Unpaid", "offer gap price")):
+    def paid(self, fills):
+        rest = Offer(*self.offer.waits, self.offer)
+        ends = [rest.fill] * (len(fills) - 1) + [rest.fill if self.price else rest.last]
+        worths = [fill.worth for fill in fills]
+        return shares(sum(worths) + sum(end(worth) for end, worth in zip(ends, worths)), worths)
 
 
 class Ending:

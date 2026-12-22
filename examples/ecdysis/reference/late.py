@@ -40,7 +40,7 @@ class Recall:
                     self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
                 return False
         first = min([late, *spots.values()], key=Fact.order)
-        new = late if first is late else self.again(late, first)
+        new = late if first is late else late.again(first.id, first.at)
         for spot, amount in moved.items():
             if spot in spots:
                 self.take(late, spots[spot], spot, amount)
@@ -60,13 +60,6 @@ class Recall:
             return pair.unit, pair.amount, pair.source.key, pair.sink.key
         done = {way(pair) for fact in near for pair in self.pairs[fact.id]}
         return any(way(pair) in done for pair in made)
-
-    @staticmethod
-    def again(late, first):
-        payload = {key: value for key, value in late.event["payload_json"].items() if key != "events"}
-        new = Fact(f"{first.id}/{late.id}", first.at, late.received, late.evidence, {**late.event, "payload_json": payload})
-        new.seen_at = late.at
-        return new
 
     def around(self, late):
         def order(row):
