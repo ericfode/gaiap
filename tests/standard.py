@@ -3185,7 +3185,7 @@ class Examples(Text):
         ends = [made * 100 + brings * 100 - cost for cost in (early, late)]
         self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
         self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
-        self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). "
+        self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). "
                  "The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). "
                  "So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.",
                  f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "

@@ -1988,7 +1988,10 @@ class Reports(Books):
             self.close(begins(1000), bought, gift, *rows, shelf(plate=left), purposes=[purpose("shop", "standing", "earn")])
             found.append((self.verdict("shop"), self.both_ways("shop")[1], self.answer("pays:purpose:shop")["firm"]))
         self.assertEqual([row[:2] for row in found], [("pays", [1, 1]), ("quiet", [5, 5]), ("unknown", [1, 5])])
-        self.settles("E54", [firm for *_, firm in found], [True, True, False])
+        nameless = event("n", "sell", 2 * DAY, {"goods": [goods("plate", 10, 80)], "by": [CASH]}, place="aurora", party="vega")
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80, purpose="shop"), nameless, shelf(plate=0), purposes=[purpose("shop", "standing", "earn")])
+        self.assertEqual(self.both_ways("shop"), ("unknown", [0, 0], [0, 0]))
+        self.settles("E54", [*(firm for *_, firm in found), self.answer("pays:purpose:shop")["firm"]], [True, True, False, False])
 
     def test_103_2_the_parts_of_a_loss(self):
         self.says("103.2", "An amount made of parts, such as the kinds of cost in a job, is shared as a whole first. Then its parts follow, by running totals over what each of them still holds.")
@@ -2417,11 +2420,23 @@ class Reports(Books):
         return found
 
     def test_805_no_time_in_an_order_of_two_weeks(self):
-        self.says(805, "For an order that start is its beginning, not that of the period ([607] (8)).",
+        self.says(805, "For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]).",
                   "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
         last, both = [flows for _, flows in self.two_weeks_of_an_order()]
         self.assertEqual(both, ("unknown", [-5, 40]))
         self.settles("E18", last, both)
+
+    def test_805_no_time_in_an_order_older_than_the_books(self):
+        self.says(202, "Everything up to and<br/>including the start<br/>= opening")
+        first, second = {**sell("a", DAY, "water", 3, 27, purpose="order-1"), "effectiveMs": None}, sell("b", 4 * DAY, "water", 1, 4, party="kestrel", purpose="order-1")
+        found = []
+        for approved in (HOUR, 0):
+            work = purpose("order-1", "order", "earn")
+            work["revisions"] = [{**row, "effectiveMs": str(approved), "admittedMs": str(approved)} for row in work["revisions"]]
+            self.close(begins(1000, goods("water", 5, 40, place="aurora")), first, second, shelf(water=1), purposes=[work])
+            found.append((*self.both_ways("order-1"), self.answer("pays:purpose:order-1")["firm"]))
+        self.assertEqual([found[0], found[1][:2]], [("costs", [-4, -1], [-4, -1], True), ("costs", [-4, -1])])
+        self.settles("E55", found[1], found[0])
 
     def test_805_a_sale_without_a_time(self):
         self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")
