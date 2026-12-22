@@ -1175,6 +1175,41 @@ class Reports(Books):
         self.assertEqual(self.favor("pilot-5", far=[2]), "pays")
         self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 
+    def judged(self, *rows, cashed, names=("order-1",), kind="order"):
+        self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose(name, kind, "earn") for name in names])
+        said = [self.answer(f"pays:purpose:{name}") for name in names]
+        return [(self.verdict(name), *(int(row[end]) // 100 for end in ("low", "high"))) for name, row in zip(names, said)]
+
+    def test_607_a_loss_belongs_to_what_it_came_from(self):
+        self.says(607, "With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`.")
+        self.says(805, "It was a cost of this period, and of the purpose that the goods came from ([607] (5))")
+        crates = lambda name, time, amount, order="order-1": buy(name, time, "crate", 10, amount, purpose=order)
+        off = lambda amount: event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 10, amount)]}, place="aurora")
+        found = [self.judged(crates("b", DAY, 100), off(60), sell("s", 3 * DAY, "crate", 10, 50, purpose="order-1"), cashed=-50)]
+        claim = {"goods": [goods("crate", 10, 150)], "by": [line("receivable", 150, lot="claim-1")]}
+        found.append(self.judged(crates("b", DAY, 100), event("s", "sell", 2 * DAY, claim, place="aurora", party="vega", purpose="order-1"),
+                                 event("w", "impair", 3 * DAY, {"cause": "credit", "claims": [{"as": "receivable", "lot": "claim-1", "amount": str(cr(150))}]}, party="vega"), cashed=-100))
+        raid = event("x", "lose", 2 * DAY, {"cause": "raid", "goods": [goods("crate", 5)]}, place="aurora")
+        rest = sell("s", 3 * DAY, "crate", 5, 60, purpose="order-1")
+        found.append(self.judged(crates("b", DAY, 100), raid, rest, cashed=-40))
+        found.append(self.judged(crates("b", DAY, 100), event("shelf", "count", 2 * DAY, {"goods": [{"item": "crate", "units": "5"}]}, place="aurora"), rest, cashed=-40))
+        both = [sell(f"s{order}", 3 * DAY, "crate", 10, 80, purpose=f"order-{order}") for order in (1, 2)]
+        half = event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 20, 40)]}, place="aurora")
+        found.append(self.judged(crates("b1", DAY, 100), crates("b2", DAY, 60, "order-2"), half, *both, cashed=0, names=("order-1", "order-2")))
+        self.settles("D94", found, [[("costs", -50, -50)], [("costs", -100, -100)], [("costs", -40, -40)], [("unknown", -40, 10)], [("costs", -5, -5), ("pays", 5, 5)]])
+
+    def test_607_a_forgotten_purpose(self):
+        self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`.")
+        found = []
+        for pilot, tag in (("pilot-1", {"purpose": "shop"}), ("pilot-2", {}), ("pilot-1", {})):
+            stock = [goods("water", 4, 40, place="aurora"), goods("fuel", 25, 25, place="aurora")]
+            burned = event("f", "use", 2 * DAY, {"goods": [goods("fuel", 25)], "from": {"place": "aurora"}, "into": [{"as": "fuel"}]}, place="aurora", actor=pilot, **tag)
+            self.close(begins(1000, *stock), sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060), purposes=[purpose("shop", "standing", "earn")])
+            said = self.answer("pays:purpose:shop")
+            found.append((self.verdict("shop"), *(int(said[end]) // 100 for end in ("low", "high"))))
+        self.assertEqual(found[:2], [("costs", -5, -5), ("pays", 20, 20)])
+        self.settles("D95", found[2:], [("unknown", -5, 20)])
+
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
                 fuel("f", 3 * HOUR, 5, "run-1", purpose="mining"), *waste, lands("y", 4 * HOUR, "run-1", "aurora", goods("ore", 25), purpose="mining"),

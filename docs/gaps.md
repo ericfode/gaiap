@@ -16,9 +16,9 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 417 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 23 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 67 |
-| refused | No rule, on purpose | 16 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
+| refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 7 |
 
 ## Known from the start
@@ -347,6 +347,9 @@ Every command of the public API description of 21 December 2026 was held against
 | T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled, needs code |
 | T27 | The receipt of a deal on credit stands under two entries, a minute apart or for two purposes | Lender, leader | At worst the later one did not happen, if the two differ in nothing but id, time or purpose | [805] | settled, needs code |
 | T28 | An officer takes money from the treasury and types the count that the books want | Leader, lender | A count without a record checks nothing | [203], [805] | settled, needs code |
+| T29 | A goal is written after the work and dated before it | Leader, lender | What says it was set before the last cutoff must stand in the policy under the last seal | [1107], [1001] | settled, needs a format |
+| T30 | A write-down, a raid or a bill that nobody pays names no purpose, and the order `pays` | Leader, lender | A loss belongs to the purpose that bought, made or began the thing | [607], [108] | settled, needs code |
+| T31 | An officer leaves the purpose off the fuel receipts, and the route `pays` | Leader, lender | An entry without a purpose counts at its worst and at its best for each purpose that its pilot worked for | [805], [607] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -487,6 +490,7 @@ Every command of the public API description of 21 December 2026 was held against
 | N14 | Doubting a margin because an unknown seller was cheap | Pilots who trade on an exchange | An ask there is open to everybody, and most sellers have no name. The deal is printed | [607], [317] | refused |
 | N15 | Forbidding goals that count effort, such as days of watch | Guards, scouts | Nobody can draw the line. Hours and credits stand beside every goal | [607], [1001] | refused |
 | N16 | An estimate of what the hours could have brought elsewhere, in every report | Leader | Any rate is invented. The least for an hour stands in the policy, and the list of leaks compares | [1004], [607] | refused |
+| N17 | Letting each cost without a purpose open every verdict | Leader | One forgotten rent would open 300 verdicts that have nothing to do with it. Only what the pilots of a purpose spent counts | [805], [607] | refused |
 
 ## Open
 
@@ -616,6 +620,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D91 | An entry without a record, `close` | It happened or it did not, as a whole | What was sold and what it cost are taken apart: a sale for 200 cr of goods that cost 80 cr stands between −80 and 200 cr and not between 0 and 120 cr | [805] | settled, needs code |
 | D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | Only if the two have the same time and purpose | [805] | settled, needs code |
 | D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | It agrees like a count that the game answered, and nothing is in doubt | [203], [805] | settled, needs code |
+| D94 | A loss, a write-down, missing goods or a claim given up without a purpose, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst | It stands under no purpose. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
+| D95 | An entry without a purpose by a pilot who also worked for a purpose, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

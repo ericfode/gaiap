@@ -464,6 +464,27 @@ def undone(cost, sold, back=None):
     return {"stock": cost, "result": 0 if joined else sold - back, "paid in": sold if joined else 0}
 
 
+def traced(steps):
+    pool, sold, lost = {}, collections.Counter(), collections.Counter()
+    for kind, purpose, amount in steps:
+        if kind == "in":
+            pool[purpose] = pool.get(purpose, 0) + amount
+            continue
+        parts = dict(zip(pool, share(amount, list(pool.values()))))
+        pool = {origin: held - parts[origin] for origin, held in pool.items()}
+        for origin, part in parts.items():
+            if kind == "sold":
+                sold[purpose] += part
+            else:
+                lost[purpose or origin] += part
+    return pool, sold, lost
+
+
+def with_loose_ends(margin, loose):
+    worst, best = (margin + sum(end(0, gain) for gain in loose) for end in (min, max))
+    return "pays" if worst >= 0 else "costs" if best < 0 else "unknown"
+
+
 def shares_of_a_holder(paid, paid_in):
     distributed = min(paid, paid_in)
     return paid - distributed, distributed
@@ -2050,6 +2071,50 @@ class Examples(Text):
                  f'is "at most", because at Vega\'s price it is {guests} − {units} × {ask} = {up(guests - units * ask)} cr. The verdict is unknown. '
                  f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay.")
 
+    def test_607_a_loss_belongs_to_what_it_came_from(self):
+        bought, brings, sold = 100, 40, 50
+        off = bought - brings
+        pool, cost, lost = traced([("in", "order", bought), ("lost", None, off), ("sold", "order", brings)])
+        self.assertEqual((pool, sold - cost["order"], sold - cost["order"] - lost["order"]), ({"order": 0}, sold - brings, sold - bought))
+        self.has("607", f"An order buys 10 crates for {bought} cr. At the close bids would bring {brings} cr, so {bought} − {brings} = {off} cr are written off, and that entry names no purpose. "
+                 f"A week later the order sells the crates for {sold} cr. That looks like {sold} − {brings} = {up(sold - brings)} cr. The {off} cr came from the order too. "
+                 f"With them it is {sold} − {brings} − {off} = {up(sold - bought)} cr, and the verdict is costs.")
+        self.has("607", "What ends as lost or wasted and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it.")
+        self.has("108", "Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).")
+        self.row("805", "Unexplained payment, missing goods, or less counted than booked", "It was a cost of this period, and of the purpose that the goods came from ([607] (5))", "It comes back")
+        draw = random.Random(607)
+        for _ in range(300):
+            brought, steps, held = collections.Counter(), [], 0
+            for _ in range(draw.randrange(1, 12)):
+                kind = draw.choice(["in", "sold", "lost"]) if held else "in"
+                purpose = draw.choice(["mine", "shop", None])
+                amount = draw.randrange(1, 90) if kind == "in" else draw.randrange(held + 1)
+                held += amount if kind == "in" else -amount
+                brought[purpose] += amount * (kind == "in")
+                steps.append((kind, purpose, amount))
+            pool, sold, lost = traced(steps)
+            self.assertEqual(sum(pool.values()), held)
+            self.assertEqual(sum(brought.values()), held + sold.total() + lost.total())
+            self.assertTrue(all(part >= 0 for part in pool.values()))
+            nameless = sum(amount for kind, purpose, amount in steps if kind == "lost" and not purpose)
+            if len([purpose for purpose in brought if brought[purpose]]) == 1:
+                [only] = [purpose for purpose in brought if brought[purpose]]
+                self.assertGreaterEqual(lost[only], nameless)
+
+    def test_607_a_forgotten_purpose(self):
+        guests, water, fuel = 60, 40, 25
+        self.assertEqual([with_loose_ends(guests - water, loose) for loose in ([-fuel], [], [-20], [fuel])], ["unknown", "pays", "pays", "pays"])
+        self.has("607", f"Guests pay the shop {guests} cr for water that cost {water} cr. pilot-1, who runs the shop, burns fuel for {fuel} cr and names no purpose. "
+                 f"At best the shop made {guests} − {water} = {up(guests - water)} cr. At worst the fuel was for the shop, and it is {guests} − {water} − {fuel} = {up(guests - water - fuel)} cr. "
+                 "The verdict is unknown ([805]). Fuel of a pilot who did nothing for the shop leaves it at pays.")
+        self.row("805", "Entry without a purpose in the time for which a purpose is judged ([607] (8)), by a pilot who then also worked for it",
+                 "It was for that purpose, if that makes the answer worse", "It was for that purpose, if that makes the answer better")
+        draw = random.Random(805)
+        for _ in range(300):
+            margin, loose = draw.randrange(-30, 31), [draw.randrange(-20, 21) for _ in range(draw.randrange(5))]
+            histories = {"pays" if margin + sum(chosen) >= 0 else "costs" for size in range(len(loose) + 1) for chosen in itertools.combinations(loose, size)}
+            self.assertEqual(with_loose_ends(margin, loose), histories.pop() if len(histories) == 1 else "unknown")
+
     def test_607_hours_in_goods(self):
         mine, refinery, shop, made, sold, margin = 4, 2, 1, 10, 5, 40
         gone, left = share(mine + refinery, [sold, made - sold])
@@ -2762,10 +2827,12 @@ class Examples(Text):
              f"{made} − {invented} = {made - invented} cr more, and not {made} − {shown} = {made - shown}", 3),
             (f"An entry says {says} cr, and the totals hold {holds} for it", 4),
             (f"A new entry says it was known on day {known}, so that nobody draws it. The seal of day {sealed} does not hold it", 9),
+            ("A goal of 5 crates is written on day 7, after the work, and says day 0. The policy under the last seal does not hold it", 9),
         ):
             self.row("1107", trick, f"Sentence {sentence}")
         self.has("1107", "2. No unit stays closed in it, and no name stands in it twice", "3. Each seal names the one before it",
-                 "4. A disclosed entry comes with its corrections", "9. Draw from the entries that became known since the last seal.")
+                 "4. A disclosed entry comes with its corrections", "9. Draw from the entries that became known since the last seal.",
+                 "So must a goal, a baseline, a use or a kind of party that says it was set before then, in the policy under it.")
 
     def test_1001_an_order_runs_until_its_first_date(self):
         first, moved, today = 5, 9, 7
@@ -2942,7 +3009,7 @@ class Shape(Text):
             "Time": {"202": "is not in the totals. List it"},
             "Record": {"201": "No record: asserted, and it clears nothing"},
             "Name or kind of the other side": {"101": "No kind, or no record for independent: unknown", "805": "| Unknown party | It is a friend."},
-            "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it"},
+            "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it", "805": "| Entry without a purpose in the time for which a purpose is judged"},
             "Cost of goods": {"303": "Unknown cost is never zero cost.", "607": 'Not priced: "at most"'},
             "Independent price": {"403": "Use something else only where a rule names it"},
             "Count": {"203": "Say that the amount was not checked."},
