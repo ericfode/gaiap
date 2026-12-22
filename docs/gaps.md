@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 527 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 72 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
 
@@ -468,6 +468,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P89 | An order is older than the books, and nobody knows when it sold something. May that have been before the books began? | Implementer | No. The opening holds all that happened before it | [805], [202] | settled, needs code |
 | P90 | A job runs, or a yard builds a ship. What is a count of it? | Implementer | That it is still on the game's list, with what is still to come. `book` takes a count that names the lot for goods that still wait for it | [203], [302], [305], [307] | settled, needs a format |
+| P91 | A loan has cost 4 cr of interest by the close, and of a berth 20 cr are earned. Nobody booked either. How does a program find out? | Implementer, lender | From the terms: the amount for the whole time, its start and its end. The report shows them for each loan. Until it is booked, it is an open item | [310], [302], [806] | settled, needs a format |
 
 <details><summary><b>74 more rows, all settled</b></summary>
 

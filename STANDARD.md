@@ -1076,7 +1076,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term. Without agreed terms there is none. Interest is a cost of its period, never a part of what the loan pays for.
 3. Money that others may take back on demand is a deposit. Show it apart from other debts and compare it with free cash at every close ([705]).
 4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible, and so is a claim that the group gives up, whoever owed it. If it is paid after all, that is a recovery.
-5. Show collateral, due dates and what is overdue. A thing pledged for two debts is printed with both.
+5. Show for each loan its interest, or that it has none, its collateral, its due date and what is overdue. A thing pledged for two debts is printed with both.
 6. A guarantee is a debt once the borrower has stopped paying. Until then show the most it could cost ([316]).
 7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
 8. Money for a part of later sales or output is a loan. So is the price of a thing that the group sells and goes on using ([317] (8)). If a total is agreed, each payment pays back loan ÷ total of itself, at most all of it, and the rest is interest. Without a total all of it is interest. What is left of the loan when the deal ends is a one-time gain ([314] (4)).
