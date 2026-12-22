@@ -573,23 +573,47 @@ impl<'a> Shelf<'a> {
     }
 }
 
-fn depots<'a>(check: &mut Check, row: &'a J, shelf: &Shelf, [sale, sale_cost]: [i128; 2], short: &mut Short<'a>) -> R<(i128, i128)> {
+struct Scope<'a> {
+    place: &'a str,
+    left: i128,
+    making: i128,
+    bare: i128,
+}
+
+struct Rest<'a> {
+    levels: Vec<Level<'a>>,
+    scopes: Vec<Scope<'a>>,
+}
+
+impl Scope<'_> {
+    fn take(&mut self, units: i128) -> i128 {
+        let covered = units.min(self.left);
+        self.left -= covered;
+        self.making -= units;
+        self.bare -= units - covered;
+        covered
+    }
+}
+
+fn depots<'a>(check: &mut Check, row: &'a J, shelf: &Shelf, [sale, sale_cost]: [i128; 2], short: &mut Short<'a>) -> R<(i128, i128, Vec<Scope<'a>>)> {
     let item = word(row, "item")?;
     let (mut kept, mut spent, mut rest, mut blind) = (0, 0, 0, 0);
+    let mut scopes = Vec::new();
     for depot in rows(row, "supply")? {
-        let (units, cost) = (num(depot, "units")?, num(depot, "cost")?);
-        let bare = (units - num(depot, "used")?.max(0)).max(0);
+        let (units, cost, used) = (num(depot, "units")?, num(depot, "cost")?, num(depot, "used")?.max(0));
+        let bare = (units - used).max(0);
         let price = if bare == 0 { 0 } else { cost - share(cost, units - bare, units) };
         check.same(&format!("{item}:supply:{}", word(depot, "place")?), num(depot, "untested")?, bare);
         check.same(&format!("{item}:supply-cost:{}", word(depot, "place")?), num(depot, "untestedCost")?, price);
         if price > 0 { *short.entry(["price-not-tested", "stock", item, word(depot, "place")?, ""]).or_insert(0) += price; }
         for (sum, part) in [(&mut kept, units), (&mut spent, cost), (&mut rest, bare), (&mut blind, price)] { *sum += part; }
+        scopes.push(Scope { place: word(depot, "place")?, left: (used - units.max(0)).max(0), making: num(depot, "making")?, bare: num(depot, "makingUntested")? });
     }
     for (key, found, wanted) in [("forUse", kept, shelf.units - sale), ("forUseCost", spent, shelf.cost - sale_cost)] {
         check.same(&format!("{item}:{key}"), num(row, key)?, wanted);
         check.same(&format!("{item}:{key}:supply"), found, wanted);
     }
-    Ok((rest, blind))
+    Ok((rest, blind, scopes))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -644,7 +668,7 @@ fn prices(doc: &J) -> R<Check> {
     let mut shelves = shelves(doc)?;
     let market = market(doc)?;
     let mut short = Short::new();
-    let mut books: BTreeMap<&str, Vec<Level>> = BTreeMap::new();
+    let mut books: BTreeMap<&str, Rest> = BTreeMap::new();
     for row in rows(doc, "values")? {
         let item = word(row, "item")?;
         let shelf = shelves.remove(item).unwrap_or_else(Shelf::new);
@@ -663,7 +687,7 @@ fn prices(doc: &J) -> R<Check> {
         }
         let loose = sell(&mut levels, &market.charges, shelf.free, true, |place| shelf.lies.get(place).copied().unwrap_or(0));
         let sums = pools(&mut check, row, &shelf, &market, &mut levels, &mut short)?;
-        let (bare, blind) = depots(&mut check, row, &shelf, [sums.units, sums.cost], &mut short)?;
+        let (bare, blind, scopes) = depots(&mut check, row, &shelf, [sums.units, sums.cost], &mut short)?;
         for (key, wanted) in [("units", shelf.units), ("free", shelf.free), ("cost", shelf.cost), ("reachable", loose.units), ("proceeds", loose.brings), ("unmatched", shelf.free - loose.units),
             ("forSale", sums.units), ("forSaleCost", sums.cost), ("offered", sums.offered[0]), ("offeredCost", sums.offered[1]), ("covered", sums.sold.units), ("charges", sums.sold.charges), ("travels", sums.sold.travels), ("brings", sums.sold.brings),
             ("untested", sums.bare + bare), ("untestedCost", sums.blind + blind)] {
@@ -671,10 +695,11 @@ fn prices(doc: &J) -> R<Check> {
         }
         check.same(&format!("{item}:atMost"), yes(row.at("atMost")?.flag()?), yes(loose.most || sums.sold.most));
         check.same(&format!("{item}:impairment"), yes(maybe(row, "impairment")? == sums.loss), 1);
-        books.insert(item, levels);
+        books.insert(item, Rest { levels, scopes });
     }
     for (item, shelf) in &shelves { check.same(&format!("{item}:not-listed"), shelf.total(0).max(0) + shelf.serves.values().sum::<i128>().max(0), 0); }
     works(doc, &mut check, &mut books, &market.charges, &mut short)?;
+    for (item, rest) in &books { for scope in &rest.scopes { for (key, left) in [("making", scope.making), ("makingUntested", scope.bare)] { check.same(&format!("{item}:{key}:{}", scope.place), left, 0); } } }
     for row in rows(doc, "doubts")? {
         let kind = word(row, "kind")?;
         if !matches!(kind, "impairment-indicated" | "price-not-tested") { continue; }
@@ -792,7 +817,7 @@ fn pools<'a>(check: &mut Check, row: &'a J, shelf: &Shelf<'a>, market: &Market<'
     Ok(sums)
 }
 
-fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Vec<Level<'a>>>, charges: &Charges<'a>, short: &mut Short<'a>) -> R<()> {
+fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Rest<'a>>, charges: &Charges<'a>, short: &mut Short<'a>) -> R<()> {
     let (mut line, mut ready, mut listed) = (0, BTreeMap::new(), true);
     for row in rows(doc, "position")? {
         if word(row, "unit")? != "cr" { continue; }
@@ -828,22 +853,28 @@ fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Vec<Le
             check.same(&format!("{lot}:{key}"), found, wanted);
         } }
         if listed { check.same(&format!("{lot}:aside"), aside, if lot.is_empty() { 0 } else { ready.get(lot).copied().unwrap_or(0) }); }
-        let (mut worth, mut brings, mut most) = (Some(0), 0, false);
+        let (mut worth, mut brings, mut most, mut keeps, mut met) = (Some(0), 0, false, false, cost);
         for product in rows(row, "products")? {
-            let (item, home, units) = (word(product, "item")?, word(product, "place")?, num(product, "units")?);
-            let sold = match books.get_mut(item) {
-                Some(levels) if word(product, "use")? != "supply" => sell(levels, charges, units, false, |place| if place == home { units } else { 0 }),
-                _ => Sold { units: 0, charges: 0, travels: 0, brings: 0, most: false },
-            };
+            let (item, home, units, kept) = (word(product, "item")?, word(product, "place")?, num(product, "units")?, word(product, "use")? == "supply");
+            let mut sold = Sold { units: 0, charges: 0, travels: 0, brings: 0, most: false };
+            match books.get_mut(item) {
+                Some(rest) if units > 0 && kept => {
+                    let own = rest.scopes.iter().position(|scope| scope.place == home).or_else(|| rest.scopes.iter().position(|scope| scope.place.is_empty()));
+                    if let Some(own) = own { sold.units = rest.scopes[own].take(units); }
+                }
+                Some(rest) if !kept => sold = sell(&mut rest.levels, charges, units, false, |place| if place == home { units } else { 0 }),
+                _ => (),
+            }
+            keeps = keeps || kept;
+            met = met.min(share(cost, sold.units, units));
             for (key, wanted) in [("covered", sold.units), ("charges", sold.charges), ("travels", sold.travels), ("brings", sold.brings)] { check.same(&format!("{lot}:{item}:{key}"), num(product, key)?, wanted); }
-            worth = match worth { Some(sum) if sold.units > 0 => Some(sum + (sold.brings * units + sold.units / 2) / sold.units), _ => None };
+            worth = match worth { Some(sum) if sold.units > 0 && !kept => Some(sum + (sold.brings * units + sold.units / 2) / sold.units), _ => None };
             brings += sold.brings;
             most = most || sold.most;
         }
         if rows(row, "products")?.is_empty() { worth = None; }
-        let sale = !rows(row, "products")?.is_empty() && !rows(row, "products")?.iter().any(|product| product.at("use").is_ok_and(|word| word.same(&s("supply"))));
-        let met = match worth { None => 0, Some(0) => cost + written, Some(worth) => share(cost + written, brings, worth) };
-        let blind = if sale { Some(cost.min(cost + written - met).max(0)) } else { None };
+        let sold = match worth { None => 0, Some(0) => cost + written, Some(worth) => share(cost + written, brings, worth) };
+        let blind = if rows(row, "products")?.is_empty() { None } else if keeps { Some((cost - met).max(0)) } else { Some(cost.min(cost + written - sold).max(0)) };
         check.same(&format!("{lot}:untestedCost"), yes(maybe(row, "untestedCost")? == blind), 1);
         if blind.unwrap_or(0) > 0 { short.insert(["price-not-tested", "work-in-progress", "", "", lot], blind.unwrap_or(0)); }
         let loss = worth.map(|worth| {

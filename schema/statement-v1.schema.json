@@ -635,14 +635,16 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["place", "units", "cost", "used", "untested", "untestedCost"],
+            "required": ["place", "units", "cost", "used", "untested", "untestedCost", "making", "makingUntested"],
             "properties": {
               "place": {"$ref": "#/$defs/name-or-none"},
               "units": {"$ref": "#/$defs/signed"},
               "cost": {"$ref": "#/$defs/signed"},
               "used": {"$ref": "#/$defs/signed"},
               "untested": {"$ref": "#/$defs/signed"},
-              "untestedCost": {"$ref": "#/$defs/signed"}
+              "untestedCost": {"$ref": "#/$defs/signed"},
+              "making": {"$ref": "#/$defs/signed"},
+              "makingUntested": {"$ref": "#/$defs/signed"}
             }
           }
         },

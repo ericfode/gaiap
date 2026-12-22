@@ -5,6 +5,7 @@ use wire::{J, obj, s};
 use crate::frame::Frame;
 use crate::goods::{Goods, JOB, SERVICE, blank, physical, stock};
 use crate::habit::stretch;
+use crate::open::made;
 use crate::values::share;
 use crate::view::View;
 
@@ -18,7 +19,10 @@ pub struct Depot<'a> {
     pub units: i128,
     pub cost: i128,
     pub used: i128,
+    pub making: i128,
     pub cells: Vec<usize>,
+    bare: i128,
+    left: i128,
 }
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>> {
@@ -29,10 +33,16 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
         let pile = &goods.piles[*at];
         let place = match f.supplied(pile.name, f.text(pile.place)) { Some(place) if !pile.name.is_empty() => place, _ => continue };
         let depot = *index.entry((pile.name, place)).or_insert(depots.len());
-        if depot == depots.len() { depots.push(Depot { item: pile.name, place, units: 0, cost: 0, used: 0, cells: Vec::new() }); }
+        if depot == depots.len() { depots.push(Depot::new(pile.name, place)); }
         depots[depot].units += pile.stocked();
         depots[depot].cost += pile.cost.closing;
         of[*at] = depot;
+    }
+    for cell in 0..goods.of.len() {
+        let Some(item) = made(f, cell) else { continue };
+        let place = match f.supplied(item, f.text(f.cell(cell).at.place)) { Some(place) if now.closing(cell) != 0 => place, _ => continue };
+        let depot = *index.entry((item, place)).or_insert(depots.len());
+        if depot == depots.len() { depots.push(Depot::new(item, place)); }
     }
     if depots.is_empty() { return depots; }
     for cell in f.sorted((0..goods.of.len()).filter(|cell| stock(f, *cell) && of[goods.of[*cell]] != usize::MAX).collect()) { depots[of[goods.of[cell]]].cells.push(cell); }
@@ -56,11 +66,24 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
         }
     }
     for ((depot, _), units) in sent { depots[depot].used += units.max(0); }
-    for depot in depots.iter_mut() { depot.used = depot.used.min(eaten.get(depot.item).copied().unwrap_or(0)); }
+    for depot in depots.iter_mut() {
+        depot.used = depot.used.min(eaten.get(depot.item).copied().unwrap_or(0));
+        depot.left = (depot.used.max(0) - depot.units.max(0)).max(0);
+    }
     depots
 }
 
-impl Depot<'_> {
+impl<'a> Depot<'a> {
+    fn new(item: &'a str, place: &'a str) -> Depot<'a> { Depot { item, place, units: 0, cost: 0, used: 0, making: 0, cells: Vec::new(), bare: 0, left: 0 } }
+
+    pub fn make(&mut self, units: i128) -> i128 {
+        let covered = units.min(self.left);
+        self.making += units;
+        self.left -= covered;
+        self.bare += units - covered;
+        covered
+    }
+
     pub fn untested(&self) -> i128 { (self.units - self.used.max(0)).max(0) }
 
     pub fn needed(&self, amount: i128) -> i128 { share(amount, self.units - self.untested(), self.units) }
@@ -72,6 +95,6 @@ impl Depot<'_> {
 
     pub fn show(&self) -> J {
         obj(vec![("place", if self.place.is_empty() { J::Null } else { s(self.place) }), ("units", big(self.units)), ("cost", big(self.cost)), ("used", big(self.used)),
-            ("untested", big(self.untested())), ("untestedCost", big(self.untested_cost()))])
+            ("untested", big(self.untested())), ("untestedCost", big(self.untested_cost())), ("making", big(self.making)), ("makingUntested", big(self.bare))])
     }
 }

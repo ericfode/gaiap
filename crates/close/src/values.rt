@@ -184,7 +184,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, stores: &Stores<
             if bid { row.bids.push(offer); } else { row.asks.push(offer); }
         }
     }
-    for depot in supply::gather(f, now, goods) { if let Some(row) = items.get_mut(depot.item) { row.depots.push(depot); } }
+    for depot in supply::gather(f, now, goods) { items.entry(depot.item).or_insert_with(|| Worth::new(depot.item)).depots.push(depot); }
     let mut out = Vec::new();
     for (_, mut row) in items {
         row.depots.sort_by(|a, b| a.place.cmp(b.place));
@@ -329,5 +329,5 @@ impl<'a> Worth<'a> {
 }
 
 pub fn rows(f: &Frame, now: &View, worths: &[Worth]) -> Vec<J> {
-    worths.iter().filter(|w| !w.bids.is_empty() || !w.asks.is_empty() || w.untested() != 0).map(|w| w.show(f, now.period.to)).collect()
+    worths.iter().filter(|w| !w.bids.is_empty() || !w.asks.is_empty() || w.untested() != 0 || w.depots.iter().any(|depot| depot.making != 0)).map(|w| w.show(f, now.period.to)).collect()
 }

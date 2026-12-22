@@ -64,7 +64,10 @@ class Dearly:
         if line == "work-in-progress":
             job = next((j for j in self.works() if j["lot"] == lot), None)
             cells = [c for c in sorted(self.book.cells, key=sort_key) if of(c).line == line and c.lot == lot]
-            return (cells, job["written"], 0 if job["blind"] is not None else over(job["cost"], job["written"])) if job else (cells, 0, 0)
+            if not job:
+                return cells, 0, 0
+            most, least = over(job["cost"], job["written"]), job["least"]
+            return cells, job["written"], most if not job["products"] else share(most, least["sold-units"], least["units"]) if least else 0
         if line == "plant":
             mine = [c for c in sorted(self.book.cells, key=sort_key) if (is_equipment(c) or of(c).code == "held:service") and berth(c) == (item, place, lot)]
             cells, written = [c for c in mine if of(c).line == "plant"], self.plant_written()[item, place, lot]

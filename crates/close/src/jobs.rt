@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use ledger::model::{NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
-use crate::frame::{Frame, Trail, ends, good};
+use crate::frame::{Frame, Trail, ends};
 use crate::goods::stock;
-use crate::open::{Open, PRODUCT, TIED, errands, under};
+use crate::open::{Open, TIED, errands, made};
 use crate::rates::Rates;
 use crate::values::{NOTHING, SUPPLY, Sold, Worth, draw, number, sell, share};
 use crate::view::View;
@@ -87,7 +87,7 @@ fn part(f: &Frame, cell: usize) -> Option<Part> {
     match f.class(cell).code {
         "asset:wip" => Some(Part::Cost),
         "memo:committed" => if f.text(c.unit) == "cr" { Some(Part::Owed) } else { None },
-        "memo:open" => if under(f.text(c.account), PRODUCT) && matches!(good(f.text(c.unit)), Some((_, false))) { Some(Part::Product) } else { None },
+        "memo:open" => made(f, cell).map(|_| Part::Product),
         _ => if stock(f, cell) && !c.at.lot.is_none() { Some(Part::Aside) } else { None },
     }
 }
@@ -106,7 +106,7 @@ impl<'a> Job<'a> {
             Part::Aside => self.aside += closing,
             Part::Owed => self.owed += closing,
             Part::Product => {
-                let item = good(f.text(f.cell(cell).unit)).map(|found| found.0).unwrap_or("");
+                let item = made(f, cell).unwrap_or("");
                 match self.products.iter_mut().find(|product| product.item == item && product.place == at.place) {
                     Some(product) => product.units += closing,
                     None => self.products.push(Product { item, place: at.place, units: closing, usage: f.usage(item, f.text(at.place)), sold: NOTHING }),
@@ -137,8 +137,15 @@ impl<'a> Job<'a> {
         Some((if worth == 0 { short } else { share(short, brings, worth) } - self.written - self.late).max(0))
     }
 
+    fn kept(&self) -> bool { self.products.iter().any(|product| product.usage == Some(SUPPLY)) }
+
+    fn covered(&self, amount: i128) -> i128 { self.products.iter().map(|product| share(amount, product.sold.units, product.units)).min().unwrap_or(0) }
+
+    pub fn needed(&self, amount: i128) -> i128 { if self.products.is_empty() { amount } else if self.kept() { self.covered(amount) } else { 0 } }
+
     pub fn untested_cost(&self) -> Option<i128> {
-        if self.products.is_empty() || self.products.iter().any(|product| product.usage == Some(SUPPLY)) { return None; }
+        if self.products.is_empty() { return None; }
+        if self.kept() { return Some((self.cost - self.covered(self.cost)).max(0)); }
         let before = self.cost + self.written;
         let brings: i128 = self.products.iter().map(|product| product.sold.brings).sum();
         let met = match self.worth() { None => 0, Some(0) => before, Some(worth) => share(before, brings, worth) };
@@ -166,16 +173,21 @@ impl<'a> Job<'a> {
 
 impl<'a> Product<'a> {
     fn offer(&mut self, f: &Frame, rates: &Rates, worths: &mut [Worth<'a>]) {
-        if self.usage == Some(SUPPLY) || self.units <= 0 { return; }
+        if self.units <= 0 { return; }
         let Some(worth) = worths.iter_mut().find(|worth| worth.item == self.item) else { return };
-        let taken = draw(&mut worth.bids, self.units);
         let home = f.text(self.place);
+        if self.usage == Some(SUPPLY) {
+            let depot = worth.depots.iter_mut().find(|depot| f.supplied(self.item, home) == Some(depot.place));
+            self.sold.units = depot.map(|depot| depot.make(self.units)).unwrap_or(0);
+            return;
+        }
+        let taken = draw(&mut worth.bids, self.units);
         self.sold = sell(&worth.bids, &taken, rates, |place| if place == home { self.units } else { 0 });
     }
 
     fn worth(&self) -> Option<i128> {
         let covered = self.sold.units;
-        if covered <= 0 { return None; }
+        if covered <= 0 || self.usage == Some(SUPPLY) { return None; }
         Some((self.sold.brings * self.units + covered / 2) / covered)
     }
 

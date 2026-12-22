@@ -120,6 +120,12 @@ pub fn secured<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
 
 pub fn under(account: &str, name: &str) -> bool { account.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(':')) }
 
+pub fn made<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    let c = f.cell(cell);
+    if f.class(cell).code != "memo:open" || !under(f.text(c.account), PRODUCT) { return None; }
+    match good(f.text(c.unit)) { Some((item, false)) => Some(item), _ => None }
+}
+
 pub fn contract(f: &Frame, cell: usize) -> bool {
     let account = f.text(f.cell(cell).account);
     f.class(cell).code == "memo:open" && !under(account, PRODUCT) && !under(account, BUSY)

@@ -79,7 +79,7 @@ impl<'a> Shelves<'a, '_> {
             STOCK => match self.stores.stock.get(&home) { Some(store) => (store.cells.clone(), store.written, self.stock(f, now, store, home, over(store.cost, store.written, all))), None => return },
             PLANT => match self.stores.plant.get(&home) { Some(store) => (store.cells.clone(), store.written, if sale(f, now, store) { 0 } else { over(store.cost, store.written, all) }), None => return },
             _ => match (self.stores.work.get(home[2]), self.works.iter().find(|job| f.text(job.lot) == home[2])) {
-                (Some(cells), Some(job)) => (cells.clone(), job.written, if job.untested_cost().is_some() { 0 } else { over(job.cost, job.written, all) }),
+                (Some(cells), Some(job)) => (cells.clone(), job.written, job.needed(over(job.cost, job.written, all))),
                 _ => return,
             },
         };

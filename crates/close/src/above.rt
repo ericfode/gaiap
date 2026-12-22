@@ -12,6 +12,7 @@ struct Books<'a> {
     whole: BTreeMap<&'a str, bool>,
     sale: BTreeMap<Thing<'a>, bool>,
     uses: BTreeMap<[&'a str; 2], [i128; 2]>,
+    makes: BTreeMap<&'a str, Vec<[i128; 2]>>,
     entity: bool,
 }
 
@@ -46,7 +47,7 @@ pub fn run(doc: &J) -> R<Check> {
 }
 
 fn books(doc: &J) -> R<Books<'_>> {
-    let mut out = Books { costs: BTreeMap::new(), whole: BTreeMap::new(), sale: BTreeMap::new(), uses: BTreeMap::new(), entity: word(doc.at("rules")?, "pools")? == "entity" };
+    let mut out = Books { costs: BTreeMap::new(), whole: BTreeMap::new(), sale: BTreeMap::new(), uses: BTreeMap::new(), makes: BTreeMap::new(), entity: word(doc.at("rules")?, "pools")? == "entity" };
     for row in rows(doc, "position")? {
         let line = word(row, "line")?;
         if !matches!(line, "stock" | "plant") { continue; }
@@ -59,9 +60,15 @@ fn books(doc: &J) -> R<Books<'_>> {
         }
     }
     for row in rows(doc, "jobs")? {
-        let own = ["work-in-progress", "", "", word(row, "lot")?];
-        out.costs.insert(own, num(row, "cost")?);
-        out.sale.insert(own, !row.at("untestedCost")?.is_null());
+        let (lot, products) = (word(row, "lot")?, rows(row, "products")?);
+        out.costs.insert(["work-in-progress", "", "", lot], num(row, "cost")?);
+        let mut kept = false;
+        let mut parts = Vec::new();
+        for product in products {
+            kept = kept || word(product, "use")? == "supply";
+            parts.push([num(product, "covered")?, num(product, "units")?]);
+        }
+        if !parts.is_empty() { out.makes.insert(lot, if kept { parts } else { Vec::new() }); }
     }
     for row in rows(doc, "values")? {
         for pool in rows(row, "pools")? {
@@ -84,7 +91,8 @@ impl<'a> Books<'a> {
         let most = if own[0] == "work-in-progress" || self.whole.get(own[0]) == Some(&true) { (above - written).min(cost).max(0) } else { (above - written).max(0) };
         let wanted = match own[0] {
             "stock" => if self.entity || !own[3].is_empty() { None } else { self.uses.get(&[own[1], own[2]]).map(|[needed, units]| share(most, *needed, *units)) },
-            _ => Some(if self.sale.get(&own) == Some(&true) { 0 } else { most }),
+            "plant" => Some(if self.sale.get(&own) == Some(&true) { 0 } else { most }),
+            _ => Some(match self.makes.get(own[3]) { Some(parts) => parts.iter().map(|[needed, units]| share(most, *needed, *units)).min().unwrap_or(0), None => most }),
         };
         check.same(&format!("{name}:most"), yes(0 <= open && open <= most), 1);
         if let (Some(wanted), true) = (wanted, own[0] == "work-in-progress" || self.whole.get(own[0]) == Some(&true)) { check.same(&format!("{name}:open"), open, wanted); }
