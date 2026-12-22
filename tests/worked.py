@@ -823,6 +823,18 @@ class Reports(Books):
         counts, hopes = (cr(80 - 1), "0"), (0, "10")
         self.assertEqual(found, [counts, hopes, hopes, hopes, counts, counts, counts, (cr(80 - 45), "0"), hopes])
 
+    def test_403_what_others_paid(self):
+        self.says(403, "The price that Vega paid gives 10 × 8.50 − 80 = +5 cr as well, so the purpose `pays`.", "Had the plates cost 100 cr and stayed on the shelf, 100 − 85 = 15 cr would be written off.")
+        look, seen = 2 * DAY, []
+        bargain, ask, paid = quote("plate", "bid", "0.10", 1000, look), quote("plate", "ask", 9, 50, look), quote("plate", "bid", "8.50", 30, look)
+        for quotes in ([bargain, ask], [bargain, ask, paid]):
+            self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), sell("s", look, "plate", 10, 85, party="pilot-5", purpose="trade"), count("c", 7 * DAY, 1000 - 80 + 85),
+                       purposes=[purpose("trade", "standing", "earn")], quotes=quotes)
+            seen.append(self.verdict("trade"))
+        self.assertEqual(seen, ["unknown", "pays"])
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 100), quotes=[{**row, "atMs": str(7 * DAY)} for row in (bargain, ask, paid)])
+        self.assertEqual(self.short("plate"), cr(100 - 85))
+
     def test_306_a_job_is_tested_like_its_product(self):
         self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.", "42 cr they cost, and 42 − 33 = 9 cr are written off.")
         terms = {"as": "job", "goods": [goods("ore", 35)], "from": {"place": "foundry"}, "makes": [goods("plate", 10)], "committed": str(cr(5))}

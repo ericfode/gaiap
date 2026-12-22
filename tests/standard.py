@@ -280,6 +280,20 @@ def hopes(bid, place, units, asks):
     return 2 * brings < costs
 
 
+def looked(place, at, bids, asks, trades):
+    lowest = min((ask for spot, ask, _ in asks if spot == place), default=math.inf)
+    paid = [(min(price, lowest), units) for spot, when, price, units, tied in trades if spot == place and at - 24 < when <= at and not tied]
+    return sorted((offer for offer in bids + paid if not hopes(offer[0], place, offer[1], asks)), reverse=True)
+
+
+def bring(offers, units):
+    brings = 0
+    for price, depth in offers:
+        taken = min(units, depth)
+        units, brings = units - taken, brings + taken * price
+    return brings, units
+
+
 def buy_back(week, floors):
     held, steps = collections.Counter(week.closing), []
     left = {spot: dict(asks) for spot, asks in week.asks.items()}
@@ -1351,6 +1365,22 @@ class Examples(Text):
             self.assertFalse(answers[-1])
             self.assertEqual(answers[4], hopes(15, "aurora", 12, [(spot, 3 * ask, depth) for spot, ask, depth in asks]))
 
+    def test_403_what_others_paid(self):
+        units, cost, dear, paid, got, bargain, asks = 10, 8000, 10000, 850, 8500, [(10, 1000)], [("aurora", 900, 50)]
+        def seen(*trades, asks=asks, at=20):
+            return bring(looked("aurora", at, bargain, asks, trades), units)
+        fair = ("aurora", 8, paid, 30, False)
+        self.assertEqual(seen(fair), (units * paid, 0))
+        self.assertEqual(seen(), (0, units))
+        self.assertEqual([seen(("aurora", 8, paid, 30, True)), seen(("quarry", 8, paid, 30, False)), seen(fair, at=32), seen(("aurora", 21, paid, 30, False)), seen(("aurora", 8, 449, 30, False))], [(0, units)] * 5)
+        self.assertEqual(seen(("aurora", 8, 5000, 30, False)), (units * 900, 0))
+        self.assertEqual(seen(("aurora", 8, paid, 4, False)), (4 * paid, 6))
+        self.assertEqual(got, units * paid)
+        self.has("403", f"The same day Vega buys 30 plates from Kestrel for {cr(paid)} cr each. Lantern sells its {units} plates to a friend for {cr(got)} cr. "
+                 f"The price that Vega paid gives {units} × {cr(paid)} − {cr(cost)} = +{cr(units * paid - cost)} cr as well, so the purpose pays. With the bargain bid alone nobody could tell. "
+                 f"Had the plates cost {cr(dear)} cr and stayed on the shelf, {cr(dear)} − {cr(got)} = {cr(dear - units * paid)} cr would be written off.",
+                 "in which neither side has a tie to the group, each for its units, and never above the lowest independent ask there.")
+
     def test_4031_known_prices_come_first(self):
         trip = by_price(5000, {}, {"ore": 24, "gas": 16})
         self.row("403.1", "A trip, and nothing has a price", 50, "", "24 ore, 16 gas", f"50 × 24 ÷ 40 = {cr(trip['ore'])} and 50 × 16 ÷ 40 = {cr(trip['gas'])}")
@@ -2163,7 +2193,7 @@ class Examples(Text):
         held, plates, owed = 100, 100, 150
         best, worst = held + plates - owed, held - owed
         self.assertLess(worst, 0)
-        self.row("805", "Stock for sale whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
+        self.row("805", "Stock whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
         self.has("805", f"Lantern has {held} cr and 10 plates that cost {plates} cr, and owes {owed} cr. The assets are worth {held} + {plates} − {owed} = {up(best)} cr more than the debts. "
                  f"Nobody bids for plates. At worst that stays so, {held} − {owed} = {up(worst)} cr, and the answer is open.")
 

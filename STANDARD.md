@@ -1313,6 +1313,7 @@ flowchart TD
 9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, or to the end of the period, before or after. Of two equally near, the earlier counts. Neither may be further away than [206] allows.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
 11. Many bids only hope for a bargain. A bid below half of what independent sellers want for as many units is no price. Take the asks at its place first, and those of other places for the units that are left, as they were known when the bid was seen, up to a day old. If none was known, the bid counts.
+12. What others paid counts like a bid, because most goods are sold near the asks. Each look at a place also takes in the trades of the day before it in which neither side has a tie to the group, each for its units, and never above the lowest independent ask there.
 
 | Who needs it | For what | Which prices |
 |---|---|---|
@@ -1331,6 +1332,8 @@ flowchart TD
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
 
 > **Example, a bargain hunter.** Lantern holds 10 plates that cost 80 cr. The best bid is 0.10 cr for 1,000 plates. Kestrel sells plates for 9 cr. Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]). If the bid counted, 80 − 10 × 0.10 = 79 cr would be written off. For 1,000 × 0.10 = 100 cr a rival could do that to every group.
+
+> **Example, what others paid.** The same day Vega buys 30 plates from Kestrel for 8.50 cr each. Lantern sells its 10 plates to a friend for 85 cr. The price that Vega paid gives 10 × 8.50 − 80 = +5 cr as well, so the purpose `pays`. With the bargain bid alone nobody could tell. Had the plates cost 100 cr and stayed on the shelf, 100 − 85 = 15 cr would be written off.
 
 #### 403.1 · Sharing by price
 
@@ -2145,7 +2148,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
-| Stock for sale whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
+| Stock whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
@@ -3135,7 +3138,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [400](#400--what-a-resource-is-worth) | Five questions | The same, and "total wealth" kept apart | Shown only | Goods at market prices make a poor faction look rich |
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
-| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, which place and moment count, what the way does to a price, and that a bid below half of the asks is none | Forward | A friend's high bid keeps a stock from being written down |
+| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, which place and moment count, what the way does to a price, that a bid below half of the asks is none, and that what others paid counts too | Forward | A friend's high bid keeps a stock from being written down |
 | [403.1] | none | One way to share an amount over things with and without a price, also when they come in parts | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
 | [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
