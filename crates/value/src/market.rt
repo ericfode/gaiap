@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use ledger::policy::{Quote, Way};
 use wire::R;
 use crate::plan::{FINE, GRID, Need, SLACK, Source, WHOLE};
@@ -36,29 +36,29 @@ impl<'a> Market<'a> {
             let good = it.good(&way.gives.item, &way.gives.place);
             it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way));
         }
-        let known = it.worth(true).ok_or("The ways go round without an end")?.0;
+        let known = it.worth(true).0;
         let starts: Vec<bool> = it.sources.iter().map(|source| source.needs.iter().all(|need| known[need.good] != UNKNOWN)).collect();
         let (sources, origins) = (std::mem::take(&mut it.sources), std::mem::take(&mut it.origins));
         for givers in it.givers.iter_mut() { givers.clear(); }
         for ((source, origin), starts) in sources.into_iter().zip(origins).zip(starts) { if starts { it.add(source, origin); } }
-        (it.least, it.picks) = it.worth(false).ok_or("The ways go round without an end")?;
+        (it.least, it.picks) = it.worth(false);
         Ok(it)
     }
 
-    fn worth(&self, up: bool) -> Option<(Vec<u128>, Vec<usize>)> {
+    fn worth(&self, up: bool) -> (Vec<u128>, Vec<usize>) {
         let goods: Vec<usize> = (0..self.goods.len()).collect();
         let (mut prices, mut picks) = (vec![UNKNOWN; goods.len()], vec![usize::MAX; goods.len()]);
         let costs = |source: usize| self.sources[source].costs as u128 * GRID;
-        self.settle(&goods, &costs, true, &mut prices, &mut picks)?;
-        if up { return Some((prices, picks)); }
-        self.settle(&goods, &costs, false, &mut prices, &mut vec![0; goods.len()])?;
+        self.settle(&goods, &costs, true, &mut prices, &mut picks);
+        if up { return (prices, picks); }
+        self.settle(&goods, &costs, false, &mut prices, &mut vec![0; goods.len()]);
         for price in prices.iter_mut() { if *price == UNKNOWN { *price = 0; } }
-        Some((prices, picks))
+        (prices, picks)
     }
 
     pub fn find(&self, item: &str, place: &str) -> Option<usize> { self.places.get(&(item, place)).copied() }
 
-    pub fn settle(&self, goods: &[usize], costs: &impl Fn(usize) -> u128, up: bool, prices: &mut [u128], picks: &mut [usize]) -> Option<()> {
+    pub fn settle(&self, goods: &[usize], costs: &impl Fn(usize) -> u128, up: bool, prices: &mut [u128], picks: &mut [usize]) {
         for _ in 0..ROUNDS {
             let mut moved = false;
             for &good in goods.iter().rev() {
@@ -71,28 +71,8 @@ impl<'a> Market<'a> {
                     if each < prices[good] { (prices[good], picks[good], moved) = (each, giver, true); }
                 }
             }
-            if !moved { return Some(()); }
+            if !moved { return; }
         }
-        None
-    }
-
-    pub fn runs(&self, target: usize, amount: u128, picks: &BTreeMap<usize, usize>) -> Option<BTreeMap<usize, u128>> {
-        let (mut runs, mut owed) = (BTreeMap::new(), BTreeMap::from([(target, amount)]));
-        let mut queue = VecDeque::from([target]);
-        for _ in 0..ROUNDS {
-            let Some(good) = queue.pop_front() else { return Some(runs); };
-            let giver = picks[&good];
-            let source = &self.sources[giver];
-            let run = owed.insert(good, 0)? / source.gives as u128;
-            if run == 0 { continue; }
-            *runs.entry(giver).or_insert(0) += run;
-            for need in &source.needs {
-                let owes = owed.entry(need.good).or_insert(0);
-                if *owes == 0 { queue.push_back(need.good); }
-                *owes = run.checked_mul(need.units as u128)?.checked_add(*owes)?;
-            }
-        }
-        None
     }
 
     pub fn leave(&mut self, good: usize, price: u64) -> Option<()> {
