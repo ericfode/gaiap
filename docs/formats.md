@@ -229,7 +229,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that |
 | `into` | Credits it put into jobs, trips and buildings |
 | `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
-| `waiting` | What is open: `side` is `ours` `owed-to-us` `owed-by-us` `promised` `expected` `at-risk` or `unknown` |
+| `waiting` | What is open: `side` is `ours` `owed-to-us` `owed-by-us` `promised` `expected` `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised |
 | `spent` | Where everything ended that it put in |
 | `full` | Whose money, hours and tokens are in what ended in its name |
 | `unpriced` | The same for goods without a price and for what friends took off |
@@ -259,7 +259,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `idle-time` | `pilots` |
 | `still-stock` | `native`, and for goods declared for use `forUse` |
 | `idle-asset` | `lots`: at most ten ships or machines, each with its cost and `sinceMs`, the time of its last use |
-| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | `seenMs` `dueMs` `longestMs` `pastLimit` |
+| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit` |
 | `route-loss` `losing` `no-result` `goal-missed` | `timeMs` if it is in credits, and `goals` for a missed goal |
 | `unpriced-input` | `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
 | `friend-price` | `result` `withoutIt` `noAsk` |

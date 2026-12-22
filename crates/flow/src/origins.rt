@@ -7,6 +7,7 @@ use crate::pots::{Parts, Pot, plus};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, nature};
 use crate::scope::{Kind, Scope};
+use crate::spending::key;
 
 pub const NOTHING: usize = usize::MAX;
 
@@ -133,10 +134,10 @@ impl<'a, 'b> Origins<'a, 'b> {
         let mut into: Vec<(Origin, Origin)> = Vec::new();
         let mut unit: Vec<(Origin, usize, u128)> = Vec::new();
         for (key, (first, amount)) in &seen {
-            if let Some(last) = unit.last() { if last.0.unit != key.unit { settle(&mut unit, apart, &mut named, &mut into); } }
+            if let Some(last) = unit.last() { if last.0.unit != key.unit { settle(scope, &mut unit, apart, &mut named, &mut into); } }
             unit.push((*key, *first, *amount));
         }
-        settle(&mut unit, apart, &mut named, &mut into);
+        settle(scope, &mut unit, apart, &mut named, &mut into);
         let mut order: Vec<(usize, Origin, usize)> = named.iter().map(|(key, (first, merged))| (*first, *key, *merged)).collect();
         order.sort();
         let mut rows = Vec::new();
@@ -291,9 +292,9 @@ impl<'a, 'b> Origins<'a, 'b> {
     }
 }
 
-fn settle(unit: &mut Vec<(Origin, usize, u128)>, apart: usize, named: &mut BTreeMap<Origin, (usize, usize)>, into: &mut Vec<(Origin, Origin)>) {
+fn settle(scope: &Scope, unit: &mut Vec<(Origin, usize, u128)>, apart: usize, named: &mut BTreeMap<Origin, (usize, usize)>, into: &mut Vec<(Origin, Origin)>) {
     let mut all = std::mem::take(unit);
-    if all.len() > apart { all.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0))); }
+    if all.len() > apart { all.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| key(scope, &a.0).cmp(&key(scope, &b.0)))); }
     for at in 0..all.len() {
         let (key, first, _) = all[at];
         let target = if at < apart { key } else { rest(key.unit, Nature::Rest, key.purpose) };

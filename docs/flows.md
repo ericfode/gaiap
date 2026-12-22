@@ -337,7 +337,7 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 
 ## The exact rules
 
-For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py) is one: it states the same rules again in Python, and random journals must give the same edges, origins and purposes in both. The [proofs of `tally`](proofs/tally.md) show for the same model that shares leave nothing over and that every origin is kept in full.
+For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py) is one: it states the same rules again in Python, and random journals must give the same edges, origins, purposes and open items in both. The [proofs of `tally`](proofs/tally.md) show for the same model that shares leave nothing over and that every origin is kept in full.
 
 | Rule | |
 |---|---|
@@ -357,8 +357,11 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Paid to an officer | Cash that left the faction to the officer in force at that time, as far as it was known when the entry was booked. A purpose without a revision has the officer of the next one above it. Nothing is set off against it. The hours are those that the officer worked in the period for the same purpose, or for one below it without a revision of its own |
 | Alone | Nobody else is named in an entry of that purpose in the period |
 | Ships and machines in use | From the entry that marks one as `memo:open:busy` to the one that takes the mark off. Hours count at the time of their entry, and so does the move to another place. What nobody used yet counts from the day it came |
+| Since when something waits | Since the entry that began it. The oldest is settled first. A new name, another party, a split, or a loan in place of a bill keeps the date. So does a loan to somebody who paid back an older one within `limits.idleMs` before or after, up to what came back. What ended in the moment it began is no measure for others |
 | Entries of an end | Those that put something in, and those that took something back out |
+| Number of entries | Each counts once, even if several parts of the row name it. The largest are listed |
 | Cuts and rest rows | The largest rows stay. The others are summed, one row for each kind of unit |
+| Two that stand equal | The name decides, letter by letter |
 
 ## Checks
 

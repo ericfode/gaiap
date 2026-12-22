@@ -15,6 +15,8 @@ WON = ("in:made", "in:mined", "in:salvaged", "in:looted")
 UNDERWAY = ("held:transit", "held:away")
 IN_SERVICE = "held:service"
 PRODUCERS = ("build", "make", "move")
+OWED_US = ("asset:receivable", "asset:advance", "asset:lent")
+AWAITED = OWED_US + ("asset:restricted", "held:transit", "held:away", "held:reserved", "held:job", "memo:committed", "memo:promised", "memo:claimed", "memo:exposed")
 SHELLS = {"job": True, "run": True, "build": True, "parcel": True, "bid": False, "ask": False, "reserve": False, "contract": False, "claim": False}
 WORKSHOPS = WON + ("held:transit", "held:job", "memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel")
 
@@ -217,6 +219,50 @@ class Entry:
 
     def near(self, source, target, name):
         return self.at[name] or getattr(target, name) or getattr(source, name)
+
+
+def awaited(cell):
+    element = about(cell).element
+    return (element == "Liability" or code(cell) in AWAITED) and (element == "Register" or kind(cell) != "paper")
+
+
+def kin(cell):
+    return "debts" if about(cell).element == "Liability" else "claims" if code(cell) in OWED_US else about(cell).line
+
+
+class Piece(NamedTuple):
+    first: int
+    purpose: str | None
+    amount: int
+    shown: int = 0
+    own: bool = True
+
+
+class Pile:
+    def __init__(self):
+        self.pieces, self.sign = [], 1
+
+    def held(self, sign):
+        return sum(piece.amount for piece in self.pieces) if self.sign == sign else 0
+
+    def put(self, sign, piece):
+        if piece.amount:
+            self.sign, self.pieces = sign, sorted([*self.pieces, piece], key=lambda old: (old.first, old.purpose or "", old.shown, old.own))
+
+    def take(self, amount):
+        out, kept = [], []
+        for piece in self.pieces:
+            part = min(amount, piece.amount)
+            amount -= part
+            out += [piece._replace(amount=part)] * (part > 0)
+            kept += [piece._replace(amount=piece.amount - part)] * (part < piece.amount)
+        self.pieces = kept
+        return out
+
+    def turn(self, sign, piece):
+        gone = self.take(min(piece.amount, self.held(-sign)))
+        self.put(sign, piece._replace(amount=piece.amount - sum(old.amount for old in gone)))
+        return gone
 
 
 def netted(sums):
@@ -1239,6 +1285,65 @@ class Twin:
                 "toOfficer": {officer: sums for (up, officer), sums in fees.items() if up == name}}
         return out
 
+    def alive(self, entry, lot, levels):
+        ends = [(cell, amount) for move in entry.moves for cell, amount in ((move.source, -move.amount), (move.target, move.amount)) if entry.dim(cell, "lot") == lot]
+        changes = defaultdict(int)
+        for cell, amount in ends:
+            if code(cell) in OWED_US + ("memo:claimed", "held:away"):
+                changes[cell] += amount
+                levels[lot, cell] += amount
+        short = any(by < 0 for by in changes.values()) and any(level > 0 for (name, _), level in levels.items() if name == lot)
+        outside = entry.evidence and any(move.basis in ("observed", "agreed", "unexplained") and code(move.source) != code(move.target) for move in entry.moves)
+        return bool(ends and outside) and not short and not any(by > 0 for by in changes.values())
+
+    def waiting(self):
+        piles, given, repaid, signs, levels = defaultdict(Pile), defaultdict(int), [], defaultdict(int), defaultdict(int)
+        idle, lots = int(self.policy.get("limits", {}).get("idleMs", WEEK)), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}
+        lent = lambda cell: code(cell) == "asset:lent" and cell.party
+        real = lambda cell: about(cell).element in ("Asset", "Liability") and kin(cell) != "claims"
+        for rank, entry in enumerate(self.entries):
+            friends = set()
+            for move in entry.moves:
+                purpose, left = entry.whose(move.source, move.target, "purpose"), move.amount
+                ends = [(cell, sign if about(cell).element != "Liability" else -sign, other) for cell, other, sign in ((move.source, move.target, -1), (move.target, move.source, 1))]
+                if all(map(awaited, (move.source, move.target))) and kin(move.source) == kin(move.target):
+                    giver, taker = (move.source, move.target) if ends[0][1] < 0 else (move.target, move.source)
+                    for old in piles[giver].take(min(left, piles[giver].held(1))):
+                        left -= old.amount
+                        given[old.first, taker] += old.amount if old.own and lent(taker) else 0
+                        piles[taker].turn(1, old._replace(purpose=purpose or old.purpose, shown=max(old.shown, signs[giver.lot])))
+                for cell, sign, other in ends:
+                    if not left or not awaited(cell):
+                        continue
+                    gone = piles[cell].turn(sign, Piece(rank, purpose, left))
+                    if lent(cell) and real(other):
+                        friends.add(cell.party)
+                        given[rank, cell] += left if sign > 0 else 0
+                        repaid += [[entry.time, cell.party, max(signs[cell.lot], old.shown, self.entries[old.first].time), old] for old in gone if sign < 0]
+            for friend in sorted(friends):
+                self.renew(piles, given, repaid, friend, entry.time - idle)
+            for lot in sorted(lots):
+                signs[lot] = entry.time if self.alive(entry, lot, levels) else signs[lot]
+        out = {}
+        for cell, pile in piles.items():
+            for purpose in {piece.purpose for piece in pile.pieces if about(cell).line in WAITS}:
+                mine = [piece for piece in pile.pieces if piece.purpose == purpose]
+                out[purpose, about(cell).line, cell.lot, cell.party, cell.place, cell.unit] = pile.sign * sum(piece.amount for piece in mine), self.entries[mine[0].first].time
+        return out
+
+    def renew(self, piles, given, repaid, friend, since):
+        for old in [row for row in repaid if row[1] == friend and row[0] >= since]:
+            for (rank, cell), left in sorted(given.items(), key=lambda row: (row[0][0], row[0][1].lot or "")):
+                if cell.party != friend or not self.entries[rank].time > old[2] or self.entries[rank].time < since:
+                    continue
+                pile, part = piles[cell], min(left, old[3].amount)
+                for piece in [piece for piece in pile.pieces if piece.first == rank and piece.own and pile.sign > 0]:
+                    less = min(part, piece.amount)
+                    part, given[rank, cell], old[3] = part - less, given[rank, cell] - less, old[3]._replace(amount=old[3].amount - less)
+                    pile.pieces.remove(piece)
+                    pile.put(1, piece._replace(amount=piece.amount - less))
+                    pile.put(1, piece._replace(amount=less, first=old[3].first, own=False, shown=piece.shown or max(old[3].shown, old[2] * (old[2] > self.entries[old[3].first].time))))
+
     def fleet(self):
         told, trips = defaultdict(list), [0, 0]
         for entry in self.entries:
@@ -1290,7 +1395,8 @@ class Twin:
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
-            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(), **self.fleet()}
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
+            "waiting": self.waiting(), **self.fleet()}
 
 
 WEEK = 7 * 86_400_000
@@ -1298,6 +1404,8 @@ ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
 CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
 SPENT = {row.line for row in CHART.values() if row.element == "Expense"}
+WAITS = {row.line for name, row in CHART.items() if row.element == "Liability" or name in AWAITED} - {"in-job"}
+WRONG = {"receivables": "owed-by-us", "advances": "owed-by-us", "loans": "owed-by-us", "with-others": "owed-by-us", **{row.line: "owed-to-us" for row in CHART.values() if row.element == "Liability"}}
 
 
 def filled(sums):
@@ -1331,6 +1439,8 @@ def told(page):
             **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
         "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
+        "waiting": {(name, *(row[key] for key in ("what", "lot", "party", "place", "unit"))): (int(row["amount"]) * (-1 if row["side"] == WRONG.get(row["what"]) else 1), int(row["sinceMs"]))
+            for name, work in works.items() for row in work["waiting"] if row["what"] in WAITS},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
         "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital")}) for row in cut["rows"]} for cut in page["cuts"]},

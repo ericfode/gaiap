@@ -1,6 +1,7 @@
 """Check gaiap flows with journals worked out by hand, random journals worked out twice, and leaks planted in one of two equal weeks."""
 
 import json
+import random
 import re
 import subprocess
 import sys
@@ -22,7 +23,7 @@ if TESTS not in sys.path:
 
 from flow_audit import Broken, audit
 from flow_journals import Journal, policy, purpose
-from flow_random import book
+from flow_random import DEBTS, book, named
 from flow_twin import Twin, differences
 
 BINARY = None
@@ -1208,6 +1209,94 @@ class Standard(Case):
         self.assertEqual([self.lent(days, 60, paid=(5,)) for days in (31, 32, 38, 39)], [None, (False, 1, 60), (False, 1, 60), (True, 1, 60)])
         self.assertEqual([self.lent(days, 4, billed=(5,)) for days in (11, 12)], [(False, 1, 4), (True, 1, 4)])
 
+    def waits(self, books, days, *kinds, **rest):
+        page = self.flows(books, policy([purpose("store", None, "support")], stop=24 * days), "--all")
+        day = lambda ms: Decimal(ms) / (24 * HOURS)
+        rows = [(row["lot"], row["amount"], day(row["sinceMs"])) for row in self.purpose(page, "store")["waiting"]]
+        asked = {(row["lot"], row["amount"], day(row["sinceMs"]), day(row["seenMs"]), row["pastLimit"]) for row in page["findings"] if row["kind"] in ("old-claim", "overdue-debt", "late-shipment")}
+        self.assertLessEqual({(row["lot"], row["what"]) for row in page["findings"] if "what" in row}, {(row["lot"], row["what"]) for row in self.purpose(page, "store")["waiting"]})
+        return rows, asked
+
+    def test_a_claim_with_a_new_name_is_as_old_as_before(self):
+        def renamed(*moves):
+            books = Desk(20000)
+            books.add("sale", 24, "sell", "place=aurora purpose=store party=vega", "cr 500 revenue:service > asset:receivable lot=bill-1")
+            for day, move in moves:
+                books.add(f"new-name-{day}", 24 * day, "agree", "place=aurora purpose=store party=vega", move)
+            return books
+        loan = "cr 500 asset:receivable lot=bill-1 > asset:lent lot=loan-1"
+        self.assertEqual(self.waits(renamed((6, loan)), 9), ([("loan-1", "500", 1)], {("loan-1", "500", 1, 1, True)}))
+        self.assertEqual(self.waits(renamed((3, loan), (5, "cr 500 asset:lent lot=loan-1 > asset:lent lot=loan-2")), 8), ([("loan-2", "500", 1)], {("loan-2", "500", 1, 1, False)}))
+        split = "cr 200 asset:receivable lot=bill-1 > asset:receivable lot=bill-2\ncr 100 asset:receivable lot=bill-1 > asset:advance lot=order-1"
+        self.assertEqual(self.waits(renamed((6, split)), 9), ([("bill-1", "200", 1), ("bill-2", "200", 1), ("order-1", "100", 1)],
+            {("bill-1", "200", 1, 1, True), ("bill-2", "200", 1, 1, True), ("order-1", "100", 1, 1, True)}))
+        more = "cr 500 asset:receivable lot=bill-1 > asset:receivable lot=bill-2\ncr 70 revenue:service > asset:receivable lot=bill-2"
+        rows, asked = self.waits(renamed((6, more)), 9)
+        self.assertEqual((rows, asked), ([("bill-2", "570", 1)], {("bill-2", "570", 1, 1, True)}))
+
+    def test_a_question_about_a_claim_or_a_debt_says_what_it_is(self):
+        books = Desk(20000)
+        for hour, account in enumerate(("asset:receivable", "asset:advance", "asset:lent")):
+            books.add(f"claim-{hour}", hour, "agree", f"place=aurora purpose=store lot=deal-{hour} party=vega", f"cr {hour + 10} asset:cash place=treasury lot=- > {account}")
+        for hour, account in enumerate(("liability:payable", "liability:tax", "liability:borrowed", "liability:deposit"), 3):
+            books.add(f"debt-{hour}", hour, "agree", f"place=aurora purpose=store lot=deal-{hour} party=vega", f"cr {hour + 10} {account} > asset:cash place=treasury lot=-")
+        page = self.flows(books, policy([purpose("store", None, "support")], stop=24 * 6))
+        self.assertEqual({(row["kind"], row["what"], row["amount"]) for row in page["findings"] if "what" in row}, {("old-claim", "receivables", "10"), ("old-claim", "advances", "11"), ("old-claim", "loans", "12"),
+            ("overdue-debt", "payables", "13"), ("overdue-debt", "tax-due", "14"), ("overdue-debt", "borrowings", "15"), ("overdue-debt", "deposits", "16")})
+
+    def test_more_back_than_was_sent_is_below_zero_and_not_late(self):
+        books = Desk(20000)
+        books.buy("water", 1, "water", 50, 500)
+        books.add("back", 5, "receive", "place=aurora purpose=store lot=trip-1", "item:water 10 held:transit > held:free lot=-")
+        books.add("freed", 5, "end", "place=aurora purpose=store lot=bid-1", "cr 50 memo:committed > memo:contra agreed")
+        rules = policy([purpose("store", None, "support", revisions=[(0, None, "closed", None)])], stop=24 * 12)
+        page = self.flows(books, rules, "--all")
+        self.assertEqual([(row["what"], row["side"], row["lot"], row["amount"]) for row in self.purpose(page, "store")["waiting"]], [("committed", "promised", "bid-1", "-50"), ("in-transit", "ours", "trip-1", "-10")])
+        asked = {(row["kind"], row["unit"], row["amount"]) for row in page["findings"]}
+        self.assertIn(("below-zero", "item:water", "10"), asked)
+        self.assertEqual({kind for kind, _, _ in asked} & {"late-shipment", "old-claim", "overdue-debt", "closed-with-duties"}, set())
+
+    def test_a_debt_with_a_new_name_is_as_old_as_before(self):
+        books = Desk(20000)
+        books.add("repair", 24, "buy", "place=aurora purpose=store party=vega", "cr 300 liability:payable lot=bill-1 > expense:upkeep")
+        books.add("later", 24 * 6, "agree", "place=aurora purpose=store party=vega", "cr 300 liability:borrowed lot=loan-1 > liability:payable lot=bill-1")
+        self.assertEqual([self.waits(books, days) for days in (9, 10)], [([("loan-1", "300", 1)], asked) for asked in (set(), {("loan-1", "300", 1, 6, False)})])
+
+    def test_a_loan_that_pays_a_loan_is_as_old_as_the_first(self):
+        def loans(*steps):
+            books = Desk(20000)
+            for day, lot, amount in steps:
+                sides = ("asset:cash place=treasury lot=-", f"asset:lent lot={lot}")
+                books.add(f"{lot}-{day}", 24 * day, "pay", "place=aurora purpose=store party=pilot-5", f"cr {abs(amount)} {' > '.join(sides if amount > 0 else sides[::-1])}")
+            return books
+        first = (1, "loan-1", 100)
+        for steps, days, wanted in (
+                ((first, (30, "loan-1", -100), (31, "loan-2", 100)), 32, {("loan-2", "100", 1, 1, True)}),
+                ((first, (29, "loan-2", 100), (30, "loan-1", -100)), 32, {("loan-2", "100", 1, 1, True)}),
+                ((first, (30, "loan-1", -100), (37, "loan-2", 100)), 38, {("loan-2", "100", 1, 1, True)}),
+                ((first, (30, "loan-1", -100), (38, "loan-2", 100)), 39, set()),
+                ((first, (30, "loan-1", -60), (31, "loan-2", 100)), 32, {("loan-1", "40", 1, 1, True), ("loan-2", "100", 1, 1, True)}),
+                ((first, (30, "loan-1", -100), (31, "loan-2", 100), (60, "loan-2", -100), (61, "loan-3", 100)), 62, {("loan-3", "100", 1, 1, True)})):
+            self.assertEqual(self.waits(loans(*steps), days)[1], wanted, steps)
+        rows, _ = self.waits(loans(first, (30, "loan-1", -60), (31, "loan-2", 100)), 32)
+        self.assertEqual(rows, [("loan-1", "40", 1), ("loan-2", "100", 1)])
+
+    def test_goods_that_change_the_ship_are_on_the_way_since_they_left(self):
+        def trip(swaps, stop):
+            books = Desk(20000)
+            books.buy("water", 1, "water", 10, 400)
+            books.add("left", 20, "ship", "place=aurora purpose=store lot=trip-0 party=kestrel", """
+                cr 400 asset:stock item=water lot=- > asset:stock item=water allocated
+                item:water 10 held:free lot=- > held:transit""")
+            for swap in range(swaps):
+                books.add(f"swap-{swap}", 21 + swap / 4, "ship", "place=aurora purpose=store party=kestrel", f"""
+                    cr 400 asset:stock item=water lot=trip-{swap} > asset:stock item=water lot=trip-{swap + 1} allocated
+                    item:water 10 held:transit lot=trip-{swap} > held:transit lot=trip-{swap + 1}""")
+            page = self.flows(books, policy([purpose("store", None, "support")], stop=stop))
+            return [(row["lot"], row["amount"], int(row["sinceMs"]) // HOURS, row["longestMs"]) for row in page["findings"] if row["kind"] == "late-shipment"]
+        self.assertEqual([trip(swaps, 23) for swaps in (0, 4)], [[], []])
+        self.assertEqual([trip(swaps, 20 + 85) for swaps in (0, 4)], [[("trip-0", "10", 20, None)], [("trip-4", "10", 20, None)]])
+
 
 class Authority(Case):
     def reviewed(self, books, rules, name="store"):
@@ -1529,6 +1618,39 @@ class Random(Case):
         for seed in range(140):
             with self.subTest(seed):
                 self.flows(*book(seed), "--edges", "9", "--origins", "4", "--ends", "3", "--rows", "4", "--findings", "5", "--apart", "6")
+
+    def test_random_loans_and_new_names_keep_their_age(self):
+        older = 0
+        for seed in range(900, 960):
+            with self.subTest(seed):
+                journal, rules = book(seed, 50, DEBTS)
+                page = self.flows(journal, rules, "--all")
+                first = {}
+                for row in reversed(journal.rows):
+                    for move in row["moves"]:
+                        first[move["to"].get("lot") or row["at"].get("lot"), move["to"]["account"]] = int(row["effectiveMs"] or 0)
+                older += sum(int(row["sinceMs"]) < first[row["lot"], "asset:lent"] for one in page["purposes"] for row in one["waiting"] if row["what"] == "loans" and row["side"] == "owed-to-us")
+        self.assertGreater(older, 9)
+
+    def counts(self, page, at=""):
+        if isinstance(page, dict):
+            return ([(at, page["count"])] if {"count", "entries"} <= page.keys() else []) + [found for key, part in page.items() for found in self.counts(part, f"{at}.{key}")]
+        return [found for part in page for found in self.counts(part, at)] if isinstance(page, list) else []
+
+    def test_a_count_is_the_same_however_many_entries_are_listed(self):
+        for seed in range(1000, 1020):
+            with self.subTest(seed):
+                files = self.files(*book(seed, 150))
+                few, every = (self.counts(json.loads(answer(*files, "--refs", refs))) for refs in ("1", "all"))
+                self.assertEqual(few, every)
+                self.assertGreater(len(every), 100)
+
+    def test_the_order_in_which_names_come_up_changes_nothing(self):
+        for seed in range(960, 1000):
+            with self.subTest(seed):
+                journal, rules = book(seed, only=(None, DEBTS)[seed % 2])
+                names = [named(journal, 1000, random.Random(turn)) for turn in range(2)]
+                self.assertEqual(len({answer(*self.files(one, rules), "--apart", "8") for one in names}), 1)
 
     def test_what_is_followed_in_random_books_is_what_the_report_says(self):
         for seed in range(500, 520):

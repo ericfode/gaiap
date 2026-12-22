@@ -3,11 +3,12 @@
 import random
 
 from flow_journals import Journal, policy, purpose
-from flow_twin import Entry
+from flow_twin import CHART, MARKS, Entry
 
 PLACES, ITEMS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water")
 PURPOSES = ("mining", "hauling", "selling", "upkeep", "trading", "side-job", "-")
-LOTS = {"job": ("job-1", "job-2", "job-3"), "run": ("run-1", "run-2"), "trip": ("trip-1", "trip-2"), "bill": ("bill-1", "bill-2"), "ship": ("ship-1", "ship-2")}
+LOTS = {"job": ("job-1", "job-2", "job-3"), "run": ("run-1", "run-2"), "trip": ("trip-1", "trip-2"), "bill": ("bill-1", "bill-2"), "ship": ("ship-1", "ship-2"),
+    "loan": ("loan-1", "loan-2", "bill-1")}
 PILOTS, PARTIES, METRICS = ("pilot-1", "pilot-2", "pilot-3", "-"), ("vega", "kestrel", "guest"), ("bars", "visits")
 MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", "asset:stock", "asset:writedown", "asset:wip:goods", "asset:wip:labor", "asset:plant", "asset:wear",
     "asset:plant:building:goods", "asset:right", "liability:payable", "liability:borrowed", "liability:unearned", "equity:contributed", "equity:distributed",
@@ -16,6 +17,7 @@ MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", 
 GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "held:service", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
     "out:spent", "out:lost", "out:missing", "out:given")
 THINGS = ("hauler", "tank")
+OWED = (("asset:receivable", "asset:advance", "asset:lent", "asset:lent"), ("liability:payable", "liability:borrowed", "liability:unearned"))
 EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
 
 
@@ -268,6 +270,17 @@ class World:
             "expense:labor > asset:cash place=treasury"))
         return "pay", self.at(party=self.pick(PILOTS[:3])), f"cr {self.r.randint(1, 500)} {way}"
 
+    def lend(self):
+        ways = ("asset:cash place=treasury lot=- > asset:lent", "asset:lent > asset:cash place=treasury lot=-", "revenue:interest > asset:cash place=treasury lot=-", "revenue:interest > asset:lent")
+        return "lend", self.at(lot=self.pick(LOTS["loan"]), party=self.pick(PILOTS[:2])), f"cr {self.r.randint(1, 300)} {self.pick(ways[:2] * 3 + ways)}"
+
+    def rename(self):
+        if self.r.random() < 0.3:
+            return "rename", self.at(), f"item:{self.pick(ITEMS)} {self.r.randint(1, 40)} held:transit lot=trip-1 > held:transit lot=trip-2"
+        kinds, friend = self.pick(OWED), self.pick(PILOTS[:2])
+        side = lambda: f"{self.pick(kinds)} lot={self.pick(LOTS['loan'])} party={friend if self.r.random() < 0.8 else 'vega'}"
+        return "rename", self.at(), "\n".join(f"cr {self.r.randint(1, 300)} {side()} > {side()}" for _ in range(self.r.randint(1, 2)))
+
     def results(self):
         way = self.pick(("outcome:measured > outcome:achieved", "outcome:measured > outcome:claimed", "outcome:claimed > outcome:achieved"))
         return "achieve", self.at(), f"metric:{self.pick(METRICS)} {self.r.randint(1, 9)} {way}"
@@ -304,7 +317,10 @@ class World:
 
 
 ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
-    "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt")
+    "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt", "lend", "lend", "lend", "rename")
+
+
+DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
 
 
 def distinct(row):
@@ -339,13 +355,23 @@ def corrected(journal, world, stop):
             row = new
 
 
-def book(seed, size=60):
+def named(journal, hour, r):
+    sides = [(move["unit"], {"account": move[side]["account"], **{name: move[side].get(name, row["at"].get(name)) for name in MARKS}}) for row in journal.rows for move in row["moves"] for side in ("from", "to")]
+    out = Journal()
+    out.add("names", hour, "name", "", "cr 1 asset:cash > expense:fee")
+    out.rows[0]["moves"] = [{"unit": unit, "amount": "1", "from": side, "to": {**side, **{name: "last" for name in MARKS if name != "item"}}, "basis": "observed", "clears": None} for unit, side in r.sample(sides, len(sides))]
+    distinct(out.rows[0])
+    out.rows += journal.rows
+    return out
+
+
+def book(seed, size=60, only=None):
     world, journal = World(seed), Journal()
     r, stop = world.r, 100
     start, hour = r.choice((0, 0, 30, 60)), 0
     journal.add("a-start", 0, "open", "", "cr 5000 equity:opening > asset:cash place=treasury\ncr 900 equity:opening > asset:stock place=aurora item=fuel\nitem:fuel 90 in:opening place=aurora > held:free place=aurora")
     world.put("aurora", "fuel", 90, 900)
-    acts = ACTS + tuple(r.sample(ACTS, 5)) * 6
+    acts = only or ACTS + tuple(r.sample(ACTS, 5)) * 6
     for number in range(size):
         hour += r.choice((0, 0, 0, 1, 2, 5))
         act = "strange" if r.random() < world.odd else r.choice(acts)

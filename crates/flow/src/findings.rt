@@ -450,9 +450,9 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn late(&self, out: &mut Vec<Finding>) {
         let scope = self.scope;
         let end = scope.policy.period.to;
-        let rows = &self.opened.rows;
+        let rows: Vec<&Open> = self.opened.rows.iter().filter(|row| row.amount > 0 || row.what == "work-in-progress").collect();
         let away = |row: &Open| row.life == "parcel" || matches!(row.what, "in-transit" | "with-others");
-        for row in rows {
+        for row in rows.iter().copied() {
             let (kind, of) = match row.what {
                 "work-in-progress" | "in-job" | "in-transit" | "with-others" => if away(row) { ("late-shipment", "all-goods-away") } else { ("unfinished-job", "all-open-jobs") },
                 "receivables" | "advances" | "loans" if row.side == "owed-to-us" => ("old-claim", "all-open-claims"),
@@ -468,11 +468,12 @@ impl<'a, 'b> Finder<'a, 'b> {
             };
             if !waits { continue; }
             let valued = |r: &Open| r.what == "work-in-progress" && r.lot == row.lot && r.purpose == row.purpose;
-            if row.unit != scope.credits && rows.iter().any(valued) { continue; }
+            if row.unit != scope.credits && rows.iter().copied().any(valued) { continue; }
             let at = Dims { place: row.place, lot: row.lot, party: row.party, purpose: row.purpose, item: row.item, ..NOWHERE };
             let like = |r: &&Open| r.unit == row.unit && r.side == row.side && (kind == "overdue-debt" || r.what == row.what && away(r) == away(row));
-            let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().filter(like).map(|r| r.amount).sum(), row.refs.clone());
+            let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().copied().filter(like).map(|r| r.amount).sum(), row.refs.clone());
             found.since = Some(row.since);
+            found.more.push(("what", s(row.what)));
             found.more.push(("seenMs", time(Some(row.seen))));
             found.more.push(("dueMs", time(row.due)));
             found.more.push(("longestMs", time(longest)));
@@ -815,7 +816,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let scope = self.scope;
         let mut kinds: BTreeMap<(&'static str, Sym), Vec<Finding>> = BTreeMap::new();
         for found in all {
-            if found.amount <= 0 || found.refs.count == 0 { continue; }
+            if found.amount <= 0 || found.refs.none() { continue; }
             kinds.entry((found.kind, found.unit)).or_default().push(found);
         }
         let floor = scope.policy.materiality as i128;

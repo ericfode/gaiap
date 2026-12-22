@@ -201,7 +201,7 @@ fn hopeful(whole: &Whole, holds: i128, short: i128) -> bool {
 }
 
 struct Item<'a> {
-    order: (usize, &'a str, &'a str, &'a str),
+    order: (usize, Vec<&'a str>),
     unit: Sym,
     amount: i128,
     refs: Refs,
@@ -211,7 +211,7 @@ struct Item<'a> {
 fn cut(scope: &Scope, mut items: Vec<Item>, most: usize) -> Vec<J> {
     items.retain(|item| item.amount != 0 || item.row.iter().any(|field| field.0 == "goal"));
     if items.len() > most {
-        items.sort_by(|a, b| (family(scope, a.unit), b.amount.abs(), a.order).cmp(&(family(scope, b.unit), a.amount.abs(), b.order)));
+        items.sort_by(|a, b| (family(scope, a.unit), b.amount.abs(), &a.order).cmp(&(family(scope, b.unit), a.amount.abs(), &b.order)));
         let rest = items.split_off(most.saturating_sub(1));
         let mut sums: BTreeMap<Kind, (Sym, i128, u64, Refs)> = BTreeMap::new();
         for item in rest {
@@ -223,7 +223,7 @@ fn cut(scope: &Scope, mut items: Vec<Item>, most: usize) -> Vec<J> {
         }
         items.sort_by(|a, b| a.order.cmp(&b.order));
         for (_, (unit, amount, merged, refs)) in sums {
-            items.push(Item { order: (usize::MAX, "", "", ""), unit, amount, refs, row: vec![("nature", s("rest")), ("unit", name(scope, unit)),
+            items.push(Item { order: (usize::MAX, Vec::new()), unit, amount, refs, row: vec![("nature", s("rest")), ("unit", name(scope, unit)),
                 ("amount", if unit.is_none() { J::Null } else { big(amount) }), ("merged", big(merged as i128))] });
         }
     } else { items.sort_by(|a, b| a.order.cmp(&b.order)); }
@@ -277,7 +277,7 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], v
 
 fn flat<'a>(scope: &Scope<'a>, nature: &'static str, unit: Sym, amount: i128, refs: &Refs) -> Item<'a> {
     let row = vec![("nature", s(nature)), ("unit", name(scope, unit)), ("item", name(scope, scope.item(unit))), ("amount", big(amount))];
-    Item { order: (0, scope.text(unit), "", ""), unit, amount, refs: refs.clone(), row }
+    Item { order: (0, vec![scope.text(unit)]), unit, amount, refs: refs.clone(), row }
 }
 
 fn used<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<(&'static str, Vec<Item<'a>>)> {
@@ -288,7 +288,7 @@ fn used<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<(&'static str, V
         let item = if item.is_none() { scope.item(*unit) } else { *item };
         let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, item)), ("amount", big(line.amount)),
             ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most))];
-        let item = Item { order: (*at, scope.text(*unit), scope.text(item), scope.word(*detail, *at)), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
+        let item = Item { order: (*at, vec![scope.text(*unit), scope.text(item), scope.word(*detail, *at)]), unit: *unit, amount: line.amount, refs: line.refs.clone(), row };
         match end(class) {
             End::Lost | End::Wasted => lost.push(item),
             End::Unexplained => unknown.push(with(item, "out")),
@@ -348,7 +348,7 @@ fn put<'a>(scope: &Scope<'a>, deed: &Deed, most: usize) -> Vec<Item<'a>> {
     all.into_iter().map(|((word, item), line)| {
         let row = vec![("nature", s(word)), ("unit", name(scope, scope.credits)), ("item", name(scope, item)), ("amount", big(line.amount)),
             ("native", paired(scope, &line.native)), ("places", spots(scope, scope.credits, &line, most))];
-        Item { order: (0, word, scope.text(item), ""), unit: scope.credits, amount: line.amount, refs: line.refs, row }
+        Item { order: (0, vec![word, scope.text(item)]), unit: scope.credits, amount: line.amount, refs: line.refs, row }
     }).collect()
 }
 
@@ -360,7 +360,7 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
         if class.element != Element::Revenue || line.amount == 0 { continue; }
         let row = vec![("nature", s(class.line)), ("word", said(scope, *detail, *at)), ("unit", name(scope, *unit)), ("item", name(scope, *item)), ("amount", big(line.amount)),
             ("native", paired(scope, &line.native)), ("places", spots(scope, *unit, line, most)), ("goal", J::Null)];
-        out.push(Item { order: (*at, scope.text(*unit), scope.text(*item), scope.word(*detail, *at)), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
+        out.push(Item { order: (*at, vec![scope.text(*unit), scope.text(*item), scope.word(*detail, *at)]), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
     }
     for (unit, told) in &deed.told { results.insert(metric(scope.text(*unit)).unwrap_or(""), told.clone()); }
     let goals = goals(purpose);
@@ -374,7 +374,7 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
         let row = vec![("nature", s(metric)), ("word", J::Null), ("unit", s(&unit)), ("item", J::Null), ("amount", big(told.amount)), ("native", J::Null),
             ("places", J::Null), ("goal", maybe(aim.map(|aim| aim.goal))), ("total", big(told.total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
             ("wholeBefore", maybe(early(scope, whole, sym))), ("lowered", maybe(aim.and_then(|aim| aim.lowered()))), ("claimed", big(told.claimed))];
-        out.push(Item { order: (CHART.len(), metric, "", ""), unit: sym, amount: if told.amount == 0 { told.claimed } else { told.amount }, refs: told.refs, row });
+        out.push(Item { order: (CHART.len(), vec![metric]), unit: sym, amount: if told.amount == 0 { told.claimed } else { told.amount }, refs: told.refs, row });
     }
     out
 }
@@ -399,7 +399,7 @@ fn made<'a>(scope: &Scope<'a>, nature: &'static str, unit: Sym, landed: &Landed)
     let row = vec![("nature", s(nature)), ("unit", name(scope, unit)), ("item", name(scope, scope.item(unit))), ("amount", big(landed.units)),
         ("cost", big(landed.cost)), ("unpriced", big(landed.unpriced)), ("restsOn", amounts(scope, &landed.rests)), ("timeMs", big(landed.time)),
         ("perUnit", obj(vec![("cost", maybe(cost)), ("timeMs", maybe(near(landed.time, landed.units)))]))];
-    Item { order: (0, nature, scope.text(unit), ""), unit, amount: landed.units, refs: landed.refs.clone(), row }
+    Item { order: (0, vec![nature, scope.text(unit)]), unit, amount: landed.units, refs: landed.refs.clone(), row }
 }
 
 fn amounts(scope: &Scope, all: &BTreeMap<Sym, i128>) -> J {
@@ -413,7 +413,7 @@ fn waiting(scope: &Scope, deed: &Deed, most: usize) -> J {
         let mut row = vec![("what", s(open.what)), ("side", s(open.side)), ("lot", name(scope, open.lot)), ("party", name(scope, open.party)),
             ("place", name(scope, open.place)), ("unit", name(scope, open.unit)), ("item", name(scope, open.item)), ("amount", big(open.amount))];
         row.extend([("sinceMs", time(Some(open.since))), ("dueMs", time(open.due))]);
-        Item { order: (open.since as usize, scope.text(open.lot), scope.text(open.party), scope.text(open.unit)), unit: open.unit, amount: open.amount,
+        Item { order: (open.since as usize, vec![scope.text(open.lot), scope.text(open.party), scope.text(open.unit), open.what, scope.text(open.place)]), unit: open.unit, amount: open.amount,
             refs: open.refs.clone(), row }
     }).collect();
     J::Arr(cut(scope, items, most))
@@ -423,7 +423,7 @@ fn full<'a>(scope: &Scope<'a>, deed: &Deed) -> Vec<(&'static str, Vec<Item<'a>>)
     let show = |purpose: Sym, unit: Sym, amount: i128, refs: &Refs, nature: Option<&'static str>| {
         let mut row = vec![("purpose", name(scope, purpose)), ("unit", name(scope, unit)), ("amount", big(amount))];
         if let Some(nature) = nature { row.push(("nature", s(nature))); }
-        Item { order: (0, scope.text(unit), scope.text(purpose), nature.unwrap_or("")), unit, amount, refs: refs.clone(), row }
+        Item { order: (0, vec![scope.text(unit), scope.text(purpose), nature.unwrap_or("")]), unit, amount, refs: refs.clone(), row }
     };
     let mut paid = Vec::new();
     let mut free = Vec::new();

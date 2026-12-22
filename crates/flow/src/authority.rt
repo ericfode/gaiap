@@ -113,7 +113,9 @@ fn fees(scope: &Scope, registry: &Registry, entry: &Entry, rank: usize, known: u
     }
 }
 
-pub fn duty(scope: &Scope, row: &Open) -> bool { row.unit == scope.credits && matches!(row.side, "owed-by-us" | "promised") }
+pub fn duty(scope: &Scope, row: &Open) -> bool { row.unit == scope.credits && due(row) }
+
+fn due(row: &Open) -> bool { row.amount > 0 && matches!(row.side, "owed-by-us" | "promised") }
 
 pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate> {
     let count = registry.rows.len();
@@ -165,7 +167,7 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
     }
     let mut duties: Vec<(i128, Refs, bool)> = vec![(0, Refs::new(), false); count];
     for row in open {
-        if !matches!(row.side, "owed-by-us" | "promised") { continue; }
+        if !due(row) { continue; }
         let Some(at) = registry.find(row.purpose) else { continue };
         for up in registry.path(at) {
             if duty(scope, row) { duties[up].0 += row.amount; }
