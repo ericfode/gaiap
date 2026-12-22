@@ -986,11 +986,17 @@ class Standard(Case):
         self.assertEqual(self.shelved(3, kept, more=round_trip), [("282000", "940", "60", str(360 * HOURS))])
         self.assertEqual(self.shelved(3, more=round_trip), [("300000", "1000", None, str(360 * HOURS))])
 
-    def test_goods_sent_on_are_used_here(self):
-        def sent(books):
-            books.carry("on", 345, "plate", 100, 30000, "aurora", "borealis")
-            books.carry("back", 346, "plate", 30, 9000, "borealis", "aurora")
-        self.assertEqual(self.shelved(3, ("plate", None, "supply"), more=sent)[0], (str(300 * (930 - 130)), "800", "130", str(360 * HOURS)))
+    def test_goods_sent_on_are_used_here_as_far_as_somebody_used_them_up(self):
+        def sent(there, word="expense:supplies", how="out:used"):
+            def more(books):
+                books.carry("on", 345, "plate", 100, 30000, "aurora", "borealis")
+                books.carry("back", 346, "plate", 30, 9000, "borealis", "aurora")
+                if there:
+                    books.add("there", 347, "use", "place=borealis purpose=store", f"cr {300 * there} asset:stock item=plate > {word} item=plate allocated\nitem:plate {there} held:free > {how}")
+            return more
+        for more, used in ((sent(0), 60), (sent(40), 60 + 40), (sent(70), 60 + 70), (sent(70, "expense:goods", "out:sold"), 60), (sent(70, "asset:wip:goods lot=job-9", "out:spent lot=job-9"), 60 + 70)):
+            [row] = [row for row in self.shelved(3, ("plate", "aurora", "supply"), more=more) if row[2]]
+            self.assertEqual(row, (str(300 * (1000 - 100 + 30 - used)), str(930 - used), str(used), str(360 * HOURS)))
 
     def harbor(self, named=True):
         books = Desk(50000)

@@ -240,7 +240,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | Dear to make or fetch | `dear-make` `dear-fetch` | goods cost more when they reached a place than an independent ask there |
 | Against each other | `crossed-trades` | one purpose bought an item at a place for more than another sold it there |
 | Idle pilots | `idle-time` | a pilot was idle for a quarter or more of the recorded hours online |
-| Stock that never moves | `still-stock` | none of it left since the middle of the period, and for at least half of `limits.idleMs`. Of goods declared for use only what is above the use of three periods |
+| Stock that never moves | `still-stock` | none of it left since the middle of the period, and for at least half of `limits.idleMs`. Of goods declared for use only what is above the use of three periods. What was sent on counts as used here, but never more than all of Lantern used up |
 | Ships that never fly | `idle-asset` | a ship or a machine was in use at no time since the middle of the period, and for at least half of `limits.idleMs`. In use means: a trip, a job or an hour of work names it, or it went to another place. Asked only for an item of which the books name at least one |
 | Waits too long | `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | it is past its due date. Without a date: it is open longer than every one of its kind that ended. If fewer than three ended: longer than half of `limits.idleMs` |
 | Too little per hour | `low-per-hour` | an `earn` purpose brought less for an hour of work than `limits.perHour` asks, even if every gap turns out well |
