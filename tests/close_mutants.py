@@ -1,4 +1,4 @@
-"""Plant one mistake at a time in gaiap close and see tests/close.py fail: tc check --only close_mutants --with [--only WORDS] [--part K/N]"""
+"""Plant one mistake at a time in gaiap close and see tests/close.py fail: tc check --only close_mutants --with [--only PATTERN] [--part K/N]"""
 
 import argparse
 from pathlib import Path
@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+NOT_NOTICED, REFUSED = "is not noticed", "is refused by the compiler"
 MISTAKES = (
     ("frame", "the first moment of the period belongs to it", "if time <= period.from {", "if time < period.from {"),
     ("frame", "what came after the cutoff counts", "if past(entry.admitted, period.known) || past(", "if past("),
@@ -16,10 +17,10 @@ MISTAKES = (
     ("frame", "what nobody admitted counts", "(Some(time), Some(_)) =>", "(Some(time), _) =>"),
     ("frame", "members are not close to the faction", '["self", "member", "related"]', '["self", "related", "related"]'),
     ("frame", "a wallet has no keeper", "self.kinds.get_key_value(name).map(|own| *own.0)", "self.kinds.get_key_value(place).map(|own| *own.0)"),
-    ("frame", "separate books may mix", "if book(j.element(m.from)) == book(j.element(m.to)) { continue; }", "if amounts(m) { continue; }"),
+    ("frame", "separate books may mix", "if book(j.element(m.from)) == book(j.element(m.to)) { continue; }", "if book(j.element(m.from)) == book(j.element(m.from)) { continue; }"),
     ("frame", "the oldest of two equal entries is dropped first", "(entry.0, u32::MAX - entry.1)", "(entry.0, entry.1)"),
     ("frame", "entries that cancel out are named", "if size == 0 { return; }", ""),
-    ("frame", "an entry without a time is sorted by when it was seen last", "entry.effective.or(entry.observed).or(entry.admitted)", "entry.effective.or(entry.admitted).or(entry.observed)"),
+    ("frame", "entries of one moment stand by name, not by when they were booked", "[entry.effective, entry.admitted]", "[entry.effective, None]"),
     ("view", "credits moved between our tills are received and paid", "if gives && takes { return Ok(()); }", ""),
     ("view", "an explained gap stays in the cash flow", "if m.clears.is_none() { return Ok(None); }", "if m.clears.is_none() || m.amount > 0 { return Ok(None); }"),
     ("view", "explaining an old gap takes back a flow of this period", "stage(entry, &self.period) != Stage::During || ", ""),
@@ -41,10 +42,11 @@ MISTAKES = (
     ("equity", "all of the result repeats", "if class.repeats { out.repeatable += gained; }", "if class.repeats || true { out.repeatable += gained; }"),
     ("goods", "goods carried to another place are sold there", "if takes && same { cost.moved -= amount; }", "if false { cost.moved -= amount; }"),
     ("goods", "carried goods vanish on the way", "self.piles[to].moved += amount;", ""),
-    ("goods", "found goods make the others cheaper", ' && CHART[class].code != "in:found"', ""),
-    ("goods", "goods without a price have one", "self.unpriced += closing;", ""),
+    ("goods", "found goods make the others cheaper", 'Element::In if CHART[class].code != "in:found" => came', "Element::In => came"),
+    ("goods", "goods without a price have one", "Element::Held => self.unpriced += closing,", "Element::Held => {}"),
     ("goods", "fitted modules carry the cost of the stock", '(line == "in-service", [item', "(false, [item"),
-    ("goods", "an estimate is taken from goods that cost nothing", "if units > 0 && cost > 0", "if units > 0"),
+    ("goods", "goods that cost nothing have an unknown cost", "if units > 0 && cost >= 0", "if units > 0 && cost > 0"),
+    ("goods", "units without a cost make the others cheaper", "if priced { known } else { -known }", "if priced { known } else { 0 }"),
     ("gaps", "an explained gap stays open", "name.and_then(|name| explained.get(&name)).copied().unwrap_or(0)", "name.and_then(|name| explained.get(&name)).copied().unwrap_or(0) * 0"),
     ("gaps", "a found good is worth less than its part", "(whole + units - 1) / units", "whole / units"),
     ("gaps", "the cost of missing goods is missing credits", '!matches!(f.class(other).line, "stock" | "plant" | "work-in-progress")', '!matches!(f.class(other).line, "plant" | "work-in-progress")'),
@@ -122,22 +124,22 @@ MISTAKES = (
 
 def chosen():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", default="", help="plant only the mistakes with these words")
+    parser.add_argument("--only", default="", help="plant only the mistakes that this pattern finds")
     parser.add_argument("--part", default="1/1", help="K/N plants every Nth mistake from the Kth")
-    parser.add_argument("--seeds", default="0-120")
+    parser.add_argument("--seeds", default="0-120", help="random journals for each mistake")
     args = parser.parse_args()
     part, parts = map(int, args.part.split("/"))
-    return [row for row in MISTAKES if args.only in f"{row[0]}: {row[1]}"][part - 1::parts], args.seeds
+    return [row for row in MISTAKES if re.search(args.only, f"{row[0]}: {row[1]}")][part - 1::parts], args.seeds
 
 
 def tried(copy, seeds):
     built = subprocess.run(["tc", "build"], cwd=copy, capture_output=True, text=True)
     if built.returncode:
-        return "is refused by the compiler", built.stdout + built.stderr
+        return REFUSED, built.stdout + built.stderr
     program = copy / "build" / "inside" / "gaiap"
     done = subprocess.run([sys.executable, "-B", copy / "tests" / "close.py", program, seeds, "--failfast"], cwd=copy, capture_output=True, text=True)
     found = re.search(r"^(?:FAIL|ERROR): (\w+)", done.stderr, re.M)
-    return (found[1] if found else "is not noticed" if not done.returncode else done.stderr[-500:]), done.stderr
+    return found[1] if found else done.stderr[-500:] if done.returncode else NOT_NOTICED, done.stderr
 
 
 def main():
@@ -148,7 +150,7 @@ def main():
         shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("build", ".git", "__pycache__"))
         subprocess.run(["git", "init", "--quiet", copy], check=True)
         clean, wrong = tried(copy, seeds)
-        if clean != "is not noticed":
+        if clean != NOT_NOTICED:
             sys.exit(f"The tests fail without a mistake: {clean}\n{wrong}")
         for module, name, right, wrong in rows:
             file = copy / "crates" / "close" / "src" / f"{module}.rt"
@@ -159,8 +161,8 @@ def main():
             found, told = tried(copy, seeds)
             file.write_text(text)
             print(f"{module}: {name}: {found}", flush=True)
-            if not found.startswith("test_"):
-                missed.append(f"{module}: {name}: {found}\n{told[:1500] if 'compiler' in found else ''}")
+            if found in (NOT_NOTICED, REFUSED):
+                missed.append(f"{module}: {name}: {found}\n{told[:1500]}")
     print(f"{len(rows)} mistakes planted, {len(missed)} not found", *missed, sep="\n")
     sys.exit(bool(missed))
 

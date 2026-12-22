@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use ledger::chart::{CHART, Class, Element};
@@ -56,7 +55,7 @@ impl<'a> Frame<'a> {
     pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> R<Frame<'a>> {
         apart(j)?;
         let mut order: Vec<u32> = (0..j.entries.len() as u32).collect();
-        order.sort_by(|a, b| in_time(j, &j.entries[*a as usize], &j.entries[*b as usize]));
+        order.sort_by_key(|at| in_time(j, &j.entries[*at as usize]));
         let heads = CHART.iter().map(head).collect();
         let kinds = p.parties.iter().map(|party| (party.id.as_str(), party.kind.as_str())).collect();
         Ok(Frame { j, p, refs, rows, order, rank: ranks(j), heads, kinds })
@@ -178,14 +177,8 @@ fn apart(j: &Journal) -> R<()> {
     Ok(())
 }
 
-fn in_time(j: &Journal, a: &Entry, b: &Entry) -> Ordering {
-    clocks(a).cmp(&clocks(b)).then_with(|| j.text(a.id).cmp(j.text(b.id)))
-}
-
-fn clocks(entry: &Entry) -> [u64; 2] {
-    let happened = entry.effective.or(entry.observed).or(entry.admitted);
-    let told = entry.admitted.or(entry.observed).or(entry.effective);
-    [happened, told].map(|time| time.unwrap_or(u64::MAX))
+fn in_time<'a>(j: &'a Journal, entry: &Entry) -> ([Option<u64>; 2], &'a str) {
+    ([entry.effective, entry.admitted], j.text(entry.id))
 }
 
 fn ranks(j: &Journal) -> Vec<u32> {

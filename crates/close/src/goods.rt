@@ -24,6 +24,7 @@ pub struct Pile<'a> {
     pub closing: i128,
     pub unpriced: i128,
     pub cost: Cost,
+    known: i128,
     ways: BTreeMap<usize, i128>,
     states: BTreeMap<usize, i128>,
     trail: Trail,
@@ -132,10 +133,10 @@ impl<'a> Goods<'a> {
     pub fn average(&self, item: &str) -> Option<(i128, i128)> {
         let (mut units, mut cost) = (0, 0);
         for pile in self.piles.iter().filter(|pile| pile.item == item) {
-            units += pile.opening + pile.came();
+            units += pile.known;
             cost += pile.cost.opening + pile.cost.added;
         }
-        if units > 0 && cost > 0 { Some((cost, units)) } else { None }
+        if units > 0 && cost >= 0 { Some((cost, units)) } else { None }
     }
 }
 
@@ -145,24 +146,28 @@ impl<'a> Pile<'a> {
     }
 
     fn take(&mut self, f: &Frame, now: &View, cell: usize) {
-        let (class, element, closing) = (f.j.classes[cell], f.class(cell).element, now.closing(cell));
-        if worth(f, cell) {
-            self.cost.opening += now.opening[cell];
-            self.cost.closing += closing;
-        } else if held(f, cell) {
-            self.opening += now.opening[cell];
-            self.closing += closing;
-            *self.states.entry(class).or_insert(0) += closing;
-        } else if element == Element::Held {
-            self.unpriced += closing;
-        } else if good(f.unit(cell)).is_some() {
-            *self.ways.entry(class).or_insert(0) += natural(element, now.turnover(cell));
+        let (class, priced) = (f.j.classes[cell], good(f.unit(cell)).is_some());
+        let (element, opening, closing) = (CHART[class].element, now.opening[cell], now.closing(cell));
+        let came = natural(element, now.turnover(cell));
+        match element {
+            _ if worth(f, cell) => {
+                self.cost.opening += opening;
+                self.cost.closing += closing;
+            }
+            Element::Held if priced => {
+                self.opening += opening;
+                self.closing += closing;
+                *self.states.entry(class).or_insert(0) += closing;
+            }
+            Element::Held => self.unpriced += closing,
+            _ => if priced { *self.ways.entry(class).or_insert(0) += came; }
         }
-    }
-
-    fn came(&self) -> i128 {
-        let known = |class: usize| CHART[class].element == Element::In && CHART[class].code != "in:found";
-        self.ways.iter().filter(|way| known(*way.0)).map(|way| *way.1).sum()
+        let known = match element {
+            Element::Held => opening,
+            Element::In if CHART[class].code != "in:found" => came,
+            _ => 0,
+        };
+        self.known += if priced { known } else { -known };
     }
 
     fn quiet(&self) -> bool {

@@ -29,13 +29,16 @@ pub fn check(doc: &J, last: &J) -> R<Check> {
         for (own, amount) in told { check.same(&own.join(":"), amount, 0); }
     }
     let goods = |row: &J| [word(row, "item"), word(row, "place")].join(":");
-    let mut told: BTreeMap<String, &J> = BTreeMap::new();
-    for row in rows(last, "resources")?.iter().filter(|row| single(row)) { told.insert(goods(row), row); }
-    for row in rows(doc, "resources")?.iter().filter(|row| single(row)) {
-        let (part, then) = (goods(row), row.at("prior")?.at("then")?);
-        let Some(old) = told.get(&part) else { continue };
-        check.same(&part, num(old, "closing")?, num(then, "closing")?);
-        check.same(&part, num(old.at("cost")?, "closing")?, num(then, "cost")?);
+    let mut then: BTreeMap<String, [i128; 2]> = BTreeMap::new();
+    for row in rows(doc, "resources")? {
+        let own = row.at("prior")?.at("then")?;
+        then.insert(goods(row), [num(own, "closing")?, num(own, "cost")?]);
+    }
+    for row in rows(last, "resources")?.iter().filter(|row| single(row)) {
+        let part = goods(row);
+        let [closing, cost] = then.get(&part).copied().unwrap_or([0; 2]);
+        check.same(&part, num(row, "closing")?, closing);
+        check.same(&part, num(row.at("cost")?, "closing")?, cost);
     }
     check.same("net", num(last.at("result")?, "net")?, num(doc.at("result")?.at("prior")?.at("then")?, "net")?);
     Ok(check)

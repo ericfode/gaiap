@@ -49,7 +49,7 @@ fn ask(kind: &str) -> &'static str {
         "unresolved" => "The answer to this command was lost. Did it happen?",
         "unseen" => "Nobody has heard of this ship for a long time. Is it still there?",
         "no-purpose" => "This was booked without a purpose. What was it for?",
-        "no-time" => "Nobody said when this happened. It counts in no period until then.",
+        "no-time" => "Its time is missing. It counts in no period until somebody names it.",
         _ => "This goal has no record. What was reached?",
     }
 }
@@ -198,7 +198,7 @@ fn unseen<'a>(f: &Frame<'a>, own: &Hours<'a>) -> Option<Question<'a>> {
     if !own.here || !silent { return None; }
     Some(Question {
         worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship,
-        since: own.last, whom: some(own.flown_by), ..Question::new("unseen")
+        since: own.last, whom: some(own.actor), ..Question::new("unseen")
     })
 }
 
