@@ -246,11 +246,11 @@ case("313", "313-permit", "A permit costs 10 cr for 10 days. It becomes a cost e
      then={4 * DAY: {"equity:opening": -100_00, "asset:cash": 90_00, "asset:right": 7_00, "expense:fee": 3_00}})
 
 case("314", "314-rent", "A rent of 7 cr for the week is owed on day 7 and paid on day 9", "A cost of day 7. Nothing is owed after day 9",
-     {"equity:opening": -100_00, "asset:cash": 93_00, "expense:upkeep": 7_00},
+     {"equity:opening": -100_00, "asset:cash": 93_00, "expense:upkeep": 7_00, "clock memo:due": 0},
      start(),
      ("spend", {"by": [line("payable", 7_00, lot="rent-1", dueMs=str(9 * DAY))], "into": [line("upkeep")]}, {**AURORA, "party": "yard"}, {"t": 7 * DAY}),
      ("pay", {"from": [cash(7_00)], "to": [line("payable", lot="rent-1")]}, {"party": "yard"}, {"t": 9 * DAY}),
-     then={7 * DAY: {"equity:opening": -100_00, "asset:cash": 100_00, "liability:payable": -7_00, "expense:upkeep": 7_00}})
+     then={7 * DAY: {"equity:opening": -100_00, "asset:cash": 100_00, "liability:payable": -7_00, "expense:upkeep": 7_00, "clock memo:due": 9 * DAY}})
 
 case("316", "316-promise", "Lantern promises to buy water for 100 cr, and later for only 60. It carries a package, and losing that would cost 300 cr", "No debt. Two notes: 60 promised, 300 at risk",
      {"equity:opening": -100_00, "asset:cash": 100_00, "cr memo:committed": 60_00, "cr memo:exposed": 300_00},

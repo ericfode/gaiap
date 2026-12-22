@@ -91,6 +91,7 @@ pub fn balance(b: &mut Books, mut from: Vec<End>, mut to: Vec<End>) -> R<()> {
 }
 
 pub fn pair(b: &mut Books, from: &mut Vec<End>, to: &mut Vec<End>) -> R<()> {
+    for ends in [&mut *from, &mut *to] { ends.retain(|end| end.amount > 0); }
     while let (Some(one), Some(other)) = (from.first().copied(), to.first().copied()) {
         let amount = one.amount.min(other.amount);
         require(one.cell != other.cell, "").map_err(|_| format!("{} stands on both sides", b.account(one.cell)))?;

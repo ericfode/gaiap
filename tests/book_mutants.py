@@ -55,7 +55,7 @@ MISTAKES = (
     ("book/money", "a debt is as sure as cash", "let agreed = b.basis == Basis::Observed && CLAIMS", "let agreed = b.basis == Basis::Asserted && CLAIMS"),
     ("book/money", "money may go round in one account", 'require(one.cell != other.cell, "")', 'require(one.cell != other.cell || amount > 0, "")'),
     ("book/money", "a promise stays after it was paid", 'lower(b, "memo:committed", all)?;', ""),
-    ("book/money", "a claim stays after it was paid", 'lower(b, "memo:claimed", back)?;', 'lower(b, "memo:claimed", 0 * back)?;'),
+    ("book/money", "a claim stays after it was paid", 'lower(b, "memo:claimed", back)?;', 'let none: u64 = back;\n    lower(b, "memo:claimed", none.min(0))?;'),
     ("book/money", "a licence is used up at once", "release(b.has(cell), span, gone)", "release(b.has(cell), span, span)"),
     ("book/money", "a day of a licence is paid twice", "b.put(id, Lot { since: b.now, ..lot });", ""),
     ("book/money", "a settled debt still falls due", 'if b.code(cell) == "memo:due" { b.set(cell, 0)?; }', ""),

@@ -73,10 +73,10 @@ class World:
         return self.tell(old["kind"], old["at"], data, **own)
 
     def late(self):
-        known = {}
+        known, visit = {}, self.one([1, 1, 80])
         for event in self.events:
             time = int(event["admittedMs"]) + (self.pick.randint(1, 40) if self.chance(0.25) else 0)
-            known[event["id"]] = max(time, known.get(event["corrects"], 0))
+            known[event["id"]] = max(-(-time // visit) * visit, known.get(event["corrects"], 0))
         return [{**event, "admittedMs": str(known[event["id"]])} for event in self.events]
 
     def amount(self):

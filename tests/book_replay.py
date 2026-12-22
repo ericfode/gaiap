@@ -283,7 +283,7 @@ class Books:
 
     def pair(self, source, target):
         need(sum(end[1] for end in source) == sum(end[1] for end in target), "the sides differ")
-        self.match([list(end) for end in source], [list(end) for end in target])
+        self.match([list(end) for end in source if end[1]], [list(end) for end in target if end[1]])
 
     def match(self, source, target):
         rank = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"].index
