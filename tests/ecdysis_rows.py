@@ -226,7 +226,7 @@ class Books:
                         off[place, move["unit"]] += amount
         for row in self.early:
             place = row["place"] if row["place"].split(":")[0] in ("wallet", "hold", "tank", "locker", "bunker", "bids", "asks") else row["place"].split(":")[0]
-            off[place, unit(row["item"]) if "item" in row else "cr"] += int(row["units"] or row["amount"])
+            off[place, unit(row["item"] or "cr")] += int(row["units"] or row["amount"])
         return Counter({key: sums[key] - off[key] for key in {*sums, *off}})
 
     def apart(self, rows):

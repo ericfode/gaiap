@@ -17,7 +17,7 @@ mod told;
 mod trips;
 mod worth;
 
-use ledger::model::{Names, valid};
+use ledger::model::{Names, Sym, valid};
 use wire::{J, R, file, obj, parse, s};
 use story::{Story, txt};
 
@@ -108,27 +108,27 @@ impl Story<'_> {
             let cash = *unit == self.cr;
             let station = self.names.find(self.station(*place)).unwrap_or(*place);
             let worth = if cash { Some(one.amount) } else { self.market.brings(station, *unit, one.amount) };
-            let name = |sym: ledger::model::Sym| if sym.is_none() { J::Null } else { s(self.text(sym)) };
-            let row = obj(vec![
-                ("what", s(what)), ("place", name(*place)), ("item", if cash { J::Null } else { s(self.bare(*unit)) }), ("units", if cash { J::Null } else { txt(one.amount) }), ("amount", if cash { txt(one.amount) } else { J::Null }),
-                ("times", txt(one.count)), ("worth", worth.map(txt).unwrap_or(J::Null)), ("sinceMs", txt(one.since as i128)), ("whom", name(one.who)), ("first", name(one.id)),
-            ]);
+            let mut row = vec![("what", s(what))];
+            row.extend(self.amount(*place, *unit, one.amount));
+            row.extend(vec![("times", txt(one.count)), ("worth", worth.map(txt).unwrap_or(J::Null)), ("sinceMs", txt(one.since as i128)), ("whom", self.known(one.who)), ("first", self.known(one.id))]);
             let goods = if cash { String::new() } else { format!(", {} {}", one.amount, self.bare(*unit)) };
             let whom = if one.who.is_none() { String::new() } else { format!(", ask {}", self.text(one.who)) };
             let says = format!("{}: {what} ({}{goods}, {} times{whom})", worth.map(credits).unwrap_or("worth unknown".to_string()), self.text(*place), one.count);
-            rows.push((worth.unwrap_or(-1), row, says));
+            rows.push((worth.unwrap_or(-1), obj(row), says));
         }
         rows.sort_by_key(|row| -row.0);
         rows
     }
 
-    fn early_rows(&self) -> Vec<J> {
-        let mut rows = Vec::new();
-        for ((place, unit), amount) in &self.ahead {
-            if *amount == 0 { continue; }
-            let cash = *unit == self.cr;
-            rows.push(obj(vec![("place", s(self.text(*place))), if cash { ("amount", txt(*amount)) } else { ("item", s(self.bare(*unit))) }, ("units", if cash { J::Null } else { txt(*amount) })]));
-        }
-        rows
+    fn early_rows(&self) -> Vec<J> { self.ahead.iter().filter(|row| *row.1 != 0).map(|((place, unit), amount)| obj(self.amount(*place, *unit, *amount))).collect() }
+
+    fn amount(&self, place: Sym, unit: Sym, amount: i128) -> Vec<(&'static str, J)> {
+        let (cash, null) = (unit == self.cr, || J::Null);
+        vec![
+            ("place", self.known(place)), ("item", if cash { null() } else { s(self.bare(unit)) }), ("units", if cash { null() } else { txt(amount) }),
+            ("amount", if cash { txt(amount) } else { null() }),
+        ]
     }
+
+    fn known(&self, name: Sym) -> J { if name.is_none() { J::Null } else { s(self.text(name)) } }
 }
