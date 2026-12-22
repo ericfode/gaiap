@@ -30,14 +30,13 @@ type Refusable<T> = { readonly ok: true; readonly value: T } | { readonly ok: fa
 export const runWorld = async (world: World, outDir: string): Promise<void> => {
   const store = await openWorldStore(world)
   try {
-    await playWorld(store, world)
     const target = join(outDir, world.name)
     mkdirSync(target, { recursive: true })
-    for (const slice of world.slices) {
-      const rows = await exportRows(store, world, slice)
+    await playWorld(store, world, async (slice) => {
+      const rows = await exportRows(store, slice)
       writeFileSync(join(target, `${slice.name}.ndjson`), `${rows.join("\n")}\n`)
       console.log(`${world.name}/${slice.name}: ${String(rows.length)} rows`)
-    }
+    })
     writeFileSync(join(target, "reports.json"), `${JSON.stringify(await reportsOf(store, world), null, 1)}\n`)
   } finally {
     await store.close()
@@ -104,7 +103,11 @@ const insertOrder = async (store: StoreHandle, world: World, order: Order): Prom
   }
 }
 
-const playWorld = async (store: StoreHandle, world: World): Promise<void> => {
+const playWorld = async (store: StoreHandle, world: World, take: (slice: Slice) => Promise<void>): Promise<void> => {
+  const waiting = world.slices.toSorted((one, other) => one.takenAtMs - other.takenAtMs)
+  const takeUntil = async (ms: number): Promise<void> => {
+    while (waiting[0] !== undefined && waiting[0].takenAtMs < ms) await take(waiting.shift() as Slice)
+  }
   let clock = world.openedAtMs
   let batch = 0
   let control = 0
@@ -119,6 +122,7 @@ const playWorld = async (store: StoreHandle, world: World): Promise<void> => {
   const ctx = contextOf(store, () => clock, () => { control += 1; return String(control) })
   for (const action of world.actions) {
     if (action.atMs < clock) throw new Error(`${world.name} goes back in time at ${String(action.atMs)}`)
+    await takeUntil(action.atMs)
     clock = action.atMs
     if (action.kind === "facts") {
       batch += 1
@@ -127,6 +131,7 @@ const playWorld = async (store: StoreHandle, world: World): Promise<void> => {
       await settle(brain)
     } else await applyControl(ctx, store, action, facilityBuildSpec)
   }
+  await takeUntil(Infinity)
 }
 
 const settle = async (brain: ReturnType<typeof createBrain>): Promise<void> => {
@@ -160,17 +165,18 @@ const applyControl = async (
   }
 }
 
-const exportRows = async (store: StoreHandle, world: World, slice: Slice): Promise<readonly string[]> => {
+const exportRows = async (store: StoreHandle, slice: Slice): Promise<readonly string[]> => {
   await store.query(
-    "SELECT set_config('gaiap.epoch', $1, false), set_config('gaiap.from_ms', $2, false), set_config('gaiap.until_ms', $3, false)",
-    [slice.epoch, String(slice.fromMs), String(slice.untilMs)],
+    `SELECT set_config('gaiap.epoch', $1, false), set_config('gaiap.books_ms', $2, false), set_config('gaiap.from_ms', $3, false),
+       set_config('gaiap.until_ms', $4, false)`,
+    [slice.epoch, String(slice.booksMs), String(slice.fromMs), String(slice.untilMs)],
   )
   const lines: string[] = []
   for (const statement of readFileSync(join(HERE, "rows.sql"), "utf8").split(/;\n\n/u)) {
     const { rows } = await store.query<{ readonly line?: string }>(statement)
     for (const row of rows) if (row.line !== undefined) lines.push(row.line)
   }
-  return lines.map((line) => line.replace(/("snapshot_ms":")[0-9]+"/u, `$1${String(world.nowMs)}"`))
+  return lines.map((line) => line.replace(/("snapshot_ms":")[0-9]+"/u, `$1${String(slice.takenAtMs)}"`))
 }
 
 const reportsOf = async (store: StoreHandle, world: World): Promise<unknown> => {

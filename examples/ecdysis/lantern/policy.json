@@ -3,8 +3,8 @@
  "entity": "lantern",
  "period": {
   "fromMs": "1799999999999",
-  "toMs": "1800014399999",
-  "knownByMs": "1800014399999"
+  "toMs": "1800012600000",
+  "knownByMs": "1800012600000"
  },
  "prior": null,
  "pools": "place",

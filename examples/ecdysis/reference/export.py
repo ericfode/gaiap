@@ -1,58 +1,25 @@
-"""Reads a gaiap-ecdysis/1 export and ties every posting to the fact that caused it and the time it became known."""
+"""Ties every posting to the fact that caused it and the time it became known, and builds each export on the one before it."""
 import collections
 import json
 import re
-from decimal import Decimal
-from pathlib import Path
 
-REGISTER = Path(__file__).resolve().parent.parent / "accounts.json"
+from rows import HERE, TABLES, centi, in_order, joined, need, some, summed, whole
+
+HOUR = 3_600_000
+KEPT = 6 * 24 * HOUR
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
 FLIGHTS = {"spacemolt_ship/switch_ship", "spacemolt_ship/scrap_ship", "spacemolt_ship/sell_ship_to_order"}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
-TREASURY, STORES = "asset:faction_treasury", {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
+WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
+STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
 Look = collections.namedtuple("Look", "at id places")
 PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
-class Refused(Exception):
-    pass
-
-
-def need(holds, text):
-    if not holds:
-        raise Refused(text)
-
-
-def centi(value):
-    return int((Decimal(value) * 100).to_integral_value(rounding="ROUND_HALF_UP"))
-
-
-def read(path):
-    tables = collections.defaultdict(list)
-    order = []
-    with open(path) as lines:
-        for at, line in enumerate(lines, 1):
-            try:
-                row = json.loads(line, parse_float=Decimal)
-            except ValueError as why:
-                raise Refused(f"line {at}: {why}") from why
-            need(isinstance(row, dict) and set(row) == {"table", "row"}, f"line {at}: a line holds a table and a row")
-            tables[row["table"]].append(row["row"])
-            order.append(row["table"])
-    need(order and order[0] == "export", "the file does not start with its export line")
-    need(tables["export"][0]["format"] == "gaiap-ecdysis/1", "unknown export version")
-    need(order[-1] == "end" and len(tables["end"]) == 1, "the file has no end line, so it is cut short")
-    for name, count in tables["end"][0].items():
-        if not name.endswith("_in_other_epochs"):
-            need(len(tables[name]) == int(count), f"{name}: {len(tables[name])} rows, but the end line says {count}")
-    need(not int(tables["end"][0]["postings_in_other_epochs"]), "the export leaves out postings of other epochs, so its balances do not add up. Export every epoch")
-    return tables
-
-
 class Register:
     def __init__(self):
-        book = json.loads(REGISTER.read_text())
+        book = json.loads((HERE / "accounts.json").read_text())
         self.bases, self.parties, self.rows, self.known = book["bases"], book["parties"], [], {}
         for row in book["accounts"]:
             pattern = re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^:]+)", re.escape(row["account"]))
@@ -83,7 +50,10 @@ class Fact:
         asked = payload if payload.get("tool") else later
         self.seen = {one["name"]: one.get("detail") or {} for one in payload.get("events") or []}
         self.details = asked.get("details") or {}
-        self.args = payload.get("args") or {}
+        self.args = asked.get("args") or {}
+        self.request = asked.get("requestId")
+        self.sent = min(at, int(asked.get("decisionAtMs") or at))
+        self.nobody, self.nowhere = (None, None) if evidence else ("before", "elsewhere")
         self.pilot = self.event.get("pilot_id")
         self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
@@ -120,31 +90,96 @@ class Fact:
 
 
 class Export:
-    def __init__(self, tables):
-        self.tables = tables
-        head = tables["export"][0]
-        self.start, self.end, self.snapshot = int(head["from_ms"]) - 1, int(head["until_ms"]) - 1, int(head["snapshot_ms"])
-        need(self.start > 0, "the window has no start")
-        self.register = Register()
-        self.received = {f"postgres:{row['seq']}": int(row["received_at_ms"]) for row in tables["game_facts"]}
-        self.events = {row["event_id"]: row for row in tables["events"]}
-        self.reread = {row["source_group_id"]: int(row["updated_at_ms"]) for row in tables["fact_interpretations"]}
+    def __init__(self, file, last=None):
+        head = file["export"][0]
+        self.last, self.heads = last, [*(last.heads if last else []), head]
+        self.snapshot = int(head["snapshot_ms"])
+        self.end = min(int(head["until_ms"]) - 1, self.snapshot)
+        self.start = int(head["books_ms"]) - 1
+        self.follows(int(head["from_ms"]))
+        whole(file)
+        self.tables = joined(last.tables, file) if last else file
+        self.late(int(head["from_ms"]) - 1, int(head["until_ms"]))
+        self.register = last.register if last else Register()
+        self.met = {**dict.fromkeys((leg["posting_id"] for leg in file["postings"]), self.snapshot), **(last.met if last else {})}
+        self.received = {f"postgres:{row['seq']}": int(row["received_at_ms"]) for row in self.tables["game_facts"]}
+        self.events = {row["event_id"]: row for row in self.tables["events"]}
+        self.sent = self.requests()
+        self.versions = collections.defaultdict(list)
+        for row in self.tables["fact_interpretations"]:
+            self.versions[row["source_group_id"]].append((int(row["interpretation_version"]), int(row["updated_at_ms"])))
         self.pilots = {}
-        for row in tables["pilot_checkpoints"]:
+        for row in self.tables["pilot_checkpoints"]:
             self.pilots[row["name"]] = self.pilots[row["pilot_id"]] = row["pilot_id"]
         self.facts, self.owner, self.before = {}, {}, {}
         self.tie()
-        for id, event in self.events.items():
-            if id in self.received and id not in self.facts:
-                fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
-                if fact.sunk or fact.causes & FLIGHTS:
-                    self.facts[id] = fact
-        for id, at in self.before.items():
-            if id in self.facts:
-                self.facts[id].at = min(at, self.facts[id].at)
-        self.vouched = {}
-        looks = (look for look in (*self.sights(), *self.stores(), *self.treasury()) if self.start < look.at <= min(self.end, self.snapshot))
+        self.openings = self.opened()
+        self.old = last.old if last else {row["account_id"][len(WALLET):] for row in file["balances"]
+                                          if row["account_id"].startswith(WALLET) and int(row["opening_scaled"])}
+        self.begin = self.start if self.old else self.start + HOUR
+        self.joined = self.joiners()
+        self.vouched = last.vouched if last else {}
+        looks = (look for look in (*self.sights(), *self.stores(), *self.treasury()) if self.start < look.at <= self.end)
         self.looks = sorted(looks, key=lambda look: (look.at, look.id, list(look.places)))
+
+    def follows(self, begin):
+        need(self.start > 0, "the books have no beginning")
+        if self.last is None:
+            need(begin == self.start + 1, f"nobody exported the time from {self.start + 1} to {begin - 1}")
+            return
+        need(self.start == self.last.start, "two files belong to books that begin at different times")
+        need(self.snapshot > self.last.snapshot, "two files were taken at the same moment")
+        need(begin - 1 <= self.last.end, f"nobody exported the time from {self.last.end + 1} to {begin - 1}")
+        need(self.end >= self.last.end, "a later file ends before the one it follows")
+
+    def late(self, at, until):
+        rest = summed(self.tables["balances"], "before_scaled", "within_scaled")
+        for leg in self.tables["postings"]:
+            if int(leg["at_ms"]) < until:
+                rest[leg["account_id"], leg["unit"]] -= int(leg["delta_scaled"])
+        rest = some(rest)
+        if rest:
+            account = min(rest)[0]
+            need(self.last and at <= self.snapshot - KEPT, f"{account}: a change from before this file is in no file. Export again from an earlier hour")
+            lines, group = collections.Counter(), f"late:{self.by_hand()}"
+            blank = dict.fromkeys(TABLES["postings"]["columns"])
+            for (account, unit), amount in rest.items():
+                lines[unit] += 1
+                self.tables["postings"].append({
+                    **blank, "posting_id": f"{group}/{unit}/{lines[unit]}", "group_id": group, "at_ms": str(at), "unit": unit, "line_no": str(lines[unit]),
+                    "account_id": account, "delta_scaled": str(amount), "basis": "audit_adjustment"})
+            self.tables["postings"].sort(key=in_order)
+
+    def by_hand(self):
+        done = (int(row["at_ms"]) for row in self.tables["audit_actions"])
+        return min((at for at in done if at > self.last.snapshot), default=self.snapshot)
+
+    def opened(self):
+        opening = some(summed(self.tables["balances"], "opening_scaled"))
+        if self.last is None:
+            return [(0, opening)]
+        return self.last.openings if opening == self.last.openings[-1][1] else [*self.last.openings, (self.by_hand(), opening)]
+
+    def opening(self, now):
+        return [opening for since, opening in self.openings if since <= now][-1]
+
+    def joiners(self):
+        first = {}
+        for leg in self.tables["postings"]:
+            if leg["basis"] == "starter_capital" and leg["pilot_id"] in leg["account_id"].split(":"):
+                first.setdefault(leg["pilot_id"], int(leg["at_ms"]))
+        return {pilot: at for pilot, at in first.items() if at > self.begin and pilot not in self.old}
+
+    def member(self, name, at):
+        return name in self.pilots and self.joined.get(self.pilots[name], at) <= at
+
+    def requests(self):
+        sent = {}
+        for id, row in self.events.items():
+            fact = Fact(id, int(row["at_ms"]), None, id, row)
+            if fact.request:
+                sent[fact.request] = min(fact.sent, sent.get(fact.request, fact.sent))
+        return sent
 
     def sights(self):
         for row in self.tables["sights"]:
@@ -160,16 +195,18 @@ class Export:
                 yield Look(int(row["observed_at_ms"]), row["source_fact_id"], {place: {f"item:{item}": int(units) for item, units in row["quantities_json"].items()}})
 
     def treasury(self):
-        total = sum(int(row["before_scaled"]) for row in self.tables["balances"] if row["account_id"] == TREASURY)
-        readings = collections.OrderedDict()
+        total = self.openings[-1][1].get((TREASURY, "cr"), 0)
+        held, looks = [(0, total)], {}
         for leg in self.tables["postings"]:
             if leg["account_id"] == TREASURY:
-                total += int(leg["delta_scaled"])
-                readings[int(leg["at_ms"])] = leg["event_id"], total
-        last = int(self.tables["export"][0]["treasury_seen_ms"] or 0)
-        named = [id for id, event in self.events.items() if int(event["at_ms"]) == last and event["payload_json"].get("tool") == "spacemolt_faction"]
-        readings.setdefault(last, (min(named, default=f"treasury:{last}"), total))
-        for at, (id, amount) in readings.items():
+                at, total = int(leg["at_ms"]), total + int(leg["delta_scaled"])
+                held.append((at, total))
+                if leg["event_id"]:
+                    looks[at] = leg["event_id"], total
+        for at in {int(head["treasury_seen_ms"]) for head in self.heads if head["treasury_seen_ms"]} - set(looks):
+            named = [id for id, event in self.events.items() if int(event["at_ms"]) == at and event["payload_json"].get("tool") == "spacemolt_faction"]
+            looks[at] = min(named, default=f"treasury:{at}"), [amount for when, amount in held if when <= at][-1]
+        for at, (id, amount) in looks.items():
             yield Look(at, id, {"treasury": {"cr": amount}})
 
     def tie(self):
@@ -182,13 +219,23 @@ class Export:
             fact, since = self.caused(at, group)
             for leg in legs:
                 basis = leg["basis"]
+                self.register.find(leg["account_id"], leg["unit"])
                 need(basis in self.register.bases, f"{group}: unknown basis {basis}")
                 need(basis == "nrv_mark" or self.register.bases[basis], f"{group}: rows with basis {basis} are no books")
                 other, known = leg["event_id"], since
                 if known is None and "|" not in group and other in self.received and other != fact.evidence:
                     known = self.received[other]
+                known = known and min(known, self.met[leg["posting_id"]])
                 fact.legs.append((known, {**leg, "amount": int(leg["delta_scaled"])}))
                 self.owner[leg["posting_id"]] = fact
+        for id, event in self.events.items():
+            if id in self.received and id not in self.facts:
+                fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
+                if fact.sunk or fact.causes & FLIGHTS:
+                    self.facts[id] = fact
+        for id, at in self.before.items():
+            if id in self.facts:
+                self.facts[id].at = min(at, self.facts[id].at)
 
     @staticmethod
     def balanced(group, legs):
@@ -204,9 +251,7 @@ class Export:
         if kind == "postgres":
             need(head in self.received, f"{group}: its fact is not in the export")
             need(not tail or tail.startswith("suspense:") or re.fullmatch(r"v\d+", tail), f"{group}: unknown kind of group")
-            again = tail.startswith("v")
-            need(not again or head in self.reread, f"{group}: nobody says when it was read again")
-            return self.fact(head, at, self.received[head], head), self.reread[head] if again else None
+            return self.fact(head, at, self.received[head], head), self.reread(head, int(tail[1:])) if tail.startswith("v") else None
         if kind == "station-storage":
             source = "postgres:" + rest.rsplit(":", 1)[1]
             if tail:
@@ -219,6 +264,8 @@ class Export:
             return self.fact(head, at, max(clocks, default=self.snapshot)), None
         if kind in ("prior_cash_open", "bounty_prior_accrual"):
             return self.fact(group.replace("|", "/"), at, self.clock(kind, group)), None
+        if kind == "late":
+            return self.fact(group, at, int(rest)), None
         need(kind in ("prior_cash_release", "bounty_prior_settle"), f"{group}: unknown kind of group")
         source = self.facts.get(rest) if kind == "prior_cash_release" else self.owner.get(group.rsplit(":", 1)[1])
         known = self.clock(kind, group)
@@ -235,5 +282,10 @@ class Export:
         exact = [row for row in named if (row["args_json"].get("sourceGroupId") or "?") in group]
         return max((int(row["at_ms"]) for row in exact or named), default=self.snapshot)
 
+    def reread(self, group, version):
+        later = [one for one in self.versions[group] if one[0] >= version]
+        need(later, f"{group}|v{version}: nobody says when it was read again")
+        return min(later)[1]
+
     def times(self):
-        return sorted({known for fact in self.facts.values() for known, _ in fact.legs if known is not None})
+        return sorted({*(known for fact in self.facts.values() for known, _ in fact.legs if known is not None), *(since for since, _ in self.openings)})

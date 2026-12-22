@@ -1,48 +1,78 @@
 """Tells the story again at every moment something new became known, and turns the differences into revisions."""
 import policy
-from export import Export, need
-from story import HOUR, Story
+from export import HOUR, Export
+from story import Story
 
 FIELDS = ("kind", "effectiveMs", "observedMs", "evidence", "at", "data")
 
 
-def told(export):
-    chains, out, story = {}, [], None
-    export.vouched = Story(export, 0).vouched()
-    for now in [0, *export.times()]:
-        story = Story(export, now)
-        for id, event in story.events.items():
-            old = chains.get(id)
-            if old and all(old[field] == event[field] for field in FIELDS):
-                continue
-            need(not old or (old["kind"], old["effectiveMs"]) == (event["kind"], event["effectiveMs"]), f"{id} changed its kind")
-            need(not old or old["kind"] != "void", f"{id} was taken back before")
-            chains[id] = link(id, event, old, now)
-            out.append(chains[id])
-        for id, old in chains.items():
-            if id not in story.events and old["kind"] != "void":
-                chains[id] = link(id, {**old, "kind": "void", "data": {}, "known": now}, old, now)
-                out.append(chains[id])
-    return out, story
+class Teller:
+    def __init__(self):
+        self.export, self.story, self.known = None, None, -1
+        self.chains, self.roots, self.events, self.periods = {}, {}, [], []
+
+    def read(self, file):
+        self.export = export = Export(file, self.export)
+        if export.last is None:
+            export.vouched = Story(export, 0).vouched()
+        beside = dict([*worked(export), *fought(export)])
+        for now in sorted({self.known + 1, *(time for time in export.times() if time > self.known)}):
+            self.story = Story(export, now)
+            self.compare({**self.story.events, **beside}, now)
+        self.known = max(export.snapshot, export.end, *(event["admittedMs"] for event in self.events))
+        self.periods.append(self.period())
+
+    def compare(self, told, now):
+        for id, event in told.items():
+            event = {**event, "data": renamed(event["data"], self.roots)} if self.roots else event
+            old = self.chains.get(id)
+            if old and old["kind"] != "void":
+                if all(old[field] == event[field] for field in FIELDS):
+                    continue
+                if (old["kind"], old["effectiveMs"]) != (event["kind"], event["effectiveMs"]):
+                    old = self.link(id, taken_back(old, now), now)
+            if old and old["kind"] == "void":
+                self.roots[id] = f"{self.roots.get(id, id)}/again"
+                del self.chains[id]
+            self.link(id, event, now)
+        for id, old in list(self.chains.items()):
+            if id not in told and old["kind"] != "void":
+                self.link(id, taken_back(old, now), now)
+
+    def link(self, id, event, now):
+        old, name = self.chains.get(id), self.roots.get(id, id)
+        admitted = max(event["known"], now, event["observedMs"] or 0, event["effectiveMs"], old["admittedMs"] if old else 0)
+        revision = old["revision"] + 1 if old else 1
+        name = name if not old else f"{name}/void" if event["kind"] == "void" else f"{name}/v{revision}"
+        self.chains[id] = {**event, "id": name, "admittedMs": admitted, "revision": revision, "corrects": old["id"] if old else None}
+        self.events.append(self.chains[id])
+        return self.chains[id]
+
+    def period(self):
+        last = self.periods[-1] if self.periods else None
+        same = last and last["toMs"] == self.export.end
+        start = self.export.start if last is None else last["fromMs"] if same else last["toMs"]
+        return {"fromMs": start, "toMs": self.export.end, "knownByMs": self.known}
 
 
-def link(id, event, old, now):
-    admitted = max(event["known"], now, event["observedMs"] or 0, event["effectiveMs"], old["admittedMs"] if old else 0)
-    revision = old["revision"] + 1 if old else 1
-    name = id if not old else f"{id}/void" if event["kind"] == "void" else f"{id}/v{revision}"
-    return {**event, "id": name, "admittedMs": admitted, "revision": revision, "corrects": old["id"] if old else None}
+def taken_back(event, now):
+    return {**event, "kind": "void", "data": {}, "known": now}
 
 
-def plain(id, kind, at, evidence, dims, data, known=None):
+def renamed(value, roots):
+    if isinstance(value, dict):
+        return {key: roots.get(inner, inner) if key == "of" else renamed(inner, roots) for key, inner in value.items()}
+    return [renamed(inner, roots) for inner in value] if isinstance(value, list) else value
+
+
+def plain(id, kind, at, evidence, dims, data, known):
     dims = {key: value for key, value in dims.items() if value is not None}
-    return {"id": id, "kind": kind, "effectiveMs": at, "observedMs": at, "admittedMs": max(at, known or at), "revision": 1,
-            "corrects": None, "evidence": evidence, "at": dims, "data": data}
+    return id, {"kind": kind, "effectiveMs": at, "observedMs": at, "evidence": evidence, "at": dims, "data": data, "known": known}
 
 
 def worked(export):
     for row in export.tables["rollup_revision_pilot_hourly"]:
-        start, order, pilot = int(row["bucket_start_ms"]), row["order_id"], row["pilot_id"]
-        at, active = min(start + HOUR - 1, export.snapshot), int(row["active_socket_ms"])
+        start, order, pilot, active = int(row["bucket_start_ms"]), row["order_id"], row["pilot_id"], int(row["active_socket_ms"])
         spans = (("work", active), ("offline", int(row["assigned_berth_ms"]) - active))
         data = {"time": [{"as": name, "amount": str(amount)} for name, amount in spans if amount > 0]}
         spent = [{"unit": unit, "amount": row[key]} for unit, key in (("tokens", "tokens_total"), ("micro_usd", "direct_cash_usd_micro")) if int(row[key])]
@@ -50,7 +80,7 @@ def worked(export):
             data["spent"] = spent
         if any(data.values()):
             id = f"hour:{start}:{row['order_revision_id']}:{pilot}"
-            yield plain(id, "work", at, [id], {"purpose": order, "actor": pilot}, data)
+            yield plain(id, "work", start, [id], {"purpose": order, "actor": pilot}, data, min(start + HOUR - 1, export.snapshot))
     for row in export.tables["order_cycles"]:
         at, name = int(row["ended_at_ms"]), "washouts" if row["is_washout"] else "cycles"
         known = export.received.get(row["cycle_id"], at)
@@ -79,10 +109,10 @@ def row(entity, epoch, event):
             "revision": event["revision"], "corrects": event["corrects"], "evidence": event["evidence"], "at": event["at"], "data": event["data"]}
 
 
-def convert(tables, entity):
-    export = Export(tables)
-    events, story = told(export)
-    events += [*worked(export), *fought(export)]
-    events.sort(key=lambda event: (event["admittedMs"], event["effectiveMs"], event["id"]))
+def convert(files, entity):
+    teller = Teller()
+    for file in sorted(files, key=lambda file: int(file["export"][0]["snapshot_ms"])):
+        teller.read(file)
+    export, events = teller.export, sorted(teller.events, key=lambda event: (event["admittedMs"], event["effectiveMs"], event["id"]))
     rows = [row(entity, policy.epoch(export), event) for event in events]
-    return rows, policy.policy(export, entity, events), policy.left_out(export, entity, story)
+    return rows, policy.policy(export, entity, events, teller.periods), policy.left_out(export, entity, teller.story)

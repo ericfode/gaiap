@@ -1,12 +1,12 @@
 """Tells what every fact did as gaiap events, one fact after the other, with a small shadow of the books."""
 import collections
 
-from export import Fact, centi, need
+from export import TREASURY, WALLET, Fact
 from fleet import Fleet
-from pairs import add, cell, line, pairs
+from pairs import HELD, add, cell, line, pairs
+from rows import centi, need
 from scene import Gap, Lot, Scene
 
-HOUR = 3_600_000
 MARKET = ("sell", "buy")
 FUELED = "fuel from another ship"
 
@@ -14,14 +14,12 @@ FUELED = "fuel from another ship"
 class Story:
     def __init__(self, export, now):
         self.export, self.now = export, now
-        self.events, self.lots, self.jobs, self.gaps, self.joined = {}, {}, collections.OrderedDict(), {}, {}
-        self.free, self.ahead, self.marks, self.notes = (collections.Counter() for _ in range(4))
+        self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
+        self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
         self.heard, self.hears, self.inside = collections.Counter(), 0, []
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
-        self.fresh = not any(int(row["before_scaled"]) for row in export.tables["balances"] if row["account_id"].startswith("asset:pilot_wallet:"))
-        self.begin = export.start + HOUR if self.fresh else export.start
         self.pairs = {}
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
@@ -39,7 +37,7 @@ class Story:
             self.tell(fact)
         for look in looks:
             self.count(look)
-        self.fleet.expire(min(export.end, export.snapshot))
+        self.fleet.expire(export.end)
 
     def put(self, fact, slot, kind, data, at=None, rests=(), effective=None, observed=None, known=0):
         id, number = f"{fact.id}/{slot}", 2
@@ -54,9 +52,15 @@ class Story:
         return id
 
     def at(self, account, unit, fact, pilot, incoming=True):
-        leg = {"account_id": account, "unit": unit, "pilot_id": pilot, "base_id": fact.place, "amount": 1 if incoming else -1,
-               "group_id": fact.id, "line_no": 0}
-        return cell(self.export.register, fact, leg)
+        return cell(self.export.register, fact, {"account_id": account, "unit": unit, "pilot_id": pilot, "base_id": fact.place, "amount": 1 if incoming else -1})
+
+    def purse(self, fact, pair):
+        pilot, item = pair.pilot or fact.pilot, pair.unit[5:]
+        if pair.unit == "cr":
+            account = f"{WALLET}{pilot}" if pilot else TREASURY
+        else:
+            account = f"stock:pilot_cargo:{pilot}:{item}" if pilot else f"stock:lockbox:{pair.base or fact.place}:{item}"
+        return self.at(account, pair.unit, fact, pilot)
 
     def shift(self, where, unit, amount):
         if where.role in ("escrow", "goods") and where.lot:
@@ -83,7 +87,9 @@ class Story:
             for where, way in ((pair.sink, 1), (pair.source, -1)):
                 if where.early:
                     self.early(where, pair.unit, way * pair.amount)
-        told = [pair for pair in told if pair.source.key != pair.sink.key]
+        if fact.id.startswith("late:"):
+            told = [pair for pair in told if self.touches(pair)]
+        told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
         orders = list(dict.fromkeys(pair.order for pair in told if pair.order))
         scenes = collections.OrderedDict()
         for pair in told:
@@ -97,13 +103,52 @@ class Story:
             if job:
                 Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
 
+    def touches(self, pair):
+        ends = {pair.source.role, pair.sink.role}
+        if ends <= HELD or ends & (HELD - {"claim"}):
+            return True
+        self.renamed[pair.unit, pair.source.account, pair.sink.account] += pair.amount
+        return False
+
+    def cleared(self, fact, told):
+        if not any("gap" in (pair.source.role, pair.sink.role) for pair in told):
+            return told
+        wallet, nobody = (self.at(account, "cr", fact, fact.pilot) for account in (f"{WALLET}{fact.pilot}", "equity:unattributed"))
+        told = [pair for pair in told if {pair.source.role, pair.sink.role} != {"gap"}]
+        for how, mine, other in (("missing", "source", "sink"), ("found", "sink", "source")):
+            loose = collections.OrderedDict()
+            for pair in told:
+                if getattr(pair, mine).role == "gap":
+                    key = getattr(pair, other).key
+                    loose[key] = pair._replace(amount=pair.amount + (loose[key].amount if key in loose else 0))
+            told = [pair for pair in told if getattr(pair, mine).role != "gap"]
+            gaps = self.unsolved(fact, how, "cr", {wallet.place}, sum(pair.amount for pair in loose.values()))
+            for pair in loose.values():
+                left = pair.amount
+                for gap in gaps:
+                    part = min(left, gap.left)
+                    if part:
+                        gap.left -= part
+                        left -= part
+                        told.append(pair._replace(amount=part, **{mine: getattr(pair, mine).explaining(gap)}))
+                if left:
+                    self.notes["a receipt names more money than was seen to move since its command"] += 1
+                    told.append(pair._replace(amount=left, **{mine: wallet}))
+                    told.append(pair._replace(amount=left, **{mine: nobody, other: wallet}))
+        return told
+
+    def unsolved(self, fact, how, unit, places, amount):
+        sent = self.export.sent.get(fact.request, fact.sent)
+        fits = [gap for gap in self.gaps if gap.left and gap.at >= sent and (gap.how, gap.unit) == (how, unit) and gap.where.place in places]
+        return sorted(fits, key=lambda gap: (gap.left != amount, gap.at, gap.id))
+
     def shown(self, look):
         return Fact(look.id, look.at, self.export.received.get(look.id, self.export.snapshot), look.id)
 
     def count(self, look):
         data, opens = {}, {}
         for place, seen in look.places.items():
-            first = self.fresh and look.at <= self.begin and place not in self.counted
+            first = look.at <= self.export.begin and place not in self.counted
             self.counted.add(place)
             ours = collections.Counter(seen)
             for lot in self.lots.values():
@@ -149,7 +194,7 @@ class Story:
         for where, unit, amount in parts:
             amount -= self.ahead.pop((where.key, unit), 0)
             if amount < 0 and where.role != "claim":
-                self.strange(fact, "missing", [(where, unit, -amount, None)], {})
+                self.strange(fact, "missing", [(where, unit, -amount)], {})
             elif amount and where.role == "claim":
                 opens["balances"].append({"as": where.row["as"], "lot": where.lot, "party": where.row["party"], "amount": str(abs(amount))})
             elif amount and where.role == "plant":
@@ -214,37 +259,34 @@ class Story:
         self.put(fact, f"begin/{lot}", "begin", data, {**at, "lot": lot, "place": place, "party": party})
 
     def strange(self, fact, how, parts, at):
-        data, roots = {"how": how}, []
-        for where, unit, amount, root in parts:
+        data, left = {"how": how}, []
+        for where, unit, amount in parts:
             rest = abs(self.explained(where, unit, amount if how == "found" else -amount))
             if not rest:
                 continue
             if where.lot and where.lot not in self.lots:
                 self.enter(fact, where, [], at)
             add(data, unit, line(unit, rest, where.hold))
-            roots.append((root, where, unit, rest))
+            left.append((where, unit, rest))
             self.doubted.setdefault(where.place, fact.at)
             self.shift(where, unit, rest if how == "found" else -rest)
-        if roots:
+        if left:
             id = self.put(fact, how, "gap", data, at)
-            for root, where, unit, rest in roots:
-                self.gaps[root] = Gap(id, how, where, unit, rest)
+            self.gaps += [Gap(id, fact.at, how, where, unit, rest) for where, unit, rest in left]
 
     def open(self):
         export, start = self.export, Fact("opening", self.export.start, self.export.start)
         parts, guests = [], collections.Counter()
-        for row in export.tables["balances"]:
-            amount, unit = int(row["before_scaled"]), row["unit"]
-            if not amount or unit in ("usd", "tokens"):
+        for (account, unit), amount in export.opening(self.now).items():
+            if unit in ("usd", "tokens"):
                 continue
-            leg = {"account_id": row["account_id"], "unit": unit, "pilot_id": "before", "base_id": "elsewhere", "amount": 1, "group_id": "", "line_no": 0}
-            where = cell(export.register, start, leg)
+            where = self.at(account, unit, start, None)
             if where.role == "guest":
                 guests[unit] -= amount
             elif where.role == "between" or (where.role == "plant" and unit != "cr") or (amount < 0 and where.row.get("begins") == "plant"):
-                self.notes[f"{row['account_id']} held {amount} before the books"] += 1
+                self.notes[f"{account} held {amount} before the books"] += 1
             elif where.role == "plant":
-                where.place = row["account_id"].split(":")[3] if row["account_id"].count(":") > 2 else "elsewhere"
+                where.place = account.split(":")[3] if account.count(":") > 2 else "elsewhere"
                 where.lot = where.lot if where.row["lot"] == "station:{base}" else f"{where.lot.split(':')[0]}:{where.place}:before"
                 parts.append((where, unit, amount))
             elif where.role not in ("cause", "estimate"):
@@ -279,33 +321,33 @@ class Story:
         return [one for one in own if one[2]], custody
 
     def roots(self, start, parts):
-        inside = {leg["group_id"] for fact in self.facts for _, leg in fact.legs}
-        asked = collections.Counter()
+        cleared, since = collections.Counter(), {}
         for fact in self.facts:
-            for known, leg in fact.legs:
-                if leg.get("suspense_root_id") and (known is None or known <= self.now):
-                    asked[leg["suspense_root_id"]] += abs(leg["amount"])
+            for _, leg in fact.legs:
+                if leg.get("suspense_root_id") and leg["amount"] > 0:
+                    cleared[leg["suspense_root_id"]] += leg["amount"]
+                    since[fact.pilot] = min(self.export.sent.get(fact.request, fact.sent), since.get(fact.pilot, fact.at))
         for row in self.export.tables["suspense_roots"]:
-            amount = asked[row["root_id"]]
-            if row["source_group_id"] in inside or not amount:
-                continue
-            account = f"asset:pilot_wallet:{row['scope_key']}" if row["scope_kind"] == "pilot" else "asset:faction_treasury"
-            where = self.at(account, "cr", start, None)
-            how, sign = ("missing", 1) if row["direction"] == "expense" else ("found", -1)
-            parts = self.merged([*parts, (where, "cr", sign * amount)])
-            self.shift(where, "cr", -sign * amount)
-            id = self.put(start, f"{how}/{row['source_group_id'].replace('|', '/')}", "gap", {"how": how, "cash": [line("cr", amount, where.hold)]})
-            self.gaps[row["root_id"]] = Gap(id, how, where, "cr", amount)
+            amount = int(row["remaining_scaled"]) + cleared[row["root_id"]]
+            if amount and since.get(row["scope_key"], start.at + 1) <= int(row["opened_at_ms"]) <= start.at:
+                where = self.at(f"{WALLET}{row['scope_key']}", "cr", start, None)
+                how, sign = ("missing", 1) if row["direction"] == "expense" else ("found", -1)
+                parts = self.merged([*parts, (where, "cr", sign * amount)])
+                self.shift(where, "cr", -sign * amount)
+                id = self.put(start, f"{how}/{row['source_group_id'].replace('|', '/')}", "gap", {"how": how, "cash": [line("cr", amount, where.hold)]})
+                self.gaps.append(Gap(id, start.at, how, where, "cr", amount))
         return parts
 
     def between(self):
         gives, gets, pilots = collections.defaultdict(list), [], self.export.pilots
         for fact in self.facts:
-            ours = fact.other() in pilots
-            fueled = pilots.get(fact.args.get("target")) if "spacemolt/refuel" in fact.causes else None
+            ours = self.export.member(fact.other(), fact.at)
+            fueled = "spacemolt/refuel" in fact.causes and self.export.member(fact.args.get("target"), fact.at)
             for at, pair in enumerate(self.pairs[fact.id]):
                 left = None if pair.sink.held else Scene.word(fact, pair.sink, "out")
                 came = None if pair.source.held else Scene.word(fact, pair.source, "in")
+                if "gap" in (pair.source.role, pair.sink.role):
+                    continue
                 if pair.sink.role == "between" or pair.source.held and (ours and left in MARKET or fueled and left == "missing"):
                     other = fact.other("target")
                     gives[pair.unit, pair.amount].append((fact, at, pair, pilots.get(other, other)))
@@ -344,7 +386,7 @@ class Story:
         named = fact.other()
         if named is None:
             return "unknown" if trade else None
-        return None if named in self.export.pilots else named
+        return None if self.export.member(named, fact.at) else named
 
     @staticmethod
     def stated(fact, name):

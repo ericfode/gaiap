@@ -1,9 +1,9 @@
 """Tells what a lost ship cost, what came back from its wreck, and what became of goods that a mission handed out."""
 import collections
 
-from export import centi
 from fleet import Wreck
 from pairs import Pair, line
+from rows import centi
 
 FLOOR = 10_000
 CAUSES = ("combat", "police", "pirate", "wildlife", "self_destruct", "hazard")
@@ -15,8 +15,8 @@ class Losses:
         _, paid = self.split("insure")
         if paid:
             lot, days = f"policy:{self.fact.id}", paid[0][0].sink.row["days"]
-            life = {"in": "days", "units": str(days)}
-            self.put("insure", "begin", {"as": "prepaid", "cash": self.cash(paid), "life": life}, lot=lot, party=self.payer(paid))
+            party, life = self.payer(paid), {"in": "days", "units": str(days)}
+            self.begun("insure", {"as": "prepaid", "life": life}, paid, {"as": "advance", "lot": lot, "party": party}, lot=lot, party=party)
             self.story.fleet.insure(self.fact, lot, days, sum(pair.amount for pair, _ in paid))
 
     def casualty(self):
@@ -36,7 +36,6 @@ class Losses:
     def paid_out(self):
         story, fact = self.story, self.fact
         wallet = story.at(f"asset:pilot_wallet:{fact.pilot}", "cr", fact, fact.pilot)
-        wallet.root = f"{fact.id}:loss"
         net = self.taken(PAYOUT) - self.taken(CASUALTY)
         topped = story.free[wallet.place, "cr"] + net == FLOOR
         if "player_died" in fact.seen:
@@ -79,8 +78,7 @@ class Losses:
                 story.notes["a ship was lost, and nobody says whether it is one that we bought"] += 1
         if lines:
             data["goods"] = lines
-        if cash:
-            data["cash"] = self.cash(cash)
+        data |= self.cash(cash)
         if len(data) > 1:
             where = {"place": self.died("wreckPoiId") or self.died("wreckSystemId") or self.base} if sunk else {}
             id = self.put(f"lose/{cause}", "lose", data, **where)

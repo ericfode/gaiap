@@ -1,14 +1,16 @@
 """Check the ecdysis export, the register of its accounts, the oracle's books and the reference importer."""
 
 import copy
+import itertools
 import json
+import os
 import random
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,18 +18,20 @@ HERE = ROOT / "examples/ecdysis"
 sys.path.insert(0, str(HERE / "reference"))
 
 from events import convert
-from export import Refused, read
+from rows import Refused, read
 
 COLUMNS = json.loads((HERE / "columns.json").read_text())
 REGISTER = json.loads((HERE / "accounts.json").read_text())
+FIRST = HERE / "lantern/first-hour.ndjson"
 STORY = HERE / "lantern/rows.ndjson"
 LATER = HERE / "lantern/second-hour.ndjson"
 RULES = HERE / "every-rule/rows.ndjson"
-WORLDS = (STORY, LATER, RULES)
+WORLDS = (FIRST, STORY, LATER, RULES)
 HOUR = 3_600_000
 DAY = 24 * HOUR
 START = 1_800_000_000_000
 
+PARTS = ("opening_scaled", "before_scaled", "within_scaled", "after_scaled")
 FORMS = {"amount": r"-?\d+", "count": r"-?\d+", "time": r"\d+", "unit": r"cr|usd|tokens|item:.+"}
 DOCUMENTS = (dict, list)
 
@@ -72,6 +76,13 @@ GAIAP = {
     "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 983, "expense:premium": 1500,
 }
 
+HOURS = (
+    {"revenue": 14_500, "cost-of-sales": -3934, "operating-cost": -1618},
+    {"revenue": 17_200, "cost-of-sales": -1950, "operating-cost": -3998, "recovery": 20_000},
+)
+
+GIVEN_AWAY = {"item:water": 1}
+
 SHIPS = {
     "asset:cash": 5200, "asset:stock": 1750,
     "revenue:service": -3000, "revenue:grant": -9100, "revenue:recovery": -1750,
@@ -91,7 +102,7 @@ def some(sums):
 
 
 def closing(tables):
-    return summed(tables, "before_scaled", "within_scaled")
+    return summed(tables, *PARTS[:3])
 
 
 def rule(account, unit):
@@ -115,14 +126,16 @@ def folded(place, lot):
     return ":".join(parts[:{"locker": 2, "fitted": 1, "bay": 1, "field": 1}.get(parts[0], len(parts))])
 
 
-def held_by_ecdysis(tables):
-    cells = Counter()
+def held_by_ecdysis(tables, strangers=None):
+    cells = Counter({(unit, "gift"): -amount for unit, amount in (strangers or {}).items()})
     for (unit, account), amount in closing(tables).items():
         row = rule(account, unit)
         names = re.fullmatch(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^:]+)", re.escape(row["account"])), account).groupdict()
         place, lot = ((row.get(key) or "").format_map(defaultdict(lambda: "?", names)) or None for key in ("place", "lot"))
         if row["role"] in ("cash", "goods", "escrow", "claim") and not account.startswith("stock:self_transfer:"):
             cells[unit, folded(None if lot else place, lot)] += amount
+        elif row["role"] == "between":
+            cells[unit, "gift"] += amount
     return some(cells)
 
 
@@ -159,6 +172,22 @@ def disagreed(journal):
     return wrong
 
 
+def unexplained(journal):
+    left = Counter()
+    for entry in journal:
+        for at, move in enumerate(entry["moves"]):
+            amount = int(move["amount"])
+            if move["clears"]:
+                left[move["clears"].rsplit(":", 1)[0]] -= amount
+            elif move["unit"] == "cr" and move["basis"] == "unexplained":
+                left[entry["id"]] += amount
+            elif move["unit"].startswith("item:"):
+                for sign, end in ((-1, move["from"]), (1, move["to"])):
+                    if end["account"] in ("in:found", "out:missing"):
+                        left[move["unit"], {**entry["at"], **end}["place"]] += sign * amount
+    return some(left)
+
+
 def classes(journal):
     sums = Counter()
     for entry in journal:
@@ -183,12 +212,19 @@ class Books(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def booked(self, tables, entity="lantern"):
-        events, policy, left_out = convert(tables, entity)
-        (self.folder / "events.ndjson").write_text("".join(json.dumps(event) + "\n" for event in events))
+    def booked(self, *files, before=""):
+        told, policy, left_out = convert(list(files), "lantern")
+        events, journal = self.folder / "events.ndjson", self.folder / "journal.ndjson"
+        events.write_text("".join(json.dumps(event) + "\n" for event in told))
+        journal.write_text(before)
         (self.folder / "policy.json").write_text(json.dumps(policy))
-        (self.folder / "journal.ndjson").write_text(needs(self, "book", self.folder / "events.ndjson", self.folder / "policy.json"))
-        return read_lines(self.folder / "journal.ndjson"), left_out
+        journal.write_text(before + needs(self, "book", *(["--prior", journal] if before else []), events, self.folder / "policy.json"))
+        return read_lines(journal), left_out
+
+    def told(self, *since):
+        statement = json.loads(needs(self, "close", self.folder / "journal.ndjson", self.folder / "policy.json", *since))
+        self.assertEqual([check["id"] for check in statement["checks"] if not check["holds"]], [])
+        return statement
 
 
 class Export(unittest.TestCase):
@@ -255,16 +291,32 @@ class Export(unittest.TestCase):
             self.assertEqual(summed(tables, "within_scaled"), some(within), path.name)
             self.assertEqual(summed(tables, "within_count"), counts, path.name)
             evidenced = {(row["unit"], row["account_id"]): int(row["evidenced_scaled"]) for row in tables["accounts"]}
-            self.assertEqual(summed(tables, "before_scaled", "within_scaled", "after_scaled"), some(evidenced), path.name)
+            self.assertEqual(summed(tables, *PARTS), some(evidenced), path.name)
 
     def test_the_second_hour_opens_where_the_first_one_ends(self):
         first, second = read(STORY), read(LATER)
         cut = int(second["export"][0]["from_ms"])
-        sums = Counter(summed(first, "before_scaled"))
+        sums = Counter(summed(first, "opening_scaled"))
         for row in first["postings"]:
             if int(row["at_ms"]) < cut:
                 sums[row["unit"], row["account_id"]] += int(row["delta_scaled"])
-        self.assertEqual(some(sums), summed(second, "before_scaled"))
+        self.assertEqual(some(sums), summed(second, "opening_scaled"))
+
+    def test_the_first_look_at_the_books_is_the_start_of_the_later_one(self):
+        first, story = read(FIRST), read(STORY)
+        for name in ("events", "postings", "orders", "order_revisions"):
+            self.assertEqual(first[name], [row for row in story[name] if row in first[name]], name)
+        changed = {key: amount - summed(first, "opening_scaled").get(key, 0) for key, amount in summed(story, "opening_scaled").items()}
+        self.assertEqual(changed, {("cr", "asset:cash:restricted_reserve"): 1100, ("cr", "equity:opening_balance"): -1100,
+                                   ("cr", "expense:tax_and_bounty"): 5000, ("cr", "liability:payable:tax_and_bounty"): -5000})
+
+    def test_the_key_of_every_table_names_one_row(self):
+        for path in WORLDS:
+            for name, rows in read(path).items():
+                key = COLUMNS["tables"][name].get("key")
+                self.assertEqual(key is None, name in ("export", "end"), name)
+                if key:
+                    self.assertEqual(len({tuple(row[column] for column in key) for row in rows}), len(rows), f"{path.name}: {name}")
 
 
 class Oracle(unittest.TestCase):
@@ -319,7 +371,7 @@ class Accounts(unittest.TestCase):
 
 class Importer(Books):
     def test_the_events_are_the_committed_ones(self):
-        events, policy, left_out = convert(read(STORY), "lantern")
+        events, policy, left_out = convert([read(STORY)], "lantern")
         self.assertEqual("".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events), (HERE / "lantern/events.ndjson").read_text())
         self.assertEqual(json.dumps(policy, indent=1) + "\n", (HERE / "lantern/policy.json").read_text())
         self.assertEqual(json.dumps(left_out, indent=1) + "\n", (HERE / "lantern/left-out.json").read_text())
@@ -329,7 +381,7 @@ class Importer(Books):
         shuffled = copy.deepcopy(tables)
         for name in ("events", "game_facts", "accounts", "balances", "orders", "audit_actions"):
             random.Random(7).shuffle(shuffled[name])
-        self.assertEqual(convert(shuffled, "lantern"), convert(tables, "lantern"))
+        self.assertEqual(convert([shuffled], "lantern"), convert([tables], "lantern"))
 
     def test_the_importer_reads_only_the_documented_fields_of_a_document(self):
         for path in WORLDS:
@@ -339,7 +391,7 @@ class Importer(Books):
                 table, column = where.split(".")
                 for row in bare[table]:
                     row[column] = kept(row[column], {*listed["frame"], *listed["fields"]} or row[column])
-            self.assertEqual(convert(bare, "lantern"), convert(tables, "lantern"), path.name)
+            self.assertEqual(convert([bare], "lantern"), convert([tables], "lantern"), path.name)
 
     def test_the_story_books_to_the_amounts_worked_out_by_hand(self):
         journal, _ = self.booked(read(STORY))
@@ -347,15 +399,13 @@ class Importer(Books):
 
     def test_the_story_closes_with_every_check_and_the_result_worked_out_by_hand(self):
         self.booked(read(STORY))
-        statement = json.loads(needs(self, "close", self.folder / "journal.ndjson", self.folder / "policy.json"))
-        self.assertEqual([check["id"] for check in statement["checks"] if not check["holds"]], [])
-        self.assertEqual(statement["result"]["net"], "40200")
+        self.assertEqual(self.told()["result"]["net"], "40200")
 
     def test_gaiap_holds_what_ecdysis_holds(self):
         for path in (STORY, LATER):
             tables = read(path)
             journal, left_out = self.booked(tables)
-            self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(tables), path.name)
+            self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(tables, GIVEN_AWAY), path.name)
 
     def test_money_and_goods_agree_for_every_rule(self):
         tables = read(RULES)
@@ -366,8 +416,8 @@ class Importer(Books):
                              {key: amount for key, amount in want.items() if key[1].startswith(kind)}, kind)
 
     def test_what_ecdysis_holds_back_is_listed(self):
-        self.assertEqual(convert(read(STORY), "lantern")[2]["held_back"], [])
-        self.assertEqual(convert(read(RULES), "lantern")[2]["held_back"], [
+        self.assertEqual(convert([read(STORY)], "lantern")[2]["held_back"], [])
+        self.assertEqual(convert([read(RULES)], "lantern")[2]["held_back"], [
             {"account": "asset:faction_treasury", "reserved": "20000", "floor": "100000"},
             {"account": "stock:lockbox:aurora:water", "reserved": "0", "floor": "40"},
         ])
@@ -387,13 +437,32 @@ class Importer(Books):
         self.assertEqual(classes(journal), {"asset:cash": 10_000, "equity:opening": -10_000})
         self.assertEqual(left_out["own_fills"], [{"event": "postgres:5/give/postgres:4", "place": "aurora", "amount": "1400"}])
 
+    def test_what_comes_and_goes_in_one_fact_is_told_both_ways(self):
+        wallet, ore = "asset:pilot_wallet:pilot-1", "stock:pilot_cargo:pilot-1:ore"
+        for name, moves, want in (
+            ("sell", [("expense:exchange_or_service_fee", "revenue:market_sale", "cr", 300, "cash_realized"), ("expense:cogs_volume:ore", ore, "item:ore", 2, "cash_realized")],
+             {"revenue:goods": -300, "expense:fee": 300}),
+            ("complete_mission", [(wallet, "revenue:mission_or_bounty", "cr", 950, "cash_realized"),
+                                  ("expense:exchange_or_service_fee", "revenue:mission_or_bounty", "cr", 50, "cash_realized")],
+             {"asset:cash": 950, "revenue:service": -1000, "expense:fee": 50}),
+            ("travel", [("expense:fuel_burn:fuel", "revenue:extraction_volume:fuel", "item:fuel", 3, "cash_realized")], {}),
+        ):
+            world = World(["pilot-1"])
+            world.fact("pilot-1", "command", {}, [(ore, "equity:opening_balance:ore", "item:ore", 5, "starter_capital")])
+            world.fact("pilot-1", "command", world.command("spacemolt", name), moves)
+            journal, left_out = self.booked(world.tables())
+            self.assertEqual(held_by_gaiap(journal, left_out), some(world.held), name)
+            self.assertEqual(classes(journal), want, name)
+        self.assertEqual([(move["unit"], move["amount"], move["to"]["account"]) for entry in journal for move in entry["moves"] if move["unit"] == "item:fuel"],
+                         [("item:fuel", "3", "held:free"), ("item:fuel", "3", "out:used")])
+
     def test_our_own_prices_do_not_count(self):
-        _, policy, left_out = convert(read(RULES), "lantern")
+        _, policy, left_out = convert([read(RULES)], "lantern")
         found = [(one["item"], one["side"], one["price"], one["depth"], one["atMs"]) for one in policy["quotes"]]
         self.assertEqual(found, [
             ("ore", "ask", "300", "100", "1800000000000"), ("ore", "bid", "200", "100", "1800000000000"),
             ("steel", "ask", "3400", "100", "1800000000000"), ("steel", "bid", "3000", "100", "1800000000000"),
-            ("water", "ask", "1800", "40", "1800002150000"), ("water", "ask", "1500", "300", "1800002150000"),
+            ("water", "ask", "1500", "300", "1800002150000"), ("water", "ask", "1800", "40", "1800002150000"),
             ("water", "bid", "1400", "200", "1800002150000"), ("water", "bid", "1500", "5", "1800002150000"),
         ])
         self.assertEqual({one["standing"]: one["levels"] for one in left_out["price_levels"]},
@@ -492,7 +561,7 @@ class Ships(Books):
 
 class Counts(Books):
     def events(self, tables, kind):
-        return {event["id"]: event for event in convert(tables, "lantern")[0] if event["kind"] == kind}
+        return {event["id"]: event for event in convert([tables], "lantern")[0] if event["kind"] == kind}
 
     def test_counts_agree_with_the_books_and_find_what_ecdysis_never_books(self):
         more = {("postgres:207/count/v2", "item:ore", "aurora"): 7, ("postgres:207/count/v2", "item:steel", "aurora"): 2}
@@ -520,7 +589,7 @@ class Counts(Books):
         self.assertEqual([row["quantities_json"] for row in tank], [{"fuel": "400", "max_fuel": "1000"}])
         bunker = [one for event in self.events(tables, "count").values() for one in event["data"].get("goods", []) if one.get("place") == "bunker:aurora"]
         self.assertEqual(bunker, [{"item": "fuel", "units": "78", "place": "bunker:aurora"}])
-        self.assertNotIn("max_fuel", json.dumps(convert(tables, "lantern")))
+        self.assertNotIn("max_fuel", json.dumps(convert([tables], "lantern")))
 
     def opened(self, tables):
         found = {}
@@ -582,6 +651,289 @@ class Counts(Books):
         world.receive("pilot-2", "pilot-1", 3000)
         sums = classes(self.booked(world.tables())[0])
         self.assertEqual({code: amount for code, amount in sums.items() if code.startswith("revenue:")}, {"revenue:grant": -5200})
+
+
+COST, PAID = {"cost": 12}, "asset:pilot_wallet:pilot-1"
+SPENT = (
+    ("spacemolt/pay_bounty", {}, COST, "expense:tax_and_bounty", "expense:penalty"),
+    ("spacemolt/repair", {}, COST, "expense:hull_repair", "expense:upkeep"),
+    ("spacemolt/distress_signal", {}, COST, "expense:exchange_or_service_fee", "expense:fee"),
+    ("spacemolt_salvage/insure", {}, COST, "expense:insurance_premium", "asset:advance"),
+    ("spacemolt/prepay_tax", {}, COST, "asset:tax_prepayment", "asset:advance"),
+    ("spacemolt_shipping/post", {}, {**COST, "shipment_id": "shipment-1"}, "asset:shipping_escrow", "asset:restricted"),
+    ("spacemolt_citizenship/apply", {}, COST, "expense:citizenship_fee", "asset:restricted"),
+    ("spacemolt_facility/job_add", {}, {**COST, "job_id": "job-1"}, "expense:facility_labor:aurora", "asset:restricted"),
+    ("spacemolt_market/create_buy_order", {}, {"quantity_listed": 4, "price_each": 3, "total_cost": 12}, "expense:market_purchase", "asset:restricted"),
+    ("spacemolt_storage/deposit", {"target": "pilot-2"}, {"credits": 12}, "asset:transfer_control_out:fleet", "asset:restricted"),
+    ("spacemolt_storage/deposit", {"target": "vega"}, {"credits": 12}, "asset:transfer_control_out:fleet", "expense:aid"),
+    ("spacemolt_storage/deposit", {"target": "faction"}, {"credits": 12}, "asset:transfer_control_out:treasury", "asset:cash"),
+    ("spacemolt_facility/faction_build", {}, {**COST, "facility_id": "smelter-1"}, "asset:ppe:facilities:aurora", "asset:plant"),
+    ("spacemolt_ship/buy_listed_ship", {}, {**COST, "ship_id": "ship-9", "seller": "vega"}, "expense:market_purchase", "asset:plant"),
+    ("spacemolt/buy", {}, {"total_cost": 12}, "expense:market_purchase", "asset:advance"),
+)
+EARNED = (
+    ("spacemolt/complete_mission", {}, {"credits_earned": 12}, "revenue:mission_or_bounty", "revenue:service"),
+    ("spacemolt/unload_passenger", {}, {"credits_earned": 12}, "revenue:passenger_fare", "revenue:service"),
+    ("spacemolt_salvage/scrap_wreck", {}, {"credits_earned": 12}, "revenue:salvage_scrap", "revenue:service"),
+    ("spacemolt/sell", {}, {"credits_earned": 12}, "revenue:market_sale", "revenue:goods"),
+    ("spacemolt_storage/withdraw", {"target": "faction"}, {"credits": 12}, "asset:transfer_control_in:treasury", "asset:cash"),
+)
+
+
+LOOKS = ("before", "with", "after", "receipt")
+CARGO, TANK = "stock:pilot_cargo:pilot-1:steel", "stock:ship_tank:pilot-1:fuel"
+DEALS = (
+    ("spacemolt/buy", {"item_id": "steel", "quantity": 4, "total_cost": 12}, ("expense:market_purchase", PAID), (CARGO, "revenue:purchase_volume:steel")),
+    ("spacemolt/refuel", {"fuel": 4, "cost": 12}, ("expense:fuel_purchase", PAID), (TANK, "revenue:purchase_volume:fuel")),
+    ("spacemolt/sell", {"item_id": "steel", "quantity_sold": 4, "credits_earned": 12}, (PAID, "revenue:market_sale"), ("expense:cogs_volume:steel", CARGO)),
+)
+
+
+class Receipts(Books):
+    def closed(self, world, gone=0):
+        tables = world.tables()
+        journal, left_out = self.booked(tables)
+        want, have = held_by_ecdysis(tables, {"cr": gone}), held_by_gaiap(journal, left_out)
+        for key in ("cr", "policy"), ("cr", "purchase"), ("cr", "citizenship"), ("cr", "job"), ("cr", "ship"):
+            have.pop(key, None)
+        self.assertEqual(have, want)
+        self.assertEqual(disagreed(journal), {})
+        self.told()
+        return journal, left_out
+
+    def answered(self, old, seen, name, args, details, account, way, look="with"):
+        world = World(["pilot-1", "pilot-2"], 50_000)
+        world.fact("pilot-2", "command", world.command("spacemolt_faction", "deposit_credits"), [
+            ("asset:transfer_control_out:treasury", "asset:pilot_wallet:pilot-2", "cr", 20_000, "internal_transfer")])
+        ends = ("equity:unattributed", PAID) if way == "expense" else (PAID, "equity:unattributed")
+        for amount in old:
+            world.fact("pilot-1", "observed", {}, [(*ends, "cr", amount, "audit_adjustment")])
+        world.at += 20_000
+        moves, asked = [(*ends, "cr", seen, "audit_adjustment")] if seen else [], world.ask(name, **args)
+        if look == "before":
+            world.fact("pilot-1", "observed", {}, moves)
+        world.unclear("pilot-1", asked, *(moves if look == "with" else []))
+        if look == "after":
+            world.fact("pilot-1", "observed", {}, moves)
+        world.at += 300_000
+        world.answer("pilot-1", asked, details, account, way, 1200)
+        return world
+
+    def test_a_late_receipt_clears_the_gap_of_its_own_command_and_not_the_oldest_one(self):
+        for way, table, sign, how in (("expense", SPENT, 1, "missing"), ("income", EARNED, -1, "found")):
+            for name, args, details, account, code in table:
+                for look in ("before", "with", "after"):
+                    with self.subTest(name=name, args=args, look=look):
+                        journal, _ = self.closed(self.answered([700, 300], 1200, name, args, details, account, way, look), 1200 if code == "expense:aid" else 0)
+                        self.assertEqual(unexplained(journal), {f"postgres:4/{how}": 700, f"postgres:5/{how}": 300})
+                        sums = classes(journal)
+                        cash = 100_000 - sign * (1000 + 1200)
+                        want = {"asset:cash": cash, "equity:opening": -100_000, "equity:unidentified": sign * 1000}
+                        want[code] = want.get(code, 0) + sign * 1200
+                        self.assertEqual(sums, want)
+
+    @staticmethod
+    def dealt(name, details, paid, moved, money, goods):
+        world = World(["pilot-1"])
+        world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 50_000, "starter_capital"), *(
+            (place, f"equity:opening_balance:{item}", f"item:{item}", 9, "starter_capital") for place, item in ((CARGO, "steel"), (TANK, "fuel")))])
+        item, asked, looks = f"item:{moved[0 if moved[0] in (CARGO, TANK) else 1].split(':')[-1]}", world.ask(name), defaultdict(list)
+        for look, ends, unit, amount, nobody in ((money, paid, "cr", 1200, "equity:unattributed"), (goods, moved, item, 4, f"equity:unattributed:{item[5:]}")):
+            known = look == "receipt"
+            ends = ends if known else [end if end in (PAID, CARGO, TANK) else nobody for end in ends]
+            looks[look].append((*ends, unit, amount, "cash_realized" if known else "audit_adjustment"))
+        way, account = ("expense", paid[0]) if paid[1] == PAID else ("income", paid[1])
+        if looks["before"]:
+            world.fact("pilot-1", "observed", {}, looks["before"])
+        world.unclear("pilot-1", asked, *looks["with"])
+        if looks["after"]:
+            world.fact("pilot-1", "observed", {}, looks["after"])
+        world.answer("pilot-1", asked, details, account, way, 0 if money == "receipt" else 1200, *looks["receipt"])
+        return world
+
+    def test_money_and_goods_of_one_receipt_meet_whenever_each_was_seen(self):
+        for deal in DEALS:
+            bought = deal[2][1] == PAID
+            want = {"asset:cash": 48_800, "asset:stock": 1200} if bought else {"asset:cash": 51_200, "revenue:goods": -1200}
+            for money, goods in itertools.product(LOOKS, (*LOOKS, "never") if deal[0] == "spacemolt/buy" else LOOKS):
+                with self.subTest(name=deal[0], money=money, goods=goods):
+                    journal, left_out = self.closed(self.dealt(*deal, money, goods))
+                    self.assertEqual(unexplained(journal), {})
+                    self.assertEqual(classes(journal), {**want, "equity:opening": -50_000})
+                    ahead = {(row["unit"], int(row["amount"])) for row in left_out["booked_before_seen"]}
+                    self.assertEqual(ahead, {("item:steel", 4)} if goods == "never" else set())
+
+    def test_a_command_from_before_the_books_clears_only_what_moved_since(self):
+        for way, name, account, code, sign in (
+            ("expense", "spacemolt/repair", "expense:hull_repair", "expense:upkeep", 1), ("income", "spacemolt/complete_mission", "revenue:mission_or_bounty", "revenue:service", -1),
+        ):
+            world, asked = World(["pilot-1"]), {}
+            world.at = START - 60_000
+            world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 50_000, "starter_capital")])
+            for amount in 700, 1200, 300:
+                world.at += 5000
+                asked[amount] = world.ask(name)
+                world.fact("pilot-1", "observed", {}, [(*("equity:unattributed", PAID)[::sign], "cr", amount, "audit_adjustment")])
+            world.at = START + 10_000
+            world.answer("pilot-1", asked[1200], {}, account, way, 1200)
+            journal, _ = self.closed(world)
+            self.assertEqual(unexplained(journal), {f"opening/{'missing' if sign > 0 else 'found'}/postgres:4": 300})
+            self.assertEqual(classes(journal), {
+                "asset:cash": 50_000 - sign * 2200, "equity:opening": -(50_000 - sign * 700), "equity:unidentified": sign * 300, code: sign * 1200})
+
+    def test_a_receipt_without_a_reason_leaves_the_gap_open(self):
+        for way, account, how in (("expense", "expense:unclassified", "missing"), ("income", "revenue:unclassified", "found")):
+            journal, _ = self.closed(self.answered([700], 1200, "spacemolt/whistle", {}, COST, account, way))
+            self.assertEqual(unexplained(journal), {f"postgres:4/{how}": 700, f"postgres:5/{how}": 1200})
+
+    def test_a_receipt_that_names_more_than_was_seen_opens_a_gap_the_other_way(self):
+        for way, name, details, account, code, sign, hows in (
+            ("expense", "spacemolt/repair", COST, "expense:hull_repair", "expense:upkeep", 1, ("missing", "found")),
+            ("income", "spacemolt/complete_mission", {"credits_earned": 12}, "revenue:mission_or_bounty", "revenue:service", -1, ("found", "missing")),
+        ):
+            for seen in (900, 0):
+                journal, left_out = self.closed(self.answered([700, 300, 400], seen, name, {}, details, account, way))
+                self.assertEqual(unexplained(journal), {
+                    f"postgres:4/{hows[0]}": 700, f"postgres:5/{hows[0]}": 300, f"postgres:6/{hows[0]}": 400, f"postgres:8/{hows[1]}": 1200 - seen})
+                self.assertEqual(classes(journal)[code], sign * 1200)
+                self.assertIn({"note": "a receipt names more money than was seen to move since its command", "times": "1"}, left_out["notes"])
+
+
+class Continued(Books):
+    def grown(self, files):
+        journal, events, since = "", [], []
+        for count in range(1, len(files) + 1):
+            entries, left_out = self.booked(*files[:count], before=journal)
+            events, old = read_lines(self.folder / "events.ndjson"), events
+            self.assertEqual(events[:len(old)], old)
+            journal, statement = (self.folder / "journal.ndjson").read_text(), self.told(*since)
+            (self.folder / "statement.json").write_text(json.dumps(statement))
+            since = ["--prior", self.folder / "statement.json"]
+            yield entries, left_out, statement
+
+    def test_two_files_of_the_story_book_to_the_amounts_worked_out_by_hand(self):
+        (_, _, first), (journal, left_out, second) = self.grown([read(FIRST), read(STORY)])
+        for statement, groups in zip((first, second), HOURS):
+            self.assertEqual({one["group"]: int(one["amount"]) for one in statement["result"]["groups"] if int(one["amount"])}, groups)
+            self.assertEqual(int(statement["result"]["net"]), sum(groups.values()))
+        self.assertEqual(second["result"]["prior"]["then"], second["result"]["prior"]["now"])
+        self.assertEqual(classes(journal), GAIAP)
+        self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(read(STORY), GIVEN_AWAY))
+
+    def test_the_order_of_the_files_does_not_matter(self):
+        self.assertEqual(convert([read(STORY), read(FIRST)], "lantern"), convert([read(FIRST), read(STORY)], "lantern"))
+
+    def test_random_worlds_told_in_several_files_book_like_one(self):
+        for seed in range(12):
+            with self.subTest(seed=seed):
+                world = Random(seed, 10)
+                files = world.exports()
+                for tables, (journal, left_out, _) in zip(files, self.grown(files)):
+                    self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(tables))
+                once, left_out = self.booked(files[-1] if len(files) == 1 else world.tables(snapshot=max(known for known, _ in world.postings)))
+                self.assertEqual(classes(once), classes(journal))
+                self.assertEqual(held_by_gaiap(once, left_out), held_by_ecdysis(files[-1]))
+
+
+    def test_files_that_do_not_follow_each_other_are_refused(self):
+        first, story = read(FIRST), read(STORY)
+
+        def headed(tables, **head):
+            return {**tables, "export": [{**tables["export"][0], **{name: str(value) for name, value in head.items()}}]}
+        for files, reason in (
+            ([headed(first, books_ms=0)], "the books have no beginning"),
+            ([headed(first, from_ms=START + 5)], f"nobody exported the time from {START} to {START + 4}"),
+            ([first, headed(story, from_ms=START + HOUR + 5)], f"nobody exported the time from {START + HOUR} to {START + HOUR + 4}"),
+            ([first, read(LATER)], "two files belong to books that begin at different times"),
+            ([first, first], "two files were taken at the same moment"),
+            ([first, headed(story, until_ms=START + HOUR - 5)], "a later file ends before the one it follows"),
+        ):
+            with self.assertRaisesRegex(Refused, reason):
+                convert(files, "lantern")
+
+    def test_a_row_that_should_never_change_and_did_is_refused(self):
+        story = read(STORY)
+        story["events"][0] = {**story["events"][0], "at_ms": "1"}
+        with self.assertRaisesRegex(Refused, f"events {story['events'][0]['event_id']} is not the same in two files"):
+            convert([read(FIRST), story], "lantern")
+
+    def test_what_is_taken_back_and_told_again_gets_a_new_name(self):
+        world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", "revenue:mission_or_bounty")
+        drift, files = world.drift("pilot-1", 900), [world.tables()]
+        for version, cells in (2, ends), (3, ends[::-1]):
+            world.at += 60_000
+            world.post(f"{drift}|v{version}", drift, START + 2000, "pilot-1", [(*cells, "cr", 900, "cash_realized")], corrects=drift, known=world.at)
+            world.reread.append((world.at, {"source_group_id": drift, "interpretation_version": str(version), "updated_at_ms": str(world.at)}))
+            files.append(world.tables(snapshot=START + HOUR + world.at - START))
+        results = [classes(journal) for journal, _, _ in self.grown(files)]
+        found, earned = ({"asset:cash": 50_900, "equity:opening": -50_000, code: -900} for code in ("equity:unidentified", "revenue:service"))
+        self.assertEqual(results, [found, earned, found])
+        ids = [event["id"].removeprefix("postgres:2/") for event in read_lines(self.folder / "events.ndjson") if event["id"].startswith("postgres:2/")]
+        self.assertEqual(sorted(ids), ["count", "earn/mission", "earn/mission/void", "found", "found/again", "found/void"])
+
+    def test_a_pilot_who_joins_later_was_a_stranger_before(self):
+        world = World(["pilot-1", "pilot-2"])
+        ore, wallets = "stock:pilot_cargo:pilot-1:ore", [f"asset:pilot_wallet:{pilot}" for pilot in world.pilots]
+        world.fact("pilot-1", "command", {}, [
+            (wallets[0], "equity:opening_balance", "cr", 50_000, "starter_capital"), (ore, "equity:opening_balance:ore", "item:ore", 9, "starter_capital")])
+        world.give("pilot-1", "pilot-2", 1000)
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="ore", quantity_sold=2, counterpartyPilotId="pilot-2"), [
+            (wallets[0], "revenue:market_sale", "cr", 1400, "cash_realized"), ("expense:cogs_volume:ore", ore, "item:ore", 2, "cash_realized")])
+        world.at = START + 2 * HOUR
+        world.fact("pilot-2", "command", {}, [(wallets[1], "equity:opening_balance", "cr", 3000, "starter_capital")])
+        self.assertEqual(classes(self.booked(world.tables())[0]), {
+            "asset:cash": 53_400, "equity:opening": -50_000, "equity:contributed": -3000, "revenue:goods": -1400, "expense:aid": 1000})
+        kinds = {party["id"]: party["kind"] for party in json.loads((self.folder / "policy.json").read_text())["parties"]}
+        self.assertEqual((kinds["pilot-1"], kinds["pilot-2"]), ("member", "related"))
+        result = self.told()["result"]
+        self.assertEqual((result["net"], result["withoutFriends"]), ("400", "0"))
+
+    def test_a_locker_seen_late_was_always_there_unless_its_pilot_is_new(self):
+        world = World(["pilot-1", "pilot-2"])
+        world.fact("pilot-1", "command", {}, [("asset:pilot_wallet:pilot-1", "equity:opening_balance", "cr", 50_000, "starter_capital")])
+        world.at = START + 3 * HOUR
+        for pilot in world.pilots:
+            world.fact(pilot, "command", {}, [
+                (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", 10, "starter_capital"),
+                (f"stock:pilot_storage:{pilot}:aurora:ore", "equity:opening_balance:ore", "item:ore", 7, "starter_capital")])
+        ends = {(move["from"]["account"], {**entry["at"], **move["to"]}["place"], entry["effectiveMs"])
+                for entry in self.booked(world.tables())[0] for move in entry["moves"] if move["unit"] == "item:ore"}
+        self.assertEqual(ends, {("in:opening", "locker:aurora:pilot-1", str(START - 1)), ("in:given", "locker:aurora:pilot-2", str(START + 3 * HOUR + 2000))})
+
+    @staticmethod
+    def late(moves, begin):
+        world, changed = World(["pilot-1"], 50_000), START + 7 * DAY
+        world.drift("pilot-1", 900)
+        first, middle = world.tables(), world.tables(begin=START + HOUR, until=begin, snapshot=changed - 1)
+        world.post("postgres:2|v2", "postgres:2", START + 2000, "pilot-1", moves, corrects="postgres:2", known=changed)
+        world.reread.append((changed, {"source_group_id": "postgres:2", "interpretation_version": "2", "updated_at_ms": str(changed)}))
+        world.at = START + 8 * DAY - 5000
+        world.drift("pilot-1", 100)
+        last = world.tables(begin=begin)
+        last["audit_actions"] = [{"action_id": "act_1", "at_ms": str(changed + 1), "tool": "config_station", "args_json": {}}]
+        return [first, middle, last], world.tables()
+
+    def test_a_change_that_no_file_shows_asks_for_an_earlier_start(self):
+        files, _ = self.late([("expense:hull_repair", PAID, "cr", 300, "cash_realized")], START + 6 * DAY)
+        with self.assertRaisesRegex(Refused, "a change from before this file is in no file. Export again from an earlier hour"):
+            convert(files, "lantern")
+
+    def test_a_change_too_old_for_any_file_is_told_by_its_sums(self):
+        files, all_in_one = self.late([("expense:hull_repair", PAID, "cr", 300, "cash_realized")], START + DAY)
+        *_, (journal, left_out, _) = self.grown(files)
+        self.assertEqual(classes(journal), {"asset:cash": 50_700, "equity:opening": -50_000, "equity:unidentified": -1000, "expense:upkeep": 300})
+        self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(files[-1]))
+        told = [entry for entry in journal if entry["id"].startswith("late:")]
+        self.assertEqual([(entry["id"], entry["effectiveMs"], entry["admittedMs"]) for entry in told],
+                         [(f"late:{START + 7 * DAY + 1}/spend/upkeep:repair", str(START + DAY - 1), str(START + 7 * DAY + 1))])
+        self.assertEqual(classes(self.booked(all_in_one)[0]), classes(journal))
+
+    def test_an_old_change_that_moves_no_money_and_no_goods_is_listed(self):
+        for sink, source in ("equity:unattributed", "revenue:mission_or_bounty"), ("asset:tax_prepayment", "expense:tax_and_bounty"):
+            files, _ = self.late([(sink, source, "cr", 900, "cash_realized")], START + DAY)
+            *_, (journal, left_out, _) = self.grown(files)
+            self.assertEqual(classes(journal), {"asset:cash": 51_000, "equity:opening": -50_000, "equity:unidentified": -1000})
+            self.assertEqual(left_out["renamed"], [{"unit": "cr", "from": source, "to": sink, "amount": "900"}])
 
 
 class Page(unittest.TestCase):
@@ -654,10 +1006,31 @@ class Page(unittest.TestCase):
         for name, basis in REGISTER["bases"].items():
             self.assertIn(basis or ("Not booked" if name == "nrv_mark" else "Refused"), said[name], name)
 
+    @staticmethod
+    def centi(text):
+        return int(text.replace(",", "").replace(".", "").replace("\u2212", "-") or 0)
+
+    def test_the_two_files_of_the_story_book_to_the_amounts_on_the_page(self):
+        text = self.part("### The next file", "### A receipt that comes late")
+        rows = [[self.centi(cell) for cell in row[1:]] for row in self.rows(text) if len(row) == 4 and row[0] != "Lantern"]
+        want = [[one.get(group, 0) for one in HOURS] for group in ("revenue", "cost-of-sales", "operating-cost", "recovery")]
+        want.append([sum(one.values()) for one in HOURS])
+        self.assertEqual(rows, [[*row, sum(row)] for row in want])
+
+    def test_the_commands_on_the_page_run(self):
+        blocks = [block for block in re.findall(r"```sh\n(.*?)```", self.TEXT, re.S) if "gaiap book" in block]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "gaiap").symlink_to(PROGRAM)
+                ran = subprocess.run(["sh", "-euc", re.sub(r"\bout\b", folder, block)], capture_output=True, text=True, cwd=ROOT,
+                                     env={**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"})
+                if ran.returncode and re.search("not built yet|Usage", ran.stderr):
+                    self.skipTest("this program has not every command yet")
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+
     def test_the_two_books_differ_by_the_amounts_on_the_page(self):
-        def centi(text):
-            return int(text.replace(",", "").replace(".", "").replace("\u2212", "-"))
-        text = self.part("## One story, two books", "## The mapping in short")
+        centi, text = self.centi, self.part("## One story, two books", "## The mapping in short")
         rows = [row for row in self.rows(text) if len(row) == 2][1:]
         amounts = [centi(row[1]) for row in rows]
         reports = json.loads((HERE / "lantern/reports.json").read_text())["statements"]
@@ -699,7 +1072,7 @@ class Page(unittest.TestCase):
 
     def test_every_part_of_the_left_out_list_is_on_the_page(self):
         said = {name for row in self.rows(self.part("## What stays out", "## What ecdysis does not know")) for name in self.names(row[0])}
-        self.assertEqual(said, set(convert(read(STORY), "lantern")[2]) - {"format"})
+        self.assertEqual(said, set(convert([read(STORY)], "lantern")[2]) - {"format"})
 
     def test_every_link_leads_somewhere(self):
         def heads(text):
@@ -711,12 +1084,46 @@ class Page(unittest.TestCase):
             self.assertTrue(not head or head in heads(target.read_text()), link)
 
 
+def recounted(tables):
+    within, counts, held = Counter(), Counter(), Counter()
+    for row in tables["postings"]:
+        key = row["account_id"], row["unit"], row["basis"], row["epoch_id"]
+        within[key] += int(row["delta_scaled"])
+        counts[key] += 1
+    rows = {(row["account_id"], row["unit"], row["basis"], row["epoch_key"]): row for row in tables["balances"]}
+    blank = dict.fromkeys((*PARTS, "within_count"), "0")
+    for key in sorted({*rows, *counts}):
+        row = {**blank, **dict(zip(COLUMNS["tables"]["balances"]["key"], key)), **rows.get(key, {}), "within_scaled": str(within[key]), "within_count": str(counts[key])}
+        rows[key] = row
+        held[key[:2]] += sum(int(row[name]) for name in PARTS)
+    known = {(row["account_id"], row["unit"]): row for row in tables["accounts"]}
+    some_row = tables["accounts"][0]
+    tables["balances"] = list(rows.values())
+    tables["accounts"] = [{**known.get(key, some_row), "account_id": key[0], "unit": key[1], "evidenced_scaled": str(amount)} for key, amount in sorted(held.items())]
+
+
 class Mistakes(unittest.TestCase):
-    def refused(self, change, reason):
+    def refused(self, change, reason, count=recounted):
         tables = copy.deepcopy(read(STORY))
         change(tables)
+        count(tables)
         with self.assertRaisesRegex(Refused, reason):
-            convert(tables, "lantern")
+            convert([tables], "lantern")
+
+    def test_a_file_whose_sums_and_rows_do_not_agree(self):
+        def gone(tables):
+            tables["postings"].pop(0)
+        def worth(tables):
+            tables["postings"][0]["delta_scaled"] = "1"
+        def uncounted(tables):
+            tables["balances"].pop(0)
+        def account(tables):
+            tables["accounts"][0]["evidenced_scaled"] = "1"
+        def unlisted(tables):
+            tables["accounts"] = [row for row in tables["accounts"] if row["account_id"] != "asset:faction_treasury"]
+        for change, reason in ((gone, "the file holds . of . postings"), (worth, "its postings in the file add up to"), (uncounted, "ecdysis has not counted these"),
+                               (account, "its postings add up to .*, and ecdysis says 1"), (unlisted, "asset:faction_treasury: it has postings, and it is not in the list of accounts")):
+            self.refused(change, reason, count=lambda _: None)
 
     def test_a_file_that_is_cut_short(self):
         lines = STORY.read_text().splitlines()
@@ -788,11 +1195,15 @@ class Mistakes(unittest.TestCase):
         self.refused(change, "is no public name")
 
 
+Root = namedtuple("Root", "known at group pilot way amount")
+
+
 class World:
     def __init__(self, pilots, cash=None):
-        self.at, self.seq, self.pilots = START, 0, pilots
-        self.postings, self.events, self.facts, self.reread, self.stores = [], [], [], [], []
-        self.held, self.sums, self.sights, self.treasury_seen = Counter(), Counter(), {}, None
+        self.at, self.seq, self.asked, self.pilots = START, 0, 0, pilots
+        self.postings, self.events, self.facts, self.reread, self.stores, self.sights, self.audits = [], [], [], [], [], [], []
+        self.roots, self.sent = {}, {}
+        self.held, self.sums = Counter(), Counter()
         for pilot in pilots if cash is not None else ():
             self.fact(pilot, "command", {}, [(f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", cash, "starter_capital")])
 
@@ -803,14 +1214,14 @@ class World:
         self.seq += 1
         wait, delay = self.step()
         self.at += wait
-        id = f"postgres:{self.seq}"
-        self.facts.append({"seq": str(self.seq), "received_at_ms": str(self.at + delay)})
-        self.events.append({"event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": None,
-                            "order_revision_id": None, "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1",
-                            "poi_id": None, "payload_json": payload})
+        id, self.known = f"postgres:{self.seq}", self.at + delay
+        self.facts.append((self.known, {"seq": str(self.seq), "received_at_ms": str(self.known)}))
+        self.events.append((self.known, {
+            "event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": None, "order_revision_id": None,
+            "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1", "poi_id": None, "payload_json": payload}))
         self.post(id, id, self.at, pilot, moves)
         if seen:
-            self.sights[pilot] = [*self.sights.get(pilot, [])[:1], self.sight(id, pilot)]
+            self.sights.append((self.known, self.sight(id, pilot)))
         return id
 
     def sight(self, id, pilot):
@@ -825,19 +1236,22 @@ class World:
 
     def inspect(self, pilot, holds=None, custody="lockbox", owner="faction"):
         id = self.fact(pilot, "command", self.command("spacemolt_storage", "view_faction_storage"), [])
-        self.stores = [{"epoch_id": "epoch:1", "base_id": "aurora", "custody": custody, "owner_id": owner, "observed_at_ms": str(self.at),
-                        "source_fact_id": id, "continuity": "continuous", "quantities_json": self.inside("aurora") if holds is None else holds}]
+        self.stores.append((self.known, {
+            "epoch_id": "epoch:1", "base_id": "aurora", "custody": custody, "owner_id": owner, "observed_at_ms": str(self.at), "source_fact_id": id,
+            "continuity": "continuous", "quantities_json": self.inside("aurora") if holds is None else holds}))
         return id
 
-    def post(self, group, event, at, pilot, moves, corrects=None, root=None):
+    def post(self, group, event, at, pilot, moves, corrects=None, root=None, known=None):
         lines = Counter()
         for sink, source, unit, amount, basis in moves:
             for account, delta in ((sink, amount), (source, -amount)):
-                self.postings.append({"posting_id": f"{group}/{unit}/{lines[unit]}", "group_id": group, "at_ms": str(at), "epoch_id": "epoch:1", "unit": unit,
-                                      "line_no": str(lines[unit]), "account_id": account, "delta_scaled": str(delta), "order_id": None,
-                                      "order_revision_id": None, "base_id": "aurora", "pilot_id": pilot, "procedure_key": None, "basis": basis,
-                                      "event_id": event, "interpretation_version": "2" if corrects else "1", "correction_of_group_id": corrects,
-                                      "suspense_root_id": root})
+                self.postings.append((known or self.known, {
+                    "posting_id": f"{group}/{unit}/{lines[unit]}", "group_id": group, "at_ms": str(at), "epoch_id": "epoch:1", "unit": unit,
+                    "line_no": str(lines[unit]), "account_id": account, "delta_scaled": str(delta), "order_id": None, "order_revision_id": None,
+                    "base_id": "aurora", "pilot_id": pilot, "procedure_key": None, "basis": basis, "event_id": event,
+                    "interpretation_version": "2" if corrects else "1", "correction_of_group_id": corrects, "suspense_root_id": root}))
+                if (account, unit, basis, root) == ("equity:unattributed", "cr", "audit_adjustment", None):
+                    self.roots[f"{group}:{lines[unit]}"] = Root(known or self.known, at, group, pilot, "expense" if delta > 0 else "income", abs(delta))
                 lines[unit] += 1
                 self.sums[unit, account] += delta
                 self.keep(unit, account, delta)
@@ -854,6 +1268,32 @@ class World:
 
     def command(self, tool, action, **details):
         return {"tool": tool, "action": action, "outcome": "ok", "details": details, "events": []}
+
+    def ask(self, name, **args):
+        self.asked += 1
+        tool, action = name.split("/")
+        return {"tool": tool, "action": action, "args": args, "requestId": f"request-{self.asked}", "decisionAtMs": self.at}
+
+    def unclear(self, pilot, asked, *moves):
+        return self.fact(pilot, "command", {**asked, "outcome": "ambiguous"}, moves)
+
+    def answer(self, pilot, asked, details, account, way, amount, *moves):
+        id = self.fact(pilot, "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, moves)
+        self.sent[id], left, taken = asked["decisionAtMs"], amount, self.taken(self.known)
+        for name, root in sorted(self.roots.items(), key=lambda one: (one[1].at, one[0])):
+            part = min(left, root.amount - taken[name]) if (root.pilot, root.way) == (pilot, way) else 0
+            if part:
+                left -= part
+                ends = (account, "equity:unattributed") if way == "expense" else ("equity:unattributed", account)
+                self.post(f"{id}|suspense:{name}", id, self.at, pilot, [(*ends, "cr", part, "cash_realized")], root=name)
+        return amount - left
+
+    def taken(self, now):
+        cleared = Counter()
+        for known, row in self.postings:
+            if known <= now and row["suspense_root_id"] and int(row["delta_scaled"]) > 0:
+                cleared[row["suspense_root_id"]] += int(row["delta_scaled"])
+        return cleared
 
     def cash(self, pilot):
         return self.held["cr", f"wallet:{pilot}"]
@@ -878,39 +1318,84 @@ class World:
     def drift(self, pilot, amount):
         return self.fact(pilot, "observed", {}, [(f"asset:pilot_wallet:{pilot}", "equity:unattributed", "cr", amount, "audit_adjustment")])
 
-    def tables(self):
-        until = START + HOUR * ((self.at - START) // HOUR + 1)
+    def hour(self, at):
+        return START + HOUR * ((at - START) // HOUR)
+
+    def tables(self, begin=START, until=None, snapshot=None):
+        until = until or self.hour(self.at) + HOUR
+        snapshot = snapshot or max(until, self.known)
+
+        def visible(rows, clock=None):
+            return [row for known, row in rows if known <= snapshot and (clock is None or begin <= int(row[clock]) < until)]
+
+        def ends(rows, key):
+            last = {}
+            for row in sorted(rows, key=lambda row: int(row["at_ms"])):
+                last.setdefault(row[key], []).append(row)
+            return [row for name in sorted(last) for row in (last[name][:1] + last[name][-1:] if len(last[name]) > 1 else last[name])]
+
+        booked = visible(self.postings)
+        parts = defaultdict(Counter)
+        for row in booked:
+            at, amount = int(row["at_ms"]), int(row["delta_scaled"])
+            part = parts[row["account_id"], row["unit"], row["basis"], row["epoch_id"]]
+            part["opening_scaled" if at < START else "before_scaled" if at < begin else "within_scaled" if at < until else "after_scaled"] += amount
+            part["within_count"] += begin <= at < until
+        held = Counter()
+        for (account, unit, _, _), part in parts.items():
+            held[account, unit] += sum(part[name] for name in PARTS)
+        versions = {row["source_group_id"]: row for row in visible(self.reread)}
+        stores, taken = {row["base_id"]: row for row in visible(self.stores)}, self.taken(snapshot)
+        read = [row["at_ms"] for row in visible(self.audits)]
         tables = {name: [] for name in COLUMNS["tables"]}
-        tables["export"] = [{"format": "gaiap-ecdysis/1", "epoch": "", "from_ms": str(START), "until_ms": str(until), "snapshot_ms": str(until),
-                             "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "treasury_seen_ms": self.treasury_seen,
-                             "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}]
-        tables["game_epochs"] = [{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}]
-        tables["balances"] = [{"account_id": account, "unit": unit, "basis": "", "epoch_key": "epoch:1", "before_scaled": "0", "within_scaled": str(amount),
-                               "after_scaled": "0", "within_count": "1"} for (unit, account), amount in self.sums.items()]
-        tables.update(postings=self.postings, events=self.events, game_facts=self.facts, fact_interpretations=self.reread,
-                      storage_observation_latest=self.stores, sights=[one for pilot in sorted(self.sights) for one in self.sights[pilot]],
-                      pilot_checkpoints=[{"pilot_id": pilot, "name": pilot} for pilot in self.pilots])
-        return tables
+        tables.update(
+            export=[{"format": "gaiap-ecdysis/1", "epoch": "", "books_ms": str(START), "from_ms": str(begin), "until_ms": str(until), "snapshot_ms": str(snapshot),
+                     "last_fact_seq": str(self.seq), "booked_fact_seq": str(self.seq), "treasury_seen_ms": max(read, default=None),
+                     "oldest_posting_ms": str(START), "oldest_event_ms": str(START)}],
+            game_epochs=[{"epoch_id": "epoch:1", "started_at_ms": str(START - HOUR)}],
+            accounts=[{"account_id": account, "unit": unit, "evidenced_scaled": str(amount), "reserved_out_scaled": "0", "survival_floor_scaled": "0"}
+                      for (account, unit), amount in held.items()],
+            balances=[{"account_id": account, "unit": unit, "basis": basis, "epoch_key": epoch,
+                       **{name: str(part[name]) for name in (*PARTS, "within_count")}}
+                      for (account, unit, basis, epoch), part in parts.items()],
+            postings=visible(self.postings, "at_ms"), events=visible(self.events, "at_ms"), game_facts=visible(self.facts),
+            fact_interpretations=list(versions.values()), sights=ends(visible(self.sights, "at_ms"), "pilot_id"),
+            storage_observation_latest=[row for row in stores.values() if int(row["observed_at_ms"]) < until],
+            suspense_roots=[
+                {"root_id": name, "scope_kind": "pilot", "scope_key": root.pilot, "unit": "cr", "direction": root.way, "suspense_account_id": "equity:unattributed",
+                 "source_group_id": root.group, "opened_at_ms": str(root.at), "epoch_id": "epoch:1", "original_scaled": str(root.amount),
+                 "remaining_scaled": str(root.amount - taken[name]), "reconciled_at_ms": None}
+                for name, root in self.roots.items() if root.known <= snapshot and root.at < until],
+            pilot_checkpoints=[{"pilot_id": pilot, "name": pilot} for pilot in self.pilots])
+        return copy.deepcopy(tables)
+
+
+UNCLEAR = (
+    ("spacemolt/repair", "expense:hull_repair", "expense", "expense:upkeep"),
+    ("spacemolt/pay_bounty", "expense:tax_and_bounty", "expense", "expense:penalty"),
+    ("spacemolt/complete_mission", "revenue:mission_or_bounty", "income", "revenue:service"),
+    ("spacemolt_salvage/scrap_wreck", "revenue:salvage_scrap", "income", "revenue:service"),
+)
 
 
 class Random(World):
-    def __init__(self, seed):
-        self.dice = random.Random(seed)
+    def __init__(self, seed, pace=1):
+        self.dice, self.pace = random.Random(seed), pace
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
-        self.gaps, self.results, self.spent, self.found, self.away = [], Counter(), 0, 0, []
+        self.gaps, self.results, self.spent, self.found, self.away, self.waiting = [], Counter(), 0, 0, [], []
         for pilot in self.pilots:
             self.fact(pilot, "command", {}, [
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.explain, self.reread_one)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
             self.arrive()
 
     def step(self):
-        return self.dice.randint(1, 40_000), self.dice.randint(0, 5000)
+        return self.dice.randint(1, 40_000 * self.pace), self.dice.randint(0, 5000 * self.pace)
 
     def buy(self, pilot):
         item, units, price = self.dice.choice(("water", "ore", "steel")), self.dice.randint(1, 20), self.dice.randint(1, 900)
@@ -970,28 +1455,54 @@ class Random(World):
         amount = self.dice.randint(1, 500)
         if self.dice.random() < 0.7:
             self.found += amount
-            self.gaps.append((self.drift(pilot, amount), pilot, amount, self.at))
+            self.gaps.append(f"{self.drift(pilot, amount)}:1")
         elif self.cash(pilot) >= amount:
             self.found -= amount
             self.fact(pilot, "observed", {}, [("equity:unattributed", f"asset:pilot_wallet:{pilot}", "cr", amount, "audit_adjustment")])
 
-    def solved(self):
-        gap = self.gaps.pop(self.dice.randrange(len(self.gaps)))
-        self.found -= gap[2]
-        self.results["revenue:service"] -= gap[2]
-        return gap, [("equity:unattributed", "revenue:mission_or_bounty", "cr", gap[2], "cash_realized")]
+    def exports(self):
+        first, last = (pick(known for known, _ in self.postings) for pick in (min, max))
+        files, begin, until, taken = [], START, START, 0
+        for snapshot in sorted({last, *(self.dice.randint(first, last) for _ in range(self.dice.randint(1, 4)))}):
+            missing = [int(row["at_ms"]) for known, row in self.postings if taken < known <= snapshot]
+            begin = self.dice.choice((START, self.hour(min([until, snapshot, *missing])))) if files else START
+            past = snapshot < last and self.hour(snapshot) >= max(until, START + HOUR) and self.dice.random() < 0.5
+            until, taken = self.hour(snapshot) + (0 if past else HOUR), snapshot
+            files.append(self.tables(begin, until, snapshot))
+            until = min(until, snapshot)
+        return files
 
-    def explain(self, _):
-        if self.gaps:
-            (source, pilot, _, _), moves = self.solved()
-            id = self.fact(pilot, "command", self.command("spacemolt", "complete_mission"), [])
-            self.post(f"{id}|suspense:{source}:1", id, self.at, pilot, moves, root=f"{source}:1")
+    def whistle(self, pilot):
+        name, account, way, code = self.dice.choice(UNCLEAR)
+        amount, sign = self.dice.randint(1, 3000), 1 if way == "expense" else -1
+        if self.cash(pilot) < amount and way == "expense":
+            return
+        asked, seen = self.ask(name), self.dice.choice((0, amount, amount, self.dice.randint(1, amount)))
+        ends = ["equity:unattributed", f"asset:pilot_wallet:{pilot}"][::sign]
+        moves, first = [(*ends, "cr", seen, "audit_adjustment")] if seen else [], self.dice.random() < 0.3
+        if first:
+            self.fact(pilot, "observed", {}, moves)
+        self.unclear(pilot, asked, *([] if first else moves))
+        self.found -= sign * seen
+        self.waiting.append((pilot, asked, {}, account, way, amount, code))
+
+    def hear(self, _):
+        if self.waiting:
+            *receipt, code = self.waiting.pop(self.dice.randrange(len(self.waiting)))
+            told = self.answer(*receipt) * (1 if receipt[4] == "expense" else -1)
+            self.found += told
+            self.results[code] += told
 
     def reread_one(self, _):
-        if self.gaps:
-            (source, pilot, _, at), moves = self.solved()
-            self.post(f"{source}|v2", source, at, pilot, moves, corrects=source)
-            self.reread.append({"source_group_id": source, "updated_at_ms": str(self.at + 6000 + len(self.reread))})
+        gaps = [name for name, root in self.roots.items() if name in self.gaps and not self.taken(self.known)[name]]
+        if gaps:
+            name = self.dice.choice(gaps)
+            known, root = self.at + 6000 + len(self.reread), self.roots.pop(name)
+            self.found -= root.amount
+            self.results["revenue:service"] -= root.amount
+            moves = [("equity:unattributed", "revenue:mission_or_bounty", "cr", root.amount, "cash_realized")]
+            self.post(f"{root.group}|v2", root.group, root.at, root.pilot, moves, corrects=root.group, known=known)
+            self.reread.append((known, {"source_group_id": root.group, "interpretation_version": "2", "updated_at_ms": str(known)}))
 
     def gift(self, pilot):
         other = self.dice.choice([one for one in self.pilots if one != pilot] or [None])
@@ -1017,7 +1528,7 @@ class Random(World):
         moves = [("asset:faction_treasury", cause, "cr", amount, basis) for cause, amount, basis in (
             ("asset:transfer_control_in:treasury", unread, "internal_transfer"), ("revenue:faction_treasury_unattributed", extra, "audit_adjustment")) if amount]
         self.fact(pilot, "command", self.command("spacemolt_faction", "info"), moves)
-        self.treasury_seen = str(self.at)
+        self.audits.append((self.known, {"at_ms": str(self.at)}))
 
 
 def read_lines(path):

@@ -12,7 +12,7 @@
     "plan": "an order, a revision or a procedure: shows what the faction is doing",
     "text": "free text: never leaves the faction",
     "thing": "an id the game gave to a ship, a wreck, a facility, a job, a shipment, a mission or a commission: others can look it up",
-    "time": "milliseconds since 1970 as text",
+    "time": "milliseconds since 1970 as text, and in a document as a JSON number",
     "unit": "cr, usd, tokens or item:<id>",
     "where": "a base, a system or a place",
     "who": "a pilot, a player, an officer or a faction",
@@ -52,6 +52,8 @@
         "wreck_id": "thing",
         "wreckId": "thing",
         "id": "mixed",
+        "requestId": "key",
+        "decisionAtMs": "time",
         "item_id": "unit",
         "itemId": "unit",
         "facility_type": "word",
@@ -137,6 +139,7 @@
       "columns": {
         "format": "word",
         "epoch": "key",
+        "books_ms": "time",
         "from_ms": "time",
         "until_ms": "time",
         "snapshot_ms": "time",
@@ -149,6 +152,9 @@
     },
     "game_epochs": {
       "row": "every epoch",
+      "key": [
+        "epoch_id"
+      ],
       "columns": {
         "epoch_id": "key",
         "game_version": "word",
@@ -158,6 +164,10 @@
     },
     "accounts": {
       "row": "every account, with its balance at the snapshot",
+      "key": [
+        "account_id",
+        "unit"
+      ],
       "columns": {
         "account_id": "mixed",
         "unit": "unit",
@@ -174,12 +184,19 @@
       }
     },
     "balances": {
-      "row": "one account, basis and epoch: the sum of its postings before, within and after the window",
+      "row": "one account, basis and epoch: the sum of its postings before the books began, from then to the window, in the window and after it",
+      "key": [
+        "account_id",
+        "unit",
+        "basis",
+        "epoch_key"
+      ],
       "columns": {
         "account_id": "mixed",
         "unit": "unit",
         "basis": "word",
         "epoch_key": "key",
+        "opening_scaled": "amount",
         "before_scaled": "amount",
         "within_scaled": "amount",
         "after_scaled": "amount",
@@ -188,6 +205,9 @@
     },
     "pilot_checkpoints": {
       "row": "every pilot",
+      "key": [
+        "pilot_id"
+      ],
       "columns": {
         "pilot_id": "who",
         "name": "who"
@@ -195,6 +215,11 @@
     },
     "sights": {
       "row": "the first and the last time in the window that a pilot was seen with cash, fuel and cargo",
+      "key": [
+        "pilot_id",
+        "event_id"
+      ],
+      "fixed": true,
       "columns": {
         "pilot_id": "who",
         "event_id": "key",
@@ -206,6 +231,13 @@
     },
     "storage_observation_latest": {
       "row": "the last count of each store before the end of the window",
+      "key": [
+        "epoch_id",
+        "base_id",
+        "custody",
+        "owner_id",
+        "observed_at_ms"
+      ],
       "columns": {
         "epoch_id": "key",
         "base_id": "where",
@@ -219,6 +251,9 @@
     },
     "station_ops_latest": {
       "row": "every known station, with its daily rent, labor and upkeep estimate",
+      "key": [
+        "base_id"
+      ],
       "columns": {
         "base_id": "where",
         "base_name": "where",
@@ -235,6 +270,9 @@
     },
     "orders": {
       "row": "every order given before the end of the window",
+      "key": [
+        "order_id"
+      ],
       "columns": {
         "order_id": "plan",
         "title": "text",
@@ -260,6 +298,9 @@
     },
     "order_revisions": {
       "row": "every revision of an order made before the end of the window",
+      "key": [
+        "order_revision_id"
+      ],
       "columns": {
         "order_revision_id": "plan",
         "order_id": "plan",
@@ -278,6 +319,10 @@
     },
     "postings": {
       "row": "one leg of a posting group in the window",
+      "key": [
+        "posting_id"
+      ],
+      "fixed": true,
       "columns": {
         "posting_id": "key",
         "group_id": "mixed",
@@ -301,6 +346,9 @@
     },
     "suspense_roots": {
       "row": "unexplained cash opened before the end of the window and not settled before its start",
+      "key": [
+        "root_id"
+      ],
       "columns": {
         "root_id": "mixed",
         "scope_kind": "word",
@@ -318,6 +366,10 @@
     },
     "fact_interpretations": {
       "row": "the rule version last used for a fact in the window",
+      "key": [
+        "source_group_id",
+        "interpretation_version"
+      ],
       "columns": {
         "source_group_id": "mixed",
         "fact_seq": "count?",
@@ -329,6 +381,10 @@
     },
     "events": {
       "row": "one kept fact in the window",
+      "key": [
+        "event_id"
+      ],
+      "fixed": true,
       "columns": {
         "event_id": "key",
         "at_ms": "time",
@@ -347,6 +403,10 @@
     },
     "game_facts": {
       "row": "when each fact behind the rows above was received",
+      "key": [
+        "seq"
+      ],
+      "fixed": true,
       "columns": {
         "seq": "count",
         "received_at_ms": "time"
@@ -354,6 +414,11 @@
     },
     "rollup_revision_pilot_hourly": {
       "row": "one pilot on one order revision for one hour",
+      "key": [
+        "bucket_start_ms",
+        "order_revision_id",
+        "pilot_id"
+      ],
       "columns": {
         "bucket_start_ms": "time",
         "order_revision_id": "plan",
@@ -374,6 +439,9 @@
     },
     "order_cycles": {
       "row": "one work cycle that ended in the window",
+      "key": [
+        "cycle_id"
+      ],
       "columns": {
         "cycle_id": "key",
         "epoch_id": "key",
@@ -392,6 +460,10 @@
     },
     "rollup_base_hourly": {
       "row": "one station for one hour: the only place that holds rent and guest income",
+      "key": [
+        "bucket_start_ms",
+        "base_id"
+      ],
       "columns": {
         "bucket_start_ms": "time",
         "base_id": "where",
@@ -406,6 +478,9 @@
     },
     "combat_conflicts": {
       "row": "one fight whose last event is in the window",
+      "key": [
+        "conflict_id"
+      ],
       "columns": {
         "conflict_id": "mixed",
         "epoch_id": "key?",
@@ -427,6 +502,10 @@
     },
     "market_books": {
       "row": "the last quotes seen at each base before the end of the window",
+      "key": [
+        "base_id",
+        "observed_at_ms"
+      ],
       "columns": {
         "base_id": "where",
         "observed_at_ms": "time",
@@ -435,6 +514,9 @@
     },
     "gaiap_cost_pool": {
       "row": "ecdysis's own average cost of an item, null when any unit had no price",
+      "key": [
+        "unit"
+      ],
       "columns": {
         "unit": "unit",
         "qty": "amount",
@@ -444,6 +526,9 @@
     },
     "audit_actions": {
       "row": "a manual change to the books, from the start of the window until the snapshot",
+      "key": [
+        "action_id"
+      ],
       "columns": {
         "action_id": "key",
         "at_ms": "time",

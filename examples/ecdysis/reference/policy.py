@@ -1,7 +1,8 @@
 """Writes the policy that goes with the events, and the list of what stays out of the books."""
 import collections
 
-from export import NAME, need
+from export import NAME
+from rows import need
 
 AIMS = {"revenue": "earn", "production": "make", "investment": "build", "logistics": "move", "defense": "defend", "upkeep": "support"}
 STATES = {"active": "active", "draft": "paused", "ended": "closed", "withdrawn": "closed"}
@@ -79,22 +80,22 @@ def levels(export, entity):
 
 
 def quotes(export, entity):
-    def best_last(one):
-        price = int(one["price"])
-        return one["place"], one["item"], one["side"], price if one["side"] == "bid" else -price, int(one["depth"])
-    return sorted((one for standing, one in levels(export, entity) if standing not in ("ours", "cut-short")), key=best_last)
+    def order(one):
+        return one["place"], one["item"], one["side"], int(one["atMs"]), int(one["price"]), int(one["depth"])
+    return sorted((one for standing, one in levels(export, entity) if standing not in ("ours", "cut-short")), key=order)
 
 
-def parties(export):
-    members = dict.fromkeys(sorted({row["pilot_id"] for row in export.tables["pilot_checkpoints"]}), "member")
+def parties(export, events):
+    dealt = {event["at"]["party"] for event in events if event["at"].get("party") not in (None, event["at"].get("actor"))}
+    members = {pilot: "related" if pilot in dealt else "member" for pilot in sorted({*export.pilots.values()})}
     return [{"id": name, "kind": kind} for name, kind in {**export.register.parties, **members}.items()]
 
 
-def policy(export, entity, events):
-    known = max(export.snapshot, export.end, *(event["admittedMs"] for event in events))
-    return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": str(export.start), "toMs": str(export.end), "knownByMs": str(known)},
-            "prior": None, "pools": "place", "materiality": "0", "purposes": purposes(export), "places": places(events, export),
-            "parties": parties(export), "uses": [], "quotes": quotes(export, entity), "baseline": None, "public": None}
+def policy(export, entity, events, periods):
+    prior, period = [None, *({key: str(value) for key, value in one.items()} for one in periods)][-2:]
+    return {"format": "gaiap-policy/1", "entity": entity, "period": period, "prior": prior, "pools": "place", "materiality": "0",
+            "purposes": purposes(export), "places": places(events, export), "parties": parties(export, events), "uses": [],
+            "quotes": quotes(export, entity), "baseline": None, "public": None}
 
 
 def left_out(export, entity, story):
@@ -116,10 +117,11 @@ def left_out(export, entity, story):
         "not_recorded": sorted(key for key, total in spent.items() if hours and not total),
         "booked_before_seen": seen,
         "held_back": held,
+        "renamed": [{"unit": unit, "from": old, "to": new, "amount": str(amount)} for (unit, old, new), amount in sorted(story.renamed.items())],
         "own_fills": story.inside,
         "price_levels": [{"standing": standing, "levels": str(count)} for standing, count in sorted(standings.items())],
         "unfinished_jobs": [{"lot": id, "cash": str(job.cash), "goods": {unit: str(amount) for unit, amount in sorted(job.inputs.items())}}
                             for id, job in story.jobs.items()],
         "versions": [row["epoch_id"] for row in export.tables["game_epochs"]],
-        "books_begin_ms": str(story.begin),
+        "books_begin_ms": str(export.begin),
         "notes": [{"note": note, "times": str(times)} for note, times in sorted(story.notes.items())]}

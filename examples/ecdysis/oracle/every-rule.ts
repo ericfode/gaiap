@@ -230,7 +230,7 @@ books.arrive(next())
 
 export const world: World = {
   name: "every-rule",
-  slices: [{ name: "rows", fromMs: START, untilMs: START + 2 * HOUR, epoch: "" }],
+  slices: [{ name: "rows", booksMs: START, fromMs: START, untilMs: START + 2 * HOUR, takenAtMs: clock, epoch: "" }],
   nowMs: clock,
   windowHours: 2,
   openedAtMs: OPENED,

@@ -237,8 +237,9 @@ books.arrive(at(3, 10))
 export const world: World = {
   name: "lantern",
   slices: [
-    { name: "rows", fromMs: START, untilMs: START + 4 * HOUR, epoch: "" },
-    { name: "second-hour", fromMs: START + HOUR, untilMs: START + 2 * HOUR, epoch: FIRST_EPOCH },
+    { name: "first-hour", booksMs: START, fromMs: START, untilMs: START + HOUR, takenAtMs: at(1, 2), epoch: "" },
+    { name: "rows", booksMs: START, fromMs: START, untilMs: START + 4 * HOUR, takenAtMs: at(3, 30), epoch: "" },
+    { name: "second-hour", booksMs: START + HOUR, fromMs: START + HOUR, untilMs: START + 2 * HOUR, takenAtMs: at(3, 30), epoch: FIRST_EPOCH },
   ],
   nowMs: at(3, 30),
   windowHours: 4,

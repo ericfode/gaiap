@@ -2,7 +2,7 @@
 import collections
 import re
 
-from export import need
+from rows import need
 
 HELD = {"cash", "escrow", "claim", "goods", "plant", "between", "guest", "gap"}
 Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot")
@@ -19,12 +19,15 @@ def add(data, unit, one):
 
 
 class Cell:
-    def __init__(self, role, account, row, place=None, lot=None, root=None):
-        self.role, self.account, self.row, self.place, self.lot, self.root = role, account, row, place, lot, root
+    def __init__(self, role, account, row, place=None, lot=None, gap=None):
+        self.role, self.account, self.row, self.place, self.lot, self.gap = role, account, row, place, lot, gap
         self.early = account.startswith("stock:self_transfer:")
 
     def into(self, lot):
-        return Cell(self.role, self.account, self.row, self.place, lot, self.root)
+        return Cell(self.role, self.account, self.row, self.place, lot)
+
+    def explaining(self, gap):
+        return Cell(self.role, self.account, self.row, gap=gap)
 
     @property
     def hold(self):
@@ -37,7 +40,7 @@ class Cell:
     @property
     def key(self):
         if self.role == "gap":
-            return self.role, self.root, None
+            return self.role, self.gap and self.gap.id, None
         return (self.role, self.place, self.lot) if self.held else (self.role, self.account, None)
 
 
@@ -47,15 +50,15 @@ def cell(register, fact, leg):
     if same:
         return cell(register, fact, {**leg, "account_id": same.format(**names)})
     if leg.get("suspense_root_id") and (row.get("in"), row.get("out")) == ("found", "missing"):
-        return Cell("gap", leg["account_id"], row, root=leg["suspense_root_id"])
-    fill = {**names, "by": leg["pilot_id"] or fact.pilot, "base_id": fact.named("base_id") or leg["base_id"] or fact.place}
+        return Cell("gap", leg["account_id"], row)
+    fill = {**names, "by": leg["pilot_id"] or fact.pilot or fact.nobody, "base_id": fact.named("base_id") or leg["base_id"] or fact.place or fact.nowhere}
     new = (leg["amount"] > 0) != (row["role"] == "guest")
     for key in ("shipment_id", "mission_id", "commission_id", "facility_id"):
         fill[key] = fact.named(key) or (fact.id if new else "?")
     for hole in re.findall(r"\{(\w+)\}", (row.get("place") or "") + (row.get("lot") or "")):
         need(fill.get(hole), f"{fact.id}: nobody says the {hole} of {leg['account_id']}")
     place, lot = (row[key].format(**fill) if row.get(key) else None for key in ("place", "lot"))
-    return Cell(row["role"], leg["account_id"], row, place, lot, f"{leg['group_id']}:{leg['line_no']}")
+    return Cell(row["role"], leg["account_id"], row, place, lot)
 
 
 def pairs(register, fact, legs, marks):
@@ -65,7 +68,7 @@ def pairs(register, fact, legs, marks):
             marks[leg["account_id"]] += leg["amount"]
         else:
             books.append((leg, cell(register, fact, leg)))
-    again = any(re.search(r"\|v\d+$", leg["group_id"]) for leg, _ in books)
+    again = any(re.search(r"^late:|\|v\d+$", leg["group_id"]) for leg, _ in books)
     made = [pair for run in (netted(books) if again else runs(fact, books)) for pair in matched(run)]
     return linked(made)
 

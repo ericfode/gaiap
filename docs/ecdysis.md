@@ -18,6 +18,7 @@ flowchart TD
 | You want to | Go to |
 |---|---|
 | Try it, or export your own books | [Run it](#run-it) |
+| Go on with the next export | [The next file](#the-next-file) |
 | See why the two results differ | [One story, two books](#one-story-two-books) |
 | Look up an account | [The mapping in short](#the-mapping-in-short) |
 | Find the answer of an ecdysis report | [Where each report went](#where-each-report-went) |
@@ -41,6 +42,7 @@ Your own rows come out of a reporting copy, or out of ecdysis with a login that 
 ```sh
 psql "$ECDYSIS_URL" -X -qAt -v ON_ERROR_STOP=1 -v FETCH_COUNT=10000 \
   -c "SET gaiap.epoch = ''" \
+  -c "SET gaiap.books_ms = '1800000000000'" \
   -c "SET gaiap.from_ms = '1800000000000'" \
   -c "SET gaiap.until_ms = '1800014400000'" \
   -f examples/ecdysis/rows.sql > rows.ndjson
@@ -48,11 +50,73 @@ psql "$ECDYSIS_URL" -X -qAt -v ON_ERROR_STOP=1 -v FETCH_COUNT=10000 \
 
 | Rule | Reason |
 |---|---|
-| Take full hours, from the first up to but not including the last | Older sums are kept by the hour |
+| `gaiap.books_ms` is the moment your books begin. The window goes from `gaiap.from_ms` up to, but not including, `gaiap.until_ms` | What was there before the books is the opening |
+| Take full hours | Older sums are kept by the hour |
 | Leave `gaiap.epoch` empty, which means all | An epoch is a version of the game. Balances run on across it |
-| Export at least once a week and keep every file | ecdysis deletes postings and events after seven days. Only hourly sums stay |
 | Keep the file to yourself | It names pilots, places, partners and plans. [Which columns](#the-export) |
 | Refuse a file without its last line | The last line counts all others, so a cut file is noticed |
+
+### The next file
+
+Give the importer all files, old and new, in any order. It tells the old events again, word for word, and adds the new ones. `book` then writes only new entries.
+
+```mermaid
+flowchart LR
+  A["first file<br/>57 events"] --> I{{"importer"}}
+  B["second file"] --> I
+  I --> E["134 events<br/>the first 57 unchanged"]
+  E --> K{{"gaiap book<br/>--prior"}}
+  O["old journal"] --> K
+  K --> N["new entries only"]
+```
+
+```sh
+python3 examples/ecdysis/reference examples/ecdysis/lantern/first-hour.ndjson out lantern
+gaiap book out/events.ndjson out/policy.json > out/journal.ndjson
+gaiap close out/journal.ndjson out/policy.json > out/first.json
+
+python3 examples/ecdysis/reference examples/ecdysis/lantern/first-hour.ndjson examples/ecdysis/lantern/rows.ndjson out lantern
+gaiap book --prior out/journal.ndjson out/events.ndjson out/policy.json > out/more.ndjson
+cat out/more.ndjson >> out/journal.ndjson
+gaiap close out/journal.ndjson out/policy.json --prior out/first.json > out/second.json
+```
+
+| Lantern | First hour, cr | The rest, cr | Together, cr |
+|---|---:|---:|---:|
+| Sold and earned | 145.00 | 172.00 | 317.00 |
+| Cost of what was sold | −39.34 | −19.50 | −58.84 |
+| Running costs | −16.18 | −39.98 | −56.16 |
+| Insurance | | 200.00 | 200.00 |
+| Result | 89.48 | 312.52 | 402.00 |
+
+| Rule | Reason |
+|---|---|
+| Export every few days and keep every file | Rows leave the database after seven days. They go to an archive, which the importer does not read |
+| Give every file the same `gaiap.books_ms` | Files of two books are refused |
+| Let a window begin at least six days back, or where the books begin | A late receipt and a change by hand carry old dates |
+| Windows may overlap. Holes between them are refused | Rows are joined by their keys. A posting that changed is refused |
+
+What a file knows only as a sum, because the row is too old, is told as one change on the eve of the window. If the window does not reach six days back, the importer asks for an earlier start instead.
+
+### A receipt that comes late
+
+A command was sent, the wallet fell, and the receipt came minutes later. What it explains gets the time at which it was seen.
+
+```mermaid
+flowchart LR
+  A["1:20<br/>10.00 gone,<br/>nobody knows why"] ~~~ S["1:29<br/>command sent"] ~~~ B["1:30<br/>12.00 gone"] ~~~ R["1:35 receipt:<br/>a module for 12.00"]
+  R == "GAIAP" ==> B
+  R -. "ecdysis: the oldest<br/>open amount first" .-> A
+```
+
+| Case | In the books |
+|---|---|
+| The money went at 1:30, the module came at 1:35 | At 1:30 an advance of 12.00. At 1:35 the module for it |
+| The module came first | At first a debt, then the payment |
+| Two amounts fit | The one with the same amount, then the oldest |
+| 10.00 was missing before the command was sent | It stays open. This command did not take it |
+| The receipt names 15.00, and only 12.00 went | 12.00 explained. 3.00 paid and 3.00 found, unexplained |
+| ecdysis cannot sort the receipt either | The amount stays open |
 
 ## One story, two books
 
@@ -225,6 +289,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
 | `booked_before_seen` | Goods that the receipt shows and ecdysis posts later | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
+| `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | No money and no goods moved, and no row says which entry it was |
 | `own_fills` | The price of each exchange trade between our own pilots | The books show a move. Public counters show a sale |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
 | `unfinished_jobs` | Jobs that go on after the window | Their goods and money are still tied up |
@@ -248,13 +313,13 @@ A name stands for every account that begins with it. The longer name wins. [acco
 
 | | Rule | Else |
 |---:|---|---|
-| 1 | Open from the sums before the window. Check that before, within and after add up to the balance | A week of rows looks like the whole life of the faction |
+| 1 | Open from the sums before the books. Check that the sums before, within and after the window add up to the balance | A week of rows looks like the whole life of the faction |
 | 2 | A group is `(at_ms, group_id)`, and later legs can come from another receipt. Each run of legs that adds up to zero is one deal | Money of one deal pays for the goods of another |
 | 3 | Goods and fuel are stock when they are bought. Selling and burning are the cost | A full shelf looks like a loss |
 | 4 | An offer that is placed, changed or cancelled is no trade. Its fee is | Sales and costs that never happened |
 | 5 | Four treasury accounts are one chest. Two receipts of one gift or trade between our pilots are one move | Cash counted twice, and a profit from ourselves |
 | 6 | A quoted price is never a cost or an income. Our own offers are no price at all | We get rich by asking more |
-| 7 | What nobody can explain stays open, outside the result. The receipt that explains it names the gap | Mistakes hide in other income |
+| 7 | What nobody can explain stays open, outside the result. A receipt explains only what was seen since its command was sent, and at the time it was seen | Mistakes hide in other income, and the wrong amount is closed |
 | 8 | Keep three clocks: happened, seen, booked. A correction points at what it corrects | Old reports change without a trace |
 | 9 | Goods in trust are not ours. Buyers, jobs, ships, policies and losses are in the receipts, not in the postings | Freight becomes a sale, and every buyer a stranger |
 | 10 | A first sight is no income. What a receipt and a count both show is booked once. Count only what somebody saw | Every new store is a profit |
@@ -288,7 +353,7 @@ Whole numbers are text. A missing value is `null`. The tables come in the order 
 | `export` | The first line: what was asked for, and when the snapshot was taken |  |
 | `game_epochs` | One version of the game |  |
 | `accounts` | One account with its balance now, its reserve and its floor | who: `pilot_id`<br>where: `base_id`<br>mixed: `account_id` |
-| `balances` | One account, basis and epoch: the sums before, within and after the window | mixed: `account_id` |
+| `balances` | One account, basis and epoch: the sums before the books, then before, within and after the window | mixed: `account_id` |
 | `pilot_checkpoints` | One pilot | who: `pilot_id`, `name` |
 | `sights` | The first and the last time in the window that somebody saw a pilot's cash, fuel and cargo | who: `pilot_id`<br>document: `cargo_json` |
 | `storage_observation_latest` | The last count of one store | who: `owner_id`<br>where: `base_id`<br>document: `quantities_json` |
@@ -335,7 +400,7 @@ flowchart LR
 
 | Story | Holds | In the repository |
 |---|---|---|
-| `lantern` | Four hours of a small faction: trade, offers, a job, freight, a gift, insurance, a lost ship, upkeep, late receipts, a pilot who joins | [Rows, events, policy and reports](../examples/ecdysis/lantern) |
+| `lantern` | Four hours of a small faction: trade, offers, a job, freight, a gift, insurance, a lost ship, upkeep, late receipts, a pilot who joins | [Rows, events, policy and reports](../examples/ecdysis/lantern). The rows also as a file for the first hour, and as books that begin with the second |
 | `every-rule` | Every account that ecdysis can write, at least once | [Rows](../examples/ecdysis/every-rule) |
 | `hour` | One busy hour with some 12,000 legs | Made when you run the oracle |
 
@@ -352,7 +417,8 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 |---|---|
 | The importer in Rattle, `gaiap import` | The Python one in [examples/ecdysis/reference](../examples/ecdysis/reference) shows every rule and refuses what it does not know |
 | A tool that swaps names for aliases | Keep the rows and all that is made from them to yourself |
-| One journal over many exports | Each export opens its own books. The next one opens at the same amounts, not at the same lots |
+| Rows from the archive of ecdysis | Export in time |
+| Books that go on without all the old files | Every import tells the story from its beginning |
 | The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
 | A price for the goods at the start | The same |
 | Goals in numbers | ecdysis has none. Write them into the policy |

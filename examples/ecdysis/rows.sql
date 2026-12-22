@@ -2,12 +2,16 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 
 DO $bounds$
 DECLARE
+  books_ms bigint := current_setting('gaiap.books_ms')::bigint;
   from_ms bigint := current_setting('gaiap.from_ms')::bigint;
   until_ms bigint := current_setting('gaiap.until_ms')::bigint;
   epoch text := current_setting('gaiap.epoch');
 BEGIN
-  IF from_ms < 0 OR until_ms <= from_ms OR from_ms % 3600000 <> 0 OR until_ms % 3600000 <> 0 THEN
-    RAISE EXCEPTION 'gaiap.from_ms and gaiap.until_ms must be whole hours, the first before the second';
+  IF books_ms <= 0 OR from_ms < books_ms OR until_ms <= from_ms THEN
+    RAISE EXCEPTION 'gaiap.books_ms, gaiap.from_ms and gaiap.until_ms are out of order';
+  END IF;
+  IF books_ms % 3600000 <> 0 OR from_ms % 3600000 <> 0 OR until_ms % 3600000 <> 0 THEN
+    RAISE EXCEPTION 'gaiap.books_ms, gaiap.from_ms and gaiap.until_ms must be whole hours';
   END IF;
   IF epoch <> '' AND NOT EXISTS (SELECT 1 FROM game_epochs WHERE epoch_id = epoch) THEN
     RAISE EXCEPTION 'gaiap.epoch names no known epoch';
@@ -19,6 +23,7 @@ SELECT row_to_json(line)::text AS line
 FROM (SELECT
     'gaiap-ecdysis/1' AS format,
     current_setting('gaiap.epoch') AS epoch,
+    current_setting('gaiap.books_ms') AS books_ms,
     current_setting('gaiap.from_ms') AS from_ms,
     current_setting('gaiap.until_ms') AS until_ms,
     floor(extract(epoch FROM transaction_timestamp()) * 1000)::bigint::text AS snapshot_ms,
@@ -66,7 +71,9 @@ FROM (SELECT
     unit,
     basis,
     epoch_key,
-    coalesce(sum(delta_scaled) FILTER (WHERE bucket_start_ms < current_setting('gaiap.from_ms')::bigint), 0) AS before_scaled,
+    coalesce(sum(delta_scaled) FILTER (WHERE bucket_start_ms < current_setting('gaiap.books_ms')::bigint), 0) AS opening_scaled,
+    coalesce(sum(delta_scaled) FILTER (WHERE bucket_start_ms >= current_setting('gaiap.books_ms')::bigint
+                                         AND bucket_start_ms < current_setting('gaiap.from_ms')::bigint), 0) AS before_scaled,
     coalesce(sum(delta_scaled) FILTER (WHERE bucket_start_ms >= current_setting('gaiap.from_ms')::bigint
                                          AND bucket_start_ms < current_setting('gaiap.until_ms')::bigint), 0) AS within_scaled,
     coalesce(sum(delta_scaled) FILTER (WHERE bucket_start_ms >= current_setting('gaiap.until_ms')::bigint), 0) AS after_scaled,
@@ -79,6 +86,7 @@ CROSS JOIN LATERAL (SELECT
     b.unit,
     b.basis,
     b.epoch_key,
+    b.opening_scaled::text AS opening_scaled,
     b.before_scaled::text AS before_scaled,
     b.within_scaled::text AS within_scaled,
     b.after_scaled::text AS after_scaled,
