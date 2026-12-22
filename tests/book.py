@@ -87,6 +87,17 @@ def dated(entries):
     return [entry for entry in entries if entry["effectiveMs"] is not None]
 
 
+def hollow(cells):
+    units, blank, wrong = defaultdict(int), defaultdict(int), []
+    for key, amount in cells.items():
+        (kind, _, item), where = key.split(" ")[0].partition(":"), key.partition(" ")[2]
+        if where.startswith("held:") and kind in ("item", "unpriced"):
+            (units if kind == "item" else blank)[item] += amount
+            if kind == "unpriced" and where.startswith("held:service") and not 0 <= amount <= cells.get(f"item:{item} {where}", 0):
+                wrong.append(key)
+    return wrong + [item for item, amount in blank.items() if not 0 <= amount <= units[item]]
+
+
 def open_items(entries):
     size, used, side = {}, defaultdict(int), {}
     for entry in dated(entries):
@@ -1523,6 +1534,35 @@ class Friends(Case):
         self.refuse([START, self.SHIP, event("l", "lose", 2, {"cause": "raid", "plant": [{"lot": "ship-1"}]}), self.ship("b", "buy", 4, 50000, "ship-1", item="hauler")], "ship-1 exists already")
         units = balances(self.book([START, self.SHIP, sold, self.ship("b", "buy", 4, 50000, "ship-2", item="hauler")]))
         self.assertEqual({key: amount for key, amount in units.items() if key.startswith("item:")}, {"item:hauler in:opening aurora": -1, "item:hauler held:service aurora ship-2": 1})
+
+    def test_a_ship_that_goes_back_for_another_one_leaves_it_its_cost_and_its_mark(self):
+        bought = self.ship("b", "buy", 1, 8000, "ship-1", "pilot-6", item="hauler")
+        away = lambda name, time, lot, party: event(name, "close", time, {"into": [{"as": "distributed"}]}, {"place": "aurora", "lot": lot, "item": "hauler", "party": party})
+        seen = event("n", "count", 6, {"goods": [goods("hauler", 1, lot="ship-1")]}, {"place": "foundry"})
+        left, first = away("h", 9, "ship-2", "pilot-6"), away("g", 3, "ship-1", "pilot-5")
+        gain, back = {"revenue:gain aurora hauler ship-2 pilot-6": -8000}, {"equity:distributed pilot-6": 8000}
+        for name, rows, money, place in (("known", [bought, left], {}, "aurora"), ("unknown", [bought, first, seen, left], {**gain, "equity:distributed pilot-5": 8000}, "foundry")):
+            with self.subTest(cost_of_the_one_that_stays=name):
+                units = balances(self.book([START, *rows], parties=self.TIES))
+                self.assertEqual(self.left(*rows), {"asset:cash treasury": 92000, **back, **money})
+                marks = {key: amount for key, amount in units.items() if key.startswith("unpriced:")}
+                self.assertEqual(marks.pop(f"unpriced:hauler held:service {place} ship-1"), units[f"item:hauler held:service {place} ship-1"])
+                self.assertEqual(marks, {"unpriced:hauler in:found aurora ship-2": -1} if name == "known" else {
+                    "unpriced:hauler in:found foundry ship-1": -1, "unpriced:hauler in:found aurora ship-2": -1, "unpriced:hauler in:bought aurora ship-2 pilot-6": 1})
+
+    def test_a_ship_that_a_party_had_for_some_days_stands_in_one_place_with_its_cost(self):
+        there = lambda name, kind, time, place, data, **at: event(name, kind, time, data, {"place": place, "party": "pilot-5", **at})
+        gift = there("g", "close", 3, "foundry", {"into": [{"as": "distributed"}]}, lot="ship-1")
+        sold = there("s", "sell", 3, "foundry", {"plant": [{"lot": "ship-1", "amount": "8000"}], "by": [CASH]})
+        again = there("b", "buy", 5, "borealis", {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "8000"}], "by": [CASH]})
+        for name, first, place in (("given", gift, "foundry"), ("sold", sold, "aurora")):
+            with self.subTest(first=name):
+                entries = self.book([START, self.SHIP, first, again], parties=self.TIES)
+                dated = balances([entry for entry in entries if int(entry["effectiveMs"]) < 5])
+                self.assertEqual({key: amount for key, amount in dated.items() if "ship-1" in key and not key.startswith("cr liability")}, {
+                    f"cr asset:plant {place} hauler ship-1": 8000, f"item:hauler held:away {place} ship-1 pilot-5": 1})
+                self.assertEqual({key: amount for key, amount in balances(entries).items() if "ship-1" in key and "expense:other" not in key}, {
+                    "cr asset:plant borealis hauler ship-1": 8000, "item:hauler held:service borealis ship-1": 1})
 
     def test_a_module_that_was_sold_with_its_ship_comes_back_alone(self):
         fitted = event("l", "buy", 1, {"goods": [goods("laser", 1, 2000)], "to": {"lot": "ship-1"}, "by": [CASH]}, {"place": "aurora"})
@@ -3297,6 +3337,16 @@ class Unseen(Case):
         self.assertEqual(self.money(permit, right(9)), {"asset:cash treasury": 100600, "revenue:gain aurora dock permit-1 vega": -1500, "asset:right permit-1 guild": 900})
         self.refuse([START, permit], "s: permit-1 has not begun")
 
+    def test_a_ship_that_comes_and_leaves_twice_in_one_moment_is_found_once_more(self):
+        lost = lambda name: event(name, "lose", 1, {"cause": "raid", "plant": [self.ship()]}, self.AURORA)
+        gone = self.units(self.bought(), lost("l"), lost("m"))
+        self.assertEqual(gone, ({"in:bought aurora ship-1 kestrel": -1, "in:found aurora ship-1": -1, "out:lost aurora ship-1": 2}, {"in:found aurora ship-1": -1, "out:lost aurora ship-1": 1}))
+        back = event("s", "sell", 1, {"plant": [self.ship(amount="8000")], "by": [CASH]}, {**self.AURORA, "party": "kestrel"})
+        rows = [self.bought(), lost("l"), back, event("c", "count", 1, {"goods": [goods("hauler", 1, lot="ship-1")]}, self.AURORA)]
+        self.assertEqual(self.units(*rows), ({"in:found aurora ship-1": -2, "out:lost aurora ship-1": 1, "held:service aurora ship-1": 1}, {
+            "in:found aurora ship-1": -2, "in:bought aurora ship-1 kestrel": 1, "held:service aurora ship-1": 1}))
+        self.assertEqual(self.money(*rows), {"asset:cash treasury": 100000, "expense:loss:raid aurora hauler ship-1": 8000, "revenue:gain aurora hauler ship-1 kestrel": -8000})
+
     def test_a_ship_that_leaves_twice_came_back_unseen(self):
         first, twice = [self.bought(), self.sold(time=5)], {"in:bought aurora ship-1 kestrel": -1, "in:found aurora ship-1": -1}
         ended = {"sold": self.sold(time=5), "lost": event("s", "lose", 5, {"cause": "raid", "plant": [self.ship()]}), "scrapped": event("s", "close", 5, {"into": [{"as": "disposal"}]}, {"lot": "ship-1"}),
@@ -4944,7 +4994,7 @@ class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
         self.homes, self.fed, self.fares, self.trips, self.deals, self.came, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
-        self.strays, self.undone, self.served, self.waiting = {}, {}, defaultdict(int), []
+        self.strays, self.undone, self.leaving, self.served, self.waiting = {}, {}, {}, defaultdict(int), []
         self.found, self.over, self.labels, self.inside = set(), set(), {}, defaultdict(list)
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
@@ -5092,7 +5142,11 @@ class Oracle:
         parts = near(void + lack, total + lack, units), near(worth, total + lack, units)
         over = self.unloads(e, place, item, units, parts[1], near(min(self.fares[cost], worth), total + lack, units), site) if e else 0
         parts, worth = (parts[0], parts[1] - over), worth - over
-        self.fares[cost] -= near(min(self.fares[cost], worth), worth, parts[1])
+        if over or cost not in self.leaving:
+            self.leaving[cost] = (worth, min(self.fares[cost], worth), 0)
+        whole, rides, gone = self.leaving[cost]
+        self.leaving[cost] = (whole, rides, gone + parts[1])
+        self.fares[cost] -= near(rides, whole, gone + parts[1]) - near(rides, whole, gone)
         self.cells[held] -= units
         self.cells[blank] -= parts[0]
         self.cells[cost] -= parts[1]
@@ -5134,9 +5188,9 @@ class Oracle:
         other = self.came[rows[0][0]]["lot"]
         berth, gone = self.home({"place": self.homes[other][0]}, {"item": item, "lot": other}) if other != lot else [None], cost
         if self.cells.get(berth[0]):
-            gone = min(rows[0][2], self.cells[berth[2]])
-            self.stow(berth, 0, blank, cost - gone)
-            blank = 0
+            gone, void = min(rows[0][2], self.cells[berth[2]]), self.cells.get(berth[1], 0)
+            self.stow(berth, 0, blank - void, cost - gone)
+            blank = void
         lent, owed = self.settle(e, rows)
         self.out(item, 1, blank, "in:given" if lent else "in:bought", place, lot, party)
         return dict(units=1, worth=rows[0][2], owed=owed, blank=blank, cost=gone)
@@ -5152,6 +5206,7 @@ class Oracle:
         self.put("cr", "equity:distributed" if word == "distributed" else "expense:aid", paid - self.repay(e, paid), *dims)
 
     def give(self, place, item, units, blank, cost, lot="", fare=0):
+        self.leaving.pop(self.pool(place, item, lot)[2], None)
         self.fares[self.pool(place, item, lot)[2]] += fare
         self.stow(self.pool(place, item, lot), units, blank, cost)
 
@@ -5299,7 +5354,7 @@ class Oracle:
                 moved = True
 
     def attempt(self, e, force):
-        self.undone = defaultdict(int)
+        self.undone, self.leaving = defaultdict(int), {}
         kept, self.force = twin({name: value for name, value in vars(self).items() if name not in ("quotes", "entity", "force", "waiting")}), force
         try:
             for lot in [e["at"].get("lot"), *(ship["lot"] for ship in e["data"].get("plant", []))]:
@@ -6374,7 +6429,9 @@ class Random(Case):
     def money_and_goods(self, text, night=None):
         entries = [json.loads(row) for row in text.splitlines()]
         entries = [entry for entry in dated(entries) if night is None or int(entry["effectiveMs"]) <= night]
-        return {k: v for k, v in balances(entries).items() if k.startswith(("cr ", "item:", "unpriced:")) and " memo:" not in k}
+        cells = {k: v for k, v in balances(entries).items() if k.startswith(("cr ", "item:", "unpriced:")) and " memo:" not in k}
+        self.assertEqual(hollow(cells), [], "more units lack a price than there are")
+        return cells
 
     def agree(self, seed, pools, rows, quotes, night):
         with self.subTest(seed=seed, pools=pools):

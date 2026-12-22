@@ -49,7 +49,8 @@ pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[(Deal, Gone)], price: u6
 fn keep(b: &mut Books, deal: &Deal, gone: &Gone, debt: u32) -> R<Pool> {
     let pot = b.j.cells[gone.pot as usize];
     let account = if b.j.element(gone.pot) == Element::Asset { b.j.text(pot.account).to_string() } else { "asset:stock".to_string() };
-    let mut away = Pool::plain(b.money(&account, Dims { lot: gone.lot, ..pot.at })?);
+    let place = match gone.out { Some((out, _)) if account.starts_with("asset:plant") => b.j.cells[out as usize].at.place.or(pot.at.place), _ => pot.at.place };
+    let mut away = Pool::plain(b.money(&account, Dims { place, lot: gone.lot, ..pot.at })?);
     for (cell, amount) in &gone.expense { b.lend(deal.event, Loan { from: *cell, to: away.cost, amount: *amount, way: Way::Kept(Some(gone.pot)) }); }
     if let Some((out, void)) = gone.out {
         let (units, blank) = (b.j.cells[out as usize], b.j.cells[void as usize]);

@@ -49,7 +49,13 @@ pub fn thing(b: &mut Books, id: Sym, all: &Thing, at: Dims, gift: bool) -> R<(Th
     if sent.units == 0 { return Ok((*all, sent, leg)); }
     let own = Load { units: all.units, blank: all.blank, cost: all.net, written: 0, moved: 0 }.back(sent.units, sent.price);
     let other = if all.whole && ![NONE, id].contains(&sent.lot) { stands(b, &sent)? } else { None };
-    let (leg, load) = match other { Some(other) => (instead(b, all, &sent, other, leg)?, Load { blank: 0, ..own }), None => (Leg { cost: own.net(), ..leg }, own) };
+    let (leg, load) = match other {
+        Some(other) => {
+            let (leg, blank) = instead(b, all, &sent, other, leg)?;
+            (leg, Load { blank, ..own })
+        }
+        None => (Leg { cost: own.net(), ..leg }, own),
+    };
     if let Some((units, blank)) = all.held {
         let pool = Pool { units, blank, ..Pool::plain(all.pot) };
         leaves(b, &Forth { pool, at, sent, load })?;
@@ -68,14 +74,15 @@ fn stands(b: &mut Books, sent: &Sent) -> R<Option<(u32, Dims)>> {
     }
 }
 
-fn instead(b: &mut Books, all: &Thing, sent: &Sent, (pot, home): (u32, Dims), leg: Leg) -> R<Leg> {
+fn instead(b: &mut Books, all: &Thing, sent: &Sent, (pot, home): (u32, Dims), leg: Leg) -> R<(Leg, u64)> {
     let cost = sent.price.min(b.has(pot));
     b.step(all.net, all.pot, pot, Basis::Allocated, NONE);
-    if let Some((_, blank)) = all.held {
-        let to = b.cell(b.j.cells[blank as usize].unit, "held:service", home)?;
-        b.step(all.blank, blank, to, Basis::Allocated, NONE);
-    }
-    Ok(Leg { pot, cost, ..leg })
+    let Some((_, own)) = all.held else { return Ok((Leg { pot, cost, ..leg }, 0)) };
+    let other = b.cell(b.j.cells[own as usize].unit, "held:service", home)?;
+    let hollow = b.has(other);
+    b.step(all.blank.saturating_sub(hollow), own, other, Basis::Allocated, NONE);
+    b.step(hollow.saturating_sub(all.blank), other, own, Basis::Allocated, NONE);
+    Ok((Leg { pot, cost, ..leg }, hollow))
 }
 
 pub fn leaves(b: &mut Books, back: &Forth) -> R<()> {

@@ -18,7 +18,8 @@ impl Kin {
     pub fn unseen(&self, known: bool, leaves: bool, now: Option<u64>) -> bool {
         let Some(now) = now else { return true };
         let before = if known { self.came || leaves } else { self.begins.range(..now).next().is_none() };
-        before && self.begins.range(now..).next().is_none_or(|next| self.ends.range(now..*next).next().is_some())
+        let later = self.begins.range(if known { now.saturating_add(1) } else { now }..).next();
+        before && later.is_none_or(|next| self.ends.range(now..*next).next().is_some())
     }
 
     pub fn alike(&self, other: &Kin) -> bool { (self.shell, self.at) == (other.shell, other.at) }
