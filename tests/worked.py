@@ -2166,7 +2166,7 @@ class Reports(Books):
         self.settles("E03", differ, 0)
 
     def test_607_nothing_sold_and_nothing_used(self):
-        self.says(607, "If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.")
+        self.says(607, "If it has fed nobody, the tree goes on.", "| Lie on a shelf, are only set aside ([302]) or on their way, or came back ([317] (6)) | No |")
         help_ = event("a", "collect", DAY, {"from": [line("support", 5)], "to": [CASH]}, party="vega", purpose="shop")
         crates, found = buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), []
         for rows, cashed, left in (([crates], 940, 10), ([crates, use("u", 5 * DAY, "crate", 4, "upkeep", purpose="order-1")], 940, 6), ([help_], 1005, 0), ([{**help_, "evidence": []}], 1005, 0)):
@@ -2174,6 +2174,31 @@ class Reports(Books):
             found.append([self.verdict("shop"), self.answer("pays:purpose:shop")["answer"], self.answer("pays:purpose:shop")["firm"]])
         self.assertEqual(found[:3], [["quiet", "quiet", True], ["feeds", "feeds", True], ["quiet", "quiet", True]])
         self.settles("E36", found[3], ["quiet", "quiet", True])
+
+    def fed(self, *rows):
+        self.close(begins(1000), buy("b", HOUR, "crate", 10, 60, purpose="shop"), *rows, purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "standing", "earn")])
+        return [self.verdict("shop"), self.answer("pays:purpose:shop")["answer"]]
+
+    def test_607_whom_a_purpose_feeds(self):
+        self.says(607, "| Were used, sold, given away, built in or put into a job that runs, for another purpose or for none | Yes |",
+                  "| Were brought to another place by the purpose itself | Yes. Its work ends there |")
+        part, order = goods("crate", 3), {"purpose": "order-1"}
+        job, ask = (begin("j", DAY, word, f"{word}-1", "aurora", part, **order) for word in ("job", "ask"))
+        carries = lambda who: event("m", "move", DAY, {"goods": [part], "from": {"place": "aurora"}, "to": {"place": "borealis"}}, purpose=who)
+        for rows in ([], [job], [ask], [carries("order-1")]):
+            self.assertEqual(self.fed(*rows), ["quiet", "quiet"])
+        for rows in ([sell("s", DAY, "crate", 3, 30, **order)], [use("u", DAY, "crate", 3, "supplies", **order)], [use("u", DAY, "crate", 3, "aid", **order)], [carries("shop")]):
+            self.assertEqual(self.fed(*rows), ["feeds", "feeds"])
+        runs = event("w", "use", 2 * DAY, {"goods": [part], "from": {"lot": "job-1"}}, lot="job-1")
+        self.settles("E61", self.fed(job, runs), ["feeds", "feeds"])
+
+    def test_607_goods_that_are_back_feed_nobody(self):
+        self.says(607, "or came back ([317] (6)) | No |")
+        sold = sell("s", DAY, "crate", 3, 30, purpose="order-1")
+        self.assertEqual(self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="kestrel", purpose="order-1")), ["feeds", "feeds"])
+        back = self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="vega", purpose="order-1"))
+        self.assertEqual([self.net(), self.pile("crate")["cost"]], [cr(30 - 27), str(cr(60))])
+        self.settles("E60", back, ["quiet", "quiet"])
 
     def test_805_one_range_in_both_reports(self):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")

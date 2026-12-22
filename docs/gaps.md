@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 534 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 69 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 72 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -466,10 +466,11 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E52, E53, E57 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E52, E53, E57, E60, E61 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P90 | A job runs, or a yard builds a ship. What is a count of it? | Implementer | That it is still on the game's list, with what is still to come. `book` takes a count that names the lot for goods that still wait for it | [203], [302], [305], [307] | settled, needs a format |
 | P91 | A loan has cost 4 cr of interest by the close, and of a berth 20 cr are earned. Nobody booked either. How does a program find out? | Implementer, lender | From the terms: the amount for the whole time, its start and its end. The report shows them for each loan. Until it is booked, it is an open item | [310], [302], [806] | settled, needs a format |
+| P92 | When has a purpose fed somebody? Its goods may lie in a job that runs, at another place, or back on the shelf after a sale | Reader, implementer | Yes in a job that runs, or where the purpose brought them itself. No on the shelf, set aside, on their way or back again | [607] | settled, needs code |
 
 <details><summary><b>75 more rows, all settled</b></summary>
 
@@ -714,6 +715,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E57 | Goods that go back to their seller, when that purchase has no time, `close` | It is matched with the sale or the gift at each moment that it may have had | The same in `flow`, since 0352057. `close` matches them only if the purchase has a time, and takes the average otherwise. The shop has 50 cr, and its ten plates cost 100 cr. On day 2 it gives Vega ten plates. A receipt says that it had bought ten from Vega for 10 cr, but not when. If that was before, these went back, and 50 − 10 = +40 cr. `close` is sure of −5 cr or less, and says `costs` | [805], [317] | settled, needs code |
 | E58 | Dear deals with one independent party in both directions, `close` and `flow` | At worst the smaller of the two excesses only went to and fro | Both take the two prices as they are. In the case of T92 the shop earns +120 cr for certain, although −20 cr is possible | [805], [317] | settled, needs code |
 | E59 | What an independent party owes for a sale, `close` and `flow` | If it is more than all that the party has paid for sales by the cutoff, it is lost at worst | Both take it as sure. In the case of T93 the shop earns +420 cr for certain, although −80 cr is possible | [805], [301] | settled, needs code |
+| E60 | Goods of a purpose that were sold and came back, `close` | They lie on the shelf as before, so it has fed nobody | The same in `flow`. The shop buys ten crates for 60 cr. An order sells three of them to Vega for 30 cr and buys them back two days later for 27 cr. The shop is `quiet`, and `close` says `feeds` | [607], [317] | settled, needs code |
+| E61 | Goods in a job of another purpose that runs, `flow` | They went on with their cost, so the purpose that made them `feeds` | The same in `close`. The mine digs 25 ore with fuel for 50 cr, and at the close a job of the foundry runs with them. `flow` says that the mine used nothing, or that it needs a goal, until the plates are there | [607], [305] | settled, needs code |
 
 <details><summary><b>120 more rows, all settled</b></summary>
 

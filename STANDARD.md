@@ -2033,7 +2033,13 @@ flowchart LR
 
 Interest counts as a sale here. So does what somebody outside paid for a ship, a facility or a right, and a gain on something that went to and fro ([317] (6)). Support, grants, what came back for a loss and debts that somebody gave up do not.
 
-If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
+If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If it has fed nobody, the tree goes on.
+
+| Its goods | Has it fed somebody? |
+|---|---|
+| Were used, sold, given away, built in or put into a job that runs, for another purpose or for none | Yes |
+| Were brought to another place by the purpose itself | Yes. Its work ends there |
+| Lie on a shelf, are only set aside ([302]) or on their way, or came back ([317] (6)) | No |
 
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, what it ties up ([602] (10)), and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it. Every report that names the verdict of a purpose gives this one.
 
