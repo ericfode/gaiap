@@ -702,6 +702,8 @@ flowchart TD
 
 Money has no order inside a moment. What is still below zero when it is over is unexplained.
 
+If two sales or two departures of one moment could both come back, the smaller id comes back first ([103.2](../STANDARD.md)).
+
 ## What nobody can explain
 
 ```mermaid

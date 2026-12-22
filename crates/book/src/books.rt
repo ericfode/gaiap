@@ -57,11 +57,17 @@ pub struct Gone {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct When {
+    pub time: u64,
+    pub name: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Deal {
     pub sold: bool,
     pub party: Sym,
     pub item: Sym,
-    pub time: u64,
+    pub when: When,
     pub turn: u64,
     pub event: Sym,
 }
@@ -70,7 +76,7 @@ pub struct Deal {
 pub struct Trip {
     pub place: Sym,
     pub unit: Sym,
-    pub time: u64,
+    pub when: When,
     pub turn: u64,
 }
 
@@ -127,7 +133,7 @@ pub struct Books {
     full: Option<u32>,
     idle: u64,
     prices: Prices,
-    times: BTreeMap<Sym, u64>,
+    times: BTreeMap<Sym, When>,
     asked: BTreeSet<Sym>,
     moved: BTreeMap<u32, u64>,
     trips: BTreeMap<Trip, (u64, u64)>,
@@ -166,7 +172,7 @@ impl Lot {
 }
 
 impl Books {
-    pub fn new(mut j: Journal, rules: Rules, times: BTreeMap<Sym, u64>, asked: BTreeSet<Sym>) -> Books {
+    pub fn new(mut j: Journal, rules: Rules, times: BTreeMap<Sym, When>, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
         let Rules { scope, idle, prices, folk } = rules;
         Books {
@@ -344,7 +350,7 @@ impl Books {
     }
 
     pub fn explains(&self, gaps: [Sym; 2], late: bool) -> R<()> {
-        let seen = |event: Sym| self.times.get(&event).copied();
+        let seen = |event: Sym| self.times.get(&event).map(|when| when.time);
         let gap = if seen(gaps[0]) > seen(gaps[1]) { gaps[0] } else { gaps[1] };
         if gap.is_none() { return Ok(()); }
         let name = self.j.text(gap);
@@ -353,7 +359,7 @@ impl Books {
     }
 
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool) -> R<Vec<Part>> {
-        self.prices.fair(takers, amount, bid, self.times.get(&self.id).copied())
+        self.prices.fair(takers, amount, bid, self.times.get(&self.id).map(|when| when.time))
     }
 
     pub fn lot(&self, id: Sym) -> Option<&Lot> { self.lots.get(&id) }
@@ -372,9 +378,9 @@ impl Books {
 
     pub fn leave(&mut self, sold: bool, item: Sym, party: Sym, gone: Gone) {
         let wanted = sold && self.named(party) || self.asked.contains(&self.id);
-        let time = match self.times.get(&self.id) { Some(time) if wanted => *time, _ => return };
+        let when = match self.times.get(&self.id) { Some(when) if wanted => *when, _ => return };
         self.turns += 1;
-        let deal = Deal { sold, party, item, time, turn: self.turns, event: self.id };
+        let deal = Deal { sold, party, item, when, turn: self.turns, event: self.id };
         self.gone.insert(deal, gone);
         self.deals.entry((self.id, item)).or_insert_with(Vec::new).push(deal);
         self.saved.push(Old::Gone(deal, None));
@@ -392,10 +398,10 @@ impl Books {
     pub fn deals(&self, event: Sym, item: Sym) -> Vec<Deal> { self.deals.get(&(event, item)).cloned().unwrap_or_default() }
 
     pub fn recent(&self, party: Sym, item: Sym, units: u64) -> Vec<Deal> {
-        let now = match self.times.get(&self.id) { Some(time) if self.named(party) => *time, _ => return Vec::new() };
-        let since = Deal { sold: true, party, item, time: self.since(now), turn: 0, event: NONE };
+        let now = match self.times.get(&self.id) { Some(when) if self.named(party) => when.time, _ => return Vec::new() };
+        let since = Deal { sold: true, party, item, when: self.since(now), turn: 0, event: NONE };
         let (mut deals, mut open) = (Vec::new(), 0u64);
-        for (deal, gone) in self.gone.range(since..Deal { time: now, ..since }) {
+        for (deal, gone) in self.gone.range(since..Deal { when: When { time: now, name: 0 }, ..since }) {
             if open >= units { break; }
             open += gone.units;
             deals.push(*deal);
@@ -504,28 +510,28 @@ impl Books {
     }
 
     pub fn travel(&mut self, from: &Pool, to: &Pool, load: Load, fare: u64) -> u64 {
-        let now = match self.times.get(&self.id) { Some(time) if from.rests != to.rests => *time, _ => return 0 };
+        let when = match self.times.get(&self.id) { Some(when) if from.rests != to.rests => *when, _ => return 0 };
         let unit = self.j.cells[from.units as usize].unit;
         let cost = load.cost - load.written;
         if !from.rests.is_none() {
             self.turns += 1;
-            let trip = Trip { place: from.rests, unit, time: now, turn: self.turns };
+            let trip = Trip { place: from.rests, unit, when, turn: self.turns };
             self.trips.insert(trip, (load.units, cost));
             self.saved.push(Old::Trip(trip, None));
         }
         if to.rests.is_none() { return 0; }
-        let (back, before) = self.returned(to.rests, unit, load.units, now);
+        let (back, before) = self.returned(to.rests, unit, load.units, when.time);
         let over = share(cost + fare, load.units, back).saturating_sub(before);
         over.min(share(load.moved + fare, load.units, back))
     }
 
-    fn since(&self, now: u64) -> u64 { now.saturating_sub(self.idle) }
+    fn since(&self, now: u64) -> When { When { time: now.saturating_sub(self.idle), name: 0 } }
 
     fn returned(&mut self, place: Sym, unit: Sym, units: u64, now: u64) -> (u64, u64) {
         let (mut back, mut before) = (0, 0);
-        let since = Trip { place, unit, time: self.since(now), turn: 0 };
+        let since = Trip { place, unit, when: self.since(now), turn: 0 };
         while back < units {
-            let oldest = self.trips.range(since..=Trip { time: now, turn: u64::MAX, ..since }).next().map(|(trip, left)| (*trip, *left));
+            let oldest = self.trips.range(since..Trip { when: When { time: now, name: usize::MAX }, ..since }).next().map(|(trip, left)| (*trip, *left));
             let (trip, (left, cost)) = match oldest { None => break, Some(found) => found };
             let some = left.min(units - back);
             let part = share(cost, left, some);

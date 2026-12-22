@@ -866,6 +866,16 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 + 900 - 1000, "cr asset:stock aurora ore": 1000 + 250,
             "cr revenue:gain aurora ore vega": -(900 - 750)})
 
+    def test_of_two_sales_of_one_moment_the_name_says_which_comes_back(self):
+        trade = lambda name, kind, time, amount, place, **at: event(name, kind, time, {"goods": [goods("water", 10, amount)], "by": [CASH]}, {"place": place, **at})
+        entries = self.book([
+            START, trade("o", "buy", 1, 10000, "borealis"), trade("z", "buy", 2, 5000, "aurora"),
+            trade("b", "sell", 2, 30000, "borealis", party="vega"), trade("a", "sell", 2, 20000, "aurora", party="vega"), trade("r", "buy", 3, 24000, "aurora", party="vega")])
+        self.assertEqual([entry["id"] for entry in entries][-4:], ["b", "z", "a", "r"])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 10000 - 5000 + 20000 + 30000 - 24000, "cr asset:stock aurora water": 5000,
+            "cr revenue:goods borealis water vega": -30000, "cr expense:goods borealis water vega": 10000, "cr expense:other aurora water vega": 24000 - 20000})
+
     def test_goods_bought_back_are_as_unknown_as_before(self):
         entries = self.book([
             START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60)], "by": [CASH]}, {"place": "aurora"}),
@@ -1269,6 +1279,18 @@ class Back(Case):
         first, second = self.move("m", 20, "borealis", "aurora", 5), self.move("n", 21, "borealis", "aurora", 5)
         self.assertEqual(self.costs([*rows, first]), {"aurora": 2100 - 100, "borealis": 2100, "freight": 100})
         self.assertEqual(self.costs([*rows, first, second]), {"aurora": 2000 + 2100, "freight": 100})
+
+    def test_of_two_departures_of_one_moment_the_name_says_which_comes_back(self):
+        box = event("k", "begin", 1, {"as": "reserve"}, {"lot": "box", "place": "aurora"})
+        dear = event("z", "buy", 2, {"goods": [goods("crate", 5, 2500)], "by": [CASH], "to": {"lot": "box"}}, {"place": "aurora"})
+        leaves = lambda lot, hold: [event(f"{lot}-out", "begin", 2, {"as": "run", "goods": [goods("crate", 5)], "from": hold}, {"lot": lot, "place": "aurora"}),
+                                    event(f"{lot}-fuel", "spend", 3, {"by": [{**CASH, "amount": "500"}], "into": [{"to": lot, "as": "fuel"}]}),
+                                    event(f"{lot}-in", "yield", 4, {"how": "landed", "goods": [goods("crate", 5)], "to": {"place": "borealis"}, "final": True}, {"lot": lot})]
+        rows = [self.OWN, box, dear, *leaves("b", {"place": "aurora"}), *leaves("a", {"lot": "box"})]
+        self.assertEqual([entry["id"] for entry in self.book([START, *rows])][3:6], ["b-out", "z", "a-out"])
+        first, second = self.move("m", 5, "borealis", "aurora", 5), self.move("n", 6, "borealis", "aurora", 5)
+        self.assertEqual(self.costs([*rows, first]), {"aurora": 1500 + 2500, "borealis": 2500})
+        self.assertEqual(self.costs([*rows, first, second]), {"aurora": 1500 + 2500 + 2500 - 500, "freight": 500})
 
     def test_a_week_is_the_limit(self):
         out = [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800)]
@@ -3002,13 +3024,13 @@ class Oracle:
         if rest[0] != rest[1]:
             now = int(e["effectiveMs"])
             if rest[0]:
-                self.trips.append([now, rest[0], item, units, cost])
+                self.trips.append([now, e["id"], rest[0], item, units, cost])
             back = before = 0
-            for trip in sorted(self.trips, key=lambda trip: trip[0]):
-                some = min(trip[3], units - back)
-                if trip[1:3] == [rest[1], item] and now - trip[0] <= WEEK and some:
-                    part = near(trip[4], trip[3], some)
-                    trip[3], trip[4], back, before = trip[3] - some, trip[4] - part, back + some, before + part
+            for trip in sorted(self.trips, key=lambda trip: trip[:2]):
+                some = min(trip[4], units - back)
+                if trip[2:4] == [rest[1], item] and now - trip[0] <= WEEK and some:
+                    part = near(trip[5], trip[4], some)
+                    trip[4], trip[5], back, before = trip[4] - some, trip[5] - part, back + some, before + part
             over = min(max(near(cost + paid, units, back) - before, 0), near(inside + paid, units, back))
             self.put("cr", "expense:freight", over, end, item, lots[1] or lots[0])
         self.give(end, item, units, blank, cost + paid - over, lots[1], inside + paid - over)
@@ -3127,12 +3149,12 @@ class Oracle:
 
     def unsell(self, now, at, item, units):
         same = worth = 0
-        for sale in self.sold if at.get("party") else ():
-            time, party, kind, place, left, *whole = sale
+        for sale in sorted(self.sold, key=lambda sale: sale[:2]) if at.get("party") else ():
+            time, _, party, kind, place, left, *whole = sale
             some = min(left, units - same)
             if (party, kind) == (at["party"], item) and now - WEEK <= time < now and some:
                 price, blank, cost = (near(amount, left, some) for amount in whole)
-                sale[4:] = [left - some, whole[0] - price, whole[1] - blank, whole[2] - cost]
+                sale[5:] = [left - some, whole[0] - price, whole[1] - blank, whole[2] - cost]
                 self.put("cr", "revenue:goods", price, place, item, party)
                 self.put("cr", "expense:goods", -cost, place, item, party)
                 self.out(item, -some, -blank, "out:sold", place, party)
@@ -3169,7 +3191,7 @@ class Oracle:
         prices = [paid for paid, _ in self.fair(e, d["goods"], total, "bid", [None] * len(d["goods"]))]
         for g, paid, gone in zip(d["goods"], prices, self.leave(d, at, "out:sold", "expense:goods")):
             self.put("cr", "revenue:goods", -paid, at["place"], g["item"], at.get("party"))
-            self.sold.append([int(e["effectiveMs"]), at.get("party"), g["item"], at["place"], int(g["units"]), paid, *gone])
+            self.sold.append([int(e["effectiveMs"]), e["id"], at.get("party"), g["item"], at["place"], int(g["units"]), paid, *gone])
 
     def do_spend(self, e, at, d):
         amount, line = int(d["by"][0]["amount"]), d["into"][0]
