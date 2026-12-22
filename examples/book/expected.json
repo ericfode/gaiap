@@ -150,6 +150,12 @@
   "cr equity:opening": "-34000",
   "cr expense:loss:raid place=aurora item=hauler lot=hauler-3": "8000"
  },
+ "203-unknown-purse": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:cash place=wallet:pilot-1": "50000",
+  "cr equity:opening": "-14000",
+  "cr equity:unidentified place=wallet:pilot-1": "-46000"
+ },
  "204-late-receipt": {
   "cr asset:cash place=treasury": "14900",
   "cr equity:opening": "-14000",

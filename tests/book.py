@@ -142,6 +142,13 @@ class Case(unittest.TestCase):
         for word in words:
             self.assertIn(word, result.stderr)
 
+    def with_limits(self):
+        if "limits" in self.run_book([START], limits={"idleMs": None}).stderr:
+            self.skipTest("this policy has no limits yet")
+
+    def idle(self, days):
+        return {"idleMs": days and str(days * WEEK // 7), "reason": "The way to Borealis is long"}
+
     def expect(self, entries, wanted, *units):
         chosen = units or {key.split(" ")[0] for key in wanted}
         self.assertEqual(balances(entries, chosen), wanted)
@@ -834,11 +841,10 @@ class Kinds(Case):
 
     def test_the_policy_says_how_long_a_sale_can_be_undone(self):
         trade = lambda name, kind, time, amount: event(name, kind, time, {"goods": [goods("ore", 10, amount)], "by": [CASH]}, {"place": "aurora", "party": "vega" if time > 1 else "kestrel"})
-        rows = [START, trade("b", "buy", 1, 10000), trade("s", "sell", 2, 20000), trade("r", "buy", 5, 21000)]
-        if "limits" in self.run_book(rows, limits={"idleMs": "3"}).stderr:
-            self.skipTest("this policy has no limits yet")
-        left = lambda idle: balances(self.book(rows, limits={"idleMs": idle}), {"cr"}).get("cr revenue:goods aurora ore vega", 0)
-        self.assertEqual([left("2"), left("3"), left(None)], [-20000, 0, 0])
+        rows = lambda days: [START, trade("b", "buy", 1, 10000), trade("s", "sell", 2, 20000), trade("r", "buy", 2 + days * WEEK // 7, 21000)]
+        self.with_limits()
+        left = lambda days, idle: balances(self.book(rows(days), limits=self.idle(idle)), {"cr"}).get("cr revenue:goods aurora ore vega", 0)
+        self.assertEqual([left(9, 8), left(9, 9), left(9, None), left(7, None), left(7, 1)], [-20000, 0, -20000, 0, 0])
 
     def test_a_trade_without_a_name_does_not_come_back(self):
         for party in ({}, {"party": "unknown"}):
@@ -1325,12 +1331,12 @@ class Back(Case):
         self.assertEqual([move["amount"] for move in self.book([START, *out, unknown])[-1]["moves"]], ["1520", "4"])
 
     def test_a_policy_says_how_long_goods_may_be_away(self):
-        rows = [START, self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800), self.move("m", 12, "borealis", "aurora", 10)]
-        if "limits" in self.run_book(rows, limits={"idleMs": "9"}).stderr:
-            self.skipTest("this policy has no limits yet")
-        self.assertEqual(self.costs(rows[1:], limits={"idleMs": "9"}), {"aurora": 3800})
-        self.assertEqual(self.costs(rows[1:], limits={"idleMs": "10"}), {"aurora": 3000, "freight": 800})
-        self.assertEqual(self.costs(rows[1:], limits={"idleMs": None}), {"aurora": 3000, "freight": 800})
+        self.with_limits()
+        rows = lambda days: [self.OWN, *self.trip(1, 2, "aurora", "borealis", 10, 800), self.move("m", 2 + days * WEEK // 7, "borealis", "aurora", 10)]
+        for days, idle, wanted in ((9, 8, {"aurora": 3800}), (9, 9, {"aurora": 3000, "freight": 800}), (9, None, {"aurora": 3800}), (7, None, {"aurora": 3000, "freight": 800}),
+                                   (7, 1, {"aurora": 3000, "freight": 800})):
+            with self.subTest(days=days, idle=idle):
+                self.assertEqual(self.costs(rows(days), limits=self.idle(idle)), wanted)
 
     def test_a_shipment_that_returns_leaves_its_fee_behind(self):
         sent = [self.OWN, event("p", "begin", 2, {"as": "parcel", "goods": [goods("crate", 10)], "from": {"place": "aurora"}}, {"lot": "box-1", "party": "kestrel"}),
@@ -2965,6 +2971,11 @@ class Refused(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 90 + 9 + 5, "cr asset:stock aurora water": 80, "cr revenue:goods aurora water pilot-7": -9,
             "cr expense:goods aurora water pilot-7": 10, "cr equity:contributed pilot-7": -5})
 
+    def test_a_price_is_good_for_a_day_at_least(self):
+        self.with_limits()
+        self.refuse([START], "Evidence stays fresh for a day at least", limits={"freshMs": str(WEEK // 7 - 1)})
+        self.assertEqual(self.raw([START], limits={"freshMs": str(WEEK // 7)}), self.raw([START]))
+
     def test_plant_used_against_its_nature(self):
         ship = event("b", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "90"}], "by": [CASH]}, {"place": "aurora"})
         dock = event("d", "buy", 1, {"plant": [{"lot": "dock-1", "item": "dock", "amount": "90", "life": {"in": "days", "units": "9"}}], "by": [CASH]}, {"place": "aurora"})
@@ -3623,6 +3634,8 @@ class Heard(Case):
                 parts = [re.escape(part) for part in re.split(r"\{[^}]*\}", text)]
                 if " " in text and max(map(len, parts)) > 7 and text not in GUARDS and not re.search(".*".join(parts), said):
                     missing.append(f"{path.name}: {text}")
+        if "limits" in self.run_book([START], limits={"idleMs": None}).stderr:
+            missing.remove("lib.rt: Evidence stays fresh for a day at least")
         self.assertEqual(missing, [])
 
 

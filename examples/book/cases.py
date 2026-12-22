@@ -155,6 +155,12 @@ case("203", "203-ship-notice", "The notice of the loss turns up: raiders took th
      ("count", {"goods": [good("hauler", units, lot=f"hauler-{n}") for n, units in ((1, 1), (2, 1), (3, 0))]}, AURORA, {"t": 172_800_000}),
      ("lose", {"cause": "raid", "plant": [asset("hauler-3")]}, {}, {"id": "notice", "t": 86_400_000, "known": 259_200_000}))
 
+case("203", "203-unknown-purse", "On day 3 an officer reads 500 cr in a wallet that the books never named, and says that they were there all along. The log of the game shows 40 cr for the first day", "40 cr complete the opening. 500 − 40 = 460 cr are an open line",
+     {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 100_00, "cr asset:cash place=wallet:pilot-1": 500_00, "cr equity:unidentified place=wallet:pilot-1": -460_00},
+     start(),
+     ("count", {"cash": [till(500_00, "wallet:pilot-1")]}, {}, {"t": 259_200_000}),
+     ("open", {"balances": [cash(40_00, "wallet:pilot-1")]}, {}, {"id": "log-1", "t": 0, "known": 259_300_000}))
+
 case("204", "204-late-receipt", "A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives", "12 as known then, 12 − 3 = 9 as known now",
      {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 149_00, "cr revenue:service:guest place=aurora party=guests": -52_00,
       "cr expense:supplies place=aurora item=water": 40_00, "cr expense:fuel": 3_00},

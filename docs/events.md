@@ -659,7 +659,7 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 
 ## What comes back, and what goes back
 
-Two deals with the same party can be one deal that never was. The books find it by themselves if both lie within `limits.idleMs` of the policy, or a week if it says nothing.
+Two deals with the same party can be one deal that never was. The books find it by themselves if a week or less lies between them, or as long as `limits.idleMs` of the policy says, if that is more.
 
 ```mermaid
 flowchart LR
@@ -765,7 +765,7 @@ flowchart TD
 | Goods | `quotes` of the policy. Bids for what you make, bring home or sell, asks for what you buy |
 | Anything else | Its quote, else its `weight` |
 | Where | Any place. The best first, each for as many units as its `depth` |
-| When | Seen at most a day before the event, or as long as `limits.freshMs` says. Of each place only the newest |
+| When | Seen at most a day before the event, or up to three, if `limits.freshMs` says so. Of each place only the newest |
 | Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
 | Nor | A bid that [only hopes for a bargain](../examples/book/cases/403-bargain.ndjson): below half of what others ask for as many units ([403](../STANDARD.md)) |
 
@@ -779,7 +779,7 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 | A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
 | What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
 | Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
-| Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson) |
+| Goods that come back to a place cost no more than when they left it. What the trips added is freight. This holds for a week, or for longer if `limits.idleMs` of the policy says so | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson) |
 | For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
 ## One moment
@@ -866,6 +866,7 @@ What an event does not explain stays open and keeps its age. If several gaps fit
 | The same line comes twice | Nothing | Nothing |
 | Nobody could count | `count` with `"units":null` | A mark in `memo:unknown`. Never zero |
 | A place that was yours all along is read for the first time | `open` with the time of the start: what is there, less what came in, plus what went out. Then the `count` | [The rest of the opening](../examples/book/cases/203-first-look.ndjson), unpriced. No income |
+| The same with money | `open` with what the log of the game shows for the start. Then the `count` | [All above it is found](../examples/book/cases/203-unknown-purse.ndjson), and an open line |
 
 ```mermaid
 sequenceDiagram
@@ -920,7 +921,7 @@ Nothing is guessed. The message names the line or the event.
 | `parties` | Refuses a trade with `self` or a `member`, and a [gift](#gifts) under the wrong word |
 | `pools` | One pool for each place, or one for all |
 | `quotes` | [Shares](#how-a-cost-is-found) one amount over several things, and tests what a [gift to a friend](#gifts) would have brought |
-| `limits` | `freshMs`: how long a price is good. `idleMs`: how long something may be away, sold, given or lent and still [come or go back](#what-comes-back-and-what-goes-back) |
+| `limits` | `freshMs`: how long a price is good, at least a day. `idleMs`: how long something may be away, sold, given or lent and still [come or go back](#what-comes-back-and-what-goes-back), at least a week |
 
 ## Agreement with the schedules of section 1000
 

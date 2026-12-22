@@ -24,6 +24,7 @@ use ledger::read::natural;
 use wire::{R, file, parse};
 
 const DAY: u64 = 86_400_000;
+const WEEK: u64 = 7 * DAY;
 
 pub fn cli(args: &[String]) -> R<String> {
     let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
@@ -53,8 +54,10 @@ fn replay(text: &str, rules: &str, prior: Option<&Journal>) -> R<Journal> {
     named.sort();
     let times = named.iter().enumerate().map(|(name, (_, id, time))| (*id, books::When { time: *time, name })).collect();
     let asked = events.iter().flat_map(|e| e.deed.goods.iter().chain(e.deed.plant.iter().map(|p| &p.goods)).map(|g| g.of)).filter(|of| !of.is_none()).collect();
-    let prices = price::Prices::new(&mut j.names, &policy.quotes, limit(rules, "freshMs", DAY)?);
-    let rules = books::Rules { scope: policy.pools, idle: limit(rules, "idleMs", 7 * DAY)?, prices, folk: folk::Folk::new(&mut j, policy) };
+    let (fresh, idle) = (limit(rules, "freshMs", DAY)?, limit(rules, "idleMs", WEEK)?.max(WEEK));
+    require(fresh >= DAY, "Evidence stays fresh for a day at least")?;
+    let prices = price::Prices::new(&mut j.names, &policy.quotes, fresh);
+    let rules = books::Rules { scope: policy.pools, idle, prices, folk: folk::Folk::new(&mut j, policy) };
     let j = fold::run(books::Books::new(j, rules, times, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;
