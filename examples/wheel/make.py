@@ -1,0 +1,236 @@
+"""Write small invented cases that ask one thing: does what is left over make the next week larger?"""
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "book"))
+
+from say import asset, cash, good, into, line, till
+
+CR, HOUR = 100, 3_600_000
+WEEK = 7 * 24 * HOUR
+START = 1_793_577_600_000
+FOUNDRY, AURORA = {"place": "foundry"}, {"place": "aurora"}
+TRADE, STATION = "sell-plates", "keep-aurora"
+
+
+class Case:
+    def __init__(self, ships, stock=()):
+        self.events, self.cash, self.end, self.quotes, self.goals, self.plans, self.spare = [], 5000 * CR, START, [], {}, {}, {}
+        plant = [asset(f"ship:hauler-{ship}", 700 * CR, item="hauler", **FOUNDRY) for ship in range(1, ships + 1)] + [asset("smelter-1", 2000 * CR, item="smelter", **FOUNDRY)]
+        self.tell("start", START, "open", {"balances": [cash(self.cash)], "plant": plant, **({"goods": [good(item, units, 0, **FOUNDRY) for item, units in stock]} if stock else {})})
+
+    def tell(self, name, when, kind, data, **at):
+        self.events.append({"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind,
+                            "effectiveMs": str(when), "observedMs": str(when), "admittedMs": str(when), "revision": 1, "corrects": None,
+                            "evidence": [f"receipt-{name}"], "at": at, "data": data})
+
+    @property
+    def week(self):
+        return (self.end - START) // WEEK + 1
+
+    def at(self, hours):
+        return self.end + int(hours * HOUR)
+
+    def pays(self, amount):
+        self.cash -= amount
+        return [cash(amount)]
+
+    def buy(self, item, units, each, purpose=TRADE, name="buy"):
+        self.tell(f"{name}-{item}-{self.week}", self.at(1), "buy", {"goods": [good(item, units, units * each)], "by": self.pays(units * each)}, place="foundry", purpose=purpose, actor="pilot-1", party="kestrel")
+
+    def trips(self, *ships, plates=100, each=12 * CR, ask=6 * CR, fuel=5 * CR, bought=None):
+        self.buy("plate", plates * len(ships), ask)
+        self.buy("fuel", bought or 40 * len(ships), fuel)
+        for ship in ships:
+            trip, load, at = f"sale-{self.week}-{ship}", [good("plate", plates)], {"purpose": TRADE, "actor": f"pilot-{ship}"}
+            self.tell(f"{trip}-start", self.at(60), "begin", {"as": "run", "with": f"ship:hauler-{ship}", "goods": load, "from": FOUNDRY}, lot=trip, place="foundry", **at)
+            self.tell(f"{trip}-burn", self.at(60), "use", {"goods": [good("fuel", 40)], "from": FOUNDRY, "into": [into(trip, "fuel")]}, place="foundry", **at)
+            self.tell(f"{trip}-land", self.at(100), "yield", {"how": "landed", "goods": load, "to": AURORA, "final": True}, lot=trip, **at)
+            self.work(ship, trip)
+            self.sell("plate", plates, each, trip, f"pilot-{ship}")
+
+    def work(self, ship, name):
+        self.tell(f"{name}-hours", self.at(100), "work", {"time": [{"as": "work", "amount": str(40 * HOUR), "lot": f"ship:hauler-{ship}"}]}, purpose=TRADE, actor=f"pilot-{ship}")
+
+    def sell(self, item, units, each, name, pilot="pilot-1", place="aurora"):
+        self.cash += units * each
+        self.tell(f"{name}-paid", self.at(101), "sell", {"goods": [good(item, units, units * each)], "by": [cash()]}, place=place, purpose=TRADE, actor=pilot, party="vega")
+
+    def make(self, item, units, fee, *parts):
+        job, at = f"{item}-{self.week}", {"place": "foundry", "purpose": TRADE, "actor": "pilot-5"}
+        used = [good(part, count) for part, count in parts]
+        self.tell(f"{job}-start", self.at(43), "begin", {"as": "job", "goods": used, "from": FOUNDRY, "makes": [good(item, units)], "recipe": f"make-{item}", "with": "smelter-1"}, lot=job, **at)
+        self.tell(f"{job}-fee", self.at(43), "spend", {"by": self.pays(fee), "into": [into(job, "fee")]}, party="yard", **at)
+        self.tell(f"{job}-done", self.at(50), "yield", {"used": used, "goods": [good(item, units)], "to": FOUNDRY, "final": True}, lot=job, **at)
+
+    def dig(self, ship, ore):
+        trip, at = f"ore-{self.week}", {"purpose": TRADE, "actor": f"pilot-{ship}"}
+        self.tell(f"{trip}-start", self.at(2), "begin", {"as": "run", "with": f"ship:hauler-{ship}"}, lot=trip, place="foundry", **at)
+        self.tell(f"{trip}-burn", self.at(2), "use", {"goods": [good("fuel", 40)], "from": FOUNDRY, "into": [into(trip, "fuel")]}, place="foundry", **at)
+        self.tell(f"{trip}-land", self.at(42), "yield", {"goods": [good("ore", ore)], "to": FOUNDRY, "final": True}, lot=trip, **at)
+        self.work(ship, trip)
+
+    def ship(self, *numbers, hour=160, each=700 * CR):
+        for number in numbers:
+            self.tell(f"hauler-{number}", self.at(hour), "buy", {"plant": [asset(f"ship:hauler-{number}", each, item="hauler", **FOUNDRY)], "by": self.pays(each)}, place="foundry", purpose=self.spare.get(number, TRADE), actor="pilot-5", party="yard")
+
+    def close(self, fuel=5 * CR, plate=6 * CR, sold=12 * CR, asks=True, counted=True):
+        self.end += WEEK
+        rows = [("fuel", "foundry", "ask", fuel, 9000), ("plate", "foundry", "ask", plate, 9000), ("hauler", "foundry", "ask", 700 * CR, 5)] if asks else []
+        self.quotes += [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": str(self.end)} for item, place, side, price, depth in rows]
+        if counted:
+            self.tell(f"count-{self.week - 1}", self.end, "count", {"cash": [till(self.cash)]}, actor="pilot-5")
+
+    def policy(self):
+        purposes = [("trade", None, "Trade in plates", "earn"), (TRADE, "trade", "Sell plates at Aurora", "earn"), (STATION, None, "Keep Aurora open", "serve"), *[(plan, "trade", plan, "earn") for plan in self.plans]]
+        ways = [("carry-plates", ("plate", "aurora", 100), [("plate", "foundry", 100), ("fuel", "foundry", 40)], 0, "hauler", 40)]
+        spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
+        return {
+            "format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(self.end - WEEK), "toMs": str(self.end), "knownByMs": str(self.end)},
+            "pools": "place", "materiality": str(10 * CR), "turnMs": str(WEEK),
+            "purposes": [{"id": name, "parent": parent, "title": title, "level": "standing", "aim": aim, "goals": self.goals.get(name, []), "plan": self.plans.get(name, []), "revisions": []} for name, parent, title, aim in purposes],
+            "places": [{"id": "foundry", "parent": None, "kind": "refinery"}, {"id": "aurora", "parent": None, "kind": "station"}, {"id": "treasury", "parent": None, "kind": "account"}],
+            "parties": [{"id": f"pilot-{pilot}", "kind": "member"} for pilot in range(1, 8)] + [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guests")] + [{"id": "yard", "kind": "autonomous"}],
+            "quotes": self.quotes,
+            "ways": [{"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees), "ship": ship, "hoursMs": str(hours * HOUR), "most": None} for name, gives, needs, fees, ship, hours in ways]}
+
+
+def old_stock():
+    case = Case(1, stock=[("crystal", 600)])
+    for week in (1, 2, 3):
+        case.make("lamp", 100 * week, 100 * week * CR, ("crystal", 100 * week))
+        case.trips(1)
+        case.sell("lamp", 100 * week, 12 * CR, f"lamps-{week}", place="foundry")
+        case.close()
+    return case
+
+
+def loan():
+    case = Case(1)
+    case.trips(1)
+    case.cash += 2100 * CR
+    case.tell("loan-1", case.at(150), "collect", {"from": [line("borrowed", 2100 * CR, dueMs=str(case.at(9000)))], "to": [cash()]}, party="vega", lot="loan-1", actor="pilot-5")
+    case.ship(2, 3, 4)
+    case.close()
+    case.trips(1, 2, 3, 4)
+    case.close()
+    case.trips(1, 2, 3, 4)
+    case.ship(5)
+    case.close()
+    case.trips(1, 2, 3, 4, 5)
+    case.close()
+    return case
+
+
+def dear():
+    case = Case(1)
+    case.trips(1)
+    case.close()
+    case.trips(1, each=24 * CR, ask=12 * CR, fuel=10 * CR)
+    case.close(fuel=10 * CR, plate=12 * CR)
+    return case
+
+
+def idle():
+    case = Case(2)
+    case.trips(1, 2)
+    case.ship(3)
+    case.close()
+    case.trips(1, 2)
+    case.close()
+    return case
+
+
+def replaced():
+    case = Case(3)
+    case.trips(1, 2, 3)
+    case.close()
+    case.trips(1, 2, 3)
+    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
+    case.ship(4)
+    case.close()
+    case.trips(1, 2, 4)
+    case.close()
+    return case
+
+
+def closed():
+    case = Case(2)
+    case.goals = {STATION: [{"metric": "guests", "amount": "100"}]}
+    case.trips(1, 2)
+    case.tell("supplies", case.at(5), "spend", {"by": case.pays(500 * CR), "into": [line("supplies")]}, purpose=STATION, place="aurora", actor="pilot-6", party="kestrel")
+    case.tell("guests", case.at(150), "achieve", {"results": [{"metric": "guests", "amount": "100"}]}, purpose=STATION, place="aurora")
+    case.close()
+    case.trips(1, 2)
+    case.close()
+    return case
+
+
+def own_fuel():
+    case = Case(4, stock=[("fuel", 40)])
+    case.dig(4, 200)
+    case.make("fuel", 120, 60 * CR, ("ore", 200))
+    case.trips(1, 2, 3, bought=40)
+    case.close()
+    return case
+
+
+def two_haulers():
+    case = Case(2)
+    case.trips(1)
+    case.close()
+    case.trips(1, 2, plates=50)
+    case.close()
+    return case
+
+
+def unsure():
+    case = Case(1)
+    case.trips(1)
+    case.close()
+    case.trips(1)
+    case.cash -= 100 * CR
+    case.close()
+    return case
+
+
+def unpriced():
+    case = Case(1)
+    case.trips(1)
+    case.close()
+    case.trips(1)
+    case.buy("spice", 50, 4 * CR)
+    case.sell("spice", 50, 10 * CR, "spice-2", place="foundry")
+    case.close()
+    return case
+
+
+def saved_up():
+    case = Case(2)
+    for week in (1, 2):
+        case.trips(1, 2)
+        case.close()
+    case.trips(1, 2)
+    case.ship(3, 4)
+    case.close()
+    case.trips(1, 2, 3, 4)
+    case.close()
+    return case
+
+
+CASES = {"old-stock": old_stock, "loan": loan, "dear": dear, "idle": idle, "replaced": replaced, "closed": closed, "own-fuel": own_fuel, "two-haulers": two_haulers, "unsure": unsure, "unpriced": unpriced, "saved-up": saved_up}
+
+
+def files():
+    for name, build in CASES.items():
+        case = build()
+        yield f"{name}.ndjson", "".join(json.dumps(event, separators=(",", ":")) + "\n" for event in case.events)
+        yield f"{name}.policy.json", json.dumps(case.policy(), separators=(",", ":")) + "\n"
+
+
+if __name__ == "__main__":
+    for name, text in files():
+        (Path(sys.argv[1]) / name).write_text(text)
