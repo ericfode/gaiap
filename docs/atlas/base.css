@@ -42,7 +42,7 @@ svg text { user-select: none }
 .fig { container-type: inline-size }
 .fig-draw { width: 100% }
 .fig-draw svg { overflow: visible; max-width: 100% }
-.fig-draw [data-grab] { cursor: grab; touch-action: none }
+.fig-draw [data-grab] { display: block; cursor: grab; touch-action: none }
 .fig-draw [data-grab]:active { cursor: grabbing }
 .fig-draw [data-tap] { cursor: pointer }
 .fig-draw :focus { outline: none }

@@ -1,2 +1,67 @@
-.hero { padding: clamp(24px, 4vw, 56px) var(--gutter) 48px }
-.hero h1 { max-width: 21ch; margin-bottom: clamp(20px, 3vw, 40px) }
+:root { --side: max(var(--gutter), calc((100% - 1296px) / 2)) }
+.bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 var(--side); height: 60px; background: var(--sign); color: var(--sign-ink) }
+.bar a { color: inherit; text-decoration: none }
+.bar :focus-visible { outline-color: var(--sign-ink) }
+.mark { display: block; height: 60px }
+.mark svg { height: 60px; width: auto }
+.bar nav { display: flex; gap: clamp(14px, 2.4vw, 30px); font-weight: 600; font-size: 17px }
+.bar nav a { padding: 18px 2px 15px }
+.bar nav a:hover { box-shadow: inset 0 -5px 0 var(--sign-ink) }
+
+.film { position: relative; background: #0d1015 }
+.film video { display: block; width: 100%; height: min(56.25vw, calc(100svh - 60px)); object-fit: cover; background: #0d1015 }
+.film video[controls] { object-fit: contain }
+.play { position: absolute; left: var(--side); bottom: clamp(16px, 5vw, 64px); display: grid; grid-template-columns: auto auto; gap: 4px 20px; align-items: center; text-align: start; border: 0; padding: 24px 28px 18px; background: #f4f4f1; color: #121518; border-radius: 4px; box-shadow: inset 0 9px 0 #f4f4f1, inset 0 12px 0 #121518; max-width: calc(100% - var(--gutter) * 2) }
+.play[hidden] { display: none }
+.play svg { width: clamp(44px, 6vw, 72px); grid-row: span 2; transition: scale 0.18s }
+.play:hover svg { scale: 1.1 }
+.play strong { font-size: clamp(25px, 4vw, 50px); font-weight: 800; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance }
+.play span { font-size: 17px; font-weight: 600 }
+
+.rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding: clamp(32px, 4vw, 60px) var(--side) clamp(20px, 3vw, 40px) }
+.rail { break-inside: avoid; padding-bottom: clamp(28px, 3.4vw, 48px) }
+.rail h2 { font-size: 27px; margin-bottom: 14px }
+.rail ol, .strip ol { list-style: none; margin: 0; padding: 0 }
+.rail, .strip { --tone: var(--ink); --edge: var(--tone) }
+[data-tone="goods"] { --tone: var(--goods); --edge: var(--goods-edge) }
+[data-tone="trade"] { --tone: var(--trade) }
+[data-tone="fund"] { --tone: var(--fund) }
+[data-tone="short"] { --tone: var(--short) }
+[data-tone="soft"] { --tone: var(--soft) }
+.rail li { position: relative }
+.rail li::before { content: ""; position: absolute; left: 8px; width: 10px; top: 0; bottom: 0; background: var(--tone); box-shadow: 1px 0 0 var(--edge), -1px 0 0 var(--edge) }
+.rail li:first-child::before { top: 22px }
+.rail li:last-child::before { bottom: calc(100% - 22px) }
+.rail a { position: relative; display: block; min-height: 44px; padding: 10px 0 8px 42px; font-size: 18px; line-height: 1.3; text-decoration: none; text-wrap: balance }
+.rail i { position: absolute; left: 0; top: 9px; width: 26px; height: 26px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); transition: scale 0.15s }
+.rail a:hover { text-decoration: underline; text-decoration-color: currentColor }
+.rail a:hover i { background: var(--ink); scale: 1.12 }
+
+.stop { padding: 0 var(--side) clamp(40px, 5vw, 72px) }
+.stop h1 { font-size: clamp(30px, 4vw, 48px); margin: clamp(18px, 2.6vw, 34px) 0 clamp(18px, 2.4vw, 30px) }
+.strip { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); padding-top: 18px }
+.strip strong { flex: none; font-size: 18px; font-weight: 700 }
+.strip ol { flex: 1; display: flex; max-width: 720px }
+.strip li { position: relative; flex: 1 1 0; max-width: 110px }
+.strip li:last-child { flex: none }
+.strip li:not(:last-child)::before { content: ""; position: absolute; left: 22px; right: -22px; top: 18px; height: 8px; background: var(--tone); box-shadow: 0 1px 0 var(--edge), 0 -1px 0 var(--edge) }
+.strip a { position: relative; display: grid; place-items: center; width: 44px; height: 44px }
+.strip i { width: 20px; height: 20px; border-radius: 50%; border: 4.5px solid var(--ink); background: var(--ground) }
+.strip a:hover i { background: var(--ink) }
+.strip [aria-current] i { width: 36px; height: 22px; border-radius: 6px; border: 4px solid var(--ink); background: var(--ink); outline: 3px solid var(--ground); box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 20px var(--ground); view-transition-name: here }
+
+.next { display: grid; gap: 2px; margin-top: clamp(28px, 4vw, 48px); padding: 26px 92px 18px 24px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 9px 0 var(--sign), inset 0 11px 0 var(--sign-ink); text-decoration: none; position: relative }
+.next span { font-size: 16px; font-weight: 600 }
+.next strong { font-size: clamp(21px, 2.6vw, 30px); font-weight: 700; line-height: 1.1; text-wrap: balance }
+.next::after { content: ""; position: absolute; right: 28px; top: calc(50% + 5px); width: 34px; height: 34px; translate: 0 -50%; background: currentColor; clip-path: polygon(0 41%, 66% 41%, 40% 12%, 58% 0, 100% 50%, 58% 100%, 40% 88%, 66% 59%, 0 59%); transition: translate 0.18s }
+.next:hover::after { translate: 8px -50% }
+
+@media (max-width: 640px) {
+  .bar nav a:first-child { display: none }
+  .strip { display: grid; gap: 0; padding-top: 12px }
+  .film video { height: 66svh }
+  .play { padding: 22px 18px 14px; gap: 2px 14px; right: var(--gutter) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(*) { animation-duration: 0.32s }
+}

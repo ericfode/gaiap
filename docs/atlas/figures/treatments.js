@@ -8,7 +8,7 @@
   const [paid, hauling] = [9000, 1000]
   const [ore, work] = [3000, 1000]
   const [held, brings] = [10000, 7000]
-  const hull = 40000, worn = gaiap.release(hull, 200, 50)
+  const hull = 40000
   const carried = gaiap.deliver({ basis: 6000, price: 9000, freight: 800 }).carrierReceipt
   const [borrowed, repaid] = [5000, 3000]
   const [gift, tax, scouting] = [2000, 300, 600]
@@ -43,8 +43,8 @@
     },
     {
       name: 'A lost ship', row: 'Ships, stations and facilities', verdict: 'A loss', note: 'An insurance payout counts once it is agreed.',
-      legs: [leg('Cash', 'Ship', hull, 'Bought', { tone: 'build' }), leg('Ship', 'Gone', worn, '50 trips', { before: true }), leg('Ship', 'Gone', hull - worn, 'Lost', { lane: 1 })],
-      say: `The ship cost ${cr(hull)}, and 50 trips had used up ${cr(worn)} of that. On the day it is lost, the other ${cr(hull - worn)} is gone.`,
+      legs: [leg('Cash', 'Ship', hull, 'Bought', { tone: 'build' }), leg('Ship', 'Gone', hull, 'Lost')],
+      say: `The ship cost ${cr(hull)}. Ships do not wear out, so it stood in the books at ${cr(hull)} until the day it was lost, and then all of it is gone.`,
     },
     {
       name: 'A parcel', row: 'Freight and insurance', verdict: 'Earned', note: 'This is before what the trip cost us.',
@@ -67,7 +67,7 @@
       say: `The scouting trip cost ${cr(scouting)}, and that is gone. Nobody controls what it found, so the find is told in words beside the books.`,
     },
   ]
-  const total = legs => G.sum(legs.filter(l => !l.before), l => l.amount)
+  const total = legs => G.sum(legs, l => l.amount)
   const earned = ({ legs }) => total(legs.filter(l => l.to === 'Cash' && l.tone === 'trade')) - total(legs.filter(l => l.to === 'Gone'))
 
   const phone = { slim: true, from: 16, to: 16, parts: [0, 0.289, 0.503, 0.717, 0.906, 1], left: 0.138, right: 0.786, top: 34, shut: 42, open: 152, line: 29, first: 66, gap: 47, r: 8, size: 9, plate: 14, high: 22, pad: 8, nose: 6, word: 13, stop: 14 }
