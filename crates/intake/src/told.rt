@@ -155,7 +155,8 @@ pub fn bag(items: &[J], runs: i128) -> Bag {
     let mut held = Bag::new();
     for one in items {
         let name = [field(one, "item_id"), field(one, "itemId")].iter().map(text).find(|name| !name.is_empty());
-        if let Some(name) = name { *held.entry(format!("item:{name}")).or_default() += units(&field(one, "quantity")) * runs; }
+        let amount = units(&field(one, "quantity")) * runs;
+        if let Some(name) = name.filter(|_| amount > 0) { *held.entry(format!("item:{name}")).or_default() += amount; }
     }
     held
 }

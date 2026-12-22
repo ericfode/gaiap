@@ -6,6 +6,7 @@ use crate::claim::{Tale, Teller, personal, pilots, told};
 use crate::cross::cross;
 use crate::fact::{Fact, Facts, NO_BOOKS, STORE};
 use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
+use crate::pass::LENT;
 use crate::read::{Rows, moment, units, whole, word};
 use crate::story::{Gap, Now, Story, stored, txt, with};
 use crate::told::{Told, field, text};
@@ -16,6 +17,8 @@ pub const OPEN: &str = "open";
 const APART: &str = "the balances of ecdysis changed between two files";
 const HIDDEN: &str = "the balances of ecdysis changed, and the rows that say why have left the database";
 const BELOW: &str = "ecdysis opens this place below zero";
+const AWAY: &str = "this was on its way between our pilots before the books, and nobody says where it is";
+const BUILT: &str = "this went into a building before the books, and nobody knows its cost";
 const RENT: &str = "rent that ecdysis reckons here, and no record says who paid it";
 const GUESTS: &str = "credits of guests that ecdysis reckons here, and no record says where they went";
 const OWED: &str = "the game says that we owe rent here";
@@ -77,7 +80,6 @@ impl Story<'_> {
         let mut last = start;
         for (at, rank, index) in agenda {
             if at != last || rank == LOOK { self.flush(); }
-            if at != last { self.slots.clear(); }
             last = at;
             match rank {
                 FACT => self.fact(rows, &mut sheet, &mut tale, index)?,
@@ -110,7 +112,6 @@ impl Story<'_> {
             self.now = Now { id: NONE, at: from, seen: 0, place: base, purpose: NONE, actor: NONE };
             for (what, at) in [(RENT, 0_usize), (GUESTS, 1)] { if all[at] != old[at] { self.ask(what, base, cr, all[at] - old[at]); } }
         }
-        for account in std::mem::take(&mut self.register.strange) { self.ask(STRANGE, account, cr, 0); }
         Ok(())
     }
 
@@ -139,8 +140,7 @@ impl Story<'_> {
         }
         self.proof = proof.iter().map(|id| self.names.intern(id)).collect();
         self.act();
-        let known = self.asked.get(&self.now.actor).is_some_and(|asked| asked.1 == self.told.request);
-        if tale.lost[at] { self.asked.insert(self.now.actor, (self.now.id, self.told.request.clone())); } else if known || !self.told.did.is_empty() && !self.told.late { self.asked.remove(&self.now.actor); }
+        if tale.lost[at] { self.asked.insert(self.now.actor, self.now.id); } else if !self.told.did.is_empty() { self.asked.remove(&self.now.actor); }
         Ok(())
     }
 
@@ -193,10 +193,10 @@ impl Story<'_> {
     fn sales(&mut self, tale: &Tale) {
         self.market.before = std::mem::take(&mut self.market.sold);
         for (at, flows) in tale.flows.iter().enumerate() {
-            let deals: BTreeSet<(usize, &'static str)> = flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY).map(|flow| (flow.deal, flow.word)).collect();
-            for (deal, word) in deals {
+            let mut deals: BTreeMap<(usize, &'static str), Vec<Flow>> = BTreeMap::new();
+            for flow in flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY) { deals.entry((flow.deal, flow.word)).or_default().push(*flow); }
+            for ((deal, word), part) in deals {
                 if self.pilots.contains_key(&self.deals[deal]) { continue; }
-                let part: Vec<Flow> = flows.iter().filter(|flow| flow.word == word && flow.deal == deal).copied().collect();
                 let (goods, fact): (BTreeSet<Sym>, &Fact) = (part.iter().map(|flow| flow.unit).filter(|unit| *unit != self.cr).collect(), &tale.facts.all[at]);
                 let (worth, units) = (sum(&part, |flow| flow.unit == self.cr), sum(&part, |flow| flow.unit != self.cr));
                 if goods.len() != 1 || worth == 0 { continue; }
@@ -226,21 +226,21 @@ impl Story<'_> {
         let old = std::mem::replace(&mut self.closing, later);
         for (key, amount) in &old { *now.entry(*key).or_insert(0) -= amount; }
         let (mut sums, hidden) = (self.placed(now), self.placed(hidden));
-        let id = self.names.intern(&if first { "opening".to_string() } else { format!("opening:{start}") });
-        self.slots.clear();
+        let id = self.names.intern(&format!("opening:{start}"));
         self.proof.clear();
         self.now = Now { id, at: start, seen: start, place: NONE, purpose: NONE, actor: NONE };
+        for account in std::mem::take(&mut self.register.strange) { self.ask(STRANGE, account, self.cr, 0); }
         for (what, all) in [(APART, if first { Sums::new() } else { std::mem::take(&mut sums) }), (HIDDEN, hidden)] {
             for ((to, unit), amount) in all {
-                let older = to.kind == Kind::Payable || self.names.text(to.name) == "prior-cash";
-                if !older || what == HIDDEN { self.ask(what, to.name, unit, amount); }
+                let older = matches!(to.kind, Kind::Payable | Kind::Between) || self.names.text(to.name) == "prior-cash";
+                self.ask(what, to.name, unit, amount);
                 if first || older { *sums.entry((to, unit)).or_insert(0) += amount; continue; }
                 let flow = if amount > 0 { Flow::came(unit, amount, to, FOUND) } else { Flow::went(unit, -amount, to, MISSING) };
                 self.gaps.push(Gap { now: self.now, proof: Vec::new(), flows: vec![flow] });
             }
         }
         let looks = self.looks(rows, tale, treasury, end)?;
-        let fresh = self.newcomers(tale, start, first, &sums);
+        let fresh = self.newcomers(tale, start, &sums);
         self.first_seen(&looks, tale, &mut sums);
         for (at, flows) in tale.flows.iter_mut().enumerate() {
             if fresh.contains(&tale.facts.all[at].pilot) { continue; }
@@ -284,7 +284,7 @@ impl Story<'_> {
         for ((account, unit), amount) in balances {
             let found = self.register.find(self.names, account);
             if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
-            let name = if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
+            let name = if found.kind == Kind::Between { self.names.intern("elsewhere") } else if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
             *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;
         }
         sums
@@ -300,14 +300,14 @@ impl Story<'_> {
         self.names.intern(&format!("{}before{}", &holes[..from], &holes[to + 1..]))
     }
 
-    fn newcomers(&mut self, tale: &Tale, start: i64, first: bool, sums: &Sums) -> BTreeSet<Sym> {
+    fn newcomers(&mut self, tale: &Tale, start: i64, sums: &Sums) -> BTreeSet<Sym> {
         let mut known: BTreeSet<Sym> = self.ships.flown.keys().copied().collect();
         let everyone: BTreeSet<Sym> = self.pilots.values().copied().collect();
         for (spot, _) in sums.keys() { for pilot in &everyone { if personal(self.names, *spot, self.names.text(*pilot)) { known.insert(*pilot); } } }
-        let since = if first && known.is_empty() { start + HOUR } else { start };
+        let since = if known.is_empty() { start + HOUR } else { start };
         let mut fresh = BTreeSet::new();
         for fact in &tale.facts.all {
-            if fact.pilot.is_none() || fact.legs.is_empty() || known.contains(&fact.pilot) { continue; }
+            if fact.pilot.is_none() || known.contains(&fact.pilot) { continue; }
             if fact.at > since { fresh.insert(fact.pilot); }
             known.insert(fact.pilot);
         }
@@ -330,6 +330,8 @@ impl Story<'_> {
                 left -= part;
                 lent.entry(pilot.to_string()).or_default().push(Flow::came(unit, part, *hold, "lent"));
             }
+            let place = self.names.intern(&if parts.len() == 4 { format!("hold:{}", parts[2]) } else { "elsewhere".to_string() });
+            if left > 0 { self.ask(LENT, place, unit, left); }
         }
         for (pilot, flows) in lent {
             let lot = self.names.intern(&format!("carried:before:{pilot}"));
@@ -340,14 +342,18 @@ impl Story<'_> {
     }
 
     fn stand(&mut self, sums: Sums) {
-        let (mut places, mut old): (BTreeMap<Sym, (Vec<J>, Vec<J>)>, Vec<(Spot, Sym, i128)>) = (BTreeMap::new(), Vec::new());
-        let mut lots: BTreeMap<Sym, Vec<Flow>> = BTreeMap::new();
+        let (mut places, mut lots): (BTreeMap<Sym, (Vec<J>, Vec<J>)>, BTreeMap<Sym, Vec<Flow>>) = (BTreeMap::new(), BTreeMap::new());
+        let mut all = Sums::new();
         for ((spot, unit), amount) in sums {
             let cash = unit == self.cr;
             let amount = if spot.kind == Kind::Payable { -amount } else { amount };
+            if spot.kind == Kind::Between || spot.kind == Kind::Plant && !cash {
+                if amount > 0 { self.ask(if spot.kind == Kind::Plant { BUILT } else { AWAY }, spot.name, unit, amount); }
+                continue;
+            }
             if amount < 0 { self.ask(BELOW, spot.name, unit, amount); self.early(spot, unit, -amount); }
             if amount <= 0 { continue; }
-            if spot.kind == Kind::Plant && cash {
+            if spot.kind == Kind::Plant {
                 let item = self.names.text(spot.name).split(':').next().unwrap_or("plant").to_string();
                 let line = obj(vec![("lot", s(self.names.text(spot.name))), ("item", s(&item)), ("amount", txt(amount))]);
                 places.entry(spot.name).or_default().1.push(line);
@@ -355,19 +361,21 @@ impl Story<'_> {
                 self.lots.insert(spot.name, crate::story::Lot { kind: "plant", place, party: NONE });
                 continue;
             }
-            if spot.kind == Kind::Plant { continue; }
-            let home = if stored(spot.kind) && !matches!(spot.kind, Kind::Advance | Kind::Payable) || spot.kind == Kind::Between { self.home(spot, cash) } else { spot };
+            let home = if stored(spot.kind) && !matches!(spot.kind, Kind::Advance | Kind::Payable) { self.home(spot, cash) } else { spot };
             if home != spot { lots.entry(spot.name).or_default().push(Flow::moved(unit, amount, home, spot)); }
-            if !cash { old.push((home, unit, amount)); continue; }
-            let line = self.purse(amount, home);
-            self.shift(home, unit, amount);
-            places.entry(home.name).or_default().0.push(line);
+            *all.entry((home, unit)).or_insert(0) += amount;
+        }
+        let (cash, goods): (Vec<(Spot, Sym, i128)>, Vec<(Spot, Sym, i128)>) = all.into_iter().map(|((spot, unit), amount)| (spot, unit, amount)).partition(|row| row.1 == self.cr);
+        for (spot, unit, amount) in cash {
+            let line = self.purse(amount, spot);
+            self.shift(spot, unit, amount);
+            places.entry(spot.name).or_default().0.push(line);
         }
         for (place, (balances, plant)) in places {
             let slot = self.text(place).to_string();
             self.put(&slot, "open", NONE, NONE, with(vec![("balances", balances), ("plant", plant)]));
         }
-        self.older("goods", old);
+        self.older("goods", goods);
         for (_, flows) in lots { self.enter(flows, NONE); }
     }
 
@@ -383,7 +391,7 @@ impl Story<'_> {
     }
 
     fn looks(&mut self, rows: &Rows, tale: &Tale, treasury: i64, end: i64) -> R<Vec<Look>> {
-        let (mut sheet, mut looks, mut last) = (Sheet::new(), Vec::new(), BTreeMap::new());
+        let (mut sheet, mut looks) = (Sheet::new(), Vec::new());
         for line in rows.all("sights") {
             let row = sheet.read(line)?;
             let pilot = word(row, "pilot_id").to_string();
@@ -393,9 +401,8 @@ impl Story<'_> {
             if let Some(J::Obj(cargo)) = row.get("cargo_json").map(|v| v.tree()) {
                 for (item, amount) in &cargo { seen.push((hold, self.names.intern(&format!("item:{item}")), units(amount))); }
             }
-            last.insert(actor, Look { at: moment(row, "at_ms"), id, actor, seen, places: vec![tank, hold] });
+            looks.push(Look { at: moment(row, "at_ms"), id, actor, seen, places: vec![tank, hold] });
         }
-        looks.extend(last.into_values());
         for line in rows.all("storage_observation_latest") {
             let row = sheet.read(line)?;
             let (base, owner, custody) = (word(row, "base_id"), word(row, "owner_id"), word(row, "custody"));
@@ -417,7 +424,6 @@ impl Story<'_> {
         }
         let since = self.now.at;
         looks.retain(|look| look.at > since && look.at <= end);
-        looks.sort_by_key(|look| (look.at, look.id));
         Ok(looks)
     }
 
@@ -502,12 +508,11 @@ impl Story<'_> {
 fn metric(name: &str, amount: i128) -> J { obj(vec![("metric", s(name)), ("amount", txt(amount))]) }
 
 fn epoch(rows: &Rows, from: i64) -> R<String> {
-    let (mut sheet, mut best) = (Sheet::new(), (0, String::new()));
+    let (mut sheet, mut last) = (Sheet::new(), String::new());
     for line in rows.all("game_epochs") {
         let row = sheet.read(line)?;
-        let since = moment(row, "started_at_ms");
-        if since <= from && since >= best.0 { best = (since, word(row, "epoch_id").to_string()); }
+        if moment(row, "started_at_ms") <= from { last = word(row, "epoch_id").to_string(); }
     }
-    if best.1.is_empty() { return Err("No epoch covers the moment this file begins".to_string()); }
-    Ok(best.1)
+    if last.is_empty() { return Err("No epoch covers the moment this file begins".to_string()); }
+    Ok(last)
 }
