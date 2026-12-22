@@ -70,7 +70,7 @@ class World:
         held = sum(row[1] for row in rows)
         assert units <= held and (units == held or len(rows) == 1), (self.seed, item, units, rows)
         for row in rows:
-            part = row[2] if units == held else half_up(row[2] * units, row[1])
+            part = row[2] if units == held else (2 * row[2] * units + row[1]) // (2 * row[1])
             count = row[1] if units == held else units
             if row[0] != job:
                 hand = self.hands[row[0], job, item, place]
@@ -302,7 +302,3 @@ class World:
             "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": end} for item, place, side, price, depth in self.quotes],
             "ways": [{"id": way["id"], "gives": spot(way["gives"]), "needs": [spot(row) for row in way["needs"]], "fees": str(way["fees"]), "ship": way["ship"], "hoursMs": ms(way["hours"]),
                       "most": None if way["most"] is None else str(way["most"])} for way in self.ways]}
-
-
-def half_up(up, down):
-    return (2 * up + down) // (2 * down)

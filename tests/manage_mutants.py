@@ -113,6 +113,8 @@ MUTANTS = (
     ("a wheel on loans turns", "growth", '("turns", _) => "Yes."', '("turns" | "pushed", _) => "Yes."'),
     ("an open bid is a purchase that was too dear", "growth", 'word(hold, "side") == "bid"', 'word(hold, "side") == "none"'),
     ("a reserve that is not full is credits that are saved", "growth", "credits(-lacks)", "credits(lacks)"),
+    ("the stock to keep is not told beside the reserve", "growth", "if refill > 0 {", "if refill > price {"),
+    ("a bill for a ship that is gone brings it back", "facts", "filter(|row| row.units > 0 && ", "filter(|row| "),
     ("two ships that were put in are one", "growth", "(_, ship) if count(ship) == 1 => one(ship)", "(_, ship) if count(ship) > 0 => one(ship)"),
     ("ships that were put in are goods", "growth", "credits(ships), credits(goods))", "credits(goods), credits(ships))"),
     ("gaps are read from the oldest turn", "growth", "enumerate().rev().find(", "enumerate().find("),

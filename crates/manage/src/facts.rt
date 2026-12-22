@@ -373,7 +373,7 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     for own in books.hours.iter().filter(|own| !own.ship.is_empty()) {
         out.insert(own.ship.to_string(), Ship { kind: own.kind.to_string(), place: own.place.to_string(), owned: size(own.owned), ..Ship::default() });
     }
-    for row in &table.assets {
+    for row in table.assets.iter().filter(|row| row.units > 0 && !row.id.is_empty()) {
         let flies = row.id.starts_with("ship:") || policy.ways.iter().any(|way| way.ship.as_ref() == Some(&row.kind));
         if !flies && !out.contains_key(&row.id) { continue; }
         let ship = out.entry(row.id.clone()).or_insert_with(|| Ship { kind: row.kind.clone(), owned: policy.period.to - row.since.max(policy.period.from), ..Ship::default() });

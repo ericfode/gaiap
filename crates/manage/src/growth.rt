@@ -108,18 +108,19 @@ fn holds(hold: &J) -> Option<String> {
         }
         "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
         "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(&word(hold, "way").replace(':', " ")), waits())),
-        "buyers" => Some(if item.is_empty() { "Buyers hold you back: nobody bids for what you can make or bring.".to_string() } else { format!("Buyers hold you back: nobody bids for more {} {place}.", many(item, 2)) }),
+        "buyers" => Some(if item.is_empty() { "Buyers hold you back: nobody bids enough for what you can make or bring.".to_string() } else { format!("Buyers hold you back: nobody bids enough for more {} {place}.", many(item, 2)) }),
         _ => None,
     }
 }
 
 fn target(wheel: &J, turn: &str, left: i128) -> Option<String> {
     let target = wheel.get("target")?;
-    let (price, saved, missing) = (number(target, "price")?, number(target, "saved")?, number(target, "missing")?);
-    let what = format!("{} costs {}, and {}.", word(target, "title"), credits(price), match saved { 0 => "nothing of it is saved".to_string(), saved if saved > 0 => format!("{} of it is saved", credits(saved)), lacks => format!("your reserve still lacks {}", credits(-lacks)) });
+    let (price, saved, missing, refill) = (number(target, "price")?, number(target, "saved")?, number(target, "missing")?, number(target, "refill").unwrap_or(0));
+    let (besides, lack, both) = if refill > 0 { (format!(", besides {} for the stock to keep", credits(refill)), "your reserve and the stock to keep still lack", "All this takes") } else { (String::new(), "your reserve still lacks", "Both take") };
+    let what = format!("{} costs {}, and {}.", word(target, "title"), credits(price), match saved { 0 => format!("nothing of it is saved{besides}"), saved if saved > 0 => format!("{} of it is saved{besides}", credits(saved)), lacks => format!("{lack} {}", credits(-lacks)) });
     Some(match number(target, "turnsLeft").filter(|_| left > 0) {
         _ if missing <= 0 => format!("{} costs {}, and you have saved enough.", word(target, "title"), credits(price)),
-        Some(parts) => { let turns = (parts + WHOLE - 1) / WHOLE; format!("{what} {} {} more {turn}{} like this one, if nothing else is bought.", if saved < 0 { "Both take" } else { "The rest takes" }, units(turns as u64), if turns == 1 { "" } else { "s" }) }
+        Some(parts) => { let turns = (parts + WHOLE - 1) / WHOLE; format!("{what} {} {} more {turn}{} like this one, if nothing else is bought.", if saved < 0 { both } else { "The rest takes" }, units(turns as u64), if turns == 1 { "" } else { "s" }) }
         None => what,
     })
 }

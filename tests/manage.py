@@ -267,7 +267,7 @@ class Small(unittest.TestCase):
 
     def test_a_ship_costs_a_job_what_it_lost_on_it(self):
         at = {"purpose": "hall", "actor": "pilot-1", "place": "foundry"}
-        for aim, price, received, spent, lost, kept, each in (("support", None, 0, 750, 0, 700, 50), ("build", None, 0, 750, 0, 700, 750), ("support", 800, 100, 50, 0, 0, 50), ("support", 600, 0, 150, 100, 100, 150)):
+        for aim, price, received, spent, lost, kept, each in (("support", None, 0, 750, 0, 700, 50), ("build", None, 0, 750, 0, 700, 750), ("support", 800, 100, 90, 0, 40, 50), ("support", 600, 0, 190, 100, 140, 150)):
             with self.subTest(aim=aim, price=price):
                 events = [
                     event("start", 0, "open", {"balances": [cash(1000 * CR)]}),
@@ -275,12 +275,13 @@ class Small(unittest.TestCase):
                     event("rent", 3, "spend", {"by": [cash(50 * CR)], "into": [line("upkeep")]}, party="yard", **at),
                     event("share", 4, "spend", {"by": [cash(30 * CR)], "into": [line("distributed")]}, **at),
                     event("done", 5, "achieve", {"results": [{"metric": "ships", "amount": "1"}]}, **at)]
-                events += [event("sale", 9, "sell", {"by": [cash(price * CR)], "plant": [asset(pilot.SHIP, price * CR)]}, party="vega", **at)] if price else []
+                late = {"unit": "cr", "amount": str(40 * CR), "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "asset:plant", "lot": pilot.SHIP, "item": "hauler"}}
+                events += [event("sale", 9, "sell", {"by": [cash(price * CR)], "plant": [asset(pilot.SHIP, price * CR)]}, party="vega", **at), event("late", 20, "post", {"moves": [late]}, **at)] if price else []
                 books = booked("ship", events, pilot.policy(purposes=[purpose("hall", "Hall of Aurora", aim)]))
                 whole = page(books)
                 own, result = job(whole, "hall"), received - spent - lost + kept
                 self.assertEqual([int(own[name]) for name in ("received", "spent", "lost", "kept", "result")], [amount * CR for amount in (received, spent, lost, kept, result)])
-                self.assertEqual((own["goals"][0]["each"], whole["result"]["result"], whole["result"]["owns"]["owners"]), (str(each * CR), str(result * CR), str(-30 * CR)))
+                self.assertEqual((own["goals"][0]["each"], whole["result"]["result"], whole["result"]["owns"]["owners"], len(whole["stuck"]["ships"]["rows"])), (str(each * CR), str(result * CR), str(-30 * CR), int(not price)))
                 self.assertRegex(brief(books), rf"(?s)\n{abs(result)}\.00 {'lost' if result < 0 else 'earned'} this week\..*{f'{price}.00 came in for sold equipment' if price else 'Nothing came in'}\.")
 
     def test_goods_between_two_jobs_say_what_they_count_at(self):
@@ -327,12 +328,13 @@ class Small(unittest.TestCase):
         self.assertEqual(page(booked("given-up", events, pilot.policy()))["result"]["owns"], {"start": "13000", "result": "3000", "owners": "0", "unexplained": "1000", "end": "17000"})
 
     def test_a_week_is_compared_only_with_a_whole_week(self):
-        policy = pilot.policy(reserve=str(500 * CR), target={"title": "A second ship", "price": str(700 * CR)})
-        for start, before, lacks, weeks, says in ((-400, "9000", 200, 23, "That is 50.00 less than the week before."), (-168, "9000", 270, 25, "That is 50.00 less than the week before."), (-150, None, 270, 25, "The week before is not in the books.")):
+        less, gone, both = "That is 50.00 less than the week before.", "The week before is not in the books.", "your reserve and the stock to keep still lack 320.00. All this takes 26"
+        for start, before, says, reserve, keep, saved in ((-400, "9000", less, 500, 0, "your reserve still lacks 200.00. Both take 23"), (-168, "9000", less, 500, 0, "your reserve still lacks 270.00. Both take 25"),
+                (-150, None, gone, 500, 10, both), (-150, None, gone, 0, 10, "180.00 of it is saved, besides 50.00 for the stock to keep. The rest takes 13")):
             events = [event("start", start, "open", {"balances": [cash(100 * CR)]}), *([fare("old", -200, 70)] if start < -200 else []), fare("last", -100, 90), fare("new", 100, 40)]
-            books = booked("before", events, policy)
+            books = booked("before", events, pilot.policy(reserve=str(reserve * CR), keep=[pilot.spot("fuel", "foundry", keep)], target={"title": "A second ship", "price": str(700 * CR)}))
             self.assertEqual(page(books)["result"]["before"], before)
-            for part in (says, f"A second ship costs 700.00, and your reserve still lacks {lacks}.00. Both take {weeks} more weeks like this one, if nothing else is bought."):
+            for part in (says, f"A second ship costs 700.00, and {saved} more weeks like this one, if nothing else is bought."):
                 self.assertIn(part, " ".join(brief(books).split()))
 
     def test_goods_that_pass_between_two_jobs_at_two_places_are_told_once(self):
