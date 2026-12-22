@@ -358,36 +358,45 @@ class Small(unittest.TestCase):
         self.assertIn("40.00 came in for fares.", text)
 
     def test_a_week_is_compared_only_with_a_whole_week(self):
-        for start, before, says in ((-400, "9000", "That is 50.00 less than the week before."), (-168, "9000", "That is 50.00 less than the week before."), (-150, None, "The week before is not in the books.")):
+        policy = {**pilot.policy(), "reserve": str(500 * CR), "target": {"title": "A second ship", "price": str(700 * CR)}}
+        for start, before, lacks, weeks, says in ((-400, "9000", 200, 23, "That is 50.00 less than the week before."), (-168, "9000", 270, 25, "That is 50.00 less than the week before."), (-150, None, 270, 25, "The week before is not in the books.")):
             events = [pilot.event("start", start, "open", {"balances": [cash(100 * CR)]}), *([fare("old", -200, 70)] if start < -200 else []), fare("last", -100, 90), fare("new", 100, 40)]
-            books = booked("before", events, pilot.policy())
+            books = booked("before", events, policy)
             self.assertEqual(page(books)["result"]["before"], before)
-            self.assertIn(says, " ".join(brief(books).split()))
+            for part in (says, f"A second ship costs 700.00, and your reserve still lacks {lacks}.00. Both take {weeks} more weeks like this one, if nothing else is bought."):
+                self.assertIn(part, " ".join(brief(books).split()))
+
+    def test_goods_that_pass_between_two_jobs_at_two_places_are_told_once(self):
+        drink = lambda place: pilot.event(f"drink-{place}", 9, "use", {"goods": [good("water", 5)], "into": [line("supplies")]}, purpose="mine", actor="pilot-1", place=place)
+        start = {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora"), good("water", 10, 50 * CR, place="foundry")]}
+        own = page(booked("two-places", [pilot.event("start", 0, "open", start), drink("aurora"), drink("foundry")], pilot.policy()))
+        self.assertEqual(own["went"]["goods"][0]["between"]["rows"], [{"from": "shared", "to": "mine", "units": "10", "cost": "3500"}])
 
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
+        quotes = [{"item": "ore", "place": "foundry", "side": side, "price": price, "depth": "40", "atMs": pilot.policy()["period"]["toMs"]} for side, price in (("bid", "900"), ("ask", "300"))]
         for other, says in (("hauler", "1,450.00 went into 2 haulers, ore and water."), ("miner", "1,400.00 went into more ships and stations, and 50.00 into more goods.")):
             plant = [asset(f"ship:{number}", 700 * CR, item=kind, place="foundry") for number, kind in enumerate(("hauler", other))]
             events = [pilot.event("start", 0, "open", {"balances": [cash(3000 * CR)]}), pilot.event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
                       pilot.event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
-            self.assertIn(says, " ".join(brief(booked("put-in", events, pilot.policy())).split()))
+            self.assertIn(f"{says} Ore holds you back: a bid for 40 more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", " ".join(brief(booked("put-in", events, {**pilot.policy(), "quotes": quotes})).split()))
 
     def test_a_page_about_many_things_still_fits(self):
         halls, letters = [f"hall-{number}" for number in range(14)], "abcdefghijklmnopqrstuvwxyz"
-        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)], "goods": [good(f"stone-{name}", 10, 10 * CR, place="aurora") for name in letters], "plant": [asset(f"ship:{name}", 10 * CR, item=f"boat-{name}", place="aurora") for name in letters]})]
+        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)], "goods": [good(f"{name}-battery", 10, 10 * CR, place="aurora") for name in letters], "plant": [asset(f"ship:{name}", 10 * CR, item=f"boat-{name}", place="aurora") for name in letters]})]
         events += [pilot.event(f"bid-{number}", 5, "begin", {"as": "bid", "cash": [till(10 * CR)]}, lot=f"bid-{number}", purpose="hall-1", actor="pilot-1", place="aurora") for number in range(9)]
         for number, name in enumerate(halls):
             at = {"purpose": name, "actor": "pilot-1", "place": "aurora"}
             events += [pilot.event(f"{name}-rent", 2, "spend", {"by": [cash((10 + number) * CR)], "into": [line("upkeep")]}, party="yard", **at),
                        pilot.event(f"{name}-days", 9, "achieve", {"results": [{"metric": metric, "amount": "5"} for metric in ("open-days", "guests", "meals", "beds")]}, **at)]
         goals = [{"metric": metric, "amount": "7"} for metric in ("open-days", "guests", "meals")]
-        quotes = [{"item": f"stone-{name}", "place": "aurora", "side": "bid", "price": "300", "depth": "10", "atMs": pilot.policy()["period"]["toMs"]} for name in letters]
+        quotes = [{"item": f"{name}-battery", "place": "aurora", "side": "bid", "price": "300", "depth": "10", "atMs": pilot.policy()["period"]["toMs"]} for name in letters]
         books = booked("halls", events, {**pilot.policy(), "quotes": quotes, "purposes": [{**pilot.policy()["purposes"][0], "id": name, "title": name.replace("-", " ").capitalize(), "aim": "support", "goals": goals} for name in halls]})
         text, own = brief(books), page(books)
         self.assertLessEqual(len(text.splitlines()), 80)
         self.assertEqual([(len(part["rows"]), part["rest"] and part["rest"]["count"]) for part in (own["stuck"]["ships"], own["stuck"]["goods"], own["levers"], own["jobs"])], [(25, "1"), (25, "1"), (25, "1"), (14, None)])
-        for what in ("kinds", "goods", "bids"):
-            self.assertRegex(text, rf"\d+ more {what} are in the full report\.")
+        for what in ("10 a batteries at Aurora that nobody uses", "Also recorded: meals 5 and beds 5", *(rf"\d+ more {name} are in the full report\." for name in ("kinds", "goods", "bids"))):
+            self.assertRegex(text, what)
         self.assertRegex(text, r"-\d+\.00  \d+ more jobs in between")
         self.assertEqual(sum(int(amount) for amount in re.findall(r"^ +-(\d+)\.00  (?:Hall \d+|\d+ more jobs)", text, re.M)), sum(10 + number for number in range(14)))
 

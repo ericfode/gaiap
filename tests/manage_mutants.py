@@ -89,7 +89,7 @@ MUTANTS = (
     ("a small lever is a lever", "levers", "let worth = lever.adds() > self.facts.policy.materiality as i128;", "let worth = lever.adds() > 0;"),
     ("a gap came in from outside", "money", ' || unit == "cr" && word == "unexplained"', ""),
     ("the reserve is free", "facts", "self.credits.end - self.aside - self.policy.reserve as i128", "self.credits.end - self.aside"),
-    ("a good between two jobs has left", "money", "row.units + lump.units, cost: row.cost + lump.cost", "row.units + lump.units, cost: lump.cost"),
+    ("goods that pass at two places cost what the last cost", "money", "row.units + lump.units, cost: row.cost + lump.cost", "row.units + lump.units, cost: lump.cost"),
     ("a price that nobody knows is not asked for", "ask", 'ask("no-price", format!("Nobody wrote down a price for', 'if cost < 0 { continue; } ask("no-prices", format!("Nobody wrote down a price for'),
     ("a hand-over without a price is not asked for", "ask", "for (spot, (lump, all)) in &jobs.blind {", "for (spot, (lump, all)) in jobs.blind.iter().take(0) {"),
     ("the text names the wrong price", "brief", '["cost"] => "cost, because', '["cost"] | ["brings"] | ["gets"] => "cost, because'),
@@ -101,6 +101,9 @@ MUTANTS = (
     ("ships that were put in are goods", "growth", "credits(ships), credits(goods))", "credits(goods), credits(ships))"),
     ("gaps are read from the oldest turn", "growth", "enumerate().rev().find(", "enumerate().find("),
     ("the page is as long as it wants", "brief", "if page.lines.len() <= LINES || most == 1", "if most <= 5"),
+    ("nobody hears of the rest of a list", "brief", "if others > 0 { self.say(more(others, what)); }", "if others > 99 { self.say(more(others, what)); }"),
+    ("a goal beyond the first few is not told", "brief", "others.push(format!(", "drop(format!("),
+    ("two batteries are batterys", "words", 'format!("{}ies", &word[..word.len() - 1])', 'format!("{word}s")'),
     ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),
     ("a loss is what was earned", "brief", 'result if result < 0 => format!("{} lost {time}.", size(result))', 'result if result < 0 => format!("{} earned {time}.", size(result))'),
 )
