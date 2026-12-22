@@ -110,7 +110,7 @@ This is the sale above, closed with the policy above. The opening `e1` put 100 c
  "performance":[
   {"line":"sales","element":"revenue","unit":"cr","group":"revenue","repeats":true,"repeatsBy":"chart","before":null,"amount":"6000","related":"0","unknown":"0","prior":null,
    "detail":[{"account":"revenue:goods","place":"aurora","item":"water","purpose":"guest-water","actor":"pilot-3","party":"vega","amount":"6000","entries":["e42"]}]}],
- "result":{"repeatable":"1800","once":"0","net":"1800","withoutFriends":"1800","friends":{"deals":"0","favors":"0"}},
+ "result":{"repeatable":"1800","once":"0","net":"1800","withoutFriends":"1800","friends":{"deals":"0","stays":"0","favors":"0"}},
  "cash":[{"activity":"operating","line":"sales","amount":"6000","in":"6000","out":"0","entries":["e42"]},{"activity":"operating","line":"fees","amount":"-200","in":"0","out":"200","entries":["e42"]}],
  "liquidity":{"opening":"10000","operating":"5800","investing":"0","financing":"0","unidentified":"0","brought-in":"0","closing":"15800","free":"15800","restricted":"0","lowest":{"amount":"10000","atMs":"0"}},
  "equity":[{"line":"opening","amount":"20000","entries":["e1"]},{"line":"result","amount":"1800","entries":["e42"]},{"line":"closing","amount":"21800","entries":["e1","e42"]}],

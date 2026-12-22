@@ -671,6 +671,13 @@ fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], dears: &[Dear], out
             doubt.touch(if CHART[deal.line].line == "plant" { line("disposal-gains") } else { deal.line }, Some(above));
         }
     }
+    for deal in &scene.trade.deals {
+        let stays: i128 = deal.bills.iter().filter(|bill| !now.friendly(bill.start)).map(|bill| bill.stays).sum();
+        if deal.known() || stays == 0 { continue; }
+        let doubt = sums.entry(f.rank(deal.party)).or_insert_with(|| fresh(deal.party));
+        doubt.entries.extend(deal.entries());
+        doubt.push(board.apart, Some(-stays), Some(-stays));
+    }
     for trust in trusts {
         if trust.kind != UNKNOWN { continue; }
         let doubt = sums.entry(f.rank(trust.party)).or_insert_with(|| fresh(trust.party));

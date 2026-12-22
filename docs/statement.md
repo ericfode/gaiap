@@ -179,8 +179,8 @@ Costs that never fall on the same line twice hide a habit. So all cost lines tha
 | `result` | Meaning |
 |---|---|
 | `repeatable` + `once` = `net` | The result, split by the test above |
-| `withoutFriends` | The result without any deal with friends, and without what cheap purchases from them saved. `null` if nobody knows the price |
-| `friends` | The two parts that were taken out: `deals` and `favors` |
+| `withoutFriends` | The result without any deal with friends, and without what their cheap goods saved. `null` if nobody knows the price |
+| `friends` | The three parts that were taken out. `deals`: what the deals brought. `stays`: what the goods had lost before a friend bought them. `favors`: what cheap goods of friends saved |
 | `groups` | The result by the ten groups of the table above. Costs are negative here |
 | `paidBy` | Revenue by who paid it: `self`, `member`, `related`, `independent`, `autonomous`, `authority`, `unknown` |
 | `together` | The odd costs, tested as one |
@@ -421,12 +421,14 @@ flowchart LR
 
 | `friends`: one row for each kind, `way`, party, line, item, place and purpose | Meaning |
 |---|---|
-| `paid` | The price of the deal. Fee and tax of a purchase are in it |
+| `way` | `sold` to the party, `bought` from it, or `brought-in` by it for a share or as a gift |
+| `paid` | The price of the deal, or the value at which goods were brought in. Fee and tax of a purchase are in it |
 | `units` `priced` | How many, and for how many of them there is an independent offer |
 | `elsewhere` | Units priced at another place. Then the independent price is at least that |
 | `compared` `independent` | What was paid for the priced units, and what others offer for them |
 | `gained` − `lost` | The difference, seen from the group |
 | `above` | Sales only: what the friend paid more than others would. All of it if nobody else bids |
+| `cost` `stays` | Sales only: what the goods had cost, and how much of that is above the bids. That loss was there before the friend came, so it stays in the third answer |
 
 The independent price of a sale is what the bids at that place would have paid, highest first. That of a purchase is what the asks would have cost, those of the same place first. Bids and asks count that were seen nearest to the deal and within the age limit.
 
@@ -458,6 +460,15 @@ The story is [friends](../examples/close/friends):
 | Nobody else bids for it | `friends/related\|lantern-works/above` | 20 |
 | Result | `result/net` | 12 |
 | Result without that party | `result/withoutFriends` | −2 |
+
+A friend can also hide a loss. In the story [old-stock](../examples/close/old-stock) ten plates cost 80 cr, and bids would bring 1 cr for each:
+
+| What | Where | cr |
+|---|---|---:|
+| A friend pays | `plates/friends/related\|pilot-5\|sales\|plate/paid` | 80 |
+| Result | `plates/result/net` | 0 |
+| What the plates had lost before | `plates/result/friends/stays` | 70 |
+| Result without the friend | `plates/result/withoutFriends` | −70 |
 
 Money that came an hour before the end may leave an hour after it. In the story [one-night](../examples/close/one-night) the group has 100 cr and owes 300 cr:
 
@@ -926,7 +937,8 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Purchase | The asks at the place of the purchase, cheapest first, then those of other places |
 | Return | Goods that come back take back the same share of what was priced |
 | Where a favor goes | It stays with the units in the pool of their place, and leaves with them in proportion |
-| `withoutFriends` | `net` − `friends.deals` − `friends.favors`, over all rows that are not `toFriend` |
+| `withoutFriends` | `net` − `friends.deals` − `friends.stays` − `friends.favors`, over all rows that are not `toFriend` |
+| `stays` | For each sale: the cost of the units that others bid for, less those bids, never below 0. Without a bid the cost leaves with the deal |
 | `unpaid` | At most what the party still owes for that very deal, and at most what the deal earned |
 | `paidIn` | Contributions within the limit less what was paid out to the same party after them, never below 0. At one moment what comes in counts first. What is only promised does not count |
 | `paidAbove` | At most what the party itself paid within the limit before the end or by the cutoff, and at most what lies above the independent price and is not owed. Support, grants, recoveries, gains without a ship or facility and the price of a right have no independent price |

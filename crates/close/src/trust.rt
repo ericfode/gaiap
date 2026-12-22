@@ -6,7 +6,7 @@ use wire::{J, obj, s};
 use crate::both::THINGS;
 use crate::cuts::Trade;
 use crate::frame::{Frame, RELATED, Trail, UNKNOWN, earning, ends};
-use crate::friends::{self, Deal};
+use crate::friends::{self, Bill, Deal};
 use crate::goods::{AWAY, Goods};
 use crate::lines::line;
 use crate::open::{self, OURS, Open, Settled};
@@ -193,7 +193,7 @@ fn given<'a>(f: &Frame<'a>, now: &View, out: &mut Trusts<'a>) {
 fn sold<'a>(f: &Frame<'a>, now: &View, deals: &[Deal<'a>], whole: bool, settled: &Settled, out: &mut Trusts<'a>) {
     let mut bills: BTreeMap<(u32, usize), (Sym, Vec<Piece>)> = BTreeMap::new();
     for deal in deals {
-        for (start, paid, above) in &deal.bills {
+        for Bill { start, paid, above, .. } in &deal.bills {
             let owed = out.get(&(!deal.known(), f.rank(deal.party))).is_some_and(|trust| trust.bills.contains_key(start));
             if !owed && *above <= 0 { continue; }
             let head = if CHART[deal.line].line == "plant" { line("disposal-gains") } else { deal.line };

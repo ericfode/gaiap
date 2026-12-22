@@ -13,7 +13,7 @@ MAKES = ("in:made", "in:mined", "in:salvaged", "in:looted")
 TIED = ("related", "member", "self")
 KINDS = (*TIED, "unknown")
 WAYS = {"out:sold": "sold", "out:used": "used", "out:lost": "lost", "out:given": "given"}
-Purchase = collections.namedtuple("Purchase", "kind plant item party place purpose units paid priced fair far here arrivals trail")
+Purchase = collections.namedtuple("Purchase", "kind given plant item party place purpose units paid priced fair far here arrivals trail")
 
 
 def divided(amount, weights):
@@ -64,7 +64,7 @@ class Offers:
 class Deal:
     def __init__(self, way):
         self.sign = 1 if way == "sold" else -1
-        self.units = self.paid = self.priced = self.far = self.compared = self.independent = self.gained = self.over = 0
+        self.units = self.paid = self.priced = self.far = self.compared = self.independent = self.gained = self.over = self.cost = self.stays = 0
         self.trail, self.bills = [], []
 
     def better(self):
@@ -91,6 +91,12 @@ class Deal:
                 self.compared += change
                 self.gained = max(0, self.gained + min(0, self.sign * change))
         self.gained = max(self.gained, self.better())
+
+    def release(self, cost, units, priced, fair):
+        self.cost += cost
+        more = max(0, share(cost, priced, units) - fair) if units > 0 else -share(self.stays, min(-units, self.units), self.units)
+        self.stays += more
+        return more
 
     def prices(self):
         return (self.gained, self.gained - self.better()) if self.priced else (0, 0)
@@ -119,7 +125,7 @@ class Deals:
         self.services(out)
         for b in self.purchases(self.now):
             if b.here:
-                row = self.row(out, ("bought", head_of("plant" if b.plant else "stock", "asset"), b.party, b.item, b.place, b.purpose))
+                row = self.row(out, ("brought-in" if b.given else "bought", head_of("plant" if b.plant else "stock", "asset"), b.party, b.item, b.place, b.purpose))
                 row.book(b.paid, b.units, b.priced, b.fair, b.far)
                 row.trail += b.trail
         return dict(out)
@@ -137,8 +143,9 @@ class Deals:
     def handed(self, c, other):
         return (of(other).code, of(c).code) == ("held:service", "out:sold") and real(c) and self.kind_of(c.party) in ("related", "unknown")
 
-    def sales(self, out, entries):
-        now, bids, done = self.now, Offers(self, "bid", self.now.known), set()
+    def sales(self, out, entries, look=None):
+        now = look or self.now
+        bids, done = Offers(self, "bid", now.known), set()
         plant = head_of("plant", "asset")
         for e in entries:
             start = self.book.starts[e.id]
@@ -151,11 +158,11 @@ class Deals:
                 if self.odd(c, SALES):
                     key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
                     self.row(out, key).trail.append((x, -d, 0))
-                    pieces.setdefault(key, [0, 0])[0] -= d
+                    pieces.setdefault(key, [0, 0, 0])[0] -= d
                 if self.handed(c, other):
                     key = ("sold", plant, c.party, good(c.unit)[0], c.place, c.purpose)
                     self.row(out, key).trail.append((x, 0, d))
-                    pieces.setdefault(key, [0, 0])[1] += d
+                    pieces.setdefault(key, [0, 0, 0])[1] += d
                     ships[(c.lot, "" if c.lot else key[3])] = key
             for x, _, c, d, other in parts:
                 if of(c).code == "out:sold" and real(c):
@@ -163,15 +170,20 @@ class Deals:
                     if key in pieces:
                         pieces[key][1] += d
                         out[key].trail.append((x, 0, d))
+                if of(c).code == "expense:goods" and ("sold", head_of("sales", "revenue"), c.party, c.item, c.place, c.purpose) in pieces:
+                    pieces["sold", head_of("sales", "revenue"), c.party, c.item, c.place, c.purpose][2] += d
                 key = ships.get((c.lot, "" if c.lot else c.item))
-                if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant" and not earning(other):
-                    pieces[key][0] -= d
-                    self.row(out, key).trail.append((x, -d, 0))
+                if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant":
+                    pieces[key][2] -= d if of(c).line == "plant" else 0
+                    if not earning(other):
+                        pieces[key][0] -= d
+                        self.row(out, key).trail.append((x, -d, 0))
             for key in sorted(pieces):
-                paid, units = pieces[key]
-                before = out[key].above()
-                out[key].book(paid, units, *(bids.take(key[3], e.effective, units, key[4], False) if units > 0 else (0, 0, 0)))
-                out[key].bills.append((start, paid, out[key].above() - before))
+                paid, units, cost = pieces[key]
+                before, offers = out[key].above(), bids.take(key[3], e.effective, units, key[4], False) if units > 0 else (0, 0, 0)
+                stays = out[key].release(cost, units, *offers[:2])
+                out[key].book(paid, units, *offers)
+                out[key].bills.append((start, paid, out[key].above() - before, stays))
 
     def services(self, out):
         settles = lambda c: of(c).element in ("asset", "liability", "equity") and of(c).line not in THINGS
@@ -184,7 +196,7 @@ class Deals:
     @functools.lru_cache(None)
     def purchases(self, look):
         pools, done, out = {True: Offers(self, "ask", look.known), False: Offers(self, "ask", look.known)}, set(), []
-        came = lambda c: of(c).code == "in:bought" and real(c)
+        came = lambda c: of(c).code in ("in:bought", "in:given") and real(c)
         for e in look.all:
             start = self.book.starts[e.id]
             if start in done or not e.touches(lambda c: came(c) and self.kind_of(c.party) in KINDS):
@@ -194,28 +206,28 @@ class Deals:
             for x, i, c, d, other in self.sides(self.deals(look)[start]):
                 if came(c):
                     item = good(c.unit)[0]
-                    rows[(item, c.party, c.place, c.purpose)] -= d
+                    rows[(item, of(c).code == "in:given", c.party, c.place, c.purpose)] -= d
                     trails[item].append((x, 0, -d))
                     if d < 0 and of(other).element == "held":
                         arrivals[item].append((x, i, -d))
                         plant |= {item} if of(other).code == "held:service" else set()
                 inside = lambda c: of(c).line in ("stock", "plant")
-                if inside(c) and not earning(other) and not (inside(other) and other.item == c.item):
+                if inside(c) and of(other).element != "expense" and not (inside(other) and other.item == c.item):
                     paid[c.item] += d
                     trails[c.item].append((x, d, 0))
             whole = collections.Counter()
             for (item, *_), units in rows.items():
                 whole[item] += units
             told = collections.Counter()
-            for item, party, place, purpose in sorted(rows):
-                units, before = rows[item, party, place, purpose], upto(paid[item], told[item], whole[item]) if told[item] else 0
+            for item, given, party, place, purpose in sorted(rows):
+                units, before = rows[item, given, party, place, purpose], upto(paid[item], told[item], whole[item]) if told[item] else 0
                 told[item] += units
                 price = upto(paid[item], told[item], whole[item]) - before
                 kind, here = self.kind_of(party), e.effective > look.start
                 if kind not in KINDS:
                     continue
                 priced, fair, far = pools[kind in TIED].take(item, e.effective, units, place, True) if units > 0 and price > 0 else (0, 0, 0)
-                out.append(Purchase(kind, item in plant, item, party, place, purpose, units, price, priced, fair, far, here, arrivals[item], trails[item]))
+                out.append(Purchase(kind, given, item in plant, item, party, place, purpose, units, price, priced, fair, far, here, arrivals[item], trails[item]))
         return out
 
     @functools.lru_cache(None)
@@ -250,6 +262,12 @@ class Deals:
                  "unpriced": [{"item": name, "units": str(units)} for name, units in blind.items()], **followed(trail)}
                 for (way, item, place, purpose, aside, early), (amount, blind, trail) in self.favored(self.now).items() if not early]
 
+    @functools.lru_cache(None)
+    def stays(self, look):
+        out = collections.defaultdict(lambda: None)
+        self.sales(out, look.during, look)
+        return sum(deal.stays for key, deal in out.items() if self.kind_of(key[2]) == "related")
+
     def above(self, axis, name, kind, ever=False):
         at = {"party": 2, "place": 4, "purpose": 5}[axis]
         return sum(deal.above() for key, deal in (self.ever_sold() if ever else self.trades()).items() if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind))
@@ -268,17 +286,18 @@ class Deals:
         rows = {}
         for (way, line, party, item, place, purpose), deal in self.trades().items():
             kind = self.kind_of(party)
-            rows.setdefault((KINDS.index(kind), way == "bought", line, "" if kind == "unknown" else party, item, place, purpose), []).append(deal)
+            rows.setdefault((KINDS.index(kind), ("sold", "bought", "brought-in").index(way), line, "" if kind == "unknown" else party, item, place, purpose), []).append(deal)
         out = []
-        for (kind, bought, line, party, item, place, purpose), deals in sorted(rows.items(), key=lambda row: row[0]):
+        for (kind, way, line, party, item, place, purpose), deals in sorted(rows.items(), key=lambda row: row[0]):
             total = lambda key: sum(getattr(deal, key) for deal in deals)
             trail, goods, priced = both(part for deal in deals for part in deal.trail), CHART[line].line in ("sales", "stock", "plant"), total("priced") != 0
             if trail["count"] != "0":
                 gained, lost = (sum(deal.prices()[i] for deal in deals) for i in (0, 1))
-                out.append({"kind": KINDS[kind], "way": "bought" if bought else "sold", "party": word(party), "line": CHART[line].line, "item": word(item), "place": word(place),
-                            "purpose": word(purpose), "units": big(total("units") if goods else None), "paid": str(total("paid")), "priced": big(total("priced") if goods else None), "elsewhere": big(total("far") if goods and bought else None),
+                out.append({"kind": KINDS[kind], "way": ("sold", "bought", "brought-in")[way], "party": word(party), "line": CHART[line].line, "item": word(item), "place": word(place),
+                            "purpose": word(purpose), "units": big(total("units") if goods else None), "paid": str(total("paid")), "priced": big(total("priced") if goods else None), "elsewhere": big(total("far") if goods and way else None),
                             "compared": big(total("compared") if goods else None), "independent": big(total("independent") if priced else None), "gained": big(gained if priced else None),
-                            "lost": big(lost if priced else None), "above": big(None if bought else sum(deal.above() for deal in deals)), **trail})
+                            "lost": big(lost if priced else None), "above": big(None if way else sum(deal.above() for deal in deals)),
+                            "cost": big(total("cost") if goods and not way else None), "stays": big(total("stays") if goods and not way else None), **trail})
         return out
 
     def traded(self, chain):

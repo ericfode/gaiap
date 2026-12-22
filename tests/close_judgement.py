@@ -143,7 +143,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
     def build_board(self):
         now, value = self.now, self.weigh(self.posts_of(self.now.all))
         favors, endless = self.favor(now)
-        value["without-friends"] -= favors
+        value["without-friends"] -= favors + self.stays(now)
         board = [Verdict(name, "cr", value[name], strict=name not in ("solvent", "pays-debts"), friendly=None if endless and name == "without-friends" else 0,
                          span="end" if name in ("solvent", "pays-debts") else "period") for name in BASICS]
         cuts = {axis: {p["id"]: p for p in self.parts(axis) if p["known"]} for axis in ("purpose", "place")}
@@ -415,6 +415,11 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             if parties and worse and not self.friendly(deal[0]):
                 lost[min(parties)] += worse
                 about(min(parties)).saw(*mine)
+        for (_, _, party, *_), deal in self.trades().items():
+            stays = sum(bill[3] for bill in deal.bills if not self.friendly(self.book.by_id[bill[0]]))
+            if stays and self.kind_of(party) == "unknown":
+                lost[party] -= stays
+                about(party).saw(*(e for e, *_ in deal.trail))
         for party, worse in lost.items():
             about(party).push("without-friends", min(worse, 0), max(worse, 0))
         for (_, at, party, _, place, purpose), deal in self.trades().items():
@@ -917,7 +922,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             total = lambda wanted: sum(look.last[c] for c in self.book.cells if wanted(of(c)))
             debts = total(lambda k: k.element == "liability")
             net = sums["repeatable"] + sums["once"]
-            return net, sums["repeatable"], net - self.aided(look) - self.favor(look)[0], total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
+            return net, sums["repeatable"], net - self.aided(look) - self.stays(look) - self.favor(look)[0], total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
         sign = lambda v: (v > 0) - (v < 0)
         answers = lambda look: [sign(v) if i < 3 else v >= 0 for i, v in enumerate(basics(look))]
         names = [n for n, a, b in zip(BASICS, answers(self.then), answers(self.again)) if a != b]

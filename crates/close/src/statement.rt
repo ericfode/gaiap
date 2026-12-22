@@ -71,6 +71,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let (mut opens, settled) = open::gather(f, &now, &roots, &mut later);
     open::price(&mut opens, &goods.pooled.aside(f, &now));
     let trade = Trade { deals: friends::gather(f, &now, &bought), ever: friends::ever(f, &now), favors };
+    now.stays = friends::left(trade.deals.iter());
     let stores = Stores::new(f, &now, &goods);
     let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade);
     let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
@@ -149,6 +150,9 @@ fn history(f: &Frame) -> R<Option<Past>> {
     if !same && last.to > now.from { return Err("The prior period overlaps this period".to_string()); }
     let mut then = View::new(f, last)?;
     let mut again = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;
-    for view in [&mut then, &mut again] { favors::face(f, view); }
+    for view in [&mut then, &mut again] {
+        favors::face(f, view);
+        view.stays = friends::stay(f, view);
+    }
     Ok(Some(Past { then, now: again, same, meets: last.to == now.from }))
 }

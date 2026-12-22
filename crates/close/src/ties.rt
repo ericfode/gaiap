@@ -916,10 +916,11 @@ struct Ties<'a> {
     more: BTreeMap<(&'a str, &'a str, &'a str), i128>,
     endless: BTreeMap<(&'a str, &'a str), bool>,
     prices: BTreeMap<&'a str, [i128; 2]>,
+    stays: i128,
 }
 
 fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
-    let mut out = Ties { more: BTreeMap::new(), endless: BTreeMap::new(), prices: BTreeMap::new() };
+    let mut out = Ties { more: BTreeMap::new(), endless: BTreeMap::new(), prices: BTreeMap::new(), stays: 0 };
     let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "friends")? {
         let (kind, line, sold) = (word(row, "kind")?, word(row, "line")?, word(row, "way")? == "sold");
@@ -939,6 +940,11 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         check.same(&format!("{own}:each-way"), yes(better >= 0 && worse >= 0), 1);
         let more = maybe(row, "above")?.unwrap_or(0);
         check.same(&format!("{own}:above"), yes(row.at("above")?.is_null() != sold && more >= 0 && (!sold || more >= got - independent.unwrap_or(0) && (kind == "unknown" || more <= got.max(0)))), 1);
+        let (cost, stays) = (maybe(row, "cost")?, maybe(row, "stays")?);
+        let least = if known > 0 && units == priced { cost.unwrap_or(0) - independent.unwrap_or(0) } else { 0 };
+        let most = if known > 0 { cost.unwrap_or(0).max(0) } else { 0 };
+        check.same(&format!("{own}:stays"), yes([cost, stays].iter().all(|x| x.is_some() == (sold && units.is_some())) && least.max(0) <= stays.unwrap_or(0) && (stays.unwrap_or(0) <= most || num(row, "count")? > 1)), 1);
+        if kind == "related" { out.stays += stays.unwrap_or(0); }
         let prices = out.prices.entry(word(row, "party")?).or_insert([0; 2]);
         for (sum, part) in prices.iter_mut().zip([better, worse]) { *sum += part; }
         if !sold { continue; }
@@ -970,9 +976,10 @@ fn asked<'a>(doc: &'a J, check: &mut Check, ties: &mut Ties<'a>) -> R<()> {
         open = open || endless;
     }
     let result = doc.at("result")?;
-    let deals = num(result.at("friends")?, "deals")?;
+    let (deals, stays) = (num(result.at("friends")?, "deals")?, num(result.at("friends")?, "stays")?);
     check.same("favors", num(result.at("friends")?, "favors")?, favors);
-    check.same("without-friends", yes(maybe(result, "withoutFriends")? == if open { None } else { Some(num(result, "net")? - deals - favors) }), 1);
+    check.same("stays", stays, ties.stays);
+    check.same("without-friends", yes(maybe(result, "withoutFriends")? == if open { None } else { Some(num(result, "net")? - deals - stays - favors) }), 1);
     for row in rows(doc, "verdicts")? {
         if word(row, "id")? == "without-friends" { check.same("without-friends:friendly", yes(maybe(row, "friendly")? == if open { None } else { Some(0) }), 1); }
     }
@@ -1089,7 +1096,7 @@ fn columns(doc: &J) -> R<Check> {
         check.same(&format!("{side}:net"), num(result, "net")?, whole("revenue") - whole("expense"));
         check.same(&format!("{side}:repeatable-and-once"), num(result, "net")?, num(result, "repeatable")? + num(result, "once")?);
         let friends = result.at("friends")?;
-        if let Some(rest) = maybe(result, "withoutFriends")? { check.same(&format!("{side}:without-friends"), rest, num(result, "net")? - num(friends, "deals")? - num(friends, "favors")?); }
+        if let Some(rest) = maybe(result, "withoutFriends")? { check.same(&format!("{side}:without-friends"), rest, num(result, "net")? - num(friends, "deals")? - num(friends, "stays")? - num(friends, "favors")?); }
         let mut rolled = num(cash, "opening")?;
         for (_, name) in ACTIVITIES {
             let mut flows = 0;

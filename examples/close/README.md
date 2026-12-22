@@ -62,6 +62,7 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 |---|---|
 | [friends](friends) | A related party pays a price that nobody else offers |
 | [independent-price](independent-price) | The same sale beside bids of others: higher, lower, in steps, none |
+| [old-stock](old-stock) | A friend pays 80 cr for plates that cost 80 cr and would bring 10. Without the friend the loss of 70 cr shows |
 | [favors](favors) | Cheap goods from friends, followed until they are sold, used or lost |
 | [both-ways](both-ways) | One party buys from the group and sells to it |
 | [turned-round](turned-round) | Goods are sold and bought back within the limit |

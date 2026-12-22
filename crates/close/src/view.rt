@@ -21,6 +21,7 @@ pub struct View {
     pub by_other: BTreeMap<usize, Flow>,
     pub habits: Habits,
     pub aided: i128,
+    pub stays: i128,
     pub favors: i128,
     pub endless: bool,
     friendly: Vec<bool>,
@@ -47,7 +48,7 @@ impl View {
         for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
         let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
             through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, favors: 0, endless: false, friendly: vec![false; f.order.len()] };
+            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, stays: 0, favors: 0, endless: false, friendly: vec![false; f.order.len()] };
         view.befriend(f);
         for at in 0..f.order.len() {
             if view.visible(at) { view.habits.note(f, at); }
@@ -90,6 +91,8 @@ impl View {
             self.endless = self.endless || favor.endless();
         }
     }
+
+    pub fn without(&self, net: i128) -> i128 { net - self.aided - self.stays - self.favors }
 
     pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.debits[cell] - self.credits[cell] }
 

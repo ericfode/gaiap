@@ -532,9 +532,9 @@ class Close:
         def brief(look):
             sums = self.net(look)
             net = sums["repeatable"] + sums["once"]
-            deals, (favors, endless) = self.aided(look), self.favor(look)
-            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(net), "withoutFriends": None if endless else str(net - deals - favors),
-                    "friends": {"deals": str(deals), "favors": str(favors)}}
+            deals, stays, (favors, endless) = self.aided(look), self.stays(look), self.favor(look)
+            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(net), "withoutFriends": None if endless else str(net - deals - stays - favors),
+                    "friends": {"deals": str(deals), "stays": str(stays), "favors": str(favors)}}
         paid = collections.Counter({kind: 0 for kind in PARTIES})
         for c in self.book.cells:
             if of(c).element == "revenue":

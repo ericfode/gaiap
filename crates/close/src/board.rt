@@ -137,7 +137,7 @@ pub fn basics(f: &Frame, view: &View) -> [i128; 5] {
         }
         if f.free(cell) { free += closing; }
     }
-    [sums.total(), sums.repeatable, sums.total() - view.aided - view.favors, assets - debts, free - debts]
+    [sums.total(), sums.repeatable, view.without(sums.total()), assets - debts, free - debts]
 }
 
 pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }

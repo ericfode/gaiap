@@ -261,8 +261,8 @@
         "friends": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["deals", "favors"],
-          "properties": {"deals": {"$ref": "#/$defs/signed"}, "favors": {"$ref": "#/$defs/signed"}}
+          "required": ["deals", "stays", "favors"],
+          "properties": {"deals": {"$ref": "#/$defs/signed"}, "stays": {"$ref": "#/$defs/signed"}, "favors": {"$ref": "#/$defs/signed"}}
         },
         "groups": {
           "type": "array",
@@ -345,8 +345,8 @@
         "friends": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["deals", "favors"],
-          "properties": {"deals": {"$ref": "#/$defs/signed"}, "favors": {"$ref": "#/$defs/signed"}}
+          "required": ["deals", "stays", "favors"],
+          "properties": {"deals": {"$ref": "#/$defs/signed"}, "stays": {"$ref": "#/$defs/signed"}, "favors": {"$ref": "#/$defs/signed"}}
         }
       }
     },
@@ -882,12 +882,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "kind", "way", "party", "line", "item", "place", "purpose", "units", "paid", "priced", "elsewhere", "compared", "independent", "gained", "lost", "above", "count",
-        "entries"
+        "kind", "way", "party", "line", "item", "place", "purpose", "units", "paid", "priced", "elsewhere", "compared", "independent", "gained", "lost", "above", "stays",
+        "cost", "count", "entries"
       ],
       "properties": {
         "kind": {"enum": ["related", "member", "self", "unknown"]},
-        "way": {"enum": ["sold", "bought"]},
+        "way": {"enum": ["sold", "bought", "brought-in"]},
         "party": {"$ref": "#/$defs/name-or-none"},
         "line": {
           "enum": ["sales", "services", "finance-income", "stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "finance-cost", "other-costs"]
@@ -904,6 +904,8 @@
         "gained": {"$ref": "#/$defs/count-or-none"},
         "lost": {"$ref": "#/$defs/count-or-none"},
         "above": {"$ref": "#/$defs/count-or-none"},
+        "stays": {"$ref": "#/$defs/count-or-none"},
+        "cost": {"$ref": "#/$defs/signed-or-none"},
         "count": {"$ref": "#/$defs/count"},
         "entries": {"$ref": "#/$defs/entries"}
       },
@@ -912,7 +914,9 @@
       "else": {
         "properties": {
           "line": {"enum": ["stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "finance-cost", "other-costs"]},
-          "above": {"type": "null"}
+          "above": {"type": "null"},
+          "cost": {"type": "null"},
+          "stays": {"type": "null"}
         }
       }
     },

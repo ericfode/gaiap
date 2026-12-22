@@ -701,7 +701,9 @@ def independent_price():
     friend = "friends/related|lantern-works|sales|"
     expect.update({
         "position/cash/closing": 100000 + 8 * 6000 - 2 * 4000 - 5000 - 500, "position/stock/closing": 0, "result/net": 4 * 2000 + 3000 - 3000 + 1500 + 4000,
-        "result/withoutFriends": 13500 - 3 * 2000 - 3000, friend + "water/independent": 3500, friend + "water/above": 2500, friend + "ice/above": 1500,
+        "result/withoutFriends": 13500 - 3 * 2000 - 3000 - (4000 - 3500), "result/friends/deals": 3 * 2000 + 3000, "result/friends/stays": 4000 - 3500,
+        friend + "water/independent": 3500, friend + "water/above": 2500, friend + "water/cost": 4000, friend + "water/stays": 500, friend + "ice/above": 1500, friend + "ice/stays": 0,
+        friend + "gas/cost": 4000, friend + "gas/stays": 0, friend + "plate/stays": 0, "friends/unknown|-|sales|flask/stays": 500, "doubts/unknown-party|-|-|-|stray/shifts/without-friends/low": -2000 - 500,
         friend + "gas/priced": 0, friend + "gas/independent": None, friend + "gas/above": 6000, friend + "plate/units": 3, friend + "plate/priced": 3,
         friend + "plate/independent": 3900, friend + "plate/above": 2100, "friends/unknown|-|sales|flask/above": 2500,
         "doubts/unpriced-cost|aurora|lamp|lamp-shop/amount": 10, "doubts/unpriced-cost|aurora|lamp|lamp-shop/worth": 3000, "doubts/unpriced-cost|aurora|lamp|lamp-shop/inputs/0/item": "crystal",
@@ -1310,7 +1312,40 @@ def favors():
         row + "units": 12, row + "paid": 1200, row + "priced": 6 + 2, row + "compared": 600 + 200, row + "independent": 8 * 200, row + "gained": 800, row + "lost": 0, row + "count": 2,
         other + "units": 8, other + "priced": 8, other + "independent": 8 * 200, other + "gained": 800, late + "units": 5, late + "priced": 0, late + "independent": None, late + "gained": None,
         "parties/pilot-5/gained": 800, "parties/pilot-5/lost": 0}
-    return [("", books, rules, expect), ("no-price", blind, half, open_end), ("one-ask", shared, eight, once)]
+    receipt = entry("gift", "receive", HOUR, [mv(1000, "cr", "equity:contributed", "asset:stock item=water"), mv(10, "item:water", "in:given", "held:free")], place="aurora", party="pilot-5")
+    given = [entry("open", "open", 0, cash(100000)), receipt, sell("water", 10, 5000, 1000, "guests", "tap-6"), count("count-cash", 7, 105000, "cr", "treasury")]
+    one = policy(7 * DAY, places=PLACES, parties=parties, purposes=[purpose("tap-6", aim="earn")], quotes=[quote("water", "aurora", "ask", 600, 10, 0)])
+    brought = "friends/related|pilot-5|stock|water|brought-in/"
+    gift = {"result/net": 5000 - 1000, "result/friends/deals": 0, "result/friends/favors": 10 * 600 - 1000, "result/withoutFriends": 5000 - 10 * 600, "verdicts/pays:purpose:tap-6/value": 4000,
+            "verdicts/pays:purpose:tap-6/friendly": 5000, "verdicts/pays:purpose:tap-6/low": 5000 - 10 * 600, "verdicts/pays:purpose:tap-6/firm": False, brought + "units": 10, brought + "paid": 1000,
+            brought + "independent": 6000, brought + "gained": 5000, brought + "lost": 0, brought + "above": None, brought + "cost": None, "favors/sold|water|aurora|tap-6/amount": 5000}
+    return [("", books, rules, expect), ("no-price", blind, half, open_end), ("one-ask", shared, eight, once), ("brought-in", given, one, gift)]
+
+
+@case
+def old_stock():
+    purse, lot = "asset:cash place=treasury", "lot=ship-1"
+    sale = lambda party: entry("sold", "sell", DAY, [mv(8000, "cr", "revenue:goods item=plate", purse), mv(8000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+                                                     mv(10, "item:plate", "held:free", "out:sold")], place="aurora", party=party)
+    some = [entry("sold", "sell", DAY, [mv(8000, "cr", "revenue:goods item=plate", purse), mv(8000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+                                        mv(10, "item:plate", "held:free", "out:sold")], place="aurora", party="pilot-5"),
+            entry("sold/r2", "sell", DAY, [mv(3200, "cr", purse, "revenue:goods item=plate"), mv(3200, "cr", "expense:goods item=plate", "asset:stock item=plate", "allocated"),
+                                           mv(4, "item:plate", "out:sold", "held:free")], known=2 * DAY, corrects="sold", revision=2, place="aurora", party="pilot-5")]
+    boat = entry("sold", "sell", DAY, [mv(8000, "cr", f"asset:plant item=hauler {lot}", purse), mv(1, "item:hauler", f"held:service {lot}", f"out:sold {lot}")], place="aurora", party="pilot-5")
+    parties = [*PARTIES, {"id": "pilot-5", "kind": "related"}]
+    rules = policy(7 * DAY, places=PLACES, parties=parties, quotes=[quote("plate", "aurora", "bid", 100, 20, 1), quote("hauler", "aurora", "bid", 1000, 1, 1)])
+    opened = lambda things: entry("open", "open", 0, cash(10000) + things)
+    plates, friend = stock("plate", 10, 8000, "aurora"), "friends/related|pilot-5|"
+    third = lambda stays, **more: {"result/net": 0, "result/friends/deals": 0, "result/friends/stays": stays, "result/withoutFriends": -stays, "verdicts/without-friends/value": -stays,
+                                   "verdicts/without-friends/answer": "no" if stays else "even", **more}
+    return [("plates", [opened(plates), sale("pilot-5"), count("count-cash", 7, 18000, "cr", "treasury")], rules, third(8000 - 1000, **{
+                friend + "sales|plate/cost": 8000, friend + "sales|plate/independent": 1000, friend + "sales|plate/above": 7000, friend + "sales|plate/stays": 7000})),
+            ("some-come-back", [opened(plates), *some, count("count-cash", 7, 14800, "cr", "treasury"), count("count-plate", 7, 4, "item:plate", "aurora")], rules, third(6 * 800 - 6 * 100, **{
+                friend + "sales|plate/cost": 4800, friend + "sales|plate/units": 6, friend + "sales|plate/stays": 4200})),
+            ("hauler", [opened(ship(1, 8000)), boat, count("count-cash", 7, 18000, "cr", "treasury")], rules, third(8000 - 1000, **{
+                friend + "plant|hauler/cost": 8000, friend + "plant|hauler/paid": 8000, friend + "plant|hauler/stays": 7000})),
+            ("stranger", [opened(plates), sale("stray"), count("count-cash", 7, 18000, "cr", "treasury")], rules, third(0, **{
+                "friends/unknown|-|sales|plate/stays": 7000, "doubts/unknown-party|-|-|-|stray/shifts/without-friends/low": -7000, "verdicts/without-friends/low": -7000}))]
 
 
 @case

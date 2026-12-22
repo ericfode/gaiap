@@ -166,7 +166,7 @@ class Trusting:
     def what_they_bought(self, out, deals, whole):
         bills = collections.defaultdict(list)
         for key in sorted(deals):
-            for start, paid, above in deals[key].bills:
+            for start, paid, above, _ in deals[key].bills:
                 line = line_at("disposal-gains") if CHART[key[1]].line == "plant" else key[1]
                 bills[key[2], start].append(((line, key[4], key[5]), max(0, paid), max(0, above)))
         for (party, start), pieces in sorted(bills.items()):
