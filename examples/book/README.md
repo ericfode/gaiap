@@ -18,7 +18,7 @@ flowchart LR
 | `cases/*.ndjson` | One small story for each worked example of the standard |
 | `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |
 | `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |
-| `policy.json` | Places, parties and purposes of all of them |
+| `policy.json` | Places, parties, purposes and prices of all of them |
 
 Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 
@@ -39,6 +39,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 203 | On day 2 the treasury is 100 cr too high. On day 5 a sale of 62 cr from day 2 turns up | 62 cr of sales on day 2, 100 − 62 = 38 cr still open | [203-explained-in-part](cases/203-explained-in-part.ndjson) |
 | 203 | The treasury rises 100 cr and later falls 100 cr, without explanation | Net 0, and two open lines: 100 + 100 = 200 cr | [203-up-and-down](cases/203-up-and-down.ndjson) |
 | 203 | The books hold 3 ore and 5 are sold for 10 cr | 2 ore found, unpriced, at that moment. The sale goes on | [203-shortage](cases/203-shortage.ndjson) |
+| 203 | On day 3 somebody reads a store at Borealis that was ours all along. It holds 40 water, and 10 of them were bought on day 2 | It opened with 40 − 10 = 30 water, unpriced. No income | [203-first-look](cases/203-first-look.ndjson) |
 | 204 | A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives | 12 as known then, 12 − 3 = 9 as known now | [204-late-receipt](cases/204-late-receipt.ndjson) |
 | 205 | In one tick 10 units are bought for 140 cr and 4 are sold. The pool held 10 for 100 cr | Average 240 ÷ 20 = 12. Cost of sales 48, left 192 | [205-one-tick](cases/205-one-tick.ndjson) |
 | 207 | A new version swaps an office carried at 900 cr for 600 cr and 40 plates | The plates cost 900 − 600 = 300 cr | [207-swap](cases/207-swap.ndjson) |
@@ -51,15 +52,16 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 304 | A trip that cost 50 cr lands 24 ore and 16 gas, without prices | Ore 50 × 24 ÷ 40 = 30, gas 20 | [304-mining](cases/304-mining.ndjson) |
 | 304 | A mission trip cost 46 cr, pays 200 cr and finds ore worth 30 cr | 46 × 200 ÷ 230 = 40 to the mission, 6 to the ore | [304-mission-and-ore](cases/304-mission-and-ore.ndjson) |
 | 304 | A search burns 9 cr of fuel and 3 cr of supplies and finds nothing | 12 cr of cost: fuel 9, supplies 3 | [304-empty-trip](cases/304-empty-trip.ndjson) |
-| 305 | A job of 48 cr makes plates worth 60 cr and scrap worth 4 cr | Plates 48 × 60 ÷ 64 = 45, scrap 3 | [305-by-product](cases/305-by-product.ndjson) |
+| 305 | A job of 48 cr makes 8 plates and 2 scrap. The bids are 7.50 and 2 cr | Worth 60 and 4. Plates 48 × 60 ÷ 64 = 45, scrap 3 | [305-by-product](cases/305-by-product.ndjson) |
 | 305 | A facility costs 60 cr a day for 12 normal runs and does 8 | 60 × 8 ÷ 12 = 40 into goods, 20 idle | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
 | 305 | The recipe takes 30 ore for 10 plates. 33 were used at 2 cr each | Plates 60, waste (33 − 30) × 2 = 6 | [305-waste](cases/305-waste.ndjson) |
 | 305 | 10 of 30 ore have no price. They make 10 plates | 10 × 10 ÷ 30 = 3.33, so 4 plates are unpriced | [305-input-without-a-cost](cases/305-input-without-a-cost.ndjson) |
 | 306 | 10 plates for sale cost 80 cr. Bids cover 6 of them for 36 cr | Write off 48 − 36 = 12, carry 68 | [306-write-off](cases/306-write-off.ndjson) |
+| 306 | A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr | Write off 70 − (60 − 5) = 15 now. The plates then cost 55 + 5 = 60 | [306-a-job](cases/306-a-job.ndjson) |
 | 307 | A permit for 30 days costs 60 cr. 10 days pass | 60 × 10 ÷ 30 = 20 used, 40 left | [307-permit](cases/307-permit.ndjson) |
 | 307 | A station of 160 cr is dismantled. Its core comes back at the 60 cr it cost | Core 60, loss 160 − 60 = 100 | [307-dismantled](cases/307-dismantled.ndjson) |
 | 307 | A station carried at 700 cr is sold for 840 cr with 40 cr of fees | Gain 140 less fees 40 = 100 | [307-station-sold](cases/307-station-sold.ndjson) |
-| 307 | One price of 840 cr buys a facility, a stock and a ship worth 500, 100 and 100 cr | 840 × 5 ÷ 7 = 600, then 120 and 120 | [307-station-bought](cases/307-station-bought.ndjson) |
+| 307 | One price of 840 cr buys a facility worth 500 cr, a ship worth 100 cr and 10 water with an ask of 10 cr | 840 × 5 ÷ 7 = 600, then 120 and 120 | [307-station-bought](cases/307-station-bought.ndjson) |
 | 308 | A lot that cost 60 cr goes to Vega for 90 cr. Kestrel carries it for 8 cr | Profit 90 − 60 − 8 = 22, no second sale at payment | [308-freight-to-a-buyer](cases/308-freight-to-a-buyer.ndjson) |
 | 308 | The same lot goes to an own station | The goods cost 60 + 8 = 68, no profit | [308-freight-inside](cases/308-freight-inside.ndjson) |
 | 308 | 10 crates at 3 cr go to Borealis for 8 cr of fuel. 4 come back for 5 cr | They had left with 4 × 3 = 12, so they cost 12 again. Freight 15.20 + 5 − 12 = 8.20 | [308-coming-back](cases/308-coming-back.ndjson) |
@@ -76,7 +78,14 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 315 | Customs assess 50 cr, collect 30 cr and seize goods that cost 12 cr | Cost 30 + 12 = 42. The other 20 are only a note | [315-customs](cases/315-customs.ndjson) |
 | 316 | Kestrel's side: a package covered for 3,000 cr, one covered for 200 cr and one without cover | At the worst 3,300 + 300 + 500 = 4,100 | [316-packages-in-custody](cases/316-packages-in-custody.ndjson) |
 | 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 317 | 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed | Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest | [317-sold-for-ten-days](cases/317-sold-for-ten-days.ndjson) |
 | 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
+| 403.1 | A trip of 50 cr brings 10 crystals and 40 gravel. The bid for a crystal is 10 cr, nobody bids for gravel | The crystals are worth 100, so they take all 50. The gravel is unpriced | [403-gravel](cases/403-gravel.ndjson) |
+| 403.1 | A trip of 50 cr brings 10 pearls and 40 gravel. The only bid, 10 cr, is for 4 pearls | 4 pearls take 40. The other 10 go to 6 pearls and 40 gravel: 10 × 6 ÷ 46 = 1.30 and 8.70 | [403-depth](cases/403-depth.ndjson) |
+| 403.1 | A job of 48 cr makes 2 scrap with a bid of 2 cr and 10 beams that nobody bids for | Scrap 2 × 2 = 4, beams 48 − 4 = 44 | [403-no-bid](cases/403-no-bid.ndjson) |
+| 403.1 | A meal of 20 cr, a trip of 80 cr and advice without a price are sold together for 150 cr | 20, 80 and 150 − 20 − 80 = 50 | [403-advice](cases/403-advice.ndjson) |
+| 403.1 | 4 water and 2 tea cost 96 cr together. The asks are 10 and 20 cr | Worth 40 and 40, so 96 × 40 ÷ 80 = 48 each | [403-one-price](cases/403-one-price.ndjson) |
+| 403.1 | A trip of 12 cr moves 10 lamps with a bid of 8 cr, and 20 crates that cost 40 cr and have no bid | The lamps take part with 80, the crates with 40: 12 × 80 ÷ 120 = 8 and 4 | [403-own-goods](cases/403-own-goods.ndjson) |
 | 804 | Somebody nobody classified buys 9 water for 90 cr | Sales 90, the buyer named as `stranger`, which the policy does not know | [804-unknown-party](cases/804-unknown-party.ndjson) |
 | 804 | Upkeep of 108 cr, and nobody knows what 11 cr of it were for | 42 + 35 + 20 = 97 by purpose, 11 without one | [804-no-purpose](cases/804-no-purpose.ndjson) |
 | 804 | Of 52 cr that came in, 5 cr have no explanation | Services 47, unexplained 5, never revenue 52 | [804-open-receipt](cases/804-open-receipt.ndjson) |
@@ -179,7 +188,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 | Wear, by a rule others can check | `wear` | `asset:wear → expense:wear`<br/>`memo:life → memo:contra` | f127 |
 | Dismantle, or scrap a ship | `buy` + `yield` | `asset:cash → asset:plant`<br/>`in:bought → held:service`<br/>`asset:plant → asset:stock`<br/>`asset:plant → expense:impairment`<br/>`held:service → out:spent`<br/>`in:salvaged → held:free` | f128 to f129 |
 | Sell a ship, facility or station | `sell` | `asset:plant → asset:cash`<br/>`revenue:gain → asset:cash`<br/>`asset:cash → expense:fee`<br/>`held:service → out:sold` | f130 |
-| Buy a station with everything in it. One price shared by weights | `buy` | `asset:cash → asset:plant`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:service`<br/>`in:bought → held:free` | f131 |
+| Buy a station with everything in it. One price for all of it. The water takes part with its ask, the others with the worth in `weight` | `buy` | `asset:cash → asset:plant`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:service`<br/>`in:bought → held:free` | f131 |
 | Deliver a captured ship | `begin` + `use` + `yield` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`asset:wip → asset:plant`<br/>`in:looted → held:service` | f132 to f134 |
 | Launch a drone or set a beacon. Recalled, it goes back | `begin` + `close` | `asset:stock → asset:plant`<br/>`held:free → held:service`<br/>`asset:plant → asset:stock`<br/>`held:service → held:free` | f135 to f136 |
 | Lay a mine, fire ammunition | `use` | `asset:stock → expense:supplies`<br/>`held:free → out:used` | f137 |

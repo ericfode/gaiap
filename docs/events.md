@@ -118,9 +118,10 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | You write | It means |
 |---|---|
 | `"amount":"9600"` | 96.00 cr |
-| No `amount` | The rest. Several such lines share it by their `weight` |
+| No `amount` | The rest. Several such lines share it by [price](#how-a-cost-is-found), `weight` or units |
 | `"amount":null` | Nobody knows. The units are unpriced |
-| `"weight":"0"` | This takes no share of the cost |
+| `"weight":"8000"` | This is worth 80.00 cr. If nothing has a price in the policy, only the ratio of the weights counts |
+| `"weight":"0"` | This takes no share of the cost. Its units are unpriced |
 | `"of":"count-1"` | This explains part of what `count-1` could not |
 
 ### Money words
@@ -332,7 +333,7 @@ Without `into`, the lot in `at` takes the cost.
 
 ### `yield`
 
-Say `final`, or say in `left` how much of the lot is still to come, in the unit of the weights.
+Say `final`, or say in `left` how much of the lot is still to come: in units, or in weights if the lines have weights.
 
 ```json
 {"id":"plates-1","kind":"yield","at":{"lot":"job-1","actor":"pilot-2"},"data":{"goods":[{"item":"plate","units":"10"}],"final":true}}
@@ -454,6 +455,7 @@ An insurance payment is a `collect` from `recovery`. It never makes the loss sma
 |---|---|---|---|
 | Goods for sale | `asset:writedown` | `expense:impairment` | 10.00 cr |
 | An asset | `asset:wear` | `expense:impairment` | |
+| A job, trip or building site, named in `plant` | `asset:wip`, `asset:plant` | `expense:impairment` | |
 | A claim | `asset:allowance` | `expense:credit` | |
 
 ### `work`
@@ -556,22 +558,42 @@ For what has no kind of its own, such as a list of holders. It cannot turn money
 ```mermaid
 flowchart TD
   A{{"Do goods leave a place<br/>or a lot?"}}
-  A -- yes --> B["moving average of that item there:<br/>cost × units ÷ all units"]
-  A -- "no, a lot brings goods" --> C{{"One line, or several?"}}
-  C -- one --> D["it takes the whole cost"]
-  C -- several --> E["shares by weight,<br/>nearest running total"]
-  B --> F["Unpriced units leave<br/>in proportion"]
-  E --> G["As unpriced as the<br/>worst input, rounded up"]
-  D --> G
+  A -- yes --> B["Moving average of that item there:<br/>cost × units ÷ all units"]
+  A -- "no, one amount belongs<br/>to several things" --> C{{"More than one<br/>kind of thing?"}}
+  C -- no --> D["All of it, by units"]
+  C -- yes --> E{{"Has any of them<br/>a price in the policy?"}}
+  E -- no --> F["By the weights of the event,<br/>else by units"]
+  E -- yes --> G{{"Is there more to share<br/>than those are worth?"}}
+  G -- no --> H["They share it by worth,<br/>price × units. The others<br/>get nothing and are unpriced"]
+  G -- yes --> I["Each gets what it is worth.<br/>The others share the rest by units"]
 ```
+
+| To share | With a price | Without | Shares |
+|---|---|---|---|
+| [Trip, 50 cr](../examples/book/cases/304-mining.ndjson) | | 24 ore, 16 gas | 50 × 24 ÷ 40 = 30, and 20 |
+| [Trip, 50 cr](../examples/book/cases/403-gravel.ndjson) | 10 crystals at 10 cr | 40 gravel | 50, and nothing. The gravel is unpriced |
+| [Trip, 50 cr](../examples/book/cases/403-depth.ndjson) | 4 of 10 pearls at 10 cr | 6 pearls, 40 gravel | 40 + 10 × 6 ÷ 46 = 41.30, and 8.70 |
+| [Job, 48 cr](../examples/book/cases/305-by-product.ndjson) | 8 plates at 7.50 cr, 2 scrap at 2 cr | | 48 × 60 ÷ 64 = 45, and 3 |
+| [Job, 48 cr](../examples/book/cases/403-no-bid.ndjson) | 2 scrap at 2 cr | 10 beams | 4, and 48 − 4 = 44 |
+| [Purchase, 96 cr](../examples/book/cases/403-one-price.ndjson) | 4 water at 10 cr, 2 tea at 20 cr | | 96 × 40 ÷ 80 = 48, and 48 |
+| [Trip with own goods, 12 cr](../examples/book/cases/403-own-goods.ndjson) | 10 lamps at 8 cr | 20 crates that cost 40 cr | 12 × 80 ÷ 120 = 8, and 4 |
+
+| A price counts | |
+|---|---|
+| Which | `quotes` of the policy. Bids for what you make, bring home or sell, asks for what you buy |
+| Where | Any place. The best first, each for as many units as its `depth` |
+| When | Seen at most a day before the event, or as long as `limits.freshMs` says. Of each place only the newest |
+| Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
+
+Keep old quotes in the policy. The books work out the past again and need the prices of that time.
 
 | Rule | Example |
 |---|---|
 | Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
 | A pool is one item at one place. With `"pools":"entity"` it is one item everywhere | [303](../examples/book/cases/303-unpriced-pool.ndjson) |
-| One product takes the whole cost of its lot. Several share it by their weights | [305](../examples/book/cases/305-by-product.ndjson) |
-| Weights are prices of independent parties, else units | [304](../examples/book/cases/304-mining.ndjson) |
+| Unpriced units leave a pool in proportion. What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
 | Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [308](../examples/book/cases/308-coming-back.ndjson) |
+| For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
 ## One moment
 
@@ -648,6 +670,7 @@ What an event does not explain stays open and keeps its age. If several gaps fit
 | The server does not know whether it happened | `"basis":"uncertain"` | One mark in `memo:open:uncertain`, no value |
 | The same line comes twice | Nothing | Nothing |
 | Nobody could count | `count` with `"units":null` | A mark in `memo:unknown`. Never zero |
+| A place that was yours all along is read for the first time | `open` with the time of the start: what is there, less what came in, plus what went out. Then the `count` | [The rest of the opening](../examples/book/cases/203-first-look.ndjson), unpriced. No income |
 
 ```mermaid
 sequenceDiagram
@@ -675,7 +698,7 @@ Nothing is guessed. The message names the line or the event.
 | A field or word that does not exist | `Unknown word wallet` |
 | Two stories under one id | `Line 5: s: the same identity tells two stories` |
 | Lines that do not add up | `The lines add up to 90, not to 100` |
-| Several products and no weights | `Several outputs need weights to share the cost` |
+| Some lines with a weight and some without | `Lines without an amount need weights` |
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
@@ -690,6 +713,8 @@ Nothing is guessed. The message names the line or the event.
 | `places`, `purposes` | If the list is not empty, every name must be in it |
 | `parties` | Refuses a trade with `self` or a `member` |
 | `pools` | One pool for each place, or one for all |
+| `quotes` | [Shares](#how-a-cost-is-found) one amount over several things |
+| `limits` | `freshMs`: how long a price is good. `idleMs`: how long goods may be away and still come back |
 
 ## Agreement with the schedules of section 1000
 

@@ -12,6 +12,8 @@ MEMBERS = ["pilot-1", "pilot-2", "pilot-3", "pilot-4"]
 PLACES = {"aurora": "station", "borealis": "station", "foundry": "station", "quarry": "station", "treasury": "account"}
 PARTIES = {"lantern": "self", "pilot-5": "related", "kestrel": "independent", "vega": "independent", "bank": "independent",
            "reserve": "autonomous", "insurer": "autonomous", "yard": "autonomous", "empire": "authority", "guests": "unknown"}
+PRICES = [("crystal", "bid", 10_00, 10, "aurora"), ("pearl", "bid", 10_00, 4, "aurora"), ("lamp", "bid", 8_00, 100, "borealis"), ("plate", "bid", 7_50, 100, "foundry"),
+          ("scrap", "bid", 2_00, 100, "foundry"), ("water", "ask", 10_00, 1000, "aurora"), ("tea", "ask", 20_00, 100, "aurora")]
 PURPOSES = {"trade": "earn", "guest-water": "serve", "mining": "make", "refining": "make", "haul": "move", "fleet": "build", "search": "explore"}
 
 
@@ -24,7 +26,8 @@ def policy():
                      for name, aim in PURPOSES.items()],
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in spots.items()],
         "parties": [{"id": name, "kind": "member"} for name in MEMBERS] + [{"id": name, "kind": kind} for name, kind in PARTIES.items() if kind != "unknown"],
-        "uses": [], "quotes": [], "baseline": None, "public": None}
+        "uses": [], "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": "0"} for item, side, price, depth, place in PRICES],
+        "baseline": None, "public": None}
 
 
 def written(rows, prefix):
@@ -74,7 +77,7 @@ def readme(ids):
         "| `cases/*.ndjson` | One small story for each worked example of the standard |",
         "| `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |",
         "| `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |",
-        "| `policy.json` | Places, parties and purposes of all of them |", "",
+        "| `policy.json` | Places, parties, purposes and prices of all of them |", "",
         "Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.", "",
         "## Worked examples", "", "| Rule | Story | The books then show | File |", "|---|---|---|---|"]
     for case in CASES:

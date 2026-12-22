@@ -3,6 +3,7 @@ use tally::split;
 use wire::R;
 use crate::books::{Books, Lot, Pool};
 use crate::event::Event;
+use crate::price::{Taker, fill, open, rest};
 use crate::shape::{Hold, Line, Price, Sort};
 use crate::words::{PLANT, SHELLS, Table, account};
 
@@ -68,39 +69,9 @@ pub fn sum(lines: &[Line]) -> Option<u64> {
     Some(total)
 }
 
-pub fn shares(asks: &[(Price, Option<u64>)], total: Option<u64>) -> R<Vec<u64>> {
-    let fixed: u128 = asks.iter().map(|a| a.0.known() as u128).sum();
-    let open: Vec<&(Price, Option<u64>)> = asks.iter().filter(|a| a.0 == Price::Silent).collect();
-    let total = match total {
-        None => {
-            require(open.is_empty(), "An amount is missing")?;
-            fixed
-        }
-        Some(v) => v as u128,
-    };
-    require(fixed <= total && (fixed == total || !open.is_empty()), "")
-        .map_err(|_| format!("The lines add up to {fixed}, not to {total}"))?;
-    let rest = (total - fixed) as u64;
-    let mut weights = Vec::new();
-    for ask in &open {
-        match ask.1 {
-            Some(w) => weights.push(w),
-            None => {
-                require(open.len() == 1, "Lines without an amount need weights")?;
-                weights.push(1);
-            }
-        }
-    }
-    let mut parts = if open.is_empty() { Vec::new() } else { split(rest, &weights).ok_or_else(|| "The weights add up to zero".to_string())? };
-    parts.reverse();
-    let mut out = Vec::new();
-    for ask in asks { out.push(if ask.0 == Price::Silent { parts.pop().unwrap_or(0) } else { ask.0.known() }); }
-    Ok(out)
-}
-
 pub fn amounts(lines: &[Line], total: Option<u64>) -> R<Vec<u64>> {
-    let asks: Vec<(Price, Option<u64>)> = lines.iter().map(|l| (l.price, l.weight)).collect();
-    shares(&asks, total)
+    let takers: Vec<Taker> = lines.iter().map(Taker::line).collect();
+    Ok(fill(&takers, rest(&takers, total, false)?, &open(&takers))?.iter().map(|part| part.amount).collect())
 }
 
 pub fn ends(b: &mut Books, lines: &[Line], total: Option<u64>) -> R<Vec<End>> {

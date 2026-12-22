@@ -1,4 +1,5 @@
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
+use tally::split;
 use wire::R;
 use crate::books::{Books, Gone, Lot, Worn, share, whole};
 use crate::event::Event;
@@ -187,11 +188,18 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
         b.step(g.price.known(), pool.written, to, Basis::Estimated, NONE);
     }
     for p in &e.deed.plant {
-        let at = known(b, p)?;
-        let (_, cost, wear) = asset(b, p.lot)?;
-        fits(net(b, cost, wear), p.goods.price.known())?;
+        let (at, amount) = (known(b, p)?.or(b.live(p.lot)?.at), p.goods.price.known());
         let to = b.money(&expense, at)?;
-        b.step(p.goods.price.known(), wear, to, Basis::Estimated, NONE);
+        if b.live(p.lot)?.shell < PLANT {
+            let pots = pots(b, p.lot);
+            let held: Vec<u64> = pots.iter().map(|pot| b.has(*pot)).collect();
+            fits(held.iter().sum(), amount)?;
+            for (pot, part) in pots.iter().zip(split(amount, &held).unwrap_or_default()) { b.step(part, *pot, to, Basis::Estimated, NONE); }
+            continue;
+        }
+        let (_, cost, wear) = asset(b, p.lot)?;
+        fits(net(b, cost, wear), amount)?;
+        b.step(amount, wear, to, Basis::Estimated, NONE);
     }
     for line in &e.deed.claims {
         let end = purse_of(b, line)?;

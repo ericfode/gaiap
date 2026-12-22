@@ -10,6 +10,7 @@ mod making;
 mod money;
 mod order;
 mod plant;
+mod price;
 mod shape;
 mod trade;
 mod words;
@@ -18,7 +19,7 @@ use ledger::model::{Journal, require};
 use ledger::read::natural;
 use wire::{R, file, parse};
 
-const WEEK: u64 = 604_800_000;
+const DAY: u64 = 86_400_000;
 
 pub fn cli(args: &[String]) -> R<String> {
     let given: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
@@ -39,15 +40,17 @@ pub fn book(text: &str, rules: &str) -> R<Journal> {
     for e in &events { check::sound(&j, &scope, e).map_err(|why| format!("{}: {why}", j.text(e.id)))?; }
     let times = events.iter().filter_map(|e| e.effective.map(|time| (e.id, time))).collect();
     let asked = events.iter().flat_map(|e| e.deed.goods.iter().map(|g| g.of)).filter(|of| !of.is_none()).collect();
-    let j = fold::run(books::Books::new(j, policy.pools, idle(rules)?, times, asked), &events)?.j;
+    let prices = price::Prices::new(&mut j.names, &policy.quotes, limit(rules, "freshMs", DAY)?);
+    let rules = books::Rules { scope: policy.pools, idle: limit(rules, "idleMs", 7 * DAY)?, prices };
+    let j = fold::run(books::Books::new(j, rules, times, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;
     Ok(j)
 }
 
-fn idle(rules: &str) -> R<u64> {
+fn limit(rules: &str, key: &str, usual: u64) -> R<u64> {
     let row = parse(rules)?;
-    match row.get("limits").and_then(|limits| limits.get("idleMs")) { Some(time) if !time.is_null() => natural(time), _ => Ok(WEEK) }
+    match row.get("limits").and_then(|limits| limits.get(key)) { Some(time) if !time.is_null() => natural(time), _ => Ok(usual) }
 }
 
 pub fn later(prior: &Journal, now: &Journal) -> R<String> {

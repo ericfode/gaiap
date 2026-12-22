@@ -77,9 +77,9 @@ row("Pay a toll, a tow or safe passage on the way", ["asset:cash → asset:wip",
     ("spend", {"by": [cash(40, "wallet:pilot-1")], "into": [into("trip-1", "fee")]}, {"party": "vega", "actor": "pilot-1"}),
     ("spend", {"by": [cash(60, "wallet:pilot-1")], "into": [line("fee")]}, {"party": "vega", "purpose": "trade", "actor": "pilot-1"}), note="Without a trip it is a cost at once")
 row("Mined or hunted goods land", ["asset:wip → asset:stock", "in:mined → held:free"],
-    ("yield", {"goods": [good("ore", 24, weight="24"), good("gas", 16, weight="16")], "to": FOUNDRY, "left": "10"}, {"lot": "trip-1"}))
+    ("yield", {"goods": [good("ore", 24), good("gas", 16)], "to": FOUNDRY, "left": "10"}, {"lot": "trip-1"}))
 row("Loot or salvage lands", ["asset:wip → asset:stock", "in:looted → held:free", "in:salvaged → held:free"],
-    ("yield", {"goods": [good("plate", 2, weight="6", how="looted"), good("scrap", 4, weight="4", how="salvaged")], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
+    ("yield", {"goods": [good("plate", 2, how="looted"), good("scrap", 4, how="salvaged")], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
 row("Sell a wreck to a yard, keep its modules",
     ["asset:stock → asset:wip", "held:free → out:used", "asset:wip → asset:stock", "in:salvaged → held:free", "revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold"],
     ("begin", {"as": "run"}, {"place": "aurora", "lot": "tow-1", "purpose": "search", "actor": "pilot-2"}),
@@ -241,8 +241,8 @@ row("Sell a ship, facility or station", ["asset:plant → asset:cash", "revenue:
     ("sell", {"plant": [asset("ship-2", 400000)], "charges": [line("fee", 4000)], "by": [cash()]}, {"party": "vega", "purpose": "fleet"}))
 row("Buy a station with everything in it", ["asset:cash → asset:plant", "asset:cash → asset:stock", "in:bought → held:service", "in:bought → held:free"],
     ("buy", {"total": "840000", "plant": [asset("farm-1", item="farm", weight="500000"), asset("ship-4", item="scout", weight="100000")],
-             "goods": [good("water", 100, weight="100000")], "by": [cash()]}, {"place": "borealis", "party": "vega", "purpose": "fleet"}),
-    note="One price shared by weights")
+             "goods": [good("water", 100)], "by": [cash()]}, {"place": "borealis", "party": "vega", "purpose": "fleet"}),
+    note="One price for all of it. The water takes part with its ask, the others with the worth in `weight`")
 row("Deliver a captured ship", ["asset:stock → asset:wip", "held:free → out:used", "asset:wip → asset:plant", "in:looted → held:service"],
     ("begin", {"as": "run"}, {**AURORA, "lot": "raid-1", "purpose": "fleet", "actor": "pilot-3"}),
     ("use", {"goods": [good("fuel", 20), good("charge", 10)], "from": AURORA}, {"lot": "raid-1"}),

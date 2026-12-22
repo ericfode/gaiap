@@ -91,6 +91,16 @@
   "unpriced:ore in:found place=aurora": "-2",
   "unpriced:ore out:sold place=aurora party=vega": "2"
  },
+ "203-first-look": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=borealis item=water": "10000",
+  "cr equity:opening": "-20000",
+  "item:water held:free place=borealis": "40",
+  "item:water in:bought place=borealis": "-10",
+  "item:water in:opening place=borealis": "-30",
+  "unpriced:water held:free place=borealis": "30",
+  "unpriced:water in:opening place=borealis": "-30"
+ },
  "204-late-receipt": {
   "cr asset:cash place=treasury": "14900",
   "cr equity:opening": "-14000",
@@ -207,6 +217,12 @@
   "cr asset:writedown place=aurora item=plate": "-1200",
   "cr equity:opening": "-18000",
   "cr expense:impairment:price place=aurora item=plate": "1200"
+ },
+ "306-a-job": {
+  "cr asset:cash place=treasury": "9500",
+  "cr asset:stock place=foundry item=plate": "6000",
+  "cr equity:opening": "-17000",
+  "cr expense:impairment:price place=foundry lot=job-1 purpose=refining": "1500"
  },
  "307-permit": {
   "cr asset:cash place=treasury": "4000",
@@ -347,12 +363,56 @@
   "cr equity:opening": "-40000",
   "cr expense:other place=aurora item=water party=vega": "1000"
  },
+ "317-sold-for-ten-days": {
+  "cr asset:cash place=treasury": "9900",
+  "cr asset:stock place=aurora item=plate": "8000",
+  "cr equity:opening": "-18000",
+  "cr expense:interest party=pilot-5": "100"
+ },
  "318-stuck-job": {
   "cr asset:cash place=treasury": "5500",
   "cr asset:stock place=foundry item=ore": "4500",
   "cr asset:stock place=foundry item=ore lot=job-1": "2500",
   "cr equity:opening": "-17000",
   "cr expense:waste place=foundry lot=job-1 purpose=refining": "4500"
+ },
+ "403-gravel": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=foundry item=crystal": "5000",
+  "cr equity:opening": "-15000",
+  "unpriced:gravel held:free place=foundry": "40",
+  "unpriced:gravel in:mined place=foundry lot=trip-1 purpose=mining": "-40"
+ },
+ "403-depth": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=foundry item=gravel": "870",
+  "cr asset:stock place=foundry item=pearl": "4130",
+  "cr equity:opening": "-15000"
+ },
+ "403-no-bid": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=foundry item=beam": "4400",
+  "cr asset:stock place=foundry item=scrap": "400",
+  "cr equity:opening": "-14800"
+ },
+ "403-advice": {
+  "cr asset:cash place=treasury": "25000",
+  "cr equity:opening": "-10000",
+  "cr revenue:service:advice place=aurora party=guests": "-5000",
+  "cr revenue:service:meal place=aurora party=guests": "-2000",
+  "cr revenue:service:trip place=aurora party=guests": "-8000"
+ },
+ "403-one-price": {
+  "cr asset:cash place=treasury": "400",
+  "cr asset:stock place=borealis item=tea": "4800",
+  "cr asset:stock place=borealis item=water": "4800",
+  "cr equity:opening": "-10000"
+ },
+ "403-own-goods": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=borealis item=crate": "4400",
+  "cr asset:stock place=borealis item=lamp": "5800",
+  "cr equity:opening": "-20200"
  },
  "804-unknown-party": {
   "cr asset:cash place=treasury": "19000",

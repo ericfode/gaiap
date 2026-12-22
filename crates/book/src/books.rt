@@ -4,6 +4,7 @@ use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require};
 use ledger::policy::Pools;
 use tally::release;
 use wire::R;
+use crate::price::{Part, Prices, Taker};
 use crate::shape::{Goods, Hold};
 use crate::words::{CUSTODY, SHELLS};
 
@@ -88,6 +89,12 @@ pub struct Load {
     pub moved: u64,
 }
 
+pub struct Rules {
+    pub scope: Pools,
+    pub idle: u64,
+    pub prices: Prices,
+}
+
 pub struct Books {
     pub j: Journal,
     pub scope: Pools,
@@ -104,6 +111,7 @@ pub struct Books {
     pub watched: BTreeSet<u32>,
     full: Option<u32>,
     idle: u64,
+    prices: Prices,
     times: BTreeMap<Sym, u64>,
     asked: BTreeSet<Sym>,
     moved: BTreeMap<u32, u64>,
@@ -135,11 +143,12 @@ impl Lot {
 }
 
 impl Books {
-    pub fn new(mut j: Journal, scope: Pools, idle: u64, times: BTreeMap<Sym, u64>, asked: BTreeSet<Sym>) -> Books {
+    pub fn new(mut j: Journal, rules: Rules, times: BTreeMap<Sym, u64>, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
+        let Rules { scope, idle, prices } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), full: None, idle, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
+            watched: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(),
         }
     }
@@ -299,6 +308,10 @@ impl Books {
         require(late || seen(self.id) == seen(gap), "").map_err(|_| format!("A later event cannot explain {name}. Give it the time of {name}"))
     }
 
+    pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool) -> R<Vec<Part>> {
+        self.prices.fair(takers, amount, bid, self.times.get(&self.id).copied())
+    }
+
     pub fn lot(&self, id: Sym) -> Option<&Lot> { self.lots.get(&id) }
 
     pub fn live(&self, id: Sym) -> R<Lot> {
@@ -389,6 +402,10 @@ impl Books {
         let c = self.j.cells[pool.units as usize];
         if self.scope == Pools::Place { return self.has(pool.units); }
         whole(self.pools.get(&(c.unit, c.at.lot)).copied().unwrap_or(0))
+    }
+
+    pub fn value(&self, pool: &Pool, units: u64) -> u64 {
+        share(whole(self.balance(pool.cost) + self.balance(pool.written)), self.stock(pool).max(units), units)
     }
 
     pub fn lift(&mut self, pool: &Pool, units: u64) -> R<Load> {

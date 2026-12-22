@@ -196,7 +196,64 @@
   }
  ],
  "uses": [],
- "quotes": [],
+ "quotes": [
+  {
+   "item": "crystal",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1000",
+   "depth": "10",
+   "atMs": "0"
+  },
+  {
+   "item": "pearl",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1000",
+   "depth": "4",
+   "atMs": "0"
+  },
+  {
+   "item": "lamp",
+   "place": "borealis",
+   "side": "bid",
+   "price": "800",
+   "depth": "100",
+   "atMs": "0"
+  },
+  {
+   "item": "plate",
+   "place": "foundry",
+   "side": "bid",
+   "price": "750",
+   "depth": "100",
+   "atMs": "0"
+  },
+  {
+   "item": "scrap",
+   "place": "foundry",
+   "side": "bid",
+   "price": "200",
+   "depth": "100",
+   "atMs": "0"
+  },
+  {
+   "item": "water",
+   "place": "aurora",
+   "side": "ask",
+   "price": "1000",
+   "depth": "1000",
+   "atMs": "0"
+  },
+  {
+   "item": "tea",
+   "place": "aurora",
+   "side": "ask",
+   "price": "2000",
+   "depth": "100",
+   "atMs": "0"
+  }
+ ],
  "baseline": null,
  "public": null
 }

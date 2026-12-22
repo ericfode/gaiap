@@ -1,0 +1,174 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Names, Sym, require};
+use ledger::policy::Quote;
+use tally::split;
+use wire::R;
+use crate::books::{MOST, share};
+use crate::shape::{Goods, Line, Price};
+
+const UNSAID: &str = "Lines without an amount need weights";
+
+#[derive(Debug, Clone, Copy)]
+struct Offer {
+    time: u64,
+    price: u64,
+    depth: u64,
+}
+
+pub struct Prices {
+    fresh: u64,
+    offers: BTreeMap<(Sym, bool, Sym), Vec<Offer>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Taker {
+    pub price: Price,
+    pub cost: Option<u64>,
+    item: Sym,
+    units: u64,
+    weight: Option<u64>,
+    solid: bool,
+    seen: u64,
+    worth: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub amount: u64,
+    pub blank: u64,
+}
+
+impl Taker {
+    pub fn goods(g: &Goods) -> Taker {
+        Taker { price: g.price, cost: None, item: g.item, units: g.units.unwrap_or(0), weight: g.weight, solid: false, seen: 0, worth: 0 }
+    }
+
+    pub fn asset(g: &Goods) -> Taker { Taker { solid: true, ..Taker::goods(g) } }
+
+    pub fn line(line: &Line) -> Taker {
+        Taker { price: line.price, cost: None, item: NONE, units: 1, weight: line.weight, solid: true, seen: 0, worth: 0 }
+    }
+
+    fn value(&self, alone: bool) -> R<u64> {
+        if !self.solid { return Ok(self.worth + self.cost.map(|cost| share(cost, self.units, self.units - self.seen)).unwrap_or(0)); }
+        if self.seen > 0 { return Ok(self.worth); }
+        self.weight.or(if alone { Some(1) } else { None }).ok_or_else(|| UNSAID.to_string())
+    }
+
+    fn free(&self) -> u64 { if self.solid || self.cost.is_some() { 0 } else { self.units - self.seen } }
+
+    fn bare(&self, worth: u64) -> u64 { if self.solid && worth == 0 { self.units } else { self.free() } }
+}
+
+impl Prices {
+    pub fn new(names: &mut Names, quotes: &[Quote], fresh: u64) -> Prices {
+        let mut offers = BTreeMap::new();
+        for q in quotes {
+            let key = (names.intern(&q.item), q.side == "bid", names.intern(&q.place));
+            offers.entry(key).or_insert_with(Vec::new).push(Offer { time: q.at, price: q.price, depth: q.depth.unwrap_or(0) });
+        }
+        Prices { fresh, offers }
+    }
+
+    pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool, now: Option<u64>) -> R<Vec<Part>> {
+        let mut open = open(takers);
+        let alike = open.iter().all(|t| !t.solid && t.item == open[0].item);
+        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now)?; }
+        fill(takers, amount, &open)
+    }
+
+    fn look(&self, takers: &mut [Taker], bid: bool, now: u64) -> R<()> {
+        for first in 0..takers.len() {
+            let item = takers[first].item;
+            if item.is_none() || takers[..first].iter().any(|t| t.item == item) { continue; }
+            let units: Vec<u64> = takers.iter().map(|t| if t.item == item { t.units } else { 0 }).collect();
+            let (seen, worth) = self.walk(item, bid, units.iter().sum(), now)?;
+            let (seen, worth) = (split(seen, &units).unwrap_or_default(), split(worth, &units).unwrap_or_default());
+            for (i, taker) in takers.iter_mut().enumerate() {
+                if taker.item != item { continue; }
+                taker.seen = seen[i];
+                taker.worth = worth[i];
+            }
+        }
+        Ok(())
+    }
+
+    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64) -> R<(u64, u64)> {
+        let mut found: Vec<Offer> = Vec::new();
+        for (_, offers) in self.offers.range((item, bid, NONE)..=(item, bid, Sym(u32::MAX))) {
+            let last = offers.iter().map(|offer| offer.time).filter(|time| *time <= now).max();
+            found.extend(offers.iter().copied().filter(|offer| Some(offer.time) == last && now - offer.time <= self.fresh && offer.price > 0));
+        }
+        found.sort_by_key(|offer| if bid { u64::MAX - offer.price } else { offer.price });
+        let (mut seen, mut worth) = (0u64, 0u128);
+        for offer in found {
+            let some = offer.depth.min(units - seen);
+            seen += some;
+            worth += some as u128 * offer.price as u128;
+        }
+        require(worth <= MOST, "These prices add up to more than the books can keep")?;
+        Ok((seen, worth as u64))
+    }
+}
+
+pub fn open(takers: &[Taker]) -> Vec<Taker> { takers.iter().filter(|t| t.price == Price::Silent).copied().collect() }
+
+pub fn rest(takers: &[Taker], total: Option<u64>, more: bool) -> R<u64> {
+    let fixed: u128 = takers.iter().map(|t| t.price.known() as u128).sum();
+    let open = more || takers.iter().any(|t| t.price == Price::Silent);
+    let total = match total {
+        None => {
+            require(!open, "An amount is missing")?;
+            fixed
+        }
+        Some(v) => v as u128,
+    };
+    require(fixed <= total && (fixed == total || open), "").map_err(|_| format!("The lines add up to {fixed}, not to {total}"))?;
+    Ok((total - fixed) as u64)
+}
+
+pub fn weigh(open: &[Taker]) -> R<u64> {
+    let bare = open.iter().all(|t| t.weight.is_none()) && (open.len() == 1 || open.iter().all(|t| !t.solid));
+    require(bare || open.iter().all(|t| t.weight.is_some()), UNSAID)?;
+    Ok(open.iter().map(|t| t.weight.unwrap_or(t.units)).sum())
+}
+
+pub fn fill(takers: &[Taker], amount: u64, open: &[Taker]) -> R<Vec<Part>> {
+    let mut parts = portions(open, amount)?;
+    parts.reverse();
+    let mut out = Vec::new();
+    for taker in takers {
+        let stated = Part { amount: taker.price.known(), blank: 0 };
+        out.push(if taker.price == Price::Silent { parts.pop().unwrap_or(stated) } else { stated });
+    }
+    Ok(out)
+}
+
+fn portions(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
+    if takers.is_empty() { return Ok(Vec::new()); }
+    let priced = takers.iter().any(|t| t.seen > 0);
+    if !priced && takers.iter().all(|t| t.weight.is_some()) { return stated(takers, amount); }
+    require(priced || takers.iter().all(|t| t.solid || t.weight.is_none()), UNSAID)?;
+    let known = priced || takers.iter().any(|t| t.solid);
+    let (mut worths, mut free) = (Vec::new(), Vec::new());
+    for taker in takers {
+        worths.push(if known { taker.value(takers.len() == 1)? } else { 0 });
+        free.push(if known { taker.free() } else { taker.units });
+    }
+    if amount == 0 { return Ok(vec![Part { amount: 0, blank: 0 }; takers.len()]); }
+    let sum: u128 = worths.iter().map(|worth| *worth as u128).sum();
+    if amount as u128 <= sum || free.iter().all(|units| *units == 0) {
+        let bare = takers.iter().zip(&worths).map(|(taker, worth)| taker.bare(*worth));
+        return Ok(divided(amount, &worths)?.into_iter().zip(bare).map(|(amount, blank)| Part { amount, blank }).collect());
+    }
+    let more = divided((amount as u128 - sum) as u64, &free)?;
+    Ok(more.into_iter().zip(worths).map(|(more, worth)| Part { amount: more + worth, blank: 0 }).collect())
+}
+
+fn stated(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
+    let weights: Vec<u64> = takers.iter().map(|t| t.weight.unwrap_or(0)).collect();
+    let blank = |t: &Taker| if t.weight == Some(0) && amount > 0 { t.units } else { 0 };
+    Ok(takers.iter().zip(divided(amount, &weights)?).map(|(t, amount)| Part { amount, blank: blank(t) }).collect())
+}
+
+fn divided(amount: u64, weights: &[u64]) -> R<Vec<u64>> { split(amount, weights).ok_or_else(|| "The weights add up to zero".to_string()) }
