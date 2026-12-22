@@ -85,9 +85,9 @@ gaiap close out/journal.ndjson out/policy.json --prior out/first.json > out/seco
 |---|---:|---:|---:|
 | Sold and earned | 145.00 | 172.00 | 317.00 |
 | Cost of what was sold | −39.34 | −19.50 | −58.84 |
-| Running costs | −16.18 | −39.98 | −56.16 |
+| Running costs | −15.35 | −39.98 | −55.33 |
 | Insurance | | 200.00 | 200.00 |
-| Result | 89.48 | 312.52 | 402.00 |
+| Result | 90.31 | 312.52 | 402.83 |
 
 | Rule | Reason |
 |---|---|
@@ -149,7 +149,10 @@ Nobody had looked, so the first count says what was there when the books began.
 | 300.00 cr in a treasury, and the first look comes at most a day after the start | They were there at the start |
 | The same, and the first look comes later | They were found. The amount stays open |
 
-ecdysis can hold less than nothing in a place when the books begin. Such a place opens empty, and `booked_before_seen` lists the difference.
+`booked_before_seen` lists two differences to ecdysis:
+
+- What only the first count shows. ecdysis posts nothing when a store holds more than it thought.
+- What ecdysis holds below nothing when the books begin. Such a place opens empty.
 
 ## One story, two books
 
@@ -184,17 +187,17 @@ The same happens to all goods. So the two results of the Lantern story differ, a
 | Cost of the goods that were sold | −58.84 |
 | Cost of the fuel that burned | −2.40 |
 | Cost of the goods the station used up | −22.48 |
-| Cost of the water that was given away | −9.83 |
-| Result in GAIAP | 402.00 |
+| Cost of the water that was given away | −9.00 |
+| Result in GAIAP | 402.83 |
 
 | What the faction holds | ecdysis, cr | GAIAP, cr | Why |
 |---|---:|---:|---|
 | Cash | 6,063.05 | 6,063.05 | |
 | Money set aside | 20.00 | 20.00 | |
 | Tax paid ahead | 25.00 | 25.00 | |
-| Stock | 1,051.68 | 251.33 | ecdysis: at bids. GAIAP: at cost |
+| Stock | 1,051.68 | 252.16 | ecdysis: at bids. GAIAP: at cost |
 | Stations, facilities, ships | 20,310.00 | 20,406.00 | The ship counts, materials stand at cost |
-| Together | 27,469.73 | 26,765.38 | |
+| Together | 27,469.73 | 26,766.21 | |
 
 | What happened | ecdysis | GAIAP |
 |---|---|---|
@@ -219,6 +222,7 @@ flowchart LR
 |---|---|
 | A pilot of ours, or an offer of the faction, was on the other side | One move that keeps its price. Nothing is earned |
 | Only one of these two sides is in the file | A trade with nobody. `notes` counts it |
+| Something goes back to the one we got it from, within a week | It was not bought. It leaves at the price it came for, and only the difference counts |
 | One answer names two sellers | Two purchases. The tax is shared by price |
 | The names and prices do not add up to what moved, or more goods moved than the only message says | One trade with nobody. `notes` counts it |
 | The Galactic Reserve added a bonus | Support, on a line of its own |
@@ -468,7 +472,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `stations` | Rent and guest income by station | ecdysis keeps sums by the hour and no receipts |
 | `rent_owed` | What the last warning of each station says that we owe. `null` if it names no sum | ecdysis books no rent |
 | `not_recorded` | Columns that are zero in every row, such as tokens | A zero here means that nobody measured |
-| `booked_before_seen` | Money and goods that a receipt shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
+| `booked_before_seen` | Money and goods that a receipt or a first count shows and ecdysis posts later, twice, at the wrong station or never | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
 | `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | They reached no wallet and no store, and no row says which entry it was |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |

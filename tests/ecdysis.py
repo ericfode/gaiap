@@ -78,14 +78,14 @@ cr asset:inventory_lockbox:aurora -17400
 """
 
 GAIAP = {
-    "asset:cash": 606305, "asset:restricted": 2000, "asset:advance": 2500, "asset:stock": 25133, "asset:plant": 2040600,
+    "asset:cash": 606305, "asset:restricted": 2000, "asset:advance": 2500, "asset:stock": 25216, "asset:plant": 2040600,
     "equity:opening": -2626100, "equity:contributed": -10000, "equity:unidentified": -238,
     "revenue:goods": -22000, "revenue:service": -9700, "revenue:recovery": -20000,
-    "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 983, "expense:premium": 1500,
+    "expense:goods": 5884, "expense:fuel": 240, "expense:upkeep": 2248, "expense:fee": 645, "expense:aid": 900, "expense:premium": 1500,
 }
 
 HOURS = (
-    {"revenue": 14_500, "cost-of-sales": -3934, "operating-cost": -1618},
+    {"revenue": 14_500, "cost-of-sales": -3934, "operating-cost": -1535},
     {"revenue": 17_200, "cost-of-sales": -1950, "operating-cost": -3998, "recovery": 20_000},
 )
 
@@ -436,7 +436,7 @@ class Importer(Books):
 
     def test_the_story_closes_with_every_check_and_the_result_worked_out_by_hand(self):
         self.booked(read(STORY))
-        self.assertEqual(self.told()["result"]["net"], "40200")
+        self.assertEqual(self.told()["result"]["net"], "40283")
 
     def test_gaiap_holds_what_ecdysis_holds(self):
         for path in (STORY, LATER):
@@ -1538,12 +1538,48 @@ class Counts(Books):
             ("asset:transfer_control_out:treasury", "asset:faction_treasury", "cr", 700, "internal_transfer"), ("asset:faction_treasury", "equity:opening_balance", "cr", 2700, "starter_capital")])
         world.audits.append((world.known, {"at_ms": str(world.at)}))
         world.inspect("pilot-1", {"water": "9"})
-        journal, left_out = self.booked(world.tables())
+        rows = world.tables()
+        journal, left_out = self.booked(rows)
         self.assertEqual((classes(journal), unexplained(journal), disagreed(journal)), ({"asset:cash": 2760, "equity:opening": -2760}, {}, {}))
         self.assertEqual(held_by_gaiap(journal, {"booked_before_seen": []}), {
             ("cr", "wallet:pilot-1"): 760, ("cr", "treasury"): 2000, ("item:water", "hold:pilot-1"): 4, ("item:water", "aurora"): 9})
-        self.assertEqual({(one["place"] or one["lot"], one["unit"]): one["amount"] for one in left_out["booked_before_seen"]}, {("aurora", "item:water"): "4", ("bids:pilot-1", "cr"): "60", ("hold:pilot-1", "item:ore"): "3"})
+        self.assertEqual({(one["place"] or one["lot"], one["unit"]): one["amount"] for one in left_out["booked_before_seen"]}, {("aurora", "item:water"): "13", ("bids:pilot-1", "cr"): "60", ("hold:pilot-1", "item:ore"): "3"})
+        self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(rows))
         self.assertEqual([one["times"] for one in left_out["notes"] if "less than nothing" in one["note"]], ["4"])
+
+    def test_what_only_the_first_look_shows_is_listed_until_ecdysis_books_it(self):
+        store, water = "stock:lockbox:aurora:water", "equity:unattributed:water"
+        for units, waits in ((None, 9), (4, 5), (9, 0), (12, 0)):
+            world = World(["pilot-1"], 5000)
+            world.inspect("pilot-1", {"water": "9"})
+            if units:
+                world.fact("pilot-1", "observed", {}, [(store, water, "item:water", units, "audit_adjustment")])
+            rows = world.tables()
+            journal, left_out = self.booked(rows)
+            more = max((units or 0) - 9, 0)
+            self.assertEqual((held_by_gaiap(journal, {"booked_before_seen": []})["item:water", "aurora"], unexplained(journal)), (9 + more, some({("item:water", "aurora"): -more})), units)
+            self.assertEqual([(one["place"], one["unit"], one["amount"]) for one in left_out["booked_before_seen"]], [("aurora", "item:water", str(waits))] if waits else [], units)
+            self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(rows), units)
+
+    def test_money_that_the_first_look_showed_is_not_found_again(self):
+        world = World(["pilot-1"], 5000)
+        world.sights[-1][1]["credits_centi"] = "5900"
+        world.fact("pilot-1", "observed", {}, [(PAID, "equity:unattributed", "cr", 900, "audit_adjustment")])
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual((classes(journal), disagreed(journal), left_out["booked_before_seen"]), ({"asset:cash": 5900, "equity:opening": -5900}, {}, []))
+
+    def test_a_file_taken_before_the_first_look_was_stored_lists_what_the_second_shows(self):
+        tank = "stock:ship_tank:pilot-1:fuel"
+        world = World(["pilot-1"])
+        world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 600, "starter_capital"), (tank, "equity:opening_balance:fuel", "item:fuel", 74, "starter_capital")], known=START + 9000)
+        world.fact("pilot-1", "observed", {}, [(PAID, "equity:unattributed", "cr", 900, "audit_adjustment")])
+        rows = world.tables(snapshot=START + 5000)
+        journal, left_out = self.booked(rows)
+        self.assertEqual((classes(journal), disagreed(journal)), ({"asset:cash": 1500, "equity:opening": -600, "equity:unidentified": -900}, {}))
+        self.assertEqual({(one["place"], one["unit"]): one["amount"] for one in left_out["booked_before_seen"]}, {("wallet:pilot-1", "cr"): "600", ("tank:pilot-1", "item:fuel"): "74"})
+        self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(rows))
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual((classes(journal), left_out["booked_before_seen"]), ({"asset:cash": 1500, "equity:opening": -600, "equity:unidentified": -900}, []))
 
     def test_a_store_that_holds_less_than_the_books_is_a_difference(self):
         world = World(["pilot-1"], 5000)
@@ -4817,7 +4853,7 @@ class Late(Small):
     def test_seven_late_answers_of_ecdysis_itself_book_to_the_amounts_worked_out_by_hand(self):
         self.journal, self.left_out = self.booked(read(ANSWERS))
         self.assertEqual(classes(self.journal), {
-            "asset:cash": 95_840, "asset:stock": 5360, "revenue:goods": -2700, "revenue:support": -100, "expense:goods": 1800, "equity:unidentified": 600 - 800, "equity:opening": -100_000})
+            "asset:cash": 95_840, "asset:stock": 5360, "revenue:goods": -1200, "revenue:gain": -500, "revenue:support": -100, "expense:goods": 800, "equity:unidentified": 600 - 800, "equity:opening": -100_000})
         self.assertEqual(self.held(), {"fuel tank:pilot-1": 50, "ore hold:pilot-1": 2, "ore locker:aurora": 6, "water locker:aurora": 4})
         self.assertEqual((self.early(), self.noted(), disagreed(self.journal)), ({}, {self.OPEN: 1}, {}))
         self.assertEqual(closing(read(ANSWERS))["cr", "expense:market_purchase"], -1400)
@@ -6673,7 +6709,8 @@ class Random(World):
         gaps = [name for name, root in self.roots.items() if name in self.gaps and not self.taken(self.known)[name]]
         if gaps:
             name = self.dice.choice(gaps)
-            known, root = self.at + 6000 + len(self.reread), self.roots.pop(name)
+            root = self.roots.pop(name)
+            known = max(self.at + 6000, root.known + 1) + len(self.reread)
             self.found -= root.amount
             self.results["revenue:service"] -= root.amount if root.at >= START else 0
             moves = [("equity:unattributed", "revenue:mission_or_bounty", "cr", root.amount, "cash_realized")]

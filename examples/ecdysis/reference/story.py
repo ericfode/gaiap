@@ -495,7 +495,9 @@ class Story(Hearing, Recall):
                 units = max(ours[unit], 0)
                 add(data, unit, line(unit, units, {"place": place}))
                 if first and units > self.free[place, unit]:
-                    self.held(rest[owner if owner in self.export.joined else None], place, unit, units - self.free[place, unit])
+                    more = units - self.free[place, unit]
+                    self.held(rest[owner if owner in self.export.joined else None], place, unit, more)
+                    self.ahead[("cash" if unit == "cr" else "goods", place, None), unit] += more
                     self.free[place, unit] = units
                     self.heard[place] = max(self.heard[place], shown.received)
                 if units != self.free[place, unit]:
