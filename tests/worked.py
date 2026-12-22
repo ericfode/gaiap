@@ -543,6 +543,18 @@ class Reports(Books):
         self.assertEqual([self.lasts(idle=8), self.lasts(why, idle=30), self.lasts(why, idle=31)], [False, True, False])
         self.settles("D45", [self.lasts(fresh=2), self.lasts(why, fresh=365)], [False, False])
 
+    def test_801_found_at_the_close(self):
+        self.says(801, "Until that write-down is booked, the profit is 20 cr at best and 20 − 12 = 8 cr at worst. Booked with the time of the end, it is 8 cr.")
+        counted = [count("cash", 7 * DAY, 1000 - 80 + 20), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
+        rows = [begins(1000), buy("b", HOUR, "plate", 10, 80), earn("e", DAY, 20), *counted]
+        booked = event("w", "impair", 7 * DAY, {"cause": "price", "goods": [goods("plate", 10, 12)]}, known=7 * DAY + HOUR, place="aurora")
+        found = []
+        for more in ((), (booked,)):
+            self.close(*rows, *more, quotes=[quote("plate", "bid", "6.80", 10, 7 * DAY)])
+            earned = self.answer("earned")
+            found.append([int(earned["low"]), int(earned["high"]), self.holds("stock"), self.short("plate")])
+        self.assertEqual(found, [[cr(8), cr(20), cr(80), cr(12)], [cr(8), cr(8), cr(68), 0]])
+
     def test_801_one_name_one_meaning(self):
         self.says(801, "5. A policy that says two things about one name, such as a party with two kinds, is refused.")
         use = {"item": "water", "place": "aurora"}
@@ -578,33 +590,43 @@ class Reports(Books):
         self.settles("D56", left, ["940", "900"])
 
     def short(self, item):
-        return next(row["impairment"] for row in self.statement["values"] if row["item"] == item)
+        return sum(int(row["amount"]) for row in self.statement["doubts"] if (row["kind"], row["item"]) == ("impairment-indicated", item))
 
     def test_306_what_bids_would_bring(self):
         self.says(306, "Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.")
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), quotes=[quote("plate", "bid", 6, 6, 6 * DAY)])
         [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
-        self.assertEqual([self.short("plate"), row["covered"], row["untested"], row["untestedCost"]], [str(cr(12)), "6", "4", str(cr(32))])
+        self.assertEqual([self.short("plate"), row["covered"], row["untested"], row["untestedCost"]], [cr(12), "6", "4", str(cr(32))])
+
+    def test_306_the_same_bids_take_nothing_twice(self):
+        self.says(306, "Tested again with the same bids: 48 − 36 − 12 = 0, so nothing more is written off.")
+        written = event("w", "impair", 6 * DAY, {"cause": "price", "goods": [goods("plate", 6, 12)]}, place="aurora")
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), written, quotes=[quote("plate", "bid", 6, 6, 6 * DAY)])
+        self.assertEqual([self.holds("stock"), self.earned("impairment")], [cr(68), cr(12)])
+        self.settles("D57", self.short("plate"), 0)
 
     def test_306_a_bid_less_the_fee(self):
         self.says(306, "If nobody stated the rate of a fee or tax, take what the last own sale there paid.")
         rows = [begins(1000), buy("b", HOUR, "plate", 11, 88), sell("s", DAY, "plate", 1, 10, line("fee", "0.50"))]
         self.close(*rows, quotes=[quote("plate", "bid", "8.20", 10, 6 * DAY)])
-        self.settles("D53", self.short("plate"), str(cr(80) - (cr(82) - cr("4.10"))))
+        self.settles("D53", self.short("plate"), cr(80) - (cr(82) - cr("4.10")))
 
     def test_306_dear_and_cheap(self):
         self.says(306, "The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off.")
         self.close(begins(1000), buy("a", HOUR, "ore", 10, 100), buy("q", HOUR, "ore", 90, 100, place="quarry"), quotes=[quote("ore", "bid", 6, 10, 6 * DAY)])
-        self.settles("D54", self.short("ore"), str(cr(100 - 10 * 6)))
+        self.settles("D54", self.short("ore"), cr(100 - 10 * 6))
 
     def test_306_a_job_is_tested_like_its_product(self):
-        self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.")
+        self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.", "42 cr they cost, and 42 − 33 = 9 cr are written off.")
         terms = {"as": "job", "goods": [goods("ore", 35)], "from": {"place": "foundry"}, "makes": [goods("plate", 10)], "committed": str(cr(5))}
         run = event("run", "use", DAY + HOUR, {"goods": [goods("ore", 35)], "from": {"lot": "job-1"}}, lot="job-1")
-        self.close(begins(1000), buy("b", HOUR, "ore", 35, 70, place="foundry"), event("j", "begin", DAY, terms, lot="job-1", place="foundry"), run,
-                   quotes=[quote("plate", "bid", 6, 10, 6 * DAY, "foundry")])
-        self.assertEqual(self.holds("work-in-progress") + self.earned("impairment"), cr(70))
-        self.settles("D40", self.short("plate"), str(cr(15)))
+        off = []
+        for depth in (10, 6):
+            self.close(begins(1000), buy("b", HOUR, "ore", 35, 70, place="foundry"), event("j", "begin", DAY, terms, lot="job-1", place="foundry"), run,
+                       quotes=[quote("plate", "bid", 6, depth, 6 * DAY, "foundry")])
+            self.assertEqual(self.holds("work-in-progress") + self.earned("impairment"), cr(70))
+            off.append(self.short("plate"))
+        self.settles("D40", off, [cr(15), cr(9)])
 
     def test_317_who_buys_and_sells(self):
         self.says(317, "The report prints Vega with both sums, 200 and 200, and the independent prices beside them.")

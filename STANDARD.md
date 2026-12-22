@@ -810,13 +810,13 @@ flowchart LR
 
 1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale. "For use" covers what the last three periods used, or the floor of [501] if that is more. Print the rest as "price not tested".
 2. At the close, compare stock for sale with what it would bring: independent bids ([403]) for as many units as they cover, less fees, tax and freight to get there. If nobody stated the rate of a fee or tax, take what the last own sale there paid. What is still unknown is left out, and the report says "at most".
-3. Test each pool ([303]) by itself, the one with the dearest units first. Each takes the best bids that are left. If the covered units would bring less than their cost, write the difference off. The lower amount is their new cost.
+3. Test each pool ([303]) by itself, the one with the dearest units first. Each takes the best bids that are left. If the covered units would bring less than their cost, write the difference off. What leaves the pool later leaves at the lower cost.
 4. Units that no bid covers keep their cost. Print them as "price not tested".
-5. A write-off is never taken back. A higher price shows when the goods are sold.
+5. A write-off is never taken back. A higher price shows when the goods are sold. Each new test starts from the cost before any write-off and takes only what was not written off yet, so the same bids take nothing twice.
 6. Goods for use become a cost when they are used: of the period, or of the trip or job they serve ([304], [305]). Write them down only if they can no longer serve.
 7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
 8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
-9. A job whose product is for sale is tested like the product: what the bids that are left would bring for it, less fees, tax, freight and what the job still costs. If that is below what the job has cost so far, write the difference off (`asset:wip → expense:impairment`).
+9. A job whose product is for sale is tested like the product, after the goods on the shelf, job by job in the order of their names. Take what the bids that are left would bring for the units they cover, less fees, tax, freight and the share of these units in what the job still costs. If that is below their share in what the job has cost so far, write the difference off (`asset:wip → expense:impairment`).
 10. Used at a place is what was consumed there, went into a job or into service, or was carried on and not brought back. No place counts more than the whole group used up: ore that is carried away and sold was not used.
 
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
@@ -824,7 +824,7 @@ flowchart LR
 | Covered by bids | 6 | 48 | 36 |
 | No bid | 4 | 32 | not tested |
 
-Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
+Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested. Tested again with the same bids: 48 − 36 − 12 = 0, so nothing more is written off.
 
 > **Example, dear and cheap.** 10 ore at Aurora cost 100 cr, and 90 ore at Quarry cost 100 cr. Vega bids 6 cr for 10. The ore at Aurora is dearer and comes first: 100 − 10 × 6 = 40 cr are written off. By the average of both places 10 ore would cost 10 × 200 ÷ 100 = 20 cr, and the loss would not show.
 
@@ -832,7 +832,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 
 > **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested". Had 500 more been carried to Borealis and sold there, it would still be 60. Had Borealis used up 40 of them, it would be 60 + 40 = 100.
 
-> **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.
+> **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold. If the bids took only 6 plates for 36 cr, those would leave 36 − 5 × 6 ÷ 10 = 33 cr of the 70 × 6 ÷ 10 = 42 cr they cost, and 42 − 33 = 9 cr are written off.
 
 ### 307 · Ships, stations and facilities
 
@@ -1985,8 +1985,11 @@ flowchart TD
 4. Four things are different claims: the sums hold, the evidence is complete, the issuer says it follows this standard, somebody independent checked it. Never let one stand for another.
 5. A policy that says two things about one name, such as a party with two kinds, is refused. Name both.
 6. A report follows this standard if it follows every rule of its version and of its [profile](#two-ways-to-use-it). Where it departs from one, it names the section, the reason and, if anyone can tell, what the rule would have given. A departure that nobody names means that the report does not follow the standard.
+7. What the close itself finds, such as a write-down ([306], [318]), interest ([310]), tax ([311]) or a duty that runs with time ([314]), is booked with the time of the end. Until somebody books it, it stands among the open items ([805]).
 
 > **Example, a rule left out.** A report shows 60 cr of sales and no row for friends. It has to say: "Departs from [317]. Nobody saved the names. Sales without a name: 20 cr." Then a reader knows that 60 − 20 = 40 cr had a known buyer.
+
+> **Example, found at the close.** The books show a profit of 20 cr. The close finds plates that would bring 12 cr less than they cost. Until that write-down is booked, the profit is 20 cr at best and 20 − 12 = 8 cr at worst. Booked with the time of the end, it is 8 cr.
 
 ### 802 · Decision rights
 
@@ -3019,7 +3022,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [303] | Moving average, missing costs disclosed | Pool per place, fixed for an epoch, unpriced units travel with the pool | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
-| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
+| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
@@ -3064,7 +3067,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [607] | none | Ends, purposes, verdicts, leaks | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot can copy it |
-| [801] | Material gaps limit claims | Status computed from sums and [805]. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
+| [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |

@@ -860,7 +860,28 @@ class Examples(Text):
         self.row("306", f"{units} plates for sale, cost {cost} cr", "Units", "Cost, cr", "Would bring, cr")
         self.row("306", "Covered by bids", wanted, covered, bids)
         self.row("306", "No bid", units - wanted, rest, "not tested")
-        self.has("306", f"Write off {covered} − {bids} = {off}. Carry {cost} − {off} = {cost - off}, of which {rest} are not tested.")
+        self.has("306", f"Write off {covered} − {bids} = {off}. Carry {cost} − {off} = {cost - off}, of which {rest} are not tested. "
+                 f"Tested again with the same bids: {covered} − {bids} − {off} = {covered - bids - off}, so nothing more is written off.")
+
+    def test_306_the_same_bids_take_nothing_twice(self):
+        def missing(units, gross, written, bids):
+            left, brings = units, 0
+            for price, depth in sorted(bids, reverse=True):
+                took = min(left, depth)
+                left, brings = left - took, brings + took * price
+            return max(share(gross, [units - left, left])[0] - brings - written, 0) if left < units else 0
+        pick, crept = random.Random(306), 0
+        for _ in range(2000):
+            units, gross = pick.randrange(1, 30), pick.randrange(3000)
+            bids = [(pick.randrange(100), pick.randrange(12)) for _ in range(3)]
+            first = missing(units, gross, 0, bids)
+            self.assertEqual(missing(units, gross, first, bids), 0)
+            self.assertTrue(0 <= first <= gross)
+            lower = [(price // 2, depth) for price, depth in bids]
+            self.assertGreaterEqual(first + missing(units, gross, first, lower), missing(units, gross, 0, lower))
+            crept += missing(units, gross - first, 0, bids) > 0
+        self.assertGreater(crept, 200)
+        self.assertEqual([missing(10, 8000 - gone, 0, [(600, 6)]) for gone in (0, 1200, 1200 + 480)], [1200, 480, 192])
 
     def test_307_plant(self):
         price, days, gone = 60, 30, 10
@@ -1955,6 +1976,12 @@ class Examples(Text):
                  "A departure that nobody names means that the report does not follow the standard.")
         self.has("600", "rule version, profile and departures ([801])")
 
+    def test_801_found_at_the_close(self):
+        profit, found = 20, 12
+        self.has("801", f"The books show a profit of {profit} cr. The close finds plates that would bring {found} cr less than they cost. Until that write-down is booked, "
+                 f"the profit is {profit} cr at best and {profit} − {found} = {profit - found} cr at worst. Booked with the time of the end, it is {profit - found} cr.")
+        self.row("306", "Covered by bids", 6, 48, 48 - found)
+
     def test_904_forgotten_debt(self):
         shows, principal, interest = 1200, 2000, 150
         self.has("904", f"a schedule that forgets {cr(principal)} cr of overdue principal and {exact(interest)} cr of interest shows a surplus of {cr(shows)} cr. "
@@ -2113,6 +2140,10 @@ class Examples(Text):
         plates, spent, still, bids = 10, 70, 5, 60
         self.has("306", f"A job for {plates} plates has cost {spent} cr and still needs {still} cr. The bids would bring {bids} cr. "
                  f"That leaves {bids} − {still} = {bids - still} cr, and {spent} − {bids - still} = {spent - (bids - still)} cr are written off now")
+        few, part = 6, 36
+        leaves, cost = part - still * few // plates, spent * few // plates
+        self.has("306", f"If the bids took only {few} plates for {part} cr, those would leave {part} − {still} × {few} ÷ {plates} = {leaves} cr of the {spent} × {few} ÷ {plates} = {cost} cr they cost, "
+                 f"and {cost} − {leaves} = {cost - leaves} cr are written off.")
         self.has("306", "9. A job whose product is for sale is tested like the product")
 
     def test_1101_a_purchase(self):

@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 318 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 29 |
+| settled | The text decides, and nothing else is missing | 319 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 32 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 65 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -370,6 +370,9 @@ Every command of the public API description of 21 December 2026 was held against
 | P45 | A tank is counted and a bid is seen five minutes after the end. Do they count? | Small operator, implementer | Before or after, up to the limit. A count is compared with the books of its own moment | [206], [403], [806] | settled, needs code |
 | P46 | Is what was carried on, or went into a job, "used" at a place? | Implementer, lender | Yes, less what came back, and never more than the whole group used up | [306] | settled, needs code |
 | P47 | Two pools are equally dear, or two bids equally good. Which comes first? | Implementer | The name decides | [103.2] | settled |
+| P48 | The close finds a write-down or a tax that nobody booked. Who books it, and for which day? | Implementer | Somebody, with the time of the end. Until then it is an open item | [801], [805] | settled |
+| P49 | Bids cover a part of a pool. Every new test with the same bids writes off a little more | Implementer, leader | Each test starts from the cost before any write-off and takes what is still missing | [306] | settled, needs code |
+| P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -520,6 +523,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | It tests the average of all places, so cheap ore at the mine hides dear ore on the shelf | [306] | settled, needs code |
 | D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | It does not see them: nobody counted, and there is no price | [206], [403] | settled, needs code |
 | D56 | What was used at a place, `close` | Never more than the whole group used up, as in `flow` since 92df551 | All that was carried away counts, even if it was sold | [306], [607] | settled, needs code |
+| D57 | Stock that was written down before, `close` | The same bids take nothing twice | After 12 cr it asks for 4.80 cr, then for 1.92 cr. The cost before any write-off is in the journal | [306] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
