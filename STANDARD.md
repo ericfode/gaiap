@@ -1971,7 +1971,7 @@ flowchart LR
 | Several purposes share a cost | Each has its part, by a published rule ([1004]) |
 | Anything else that names no purpose | None. It stands under "no purpose" |
 
-If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed.
+If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
 
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Every report that names the verdict of a purpose gives this one.
 

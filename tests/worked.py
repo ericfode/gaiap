@@ -1414,8 +1414,9 @@ class Reports(Books):
             self.close(begins(1000), lent, *guests, count("c", 7 * DAY, 940), count("d", 11 * DAY, 960), purposes=[purpose("shop", "standing", "earn")],
                        period={"fromMs": str(start * DAY), "toMs": str(stop * DAY), "knownByMs": str((stop + 1) * DAY)})
             self.assertEqual([self.net(), self.both_ends("without-friends")], [cr(20), [20, 20]])
-            found += [*self.both_ways("shop")[1:], self.both_ends("earned")]
-        self.settles("E30", found, [[-60, 20]] * 3 + [[20, 20]] * 3)
+            found.append([*self.both_ways("shop")[1:], self.both_ends("earned")])
+        self.assertEqual([flows for flows, *_ in found], [[-60, 20], [20, 20]])
+        self.settles("E30", found, [[[-60, 20]] * 3, [[20, 20]] * 3])
 
     def test_805_a_payment_that_nobody_can_show(self):
         self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays.")
@@ -1431,6 +1432,7 @@ class Reports(Books):
             self.close(owing, {**repaid, "evidence": records}, count("c", 7 * DAY, 900))
             found.append([*shop, self.both_ends("solvent")])
         self.assertEqual(found[0], [[10, 50], [10, 50], [50, 50], [1040, 1080], [700, 700]])
+        self.assertEqual(found[1][0], [-30, 50])
         self.settles("E31", found[1], [[-30, 50], [-30, 50], [-30, 50], [1000, 1080], [600, 700]])
 
     def test_805_the_only_purchase(self):
@@ -1875,9 +1877,20 @@ class Reports(Books):
         seen, differ = set(), 0
         for work in self.weeks(60):
             seen.add(work["verdict"])
-            differ += not self.same_verdict(work["id"])
+            if work["verdict"] != "quiet" or not needs_code("E36"):
+                differ += not self.same_verdict(work["id"])
         self.assertEqual(seen, {"pays", "costs", "quiet", "unfinished", "unknown"})
         self.settles("E03", differ, 0)
+
+    def test_607_nothing_sold_and_nothing_used(self):
+        self.says(607, "If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.")
+        help_ = event("a", "collect", DAY, {"from": [line("support", 5)], "to": [CASH]}, party="vega", purpose="shop")
+        crates, found = buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), []
+        for rows, cashed, left in (([crates], 940, 10), ([crates, use("u", 5 * DAY, "crate", 4, "upkeep", purpose="order-1")], 940, 6), ([help_], 1005, 0), ([{**help_, "evidence": []}], 1005, 0)):
+            self.close(begins(1000), *rows, count("c", 7 * DAY, cashed), shelf(crate=left), purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
+            found.append([self.verdict("shop"), self.answer("pays:purpose:shop")["answer"], self.answer("pays:purpose:shop")["firm"]])
+        self.assertEqual(found[:3], [["quiet", "quiet", True], ["feeds", "feeds", True], ["quiet", "quiet", True]])
+        self.settles("E36", found[3], ["quiet", "quiet", True])
 
     def test_805_one_range_in_both_reports(self):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
@@ -2072,7 +2085,7 @@ class Reports(Books):
         found.append(self.both_ways("shop"))
         found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2], *(closing for _, _, closing in self.typed_sales(1, 2))]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39], [-50, 120], [-50, 120]])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("quiet", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39], [-50, 120], [-50, 120]])
 
     def typed_sales(self, *numbers):
         found, works = [], [purpose("shop", "standing", "earn"), purpose("watch", "standing", "defend", days=7)]
