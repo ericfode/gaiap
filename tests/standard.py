@@ -3438,6 +3438,9 @@ class Examples(Text):
         signed, paid, price = 100, 20, 5
         self.row("902", f"Vega signs for {signed} shares at {price} cr and has paid for {paid}. Capital", f"{signed} × {price} = {signed * price}", f"{paid} × {price} = {paid * price}")
         self.has("902", "Shares count when they are paid for. A promise to pay for them is only a note ([316]).")
+        shares, each = 100, 5
+        self.row("902", f"Holders may hand {shares} shares back for {each} cr each whenever they like. Net assets from them", f"{shares} × {each} = {shares * each}", f"{shares * each} − {shares * each} = 0")
+        self.has("902", "What has to be paid back even after a loss is a debt, whatever it is called.")
 
     def test_902_paid_with_the_money_of_holders(self):
         earned, distributed = 12, 40

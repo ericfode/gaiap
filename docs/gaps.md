@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 524 |
+| settled | The text decides, and nothing else is missing | 525 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -306,7 +306,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 
-<details><summary><b>134 more rows, all settled</b></summary>
+<details><summary><b>135 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -444,6 +444,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T88 | The issuer sells a tenth of all later sales for 1,000 cr. The right is handed over and paid, the buyer is outside, and the day shows 1,000 cr of profit | Lender, buyer of shares | It is a loan. What is paid for it is interest, and part of each payment pays the loan back if a total is agreed | [310], [302], [902] | settled |
 | T89 | The refinery is sold to Vega for six times its cost, and a rent that nobody else pays brings the money back | Lender, buyer of shares | What the group goes on using was not sold, unless it pays what others pay. The money is a loan | [317], [310] | settled |
 | T90 | A friend of the officer robs the hauler. The report says "robbery", and the leader thinks of raiders | Leader, members | Every loss names who did it, if the game or a witness says so. What a friend took stands among the dealings with friends | [309], [317], [602] | settled |
+| T91 | Holders may hand their "shares" back for 5 cr each whenever they like. The report shows 500 cr of capital and no debt | Lender | What has to be paid back even after a loss is a debt, whatever it is called | [902], [310] | settled |
 
 </details>
 

@@ -2650,7 +2650,7 @@ flowchart LR
 
 **Holders and lenders bring financing. Only customers bring revenue.**
 
-1. Money from issuing shares is contributed capital. Borrowing creates a debt, and so does money for a part of later sales ([310] (8)). All of it is financing, never revenue.
+1. Money from issuing shares is contributed capital. Borrowing creates a debt, and so does money for a part of later sales ([310] (8)). What has to be paid back even after a loss is a debt, whatever it is called. All of it is financing, never revenue.
 2. A trade between holders changes their rights and costs. The issuer receives nothing unless evidence shows it.
 3. Interest counts as it builds up ([310]). Distributions count when they are declared under the terms, for the holders on the record date.
 4. Extinguish only the amount that was settled.
@@ -2665,6 +2665,7 @@ flowchart LR
 |---|---:|---:|
 | It and Vega buy shares of each other for 500 cr. New net assets | 500 | 500 − 500 = 0 |
 | Vega signs for 100 shares at 5 cr and has paid for 20. Capital | 100 × 5 = 500 | 20 × 5 = 100 |
+| Holders may hand 100 shares back for 5 cr each whenever they like. Net assets from them | 100 × 5 = 500 | 500 − 500 = 0 |
 | It has earned 12 cr since it began and paid out 40 cr. Out of what holders paid in | not shown | 40 − 12 = 28 |
 
 | Needs | Gives | If missing |
@@ -3571,7 +3572,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
-| [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
+| [902] | Shares are capital, notes are debts | Shares count when paid for. What must be paid back even after a loss is a debt. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
 | [1001] | Register of work | Standing services. Aim, goals and end date before the work, what was reached before beside the goal, relabeling with a date | Forward | A goal written after the result is always met |
 | [1003] | Permission, spending and payment apart | Also payments to the officer who answers for them | Shown only | `pilot-2` approves 12 cr for `pilot-2`, and nobody asks |
