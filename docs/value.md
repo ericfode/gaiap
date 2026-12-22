@@ -138,4 +138,4 @@ gaiap value journal.ndjson examples/plates/week-1.policy.json hauler=750 plate@a
 | Word | Does |
 |---|---|
 | `hauler=750` | Gives the usual hour of a kind of ship. `gaiap report` works it out. The hours of a ship without this word cost nothing |
-| `plate@aurora=300` | Asks for these units only, with **outside**. Without such a word you get one unit of each good and place, the crafts and the openings |
+| `plate@aurora=300` | Asks for these units only, with **outside** and **best**. Without such a word you get one unit of each good and place, the crafts and the openings |
