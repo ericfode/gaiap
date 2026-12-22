@@ -1398,7 +1398,7 @@ class Reports(Books):
         self.settles("D05", found, [-cr(80 - 10), -cr(4 * 8 - 4 * 1), 0])
 
     def test_602_nobody_else_offers_it(self):
-        self.says(602, "If nobody else offers it, the third answer is open.")
+        self.says(602, "If nobody else offers it, the third answer is open")
         found = []
         for given in (False, True):
             self.favor("pilot-5", given=given)
@@ -1952,7 +1952,7 @@ class Reports(Books):
         self.assertEqual(found, {("supply", 1): [cr(value - 10 * (20 - 8)), cr(value)], ("sale", 2): [cr(value - 10 * (20 - 6)), cr(value)], ("sale", 1): [cr(value - 10 * 20), cr(value)]})
 
     def test_805_a_dear_thing_for_use(self):
-        self.says(403, "A thing for use takes the one nearest to its arrival, and the one at the end only if there was none.")
+        self.says(403, "To test a thing for use | The one nearest to its arrival, and the one at the end only if there was none")
         self.says(805, "and the assets and the result of the period are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too.",
                   "A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer. The result stays, because the group gave nothing for it.",
                   "At worst they are worth 10 × 8 = 80 cr, and the assets and the result are 520 − 80 = 440 cr lower.",

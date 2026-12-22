@@ -1473,8 +1473,8 @@ flowchart TD
 5. A price in a contract counts for the units of that contract.
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
-8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth. An offer serves each of its units once ([401]), the earlier deal first.
-9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, before or after, and for what is still held for sale the one nearest to the end of the period. A thing for use takes the one nearest to its arrival, and the one at the end only if there was none. Of two equally near, the earlier counts. None may be further away than [206] allows.
+8. Each place has its own price. The first table says which places count. The best price comes first, each for as many units as its depth. An offer serves each of its units once ([401]), the earlier deal first.
+9. The second table says which of several prices counts by its time.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
 11. Many bids only hope for a bargain. A bid below half of what independent sellers want for as many units is no price. Take the asks at its place first, and those of other places for the units that are left, as they were known when the bid was seen, up to a day old. If none was known, the bid counts.
 12. What others paid counts like a bid, because most goods are sold near the asks. Each look at a place also takes in the trades of the day before it in which neither side has a tie to the group, each for its units, and never above the lowest independent ask there.
@@ -1489,6 +1489,15 @@ flowchart TD
 | [607] | Goods that were dear to make or fetch | Asks at the place |
 | [607] | What goods would have brought as they were | Bids at the place that they leave |
 | [805] | What unpriced goods cost at worst | Asks at any place, at the end of the period |
+
+| Which price, by its time | Counts |
+|---|---|
+| To book an event ([403.1]) | The newest one seen up to its time. Nothing seen later changes it |
+| To test a deal | The one nearest to the deal, before or after |
+| To test what is still held for sale | The one nearest to the end of the period |
+| To test a thing for use | The one nearest to its arrival, and the one at the end only if there was none |
+| Two are equally near | The earlier |
+| It is further away than [206] allows | None |
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
 
@@ -1893,10 +1902,16 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others. If nobody else offers it, the third answer is open.
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? The first table says what the third one leaves out.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. Where the policy puts a name under another one, such as a pilot under a wing or a station under a system, the rows are added up there too, as it stood at the time of each entry. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place and each purpose print what it ties up on average: all that the group had there, or that stood with the purpose ([607] (5)), at its carrying amount, each amount for as long as it did, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
+
+| Without the deals with related parties | Counts |
+|---|---|
+| A sale to such a party | Nothing, and its cost leaves with it. What that cost is above the independent bid ([403]) stays as a loss |
+| Units of it that nobody else bids for | Nothing. They leave with all of their cost |
+| What such a party sold to the group or brought in below the independent price | That price, once the thing is used, lost or sold to others. If nobody else offers it, the third answer is open |
 
 | Line | Three periods before | This period | A tenth | Label |
 |---|---|---:|---:|---|

@@ -2691,17 +2691,18 @@ class Examples(Text):
         cost, bids, price, wanted = 80, 10, 80, 4
         without = lambda paid, bid: min(0, bid - cost)
         self.assertEqual([without(price, bids), without(price, 200)], [bids - cost, 0])
-        self.has("602", "For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss.")
+        self.row("602", "A sale to such a party", "Nothing, and its cost leaves with it. What that cost is above the independent bid ([403]) stays as a loss")
         self.has("602", f"10 plates cost {cost} cr, and bids would bring {bids} cr for them. A friend pays {price} cr. The sale brings {price} − {cost} = {price - cost} cr. "
                  f"The third answer takes it out, but the {cost} − {bids} = {cost - bids} cr that the plates had lost stay a loss. "
                  f"If others bid {bids // 10} cr each for only {wanted} of them, {wanted} × {cost // 10} − {wanted} × {bids // 10} = {wanted * cost // 10 - wanted * bids // 10} cr stay. If nobody else bids, nothing stays.")
-        self.has("602", "Units that nobody else bids for leave with all of their cost.", "If nobody else offers it, the third answer is open.")
+        self.row("602", "Units of it that nobody else bids for", "Nothing. They leave with all of their cost")
 
     def test_602_from_friend_to_friend(self):
         asked, resold, vega, fair = 10, 80, 50, 60
         without = lambda buyer: 0 if buyer == "friend" else at_worst([("independent", vega, None)], [("related", asked, fair)])
         self.assertEqual([without("friend"), without("vega")], [0, -10])
-        self.has("602", "What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others.")
+        self.row("602", "What such a party sold to the group or brought in below the independent price",
+                 "That price, once the thing is used, lost or sold to others. If nobody else offers it, the third answer is open")
         self.has("602", f"A friend sells Lantern 10 water for {asked} cr, and another friend pays {resold} cr for them: {resold} − {asked} = {up(resold - asked)} cr. "
                  f"Without both deals there was no water, and the third answer is {without('friend')}. "
                  f"If Vega buys them for {vega} cr, the third answer counts the {fair} cr that others ask: {vega} − {fair} = {up(without('vega'))} cr.")
@@ -3901,9 +3902,12 @@ class Examples(Text):
         self.has("306", "The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off.", 'they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.')
 
     def test_403_the_nearest_price(self):
-        self.has("403", "take the newest price seen up to its time. Nothing seen later changes it.", "Of two equally near, the earlier counts. None may be further away than [206] allows.",
-                 "For a test, take the one nearest to the deal, before or after, and for what is still held for sale the one nearest to the end of the period. "
-                 "A thing for use takes the one nearest to its arrival, and the one at the end only if there was none.")
+        for case, which in (("To book an event ([403.1])", "The newest one seen up to its time. Nothing seen later changes it"),
+                            ("To test a deal", "The one nearest to the deal, before or after"),
+                            ("To test what is still held for sale", "The one nearest to the end of the period"),
+                            ("To test a thing for use", "The one nearest to its arrival, and the one at the end only if there was none"),
+                            ("Two are equally near", "The earlier"), ("It is further away than [206] allows", "None")):
+            self.row("403", case, which)
         booked = lambda seen, at: max((time for time in seen if at - 24 <= time <= at), default=None)
         tested = lambda seen, at: min((time for time in seen if abs(time - at) <= 24), key=lambda time: (abs(time - at), time), default=None)
         pick = random.Random(403)
