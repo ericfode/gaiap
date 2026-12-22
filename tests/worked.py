@@ -1618,9 +1618,17 @@ class Reports(Books):
         self.close(begins(1000), buy("b1", HOUR, "crate", 15, 75, purpose="shop"), buy("b2", 2 * HOUR, "crate", 20, 60, purpose="order-1"),
                    event("x", "lose", DAY, {"cause": "raid", "goods": [goods("crate", 19)]}, place="aurora"), count("c", 7 * DAY, 865), shelf(crate=16),
                    purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
-        found = [[int(row["result"]) for name in ("shop", "order-1") for row in self.flows["purposes"] if row["id"] == name], [int(self.answer(f"pays:purpose:{name}")["value"]) for name in ("shop", "order-1")]]
-        self.assertEqual(found[0], [-4072, -3257])
-        self.settles("E16", found[1], [-4072, -3257])
+        both = lambda: [[int(row["result"]) for name in ("shop", "order-1") for row in self.flows["purposes"] if row["id"] == name], [int(self.answer(f"pays:purpose:{name}")["value"]) for name in ("shop", "order-1")]]
+        found = [both()]
+        self.says("103.2", "Where no order is given, sort by name.")
+        for first, second in (("shop", "order-1"), ("order-1", "shop")):
+            self.close(begins(1000), buy("b1", HOUR, "crate", 10, "0.15", purpose=first), buy("b2", 2 * HOUR, "crate", 10, "0.15", purpose=second),
+                       event("x", "lose", DAY, {"cause": "raid", "goods": [goods("crate", 2)]}, place="aurora"), shelf(crate=18),
+                       purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
+            found.append(both())
+        want = [[-4072, -3257], [-1, -2], [-1, -2]]
+        self.assertEqual([flow for flow, _ in found], want)
+        self.settles("E16", [close for _, close in found], want)
 
     def test_607_the_way_out(self):
         self.says(607, "The order began with its approval, so the fuel may have been for it: 60 − 40 − 25 = −5 cr. The verdict is `unknown`.")
