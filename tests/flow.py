@@ -2114,6 +2114,7 @@ class Owners(Case):
         fuel = lambda books: books.buy("fuel", 10, "fuel", 10, 25, "purpose=shop")
         fee = lambda wallet: lambda books: books.add("fee", 30, "spend", "", f"cr 25 asset:cash place={wallet} > expense:fee")
         won = lambda books: books.add("prize", 32, "earn", "actor=pilot-1", "cr 30 revenue:service > asset:cash place=treasury")
+        sale = lambda party: lambda books: books.sell("sold", 34, "fuel", 5, 10, 30, f"party={party} actor=pilot-1")
         for name, (books, rules), wanted in (
                 ("by-the-pilot-of-the-shop", self.shop(burn("place=aurora actor=pilot-1")), ("unknown", 20 - 25, 20)),
                 ("fuel-of-the-shop", self.shop(fuel, burn("place=aurora actor=pilot-2"), stock=("", 0, 0)), ("unknown", 20 - 25, 20)),
@@ -2124,6 +2125,9 @@ class Owners(Case):
                 ("from-the-wallet-of-its-pilot", self.shop(fee("wallet-1")), ("unknown", 20 - 25, 20)),
                 ("from-the-wallet-of-another", self.shop(fee("wallet-2")), ("pays", 20, 20)),
                 ("income-that-names-nothing", self.shop(won, price=30), ("unknown", 30 - 40, 30 - 40 + 30)),
+                ("sold-to-a-friend", self.shop(sale("ally"), stock=("aurora", 10, 20), parties=[("ally", "related")]), ("pays", 20 - 10, 20 + 30 - 10)),
+                ("sold-to-a-stranger", self.shop(sale("walk-in"), stock=("aurora", 10, 20)), ("pays", 20 - 10, 20 + 30 - 10)),
+                ("sold-to-a-guest", self.shop(sale("guest"), stock=("aurora", 10, 20)), ("pays", 20, 20 + 30 - 10)),
                 ("both", self.shop(won, burn("place=aurora actor=pilot-1")), ("unknown", 20 - 25, 20 + 30))):
             with self.subTest(name):
                 self.assertEqual(self.ends(self.flows(books, rules), "shop"), [wanted])
@@ -2215,6 +2219,17 @@ class Owners(Case):
         self.assertEqual(again(80, first), [("unknown", 5 * 3 - 80, 0)])
         self.assertEqual(again(80, first, second), [("unknown", 5 * 3 + 5 * 3 - 80, 0)])
 
+    def test_what_comes_back_after_the_limit_changes_nothing_about_the_sale(self):
+        for hour, tried in ((100, 5), (190, 10)):
+            books = Store(1000, ("crate", 10, 80, "aurora"))
+            books.sell("s", 10, "crate", 10, 80, 80, "purpose=shop party=ally")
+            books.add("refund", hour, "refund", "place=aurora purpose=shop party=ally", """
+                cr 40 asset:cash place=treasury > revenue:goods item=crate
+                cr 40 expense:goods item=crate > asset:stock item=crate allocated
+                item:crate 5 out:sold > held:free""")
+            page = self.flows(books, policy(SHOPS, stop=336, parties=[("ally", "related")], quotes=[("crate", "aurora", "bid", 3, 10, 9)]))
+            self.assertEqual(self.ends(page, "shop"), [("unknown", tried * 3 - tried * 8, 0)], hour)
+
     def test_an_offer_serves_the_deals_first_that_surely_happened(self):
         books = Store(1000, ("plate", 30, 120, "aurora"))
         for name, hour, price, receipt in (("one", 20, 100, "receipt-1"), ("twin", 21, 100, "receipt-1"), ("two", 22, 50, "receipt-2")):
@@ -2237,6 +2252,8 @@ class Owners(Case):
         self.assertEqual(owes((40, "cr 50 equity:contributed > asset:receivable lot=pledge-1", "party=ally")), ([("pays", 20, 20)], []))
         bill = (40, "cr 50 liability:payable lot=bill-1 > asset:advance lot=order-7", "party=ally")
         self.assertEqual(owes(bill), ([("pays", 20, 20)], []))
+        self.assertEqual(owes(bill, (44, "cr 30 revenue:gain > liability:payable lot=bill-1", "party=ally")), ([("pays", 20 + 30, 20 + 30)], []))
+        self.assertEqual(owes(lent, stop=400), ([("unknown", 20 - 50, 20)], []))
         self.assertEqual(owes(bill, (44, f"cr 30 {cash} > liability:payable lot=bill-1", "party=ally")), ([("unknown", 20 - 30, 20)], [("30", "20", "-10", [{"party": "ally", "amount": "30"}], {"of": "all-open-claims", "amount": "50"}, ["tie-0"])]))
 
     def test_an_earlier_version_of_a_sale_to_a_friend_is_tried_at_the_bids(self):
@@ -2247,6 +2264,14 @@ class Owners(Case):
             cr 20 expense:goods item=plate > asset:stock item=plate allocated
             item:plate 4 out:sold > held:free asserted""", known=48, corrects="s", evidence=False)
         self.assertEqual(self.friendly(books, ("plate", "aurora", "bid", 4, 10, 20))[1], [("unknown", 4 * 4 - 20, 40 - 20)])
+        for into, worst in (("asset:cash place=treasury", 10 * 4 - 50), ("asset:receivable lot=claim-1", 0 - 50)):
+            books = Store(1000, ("plate", 10, 50, "aurora"))
+            books.sell("s", 20, "plate", 10, 50, 100, "purpose=shop party=ally", into=into)
+            books.add("fewer", 20, "sell", "place=aurora purpose=shop party=ally", f"""
+                cr 20 {into} > revenue:goods item=plate asserted
+                cr 10 expense:goods item=plate > asset:stock item=plate allocated
+                item:plate 2 out:sold > held:free asserted""", known=48, corrects="s", evidence=False)
+            self.assertEqual(self.friendly(books, ("plate", "aurora", "bid", 4, 10, 20))[1], [("unknown", worst, 100 - 50)], into)
         for how in ({}, {"evidence": False}, {"hour": None}):
             books = Store(1000, ("crate", 10, 80, "aurora"))
             books.sell("s", how.get("hour", 20), "crate", 10, 80, 152, "purpose=shop party=ally", evidence=how.get("evidence", True), known=20)
@@ -2312,6 +2337,14 @@ class Owners(Case):
         books.sell("sold", 48, "plate", 10, 100, 30, "purpose=shop")
         for start in (0, 12):
             self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=start)), "shop"), [("unknown", 30 - 55, 90 + 30 - 100)], start)
+        books.rows.pop()
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=12)), "shop"), [("unknown", 0, 90)])
+        books = Store(1000, ("plate", 10, 100, "aurora"))
+        books.sell("x", 1, "plate", 10, 100, 100, "purpose=order-1 party=vega", evidence=False)
+        books.back("b", 24, "x", "plate", 10, 100, 100, 0, "purpose=shop party=vega")
+        books.rows[-1]["moves"][-1]["from"] = {"account": "equity:contributed"}
+        books.sell("sold", 48, "plate", 10, 100, 130, "purpose=shop")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("pays", 130 - 100, 130 - (100 + 0) // 2)])
         books = Store()
         books.buy("water", 1, "water", 15, 60, "purpose=shop")
         books.sell("s", 24, "water", 5, 20, 50, "purpose=shop")
@@ -2322,6 +2355,53 @@ class Owners(Case):
         books.add("a", 24, "aid", "place=aurora party=guest purpose=shop", "cr 20 asset:stock item=water > expense:aid item=water allocated\nitem:water 5 held:free > out:given")
         books.back("r", 48, "a", "water", 5, 20, 0, 25, "purpose=shop", gift=True, evidence=False)
         self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("costs", -25, -20)])
+
+    def test_a_purchase_that_undoes_two_deals_splits_its_gain_by_their_units(self):
+        books = Store(1000, ("plate", 10, 100, "aurora"))
+        for name, hour, shown in (("x", 1, False), ("y", 2, True)):
+            books.sell(name, hour, "plate", 5, 50, 50, "purpose=order-1 party=vega", evidence=shown)
+        for name in ("x", "y"):
+            books.back("b", 24, name, "plate", 5, 50, 50, 20, "purpose=shop party=vega")
+        both = [row for row in books.rows if row["id"] == "b"]
+        both[0]["moves"] += both[1]["moves"]
+        books.rows.remove(both[1])
+        books.sell("sold", 48, "plate", 10, 100, 90, "purpose=shop")
+        left, plain, kept = 5 * 10, 20, 50
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("pays", 30 + 90 - (left + plain + kept) * 10 // 15, 30 + 30 + 90 - 100)])
+
+    def test_goods_that_a_correction_put_straight_back_are_taken_out_where_it_was_booked(self):
+        books = Store(1000, ("plate", 10, 100, "aurora"))
+        books.sell("s", 24, "plate", 10, 100, 120, "purpose=shop party=vega")
+        books.buy("dear", 30, "plate", 10, 200, "purpose=order-1")
+        books.add("s/r2", 24, "sell", "place=aurora purpose=shop party=vega", """
+            cr 120 asset:cash place=treasury > revenue:goods item=plate
+            cr 100 expense:goods item=plate > asset:stock item=plate allocated
+            item:plate 10 out:sold > held:free
+            cr 120 liability:borrowed lot=s > asset:cash place=treasury""", known=48, corrects="s")
+        books.rows[-1]["evidence"] = ["r"]
+        books.add("r", 48, "buy", "place=aurora purpose=shop party=vega", "cr 120 asset:cash place=treasury > liability:borrowed lot=s asserted", evidence=False)
+        books.sell("sold", 60, "plate", 10, 150, 160, "purpose=shop")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("unknown", 120 - 100 + 160 - 200, 160 - 150)])
+
+    def test_units_that_nobody_can_show_are_tried_as_missing_from_the_pool(self):
+        books = Store(1000, ("plate", 10, 100, "aurora"))
+        books.add("bought", 24, "buy", "place=aurora party=vega purpose=order-1", "cr 20 asset:cash place=treasury > asset:stock item=plate\nitem:plate 10 in:bought > held:free asserted")
+        books.sell("sold", 48, "plate", 10, 60, 100, "purpose=shop")
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS)), "shop"), [("unknown", 100 - 120, 100 - 60)])
+
+    def test_what_is_open_goes_from_job_to_job_in_the_order_of_the_moves(self):
+        books = Store(1000, ("plate", 10, 100, "aurora"))
+        books.add("feed", 24, "use", "place=aurora lot=job-1 purpose=order-1", "cr 30 asset:stock item=plate lot=- > asset:wip:goods allocated\nitem:plate 3 held:free lot=- > out:spent", evidence=False)
+        books.add("burst", 30, "lose", "place=aurora purpose=shop", "cr 30 asset:wip:goods lot=job-1 > asset:wip:goods lot=job-2\ncr 30 asset:wip:goods lot=job-2 > expense:loss:accident lot=job-2")
+        self.assertEqual([row[1:] for row in self.ends(self.flows(books, policy(SHOPS)), "shop")], [(-30, 0)])
+
+    def test_a_purchase_of_last_week_that_was_changed_without_a_record_still_happened(self):
+        books = Store(1000, ("plate", 10, 10, "aurora"))
+        books.buy("bought", 24, "plate", 10, 100, "purpose=order-1")
+        books.add("again", 24, "buy", "place=aurora purpose=order-1 party=vega", "cr 50 asset:stock item=plate > asset:cash place=treasury asserted", known=30, corrects="bought", evidence=False)
+        books.sell("sold", 200, "plate", 10, 30, 80, "purpose=shop")
+        for start in (0, 168):
+            self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=start, stop=336)), "shop"), [("pays", 80 - 55, 80 - 30)], start)
 
     def test_an_order_begins_with_its_approval(self):
         books = Store(1000, ("fuel", 10, 25, "aurora"))
@@ -2376,6 +2456,12 @@ class Owners(Case):
         page = self.flows(books, policy([purpose("order-1", None, "serve", "order", goals=[("visits", 7)])]))
         [line] = of(self.purpose(page, "order-1")["back"], unit="metric:visits")
         self.assertEqual((line["amount"], line["claimed"], self.judged(page, "order-1")), ("5", "2", ("unknown", "result-not-proven")))
+        books = Store()
+        books.add("visits", 20, "achieve", "purpose=order-1", "metric:visits 7 outcome:measured > outcome:achieved\ncr 9 asset:cash place=treasury > expense:fuel")
+        books.add("fewer", 20, "achieve", "purpose=order-1", "metric:visits 2 outcome:achieved > outcome:measured asserted\ncr 1 expense:fuel > asset:cash place=treasury asserted", known=30, corrects="visits", evidence=False)
+        page = self.flows(books, policy([purpose("order-1", None, "serve", "order", goals=[("visits", 7)])]))
+        [line] = of(self.purpose(page, "order-1")["back"], unit="metric:visits")
+        self.assertEqual((line["amount"], line["claimed"], self.judged(page, "order-1")), ("5", "0", ("unknown", "no-evidence")))
 
     def test_a_claim_that_was_partly_given_up_is_asked_about_once(self):
         books = Store()
