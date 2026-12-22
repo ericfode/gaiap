@@ -1381,6 +1381,16 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
 
+    def test_203_a_count_without_a_record(self):
+        self.says(203, "No answer of the game stands behind it, so the 100 cr were not checked.")
+        told, read, early = {**count("c", 7 * DAY, 100), "evidence": []}, count("c", 7 * DAY, 100), count("early", DAY, 100)
+        found = []
+        for seen in ([read], [], [told], [early, told]):
+            self.close(begins(100), *seen)
+            found.append([int(self.answer("solvent")[end]) for end in ("low", "value", "high")])
+        self.assertEqual(found[:2], [[cr(100)] * 3, [0, cr(100), cr(100)]])
+        self.settles("D93", found[2:], [[0, cr(100), cr(100)]] * 2)
+
     def test_805_one_receipt_twice(self):
         self.says(805, "The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.")
         found = []

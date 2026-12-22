@@ -824,6 +824,19 @@ class Examples(Text):
             self.assertEqual(opening + came - went - missing, counted)
             self.assertTrue(opening >= 0 and missing >= 0 and not (opening and missing))
 
+    def test_203_a_count_without_a_record(self):
+        def worst(books, counts):
+            read = [amount for amount, record in counts if record]
+            return min(read[-1:] + [books]) if read else 0
+
+        books, taken = 100, 40
+        there = books - taken
+        self.assertEqual([worst(books, []), worst(books, [(books, False)]), worst(books, [(there, True)]), worst(books, [(there, True), (books, False)])], [0, 0, there, there])
+        self.has("203", f"An officer takes {taken} of the {books} cr in the treasury and writes \"counted: {books}\". No answer of the game stands behind it, so the {books} cr were not checked. "
+                 f"The answer would have shown {books} − {taken} = {there} cr.")
+        self.has("203", "A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.")
+        self.row("805", "No count, a stale one or one without a record", "0 units are there", "The last count that has a record, and all that came in since, are there")
+
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
         self.has("202", "When only an interval is known, use its latest possible moment, and keep the interval.")

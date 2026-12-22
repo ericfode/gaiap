@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 414 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 24 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 26 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 67 |
 | refused | No rule, on purpose | 16 |
 | open | Nobody can settle it with what is known | 7 |
@@ -346,6 +346,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled, needs code |
 | T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled, needs code |
 | T27 | The receipt of a deal on credit stands under two entries, a minute apart or for two purposes | Lender, leader | At worst the later one did not happen, if the two differ in nothing but id, time or purpose | [805] | settled, needs code |
+| T28 | An officer takes money from the treasury and types the count that the books want | Leader, lender | A count without a record checks nothing | [203], [805] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -614,6 +615,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D90 | A friend who pays a dear price after the end, `close` | What is above the independent price could go back | No doubt at all | [805] | settled, needs code |
 | D91 | An entry without a record, `close` | It happened or it did not, as a whole | What was sold and what it cost are taken apart: a sale for 200 cr of goods that cost 80 cr stands between −80 and 200 cr and not between 0 and 120 cr | [805] | settled, needs code |
 | D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | Only if the two have the same time and purpose | [805] | settled, needs code |
+| D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | It agrees like a count that the game answered, and nothing is in doubt | [203], [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
