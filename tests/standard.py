@@ -1990,7 +1990,7 @@ class Examples(Text):
         there = {fuel: 20, **{("aurora", who): 1 for who in crew}}
         self.assertTrue(follow(there, 152, [fly]).works)
         self.assertEqual(follow({spot: units for spot, units in there.items() if spot[1] != "hauler"}, 152, [fly])[:2], (False, "Fly to Borealis"))
-        self.has("501", "A pilot is there if they are inside ([101]), a ship or a slot if the books hold it and somebody counted it ([203] (8)). What is hired is there if a record shows the deal.")
+        self.has("501", "A pilot is there if they are inside ([101]), a ship or a facility with its slots if the books hold it and somebody counted it ([203] (8)). What is hired is there if a record shows the deal.")
         self.has("503", f"The plan that fetches the water leaves {sales} − {fetched} = {sales - fetched} cr, and the station seems to keep itself. But the game's list of ships names no hauler, and nobody shows that one is hired. "
                  f"So the plan fails at its first step. To buy at Aurora takes no ship: {sales} − {bought} = {up(sales - bought)} cr, and the station draws on its capital.")
 

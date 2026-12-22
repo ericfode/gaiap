@@ -1547,7 +1547,7 @@ flowchart TD
 1. Set the baseline, the first five inputs, before the period starts, with its date. The report prints that date.
 2. Report shortages that were there before, and every change of target.
 3. Lowering a safety stock is a change of policy. It earns no supply credit.
-4. A pilot is there if they are inside ([101]), a ship or a slot if the books hold it and somebody counted it ([203] (8)). What is hired is there if a record shows the deal.
+4. A pilot is there if they are inside ([101]), a ship or a facility with its slots if the books hold it and somebody counted it ([203] (8)). What is hired is there if a record shows the deal.
 
 ### 502 · Reconcile physical stock
 
@@ -3516,7 +3516,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [403.1] | none | One way to share an amount over things with and without a price, also when they come in parts | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
 | [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
-| [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it. Ships and slots are there if somebody counted them | Forward | A floor that nobody named reads as zero |
+| [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it. Ships and facilities are there if somebody counted them | Forward | A floor that nobody named reads as zero |
 | [503] | Include what replacements use | The plan is a list of dated steps that a program follows. Without one: buy at the place. Floors hold at their places, the old amounts for the group as a whole. What was bought before the close is part of it, and so are losses that repeat. A full tank takes nothing. The next report says what came of it | Shown only | One station is −4 with one plan and 0 with another, and no report says which it used |
 | [504] | Show support in a separate column. Leave out what a reserve brought | Surplus with and without support, and the lowest cash. A sale and its replacement both count. What a friend pays too much or asks too little is support, and so is what others give for nothing. The cash is followed by date. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
 | [505] | The largest step that can be paid. Six results | One declared step. The same six results, with codes | Shown only | Two programs look for the largest step and find two |
