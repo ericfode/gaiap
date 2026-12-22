@@ -1194,7 +1194,7 @@ flowchart TD
 1. This rule covers jobs, assets under construction, goods on the way or with others, claims, advances, money set aside, assets out of reach and unexplained lines.
 2. The age runs from the last outside evidence: a game record or a count, never a statement of the group itself. If a date is agreed, such as the due date of a loan, the age runs from that date.
 3. The limit is 7 days. The policy may set less for a kind, or up to 30 days with a reason that is printed.
-4. Past the limit, keep only what a refund right, a count or a payment record shows will come back. The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing. This rule comes before [306]: what it writes off is not tested against bids any more.
+4. Past the limit, keep only what a refund right, a count or a payment record shows will come back, or has come back by the knowledge cutoff ([806] (4)). The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing. This rule comes before [306]: what it writes off is not tested against bids any more.
 5. Unexplained goods or money that were found never become income by waiting.
 6. A new name, a new purpose, a split or a move to another own place does not restart the age. Nor does a new loan to a party that paid back an old one within the limit before or after, up to what it paid back.
 7. If something comes back after all, it is a recovery. If evidence shows later what it was, correct the entry ([204]).
@@ -2140,7 +2140,7 @@ flowchart TD
 **An open item is material if a verdict depends on what it turns out to be.**
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
-2. For each open item find the worst and the best value it could have for the group (table below).
+2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
@@ -2156,8 +2156,8 @@ flowchart TD
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held for use that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
-| What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
-| What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
+| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
+| What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
@@ -2191,7 +2191,7 @@ The verdict changes, so 5 cr are material here.
 
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
-> **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr.
+> **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr. A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.
 
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
 
@@ -2206,7 +2206,7 @@ The verdict changes, so 5 cr are material here.
 1. Fix in the policy how long a period is, and how long after its end evidence is still let in. Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).
 2. Print the lowest free cash inside the period, and the lowest stock of each item that is for use ([306]) or has a floor ([501]), with their times.
 3. List by kind, with number and amount, what happened between the end of the period and the knowledge cutoff: deals that were undone, loans repaid, goods that came back or went back, ships lost, counts that found something else than the books, and all the rest.
-4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
+4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)). What was open at the end and was paid, came back or was finished by then, as a record shows, stays on the list of the end, and only the rest is in doubt ([318], [805]).
 5. Print how many entries, and how many credits, were admitted after the end of the period. Print which corrections ([204]) had been observed before the cutoff of the report they correct. Somebody knew, and the report did not say so.
 6. Where a rule looks back over periods ([306], [503], [602]), each of them is at least 7 days long. An average is then taken for as many days as the report has.
 7. Choose an end at which somebody else counts for you.
@@ -2227,6 +2227,8 @@ Goods, tanks and the treasury need a count of your own either way.
 A reader who sees only 100 and 152 misses that the station nearly ran dry.
 
 > **Example, a report for each day.** Lantern lost ships of 40, 0 and 35 cr in the last three weeks, and one of 55 cr today. Nothing was lost in the last three days, so day by day every loss would be called one-time. Week by week 40 and 35 cr are above 55 ÷ 10 = 5.50 cr, and the loss repeats.
+
+> **Example, paid after the end.** Vega has owed 200 cr since day 1. The period ends on day 14, and evidence is let in until day 16. At the end the claim is 14 − 1 = 13 days old, past the limit of 7. On day 15 Vega pays 150 cr. The report shows 200 cr owed and doubts 200 − 150 = 50 cr.
 
 > **Example, seen and not said.** The report for days 1 to 7 let evidence in until day 9. A loss of 40 cr was seen on day 8 and booked on day 10. The next report prints it as a correction that had been seen 9 − 8 = 1 day before the cutoff.
 

@@ -1327,7 +1327,7 @@ class Reports(Books):
         self.settles("D75", [int(self.answer(name)["low"]) for name in ("earned", "solvent")], [cr(420 - 500), cr(1000 + 500 - 1300 - 500)])
 
     def test_805_plates_with_a_friend(self):
-        self.says(805, "| What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes.")
+        self.says(805, "| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes.")
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})
         kept = begin("p", 6 * DAY, "parcel", "parcel-1", "aurora", goods("plate", 10), party="pilot-5")
         self.close(first, kept, count("c", 7 * DAY, 100))
@@ -1354,7 +1354,7 @@ class Reports(Books):
         return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
 
     def test_805_paid_in_at_the_last_moment(self):
-        self.says(805, "| What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403]) |")
+        self.says(805, "| What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) |")
         self.settles("D76", self.one_night(), [cr(100 + 500 - 300 - 500)] * 2)
 
     def test_805_a_dear_ship_for_one_night(self):
@@ -1365,6 +1365,31 @@ class Reports(Books):
         self.close(first, paid, count("c", 7 * DAY, 600), quotes=[quote("hauler", "bid", 90, 1, 7 * DAY)])
         self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [cr(500 - 80), cr(100 + 500 - 300)])
         self.settles("D79", [int(self.answer(name)["low"]) for name in ("earned", "solvent", "pays-debts")], [cr(420), cr(300 - 410), cr(300 - 410)])
+
+    def test_805_a_dear_ship_paid_after_the_end(self):
+        self.says(805, "A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.")
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")],
+                                           "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        sold = event("s", "sell", 7 * DAY - HOUR, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [line("receivable", 500, lot="claim-1")]}, place="aurora", party="pilot-5")
+        paid = event("p", "collect", 7 * DAY + HOUR, {"from": [line("receivable", 500, lot="claim-1")], "to": [CASH]}, party="pilot-5")
+        self.close(first, sold, paid, count("c", 7 * DAY, 100), quotes=[quote("hauler", "bid", 90, 1, 7 * DAY)])
+        self.settles("D90", [int(self.answer("solvent")[key]) for key in ("value", "low")], [cr(300), cr(300 - 410)])
+
+    def test_805_an_entry_without_a_record(self):
+        self.says(805, "| Entry or result without a record, or that somebody only asserts | It did not happen | It happened |")
+        told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
+        self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
+
+    def test_806_paid_after_the_end(self):
+        self.says(806, "On day 15 Vega pays 150 cr. The report shows 200 cr owed and doubts 200 − 150 = 50 cr.")
+        week = 7 * DAY
+        sold = event("s", "sell", DAY, {"goods": [goods("plate", 10, 200)], "by": [line("receivable", 200, lot="claim-1")]}, place="aurora", party="vega")
+        paid = event("p", "collect", 15 * DAY, {"from": [line("receivable", 150, lot="claim-1")], "to": [CASH]}, party="vega")
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), sold, count("c", 2 * week, 1000 - 80), paid,
+                   period={"fromMs": str(week), "toMs": str(2 * week), "knownByMs": str(16 * DAY)})
+        self.assertEqual(self.holds("receivables"), cr(200))
+        self.settles("D89", [int(row["amount"]) for row in self.statement["doubts"] if row["kind"] == "sits-still"], [cr(200 - 150)])
 
     def test_312_money_for_one_night(self):
         self.says(312, "At the close of day 7 the assets are 100 + 500 = 600 cr and the debts 300 + 500 = 800 cr, and 600 − 800 = −200 cr.")

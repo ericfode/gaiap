@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 413 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 17 |
+| settled | The text decides, and nothing else is missing | 414 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 22 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 67 |
 | refused | No rule, on purpose | 16 |
 | open | Nobody can settle it with what is known | 7 |
@@ -344,6 +344,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled |
 | T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled, needs code |
+| T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -420,6 +421,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P69 | How does a program know what a pilot holds? | Implementer, members | The policy lists lockers and ships below the pilot. None listed: unknown | [1009] | settled |
 | P70 | Which right, line, item, service or difference "matters"? A program cannot tell | Implementer | Each place names its test: what a purpose needs, what is not zero, a use or a floor, a baseline of its own, the limit of the policy, a tenth of the total | [313], [500], [600], [606], [806], [1007] | settled |
 | P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that count. Terms that divide it otherwise come first | [101], [902] | settled, needs a format |
+| P72 | A claim past its limit is paid two days after the end. Is it in doubt? | Implementer, lender | What was paid, came back or was finished by the cutoff is open no more. It stays on the list of the end | [806], [318], [805] | settled, needs code |
+| P73 | A deal with a friend has no record either. Which row of the table counts? | Implementer | The worst and the best of all rows that fit. An entry happened or did not, as a whole | [805] | settled |
 
 ## The leader asks, the report was silent
 
@@ -606,6 +609,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
 | D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | 0 | [1009] | settled, needs code |
 | D88 | What the books do not keep, in the lists of `close` | Named, so that a reader can tell empty from forgotten | Not named: who controls the group, private deals, the rules it departs from, the game version, how many pilots could empty the treasury | [606] | settled, needs code |
+| D89 | A claim that was paid after the end and before the cutoff, `close` | Only the rest is in doubt | All of it is, as if nobody had paid. `flow` follows since d5f3d98 | [806], [318], [805] | settled, needs code |
+| D90 | A friend who pays a dear price after the end, `close` | What is above the independent price could go back | No doubt at all | [805] | settled, needs code |
+| D91 | An entry without a record, `close` | It happened or it did not, as a whole | What was sold and what it cost are taken apart: a sale for 200 cr of goods that cost 80 cr stands between −80 and 200 cr and not between 0 and 120 cr | [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

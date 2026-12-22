@@ -1163,7 +1163,7 @@ class Examples(Text):
                  f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
                  f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
                  "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
-        self.row("805", "What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403])",
+        self.row("805", "What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403])",
                  "It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
@@ -2195,7 +2195,8 @@ class Examples(Text):
         self.assertLess(net - above, 0)
         self.has("805", f"Lantern has {held} cr and owes {owed} cr. On day 7 a friend pays {paid} cr in cash for a hauler that Vega would have bought for {bid} cr. "
                  f"The assets are {held} + {paid} = {held + paid} cr, and {held + paid} − {owed} = {up(net)} cr. "
-                 f"At worst {paid} − {bid} = {above} cr go back, and {net} − {above} = {up(net - above)} cr.")
+                 f"At worst {paid} − {bid} = {above} cr go back, and {net} − {above} = {up(net - above)} cr. "
+                 "A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.")
 
     def test_805_nobody_bids(self):
         held, plates, owed = 100, 100, 150
@@ -2246,6 +2247,13 @@ class Examples(Text):
         self.assertTrue(end < seen <= cutoff < booked)
         self.has("806", f"The report for days 1 to {end} let evidence in until day {cutoff}. A loss of {lost} cr was seen on day {seen} and booked on day {booked}. "
                  f"The next report prints it as a correction that had been seen {cutoff} − {seen} = {cutoff - seen} day before the cutoff.")
+
+    def test_806_paid_after_the_end(self):
+        since, end, paid_on, cutoff, limit, owed, paid = 1, 14, 15, 16, 7, 200, 150
+        self.assertTrue(end - since > limit and end < paid_on <= cutoff)
+        self.has("806", f"Vega has owed {owed} cr since day {since}. The period ends on day {end}, and evidence is let in until day {cutoff}. "
+                 f"At the end the claim is {end} − {since} = {end - since} days old, past the limit of {limit}. On day {paid_on} Vega pays {paid} cr. "
+                 f"The report shows {owed} cr owed and doubts {owed} − {paid} = {owed - paid} cr.")
 
     def test_902_own_shares_are_no_asset(self):
         each = 500
