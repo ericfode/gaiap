@@ -33,7 +33,7 @@ class Losses:
 
     def shot_down(self):
         story = self.story
-        for one in self.fact.told.get("drone_destroyed", ()) if self.lead else ():
+        for one in self.fact.told.get("drone_destroyed", ()):
             pilot, lot = story.export.pilots.get(one.get("ownerId") or self.pilot), None
             if one["droneId"] in story.fleet.gone or not pilot:
                 continue
@@ -49,7 +49,7 @@ class Losses:
 
     def razed(self):
         story = self.story
-        for base in dict.fromkeys(one.get("baseId") for one in self.fact.told.get("base_destroyed", ()) if self.lead):
+        for base in dict.fromkeys(one.get("baseId") for one in self.fact.told.get("base_destroyed", ())):
             plant = [{"lot": id} for id, lot in story.lots.items() if id == f"station:{base}" or id.startswith("facility:") and lot.place == base]
             goods = [line(unit, units, {"place": place}) for (place, unit), units in sorted(story.free.items()) if place in (base, f"bunker:{base}") and units > 0]
             if plant or goods:

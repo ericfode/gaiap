@@ -3033,6 +3033,8 @@ class Said(Small):
             ({"scout": 3, "miner": 1}, [{"droneId": "drone-1", "droneType": "mk1"}], 0, unknown),
             ({}, [{"droneId": "drone-1", "droneType": "mk1"}], 0, unknown),
             ({"scout": 3}, [{"droneId": "drone-1", "droneType": "scout", "ownerId": "vega"}], 0, {}),
+            ({"scout": 1, "miner": 1}, [{"droneId": "drone-1", "droneType": "miner"}, {"droneId": "drone-2"}], 1000, {}),
+            ({"scout": 1}, [{"droneId": f"drone-{at}", "droneType": "scout"} for at in (1, 2)], 500, unknown),
         ):
             world, spent = self.launched(**drones), 500 * sum(drones.values())
             for one in told:
@@ -3041,16 +3043,27 @@ class Said(Small):
             self.assertEqual((self.ends(world), self.noted()), ({name: amount for name, amount in sums.items() if amount}, noted), told)
 
     def test_an_outpost_that_is_destroyed_takes_its_store_and_its_buildings_with_it(self):
-        for base, lost in ("aurora", 26_600), ("borealis", 0):
+        for base, hall, lost in ("aurora", 25_000, 26_600), ("aurora", 0, 1600), ("borealis", 25_000, 0):
             world = self.stocked()
             world.fact(None, "command", {}, [("asset:faction_treasury", "equity:opening_balance", "cr", 30_000, "starter_capital")], seen=False)
-            world.fact("pilot-1", "command", world.command("spacemolt_facility", "build", facility_id="hall-1", facility_type="hall"), [
-                ("asset:ppe:facilities:aurora", "asset:faction_treasury", "cr", 25_000, "internal_transfer")])
+            if hall:
+                world.fact("pilot-1", "command", world.command("spacemolt_facility", "build", facility_id="hall-1", facility_type="hall"), [
+                    ("asset:ppe:facilities:aurora", "asset:faction_treasury", "cr", hall, "internal_transfer")])
             world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [("stock:lockbox:aurora:water", WATER, "item:water", 4, "internal_transfer")])
             for _ in range(2):
                 self.hears(world, "pilot-1", "base_destroyed", detail={"baseId": base, "ownerId": "lantern", "attackerId": "vega"})
-            sums = {"asset:cash": 13_000, "asset:stock": 2000 - 1600 * bool(lost), "asset:plant": 25_000 - 25_000 * bool(lost), "expense:loss": lost, "equity:opening": -40_000}
+            sums = {"asset:cash": 38_000 - hall, "asset:stock": 2000 - 1600 * bool(lost), "asset:plant": hall * (not lost), "expense:loss": lost, "equity:opening": -40_000}
             self.assertEqual((self.ends(world), self.noted()), ({name: amount for name, amount in sums.items() if amount}, {}))
+
+    def test_an_outpost_that_is_destroyed_takes_nothing_that_stands_there_for_sale(self):
+        world = self.stocked()
+        world.post("station_ppe:aurora:act_9", None, START, None, [("asset:ppe:owned_bases:aurora", "equity:opening_balance", "cr", 700, "starter_capital")])
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order", item_id="water", quantity=2, quantity_listed=2, price_each=9), [
+            ("stock:market_escrow:pilot-1:aurora:water", "expense:cogs_volume:water", "item:water", 2, "internal_transfer"), ("expense:cogs_volume:water", WATER, "item:water", 2, "internal_transfer")])
+        self.assertEqual(self.ends(world), {"asset:cash": 8000, "asset:stock": 2000, "asset:plant": 700, "equity:opening": -10_700})
+        self.hears(world, "pilot-1", "base_destroyed", detail={"baseId": "aurora", "ownerId": "lantern", "attackerId": "vega"})
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 8000, "asset:stock": 2000, "expense:loss": 700, "equity:opening": -10_700}, {}))
+        self.assertEqual([event["data"] for event in self.events("lose")], [{"cause": "combat", "plant": [{"lot": "station:aurora"}]}])
 
     def test_the_last_warning_about_rent_is_listed(self):
         world = World(["pilot-1"], 10_000)
