@@ -704,6 +704,22 @@ class Reports(Books):
         self.close(has, lent, paid)
         self.assertEqual([self.holds("plant"), self.holds("borrowings"), self.net(), self.holds("cash")], [cr(80), cr(495), 0, cr(595)])
 
+    def test_309_robbed_by_a_friend(self):
+        self.says(309, "The names say that 40 cr went to a friend of the officer, and 64 − 40 = 24 cr to raiders.")
+        robbed = [event(f"x-{party}", "lose", DAY, {"cause": "robbery", "goods": [goods("crate", units)]}, place="quarry", party=party) for party, units in (("pilot-5", 5), ("stranger-1", 3))]
+        self.close(begins(1000, goods("crate", 8, 64, place="quarry")), *robbed)
+        lost = next(row for row in self.statement["performance"] if row["line"] == "casualties")
+        self.assertEqual([int(lost[key]) for key in ("amount", "related", "unknown")], [cr(64), cr(40), cr(24)])
+
+    def test_314_for_those_who_stay(self):
+        self.says(314, "After 7 days 84 × 7 ÷ 28 = 21 cr are earned and owed. If the pilot leaves then, nobody has paid for that work, and the 21 cr are a contribution ([312]).")
+        owed = event("w", "spend", 7 * DAY - HOUR, {"by": [line("payable", 21, lot="stay-2")], "into": [line("labor", 21)]}, party="pilot-2")
+        leaves = event("x", "apply", 8 * DAY, {"from": [line("contributed", 21)], "to": [line("payable", 21, lot="stay-2")]}, party="pilot-2")
+        self.close(begins(1000), owed)
+        self.assertEqual([self.holds("payables"), self.net()], [cr(21), -cr(21)])
+        self.close(begins(1000), owed, leaves, days=9)
+        self.assertEqual([self.holds("payables"), self.net(), self.holds("contributed"), self.holds("cash")], [0, -cr(21), cr(21), cr(1000)])
+
     def test_310_a_bill_that_nobody_pays(self):
         self.says(310, "The result is 200 − 80 − 200 = −80 cr.")
         claim = line("receivable", 200, lot="bill-1")

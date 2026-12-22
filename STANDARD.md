@@ -1046,7 +1046,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 **A loss counts in full, when it happens, with its cause. Help comes on another line.**
 
-1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost, what is in the jobs on board. Name the cause: fight, robbery, accident, seizure, decay, theft by a member.
+1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost, what is in the jobs on board. Name the cause: fight, robbery, accident, seizure, decay, theft by a member. Name who did it, if the game or a witness says so. What a related party took stands among the dealings with friends too ([317]).
 2. A payout is a recovery. Never set it off against the loss. It counts when it is paid, or when a policy in force makes it certain. The game pays by itself, the lower of cover and value.
 3. A premium is an advance that is used up day by day over the days of the policy. If the policy ends early, because it paid, the ship is gone or a new one takes its place, what the insurer gives back is your own money. The rest is used up that day.
 4. What drifts in your own wreck is lost, because [anyone may loot it](https://spacemolt.com/docs/wrecks). What you get back is a recovery, at the cost at which it was lost. The trip that fetched it is a cost.
@@ -1062,6 +1062,8 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 | Recoveries: 60 + 12 | 72 |
 | Net, shown beside and never instead: 110 − 72 | 38 |
 
+> **Example, robbed by a friend.** Goods of 64 cr were robbed at Quarry this week. The cause is the same for all of them. The names say that 40 cr went to a friend of the officer, and 64 − 40 = 24 cr to raiders.
+
 > **Example, a new policy.** 14 cr of a premium are left when a policy for 21 cr takes the place of the old one, and the insurer gives 13 cr back. So 21 − 13 = 8 cr are paid. The new advance is 21 cr, and 14 − 13 = 1 cr is used up. Had the ship been captured, all 14 cr would be used up that day.
 
 ### 310 · Loans, deposits and guarantees
@@ -1071,7 +1073,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 **What must go back is never income. What was lent is never a cost, until it is clear that it will not return.**
 
 1. The amount lent is a claim of the lender and a debt of the borrower.
-2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term. Without agreed terms there is none.
+2. Interest builds up with time, by the terms: the amount for the whole term × time passed ÷ term. Without agreed terms there is none. Interest is a cost of its period, never a part of what the loan pays for.
 3. Money that others may take back on demand is a deposit. Show it apart from other debts and compare it with free cash at every close ([705]).
 4. A claim that is past due is tested by [318]. What evidence does not show to return is written off as uncollectible, and so is a claim that the group gives up, whoever owed it. If it is paid after all, that is a recovery.
 5. Show collateral, due dates and what is overdue. A thing pledged for two debts is printed with both.
@@ -1079,7 +1081,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 7. Whoever owns a station with a mission service insures the freight posted there, [since version 0.611.0](https://spacemolt.com/changelog). That cover is a guarantee. Fee and premium are revenue when the game pays them. A cover paid out is a cost. What the carrier pays back is a recovery.
 8. Money for a part of later sales or output is a loan. So is the price of a thing that the group sells and goes on using ([317] (8)). If a total is agreed, each payment pays back loan ÷ total of itself, at most all of it, and the rest is interest. Without a total all of it is interest. What is left of the loan when the deal ends is a one-time gain ([314] (4)).
 
-> **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost.
+> **Example.** Lantern lends Vega 100 cr for 10 days at 10 cr of interest. After 4 days Lantern has a claim of 100 and interest of 10 × 4 ÷ 10 = 4. Vega's books show the same 4 as a cost. If Vega builds a ship with the 100 cr, the ship costs 100 and not 100 + 4 = 104 cr.
 
 > **Example, a tenth of the sales.** Vega pays 1,000 cr for a tenth of the plate sales until 1,500 cr have come back. Sales of 3,000 cr bring Vega 3,000 ÷ 10 = 300 cr. Of these 300 × 1,000 ÷ 1,500 = 200 pay the loan back, and 300 − 200 = 100 cr are interest. As a sale, the 1,000 cr would be profit on the day they came.
 
@@ -1178,9 +1180,9 @@ flowchart LR
 1. What is owed for the period = finished cycles × rate. When the rate changes, each cycle counts at its own: 40 cycles at 3 cr and 46 at 4 cr are 40 × 3 + 46 × 4 = 304 cr. A cycle belongs to the period in which it ends. It is a cost of the period, except the part that goes into goods ([305]).
 2. What is not paid is a debt.
 3. No cost for cycles in which the game charges nothing, such as a paused, damaged or unfinished facility. A pause that no record shows did not happen.
-4. If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain. It does not lower the cost.
+4. If the game, or somebody without a tie, forgives the debt, or if it ends without payment, that is a one-time gain. It does not lower the cost. If a friend or an unknown party was to be paid, it is a contribution ([312]).
 5. Compare upkeep goods used with upkeep goods required. What was not delivered is service not given, never a saving.
-6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What all who have the same right get by one rule is a distribution ([902]). What only some of them get is pay. Money that stays the group's is an own transfer ([317]).
+6. What a pilot inside may keep for their work is pay: a cost when it is earned, and a debt until they take it or spend it on themselves. What is promised to those who stay is earned day by day. What all who have the same right get by one rule is a distribution ([902]). What only some of them get is pay. Money that stays the group's is an own transfer ([317]).
 
 | Rent of 3 cr a cycle, one day | cr |
 |---|---:|
@@ -1189,6 +1191,8 @@ flowchart LR
 | Still owed: 258 − 200 | 58 |
 
 > **Example, pay.** `pilot-2` sells goods of the group for 60 cr and may keep one tenth. Sales are 60 cr and pay is 60 ÷ 10 = 6 cr. Of the 60 cr in the wallet, 6 are owed to `pilot-2` and 60 − 6 = 54 belong to the group.
+
+> **Example, for those who stay.** Whoever stays 28 days gets a hauler of 84 cr. After 7 days 84 × 7 ÷ 28 = 21 cr are earned and owed. If the pilot leaves then, nobody has paid for that work, and the 21 cr are a contribution ([312]).
 
 ### 315 · Fines, bounties and seizures
 
@@ -1233,7 +1237,7 @@ flowchart LR
 1. Transfers, sales, fees and rent between members cancel. Goods keep the cost the group paid. Only what outsiders took stays as a cost.
 2. An own order filled by an own pilot is a transfer. Keep its price: public counters count it as a sale ([1101]).
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
-4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
+4. For each related party print sales, purchases, loans, balances, goods held and what it took ([309]). Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
 6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. In the other order it is the same: what was bought from a party and goes back to it was not bought. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, and each unit once. What comes back keeps its old cost. What goes back leaves at the price it came for, as priced units, at most with all that its pool holds. Only the difference between the two prices counts, for all matched units of one deal together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
@@ -2163,6 +2167,7 @@ Fourteen ways in which a purpose looks better or worse than it is:
 | Where did every credit, unit, hour and token go? | The ends, sentence 2 |
 | What came of it? | The purposes, sentence 6 |
 | Which station, pilot or good brings it in, and which uses it up? | [602] (8) |
+| Who pays us, who gets our money, and what did the pilots do whom we pay? | [602] (8) by party, [1009] |
 | Where does a credit earn most? After how long has it earned itself? | [602] (10) |
 | Would our goods have brought more as they were? | The leaks, sentence 12 |
 | What do we save if we stop it? | What it used, less its share of divided costs, sentence 6 |
@@ -3516,12 +3521,12 @@ A group without earlier books starts the same way. Its first report has no compa
 | [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product, and jobs count toward the limit of what is for use | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
-| [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss. The premium ends with the policy | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
+| [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss, and who did it. The premium ends with the policy | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
 | [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice, money for a part of later sales as a loan | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
 | [312] | By terms | Friends give capital, also by forgiving a debt, others give support. What goes back soon was a loan. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |
 | [313] | Capitalize identifiable rights | Four tests. What the other side can end is a cost | Opening. Write off rights that fail | A treaty of 50 cr is an asset until the partner leaves the next day |
-| [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
+| [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get. What is promised to those who stay is earned day by day | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
 | [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts and agreed buy-backs in either order, buyers who join, goods that may be returned, things that are sold and still in use, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |

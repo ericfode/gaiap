@@ -1611,6 +1611,23 @@ class Examples(Text):
         cheap, dear = 40, 4
         self.has("314", f"When the rate changes, each cycle counts at its own: {cheap} cycles at {rate} cr and {cycles - cheap} at {dear} cr are {cheap} × {rate} + {cycles - cheap} × {dear} = {cheap * rate + (cycles - cheap) * dear} cr.")
 
+    def test_309_who_did_it(self):
+        lost, friend = 64, 40
+        self.has("309", "Name who did it, if the game or a witness says so.",
+                 f"Goods of {lost} cr were robbed at Quarry this week. The cause is the same for all of them. The names say that {friend} cr went to a friend of the officer, and {lost} − {friend} = {lost - friend} cr to raiders.")
+        self.has("317", "goods held and what it took ([309]).")
+
+    def test_310_interest_is_no_part_of_a_ship(self):
+        lent, term, whole, passed = 100, 10, 10, 4
+        interest = whole * passed // term
+        self.has("310", f"If Vega builds a ship with the {lent} cr, the ship costs {lent} and not {lent} + {interest} = {lent + interest} cr.")
+
+    def test_314_for_those_who_stay(self):
+        hauler, days, stayed = 84, 28, 7
+        owed = Fraction(hauler * stayed, days)
+        self.assertEqual(owed, 21)
+        self.has("314", f"Whoever stays {days} days gets a hauler of {hauler} cr. After {stayed} days {hauler} × {stayed} ÷ {days} = {owed} cr are earned and owed. If the pilot leaves then, nobody has paid for that work, and the {owed} cr are a contribution ([312]).")
+
     def test_314_pay(self):
         sales, tenth = 60, 10
         pay = sales // tenth

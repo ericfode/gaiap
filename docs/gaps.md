@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 519 |
+| settled | The text decides, and nothing else is missing | 523 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -183,7 +183,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
-<details><summary><b>53 more rows, all settled</b></summary>
+<details><summary><b>55 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -240,6 +240,8 @@ Every command of the public API description of 21 December 2026 was held against
 | M55 | A policy pays, its ship is captured, or a new policy takes its place. What becomes of the premium for the days that are left? | Lender, implementer | What comes back is own money. The rest is used up that day | [309] | settled |
 | M56 | The rent at an empire station follows the cost of its power and life support, and the rate changes from day to day | Implementer | Each cycle counts at its own rate | [314] | settled |
 | M57 | A berth, a cover or an option is paid ahead. When is it earned? | Implementer | As the time passes, just as the buyer uses it up. Without an end, when nobody can call on it any more | [302] | settled |
+| M58 | A loan pays for a station that is being built. Is the interest a part of the station? | Reader, lender | No. It is a cost of its period | [310] | settled |
+| M59 | Whoever stays four weeks gets a hauler. When does it cost something? | Implementer, members | It is earned day by day. If the pilot leaves before, what was earned is a contribution, because nobody paid for the work | [314], [312] | settled |
 
 </details>
 
@@ -303,7 +305,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 
-<details><summary><b>133 more rows, all settled</b></summary>
+<details><summary><b>134 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -440,6 +442,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T81 | A friend needs credits. Lantern buys plates from the friend for 100 cr and sells them back ten days later for 120 cr, as agreed. The report shows stock, then a trade with a profit. It never says that a friend owed 100 cr | Lender | It was a loan to the friend. The plates were not Lantern's, and the 20 cr are interest | [317], [310], [102] | settled |
 | T88 | The issuer sells a tenth of all later sales for 1,000 cr. The right is handed over and paid, the buyer is outside, and the day shows 1,000 cr of profit | Lender, buyer of shares | It is a loan. What is paid for it is interest, and part of each payment pays the loan back if a total is agreed | [310], [302], [902] | settled |
 | T89 | The refinery is sold to Vega for six times its cost, and a rent that nobody else pays brings the money back | Lender, buyer of shares | What the group goes on using was not sold, unless it pays what others pay. The money is a loan | [317], [310] | settled |
+| T90 | A friend of the officer robs the hauler. The report says "robbery", and the leader thinks of raiders | Leader, members | Every loss names who did it, if the game or a witness says so. What a friend took stands among the dealings with friends | [309], [317], [602] | settled |
 
 </details>
 
@@ -564,7 +567,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L44 | A trading order earns 20 cr with a hauler that is never long at one station. Do its credits earn more than those in the shop? | Leader | What each purpose ties up on average stands beside its result, too. Things stand with the purpose that bought or began them | [602], [607] | settled, needs code |
 | L46 | We pay for a watch at Quarry. Does it help? | Leader | Nobody can show what it prevented, so that is no result. Beside its cost and its hours stand what was lost at its places now and before, and what one raid there could cost | [607], [507], [707] | settled, needs code |
 
-<details><summary><b>32 more rows, all settled</b></summary>
+<details><summary><b>33 more rows, all settled</b></summary>
 
 | Id | Question | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -600,6 +603,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L40 | When has a station earned what we put into it? | Leader | What it ties up ÷ its result, in periods | [602] | settled |
 | L43 | 200 things are open. Which of them should we find out first? | Leader | Under each open verdict stands first what moves it furthest, with what would settle it and whom to ask. What cannot change it needs no search | [805], [607] | settled |
 | L45 | The shop bought plates from Vega and sold them back to Vega for 40 cr more. The report says that nothing was sold, so the shop `costs`. Did it not earn them? | Leader | It did. A gain from outside on what went to and fro counts as a sale when a purpose is judged. The line of sales stays without it | [607], [317] | settled |
+| L47 | Who gets our money, and does a pilot whom we pay ever fly? | Leader | Every line can be cut by party. Pay and hours of each pilot stand in one row | [602], [1009] | settled |
 
 </details>
 
