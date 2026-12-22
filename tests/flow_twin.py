@@ -597,8 +597,9 @@ class Twin:
 
     def change(self, entry):
         out = defaultdict(int)
+        lane = lambda cell, spare: ("claim", cell.lot, cell.party) if code(cell) in OWED_US + spare else self.tank(cell)
         for move in entry.moves:
-            source, target = (cell if code(cell) in OWED_US else self.tank(cell) for cell in (move.source, move.target))
+            source, target = lane(move.source, ("asset:allowance",)), lane(move.target, ())
             if source != target:
                 out[source] -= move.amount
                 out[target] += move.amount

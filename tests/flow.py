@@ -2434,8 +2434,11 @@ class Owners(Case):
             owed = lambda books: books.sell(first, 24, "plate", 10, 100, 150, "purpose=shop party=ally", into=claim)
             lost = lambda books: books.add(last, 24, "lose", "party=ally", f"cr 150 {claim} > expense:credit")
             paid = lambda books: books.add(last, 24, "collect", "purpose=shop party=ally", f"cr 150 {claim} > {cash}", **typed)
-            self.assertEqual(ends(owed, lost, bid=15), [("costs", -100, -100)], first)
-            self.assertEqual(ends(owed, paid, bid=15), [("unknown", -100, 150 - 100)], first)
+            feared = lambda books: books.add(last, 24, "impair", "party=ally", "cr 150 asset:allowance lot=claim-1 > expense:credit lot=claim-1 estimated")
+            used = lambda books: books.add("0", 24, "lose", "party=ally", f"cr 150 {claim} > asset:allowance lot=claim-1")
+            for loss in ((lost,), (feared,), (feared, used)):
+                self.assertEqual(ends(owed, *loss, bid=5), [("costs", -100, -100)], (first, len(loss)))
+            self.assertEqual(ends(owed, paid, bid=5), [("unknown", -100, 150 - 100)], first)
 
     def test_what_nobody_paid_is_lost_only_once(self):
         cash, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"

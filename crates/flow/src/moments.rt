@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Class;
+use ledger::model::Sym;
 use crate::engine::{NO, Tanks};
 use crate::open::claims;
 use crate::scope::Scope;
@@ -14,6 +16,8 @@ struct Lanes {
 }
 
 type Coming = BTreeMap<u32, u32>;
+
+fn spare(class: &Class) -> bool { class.code == "asset:allowance" }
 
 pub fn settle(scope: &mut Scope) {
     let turns = turns(scope);
@@ -37,15 +41,21 @@ fn turns(scope: &Scope) -> Vec<usize> {
 impl Lanes {
     fn new(scope: &Scope) -> Lanes {
         let tanks = Tanks::new(scope);
-        let own = |cell: usize| (tanks.keys.len() + cell) as u32;
-        let of = (0..scope.cells.len()).map(|cell| if claims(scope.class(cell as u32)) { own(cell) } else { tanks.of[cell] }).collect();
-        Lanes { of, held: vec![0; own(scope.cells.len()) as usize] }
+        let mut owed: BTreeMap<(Sym, Sym), u32> = BTreeMap::new();
+        let mut of = tanks.of;
+        for cell in 0..of.len() {
+            let class = scope.class(cell as u32);
+            if !claims(class) && !spare(class) { continue; }
+            let next = (tanks.keys.len() + owed.len()) as u32;
+            of[cell] = *owed.entry((scope.own(cell as u32, 'l'), scope.own(cell as u32, 'w'))).or_insert(next);
+        }
+        Lanes { of, held: vec![0; tanks.keys.len() + owed.len()] }
     }
 
     fn change(&self, scope: &Scope, rank: usize) -> Vec<(u32, i128)> {
         let mut out: BTreeMap<u32, i128> = BTreeMap::new();
         for m in &scope.entry(rank).moves {
-            let (from, to) = (self.of[m.from as usize], self.of[m.to as usize]);
+            let (from, to) = (self.of[m.from as usize], if spare(scope.class(m.to)) { NO } else { self.of[m.to as usize] });
             if from == to { continue; }
             for (lane, sign) in [(from, -1), (to, 1)] {
                 if lane != NO { *out.entry(lane).or_insert(0) += sign * m.amount as i128; }
