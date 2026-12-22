@@ -2691,7 +2691,7 @@ class Examples(Text):
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. "
                  "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
                  "If a pool then holds too little, the rest came in without a price ([203] (7)). "
-                 "A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
+                 "What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "
