@@ -863,6 +863,17 @@ class Reports(Books):
         lines = {row["line"]: (row["amount"], row["repeats"]) for row in self.statement["performance"]}
         self.assertEqual(lines, {"casualties": (str(cr(55)), True), "recoveries": (str(cr(25)), False)})
 
+    def test_602_another_loss_every_week(self):
+        self.says(602, "| A raid, a fine, missing goods, and now a write-off | 50, 50, 50 | 50 | 5 | Repeat together: 3 of 3 |")
+        week, crates = 7 * DAY, lambda units: [goods("crate", units)]
+        rows = [begins(1000, goods("crate", 200, 200, place="aurora")), event("raid", "lose", DAY, {"cause": "raid", "goods": crates(50)}, place="aurora"),
+                spend("fine", week + DAY, "penalty", 50), event("gone", "lose", 2 * week + DAY, {"cause": "shrinkage", "goods": crates(50)}, place="aurora"),
+                event("off", "impair", 3 * week + DAY, {"cause": "price", "goods": [goods("crate", 100, 50)]}, place="aurora")]
+        self.close(*rows, period={"fromMs": str(3 * week), "toMs": str(4 * week), "knownByMs": str(4 * week + DAY)})
+        [row] = [row for row in self.statement["performance"] if row["line"] == "impairment"]
+        self.assertEqual(row["amount"], str(cr(50)))
+        self.settles("D73", [row["repeats"], int(self.answer("repeats")["value"])], [True, -cr(50)])
+
     def test_316_a_promise_whose_worst_cost_nobody_stated(self):
         self.says(316, "Where nothing limits it, or nobody stated it, say so beside the sum.")
         glass = {"as": "custody", "goods": [goods("glass", 5)]}

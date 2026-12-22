@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 349 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 49 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 51 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -332,6 +332,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
 | T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
+| T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -570,6 +571,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | All 80 cr go into distributions, and the result shows nothing | [312], [306] | settled, needs code |
 | D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | It takes the distribution, and a sale that nobody paid stays a profit of 120 cr | [310], [312] | settled, needs code |
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
+| D73 | Costs that never fall on the same line twice, `close` | Tested together too | Line by line only: a loss of 50 cr every week is one-time every week | [602] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

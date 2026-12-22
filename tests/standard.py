@@ -379,7 +379,13 @@ def by_price(amount, worth, rest):
 
 
 def repeats(past, now):
-    return sum(before * now > 0 and 10 * abs(before) >= abs(now) for before in past) > 1
+    return sum(before != 0 and before * now >= 0 and 10 * abs(before) >= abs(now) for before in past) > 1
+
+
+def one_time(costs):
+    rare = {line: amounts for line, amounts in costs.items() if not repeats(amounts[:3], amounts[3])}
+    *past, now = [sum(amounts[period] for amounts in rare.values()) for period in range(4)]
+    return [] if repeats(past, now) else [line for line, amounts in rare.items() if amounts[3]]
 
 
 def runs_from(last, due=None):
@@ -1758,6 +1764,16 @@ class Examples(Text):
             seen = sum(10 * before >= now for before in past)
             self.row("602", name, ", ".join(map(short, past)), short(now), short(now // 10), f"{'Repeats' if repeats(past, now) else 'One-time'}: {seen} of 3")
         self.assertEqual([repeats([1000, 2000, 4000], 8000), repeats([500, 500, 500], 10000), repeats([-3000, -3000, 0], 5000)], [True, False, False])
+
+    def test_602_another_loss_every_week(self):
+        lost = 50
+        turns = {name: [lost * (week == turn) for week in range(4)] for turn, name in enumerate(("raid", "fine", "missing", "write-off"))}
+        self.assertEqual([repeats(amounts[:3], amounts[3]) for amounts in turns.values()], [False] * 4)
+        self.assertEqual(one_time(turns), [])
+        self.assertEqual(one_time({"fuel": [30, 30, 30, 0], "raid": [0, 0, 0, 55]}), ["raid"])
+        self.assertEqual(one_time({"fuel": [30, 30, 30, 31], "raid": [0, 0, 1, 55], "fine": [0, 1, 0, 0]}), ["raid"])
+        self.row("602", "A raid, a fine, missing goods, and now a write-off", ", ".join([str(lost)] * 3), lost, lost // 10, "Repeat together: 3 of 3")
+        self.has("602", "If they repeat together, none of them is one-time.")
 
     def test_602_three_answers(self):
         result, grant, friend, cost = 12, 5, 20, 6

@@ -1692,9 +1692,9 @@ flowchart LR
 
 1. Show revenue from outside, support ([301], [312]), cost of sales, operating costs by kind, write-downs, losses with their cause ([309]), recoveries, finance costs, tax and the net result.
 2. Show dealings with related and unknown parties on rows of their own below each line ([317]).
-3. A line repeats if at least two of the three periods before ([806] (6)) had at least a tenth of this period's amount. Otherwise it is one-time.
+3. A line repeats if at least two of the three periods before ([806] (6)) had an amount on it, each at least a tenth of this period's. Otherwise it is one-time.
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
-5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale.
+5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What such a party sold to the group below the independent price ([403]) costs that price.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
@@ -1706,6 +1706,7 @@ flowchart LR
 | Ships lost | 40, 0, 35 | 55 | 5.50 | Repeats: 2 of 3 |
 | Insurance received | 0, 0, 30 | 25 | 2.50 | One-time: 1 of 3 |
 | Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |
+| A raid, a fine, missing goods, and now a write-off | 50, 50, 50 | 50 | 5 | Repeat together: 3 of 3 |
 
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no. They are the same if there was no such sale, but a friend asked 3 cr for fuel that Vega sells for 17 cr: 12 + 3 − 17 = −2 cr.
 
@@ -3123,7 +3124,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [600](#600--what-to-publish) | Six statements | Seven, with numbers | Shown only | "What came of it" has no place |
 | [601] | Position | Own lines for what is away, out of reach, unfinished or unpriced | Shown only | 30 cr with a friend count as ready |
-| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods. The result without one-time lines and without friends. Any line cut by place, pilot, item or party. What each place ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
+| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods, line by line and for all other costs together. The result without one-time lines and without friends. Any line cut by place, pilot, item or party. What each place ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
