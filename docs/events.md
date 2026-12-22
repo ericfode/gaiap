@@ -154,6 +154,7 @@ What moves: from → to. Money above, goods below.
 | `freight` | Carried by others | | `aid` | Given away |
 | `premium` | Insurance | | `other` | Anything else |
 | `waste` | Spoiled | | `distributed` | Shared out to members. No cost |
+| `disposal` | A ship that goes for less than it cost | | | |
 
 Add a detail after a colon: `fee:toll`, `loss:raid`. Two more words go into `into`: `stock` adds a cost to goods on a shelf, and `kind` lets the cost of a lot keep its own names.
 
@@ -418,6 +419,8 @@ Somebody told the same purchase twice. A `void` has the time of what it takes ba
 
 ### `post`
 
+Notes, shares and rare entries, line by line. It moves no goods: the other kinds do that, with their cost.
+
 ```json
 {"kind":"post","data":{"moves":[{"unit":"share:lantern","amount":"100",
   "from":{"account":"holder:outstanding","lot":"lantern"},"to":{"account":"holder:register","lot":"lantern","party":"pilot-1"}}]}}
@@ -569,7 +572,7 @@ Events of the same time have no order. The books find one, and the same events a
 
 | First | Then |
 |---|---|
-| By kind, in this order | `open`; `buy` `gain` `collect`; `begin` `amend`; `move` `use` `spend` `work`; `yield`; `sell` `earn` `pay` `lose`; `close`; `impair`; `gap`; `count`; what is given up |
+| By kind, in this order | `open`; `buy` `gain` `collect`; `begin` `amend`; `move` `use` `spend` `work` `achieve` `post`; `yield`; `sell` `earn` `pay` `apply` `lose`; `close`; `impair`; `gap`; `count`; what is given up |
 | What lacks its goods or its lot | Waits until another event of the moment brings them |
 | What still lacks its goods | Is booked. The goods it lacks are found, without a cause |
 | A till that is below zero when the moment is over | The credits it lacks are found, without a cause |
@@ -582,7 +585,7 @@ The program stops at the first event that it cannot book and says which one and 
 |---|---|
 | `Place moon is not in the policy` | A typing error would open a second shelf. The same for a purpose |
 | `trip-9 has not begun` | Something goes into or out of a lot that nobody began. The same after its end |
-| `ship:x is no ship or machine of these books. The lot of a time line is the ship` | Hours need a ship that the books know |
+| `hauler-9 is no ship or machine of these books. The lot of a time line is the ship` | Hours need a ship that the books know |
 | `trip-1 has collected cost. Say in into where it goes` | A lot cannot end while it holds a cost, goods or credits |
 | `The books work out this cost. Leave the amount out` | An `amount` on goods that you use, move or make |
 | `Say in weight how to share 4000` | Different things for one amount |
