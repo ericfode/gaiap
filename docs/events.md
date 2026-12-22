@@ -711,7 +711,7 @@ flowchart LR
 
 ### It goes back
 
-What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). The books correct the entry of that time.
+What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). The books correct the entry of that time. If somebody tells of the gift only afterwards, its entry says so at once.
 
 | Pilot-5, a friend, pays in 500.00 cr on day 2. On day 5 the friend gets back | `contributed` | `distributed` | `borrowed` on day 4 |
 |---|---|---|---|
@@ -883,6 +883,24 @@ sequenceDiagram
 ```
 
 The old journal and what is added are together the same bytes as a fresh run.
+
+### What stands behind a correction
+
+```mermaid
+flowchart LR
+  R(["receipt-7"]) --> L["late<br/>10 more crates, dearer"]
+  L --> F["sale/r2<br/>a higher average cost"]
+  F -. corrects .-> S["sale"]
+  Q(["receipt-4"]) --> S
+```
+
+| Why there is a correction | Its `evidence` in the journal | It has a record |
+|---|---|---|
+| Somebody told the event again or took it back | The receipts of the new version | If it names one. A `void` [without a receipt](../examples/book/cases/204-typed-away.ndjson) proves nothing, and the receipt of the old version only shows that it happened ([204](../STANDARD.md)) |
+| It follows from another event, like a new average cost | The `id` of that event. Its entry holds the receipts | If every entry that it names has one |
+| It follows from an event without an entry, like a new residual value | The receipts of that event | If it names one |
+
+If more than eight events are behind it, it names eight. An event without a receipt is always among them.
 
 ## What is refused
 

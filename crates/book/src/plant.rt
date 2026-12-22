@@ -131,7 +131,7 @@ pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
-fn worths(b: &Books, things: &[Thing], into: &[Line], parts: &[u64]) -> R<Vec<[u64; 2]>> {
+fn worths(b: &mut Books, things: &[Thing], into: &[Line], parts: &[u64]) -> R<Vec<[u64; 2]>> {
     let mut takers = weighed(things);
     b.test(&mut takers)?;
     let (mut known, mut open) = (0, 0);

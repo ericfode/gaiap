@@ -16,6 +16,7 @@ mod plant;
 mod price;
 mod shape;
 mod trade;
+mod trail;
 mod words;
 
 use std::collections::BTreeSet;

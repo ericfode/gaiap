@@ -169,6 +169,11 @@
   "cr expense:fee purpose=haul": "300",
   "cr expense:fee purpose=trade": "200"
  },
+ "204-typed-away": {
+  "cr asset:cash place=treasury": "12000",
+  "cr equity:opening": "-10000",
+  "cr revenue:service:guest place=aurora party=guests": "-2000"
+ },
  "205-one-tick": {
   "cr asset:cash place=treasury": "12000",
   "cr asset:stock place=aurora item=water": "19200",

@@ -44,7 +44,7 @@ pub fn cuts(b: &mut Books, cell: u32, at: Dims, amount: u64, worth: [u64; 2]) ->
     ])
 }
 
-pub fn tests(b: &Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) -> R<Vec<Taker>> {
+pub fn tests(b: &mut Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) -> R<Vec<Taker>> {
     let mut out = Vec::new();
     for (g, parts) in goods.iter().zip(parts) {
         for (line, units) in into.iter().zip(parts) {

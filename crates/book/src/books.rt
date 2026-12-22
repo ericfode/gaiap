@@ -128,6 +128,19 @@ pub enum Old {
     Loan(Sym, Loan),
     Toll(Sym),
     Moved(u32, u64),
+    Seen(Mark),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    Cell(u32),
+    Lot(Sym),
+    Deal(Sym, Sym),
+    Gift(Sym, Sym),
+    Trip(Sym, Sym, When),
+    Loan(Sym),
+    Toll(Sym),
+    Pool(Sym, Sym, Sym),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -226,6 +239,27 @@ fn cut(ends: &[(u32, u64)], total: u64) -> Vec<(u32, u64)> {
     ends.iter().zip(split(total, &held).unwrap_or(held.clone())).map(|(end, amount)| (end.0, amount)).collect()
 }
 
+impl Old {
+    pub fn mark(&self) -> Mark {
+        match self {
+            Old::Lot(lot, _) => Mark::Lot(*lot),
+            Old::Gone(deal, _) => Mark::Deal(deal.event, deal.item),
+            Old::Trip(trip, _) => Mark::Trip(trip.place, trip.unit, trip.when),
+            Old::Gift(gift, _) => Mark::Gift(gift.event, gift.item),
+            Old::Loan(event, _) => Mark::Loan(*event),
+            Old::Toll(place) => Mark::Toll(*place),
+            Old::Moved(cell, _) => Mark::Cell(*cell),
+            Old::Seen(mark) => *mark,
+        }
+    }
+
+    pub fn wrote(&self) -> bool { !matches!(self, Old::Seen(_)) }
+
+    pub fn read(&self) -> bool {
+        matches!(self, Old::Seen(_) | Old::Lot(_, Some(_)) | Old::Gone(_, Some(_)) | Old::Trip(_, Some(_)) | Old::Gift(_, Some(_)))
+    }
+}
+
 impl Pool {
     pub fn plain(cost: u32) -> Pool { Pool { units: cost, blank: cost, cost, written: cost, place: NONE, rests: NONE, gap: NONE } }
 
@@ -313,7 +347,7 @@ impl Books {
         self.late = false;
         self.moving = false;
         self.steps = Vec::new();
-        self.saved = Vec::new();
+        self.saved = if at.lot.is_none() { Vec::new() } else { vec![Old::Seen(Mark::Lot(at.lot))] };
         self.full = None;
         self.grow();
     }
@@ -395,6 +429,7 @@ impl Books {
                 Old::Loan(event, loan) => { self.lend(*event, *loan, false); }
                 Old::Toll(place) => { if let Some(tolls) = self.tolls.get_mut(place) { tolls.pop(); } }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
+                Old::Seen(_) => {}
             }
         }
     }
@@ -422,6 +457,31 @@ impl Books {
         Some((c.unit, if self.scope == Pools::Entity { NONE } else { c.at.place }, lot))
     }
 
+    pub fn wrote(&self, cell: u32) -> Vec<Mark> { [Some(Mark::Cell(cell)), self.stored(cell)].into_iter().flatten().collect() }
+
+    pub fn read(&self, step: &Step) -> Vec<Mark> {
+        let ends = [Element::Revenue, Element::Expense, Element::Equity, Element::In, Element::Out];
+        let short = self.loose(step.from) || self.loose(step.to);
+        let mut out = Vec::new();
+        for cell in [step.from, step.to] {
+            let lot = self.j.cells[cell as usize].at.lot;
+            let rests = if self.code(cell) == "asset:cash" { short } else { self.loose(cell) || !ends.contains(&self.j.element(cell)) };
+            out.extend([rests.then_some(Mark::Cell(cell)), self.stored(cell), (!lot.is_none()).then_some(Mark::Lot(lot))].into_iter().flatten());
+        }
+        out
+    }
+
+    fn stored(&self, cell: u32) -> Option<Mark> {
+        let c = self.j.cells[cell as usize];
+        let item = match self.j.element(cell) {
+            Element::Asset => Some(c.at.item).filter(|item| !item.is_none()),
+            Element::Held => self.j.text(c.unit).split_once(':').and_then(|(_, item)| self.j.names.find(item)),
+            _ => None,
+        };
+        let (place, lot) = (if self.scope == Pools::Entity { NONE } else { c.at.place }, if self.code(cell) == ASIDE { NONE } else { c.at.lot });
+        item.map(|item| Mark::Pool(item, place, lot))
+    }
+
     pub fn loose(&self, cell: u32) -> bool {
         ["equity:unidentified", "in:found", "out:missing"].contains(&self.code(cell))
     }
@@ -439,7 +499,12 @@ impl Books {
         self.prices.fair(takers, amount, bid, self.now())
     }
 
-    pub fn test(&self, takers: &mut [Taker]) -> R<()> { self.prices.test(takers, self.now(), &|place, amount| self.toll(place, amount)) }
+    pub fn test(&mut self, takers: &mut [Taker]) -> R<()> {
+        let mut seen = BTreeSet::new();
+        self.prices.test(takers, self.now(), &mut |place, amount| { seen.insert(place); self.toll(place, amount) })?;
+        self.saved.extend(seen.into_iter().map(|place| Old::Seen(Mark::Toll(place))));
+        Ok(())
+    }
 
     fn toll(&self, place: Sym, amount: u64) -> u64 {
         let last = self.tolls.get(&place).and_then(|tolls| tolls.iter().rev().find(|toll| Some(toll.time) < self.now()));

@@ -176,6 +176,12 @@ case("204", "204-two-mistakes", "A fee was booked with 3 cr and was in fact 2 cr
      ("spend", {"by": [cash(2_00)], "into": [line("fee")]}, {"purpose": "trade"}, {"id": "amount-2", "revision": 2, "corrects": "amount", "with": "amount", "known": 90_000}),
      ("spend", {"by": [cash(3_00)], "into": [line("fee")]}, {"purpose": "haul"}, {"id": "purpose-2", "revision": 2, "corrects": "purpose", "with": "purpose", "known": 90_000}))
 
+case("204", "204-typed-away", "The shop earns 20 cr. Vega repairs it for 50 cr, payable later. Somebody takes the bill back and shows nothing for it", "The books say +20 cr, and the correction names no receipt. If the bill stands after all, it is 20 − 50 = −30",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 120_00, "cr revenue:service:guest place=aurora party=guests": -20_00},
+     start(), ("earn", {"services": [line("guest")], "by": [cash(20_00)]}, {**AURORA, "party": "guests"}),
+     ("spend", {"by": [line("payable", 50_00)], "into": [line("upkeep")]}, {**AURORA, "party": "vega", "lot": "bill-1"}, {"id": "bill"}),
+     ("void", {}, {}, {"id": "typed", "revision": 2, "corrects": "bill", "with": "bill", "known": 90_000, "asserted": True}))
+
 case("205", "205-one-tick", "In one tick 10 units are bought for 140 cr and 4 are sold. The pool held 10 for 100 cr", "Average 240 ÷ 20 = 12. Cost of sales 48, left 192",
      {"cr equity:opening": -300_00, "cr asset:cash place=treasury": 120_00, "cr asset:stock place=aurora item=water": 192_00,
       "cr revenue:goods place=aurora item=water party=vega": -60_00, "cr expense:goods place=aurora item=water party=vega": 48_00},

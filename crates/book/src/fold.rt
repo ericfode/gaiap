@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Old, Step};
 use crate::event::Event;
-use crate::issue::Issue;
+use crate::issue::{Issue, change};
 use crate::order::{Moment, Queue, turn};
+use crate::trail::Trail;
 use crate::words::KINDS;
 use crate::{facts, folk, making, money, plant, trade};
 
@@ -25,6 +26,8 @@ struct Applied {
     steps: Vec<Step>,
     saved: Vec<Old>,
 }
+
+type Known = BTreeMap<usize, Applied>;
 
 pub struct Fold<'a> {
     pub books: Books,
@@ -79,7 +82,7 @@ impl<'a> Fold<'a> {
         let first = self.applied.len();
         let times: Vec<u64> = self.times.range(since..).map(|(time, _)| *time).collect();
         for time in times { self.instant(time)?; }
-        self.publish(first, known, new, now)?;
+        self.publish(first, known, now)?;
         for chain in timeless.values() { self.aside(*chain)?; }
         Ok(())
     }
@@ -95,13 +98,13 @@ impl<'a> Fold<'a> {
         Ok(())
     }
 
-    fn rewind(&mut self, since: u64) -> Vec<usize> {
-        let mut known = Vec::new();
+    fn rewind(&mut self, since: u64) -> Known {
+        let mut known = BTreeMap::new();
         while let Some(last) = self.applied.last() {
             if self.event(last.chain).effective.unwrap_or(0) < since { break; }
             if let Some(last) = self.applied.pop() {
                 self.books.undo(&last.steps, &last.saved);
-                known.push(last.chain);
+                known.insert(last.chain, last);
             }
         }
         known
@@ -191,22 +194,45 @@ impl<'a> Fold<'a> {
         Ok(())
     }
 
-    fn publish(&mut self, first: usize, known: Vec<usize>, new: &[usize], now: u64) -> R<()> {
-        self.issue.open(new.iter().map(|i| &self.events[*i]).find(|e| e.effective.is_some()).map(|e| e.id).unwrap_or(NONE), now);
-        let mut done: BTreeMap<usize, bool> = BTreeMap::new();
-        for at in self.stirred(first).into_iter().chain(first..self.applied.len()) {
+    fn publish(&mut self, first: usize, known: Known, now: u64) -> R<()> {
+        self.issue.open(now);
+        let stirred = self.stirred(first);
+        if !known.is_empty() || !stirred.is_empty() { self.issue.trail = self.trace(first, &stirred, &known, now); }
+        let mut done = BTreeSet::new();
+        for at in stirred.into_iter().chain(first..self.applied.len()) {
             let chain = self.applied[at].chain;
-            done.insert(chain, true);
+            done.insert(chain);
             let (place, steps) = (self.applied[at].at, self.books.lent(self.event(chain).root, self.applied[at].steps.clone()));
             self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], place, steps)?;
         }
-        let mut gone: Vec<usize> = known.into_iter().filter(|c| !done.contains_key(c)).collect();
-        gone.sort();
-        for chain in gone {
+        for chain in known.into_keys().filter(|chain| !done.contains(chain)) {
             let at = self.chains[chain].at;
             self.issue.entry(&mut self.books.j, &self.events[self.chains[chain].event], &mut self.chains[chain], at, Vec::new())?;
         }
         self.issue.join(&mut self.books.j, self.events, &mut self.chains)
+    }
+
+    fn trace(&self, first: usize, stirred: &[usize], known: &Known, now: u64) -> Trail {
+        let (mut trail, none) = (Trail::new(), Applied { chain: 0, at: NOWHERE, steps: Vec::new(), saved: Vec::new() });
+        let here: BTreeSet<usize> = self.applied[first..].iter().map(|a| a.chain).collect();
+        let gone = known.keys().filter(|chain| !here.contains(chain)).map(|chain| (*chain, &none));
+        let mut rows: Vec<(usize, &Applied)> = gone.chain(self.applied[first..].iter().map(|a| (a.chain, a))).collect();
+        let old = |chain: usize| self.event(chain).admitted != now;
+        rows.sort_by_key(|(chain, _)| (self.event(*chain).effective, old(*chain)));
+        for (chain, a) in rows { self.compare(&mut trail, chain, a, known.get(&chain).unwrap_or(&none), old(chain)); }
+        for chain in stirred.iter().map(|at| self.applied[*at].chain).chain(here).filter(|chain| old(*chain)) { trail.lend(chain, self.event(chain).root); }
+        trail
+    }
+
+    fn compare(&self, trail: &mut Trail, chain: usize, now: &Applied, before: &Applied, old: bool) {
+        let (less, more) = change(&before.steps, &now.steps);
+        let cells: BTreeSet<u32> = less.iter().chain(&more).flat_map(|step| [step.from, step.to]).collect();
+        let saved = || now.saved.iter().chain(&before.saved);
+        let wrote = cells.iter().flat_map(|cell| self.books.wrote(*cell)).chain(saved().filter(|old| old.wrote()).map(Old::mark)).collect();
+        if !old { return trail.tell(self.event(chain), !cells.is_empty(), wrote); }
+        if cells.is_empty() && now.saved.iter().map(Old::mark).eq(before.saved.iter().map(Old::mark)) { return; }
+        let read = less.iter().chain(&more).flat_map(|step| self.books.read(step)).chain(saved().filter(|old| old.read()).map(Old::mark)).collect();
+        trail.follow(chain, read, wrote);
     }
 
     fn stirred(&mut self, first: usize) -> Vec<usize> {

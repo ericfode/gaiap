@@ -4,6 +4,7 @@ use wire::R;
 use crate::books::Step;
 use crate::event::Event;
 use crate::fold::Chain;
+use crate::trail::Trail;
 use crate::words::KINDS;
 
 struct Piece {
@@ -17,17 +18,15 @@ struct Piece {
 pub struct Issue {
     pieces: BTreeMap<(Sym, u32, bool), Vec<Piece>>,
     split: BTreeSet<(Sym, u32, bool)>,
-    dirt: BTreeMap<u32, Sym>,
-    first: Sym,
+    pub trail: Trail,
     now: u64,
 }
 
 impl Issue {
-    pub fn new() -> Issue { Issue { pieces: BTreeMap::new(), split: BTreeSet::new(), dirt: BTreeMap::new(), first: NONE, now: 0 } }
+    pub fn new() -> Issue { Issue { pieces: BTreeMap::new(), split: BTreeSet::new(), trail: Trail::new(), now: 0 } }
 
-    pub fn open(&mut self, first: Sym, now: u64) {
-        self.dirt.clear();
-        self.first = first;
+    pub fn open(&mut self, now: u64) {
+        self.trail = Trail::new();
         self.now = now;
     }
 
@@ -39,7 +38,7 @@ impl Issue {
         }
         let at = if steps.is_empty() { chain.at } else { at };
         let moved = !chain.booked.is_empty() && chain.at != at;
-        let evidence = if chain.fresh { e.evidence.clone() } else { self.causes(&less, &more) };
+        let evidence = if chain.fresh { e.evidence.clone() } else { self.trail.names(chain.own) };
         let parts = if moved { vec![(chain.at, flip(&chain.booked)), (at, steps.clone())] }
             else if crossed(&less, &more) { vec![(at, less.clone()), (at, more.clone())] }
             else { vec![(at, less.iter().chain(&more).copied().collect())] };
@@ -48,10 +47,6 @@ impl Issue {
         for (i, (at, part)) in parts.into_iter().enumerate() {
             let named = chain.fresh && i + 1 == last;
             self.write(j, e, chain, at, part, evidence.clone(), named)?;
-        }
-        let cause = if chain.fresh { e.id } else { evidence.first().copied().unwrap_or(self.first) };
-        for step in less.iter().chain(&more) {
-            for cell in [step.from, step.to] { self.dirt.entry(cell).or_insert(cause); }
         }
         chain.fresh = false;
         chain.booked = steps;
@@ -62,7 +57,7 @@ impl Issue {
     pub fn join(&mut self, j: &mut Journal, events: &[Event], chains: &mut [Chain]) -> R<()> {
         for key in std::mem::take(&mut self.split) {
             while let Some((chain, moves)) = self.pieces.get_mut(&key).and_then(|pieces| pair(pieces, key.1)) {
-                let (e, evidence) = (&events[chains[chain].event], self.dirt.get(&key.1).copied().into_iter().collect());
+                let (e, evidence) = (&events[chains[chain].event], self.trail.beside(key.1));
                 let (id, at) = (self.next(j, e, &chains[chain], false), chains[chain].at);
                 self.add(j, e, &mut chains[chain], Entry { at, moves, evidence, ..blank(id) })?;
             }
@@ -118,19 +113,6 @@ impl Issue {
         pieces.push(Piece { root: j.names.intern(&root), chain: own.0, time: own.1, step, left: rest });
         out.push(Move { amount: rest, from, to, basis, clears: NONE });
     }
-
-    fn causes(&self, less: &[Step], more: &[Step]) -> Vec<Sym> {
-        let mut out = Vec::new();
-        for step in less.iter().chain(more) {
-            for cell in [step.from, step.to] {
-                if let Some(cause) = self.dirt.get(&cell) {
-                    if !out.contains(cause) { out.push(*cause); }
-                }
-            }
-        }
-        if out.is_empty() && !self.first.is_none() { out.push(self.first); }
-        out
-    }
 }
 
 fn pair(pieces: &mut [Piece], cell: u32) -> Option<(usize, Vec<Move>)> {
@@ -152,7 +134,7 @@ fn flip(steps: &[Step]) -> Vec<Step> {
     steps.iter().map(|s| Step { from: s.to, to: s.from, ..*s }).collect()
 }
 
-fn change(old: &[Step], new: &[Step]) -> (Vec<Step>, Vec<Step>) {
+pub fn change(old: &[Step], new: &[Step]) -> (Vec<Step>, Vec<Step>) {
     if old == new { return (Vec::new(), Vec::new()); }
     let mut net: Vec<(Step, i128)> = Vec::new();
     for (steps, sign) in [(old, -1i128), (new, 1i128)] {

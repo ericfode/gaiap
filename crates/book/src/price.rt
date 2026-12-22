@@ -88,15 +88,15 @@ impl Prices {
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool, now: Option<u64>) -> R<Vec<Part>> {
         let mut open = open(takers);
         let alike = open.iter().all(|t| !t.solid && t.item == open[0].item);
-        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now, &|_, _| 0)?; }
+        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now, &mut |_, _| 0)?; }
         fill(takers, amount, &open)
     }
 
-    pub fn test(&self, takers: &mut [Taker], now: Option<u64>, toll: &impl Fn(Sym, u64) -> u64) -> R<()> {
+    pub fn test(&self, takers: &mut [Taker], now: Option<u64>, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<()> {
         match now { None => Ok(()), Some(now) => self.look(takers, true, now, toll) }
     }
 
-    fn look(&self, takers: &mut [Taker], bid: bool, now: u64, toll: &impl Fn(Sym, u64) -> u64) -> R<()> {
+    fn look(&self, takers: &mut [Taker], bid: bool, now: u64, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<()> {
         for first in 0..takers.len() {
             let item = takers[first].item;
             if item.is_none() || takers[first].units == 0 || takers[..first].iter().any(|t| t.item == item && t.units > 0) { continue; }
@@ -112,7 +112,7 @@ impl Prices {
         Ok(())
     }
 
-    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64, toll: &impl Fn(Sym, u64) -> u64) -> R<(u64, u64)> {
+    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64, toll: &mut impl FnMut(Sym, u64) -> u64) -> R<(u64, u64)> {
         let mut found: Vec<(u64, usize, Offer)> = Vec::new();
         let near = self.offers.range((item, bid, String::new())..).take_while(|(key, _)| (key.0, key.1) == (item, bid));
         for (at, (_, offers)) in near.enumerate() {
