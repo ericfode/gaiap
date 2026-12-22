@@ -791,7 +791,7 @@ class Examples(Text):
                  f"With a loan of {less} cr it would be {gain} − {less} = {up(gain - min(price, less))} cr, and the answer would stand.")
         self.assertTrue(gain - min(price, lent) < 0 <= gain - min(price, less))
         self.row("805", "A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share",
-                 "What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back",
+                 "What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought that much less, and that money does not come back",
                  "It paid with money of its own")
 
     def test_805_a_customer_on_aid(self):
@@ -803,7 +803,7 @@ class Examples(Text):
         self.has("805", f"The recruiting officer gives a newcomer {aid} cr. Two days later the newcomer pays the shop {price} cr for plates that cost {cost} cr. The shop shows {price} − {cost} = {up(shown['shop'])} cr. "
                  f"At worst it was the group's own money that came back: {shown['shop']} − {back} = {up(worst['shop'])} cr for the shop, and no cost for recruiting. The group gave plates away for {cost} cr either way.")
         self.row("805", "Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something",
-                 "It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing", "It paid with money of its own")
+                 "It paid with that money, up to its sum and the earliest sale first. These sales brought that much less, and so much of the aid cost nothing", "It paid with money of its own")
 
     def test_805_owes_more_than_it_ever_paid(self):
         price, cost, before = 500, 80, 5
