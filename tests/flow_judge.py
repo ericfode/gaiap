@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from flow_twin import DUST, WORK, Twin, apart, asset_of, asset_told, code, element, ending, flat, good, key, kind, kind_of, line, moves, names, rounding, serves, spot, tables, tail, turned, where
+from flow_twin import DUST, WORK, Twin, apart, asset_of, asset_told, behind, code, element, ending, flat, good, key, kind, kind_of, line, moves, names, rounding, serves, spot, tables, tail, turned, where
 
 DAY, REST = 86_400_000, ("idle", "offline")
 HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:advance": "owed", "asset:lent": "owed"}
@@ -155,9 +155,9 @@ class Judge:
 
     def booked(self):
         for way, size in self.out.items():
-            if size <= self.least or way not in self.out.first:
+            if size <= self.least or way not in self.out.by:
                 continue
-            since = self.time(self.out.first[way])
+            since = self.time(min(self.out.by[way]))
             if way[0] == "job" and way[2] == "lost":
                 self.add("loss", "cr", size, since, what=way[4] or way[3], job=way[1])
             if way[0] == "blank":
@@ -167,7 +167,7 @@ class Judge:
             job, unit, name = (way[4], way[1], way[2]) if way[0] == "went" and way[5] and way[1] == "cr" else (way[1], "ms", way[3]) if way[0] == "hours" else ("", "", "")
             if job is None and name not in (*FREE, *REST):
                 sums[unit, name] += size
-                first[unit, name] = min(first.get((unit, name), self.out.first[way]), self.out.first[way])
+                first[unit, name] = min(first.get((unit, name), rank := min(self.out.by[way])), rank)
         for (unit, name), size in sums.items():
             if size > (self.least if unit == "cr" else 0):
                 self.add("no-purpose", unit, size, self.time(first[unit, name]), what=name)
@@ -187,7 +187,7 @@ class Judge:
                 whole[name] += ms
             if state == "idle":
                 waits[job] += ms
-                first[job] = min(first.get(job, self.out.first["hours", job, ship, state]), self.out.first["hours", job, ship, state])
+                first[job] = min(first.get(job, rank := min(self.out.by["hours", job, ship, state])), rank)
         for job, ms in waits.items():
             if ms > 0 and ms * 4 >= whole[job]:
                 self.add("idle-time", "ms", ms, self.time(first[job]), job=job)
@@ -311,7 +311,7 @@ class Judge:
         for way in [way for way in self.out if way[0] == "lot" and way[-2:] == ("out", "units")]:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
-            rank = max(self.out.last[one] for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.last)
+            rank = max(max(self.out.by[one]) for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.by)
             if cost > self.least and rank >= self.twin.start:
                 if units > 2 + len(self.twin.entries):
                     yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
@@ -430,11 +430,26 @@ def empty(page):
     return [("empty", name, row) for name, rows in lists.items() for row in rows if not any(int(row.get(size) or 0) for size in ("amount", "ms", "units", "unpriced", "cost", "received"))]
 
 
+def unseen(page, judge):
+    ids, out = [entry.id for entry in judge.twin.entries], judge.out
+    parts = {"handed": lambda way: [(*way, sort) for sort in ("units", "unpriced", "cost")],
+        "went": lambda way: [one for one, back in ((way, False), ((*way[:-1], not way[-1]), True)) if out[one] * (-1 if back else 1) > DUST]}
+    more = [(("handed", *(row[name] for name in ("from", "to", "item", "place"))), row) for row in page["handed"]["rows"]] + [(("origin", row["key"], "added"), row) for row in page["origins"]["rows"]]
+    for way, row in [*behind(page), *more]:
+        sizes = Counter()
+        for one in parts.get(way[0], lambda way: [way])(way):
+            sizes.update({ids[rank]: size for rank, size in out.by.get(one, {}).items()})
+        some, sure, names, count = {name for name in sizes if sizes[name] > DUST}, {name for name in sizes if sizes[name] > judge.least}, set(row["entries"]), int(row["count"])
+        least = min((sizes[name] for name in names), default=0) if len(names) == 8 else 0
+        if not (names <= some and len(sure) <= count <= len(some) and len(names) == len(row["entries"]) == min(count, 8) and all(sizes[name] <= least + judge.least for name in sure - names)):
+            yield way, count, row["entries"], dict(sizes)
+
+
 def against(page, twin, close=True):
     judge = Judge(page, twin)
     one, other = whole(flat(page)), whole(turned(judge.out))
     exact = [("total", way, one[way], other[way]) for way in {*one, *other} if abs(one[way] - other[way]) > .25]
-    return empty(page) + exact + ([*(("amount", *row) for row in apart(page, judge.out, judge.least)), *(("fact", *row) for row in judge.facts()), *(("finding", *row) for row in differ(page, judge))] if close else [])
+    return empty(page) + exact + ([*(("amount", *row) for row in apart(page, judge.out, judge.least)), *(("fact", *row) for row in judge.facts()), *(("finding", *row) for row in differ(page, judge)), *(("entries", *row) for row in unseen(page, judge))] if close else [])
 
 
 def whole(sums):

@@ -398,45 +398,33 @@ impl<'a> Facts<'a, '_> {
     }
 
     fn arrows(&self) -> Vec<Went> {
-        let mut rows: BTreeMap<(String, String, bool, String, Sym), (i128, Seen)> = BTreeMap::new();
-        let mut arrow = |unit: &str, out: bool, name: &str, what: &str, job: Sym, amount: i128, seen: Seen| {
-            let row = rows.entry((unit.to_string(), name.to_string(), out, what.to_string(), job)).or_default();
-            row.0 += amount;
-            row.1.join(seen);
-        };
-        for (key, sum) in &self.went.arrows { arrow(self.scope.text(key.unit), key.out, key.name, key.what, key.job, sum.amount, sum.refs.seen(self.scope)); }
-        arrow("cr", false, "opening", "", NONE, self.went.opening, Seen::default());
-        arrow("cr", true, "kept", "", NONE, self.went.closing, Seen::default());
+        let mut sides: BTreeMap<(String, String, bool, String, Sym), Sum> = BTreeMap::new();
+        let mut arrow = |unit: &str, out: bool, name: &str, what: &str, job: Sym, sum: &Sum| sides.entry((unit.to_string(), name.to_string(), out, what.to_string(), job)).or_default().join(sum);
+        let still = |amount: i128| Sum { amount, ..Sum::default() };
+        for (key, sum) in &self.went.arrows { arrow(self.scope.text(key.unit), key.out, key.name, key.what, key.job, sum); }
+        arrow("cr", false, "opening", "", NONE, &still(self.went.opening));
+        arrow("cr", true, "kept", "", NONE, &still(self.went.closing));
         for (key, sum) in &self.labels.books {
             let (unit, class) = (self.scope.text(key.unit), &CHART[key.class]);
-            if !unit.starts_with("item:") { continue; }
-            arrow(unit, class.element == Element::Out, line(class), key.what, key.job, sum.amount, sum.refs.seen(self.scope));
+            if unit.starts_with("item:") { arrow(unit, class.element == Element::Out, line(class), key.what, key.job, sum); }
         }
+        for ((unit, out, job), sum) in &self.labels.over { arrow(self.scope.text(*unit), *out, "overdrawn", "", *job, sum); }
         let mut stock: BTreeMap<Sym, [i128; 2]> = BTreeMap::new();
-        for source in &self.labels.origins {
-            stock.entry(source.origin.unit).or_default()[0] += source.opening;
-            let unit = self.scope.text(source.origin.unit);
-            if source.origin.source == "overdrawn" && unit.starts_with("item:") { arrow(unit, false, "overdrawn", "", source.origin.job, source.added.amount, source.added.refs.seen(self.scope)); }
-        }
-        for ((origin, way), sum) in &self.labels.ends {
-            let sym = self.labels.origins[*origin as usize].origin.unit;
-            if way.end == End::Held { stock.entry(sym).or_default()[1] += sum.amount; }
-            let unit = self.scope.text(sym);
-            if way.end == End::Overdrawn && unit.starts_with("item:") { arrow(unit, true, "overdrawn", "", way.job, sum.amount, sum.refs.seen(self.scope)); }
-        }
+        for source in &self.labels.origins { stock.entry(source.origin.unit).or_default()[0] += source.opening; }
+        for ((origin, way), sum) in &self.labels.ends { if way.end == End::Held { stock.entry(self.labels.origins[*origin as usize].origin.unit).or_default()[1] += sum.amount; } }
         for (unit, [opening, kept]) in stock {
             let unit = self.scope.text(unit);
             if !unit.starts_with("item:") { continue; }
-            arrow(unit, false, "opening", "", NONE, opening, Seen::default());
-            arrow(unit, true, "kept", "", NONE, kept, Seen::default());
+            arrow(unit, false, "opening", "", NONE, &still(opening));
+            arrow(unit, true, "kept", "", NONE, &still(kept));
         }
-        let mut out: Vec<Went> = rows.into_iter().filter(|row| row.1.0 != 0).map(|((unit, name, out, what, job), (amount, seen))| {
+        let mut rows: BTreeMap<(String, String, String, Option<String>, Option<String>), Sum> = BTreeMap::new();
+        for ((unit, name, out, what, job), sum) in sides.into_iter().filter(|side| side.1.amount != 0) {
             let pool = if unit == "cr" { "credits" } else if unit.starts_with("item:") { "stock" } else { "budget" }.to_string();
-            let (from, to) = if out == (amount > 0) { (pool, name) } else { (name, pool) };
-            Went { unit, from, to, what: maybe(&what), job: self.named(job), amount: amount.abs(), seen }
-        }).collect();
-        out.sort_by(|a, b| (&a.unit, &a.from, &a.to, &a.what, &a.job).cmp(&(&b.unit, &b.from, &b.to, &b.what, &b.job)));
-        out
+            let (from, to) = if out == (sum.amount > 0) { (pool, name) } else { (name, pool) };
+            rows.entry((unit, from, to, maybe(&what), self.named(job))).or_default().join(&Sum { amount: sum.amount.abs(), refs: sum.refs });
+        }
+        rows.into_iter().map(|((unit, from, to, what, job), sum)| Went { unit, from, to, what, job, amount: sum.amount, seen: sum.refs.seen(self.scope) }).collect()
     }
 
     fn stock(&self) -> Vec<Stock> {

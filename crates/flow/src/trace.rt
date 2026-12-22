@@ -6,7 +6,7 @@ use crate::engine::NO;
 use crate::labels::{Turned, Way};
 use crate::refs::Sum;
 use crate::report::{end, head, list, word};
-use crate::roles::{End, names};
+use crate::roles::End;
 use crate::scope::Kind;
 use crate::table::Facts;
 
@@ -201,9 +201,8 @@ fn step(facts: &Facts, turned: &Turned, amount: i128) -> J {
 }
 
 fn tank(facts: &Facts, at: u32) -> J {
-    let key = facts.tanks.key(at);
-    let (name, what) = names(&ledger::chart::CHART[key.class], key.detail, key.item);
-    obj(vec![("name", s(name)), ("what", word(&facts.maybe(what))), ("place", word(&facts.named(key.place))), ("lot", word(&facts.named(key.lot)))])
+    let (key, way) = (facts.tanks.key(at), facts.labels.way(at, NONE));
+    obj(vec![("name", s(way.name)), ("what", word(&facts.maybe(way.what))), ("place", word(&facts.named(key.place))), ("lot", word(&facts.named(key.lot)))])
 }
 
 fn outcome(facts: &Facts, way: &Way, sum: &Sum, sold: Option<&(i128, i128)>) -> J {
