@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 383 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled | The text decides, and nothing else is missing | 402 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 19 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -319,27 +319,27 @@ Every command of the public API description of 21 December 2026 was held against
 | C97 | A report shows only the station that did well | Lender, buyer of shares | It says so in its first line, treats the rest as related, and prints the result and net assets of the whole | [101] | settled, needs a format |
 | C98 | "Checked", says the report, and the checker is the issuer's second pilot | Lender | The checker is named with their kind. The word of a friend counts like the issuer's own | [904] | settled, needs a format |
 | C99 | A good week books losses in advance, and a bad week takes them back | Buyer of shares | Nothing is booked for what may still happen. A write-off is as high as its rule says | [104], [805] | settled |
-| T01 | A ship that cost 80 cr goes to a friend for 500 cr and comes back for 500 cr. The group "earned" 420 cr and owns a ship of 500 cr | Lender, buyer of shares | What comes back was not sold. That holds for ships, facilities and rights too | [317] | settled, needs code |
-| T02 | A friend pays too much for plates, joins two days later and brings them along | Lender | They come back as if nothing had been sold, and the price is what the friend paid in | [317], [101] | settled, needs code |
+| T01 | A ship that cost 80 cr goes to a friend for 500 cr and comes back for 500 cr. The group "earned" 420 cr and owns a ship of 500 cr | Lender, buyer of shares | What comes back was not sold. That holds for ships, facilities and rights too | [317] | settled |
+| T02 | A friend pays too much for plates, joins two days later and brings them along | Lender | They come back as if nothing had been sold, and the price is what the friend paid in | [317], [101] | settled |
 | T03 | A friend is called independent until the day after the deal | Lender | In the 7 days before and after a tie everybody is `unknown`, and at worst a friend | [101], [805] | settled, needs a format |
 | T04 | A new member brings a ship with a receipt from their own second pilot | Buyer of shares | Only what was paid to somebody without a tie supports a cost. Else the ship is unpriced | [101], [902] | settled |
 | T05 | Old ships are offered for half of what they stand for in the books | Lender | What is offered for sale is tested like stock for sale | [307], [306] | settled, needs code |
-| T06 | In a good week plates go to a friend for nothing. In a bad week they come back, have no cost, and are sold | Buyer of shares | What comes back was not given away and keeps its cost | [317] | settled, needs code |
+| T06 | In a good week plates go to a friend for nothing. In a bad week they come back, have no cost, and are sold | Buyer of shares | What comes back was not given away and keeps its cost | [317] | settled |
 | T07 | "The rule speaks of goods, and this is a ship" | Everybody | Goods are everything that can change hands and is not money | [102] | settled |
-| T08 | Plates that cost 80 cr are not sold but swapped, for one ore and 499 cr. Then they come back for 500 cr | Lender | A swap that brings more credits than the goods had cost is a sale for these credits | [317], [303] | settled, needs code |
-| T09 | A friend lends 500 cr and forgives the debt a week later. The group "earned" 500 cr | Buyer of shares | A gift of a friend, so a contribution | [312] | settled, needs code |
-| T10 | Old plates that cost 80 cr and would bring 10 are given to a friend. The result shows no loss | Lender | Only what they would still have brought is a distribution. The rest is a loss | [312], [306] | settled, needs code |
-| T11 | A friend buys for 200 cr and never pays. The claim is forgiven as a gift, and the profit stays | Lender, buyer of shares | A claim that is given up is a cost, whoever owed it | [310] | settled, needs code |
+| T08 | Plates that cost 80 cr are not sold but swapped, for one ore and 499 cr. Then they come back for 500 cr | Lender | A swap that brings more credits than the goods had cost is a sale for these credits | [317], [303] | settled |
+| T09 | A friend lends 500 cr and forgives the debt a week later. The group "earned" 500 cr | Buyer of shares | A gift of a friend, so a contribution | [312] | settled |
+| T10 | Old plates that cost 80 cr and would bring 10 are given to a friend. The result shows no loss | Lender | Only what they would still have brought is a distribution. The rest is a loss | [312], [306] | settled |
+| T11 | A friend buys for 200 cr and never pays. The claim is forgiven as a gift, and the profit stays | Lender, buyer of shares | A claim that is given up is a cost, whoever owed it | [310] | settled |
 | T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
 | T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
 | T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled |
 | T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled, needs code |
 | T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled |
-| T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled, needs code |
+| T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled |
 | T19 | The policy calls every friend `independent`, and no test for friends applies | Lender | Nobody is independent without a record that shows it | [101] | settled, needs a format |
 | T20 | The good deals of a pilot are the group's. The bad ones are called private afterwards, or the other way round | Buyer of shares, members | Private is only what a record from before the deal says | [101], [1101] | settled, needs a format |
-| T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled, needs code |
+| T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled |
 | T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled |
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled, needs code |
@@ -575,25 +575,25 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D62 | Reports shorter than a week, `flow` and `close` | Each of the three periods before is at least 7 days long | The same, `flow` since 8944792 and `close` since 9e7db0d | [806], [602], [306] | settled |
 | D63 | A thing of others behind a claim of the group, `close` and `flow` | It stands beside the loan. It is no claim itself and has no age | The same, `flow` since 8944792 and `close`, as `pledged`, since 8226ed2 | [310], Annex B | settled |
 | D64 | What the group has promised to deliver, `flow` | The group owes it | The same, since 8944792 | [316], Annex B | settled |
-| D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | A gain of 420 cr, and a ship of 500 cr. `close` names the round trip with zero for each amount | [317] | settled, needs code |
-| D66 | Goods that come back for nothing, from a buyer who joins or gives them back, or after a gift of the group, `book` | Nothing was sold or given. The price of the sale is what the other side gave or paid in | A profit of 20 cr, and plates of 100 cr. A gift that comes back has lost its cost | [317], [101] | settled, needs code |
+| D65 | A ship that is sold and bought back, `book` | Nothing was sold, as with goods | The same, since e5c53e3 | [317] | settled |
+| D66 | Goods that come back for nothing, from a buyer who joins or gives them back, or after a gift of the group, `book` | Nothing was sold or given. The price of the sale is what the other side gave or paid in | The same, since e5c53e3 | [317], [101] | settled |
 | D67 | A ship that is offered for sale, `close` | Tested like stock for sale | Not tested | [307], [306] | settled, needs code |
-| D68 | Goods that come back after a swap with credits, `book` | A sale that is undone: other cost 500 − 499 = 1 cr | A profit of 419 cr, and plates of 500 cr | [317], [303] | settled, needs code |
-| D69 | A friend who forgives a debt, `book` | A contribution. A gain from a friend is refused, like support | It takes the gain: a profit of 500 cr | [312] | settled, needs code |
-| D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | All 80 cr go into distributions, and the result shows nothing | [312], [306] | settled, needs code |
-| D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | It takes the distribution, and a sale that nobody paid stays a profit of 120 cr | [310], [312] | settled, needs code |
+| D68 | Goods that come back after a swap with credits, `book` | A sale that is undone: other cost 500 − 499 = 1 cr | The same, since e5c53e3 | [317], [303] | settled |
+| D69 | A friend who forgives a debt, `book` | A contribution. A gain from a friend is refused, like support | The same, since e5c53e3 | [312] | settled |
+| D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | The same, since e5c53e3 | [312], [306] | settled |
+| D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | The same, since e5c53e3 | [310], [312] | settled |
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The list of friends shows what it cost too much, and the answer stays a plain yes | [805], [601] | settled, needs code |
 | D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | The same, since 82c0324 | [805], [601] | settled |
 | D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | The same, since 82c0324 | [805], [312] | settled |
-| D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | A contribution, and later a distribution. The close shows no debt | [312], [318] | settled, needs code |
-| D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
+| D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | The same, since e5c53e3 | [312], [318] | settled |
+| D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | The same, since e5c53e3. `close` since a9bb84a and `flow` since a60cd25 read both forms | [303], [302] | settled |
 | D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | The same, since 82c0324 | [805], [403] | settled |
-| D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
+| D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | The same, since e5c53e3 | [103.2], [317] | settled |
 | D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
 | D82 | Stock whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | It counts at its full cost, and the answer stays a plain yes | [805], [306] | settled, needs code |
-| D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | They still count a bid that only hopes for a bargain, so 6 of their random worlds differ | [403] | settled, needs code |
+| D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | The same, since e5c53e3 | [403] | settled |
 | D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
