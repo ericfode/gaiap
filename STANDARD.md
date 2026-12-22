@@ -69,7 +69,7 @@ flowchart LR
   F --> C
 ```
 
-A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. Lantern starts with two haulers, a smelter of 2,000 and 2,000 cr, which it wants to keep as a reserve.
+A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week, all that its pilot has time for. Lantern starts with two haulers, a smelter of 2,000 and 2,000 cr, which it wants to keep as a reserve.
 
 ### Can I rely on it? · `trust`
 
@@ -242,7 +242,7 @@ That is why a profit is not enough. A small station receives 52 cr and uses 4 wa
 | 10.00 | 52 − 40 = 12 | can spare 12 |
 | 14.00 | 52 − 56 = −4 | `runs down`, with a profit |
 
-**504 · Left over + outside money + what does not repeat = put in + paid out + kept.** This is exact in every turn. Put in are ships, stations and more stock. Kept is the change of your free credits, with what others owe you and less what you owe them.
+**504 · Left over + outside money + what does not repeat = put in + paid out + kept.** This is exact in every turn. Put in is what you have more: ships, stations, stock. What only replaces a loss is no part of it. Kept is the change of your free credits, with what others owe you and less what you owe them.
 
 Your own part of what was put in is the smaller of put in and left over. What earlier turns kept may pay the rest. If a loan, a gift or savings from before the first turn paid it, you were pushed.
 
@@ -270,8 +270,8 @@ The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 70
 | `runs down` | Nothing is left over. The next turn needs savings or old stock | End what costs more than it brings |
 | `slows` | Less is left over than the turn before | Look at worse use, at leaks and at prices |
 | `stands` | No difference that matters to you | Remove what holds it back |
-| `lifted` | More is left over, but not at the old prices, or what you added does not work yet | Keep the credits, buy no ships on it |
-| `pushed` | More at the old prices too, but others or old savings paid for what was put in (504) | Let it earn its price before you add more |
+| `lifted` | More is left over, but only through other prices, a loss that did not come again or a service you stopped. Or what you added stands idle | Keep the credits, buy no ships on it |
+| `pushed` | More at the old prices too, but others or old savings paid for what was put in, and it has not earned that back yet (504) | Let it earn its price before you add more |
 | `turns` | More at the old prices, and what was put in came from what was left over | Put what is left over where `levers` points |
 
 **506 · What holds the wheel back is what is missing first for one more: ships, goods, buyers, credits or places.**
