@@ -375,7 +375,9 @@ def better_week():
         entry("open", "open", 0, cash(5000) + stock("water", 30, 3000, "aurora") + stock("water", 20, 2000, "borealis")),
         sale("w1-aurora", 1, "aurora", 10, 500), sale("w1-borealis", 2, "borealis", 10, 680),
         entry("w1-rest", "sell", 2 * DAY, [mv(200, "cr", "revenue:goods item=water", "asset:cash place=treasury")], known=8 * DAY, place="borealis", party="guests"),
-        sale("w2-aurora", 9, "aurora", 18, 550), sale("w2-borealis", 10, "borealis", 6, 800)]
+        sale("w2-aurora", 9, "aurora", 18, 550), sale("w2-borealis", 10, "borealis", 6, 800),
+        entry("w3-water", "buy", 15 * DAY, [mv(1000, "cr", "asset:cash place=treasury", "asset:stock item=water"), mv(10, "item:water", "in:bought", "held:free")], place="aurora", party="kestrel"),
+        sale("w3-aurora", 20, "aurora", 12, 600)]
     first = policy(7 * DAY, places=PLACES, parties=PARTIES)
     second = policy(14 * DAY, start=7 * DAY, places=PLACES, parties=PARTIES, prior=first["period"])
     one = {"performance/sales/amount": 11800, "result/net": 9800, "position/cash/closing": 16800}
@@ -385,7 +387,14 @@ def better_week():
         "measures/sales/from": 11800, "measures/sales/to": 14700,
         **parts("sales", altered=0, restated=200, method=0, started=0, stopped=0, quantity=2400, place=-1200, price=1500),
         **parts("net-result", altered=0, restated=200, method=0, started=0, stopped=0, quantity=2000, mix=0, place=-1200, price=1500, cost=0)}
-    return [("week-1", books, first, one), ("week-2", books, second, two), ("compare", ("week-1", "week-2"), None, change)]
+    alone, later = (policy(28 * DAY, start=14 * DAY, places=PLACES, parties=PARTIES, prior=prior) for prior in (None, first["period"]))
+    three = {"performance/sales/amount": 7200, "position/cash/opening": 31700, "position/cash/closing": 37900}
+    lengths = {"a/spanMs": 7 * DAY, "b/spanMs": 14 * DAY, "measures/sales/from": 11800, "measures/sales/to": 7200, "measures/sales/change": -4600}
+    apart = {"relation": "loose", **lengths, **parts("sales", altered=None, restated=None, method=None, started=0, stopped=0, quantity=-8 * 590, place=12 * (500 - 590), price=12 * 100)}
+    linked = {"relation": "later", **lengths, **parts("sales", altered=0, restated=200, method=0, started=0, stopped=0, quantity=-8 * 600, place=12 * (500 - 600), price=12 * 100)}
+    return [("week-1", books, first, one), ("week-2", books, second, two), ("compare", ("week-1", "week-2"), None, change), ("fortnight", books, alone, three),
+            ("fortnight-later", books, later, {**three, "performance/sales/prior/now": 12000}), ("compare-apart", ("week-1", "fortnight"), None, apart),
+            ("compare-later", ("week-1", "fortnight-later"), None, linked)]
 
 
 @case
@@ -596,6 +605,114 @@ def public_bridge():
         two("posted_purchases") + "line": 10500, two("posted_purchases") + "bridge/3/amount": -500, two("posted_purchases") + "mustShow": 10000, two("exchange_credits_earned") + "line": 0,
         two("ore_mined") + "mustShow": 35, two("time_played") + "amount": 36000, two("time_played") + "mustShow": None, two("ships_lost") + "amount": 2,
         "position/cash/closing": 105500, "resources/plate|aurora/closing": 3, "position/stock/closing": 3150}
+    return [("", books, rules, expect)]
+
+
+@case
+def independent_price():
+    purse = "asset:cash place=treasury"
+
+    def shop(name, item, units, cost, price, party, blank=0):
+        moves = [mv(price, "cr", f"revenue:goods item={item}", purse), mv(units, f"item:{item}", "held:free", "out:sold")]
+        moves += [mv(cost, "cr", f"asset:stock item={item}", f"expense:goods item={item}", "allocated")] if cost else []
+        moves += [mv(blank, f"unpriced:{item}", "held:free", "out:sold")] if blank else []
+        return entry(f"sold-{item}", "sell", 3 * DAY, moves, place="aurora", party=party, purpose=name)
+
+    def found(item, units):
+        return [mv(units, f"{kind}:{item}", "in:opening place=aurora", "held:free place=aurora") for kind in ("item", "unpriced")]
+
+    books = [
+        entry("open", "open", 0, cash(100000) + [m for item, units, cost in (("water", 1, 4000), ("ice", 1, 4000), ("gas", 1, 4000), ("flask", 1, 4000), ("plate", 3, 3000), ("wire", 1, 2000))
+                                                 for m in stock(item, units, cost, "aurora")] + found("crate", 1) + found("box", 1) + found("crystal", 10)),
+        entry("lamps", "make", 2 * DAY, [mv(2000, "cr", "asset:stock item=wire lot=-", "asset:wip", "allocated"), mv(1, "item:wire", "held:free lot=-", "out:spent"),
+              mv(10, "item:crystal", "held:free lot=-", "out:spent"), mv(10, "unpriced:crystal", "held:free lot=-", "out:spent"), mv(2000, "cr", "asset:wip", "asset:stock item=lamp lot=-", "allocated"),
+              mv(10, "item:lamp", "in:made", "held:free lot=-"), mv(10, "unpriced:lamp", "in:made", "held:free lot=-")], place="aurora", purpose="lamp-shop", lot="job:lamps"),
+        shop("tap-35", "water", 1, 4000, 6000, "lantern-works"), shop("tap-45", "ice", 1, 4000, 6000, "lantern-works"), shop("tap-alone", "gas", 1, 4000, 6000, "lantern-works"),
+        shop("tap-stranger", "flask", 1, 4000, 6000, "stray"), shop("tap-levels", "plate", 3, 3000, 6000, "lantern-works"),
+        shop("stall-dear", "crate", 1, 0, 2000, "vega", 1), shop("stall-cheap", "box", 1, 0, 2000, "vega", 1), shop("lamp-shop", "lamp", 10, 2000, 6000, "vega", 10),
+        *[entry(f"rent-{name}", "pay", 4 * DAY, [mv(rent, "cr", purse, "expense:upkeep")], place="aurora", purpose=name) for name, rent in (("stall-dear", 5000), ("stall-cheap", 500))],
+        count("count-cash", 7, 134500, "cr", "treasury")]
+    names = ("tap-35", "tap-45", "tap-alone", "tap-stranger", "tap-levels", "stall-dear", "stall-cheap", "lamp-shop")
+    bid = lambda item, price, depth: quote(item, "aurora", "bid", price, depth, 3)
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES + [{"id": "lantern-works", "kind": "related"}], purposes=[purpose(name, aim="earn") for name in names],
+                   quotes=[bid("water", 3500, 10), bid("ice", 4500, 10), bid("flask", 3500, 10), bid("plate", 1500, 1), bid("plate", 1200, 2),
+                           quote("crystal", "aurora", "ask", 300, 50, 7), quote("lamp", "aurora", "ask", 900, 50, 7)])
+    pays = {"tap-35": (6000 - 4000, 3500 - 4000, "yes", "no", False), "tap-45": (6000 - 4000, 4500 - 4000, "yes", "yes", True), "tap-alone": (6000 - 4000, -4000, "yes", "no", False),
+            "tap-stranger": (6000 - 4000, 3500 - 4000, "yes", "no", False), "tap-levels": (6000 - 3000, 1500 + 2 * 1200 - 3000, "yes", "yes", True),
+            "stall-dear": (2000 - 5000, None, "no", "no", True), "stall-cheap": (2000 - 500, None, "yes", "no", False), "lamp-shop": (6000 - 2000, 6000 - 2000 - 10 * 300, "yes", "yes", True)}
+    expect = {f"verdicts/pays:purpose:{name}/{key}": value for name, row in pays.items() for key, value in zip(("value", "low", "answer", "atLow", "firm"), row)}
+    friend = "friends/related|lantern-works|sales|"
+    expect.update({
+        "position/cash/closing": 100000 + 8 * 6000 - 2 * 4000 - 5000 - 500, "position/stock/closing": 0, "result/net": 4 * 2000 + 3000 - 3000 + 1500 + 4000,
+        "result/withoutFriends": 13500 - 3 * 2000 - 3000, friend + "water/independent": 3500, friend + "water/above": 2500, friend + "ice/above": 1500,
+        friend + "gas/priced": 0, friend + "gas/independent": None, friend + "gas/above": 6000, friend + "plate/units": 3, friend + "plate/priced": 3,
+        friend + "plate/independent": 3900, friend + "plate/above": 2100, "friends/unknown|-|sales|flask/above": 2500,
+        "doubts/unpriced-cost|aurora|lamp|lamp-shop/amount": 10, "doubts/unpriced-cost|aurora|lamp|lamp-shop/worth": 3000, "doubts/unpriced-cost|aurora|lamp|lamp-shop/inputs/0/item": "crystal",
+        "doubts/unpriced-cost|aurora|crate|stall-dear/worth": None, "verdicts/pays:purpose:stall-dear/high": -3000, "verdicts/pays:purpose:stall-cheap/high": 1500})
+    return [("", books, rules, expect)]
+
+
+@case
+def small_gaps():
+    tills = (("treasury", 10000), ("till-2", 5000), ("till-3", 5000))
+    books = [
+        entry("open", "open", 0, [m for place, amount in tills for m in cash(amount, place)]),
+        entry("visit", "serve", DAY, [mv(5000, "cr", "revenue:service", "asset:cash place=treasury")], place="aurora", party="guests"),
+        *[entry(f"gone-{place}", "gap", 2 * DAY, [mv(80, "cr", f"asset:cash place={place}", f"equity:unidentified place={place}", "unexplained")]) for place, _ in tills],
+        *[count(f"count-{place}", 7, amount - 80 + (5000 if place == "treasury" else 0), "cr", place) for place, amount in tills]]
+    places = PLACES + [{"id": place, "parent": None, "kind": "account"} for place, _ in tills[1:]]
+    gap = "doubts/unidentified-payment|till-2/"
+    one_percent = {"status": "provisional", "reasons/0/count": 3, gap + "amount": 80, gap + "material": True, gap + "why": "sum", gap + "over/0": "kind:unidentified-payment",
+                   "verdicts/earned/value": 5000, "verdicts/earned/low": 5000 - 3 * 80, "verdicts/earned/firm": True, "notes/unidentified|out|unidentified|-/amount": 240}
+    return [("one-percent", books, policy(7 * DAY, places=places, parties=PARTIES, materiality="200"), one_percent),
+            ("at-the-limit", books, policy(7 * DAY, places=places, parties=PARTIES, materiality="240"), {"status": "closed", gap + "material": False, gap + "why": None})]
+
+
+@case
+def turned_round():
+    purse = "asset:cash place=treasury"
+
+    def traded(key, day, item, price, cost=None):
+        moves = [mv(price, "cr", f"revenue:goods item={item}", purse), mv(cost, "cr", f"asset:stock item={item}", f"expense:goods item={item}", "allocated"), mv(10, f"item:{item}", "held:free", "out:sold")]
+        if cost is None:
+            moves = [mv(price, "cr", purse, f"asset:stock item={item}"), mv(10, f"item:{item}", "in:bought", "held:free")]
+        return entry(key, "buy" if cost is None else "sell", day * DAY, moves, place="aurora", party="vega")
+
+    books = [entry("open", "open", 0, cash(100000) + stock("lamp", 10, 10000, "aurora") + stock("crate", 10, 10000, "aurora")),
+             traded("lamps-out", 5, "lamp", 20000, 10000), traded("lamps-back", 8, "lamp", 21000), traded("crates-out", 12, "crate", 20000, 10000), traded("crates-back", 16, "crate", 21000),
+             count("count-cash", 14, 119000, "cr", "treasury"), count("count-lamp", 14, 10, "item:lamp", "aurora")]
+    rules = policy(14 * DAY, start=7 * DAY, known=17 * DAY, places=PLACES, parties=PARTIES)
+    lamps, crates = "doubts/round-trip|aurora|lamp|-|vega/", "doubts/round-trip|aurora|crate|-|vega/"
+    before, after = "notes/round-trip|sold-before|-|vega/", "notes/round-trip|undone-after-the-end|-|vega/"
+    expect = {
+        "result/net": 20000 - 10000, "position/stock/closing": 21000, "position/cash/closing": 119000, before + "sold": 20000, before + "cost": 10000, before + "paid": 21000, before + "change": 20000 - 21000,
+        after + "sold": 20000, after + "cost": 10000, after + "paid": 21000, after + "change": 10000 - 20000, lamps + "amount": 10, crates + "amount": 10,
+        "verdicts/earned/value": 10000, "verdicts/earned/low": 10000 - 1000 - 10000, "verdicts/earned/answer": "yes", "verdicts/earned/atLow": "no", "verdicts/earned/firm": False,
+        "verdicts/solvent/value": 140000, "verdicts/solvent/low": 140000 - 11000 - 10000, "verdicts/solvent/firm": True}
+    return [("", books, rules, expect)]
+
+
+@case
+def quiet_and_unsaid():
+    open_word = lambda word: mv(1, "count", "memo:contra", f"memo:open:{word}", "agreed")
+    books = [
+        entry("open", "open", 0, cash(10000) + stock("crate", 2, 1000, "aurora")),
+        entry("pack", "begin", DAY, [mv(1000, "cr", "asset:stock item=crate lot=-", "asset:stock item=crate", "allocated"), mv(2, "item:crate", "held:free lot=-", "held:reserved")],
+              place="aurora", lot="run-7", purpose="crate-order"),
+        entry("guard", "log", 2 * DAY, [mv(3 * 3600000, "ms", "time:available", "time:work")], purpose="watch", actor="pilot-1"),
+        entry("told", "agree", 3 * DAY, [open_word("contract"), mv(700, "cr", "memo:contra", "memo:exposed", "agreed")], lot="deal-1", party="vega"),
+        entry("not-told", "agree", 3 * DAY, [open_word("contract")], lot="deal-2", party="vega"),
+        entry("keep", "take", 4 * DAY, [mv(5, "item:plate", "custody:owner", "held:custody")], place="aurora", lot="parcel-2", party="kestrel"),
+        entry("maybe", "act", 5 * DAY, [open_word("uncertain")], place="aurora", lot="try-4"),
+        count("count-cash", 7, 10000, "cr", "treasury")]
+    aims = (("still", "standing"), ("watch", "standing"), ("crate-order", "order"), ("later-order", "order"))
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES + [{"id": "pilot-1", "kind": "member"}], purposes=[purpose(name, aim="earn", level=level) for name, level in aims])
+    expect = {f"verdicts/pays:purpose:{name}/answer": word for name, word in (("still", "quiet"), ("watch", "no"), ("crate-order", "no"), ("later-order", "quiet"))}
+    unsaid = "notes/exposure|not-stated|-|-/"
+    expect.update({
+        "purposes/still/active": False, "purposes/watch/active": True, "purposes/crate-order/active": True, "purposes/later-order/active": False, "verdicts/pays:purpose:watch/bar": 1,
+        "verdicts/pays:purpose:still/firm": True, "resources/crate|aurora/states/reserved": 2, unsaid + "count": 2, unsaid + "names/0": "deal-2", unsaid + "names/1": "parcel-2", unsaid + "oldestMs": 3 * DAY,
+        "notes/exposure|at-most|-|memo:exposed/amount": 700, "notes/uncertain|-|-|-/count": 1, "notes/uncertain|-|-|-/oldestMs": 5 * DAY, "result/net": 0})
     return [("", books, rules, expect)]
 
 

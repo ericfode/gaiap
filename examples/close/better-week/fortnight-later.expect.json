@@ -1,0 +1,9 @@
+{
+ "journal": "week-1.journal.ndjson",
+ "values": {
+  "performance/sales/amount": "7200",
+  "position/cash/opening": "31700",
+  "position/cash/closing": "37900",
+  "performance/sales/prior/now": "12000"
+ }
+}

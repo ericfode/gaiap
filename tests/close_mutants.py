@@ -63,6 +63,16 @@ MUTANTS = (
     ("a far date that keeps a loan young", "open", "Some(due) => due.min(from + FAR), None => from };", "Some(due) => due, None => from };", "long-loans", HAND),
     ("a cent a week taken as evidence", "open", "if !raised && !(paid && short) {", "if !raised {", "long-loans", HAND),
     ("lending more taken as evidence", "open", "if !raised && !(paid && short) {", "if !(paid && short) {", "long-loans", HAND),
+    ("a friend believed where nobody else bids", "friends", "self.above.max(self.paid - self.independent).min(self.paid).max(0)",
+     "if self.priced == 0 { 0 } else { self.above.max(self.paid - self.independent).min(self.paid).max(0) }", "independent-price", HAND),
+    ("small gaps never added up", "doubts", "if above(sums.get(&name).copied().unwrap_or(Some(0))) { doubt.over.push(name); }", "if above(Some(0)) { doubt.over.push(name); }", "small-gaps", HAND),
+    ("one bid that buys everything", "friends", "let part = level.left.min(rest);", "let part = rest;", "independent-price", HAND),
+    ("a product priced on top of its input", "doubts", "for (name, units) in &doubt.inputs { cost = plus(cost, dearest(worths, name, *units)); }", "cost = dearest(worths, &doubt.item, doubt.amount);",
+     "independent-price", HAND),
+    ("a sale undone after the end called done", "trips", "here, done: inside, units,", "here, done: true, units,", "turned-round", HAND),
+    ("an order that has begun called quiet", "board", "&& (!part.active || f.p.purposes[i].level == \"standing\")", "", "quiet-and-unsaid", HAND),
+    ("hours alone called quiet", "board", "!part.used && !part.busy &&", "!part.used &&", "quiet-and-unsaid", HAND),
+    ("a promise without a stated exposure forgotten", "notes", "if matches!(o.kind, PAY | DELIVER | EXPOSED) { told.insert(key(o), true); }", "told.insert(key(o), true);", "quiet-and-unsaid", HAND),
     ("a new name that makes a loan young", "open", "self.settle(other, part.amount, own, part.seen.max(told));", "self.settle(other, part.amount, key, seen);", "long-loans", HAND))
 
 

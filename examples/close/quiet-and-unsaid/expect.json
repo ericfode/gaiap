@@ -1,0 +1,24 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:still/answer": "quiet",
+  "verdicts/pays:purpose:watch/answer": "no",
+  "verdicts/pays:purpose:crate-order/answer": "no",
+  "verdicts/pays:purpose:later-order/answer": "quiet",
+  "purposes/still/active": false,
+  "purposes/watch/active": true,
+  "purposes/crate-order/active": true,
+  "purposes/later-order/active": false,
+  "verdicts/pays:purpose:watch/bar": "1",
+  "verdicts/pays:purpose:still/firm": true,
+  "resources/crate|aurora/states/reserved": "2",
+  "notes/exposure|not-stated|-|-/count": "2",
+  "notes/exposure|not-stated|-|-/names/0": "deal-2",
+  "notes/exposure|not-stated|-|-/names/1": "parcel-2",
+  "notes/exposure|not-stated|-|-/oldestMs": "259200000",
+  "notes/exposure|at-most|-|memo:exposed/amount": "700",
+  "notes/uncertain|-|-|-/count": "1",
+  "notes/uncertain|-|-|-/oldestMs": "432000000",
+  "result/net": "0"
+ }
+}
