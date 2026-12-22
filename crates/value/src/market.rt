@@ -32,9 +32,9 @@ impl<'a> Market<'a> {
         }
         for (way, hourly) in ways {
             let costs = way.fees.checked_mul(FINE).and_then(|fees| fees.checked_add(way.hours.checked_mul(*hourly)?)).ok_or_else(|| format!("{}: the costs are too large", way.id))?;
-            let needs = way.needs.iter().filter(|need| need.units > 0).map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
+            let needs = way.needs.iter().map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
             let good = it.good(&way.gives.item, &way.gives.place);
-            if way.most != Some(0) { it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way)); }
+            it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way));
         }
         let known = it.worth(true).ok_or("The ways go round without an end")?.0;
         let starts: Vec<bool> = it.sources.iter().map(|source| source.needs.iter().all(|need| known[need.good] != UNKNOWN)).collect();

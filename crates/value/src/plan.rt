@@ -77,13 +77,14 @@ fn balance(sources: &[Source], goods: usize, runs: &[u128]) -> Option<(u128, Vec
     for i in 0..sources.len() {
         let source = &sources[i];
         let run = runs[i];
+        let gives = (source.gives as u128).checked_mul(run)?;
         if let Some(most) = source.most {
-            if run > most as u128 * WHOLE {
+            if gives > most as u128 * WHOLE {
                 return None;
             }
         }
         spent = spent.checked_add((source.costs as u128).checked_mul(run)?)?;
-        made = raise(made, source.good, (source.gives as u128).checked_mul(run)?)?;
+        made = raise(made, source.good, gives)?;
         used = take(used, &source.needs, run)?;
     }
     Some((spent, made, used))
@@ -131,11 +132,10 @@ fn bound(sources: &[Source], prices: &[u128], grid: u128, target: usize, units: 
     let mut rents = 0u128;
     for source in sources {
         let rent = rent(source, prices, grid)?;
-        let most = match source.most {
-            Some(most) => most,
-            None => if rent == 0 { 0 } else { return None },
-        };
-        rents = rents.checked_add(rent.checked_mul(most as u128)?)?;
+        if rent > 0 {
+            let each = rent.div_ceil(source.gives as u128);
+            rents = rents.checked_add(each.checked_mul(source.most? as u128)?)?;
+        }
     }
     Some(at(prices, target).checked_mul(units as u128)?.saturating_sub(rents))
 }

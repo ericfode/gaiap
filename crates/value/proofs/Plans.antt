@@ -2,15 +2,17 @@ from RattleGenerated.Prelude use ThisTarget
 mod Plans ⦃this_target : ThisTarget⦄ where
 
 from Rattle.value.crate.needs use
-    plan-at-returns-goal, plan-balance-loop-i-init-goal, plan-balance-loop-i-preserved-goal, plan-bound-returns-goal,
-    plan-covers-loop-good-preserved-goal, plan-covers-returns-goal, plan-raise-returns-goal
+    plan-at-returns-goal, plan-balance-loop-i-init-goal, plan-balance-loop-i-preserved-goal, plan-bound-loop-source-preserved-goal,
+    plan-bound-returns-goal, plan-covers-loop-good-preserved-goal, plan-covers-returns-goal, plan-raise-returns-goal
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from Rattle.posting.specs.Theorems.Cells use blank, posted, valued
-from Rattle.value.specs.Theorems.Least use least
+from Rattle.value.specs.Rents use rent
+from Rattle.value.specs.Theorems.Least use least, margin-free, margin-paid
 from Prim.Native.Nat use suc
-from RattleGenerated.Prelude use inl, inr, length, ◌%◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use inl, inr, length, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from RattleLanguage.Target use address_space
 from native.List use get_or-eq_default
+from native.Nat use div-add-mod'
 
 pub plan-at-returns {𝓁} : plan-at-returns-goal {𝓁}
 plan-at-returns known = elim known.if-good-len.branch [
@@ -50,6 +52,24 @@ plan-covers-returns known _ good =
       | inr outside ↦ grind (get_or-eq_default known.args.used.now 0 outside)
     ]
 
+pub plan-bound-loop-source-preserved {𝓁} : plan-bound-loop-source-preserved-goal {𝓁}
+plan-bound-loop-source-preserved known more margin =
+    let prices = known.args.prices.now in
+    let source = known.in-Some.field-0.now in
+    let list : known.loop-source.source-iterator ≡ source ∷ known.borrow-next.new = grind in
+    elim known.if-rent-gt0.branch [
+      | inl way ↦
+        let own = way.div_ceil-each.result * way.in_ok-source.field-0 in
+        let same : known.if-rent-gt0.rents + more ≡ known.loop-source.rents + (own + more) = grind in
+        let covered : rent prices known.args.grid source ≤ way.div_ceil-each.result * source.gives =
+          grind (div-add-mod' (rent prices known.args.grid source) source.gives) in
+        rw same (known.loop-source.invariant (own + more) (rw list
+          (margin-paid prices known.args.grid way.div_ceil-each.result way.in_ok-source.field-0 more source known.borrow-next.new way.in_ok-source.is covered margin)))
+      | inr way ↦ rw way.rents-is (known.loop-source.invariant more (rw list (margin-free prices known.args.grid more source known.borrow-next.new grind margin)))
+    ]
+
 pub plan-bound-returns {𝓁} : plan-bound-returns-goal {𝓁}
 plan-bound-returns known parts runs works =
-    grind (least known.args.prices.now known.args.grid parts known.args.target known.args.units known.args.sources.now runs grind works)
+    let all : ℕ = known.loop-source.rents + 0 in
+    let margin = known.loop-source.invariant 0 grind in
+    grind (least known.args.prices.now known.args.grid all parts known.args.target known.args.units known.args.sources.now runs margin works)

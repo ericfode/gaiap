@@ -41,7 +41,7 @@ pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
         if picks.is_empty() { continue; }
         for (source, run) in market.runs(target, level.times(whole(WHOLE)).floor(), picks)? { runs[source] += run; }
     }
-    for (run, source) in runs.iter_mut().zip(&market.sources) { *run = source.most.map_or(*run, |most| (*run).min(most as u128 * WHOLE)); }
+    for (run, source) in runs.iter_mut().zip(&market.sources) { *run = source.most.map_or(*run, |most| (*run).min(most as u128 * WHOLE / source.gives as u128)); }
     Some(Proof { runs, prices, scarce })
 }
 
@@ -57,7 +57,7 @@ impl Board {
         for _ in 0..TURNS {
             let (worth, all) = self.improve(paid)?;
             let rents: BTreeMap<usize, u128> = self.capped.iter().zip(&worth).skip(2).map(|(source, worth)| (*source, worth.less().times(whole(grid)).floor())).collect();
-            let costs = |source: usize| rents.get(&source).copied().unwrap_or(0) + if paid { market.sources[source].costs as u128 * GRID } else { 0 };
+            let costs = |source: usize| rents.get(&source).map_or(0, |rent| *rent * market.sources[source].gives as u128) + if paid { market.sources[source].costs as u128 * GRID } else { 0 };
             let base = if paid { market.least.clone() } else { vec![0; market.goods.len()] };
             let (mut prices, picks) = loop {
                 let (mut prices, mut choice) = (base.clone(), market.picks.clone());
@@ -84,7 +84,7 @@ impl Board {
             costs = costs.plus(run.times(whole(market.sources[source].costs as u128).over(whole(FINE as u128))));
             let Some(most) = market.sources[source].most else { continue; };
             let row = self.capped.iter().position(|capped| *capped == source).unwrap_or_else(|| self.cap(source, most));
-            cells.push((row, run));
+            cells.push((row, run.times(whole(market.sources[source].gives as u128))));
         }
         self.columns.push(Column { cells, costs, size: whole(self.units as u128), picks });
         Some(())

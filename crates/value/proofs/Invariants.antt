@@ -5,7 +5,8 @@ from Rattle.value.crate.given use
     plan-balance-given, plan-bound-given, plan-covers-given, plan-outlay-given, plan-take-given, shares-share-given
 from Rattle.tally.specs use sum
 from Rattle.value.specs.Plans use Within, asked, made, spent, used
-from Rattle.value.specs.Rents use Free, outlay, rents, worth
+from Rattle.value.specs.Rents use outlay, worth
+from Rattle.value.specs.Theorems.Least use Margin
 from Rattle.value.types use plan-SLACK as SLACK, plan-WHOLE as WHOLE
 from RattleGenerated.Prelude use drop, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
 from native.List use get_or
@@ -35,9 +36,9 @@ plan-covers = record {
 
 abbrev pub plan-bound {𝓁} : plan-bound-given {𝓁, _}
 plan-bound = record {
-  loop-source = λ now.
-      (now.rents + rents now.prices.now now.grid now.source-iterator ≡ rents now.prices.now now.grid now.sources.now)
-      × (Free now.prices.now now.grid now.source-iterator → Free now.prices.now now.grid now.sources.now);
+  loop-source = λ now. (more : ℕ)
+      → Margin now.prices.now now.grid more now.source-iterator
+      → Margin now.prices.now now.grid (now.rents + more) now.sources.now;
 }
 
 abbrev pub plan-outlay {𝓁} : plan-outlay-given {𝓁, _}

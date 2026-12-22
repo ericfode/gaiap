@@ -68,7 +68,10 @@ fn opening(market: &mut Market, bid: &Quote, usual: &BTreeMap<String, u64>, cash
 }
 
 fn scarce(market: &Market, runs: &[u128], prices: &[u128]) -> String {
-    let rent = |at: usize| rent(&market.sources[at], prices, GRID).unwrap_or(0) * market.sources[at].most.unwrap_or(0) as u128;
+    let rent = |at: usize| {
+        let source = &market.sources[at];
+        rent(source, prices, GRID).unwrap_or(0) / source.gives as u128 * source.most.unwrap_or(0) as u128
+    };
     let dearest = (0..market.sources.len()).filter(|at| runs[*at] > 0 && rent(*at) > 0).max_by_key(|at| rent(*at));
     match dearest.map(|at| market.origins[at]) {
         Some(Origin::Ask(ask)) => format!("{} at {}", ask.item, ask.place),

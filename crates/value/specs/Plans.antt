@@ -28,7 +28,7 @@ abbrev pub Within : (parts : ℕ) → List Source → List ℕ → Type 0
 Within _ [] [] = Unit
 Within _ [] (_ ∷ _) = ⊥
 Within _ (_ ∷ _) [] = ⊥
-Within parts (source ∷ sources) (run ∷ runs) = IfSome source.most (λ most. run ≤ most * parts) × Within parts sources runs
+Within parts (source ∷ sources) (run ∷ runs) = IfSome source.most (λ most. source.gives * run ≤ most * parts) × Within parts sources runs
 
 abbrev pub Works : (parts slack target units : ℕ) → List Source → List ℕ → Type 0
 Works parts slack target units sources runs =
