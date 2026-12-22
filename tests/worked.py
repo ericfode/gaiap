@@ -492,14 +492,22 @@ class Reports(Books):
         self.close(begins(1000), *package)
         self.assertEqual([sum(int(row["amount"]) for row in self.notes("exposure", side="at-most")), self.net(), self.holds("provisions")], [cr(4100), 0, 0])
 
+    def to_and_fro(self, *burnt, bought=()):
+        rows = [begins(1000, goods("crate", 10, 30, place="aurora"), goods("fuel", 20, 20, place="aurora")), *bought]
+        for lot, start, source, target, units, fuels in (("haul-1", DAY, "aurora", "borealis", 10, burnt[0]), ("haul-2", 2 * DAY, "borealis", "aurora", 4, burnt[1])):
+            landed = {"how": "landed", "goods": [goods("crate", units)], "to": {"place": target}, "final": True}
+            rows += [begin(f"{lot}-leaves", start, "run", lot, source, goods("crate", units)), fuel(f"{lot}-burns", start, fuels, lot), event(f"{lot}-lands", "yield", start + HOUR, landed, lot=lot)]
+        self.close(*rows)
+
+    def test_308_a_dearer_shelf(self):
+        self.says(308, "So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.")
+        self.to_and_fro(10, 2, bought=[buy("more", DAY + 2 * HOUR, "crate", 10, 80, place="borealis")])
+        self.assertEqual([self.pile("crate", place)["closing"] for place in ("aurora", "borealis")], ["4", "16"])
+        self.assertEqual([self.costs("crate", place="aurora"), self.costs("crate", place="borealis"), self.earned("freight")], [[cr(22)], [cr(96)], cr(4)])
+
     def test_308_goods_that_come_back(self):
         self.says(308, "They arrive with 15.20 + 5 = 20.20. They had left with 4 × 3 = 12 | 12 | 22.80 | 8.20 |")
-        trips = [("haul-1", DAY, "aurora", "borealis", 10, 8), ("haul-2", 2 * DAY, "borealis", "aurora", 4, 5)]
-        rows = [begins(1000, goods("crate", 10, 30, place="aurora"), goods("fuel", 13, 13, place="aurora"))]
-        for lot, start, source, target, units, burnt in trips:
-            landed = {"how": "landed", "goods": [goods("crate", units)], "to": {"place": target}, "final": True}
-            rows += [begin(f"{lot}-leaves", start, "run", lot, source, goods("crate", units)), fuel(f"{lot}-burns", start, burnt, lot), event(f"{lot}-lands", "yield", start + HOUR, landed, lot=lot)]
-        self.close(*rows)
+        self.to_and_fro(8, 5)
         self.assertEqual([self.pile("crate", place)["closing"] for place in ("aurora", "borealis")], ["4", "6"])
         self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
         self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
