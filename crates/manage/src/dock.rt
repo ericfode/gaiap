@@ -1,0 +1,49 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Entry, Journal, Move, Sym};
+use ledger::policy::{Place, Policy};
+use wire::R;
+
+const INSIDE: [&str; 2] = ["ship", "storage"];
+
+pub type Homes = BTreeMap<String, String>;
+
+pub fn homes(policy: &Policy) -> Homes {
+    let all: BTreeMap<&str, &Place> = policy.places.iter().map(|row| (row.id.as_str(), row)).collect();
+    let above = |id: &str| all.get(id).filter(|row| INSIDE.contains(&row.kind.as_str())).and_then(|row| row.parent.clone()).filter(|home| all.contains_key(home.as_str()));
+    let mut out = Homes::new();
+    for id in all.keys() {
+        let mut home = above(id);
+        for _ in 0..all.len() { home = home.map(|own| above(&own).unwrap_or(own)); }
+        if let Some(home) = home { out.insert(id.to_string(), home); }
+    }
+    out
+}
+
+pub fn docked(journal: &Journal, homes: &Homes) -> R<Journal> {
+    let mut out = Journal::new(&journal.entity, &journal.source, &journal.epoch);
+    out.names = journal.names.clone();
+    let homes: BTreeMap<Sym, Sym> = homes.iter().filter_map(|(place, home)| Some((journal.names.find(place)?, out.names.intern(home)))).collect();
+    for entry in &journal.entries {
+        let mut moves = Vec::new();
+        for m in &entry.moves {
+            let (from, to) = (moored(journal, &mut out, &homes, entry, m.from)?, moored(journal, &mut out, &homes, entry, m.to)?);
+            if from != to { moves.push(Move { from, to, ..*m }); }
+        }
+        if !moves.is_empty() { out.add(Entry { moves, ..entry.clone() })?; }
+    }
+    Ok(out)
+}
+
+fn moored(journal: &Journal, out: &mut Journal, homes: &BTreeMap<Sym, Sym>, entry: &Entry, cell: u32) -> R<u32> {
+    let own = journal.cells[cell as usize];
+    let passes = matches!(journal.element(cell), Element::Revenue | Element::Expense | Element::In | Element::Out);
+    let place = match homes.get(&own.at.place) {
+        Some(_) if passes && !entry.at.place.is_none() && !homes.contains_key(&entry.at.place) => entry.at.place,
+        Some(home) => *home,
+        None => own.at.place,
+    };
+    let mut at = own.at;
+    at.place = place;
+    out.cell(own.unit, own.account, at)
+}

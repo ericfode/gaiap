@@ -8,6 +8,7 @@ use ledger::chart::Element;
 use ledger::model::Journal;
 use ledger::policy::{Policy, Pools};
 use wire::R;
+use crate::dock::Homes;
 use crate::shape::parts;
 use crate::words::span;
 pub use close::table::{Question, Trust};
@@ -149,20 +150,20 @@ pub struct Facts<'a> {
 }
 
 struct Notes<'a> {
-    times: BTreeMap<&'a str, u64>,
+    homes: &'a Homes,
+    met: BTreeMap<&'a str, (u64, &'a str)>,
     flown: BTreeMap<&'a str, i128>,
     gone: BTreeSet<&'a str>,
     fed: BTreeMap<&'a str, &'a str>,
-    sold: BTreeMap<Spot, i128>,
 }
 
-pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
+pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, homes: &'a Homes) -> R<Facts<'a>> {
     let books = close::table::read(journal, policy)?;
     let scope = Scope::new(journal, policy)?;
     let tanks = Tanks::new(&scope);
     let followed = flows::facts(&scope, &tanks, false)?;
     let table = flows::table(&followed)?;
-    let notes = Notes::new(&scope);
+    let notes = Notes::new(&scope, homes);
     let mut jobs = jobs(&table);
     let whose = |sym| whose(&followed.named(sym));
     let bought = |at: u32| Some(followed.labels.origins[at as usize].origin).filter(|origin| scope.text(origin.unit) == "cr" && ["bought", "paid"].contains(&origin.source) && origin.what != "distributed");
@@ -179,7 +180,8 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
         let job = jobs.entry(self::whose(&row.job)).or_default();
         match row.ship.as_ref().filter(|ship| ships.contains_key(*ship)) { Some(ship) => *job.hours.entry(ship.clone()).or_default() += row.ms, None => job.adrift += row.ms }
     }
-    let (shelves, service) = shelves(journal, policy, &table)?;
+    let (shelves, service) = shelves(seen, policy, &table, &notes)?;
+    let (sold, bought) = deals(seen, policy)?;
     let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
     let mut aboard: BTreeMap<(&str, &Option<String>), Vec<&flows::Lot>> = BTreeMap::new();
     for lot in table.lots.iter().filter(|lot| lot.kind == "job") { if let Some(trip) = notes.fed.get(lot.id.as_str()) { aboard.entry((*trip, &lot.job)).or_default().push(lot); } }
@@ -188,7 +190,7 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
         trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
         hands: hands(&table, &notes), arrows: arrows(&table), trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, aboard.get(&(lot.id.as_str(), &lot.job)).map_or(&[], Vec::as_slice), &notes)).collect(), usually: usually(&table), ships,
-        shelves, service, gone: gone(&table, &notes), sold: notes.sold.iter().map(|(spot, units)| (spot.clone(), size((*units).max(0)))).collect(), bought: bought_goods(&followed), open: open(&books), claims, jobs, books })
+        shelves, service, gone: gone(&table, &notes), sold, bought, open: open(&books), claims, jobs, books })
 }
 
 impl<'a> Facts<'a> {
@@ -208,11 +210,11 @@ fn text(name: &Option<String>) -> String { name.clone().unwrap_or_default() }
 fn size(units: i128) -> u64 { units.unsigned_abs() as u64 }
 
 impl<'a> Notes<'a> {
-    fn new(scope: &Scope<'a>) -> Notes<'a> {
-        let mut notes = Notes { times: BTreeMap::new(), flown: BTreeMap::new(), gone: BTreeSet::new(), fed: BTreeMap::new(), sold: BTreeMap::new() };
+    fn new(scope: &Scope<'a>, homes: &'a Homes) -> Notes<'a> {
+        let mut notes = Notes { homes, met: BTreeMap::new(), flown: BTreeMap::new(), gone: BTreeSet::new(), fed: BTreeMap::new() };
         for rank in 0..scope.len() {
             let (id, entry) = (scope.id(rank), scope.entry(rank));
-            notes.times.insert(id, scope.time(rank));
+            notes.met.insert(id, (scope.time(rank), scope.text(entry.at.place)));
             for m in &entry.moves {
                 for (cell, sign) in [(m.from, -1), (m.to, 1)] {
                     if WORK.contains(&scope.class(cell).code) { *notes.flown.entry(scope.text(entry.at.lot)).or_default() += sign * m.amount as i128; }
@@ -220,15 +222,19 @@ impl<'a> Notes<'a> {
                 if scope.class(m.from).code == EQUIPMENT && scope.class(m.to).code != EQUIPMENT { notes.gone.insert(id); }
                 let (from, to) = (scope.text(scope.cell(m.from).at.lot), scope.text(scope.cell(m.to).at.lot));
                 if !from.is_empty() && !to.is_empty() && from != to { notes.fed.entry(to).and_modify(|own| if *own != from { *own = ""; }).or_insert(from); }
-                for (cell, sign) in [(m.to, 1), (m.from, -1)] {
-                    if scope.class(cell).code == "out:sold" && scope.inside(rank) { *notes.sold.entry((scope.item(cell).to_string(), scope.text(scope.cell(cell).at.place).to_string())).or_default() += sign * m.amount as i128; }
-                }
             }
         }
         notes
     }
 
     fn equipment(&self, seen: &Seen) -> bool { seen.entries.iter().any(|id| self.gone.contains(id.as_str())) }
+
+    fn home(&self, place: &Option<String>) -> String { place.as_ref().map_or(String::new(), |own| self.homes.get(own).unwrap_or(own).clone()) }
+
+    fn scene(&self, place: &Option<String>, seen: &Seen) -> String {
+        let met = seen.entries.first().and_then(|id| self.met.get(id.as_str())).map_or("", |own| own.1);
+        if met.is_empty() || !place.as_ref().is_some_and(|own| self.homes.contains_key(own)) { self.home(place) } else { met.to_string() }
+    }
 }
 
 fn jobs(table: &Table) -> BTreeMap<String, Job> {
@@ -245,7 +251,7 @@ fn hands(table: &Table, notes: &Notes) -> BTreeMap<Hand, Lump> {
     let mut out: BTreeMap<Hand, Lump> = BTreeMap::new();
     for row in table.handed.iter().filter(|row| row.units != 0 && !notes.equipment(&row.seen)) {
         let (from, to) = if row.units > 0 { (&row.from, &row.to) } else { (&row.to, &row.from) };
-        let lump = out.entry(Hand { from: whose(from), to: whose(to), item: text(&row.item), place: text(&row.place) }).or_default();
+        let lump = out.entry(Hand { from: whose(from), to: whose(to), item: text(&row.item), place: notes.home(&row.place) }).or_default();
         lump.units += size(row.units);
         lump.cost += row.units.signum() * row.cost;
     }
@@ -260,13 +266,22 @@ fn gone(table: &Table, notes: &Notes) -> BTreeMap<String, i128> {
     out
 }
 
-fn bought_goods(followed: &flows::Facts) -> BTreeMap<Spot, Lump> {
-    let mut out: BTreeMap<Spot, Lump> = BTreeMap::new();
-    for own in followed.labels.origins.iter().filter(|own| own.origin.source == "bought" && own.added.amount > 0) {
-        let lump = out.entry((own.origin.what.to_string(), text(&followed.named(own.origin.place)))).or_default();
-        match followed.scope.text(own.origin.unit) { "cr" => lump.cost += own.added.amount, unit if unit.starts_with("item:") => lump.units += size(own.added.amount), _ => {} }
+fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Spot, Lump>)> {
+    let (mut sold, mut bought): (BTreeMap<Spot, i128>, BTreeMap<Spot, (i128, i128)>) = (BTreeMap::new(), BTreeMap::new());
+    for entry in &seen.entries {
+        if !seen.visible(entry, policy.period.to, policy.period.known)? || entry.effective <= Some(policy.period.from) { continue; }
+        let ends = || entry.moves.iter().flat_map(|m| [(m.from, -(m.amount as i128)), (m.to, m.amount as i128)]).map(|(cell, amount)| (seen.cells[cell as usize], seen.class(cell), amount));
+        let mut spots: BTreeMap<&str, Spot> = BTreeMap::new();
+        for (cell, class, amount) in ends() {
+            let Some(item) = seen.text(cell.unit).strip_prefix("item:") else { continue };
+            let spot = (item.to_string(), seen.text(cell.at.place).to_string());
+            match class.code { "out:sold" => *sold.entry(spot).or_default() += amount, "in:bought" => { bought.entry(spot.clone()).or_default().0 -= amount; spots.insert(item, spot); } _ => {} }
+        }
+        for (cell, class, amount) in ends() {
+            if class.line == "stock" && class.element == Element::Asset { if let Some(spot) = spots.get(seen.text(cell.at.item)) { bought.entry(spot.clone()).or_default().1 += amount; } }
+        }
     }
-    out
+    Ok((sold.into_iter().map(|(spot, units)| (spot, size(units.max(0)))).collect(), bought.into_iter().filter(|row| row.1.0 > 0).map(|(spot, (units, cost))| (spot, Lump { units: size(units), cost })).collect()))
 }
 
 fn arrows(table: &Table) -> Vec<Arrow> {
@@ -279,22 +294,22 @@ fn arrows(table: &Table) -> Vec<Arrow> {
 fn trip(lot: &flows::Lot, works: &[&flows::Lot], notes: &Notes) -> Trip {
     let flown = notes.flown.get(lot.id.as_str()).map_or(0, |ms| size(*ms));
     let whole = lot.ended.map_or(0, |ended| ended - lot.begun);
-    let when = |seen: &Seen| seen.entries.first().and_then(|id| notes.times.get(id.as_str())).map_or(0, |time| time.saturating_sub(lot.begun));
+    let when = |seen: &Seen| seen.entries.first().and_then(|id| notes.met.get(id.as_str())).map_or(0, |own| own.0.saturating_sub(lot.begun));
     let made = |row: &flows::Took| works.iter().any(|own| own.gave.iter().any(|gave| (&gave.item, &gave.place) == (&row.item, &row.place)));
     let mut out = Trip { id: lot.id.clone(), job: whose(&lot.job), ship: text(&lot.ship), ms: if flown > 0 { flown } else { whole }, ended: lot.ended.is_some(), result: lot.result, ..Trip::default() };
     for part in std::iter::once(&lot).chain(works) {
         for (lines, how, sign) in [(&part.costs, "spent", -1), (&part.received, "received", 1), (&part.lost, "lost", -1)] {
-            for line in lines { out.steps.push(Step { place: text(&line.place), what: line.what.as_ref().unwrap_or(&line.name).clone(), how, amount: sign * line.amount, after: when(&line.seen) }); }
+            for line in lines { out.steps.push(Step { place: notes.scene(&line.place, &line.seen), what: line.what.as_ref().unwrap_or(&line.name).clone(), how, amount: sign * line.amount, after: when(&line.seen) }); }
         }
         for row in part.took.iter().filter(|row| !notes.equipment(&row.seen)) {
-            let (from, place, after, stock) = (whose(&row.from), text(&row.place), when(&row.seen), row.how == "stock");
+            let (from, place, after, stock) = (whose(&row.from), notes.home(&row.place), when(&row.seen), row.how == "stock");
             if stock && from != out.job && row.units > 0 { out.took.push((Hand { from, to: out.job.clone(), item: row.item.clone(), place }, Lump { units: size(row.units), cost: row.cost }, after)); }
-            else if row.cost != 0 && part.id == lot.id && !(stock && made(row)) { out.steps.push(Step { place, what: row.item.clone(), how: "spent", amount: -row.cost, after }); }
+            else if row.cost != 0 && part.id == lot.id && !(stock && made(row)) { out.steps.push(Step { place: notes.scene(&row.place, &row.seen), what: row.item.clone(), how: "spent", amount: -row.cost, after }); }
         }
     }
     for row in &lot.gave {
-        if row.received != 0 { out.steps.push(Step { place: text(&row.place), what: row.item.clone(), how: "received", amount: row.received, after: whole }); }
-        if row.passed.units > 0 { out.gave.push(((row.item.clone(), text(&row.place)), Lump { units: size(row.passed.units), cost: row.passed.cost })); }
+        if row.received != 0 { out.steps.push(Step { place: notes.home(&row.place), what: row.item.clone(), how: "received", amount: row.received, after: whole }); }
+        if row.passed.units > 0 { out.gave.push(((row.item.clone(), notes.home(&row.place)), Lump { units: size(row.passed.units), cost: row.passed.cost })); }
     }
     out
 }
@@ -329,17 +344,17 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     out
 }
 
-fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
+fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
     let mut out: BTreeMap<Spot, (Shelf, i128)> = BTreeMap::new();
     let (mut apart, mut service): (BTreeMap<String, i128>, BTreeMap<String, i128>) = (BTreeMap::new(), BTreeMap::new());
-    for (at, amount) in journal.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
-        let (cell, class) = (journal.cells[at], journal.class(at as u32));
-        let place = journal.text(cell.at.place).to_string();
+    for (at, amount) in seen.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
+        let (cell, class) = (seen.cells[at], seen.class(at as u32));
+        let place = seen.text(cell.at.place).to_string();
         if class.line == "stock" && class.element == Element::Asset {
-            let item = journal.text(cell.at.item).to_string();
+            let item = seen.text(cell.at.item).to_string();
             if policy.pools == Pools::Entity { *apart.entry(item).or_default() += amount; } else { out.entry((item, place)).or_default().0.cost += amount; }
         } else if class.element == Element::Held {
-            let (kind, item) = journal.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
+            let (kind, item) = seen.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
             if class.code == EQUIPMENT { if kind == "item" { *service.entry(item.to_string()).or_default() += amount; } continue; }
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
             if kind == "unpriced" { shelf.unpriced += size(amount); continue; }
@@ -352,7 +367,7 @@ fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<(BTreeMap<Spo
         for (row, part) in out.iter_mut().filter(|row| row.0.0 == item).zip(parts(cost, &weights)?) { row.1.0.cost = part; }
     }
     for row in &table.stock {
-        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && row.place.as_ref().is_none_or(|place| *place == own.0.1)) {
+        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && (row.place.is_none() || notes.home(&row.place) == own.0.1)) {
             shelf.moved = shelf.moved.max(row.since);
             shelf.used += size(row.used);
             if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
