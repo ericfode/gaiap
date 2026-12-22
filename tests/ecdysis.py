@@ -944,6 +944,27 @@ class Counts(Books):
             sums = classes(self.booked(world.tables())[0])
             self.assertEqual(sums, {"asset:cash": 5700, "asset:restricted": 300, **({"equity:opening": -5300, "equity:contributed": -700} if pilot == "pilot-1" else {"equity:opening": -5000, "equity:contributed": -1000})})
 
+    def test_what_was_never_money_or_goods_stays_out_of_the_opening_and_is_named(self):
+        world, plain = World(["pilot-1"]), []
+        world.at = START - HOUR
+        world.fact("pilot-1", "command", {}, [
+            (PAID, "equity:opening_balance", "cr", 5000, "starter_capital"), ("expense:tokens", "equity:tokens", "usd", 7, "rw_shadow_meter"), (PAID, "equity:opening_balance", "cr", 60, "v1_shadow_tap")])
+        world.at = START
+        world.fact("pilot-1", "observed", {}, [])
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual((classes(journal), [note["note"] for note in left_out["notes"]]), ({"asset:cash": 5060, "equity:opening": -5060}, [
+            f"{account} held amounts of basis {basis} before the books" for account, basis in (
+                (PAID, "v1_shadow_tap"), ("equity:opening_balance", "v1_shadow_tap"), ("equity:tokens", "rw_shadow_meter"), ("expense:tokens", "rw_shadow_meter"))]))
+
+    def test_a_pilot_joins_when_something_of_their_own_is_seen(self):
+        world = World(["pilot-1", "pilot-2"])
+        world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
+        world.at = START + 2 * HOUR
+        world.fact("pilot-2", "command", world.command("spacemolt_storage", "view_faction_storage"), [("stock:lockbox:aurora:water", "equity:opening_balance:water", "item:water", 7, "starter_capital")])
+        world.at = START + 3 * HOUR
+        world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
+        self.assertEqual([event["effectiveMs"] for event in convert([world.tables()], "lantern")[0] if event["kind"] == "collect"], [str(world.at)])
+
     def test_a_store_that_a_new_pilot_reads_first_was_ours_before(self):
         world = World(["pilot-1", "pilot-2"])
         world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
@@ -1682,6 +1703,13 @@ class Rules(Small):
             began = sum(int(move["amount"]) for entry in self.journal for move in entry["moves"] if move["from"]["account"] == "in:opening" and move["unit"] == "item:water")
             self.assertEqual((began, self.held(), unexplained(self.journal), self.early()), (
                 opened, {"water hold:pilot-1": 2, "water locker:aurora": seen}, some({("item:water", "locker:aurora:pilot-1"): missing}), {}))
+
+    def test_what_is_found_in_an_offer_that_nobody_placed_has_a_lot(self):
+        world = self.full(water=6)
+        world.fact("pilot-1", "observed", {}, [
+            ("asset:escrow:pilot:pilot-1", "equity:unattributed", "cr", 300, "audit_adjustment"), ("stock:market_escrow:pilot-1:aurora:water", "equity:unattributed:water", "item:water", 5, "audit_adjustment")])
+        self.assertEqual((self.ends(world), self.held()), ({"asset:restricted": 300, "equity:unidentified": -300}, {"water hold:pilot-1": 6, "water asks:aurora:pilot-1": 5}))
+        self.assertEqual({entry["at"]["lot"] for entry in self.journal if entry["kind"] == "begin"}, {"bids:pilot-1", "asks:aurora:pilot-1"})
 
     def test_an_order_stays_open_when_it_is_empty(self):
         world = World(["pilot-1"], 5000)
@@ -3361,6 +3389,11 @@ class Mistakes(unittest.TestCase):
         world.fact("pilot-1", "command", {}, [(WATER, PAID, "item:water", 5, "cash_realized")], seen=False)
         with self.assertRaisesRegex(Refused, "asset:pilot_wallet:pilot-1 in item:water is not in accounts.json"):
             convert([world.tables()], "lantern")
+
+    def test_a_file_that_knows_of_changes_before_its_books(self):
+        def change(tables):
+            next(row for row in tables["balances"] if row["account_id"] == PAID)["before_scaled"] = "5"
+        self.refused(change, f"{PAID}: a change from before this file is in no file")
 
     def test_a_basis_nobody_described(self):
         def change(tables):

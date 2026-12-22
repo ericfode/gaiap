@@ -240,7 +240,7 @@ class Export:
     def joiners(self):
         first = {}
         for leg in self.tables["postings"]:
-            if leg["basis"] == "starter_capital" and leg["pilot_id"] in leg["account_id"].split(":"):
+            if leg["pilot_id"] in leg["account_id"].split(":"):
                 first.setdefault(leg["pilot_id"], int(leg["at_ms"]))
         return {pilot: at for pilot, at in first.items() if at > self.begin and pilot not in self.old}
 

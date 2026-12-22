@@ -364,6 +364,10 @@ class Story:
     def open(self):
         export, start = self.export, Fact("opening", self.export.start, self.export.start)
         parts, guests = [], collections.Counter()
+        for row in export.tables["balances"]:
+            need(row["basis"] in export.register.bases, f"{row['account_id']}: unknown basis {row['basis']}")
+            if int(row["opening_scaled"]) and export.register.bases[row["basis"]] is None:
+                self.notes[f"{row['account_id']} held amounts of basis {row['basis']} before the books"] += 1
         for (account, unit), amount in export.opening(self.now).items():
             if unit in ("usd", "tokens"):
                 continue
