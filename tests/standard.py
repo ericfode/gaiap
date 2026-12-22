@@ -3321,11 +3321,15 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), what a count misses or finds ((14)), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. "
-                 "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
-                 "A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. "
-                 "If a pool then holds too little, the rest came in without a price ([203] (7)). "
-                 "What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
+        self.has("805", "What follows from an open entry is open with it. Work it out again as the third table says: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
+                 "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
+        for follows, without in (("The cost of all that leaves its pools from that moment on ([303])", "At the average without it. If the pool then holds too little, the rest came in without a price ([203] (7))"),
+                                 ("What a count misses or finds ((14))", "Each count is compared again"),
+                                 ("Whose goods a loss took ([607] (5))", "It is shared again over what was there"),
+                                 ("The deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4))", "They stand, or are matched with the next deal that fits, if there is one"),
+                                 ("The claims and debts that it pays", "They are open again"),
+                                 ("What it took back, if it is a correction ([204])", "It is in the books again, with all that follows from it")):
+            self.row("805", follows, without)
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "

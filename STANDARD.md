@@ -2417,13 +2417,13 @@ flowchart TD
 **An open item is material if a verdict depends on what it turns out to be.**
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
-2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
+2. For each open item find the worst and the best value it could have for the group (first table). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)). Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best, in the rounds of (11). A thing can be lost only once: together its open items take at most its carrying amount. What the group may owe for it comes on top.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), what a count misses or finds ((14)), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it. Work it out again as the third table says: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment. The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at its first moment, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two. Where more of them meet, the report says how many: the rounds can miss a case there, and whoever finds a worse one has shown that the answer is open.
@@ -2482,6 +2482,15 @@ flowchart LR
 | Are the assets worth at least the debts? Does free cash cover every debt? | [601] |
 | Which verdict does each purpose have? | [607] (6) |
 | Can the service be restored? Is any of each supply left? | [505], [508] |
+
+| What follows from an open entry | Without the entry |
+|---|---|
+| The cost of all that leaves its pools from that moment on ([303]) | At the average without it. If the pool then holds too little, the rest came in without a price ([203] (7)) |
+| What a count misses or finds ((14)) | Each count is compared again |
+| Whose goods a loss took ([607] (5)) | It is shared again over what was there |
+| The deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)) | They stand, or are matched with the next deal that fits, if there is one |
+| The claims and debts that it pays | They are open again |
+| What it took back, if it is a correction ([204]) | It is in the books again, with all that follows from it |
 
 | Station: replacement costs 4 × 12 = 48 cr, collections 52 cr, 5 of them unexplained | cr | Verdict |
 |---|---:|---|
