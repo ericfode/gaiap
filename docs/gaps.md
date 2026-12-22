@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 383 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 37 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -593,7 +593,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
 | D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
 | D82 | Stock whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | It counts at its full cost, and the answer stays a plain yes | [805], [306] | settled, needs code |
-| D83 | The second books in `tests/book.py` and the second close in `tests/close_reference.py` | They take the same prices as the programs | They still count a bid that only hopes for a bargain, so a few of their random worlds differ | [403] | settled, needs code |
+| D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | They still count a bid that only hopes for a bargain, so 6 of their random worlds differ | [403] | settled, needs code |
+| D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
