@@ -686,7 +686,7 @@ impl<'a, 'b> Finder<'a, 'b> {
                 if purpose.is_none() { continue; }
                 for up in self.above(self.of(purpose)) {
                     let Some(whole) = self.whole(up) else { continue };
-                    let (stirs, toil) = (!whole.stirred, scope.kind(m.from) == Kind::Time && !whole.toiled());
+                    let (stirs, toil) = (!whole.stirred && scope.inside(rank), scope.kind(m.from) == Kind::Time && !whole.toiled());
                     if !stirs && !toil { continue; }
                     let Some(gap) = self.gap(up, Doubt::Unproven) else { continue };
                     gap.refs.note(rank, 0, scope.most);

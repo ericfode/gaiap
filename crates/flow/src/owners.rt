@@ -41,7 +41,7 @@ struct Debt {
 #[derive(Default)]
 struct Debts {
     open: VecDeque<Debt>,
-    covered: u64,
+    covered: i128,
 }
 
 type Harm = BTreeMap<u32, i128>;
@@ -163,14 +163,15 @@ impl<'a, 'b> Owners<'a, 'b> {
     fn doubts(&self, key: (Sym, Sym)) -> Vec<(u32, i128)> {
         let mut out = Vec::new();
         let Some(debts) = self.debts.get(&key) else { return out };
-        let mut left = debts.covered;
+        let mut left = debts.covered.max(0);
         for debt in &debts.open {
             if left == 0 { break; }
-            let part = debt.amount.min(left);
+            let part = left.min(debt.amount as i128);
             left -= part;
-            out.push((self.holder(key.0, debt.owner), part as i128));
+            out.push((self.holder(key.0, debt.owner), part));
         }
-        if left > 0 { out.push((self.holder(key.0, self.none), left as i128)); }
+        left += debts.covered.min(0);
+        if left != 0 { out.push((self.holder(key.0, self.none), left)); }
         out
     }
 
@@ -219,35 +220,27 @@ impl<'a, 'b> Owners<'a, 'b> {
             let more = match &parts { Some(parts) => parts.clone(), None => vec![Debt { owner: self.buyer(entry, m), amount: m.amount, root: (rank, index) }] };
             for debt in &more { self.tie(rank, self.holder(key(m.to).0, debt.owner), debt.amount as i128); }
             self.debts.entry(key(m.to)).or_default().open.extend(more);
-            if from.code == "asset:allowance" { self.cover(key(m.from), m.amount); }
+            if from.code == "asset:allowance" { self.cover(key(m.from), m.amount as i128); }
         }
         if from.code == "asset:allowance" && !claims(to) {
             let debts = self.debts.entry(key(m.from)).or_default();
-            let (mut past, mut left, mut gone) = (debts.covered, m.amount, Vec::new());
+            let (mut past, mut left, mut gone) = (debts.covered.max(0), m.amount, Vec::new());
             for debt in &debts.open {
-                let skipped = past.min(debt.amount);
+                let skipped = past.min(debt.amount as i128);
                 past -= skipped;
-                let part = (debt.amount - skipped).min(left);
+                let part = (debt.amount - skipped as u64).min(left);
                 left -= part;
                 if part > 0 { gone.push(Debt { amount: part, ..*debt }); }
             }
             if left > 0 { gone.push(Debt { amount: left, ..other }); }
-            self.cover(key(m.from), m.amount);
+            self.cover(key(m.from), m.amount as i128);
             parts = Some(gone);
         }
-        if to.code == "asset:allowance" {
-            let debts = self.debts.entry(key(m.to)).or_default();
-            let over = m.amount.saturating_sub(debts.covered);
-            debts.covered = debts.covered.saturating_sub(m.amount);
-            self.tie(rank, self.holder(key(m.to).0, self.none), over as i128);
-        }
+        if to.code == "asset:allowance" { self.cover(key(m.to), -(m.amount as i128)); }
         parts
     }
 
-    fn cover(&mut self, key: (Sym, Sym), amount: u64) {
-        let debts = self.debts.entry(key).or_default();
-        debts.covered = debts.covered.saturating_add(amount);
-    }
+    fn cover(&mut self, key: (Sym, Sym), amount: i128) { self.debts.entry(key).or_default().covered += amount; }
 
     fn bears(&self, entry: &Entry, index: usize, cell: u32, other: u32, pots: &[Pot]) -> R<Parts> {
         let (scope, m) = (self.scope, &entry.moves[index]);

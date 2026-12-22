@@ -316,7 +316,7 @@ flowchart TD
 
 ### One verdict in both reports
 
-The [statement](formats.md#gaiap-statement1) decides the verdict of each purpose. It tries open entries together, not one by one, and runs every deal again without them. With `--statement` this report takes the verdicts from there, with both ends. Without it each open entry was tried alone, and the verdicts here are provisional.
+The [statement](formats.md#gaiap-statement1) decides the verdict of each purpose. It tries open entries together, not one by one, and runs every deal again without them. With `--statement` this report takes the verdicts from there, with both ends. Without it each open entry is tried alone, what each could change is added up, and the verdicts here are provisional.
 
 | The statement says | This report alone | With the statement |
 |---|---|---|

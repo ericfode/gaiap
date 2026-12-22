@@ -2023,7 +2023,7 @@ class Owners(Twin):
             self.queues[target.lot, target.party] += gone if gone is not None else [(self.buyer(entry, move), move.amount, (entry.id, at))]
             self.covered[source.lot, source.party] += move.amount * (code(source) == "asset:allowance")
         elif code(source) == "asset:allowance":
-            past, gone = self.covered[source.lot, source.party], []
+            past, gone = max(0, self.covered[source.lot, source.party]), []
             for owner, amount, root in self.queues[source.lot, source.party]:
                 skipped = min(past, amount)
                 part = min(amount - skipped, left)
@@ -2032,7 +2032,7 @@ class Owners(Twin):
             gone += [(None, left, (entry.id, at))] * (left > 0)
             self.covered[source.lot, source.party] += move.amount
         if code(target) == "asset:allowance":
-            self.covered[target.lot, target.party] = max(0, self.covered[target.lot, target.party] - move.amount)
+            self.covered[target.lot, target.party] -= move.amount
         return gone
 
     def bearers(self, entry, at, cell, other):

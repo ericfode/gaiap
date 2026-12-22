@@ -1200,8 +1200,10 @@ class Verdicts(Case):
     def test_what_was_taken_back_did_not_happen_unless_nobody_can_show_that(self):
         rules = policy([purpose("stall", None, "earn"), purpose("order-1", "stall", "earn", "order"), purpose("shop", None, "earn"), purpose("dig", None, "make", "order", goals=[("ore", 5)])])
         quiet, bought = ("quiet", "nothing-happened", 0, 0), "cr 30 asset:cash place=treasury > asset:stock item=crate\nitem:crate 3 in:bought > held:free"
+        returned = "cr 30 asset:stock item=crate > asset:cash place=treasury\nitem:crate 3 held:free > in:bought"
         for what, moves, undone, low, standing in (
-                ("buy", bought, "cr 30 asset:stock item=crate > asset:cash place=treasury\nitem:crate 3 held:free > in:bought", 0, "quiet"),
+                ("buy", bought, returned, 0, "quiet"),
+                ("build", f"ms {HOURS} time:available > time:work\n{bought}", f"ms {HOURS} time:work > time:available\n{returned}", 0, "unknown"),
                 ("begin", "count 1 memo:contra > memo:open:run lot=run-1", "count 1 memo:open:run lot=run-1 > memo:contra", 0, "quiet"),
                 ("work", f"ms {HOURS} time:available > time:work", f"ms {HOURS} time:work > time:available", 0, "unknown"),
                 ("spend", "cr 5 asset:cash place=treasury > expense:upkeep", "cr 5 expense:upkeep > asset:cash place=treasury", -5, "unknown")):
@@ -1217,6 +1219,19 @@ class Verdicts(Case):
                         self.assertEqual(ends(name), quiet if word == "quiet" else ("unknown", "no-evidence", low, 0))
                         self.assertEqual([(found["kind"], found["unjudged"]) for found in page["findings"]], [("no-evidence", [name])] if word == "unknown" else [])
                         if name == "order-1": self.assertEqual(ends("stall")[0], "quiet" if shown else standing)
+
+    def test_a_correction_that_nobody_can_show_asks_nothing_where_it_changes_nothing(self):
+        journal = Desk()
+        for name in ("kept", "done"):
+            journal.add(name, 24, "build", "place=aurora purpose=trade actor=pilot-1", "ms 5 time:available > time:work\ncr 30 asset:cash place=treasury > asset:stock item=crate\nitem:crate 3 in:bought > held:free")
+        journal.add("undone", 24, "correct", "place=aurora purpose=trade actor=pilot-1", "ms 5 time:work > time:available\ncr 30 asset:stock item=crate > asset:cash place=treasury\nitem:crate 3 held:free > in:bought",
+            known=40, corrects="done", evidence=[])
+        for level, start, wanted in (("standing", 0, ("costs", "nothing-sold")), ("order", 0, ("unfinished", "nothing-sold-yet")), ("standing", 168, ("quiet", "nothing-happened")), ("order", 168, ("quiet", "nothing-happened"))):
+            page = self.flows(journal, policy([purpose("trade", None, "earn", level)], start=start, stop=start + 168))
+            row = self.purpose(page, "trade")
+            with self.subTest(level, start=start):
+                self.assertEqual((self.judged(page, "trade"), row["range"]["gaps"], (row["toDate"] or row)["range"]["gaps"]), (wanted, [], []))
+                self.assertEqual(of(page["findings"], kind="no-evidence"), [])
 
     def test_an_entry_without_a_time_can_wake_a_quiet_purpose(self):
         rules = policy([purpose("trade", None, "earn"), purpose("watch", None, "defend", goals=[("watches", 5)]), purpose("still", None, "earn")])
@@ -2211,8 +2226,11 @@ class Owners(Case):
                     books.buy(f"buy-{hour}", hour, "ore", units, units * 2, near)
                 more = f"unpriced:ore {units} held:free lot=- > out:spent allocated" if free else f"cr {units * 2} asset:stock item=ore lot=- > asset:wip:goods allocated"
                 books.add(f"feed-{hour}", 10 + hour, "use", f"{near} lot=job-1", f"item:ore {units} held:free lot=- > out:spent\n{more}")
+            for hour, name in ((1, "order-1"), (3, "order-2")):
+                books.add(f"toil-{hour}", 15 + hour, "work", f"place=aurora lot=job-1 actor=pilot-{hour} purpose={name}", f"ms {hour * HOURS} time:available > time:work")
             books.add("over", 30, "end", "place=aurora lot=job-1", "count 1 memo:open:job > memo:contra" + "\ncr 30 asset:wip:goods > expense:waste" * (not free))
             page = self.flows(books, policy(ORDERS, quotes=[("ore", "aurora", "ask", 2, 50, 160)]))
+            self.assertEqual({name: int(self.purpose(page, name)["fullMs"]) // HOURS for name in ("order-1", "order-2")}, {"order-1": 1, "order-2": 3} if free else {"order-1": 1 + 3, "order-2": 0})
             self.assertEqual([row[1:] for row in self.ends(page, "order-1", "order-2")], [(-15 * 2, 0 if free else -15 * 2), (0, 0)], free)
             self.assertEqual([(row["purpose"], row["amount"]) for row in self.purpose(page, "order-1")["unpriced"]], [("order-1", "10"), ("order-2", "5")] * free)
 
@@ -2707,7 +2725,20 @@ class Owners(Case):
         self.assertEqual(told(*two, (0, "", "impair", f"60 {doubt} > expense:credit"), (0, "", "impair", f"40 {claim} > {doubt}"), (84, "", "collect", f"10 {claim} > asset:cash place=treasury")), [0, 80 - 60 - 10 // 2])
         self.assertEqual(told(two[0], (1, "", "impair", f"40 {doubt} > expense:credit"), (2, "", "impair", f"40 {claim} > {doubt}"), (3, "", "impair", f"40 {doubt} > {claim}"), names=("shop",), start=84), [0])
         self.assertEqual(told(two[0], (84, "", "impair", f"10 expense:credit > {doubt}"), names=("shop", "unassigned")), [40, 10 // 2])
+        early = (84, "", "impair", f"40 expense:credit > {doubt}"), (126, "", "impair", f"40 {doubt} > expense:credit")
+        self.assertEqual(told(two[0], *early, names=("shop", "unassigned")), [40, 40 // 4])
+        self.assertEqual(told(two[0], *early, (126, "", "impair", f"20 {doubt} > expense:credit"), names=("shop", "unassigned")), [40 - 20 // 4, 40 // 4])
         self.assertEqual(told(*two, (0, "", "collect", f"90 {claim} > asset:cash place=treasury"), names=("shop", "order-1", "unassigned")), [0, 0, 80 - 90])
+
+    def test_claims_given_up_one_after_another_are_lost_from_the_oldest(self):
+        books = Store(1000)
+        for name, hour in (("shop", 1), ("order-1", 2)):
+            books.add(name, hour, "sell", f"party=vega purpose={name}", "cr 40 revenue:service > asset:receivable")
+        for at, amount in enumerate((40, 30, 20)):
+            books.add(f"d{at}", 10 + 10 * at, "impair", "party=vega", f"cr {amount} asset:allowance > expense:credit")
+        page = self.flows(books, policy([purpose("shop", None, "earn"), purpose("order-1", None, "earn", "order")]))
+        lost = {row["id"]: [(line["amount"], line["entries"]) for line in row["lost"]] for row in page["purposes"]}
+        self.assertEqual(lost, {"shop": [("40", ["d0"])], "order-1": [(str(30 + 40 - 30), ["d1", "d2"])], "unassigned": [(str(20 - 10), ["d2"])]})
 
     def test_a_shelf_below_zero_ties_up_nobodys_money(self):
         books = Store(1000)
@@ -3748,6 +3779,9 @@ class Rulings(Case):
         self.assertEqual({gap["what"]: (gap["low"], gap["high"]) for gap in self.purpose(page, "shop")["range"]["gaps"]}, {"no-evidence": ("0", "5"), "unpriced-input": (None, "0")})
         self.assertEqual((self.purpose(page, "shop")["range"]["low"], self.purpose(page, "shop")["range"]["high"], page["statement"]["wider"]), (None, "20", "0"))
         self.assertEqual(page["statement"]["narrower"], [{"purpose": "shop", "low": "5", "high": "15"}])
+        self.assertEqual(self.ruled(books, rules, ("shop", 5, 15, 20, "yes", True))["statement"]["narrower"], [{"purpose": "shop", "low": "5", "high": "20"}])
+        self.assertEqual(self.ruled(books, rules, ("shop", None, 15, 20, "yes", False))["statement"]["narrower"], [])
+        self.assertEqual(self.ruled(books, rules, ("shop", None, 15, 19, "yes", False))["statement"]["narrower"], [{"purpose": "shop", "low": None, "high": "19"}])
 
     def test_a_purpose_is_named_when_the_statement_missed_an_end(self):
         rules = policy([purpose(name, None, "earn") for name in ("arcade", "bakery", "cellar", "depot")], parties=[("pal", "related")])
