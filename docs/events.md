@@ -575,6 +575,11 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | Nobody could count | `memo:contra` | `memo:unknown` | |
 | Somebody counted after all | `memo:unknown` | `memo:contra` | |
 
+| The count has | Its marks are | So the amount |
+|---|---|---|
+| `evidence`, such as the answer of the game | `observed` | was checked |
+| No `evidence`: somebody typed it | `asserted` | was not checked ([203](../STANDARD.md)). The difference is booked all the same |
+
 ### `gap`
 
 A difference that came to light without a count.

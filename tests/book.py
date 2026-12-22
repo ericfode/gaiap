@@ -1929,6 +1929,15 @@ class Unknown(Case):
         self.assertEqual(open_items(entries), {})
         self.expect(entries, {"count memo:counted treasury": 2, "count memo:contra": -2})
 
+    def test_a_count_without_a_record_checks_nothing(self):
+        count = lambda amount, evidence: event("c", "count", 2, {"cash": [{"place": "treasury", "amount": amount}]}, evidence=evidence)
+        for amount, evidence, missing, basis in (("100000", False, 0, "asserted"), ("96000", False, 4000, "asserted"), ("96000", True, 4000, "observed")):
+            with self.subTest(counted=amount, evidence=evidence):
+                entry = self.book([START, count(amount, evidence)])[-1]
+                self.assertEqual(bool(entry["evidence"]), evidence)
+                self.assertEqual([(move["unit"], code(move["to"]), move["amount"], move["basis"]) for move in entry["moves"]], [
+                    *[("cr", "equity:unidentified", str(missing), "unexplained")] * bool(missing), ("count", "memo:counted", "1", basis), ("cr", "memo:counted", amount, basis)])
+
     def test_unexplained_cash_is_explained_in_part_and_in_full(self):
         rows = [START, event("up", "gap", 5, {"how": "found", "cash": [{"place": "treasury", "amount": "500"}]}),
                 event("down", "gap", 6, {"how": "missing", "cash": [{"place": "treasury", "amount": "90"}]}),

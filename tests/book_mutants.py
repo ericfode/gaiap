@@ -230,9 +230,9 @@ MUTANTS = (
     ("a changed last value changes no later wear", "plant", "old.residual == lot.residual && ", ""),
     ("a changed life changes no later wear", "plant", " && old.span == b.has(left) + old.used;", ";"),
     ("a count above the books finds nothing", "facts", "if units > has { b.find(&pool, units - has)?; }", ""),
-    ("a count that agrees leaves no mark", "facts", "b.note(1, contra, counted);", ""),
+    ("a count that agrees leaves no mark", "facts", "b.step(1, contra, counted, basis, NONE);", ""),
     ("a second count adds to the first", "facts", "let has = b.has(seen);", "let has = b.has(seen).min(0);"),
-    ("nobody could count, forever", "facts", "b.note(b.has(unknown), unknown, contra);", ""),
+    ("nobody could count, forever", "facts", "b.step(b.has(unknown), unknown, contra, basis, NONE);", ""),
     ("a raw move explains an earlier gap", "facts", "[\"expense:shrinkage\", \"out:lost\"].contains(&b.code(to))", "!raw.of.is_none()"),
     ("a raw move takes what is not there", "facts", "require(!held || b.balance(cell) >= 0, \"\")", "require(!held || b.balance(cell) >= -9, \"\")"),
     ("a raw move explains more than is open", "facts", "require(raw.of.is_none() || open >= raw.amount, \"\")", "require(raw.of.is_none() || open >= raw.amount || open < raw.amount, \"\")"),
@@ -298,6 +298,7 @@ MUTANTS = (
     ("goods and assets share with what is still to come", "price", "require([0, open.len()].contains(&solid), ", "require([0, open.len()].contains(&solid) || solid > 0, "),
     ("assets count by the piece beside what is still to come", "price", "t.weight.unwrap_or(t.units)).sum()", "t.weight.unwrap_or(t.units).min(t.units)).sum()"),
     ("an event without a time knows the prices", "books", "self.prices.fair(takers, amount, bid, self.now())", "self.prices.fair(takers, amount, bid, self.now().or(Some(9)))"),
+    ("a typed count looks like an answer of the game", "facts", "(b.j.names.intern(\"count\"), b.basis)", "(b.j.names.intern(\"count\"), Basis::Observed)"),
     ("a fee is called a service", "words", "(\"fee\", \"expense:fee\")", "(\"fee\", \"expense:other\")"),
     ("goods from a shipment count as made", "words", "cost: \"asset:wip\", made: \"landed\" }", "cost: \"asset:wip\", made: \"made\" }"))
 

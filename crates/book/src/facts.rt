@@ -115,21 +115,21 @@ fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
 }
 
 fn mark(b: &mut Books, at: Dims, unit: Sym, units: Option<u64>) -> R<()> {
-    let count = b.j.names.intern("count");
+    let (count, basis) = (b.j.names.intern("count"), b.basis);
     let contra = b.cell(count, "memo:contra", at)?;
     let unknown = b.cell(count, "memo:unknown", at)?;
     let counted = b.cell(count, "memo:counted", at)?;
     let now = match units {
         None => {
-            b.note(1, contra, unknown);
+            b.step(1, contra, unknown, basis, NONE);
             return Ok(());
         }
         Some(now) => now,
     };
-    b.note(b.has(unknown), unknown, contra);
-    b.note(1, contra, counted);
+    b.step(b.has(unknown), unknown, contra, basis, NONE);
+    b.step(1, contra, counted, basis, NONE);
     let (seen, against) = (b.cell(unit, "memo:counted", at)?, b.cell(unit, "memo:contra", Dims { lot: at.lot, ..NOWHERE })?);
     let has = b.has(seen);
-    if now >= has { b.note(now - has, against, seen); } else { b.note(has - now, seen, against); }
+    if now >= has { b.step(now - has, against, seen, basis, NONE); } else { b.step(has - now, seen, against, basis, NONE); }
     Ok(())
 }
