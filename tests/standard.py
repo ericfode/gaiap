@@ -831,6 +831,16 @@ class Examples(Text):
         self.has("1009", "The policy lists these places below the pilot. If it lists none, what the pilot holds is unknown and not zero.")
         self.has("607", "If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).")
 
+    def test_108_the_one_who_counted(self):
+        made, crates, cost = 20, 5, 40
+        keepers = {"wallet:pilot-2": "pilot-2", "hold:ship-7": "pilot-3"}
+        actor = lambda kind, wrote, place: keepers.get(place) if kind in ("count", "write-down") else wrote or keepers.get(place)
+        told = [("count", "pilot-1", "aurora"), ("count", "pilot-1", "wallet:pilot-2"), ("write-down", "pilot-1", "aurora"), ("use", "pilot-1", "aurora"), ("use", None, "hold:ship-7"), ("use", None, "aurora")]
+        self.assertEqual([actor(*entry) for entry in told], [None, "pilot-2", None, "pilot-1", "pilot-3", None])
+        self.has("108", "Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.",
+                 f"pilot-1 runs a shop that made {made} cr, and counts the store. {crates} crates are missing. They cost {cost} cr and were there when the books began. "
+                 f"The loss stands under no pilot and no purpose. Put down to the one who counted, it would turn the shop into {made} − {cost} = {up(made - cost)} cr, and soon nobody would count.")
+
     def test_101_a_new_name(self):
         came, new, owed = 10, 12, 500
         self.assertGreater(2 * came, new)
@@ -2209,7 +2219,7 @@ class Examples(Text):
         self.row("607", "Losses of its own goods and lots that stand under another purpose (5)", "These losses too", "The cost has no limit")
         self.row("607", "Something ended as lost or wasted, and the entry names no purpose", "The purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it")
         self.has("108", "Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).")
-        self.row("805", "Unexplained payment, missing goods, or less counted than booked", "It was a cost of this period, and of the purpose that the goods came from ([607] (5))", "It comes back")
+        self.row("805", "Unexplained payment, missing goods, or less counted than booked", "It was a cost of this period", "It comes back")
         draw = random.Random(607)
         for _ in range(300):
             brought, steps, held = collections.Counter(), [], 0
@@ -2236,13 +2246,23 @@ class Examples(Text):
         self.has("607", f"Guests pay the shop {guests} cr for water that cost {water} cr. pilot-1, who runs the shop, burns fuel for {fuel} cr and names no purpose. "
                  f"At best the shop made {guests} − {water} = {up(guests - water)} cr. At worst the fuel was for the shop, and it is {guests} − {water} − {fuel} = {up(guests - water - fuel)} cr. "
                  "The verdict is unknown ([805]). Fuel of a pilot who did nothing for the shop leaves it at pays, unless the shop had bought that fuel.")
-        self.row("805", "Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it",
+        self.row("805", "Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it",
                  "It was for that purpose, if that makes the answer worse", "It was for that purpose, if that makes the answer better")
         draw = random.Random(805)
         for _ in range(300):
             margin, loose = draw.randrange(-30, 31), [draw.randrange(-20, 21) for _ in range(draw.randrange(5))]
             histories = {"pays" if margin + sum(chosen) >= 0 else "costs" for size in range(len(loose) + 1) for chosen in itertools.combinations(loose, size)}
             self.assertEqual(with_loose_ends(margin, loose), histories.pop() if len(histories) == 1 else "unknown")
+
+    def test_607_the_way_out(self):
+        approved, burned, bought, sold, crates, fuel = 1, 2, 3, 60, 40, 25
+        begins = lambda approval: bought if approval is None else min(approval, bought)
+        verdict = lambda approval: with_loose_ends(sold - crates, [-fuel] if begins(approval) <= burned else [])
+        self.assertEqual([verdict(approval) for approval in (approved, burned, bought, bought + 1, None)], ["unknown", "unknown", "pays", "pays", "pays"])
+        self.has("607", "An order or a project begins with its first entry, or with its approval ([1001]) if that came first.",
+                 f"An order is approved on day {approved}. On day {burned} pilot-1 burns fuel for {fuel} cr on the way out and names no purpose. "
+                 f"On day {bought} pilot-1 buys 10 crates for {crates} cr for the order, and sells them for {sold} cr. The books show {sold} − {crates} = {up(sold - crates)} cr. "
+                 f"The order began with its approval, so the fuel may have been for it: {sold} − {crates} − {fuel} = {up(sold - crates - fuel)} cr. The verdict is unknown.")
 
     def test_607_a_patron(self):
         guests, water, patron = 30, 40, 15
@@ -2431,6 +2451,17 @@ class Examples(Text):
                  f"If the friend's price is worth nothing, it made 0 − {cost} = {up(-cost)} cr. If there was no sale, it made 0 cr. At worst it is {up(min(histories))} cr. "
                  f"To add both would count the same {price} cr twice: {shown} − {price} − {shown} = {up(added)} cr.")
 
+    def test_805_stock_that_nobody_counted(self):
+        units, paid, sold, price = 20, 160, 10, 100
+        cost = round_alone(paid * sold, units)
+        rest = paid - cost
+        self.assertEqual([with_loose_ends(price - cost, loose) for loose in ([-rest], [])], ["unknown", "pays"])
+        self.has("805", "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).",
+                 f"The shop buys {units} plates for {paid} cr and sells {sold} of them for {price} cr: {price} − {cost} = {up(price - cost)} cr. Nobody counts the other {units - sold}, which cost {rest} cr. "
+                 f"At worst they are gone, and the shop had bought them: {price - cost} − {rest} = {up(price - cost - rest)} cr. The verdict is unknown until somebody counts.")
+        self.row("805", "Unpriced units that were used, sold or lost, or are missing",
+                 "They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit", "They cost nothing")
+
     def test_805_a_purchase_that_nobody_can_show(self):
         def cost(steps):
             units, held, costs = 0, 0, []
@@ -2466,7 +2497,7 @@ class Examples(Text):
     def test_805_things_for_use(self):
         self.row("805", "Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt",
                  "It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as \"price not tested\". "
-                 "What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5))", "It is worth its cost")
+                 "What the group gave above that was a cost of the period in which the thing came in", "It is worth its cost")
         dear, ask = 500, 90
         by_source = {source: [for_use(price, **{source: dear}) for price in (ask, None)] for source in ("independent", "unknown", "related", "own", "brought", "opening")}
         self.assertEqual(by_source, {"independent": [(500, 0), (500, 0)], "unknown": [(90, 410), (500, 0)], "related": [(90, 410), (0, 500)], "own": [(90, 410), (500, 0)],
@@ -3125,7 +3156,7 @@ class Examples(Text):
                  f"If its goal is not reached on day {today}, it is late by {today} − {first} = {today - first} days")
         until = lambda began, first=None: first if first is not None else began + 30
         self.assertEqual([until(1, 5), until(1), until(1, 90)], [5, 31, 90])
-        self.has("1001", "or for 30 days if none was set.")
+        self.has("1001", "or for 30 days after its first entry if none was set.")
         self.has("607", "while it still runs ([1001] (8)) is unfinished only if", "For any other aim it is unfinished as long as it runs.")
 
     def test_1108_two_books(self):
@@ -3300,7 +3331,7 @@ class Shape(Text):
             "Count": {"203": "Say that the amount was not checked."},
             "Fresh evidence": {"206": "Old evidence is shown, but it decides nothing."},
             "Agreed term: interest, due date, life": {"310": "Without agreed terms there is none.", "318": "The age runs from the last outside evidence", "307": "Where the life is not known, charge no wear."},
-            "Limit in the policy": {"206": "The limit of age is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days if none was set.", "805": "A policy without a limit has a limit of zero."},
+            "Limit in the policy": {"206": "The limit of age is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days after its first entry if none was set.", "805": "A policy without a limit has a limit of zero."},
             "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
             "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
             "Account, item or amount of an entry": {"107": "An account outside the chart is an error", "108": "The entry is refused"},

@@ -31,8 +31,8 @@ flowchart TD
 | Unknown is an answer | [101], [203], [206], [303], [607] | K16, K24, R31, R51, R69, R73, M36, P11, P54, P69, C18, C25, C38, C39, T03, T04, T19, L11 |
 | Say it before you see the result | [101], [303], [305], [306], [501], [806], [1001] | C07, C08, C09, C13, C24, C26, T20, P01, P03 |
 | Only an outsider can set a price or keep an item alive | [317], [318], [403], [507], [607], [805] | C01, C03, C04, C05, C16, C29, C32, T16, T17, T22, T23, T24, T26, T27, T36, T37, T40, T41, T42, T44, T48, T51, M53, P06, P74, P76, P81 |
-| A word, a cent or a far date passes no test | [203], [206], [207], [306], [307], [318], [403], [504], [602], [607], [805], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33, T38, T45, T46, T50, T53, T54, T55, T56 |
-| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, T31, T35, T52 |
+| A word, a cent or a far date passes no test | [203], [206], [207], [306], [307], [318], [403], [504], [602], [607], [805], [902] | C54, C55, C56, C57, C58, C59, C60, C61, C68, C90, C93, T25, T28, T29, T32, T33, T38, T45, T46, T50, T53, T54, T55, T56, T57 |
+| A verdict is what every possible history agrees on | [505], [607], [805], [1101], [1102], [1103], [1105] | K05, K22, R67, R68, C11, C30, C35, P14, P16, P18, P19, P23, P28 to P34, P36, P66, P67, P78, P79, T31, T35, T52, T58, T59 |
 
 ## What it costs the smallest operator
 
@@ -62,7 +62,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [105] | Six questions in one order | *By the label of the receipt*: it says how it was paid, not why.<br/>*All that comes in is income*: loans and gifts would be earnings | Other side, terms | A thought per odd receipt |
 | [106] | One amount, one cell to one other cell | *Postings, many to many*: nobody can follow a credit through them.<br/>*Money here, goods in another system*: goods get lost in between | One row per amount | "From, to, how much" |
 | [107] | One chart with codes for money, goods, hours and results | *Own accounts and a mapping*: every mapping is a second standard.<br/>*A code per item or mission*: the dimensions do that | The chart | About ten codes |
-| [108] | Six dimensions, and missing stays missing | *Free tags*: two words for one thing.<br/>*More of them, such as ship, route, skill*: lot and purpose already name them.<br/>*Spread what has no purpose*: hides how much nobody planned.<br/>*Hours as the pilot calls them*: nobody calls it idle to sit still.<br/>*An entry without a pilot is nobody's*: one more word left out would hide the fuel, although the ship that burned it is known | The purpose, written into the order | Place and item |
+| [108] | Six dimensions, and missing stays missing | *Free tags*: two words for one thing.<br/>*More of them, such as ship, route, skill*: lot and purpose already name them.<br/>*Spread what has no purpose*: hides how much nobody planned.<br/>*Hours as the pilot calls them*: nobody calls it idle to sit still.<br/>*An entry without a pilot is nobody's*: one more word left out would hide the fuel, although the ship that burned it is known.<br/>*The one who counted answers for it*: whoever looks would be blamed, and nobody would look | The purpose, written into the order | Place and item |
 
 </details>
 

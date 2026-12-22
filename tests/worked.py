@@ -125,6 +125,10 @@ def hours(name, time, purpose=None, **amounts):
     return event(name, "work", time, {"time": [{"as": word, "amount": str(amount * HOUR)} for word, amount in amounts.items()]}, actor="pilot-1", **at)
 
 
+def shelf(when=7 * DAY, **goods):
+    return event("shelf", "count", when, {"goods": [{"item": item, "units": str(units)} for item, units in goods.items()]}, place="aurora")
+
+
 def week(draw):
     stock, rows = {"plate": 0, "crate": 0}, [begins(5000)]
     for number, hour in enumerate(sorted(draw.sample(range(1, 7 * 24), draw.randint(2, 7)))):
@@ -1208,7 +1212,7 @@ class Reports(Books):
         return self.verdict("haul")
 
     def test_607_an_order_over_two_weeks(self):
-        self.says(607, "An order or a project is judged by all it used, brought back and reached since its first entry", "All of it is 130 − 100 − 40 = −10 cr, and the verdict is `costs`")
+        self.says(607, "An order or a project begins with its first entry, or with its approval ([1001]) if that came first. It is judged by all it used, brought back and reached since then", "All of it is 130 − 100 − 40 = −10 cr, and the verdict is `costs`")
         rows = [buy("b", DAY, "crate", 10, 100, purpose="haul"), spend("f", 2 * DAY, "fee", 40, purpose="haul"), sell("s", 8 * DAY, "crate", 10, 130, purpose="haul")]
         self.assertEqual(self.second_week("standing", "earn", *rows), "pays")
         self.settles("D59", [self.second_week("order", "earn", *rows), int(self.answer("pays:purpose:haul")["low"])], ["costs", -cr(10)])
@@ -1280,7 +1284,7 @@ class Reports(Books):
 
     def test_607_a_loss_belongs_to_what_it_came_from(self):
         self.says(607, "With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`.")
-        self.says(805, "It was a cost of this period, and of the purpose that the goods came from ([607] (5))")
+        self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
         crates = lambda name, time, amount, order="order-1": buy(name, time, "crate", 10, amount, purpose=order)
         off = lambda amount, **at: event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 10, amount)]}, place="aurora", **at)
         found = [self.judged(crates("b", DAY, 100), off(60), sell("s", 3 * DAY, "crate", 10, 50, purpose="order-1"), cashed=-50)]
@@ -1609,6 +1613,33 @@ class Reports(Books):
             found.append(self.verdict("shop"))
         self.assertEqual(found, ["pays", "costs", "unknown", "unknown"])
 
+    def test_607_the_way_out(self):
+        self.says(607, "The order began with its approval, so the fuel may have been for it: 60 − 40 − 25 = −5 cr. The verdict is `unknown`.")
+        who, found = {"actor": "pilot-1", "purpose": "order-1"}, []
+        fuel = spend("f", 2 * DAY, "fuel", 25, actor="pilot-1")
+        for day in (None, 3 * DAY, DAY):
+            approved = [{"revision": 1, "effectiveMs": str(day), "admittedMs": str(day), "status": "active", "officer": "pilot-1", "authority": "vote-1", "ceiling": None}] if day else []
+            self.close(begins(1000), fuel, buy("b", 3 * DAY, "crate", 10, 40, **who), sell("s", 4 * DAY, "crate", 10, 60, **who), count("c", 7 * DAY, 995),
+                       purposes=[{**purpose("order-1", "order", "earn"), "revisions": approved}])
+            found.append(self.both_ways("order-1"))
+        self.assertEqual(found[:2], [("pays", [20, 20], [20, 20])] * 2)
+        self.settles("E13", found[2], ("unknown", [-5, 20], [-5, 20]))
+
+    def test_108_the_one_who_counted(self):
+        self.says(108, "Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.")
+        who, crates, found = {"actor": "pilot-1"}, goods("crate", 10, 80, place="aurora"), []
+        tell = lambda told: {**told, "at": {**told["at"], **who}}
+        off = event("w", "impair", 5 * DAY, {"cause": "price", "goods": [goods("crate", 10, 40)]}, place="aurora")
+        extra = event("m", "gap", 5 * DAY, {"how": "found", "cash": [{"place": "treasury", "amount": str(cr(31))}]})
+        for cashed, *told in ((20, shelf(crate=5, water=0)), (20, off, shelf(crate=10, water=0)), (51, extra, shelf(crate=10, water=0))):
+            for sign in (lambda row: row, tell):
+                self.close(begins(1000, crates), buy("b", 2 * HOUR, "water", 10, 40, purpose="shop", **who), sell("s", 3 * HOUR, "water", 10, 60, purpose="shop", **who), *map(sign, told),
+                           count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("shop", "standing", "earn")])
+                found.append((self.both_ways("shop"), [int(pilot["cost"]) for pilot in self.flows["pilots"]]))
+        plain = (("pays", [20, 20], [20, 20]), [cr(40)])
+        self.assertEqual(found[::2], [plain] * 3)
+        self.settles("E14", found[1::2], [plain] * 3)
+
     def test_607_a_patron_alone(self):
         self.says(607, "If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.")
         helps = event("p", "collect", DAY, {"from": [line("support", 39)], "to": [CASH]}, party="vega", purpose="shop")
@@ -1619,22 +1650,35 @@ class Reports(Books):
         self.assertEqual([verdict for verdict, _ in found], ["quiet", "costs", "pays"])
         self.settles("E03", [same for _, same in found], [True] * 3)
 
-    def test_607_one_verdict_in_both_reports(self):
-        self.says(607, "Every report that names the verdict of a purpose gives this one.")
-        draw, seen, differ = random.Random(607), set(), 0
-        works = [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")]
+    def weeks(self, many):
+        draw, works = random.Random(607), [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")]
         friends = [{"id": name, "kind": kind} for name, kind in {**PARTIES, "pilot-6": "related"}.items()]
-        for _ in range(60):
+        for _ in range(many):
             self.close(*week(draw), purposes=works, parties=friends, quotes=[
                 quote(item, side, draw.randint(1, 9), 100 if side == "ask" else draw.choice((3, 10, 50)), draw.randint(0, 6) * DAY) for item in ("plate", "crate") for side in ("bid", "ask") for _ in range(draw.randint(0, 3))])
-            for work in self.flows["purposes"]:
-                if work["id"] is not None:
-                    said, sums = self.answer(f"pays:purpose:{work['id']}"), work["toDate"] or work
-                    self.assertEqual([said["low"], said["value"], said["high"]], [work["range"]["low"], sums["result"], work["range"]["high"]], work["id"])
-                    seen.add(work["verdict"])
-                    differ += not self.same_verdict(work["id"])
+            yield from (work for work in self.flows["purposes"] if work["id"] is not None)
+
+    def test_607_one_verdict_in_both_reports(self):
+        self.says(607, "Every report that names the verdict of a purpose gives this one.")
+        seen, differ = set(), 0
+        for work in self.weeks(60):
+            seen.add(work["verdict"])
+            differ += not self.same_verdict(work["id"])
         self.assertEqual(seen, {"pays", "costs", "quiet", "unfinished", "unknown"})
         self.settles("E03", differ, 0)
+
+    def test_805_one_range_in_both_reports(self):
+        self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
+        differ = 0
+        for work in self.weeks(60):
+            said, sums = self.answer(f"pays:purpose:{work['id']}"), work["toDate"] or work
+            ranges = [[said["low"], said["value"], said["high"]], [work["range"]["low"], sums["result"], work["range"]["high"]]]
+            held = {doubt["kind"] for doubt in self.statement["doubts"] for shift in doubt["shifts"] if shift["verdict"] == said["id"]} & {"uncounted", "impairment-indicated"}
+            if held:
+                differ += ranges[0] != ranges[1]
+            else:
+                self.assertEqual(*ranges, work["id"])
+        self.settles("E12", differ, 0)
 
     def test_203_a_count_without_a_record(self):
         self.says(203, "No answer of the game stands behind it, so the 100 cr were not checked.")
@@ -1726,12 +1770,35 @@ class Reports(Books):
         found = []
         for amount in (None, 0):
             gift = event("g", "buy", HOUR, {"goods": [goods("water", 10, amount)]}, place="aurora", party="vega", purpose="shop")
-            self.close(begins(1000), gift, buy("b", 2 * HOUR, "water", 10, 80, purpose="shop"), sell("s", DAY, "water", 10, 100, purpose="shop"),
+            self.close(begins(1000), gift, buy("b", 2 * HOUR, "water", 10, 80, purpose="shop"), sell("s", DAY, "water", 10, 100, purpose="shop"), shelf(water=10),
                        purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, 7 * DAY)])
             found.append([self.earned("cost-of-sales"), [row["amount"] for row in self.notes("unpriced", side="used")], *self.both_ways("shop")[1:]])
         want = [cr(40), ["5"], [30, 60], [30, 60]]
         self.assertEqual(found.pop(0), want)
         self.settles("E09", found[0], want)
+
+    def test_805_stock_that_nobody_counted(self):
+        self.says(805, "At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.")
+        works, week = [purpose("shop", "standing", "earn")], [begins(1000), buy("b", HOUR, "plate", 20, 160, purpose="shop"), sell("s", DAY, "plate", 10, 100, purpose="shop"), count("c", 7 * DAY, 940)]
+        found = []
+        for told, bid in ((shelf(plate=10), 9), (None, 9), (shelf(plate=10), 4)):
+            self.close(*week, *([told] if told else []), purposes=works, quotes=[quote("plate", "bid", bid, 50, 7 * DAY)])
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found.pop(0), ("pays", [20, 20], [20, 20]))
+        self.assertEqual([close for _, _, close in found], [[-60, 20], [-20, 20]])
+        self.settles("E12", found, [("unknown", [-60, 20], [-60, 20]), ("unknown", [-20, 20], [-20, 20])])
+
+    def test_805_lost_without_a_price(self):
+        self.says(805, "| Unpriced units that were used, sold or lost, or are missing | They cost the independent ask of what came in without a price.")
+        mined = event("g", "gain", HOUR, {"how": "mined", "goods": [goods("water", 10, None)]}, place="aurora", purpose="shop")
+        raid = event("x", "lose", DAY, {"cause": "raid", "goods": [goods("water", 5)]}, place="aurora")
+        found = []
+        for cashed, *rest in ((20, shelf(water=5)), (20, raid, shelf(water=5)), (70, sell("n", DAY, "water", 10, 50), shelf(water=0))):
+            self.close(begins(1000), mined, earn("s", 2 * HOUR, 20, party="vega", purpose="shop"), *rest, count("c", 7 * DAY, 1000 + cashed),
+                       purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, 7 * DAY)])
+            found.append(self.both_ways("shop"))
+        self.assertEqual([(verdict, flow) for verdict, flow, _ in found], [("unknown", [-10, 20]), ("unknown", [-10, 20]), ("pays", [10, 70])])
+        self.settles("E15", [close for _, _, close in found], [[-10, 20], [-10, 20], [10, 70]])
 
     def test_805_a_purchase_that_nobody_can_show(self):
         self.says(805, "At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.")

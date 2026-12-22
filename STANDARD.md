@@ -425,6 +425,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 2. Show what is missing as missing. Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
 4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
+5. Who counts something, or writes down its value, did not do it. The actor of such an entry is the pilot whose own place it is, or nobody.
 
 | One pilot, ten days | Means | Hours |
 |---|---|---:|
@@ -437,6 +438,8 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 | Total | | 240 |
 
 > **Example.** Of 108 cr of cost, 81 cr have a purpose. 81 ÷ 108 = 75 %. The report prints the 27 cr that have none: 81 + 27 = 108.
+
+> **Example, the one who counted.** `pilot-1` runs a shop that made 20 cr, and counts the store. 5 crates are missing. They cost 40 cr and were there when the books began. The loss stands under no pilot and no purpose. Put down to the one who counted, it would turn the shop into 20 − 40 = −20 cr, and soon nobody would count.
 
 ## 200 · What happened and when
 
@@ -1934,7 +1937,7 @@ flowchart TD
 The 20 crates belong to an ally, so the cost of their trip does not go on with goods of the group ([308] (2)). The 11 cr are ore that decayed. It was there when the books began, so it came from no purpose.
 
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
-8. An order or a project is judged by all it used, brought back and reached since its first entry, with its hours and its gaps. Print these sums beside those of the period. An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`. A purpose that missed its aim and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
+8. An order or a project begins with its first entry, or with its approval ([1001]) if that came first. It is judged by all it used, brought back and reached since then, with its hours and its gaps. Print these sums beside those of the period. An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`. A purpose that missed its aim and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
 9. An aim other than `earn` needs a goal above zero, set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]). What is undone within the idle limit ([318]) is no result: crates that go back, plates that are taken apart again, guests who get their money back.
 10. A margin is "at most" when it rests on something in the next table. Work it out again as the table says. If the purpose then no longer pays, the verdict is `unknown`.
 
@@ -1958,6 +1961,8 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 > **Example, bought too dear.** An order buys 10 crates for 100 cr. At the close bids would bring 40 cr, so 100 − 40 = 60 cr are written off, and that entry names no purpose. A week later the order sells the crates for 50 cr. That looks like 50 − 40 = +10 cr. The 60 cr came from the order too. With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`. If the entry names the watch, the 60 cr stand there. The +10 cr of the order are "at most", and its verdict is `unknown`.
 
 > **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel. If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).
+
+> **Example, the way out.** An order is approved on day 1. On day 2 `pilot-1` burns fuel for 25 cr on the way out and names no purpose. On day 3 `pilot-1` buys 10 crates for 40 cr for the order, and sells them for 60 cr. The books show 60 − 40 = +20 cr. The order began with its approval, so the fuel may have been for it: 60 − 40 − 25 = −5 cr. The verdict is `unknown`.
 
 > **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same. If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.
 
@@ -2199,20 +2204,21 @@ flowchart TD
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if nobody can show it, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
+9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).
 
 | Open item | At its worst | At its best |
 |---|---|---|
 | Unexplained receipt, or more counted than booked | It must go back | It was a sale |
-| Unexplained payment, missing goods, or less counted than booked | It was a cost of this period, and of the purpose that the goods came from ([607] (5)) | It comes back |
-| Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
+| Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
+| Unpriced units that were used, sold or lost, or are missing | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
-| Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5)) | It is worth its cost |
+| Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
-| Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
+| Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
@@ -2262,6 +2268,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, a pilot for one night.** Lantern has 100 cr and owes 300 cr. On day 7 `pilot-7` joins with 500 cr, and the assets are 100 + 500 = 600 cr. At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr. The same goes for 500 cr that a friend pays as insurance.
 
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
+
+> **Example, stock that nobody counted.** The shop buys 20 plates for 160 cr and sells 10 of them for 100 cr: 100 − 80 = +20 cr. Nobody counts the other 10, which cost 80 cr. At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.
 
 > **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
 
@@ -2418,7 +2426,7 @@ flowchart TD
 5. A joint undertaking is shared over those who benefit by a published rule with evidence.
 6. Giving finished work another purpose is a dated entry whose evidence names the decision. It keeps the first purpose readable, and the report prints the amount that was moved.
 7. A later reorganization keeps the original assignments and comparatives.
-8. An order or project runs until the end date that was set before the work, or for 30 days if none was set. The report prints that date. A later one is printed and does not count.
+8. An order or project runs until the end date that was set before the work, or for 30 days after its first entry if none was set. The report prints that date. A later one is printed and does not count.
 9. Beside each goal print what the same purpose reached in the period before, for as many days. A goal below that is printed as lowered. The verdict stays as it is.
 
 > **Example.** An order was set for 5 days and is moved to day 9. It ran until day 5. If its goal is not reached on day 7, it is late by 7 − 5 = 2 days, and the verdict is no longer `unfinished` ([607] (7)).
@@ -3186,7 +3194,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [105] | Say who funded a receipt | Questions in a fixed order. Gifts from friends are capital | Forward | 100 cr came in and only 52 cr were earned |
 | [106] | none | The move | Forward | An amount without a "from" and a "to" cannot say where it went |
 | [107] | none | One chart | Opening. Map old accounts, no amounts change | Two reports with "supplies" and "consumables" cannot be compared |
-| [108] | Record party and site | Six dimensions, missing shown as missing | Forward | 27 of 108 cr without a purpose stay visible instead of being spread |
+| [108] | Record party and site | Six dimensions, missing shown as missing. Who counts did not do it | Forward | 27 of 108 cr without a purpose stay visible instead of being spread |
 
 ### Section 200
 
@@ -3251,7 +3259,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its approval or first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
