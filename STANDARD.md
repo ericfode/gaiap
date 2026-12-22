@@ -1242,16 +1242,19 @@ flowchart TD
 **Known prices come first. What they leave belongs to the things without one.**
 
 1. Use this wherever one amount belongs to several things: a bundle ([301]), a trip ([304]), a job ([305]), a station with everything in it ([307]).
-2. A thing with an independent price takes part with price × units, credits with their own amount.
-3. If everything has a price, or if the amount is not more than those that have one are worth together, they share all of it in proportion. The others take nothing. Goods among them are unpriced.
-4. If the amount is more, each thing with a price takes what it is worth. The others share the rest: goods by units, anything else by cost.
-5. If nothing has a price, all of it is shared as in the second half of sentence 4.
-6. Divide as in [103.2]. Print what had no price.
+2. A thing with an independent price takes part with price × units, as far as the offers reach ([403]). Units beyond them stand among the things without a price. Credits take part with their own amount.
+3. As soon as one thing has a price, own goods without one take part with the cost they already carry.
+4. If everything takes part, or if the amount is not more than those that do are worth together, they share all of it in proportion. The others take nothing. Goods among them are unpriced.
+5. If the amount is more, each thing that takes part gets what it is worth. The others share the rest: goods by units, anything else by cost.
+6. If nothing has a price, all of it is shared as in the second half of sentence 5. What the issuer thinks a thing is worth is no price.
+7. Divide as in [103.2]. Print what had no price.
 
 | To share | cr | With a price | Without | Shares |
 |---|---:|---|---|---|
 | A trip, and nothing has a price | 50 | | 24 ore, 16 gas | 50 × 24 ÷ 40 = 30 and 50 × 16 ÷ 40 = 20 |
 | A trip that also brings gravel | 50 | 10 crystals worth 100 | 40 gravel | Crystals 50. The gravel is unpriced |
+| A trip with 10 pearls. The bids take 4 of them at 10 cr | 50 | 4 pearls worth 40 | 6 pearls, 44 gravel | Pearls 40 + 10 × 6 ÷ 50 = 41.20 and gravel 10 × 44 ÷ 50 = 8.80 |
+| A trip with own goods on board | 12 | 10 lamps worth 80 | 20 crates that cost 40 | 12 × 80 ÷ 120 = 8 and 12 × 40 ÷ 120 = 4 |
 | A job whose plates have no bid | 48 | Scrap worth 4 | 10 plates | Scrap 4 and plates 48 − 4 = 44 |
 | A bundle with advice in it | 150 | Meal 20, trip 80 | Advice | 20, 80 and 150 − 20 − 80 = 50 |
 

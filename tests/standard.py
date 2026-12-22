@@ -1016,6 +1016,11 @@ class Examples(Text):
         self.assertIsNone(gravel["gravel"])
         self.row("403.1", "A trip that also brings gravel", 50, "10 crystals worth 100", "40 gravel", f"Crystals {cr(gravel['crystals'])}. The gravel is unpriced")
         self.row("304", "Mining, a price for one kind only", 50, "10 crystals worth 100 cr, 40 gravel", f"{cr(gravel['crystals'])} to the crystals. The gravel is unpriced")
+        pearls = by_price(5000, {"covered": 4000}, {"beyond": 6, "gravel": 44})
+        self.row("403.1", "A trip with 10 pearls. The bids take 4 of them at 10 cr", 50, "4 pearls worth 40", "6 pearls, 44 gravel",
+                 f"Pearls 40 + 10 × 6 ÷ 50 = {exact(pearls['covered'] + pearls['beyond'])} and gravel 10 × 44 ÷ 50 = {exact(pearls['gravel'])}")
+        loaded = by_price(1200, {"lamps": 8000, "crates": 4000}, {})
+        self.row("403.1", "A trip with own goods on board", 12, "10 lamps worth 80", "20 crates that cost 40", f"12 × 80 ÷ 120 = {cr(loaded['lamps'])} and 12 × 40 ÷ 120 = {cr(loaded['crates'])}")
         job = by_price(4800, {"scrap": 400}, {"plates": 10})
         self.row("403.1", "A job whose plates have no bid", 48, "Scrap worth 4", "10 plates", f"Scrap {cr(job['scrap'])} and plates 48 − 4 = {cr(job['plates'])}")
         bundle = by_price(15000, {"meal": 2000, "trip": 8000}, {"advice": 1})

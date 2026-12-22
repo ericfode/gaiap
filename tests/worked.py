@@ -147,6 +147,12 @@ class Books(unittest.TestCase):
         for text in texts:
             self.assertIn(text, section(number))
 
+    def trip(self, *brought, **choices):
+        self.close(begins(1000), buy("b", HOUR, "fuel", 5, 50), begin("r", DAY, "run", "run-1", "quarry"), fuel("f", DAY, 5, "run-1"), lands("y", DAY + HOUR, "run-1", "foundry", *brought), **choices)
+
+    def costs(self, *items, place="foundry"):
+        return [int(self.pile(item, place)["cost"]) for item in items]
+
     def settles(self, row, got, want):
         if not needs_code(row):
             return self.assertEqual(got, want, f"{row} in docs/gaps.md is settled")
@@ -283,10 +289,8 @@ class MinimumCases(Books):
 
     def test_14_a_trip_without_prices(self):
         self.requires(14, "Ore 30 cr, gas 20 cr ([304])")
-        ore, gas = goods("ore", 24, weight="24"), goods("gas", 16, weight="16")
-        self.close(begins(1000), buy("b", HOUR, "fuel", 5, 50), event("r", "begin", DAY, {"as": "run"}, lot="run-1", place="quarry"), fuel("f", DAY, 5, "run-1"),
-                   lands("y", 2 * DAY, "run-1", "foundry", ore, gas))
-        self.assertEqual([self.pile(item, "foundry")["cost"] for item in ("ore", "gas")], [str(cr(30)), str(cr(20))])
+        self.trip(goods("ore", 24), goods("gas", 16))
+        self.assertEqual(self.costs("ore", "gas"), [cr(30), cr(20)])
 
     def test_15_idle_capacity(self):
         self.requires(15, "40 cr into goods, 20 cr idle ([305])")
@@ -577,10 +581,27 @@ class Reports(Books):
 
     def test_403_gravel_takes_no_cost(self):
         self.says("403.1", "| A trip that also brings gravel | 50 | 10 crystals worth 100 | 40 gravel | Crystals 50. The gravel is unpriced |")
-        landed = [goods("crystal", 10, weight="10"), goods("gravel", 40, weight="40")]
-        self.close(begins(1000, goods("fuel", 50, 50, place="aurora")), begin("go", HOUR, "run", "trip-1", "aurora"), fuel("burn", HOUR, 50, "trip-1"),
-                   lands("land", 2 * HOUR, "trip-1", "aurora", *landed), quotes=[quote("crystal", "bid", 10, 10, 7 * DAY - HOUR)])
-        self.settles("D38", [self.pile(item)["cost"] for item in ("crystal", "gravel")], [str(cr(50)), "0"])
+        self.trip(goods("crystal", 10), goods("gravel", 40), quotes=[quote("crystal", "bid", 10, 10, HOUR)])
+        self.assertEqual(self.costs("crystal", "gravel"), [cr(50), 0])
+        self.assertEqual([self.pile(item, "foundry")["unpriced"] for item in ("crystal", "gravel")], ["0", "40"])
+
+    def test_403_bids_reach_for_four_pearls(self):
+        self.says("403.1", "Pearls 40 + 10 × 6 ÷ 50 = 41.20 and gravel 10 × 44 ÷ 50 = 8.80 |")
+        self.trip(goods("pearl", 10), goods("gravel", 44), quotes=[quote("pearl", "bid", 10, 4, HOUR)])
+        self.assertEqual(self.costs("pearl", "gravel"), [4120, 880])
+
+    def test_403_own_goods_on_board(self):
+        self.says("403.1", "| 12 | 10 lamps worth 80 | 20 crates that cost 40 | 12 × 80 ÷ 120 = 8 and 12 × 40 ÷ 120 = 4 |")
+        loaded = [goods("lamp", 10), goods("crate", 20)]
+        shelf = [goods(name, units, amount, place="aurora") for name, units, amount in (("lamp", 10, 50), ("crate", 20, 40), ("fuel", 6, 12))]
+        lands_here = event("land", "yield", 2 * HOUR, {"how": "landed", "goods": loaded, "final": True, "to": {"place": "borealis"}}, lot="trip-1")
+        self.close(begins(1000, *shelf), begin("go", HOUR, "run", "trip-1", "aurora", *loaded), fuel("burn", HOUR, 6, "trip-1"), lands_here, quotes=[quote("lamp", "bid", 8, 10, HOUR, "borealis")])
+        self.assertEqual(self.costs("lamp", "crate", place="borealis"), [cr(50 + 8), cr(40 + 4)])
+
+    def test_403_what_the_issuer_thinks_is_no_price(self):
+        self.says("403.1", "What the issuer thinks a thing is worth is no price.")
+        self.trip(goods("ore", 24, weight="1"), goods("gas", 16, weight="4"))
+        self.settles("D43", self.costs("ore", "gas"), [cr(30), cr(20)])
 
     def test_602_three_answers(self):
         self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")

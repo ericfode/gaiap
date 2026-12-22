@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 273 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 21 |
+| settled | The text decides, and nothing else is missing | 277 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 20 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -151,6 +151,8 @@ flowchart LR
 | R93 | Until when do payments count? The horizon has no date | Implementer | Until the last deadline of the baseline | [504] | settled |
 | R94 | The average of three losses is paid on top of the loss that the plan makes good already | Issuer | Only what the average is above the loss of this period | [503] | settled |
 | R95 | A gift paid for a new ship. Does the counted cash have to last, or the cash as it would be without the gift? | Issuer, implementer | The counted cash, wherever it came from. Only the surplus leaves support out | [504] | settled |
+| R96 | Bids reach for 4 of 10 pearls. Do the pearls have a price? | Implementer | The 4 do. The other 6 stand among the things without one | [403.1], [403] | settled |
+| R97 | A trip carries own crates that nobody bids for, beside lamps with a price. What do the crates pay for the trip? | Implementer | Their old cost stands in for a price | [403.1], [308] | settled |
 
 ## The game does it, the standard did not
 
@@ -234,7 +236,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C20 | An old report is quietly replaced | Lender | Seals name the one before | [1107] | settled |
 | C21 | The issuer picks the entries the auditor sees | Lender | Drawn from the seal and a later public value | [1107] | settled |
 | C22 | Two friends confirm each other | Lender | Agreement of related parties shows nothing | [1108] | settled |
-| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice | [403.1] | settled, needs code |
+| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice. What the issuer thinks a thing is worth is no price | [403.1] | settled, needs code |
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
 | C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
@@ -277,7 +279,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C63 | Two groups sell each other different goods at twice their price, and both show a profit | Buyer of shares | Whoever both buys and sells is listed with both sums | [317], [606] | settled |
 | C64 | Stock is sold to a friend over the close, with an agreement to take it back later | Lender | It was not sold. The money is a loan | [317], [310] | settled |
 | C65 | A group leaves its debts behind and starts again under a new name | Lender | If most of its pilots came from one other group, the report names it, its last report and its debts | [101] | settled, needs a format |
-| C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled, needs code |
+| C66 | 40 gravel in the hold take most of the cost of a trip, and the crystals look cheap | Buyer of shares | Known prices come first. What has no price takes only what they leave | [403.1], [304] | settled |
 | C67 | A badge without a price in a bundle changes how the rest is shared | Buyer of shares | The same rule | [403.1], [301] | settled |
 | C68 | Three friends trade one unit each, then one of them bids for a thousand | Lender | Their orders count only for as many units as they traded | [403] | settled, needs a format |
 | C69 | A second unit or balance of the same name, under the same seal, answers for the false one | Lender, verifier | No unit stays closed, and no name stands there twice | [1107] | settled |
@@ -451,11 +453,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D35 | What repeats, `close` | At least a tenth of the amount in two of three earlier periods | The same, since ee6cdb8 | [602] | settled |
 | D36 | The age of a claim, `close` | A far date counts for 30 days, and a cent is no evidence | The same, since ee6cdb8 | [318] | settled |
 | D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The same, since 273348b in `close` and cc4e3dd in `flow` | [306], [607] | settled |
-| D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The event states them, and nobody compares them with a price | [403.1] | settled, needs code |
+| D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The same, since dc3cbd1. Prices come from the policy | [403.1] | settled |
 | D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | The same, since c1f1fd4 | [806], [317], [606] | settled |
 | D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
 | D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | The same, since cc4e3dd. The policy states the least for an hour as `perHour` in `limits` | [607] | settled |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
+| D43 | Goods without any price, `book` | Shared by units | By units too, unless the event states weights. Then these decide, and nobody can check them | [403.1] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
