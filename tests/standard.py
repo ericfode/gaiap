@@ -2553,18 +2553,46 @@ class Examples(Text):
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). "
-                 "Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing. "
-                 "The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)). "
+                 "Work both out again: without the entry if at its worst it did not happen, and at each moment of (10) if its time is missing. "
                  "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "
-                 f"It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = {costs[1] // 100} cr, and {price} − {costs[1] // 100} = {up(price - costs[1] // 100)} cr. The verdict is unknown again. "
+                 f"It is in no total ([202] (4)). If they were there before the sale, ten plates cost 10 × 110 ÷ 20 = {costs[1] // 100} cr, and {price} − {costs[1] // 100} = {up(price - costs[1] // 100)} cr. The verdict is unknown again. "
                  "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
         halves, late = [("out", 5, 0)] * 2, [("in", 10, 1000), ("out", 5, 0), dear, ("out", 5, 0)]
         self.assertEqual([sum(cost(steps)) for steps in ([cheap[0], *halves], [cheap[0], dear, *halves], late)], [*costs, 500 + 3500])
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
+
+    def test_805_an_entry_without_a_time(self):
+        def costs(steps):
+            units, held, out = 0, 0, []
+            for kind, amount, paid in steps:
+                if kind == "out" and amount > units:
+                    return None
+                out.append(paid if kind == "in" else round_alone(held * amount, units))
+                units, held = (units + amount, held + paid) if kind == "in" else (units - amount, held - out[-1])
+            return out
+
+        def moments(steps, loose, of=None):
+            tried = [costs([*steps[:at], loose, *steps[at:]]) for at in range(len(steps) + 1)]
+            return [found[at if of is None else of + (of >= at)] for at, found in enumerate(tried) if found]
+
+        made, brings, water = 10, 60, [("in", 10, 8000), ("in", 20, 4000)]
+        early, late = moments(water, ("out", 9, 0))
+        ends = [made * 100 + brings * 100 - cost for cost in (early, late)]
+        self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
+        self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
+        self.has("805", "An entry without a time happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). "
+                 "The worst and the best answer of all these moments are its two ends. It is enough to try the start, and the moment after each entry that changes its pools or deals with its party.",
+                 f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "
+                 f"On day 1 they cost 9 × 80 ÷ 10 = {early // 100} cr, and {made} + {brings} − {early // 100} = {up(ends[0] // 100)} cr. "
+                 f"Since day 2 they cost 9 × 120 ÷ 30 = {late // 100} cr, and {made} + {brings} − {late // 100} = {up(ends[1] // 100)} cr. "
+                 f"The receipt is in no total. So the shop shows {up(made)} cr, and its verdict is unknown.")
+        plates = [("in", 10, 1000), ("out", 9, 0), ("out", 1, 0)]
+        last = moments(plates, ("in", 10, 10000), of=2)
+        self.assertEqual((last, costs(plates)[2]), ([550, 550, 918, 100], 100))
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90

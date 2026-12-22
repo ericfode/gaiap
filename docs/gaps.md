@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 475 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -277,12 +277,13 @@ Every command of the public API description of 21 December 2026 was held against
 | T49 | The same 10 crates go to Borealis three times. The order to bring 30 `serves` | Leader | What is undone within the idle limit is no result | [607] | settled, needs a format |
 | T51 | A friend promises 900 cr if Aurora falls, and the exposure shrinks from 980 cr to 80 | Lender | Insurance counts only from somebody without a tie | [507] | settled, needs a format |
 | T55 | Somebody books 90 plates for 9 cr, without a record and for another purpose. A plate now costs 1.09 cr instead of 10, and the shop `pays` | Leader, lender | At worst that purchase did not happen, and all that left the pool later costs what it would have cost without it | [805], [303] | settled, needs code |
-| T56 | Somebody leaves the time off the receipt of a dear purchase. It is in no total, and the shop that sold such plates `pays` | Leader, lender | At worst these plates were there from the start, and the pool is worked out again with them | [805], [202] | settled, needs code |
+| T56 | Somebody leaves the time off the receipt of a dear purchase. It is in no total, and the shop that sold such plates `pays` | Leader, lender | They may have come at any moment until the receipt was seen. The pool is worked out again with each of them | [805], [202] | settled, needs code |
 | T57 | The shop holds plates that nobody has counted for weeks, and it is sure to `pay` | Leader, lender | At worst they are gone, and the loss belongs to the purpose that bought them | [805], [607] | settled, needs code |
 | T60 | Somebody types that Lantern bought the water back. The sale of last week is gone, and its gain with it, as if that were certain | Leader | If the purchase did not happen, the sale stands. What follows from an entry is open with it | [805], [317] | settled, needs code |
 | T61 | Lantern lends an independent customer 500 cr, and the customer pays 500 cr for plates that cost 80 cr. No price is a friend's price, nothing comes back, and 420 cr of profit are certain | Lender, buyer of shares | At worst the customer paid with the group's own money, as far as it still holds some | [805] | settled, needs code |
 | T63 | An order sells plates for two weeks, and the receipt of a dear purchase has no time. The report of the second week says that the order `pays`, the one over both weeks says `unknown` | Leader, reader of two reports | Both judge the order since it began, so at worst the plates were there since then | [805], [607] | settled, needs code |
 | T64 | A friend takes 10 crates for 100 cr, payable later, and sells them back for 60 cr. The group has its crates again, a claim, and 40 cr of profit for certain | Lender, buyer of shares | At worst the claim never comes, and the group paid 60 cr for its own crates | [805], [317] | settled, needs code |
+| T65 | Somebody leaves the time off a sale. Its water had cost 72 cr on day 1, and only 36 cr after a cheap purchase on day 2 | Implementer, leader | Every moment until it was seen is tried. The worst and the best answer are the two ends | [805], [202] | settled, needs code |
 
 <details><summary><b>123 more rows, all settled</b></summary>
 
@@ -635,6 +636,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E17 | A customer that holds money of the group, `close` and `flow` | At worst it paid with that money. The sale brought nothing, and the money does not come back | Nothing is said. Vega borrows 500 cr and pays 500 cr for plates that cost 80 cr. Every answer is a sure "yes", and it stays one if the money was the price of a right | [805] | settled, needs code |
 | E18 | An entry without a time, for an order that began before the period, `flow` | At worst it was there since the order began | It is there only since the period began. An order sells 10 plates for 50 cr, five in each of two weeks. They cost 10 cr, and somebody left the time off a purchase of 10 for 100 cr. The report of the second week says 10 cr at worst and `pays`, the one over both weeks −5 cr and `unknown` | [805], [607] | settled, needs code |
 | E19 | A friend's price in a sale that names no purpose, `flow` | It counts as far as others bid | It counts for nothing. The shop has 20 water for 80 cr and used 10 cr of upkeep. A friend pays 60 cr for ten of them, and others bid 9 cr each. If it was the shop's sale, it earned 60 − 40 − 10 = +10 cr. If not, the shop has −10 cr. `flow` says −50 cr at worst | [403], [805] | settled, needs code |
+| E20 | The moment of an entry without a time, `close` and `flow` | Each one between the start of what is judged and the moment when it was seen, and the worst and the best of them | Both take the cost of a sale on the day when it was booked. The shop made 10 cr. Ten water had cost 80 cr, and on day 2 come 20 more for 40 cr. For nine that brought 60 cr nobody noted the day. On day 1 the shop has −2 cr, later +34 cr. Both say 10 to 34 cr, and `pays`. In `flow` a purchase was there from the start, but for one purpose a later day can be worse | [805], [303] | settled, needs code |
 
 <details><summary><b>97 more rows, all settled</b></summary>
 

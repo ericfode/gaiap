@@ -1851,7 +1851,7 @@ class Reports(Books):
 
     def test_805_a_purchase_that_nobody_can_show(self):
         self.says(805, "At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.")
-        self.says(805, "If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr.")
+        self.says(805, "If they were there before the sale, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr.")
         works, plates = [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], goods("plate", 10, 100, place="aurora")
         found = []
         for shown in (["receipt-b"], []):
@@ -1864,7 +1864,7 @@ class Reports(Books):
         undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
         self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf(plate=10), purposes=works)
         found.append(self.both_ways("shop"))
-        self.says(805, "Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing.")
+        self.says(805, "Work both out again: without the entry if at its worst it did not happen, and at each moment of (10) if its time is missing.")
         told = buy("b", DAY, "plate", 10, 10, purpose="order-1")
         again = {**buy("b2", DAY + 60_000, "plate", 10, 10, purpose="order-1"), "evidence": told["evidence"]}
         self.close(begins(1000, plates), told, again, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1030), shelf(plate=20), purposes=works)
@@ -1896,11 +1896,25 @@ class Reports(Books):
         return found
 
     def test_805_no_time_in_an_order_of_two_weeks(self):
-        self.says(805, "The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)).",
+        self.says(805, "For an order that start is its beginning, not that of the period ([607] (8)).",
                   "An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.")
         last, both = [flows for _, flows in self.two_weeks_of_an_order()]
         self.assertEqual(both, ("unknown", [-5, 40]))
         self.settles("E18", last, both)
+
+    def test_805_a_sale_without_a_time(self):
+        self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")
+        works, water = [purpose("shop", "standing", "earn"), purpose("mine", "standing", "make", water=10)], goods("water", 10, 80, place="aurora")
+        sold, more = sell("s", 3 * DAY, "water", 9, 60, purpose="shop"), buy("b", 2 * DAY, "water", 20, 40, party="kestrel", purpose="mine")
+        found = []
+        for time in (str(DAY), str(3 * DAY), None):
+            self.close(begins(1000, water), earn("e", HOUR, 10, purpose="shop"), more, {**sold, "effectiveMs": time}, count("c", 7 * DAY, 1030), shelf(water=21), purposes=works)
+            found.append(self.both_ways("shop")[1:])
+        self.assertEqual(found[:2], [([10 + 60 - 72] * 2,) * 2, ([10 + 60 - 36] * 2,) * 2])
+        waste, late = use("w", DAY, "plate", 9, "waste", purpose="mine"), {**buy("b", 2 * DAY, "plate", 10, 100, party="kestrel", purpose="mine"), "effectiveMs": None}
+        self.close(begins(1000, goods("plate", 10, 10, place="aurora")), waste, late, sell("s", 3 * DAY, "plate", 1, 8, purpose="shop"), count("c", 7 * DAY, 908), shelf(plate=10), purposes=works)
+        found.append(self.both_ways("shop")[1:])
+        self.settles("E20", found[2:], [([-2, 34],) * 2, ([-2, 7],) * 2])
 
     def test_805_nobody_counted_anything(self):
         self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount.")

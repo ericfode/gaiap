@@ -2285,8 +2285,9 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing. The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)). The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and at each moment of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
+10. An entry without a time happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these moments are its two ends. It is enough to try the start, and the moment after each entry that changes its pools or deals with its party.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2340,6 +2341,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 |---|---:|---:|---|---|
 | A purchase that nobody can show | +39.10 | −50 | `unknown` | The shop |
 | A purchase without a time | +40 | −5 | `unknown` | The shop |
+| A sale without a time | +10 | −2 | `unknown` | The shop |
 | A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
 | An opening that nobody can show | +300 | −200 | open | Assets less debts |
@@ -2362,11 +2364,13 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 7 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 8 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
-> **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there at the start, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again. An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.
+> **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there before the sale, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again. An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.
+
+> **Example, a sale without a time.** The shop made 10 cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought 60 cr, but not when. On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr. The receipt is in no total. So the shop shows +10 cr, and its verdict is `unknown`.
 
 > **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 
