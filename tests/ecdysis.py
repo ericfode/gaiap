@@ -3460,6 +3460,17 @@ class Late(Small):
         world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 2000, ore=-5))
         self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
 
+    def test_what_ecdysis_books_with_an_answer_belongs_to_it_before_anything_older(self):
+        world, ends = self.stocked(2), {"item_id": "ore", "quantity_sold": 1}
+        first, moves = world.ask("spacemolt/sell"), Said.loose("pilot-1", 700, ore=-1)
+        world.at += 1000
+        second = world.ask("spacemolt/sell")
+        world.unclear("pilot-1", first, *moves)
+        world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**second, "outcome": "acknowledged", "details": {**ends, "total_earned": 5}}}, [(self.SOLD, ORE, "item:ore", 1, "cash_realized")], seen=False)
+        world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 500))
+        world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**first, "outcome": "acknowledged", "details": {**ends, "total_earned": 7}}}, [], seen=False)
+        self.stands(world, {"asset:cash": 50_000 - 400 + 1200, "revenue:goods": -1200, "expense:goods": 400}, {})
+
     def test_a_late_sale_to_a_pilot_of_ours_is_a_move(self):
         for look in "before", "after":
             world = self.stocked()

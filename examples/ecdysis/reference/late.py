@@ -28,9 +28,9 @@ class Recall:
         moved = {spot: amount for spot, amount in moved.items() if amount}
         for spot, amount in moved.items():
             shown = [(sum(pair.amount for pair in self.pairs[fact.id] if self.shows(late, fact, pair, spot, amount > 0)), fact) for fact in near]
-            fits = [(total != abs(amount), fact.order(), fact) for total, fact in shown if total >= abs(amount)]
+            fits = [(fact is not late, total != abs(amount), fact.order(), fact) for total, fact in shown if total >= abs(amount)]
             if fits:
-                spots[spot] = min(fits)[2]
+                spots[spot] = min(fits)[-1]
             elif not cells[spot][0].place.startswith("locker:"):
                 self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
                 return False
