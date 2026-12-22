@@ -2346,7 +2346,7 @@ class Reports(Books):
         self.settles("E41", [flow for flow, _ in found], right)
 
     def test_805_two_deals_without_a_time(self):
-        self.says(805, "It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.",
+        self.says(805, "So it is enough to leave the entry out, and to try one moment between each two of these.",
                   "start from the books with every open entry in them, one without a time at the start, and from the books with none.")
         seen = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
         deals = [seen(sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop")), seen(buy("b", 3 * DAY, "crate", 10, 250, party="kestrel", purpose="mine"))]
@@ -2363,6 +2363,22 @@ class Reports(Books):
             found.append(self.both_ways("shop")[1:])
         self.assertEqual(found.pop(0), ([-10, -10],) * 2)
         self.settles("E52", found, [([-10, 40],) * 2] * 2)
+
+    def test_805_what_changes_between_two_entries(self):
+        self.says(805, "at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101])", "If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr.")
+        at = lambda row, day, seen: {**row, "effectiveMs": day and str(day * DAY), "observedMs": str(seen * DAY), "admittedMs": str(seen * DAY)}
+        shop, bought, sold = [purpose("shop", "standing", "earn")], buy("b", 0, "plate", 10, 210, party="vega", purpose="shop"), sell("s", 12 * DAY, "plate", 10, 200, purpose="shop")
+        bids, friend = [quote("crate", "bid", 12, 10, DAY), quote("crate", "bid", 3, 10, 6 * DAY)], sell("f", 0, "crate", 10, 100, party="pilot-5", purpose="shop")
+        limits, prices = [], []
+        for day in (4, 5, None):
+            self.close(begins(1000, goods("plate", 10, 100, place="aurora")), at(bought, day, day or 11), sold, shelf(14 * DAY, plate=10), days=14, purposes=shop)
+            limits.append(self.both_ways("shop")[1:])
+        for day in (1, 3, 6, None):
+            self.close(begins(1000, goods("crate", 10, 80, place="aurora")), at(friend, day, day or 7), quotes=bids, purposes=shop)
+            prices.append(self.both_ways("shop")[1:])
+        self.assertEqual(limits[:2], [([200 - 155] * 2,) * 2, ([200 - 210] * 2,) * 2])
+        self.assertEqual(prices[:3], [([100 - 80] * 2,) * 2, ([-80, 100 - 80],) * 2, ([30 - 80, 100 - 80],) * 2])
+        self.settles("E53", [limits[2], prices[3]], [([-10, 100],) * 2, ([-80, 20],) * 2])
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

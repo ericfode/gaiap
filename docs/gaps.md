@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 506 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 71 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -296,6 +296,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T79 | The shop sells ten plates to one pilot of Vega and buys ten back from another one for more. The list of parties that did both names neither | Lender, buyer of shares | An organization stands there on one line. Both deals stand (N21), and stock that came back too dear is tested | [101], [317], [306] | settled, needs a format |
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled, needs code |
 | T82 | The time is missing on two receipts: a dear purchase and a sale. Alone neither hurts, so the shop is sure to `pay`. Together, after others took most of the stock, they make a loss | Lender, implementer | Each round also tries every two together. Up to five open entries are tried in every combination | [805] | settled, needs code |
+| T83 | The shop sells Vega ten plates. It had bought ten from Vega before, and that receipt has no time. Did they only go back? That hangs on the seven days between the two deals, and nobody asks | Lender, implementer | One moment is tried in each stretch in which nothing changes: no entry, no limit, no price and no kind of party | [805], [317], [403] | settled, needs code |
 
 <details><summary><b>130 more rows, all settled</b></summary>
 
@@ -695,6 +696,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E50 | Goods that went back to their seller, in the list of round trips and in the bridge to a public counter, `close` | They stand in both, as those that came back do | They stand in neither. Vega sells the shop plates for 80 cr and buys them back for 120 cr on the exchange. The counter of sales rises by 120 cr, and `close` says that it must show 0 | [1101], [606], [317] | settled, needs code |
 | E51 | A friend owes for goods that went back to the friend, `close` | The friend may never pay, and that is a loss of the period and of the purpose, as in the other order (E05) | It lowers only the assets. The shop buys plates from a friend for 100 cr and gives them back for 60 cr, payable later. That is −40 cr, at worst −100 cr. `flow` says so, and `close` is sure of −40 cr | [805], [317] | settled, needs code |
 | E52 | Two open entries that only hurt together, `close` and `flow` | Each round tries every two together, next to each one alone | Both try each one alone, and `close` then all that hurt at once. The shop made 10 cr with crates. On its shelf lie 90 water that cost 90 cr, and the mine takes 80 of them on day 2. Two receipts have no time: the shop bought 10 water for 110 cr, and it sold 10 for 40 cr. If both are later, it has 10 + 40 − 60 = −10 cr. Both are sure of +10 cr | [805] | settled, needs code |
+| E53 | An entry without a time beside a limit in days or a price that changes, `close` and `flow` | One moment is tried in each stretch between two changes | They try the start and the moment after each entry. A report covers two weeks. The shop holds 10 plates that cost 100 cr and sells ten to Vega for 200 cr on day 12. A receipt seen on day 11 says that it had bought ten from Vega for 210 cr, but not when. From day 5 on that was a return: 200 − 210 = −10 cr. Both are sure of at least +45 cr. A friend took crates that cost 80 cr, nobody knows when, and on some days nobody bid for any. So the worst is −80 cr. `close` says −50 | [805], [317], [403] | settled, needs code |
 
 <details><summary><b>110 more rows, all settled</b></summary>
 

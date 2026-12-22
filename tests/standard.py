@@ -2879,7 +2879,7 @@ class Examples(Text):
         shown, takes = 20, [60, 25, 5]
         after = [shown - sum(takes[n:]) for n in range(len(takes) + 1)]
         self.assertTrue(after[1] < 0 <= after[2])
-        self.has("805", "Under each open verdict list the items that could change it, the one that moves it furthest first, each with what would settle it and whom to ask. What can no longer change the verdict needs no search.")
+        self.has("805", "Under each open verdict list the items that could change it, alone or with others, each with what would settle it and whom to ask. Take each one at its best and the rest at their worst: the one that lifts the answer most stands first. What can no longer change the verdict needs no search.")
         self.row("805", f"The shop shows {up(shown)} cr. What to find out first", "It takes at worst, cr", "Left at worst, cr")
         self.row("805", "Three things are open", f"{' + '.join(map(str, takes))} = {sum(takes)}", f"{shown} − {sum(takes)} = {up(after[0])}")
         self.row("805", "1. Somebody counts the 10 plates on its shelf", takes[0], f"{up(after[0])} + {takes[0]} = {up(after[1])}")
@@ -3115,12 +3115,31 @@ class Examples(Text):
         self.assertEqual([min(every, key=every.get), every[after], answer((0, 3)), answer((0, 1, 2, 3))], [after, -1000, 1000, 3000])
         self.assertEqual(min(amount for line, amount in every.items() if line != after), made * 100)
         self.assertEqual([in_rounds(answer, range(4), [], [1, 2], together) for together in (True, False)], [-1000, 1000])
+        self.assertEqual([max(map(answer, ways(after, item, [1, 2]))) for item in (1, 2)], [4000, 4000])
         both, units = shelf - taken + paid, shelf - taken + bought
         self.has("805", f"The shop made {made} cr with crates. On its shelf lie {shelf} water that cost {shelf} cr, and on day 2 the mine takes {taken} of them. "
                  f"Two receipts have no time: the shop bought {bought} water for {paid} cr, and it sold {bought} for {brings} cr. "
                  f"If both are later than that, {units} water stand at {shelf - taken} + {paid} = {both} cr. The {bought} that it sold cost {bought} × {both} ÷ {units} = {bought * both // units} cr, "
                  f"and {made} + {brings} − {bought * both // units} = {up(every[after] // 100)} cr. Every other case gives {up(made)} cr or more. So whoever moves one entry at a time calls the shop sure to pay. The verdict is unknown.")
         self.row("805", "Two without a time", up(made), up(every[after] // 100), "unknown", "The shop")
+
+    def test_805_seven_days_between_two_deals(self):
+        units, cost, paid, brings, seen, sold, limit = 10, 100, 210, 200, 11, 12, 7
+        shop = lambda *bought: to_and_fro({"aurora": (units, cost)}, [*bought, (sold, "out", units, brings, "aurora")])["result"]
+        dated = [shop((day, "in", units, paid, "aurora")) for day in range(1, seen + 1)]
+        self.assertEqual((shop(), dated), (100, [45] * (sold - limit - 1) + [-10] * (seen - sold + limit + 1)))
+        self.has("805", f"A report covers two weeks. The shop holds {units} plates that cost {cost} cr, and on day {sold} it sells ten to Vega for {brings} cr: {brings} − {cost} = {up(shop())} cr. "
+                 f"A receipt seen on day {seen} says that it had bought ten from Vega for {paid} cr, but not when. If that was before day {sold} − {limit} = {sold - limit}, ten plates cost {units} × {cost + paid} ÷ {2 * units} = {brings - dated[0]} cr, "
+                 f"and {brings} − {brings - dated[0]} = {up(dated[0])} cr. If it was later, the plates went back to Vega ([317] (6)), and {brings} − {paid} = {up(dated[-1])} cr. Whoever tries only the start calls the shop sure to pay. The verdict is unknown.")
+        self.row("805", "Seven days between two deals", up(shop()), up(dated[-1]), "unknown", "The shop")
+        draw = random.Random(805)
+        for _ in range(200):
+            deals = [(2 * day, draw.choice(("in", "out")), draw.randint(1, 9), draw.randint(1, 90), "aurora") for day in sorted(draw.sample(range(1, 30), draw.randint(1, 5)))]
+            way, amount, price = draw.choice(("in", "out")), draw.randint(1, 9), draw.randint(1, 90)
+            told = lambda moment: to_and_fro({"aurora": (60, draw_cost)}, [*deals, (moment, way, amount, price, "aurora")], limit=2 * limit)["result"]
+            draw_cost = draw.randint(0, 600)
+            edges = sorted({0, 62, *(moment for day, *_ in deals for moment in (day - 2 * limit, day, day + 2 * limit) if 0 < moment < 62)})
+            self.assertEqual({told(moment) for moment in range(1, 62, 2)}, {told((low + high) / 2) for low, high in zip(edges, edges[1:])})
 
     def test_805_an_entry_without_a_time(self):
         def costs(steps):
@@ -3142,7 +3161,8 @@ class Examples(Text):
         self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
         self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
         self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). "
-                 "The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party.",
+                 "The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). "
+                 "So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.",
                  f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "
                  f"On day 1 they cost 9 × 80 ÷ 10 = {early // 100} cr, and {made} + {brings} − {early // 100} = {up(ends[0] // 100)} cr. "
                  f"Since day 2 they cost 9 × 120 ÷ 30 = {late // 100} cr, and {made} + {brings} − {late // 100} = {up(ends[1] // 100)} cr. "

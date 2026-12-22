@@ -2341,9 +2341,9 @@ flowchart TD
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
-10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
+10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two.
-12. Under each open verdict list the items that could change it, the one that moves it furthest first, each with what would settle it and whom to ask. What can no longer change the verdict needs no search.
+12. Under each open verdict list the items that could change it, alone or with others, each with what would settle it and whom to ask. Take each one at its best and the rest at their worst: the one that lifts the answer most stands first. What can no longer change the verdict needs no search.
 13. A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).
 
 ```mermaid
@@ -2420,6 +2420,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A purchase without a time | +40 | −5 | `unknown` | The shop |
 | A sale without a time | +10 | −2 | `unknown` | The shop |
 | Two without a time | +10 | −10 | `unknown` | The shop |
+| Seven days between two deals | +100 | −10 | `unknown` | The shop |
 | A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
 | A typed sale in front of a real one | +120 | −50 | `unknown` | The shop |
@@ -2448,7 +2449,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 14 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 15 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
@@ -2463,6 +2464,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a sale without a time.** The shop made 10 cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought 60 cr, but not when. On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr. The receipt is in no total. So the shop shows +10 cr, and its verdict is `unknown`.
 
 > **Example, two without a time.** The shop made 10 cr with crates. On its shelf lie 90 water that cost 90 cr, and on day 2 the mine takes 80 of them. Two receipts have no time: the shop bought 10 water for 110 cr, and it sold 10 for 40 cr. If both are later than that, 20 water stand at 10 + 110 = 120 cr. The 10 that it sold cost 10 × 120 ÷ 20 = 60 cr, and 10 + 40 − 60 = −10 cr. Every other case gives +10 cr or more. So whoever moves one entry at a time calls the shop sure to pay. The verdict is `unknown`.
+
+> **Example, seven days between two deals.** A report covers two weeks. The shop holds 10 plates that cost 100 cr, and on day 12 it sells ten to Vega for 200 cr: 200 − 100 = +100 cr. A receipt seen on day 11 says that it had bought ten from Vega for 210 cr, but not when. If that was before day 12 − 7 = 5, ten plates cost 10 × 310 ÷ 20 = 155 cr, and 200 − 155 = +45 cr. If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr. Whoever tries only the start calls the shop sure to pay. The verdict is `unknown`.
 
 > **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 
