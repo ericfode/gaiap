@@ -175,7 +175,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | | | `used`: units that left the place in the period and did not come back, `by` which job most. One row tells it for all lots of a place |
 | `assets` | Ship, module, station or right | `id` `kind` `units` `cost`, with the modules in it. `trip` it is on, `workedMs`, `sinceMs`, `last` |
 | `origins` | Origin | `key`. `opening` (there before) + `added` (new) = all its `ends` |
-| `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `lots` `asks` |
+| `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `asks`. `lots`: how many ships, trips or bills, and the `names` of the largest |
 | `checks` | Sum | `id` `holds` `left` `right` |
 
 | A trail has | One row for each | Fields |
