@@ -1,9 +1,9 @@
 # GAIAP
 
 <picture>
-<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/week-phone-dark.svg">
+<source media="(prefers-color-scheme: dark) and (min-width: 601px)" srcset="docs/img/week-dark.svg">
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/week-phone-dark.svg">
 <source media="(max-width: 600px)" srcset="docs/img/week-phone.svg">
-<source media="(prefers-color-scheme: dark)" srcset="docs/img/week-dark.svg">
 <img src="docs/img/week.svg" width="908" alt="One week of an invented faction. The wallet shows one number, plus 34,510 credits. It breaks up into 312 ships, sorted by job, one bar for what each ship earned or lost. Closing Outer run and Vega and moving 64 ships projects plus 149,372 credits for next week with the same ships.">
 </picture>
 
