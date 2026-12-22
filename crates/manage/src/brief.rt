@@ -194,9 +194,10 @@ impl Page {
     fn idle(&mut self, facts: &Facts, jobs: &Jobs, idle: &Idle) {
         self.head("WHAT STANDS IDLE");
         let (before, most, to) = (self.lines.len(), self.most, facts.policy.period.to);
-        for (kind, (names, ms)) in &idle.ships {
-            let few = if names.len() > most { String::new() } else { format!(": {}", listed(&names.iter().map(|name| ship(name).to_string()).collect::<Vec<_>>())) };
-            self.say(format!("{} without work{few}, for {}{}.", some(kind, names.len() as u64), long(ms / names.len() as u64), if names.len() > 1 { " each" } else { "" }));
+        for row in &idle.ships {
+            let few = if row.names.len() > most { String::new() } else { format!(": {}", listed(&row.names.iter().map(|name| ship(name).to_string()).collect::<Vec<_>>())) };
+            let worth = row.worth.filter(|worth| *worth > 0).map_or(String::new(), |worth| format!(" Usually {} would have earned {}.", if row.names.len() > 1 { "they" } else { "it" }, credits(worth)));
+            self.say(format!("{} without work{few}, for {}{}.{worth}", some(&row.kind, row.names.len() as u64), long(row.ms / row.names.len() as u64), if row.names.len() > 1 { " each" } else { "" }));
         }
         for row in idle.goods.iter().take(most) { self.say(format!("{} {} that nobody uses. {} would bring {}.", some(&row.item, row.units), at(&row.place), if row.units == 1 { "It" } else { "They" }, credits(row.brings))); }
         for open in idle.orders.iter().take(most) { self.say(format!("{} set aside for a bid {} that nobody has filled for {}.", credits(open.amount), at(&open.place), long(to - open.last))); }

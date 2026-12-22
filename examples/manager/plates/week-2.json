@@ -222,7 +222,7 @@
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
- "stuck":{"ships":[{"kind":"hauler","ships":"1","hoursMs":"28800000","names":["ship:hauler-4"]}],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "stuck":{"ships":[{"kind":"hauler","ships":"1","hoursMs":"28800000","worth":"6667","names":["ship:hauler-4"]}],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{
   "status":"sound",
   "rows":[

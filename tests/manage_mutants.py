@@ -51,6 +51,8 @@ MUTANTS = (
     ("the rest is not summed", "shape", "left.iter().map(|row| row.sums[at].1).sum()", "left.iter().take(1).map(|row| row.sums[at].1).sum()"),
     ("a ship on a trip stands idle", "idle", "ship.here && ship.worked == 0 && !ship.busy", "ship.here && ship.worked == 0"),
     ("supplies lie still", "idle", "shelf.still && !supply(&spot.0, &spot.1)", "shelf.still"),
+    ("what must be kept lies still", "idle", "shelf.aside + shelf.away + keep(", "shelf.aside + shelf.away + 0 * keep("),
+    ("an idle ship would have worked day and night", "idle", "ship.owned.min(jobs.kind(&ship.kind).map_or(0, |own| own.each))", "ship.owned"),
     ("goods in use lie still", "facts", "out.remove(&from);", "out.contains(&from);"),
     ("goods that just came lie still", "facts", "seen.balances(since, known)?", "seen.balances(to, known)?"),
     ("an order takes goods away", "facts", '["held:free", "held:reserved"].contains', '["held:free"].contains'),

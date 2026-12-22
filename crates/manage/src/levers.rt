@@ -48,7 +48,7 @@ fn room(facts: &Facts, jobs: &Jobs, idle: &Idle, crafts: &[Craft]) -> BTreeMap<K
     for row in offers(facts.policy, "bid") { add(bid(&row.item, &row.place, row.price), row.depth.unwrap_or(1)); }
     for row in offers(facts.policy, "ask") { add(("ask", format!("{} {}", row.item, row.place)), row.depth.unwrap_or(1)); }
     for way in &facts.policy.ways { add(("way", way.id.clone()), way.most.unwrap_or(u64::MAX)); }
-    for (kind, (names, _)) in &idle.ships { add(("ships", kind.clone()), names.len() as u64); }
+    for row in &idle.ships { add(("ships", row.kind.clone()), row.names.len() as u64); }
     let mut homes: BTreeMap<&String, (u64, &String)> = BTreeMap::new();
     for work in &jobs.works {
         for (ship, ms) in work.facts.hours.iter().filter(|row| facts.ships[row.0].here) {
@@ -233,7 +233,7 @@ impl Yard<'_, '_> {
                 lever.uses.push((key, count));
                 if job.is_empty() {
                     row.idle = count;
-                    let names = &self.idle.ships[kind].0;
+                    let names = self.idle.names(kind);
                     lever.says += &format!(" Send {}.", if names.len() <= NAMES { listed(&names[..count as usize].iter().map(|name| ship(name).to_string()).collect::<Vec<_>>()) } else { format!("{} idle {}", units(count), many(kind, count)) });
                 } else {
                     lever.says += &format!(" Take {} from {} once you stop it.", some(kind, count), self.title(&job));

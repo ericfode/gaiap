@@ -21,7 +21,7 @@ DO WE CRAFT AT A LOSS?
   the fees were 100.00. Buying them would have cost 300.00 more.
 
 WHAT STANDS IDLE
-  1 hauler without work: hauler-3, for 8 hours.
+  1 hauler without work: hauler-3, for 8 hours. Usually it would have earned 60.00.
 
 WHAT TO DO NEXT
   1. +500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Send

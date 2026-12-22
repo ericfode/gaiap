@@ -21,7 +21,7 @@ DO WE CRAFT AT A LOSS?
   the fees were 200.00. Buying them would have cost 400.00 more.
 
 WHAT STANDS IDLE
-  1 hauler without work: hauler-4, for 8 hours.
+  1 hauler without work: hauler-4, for 8 hours. Usually it would have earned 66.67.
 
 WHAT TO DO NEXT
   1. +200.00 a week: get 200 ore at Foundry yourself instead of buying. Send hauler-4. It costs 200.00 instead

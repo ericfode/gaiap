@@ -34,7 +34,7 @@ pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)>
     let facts = facts::read(journal, seen, policy, &homes)?;
     let jobs = jobs::read(&facts, &prices)?;
     let brings = worth::brings(&facts, &prices)?;
-    let idle = idle::read(&facts, &prices)?;
+    let idle = idle::read(&facts, &prices, &jobs)?;
     let mut crafts = prices.crafts()?;
     crafts.retain(|row| !row.item.starts_with("unpriced:"));
     crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));

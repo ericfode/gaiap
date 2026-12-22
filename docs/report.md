@@ -48,7 +48,7 @@ DO WE CRAFT AT A LOSS?
   the fees were 100.00. Buying them would have cost 300.00 more.
 
 WHAT STANDS IDLE
-  1 hauler without work: hauler-3, for 8 hours.
+  1 hauler without work: hauler-3, for 8 hours. Usually it would have earned 60.00.
 
 WHAT TO DO NEXT
   1. +500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Send
@@ -100,9 +100,9 @@ flowchart LR
 | What does a hand-over count? | What the taker would have paid outsiders there (`outside`). Units that nobody sells count at what outsiders would pay (`brings`), then at what a way of our own takes (`gets`), then at their cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up |
 | What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. `above` is the result − the usual hour × hours. Over all jobs it is zero |
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
-| Which ship is idle? | It is there at the end, had no hour at work and no run |
+| Which ship is idle? | It is there at the end, had no hour at work and no run. Its `worth`: the hours it was there, at most as many as such a ship usually works, at the usual hour |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
-| Which goods are stuck? | All units that are neither set aside nor under way, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them |
+| Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |

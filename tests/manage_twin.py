@@ -386,7 +386,12 @@ def differences(report, twin):
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
     same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})
-    same("idle ships", {key[1]: count for key, count in twin.room.items() if key and key[0] == "ships" and key[2] == "" and count}, {row["kind"]: int(row["ships"]) for row in report["stuck"]["ships"]})
+    idle = defaultdict(list)
+    for ship in world.ships.values():
+        idle[ship["kind"]] += [168 - ship["since"]] if ship["here"] and not ship["hours"] else []
+    worth = lambda own, hours: nearest(Fraction(max(0, own["result"]) * sum(min(each, own["each"]) for each in hours), own["hours"]))
+    same("idle ships", {kind: (len(hours), sum(hours), worth(twin.kinds[kind], hours) if kind in twin.kinds else None) for kind, hours in idle.items() if hours},
+         {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, whole(row["worth"])) for row in report["stuck"]["ships"]})
     same("crafts", [(twin.adds, twin.saves)] if world.crafts else [], [(whole(row["adds"]), whole(row["saves"])) for row in report["crafts"]["rows"]])
     levers = {row["name"]: row for row in report["levers"]["rows"]}
     same("levers", sorted(twin.rows), sorted(levers))

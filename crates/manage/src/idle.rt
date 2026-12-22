@@ -3,8 +3,16 @@ use ledger::write::{big, clock};
 use value::prices::Prices;
 use wire::{J, R, obj, s};
 use crate::facts::{Facts, Open, Spot};
+use crate::jobs::Jobs;
 use crate::shape::{Row, count, list, maybe, name, part, per};
 use crate::worth::{Brings, paid};
+
+pub struct Fleet {
+    pub kind: String,
+    pub names: Vec<String>,
+    pub ms: u64,
+    pub worth: Option<i128>,
+}
 
 pub struct Good {
     pub item: String,
@@ -15,7 +23,7 @@ pub struct Good {
 }
 
 pub struct Idle {
-    pub ships: BTreeMap<String, (Vec<String>, u64)>,
+    pub ships: Vec<Fleet>,
     pub goods: Vec<Good>,
     pub orders: Vec<Open>,
     pub claims: Vec<Open>,
@@ -23,19 +31,21 @@ pub struct Idle {
     pub unresolved: Vec<Open>,
 }
 
-pub fn read(facts: &Facts, prices: &Prices) -> R<Idle> {
+pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs) -> R<Idle> {
     let (policy, to, limits) = (facts.policy, facts.policy.period.to, &facts.policy.limits);
-    let mut ships: BTreeMap<String, (Vec<String>, u64)> = BTreeMap::new();
-    for (lot, ship) in facts.ships.iter().filter(|(_, ship)| ship.here && ship.worked == 0 && !ship.busy) {
-        let row = ships.entry(ship.kind.clone()).or_default();
-        row.0.push(lot.clone());
+    let mut fleets: BTreeMap<&String, (Vec<String>, u64, u64)> = BTreeMap::new();
+    for (name, ship) in facts.ships.iter().filter(|(_, ship)| ship.here && ship.worked == 0 && !ship.busy) {
+        let row = fleets.entry(&ship.kind).or_default();
+        row.0.push(name.clone());
         row.1 += ship.owned;
+        row.2 += ship.owned.min(jobs.kind(&ship.kind).map_or(0, |own| own.each));
     }
-    let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply")
-        || policy.keep.iter().any(|row| row.item == item && row.place == place);
+    let ships = fleets.into_iter().map(|(kind, (names, ms, fit))| Fleet { kind: kind.clone(), names, ms, worth: jobs.kind(kind).and_then(|own| per(own.result.max(0), own.ms, fit)) }).collect();
+    let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply");
+    let keep = |item: &str, place: &str| policy.keep.iter().filter(|row| row.item == item && row.place == place).map(|row| row.units).sum::<u64>();
     let mut goods = Vec::new();
     for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.still && !supply(&spot.0, &spot.1)) {
-        let units = shelf.units.saturating_sub(shelf.aside + shelf.away);
+        let units = shelf.units.saturating_sub(shelf.aside + shelf.away + keep(&spot.0, &spot.1));
         let brings: i128 = paid(prices, &spot.0, &spot.1, units)?.iter().map(|step| step.amount as i128).sum();
         if brings > 0 { goods.push(Good { item: spot.0.clone(), place: spot.1.clone(), units, cost: part(shelf.cost, shelf.units, units)?, brings }); }
     }
@@ -49,9 +59,11 @@ pub fn read(facts: &Facts, prices: &Prices) -> R<Idle> {
 }
 
 impl Idle {
+    pub fn names(&self, kind: &str) -> &[String] { self.ships.iter().find(|row| row.kind == kind).map_or(&[], |row| &row.names) }
+
     pub fn show(&self, facts: &Facts, most: usize) -> J {
         let to = facts.policy.period.to;
-        let ships = self.ships.iter().map(|(kind, (names, ms))| obj(vec![("kind", s(kind)), ("ships", count(names.len() as u64)), ("hoursMs", count(*ms)), ("names", J::Arr(names.iter().take(most).map(|name| s(name)).collect()))])).collect();
+        let ships = self.ships.iter().map(|row| obj(vec![("kind", s(&row.kind)), ("ships", count(row.names.len() as u64)), ("hoursMs", count(row.ms)), ("worth", maybe(row.worth)), ("names", J::Arr(row.names.iter().take(most).map(|name| s(name)).collect()))])).collect();
         let goods = self.goods.iter().map(|row| Row { weight: row.brings, name: format!("{} {}", row.item, row.place), sums: vec![("cost", row.cost), ("brings", row.brings)],
             body: obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", big(row.brings))]) }).collect();
         let open = |rows: &[Open]| list(rows.iter().map(|open| Row { weight: open.amount, name: open.lot.clone(), sums: vec![("amount", open.amount)],
