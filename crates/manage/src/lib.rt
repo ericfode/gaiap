@@ -1,5 +1,12 @@
 #![dialect(Rust)]
 
+mod facts;
+mod jobs;
+mod page;
+mod shape;
+mod shelves;
+mod worth;
+
 use ledger::model::Journal;
 use ledger::policy::Policy;
 use wire::{J, R, file, obj, s};
@@ -8,7 +15,9 @@ const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json";
 
 pub fn report(journal: &Journal, policy: &Policy) -> R<J> {
     let prices = value::prices::Prices::new(journal, policy)?;
-    Ok(obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("prices", value::table(&prices)?), ("wheel", wheel::turns(journal, policy, &prices)?)]))
+    let facts = facts::read(journal, policy)?;
+    let jobs = jobs::read(&facts, &prices)?;
+    Ok(obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("jobs", page::jobs(&facts, &jobs, 25)), ("wheel", wheel::turns(journal, policy, &prices)?)]))
 }
 
 pub fn cli(args: &[String]) -> R<String> {

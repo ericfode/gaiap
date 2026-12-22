@@ -1,0 +1,35 @@
+use std::collections::BTreeMap;
+use value::prices::Prices;
+use wire::R;
+use crate::facts::{Facts, Spot};
+
+pub struct Price {
+    pub amount: i128,
+    pub units: u64,
+    pub source: &'static str,
+}
+
+pub fn outside(prices: &Prices, item: &str, place: &str, units: u64, cost: i128) -> R<Price> {
+    let bought = prices.gets(item, place, units)?;
+    if bought.short == 0 { return Ok(Price { amount: bought.amount as i128, units, source: "outside" }); }
+    let sold = prices.brings(item, place, bought.short)?;
+    let known = units - sold.short;
+    let at_cost = crate::shape::part(cost, units, sold.short)?;
+    let source = if known == 0 { "cost" } else if bought.short == units && sold.short == 0 { "brings" } else { "mixed" };
+    Ok(Price { amount: bought.amount as i128 + sold.amount as i128 + at_cost, units, source })
+}
+
+pub fn handed(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Price>> {
+    let mut sums: BTreeMap<Spot, (u64, i128)> = BTreeMap::new();
+    for (hand, lump) in &facts.hands {
+        let row = sums.entry((hand.item.clone(), hand.place.clone())).or_default();
+        row.0 += lump.units;
+        row.1 += lump.cost;
+    }
+    let mut out = BTreeMap::new();
+    for ((item, place), (units, cost)) in sums {
+        let price = outside(prices, &item, &place, units, cost)?;
+        out.insert((item, place), price);
+    }
+    Ok(out)
+}

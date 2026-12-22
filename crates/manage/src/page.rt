@@ -1,0 +1,84 @@
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::facts::Facts;
+use crate::jobs::{Flight, Given, Jobs, Leg, Work};
+use crate::shape::{Row, count, hourly, list, maybe, name, per};
+
+pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
+    let usual = jobs.kinds.iter().map(|kind| obj(vec![("kind", name(&kind.kind)), ("ships", count(kind.ships)), ("hoursMs", count(kind.ms)), ("ofMs", count(kind.of)),
+        ("result", big(kind.result)), ("perHour", maybe(hourly(kind.result, kind.ms)))])).collect();
+    let rows = jobs.works.iter().map(|work| Row { weight: work.result, name: work.id.clone(), sums: vec![("result", work.result), ("hoursMs", work.ms as i128)], body: job(facts, jobs, work, most) }).collect();
+    let J::Obj(fields) = list(rows, most) else { return J::Null };
+    let mut out = vec![("usual".to_string(), J::Arr(usual))];
+    out.extend(fields);
+    J::Obj(out)
+}
+
+fn job(facts: &Facts, jobs: &Jobs, work: &Work, most: usize) -> J {
+    let ships = work.ships.iter().map(|(kind, (ships, ms))| obj(vec![("kind", name(kind)), ("ships", count(*ships)), ("hoursMs", count(*ms))])).collect();
+    let words = |rows: &std::collections::BTreeMap<String, i128>| {
+        let mut rows: Vec<(&String, &i128)> = rows.iter().filter(|row| *row.1 != 0).collect();
+        rows.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+        J::Arr(rows.into_iter().map(|(what, amount)| obj(vec![("what", s(what)), ("amount", big(*amount))])).collect())
+    };
+    let given = |rows: &[Given], word: &'static str| J::Arr(rows.iter().map(|row| obj(vec![(word, s(&row.other)), ("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)),
+        ("cost", big(row.cost)), ("price", big(row.price)), ("source", s(row.source))])).collect());
+    let plan = work.plan.iter().map(|row| obj(vec![("measure", s(&row.measure)), ("plan", big(row.plan)), ("actual", big(row.actual)), ("more", big(row.actual - row.plan)),
+        ("quantity", maybe(row.quantity)), ("price", maybe(row.quantity.map(|quantity| row.actual - row.plan - quantity)))])).collect();
+    let goals = work.goals.iter().map(|goal| obj(vec![("metric", s(&goal.metric)), ("goal", goal.goal.map_or(J::Null, count)), ("reached", goal.reached.map_or(J::Null, count)), ("each", maybe(goal.each))])).collect();
+    let below = jobs.works.iter().filter(|other| within(facts, &other.id, &work.id)).collect::<Vec<_>>();
+    let whole = if below.len() < 2 { J::Null } else {
+        obj(vec![("jobs", count(below.len() as u64)), ("result", big(below.iter().map(|row| row.result).sum())), ("hoursMs", count(below.iter().map(|row| row.ms).sum()))])
+    };
+    obj(vec![("id", s(&work.id)), ("title", s(&work.title)), ("parent", name(work.parent.as_deref().unwrap_or(""))), ("aim", name(&work.aim)), ("ships", J::Arr(ships)), ("pilots", count(work.facts.pilots.len() as u64)),
+        ("hoursMs", count(work.ms)), ("received", big(work.received)), ("receivedFor", words(&work.facts.received)), ("spent", big(work.spent)), ("spentOn", words(&work.facts.spent)), ("lost", big(work.lost)), ("lostBy", words(&work.facts.lost)),
+        ("gave", given(&work.gave, "to")), ("took", given(&work.took, "from")), ("kept", big(work.kept())), ("books", big(work.facts.books)), ("result", big(work.result)), ("perHour", maybe(work.hourly())),
+        ("usual", maybe(work.usual.and_then(|usual| hourly(usual, work.ms)))), ("above", maybe(work.above())), ("plan", J::Arr(plan)), ("goals", J::Arr(goals)),
+        ("trip", average(&work.flights)), ("trips", trips(work, most)), ("whole", whole), ("verdict", s(work.verdict)), ("reason", s(work.reason))])
+}
+
+pub fn within(facts: &Facts, id: &str, top: &str) -> bool {
+    let mut at = Some(id.to_string());
+    while let Some(id) = at {
+        if id == top { return true; }
+        at = facts.policy.purpose(&id).and_then(|row| row.parent.clone());
+    }
+    false
+}
+
+pub fn legs(flights: &[Flight]) -> Vec<Leg> {
+    let mut out: Vec<(Leg, u64)> = Vec::new();
+    for leg in flights.iter().flat_map(|flight| flight.steps.iter()) {
+        match out.iter().position(|(old, _)| old.place == leg.place && old.what == leg.what && old.how == leg.how) {
+            Some(at) => { out[at].0.amount += leg.amount; out[at].0.after += leg.after; out[at].1 += 1; }
+            None => out.push((leg.clone(), 1)),
+        }
+    }
+    for (leg, times) in &mut out { leg.after /= *times; }
+    let mut out: Vec<Leg> = out.into_iter().map(|row| row.0).filter(|leg| leg.amount != 0).collect();
+    out.sort_by(|a, b| (a.after, &a.place, &a.what, a.how).cmp(&(b.after, &b.place, &b.what, b.how)));
+    out
+}
+
+fn average(flights: &[Flight]) -> J {
+    if flights.is_empty() { return J::Null; }
+    let many = flights.len() as u64;
+    let steps = legs(flights).iter().map(|leg| obj(vec![("place", name(&leg.place)), ("what", s(&leg.what)), ("as", s(leg.how)), ("afterMs", count(leg.after)), ("amount", big(leg.amount)), ("each", maybe(per(leg.amount, many, 1)))])).collect();
+    let result = flights.iter().map(|flight| flight.result()).sum();
+    obj(vec![("count", count(many)), ("hoursMs", count(flights.iter().map(|flight| flight.ms).sum::<u64>() / many)), ("result", big(result)), ("each", maybe(per(result, many, 1))), ("steps", J::Arr(steps))])
+}
+
+fn trips(work: &Work, most: usize) -> J {
+    if work.flights.is_empty() { return J::Null; }
+    let rows = work.flights.iter().map(|flight| {
+        let mut row = vec![("id", s(&flight.id)), ("ship", name(&flight.ship)), ("hoursMs", count(flight.ms)), ("received", big(flight.received)), ("spent", big(flight.spent)), ("gave", big(flight.gave)),
+            ("took", big(flight.took)), ("lost", big(flight.lost)), ("kept", big(flight.kept)), ("result", big(flight.result()))];
+        if most == usize::MAX { row.push(("parts", J::Arr(legs(std::slice::from_ref(flight)).iter().map(|leg| big(leg.amount)).collect()))); }
+        Row { weight: flight.result(), name: flight.id.clone(), sums: vec![("result", flight.result()), ("hoursMs", flight.ms as i128)], body: obj(row) }
+    }).collect();
+    let J::Obj(mut fields) = list(rows, most) else { return J::Null };
+    fields.push(("apart".to_string(), big(work.result - work.flights.iter().map(|flight| flight.result()).sum::<i128>())));
+    J::Obj(fields)
+}
+
+pub fn unused(_: &Facts) -> R<()> { Ok(()) }
