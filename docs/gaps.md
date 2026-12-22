@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 436 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 45 |
+| settled | The text decides, and nothing else is missing | 437 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 44 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 63 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -571,7 +571,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Withheld rows and how many things stand behind aliases, items at the edge, since when the books run, all that was ever earned and paid out, each issue with its price, what a member disputes | No place for them. The rest that the text asks for stands there since `close` 4a06a1f | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
-| D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
+| D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts. The crate `judge` already has six, and both words | [1102], [1106] | settled, needs a format |
 | D19 | Examples in `docs/formats.md` | One story | One since `close` 4a06a1f, except for the verdict: it speaks of a closing cash of 15,200, and the books say 15,800 | [601], [607] | settled, needs a format |
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
@@ -598,7 +598,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 | D43 | Goods without any price, `book` | Shared by units, whatever the issuer thinks they are worth | The same, since ab3b879. An event that states a worth for goods is refused | [403.1] | settled |
 | D44 | Friends, `close` and `flow` | What a friend took off the independent price lowers the answer without friends and the least that a purpose earned, also for goods that the friend brought in. The list of friends adds up what their prices gave the group and cost it, for sales and purchases | The same for what was sold, since 12e4a68 for the answers and the list, and since `flow` 1209302 for a purpose. Not yet for what was brought in at a low cost | [317], [602], [607] | settled, needs code |
-| D45 | `limits` in the policy, `ledger`, `book` and `close` | Evidence is fresh for one day, or for up to three with a reason. An idle limit below 7 days holds only for open items | Up to three days with a reason, since `close` 12e4a68. But less than a day passes, and a short idle limit also ends the look for what comes back or came in late | [206], [318] | settled, needs code |
+| D45 | `limits` in the policy, `ledger`, `book` and `close` | Evidence is fresh for one day, or for up to three with a reason. An idle limit below 7 days holds only for open items | Up to three days with a reason, since `close` 12e4a68. A day at least, and a week for what comes back, since `book` 66050ff. Not yet `close`: a short idle limit still ends its look for what came in late | [206], [318] | settled, needs code |
 | D46 | A goal of zero, `flow` | No goal: `unknown` | The same, since 20b9066 | [607] | settled |
 | D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The same, since `close` 12e4a68 changed the shared reader | [801] | settled |
 | D48 | A new loan to a party that has just paid back an old one, `close` | As old as the first loan | The same, since e045dea | [318] | settled |
@@ -637,7 +637,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
 | D82 | Stock whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | The same, since 594f8a2 | [805], [306] | settled |
 | D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | The same, since e5c53e3 | [403] | settled |
-| D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
+| D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | The same, since 0a2e41f. Before, one more in `toDate.friendly` went unnoticed | [801], [607] | settled |
 | D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | The same, since c5c2d8b. Before, nothing was said about a job if its product was for use | [306], [805] | settled |
 | D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
 | D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | The same, since 5dd9dc5. Before, 0 | [1009] | settled |
