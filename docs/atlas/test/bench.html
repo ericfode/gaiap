@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One figure</title>
+<link rel="stylesheet" href="../base.css">
+<style>body { padding: 20px }</style>
+</head>
+<body>
+<h2></h2>
+<div id="bench"></div>
+<script src="../letters.js"></script>
+<script src="../kit.js"></script>
+<script src="../shapes.js"></script>
+<script src="../net.js"></script>
+<script src="../icons.js"></script>
+<script src="../engine.js"></script>
+<script src="../rules.js"></script>
+<script src="../host.js"></script>
+<script src="../tips.js"></script>
+<script>
+const asked = new URLSearchParams(location.search)
+const id = asked.get('figure')
+if (asked.get('theme')) document.documentElement.dataset.theme = asked.get('theme')
+const load = name => new Promise((done, fail) => {
+  const script = document.createElement('script')
+  script.src = `../${name}.js`
+  script.onload = done
+  script.onerror = () => fail(new Error(`${name}.js did not load`))
+  document.body.append(script)
+})
+const start = async () => {
+  for (const name of (asked.get('data') ?? '').split(',').filter(Boolean)) await load(name)
+  await load(`figures/${asked.get('file') ?? id}`)
+  await document.fonts.ready
+  document.querySelector('h2').textContent = G.figures[id].claim ?? id
+  G.tips()
+  G.bench = G.mount(document.getElementById('bench'), id)
+}
+G.ready = start()
+</script>
+</body>
+</html>

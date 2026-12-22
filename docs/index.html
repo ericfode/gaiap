@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAIAP in pictures</title>
+<link rel="stylesheet" href="atlas/base.css">
+<link rel="stylesheet" href="atlas/page.css">
+</head>
+<body>
+<main>
+<section class="hero">
+<h1>The station earned 12 credits. Can it do the same again tomorrow?</h1>
+<div data-figure="train"></div>
+</section>
+</main>
+<script src="atlas/letters.js"></script>
+<script src="atlas/kit.js"></script>
+<script src="atlas/shapes.js"></script>
+<script src="atlas/icons.js"></script>
+<script src="atlas/engine.js"></script>
+<script src="atlas/host.js"></script>
+<script src="atlas/figures/train.js"></script>
+<script>for (const el of document.querySelectorAll('[data-figure]')) G.mount(el, el.dataset.figure)</script>
+</body>
+</html>

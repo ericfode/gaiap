@@ -1,0 +1,143 @@
+@font-face { font-family: Overpass; src: url(fonts/overpass.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+@font-face { font-family: "Overpass Mono"; src: url(fonts/overpass-mono.woff2) format("woff2"); font-weight: 300 700; font-display: swap }
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#ffffff, #0f1216);
+  --zone: light-dark(#f0f0ec, #1c2129);
+  --ink: light-dark(#121518, #f4f4f1);
+  --soft: light-dark(#5b6168, #a7aeb6);
+  --rule: light-dark(#d5d6d1, #363d47);
+  --trade: light-dark(#0a5cff, #4c8dff);
+  --fund: light-dark(#8238f2, #ab7dff);
+  --build: light-dark(#007f4e, #2fc886);
+  --goods: light-dark(#ffb300, #ffbf2e);
+  --goods-edge: light-dark(#946200, #ffbf2e);
+  --on-goods: #121518;
+  --short: light-dark(#cf1f19, #ff5f57);
+  --sign: light-dark(#121518, #262d37);
+  --sign-ink: #ffffff;
+  --gutter: clamp(20px, 5vw, 72px);
+  --line: clamp(7px, 1vw, 12px);
+}
+:root[data-theme="light"] { color-scheme: light }
+:root[data-theme="dark"] { color-scheme: dark }
+
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.5 Overpass, system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-x: clip }
+h1, h2, h3 { margin: 0; line-height: 1.06; letter-spacing: -0.012em; text-wrap: balance }
+h1 { font-size: clamp(32px, 5.4vw, 60px); font-weight: 800 }
+h2 { font-size: clamp(27px, 3.6vw, 42px); font-weight: 800 }
+h3 { font-size: 20px; font-weight: 700; letter-spacing: 0 }
+p { margin: 0; max-width: 64ch; text-wrap: pretty }
+a { color: inherit; text-decoration-color: var(--trade); text-decoration-thickness: 2px; text-underline-offset: 3px }
+code, pre { font-family: "Overpass Mono", ui-monospace, monospace; font-size: 0.92em }
+button, input, select { font: inherit; color: inherit }
+button { cursor: pointer }
+svg { display: block }
+svg text { user-select: none }
+:focus-visible { outline: 3px solid var(--trade); outline-offset: 3px; border-radius: 6px }
+
+.fig { container-type: inline-size }
+.fig-draw { width: 100% }
+.fig-draw svg { overflow: visible; max-width: 100% }
+.fig-draw [data-grab] { cursor: grab; touch-action: none }
+.fig-draw [data-grab]:active { cursor: grabbing }
+.fig-draw [data-tap] { cursor: pointer }
+.fig-draw :focus { outline: none }
+.fig-draw :focus-visible { outline: 3px solid var(--trade); outline-offset: 4px; border-radius: 6px }
+.fig-side { display: grid; gap: 14px 28px; margin-top: 18px; align-items: start }
+.say { font-size: 18px; line-height: 1.45; min-height: 2.9em }
+
+.fig-sign { container-type: inline-size }
+.sign { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px; background: var(--sign); color: var(--sign-ink); padding: 17px 18px 13px; border-radius: 4px; box-shadow: inset 0 7px 0 var(--sign), inset 0 9px 0 var(--sign-ink) }
+.sign strong { font-size: 22px; font-weight: 700; line-height: 1.1 }
+.sign b { font-size: 26px; font-weight: 800; line-height: 1; white-space: nowrap }
+.sign span { grid-column: 2 / -1; font-size: 15px; line-height: 1.35 }
+.sign[data-state="short"] .loop, .sign[data-state="draws"] .loop, .sign[data-state="refused"] .loop { color: #ff6a61 }
+.sign[data-state="funded"] .loop, .sign[data-state="grown"] .loop { color: #37d394 }
+
+.fig-controls { container-type: inline-size; display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end }
+.fig-controls:has(.steps) { grid-column: 1 / -1 }
+.fig-controls:empty, .tries:empty, .fig-sign:empty { display: none }
+.range { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; flex: 1 1 240px; font-weight: 600; font-size: 16px }
+.range output { font-weight: 800 }
+.range input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; appearance: none; background: none; cursor: grab }
+.range input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--ink) }
+.range input::-moz-range-track { height: 10px; border-radius: 5px; background: var(--ink) }
+.range input::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; margin-top: -10px; border-radius: 50%; background: var(--ground); border: 6px solid var(--ink) }
+.range input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--ground); border: 6px solid var(--ink) }
+
+.tries { display: flex; flex-wrap: wrap; gap: 8px }
+.tries button, .press, .choice button, .switch, .count button, .steps button { min-height: 44px; border: 2px solid var(--ink); background: var(--ground); border-radius: 22px; padding: 6px 16px 4px; font-weight: 600; font-size: 16px; line-height: 1.15 }
+.tries button:hover, .press:hover, .choice button:hover { background: var(--zone) }
+.tries button[aria-pressed="true"], .choice button[aria-checked="true"] { background: var(--ink); color: var(--ground) }
+button:disabled { opacity: 0.35; cursor: default }
+
+.choice { display: grid; gap: 6px; font-weight: 600; font-size: 16px }
+.choice > div { display: flex; flex-wrap: wrap; gap: 0 }
+.choice button { border-radius: 0; margin-inline-start: -2px }
+.choice button:first-child { border-radius: 22px 0 0 22px; margin: 0 }
+.choice button:last-child { border-radius: 0 22px 22px 0 }
+.switch { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 4px 0; background: none; text-align: start }
+.switch i { flex: none; width: 50px; height: 28px; border-radius: 14px; border: 3px solid var(--ink); position: relative }
+.switch i::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: var(--ink); transition: translate 0.18s }
+.switch[aria-checked="true"] i { background: var(--ink) }
+.switch[aria-checked="true"] i::after { translate: 22px 0; background: var(--ground) }
+.count { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px }
+.count button { width: 44px; padding: 2px 0 0; font-size: 22px }
+.count output { min-width: 2ch; text-align: center; font-weight: 800; font-size: 20px }
+
+.steps { display: flex; align-items: center; gap: 10px; flex: 1 1 100% }
+.steps .arrow { flex: none; width: 48px; padding: 0; font-family: system-ui, sans-serif; font-size: 20px }
+.steps ol { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; list-style: none; margin: 0; padding: 0 }
+.steps li { position: relative }
+.steps li + li::before { content: ""; position: absolute; top: 12px; right: calc(50% + 9px); width: calc(100% - 18px); height: 6px; background: var(--rule) }
+.steps li:has([data-past]) + li::before { background: var(--ink) }
+.steps li button { position: relative; width: 100%; display: grid; justify-items: center; align-content: start; gap: 6px; border: 0; background: none; padding: 4px 4px 0; border-radius: 4px; font-size: 15px }
+.steps li i { width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--rule); background: var(--ground) }
+.steps li [data-past] i, .steps li [aria-current] i { border-color: var(--ink) }
+.steps li [aria-current] i { background: var(--trade) }
+.steps li [aria-current] span { font-weight: 800 }
+
+.fig-foot { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 16px }
+.fig-foot:empty { display: none }
+.fig-foot details { font-size: 16px }
+.fig-foot details[open] { flex: 1 1 100% }
+.fig-foot summary { cursor: pointer; min-height: 32px; padding-top: 5px; color: var(--soft); font-weight: 600; list-style: none }
+.fig-foot summary::-webkit-details-marker { display: none }
+.fig-foot summary::before { content: "+"; display: inline-block; width: 0.9em; font-weight: 800 }
+.fig-foot [open] > summary { color: var(--ink) }
+.fig-foot [open] > summary::before { content: "\2212" }
+.rule-text { display: grid; gap: 10px; max-width: 72ch; padding: 6px 0 14px }
+.rule-text blockquote { margin: 0; padding: 12px 16px; background: var(--zone); border-radius: 4px }
+.rule-text ul, .rule-text ol { margin: 0; padding-inline-start: 1.3em; display: grid; gap: 6px }
+.grid { overflow-x: auto; max-width: 100% }
+.grid table { border-collapse: collapse; font-size: 16px; line-height: 1.35 }
+.grid th, .grid td { text-align: start; vertical-align: top; padding: 7px 18px 6px 0; border-bottom: 1px solid var(--rule); font-weight: 400 }
+.grid thead th { font-weight: 700; border-bottom: 2px solid var(--ink) }
+.grid tbody th { font-weight: 600 }
+
+.tip { position: fixed; z-index: 30; pointer-events: none; max-width: 280px; background: var(--sign); color: var(--sign-ink); padding: 9px 12px 7px; border-radius: 4px; font-size: 15px; line-height: 1.35; white-space: pre-line }
+
+.fig-body { display: grid }
+@container (min-width: 640px) {
+  .fig[data-layout="wide"] .fig-side { grid-template-columns: minmax(300px, 5fr) 6fr }
+}
+@container (min-width: 880px) {
+  .fig[data-layout="split"] .fig-body { grid-template-columns: minmax(0, 1fr) 344px; gap: 36px; align-items: start }
+  .fig[data-layout="split"] .fig-side { margin-top: 0 }
+}
+@container (max-width: 330px) {
+  .sign:has(b) strong { font-size: 19px }
+  .sign b { font-size: 21px }
+}
+@container (max-width: 560px) {
+  .steps li span { display: none }
+  .steps li [aria-current] span { display: block; position: absolute; top: 34px; white-space: nowrap }
+  .steps li:first-child [aria-current] span { left: 0 }
+  .steps li:last-child [aria-current] span { right: 0 }
+  .steps { padding-bottom: 22px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }

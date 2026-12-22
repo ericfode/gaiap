@@ -1,0 +1,2 @@
+.hero { padding: clamp(24px, 4vw, 56px) var(--gutter) 48px }
+.hero h1 { max-width: 21ch; margin-bottom: clamp(20px, 3vw, 40px) }
