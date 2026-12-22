@@ -259,8 +259,12 @@ def shown(value):
     return {None: "?", True: "yes"}.get(value, value) if not isinstance(value, str) else value
 
 
+def second(text):
+    return f"{(int(text) - START) / 1000:.3f}".rstrip("0").rstrip(".")
+
+
 def short(event):
-    second = (int(event["effectiveMs"]) - START) / 1000
-    at = event["at"]
-    words = [f"{second:.3f}".rstrip("0").rstrip("."), event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
-    return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in event["data"].items()])
+    at, seen = event["at"], event["evidence"]
+    words = [second(event["effectiveMs"]), event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
+    data = {**event["data"], **({"seen": [*seen, second(event["observedMs"])]} if len(seen) > 1 else {})}
+    return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])

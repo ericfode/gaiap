@@ -107,7 +107,7 @@ impl Facts {
         let own = self.open(names, id, witness, moment(row, "at_ms"));
         let root = word(row, "suspense_root_id");
         let leg = Leg {
-            group: names.intern(group), again: tail.starts_with('v') || head.starts_with("late:"), line: moment(row, "line_no"),
+            group: names.intern(group), again: tail.starts_with('v'), line: moment(row, "line_no"),
             account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
             order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
             root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0), number: moment(row, "posting_id"),

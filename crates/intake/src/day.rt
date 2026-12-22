@@ -267,7 +267,7 @@ impl Story<'_> {
         let mut moved: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
         for fact in &tale.facts.all {
             for leg in &fact.legs {
-                let place = self.register.find(self.names, leg.account, leg.unit != self.cr).name;
+                let place = self.register.find(self.names, leg.account).name;
                 if first.get(&place).is_some_and(|at| fact.at <= *at) { *moved.entry((place, leg.unit)).or_insert(0) += leg.amount; }
             }
         }
@@ -282,7 +282,7 @@ impl Story<'_> {
     fn placed(&mut self, balances: BTreeMap<(Sym, Sym), i128>) -> Sums {
         let mut sums = Sums::new();
         for ((account, unit), amount) in balances {
-            let found = self.register.find(self.names, account, unit != self.cr);
+            let found = self.register.find(self.names, account);
             if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
             let name = if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
             *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;

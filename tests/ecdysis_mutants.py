@@ -10,7 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MUTANTS = (
     ("a repair is a fee", "accounts.txt", "expense:hull_repair cause found spend:upkeep:repair", "expense:hull_repair cause found spend:fee:repair"),
-    ("the loosest line of the table wins", "accounts.rt", "fixed > most", "fixed < most"),
+    ("the last line of the table that fits wins", "accounts.rt", "self.rules.iter().position(|", "self.rules.iter().rposition(|"),
     ("half a cent is dropped", "read.rt", "if digit(part, places) >= 5 { value += 1; }", ""),
     ("rows that are missing are no error", "read.rt", "if count != held {", "if count < held {"),
     ("a file that is cut short is read", "read.rt", "if last != \"end\" {", "if last == \"none\" {"),
@@ -26,7 +26,7 @@ MUTANTS = (
     ("the first half of a trade that fits is joined", "cross.rt", "for sure in [true, false] {", "for sure in [false] {"),
     ("a seller gets more than the buyer paid", "cross.rt", "gives.cash <= gets.cash && ", ""),
     ("the fee of a trade between our pilots is lost", "cross.rt", "if give.amount > 0 { tale", "if give.amount < 0 { tale"),
-    ("a correction is a fact of its own", "fact.rt", "again: tail.starts_with('v') || ", "again: "),
+    ("a correction is a fact of its own", "fact.rt", "again: tail.starts_with('v'),", "again: tail == \"v\","),
     ("the answer behind a reading comes after it", "fact.rt", ".at.min(at - 1);", ".at.max(at - 1);"),
     ("an estimate of ecdysis is money", "fact.rt", "if NO_BOOKS.contains(&word(row, \"basis\")) { return; }", ""),
     ("our own offers are prices", "day.rt", "if self.own(one) { continue; }", "if self.own(one) && units(one) < 0 { continue; }"),

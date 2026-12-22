@@ -195,9 +195,9 @@ had 3000 cr bids:pilot-2
   hears exchange_fill {"side":"buy","orderId":"b1","itemId":"ore","quantity":10,"priceEach":2,"counterpartyPilotId":"pilot-1"}
   2000 cr bids > expense:market_purchase
   10 ore revenue:purchase_volume > locker
-= 60 move goods(ore 10 hold:pilot-1) to(locker:aurora:pilot-2)
-= 60 move cash(bids:pilot-2 2000) to(wallet:pilot-1)
-= 60 spend by(cash wallet:pilot-1 100) into(fee)
+= 60 move goods(ore 10 hold:pilot-1) to(locker:aurora:pilot-2) seen(postgres:1, postgres:2, 90)
+= 60 move cash(bids:pilot-2 2000) to(wallet:pilot-1) seen(postgres:1, postgres:2, 90)
+= 60 spend by(cash wallet:pilot-1 100) into(fee) seen(postgres:1, postgres:2, 90)
 == half of a trade between two of our pilots is a question
 had 10 ore hold
 had 5000 cr wallet:pilot-2
@@ -221,9 +221,9 @@ had 2000 cr bids:pilot-2
   2000 cr bids > expense:market_purchase
   10 ore revenue:purchase_volume > locker
 = 30 buy by(cash wallet:pilot-2 3000) goods(ore 10 hold:pilot-2)
-= 60 move goods(ore 10 hold:pilot-1) to(locker:aurora:pilot-2)
-= 60 move cash(bids:pilot-2 2000) to(wallet:pilot-1)
-= 60 close bids:pilot-2
+= 60 move goods(ore 10 hold:pilot-1) to(locker:aurora:pilot-2) seen(postgres:2, postgres:3, 90)
+= 60 move cash(bids:pilot-2 2000) to(wallet:pilot-1) seen(postgres:2, postgres:3, 90)
+= 60 close bids:pilot-2 seen(postgres:2, postgres:3, 90)
 == a trade in which the seller gets more than the buyer paid is no trade of ours
 had 10 ore hold
 had 5000 cr wallet:pilot-2
@@ -245,9 +245,11 @@ had 5000 cr wallet:pilot-2
 65 spacemolt/sell {"item_id":"ore","quantity_sold":10,"fills":[{"quantity":10,"price_each":2,"counterparty":"pilot-2"}]}
   2000 cr revenue:market_sale > wallet
   10 ore hold > expense:cogs_volume
-= 60 move cash(wallet:pilot-2 2000) to(wallet:pilot-1)
-= 60 move goods(ore 10 hold:pilot-1) to(hold:pilot-2)
-= 60 spend by(cash wallet:pilot-2 100) into(fee:market)
+look 62 pilot-1 {"credits":0,"fuel":0,"cargo":{"ore":10}}
+= 60 move cash(wallet:pilot-2 2000) to(wallet:pilot-1) seen(postgres:1, postgres:2, 65)
+= 60 move goods(ore 10 hold:pilot-1) to(hold:pilot-2) seen(postgres:1, postgres:2, 65)
+= 60 spend by(cash wallet:pilot-2 100) into(fee:market) seen(postgres:1, postgres:2, 65)
+= 62 count goods(fuel 0 tank:pilot-1)
 == credits that one of our pilots sent, and nobody says who, are found
 had 1 fuel tank
 apart gift cr 700
@@ -449,7 +451,7 @@ had 5 steel hold
   5 steel hold > nobody
 600 observed
   hears ship_commission_complete {"commissionId":"c1","shipId":"s9","shipClass":"hauler","baseId":"aurora"}
-= 60 begin commission:c1 as(build) goods(steel 5 hold:pilot-1) cash(wallet:pilot-1 15000)
+= 60 begin commission:c1 as(build) goods(steel 5 hold:pilot-1) cash(wallet:pilot-1 15000) seen(postgres:1, postgres:2, 70)
 = 600 spend by(escrow commission:c1 15000) into(commission:c1)
 = 600 yield commission:c1 plant(ship:s9 hauler) final(yes) used(steel 5 commission:c1)
 apart commission cr -15000
@@ -503,6 +505,16 @@ had 5 steel shelf
 = 60 begin carried:m1 as(custody) goods(plate 5)
 = 600 move goods(plate 5 carried:m1)
 = 600 close carried:m1
+== goods of others that are aboard at the start stay theirs
+had 7 plate hold
+had -5 plate stock:carried_freight:pilot-1
+600 spacemolt/complete_mission {"mission_id":"m1"}
+  5 plate hold > stock:carried_freight:pilot-1
+= 600 move goods(plate 5 carried:before:pilot-1)
+= 600 close carried:before:pilot-1
+^ -0.001 begin carried:before:pilot-1 as(custody) goods(plate 5)
+^ -0.001 open plant(ship:pilot-1 hauler ?)
+^ -0.001 open goods(plate 2 hold:pilot-1 ?) basis(estimated)
 == a reading of a hold counts only what is ours
 had 2 plate hold
 60 spacemolt/accept_mission {"mission_id":"m1"}
@@ -547,7 +559,7 @@ had 1 cr wallet:pilot-2
 600 pilot-2 observed
   hears gift_received {"senderId":"pilot-1"}
   2 water stock:gift_transit:aurora > locker
-= 60 move goods(water 2 hold:pilot-1) to(locker:aurora:pilot-2)
+= 60 move goods(water 2 hold:pilot-1) to(locker:aurora:pilot-2) seen(postgres:1, postgres:2, 600)
 == a gift to one of our pilots waits until it is seen to arrive
 had 9 water hold
 60 spacemolt_storage/deposit
@@ -569,7 +581,9 @@ had 5000 cr wallet
   1 module revenue:purchase_volume > hold
   in postgres:N|suspense:postgres:1:0
   1200 cr nobody > expense:market_purchase ~postgres:1:0
-= 60 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1)
+look 200 pilot-1 {"credits":3800,"fuel":0}
+= 60 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1) seen(postgres:1, postgres:2, 300)
+= 200 count goods(fuel 0 tank:pilot-1) cash(3800 wallet:pilot-1)
 == an amount whose answer never came stays reserved, and comes back when a reading shows it
 had 5000 cr wallet
 60 lost spacemolt/buy req=r1
@@ -589,6 +603,13 @@ had 7 ore hold
   700 cr revenue:market_sale > nobody
   7 ore nobody > expense:cogs_volume
 = 60 sell goods(ore 7 hold:pilot-1) by(cash wallet:pilot-1 700)
+== a correction says what the treasury paid for
+had 1000 cr treasury
+60 spacemolt/distress_signal
+  400 cr treasury > expense:market_purchase
+  in postgres:N|v2
+  400 cr expense:market_purchase > expense:exchange_or_service_fee
+= 60 spend by(cash treasury 400) into(fee)
 == goods that vanish in one place and appear in another at once only moved
 had 20 ore hold
 60 read
@@ -636,8 +657,8 @@ had -5000 cr liability:payable:tax_and_bounty
   hears pirate_destroyed {"creditsEarned":50,"reserveBonus":5}
 65 read
   5500 cr nobody > wallet
-= 60 collect <reserve> from(support) to(cash wallet:pilot-1 500)
-= 60 earn services(bounty) by(cash wallet:pilot-1 5000)
+= 60 collect <reserve> from(support) to(cash wallet:pilot-1 500) seen(postgres:1, postgres:2, 65)
+= 60 earn services(bounty) by(cash wallet:pilot-1 5000) seen(postgres:1, postgres:2, 65)
 == a message that no reading shows is a question
 had 1 fuel tank
 60 observed
@@ -667,7 +688,7 @@ had 1 fuel tank
 70 observed
   hears refueled_by {"sourcePlayerId":"pilot-2","fuel":8}
   8 fuel nobody > tank
-= 60 move goods(fuel 8 tank:pilot-2) to(tank:pilot-1)
+= 60 move goods(fuel 8 tank:pilot-2) to(tank:pilot-1) seen(postgres:1, postgres:2, 70)
 == a ship goes down with what is aboard, with its modules and its insurance
 had 1000 cr wallet
 had 40 fuel tank
