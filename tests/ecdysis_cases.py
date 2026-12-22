@@ -306,6 +306,17 @@ book aurora 0 {"bids":[{"itemId":"ore","qty":"100","priceCenti":"200"},{"itemId"
   10 ore hold > expense:cogs_volume
   10 water hold > expense:cogs_volume
 = 60 sell goods(ore 10 hold:pilot-1 2000, water 10 hold:pilot-1 6000) basis(estimated) note(one price for several goods, shared by what each would bring) by(cash wallet:pilot-1 4000)
+== goods that only the answer names: bought ones go to the locker, sold ones leave the hold
+had 9000 cr wallet
+had 4 water hold
+60 spacemolt/buy {"quantity_filled":5}
+  args {"id":"ore","quantity":5}
+  1000 cr wallet > expense:market_purchase
+120 spacemolt/sell {"quantity_sold":4}
+  args {"id":"water"}
+  2000 cr revenue:market_sale > wallet
+= 60 buy by(cash wallet:pilot-1 1000) goods(ore 5 locker:aurora:pilot-1)
+= 120 sell goods(water 4 hold:pilot-1) by(cash wallet:pilot-1 2000)
 == a sale whose goods nobody names is a question
 had 100 ore hold
 60 spacemolt/sell
@@ -340,6 +351,19 @@ had 5000 cr wallet:pilot-2
   10 ore hold > expense:cogs_volume
 = 60 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 2000)
 ? 60 aurora: two of our pilots traded, and only one half was seen: 2000
+== half of a trade between two of our pilots is a question, also when only the answer names the other
+had 9000 cr wallet
+60 spacemolt/buy {"item_id":"ore","quantity_filled":2,"seller":"pilot-2"}
+  400 cr wallet > expense:market_purchase
+  2 ore revenue:purchase_volume > hold
+= 60 buy by(cash wallet:pilot-1 400) goods(ore 2 hold:pilot-1)
+? 60 aurora: two of our pilots traded, and only one half was seen: 400
+== goods for goods with nobody named
+had 5 ore hold
+60 spacemolt_transfer/trade_accept
+  5 ore hold > expense:player_trade_volume
+  2 water revenue:player_trade_volume > hold
+= 60 buy give(ore 5 hold:pilot-1) goods(water 2 hold:pilot-1)
 == a trade that names both of our pilots is joined before one that names nobody
 had 10 ore hold
 had 9000 cr wallet:pilot-2
@@ -789,8 +813,10 @@ had 9000 cr wallet
   5000 cr wallet > bids
 120 observed @borealis
   hears exchange_fill {"side":"buy","orderId":"o1","itemId":"ore","quantity":4,"priceEach":5,"counterpartyPilotId":"vega","baseId":"aurora"}
+  700 cr revenue:mission_or_bounty > wallet
 = 60 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 5000)
 = 120 buy <vega> by(escrow bids:pilot-1 2000) goods(ore 4 locker:aurora:pilot-1)
+= 120 @borealis earn services(mission) by(cash wallet:pilot-1 700)
 == a fill beside goods that were found
 had 9000 cr wallet
 60 spacemolt/create_buy_order {"order_id":"o1","item_id":"ore","quantity":10,"price_each":5}

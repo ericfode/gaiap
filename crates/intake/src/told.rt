@@ -68,14 +68,10 @@ impl Told {
     }
 
     pub fn results(&self) -> Vec<J> {
-        let mut rows = Vec::new();
-        match self.details.get("results") {
-            Some(J::Arr(items)) if !items.is_empty() => {
-                for one in items { if succeeded(one) { rows.push(listing(one)); } }
-            }
-            _ => if matches!(&self.details, J::Obj(_)) && succeeded(&self.details) { rows.push(listing(&self.details)); }
-        }
-        rows
+        let all = [self.details.clone()];
+        let rows: &[J] = match self.details.get("results") { Some(J::Arr(items)) if !items.is_empty() => items.as_slice(), _ => &all };
+        let asked = filled(&self.args, "item_id").or_else(|| filled(&self.args, "id"));
+        rows.iter().filter(|one| matches!(one, J::Obj(_)) && succeeded(one)).map(|one| listing(one, asked)).collect()
     }
 
     pub fn proven(&self, key: &str) -> Option<J> {
@@ -174,19 +170,18 @@ fn heard(load: View) -> Vec<(String, J)> {
 
 fn succeeded(one: &J) -> bool { !matches!(one.get("success"), Some(J::Bool(false))) }
 
-fn listing(one: &J) -> J {
-    let Some(J::Obj(rest)) = one.get("auto_listed") else { return one.clone() };
-    let mut fields = rest.clone();
-    fields.push(("quantity_filled".to_string(), field(one, if one.get("quantity_sold").is_some() { "quantity_sold" } else { "quantity" })));
-    for (key, own) in rest {
-        if key.as_str() == "quantity" { fields.push(("quantity_listed".to_string(), own.clone())); }
-        if key.as_str() == "escrow" { fields.push(("remaining_escrowed".to_string(), own.clone())); }
-    }
-    if let J::Obj(own) = one {
-        for (key, value) in own {
-            if fields.iter().all(|(old, _)| old != key) { fields.push((key.clone(), value.clone())); }
+fn listing(one: &J, asked: Option<&J>) -> J {
+    let (J::Obj(own), mut fields) = (one, Vec::new()) else { return J::Null };
+    if let Some(J::Obj(rest)) = one.get("auto_listed") {
+        fields.extend(rest.iter().cloned());
+        fields.push(("quantity_filled".to_string(), field(one, if one.get("quantity_sold").is_some() { "quantity_sold" } else { "quantity" })));
+        for (key, into) in [("quantity", "quantity_listed"), ("escrow", "remaining_escrowed")] {
+            if let Some(value) = rest.iter().find(|row| row.0.as_str() == key) { fields.push((into.to_string(), value.1.clone())); }
         }
     }
+    let known: Vec<String> = fields.iter().map(|row| row.0.clone()).collect();
+    fields.extend(own.iter().filter(|row| !known.contains(&row.0)).cloned());
+    if let (None, Some(item)) = (filled(one, "item_id"), asked) { fields.insert(0, ("item_id".to_string(), item.clone())); }
     J::Obj(fields)
 }
 
