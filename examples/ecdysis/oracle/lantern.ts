@@ -1,10 +1,9 @@
 import {
-  Books, GAME_VERSION, HOUR, type Order, Pilot, START, type World, assignmentOf, at, bunkerRead, cr, factionStorageRead, gain, marketRead,
+  Books, HOUR, type Order, Pilot, START, type World, assignmentOf, at, bunkerRead, cr, factionStorageRead, gain, marketRead,
   stationRead, treasuryRead,
 } from "./world.ts"
 
 const OPENED = START - HOUR
-const FIRST_EPOCH = `epoch:${GAME_VERSION}:${String(OPENED)}`
 const TWO_WEEKS = 14 * 24 * HOUR
 
 const order = (id: string, title: string, kind: Order["kind"], base: string, why: string, procedure: string, extra: Partial<Order> = {}): Order => ({
@@ -14,12 +13,13 @@ const order = (id: string, title: string, kind: Order["kind"], base: string, why
 const orders: readonly Order[] = [
   order("lantern-steel", "Make steel at Foundry", "production", "foundry", "Steel sells for more than its ore and labor", "proc:station-craft@1", {
     budgetCenti: cr(400), params: { itemId: "steel", outputQty: 10, inputs: [{ itemId: "ore", qty: 20 }], targetBaseId: "foundry" }, revisions: 2,
+    flows: { "item:foundry:steel": 10, "item:foundry:ore": -20 },
   }),
   order("mine-ore", "Mine ore at Quarry", "production", "foundry", "Foundry needs ore", "proc:mine-haul@1", {
-    parent: "lantern-steel", params: { itemId: "ore", qty: 20, targetBaseId: "foundry" },
+    parent: "lantern-steel", params: { itemId: "ore", qty: 20, targetBaseId: "foundry" }, flows: { "item:foundry:ore": 20 },
   }),
   order("trade-water", "Trade water into Aurora", "revenue", "aurora", "Guests at Aurora pay for water", "proc:shuttle-water@1", {
-    budgetCenti: cr(600), params: { itemId: "water", qty: 16, sourceBaseId: "borealis", targetBaseId: "aurora" },
+    budgetCenti: cr(600), params: { itemId: "water", qty: 16, sourceBaseId: "borealis", targetBaseId: "aurora" }, flows: { "item:aurora:water": 16 },
   }),
   order("keep-aurora", "Keep Aurora running", "upkeep", "aurora", "Aurora must never run out of water", "proc:station-keeping@1", { assignedPilots: 0 }),
   order("guard-lanes", "Guard the lanes", "defense", "aurora", "Raiders cost more than guards", "proc:guard-lanes@1"),
@@ -180,11 +180,11 @@ miner.command(at(1, 16), "spacemolt/pay_bounty", (seen) => { seen.storage = unde
 miner.command(at(1, 17), "spacemolt/pay_bounty", (seen) => { seen.credits -= cr(3) }, { args: { source: "self" }, details: { paid_from: "self", amount_paid: 3 } })
 books.arrive(at(1, 20))
 
-guard.lose(at(1, 20), (seen) => { seen.cargo = {}; seen.fuel = 0n; seen.credits += cr(200); seen.hull = 100 }, {
+guard.lose(at(1, 20), (seen) => { seen.cargo = {}; seen.fuel = 0n; seen.credits += cr(200); seen.hull = 100; seen.ship = "scout" }, {
   cause: "pirate", killerId: "raider-2", killerName: "raider-2", shipLost: "hauler", respawnBase: "aurora", cloneCost: 0, insurancePayout: 200,
   wreckId: "wreck-9", wreckSystemId: "system-1", wreckPoiId: "lane-1",
 })
-guard.command(at(1, 22), "spacemolt_ship/buy_listed_ship", (seen) => { seen.credits -= cr(150) }, {
+guard.command(at(1, 22), "spacemolt_ship/buy_listed_ship", (seen) => { seen.credits -= cr(150); seen.ship = "hauler" }, {
   args: { listing_id: "listing-1" }, details: { price: 150, ship_id: "ship-9", seller: "vega-trader" },
 })
 guard.command(at(1, 24), "spacemolt/refuel", (seen) => { seen.fuel += 20n }, { args: {}, details: { fuel: 20, cost: 0, faction_fuel: 20, source: "faction_bunker" } })
@@ -239,9 +239,9 @@ books.arrive(at(3, 10))
 export const world: World = {
   name: "lantern",
   slices: [
-    { name: "first-hour", booksMs: START, fromMs: START, untilMs: START + HOUR, takenAtMs: at(1, 2), epoch: "" },
-    { name: "rows", booksMs: START, fromMs: START, untilMs: START + 4 * HOUR, takenAtMs: at(3, 30), epoch: "" },
-    { name: "second-hour", booksMs: START + HOUR, fromMs: START + HOUR, untilMs: START + 2 * HOUR, takenAtMs: at(3, 30), epoch: FIRST_EPOCH },
+    { name: "first-hour", fromMs: START, untilMs: START + HOUR, takenAtMs: at(1, 2) },
+    { name: "rows", fromMs: START, untilMs: START + 4 * HOUR, takenAtMs: at(3, 30) },
+    { name: "the-rest", fromMs: START + HOUR, untilMs: START + 4 * HOUR, takenAtMs: at(3, 30) },
   ],
   nowMs: at(3, 30),
   windowHours: 4,

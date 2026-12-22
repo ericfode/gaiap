@@ -1,0 +1,383 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{NONE, Names, Sym};
+use wire::{J, obj, quote, s};
+use crate::accounts::{Kind, Register};
+use crate::claim::{known, personal};
+use crate::craft::{Job, Recipe};
+use crate::flow::{FOUND, Flow, MISSING, Spot, pick};
+use crate::ships::Ships;
+use crate::told::Told;
+use crate::trips::Trips;
+use crate::worth::Market;
+
+pub type Data = Vec<(&'static str, J)>;
+
+pub struct Lot {
+    pub kind: &'static str,
+    pub place: Sym,
+    pub party: Sym,
+}
+
+#[derive(Clone, Copy)]
+pub struct Now {
+    pub id: Sym,
+    pub at: i64,
+    pub seen: i64,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub actor: Sym,
+}
+
+pub struct Question {
+    pub count: i128,
+    pub amount: i128,
+    pub since: i64,
+    pub who: Sym,
+    pub id: Sym,
+}
+
+pub struct Gap {
+    pub now: Now,
+    pub proof: Vec<Sym>,
+    pub flows: Vec<Flow>,
+}
+
+pub struct Story<'a> {
+    pub names: &'a mut Names,
+    pub register: &'a mut Register,
+    pub entity: String,
+    pub epoch: String,
+    pub out: String,
+    pub events: usize,
+    pub periods: Vec<(i64, i64, i64)>,
+    pub pilots: BTreeMap<Sym, Sym>,
+    pub cr: Sym,
+    pub fuel: Sym,
+    pub treasury: Sym,
+    pub now: Now,
+    pub proof: Vec<Sym>,
+    pub flows: Vec<Flow>,
+    pub told: Told,
+    pub kind: Sym,
+    pub named: Sym,
+    pub deals: Vec<Sym>,
+    pub held: BTreeMap<(Sym, Sym), i128>,
+    pub ahead: BTreeMap<(Sym, Sym), i128>,
+    pub tax: BTreeMap<Sym, i128>,
+    pub lots: BTreeMap<Sym, Lot>,
+    pub guests: BTreeMap<Sym, BTreeSet<Sym>>,
+    pub asked: BTreeMap<Sym, Now>,
+    pub jobs: BTreeMap<Sym, Job>,
+    pub delivered: BTreeMap<(Sym, Sym), i128>,
+    pub ships: Ships,
+    pub trips: Trips,
+    pub market: Market,
+    pub recipes: BTreeMap<(Sym, Sym), Recipe>,
+    pub berths: BTreeMap<Sym, i128>,
+    pub units: BTreeSet<Sym>,
+    pub bases: BTreeSet<Sym>,
+    pub systems: BTreeMap<Sym, Sym>,
+    pub questions: BTreeMap<(&'static str, Sym, Sym), Question>,
+    pub places: BTreeSet<Sym>,
+    pub parties: BTreeSet<Sym>,
+    pub purposes: BTreeSet<Sym>,
+    pub touched: BTreeMap<Sym, (Now, Vec<Sym>)>,
+    pub slots: BTreeMap<String, usize>,
+    pub gaps: Vec<Gap>,
+    pub admitted: i64,
+    pub closing: BTreeMap<(Sym, Sym), i128>,
+    low: BTreeMap<(Sym, Sym), (Spot, Now, Vec<Sym>)>,
+}
+
+const HANDLED: &str = "ecdysis moved this without saying where from or where to";
+
+pub fn txt(amount: i128) -> J { J::Str(amount.to_string()) }
+
+pub fn stored(kind: Kind) -> bool { !matches!(kind, Kind::Cash | Kind::Goods | Kind::Cause | Kind::Between) }
+
+impl<'a> Story<'a> {
+    pub fn new(names: &'a mut Names, register: &'a mut Register, entity: &str) -> Story<'a> {
+        let (cr, fuel, treasury) = (names.intern("cr"), names.intern("item:fuel"), names.intern("treasury"));
+        Story {
+            names, register, entity: entity.to_string(), epoch: String::new(), out: String::new(), events: 0, periods: Vec::new(), pilots: BTreeMap::new(),
+            cr, fuel, treasury, now: Now { id: NONE, at: 0, seen: 0, place: NONE, purpose: NONE, actor: NONE }, proof: Vec::new(), flows: Vec::new(),
+            told: Told::silent(), kind: NONE, named: NONE, deals: Vec::new(), held: BTreeMap::new(), ahead: BTreeMap::new(), tax: BTreeMap::new(),
+            lots: BTreeMap::new(), guests: BTreeMap::new(), asked: BTreeMap::new(), jobs: BTreeMap::new(), delivered: BTreeMap::new(), ships: Ships::new(),
+            trips: Trips::new(), market: Market::new(), recipes: BTreeMap::new(), berths: BTreeMap::new(), units: BTreeSet::new(), bases: BTreeSet::new(), systems: BTreeMap::new(), questions: BTreeMap::new(), places: BTreeSet::new(), parties: BTreeSet::new(), purposes: BTreeSet::new(),
+            touched: BTreeMap::new(), slots: BTreeMap::new(), low: BTreeMap::new(), gaps: Vec::new(), admitted: 0, closing: BTreeMap::new(),
+        }
+    }
+
+    pub fn text(&self, sym: Sym) -> &str { self.names.text(sym) }
+
+    pub fn spot(&mut self, kind: Kind, name: &str) -> Spot { Spot { kind, name: self.names.intern(name) } }
+
+    pub fn has(&self, name: Sym, unit: Sym) -> i128 { self.held.get(&(name, unit)).copied().unwrap_or(0) }
+
+    pub fn inside(&self, name: Sym) -> Vec<(Sym, i128)> {
+        self.held.range((name, NONE)..=(name, Sym(u32::MAX))).filter(|row| *row.1 > 0).map(|row| (row.0.1, *row.1)).collect()
+    }
+
+    pub fn shift(&mut self, spot: Spot, unit: Sym, amount: i128) {
+        if spot.kind == Kind::Payable || spot.name.is_none() { return; }
+        let cell = self.held.entry((spot.name, unit)).or_insert(0);
+        let empty = *cell == 0;
+        *cell += amount;
+        if *cell < 0 { self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone())); }
+        if stored(spot.kind) { self.touched.insert(spot.name, (self.now, self.proof.clone())); }
+        if empty && amount > 0 && self.names.text(spot.name).starts_with("hold:") { self.trips.loaded.insert((spot.name, unit), self.now.place); }
+    }
+
+    pub fn early(&mut self, spot: Spot, unit: Sym, amount: i128) { *self.ahead.entry((spot.name, unit)).or_insert(0) += amount; }
+
+    pub fn ask(&mut self, what: &'static str, place: Sym, unit: Sym, amount: i128) {
+        let now = self.now;
+        let question = self.questions.entry((what, place, unit)).or_insert(Question { count: 0, amount: 0, since: now.at, who: now.actor, id: now.id });
+        question.count += 1;
+        question.amount += amount.abs();
+    }
+
+    pub fn outsider(&mut self, name: Sym) -> Sym {
+        if name.is_none() || self.pilots.contains_key(&name) { return NONE; }
+        let plain = self.names.text(name).to_string();
+        known(self.names, &self.pilots, &plain)
+    }
+
+    pub fn bare(&self, unit: Sym) -> &str { self.names.text(unit).strip_prefix("item:").unwrap_or("") }
+
+    pub fn good(&mut self, unit: Sym, amount: i128, spot: Spot) -> J {
+        self.units.insert(unit);
+        let mut line = vec![("item", s(self.bare(unit))), ("units", txt(amount))];
+        self.hold(spot, &mut line);
+        obj(line)
+    }
+
+    fn hold(&mut self, spot: Spot, line: &mut Data) {
+        if !stored(spot.kind) {
+            self.places.insert(spot.name);
+            line.push(("place", s(self.names.text(spot.name))));
+            return;
+        }
+        if let Some(lot) = self.lots.get(&spot.name) {
+            if lot.kind == "unresolved" { line.push(("place", s(self.names.text(lot.place)))); }
+        }
+        line.push(("lot", s(self.names.text(spot.name))));
+    }
+
+    pub fn at(&mut self, spot: Spot) -> J {
+        let mut line = Vec::new();
+        self.hold(spot, &mut line);
+        obj(line)
+    }
+
+    pub fn purse(&mut self, amount: i128, spot: Spot) -> J {
+        let word = match spot.kind { Kind::Cash => "cash", Kind::Advance => "advance:tax", Kind::Payable => "payable", _ => "escrow" };
+        let mut line = vec![("as", s(word))];
+        self.hold(spot, &mut line);
+        if matches!(spot.kind, Kind::Advance | Kind::Payable) { line.push(("party", s("empire"))); }
+        line.push(("amount", txt(amount)));
+        obj(line)
+    }
+
+    pub fn lines(&mut self, flows: &[Flow], into: bool) -> (Vec<J>, Vec<J>) {
+        let (mut goods, mut money) = (Vec::new(), Vec::new());
+        for (spot, unit, amount) in merged(flows, into) {
+            self.shift(spot, unit, if into { amount } else { -amount });
+            if unit == self.cr { money.push(self.purse(amount, spot)); } else { goods.push(self.good(unit, amount, spot)); }
+        }
+        (goods, money)
+    }
+
+    pub fn takes(&mut self, flows: &[Flow]) -> Data { self.load(flows, false) }
+
+    pub fn load(&mut self, flows: &[Flow], into: bool) -> Data {
+        let (mut goods, mut tills) = (Vec::new(), Vec::new());
+        for (spot, unit, amount) in merged(flows, into) {
+            self.shift(spot, unit, if into { amount } else { -amount });
+            if unit != self.cr { goods.push(self.good(unit, amount, spot)); continue; }
+            let mut line = Vec::new();
+            self.hold(spot, &mut line);
+            line.push(("amount", txt(amount)));
+            tills.push(obj(line));
+        }
+        with(vec![("goods", goods), ("cash", tills)])
+    }
+
+    pub fn put(&mut self, slot: &str, kind: &str, lot: Sym, party: Sym, data: Data) {
+        let mut id = format!("{}/{slot}", self.names.text(self.now.id));
+        let number = self.slots.entry(id.clone()).or_insert(0);
+        *number += 1;
+        if *number > 1 { id.push_str(&format!("/{number}")); }
+        let now = self.now;
+        let out = &mut self.out;
+        out.push_str("{\"format\":\"gaiap-event/1\",\"entity\":");
+        quote(out, &self.entity);
+        out.push_str(",\"source\":\"ecdysis\",\"epoch\":");
+        quote(out, &self.epoch);
+        out.push_str(",\"id\":");
+        quote(out, &id);
+        out.push_str(&format!(",\"kind\":\"{kind}\",\"effectiveMs\":\"{}\",\"observedMs\":", now.at));
+        if self.proof.is_empty() { out.push_str("null"); } else { out.push_str(&format!("\"{}\"", now.seen.max(now.at))); }
+        out.push_str(&format!(",\"admittedMs\":\"{}\",\"revision\":1,\"corrects\":null,\"evidence\":[", self.admitted));
+        for (at, one) in self.proof.iter().enumerate() {
+            if at > 0 { out.push(','); }
+            quote(out, self.names.text(*one));
+        }
+        out.push_str("],\"at\":{");
+        let mut first = true;
+        for (key, sym) in [("place", now.place), ("purpose", now.purpose), ("actor", now.actor), ("party", party), ("lot", lot)] {
+            if sym.is_none() { continue; }
+            if !first { out.push(','); }
+            first = false;
+            out.push_str(&format!("\"{key}\":"));
+            quote(out, self.names.text(sym));
+        }
+        out.push_str("},\"data\":");
+        out.push_str(&obj(data).render());
+        out.push_str("}\n");
+        self.events += 1;
+        if !now.place.is_none() { self.places.insert(now.place); }
+        if !now.purpose.is_none() { self.purposes.insert(now.purpose); }
+        if !party.is_none() { self.parties.insert(party); }
+    }
+
+    pub fn begin(&mut self, lot: Sym, kind: &'static str, party: Sym, flows: &[Flow], more: Data) {
+        let mut data = vec![("as", s(kind))];
+        data.extend(self.takes(flows));
+        data.extend(more);
+        self.put("begin", "begin", lot, party, data);
+        self.lots.insert(lot, Lot { kind, place: flows.first().map(|flow| flow.from.name).unwrap_or(self.now.place), party });
+        self.touched.insert(lot, (self.now, self.proof.clone()));
+        for (spot, unit, amount) in merged(flows, true) { self.shift(Spot { name: lot, ..spot }, unit, amount); }
+    }
+
+    pub fn ensure(&mut self, spot: Spot) {
+        if !spot.kind.lot().is_empty() && !self.lots.contains_key(&spot.name) { self.begin(spot.name, spot.kind.lot(), NONE, &[], Vec::new()); }
+    }
+
+    pub fn end(&mut self, lot: Sym, data: Data) {
+        self.put("close", "close", lot, NONE, data);
+        self.forget(lot);
+    }
+
+    pub fn forget(&mut self, lot: Sym) {
+        for (unit, _) in self.inside(lot) { self.held.remove(&(lot, unit)); }
+        self.lots.remove(&lot);
+        for lots in self.guests.values_mut() { lots.remove(&lot); }
+    }
+
+    fn tidy(&mut self) {
+        for (lot, (now, proof)) in std::mem::take(&mut self.touched) {
+            (self.now, self.proof) = (now, proof);
+            let Some(kind) = self.lots.get(&lot).map(|lot| lot.kind) else { continue };
+            if matches!(kind, "plant" | "run" | "prepaid") || self.jobs.contains_key(&lot) { continue; }
+            let pool = self.taxed(lot);
+            if kind == "bid" && pool > 0 && self.has(lot, self.cr) <= pool {
+                self.tax.remove(&lot);
+                let by = J::Arr(self.lines(&[Flow::went(self.cr, pool, Spot { kind: Kind::Bid, name: lot }, "")], false).1);
+                self.put("tax", "spend", NONE, NONE, vec![("by", by), ("into", J::Arr(vec![obj(vec![("as", s("fee:market"))])]))]);
+            }
+            if self.inside(lot).is_empty() { self.end(lot, Vec::new()); }
+        }
+    }
+
+    pub fn rest(&mut self) {
+        for flow in pick(&mut self.flows, |flow| matches!(flow.own().kind, Kind::Advance | Kind::Payable | Kind::Plant | Kind::Fitted)) { self.ask(HANDLED, flow.own().name, flow.unit, flow.amount); }
+        let found = pick(&mut self.flows, |flow| flow.comes());
+        let missing = pick(&mut self.flows, |flow| flow.goes());
+        let (now, proof) = (self.now, self.proof.clone());
+        let found = self.answered(found);
+        let missing = self.unanswered(missing);
+        for flows in [found, missing] { if !flows.is_empty() { self.gaps.push(Gap { now, proof: proof.clone(), flows }); } }
+        for flow in pick(&mut self.flows, |_| true) { self.ask(HANDLED, flow.from.name.or(flow.to.name), flow.unit, flow.amount); }
+    }
+
+    fn answered(&mut self, flows: Vec<Flow>) -> Vec<Flow> {
+        let mut rest = Vec::new();
+        for mut flow in flows {
+            let lots: Vec<Sym> = self.lots.iter().filter(|row| row.1.kind == "unresolved" && self.has(*row.0, flow.unit) > 0).map(|row| *row.0).collect();
+            for lot in lots {
+                if !personal(self.names, Spot { name: lot, ..flow.to }, self.names.text(self.now.actor)) { continue; }
+                let part = flow.amount.min(self.has(lot, flow.unit));
+                if part == 0 { continue; }
+                let from = Spot { kind: Kind::Build, name: lot };
+                let data = self.takes(&[Flow::moved(flow.unit, part, from, flow.to)]);
+                self.shift(flow.to, flow.unit, part);
+                let to = self.at(flow.to);
+                self.put("move", "move", NONE, NONE, with_to(data, to));
+                flow.amount -= part;
+            }
+            if flow.amount > 0 { rest.push(flow); }
+        }
+        rest
+    }
+
+    fn unanswered(&mut self, flows: Vec<Flow>) -> Vec<Flow> {
+        let mut rest = flows;
+        let Some(asked) = self.asked.get(&self.now.actor).copied() else { return rest };
+        let mut mine = pick(&mut rest, |flow| matches!(flow.from.kind, Kind::Cash | Kind::Goods) && personal(self.names, flow.from, self.names.text(self.now.actor)));
+        while let Some(first) = mine.first().copied() {
+            let part = pick(&mut mine, |flow| flow.from == first.from);
+            let name = format!("lost:{}:{}", self.text(asked.id), self.text(first.from.name));
+            let lot = self.names.intern(&name);
+            if self.lots.contains_key(&lot) { rest.extend(part); continue; }
+            self.begin(lot, "unresolved", NONE, &part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, ..*flow }).collect::<Vec<Flow>>(), Vec::new());
+        }
+        rest
+    }
+
+    pub fn flush(&mut self) {
+        let here = (self.now, self.proof.clone());
+        for ((name, unit), (spot, now, proof)) in std::mem::take(&mut self.low) {
+            let lacks = -self.has(name, unit);
+            if lacks <= 0 { continue; }
+            self.held.insert((name, unit), 0);
+            if unit == self.cr { continue; }
+            (self.now, self.proof) = (Now { at: now.at - 1, ..now }, proof);
+            let goods = self.good(unit, lacks, spot);
+            self.put("lacked", "gap", NONE, NONE, vec![("how", s(FOUND)), ("goods", J::Arr(vec![goods]))]);
+        }
+        for gap in std::mem::take(&mut self.gaps) {
+            let found = gap.flows[0].comes();
+            (self.now, self.proof) = (gap.now, gap.proof);
+            let mut flows = gap.flows;
+            let mut left: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
+            for flow in flows.iter_mut() {
+                if found { self.ensure(flow.to); continue; }
+                let room = left.entry((flow.from.name, flow.unit)).or_insert(self.held.get(&(flow.from.name, flow.unit)).copied().unwrap_or(0));
+                flow.amount = flow.amount.min(*room);
+                *room -= flow.amount;
+            }
+            flows.retain(|flow| flow.amount > 0);
+            if flows.is_empty() { continue; }
+            let mut data = vec![("how", s(if found { FOUND } else { MISSING }))];
+            data.extend(self.load(&flows, found));
+            self.put("gap", "gap", NONE, NONE, data);
+        }
+        self.tidy();
+        (self.now, self.proof) = here;
+    }
+}
+
+pub fn with(parts: Vec<(&'static str, Vec<J>)>) -> Data {
+    let mut data = Vec::new();
+    for (key, rows) in parts { if !rows.is_empty() { data.push((key, J::Arr(rows))); } }
+    data
+}
+
+pub fn with_to(mut data: Data, to: J) -> Data {
+    data.push(("to", to));
+    data
+}
+
+pub fn merged(flows: &[Flow], into: bool) -> Vec<(Spot, Sym, i128)> {
+    let mut all: Vec<(Spot, Sym, i128)> = Vec::new();
+    for flow in flows {
+        let spot = if into { flow.to } else { flow.from };
+        match all.iter().position(|one| one.0 == spot && one.1 == flow.unit) {
+            Some(at) => all[at].2 += flow.amount,
+            None => all.push((spot, flow.unit, flow.amount)),
+        }
+    }
+    all
+}

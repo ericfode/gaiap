@@ -22,6 +22,7 @@ export type Order = {
   readonly procedure: string
   readonly params: Readonly<Record<string, FactJson>>
   readonly revisions: number
+  readonly flows?: Readonly<Record<string, number>>
 }
 
 export type Action =
@@ -34,11 +35,9 @@ export type Action =
 
 export type Slice = {
   readonly name: string
-  readonly booksMs: number
   readonly fromMs: number
   readonly untilMs: number
   readonly takenAtMs: number
-  readonly epoch: string
 }
 
 export type World = {
@@ -64,6 +63,7 @@ export type Seen = {
   base: string | null
   inBattle: boolean
   hull: number
+  ship: string
 }
 
 type Json = { readonly [key: string]: FactJson }
@@ -107,6 +107,7 @@ export class Pilot {
       base: start.base,
       inBattle: false,
       hull: 100,
+      ship: "hauler",
     }
   }
 
@@ -240,7 +241,7 @@ const stateOf = (name: string, seen: Seen): PilotState => ({
   ...(seen.storage === undefined ? {} : { storageByBase: byBase(seen.storage) }),
   ...(seen.buyEscrow === undefined ? {} : { buyEscrowCenti: centiCr(seen.buyEscrow) }),
   ...(seen.sellEscrow === undefined ? {} : { sellEscrowByBase: byBase(seen.sellEscrow) }),
-  shipClass: "hauler",
+  shipClass: seen.ship,
 })
 
 export const treasuryRead = (atMs: number, credits: bigint): Fact => ({

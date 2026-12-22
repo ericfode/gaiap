@@ -1,0 +1,606 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Names, Sym, valid};
+use wire::{J, R, Sheet};
+use crate::accounts::{Kind, Register};
+use crate::fact::{Fact, Facts};
+use crate::flow::{BUY, FOUND, Flow, GUESSED, MISSING, Pairing, SELL, Spot, carve, pick, sum};
+use crate::read::{Rows, centi, units, word};
+use crate::told::{Bag, Fill, Told, bag, field, filled, list, sold, text};
+
+const TICK: i64 = 10_000;
+const HOUR: i64 = 3_600_000;
+const NOWHERE: usize = usize::MAX;
+pub const PAYOUT: &str = "collect:recovery:insurance";
+pub const CASUALTY: &str = "lose:casualty";
+pub const SUPPORT: &str = "collect:support";
+pub const LEVY: &str = "levy";
+const UNSHOWN: &str = "a message or a late answer names a sum that no reading shows";
+const MIXED: &str = "one answer names several partners, and their parts do not add up";
+const OLDER: &str = "a late answer explains money from before this file";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reach { Near, Hour, Late(i64) }
+
+struct Claim {
+    teller: usize,
+    reach: Reach,
+    flows: Vec<Flow>,
+}
+
+struct Offer {
+    by: String,
+    to: String,
+    gives: Bag,
+    takes: Bag,
+}
+
+pub struct Doubt {
+    pub what: &'static str,
+    pub fact: usize,
+    pub spot: Spot,
+    pub unit: Sym,
+    pub amount: i128,
+}
+
+pub struct Tale {
+    pub facts: Facts,
+    pub flows: Vec<Vec<Flow>>,
+    pub rests: Vec<Vec<usize>>,
+    pub named: Vec<Sym>,
+    pub lost: Vec<bool>,
+    pub deals: Vec<Sym>,
+    pub passing: Vec<(Spot, Sym, i64, i64)>,
+    pub doubts: Vec<Doubt>,
+    quiet: Vec<bool>,
+    seqs: BTreeMap<i64, usize>,
+    by: BTreeMap<Sym, Vec<usize>>,
+}
+
+pub struct Teller<'a> {
+    pub names: &'a mut Names,
+    pub register: &'a mut Register,
+    pub pilots: &'a BTreeMap<Sym, Sym>,
+    offers: BTreeMap<String, Offer>,
+    homes: BTreeMap<String, Sym>,
+    asked: BTreeMap<String, i64>,
+}
+
+struct Person {
+    pilot: String,
+    base: String,
+}
+
+impl Tale {
+    pub fn read(rows: &Rows, facts: Facts, teller: Teller) -> R<Tale> {
+        let (mut teller, count) = (teller, facts.all.len());
+        let mut tale = Tale {
+            facts, flows: Vec::new(), rests: vec![Vec::new(); count], named: Vec::new(), lost: Vec::new(), deals: vec![NONE], passing: Vec::new(),
+            doubts: Vec::new(), quiet: Vec::new(), seqs: BTreeMap::new(), by: BTreeMap::new(),
+        };
+        let (mut sheet, mut claims, mut asked) = (Sheet::new(), Vec::new(), BTreeMap::new());
+        for at in 0..count {
+            let told = told(rows, &mut sheet, &tale.facts.all[at])?;
+            let fact = &tale.facts.all[at];
+            let flows = Pairing { names: &mut *teller.names, register: &mut *teller.register, fact, told: &told }.flows();
+            tale.quiet.push(told.late || told.lost);
+            tale.lost.push(told.lost && !told.request.is_empty());
+            if !told.request.is_empty() { asked.insert((told.request.clone(), told.late), at); }
+            if fact.line.is_some() { tale.seqs.insert(fact.seq, at); }
+            if !fact.pilot.is_none() { tale.by.entry(fact.pilot).or_default().push(at); }
+            tale.flows.push(flows);
+            teller.hear(&mut tale, at, &told, &mut claims);
+        }
+        for ((request, late), at) in &asked {
+            if *late { if let Some(first) = asked.get(&(request.clone(), false)) { tale.lost[*first] = false; } }
+            if *late { tale.lost[*at] = false; }
+        }
+        for at in 0..count { tale.receipt(teller.names, at); }
+        for claim in claims { tale.hold(teller.names, claim); }
+        Ok(tale)
+    }
+
+    pub fn class(&self, pilot: Sym, from: usize) -> Sym {
+        let own = self.by.get(&pilot).map(|all| all.as_slice()).unwrap_or(&[]);
+        own[own.partition_point(|at| *at < from)..].iter().map(|at| self.facts.all[*at].class).find(|class| !class.is_none()).unwrap_or(NONE)
+    }
+
+    fn hold(&mut self, names: &Names, claim: Claim) {
+        if self.settle(names, &claim) || claim.reach == Reach::Hour && self.retell(&claim) { return; }
+        if claim.reach == Reach::Near && claim.flows.len() > 1 {
+            let mut left = Vec::new();
+            for flow in &claim.flows {
+                let one = Claim { teller: claim.teller, reach: claim.reach, flows: vec![*flow] };
+                if !self.settle(names, &one) { left.push(*flow); }
+            }
+            for flow in left { self.doubt(UNSHOWN, claim.teller, flow.own(), flow.unit, flow.amount); }
+        } else if let Some(flow) = claim.flows.first() {
+            self.doubt(UNSHOWN, claim.teller, flow.own(), flow.unit, flow.amount);
+        }
+    }
+
+    fn retell(&mut self, claim: &Claim) -> bool {
+        let (spot, unit) = (claim.flows[0].own(), claim.flows[0].unit);
+        let old = pick(&mut self.flows[claim.teller], |flow| flow.unit == unit && flow.own() == spot && (flow.loose() || flow.word == PAYOUT || flow.word == CASUALTY));
+        let net = |flows: &[Flow]| flows.iter().map(|flow| flow.signed()).sum::<i128>();
+        let rest = net(&old) - net(&claim.flows);
+        if old.is_empty() { return false; }
+        self.flows[claim.teller].extend(claim.flows.iter().copied());
+        if rest > 0 { self.flows[claim.teller].push(Flow::came(unit, rest, spot, FOUND)); }
+        if rest < 0 { self.flows[claim.teller].push(Flow::went(unit, -rest, spot, MISSING)); }
+        true
+    }
+
+    fn doubt(&mut self, what: &'static str, fact: usize, spot: Spot, unit: Sym, amount: i128) { self.doubts.push(Doubt { what, fact, spot, unit, amount }); }
+
+    fn settle(&mut self, names: &Names, claim: &Claim) -> bool {
+        let (near, cells) = (self.near(claim), cells(&claim.flows));
+        let mut found = Vec::new();
+        for (spot, unit, amount) in &cells {
+            let at = self.shown(claim, &near, *spot, *unit, *amount);
+            if at == NOWHERE && watched(names, *spot) { return false; }
+            found.push(at);
+        }
+        let home = found.iter().copied().min().unwrap_or(NOWHERE).min(claim.teller);
+        let mut flows = claim.flows.clone();
+        for ((spot, unit, amount), at) in cells.iter().zip(&found) {
+            if *at == NOWHERE {
+                for flow in flows.iter_mut() {
+                    if flow.unit != *unit { continue; }
+                    flow.early = [flow.early[0] || flow.from == *spot, flow.early[1] || flow.to == *spot];
+                }
+                continue;
+            }
+            self.take(claim, *at, *spot, *unit, *amount);
+            self.brought(*spot, *unit, home, *at);
+        }
+        if home != claim.teller { self.rests[home].push(claim.teller); }
+        self.flows[home].append(&mut flows);
+        true
+    }
+
+    fn brought(&mut self, spot: Spot, unit: Sym, home: usize, at: usize) {
+        if home == at { return; }
+        self.rests[home].push(at);
+        self.passing.push((spot, unit, self.facts.all[home].at, self.facts.all[at].at));
+    }
+
+    fn near(&self, claim: &Claim) -> Vec<usize> {
+        let teller = &self.facts.all[claim.teller];
+        let (first, last) = match claim.reach {
+            Reach::Near => (teller.at - TICK, teller.at + TICK),
+            Reach::Hour => (teller.at - HOUR, teller.at + HOUR),
+            Reach::Late(since) => (since, i64::MAX),
+        };
+        let own = self.by.get(&teller.pilot).map(|all| all.as_slice()).unwrap_or(&[]);
+        let mut near = Vec::new();
+        for at in &own[own.partition_point(|at| self.facts.all[*at].at < first)..] {
+            if self.facts.all[*at].at > last { break; }
+            near.push(*at);
+            if matches!(claim.reach, Reach::Late(_)) && *at > claim.teller && !self.quiet[*at] { break; }
+        }
+        near
+    }
+
+    fn shown(&self, claim: &Claim, near: &[usize], spot: Spot, unit: Sym, amount: i128) -> usize {
+        let mut best = (true, true, NOWHERE);
+        for at in near {
+            let (mut all, mut loose) = (0, 0);
+            for flow in &self.flows[*at] {
+                let part = meant(claim, flow, spot, unit);
+                all += part;
+                if flow.loose() || flow.word == GUESSED { loose += part; }
+            }
+            let own = *at == claim.teller;
+            let more = if amount > 0 { loose >= amount } else { loose <= amount };
+            if all == amount || more && (own || matches!(claim.reach, Reach::Late(_))) { best = best.min((!own, all != amount, *at)); }
+        }
+        best.2
+    }
+
+    fn take(&mut self, claim: &Claim, at: usize, spot: Spot, unit: Sym, amount: i128) {
+        let all: i128 = self.flows[at].iter().map(|flow| meant(claim, flow, spot, unit)).sum();
+        let whole = all == amount;
+        let most = if whole { i128::MAX } else { amount.abs() };
+        let taken = carve(&mut self.flows[at], most, |flow| {
+            let part = meant(claim, flow, spot, unit);
+            part != 0 && (whole || (flow.loose() || flow.word == GUESSED) && (part > 0) == (amount > 0))
+        });
+        for flow in taken {
+            if flow.word != GUESSED { continue; }
+            self.flows[at].push(if flow.from == spot { Flow::came(unit, flow.amount, flow.to, FOUND) } else { Flow::went(unit, flow.amount, flow.from, MISSING) });
+        }
+    }
+
+    fn receipt(&mut self, names: &Names, at: usize) {
+        if self.flows[at].iter().all(|flow| flow.root == 0) { return; }
+        let mut home = at;
+        for flow in &self.flows[at] {
+            if let Some(first) = self.seqs.get(&flow.root) { if flow.root != 0 { home = home.min(*first); } }
+        }
+        for flow in std::mem::take(&mut self.flows[at]) {
+            if flow.root == 0 {
+                if home != at { self.brought(flow.own(), flow.unit, home, at); }
+                self.flows[home].push(flow);
+                continue;
+            }
+            let gone = names.text(flow.from.name).starts_with("equity:unattributed");
+            let mut left = flow.amount;
+            if let Some(first) = self.seqs.get(&flow.root).copied() {
+                for part in carve(&mut self.flows[first], left, |one| one.unit == flow.unit && one.loose() && one.goes() == gone) {
+                    left -= part.amount;
+                    self.brought(part.own(), part.unit, home, first);
+                    self.flows[home].push(Flow { word: flow.word, deal: flow.deal, ..part });
+                }
+            }
+            if left != 0 { self.doubt(OLDER, at, flow.own(), flow.unit, left); }
+        }
+        if home != at { self.rests[home].push(at); }
+    }
+
+    fn deal(&mut self, party: Sym) -> usize {
+        self.deals.push(party);
+        self.deals.len() - 1
+    }
+}
+
+pub fn told(rows: &Rows, sheet: &mut Sheet, fact: &Fact) -> R<Told> {
+    match fact.line { Some(at) => Told::read(sheet, rows.line("events", at)), None => Ok(Told::silent()) }
+}
+
+pub fn watched(names: &Names, spot: Spot) -> bool {
+    let name = names.text(spot.name);
+    name.starts_with("wallet:") || name.starts_with("hold:") || name.starts_with("tank:")
+}
+
+pub fn personal(names: &Names, spot: Spot, pilot: &str) -> bool { !pilot.is_empty() && names.text(spot.name).split(':').any(|part| part == pilot) }
+
+fn meant(claim: &Claim, flow: &Flow, spot: Spot, unit: Sym) -> i128 {
+    if flow.unit != unit { return 0; }
+    let known = flow.loose() || claim.flows.iter().any(|own| own.unit == unit && !own.word.is_empty() && own.word == flow.word);
+    let guessed = flow.word == GUESSED && matches!(claim.reach, Reach::Late(_));
+    if flow.to == spot && (flow.comes() && known || guessed) { flow.amount } else if flow.from == spot && (flow.goes() && known || guessed) { -flow.amount } else { 0 }
+}
+
+fn cells(flows: &[Flow]) -> Vec<(Spot, Sym, i128)> {
+    let mut all: Vec<(Spot, Sym, i128)> = Vec::new();
+    for flow in flows {
+        for (spot, amount) in [(flow.from, -flow.amount), (flow.to, flow.amount)] {
+            if !spot.kind.ours() { continue; }
+            match all.iter().position(|one| one.0 == spot && one.1 == flow.unit) {
+                Some(at) => all[at].2 += amount,
+                None => all.push((spot, flow.unit, amount)),
+            }
+        }
+    }
+    all.retain(|one| one.2 != 0);
+    all
+}
+
+impl<'a> Teller<'a> {
+    pub fn new(names: &'a mut Names, register: &'a mut Register, pilots: &'a BTreeMap<Sym, Sym>) -> Teller<'a> {
+        Teller { names, register, pilots, offers: BTreeMap::new(), homes: BTreeMap::new(), asked: BTreeMap::new() }
+    }
+
+    pub fn known(&mut self, name: &str) -> Sym { known(self.names, self.pilots, name) }
+
+    fn ours(&mut self, name: &str) -> bool {
+        let own = self.known(name);
+        self.pilots.contains_key(&own)
+    }
+
+    fn spot(&mut self, kind: Kind, name: String) -> Spot { Spot { kind, name: self.names.intern(&name) } }
+
+    fn hear(&mut self, tale: &mut Tale, at: usize, told: &Told, claims: &mut Vec<Claim>) {
+        let fact = &tale.facts.all[at];
+        let who = Person { pilot: self.names.text(fact.pilot).to_string(), base: self.names.text(fact.base).to_string() };
+        let mut since = if told.since > 0 { told.since.min(fact.at) } else { fact.at };
+        if !told.request.is_empty() {
+            since = since.min(self.asked.get(&told.request).copied().unwrap_or(since));
+            self.asked.insert(told.request.clone(), since);
+        }
+        let named = told.other(&["target", "senderId", "sender"], &who.pilot);
+        let named = self.known(&named);
+        tale.named.push(named);
+        if who.pilot.is_empty() { return; }
+        for one in told.results() {
+            let order = text(&field(&one, "order_id"));
+            if !order.is_empty() && told.did.contains("create") { self.homes.insert(order, self.names.intern(&who.base)); }
+        }
+        self.refueled(tale, at, told);
+        self.offered(tale, at, told, &who);
+        let (mut said, mut shared) = (Vec::new(), Vec::new());
+        for fill in told.fills() { if fill.said && fill.own { said.push(fill); } else { shared.push(fill); } }
+        for (own, buys) in [(true, true), (true, false), (false, true), (false, false)] {
+            let side: Vec<Fill> = shared.iter().filter(|fill| (fill.own, fill.buys) == (own, buys)).cloned().collect();
+            if side.is_empty() { continue; }
+            let mut flows = std::mem::take(&mut tale.flows[at]);
+            self.share_out(tale, at, &who, &side, &mut flows);
+            tale.flows[at] = flows;
+        }
+        let mut all = vec![(Reach::Near, self.filled(tale, at, &said, &who)), (Reach::Near, self.sums(tale, told, &who)), (Reach::Hour, self.died(told, &who))];
+        if told.late && told.done {
+            let mut flows = self.late(told, &who);
+            for (own, buys) in [(true, true), (true, false)] {
+                let side: Vec<Fill> = shared.iter().filter(|fill| (fill.own, fill.buys) == (own, buys)).cloned().collect();
+                if !side.is_empty() && !flows.is_empty() { self.share_out(tale, at, &who, &side, &mut flows); }
+            }
+            all.push((Reach::Late(since), flows));
+        }
+        for (reach, flows) in all { if !flows.is_empty() { claims.push(Claim { teller: at, reach, flows }); } }
+    }
+
+    fn sums(&mut self, tale: &mut Tale, told: &Told, who: &Person) -> Vec<Flow> {
+        let (cr, fuel) = (self.names.intern("cr"), self.names.intern("item:fuel"));
+        let (purse, tank) = (self.spot(Kind::Cash, format!("wallet:{}", who.pilot)), self.spot(Kind::Goods, format!("tank:{}", who.pilot)));
+        let mut flows = Vec::new();
+        let mut paid = |amount: J, bonus: J, word: &'static str| {
+            let (amount, bonus) = (centi(&amount), centi(&bonus));
+            if amount > 0 { flows.push(Flow::came(cr, amount, purse, word)); }
+            if bonus > 0 { flows.push(Flow::came(cr, bonus, purse, SUPPORT)); }
+        };
+        for one in told.messages("pirate_destroyed") { paid(field(one, "creditsEarned"), field(one, "reserveBonus"), "earn:bounty"); }
+        for one in told.messages("passenger_arrivals") { paid(field(one, "fareCollected"), field(one, "reserveBonus"), "earn:fare"); }
+        for one in told.results() {
+            if told.ok("spacemolt/unload_passenger") { paid(field(&one, "fare_collected"), field(&one, "reserve_bonus"), "earn:fare"); }
+            paid(field(&one, "rescue_reward"), J::Null, "earn:rescue");
+        }
+        if let Some(deal) = told.details.get("contract") {
+            let bonus = centi(&field(deal, "reserve_bonus"));
+            let own = centi(&field(deal, "carrier_payout")) - bonus;
+            if told.ok("spacemolt_shipping/deliver") && own > 0 {
+                flows.push(Flow::came(cr, own, purse, "earn:freight"));
+                if bonus > 0 { flows.push(Flow::came(cr, bonus, purse, SUPPORT)); }
+            }
+        }
+        for one in told.messages("refueled_by") {
+            let giver = [field(one, "sourcePlayerId"), field(one, "sourceUsername")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
+            let (litres, party) = (units(&field(one, "fuel")), self.known(&giver));
+            let came = if self.ours(&giver) { Flow::moved(fuel, litres, self.spot(Kind::Between, String::new()), tank) } else { Flow::came(fuel, litres, tank, "gain:given") };
+            if litres > 0 { flows.push(Flow { deal: tale.deal(party), ..came }); }
+        }
+        if told.ok("spacemolt_ship/commission_ship") {
+            let (hold, build) = (self.spot(Kind::Goods, format!("hold:{}", who.pilot)), self.spot(Kind::Build, format!("commission:{}", told.commission())));
+            for (unit, amount) in bag(list(&told.details, "materials_supplied"), 1) { flows.push(Flow::moved(self.names.intern(&unit), amount, hold, build)); }
+        }
+        flows
+    }
+
+    fn died(&mut self, told: &Told, who: &Person) -> Vec<Flow> {
+        let (cr, purse) = (self.names.intern("cr"), self.spot(Kind::Cash, format!("wallet:{}", who.pilot)));
+        let mut flows = Vec::new();
+        if let Some(one) = told.message("player_died") {
+            let (paid, cost) = (centi(&field(one, "insurancePayout")), centi(&field(one, "cloneCost")) + centi(&field(one, "selfDestructFee")));
+            if paid > 0 { flows.push(Flow::came(cr, paid, purse, PAYOUT)); }
+            if cost > 0 { flows.push(Flow::went(cr, cost, purse, CASUALTY)); }
+        }
+        flows
+    }
+
+    fn refueled(&mut self, tale: &mut Tale, at: usize, told: &Told) {
+        let target = text(&field(&told.args, "target"));
+        if target.is_empty() || !told.ok("spacemolt/refuel") || !self.ours(&target) { return; }
+        let (fuel, between) = (self.names.intern("item:fuel"), self.spot(Kind::Between, String::new()));
+        for flow in pick(&mut tale.flows[at], |flow| flow.unit == fuel && flow.word == MISSING) {
+            tale.flows[at].push(Flow { to: between, word: "", ..flow });
+        }
+    }
+
+    fn filled(&mut self, tale: &mut Tale, at: usize, fills: &[Fill], who: &Person) -> Vec<Flow> {
+        let (cr, purse) = (self.names.intern("cr"), self.spot(Kind::Cash, format!("wallet:{}", who.pilot)));
+        let bids = self.spot(Kind::Bid, format!("bids:{}", who.pilot));
+        let mut flows = Vec::new();
+        for fill in fills {
+            let (unit, party) = (self.names.intern(&fill.unit), self.known(&fill.party));
+            let home = self.homes.get(&fill.order).map(|home| self.names.text(*home).to_string()).unwrap_or(who.base.clone());
+            let deal = tale.deal(party);
+            let seen = tale.flows[at].iter().find(|flow| flow.unit == unit && flow.comes() == fill.buys && (flow.loose() || flow.word == if fill.buys { BUY } else { SELL }));
+            let seen = seen.map(|flow| flow.own());
+            if fill.buys {
+                let locker = match seen { Some(spot) => spot, None => self.spot(Kind::Goods, format!("locker:{home}:{}", who.pilot)) };
+                if fill.worth > 0 { flows.push(Flow { deal, ..Flow::went(cr, fill.worth, bids, BUY) }); }
+                if seen.is_some() || !home.is_empty() { flows.push(Flow { deal, ..Flow::came(unit, fill.units, locker, BUY) }); }
+            } else {
+                let asks = match seen { Some(spot) => spot, None => self.spot(Kind::Ask, format!("asks:{home}:{}", who.pilot)) };
+                if fill.worth > 0 { flows.push(Flow { deal, ..Flow::came(cr, fill.worth, purse, SELL) }); }
+                flows.push(Flow { deal, ..Flow::went(unit, fill.units, asks, SELL) });
+            }
+        }
+        flows
+    }
+
+    fn share_out(&mut self, tale: &mut Tale, at: usize, who: &Person, side: &[Fill], flows: &mut Vec<Flow>) {
+        let (cr, own, word) = (self.names.intern("cr"), side[0].own, if side[0].buys { BUY } else { SELL });
+        let mut fills: Vec<Fill> = Vec::new();
+        for fill in side {
+            match fills.iter().position(|old| (&old.party, &old.unit) == (&fill.party, &fill.unit)) {
+                Some(old) => { fills[old].units += fill.units; fills[old].worth += fill.worth; fills[old].bonus += fill.bonus; }
+                None => fills.push(fill.clone()),
+            }
+        }
+        let names = &*self.names;
+        let mut mine = pick(flows, |flow| flow.word == word && if flow.root == 0 { personal(names, flow.own(), &who.pilot) == own } else { own });
+        let paid = sum(&mine, |flow| flow.unit == cr);
+        let (worth, bonus): (i128, i128) = (fills.iter().map(|fill| fill.worth).sum(), fills.iter().map(|fill| fill.bonus).sum());
+        let tax = if word == BUY && worth > 0 { paid - worth } else { 0 };
+        let one = fills.iter().all(|fill| fill.party == fills[0].party);
+        let mut whole = tax >= 0 && (paid == worth + bonus + tax || one && bonus == 0) || paid == 0 && one;
+        for fill in &fills {
+            let unit = names.find(&fill.unit).unwrap_or(NONE);
+            let wanted: i128 = fills.iter().filter(|other| other.unit == fill.unit).map(|other| other.units).sum();
+            whole &= one || sum(&mine, |flow| flow.unit == unit) == wanted;
+        }
+        if !whole || mine.is_empty() || paid == 0 && !one {
+            if mine.len() > 0 && paid > 0 { tale.doubt(MIXED, at, mine[0].own(), cr, paid); }
+            flows.append(&mut mine);
+            return;
+        }
+        let weights: Vec<u64> = fills.iter().map(|fill| fill.worth.max(0) as u64).collect();
+        let taxes = tally::split(tax.max(0) as u64, &weights).unwrap_or(vec![0; fills.len()]);
+        for (number, fill) in fills.iter().enumerate() {
+            let (party, unit) = (self.known(&fill.party), self.names.intern(&fill.unit));
+            let deal = tale.deal(party);
+            for flow in carve(&mut mine, fill.bonus, |flow| flow.unit == cr) { flows.push(Flow { deal, word: SUPPORT, ..flow }); }
+            let share = if one { i128::MAX } else { fill.worth + taxes[number] as i128 };
+            for flow in carve(&mut mine, share, |flow| flow.unit == cr) { flows.push(Flow { deal, ..flow }); }
+            for flow in carve(&mut mine, if one { i128::MAX } else { fill.units }, |flow| flow.unit == unit || one && flow.unit != cr) { flows.push(Flow { deal, ..flow }); }
+        }
+    }
+
+    fn offered(&mut self, tale: &mut Tale, at: usize, told: &Told, who: &Person) {
+        for one in told.messages("trade_offer_received") {
+            let offer = Offer { by: text(&field(one, "offererId")), to: who.pilot.clone(), gives: Bag::new(), takes: Bag::new() };
+            self.offers.entry(text(&field(one, "tradeId"))).or_insert(offer);
+        }
+        if told.ok("spacemolt_transfer/trade_offer") && filled(&told.details, "trade_id").is_some() {
+            let load = |side: &str| {
+                let mut held = bag(list(&told.args, &format!("{side}_items")), 1);
+                let cash = centi(&field(&told.args, &format!("{side}_credits")));
+                if cash > 0 { held.insert("cr".to_string(), cash); }
+                held
+            };
+            let offer = Offer { by: who.pilot.clone(), to: text(&field(&told.args, "target")), gives: load("offer"), takes: load("request") };
+            self.offers.insert(text(&field(&told.details, "trade_id")), offer);
+        }
+        if told.ok("spacemolt_transfer/trade_accept") {
+            let by = self.offers.get(&told.named(&["trade_id"])).map(|offer| offer.by.clone()).unwrap_or_default();
+            if by.is_empty() { return; }
+            let party = self.known(&by);
+            let deal = tale.deal(party);
+            tale.named[at] = party;
+            for flow in tale.flows[at].iter_mut() { if flow.word == BUY || flow.word == SELL { flow.deal = deal; } }
+        }
+        for one in told.messages("trade_complete") {
+            let flows = self.agreed(tale, one, who);
+            let claim = Claim { teller: at, reach: Reach::Near, flows };
+            if !claim.flows.is_empty() { tale.hold(self.names, claim); }
+        }
+    }
+
+    fn agreed(&mut self, tale: &mut Tale, one: &J, who: &Person) -> Vec<Flow> {
+        let Some(offer) = self.offers.get(&text(&field(one, "tradeId"))) else { return Vec::new() };
+        let (to, mut net, both) = (offer.to.clone(), offer.takes.clone(), !offer.takes.is_empty() && !offer.gives.is_empty());
+        if let Some(paid) = filled(one, "paidCredits") { net.insert("cr".to_string(), centi(paid)); }
+        for (unit, amount) in &offer.gives { *net.entry(unit.clone()).or_default() -= amount; }
+        let (ours, party) = (self.ours(&to), self.known(&to));
+        let (deal, between) = (tale.deal(party), self.spot(Kind::Between, String::new()));
+        let mut flows = Vec::new();
+        for (unit, amount) in net {
+            let (cash, came) = (unit == "cr", amount > 0);
+            let own = self.spot(if cash { Kind::Cash } else { Kind::Goods }, format!("{}:{}", if cash { "wallet" } else { "hold" }, who.pilot));
+            let word = match (both, came, cash) {
+                (true, _, _) => if came == cash { SELL } else { BUY },
+                (false, true, true) => SUPPORT,
+                (false, true, false) => "gain:given",
+                (false, false, true) => "spend:aid",
+                (false, false, false) => "use:aid",
+            };
+            let unit = self.names.intern(&unit);
+            let flow = if came { Flow::came(unit, amount, own, word) } else { Flow::went(unit, -amount, own, word) };
+            let flow = if !ours { flow } else if came { Flow::moved(unit, amount, between, own) } else { Flow::moved(unit, -amount, own, between) };
+            if amount != 0 { flows.push(Flow { deal, ..flow }); }
+        }
+        flows
+    }
+
+    fn late(&mut self, told: &Told, who: &Person) -> Vec<Flow> {
+        let handed = told.did == "spacemolt_storage/deposit" || told.did == "spacemolt_storage/withdraw";
+        let base = if told.room.is_empty() { who.base.clone() } else { told.room.clone() };
+        let who = Person { pilot: who.pilot.clone(), base };
+        if handed { return if filled(&told.args, "target").is_some() { self.carried(told, &who) } else { Vec::new() }; }
+        let (bid, ask) = (told.did == "spacemolt_market/create_buy_order", told.did == "spacemolt_market/create_sell_order");
+        let back = told.did == "spacemolt_market/cancel_order";
+        if !(bid || ask || back || told.did == "spacemolt/sell") || filled(&told.details, "faction_order").is_some() { return Vec::new(); }
+        let cr = self.names.intern("cr");
+        let purse = self.spot(Kind::Cash, format!("wallet:{}", who.pilot));
+        let (hold, locker) = (self.spot(Kind::Goods, format!("hold:{}", who.pilot)), self.spot(Kind::Goods, format!("locker:{}:{}", who.base, who.pilot)));
+        let (bids, asks) = (self.spot(Kind::Bid, format!("bids:{}", who.pilot)), self.spot(Kind::Ask, format!("asks:{}:{}", who.base, who.pilot)));
+        let mut flows = Vec::new();
+        for one in told.results() {
+            let gone = field(&one, "returned_items");
+            let item = [field(&gone, "item_id"), field(&one, "item_id")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
+            let (unit, done) = (self.names.intern(&format!("item:{item}")), sold(&one));
+            let listed = units(&field(&one, "quantity_listed"));
+            let from = |stored: i128, amount: i128| [(locker, stored.min(amount)), (hold, (amount - stored).max(0))];
+            if back {
+                let to = if text(&field(&one, "delivered_to")) == "cargo" { hold } else { locker };
+                flows.push(Flow::moved(unit, units(&field(&gone, "quantity")), asks, to));
+                flows.push(Flow::moved(cr, centi(&field(&one, "returned_credits")), bids, purse));
+            } else if bid {
+                let stored = filled(&one, "delivered_to_storage").map(units).unwrap_or(if text(&field(&told.args, "deliver_to")) == "storage" { done } else { 0 });
+                for (spot, part) in from(stored, done) { flows.push(Flow::came(unit, part, spot, BUY)); }
+            } else {
+                for (spot, part) in from(units(&field(&one, "from_storage")), done + listed) {
+                    let first = part.min(done - sum(&flows, |flow| flow.unit == unit && flow.word == SELL));
+                    flows.push(Flow::went(unit, first, spot, SELL));
+                    flows.push(Flow::moved(unit, part - first, spot, asks));
+                }
+            }
+        }
+        let (worth, tax) = told.waiting();
+        let bonus = told.fills().iter().map(|fill| fill.bonus).sum::<i128>();
+        flows.push(Flow::went(cr, told.total("listing_fee"), purse, "spend:fee:listing"));
+        if bid {
+            flows.push(Flow::went(cr, told.total("total_spent"), purse, BUY));
+            flows.push(Flow::moved(cr, worth, purse, bids));
+            flows.push(Flow { word: LEVY, ..Flow::moved(cr, tax, purse, bids) });
+        } else {
+            flows.push(Flow::came(cr, told.total("total_earned") + bonus, purse, SELL));
+        }
+        flows.retain(|flow| flow.amount > 0);
+        flows
+    }
+
+    fn carried(&mut self, told: &Told, who: &Person) -> Vec<Flow> {
+        let (target, gives) = (text(&field(&told.args, "target")), told.did.ends_with("deposit"));
+        let source = filled(&told.args, "source").map(text).unwrap_or("cargo".to_string());
+        let (cr, purse) = (self.names.intern("cr"), self.spot(Kind::Cash, format!("wallet:{}", who.pilot)));
+        let between = self.spot(Kind::Between, String::new());
+        let hold = self.spot(Kind::Goods, format!("hold:{}", who.pilot));
+        let locker = self.spot(Kind::Goods, format!("locker:{}:{}", who.base, who.pilot));
+        let (store, till) = (self.spot(Kind::Goods, who.base.clone()), self.spot(Kind::Cash, "treasury".to_string()));
+        let place = |name: &str| match name { "cargo" => hold, "storage" | "self" => locker, "faction" => store, _ => between };
+        let mut flows = Vec::new();
+        if source == "cargo" && target == "faction" {
+            let amount = told.total("amount");
+            flows.push(if gives { Flow::moved(cr, amount, purse, till) } else { Flow::moved(cr, amount, till, purse) });
+        } else if source == "cargo" {
+            flows.push(Flow::moved(cr, told.total("credits_sent"), purse, between));
+        }
+        for one in told.results() {
+            let item = text(&field(&one, "item_id"));
+            if item.is_empty() || item == "credits" || item == "fuel" { continue; }
+            let (unit, amount) = (self.names.intern(&format!("item:{item}")), units(&field(&one, "quantity")));
+            let far = if source == "cargo" { place(&target) } else { place(&source) };
+            flows.push(if gives { Flow::moved(unit, amount, place(&source), place(&target)) } else { Flow::moved(unit, amount, far, hold) });
+        }
+        flows.retain(|flow| flow.amount > 0 && flow.from != flow.to);
+        flows
+    }
+}
+
+pub fn known(names: &mut Names, pilots: &BTreeMap<Sym, Sym>, name: &str) -> Sym {
+    if name.is_empty() { return NONE; }
+    let own = names.intern(name);
+    if let Some(pilot) = pilots.get(&own) { return *pilot; }
+    names.intern(&plain(name))
+}
+
+pub fn plain(name: &str) -> String {
+    if valid(name) { return name.to_string(); }
+    let mut out = String::new();
+    for c in name.bytes() {
+        if c.is_ascii_alphanumeric() || matches!(c, b':' | b'_' | b'/' | b'-') { out.push(c as char); } else { out.push_str(&format!(".{c:02X}")); }
+    }
+    if out.is_empty() { "unnamed".to_string() } else { out }
+}
+
+pub fn pilots(rows: &Rows, names: &mut Names) -> R<BTreeMap<Sym, Sym>> {
+    let (mut sheet, mut all) = (Sheet::new(), BTreeMap::new());
+    for line in rows.all("pilot_checkpoints") {
+        let row = sheet.read(line)?;
+        let id = names.intern(word(row, "pilot_id"));
+        all.insert(id, id);
+        all.insert(names.intern(word(row, "name")), id);
+    }
+    Ok(all)
+}

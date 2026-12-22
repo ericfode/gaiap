@@ -1,0 +1,129 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+use wire::{J, obj, s};
+use crate::accounts::Kind;
+use crate::story::Story;
+
+const COSTS: [&str; 4] = ["use:fuel", "use:supplies", "use:supplies:ammo", "spend:labor:crew"];
+
+pub struct Trip {
+    pub lot: Sym,
+    from: Sym,
+    begun: i64,
+    last: i64,
+    fuel: i128,
+    fees: i128,
+}
+
+#[derive(Clone)]
+pub struct Way {
+    pub item: Sym,
+    pub from: Sym,
+    pub to: Sym,
+    pub ship: String,
+    pub trips: i128,
+    pub units: i128,
+    pub fuel: i128,
+    pub fees: i128,
+    pub time: i128,
+}
+
+pub struct Trips {
+    pub order: BTreeMap<Sym, Sym>,
+    pub loaded: BTreeMap<(Sym, Sym), Sym>,
+    pub ways: BTreeMap<(Sym, Sym, Sym), Way>,
+    on: BTreeMap<Sym, Trip>,
+    pub base: BTreeMap<Sym, Sym>,
+}
+
+impl Trips {
+    pub fn new() -> Trips { Trips { order: BTreeMap::new(), loaded: BTreeMap::new(), ways: BTreeMap::new(), on: BTreeMap::new(), base: BTreeMap::new() } }
+}
+
+impl Story<'_> {
+    pub fn bears(&mut self, word: &str, amount: i128) -> Sym {
+        let (now, pilot) = (self.now, self.now.actor);
+        let ship = self.ships.of(pilot);
+        if ship.is_none() || !COSTS.contains(&word) { return NONE; }
+        if !self.trips.on.contains_key(&pilot) {
+            let name = format!("trip:{}", self.text(now.id));
+            let lot = self.names.intern(&name);
+            let with = s(self.text(ship));
+            self.put("trip", "begin", lot, NONE, vec![("as", s("run")), ("with", with)]);
+            let from = self.trips.base.get(&pilot).copied().unwrap_or(NONE);
+            self.trips.on.insert(pilot, Trip { lot, from, begun: now.at, last: now.at, fuel: 0, fees: 0 });
+        }
+        let Some(trip) = self.trips.on.get_mut(&pilot) else { return NONE };
+        trip.last = now.at;
+        if word == "use:fuel" { trip.fuel += amount; } else if word.starts_with("spend") { trip.fees += amount; }
+        trip.lot
+    }
+
+    fn cargo(&mut self, pilot: Sym, but: Sym) -> Vec<(Sym, i128, Sym)> {
+        let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
+        let mut aboard = Vec::new();
+        for (unit, amount) in self.inside(hold) {
+            let base = self.trips.loaded.get(&(hold, unit)).copied().unwrap_or(NONE);
+            if base.is_none() || base != but { aboard.push((unit, amount, base)); }
+        }
+        aboard
+    }
+
+    pub fn turn(&mut self) {
+        let (now, pilot) = (self.now, self.now.actor);
+        if pilot.is_none() { return; }
+        let kind = self.text(self.kind).to_string();
+        let old = self.trips.order.get(&pilot).copied().unwrap_or(NONE);
+        let left = !now.purpose.is_none() && !old.is_none() && old != now.purpose || kind == "released";
+        let home = !now.place.is_none() && self.trips.on.get(&pilot).is_some_and(|trip| trip.from == now.place);
+        if left || home || kind == "cycle_marked" {
+            self.now.purpose = old.or(now.purpose);
+            let aboard = self.cargo(pilot, now.place);
+            if aboard.is_empty() { self.fold(pilot); } else if left { self.lands(pilot, aboard); }
+            self.now.purpose = now.purpose;
+        }
+        if !now.purpose.is_none() { self.trips.order.insert(pilot, now.purpose); }
+        if kind == "released" { self.trips.order.remove(&pilot); }
+        if !now.place.is_none() { self.trips.base.insert(pilot, now.place); }
+    }
+
+    pub fn fold(&mut self, pilot: Sym) {
+        if let Some(trip) = self.trips.on.remove(&pilot) { self.put("trip", "close", trip.lot, NONE, vec![("into", J::Arr(vec![obj(vec![("as", s("kind"))])]))]); }
+    }
+
+    pub fn land(&mut self) {
+        let (pilot, base) = (self.now.actor, self.now.place);
+        if pilot.is_none() || base.is_none() || !self.trips.on.contains_key(&pilot) { return; }
+        let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
+        let leaves = self.flows.iter().any(|flow| flow.from.name == hold && flow.to.kind != Kind::Fitted && !flow.word.starts_with("use:") && !flow.word.starts_with("lose:"));
+        if !leaves { return; }
+        let aboard = self.cargo(pilot, base);
+        if !aboard.is_empty() { self.lands(pilot, aboard); }
+    }
+
+    fn lands(&mut self, pilot: Sym, aboard: Vec<(Sym, i128, Sym)>) {
+        let now = self.now;
+        if self.trips.on.get(&pilot).map(|trip| trip.last >= now.at - 1).unwrap_or(true) { return; }
+        let Some(trip) = self.trips.on.remove(&pilot) else { return };
+        let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
+        let mut into = Vec::new();
+        for (unit, amount, _) in &aboard {
+            let item = self.bare(*unit);
+            into.push(obj(vec![("as", s("stock")), ("item", s(item)), ("place", s(self.text(hold))), ("weight", J::Str(amount.to_string()))]));
+        }
+        self.now.at -= 1;
+        self.put("trip", "close", trip.lot, NONE, vec![("into", J::Arr(into))]);
+        self.now.at = now.at;
+        for (unit, _, _) in &aboard { self.trips.loaded.insert((hold, *unit), now.place); }
+        if aboard.len() > 1 || now.place.is_none() { return; }
+        let ship = self.ships.kind(self.ships.of(pilot));
+        let (item, units, from) = aboard[0];
+        let new = Way { item, from, to: now.place, ship, trips: 0, units: 0, fuel: 0, fees: 0, time: 0 };
+        let way = self.trips.ways.entry((item, from, now.place)).or_insert(new);
+        way.trips += 1;
+        way.units += units;
+        way.fuel += trip.fuel;
+        way.fees += trip.fees;
+        way.time += (now.at - trip.begun) as i128;
+    }
+}

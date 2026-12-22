@@ -1,7 +1,134 @@
 #![dialect(Rust)]
 
-use wire::R;
+mod accounts;
+mod claim;
+mod craft;
+mod cross;
+mod day;
+mod deal;
+mod fact;
+mod flow;
+mod pass;
+mod policy;
+mod read;
+mod ships;
+mod story;
+mod told;
+mod trips;
+mod worth;
+
+use ledger::model::{Names, valid};
+use wire::{J, R, file, obj, parse, s};
+use story::{Story, txt};
+
+const HELP: &str = include_str!("help.txt");
+const LINES: usize = 5;
+
+struct Asked {
+    files: Vec<String>,
+    entity: String,
+    out: String,
+    own: String,
+}
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("intake is not built yet, {} arguments given", args.len()))
+    if args.is_empty() || args.iter().any(|arg| arg == "--help") { return Ok(HELP.to_string()); }
+    let asked = asked(args)?;
+    let (mut names, mut register) = (Names::new(), accounts::Register::new());
+    let mut story = Story::new(&mut names, &mut register, &asked.entity);
+    let (mut facts, mut policy) = (0, Vec::new());
+    for (at, path) in asked.files.iter().enumerate() {
+        let named = |why: String| format!("{path}: {why}");
+        let rows = read::Rows::new(file(path)?).map_err(named)?;
+        story.file(&rows).map_err(named)?;
+        facts += rows.count("events") + rows.count("postings");
+        if at + 1 == asked.files.len() { policy = story.policy(&rows).map_err(named)?; }
+    }
+    let mut keys: Vec<(String, J)> = policy.into_iter().map(|(key, value)| (key.to_string(), value)).collect();
+    if !asked.own.is_empty() {
+        let J::Obj(own) = parse(&file(&asked.own)?)? else { return Err(format!("{}: a policy is one object", asked.own)) };
+        keys.retain(|(key, _)| !own.iter().any(|one| one.0 == *key));
+        keys.extend(own);
+    }
+    let policy = page(&keys);
+    let read = ledger::policy::read(&policy).map_err(|why| format!("the policy: {why}"))?;
+    let (rows, early) = (story.asks(), story.early_rows());
+    let questions = page(&[("format".to_string(), s("gaiap-ecdysis-questions/1")), ("questions".to_string(), J::Arr(rows.iter().map(|row| row.1.clone()).collect())), ("notCountedYet".to_string(), J::Arr(early))]);
+    let _ = std::fs::create_dir(asked.out.clone());
+    for (name, text) in [("events.ndjson", &story.out), ("policy.json", &policy), ("questions.json", &questions)] {
+        let path = format!("{}/{name}", asked.out);
+        std::fs::write(path.clone(), text.clone()).map_err(|_| format!("Cannot write {path}"))?;
+    }
+    let out = &asked.out;
+    let mut said = format!("{}: {facts} rows of ecdysis became {} events.\n", asked.entity, story.events);
+    said.push_str(&format!("  {out}/events.ndjson\n  {out}/policy.json: {} jobs, {} places, {} prices, {} ways\n", read.purposes.len(), read.places.len(), read.quotes.len(), read.ways.len()));
+    said.push_str(&format!("  {out}/questions.json: {} questions that the books cannot show\n", rows.len()));
+    for row in rows.iter().take(LINES) { said.push_str(&format!("    {}\n", row.2)); }
+    said.push_str(&format!("Next:\n  gaiap book {out}/events.ndjson {out}/policy.json > {out}/journal.ndjson\n  gaiap report {out}/journal.ndjson {out}/policy.json\n"));
+    Ok(said)
+}
+
+fn asked(args: &[String]) -> R<Asked> {
+    let mut asked = Asked { files: Vec::new(), entity: String::new(), out: String::new(), own: String::new() };
+    let mut at = 0;
+    while at < args.len() {
+        let slot = match args[at].as_str() {
+            "--entity" => &mut asked.entity,
+            "--out" => &mut asked.out,
+            "--policy" => &mut asked.own,
+            other if other.starts_with("--") => return Err(format!("There is no {other}. See gaiap import --help")),
+            path => { asked.files.push(path.to_string()); at += 1; continue; }
+        };
+        let Some(value) = args.get(at + 1) else { return Err(format!("{} needs a value", args[at])) };
+        *slot = value.clone();
+        at += 2;
+    }
+    if asked.files.is_empty() || !valid(&asked.entity) || asked.out.is_empty() { return Err("Usage: gaiap import ROWS... --entity NAME --out FOLDER. See gaiap import --help".to_string()); }
+    Ok(asked)
+}
+
+fn page(keys: &[(String, J)]) -> String {
+    let mut lines = Vec::new();
+    for (key, value) in keys {
+        let text = match value {
+            J::Arr(rows) if !rows.is_empty() => format!("[\n    {}\n  ]", rows.iter().map(|row| row.render()).collect::<Vec<String>>().join(",\n    ")),
+            other => other.render(),
+        };
+        lines.push(format!("  \"{key}\": {text}"));
+    }
+    format!("{{\n{}\n}}\n", lines.join(",\n"))
+}
+
+fn credits(amount: i128) -> String { format!("{}.{:02} cr", amount / 100, amount % 100) }
+
+impl Story<'_> {
+    fn asks(&self) -> Vec<(i128, J, String)> {
+        let mut rows = Vec::new();
+        for ((what, place, unit), one) in &self.questions {
+            let cash = *unit == self.cr;
+            let station = self.names.find(self.station(*place)).unwrap_or(*place);
+            let worth = if cash { Some(one.amount) } else { self.market.brings(station, *unit, one.amount) };
+            let name = |sym: ledger::model::Sym| if sym.is_none() { J::Null } else { s(self.text(sym)) };
+            let row = obj(vec![
+                ("what", s(what)), ("place", name(*place)), ("item", if cash { J::Null } else { s(self.bare(*unit)) }), ("units", if cash { J::Null } else { txt(one.amount) }), ("amount", if cash { txt(one.amount) } else { J::Null }),
+                ("times", txt(one.count)), ("worth", worth.map(txt).unwrap_or(J::Null)), ("sinceMs", txt(one.since as i128)), ("whom", name(one.who)), ("first", name(one.id)),
+            ]);
+            let goods = if cash { String::new() } else { format!(", {} {}", one.amount, self.bare(*unit)) };
+            let whom = if one.who.is_none() { String::new() } else { format!(", ask {}", self.text(one.who)) };
+            let says = format!("{}: {what} ({}{goods}, {} times{whom})", worth.map(credits).unwrap_or("worth unknown".to_string()), self.text(*place), one.count);
+            rows.push((worth.unwrap_or(-1), row, says));
+        }
+        rows.sort_by_key(|row| -row.0);
+        rows
+    }
+
+    fn early_rows(&self) -> Vec<J> {
+        let mut rows = Vec::new();
+        for ((place, unit), amount) in &self.ahead {
+            if *amount == 0 { continue; }
+            let cash = *unit == self.cr;
+            rows.push(obj(vec![("place", s(self.text(*place))), if cash { ("amount", txt(*amount)) } else { ("item", s(self.bare(*unit))) }, ("units", if cash { J::Null } else { txt(*amount) })]));
+        }
+        rows
+    }
 }

@@ -1,0 +1,141 @@
+asset:pilot_wallet:{pilot} cash wallet:{pilot}
+asset:faction_treasury cash treasury
+asset:treasury_clearing cash treasury
+asset:transfer_control_in:treasury cash treasury
+asset:transfer_control_out:treasury cash treasury
+asset:transfer_control_in:fleet between
+asset:transfer_control_out:fleet between
+asset:cash:restricted_reserve cash prior-cash
+asset:escrow:pilot:{pilot} bid bids:{pilot}
+asset:escrow:faction bid bids:faction
+asset:ship_buy_order_escrow bid ship-bids
+asset:shipping_escrow parcel shipment:{shipment_id}
+asset:faction_mission_escrow contract mission:{mission_id}
+asset:ship_commission build commission:{commission_id}
+asset:tax_prepayment advance tax-ahead
+asset:faction_tax_prepaid advance tax-ahead
+liability:payable:tax_and_bounty payable bounties
+asset:ppe:facilities:{base} plant facility:{facility_id}
+asset:ppe:bases plant station:{base_id}
+asset:ppe:owned_bases:{base} plant station:{base}
+asset:ppe_materials:bases:{item} plant station:{base_id}
+asset:ppe_materials:{base}:{item} plant facility:{facility_id}
+stock:pilot_cargo:{pilot}:{item} goods hold:{pilot}
+stock:ship_tank:{pilot}:{item} goods tank:{pilot}
+stock:pilot_storage:{pilot}:{base}:{item} goods locker:{base}:{pilot}
+stock:self_transfer:{base}:{item} goods locker:{base}:{by}
+stock:lockbox:{base}:{item} goods {base}
+stock:bunker:{base}:{item} goods bunker:{base}
+stock:drone_bay:{item} goods drone-bays
+stock:drone_field:{item} goods drones-out
+stock:market_escrow:{pilot}:{base}:{item} ask asks:{base}:{pilot}
+stock:faction_market_escrow:{base}:{item} ask asks:{base}:faction
+stock:shipping_transit:{base}:{item} parcel shipment:{shipment_id}
+stock:commission_materials:{item} build commission:{commission_id}
+stock:faction_mission_escrow:{item} contract mission:{mission_id}
+stock:gift_transit:{base}:{item} between
+stock:fleet_trade_transit:{base}:{item} between
+stock:carried_freight:{item} guest carried:{shipment_id}
+expense:ship_fitting:{item} fitted
+equity:opening_balance cause open open
+equity:opening_balance:{item} cause open open
+equity:unattributed cause found missing
+equity:unattributed:{item} cause found missing
+revenue:faction_treasury_unattributed cause found missing
+expense:faction_treasury_unattributed cause found missing
+revenue:unclassified cause found missing
+expense:unclassified cause found missing
+revenue:unclassified_volume:{item} cause found missing
+expense:unclassified_volume:{item} cause found missing
+revenue:market_sale cause sell missing
+ spacemolt_market/cancel_order unset missing
+ spacemolt_ship/sell_ship_to_order sell:ship missing
+ spacemolt_salvage/sell earn:salvage missing
+expense:cogs_volume:{item} cause found sell
+ spacemolt_market/create_sell_order found set
+ spacemolt_market/cancel_order unset missing
+ spacemolt_market/modify_order unset set
+ spacemolt/accept_mission found handed
+ spacemolt/complete_mission found handed
+ mission_completed found handed
+ spacemolt_shipping/deliver found handed
+expense:market_purchase cause found buy
+ spacemolt_market/create_buy_order unset set
+ spacemolt_market/modify_order unset set
+ spacemolt_ship/buy_listed_ship found buy:ship
+revenue:purchase_volume:{item} cause buy missing
+ spacemolt_market/modify_order unset set
+expense:fuel_purchase cause found buy
+revenue:player_trade cause sell missing
+expense:player_trade_volume:{item} cause found sell
+expense:player_trade cause found buy
+revenue:player_trade_volume:{item} cause buy missing
+expense:exchange_or_service_fee cause found spend:fee
+expense:facility_labor:{base} cause job job
+expense:craft_input:{item} cause job job
+revenue:crafting_output:{item} cause job job
+revenue:consumable_yield:{item} cause job missing
+revenue:extraction_volume:{item} cause gain:mined missing
+revenue:mission_or_bounty cause earn:mission missing
+ spacemolt/attack earn:bounty missing
+ spacemolt/hunt earn:bounty missing
+ spacemolt_battle/reload earn:bounty missing
+ spacemolt_battle/engage earn:bounty missing
+ spacemolt_battle/stance earn:bounty missing
+ spacemolt_battle/target earn:bounty missing
+ spacemolt_battle/retreat earn:bounty missing
+ spacemolt_battle/advance earn:bounty missing
+ spacemolt_shipping/deliver earn:freight missing
+revenue:mission_reward:{item} cause gain:given missing
+ spacemolt/accept_mission lent missing
+revenue:passenger_fare cause earn:fare missing
+revenue:salvage_scrap cause earn:salvage missing
+revenue:salvage_scrap:{item} cause gain:salvaged missing
+revenue:combat_salvage:{item} cause gain:looted missing
+revenue:exploration cause earn:exploration missing
+revenue:exploration:{item} cause gain:given missing
+revenue:arena_prize cause earn:arena missing
+revenue:arena_prize:{item} cause gain:given missing
+revenue:insurance_payout cause collect:recovery:insurance missing
+ spacemolt_battle/self_destruct found missing
+expense:fuel_burn:{item} cause found use:fuel
+expense:combat_ammo:{item} cause found use:supplies:ammo
+expense:consumables:{item} cause found use:supplies
+expense:hull_repair:{item} cause found use:upkeep:repair
+expense:prize_service:{item} cause found use:upkeep:prize
+expense:station_mro_volume:{base}:{item} cause found use:upkeep:station
+expense:station_mro_variance_volume:{base}:{item} cause found missing
+expense:lockbox_shrinkage_volume:{base}:{item} cause found missing
+expense:mission_forfeit:{item} cause found lose:forfeit
+expense:casualty_or_disposal:{item} cause gain:given lose:casualty
+ spacemolt/jettison found lose:jettison
+ spacemolt_storage/jettison found lose:jettison
+ spacemolt_ship/scrap_ship gain:salvaged lose:casualty
+ spacemolt_battle/self_destruct found missing
+expense:casualty_or_disposal cause found lose:casualty
+ spacemolt_battle/self_destruct found missing
+expense:combat cause found spend:other:combat
+expense:hull_repair cause found spend:upkeep:repair
+ spacemolt/install_mod found spend:fee:fitting
+ spacemolt/uninstall_mod found spend:fee:fitting
+ spacemolt_ship/switch_ship found spend:fee:fitting
+ spacemolt_ship/refit_ship found spend:fee:fitting
+expense:insurance_premium cause found cover
+expense:tax_and_bounty cause found spend:penalty:bounty
+expense:mission_penalty cause found spend:penalty:mission
+expense:shipping_debt cause found spend:penalty:freight
+expense:passenger_refund cause found spend:penalty:passengers
+expense:crew_payroll cause found spend:labor:crew
+expense:crew_medical cause found spend:upkeep:crew
+expense:ship_license cause found spend:fee:license
+expense:faction_creation_fee cause found spend:fee:founding
+expense:citizenship_fee cause collect:recovery:citizenship spend:fee:citizenship
+expense:espionage cause found spend:other:espionage
+expense:personal_quarters cause found spend:other:quarters
+expense:station_mro:{base} estimate
+expense:station_mro_variance:{base} estimate
+expense:lockbox_shrinkage:{base} estimate
+asset:inventory_lockbox:{base} estimate
+asset:ppe:facilities_materials:{base} estimate
+asset:ppe:bases_materials estimate
+equity:ppe_material_capitalization estimate

@@ -5,12 +5,8 @@ import { type FacilityBuildLedgerSpec, encodeFact } from "../packages/accounting
 import { reclassifyDetentionBounties } from "../packages/api/src/bounty-reclassify-config.ts"
 import { decodeReclassifyPriorCashInput, reclassifyPriorCashConfig } from "../packages/api/src/prior-cash-config.ts"
 import { queryFinancialReport } from "../packages/api/src/queries-financial.ts"
-import { queryHistoricalReports } from "../packages/api/src/queries-historical-reports.ts"
-import { queryOrderDetail } from "../packages/api/src/queries-order-detail.ts"
 import { queryOrderEconomicsByOrderId } from "../packages/api/src/queries-order-economics.ts"
 import { buildQueryWindow } from "../packages/api/src/queries-shared.ts"
-import { loadSupplyReplenishmentInputs } from "../packages/api/src/queries-supply-inputs.ts"
-import { querySupplyReport } from "../packages/api/src/queries-supply.ts"
 import { queryFleetWealth } from "../packages/api/src/queries-wealth.ts"
 import { decodeUpsertOwnedStationInput } from "../packages/api/src/station-config-decoders.ts"
 import { upsertOwnedStationConfig } from "../packages/api/src/station-config.ts"
@@ -92,10 +88,11 @@ const insertOrder = async (store: StoreHandle, world: World, order: Order): Prom
     await store.query(
       `INSERT INTO order_revisions (order_revision_id, order_id, epoch_id, revision_num, parent_revision_id, procedure_key,
          params_json, spec_json, status, stage, created_by, created_why, created_at_ms, activated_at_ms, ended_at_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, '{}', $8, 'fleet', 'lantern-leader', $9, $10, $10, $11)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'fleet', 'lantern-leader', $10, $11, $11, $12)`,
       [
         `${order.id}-r${String(revision)}`, order.id, `epoch:${GAME_VERSION}:${String(world.openedAtMs)}`, revision,
         revision === 1 ? null : `${order.id}-r${String(revision - 1)}`, order.procedure, JSON.stringify(order.params),
+        JSON.stringify({ resourceFlowsPerPilot: Object.entries(order.flows ?? {}).map(([resourceId, unitsPerHr]) => ({ resourceId, unitsPerHr })) }),
         current ? "incumbent" : "retired", order.why, world.openedAtMs + (revision - 1) * 60_000,
         current ? null : world.openedAtMs + revision * 60_000,
       ],
@@ -167,43 +164,31 @@ const applyControl = async (
 
 const exportRows = async (store: StoreHandle, slice: Slice): Promise<readonly string[]> => {
   await store.query(
-    `SELECT set_config('gaiap.epoch', $1, false), set_config('gaiap.books_ms', $2, false), set_config('gaiap.from_ms', $3, false),
-       set_config('gaiap.until_ms', $4, false)`,
-    [slice.epoch, String(slice.booksMs), String(slice.fromMs), String(slice.untilMs)],
+    "SELECT set_config('gaiap.from_ms', $1, false), set_config('gaiap.until_ms', $2, false)",
+    [String(slice.fromMs), String(slice.untilMs)],
   )
   const lines: string[] = []
   for (const statement of readFileSync(join(HERE, "rows.sql"), "utf8").split(/;\n\n/u)) {
     const { rows } = await store.query<{ readonly line?: string }>(statement)
     for (const row of rows) if (row.line !== undefined) lines.push(row.line)
   }
-  return lines.map((line) => line.replace(/("snapshot_ms":")[0-9]+"/u, `$1${String(slice.takenAtMs)}"`))
+  return lines.map((line) => line.replace(/("snapshot_ms":)[0-9]+/u, `$1${String(slice.takenAtMs)}`))
 }
 
 const reportsOf = async (store: StoreHandle, world: World): Promise<unknown> => {
-  const ctx = contextOf(store, () => world.nowMs, () => "report")
   const window = buildQueryWindow(world.nowMs, world.windowHours)
-  const { trialBalance, disclosures, ...statements } = await queryFinancialReport(store, window)
-  const supply = await querySupplyReport(ctx, window)
-  const { replenishmentInput } = await loadSupplyReplenishmentInputs(ctx, window)
+  const { trialBalance, balanceSheet, incomeStatement, cashFlow, equityBridge } = await queryFinancialReport(store, window)
+  const { orders, treasuryCenti, walletsCenti, escrowCenti, inventoryCenti, totalEarnedCr, totalSpentCr } = await queryFleetWealth(contextOf(store, () => world.nowMs, () => "report"), world.windowHours)
   return toJsonSafe({
-    window,
-    trial_balance: trialBalance,
-    statements: { ...statements, disclosures: disclosures.length },
+    trial_balance: Object.fromEntries(trialBalance.lines.map((line) => [line.category, line.netSignedCenti])),
+    balance_sheet: balanceSheet,
+    income_statement: incomeStatement,
+    cash_flow: cashFlow,
+    equity_bridge: equityBridge,
+    wealth: { treasuryCenti, walletsCenti, escrowCenti, inventoryCenti, totalEarnedCr, totalSpentCr },
+    orders: Object.fromEntries(orders.map((order) => [order.orderId, { earnedCenti: order.earnedCenti, spentCenti: order.spentCenti, berthHours: order.berthHours }])),
     order_economics: Object.fromEntries(await queryOrderEconomicsByOrderId(store, window)),
-    order_accounts: Object.fromEntries(await Promise.all(world.orders.map(async (order) => [order.id, await orderAccounts(ctx, world, order.id)]))),
-    supply_flows: replenishmentInput.activeEdges,
-    supply_targets: supply.targets,
-    supply_summary: supply.summary,
-    wealth: await queryFleetWealth(ctx, world.windowHours),
-    history: await queryHistoricalReports(store, window),
   })
-}
-
-const orderAccounts = async (ctx: ApiContext, world: World, orderId: string): Promise<unknown> => {
-  const accounting = (await queryOrderDetail(ctx, orderId, world.windowHours))?.accounting
-  if (accounting === undefined || accounting === null) return null
-  const { recentPostings, ...accounts } = accounting
-  return { ...accounts, recent_postings: recentPostings.length }
 }
 
 const [worldName, outDir] = process.argv.slice(2)

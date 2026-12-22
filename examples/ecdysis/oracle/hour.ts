@@ -152,7 +152,7 @@ for (let turn = 0; turn < TURNS; turn += 1) {
 
 export const world: World = {
   name: "hour",
-  slices: [{ name: "rows", booksMs: START, fromMs: START, untilMs: START + HOUR, takenAtMs: START + HOUR, epoch: "" }],
+  slices: [{ name: "rows", fromMs: START, untilMs: START + HOUR, takenAtMs: START + HOUR }],
   nowMs: START + HOUR,
   windowHours: 1,
   openedAtMs: OPENED,
