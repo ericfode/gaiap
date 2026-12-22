@@ -657,6 +657,7 @@ MUTANTS = (
     ("a ship builds up evenly", "making", "        require(b.lot(lot).is_none_or(|lot| lot.shell < PLANT), \"An asset has a life. Only a claim, a debt or a promise builds up evenly\")?;\n", ""),
     ("nothing builds up evenly", "shape", "        require(evenly != Some(0), \"What builds up evenly is above zero\")?;\n", ""),
     ("goods build up evenly", "shape", "        require(evenly.is_none() || table == Table::Money, \"Only a claim or a debt builds up evenly\")?;\n", ""),
+    ("a job is gone although a count sees that more is to come", "works", " && !mine.iter().any(|g| more(g))", ""),
 )
 
 

@@ -3491,6 +3491,10 @@ class Works(Case):
             with self.subTest(count=name):
                 entries = self.runs(self.seen("n", 9, *rows), first=first)
                 self.assertEqual((self.marks(entries, "open"), self.money(entries)), (marks, self.HERE if marks else self.GONE))
+        done = event("y", "yield", 5, {"goods": [goods("plate", 5)], "left": "2"}, self.JOB)
+        for rows in ([("slag", 0), ("plate", 3)], [("plate", 3), ("slag", 0)]):
+            entries = self.runs(done, self.seen("n", 9, *rows), first=first)
+            self.assertEqual((self.marks(entries, "open"), open_items(entries)), ({"count :job foundry job-1": 1, "item:plate :product foundry job-1": 3}, {}))
         later = self.runs(self.seen("n", 9, ("plate", 0)), self.seen("m", 12, ("slag", 0)), first=first)
         self.assertEqual((self.marks(later, "open"), self.money(later)), ({}, {"cr equity:unidentified foundry ore job-1": 600, "cr equity:unidentified foundry slag job-1": 470}))
 

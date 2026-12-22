@@ -44,8 +44,10 @@ pub fn listed(b: &mut Books, e: &Event, id: Sym, g: &Goods, units: u64) -> R<Opt
 }
 
 fn over(b: &Books, e: &Event, id: Sym) -> bool {
-    let none = |cell: u32| e.deed.goods.iter().any(|g| g.unit == b.j.cells[cell as usize].unit && g.units == Some(0) && held(b, g, None).lot == id);
-    awaited(b, id).into_iter().all(none)
+    let mine: Vec<&Goods> = e.deed.goods.iter().filter(|g| held(b, g, None).lot == id).collect();
+    let none = |cell: u32| mine.iter().any(|g| g.unit == b.j.cells[cell as usize].unit && g.units == Some(0));
+    let more = |g: &Goods| g.units.unwrap_or(0) > 0 && b.lot(id).is_some_and(|lot| lot.makes.contains(&g.unit));
+    awaited(b, id).into_iter().all(none) && !mine.iter().any(|g| more(g))
 }
 
 pub fn whole(b: &mut Books, id: Sym, g: &Goods, found: bool, back: bool) -> R<bool> {
