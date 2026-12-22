@@ -3042,7 +3042,7 @@ class Examples(Text):
 
     def test_805_one_receipt_twice(self):
         rent = 50
-        self.has("805", f"Lantern rents out a berth for {rent} cr, payable later. A second entry books the same deal a minute later, with the same receipt. "
+        self.has("805", f"Vega has paid Lantern 200 cr before. Now it rents a berth for {rent} cr, payable later. A second entry books the same deal a minute later, with the same receipt. "
                  f"The books show {rent} + {rent} = {2 * rent} cr. At worst it was one deal, {2 * rent} − {rent} = {rent} cr.")
         self.row("805", "Two entries with the same receipt that differ in nothing but id, time or purpose", "The later one did not happen", "Both happened")
 

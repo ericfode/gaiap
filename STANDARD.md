@@ -2532,7 +2532,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 > **Example, stock that nobody counted.** The shop buys 20 plates for 160 cr and sells 10 of them for 100 cr: 100 − 80 = +20 cr. Nobody counts the other 10, which cost 80 cr. At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.
 
-> **Example, one receipt twice.** Lantern rents out a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
+> **Example, one receipt twice.** Vega has paid Lantern 200 cr before. Now it rents a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
 
 </details>
 

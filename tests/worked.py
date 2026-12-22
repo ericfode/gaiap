@@ -2584,7 +2584,9 @@ class Reports(Books):
         for time, name in ((DAY, "berths"), (DAY + 60_000, "berths"), (DAY, "guests")):
             rents = [{**event(key, "earn", when, {"services": [{"as": "berth"}], "by": [line("receivable", 50, lot="claim-1")]}, place="aurora", party="vega", purpose=work), "evidence": ["receipt-a"]}
                      for key, when, work in (("a", DAY, "berths"), ("b", time, name))]
-            self.close(begins(1000), *rents, count("c", 7 * DAY, 1000), purposes=[purpose(work, "standing", "earn") for work in ("berths", "guests")])
+            known = [event("start", "open", 0, {"balances": [cash(1000), line("receivable", 200, lot="claim-0", party="vega")]}),
+                     event("old", "collect", HOUR, {"from": [line("receivable", 200, lot="claim-0")], "to": [cash(200)]}, party="vega")]
+            self.close(*known, *rents, count("c", 7 * DAY, 1200), purposes=[purpose(work, "standing", "earn") for work in ("berths", "guests")])
             found.append([int(self.answer("earned")[end]) for end in ("low", "value", "high")])
         self.assertEqual(found.pop(0), [cr(50), cr(100), cr(100)])
         self.settles("D92", found, [[cr(50), cr(100), cr(100)]] * 2)
