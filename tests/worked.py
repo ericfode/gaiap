@@ -77,7 +77,7 @@ def begins(amount, *stock, **rest):
 
 
 def buy(name, time, item, units, amount, **at):
-    return event(name, "buy", time, {"goods": [goods(item, units, amount)], "by": [CASH]}, **{"place": "aurora", "party": "vega", **at})
+    return event(name, "buy", time, {"goods": [goods(item, units, amount)], "by": [CASH]}, **{"place": "aurora", "party": "kestrel", **at})
 
 
 def sell(name, time, item, units, amount, *charges, **at):
@@ -286,7 +286,7 @@ class MinimumCases(Books):
 
     def test_06_a_late_receipt_that_comes_twice(self):
         self.requires(6, "The issued view is kept, one correction is added, no cash moves twice")
-        late = event("b2", "buy", HOUR, {"goods": [goods("water", 10, 90)], "by": [CASH]}, known=9 * DAY, corrects="b", revision=2, place="aurora", party="vega")
+        late = event("b2", "buy", HOUR, {"goods": [goods("water", 10, 90)], "by": [CASH]}, known=9 * DAY, corrects="b", revision=2, place="aurora", party="kestrel")
         week = {"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(8 * DAY)}
         self.close(begins(1000), buy("b", HOUR, "water", 10, 100), late, late, period={**week, "knownByMs": str(10 * DAY)}, prior=week)
         row = next(row for row in self.statement["position"] if row["line"] == "cash")
@@ -368,7 +368,7 @@ class MinimumCases(Books):
         self.close(*sold, event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210, of="s")], "by": [CASH]}, place="aurora", party="vega"))
         want = [0, cr(210 - 200), cr(100)]
         self.assertEqual([self.earned("sales"), self.earned("other-costs"), self.holds("stock")], want)
-        self.close(*sold, buy("b", 3 * DAY, "plate", 10, 210))
+        self.close(*sold, buy("b", 3 * DAY, "plate", 10, 210, party="vega"))
         self.settles("D04", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], want)
 
     def test_19_a_job_that_does_not_move(self):
@@ -535,7 +535,7 @@ class Reports(Books):
     def test_317_one_purchase_two_sales(self):
         self.says(317, "for all matched units of one deal together")
         shelf = begins(1000, goods("plate", 20, 200, place="aurora"))
-        self.close(shelf, sell("a", DAY, "plate", 10, 200), sell("c", 2 * DAY, "plate", 10, 100), buy("b", 3 * DAY, "plate", 20, 300))
+        self.close(shelf, sell("a", DAY, "plate", 10, 200), sell("c", 2 * DAY, "plate", 10, 100), buy("b", 3 * DAY, "plate", 20, 300, party="vega"))
         self.assertEqual([self.statement["result"]["net"], self.earned("other-costs"), self.earned("disposal-gains"), self.holds("stock")], ["0", 0, 0, cr(200)])
 
     def test_317_back_with_a_fee(self):
@@ -943,7 +943,7 @@ class Reports(Books):
         self.assertEqual([self.lasts(idle=8), self.lasts(why, idle=30), self.lasts(why, idle=31)], [False, True, False])
         self.says(318, "Where a rule looks for what comes back ([308], [312], [317]) or came in late ([805]), the limit is never less than 7 days.")
         minute = {"idleMs": str(HOUR // 60)}
-        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200), buy("b", 3 * DAY, "plate", 10, 210), count("c", 7 * DAY, 990), limits=minute)
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200), buy("b", 3 * DAY, "plate", 10, 210, party="vega"), count("c", 7 * DAY, 990), limits=minute)
         round_trip = [self.net(), self.earned("sales")]
         self.settles("D45", [self.lasts(fresh=2), self.lasts(why, fresh=365), self.lasts(fresh=0), round_trip, self.one_night(limits=minute)], [False] * 3 + [[-cr(10), 0], [cr(100 + 500 - 300 - 500)] * 2])
 
@@ -1389,7 +1389,7 @@ class Reports(Books):
                   "It is the same if the friend gives the water, with a receipt for 10 cr.")
         self.says(805, "A low price that it asked opens no answer")
         self.assertEqual([self.favor("pilot-5", 6), self.favor("pilot-5", 4), self.favor("pilot-5")], ["unknown", "pays", "unknown"])
-        self.assertEqual([self.favor("stranger-1", 6), self.favor("vega", 6)], ["pays", "pays"])
+        self.assertEqual([self.favor("stranger-1", 6), self.favor("kestrel", 6)], ["pays", "pays"])
         found = []
         for given in (False, True):
             verdict = self.favor("pilot-5", 6, given=given)
@@ -2126,7 +2126,7 @@ class Reports(Books):
 
     def test_607_a_friend_s_goods_come_back_for_another(self):
         cheap = buy("f", HOUR, "water", 20, 40, party="pilot-5", purpose="order-1")
-        self.close(begins(1000), cheap, sell("s", DAY, "water", 3, 6), buy("b", 2 * DAY, "water", 2, 18, purpose="shop"),
+        self.close(begins(1000), cheap, sell("s", DAY, "water", 3, 6), buy("b", 2 * DAY, "water", 2, 18, party="vega", purpose="shop"),
                    purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], quotes=[quote("water", "ask", 6, 50, HOUR)])
         shop = next(row for row in self.flows["purposes"] if row["id"] == "shop")
         self.assertEqual([int(shop["result"]), int(shop["range"]["low"])], [cr(2 * 2 - 18)] * 2)
@@ -2203,12 +2203,12 @@ class Reports(Books):
         self.says(805, "That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.")
         first, gift = buy("b", HOUR, "water", 15, 60, purpose="shop"), use("a", DAY, "water", 5, "aid", party="vega", purpose="shop")
         for gone, paid, cashed in ((sell("s", DAY, "water", 5, 50, purpose="shop"), 55, 935), (gift, 25, 915)):
-            back = {**buy("r", 2 * DAY, "water", 5, paid, purpose="shop"), "evidence": []}
+            back = {**buy("r", 2 * DAY, "water", 5, paid, party="vega", purpose="shop"), "evidence": []}
             self.close(begins(1000), first, gone, back, count("c", 7 * DAY, cashed), shelf(water=15), purposes=works)
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
         sold = {**sell("s", DAY, "crate", 10, 100, purpose="shop"), "evidence": []}
-        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, party="vega", purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
         found.append(self.both_ways("shop"))
         found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2], *(closing for _, _, closing in self.typed_sales(1, 2))]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),

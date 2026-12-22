@@ -508,27 +508,31 @@ def undone(cost, sold, back=None):
 def to_and_fro(stock, deals, outsider=True, limit=7):
     shelf, waiting, sold, result = {place: list(held) for place, held in stock.items()}, [], 0, 0
     for day, way, units, price, place, *docked in sorted(deals, key=lambda deal: (deal[0], deal[1] == "out")):
-        held, station = shelf.setdefault(place, [0, 0]), docked[0] if docked else place
+        held, station, found, new = shelf.setdefault(place, [0, 0]), docked[0] if docked else place, [], units
         for old in waiting:
-            part = min(units, old["units"])
+            part = min(new, old["units"])
             if old["way"] == way or not part or day - old["day"] > limit or outsider and None not in (old["station"], station) and old["station"] != station:
                 continue
-            (first, old["price"]), (cost, old["cost"]) = share(old["price"], [part, old["units"] - part]), share(old["cost"], [part, old["units"] - part])
-            second, price = share(price, [part, units - part])
-            units, old["units"] = units - part, old["units"] - part
+            found.append((old, part))
+            new -= part
+        again, price = share(price, [units - new, new])
+        result += again if way == "out" else -again
+        for old, part in found:
+            old["units"] -= part
+            (first, old["price"]), (cost, old["cost"]) = share(old["price"], [part, old["units"]]), share(old["cost"], [part, old["units"]])
             if way == "in":
                 held[0], held[1] = held[0] + part, held[1] + cost
-                sold, result = sold - first, result + cost - second
+                sold, result = sold - first, result + cost
             else:
                 cost = held[1] if part == held[0] else min(first, held[1])
                 held[0], held[1] = held[0] - part, held[1] - cost
-                result += second - cost
-        if not units:
+                result -= cost
+        if not new:
             continue
-        cost = price if way == "in" else share(held[1], [units, held[0] - units])[0]
-        held[0], held[1] = (held[0] + units, held[1] + cost) if way == "in" else (held[0] - units, held[1] - cost)
+        cost = price if way == "in" else share(held[1], [new, held[0] - new])[0]
+        held[0], held[1] = (held[0] + new, held[1] + cost) if way == "in" else (held[0] - new, held[1] - cost)
         sold, result = (sold, result) if way == "in" else (sold + price, result + price - cost)
-        waiting.append({"day": day, "way": way, "units": units, "price": price, "cost": cost, "station": station})
+        waiting.append({"day": day, "way": way, "units": new, "price": price, "cost": cost, "station": station})
     return {"sold": sold, "result": result, "shelf": {place: tuple(held) for place, held in shelf.items()}}
 
 
