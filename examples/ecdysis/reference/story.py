@@ -55,8 +55,8 @@ class Story:
             "known": max(known, *(one.received for one in (fact, *rests)))}
         return id
 
-    def at(self, account, unit, fact, pilot, incoming=True):
-        return cell(self.export.register, fact, {"account_id": account, "unit": unit, "pilot_id": pilot, "base_id": fact.place, "amount": 1 if incoming else -1})
+    def at(self, account, unit, fact, pilot):
+        return cell(self.export.register, fact, {"account_id": account, "unit": unit, "pilot_id": pilot, "base_id": fact.place, "amount": 1})
 
     def purse(self, fact, pair):
         pilot, item = pair.pilot or fact.pilot, pair.unit[5:]

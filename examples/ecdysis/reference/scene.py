@@ -360,7 +360,7 @@ class Scene(Losses, Jobs):
         for pair in rest:
             if pair.sink.lot and not pair.source.lot:
                 into.setdefault(pair.sink.lot, []).append(pair)
-            elif not pair.sink.lot and not pair.source.lot:
+            elif not pair.source.lot:
                 moved.setdefault(pair.sink.key, []).append(pair)
         for part in into.values():
             held = [(pair.source.place, pair.unit, pair.amount) for pair in part]

@@ -1575,16 +1575,28 @@ class Rules(Small):
             self.assertEqual((held_by_gaiap(self.journal, self.left_out), unexplained(self.journal)), (some(world.held), {}))
 
     def test_what_nobody_saw_in_between_passes_through_the_purse_of_its_holder(self):
-        for pilot, base, places in ("pilot-1", "aurora", {"wallet:pilot-1", "hold:pilot-1"}), (None, "borealis", {"treasury", "borealis"}):
+        for pilot, who, base, places in (
+            ("pilot-1", "pilot-1", "aurora", {"wallet:pilot-1", "hold:pilot-1"}), ("pilot-1", None, None, {"wallet:pilot-1", "hold:pilot-1"}),
+            (None, "pilot-1", None, {"wallet:pilot-1", "hold:pilot-1"}), (None, None, "borealis", {"treasury", "borealis"}), (None, None, None, {"treasury", "aurora"}),
+        ):
             world = World(["pilot-1"])
             id = world.fact("pilot-1", "observed", {}, [
                 ("expense:exchange_or_service_fee", "revenue:mission_or_bounty", "cr", 50, "cash_realized"), ("expense:fuel_burn:ore", "revenue:extraction_volume:ore", "item:ore", 3, "cash_realized")])
             world.mark(id, pilot_id=pilot)
             for _, row in world.postings:
-                row["base_id"] = base
+                row["base_id"], row["pilot_id"] = base, who
             self.assertEqual((self.ends(world), self.held()), ({"revenue:service": -50, "expense:fee": 50}, {}))
             ends = {end["place"] for entry in self.journal for move in entry["moves"] for end in ({**entry["at"], **move[side]} for side in ("from", "to")) if end["account"] in ("asset:cash", "held:free")}
             self.assertEqual(ends, places)
+
+    def test_goods_may_go_from_one_lot_straight_into_another(self):
+        world, waits = World(["pilot-1"], 5000), "stock:market_escrow:pilot-1:aurora:water"
+        self.bought(world, "water", 6, 100)
+        gone = "stock:shipping_transit:aurora:water"
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order"), [(waits, WATER, "item:water", 5, "internal_transfer")])
+        world.fact("pilot-1", "command", world.command("spacemolt_shipping", "post", shipment_id="shipment-1"), [(gone, WATER, "item:water", 1, "internal_transfer")])
+        world.fact("pilot-1", "command", world.command("spacemolt_shipping", "post", shipment_id="shipment-1"), [(gone, waits, "item:water", 2, "internal_transfer")])
+        self.assertEqual((self.ends(world)["asset:stock"], self.held()), (600, {"water asks:aurora:pilot-1": 3, "water shipment": 3}))
 
     def test_money_that_leaves_by_an_opening_is_missing(self):
         world, money, fuel = World(["pilot-1"]), (PAID, "equity:opening_balance"), (TANK, "equity:opening_balance:fuel")
