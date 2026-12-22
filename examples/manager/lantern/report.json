@@ -1313,7 +1313,7 @@
     "paidOut":"0",
     "kept":{"amount":"-11200","credits":"-35000","claims":"0","debts":"-90000","goods":"0","toPutBack":"113800"},
     "hoursMs":"118800000",
-    "more":{"amount":"214000","hours":"0","use":"210000","prices":"4000","spared":"189200","growth":"20800"},
+    "more":{"amount":"214000","hours":"0","use":"210000","prices":"4000","spared":"195192","growth":"14808"},
     "payback":null,
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
