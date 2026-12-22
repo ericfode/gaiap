@@ -262,7 +262,8 @@ impl Trail {
         if limit == 0 { return; }
         let mut least = 0;
         for i in 1..self.kept.len() {
-            if self.kept[i].0 < self.kept[least].0 { least = i; }
+            let (this, that) = (self.kept[i], self.kept[least]);
+            if this.0 < that.0 || this.0 == that.0 && this.1 > that.1 { least = i; }
         }
         if self.kept[least].0 < size { self.kept[least] = (size, self.at); }
     }

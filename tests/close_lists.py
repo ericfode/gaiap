@@ -126,7 +126,7 @@ class Lists:
         if not found:
             return []
         return [self.note("seen-and-not-said", amount=sum(e.credits() for e in found), count=len(found), oldest=min(e.effective for e in found),
-                          needs="a word on why the report before did not say it", entries=found, leadMs=str(known - min(e.observed for e in found)))]
+                          needs="a word on why the report before did not say it", entries=found, sizes=self.weights(found), leadMs=str(known - min(e.observed for e in found)))]
 
     def lent_notes(self):
         away = self.opened(lambda o: of(o.cell).code == "held:away")

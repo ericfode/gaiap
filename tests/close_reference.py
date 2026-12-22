@@ -9,6 +9,7 @@ import json
 import pathlib
 import re
 
+from close_listed import Listed
 from close_public import public
 from close_waiting import Waiting, runs_from
 
@@ -314,7 +315,7 @@ def followed(pairs):
         sums[e.id] += amount
         order[e.id] = e
     ids = [e.id for e in sorted(order.values(), key=Entry.key) if sums[e.id]]
-    return {"count": str(len(ids)), "entries": ids}
+    return {"count": str(len(ids)), "entries": Listed(ids, sums)}
 
 
 def measured(posts, sign=1, shifts=()):
@@ -1502,7 +1503,8 @@ class Close:
             mine = [c for c in self.book.cells if (c.account, c.unit) == (account, unit)]
             opening, debit, credit = (sum(t[c] for c in mine) for t in (now.first, now.debit, now.credit))
             if opening or debit or credit:
-                ids = [e.id for e in now.during if e.touches(lambda c: c in mine)]
+                sizes = {e.id: sum(abs(d) for m in e.moves for c, d in ends(m) if c in mine) for e in now.during}
+                ids = Listed([name for name, size in sizes.items() if size], sizes)
                 out.append({"account": account, "unit": unit, "element": CHART[at].element, "line": CHART[at].line, "opening": str(opening), "debits": str(debit),
                             "credits": str(credit), "closing": str(opening + debit - credit), "count": str(len(ids)), "entries": ids})
         return out

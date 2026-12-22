@@ -7,6 +7,7 @@ import itertools
 from close_deals import Deals
 from close_dear import Dearly
 from close_late import Lately
+from close_listed import Listed
 from close_lists import Lists, about
 from close_trust import Trusting
 from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
@@ -647,9 +648,10 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                         "owner": self.owner(d.about["purpose"]), "count": str(len(d.entries)), "merged": "0", "entries": [e.id for e in d.entries]})
         return out
 
-    def note(self, kind, side=None, line=None, subject=None, unit="cr", amount=None, of=None, count=None, oldest=None, needs=None, entries=(), **more):
+    def note(self, kind, side=None, line=None, subject=None, unit="cr", amount=None, of=None, count=None, oldest=None, needs=None, entries=(), sizes=None, **more):
+        ids = [e.id for e in sorted({e.id: e for e in entries}.values(), key=lambda e: e.key())]
         return {"about": about(kind, side), "kind": kind, "side": side, "line": line, "subject": subject, "unit": None if amount is None else unit, "amount": big(amount), "of": big(of), "count": big(count),
-                "oldestMs": big(oldest), "needs": needs, "entries": [e.id for e in sorted({e.id: e for e in entries}.values(), key=lambda e: e.key())], **more}
+                "oldestMs": big(oldest), "needs": needs, "entries": Listed(ids, sizes) if sizes else ids, **more}
 
     def notes(self):
         return [*self.unidentified_notes(), *self.goods_notes(), *self.count_notes(), *self.price_notes(), *self.soft_notes(), *self.promise_notes(), *self.weight_notes(),
@@ -739,7 +741,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         sums = netted(parts)
         seen = [e for e in self.now.all if e.id in sums]
         if seen:
-            yield self.note(kind, CHART[at].element, CHART[at].line, None, unit, sum(sums.values()), total, len(seen), needs=needs, entries=seen)
+            yield self.note(kind, CHART[at].element, CHART[at].line, None, unit, sum(sums.values()), total, len(seen), needs=needs, entries=seen, sizes=sums)
 
     def promise_notes(self):
         told = {"promised-to-pay": ("commitments", "to-pay", "delivery by the other side, payment or cancellation"),
@@ -901,7 +903,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                 nets[e.id] += amount
             seen = [e for e in self.again.all if nets[e.id]]
             if seen:
-                out.append(self.note("correction", side, line, amount=sum(nets.values()), count=len(seen), needs="a word on why it was late", entries=seen,
+                out.append(self.note("correction", side, line, amount=sum(nets.values()), count=len(seen), needs="a word on why it was late", entries=seen, sizes=nets,
                                      method=str(sum(amount for e, amount in parts if e.kind == "method"))))
         return out + self.reissue_notes()
 
@@ -930,7 +932,10 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
     def batch(self, kind, entries, needs, side=None):
         if entries:
             yield self.note(kind, side, amount=sum(e.credits() for e in entries), count=len(entries), oldest=min((e.time for e in entries if e.time is not None), default=None),
-                            needs=needs, entries=entries)
+                            needs=needs, entries=entries, sizes=self.weights(entries))
+
+    def weights(self, entries):
+        return {e.id: e.credits() + 1 for e in entries}
 
     def clock_notes(self):
         shown = [e for e in self.book.entries if e not in self.now.hidden]

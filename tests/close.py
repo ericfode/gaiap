@@ -12,10 +12,12 @@ import sys
 import tempfile
 
 import close_compared
+import close_docs
 import close_journals
 import close_judgement
 import close_schema
 from close_journals import DAY
+from close_listed import shortened
 from close_reference import digest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -159,6 +161,7 @@ def agrees(doc, journal, policy, where):
     found, failing = holds(doc), c.failing()
     assert set(close_judgement.IDENTITIES) <= set(found) and len(found) == len(doc["checks"])
     same({name: name not in failing for name in found}, found, f"{where}, checks")
+    return mine
 
 
 def agrees_with_second_close(program):
@@ -195,7 +198,11 @@ def random_closes(program):
         journal, policy = close_journals.make(seed)
         rules, where = program.save("policy.json", policy), f"seed {seed}"
         full = json.loads(program.close(program.save("journal.ndjson", journal), rules, "--refs", "all"))
-        agrees(full, journal, policy, where)
+        mine = agrees(full, journal, policy, where)
+        few = json.loads(program.close(program.folder / "journal.ndjson", rules, "--refs", "3"))
+        listed = {**shortened(mine, 3), "reasons": full["reasons"]}
+        listed["rules"]["refs"] = "3"
+        same(listed, {name: few[name] for name in listed}, f"{where}, three entries listed")
         lines = journal.splitlines()
         random.Random(seed).shuffle(lines)
         mixed = json.loads(program.close(program.save("mixed.ndjson", "\n".join(lines) + "\n"), rules, "--refs", "all"))
@@ -203,7 +210,7 @@ def random_closes(program):
         same(full, mixed, f"{where}, lines in another order")
         short = json.loads(program.close(program.folder / "journal.ndjson", rules, "--refs", "3", "--rows", "2"))
         same(outline(full), outline(short), f"{where}, fewer rows and entries listed")
-    return f"{program.seeds} journals: equal to the second close, to their own lines in another order and to their short form"
+    return f"{program.seeds} journals: equal to the second close, also with three entries listed, to their own lines in another order and to their short form"
 
 
 def earlier(policy):
@@ -495,7 +502,11 @@ def planted_mistakes(program):
     return f"{len(table) + 1} mistakes written into finished statements, each caught by its check"
 
 
-CHECKS = (hand_worked, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, fits_the_schema, refusals, planted_mistakes, every_number_is_tied)
+def pages(program):
+    return close_docs.pages(program, find)
+
+
+CHECKS = (hand_worked, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, fits_the_schema, refusals, planted_mistakes, every_number_is_tied, pages)
 
 
 def main():

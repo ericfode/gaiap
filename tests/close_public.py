@@ -2,6 +2,8 @@
 
 import collections
 
+from close_listed import Listed
+
 GOODS = ("asset:stock", "asset:writedown")
 EARNS = ("fare", "mission", "rescue", "salvage")
 FOUGHT = ("battle", "fight", "pirates", "raid", "war")
@@ -170,7 +172,7 @@ class Public:
 
 def followed(close, sums):
     ids = [e.id for e in close.now.during if sums.get(e.id)]
-    return {"count": str(len(ids)), "entries": ids}
+    return {"count": str(len(ids)), "entries": Listed(ids, sums)}
 
 
 def public(close):
