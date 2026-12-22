@@ -2203,7 +2203,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if nobody can show it, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
+8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).
 
 | Open item | At its worst | At its best |

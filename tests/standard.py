@@ -2479,7 +2479,7 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if nobody can show it, and with it from the start of the period if its time is missing. "
+        self.has("805", "An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if at its worst it did not happen, and with it from the start of the period if its time is missing. "
                  "The difference concerns the purpose that used the units, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]

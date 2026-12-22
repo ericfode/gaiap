@@ -1816,8 +1816,13 @@ class Reports(Books):
         undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
         self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf("10"), purposes=works)
         found.append(self.both_ways("shop"))
+        self.says(805, "without it if at its worst it did not happen, and with it from the start of the period if its time is missing.")
+        told = buy("b", DAY, "plate", 10, 10, purpose="order-1")
+        again = {**buy("b2", DAY + 60_000, "plate", 10, 10, purpose="order-1"), "evidence": told["evidence"]}
+        self.close(begins(1000, plates), told, again, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1030), shelf("20"), purposes=works)
+        found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
-        self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40])])
+        self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10])])
 
     def test_805_nobody_counted_anything(self):
         self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount.")
