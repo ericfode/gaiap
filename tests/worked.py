@@ -125,6 +125,10 @@ def hours(name, time, purpose=None, **amounts):
     return event(name, "work", time, {"time": [{"as": word, "amount": str(amount * HOUR)} for word, amount in amounts.items()]}, actor="pilot-1", **at)
 
 
+def inside(lot, item, units):
+    return event(f"look-{lot}", "count", 7 * DAY, {"goods": [goods(item, units, lot=lot)]})
+
+
 def shelf(when=7 * DAY, **goods):
     return event("shelf", "count", when, {"goods": [{"item": item, "units": str(units)} for item, units in goods.items()]}, place="aurora")
 
@@ -1338,8 +1342,9 @@ class Reports(Books):
 
     def order(self, left, hold):
         water = (20 + left) // 10
-        rows = [begins(1000), buy("b", HOUR, "water", water, 20 + left), buy("fuel", HOUR, "fuel", 25, 25), hold(goods("water", water - 2)),
-                sell("s", DAY, "water", 2, 30, purpose="water-order"), use("f", 2 * DAY, "fuel", 25, "fuel", purpose="water-order")]
+        waits = hold(goods("water", water - 2))
+        rows = [begins(1000), buy("b", HOUR, "water", water, 20 + left), buy("fuel", HOUR, "fuel", 25, 25), waits,
+                sell("s", DAY, "water", 2, 30, purpose="water-order"), use("f", 2 * DAY, "fuel", 25, "fuel", purpose="water-order"), inside(waits["at"]["lot"], "water", water - 2)]
         self.close(*rows, purposes=[purpose("water-order", "order", "earn")])
         return self.verdict("water-order")
 
@@ -1350,7 +1355,7 @@ class Reports(Books):
 
     def test_607_an_order_that_has_only_begun(self):
         self.says(607, "With nothing sold yet it is enough that it holds something or has used no credits.")
-        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("o", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="crate-order"),
+        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("o", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="crate-order"), inside("job-1", "ore", 10),
                    purposes=[purpose("crate-order", "order", "earn"), purpose("still", "standing", "earn")])
         self.assertEqual([self.verdict("crate-order"), self.verdict("still")], ["unfinished", "quiet"])
         self.settles("D31", [self.answer(f"pays:purpose:{name}")["answer"] == "quiet" for name in ("crate-order", "still")], [False, True])
@@ -1699,7 +1704,7 @@ class Reports(Books):
 
     def test_607_work_without_a_goal(self):
         self.says(607, "Without one, print the results and answer `unknown`")
-        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="spare-parts"), purposes=[purpose("spare-parts", "order", "make")])
+        self.close(begins(1000), buy("b", HOUR, "ore", 10, 40, place="foundry"), begin("j", DAY, "job", "job-1", "foundry", goods("ore", 10), purpose="spare-parts"), inside("job-1", "ore", 10), purposes=[purpose("spare-parts", "order", "make")])
         self.settles("D07", self.verdict("spare-parts"), "unknown")
 
     def test_607_dear_to_fetch(self):
@@ -2457,14 +2462,19 @@ class Reports(Books):
             self.close(begins(1000), posted, earn("g", 2 * DAY, 20, party="kestrel", purpose="shop"), look, purposes=[purpose("shop", "standing", "earn")])
             found.append([self.both_ends("solvent"), *self.both_ways("shop")[1:]])
         self.assertEqual(found.pop(0), [[1020, 1020], [20, 20], [20, 20]])
-        for kind in ("ask", "job"):
-            held = event("o", "begin", DAY, {"as": kind, "goods": [goods("plate", 8)], "from": {"place": "aurora"}, "makes": [goods("lamp", 1)] * (kind == "job")}, lot="order-7", place="aurora", purpose="shop")
-            for lots in ({"order-7": 8}, {}):
-                look = event("look", "count", 7 * DAY, {"goods": [goods("plate", 2, place="aurora"), *(goods("plate", units, place="aurora", lot=lot) for lot, units in lots.items())]})
-                self.close(begins(1000, goods("plate", 10, 100, place="aurora")), held, count("c", 7 * DAY, 1000), look, quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
+        self.settles("E56", found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
+
+    def test_203_gone_on_the_way(self):
+        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)).",
+                  "So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).")
+        seen, unseen = [], []
+        for kind, more in (("run", {}), ("parcel", {"party": "kestrel"}), ("ask", {}), ("job", {})):
+            leaves = event("o", "begin", 5 * DAY, {"as": kind, "goods": [goods("plate", 8)], "from": {"place": "aurora"}, "makes": [goods("lamp", 1)] * (kind == "job")}, lot="lot-7", place="aurora", **more)
+            for found, looks in ((seen, [inside("lot-7", "plate", 8)]), (unseen, [])):
+                self.close(begins(1000, goods("plate", 10, 100, place="aurora")), leaves, count("c", 7 * DAY, 1000), shelf(plate=2), *looks, quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
                 found.append(self.both_ends("solvent"))
-        self.assertEqual([found.pop(1), found.pop(2)], [[1000 + 100] * 2] * 2)
-        self.settles("E56", found, [[[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]], *[[1000 + 100 - 8 * 10, 1000 + 100]] * 2])
+        self.assertEqual(seen, [[1000 + 100] * 2] * 4)
+        self.settles("E56", unseen, [[1000 + 100 - 100 * 8 // 10, 1000 + 100]] * 4)
 
     def test_805_a_sale_without_a_time(self):
         self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")

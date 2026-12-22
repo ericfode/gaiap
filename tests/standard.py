@@ -1072,11 +1072,11 @@ class Examples(Text):
         self.has("203", f"An officer takes {taken} of the {books} cr in the treasury and writes \"counted: {books}\". No answer of the game stands behind it, so the {books} cr were not checked. "
                  f"The answer would have shown {books} − {taken} = {there} cr.")
         self.has("203", "A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.")
-        self.row("805", "No count, a stale one or one without a record", "0 units are there", "The last count that has a record, and all that came in since, are there")
+        self.row("805", "No count, a stale one or one without a record, wherever the thing is ([203] (8))", "Nothing is there", "The last count that has a record, and all that came in since, are there")
 
     def test_203_a_lost_ship(self):
         haulers, cost, named = 3, 80, 2
-        self.has("203", "Count money and goods by amount, also what is set aside ([302] (8)), and ships, facilities and rights one by one, by their number.")
+        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number.")
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
@@ -1226,6 +1226,14 @@ class Examples(Text):
         self.row("302", "Still set aside for two", exact(aside - two))
         self.has("302", f"{exact(paid)} + {exact(two - paid)} + {exact(aside - two)} = {exact(aside)}.")
 
+    def test_203_gone_on_the_way(self):
+        held, loaded, cost = 10, 8, 100
+        away, shelf = share(cost, [loaded, held - loaded])
+        self.assertEqual((away, shelf), (80, 20))
+        self.has("203", f"A ship leaves Aurora with {loaded} of {held} plates that cost {cost} cr, and the pilot sells them on the way. Nobody books that. Somebody counts {held - loaded} plates on the shelf, just as the books say, and nobody looks into the hold. "
+                 f"So {cost} × {loaded} ÷ {held} = {away} cr were not checked, and at worst {cost} − {away} = {shelf} cr are left ([805]).")
+        self.row("606", "Gaps", "Unexplained lines, what nobody counted, unpriced goods, stock and things for use whose price was not tested", "[203], [303], [306], [805]")
+
     def test_302_an_order_that_is_gone(self):
         def left(purse, books, looked):
             return purse + (books if looked is None else looked), purse + (looked or 0)
@@ -1233,7 +1241,7 @@ class Examples(Text):
         whole, aside = 1000, 900
         purse = whole - aside
         self.assertEqual([left(purse, aside, looked) for looked in (aside, 0, None)], [(whole, whole), (purse, purse), (whole, purse)])
-        self.has("302", "A receipt shows that something was set aside, not that it still is. Orders, queued jobs and posted missions can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).",
+        self.has("302", "A receipt shows that something was set aside, not that it still is. Orders, queued jobs, posted missions and freight that nobody has taken yet can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).",
                  f"An officer sets {aside} of 1,000 cr aside for a purchase and shows the receipt. An hour later the officer cancels the order and takes the credits. The purse holds {purse} cr, just as the books say. "
                  f"Only the list of open orders shows that {aside} cr are missing. If nobody looks at it, these {aside} cr were not checked, and at worst 1,000 − {aside} = {whole - aside} cr are left ([805]).")
 

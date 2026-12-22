@@ -545,7 +545,7 @@ flowchart LR
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on. The same holds for a ship, a facility or a job that nobody saw begin.
-8. Count money and goods by amount, also what is set aside ([302] (8)), and ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
+8. Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
 9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
 
 | What explains the line | Its time | The line |
@@ -560,13 +560,15 @@ flowchart LR
 
 > **Example.** The treasury rises 100 cr and later falls 100 cr without explanation. The net is zero. The report shows 100 found and 100 missing, 100 + 100 = 200 cr of open lines.
 
-<details><summary><b>6 more cases</b>: a late receipt, a typed count, a lost ship, a first look, a purse that nobody knew, a ship that nobody saw come</summary>
+<details><summary><b>7 more cases</b>: a late receipt, a typed count, a lost ship, gone on the way, a first look, a purse that nobody knew, a ship that nobody saw come</summary>
 
 > **Example, a late receipt.** On day 4 somebody counts 90 cr, and the books say 100. Then a receipt turns up for a fee of 10 cr on day 2. It is booked on day 2. The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.
 
 > **Example, a typed count.** An officer takes 40 of the 100 cr in the treasury and writes "counted: 100". No answer of the game stands behind it, so the 100 cr were not checked. The answer would have shown 100 − 40 = 60 cr.
 
 > **Example, a lost ship.** The books hold three haulers of 80 cr, 3 × 80 = 240 cr. The game's list names two of them. 240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up. Had nobody looked, the report would say that 240 cr were not checked.
+
+> **Example, gone on the way.** A ship leaves Aurora with 8 of 10 plates that cost 100 cr, and the pilot sells them on the way. Nobody books that. Somebody counts 2 plates on the shelf, just as the books say, and nobody looks into the hold. So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).
 
 > **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
 
@@ -766,7 +768,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 5. What the station or the builder keeps after a cancellation is a cost.
 6. An advance you received is a debt (unearned) until the work is finished. An advance you paid is a claim.
 7. An order that outlives its assignment stays restricted, with a responsible officer, until it is cancelled, filled or handed over in writing.
-8. A receipt shows that something was set aside, not that it still is. [Orders](https://spacemolt.com/docs/markets), [queued jobs](https://spacemolt.com/docs/crafting) and [posted missions](https://spacemolt.com/docs/factions) can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).
+8. A receipt shows that something was set aside, not that it still is. [Orders](https://spacemolt.com/docs/markets), [queued jobs](https://spacemolt.com/docs/crafting), [posted missions](https://spacemolt.com/docs/factions) and [freight that nobody has taken yet](https://spacemolt.com/docs/guides/packages) can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).
 
 | Buy order: 4 water at 10 cr, fee 1 % | cr |
 |---|---:|
@@ -1924,7 +1926,7 @@ Aurora earns more. A credit at Borealis earns more: there the 300 cr are earned 
 | Boundary | Who is inside, who is left out, what each member put in, took out, holds and is owed | [101], [1009] |
 | Choices | Policy, limits, cost pools, changes of a rule or a choice | [303], [318], [803] |
 | Purposes | Baseline and goals with the date they were set, what was moved to another purpose, share of costs with a purpose, share of sales with a known party | [108], [501], [1001], [1002] |
-| Gaps | Unexplained lines, unpriced goods, stock and things for use whose price was not tested | [203], [303], [306], [805] |
+| Gaps | Unexplained lines, what nobody counted, unpriced goods, stock and things for use whose price was not tested | [203], [303], [306], [805] |
 | Evidence | Uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
 | Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
@@ -2201,7 +2203,7 @@ Fourteen ways in which a purpose looks better or worse than it is:
 | And six lines below it | |
 |---|---|
 | Ship | The one that every new pilot gets for nothing. It is still there, and it stands at 0 cr |
-| Open promises | None |
+| Open orders, jobs and promises, goods on the way | None |
 | Friends and unknown parties | None. The ore went to a station of the game |
 | Runs out first | Fuel: 40 ÷ 10 = 4 more trips |
 | Not known | Where 2 cr went |
@@ -2386,7 +2388,7 @@ flowchart LR
 | Unexplained receipt, or more counted than booked | It must go back | It was a sale |
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units that were used, sold or lost, or are missing | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
-| No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
+| No count, a stale one or one without a record, wherever the thing is ([203] (8)) | Nothing is there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
@@ -3472,7 +3474,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed with their cost and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
-| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Ships are counted like goods, and a count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
+| [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Everything is counted wherever it is: ships, and what is set aside, in a job, on its way or with others. A count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, when to issue again, when the whole entry goes back, and a record for each correction | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first, a write-down later, a count last | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day before or after, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
@@ -3483,7 +3485,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
-| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and what an order, a queued job or a posted mission holds is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
+| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and what is set aside is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
