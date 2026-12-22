@@ -6,32 +6,32 @@ globalThis.G ??= {}
   const jobs = [
     {
       id: 'exchange', name: 'Exchange', ships: 64, trips: 320, seed: 11,
-      route: [['Quarry', ['Ore', 'goods', -7680000]], ['Foundry', ['Works', 'fees', -1280000]], ['Aurora', ['Plate', 'sales', 21484275, 0.3], ['Fee', 'fees', -215040], ['Repairs', 'repairs', -352000]], ['Quarry']],
+      route: [['Quarry', ['Ore', 'goods', -7680000]], ['Foundry', ['Works', 'fees', -1280000]], ['Aurora', ['Plate', 'sales', 21484275, 0.3], ['Fee', 'fees', -215075], ['Repairs', 'repairs', -352000]], ['Quarry']],
       fuel: [-512000, -960000, -832000],
       lost: [{ leg: 2, at: 0.45, value: 1245000 }],
     },
     {
       id: 'guests', name: 'Guests', ships: 38, trips: 190, seed: 5,
-      route: [['Borealis', ['Food', 'goods', -3040000]], ['Quarry', ['Water', 'given', 0]], ['Aurora', ['Rooms', 'sales', 6129680, 0.28], ['Bar', 'sales', 3680000, 0.4], ['Power', 'fees', -1748020]]],
+      route: [['Borealis', ['Food', 'goods', -3040000]], ['Quarry', ['Water', 'given', 0]], ['Aurora', ['Rooms', 'sales', 6129640, 0.28], ['Bar', 'sales', 3680000, 0.4], ['Power', 'fees', -1747940]]],
       fuel: [-760000, -600000],
       lost: [],
     },
     {
       id: 'salvage', name: 'Salvage', ships: 22, trips: 44, seed: 9,
-      route: [['Aurora'], ['Wrecks', ['Cutting', 'fees', -440000, 0.4]], ['Foundry', ['Scrap', 'sales', 3111865, 1.35], ['Yard', 'fees', -120000], ['Repairs', 'repairs', -360000]]],
+      route: [['Aurora'], ['Wrecks', ['Cutting', 'fees', -440000, 0.4]], ['Foundry', ['Scrap', 'sales', 3111865, 1.35], ['Yard', 'fees', -120065], ['Repairs', 'repairs', -360000]]],
       fuel: [-528000, -616000],
       lost: [],
     },
     {
       id: 'freight', name: 'Freight', ships: 52, trips: 208, seed: 21,
-      route: [['Kestrel', ['Docking', 'fees', -208000]], ['Borealis', ['Fares', 'sales', 6121130, 0.24], ['Docking', 'fees', -208000], ['Late', 'fees', -246515, 0.5, 14]], ['Kestrel', ['Repairs', 'repairs', -624000]]],
+      route: [['Kestrel', ['Docking', 'fees', -208000]], ['Borealis', ['Fares', 'sales', 6121130, 0.24], ['Docking', 'fees', -208000], ['Late', 'fees', -246530, 0.5, 14]], ['Kestrel', ['Repairs', 'repairs', -624000]]],
       fuel: [-1456000, -1248000],
       lost: [],
     },
     { id: 'idle', name: 'No job', ships: 26, trips: 0, route: [], fuel: [], lost: [] },
     {
       id: 'ice', name: 'Deep ice', ships: 30, trips: 114, seed: 31,
-      route: [['Quarry'], ['Ice field', ['Drills', 'repairs', -912000]], ['Quarry', ['Refining', 'fees', -570000], ['Docking', 'fees', -321890], ['Ice', 'sales', 2940625, 0.3], ['Water', 'given', 0]]],
+      route: [['Quarry'], ['Ice field', ['Drills', 'repairs', -912000]], ['Quarry', ['Refining', 'fees', -570000], ['Docking', 'fees', -321925], ['Ice', 'sales', 2940625, 0.3], ['Water', 'given', 0]]],
       fuel: [-1026000, -1482000],
       lost: [],
     },
@@ -50,7 +50,7 @@ globalThis.G ??= {}
     {
       id: 'outer', name: 'Outer run', ships: 46, trips: 138, seed: 41,
       route: [['Aurora', ['Goods', 'goods', -2484000]], ['Borealis', ['Sales', 'sales', 4002000, 0.24], ['Repairs', 'repairs', -138000]], ['Far Reach', ['Tolls', 'fees', -690000], ['Sales', 'sales', 1285010, 0.5], ['Repairs', 'repairs', -828000]], ['Aurora']],
-      fuel: [-552000, -1932000, -1197235],
+      fuel: [-552000, -1932000, -1197210],
       lost: [{ leg: 1, at: 0.62, value: 2490000 }, { leg: 1, at: 0.8, value: 2490000 }],
       short: { stops: 2, home: -552000 },
     },
@@ -106,7 +106,7 @@ globalThis.G ??= {}
     const out = -total(job, x => x < 0), back = total(job, x => x > 0), wrecks = sum(job.lost, loss => loss.value)
     return { ...job, out, back, wrecks, net: back - out - wrecks }
   })
-  const unexplained = 121845
+  const unexplained = 121800
   const room = [
     { job: 'exchange', ships: 24, each: 88000 },
     { job: 'freight', ships: 40, each: 39000 },
@@ -145,7 +145,7 @@ globalThis.G ??= {}
     },
     close,
     pushed: result - sum(booked.filter(job => close.includes(job.id)), job => job.net) + sum(room, spot => spot.ships * spot.each),
-    wallet: { opening: 11388960, laps: [1760000, 830000, 1830000, 2610000, 2130000, result], floor: 12000000 },
+    wallet: { opening: 11389000, laps: [1760000, 830000, 1830000, 2610000, 2130000, result], floor: 12000000 },
     goal: { name: 'Second Foundry', price: 48000000 },
   }
   G.steps = steps

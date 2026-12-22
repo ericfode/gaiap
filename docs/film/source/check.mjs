@@ -52,13 +52,14 @@ const checkPage = () => {
 }
 
 const results = {
-  Exchange: 8408235, Guests: 3661660, Freight: 2130615, Salvage: 1047865, 'No job': 0,
-  Vega: -300000, 'Deep ice': -1371265, Guard: -2490000, 'Outer run': -7514225,
+  Exchange: 8408200, Guests: 3661700, Freight: 2130600, Salvage: 1047800, 'No job': 0,
+  Vega: -300000, 'Deep ice': -1371300, Guard: -2490000, 'Outer run': -7514200,
 }
 const checkJobs = () => {
   Object.entries(results).forEach(([name, centi]) => same(name, resultOf(name), centi))
   say(jobs.length === 9 && jobs.every(({ result }, i) => !i || result <= jobs[i - 1].result), `${jobs.length} jobs, from the best to the worst`)
-  same('nine jobs, less what nobody can explain', sum(jobs, ({ result }) => result) - faction.unknown, 3451040)
+  same('nine jobs, less what nobody can explain', sum(jobs, ({ result }) => result) - faction.unknown, 3451000)
+  say([...jobs.map(({ result }) => result), faction.unknown].every(centi => centi % 100 === 0), 'every job and what nobody can explain are whole credits, so what is written adds up')
   same('the same from the books', week, back.more + back.less - gone.more - gone.less - gone.lost - gone.unknown)
   jobs.forEach(({ name, result }) => same(`${name} stands or hangs at 95 s`, levelOf(name, 95), result))
 }
@@ -70,12 +71,12 @@ const checkSlab = () => {
   const held = t => sum(parts(t).filter(({ name, tone }) => [from, to].includes(name) && tone !== night.short), ({ low, high }) => high - low) / rise
   const times = range(335).map(n => 96.4 + n / 100), offs = times.map(t => abs(held(t) - resultOf(to)) / 100), off = max(...offs)
   say(off < 1, `what ${to} had stays as large as it was all the way, off by at most ${off.toFixed(2)}, at ${times[offs.indexOf(off)].toFixed(2)} s`)
-  same(`${from} with its water paid`, levelOf(from, 101), 1022735)
-  same(`${to} with its water paid`, levelOf(to, 101), 1267660)
+  same(`${from} with its water paid`, levelOf(from, 101), 1022700)
+  same(`${to} with its water paid`, levelOf(to, 101), 1267700)
   same('both together, before and after', levelOf(from, 95) + levelOf(to, 95), levelOf(from, 101) + levelOf(to, 101))
 }
 
-const totalsShown = [[89.2, 0], [91.95, 15248375], [93.3, 3572885], [94, 3451040], [101, 3451040], [104.8, 11265265], [107.7, 14937265]]
+const totalsShown = [[89.2, 0], [91.95, 15248300], [93.3, 3572800], [94, 3451000], [101, 3451000], [104.8, 11265200], [107.7, 14937200]]
 const checkTotal = () => {
   totalsShown.forEach(([t, centi]) => same(`the total at ${t} s`, totalAt(t), centi))
   const frames = range(18.9 * 60).map(n => 89.1 + n / 60), lifting = t => t > lift.from && t < 100
@@ -99,7 +100,7 @@ const checkShips = () => {
     say(landings[name].every((at, i) => added(name, at) <= i * each && added(name, at + 0.1) >= (i + 1) * each - 0.001), `each ship that lands on ${name} adds one layer`)
   })
   close.forEach(name => same(`${name} is closed`, levelOf(name, 105), 0))
-  same('projected', planned, 14937265)
+  same('projected', planned, 14937200)
   same('projected, from the towers', planned, sum(jobs, ({ name }) => levelOf(name, 108)) + sum(Object.values(more)) - faction.unknown)
 }
 
