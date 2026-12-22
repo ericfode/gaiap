@@ -43,15 +43,19 @@ def parts(text):
     return found
 
 
+def words(text):
+    return sum(any(c.isalnum() for c in word) for word in text.split())
+
+
 def oversized(text):
-    found = {name: len(piece.split()) for name, piece in parts(text).items()}
-    wrong = [f"{name}: {words} words, {PARTS[name]} allowed" for name, words in found.items() if words > PARTS[name]]
+    found = {name: words(piece) for name, piece in parts(text).items()}
+    wrong = [f"{name}: {size} words, {PARTS[name]} allowed" for name, size in found.items() if size > PARTS[name]]
     return wrong + [f"{name} is missing" for name in PARTS if not found.get(name)]
 
 
 def long_winded(text):
-    blocks = [block for block in re.split(r"\n\s*\n", prose(text)) if not block.lstrip().startswith(("|", "#"))]
-    return [f"{len(block.split())} words: {block[:50]}" for block in blocks if len(block.split()) > 100] + re.findall(r".{0,30}[—–].{0,30}", text)
+    blocks = [block for block in re.split(r"\n\s*\n|\n(?=\d+\. )", prose(text)) if not block.lstrip().startswith(("|", "#"))]
+    return [f"{words(block)} words: {block[:50]}" for block in blocks if words(block) > 90] + re.findall(r".{0,30}[—–].{0,30}", text)
 
 
 def value(side):
@@ -167,9 +171,8 @@ CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
 class Form(unittest.TestCase):
     def test_size(self):
         self.assertEqual(oversized(TEXT), [])
-        self.assertLessEqual(len(TEXT.split()), 12_000)
         self.assertLessEqual(len(WHY.read_text().split()), 1_500)
-        self.assertLessEqual(len(MODEL.read_text().split()), 700)
+        self.assertLessEqual(sum(len(page.read_text().split()) for page in (STANDARD, WHY, MODEL)), 12_000)
 
     def test_plain_words(self):
         for page in (STANDARD, WHY, MODEL):

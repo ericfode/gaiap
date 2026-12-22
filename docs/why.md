@@ -11,7 +11,7 @@ One question decided most of them: does the manager run the faction better with 
 | 301, 406 | No profit before the sale. What crafting adds stands beside the books | Goods at their market price as soon as they exist | A price is an opinion until somebody pays it. With profit at the smelter, 1,000 plates that nobody wants would look like a good week |
 | 303 | One average cost for each shelf | First in, first out, or picking the units you sell | All plates on a shelf are the same. If you may pick, you pick the profit |
 | 304 | A find costs its trip, else nothing | Its market price as income, or "cost unknown" | As income, loot would be profit before anybody buys it. "Unknown" would spread to each thing you make from it |
-| 306 | Stock keeps its cost when prices fall | The lower of cost and market | One thin bid at a far station would turn a good week into a loss. `brings` shows the same fear beside the books, where it moves nothing |
+| 306 | Stock keeps its cost when prices fall | The lower of cost and market | One thin bid at a far station would turn a good week into a loss. `brings` says the same beside the books |
 | 307 | Ships never wear | Their cost spread over a life | A ship has no lifetime in this game. An invented one moves profit from week to week by opinion. What a lost ship takes to replace counts in the wheel (502) |
 | 405 | Pilot time is free | A wage for each hour | Nobody pays it. What runs out is ship hours, and `usual` says what one is worth |
 | 1008 | Shared costs stay on one line | Dividing them by ships, hours or sales | The key would decide which job looks good. A bill that says who used how much is no key but a fact |
@@ -21,10 +21,10 @@ One question decided most of them: does the manager run the faction better with 
 | Rule | We chose | Not chosen | Because |
 |---|---|---|---|
 | 403 | `gets` counts credits only, `full` adds ship hours | One number for both | They answer two questions: can I pay for it, and is it a good use of a ship? Ore takes 1.00 to mine, and 2.50 with the hours |
-| 403 | `brings` follows the depth of the bids, then takes 20% off what was really paid | The best bid, or the last price, times all units | 200 plates sell at 12.00, the next one does not. Nobody was ever ruined by a price that was too careful |
+| 403 | `brings` follows the depth of the bids, then takes 20% off what was really paid | The best bid, or the last price, times all units | 200 plates sell at 12.00, the next one does not. A price that is too careful costs you little, one that is too high costs a trip |
 | 403 | An unknown price stays empty | Zero, or the last price anybody remembers | Zero says that the goods are worthless. Empty says that somebody should go and look |
 | 405 | Hand-overs at what the taker would have paid outside | At cost, or at a price that the faction sets | At cost the miners never earn anything and the seller earns it all. A price that you set shows what you wanted to see |
-| 405 | `usual` is the average of all jobs of a kind of ship | The best job there is | The best job is full sooner or later. Differences from an average add up to zero, so nothing is counted twice |
+| 405 | `usual` is the average of all jobs of a kind of ship | The best job there is | The best job is full sooner or later. Differences from an average add up to zero |
 | 401 | Levers that need the same bid name each other | Adding all levers up | Two levers of 500 and 300 for one bid are not 800 |
 
 ## Growth
@@ -35,7 +35,7 @@ One question decided most of them: does the manager run the faction better with 
 | 503 | Old stock that nobody can replace adds nothing when it is sold | Counting it as surplus | Three good weeks from an old pile are no wheel |
 | 504 | Only your own part turns the wheel | Any growth | Loans end. A faction that was pushed stops when the pushing stops |
 | 505 | More than the turn before, at the old prices | More credits than before | When plates rise to 24.00, no ship has become better |
-| 505 | Payback as it was observed | A forecast | The first new hauler took 1.4 turns, the next 3.5. A forecast from the first would have been wrong by more than half |
+| 505 | Payback as it was observed | A forecast | The first new hauler took 1.4 turns to pay for itself. The next one took 3.5, and nothing in week 2 said so |
 | 505 | Seven verdicts, the first that fits | A score | A score hides why. Each verdict has something you can do |
 
 ## Evidence and trust
