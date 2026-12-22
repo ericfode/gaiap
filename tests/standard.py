@@ -1347,6 +1347,22 @@ class Examples(Text):
                  f"The plates cost {true['stock']} cr as before, and the {true['paid in']} cr are what the pilot paid in. Without the rule Lantern earned {sold} − {cost} = {sold - cost} cr and owned plates of {sold} cr.")
         self.has("101", "What they had bought from the group comes back as in [317] (6).")
 
+    def test_317_half_of_it_comes_back(self):
+        units, cost, price, bid, back = 10, 80, 80, 3, 5
+        stays, (kept, gone), (returned, paid) = units - back, share(cost, [back, units - back]), share(price, [back, units - back])
+        fair = stays * bid
+        self.has("317", f"A friend pays {price} cr for {units} crates that cost {cost} cr. Others bid {bid} cr each for ten of them. Two days later {back} crates come back for {returned} cr. "
+                 f"The other {stays} stay sold: {paid} − {gone} = {paid - gone} cr. Without friends they bring {stays} × {bid} = {fair} cr, and {fair} − {gone} = {up(fair - gone)} cr. What came back is no part of that.")
+        self.row("317", "In part", "What stays away is a sale of its own, at its share of the price. The independent price tests those units alone ([403])")
+        self.assertEqual((undone(kept, returned, returned), kept + gone), ({"result": 0, "stock": kept, "paid in": 0}, cost))
+        draw = random.Random(317)
+        for _ in range(300):
+            weights = [draw.randrange(20), draw.randrange(1, 20)]
+            costs, prices = share(draw.randrange(200), weights), share(draw.randrange(200), weights)
+            back_for = draw.randrange(200)
+            whole = sum(prices) - back_for - (sum(costs) - costs[0])
+            self.assertEqual(undone(costs[0], prices[0], back_for)["result"] + prices[1] - costs[1], whole)
+
     def test_317_agreed_to_come_back(self):
         cost, paid, back = 80, 100, 101
         self.has("317", f"10 plates that cost {cost} cr go to a friend for {paid} cr. Ten days later they come back for {back} cr, as agreed. "
@@ -2225,11 +2241,21 @@ class Examples(Text):
         self.assertTrue(guests + patron >= water > guests)
         self.has("607", f"Guests pay a shop {guests} cr for water that cost {water} cr, and a patron adds {patron} cr. {guests} + {patron} − {water} = {up(guests + patron - water)} cr, so the shop pays. "
                  f"Without the patron it is {guests} − {water} = {up(guests - water)} cr, so it stands among the leaks as one that looks good. "
-                 "An insurance payment for something that the shop never lost would look the same.")
+                 "An insurance payment for something that the shop never lost would look the same. "
+                 "If no guest pays anything, the patron alone does not make it pay: the shop is quiet, or costs once it has used something.")
+        judge = lambda sold, support, used: "pays" if sold and sold + support >= used else "costs" if used else "quiet"
+        self.assertEqual([judge(guests, patron, water), judge(0, patron, 0), judge(0, patron, patron - 1), judge(guests, 0, water)], ["pays", "quiet", "costs", "costs"])
+        self.drawn('D{{"Did it sell, and came back<br/>at least as much as it used?"}}', "D -- yes --> Y", 'E{{"Did it use anything,<br/>credits or hours?"}}', "E -- no --> J")
         without_help = lambda margin, support, recoveries, losses: margin - support - max(0, recoveries - losses)
         self.assertEqual([without_help(guests + patron - water, patron, 0, 0), without_help(guests + patron - water, 0, patron, 0), without_help(guests + patron - water, 0, patron, 20)], [-10, -10, 5])
         self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off",
                  "What would the margin be at an independent price, or without help?")
+
+    def test_607_one_verdict_everywhere(self):
+        sales, used = 52, 40
+        self.has("607", "Every report that names the verdict of a purpose gives this one.")
+        self.row("801", "Result, worst, best and verdict of a purpose = the same in every other report that names it ([607])", f"{sales - used} = {sales - used}")
+        self.row("805", "Which verdict does each purpose have?", "[607] (6)")
 
     def test_607_hours_in_goods(self):
         mine, refinery, shop, made, sold, margin = 4, 2, 1, 10, 5, 40
@@ -2385,6 +2411,17 @@ class Examples(Text):
         self.has("805", f"{units} lamps took wire for {wire} cr and {units} crystals that nobody priced. They are sold for {sold} cr. Crystals are offered at {crystal} cr, lamps at {lamp} cr. "
                  f"At worst the lamps cost {wire} + {units} × {crystal} = {worst} cr, and {sold} − {worst} = +{sold - worst} cr still pays. "
                  f"To put the price of a lamp on top would count the wire twice: {sold} − {wire} − {units} × {lamp} = {up(sold - wire - units * lamp)} cr.")
+
+    def test_805_two_rows_at_once(self):
+        cost, price = 80, 152
+        shown = price - cost
+        histories = [shown, 0 - cost, 0]
+        added = shown + sum(history - shown for history in histories)
+        self.assertEqual((min(histories), added), (-cost, -price))
+        self.has("805", "If several rows fit, take the worst and the best of all of them, never their sum.",
+                 f"A friend pays the shop {price} cr for 10 crates that cost {cost} cr. Nobody else bids for crates, and the sale has no record. The shop shows {price} − {cost} = {shown} cr. "
+                 f"If the friend's price is worth nothing, it made 0 − {cost} = {up(-cost)} cr. If there was no sale, it made 0 cr. At worst it is {up(min(histories))} cr. "
+                 f"To add both would count the same {price} cr twice: {shown} − {price} − {shown} = {up(added)} cr.")
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
@@ -2693,6 +2730,23 @@ class Examples(Text):
         self.assertEqual([tested([90, 110], at), tested([90, 109], at), tested([75, 125], at)], [90, 109, None])
         in_use = lambda seen, came, end: next((time for time in (tested(seen, came), tested(seen, end)) if time is not None), None)
         self.assertEqual([in_use(seen, 24, 168) for seen in ([30, 160], [160], [80], [30])], [30, 160, None, 30])
+
+    def test_403_one_offer_for_two_deals(self):
+        units, first, second, ask = 10, 50, 60, 7
+        depths = [(ask, units)]
+        tested = []
+        for paid in (first, second):
+            wanted, fair = units, 0
+            for price, depth in list(depths):
+                taken = min(wanted, depth)
+                depths[depths.index((price, depth))] = (price, depth - taken)
+                wanted, fair = wanted - taken, fair + taken * price
+            tested.append(None if wanted else fair - paid)
+        self.assertEqual(tested, [units * ask - first, None])
+        self.has("403", "The best price comes first, each for as many units as its depth. An offer serves each of its units once ([401]), the earlier deal first.",
+                 f"A friend sells Lantern {units} plates for {first} cr, and some hours later {units} more for {second} cr. Vega asks {ask} cr each for {units} plates. "
+                 f"The first ten were {units} × {ask} − {first} = {units * ask - first} cr too cheap. For the second ten nobody else had any, so what the friend gave with them is unknown.")
+        self.has("401", "Across all sites, the quantity assigned to one bid cannot exceed its depth. The same holds for each ask, pilot, ship, production slot and unit of stock.")
 
     def test_403_two_places(self):
         units, paid, here, far = 10, 10, 6, 2

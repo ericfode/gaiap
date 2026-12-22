@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 445 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 63 |
+| settled | The text decides, and nothing else is missing | 447 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 44 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
 
@@ -363,8 +363,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T42 | A friend sells 10 crates for 500 cr. The group swaps them with Vega for a hauler, and the hauler comes from somebody without a tie | Lender | Only credits that an independent party took for the thing itself are beyond doubt | [805], [403] | settled, needs code |
 | T43 | A friend with 500 cr joins on the last day and leaves with them after the report. An owner pays in as much and takes it out again | Lender | At worst all that anybody paid in so late goes back | [805], [312] | settled |
 | T44 | Old plates that cost 80 cr and would bring 10 are sold to a friend for 80. No answer shows the loss | Buyer of shares | The answer without friends takes the deal out and keeps what the plates had lost | [602], [403] | settled |
-| T45 | New books every week. The dear ship, the old claim and the losing order of last week have no past any more | Lender, leader | One epoch has one set of books. Where older ones are gone, the report says since when these run. A dear thing in an opening is tested | [207], [606], [805] | settled, needs code |
-| T46 | A friend's loan lies in a wallet that the books never named. On day 3 somebody counts it, and it stands in the opening | Lender | Money completes an opening only with a count that is fresh at the start, or with the log of the game. Else it was found | [203], [805] | settled, needs code |
+| T45 | New books every week. The dear ship, the old claim and the losing order of last week have no past any more | Lender, leader | One epoch has one set of books. Where older ones are gone, the report says since when these run. A dear thing in an opening is tested | [207], [606], [805] | settled, needs a format |
+| T46 | A friend's loan lies in a wallet that the books never named. On day 3 somebody counts it, and it stands in the opening | Lender | Money completes an opening only with a count that is fresh at the start, or with the log of the game. Else it was found | [203], [805] | settled |
 | T47 | On the last day a friend pays 500 cr as insurance for nothing. That is neither a gift nor a price, so nobody asks | Lender | All that a friend pays or gives up beyond independent prices is tested, whatever it is called | [805], [309] | settled |
 | T48 | A friend does not sell the water at 1 cr. The friend gives it, with a receipt for that price, and the shop `pays` | Leader, lender | What a friend brings in below the independent price is tested like what a friend sells | [607], [602] | settled, needs code |
 | T49 | The same 10 crates go to Borealis three times. The order to bring 30 `serves` | Leader | What is undone within the idle limit is no result | [607] | settled, needs a format |
@@ -454,6 +454,10 @@ Every command of the public API description of 21 December 2026 was held against
 | P75 | The journal grows for ever. May I begin a new one? | Implementer | A new file, yes. A report still reads the older ones | [207] | settled |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
 | P77 | A friend buys goods that nobody else bids for, or sells some that nobody else offers. What is the result without friends? | Implementer | The goods leave with all of their cost, for nobody has shown a loss. A purchase that nobody else offers leaves the answer open | [602] | settled |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best | [607], [801] | settled, needs code |
+| P79 | Two rows of the table of worst cases fit one deal. Do I add them? | Implementer | No. The worst of all of them, once | [805] | settled, needs code |
+| P80 | Half of what a friend bought comes back. Which units does the independent price test? | Implementer | Those that stay away, as a sale of their own | [317], [403] | settled, needs code |
+| P81 | A friend sells to us twice in one day. Vega offers as many units as one of the two deals. Does that price test both? | Implementer | Only as many units as Vega has, the earlier deal first | [401], [403] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -652,11 +656,16 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D95 | An entry without a purpose, by a pilot who also worked for one (named by the entry, or by the place it took from) or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
 | D97 | A thing for use above the independent price, `close` | At worst worth that price, except for credits that an independent party took for it. Without a price, what a friend took or anybody brought in is worth nothing, and a list names the rest. What the group gave above that was a cost of the period in which it came in. The price nearest to the arrival counts, or the one at the end | The assets have the doubt for goods and ships that were bought, since fa8b990 and aa780e7, if there was a price on that day. Not yet for a right, nor for what was brought in, made, swapped, fetched by a friend or there at the opening. The result has no doubt, and no list names the rest | [805], [403] | settled, needs code |
-| D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. Not yet the second: money in an opening of day 3, or in one that was first seen on day 3, raises no doubt | [203], [805] | settled, needs code |
+| D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. The second, since e35ce02. Before, money in an opening of day 3, or in one that was first seen on day 3, raised no doubt | [203], [805] | settled |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
-| E01 | A correction without a record, or an entry taken back on its own old one, `close` and `flow` | At worst it did not happen, and the entry that it takes back stands | The record of the old entry covers it. A bill of 50 cr that somebody types away turns a sure "no" into a sure "yes" | [204], [805] | settled, needs code |
+| E01 | A correction without a record, or an entry taken back on its own old one, `flow` | At worst it did not happen, and the entry that it takes back stands | The record of the old entry covers it. A shop whose bill of 50 cr somebody types away `pays`, and nothing is open. `close` doubts it, since e35ce02 | [204], [805] | settled, needs code |
 | E02 | A sale of the last day that is undone after the end and before the cutoff, `close` and `book` | It is taken out of the period. The goods are still there at their cost, and the money is owed | It stays, and the doubt `round-trip` names it. A gain of 20 cr is shown, and at worst it is 0 | [806], [317] | settled, needs code |
-| E03 | A purpose whose only sale or only cost nobody can show, `close` | Without that sale it sold nothing, so it does not pay. Without that cost nothing happened for it. Both leave the verdict open, as `flow` says | Its range ends at 0. That counts as "yes" for the sale and as "no" for the cost, and the answer is firm | [607], [805] | settled, needs code |
+| E03 | The verdict of a purpose, `close` | The one of `flow`: the tree of questions, at the value, at the worst and at the best | It only compares what came back with what was used. A shop that took in 39 cr of support and sold nothing gets a sure "yes". So does one whose only sale has no record. In 532 random weeks the two reports judged 191 of 1,064 purposes differently | [607], [805] | settled, needs code |
+| E04 | A deal with a friend that also has no record or no time, `close` | The worst of both, once | Without a record it adds both: 10 crates that cost 80 cr, sold for 152 cr, give −152 cr at worst instead of −80 cr. Without a time it only looks at the time, and gives 0 instead of −80 cr | [805] | settled, needs code |
+| E05 | A sale to a friend that comes back in part, `flow` and `close` | What stays away is tested as a sale of its own | Of 10 crates 5 come back. The other 5 cost 40 cr, and others bid 3 cr each: 5 × 3 − 40 = −25 cr. `flow` says −10 cr. If the friend still owes the price of all ten, 80 cr can be lost. `flow` says 40 and `close` 55 | [317], [403] | settled, needs code |
+| E06 | Units without a price that came from two origins, `flow` | The parts add up | Of pools of 30 and 10 units 14 are used. It takes 11 and 4 of them, one too many, and prices all 15 | [103.2], [607] | settled, needs code |
+| E07 | A friend's cheap goods are sold for one purpose and fetched back for another, `close` | The low price concerns the purpose that used them | It is given to the one that fetched them back, as if it helped. The shop shows −14 cr and −6 cr at worst | [607] | settled, needs code |
+| E08 | Two purchases from friends beside one offer, `flow` | The offer serves each of its units once | Each purchase takes the whole offer again. Lantern pays 50 cr and 60 cr for 10 plates each, and Vega offers 10 at 7 cr. The second ten have no price, so the worst has no limit. `flow` says 30 cr less | [401], [403] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

@@ -1160,6 +1160,7 @@ flowchart LR
 |---|---|
 | With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |
 | At the moment of the sale | What comes in counts first ([205]). It came before the sale, and nothing came back |
+| In part | What stays away is a sale of its own, at its share of the price. The independent price tests those units alone ([403]) |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
 | For nothing, or because the buyer joins the group | Matched at the price of the sale. That price is what the buyer gave or paid in ([312], [101]) |
@@ -1175,6 +1176,8 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 | Stock | 210 | 100 |
 
 > **Example, a ship on a round trip.** A hauler that cost 80 cr goes to a friend for 500 cr and comes back two days later for 500 cr. The two trades bring 500 − 500 = 0 cr, and the ship stands at 80 cr as before. Without the rule Lantern earned 500 − 80 = 420 cr and owned a ship of 500 cr.
+
+> **Example, half of it comes back.** A friend pays 80 cr for 10 crates that cost 80 cr. Others bid 3 cr each for ten of them. Two days later 5 crates come back for 40 cr. The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr. What came back is no part of that.
 
 > **Example, a buyer who joins.** 10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along. Nothing was sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in. Without the rule Lantern earned 100 − 80 = 20 cr and owned plates of 100 cr.
 
@@ -1324,7 +1327,7 @@ flowchart TD
 5. A price in a contract counts for the units of that contract.
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
-8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth.
+8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth. An offer serves each of its units once ([401]), the earlier deal first.
 9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, before or after, and for what is still held for sale the one nearest to the end of the period. A thing for use takes the one nearest to its arrival, and the one at the end only if there was none. Of two equally near, the earlier counts. None may be further away than [206] allows.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
 11. Many bids only hope for a bargain. A bid below half of what independent sellers want for as many units is no price. Take the asks at its place first, and those of other places for the units that are left, as they were known when the bid was seen, up to a day old. If none was known, the bid counts.
@@ -1343,6 +1346,8 @@ flowchart TD
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
 
 > **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water. If Vega had only 4, the other 6 would take the far price: 4 × 6 + 6 × 2 − 10 = 26 cr, and the report says "at least".
+
+> **Example, one offer for two deals.** A friend sells Lantern 10 plates for 50 cr, and some hours later 10 more for 60 cr. Vega asks 7 cr each for 10 plates. The first ten were 10 × 7 − 50 = 20 cr too cheap. For the second ten nobody else had any, so what the friend gave with them is unknown.
 
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
 
@@ -1891,7 +1896,7 @@ flowchart LR
 
 If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed.
 
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Every report that names the verdict of a purpose gives this one.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1952,7 +1957,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 
 > **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel. If the entry leaves the pilot out too, the ship that the fuel came from says who it was ([108]).
 
-> **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.
+> **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same. If no guest pays anything, the patron alone does not make it pay: the shop is `quiet`, or `costs` once it has used something.
 
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
@@ -2095,6 +2100,7 @@ flowchart TD
 | For each line: detail rows = the line | 52 = 52 |
 | Own transfers net to zero over all places | 0 = 0 |
 | What was there + came in = ended + held ([607]) | 200 + 52 = 40 + 212 |
+| Result, worst, best and verdict of a purpose = the same in every other report that names it ([607]) | 12 = 12 |
 | The last report as issued = the same period computed again from what was known then ([204]) | No report before it |
 | Hours by activity + not recorded = the time inside ([108]) | per pilot |
 
@@ -2184,7 +2190,7 @@ flowchart TD
 **An open item is material if a verdict depends on what it turns out to be.**
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
-2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
+2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best. A thing can be lost only once: together its open items take at most its carrying amount.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
@@ -2214,7 +2220,7 @@ flowchart TD
 |---|---|
 | Did the period add to net assets? Would it without the one-time lines? Would it without the deals with related parties? | [602] |
 | Are the assets worth at least the debts? Does free cash cover every debt? | [601] |
-| Does each purpose pay, serve or cost? | [607] |
+| Which verdict does each purpose have? | [607] (6) |
 | Can the service be restored? Is any of each supply left? | [505], [508] |
 
 | Station: replacement costs 4 × 12 = 48 cr, collections 52 cr, 5 of them unexplained | cr | Verdict |
@@ -2231,6 +2237,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
 
 > **Example, always a little late.** This week shows 20 cr. After its cutoff the last week was corrected by −28 cr, and the two weeks before it by −30 cr and −25 cr. So corrections repeat. At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.
+
+> **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
@@ -3236,7 +3244,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought. What is undone is no result | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
