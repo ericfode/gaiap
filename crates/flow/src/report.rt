@@ -24,6 +24,7 @@ use crate::purposes::{self, Purposes};
 use crate::refs::{Refs, name, words};
 use crate::repeats::Repeats;
 use crate::roles::Spot;
+use crate::rulings;
 use crate::scope::{Registry, Scope};
 use crate::spending;
 use crate::strays::Strays;
@@ -62,7 +63,7 @@ pub fn head(scope: &Scope, format: &str) -> Vec<(&'static str, J)> {
         ("period", period(scope))]
 }
 
-pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
+pub fn document(scope: &Scope, mut owned: Owned, statement: Option<&str>, limits: &Limits) -> R<J> {
     let (unused, ties) = (std::mem::take(&mut owned.unused), std::mem::take(&mut owned.ties));
     let sums = graph::sums(scope);
     let totals = Totals::new(scope, &sums)?;
@@ -81,8 +82,11 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let opened = open::find(scope, &totals.roots, &sums, &repeats);
     let all = purposes::gather(scope, &registry, &lives, &tanks, &sums, &rows, &pots, &books.shadows, &Commons::new(scope, &registry, &owned.lots)?, &opened, &owned.lots, &ties);
     let strays = Strays::new(owned, books.shadows.bare.clone(), books.shadows.marks.clone());
-    let gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
-    let verdicts = acts::verdicts(scope, &registry, &all, &gaps);
+    let mut gaps = gaps::gather(scope, &registry, &lives, repeats, &Facts { roots: &totals.roots, all: &all, opened: &opened, places: &places, strays: &strays, turns: &turns });
+    let mut rulings = statement.map(|text| rulings::read(text, scope, &registry, &all)).transpose()?;
+    if let Some(rulings) = &mut rulings { rulings.widen(&mut gaps, &all); }
+    let mut verdicts = acts::verdicts(scope, &registry, &all, &gaps);
+    if let Some(rulings) = &rulings { rulings.rule(&mut verdicts); }
     let mandates = authority::review(scope, &registry, &opened.rows);
     let crew = pilots::gather(scope, &places);
     let fleet = fleet::gather(scope, &sums);
@@ -100,10 +104,11 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     checks.extend(balanced(scope, "goods-carry-their-work", &worked(&all)));
     let cuts = cuts::gather(scope, &sums, &places);
     checks.extend(cuts.checks(all.owns.iter().map(|own| own.result()).sum(), ties.iter().sum()));
+    if let Some(rulings) = &rulings { checks.push(rulings.agree(&verdicts)); }
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
-        ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })), ("materiality", big(scope.policy.materiality as i128)), ("limits", asked(scope)),
+        ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })), ("materiality", big(scope.policy.materiality as i128)), ("limits", asked(scope)), ("statement", match &rulings { Some(rulings) => rulings.row(), None => J::Null }),
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
         ("origins", origins), ("purposes", acts::list(scope, &registry, &lives, &all, &gaps, &verdicts, &mandates, &watch::gather(scope, &registry, &sums), room, limits.ends)), ("pilots", pilots::list(scope, &crew, room)),

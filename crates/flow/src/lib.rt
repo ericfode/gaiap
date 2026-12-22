@@ -42,6 +42,7 @@ pub mod gaps;
 pub mod authority;
 pub mod acts;
 pub mod watch;
+pub mod rulings;
 pub mod pilots;
 pub mod fleet;
 pub mod cuts;
@@ -53,7 +54,7 @@ pub mod compare;
 pub mod options;
 
 pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--trace ENTRY | --origin KEY | --end END | --purpose ID]
-       [--refs N|all] [--edges N|all] [--origins N|all] [--ends N|all] [--rows N|all] [--findings N|all] [--apart N|all] [--all]
+       [--statement STATEMENT.json] [--refs N|all] [--edges N|all] [--origins N|all] [--ends N|all] [--rows N|all] [--findings N|all] [--apart N|all] [--all]
        gaiap flows --compare FLOWS.json LATER.json";
 
 pub fn cli(args: &[String]) -> R<String> {
@@ -67,6 +68,7 @@ pub fn cli(args: &[String]) -> R<String> {
     moments::settle(&mut scope);
     let owned = owners::find(&scope)?;
     scope.give(&owned.gifts)?;
-    let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, owned, &options.limits)? };
+    let statement = options.statement.as_ref().map(|path| file(path)).transpose()?;
+    let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, owned, statement.as_deref(), &options.limits)? };
     Ok(out.render())
 }

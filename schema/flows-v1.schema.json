@@ -620,7 +620,7 @@
     "doubt": {
       "enum": [
         "unexplained-receipt", "unexplained-payment", "missing-goods", "unpriced-input", "no-time", "same-receipt", "no-evidence", "unknown-party",
-        "friend-price", "friend-owes", "sits-still", "late-receipts", "loss-elsewhere", "no-purpose"
+        "friend-price", "friend-owes", "sits-still", "late-receipts", "loss-elsewhere", "no-purpose", "statement"
       ]
     },
     "range": {
@@ -629,7 +629,7 @@
       "required": ["low", "high", "gaps"],
       "properties": {
         "low": {"$ref": "#/$defs/signed-or-none"},
-        "high": {"$ref": "#/$defs/signed"},
+        "high": {"$ref": "#/$defs/signed-or-none"},
         "gaps": {
           "type": "array",
           "items": {
@@ -639,7 +639,7 @@
             "properties": {
               "what": {"$ref": "#/$defs/doubt"},
               "low": {"$ref": "#/$defs/signed-or-none"},
-              "high": {"$ref": "#/$defs/signed"},
+              "high": {"$ref": "#/$defs/signed-or-none"},
               "count": {"$ref": "#/$defs/count"},
               "entries": {"$ref": "#/$defs/entries"}
             }
@@ -809,8 +809,8 @@
         "cost-exceeds-revenue", "friend-owes", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on",
         "late-receipts", "loss-elsewhere", "missing-goods", "no-evidence", "no-goal-set", "no-purpose", "no-purpose-named", "no-result-recorded",
         "no-time", "not-in-the-policy", "nothing-happened", "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven",
-        "revenue-covers-cost", "same-receipt", "sits-still", "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input",
-        "value-still-held"
+        "revenue-covers-cost", "same-receipt", "sits-still", "statement", "unexplained-payment", "unexplained-receipt", "unknown-party",
+        "unpriced-input", "value-still-held"
       ]
     },
     "purpose": {
@@ -1351,18 +1351,35 @@
       "required": ["part", "amount"],
       "properties": {"part": {"type": "string", "minLength": 1}, "amount": {"$ref": "#/$defs/signed"}}
     },
+    "hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "flows": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "format", "entity", "source", "epoch", "period", "pools", "materiality", "limits", "entries", "corrections", "undated", "nodes", "edges",
-        "sources", "ends", "origins", "purposes", "pilots", "cuts", "findings", "attributed", "checks", "detail"
+        "format", "entity", "source", "epoch", "statement", "period", "pools", "materiality", "limits", "entries", "corrections", "undated", "nodes",
+        "edges", "sources", "ends", "origins", "purposes", "pilots", "cuts", "findings", "attributed", "checks", "detail"
       ],
       "properties": {
         "format": {"const": "gaiap-flows/1"},
         "entity": {"$ref": "#/$defs/name"},
         "source": {"$ref": "#/$defs/name"},
         "epoch": {"$ref": "#/$defs/name"},
+        "statement": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["journal", "policy", "judged", "wider"],
+              "properties": {
+                "journal": {"$ref": "#/$defs/hash"},
+                "policy": {"$ref": "#/$defs/hash"},
+                "judged": {"$ref": "#/$defs/count"},
+                "wider": {"$ref": "#/$defs/count"}
+              }
+            },
+            {"type": "null"}
+          ]
+        },
         "period": {"$ref": "#/$defs/period"},
         "pools": {"enum": ["place", "entity"]},
         "materiality": {"$ref": "#/$defs/count"},

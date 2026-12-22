@@ -109,6 +109,7 @@ pub fn document(first: &str, second: &str) -> R<J> {
             return Err(format!("The reports differ in {key}: {} and {}. Print the first one again under the same rules", word(a.doc, key)?, word(b.doc, key)?));
         }
     }
+    if a.doc.at("statement")?.is_null() != b.doc.at("statement")?.is_null() { return Err("Only one of the reports took the verdicts of a statement. Print both with a statement, or both without".to_string()); }
     let relation = relation(&a, &b)?;
     let mut changes = Vec::new();
     let ids: BTreeSet<&str> = a.purposes.keys().chain(b.purposes.keys()).copied().collect();
@@ -166,13 +167,13 @@ fn label(page: &Page) -> R<J> {
     Ok(obj(vec![("period", page.doc.at("period")?.clone()), ("spanMs", big(page.to - page.from)), ("entries", page.doc.at("entries")?.clone())]))
 }
 
-fn num(row: &J, key: &str) -> R<i128> {
+pub fn num(row: &J, key: &str) -> R<i128> {
     let text = row.at(key)?.text().map_err(|_| format!("{key} is not a decimal string"))?;
     let value = text.parse::<i128>().map_err(|_| format!("{key} is not a decimal string"))?;
     if value.to_string() == text { Ok(value) } else { Err(format!("{key} is not a canonical decimal string")) }
 }
 
-fn word<'a>(row: &'a J, key: &str) -> R<&'a str> {
+pub fn word<'a>(row: &'a J, key: &str) -> R<&'a str> {
     let value = row.at(key)?;
     if value.is_null() { Ok("") } else { value.text() }
 }

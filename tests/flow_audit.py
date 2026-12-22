@@ -146,12 +146,11 @@ def lasted(key, row, rows):
 
 
 def ranged(key, row, result):
-    low, high = row["range"]["low"], number(row["range"]["high"])
-    gaps = row["range"]["gaps"]
-    need(high == result + total(gaps, "high"), "the high end of", key)
-    unlimited = any(gap["low"] is None for gap in gaps)
-    need((low is None) == unlimited, "the low end of", key)
-    need(unlimited or number(low) == result + total(gaps, "low"), "the low end of", key)
+    for end in ("low", "high"):
+        limit, gaps = row["range"][end], row["range"]["gaps"]
+        unlimited = any(gap[end] is None for gap in gaps)
+        need((limit is None) == unlimited, "the", end, "end of", key)
+        need(unlimited or number(limit) == result + total(gaps, end), "the", end, "end of", key)
 
 
 def allowed(key, row):

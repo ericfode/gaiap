@@ -151,7 +151,7 @@ impl Case {
 
     fn high(&self, gap: &Gap) -> Case {
         Case {
-            result: self.result.map(|sum| sum + gap.high), cost: self.cost.map(|sum| sum - (gap.high - gap.more.all).max(0)), sales: self.sales + gap.more.sales,
+            result: self.result.map(|sum| if gap.endless { i128::MAX / 4 } else { sum + gap.high }), cost: self.cost.map(|sum| sum - (gap.high - gap.more.all).max(0)), sales: self.sales + gap.more.sales,
             stirred: self.stirred || gap.wakes[1], results: self.with(&gap.likely), ..*self
         }
     }

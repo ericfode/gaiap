@@ -1,0 +1,83 @@
+use std::collections::BTreeMap;
+use ledger::write::big;
+use wire::{J, R, obj, parse, s};
+use crate::acts::Verdict;
+use crate::compare::{num, word};
+use crate::gaps::{Doubt, Found, Gap, range};
+use crate::purposes::Purposes;
+use crate::report::head;
+use crate::scope::{Registry, Scope};
+use crate::totals::Check;
+
+const PAYS: &str = "pays:purpose:";
+const WORDS: [(&str, &str); 5] = [("yes", "pays"), ("no", "costs"), ("unfinished", "unfinished"), ("feeds", "feeds"), ("quiet", "quiet")];
+
+struct Ruling {
+    low: Option<i128>,
+    high: Option<i128>,
+    word: Option<&'static str>,
+}
+
+pub struct Rulings {
+    of: BTreeMap<usize, Ruling>,
+    made_from: Vec<(&'static str, J)>,
+    wider: usize,
+}
+
+pub fn read(text: &str, scope: &Scope, registry: &Registry, all: &Purposes) -> R<Rulings> {
+    let doc = parse(text).map_err(|e| format!("The statement: {e}"))?;
+    for (key, ours) in head(scope, "gaiap-statement/1") {
+        if !doc.at(key)?.same(&ours) { return Err(format!("The statement has another {key} than this report: {} and not {}", doc.at(key)?.render(), ours.render())); }
+    }
+    let rules = doc.at("rules")?;
+    let mut out = Rulings { of: BTreeMap::new(), made_from: vec![("journal", s(rules.at("journal")?.text()?)), ("policy", s(rules.at("policy")?.text()?))], wider: 0 };
+    for row in doc.at("verdicts")?.list()? {
+        let Some(id) = word(row, "id")?.strip_prefix(PAYS) else { continue };
+        let wrong = |e: String| format!("The statement about the purpose {id}: {e}");
+        let Some(at) = registry.rows.iter().position(|one| one.id == id) else { return Err(wrong("nothing here names that purpose".to_string())); };
+        let ruling = judged(row, all.judged(at).result()).map_err(wrong)?;
+        if out.of.insert(at, ruling).is_some() { return Err(wrong("it stands there twice".to_string())); }
+    }
+    Ok(out)
+}
+
+fn judged(row: &J, ours: i128) -> R<Ruling> {
+    let theirs = num(row, "value")?;
+    if theirs != ours { return Err(format!("{theirs} there and {ours} here, so the two reports were made from different entries or rules")); }
+    let limit = |key: &str| if row.at(key)?.is_null() { Ok(None) } else { num(row, key).map(Some) };
+    let (low, high) = (limit("low")?, limit("high")?);
+    if low.is_some_and(|low| low > ours) || high.is_some_and(|high| high < ours) { return Err(format!("its range does not reach its own value {ours}")); }
+    let said = row.at("answer")?.text()?;
+    let Some((_, plain)) = WORDS.iter().find(|pair| pair.0 == said) else { return Err(format!("the answer {said} is no verdict")); };
+    Ok(Ruling { low, high, word: if row.at("firm")?.flag().map_err(|_| "firm is neither true nor false".to_string())? { Some(*plain) } else { None } })
+}
+
+impl Rulings {
+    pub fn widen(&mut self, found: &mut Found, all: &Purposes) {
+        for (at, theirs) in &self.of {
+            let (low, high) = range(all.judged(*at).result(), found.judged(*at));
+            let less = match (low, theirs.low) { (None, _) => Some(0), (_, None) => None, (Some(ours), Some(theirs)) => Some((theirs - ours).min(0)) };
+            let more = match (high, theirs.high) { (None, _) => Some(0), (_, None) => None, (Some(ours), Some(theirs)) => Some((theirs - ours).max(0)) };
+            if (less, more) == (Some(0), Some(0)) { continue; }
+            found.widen(*at, Gap::between(less, more));
+            self.wider += 1;
+        }
+    }
+
+    pub fn rule(&self, verdicts: &mut [Verdict]) {
+        for (at, theirs) in &self.of {
+            if theirs.word.is_none() && verdicts[*at].word != "unknown" { (verdicts[*at].word, verdicts[*at].because) = ("unknown", Doubt::Statement.name()); }
+        }
+    }
+
+    pub fn agree(&self, verdicts: &[Verdict]) -> Check {
+        let alike = self.of.iter().filter(|(at, theirs)| verdicts[**at].word == "unknown" || Some(verdicts[**at].word) == theirs.word).count();
+        Check::new("verdicts-agree-with-the-statement", self.of.len() as i128, alike as i128)
+    }
+
+    pub fn row(&self) -> J {
+        let mut out = self.made_from.clone();
+        out.extend([("judged", big(self.of.len() as i128)), ("wider", big(self.wider as i128))]);
+        obj(out)
+    }
+}

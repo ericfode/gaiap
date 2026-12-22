@@ -1046,7 +1046,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let Some(asked) = near(due, HOUR) else { continue };
             let [ever, late] = told[at];
             let (amount, part) = (short(whole, if self.all.life(at).is_some() { ever } else { late }), short(&self.all.wholes[at], late));
-            if range(whole.result(), self.gaps.judged(at)).1.saturating_mul(HOUR) >= due || amount <= 0 { continue; }
+            if range(whole.result(), self.gaps.judged(at)).1.is_none_or(|best| best.saturating_mul(HOUR) >= due) || amount <= 0 { continue; }
             for up in self.registry.path(at) { told[up] = [told[up][EVER] + amount, told[up][NOW] + amount.min(part.max(0))]; }
             let mut refs = Refs::new();
             for below in 0..self.registry.rows.len() {

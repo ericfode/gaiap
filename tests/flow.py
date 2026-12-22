@@ -227,14 +227,14 @@ class Weeks(Case):
     PARTS = cr({"guest-water": {"started": 30, "quantity": 2560, "place": 600, "price": 600, "cost": -240, "other:other-costs:rent": -50},
         "scrap-trade": {"stopped": -150}, "plate-trade": {"started": 300}})
 
-    def compared(self, first, second):
+    def change(self, first, second):
         pages = [self.write(f"{name}.json", answer(STORIES / "weeks.ndjson", STORIES / f"{name}.policy.json")) for name in (first, second)]
         page = json.loads(answer("--compare", *pages))
         self.assertEqual(of(page["checks"], holds=False), [])
         return page
 
     def test_the_change_is_split_into_price_quantity_mix_and_new_work(self):
-        page = self.compared("week-1", "week-2")
+        page = self.change("week-1", "week-2")
         self.assertEqual((page["relation"], [page["result"][key] for key in ("before", "after", "change")]), ("next", cr(["6010", "9660", "3650"])))
         self.assertEqual(amounts(page["result"]["parts"], "part"), {"quantity": 262128, "mix": -6128,
             **cr({"started": 330, "stopped": -150, "place": 600, "price": 600, "cost": -240, "other:other-costs:rent": -50})})
@@ -246,7 +246,7 @@ class Weeks(Case):
         self.assertEqual({row["id"]: row["status"] for row in page["purposes"] if row["id"] in self.PARTS}, {"guest-water": "continued", "scrap-trade": "stopped", "plate-trade": "started"})
 
     def test_the_change_is_cut_by_place_item_and_party(self):
-        cuts = {cut["by"]: {row["id"]: (row["before"], row["after"]) for row in cut["rows"] if row["change"] != "0"} for cut in self.compared("week-1", "week-2")["cuts"]}
+        cuts = {cut["by"]: {row["id"]: (row["before"], row["after"]) for row in cut["rows"] if row["change"] != "0"} for cut in self.change("week-1", "week-2")["cuts"]}
         self.assertEqual(cuts["place"], cr({"borealis": ("3150", "5400"), "aurora": ("2860", "3960"), "foundry": ("0", "300")}))
         self.assertEqual(cuts["item"], cr({"water": ("6000", "9360"), "plates": ("0", "300"), "oxygen": ("160", "320"), "scrap": ("150", "0"), None: ("-300", "-350"), "ice": ("0", "30")}))
         self.assertEqual(cuts["party"], cr({"guest": ("6310", "10010"), "kestrel": ("-300", "-350")}))
@@ -276,11 +276,11 @@ class Weeks(Case):
         self.assertEqual([(line["line"], line["item"], line["native"]) for line in row["lines"]], [("disposal-gains", "hauler", {"unit": "item:hauler", "before": "1", "after": "2"})])
 
     def test_a_late_bill_restates_the_first_week(self):
-        page = self.compared("week-1", "week-1-again")
+        page = self.change("week-1", "week-1-again")
         self.assertEqual((page["relation"], page["result"]["change"]), ("restates", cr("-120")))
         [cash] = of(page["ends"], unit="cr", line="cash")
         self.assertEqual((cash["before"], cash["after"]), cr(("56010", "55890")))
-        restated = self.compared("week-1", "week-2")["restated"]
+        restated = self.change("week-1", "week-2")["restated"]
         self.assertEqual([(row["line"], row["change"]) for row in restated if row["unit"] == "cr"], [("cash", cr("-120"))])
 
 
@@ -3620,6 +3620,119 @@ class Owners(Case):
         self.assertEqual({row["lot"]: row["atLeast"] for row in self.purpose(page, "shop")["waiting"]}, {"claim-1": True, "claim-2": False})
 
 
+class Rulings(Case):
+    def shop(self, *orders, to="guest"):
+        books = Store(1000)
+        for at, (hour, name, price) in enumerate(orders or ((24, "shop", 50),)):
+            books.buy(f"b{at}", hour, "crate", 3, 30, f"purpose={name}")
+            books.sell(f"s{at}", hour + 1, "crate", 3, 30, price, f"purpose={name} party={to}")
+        return books
+
+    def statement(self, rules, *verdicts, **other):
+        rows = [{"id": "earned", "unit": "cr", "value": "0", "low": "0", "high": "0", "answer": "even", "firm": True}]
+        rows += [{"id": f"pays:purpose:{name}", "subject": name, "value": str(value), **{key: end if end is None else str(end) for key, end in (("low", low), ("high", high))}, "answer": answer, "firm": firm} for name, low, value, high, answer, firm in verdicts]
+        page = {"format": "gaiap-statement/1", "entity": "lantern", "source": "books", "epoch": "s1", "period": rules["period"], "rules": {"journal": "sha256:" + "a" * 64, "policy": "sha256:" + "b" * 64}, "verdicts": rows}
+        return self.write("statement.json", json.dumps({**page, **other}))
+
+    def ruled(self, books, rules, *verdicts):
+        return self.flows(books, rules, "--statement", self.statement(rules, *verdicts))
+
+    def test_a_verdict_is_as_doubtful_as_the_more_careful_report(self):
+        rules, alone = policy([purpose("shop", None, "earn")]), ("pays", "revenue-covers-cost")
+        self.assertIsNone(self.flows(self.shop(), rules)["statement"])
+        for said, judged, ends in (
+                ((-10, 20, 20, "yes", False), ("unknown", "statement"), (-10, 20, [(-30, 0)])), ((-10, 20, 35, "yes", False), ("unknown", "statement"), (-10, 35, [(-30, 15)])),
+                ((None, 20, None, "yes", False), ("unknown", "statement"), (None, None, [(None, None)])), ((5, 20, None, "yes", True), alone, (5, None, [(-15, None)])),
+                ((20, 20, 20, "yes", True), alone, (20, 20, [])), ((20, 20, 20, "yes", False), ("unknown", "statement"), (20, 20, []))):
+            page = self.ruled(self.shop(), rules, ("shop", *said))
+            row = self.purpose(page, "shop")
+            number = lambda text: text and int(text)
+            with self.subTest(said):
+                self.assertEqual(self.judged(page, "shop"), judged)
+                self.assertEqual((number(row["range"]["low"]), number(row["range"]["high"]), [(number(gap["low"]), number(gap["high"])) for gap in row["range"]["gaps"]]), ends)
+                self.assertEqual({gap["what"] for gap in row["range"]["gaps"]}, {"statement"} if ends[2] else set())
+                self.assertEqual(page["statement"], {"journal": "sha256:" + "a" * 64, "policy": "sha256:" + "b" * 64, "judged": "1", "wider": str(len(ends[2]))})
+
+    def test_a_loss_may_be_a_profit_in_the_more_careful_report(self):
+        rules = policy([purpose("shop", None, "earn")])
+        for said, judged in ((-20, -20, 5, "no", False), "unknown"), ((-20, -20, None, "no", False), "unknown"), ((-20, -20, None, "no", True), "unknown"), ((None, -20, -20, "no", True), "costs"), ((-20, -20, -1, "no", True), "costs"):
+            page = self.ruled(self.shop((24, "shop", 10)), rules, ("shop", *said))
+            self.assertEqual(self.judged(page, "shop"), (judged, "statement" if judged == "unknown" else "cost-exceeds-revenue"), said)
+
+    def test_every_answer_of_a_statement_has_its_verdict(self):
+        rules = policy([purpose("rest", None, "earn"), purpose("order-1", None, "earn", "order"), purpose("depot", None, "earn"), purpose("shop", None, "earn")])
+        books = self.shop()
+        books.buy("b8", 30, "plate", 3, 30, "purpose=order-1")
+        books.buy("b9", 30, "crate", 3, 30, "purpose=depot")
+        books.sell("s9", 31, "crate", 3, 30, 40, "purpose=shop")
+        page = self.ruled(books, rules, ("rest", 0, 0, 0, "quiet", True), ("order-1", 0, 0, 0, "unfinished", True), ("depot", 0, 0, 0, "feeds", True), ("shop", 30, 30, 30, "yes", True))
+        self.assertEqual({row["id"]: row["verdict"] for row in page["purposes"]}, {"rest": "quiet", "order-1": "unfinished", "depot": "feeds", "shop": "pays"})
+        self.assertEqual(page["statement"]["judged"], "4")
+
+    def test_a_doubt_that_only_this_report_has_stays(self):
+        rules = policy([purpose("shop", None, "earn")], parties=[("pal", "related")])
+        page = self.ruled(self.shop(to="pal"), rules, ("shop", 20, 20, 20, "yes", True))
+        self.assertEqual((self.judged(page, "shop"), self.purpose(page, "shop")["range"]["low"]), (("unknown", "friend-price"), "-30"))
+        page = self.ruled(self.shop(to="pal"), rules, ("shop", -31, 20, None, "yes", False))
+        self.assertEqual([(gap["what"], gap["low"], gap["high"]) for gap in self.purpose(page, "shop")["range"]["gaps"]], [("statement", "-1", None), ("friend-price", "-50", "0")])
+        books = self.shop()
+        books.add("rent", 40, "spend", "purpose=shop place=aurora", "cr 5 asset:cash place=treasury > expense:upkeep asserted")
+        books.add("dug", 41, "make", "purpose=shop place=aurora", "item:ore 4 in:mined > held:free\nunpriced:ore 4 in:mined > held:free")
+        books.add("burnt", 42, "use", "purpose=shop place=aurora", "item:ore 4 held:free > out:used\nunpriced:ore 4 held:free > out:used allocated")
+        page = self.ruled(books, rules, ("shop", 5, 15, 15, "yes", True))
+        self.assertEqual({gap["what"]: (gap["low"], gap["high"]) for gap in self.purpose(page, "shop")["range"]["gaps"]}, {"no-evidence": ("0", "5"), "unpriced-input": (None, "0")})
+        self.assertEqual((self.purpose(page, "shop")["range"]["low"], self.purpose(page, "shop")["range"]["high"], page["statement"]["wider"]), (None, "20", "0"))
+
+    def test_a_verdict_that_neither_doubts_must_be_the_same(self):
+        rules = policy([purpose("shop", None, "earn")])
+        page = json.loads(answer(*self.files(self.shop(), rules), "--statement", self.statement(rules, ("shop", 20, 20, 20, "no", True))))
+        self.assertEqual(of(page["checks"], holds=False), [{"id": "verdicts-agree-with-the-statement", "holds": False, "left": "1", "right": "0"}])
+        self.assertEqual(self.judged(page, "shop"), ("pays", "revenue-covers-cost"))
+
+    def test_an_order_is_compared_since_its_beginning(self):
+        rules = policy([purpose("order-1", None, "earn", "order"), purpose("shop", None, "earn"), purpose("till", "shop", "earn")], start=168, stop=336)
+        books = self.shop((24, "order-1", 90), (200, "order-1", 40), (30, "till", 70), (210, "till", 45))
+        page = self.ruled(books, rules, ("order-1", -5, 60 + 10, 70, "yes", False), ("shop", 1, 15, 15, "yes", True), ("till", 15, 15, 15, "yes", True))
+        order, shop = self.purpose(page, "order-1"), self.purpose(page, "shop")
+        self.assertEqual((order["verdict"], order["range"], order["toDate"]["range"]["low"], order["toDate"]["range"]["high"]), ("unknown", {"low": "10", "high": "10", "gaps": []}, "-5", "70"))
+        self.assertEqual((shop["verdict"], shop["range"]["low"], self.purpose(page, "till")["range"]["low"]), ("pays", "1", "15"))
+        self.assertEqual(page["statement"]["wider"], "2")
+
+    def test_only_reports_made_in_one_way_are_compared(self):
+        def week(at, *said):
+            rules = policy([purpose("shop", None, "earn")], start=168 * at, stop=168 * at + 168)
+            told = ("--statement", self.statement(rules, ("shop", *said))) if said else ()
+            return self.write(f"week-{at}-{len(said)}.json", answer(*self.files(self.shop((24, "shop", 50), (200, "shop", 70)), rules), *told))
+        bare, ruled, later, sure = week(0), week(0, 20, 20, 20, "yes", True), week(1, -4, 40, 40, "yes", False), week(1)
+        for first, second in ((bare, later), (ruled, sure)):
+            self.assertIn("Only one of the reports took the verdicts of a statement", run("--compare", first, second).stderr)
+        self.assertEqual([of(json.loads(answer("--compare", *pair))["purposes"], id="shop")[0]["verdict"] for pair in ((bare, sure), (ruled, later))], [{"before": "pays", "after": "pays"}, {"before": "pays", "after": "unknown"}])
+
+    def test_a_low_margin_an_hour_is_no_question_if_the_best_end_is_open(self):
+        rules = policy([purpose("shop", None, "earn")], hourly=100)
+        books = self.shop()
+        books.add("w", 50, "work", "purpose=shop actor=pilot-1", f"ms {HOURS} time:available > time:work")
+        for best, asked in ((20, 1), (99, 1), (100, 0), (None, 0)):
+            page = self.ruled(books, rules, ("shop", 20, 20, best, "yes", True))
+            self.assertEqual(len(of(page["findings"], kind="low-per-hour")), asked, best)
+
+    def test_a_statement_about_something_else_is_refused(self):
+        rules = policy([purpose("shop", None, "earn")])
+        good = "shop", 20, 20, 20, "yes", True
+        for told, words in (
+                (self.statement(rules, ("shop", 20, 21, 21, "yes", True)), "The statement about the purpose shop: 21 there and 20 here"), (self.statement(rules, good, entity="vega"), "another entity"),
+                (self.statement(rules, good, epoch="s2"), "another epoch"), (self.statement(rules, good, period={**rules["period"], "toMs": "7"}), "another period"),
+                (self.statement(rules, ("bakery", *good[1:])), "bakery: nothing here names that purpose"), (self.statement(rules, good, format="gaiap-flows/1"), "another format"),
+                (self.statement(rules, (*good[:4], "perhaps", True)), "shop: the answer perhaps is no verdict"), (self.statement(rules, good, good), "shop: it stands there twice"),
+                (self.statement(rules, ("shop", 21, 20, 30, "yes", True)), "shop: its range does not reach its own value 20"), (self.statement(rules, ("shop", None, 20, 19, "yes", True)), "shop: its range"),
+                (self.statement(rules, (*good[:4], "yes", None)), "shop: firm is neither true nor false"), (self.write("broken.json", "{"), "The statement: ")):
+            done = run(*self.files(self.shop(), rules), "--statement", told)
+            self.assertEqual((done.returncode != 0, done.stdout), (True, ""))
+            self.assertIn(words, done.stderr)
+        done = run(*self.files(self.shop(), rules), "--statement", self.statement(rules, good), "--trace", "b0")
+        self.assertIn("Leave --statement out", done.stderr)
+
+
 WATCHES = [purpose("defence", None, "defend"), purpose("quarry-watch", "defence", "defend", goals=[("days", 7)]), purpose("patrol", "defence", "defend", "order"), purpose("shop", None, "earn")]
 
 
@@ -4167,19 +4280,19 @@ class Refusals(Case):
 
 
 class Tampered(Case):
-    def compared(self, first, second):
+    def against(self, first, second):
         done = run("--compare", self.write("first.json", json.dumps(first)), self.write("second.json", json.dumps(second)))
         return done.stderr if done.returncode else done.stdout
 
     def test_reports_that_do_not_belong_together_are_refused(self):
         one, two = story("week-1"), story("week-2")
-        self.assertIn("older than the first", self.compared(two, one))
-        self.assertIn("knows less than the first", self.compared(story("week-1-again"), one))
-        self.assertIn("share time", self.compared(one, {**two, "period": {**two["period"], "fromMs": "1"}}))
+        self.assertIn("older than the first", self.against(two, one))
+        self.assertIn("knows less than the first", self.against(story("week-1-again"), one))
+        self.assertIn("share time", self.against(one, {**two, "period": {**two["period"], "fromMs": "1"}}))
         for key in ("entity", "source", "epoch", "pools"):
-            self.assertIn(f"differ in {key}", self.compared(one, {**two, key: "other"}))
+            self.assertIn(f"differ in {key}", self.against(one, {**two, key: "other"}))
         for page in (story("fuel", "--trace", "fuel-day-2"), {"format": "gaiap-policy/1"}):
-            self.assertIn("The first report: Expected a gaiap-flows/1", self.compared(page, two))
+            self.assertIn("The first report: Expected a gaiap-flows/1", self.against(page, two))
 
     def test_a_report_with_a_changed_number_is_refused(self):
         one = story("week-1")
@@ -4192,7 +4305,7 @@ class Tampered(Case):
             for step in way:
                 spot = spot[step]
             spot[last] = value
-            self.assertIn(words, self.compared(one, page), path)
+            self.assertIn(words, self.against(one, page), path)
 
 
 def trust(rules, seed):

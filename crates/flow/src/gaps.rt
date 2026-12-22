@@ -38,12 +38,14 @@ pub enum Doubt {
     Late,
     Elsewhere,
     Nameless,
+    Statement,
 }
 
 #[derive(Debug, Clone)]
 pub struct Gap {
     pub low: Option<i128>,
     pub high: i128,
+    pub endless: bool,
     pub fewer: Back,
     pub more: Back,
     pub stuck: i128,
@@ -155,6 +157,7 @@ impl Doubt {
             Doubt::Late => "late-receipts",
             Doubt::Elsewhere => "loss-elsewhere",
             Doubt::Nameless => "no-purpose",
+            Doubt::Statement => "statement",
         }
     }
 }
@@ -176,14 +179,18 @@ impl Back {
 
 impl Gap {
     fn new() -> Gap {
-        Gap { low: Some(0), high: 0, fewer: Back::default(), more: Back::default(), stuck: 0, unpaid: 0, owed: BTreeMap::new(), stirs: false, wakes: [false; 2], toil: false, loud: false, doubtful: BTreeMap::new(), likely: BTreeMap::new(), refs: Refs::new() }
+        Gap { low: Some(0), high: 0, endless: false, fewer: Back::default(), more: Back::default(), stuck: 0, unpaid: 0, owed: BTreeMap::new(), stirs: false, wakes: [false; 2], toil: false, loud: false, doubtful: BTreeMap::new(), likely: BTreeMap::new(), refs: Refs::new() }
     }
 
-    pub fn size(&self) -> i128 { match self.low { None => i128::MAX, Some(low) => low.abs().max(self.high) } }
+    pub fn between(low: Option<i128>, high: Option<i128>) -> Gap { Gap { low, high: high.unwrap_or(0), endless: high.is_none(), ..Gap::new() } }
+
+    pub fn size(&self) -> i128 { match self.low { Some(low) if !self.endless => low.abs().max(self.high), _ => i128::MAX } }
 
     pub fn open(&self) -> bool {
-        self.low != Some(0) || [self.high, self.fewer.sales, self.more.sales, self.stuck] != [0; 4] || self.stirs || self.toil || !self.doubtful.is_empty() || !self.likely.is_empty()
+        self.low != Some(0) || self.endless || [self.high, self.fewer.sales, self.more.sales, self.stuck] != [0; 4] || self.stirs || self.toil || !self.doubtful.is_empty() || !self.likely.is_empty()
     }
+
+    fn top(&self) -> Option<i128> { if self.endless { None } else { Some(self.high) } }
 
     fn stirred(&self) -> [bool; 2] { if self.loud { [self.stirs || self.low != Some(0), self.stirs || self.high > 0 || self.more.sales > 0] } else { [false; 2] } }
 }
@@ -202,12 +209,11 @@ pub fn earns(scope: &Scope, cell: u32) -> bool { matches!(scope.class(cell).elem
 
 pub fn parties<'a>(scope: &Scope<'a>) -> BTreeMap<&'a str, &'a str> { scope.policy.parties.iter().map(|p| (p.id.as_str(), p.kind.as_str())).collect() }
 
-pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
-    let mut low = Some(result);
-    let mut high = result;
+pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, Option<i128>) {
+    let (mut low, mut high) = (Some(result), Some(result));
     for gap in gaps.values() {
-        low = match (low, gap.low) { (Some(sum), Some(part)) => Some(sum + part), _ => None };
-        high += gap.high;
+        low = low.zip(gap.low).map(|(sum, part)| sum + part);
+        high = high.zip(gap.top()).map(|(sum, part)| sum + part);
     }
     (low, high)
 }
@@ -217,8 +223,8 @@ pub fn row(scope: &Scope, result: i128, gaps: &Gaps) -> J {
     let (low, high) = range(result, gaps);
     let mut open: Vec<(&Doubt, &Gap)> = gaps.iter().filter(|gap| gap.1.open()).collect();
     open.sort_by(|a, b| b.1.size().cmp(&a.1.size()).then(a.0.cmp(b.0)));
-    obj(vec![("low", bound(low)), ("high", big(high)), ("gaps", J::Arr(open.iter().map(|(doubt, gap)| {
-        let mut out = vec![("what", s(doubt.name())), ("low", bound(gap.low)), ("high", big(gap.high))];
+    obj(vec![("low", bound(low)), ("high", bound(high)), ("gaps", J::Arr(open.iter().map(|(doubt, gap)| {
+        let mut out = vec![("what", s(doubt.name())), ("low", bound(gap.low)), ("high", bound(gap.top()))];
         out.extend(gap.refs.shown(scope));
         obj(out)
     }).collect()))])
@@ -244,6 +250,8 @@ impl Found {
     pub fn life(&self, at: usize) -> Option<&Gaps> { self.lives[at].as_ref() }
 
     pub fn judged(&self, at: usize) -> &Gaps { self.lives[at].as_ref().unwrap_or(&self.gaps[at]) }
+
+    pub fn widen(&mut self, at: usize, gap: Gap) { self.lives[at].as_mut().unwrap_or(&mut self.gaps[at]).insert(Doubt::Statement, gap); }
 }
 
 fn moved(costs: Option<&Costs>) -> Swings { costs.into_iter().flatten().map(|(at, cost)| (*at, Swing { result: -cost, ..Swing::default() })).collect() }
