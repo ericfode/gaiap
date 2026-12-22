@@ -32,6 +32,3 @@ def cash(amount=SILENT, place="treasury"):
 def till(amount=SILENT, place="treasury"):
     return filled({"place": place}, amount)
 
-
-def life(unit, units):
-    return {"in": unit, "units": str(units)}

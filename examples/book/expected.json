@@ -1,798 +1,367 @@
 {
  "101-leaver": {
-  "cr asset:cash place=treasury": "8800",
-  "cr equity:distributed party=pilot-3": "9200",
-  "cr equity:opening": "-18000"
+  "end": {
+   "asset:cash": "8800",
+   "equity:distributed": "9200",
+   "equity:opening": "-18000"
+  }
  },
- "101-the-end": {
-  "cr equity:distributed party=pilot-1": "3000",
-  "cr equity:distributed party=pilot-2": "3000",
-  "cr equity:distributed party=pilot-3": "3000",
-  "cr equity:opening": "-13000",
-  "cr expense:loss:given-up place=aurora item=workshop lot=workshop-1": "4000"
- },
- "102-locker": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=borealis item=plate lot=locker-5": "3000",
-  "cr equity:opening": "-13000",
-  "item:plate held:away place=borealis lot=locker-5 party=pilot-5": "20",
-  "item:plate in:opening place=borealis": "-20"
- },
- "103-recipe": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=plate": "3600",
-  "cr equity:opening": "-13600",
-  "item:ore in:opening place=foundry": "-3",
-  "item:ore out:spent place=foundry lot=job-1": "3",
-  "item:plate held:free place=foundry": "1",
-  "item:plate in:made place=foundry lot=job-1": "-1"
+ "102-lent-cargo": {
+  "end": {
+   "asset:cash": "15500",
+   "equity:opening": "-10000",
+   "expense:penalty": "2500",
+   "item:medicine custody:owner": "0",
+   "item:medicine held:custody": "0",
+   "revenue:service:mission": "-8000"
+  }
  },
  "103-rounding": {
-  "cr asset:cash place=treasury": "8995",
-  "cr equity:opening": "-10000",
-  "cr expense:upkeep purpose=haul": "201",
-  "cr expense:upkeep purpose=mining": "101",
-  "cr expense:upkeep purpose=refining": "100",
-  "cr expense:upkeep purpose=trade": "603"
+  "end": {
+   "asset:cash": "8995",
+   "equity:opening": "-10000",
+   "expense:upkeep purpose=bring-ore": "101",
+   "expense:upkeep purpose=guest-water": "201",
+   "expense:upkeep purpose=sell-plates": "603",
+   "expense:upkeep purpose=smelt": "100"
+  }
  },
  "103-two-units": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10005",
-  "cr expense:supplies place=aurora item=water purpose=guest-water": "3",
-  "cr expense:supplies place=aurora item=water purpose=haul": "2"
- },
- "103-kinds-of-cost": {
-  "cr asset:cash place=treasury": "9997",
-  "cr asset:stock place=foundry item=ore": "3",
-  "cr asset:wip:fee place=quarry lot=trip-1": "1",
-  "cr asset:wip:fuel place=quarry lot=trip-1": "2",
-  "cr equity:opening": "-10003"
+  "end": {
+   "equity:opening": "-5",
+   "expense:supplies purpose=guest-water": "3",
+   "expense:supplies purpose=search": "2"
+  }
  },
  "105-hundred-credits": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-1500",
-  "cr equity:unidentified place=treasury": "-800",
-  "cr liability:borrowed lot=loan-1 party=vega": "-2000",
-  "cr revenue:service:guest place=aurora purpose=guest-water party=guests": "-5200",
-  "cr revenue:support party=reserve": "-500"
+  "end": {
+   "asset:cash": "10000",
+   "equity:opening": "-1500",
+   "equity:unidentified:found": "-800",
+   "liability:borrowed": "-2000",
+   "revenue:service:guest": "-5200",
+   "revenue:support": "-500"
+  }
  },
- "106-sale": {
-  "cr asset:cash place=treasury": "15800",
-  "cr asset:stock place=aurora item=water": "6000",
-  "cr equity:opening": "-20000",
-  "cr expense:fee place=aurora party=vega": "200",
-  "cr expense:goods place=aurora item=water party=vega": "4000",
-  "cr revenue:goods place=aurora item=water party=vega": "-6000"
+ "108-hours": {
+  "end": {
+   "asset:plant": "70000",
+   "equity:opening": "-70000",
+   "ms time:available": "-25200000",
+   "ms time:travel lot=hauler-1": "7200000",
+   "ms time:wait": "3600000",
+   "ms time:work lot=hauler-1": "14400000"
+  }
  },
- "201-uncertain": {
-  "count memo:contra lot=sale": "-1",
-  "count memo:open:uncertain place=aurora lot=sale purpose=trade party=vega": "1",
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=water": "10000",
-  "cr equity:opening": "-20000"
- },
- "201-two-records": {
-  "count memo:contra lot=the-rest": "-1",
-  "count memo:open:uncertain lot=the-rest party=vega": "1",
-  "cr asset:cash place=treasury": "19000",
-  "cr equity:opening": "-15000",
-  "cr expense:goods place=aurora item=water party=vega": "5000",
-  "cr revenue:goods place=aurora item=water party=vega": "-9000"
- },
- "201-summed": {
-  "cr asset:cash place=treasury": "14500",
-  "cr asset:stock place=aurora item=water": "2100",
-  "cr equity:opening": "-13000",
-  "cr expense:goods place=aurora item=water": "900",
-  "cr revenue:goods place=aurora item=water": "-4500"
- },
- "202-no-time": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=water": "10000",
-  "cr equity:opening": "-20000"
- },
- "203-explained-in-part": {
-  "cr asset:cash place=treasury": "20000",
-  "cr equity:opening": "-11000",
-  "cr equity:unidentified place=treasury": "-3800",
-  "cr expense:goods place=aurora item=water party=vega": "1000",
-  "cr revenue:goods place=aurora item=water party=vega": "-6200"
- },
- "203-up-and-down": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10000"
- },
- "203-shortage": {
-  "cr asset:cash place=treasury": "11000",
-  "cr equity:opening": "-10600",
-  "cr expense:goods place=aurora item=ore party=vega": "600",
-  "cr revenue:goods place=aurora item=ore party=vega": "-1000",
-  "item:ore in:found place=aurora": "-2",
-  "item:ore in:opening place=aurora": "-3",
-  "item:ore out:sold place=aurora party=vega": "5",
-  "unpriced:ore in:found place=aurora": "-2",
-  "unpriced:ore out:sold place=aurora party=vega": "2"
- },
- "203-first-look": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=borealis item=water": "10000",
-  "cr equity:opening": "-20000",
-  "item:water held:free place=borealis": "40",
-  "item:water in:bought place=borealis": "-10",
-  "item:water in:opening place=borealis": "-30",
-  "unpriced:water held:free place=borealis": "30",
-  "unpriced:water in:opening place=borealis": "-30"
+ "201-no-answer": {
+  "end": {
+   "asset:cash": "8000",
+   "asset:stock": "1000",
+   "count memo:open:unresolved": "0",
+   "equity:opening": "-10000",
+   "equity:unidentified:missing": "1000"
+  },
+  "then": {
+   "172800000": {
+    "asset:cash": "8000",
+    "count memo:open:unresolved": "0",
+    "equity:opening": "-10000",
+    "equity:unidentified:missing": "2000"
+   }
+  }
  },
  "203-late-receipt": {
-  "cr asset:cash place=treasury": "9000",
-  "cr equity:opening": "-10000",
-  "cr expense:fee": "1000"
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-10000",
+   "expense:fee": "1000"
+  },
+  "then": {
+   "345600000": {
+    "asset:cash": "9000",
+    "equity:opening": "-10000",
+    "equity:unidentified:missing": "1000"
+   }
+  }
  },
- "203-typed-count": {
-  "count memo:contra": "-1",
-  "count memo:counted place=treasury": "1",
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10000",
-  "cr memo:contra": "-10000",
-  "cr memo:counted place=treasury": "10000"
+ "203-up-and-down": {
+  "end": {
+   "asset:cash": "10000",
+   "equity:opening": "-10000",
+   "equity:unidentified:found": "-10000",
+   "equity:unidentified:missing": "10000"
+  }
+ },
+ "203-shortage": {
+  "end": {
+   "asset:cash": "1000",
+   "equity:opening": "-300",
+   "equity:unidentified:found": "-200",
+   "expense:goods": "500",
+   "item:ore in:found": "-2",
+   "revenue:goods": "-1000"
+  }
  },
  "203-lost-ship": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:plant place=aurora item=hauler lot=hauler-1": "8000",
-  "cr asset:plant place=aurora item=hauler lot=hauler-2": "8000",
-  "cr equity:opening": "-34000",
-  "cr equity:unidentified place=aurora item=hauler lot=hauler-3": "8000"
+  "end": {
+   "asset:plant": "7000",
+   "equity:opening": "-14000",
+   "expense:loss:raid": "7000"
+  },
+  "then": {
+   "259200000": {
+    "asset:plant": "7000",
+    "equity:opening": "-14000",
+    "equity:unidentified:missing": "7000"
+   }
+  }
  },
- "203-ship-notice": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:plant place=aurora item=hauler lot=hauler-1": "8000",
-  "cr asset:plant place=aurora item=hauler lot=hauler-2": "8000",
-  "cr equity:opening": "-34000",
-  "cr expense:loss:raid place=aurora item=hauler lot=hauler-3": "8000"
- },
- "203-unknown-purse": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:cash place=wallet:pilot-1": "50000",
-  "cr equity:opening": "-14000",
-  "cr equity:unidentified place=wallet:pilot-1": "-46000"
- },
- "203-ship-nobody-saw": {
-  "cr asset:cash place=treasury": "20000",
-  "cr equity:opening": "-10000",
-  "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": "-10000",
-  "item:hauler in:found place=aurora lot=ship-1": "-1",
-  "item:hauler out:sold place=aurora lot=ship-1 party=vega": "1",
-  "unpriced:hauler in:found place=aurora lot=ship-1": "-1",
-  "unpriced:hauler out:sold place=aurora lot=ship-1 party=vega": "1"
- },
- "203-ship-receipt": {
-  "cr asset:cash place=treasury": "12000",
-  "cr equity:opening": "-10000",
-  "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": "-2000",
-  "item:hauler in:bought place=aurora lot=ship-1 party=kestrel": "-1",
-  "item:hauler out:sold place=aurora lot=ship-1 party=vega": "1"
- },
- "203-job-that-is-gone": {
-  "cr asset:cash place=treasury": "9700",
-  "cr equity:opening": "-11000",
-  "cr equity:unidentified place=foundry item=ore lot=job-1": "600",
-  "cr equity:unidentified place=foundry item=plate lot=job-1": "700"
- },
- "203-job-had-ended": {
-  "cr asset:cash place=treasury": "9700",
-  "cr asset:stock place=foundry item=plate": "1300",
-  "cr equity:opening": "-11000"
- },
- "203-ship-in-the-yard": {
-  "cr asset:cash place=treasury": "9000",
-  "cr asset:plant:building place=aurora lot=slip-1": "4000",
-  "cr asset:plant:building:labor place=aurora lot=slip-1": "1000",
-  "cr equity:opening": "-14000",
-  "item:hauler memo:contra lot=slip-1": "-1",
-  "item:hauler memo:open:product place=aurora lot=slip-1 purpose=fleet": "1"
- },
- "204-late-receipt": {
-  "cr asset:cash place=treasury": "14900",
-  "cr equity:opening": "-14000",
-  "cr expense:fuel": "300",
-  "cr expense:supplies place=aurora item=water": "4000",
-  "cr revenue:service:guest place=aurora party=guests": "-5200"
+ "203-given-up": {
+  "end": {
+   "asset:stock": "300",
+   "equity:opening": "-500",
+   "expense:shrinkage": "100",
+   "expense:supplies": "100",
+   "item:ore out:lost": "1",
+   "item:ore out:missing": "0"
+  },
+  "then": {
+   "259200000": {
+    "asset:stock": "300",
+    "equity:opening": "-500",
+    "expense:shrinkage": "200"
+   }
+  }
  },
  "204-two-mistakes": {
-  "cr asset:cash place=treasury": "9500",
-  "cr equity:opening": "-10000",
-  "cr expense:fee purpose=haul": "300",
-  "cr expense:fee purpose=trade": "200"
- },
- "204-typed-away": {
-  "cr asset:cash place=treasury": "12000",
-  "cr equity:opening": "-10000",
-  "cr revenue:service:guest place=aurora party=guests": "-2000"
+  "end": {
+   "asset:cash": "9800",
+   "equity:opening": "-10000",
+   "expense:fee": "200"
+  }
  },
  "205-one-tick": {
-  "cr asset:cash place=treasury": "12000",
-  "cr asset:stock place=aurora item=water": "19200",
-  "cr equity:opening": "-30000",
-  "cr expense:goods place=aurora item=water party=vega": "4800",
-  "cr revenue:goods place=aurora item=water party=vega": "-6000"
- },
- "207-swap": {
-  "cr asset:cash place=treasury": "70000",
-  "cr asset:stock place=aurora item=plate": "30000",
-  "cr equity:opening": "-100000"
- },
- "207-swap-with-a-gift": {
-  "cr asset:cash place=treasury": "70000",
-  "cr equity:opening": "-60000",
-  "cr revenue:grant place=aurora": "-10000",
-  "item:office in:opening place=aurora": "-1",
-  "item:office out:sold place=aurora lot=office-1": "1",
-  "item:plate held:free place=aurora": "40",
-  "item:plate in:bought place=aurora": "-40"
- },
- "207-half-a-purchase": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=quarry item=ore": "4000",
-  "cr equity:opening": "-10000",
-  "cr revenue:grant": "-4000"
+  "end": {
+   "asset:cash": "14000",
+   "asset:stock": "19200",
+   "equity:opening": "-30000",
+   "expense:goods": "4800",
+   "revenue:goods": "-8000"
+  }
  },
  "301-bundle": {
-  "cr asset:cash place=treasury": "19000",
-  "cr equity:opening": "-10000",
-  "cr liability:unearned lot=ticket-1 party=guests": "-7200",
-  "cr revenue:service:meal lot=ticket-1 party=guests": "-1800"
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-600",
+   "expense:goods": "600",
+   "revenue:goods": "-7200",
+   "revenue:service:repair": "-1800"
+  }
  },
  "302-buy-order": {
-  "cr asset:cash place=treasury": "6162",
-  "cr asset:restricted place=aurora lot=bid-1": "2020",
-  "cr asset:stock place=aurora item=water": "1818",
-  "cr equity:opening": "-10000"
+  "end": {
+   "asset:cash": "7600",
+   "asset:stock": "2400",
+   "equity:opening": "-10000"
+  }
  },
- "302-berth": {
-  "clock memo:contra lot=berth-1": "-2592010000",
-  "clock memo:due lot=berth-1 party=vega": "2592010000",
-  "cr asset:cash place=treasury": "16000",
-  "cr equity:opening": "-10000",
-  "cr liability:unearned lot=berth-1 party=vega": "-4000",
-  "cr memo:contra lot=berth-1": "-6000",
-  "cr memo:life:evenly lot=berth-1": "6000",
-  "cr revenue:service:berth place=aurora party=vega": "-2000"
- },
- "302-order-that-is-gone": {
-  "count memo:contra": "-1",
-  "count memo:contra lot=bid-1": "-2",
-  "count memo:counted place=aurora lot=bid-1": "1",
-  "count memo:counted place=treasury": "1",
-  "count memo:open:bid place=aurora lot=bid-1": "1",
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-100000",
-  "cr equity:unidentified place=aurora lot=bid-1": "90000",
-  "cr memo:contra": "-10000",
-  "cr memo:counted place=treasury": "10000"
+ "302-paid-ahead": {
+  "end": {
+   "asset:cash": "16000",
+   "equity:opening": "-10000",
+   "liability:unearned": "-4000",
+   "revenue:service:berth": "-2000"
+  }
  },
  "303-landed-cost": {
-  "cr asset:cash place=treasury": "9000",
-  "cr asset:stock place=aurora item=water": "11000",
-  "cr equity:opening": "-20000"
+  "end": {
+   "asset:cash": "6700",
+   "asset:stock": "3300",
+   "equity:opening": "-10000"
+  }
  },
- "303-one-fee": {
-  "cr asset:cash place=treasury": "9010",
-  "cr asset:stock place=foundry item=gas": "330",
-  "cr asset:stock place=foundry item=ore": "660",
-  "cr equity:opening": "-10000"
+ "303-swap": {
+  "end": {
+   "asset:cash": "9600",
+   "asset:stock item=lamp": "1000",
+   "equity:opening": "-10600"
+  }
  },
- "303-unpriced-pool": {
-  "cr asset:cash place=treasury": "15000",
-  "cr asset:stock place=aurora item=ore": "3000",
-  "cr equity:opening": "-16000",
-  "cr expense:goods place=aurora item=ore party=vega": "3000",
-  "cr revenue:goods place=aurora item=ore party=vega": "-5000",
-  "unpriced:ore held:free place=aurora": "2",
-  "unpriced:ore in:opening place=aurora": "-4",
-  "unpriced:ore out:sold place=aurora party=vega": "2"
- },
- "303-for-nothing": {
-  "cr asset:cash place=treasury": "12000",
-  "cr asset:stock place=aurora item=water": "4000",
-  "cr equity:opening": "-10000",
-  "cr expense:goods place=aurora item=water party=kestrel": "4000",
-  "cr revenue:goods place=aurora item=water party=kestrel": "-10000",
-  "unpriced:water held:free place=aurora": "5",
-  "unpriced:water in:bought place=aurora party=vega": "-10",
-  "unpriced:water out:sold place=aurora party=kestrel": "5"
- },
- "303-set-aside": {
-  "cr asset:cash place=treasury": "13000",
-  "cr asset:stock place=aurora item=plate": "10000",
-  "cr equity:opening": "-25000",
-  "cr expense:goods place=aurora item=plate party=vega": "10000",
-  "cr revenue:goods place=aurora item=plate party=vega": "-8000",
-  "item:plate held:reserved place=aurora lot=contract-1": "10",
-  "item:plate in:bought place=aurora": "-10",
-  "item:plate in:opening place=aurora": "-10",
-  "item:plate out:sold place=aurora party=vega": "10"
- },
- "303-barter": {
-  "cr asset:cash place=treasury": "9000",
-  "cr asset:stock place=foundry item=plate": "5000",
-  "cr equity:opening": "-14000"
+ "303-old-stock": {
+  "end": {
+   "asset:cash": "20000",
+   "asset:stock item=lamp": "4000",
+   "equity:opening": "-8000",
+   "expense:goods": "4000",
+   "revenue:goods": "-20000",
+   "unpriced:relic held:free": "5",
+   "unpriced:relic out:sold": "5"
+  }
  },
  "304-mining": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=gas": "2000",
-  "cr asset:stock place=foundry item=ore": "3000",
-  "cr equity:opening": "-15000"
+  "end": {
+   "asset:stock item=gas": "300",
+   "asset:stock item=ore": "900",
+   "equity:opening": "-1200"
+  }
  },
- "304-mission-and-ore": {
-  "cr asset:cash place=treasury": "30000",
-  "cr asset:stock place=aurora item=silver-ore": "600",
-  "cr equity:opening": "-14600",
-  "cr expense:fuel place=aurora lot=trip-1 purpose=search": "4000",
-  "cr revenue:service:mission place=aurora lot=trip-1 purpose=search party=empire": "-20000"
+ "304-by-worth": {
+  "end": {
+   "asset:cash": "8800",
+   "asset:stock item=gravel": "400",
+   "asset:stock item=pearl": "800",
+   "equity:opening": "-10000"
+  }
  },
- "304-empty-trip": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-11200",
-  "cr expense:fuel place=aurora lot=trip-1 purpose=search": "900",
-  "cr expense:supplies place=aurora lot=trip-1 purpose=search": "300"
- },
- "304-sold-on-the-way": {
-  "cr asset:cash place=treasury": "10900",
-  "cr asset:stock place=aurora item=ore": "1000",
-  "cr equity:opening": "-11400",
-  "cr expense:goods place=borealis item=ore party=vega": "400",
-  "cr revenue:goods place=borealis item=ore party=vega": "-900"
- },
- "305-by-product": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=plate": "4500",
-  "cr asset:stock place=foundry item=scrap": "300",
-  "cr equity:opening": "-14800"
- },
- "305-idle-capacity": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=plate": "4800",
-  "cr equity:opening": "-10800",
-  "cr expense:idle place=foundry purpose=refining party=yard": "2000",
-  "cr liability:payable lot=rent-1 party=yard": "-6000"
+ "304-loot": {
+  "end": {
+   "asset:cash": "3000",
+   "revenue:goods": "-3000",
+   "unpriced:scrap out:sold": "0"
+  }
  },
  "305-waste": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=plate": "6000",
-  "cr equity:opening": "-16600",
-  "cr expense:waste place=foundry item=ore lot=job-1 purpose=refining": "600",
-  "item:ore in:opening place=foundry": "-33",
-  "item:ore out:lost place=foundry lot=job-1 purpose=refining": "3",
-  "item:ore out:spent place=foundry lot=job-1 purpose=refining": "30"
+  "end": {
+   "asset:stock": "4200",
+   "equity:opening": "-4800",
+   "expense:waste": "600"
+  }
  },
- "305-input-without-a-cost": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=plate": "4000",
-  "cr equity:opening": "-14000",
-  "unpriced:ore in:opening place=foundry": "-10",
-  "unpriced:ore out:spent place=foundry lot=job-1 purpose=refining": "10",
-  "unpriced:plate held:free place=foundry": "4",
-  "unpriced:plate in:made place=foundry lot=job-1 purpose=refining": "-4"
+ "305-unpriced-input": {
+  "end": {
+   "asset:stock": "2700",
+   "equity:opening": "-2700",
+   "unpriced:lamp held:free": "3"
+  }
  },
- "305-no-record": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=quarry item=plate": "5400",
-  "cr equity:opening": "-16000",
-  "cr equity:unidentified place=quarry item=plate": "600"
+ "305-cancelled": {
+  "end": {
+   "asset:cash": "9800",
+   "asset:stock": "600",
+   "equity:opening": "-11000",
+   "expense:waste": "600"
+  }
  },
- "306-write-off": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr asset:writedown place=aurora item=plate": "-1200",
-  "cr equity:opening": "-18000",
-  "cr expense:impairment:price place=aurora item=plate": "1200"
+ "306-write-down": {
+  "end": {
+   "asset:cash": "800",
+   "asset:stock": "500",
+   "equity:opening": "-3000",
+   "expense:goods": "500",
+   "expense:impairment:old": "2000",
+   "revenue:goods": "-800"
+  }
  },
- "306-a-job": {
-  "cr asset:cash place=treasury": "9500",
-  "cr asset:stock place=foundry item=plate": "6000",
-  "cr equity:opening": "-17000",
-  "cr expense:impairment:price place=foundry lot=job-1 purpose=refining": "1500"
+ "307-built": {
+  "end": {
+   "asset:cash": "9000",
+   "asset:plant": "5000",
+   "equity:opening": "-14000",
+   "item:hauler held:service": "1"
+  }
  },
- "307-permit": {
-  "cr asset:cash place=treasury": "4000",
-  "cr asset:right lot=permit-1 party=empire": "4000",
-  "cr equity:opening": "-10000",
-  "cr expense:upkeep lot=permit-1 purpose=trade party=empire": "2000",
-  "life:days memo:contra lot=permit-1": "-20",
-  "life:days memo:life lot=permit-1": "20"
+ "307-modules": {
+  "end": {
+   "asset:cash": "8000",
+   "asset:stock": "500",
+   "equity:opening": "-8000",
+   "item:hauler out:sold": "1",
+   "item:scanner held:free": "1",
+   "item:scanner out:sold": "1",
+   "revenue:gain": "-500"
+  }
  },
- "307-dismantled": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=quarry item=core": "6000",
-  "cr equity:opening": "-26000",
-  "cr expense:impairment:disposal place=quarry lot=outpost-1": "10000"
+ "307-scrapped": {
+  "end": {
+   "asset:stock": "2500",
+   "equity:opening": "-4000",
+   "expense:impairment:disposal": "1500",
+   "item:plate in:salvaged": "-5",
+   "item:smelter out:spent": "1"
+  }
  },
- "307-station-sold": {
-  "cr asset:cash place=treasury": "90000",
-  "cr equity:opening": "-80000",
-  "cr expense:fee place=borealis lot=borealis-station party=vega": "4000",
-  "cr revenue:gain place=borealis item=station lot=borealis-station party=vega": "-14000"
+ "308-own-trip": {
+  "end": {
+   "asset:cash": "4000",
+   "asset:plant": "7000",
+   "asset:stock": "2400",
+   "equity:opening": "-11000",
+   "expense:goods": "1600",
+   "revenue:goods": "-4000"
+  }
  },
- "307-station-bought": {
-  "cr asset:cash place=treasury": "16000",
-  "cr asset:plant place=borealis item=farm lot=farm-1": "60000",
-  "cr asset:plant place=borealis item=scout lot=ship-4": "12000",
-  "cr asset:stock place=borealis item=water": "12000",
-  "cr equity:opening": "-100000"
+ "308-carrier": {
+  "end": {
+   "asset:cash": "9200",
+   "asset:receivable": "1200",
+   "asset:stock": "3200",
+   "equity:opening": "-13000",
+   "expense:loss:carrier": "600",
+   "revenue:recovery": "-1200"
+  }
  },
- "308-freight-to-a-buyer": {
-  "cr asset:cash place=treasury": "18200",
-  "cr equity:opening": "-16000",
-  "cr expense:freight lot=crate-1 purpose=trade party=kestrel": "800",
-  "cr expense:goods item=glass lot=crate-1 purpose=trade party=vega": "6000",
-  "cr revenue:goods item=glass lot=crate-1 purpose=trade party=vega": "-9000"
- },
- "308-freight-inside": {
-  "cr asset:cash place=treasury": "9200",
-  "cr asset:stock place=borealis item=glass": "6800",
-  "cr equity:opening": "-16000"
- },
- "308-coming-back": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=crate": "1200",
-  "cr asset:stock place=borealis item=crate": "2280",
-  "cr equity:opening": "-14300",
-  "cr expense:freight place=aurora item=crate lot=haul-2 purpose=haul": "820"
- },
- "308-dearer-shelf": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=crate": "2200",
-  "cr asset:stock place=borealis item=crate": "9600",
-  "cr equity:opening": "-22200",
-  "cr expense:freight place=aurora item=crate lot=haul-2 purpose=haul": "400"
- },
- "308-same-ship-twice": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=borealis item=water": "10400",
-  "cr asset:stock place=hold:pilot-1 item=water": "10400",
-  "cr equity:opening": "-30800"
- },
- "308-sold-from-the-hold": {
-  "cr asset:cash place=treasury": "40000",
-  "cr equity:opening": "-30800",
-  "cr expense:freight place=aurora item=crate party=vega": "800",
-  "cr expense:goods place=aurora item=crate party=vega": "10000",
-  "cr revenue:goods place=aurora item=crate party=vega": "-20000"
- },
- "308-sold-and-back": {
-  "cr asset:cash place=treasury": "20000",
-  "cr asset:stock place=aurora item=crate": "10000",
-  "cr equity:opening": "-30800",
-  "cr expense:freight place=aurora item=crate": "800"
- },
- "308-back-after-insurance": {
-  "cr asset:cash place=treasury": "12500",
-  "cr asset:stock place=borealis item=crate": "3000",
-  "cr equity:opening": "-13000",
-  "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "3000",
-  "cr liability:payable lot=return-1 party=insurer": "-2500",
-  "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": "-3000"
- },
- "309-wreck": {
-  "cr asset:cash place=treasury": "16000",
-  "cr asset:stock place=borealis item=crate": "1200",
-  "cr equity:opening": "-21000",
-  "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "3000",
-  "cr expense:loss:raid place=aurora item=hauler lot=ship-2 purpose=haul actor=pilot-2": "8000",
-  "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": "-1200",
-  "cr revenue:recovery purpose=haul actor=pilot-2 party=insurer": "-6000"
- },
- "309-robbed": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=crate": "1800",
-  "cr equity:opening": "-13000",
-  "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "1200"
- },
- "309-a-new-policy": {
-  "cr asset:advance lot=policy-2 party=insurer": "2100",
-  "cr asset:cash place=treasury": "7800",
-  "cr equity:opening": "-10000",
-  "cr expense:premium lot=policy-1 party=insurer": "100"
+ "309-raid": {
+  "end": {
+   "asset:cash": "14400",
+   "equity:opening": "-20000",
+   "expense:loss:raid item=hauler": "7000",
+   "expense:loss:raid item=plate": "3000",
+   "expense:premium": "600",
+   "revenue:recovery": "-5000"
+  }
  },
  "310-loan": {
-  "clock memo:contra lot=note-1": "-864010000",
-  "clock memo:due lot=note-1 party=vega": "864010000",
-  "cr asset:lent lot=note-1 party=vega": "10000",
-  "cr asset:receivable lot=note-1 party=vega": "400",
-  "cr equity:opening": "-10000",
-  "cr memo:contra lot=note-1": "-1000",
-  "cr memo:life:evenly lot=note-1": "1000",
-  "cr revenue:interest party=vega": "-400"
+  "end": {
+   "asset:cash": "14700",
+   "equity:opening": "-10000",
+   "expense:interest": "300",
+   "liability:borrowed": "-5000"
+  }
  },
- "310-nobody-pays": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-18000",
-  "cr expense:credit party=pilot-5": "20000",
-  "cr expense:goods place=aurora item=plate party=pilot-5": "8000",
-  "cr revenue:goods place=aurora item=plate party=pilot-5": "-20000"
- },
- "310-pledged-twice": {
-  "count memo:contra lot=ship-1": "-2",
-  "count memo:exposed:pledge:loan-1 lot=ship-1 party=bank": "1",
-  "count memo:exposed:pledge:loan-2 lot=ship-1 party=vega": "1",
-  "cr asset:cash place=treasury": "21000",
-  "cr asset:plant place=aurora item=hauler lot=ship-1": "8000",
-  "cr equity:opening": "-18000",
-  "cr liability:borrowed lot=loan-1 party=bank": "-6000",
-  "cr liability:borrowed lot=loan-2 party=vega": "-5000"
- },
- "310-freight-insured": {
-  "cr asset:cash place=treasury": "63100",
-  "cr equity:opening": "-50000",
-  "cr expense:credit place=aurora purpose=trade party=vega": "20000",
-  "cr revenue:recovery place=aurora purpose=trade party=kestrel": "-30000",
-  "cr revenue:service:freight place=aurora purpose=trade party=vega": "-2500",
-  "cr revenue:service:premium place=aurora purpose=trade party=vega": "-600"
- },
- "311-property-tax": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10000",
-  "cr expense:tax party=empire": "600",
-  "cr liability:tax lot=week-1 party=empire": "-600"
- },
- "312-reserve-bonus": {
-  "cr asset:cash place=treasury": "10840",
-  "cr equity:opening": "-10000",
-  "cr revenue:service:freight purpose=haul party=vega": "-800",
-  "cr revenue:support purpose=haul party=reserve": "-40"
- },
- "312-forgiven": {
-  "cr asset:cash place=treasury": "56000",
-  "cr equity:contributed party=pilot-5": "-50000",
-  "cr equity:opening": "-10000",
-  "cr expense:upkeep": "4000"
- },
- "312-one-night": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "20000",
-  "cr liability:borrowed lot=loan-1 party=vega": "-30000"
- },
- "312-borrowed-plates": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=plate": "12000",
-  "cr equity:opening": "-22000"
- },
- "312-old-plates": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:distributed party=pilot-5": "1000",
-  "cr equity:opening": "-18000",
-  "cr expense:impairment:price place=aurora item=old-plate party=pilot-5": "7000"
- },
- "312-two-gifts": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:distributed party=pilot-5": "9000",
-  "cr equity:opening": "-26000",
-  "cr expense:impairment:price place=aurora item=old-plate party=pilot-5": "7000"
- },
- "313-treaty-and-berth": {
-  "cr asset:cash place=treasury": "9000",
-  "cr asset:right lot=berth-1 party=empire": "4000",
-  "cr equity:opening": "-20000",
-  "cr expense:other party=vega": "5000",
-  "cr expense:upkeep place=borealis lot=berth-1 party=empire": "2000"
- },
- "313-licence": {
-  "cr asset:cash place=treasury": "43000",
-  "cr asset:plant place=aurora item=scout lot=ship-1": "37000",
-  "cr asset:right lot=hull-licence party=empire": "50000",
-  "cr equity:opening": "-130000"
+ "313-permit": {
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-10000",
+   "expense:fee": "1000"
+  },
+  "then": {
+   "345600000": {
+    "asset:cash": "9000",
+    "asset:right": "700",
+    "equity:opening": "-10000",
+    "expense:fee": "300"
+   }
+  }
  },
  "314-rent": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-30000",
-  "cr expense:upkeep place=foundry purpose=refining party=yard": "25800",
-  "cr liability:payable lot=rent-1 party=yard": "-5800"
+  "end": {
+   "asset:cash": "9300",
+   "equity:opening": "-10000",
+   "expense:upkeep": "700"
+  },
+  "then": {
+   "604800000": {
+    "asset:cash": "10000",
+    "equity:opening": "-10000",
+    "expense:upkeep": "700",
+    "liability:payable": "-700"
+   }
+  }
  },
- "314-stay": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10000",
-  "cr expense:labor lot=stay-2 party=pilot-2": "2100",
-  "cr liability:payable lot=stay-2 party=pilot-2": "-2100",
-  "cr memo:committed lot=stay-2 party=pilot-2": "6300",
-  "cr memo:contra lot=stay-2": "-14700",
-  "cr memo:life:evenly lot=stay-2": "8400"
+ "316-promise": {
+  "end": {
+   "asset:cash": "10000",
+   "cr memo:committed": "10000",
+   "cr memo:exposed": "30000",
+   "equity:opening": "-10000"
+  }
  },
- "314-pay": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:cash place=wallet:pilot-2": "6000",
-  "cr equity:opening": "-14000",
-  "cr expense:goods place=aurora item=water purpose=trade actor=pilot-2 party=vega": "4000",
-  "cr expense:labor purpose=trade actor=pilot-2 party=pilot-2": "600",
-  "cr liability:payable lot=pay-2 party=pilot-2": "-600",
-  "cr revenue:goods place=aurora item=water purpose=trade actor=pilot-2 party=vega": "-6000"
- },
- "315-customs": {
-  "cr asset:cash place=treasury": "7000",
-  "cr equity:opening": "-11200",
-  "cr expense:loss:seizure place=aurora item=water party=empire": "1200",
-  "cr expense:penalty party=empire": "3000"
- },
- "316-packages-in-custody": {
-  "cr asset:cash place=treasury": "10000",
-  "cr equity:opening": "-10000",
-  "cr memo:contra lot=package-1": "-330000",
-  "cr memo:contra lot=package-2": "-30000",
-  "cr memo:contra lot=package-3": "-50000",
-  "cr memo:exposed lot=package-1 party=vega": "330000",
-  "cr memo:exposed lot=package-2 party=vega": "30000",
-  "cr memo:exposed lot=package-3 party=vega": "50000"
- },
- "317-round-trip": {
-  "cr asset:cash place=treasury": "29000",
-  "cr asset:stock place=aurora item=water": "10000",
-  "cr equity:opening": "-40000",
-  "cr expense:other place=aurora item=water party=vega": "1000"
- },
- "317-bought-first": {
-  "cr asset:cash place=treasury": "29000",
-  "cr asset:stock place=aurora item=water": "10000",
-  "cr equity:opening": "-40000",
-  "cr expense:other place=aurora item=water party=vega": "1000"
- },
- "317-through-a-hold": {
-  "cr asset:cash place=treasury": "9000",
-  "cr asset:stock place=hold:pilot-1 item=plate": "10000",
-  "cr equity:opening": "-20000",
-  "cr expense:other place=aurora item=plate party=vega": "1000"
- },
- "317-another-ship": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:plant place=aurora item=hauler lot=ship-2": "50000",
-  "cr equity:opening": "-60000"
- },
- "317-returned-for-nothing": {
-  "cr asset:cash place=treasury": "7000",
-  "cr asset:stock place=aurora item=crate": "9000",
-  "cr equity:opening": "-19000",
-  "cr expense:aid place=aurora item=crate party=vega": "3000"
- },
- "317-go-between": {
-  "cr asset:cash place=treasury": "9900",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr equity:opening": "-18000",
-  "cr expense:other place=aurora item=plate party=pilot-6": "100"
- },
- "317-ship": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:plant place=aurora item=hauler lot=ship-1": "8000",
-  "cr equity:opening": "-18000"
- },
- "317-half": {
-  "cr asset:cash place=treasury": "14000",
-  "cr asset:stock place=aurora item=crate": "4000",
-  "cr equity:opening": "-18000",
-  "cr expense:goods place=aurora item=crate party=pilot-5": "4000",
-  "cr revenue:goods place=aurora item=crate party=pilot-5": "-4000"
- },
- "317-joins": {
-  "cr asset:cash place=treasury": "20000",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr equity:contributed party=pilot-7": "-10000",
-  "cr equity:opening": "-18000"
- },
- "317-gift-returned": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=crate": "3000",
-  "cr equity:opening": "-13000"
- },
- "317-after-a-swap": {
-  "cr asset:cash place=treasury": "9900",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr equity:opening": "-18000",
-  "cr expense:other place=aurora item=plate party=pilot-5": "100"
- },
- "317-own-order": {
-  "cr asset:cash place=treasury": "12970",
-  "cr asset:cash place=wallet:pilot-1": "2000",
-  "cr asset:stock place=aurora item=water": "8000",
-  "cr asset:stock place=hold:pilot-1 item=water": "2000",
-  "cr equity:opening": "-25000",
-  "cr expense:fee place=aurora purpose=trade": "30"
- },
- "317-two-good-deals": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=aurora item=crate": "20000",
-  "cr equity:opening": "-20000",
-  "cr expense:goods place=aurora item=plate party=vega": "10000",
-  "cr revenue:goods place=aurora item=plate party=vega": "-20000"
- },
- "317-one-credit": {
-  "cr asset:cash place=treasury": "10100",
-  "cr equity:opening": "-18000",
-  "cr expense:impairment:disposal place=aurora item=hauler lot=ship-1 party=pilot-5": "7900"
- },
- "317-sold-for-ten-days": {
-  "cr asset:cash place=treasury": "9900",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr equity:opening": "-18000",
-  "cr expense:interest party=pilot-5": "100"
- },
- "318-stuck-job": {
-  "cr asset:cash place=treasury": "5500",
-  "cr asset:stock place=foundry item=ore": "7000",
-  "cr equity:opening": "-17000",
-  "cr expense:waste place=foundry lot=job-1 purpose=refining": "4500"
- },
- "403-bargain": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=amber": "3200",
-  "cr asset:stock place=foundry item=gravel": "1600",
-  "cr equity:opening": "-14800"
- },
- "403-gravel": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=crystal": "5000",
-  "cr equity:opening": "-15000",
-  "unpriced:gravel held:free place=foundry": "40",
-  "unpriced:gravel in:mined place=foundry lot=trip-1 purpose=mining": "-40"
- },
- "403-depth": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=gravel": "880",
-  "cr asset:stock place=foundry item=pearl": "4120",
-  "cr equity:opening": "-15000"
- },
- "403-no-bid": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=beam": "4400",
-  "cr asset:stock place=foundry item=scrap": "400",
-  "cr equity:opening": "-14800"
- },
- "403-advice": {
-  "cr asset:cash place=treasury": "25000",
-  "cr equity:opening": "-10000",
-  "cr revenue:service:advice place=aurora party=guests": "-5000",
-  "cr revenue:service:meal place=aurora party=guests": "-2000",
-  "cr revenue:service:trip place=aurora party=guests": "-8000"
- },
- "403-one-price": {
-  "cr asset:cash place=treasury": "400",
-  "cr asset:stock place=borealis item=tea": "4800",
-  "cr asset:stock place=borealis item=water": "4800",
-  "cr equity:opening": "-10000"
- },
- "403-own-goods": {
-  "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=borealis item=crate": "4400",
-  "cr asset:stock place=borealis item=lamp": "5800",
-  "cr equity:opening": "-20200"
- },
- "804-unknown-party": {
-  "cr asset:cash place=treasury": "19000",
-  "cr asset:stock place=aurora item=water": "1000",
-  "cr equity:opening": "-20000",
-  "cr expense:goods place=aurora item=water purpose=trade party=stranger": "9000",
-  "cr revenue:goods place=aurora item=water purpose=trade party=stranger": "-9000"
- },
- "804-no-purpose": {
-  "cr asset:cash place=treasury": "9200",
-  "cr equity:opening": "-20000",
-  "cr expense:upkeep": "1100",
-  "cr expense:upkeep purpose=haul": "2000",
-  "cr expense:upkeep purpose=search": "3500",
-  "cr expense:upkeep purpose=trade": "4200"
- },
- "804-open-receipt": {
-  "cr asset:cash place=treasury": "15200",
-  "cr equity:opening": "-10000",
-  "cr equity:unidentified place=treasury": "-500",
-  "cr revenue:service:guest place=aurora purpose=guest-water party=guests": "-4700"
- },
- "806-next-day": {
-  "cr asset:cash place=treasury": "9900",
-  "cr asset:stock place=aurora item=plate": "8000",
-  "cr equity:opening": "-18000",
-  "cr expense:other place=aurora item=plate party=vega": "100"
- },
- "1001-another-purpose": {
-  "cr asset:cash place=treasury": "9100",
-  "cr equity:opening": "-10000",
-  "cr expense:fuel purpose=guest-water": "300",
-  "cr expense:fuel purpose=haul": "600"
+ "317-own-hands": {
+  "end": {
+   "asset:cash place=wallet:pilot-1": "2000",
+   "asset:cash place=wallet:pilot-2": "0",
+   "asset:stock place=hold:pilot-2": "1500",
+   "equity:opening": "-3500"
+  }
  }
 }
