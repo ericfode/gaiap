@@ -2289,10 +2289,10 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
-11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Once all that hurt the answer are turned, look at every item again. The answers with one item alone count too. Never add up what each of them changes. The best end is found the same way.
+11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Once all that hurt the answer are turned, look at every item again. The answers with one item alone count too, and so does the one without any entry that nobody can show. Never add up what each of them changes. The best end is found the same way.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2359,6 +2359,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A sale without a time | +10 | −2 | `unknown` | The shop |
 | A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
+| A typed sale in front of a real one | +120 | −50 | `unknown` | The shop |
 | An opening that nobody can show | +300 | −200 | open | Assets less debts |
 | Stock that nobody counted | +20 | −60 | `unknown` | The shop |
 | One receipt twice | +100 | +50 | yes, at both ends | The result |
@@ -2380,7 +2381,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 9 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 10 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
@@ -2393,6 +2394,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 
 > **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
+
+> **Example, a typed sale in front of a real one.** Somebody types that the shop sold Kestrel 10 crates for 250 cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost 80 cr, for 200 cr. On day 5 it buys 10 back for 250 cr. That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: 200 − 80 = +120 cr. Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.
 
 > **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
 

@@ -1898,9 +1898,25 @@ class Reports(Books):
         sold = {**sell("s", DAY, "crate", 10, 100, purpose="shop"), "evidence": []}
         self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
         found.append(self.both_ways("shop"))
-        found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2]]
+        found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2], *(closing for _, _, closing in self.typed_sales(1, 2))]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39]])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39], [-50, 120], [-50, 120]])
+
+    def typed_sales(self, *numbers):
+        found, works = [], [purpose("shop", "standing", "earn"), purpose("watch", "standing", "defend", days=7)]
+        real = [sell("s", 3 * DAY, "crate", 10, 200, party="kestrel", purpose="shop"), buy("b", 5 * DAY, "crate", 10, 250, party="kestrel", purpose="shop")]
+        for number in numbers:
+            typed = [{**sell(f"t{day}", day * DAY, "crate", 10, 250, party="kestrel", purpose="watch"), "evidence": []} for day in range(1, number + 1)]
+            self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *typed, *real, count("c", 7 * DAY, 950 + 250 * number), shelf(crate=40 - 10 * number), purposes=works)
+            found.append(self.both_ways("shop"))
+        return found
+
+    def test_805_a_typed_sale_in_front_of_a_real_one(self):
+        self.says(805, "Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.", "A purchase that had undone it then undoes the next sale, if there is one.",
+                  "and so does the one without any entry that nobody can show.")
+        none, *typed = self.typed_sales(0, 1, 2)
+        self.assertEqual(none, ("costs", [-50, -50], [-50, -50]))
+        self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
 
     def two_halves(self):
         typed = [{**buy(f"b{number}", DAY + number * HOUR, "plate", 45, "4.50", purpose="order-1"), "evidence": []} for number in range(2)]

@@ -357,13 +357,14 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
-def in_rounds(answer, loose):
+def in_rounds(answer, loose, unproven=None):
     out, best, alone = frozenset(), answer(frozenset()), [answer(frozenset([item])) for item in loose]
+    proven = answer(frozenset(loose if unproven is None else unproven))
     while True:
         now = answer(out)
         turned = out ^ frozenset(item for item in loose if answer(out ^ {item}) < now)
         if turned == out or answer(turned) >= best:
-            return min([best, *alone])
+            return min([best, proven, *alone])
         out, best = turned, answer(turned)
 
 
@@ -2595,7 +2596,7 @@ class Examples(Text):
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). "
                  "Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
-                 "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
+                 "A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "
@@ -2614,8 +2615,26 @@ class Examples(Text):
         self.has("805", f"The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = {(5000 - one) // 100} cr, and 50 − {(5000 - one) // 100} = {up(one // 100)} cr. "
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
-                 "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.", "Never add up what each of them changes. The best end is found the same way.")
+                 "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
+                 "The answers with one item alone count too, and so does the one without any entry that nobody can show. Never add up what each of them changes. The best end is found the same way.")
         self.drawn('T["Turn at once every item<br/>whose other end alone<br/>makes it worse"]', "W -- yes --> T", "W -- no --> E")
+
+    def test_805_a_typed_sale_in_front_of_a_real_one(self):
+        cost, real, back, typed = 80, 200, 250, 250
+
+        def shop(fakes):
+            sold = [("watch", typed)] * fakes + [("shop", real)]
+            first, *stay = sold
+            return back_for(first[1]) + sum(price - cost for owner, price in stay if owner == "shop")
+
+        back_for = lambda price: undone(cost, price, back)["result"]
+        self.assertEqual([shop(fakes) for fakes in (0, 1, 2)], [-50, 120, 120])
+        answer = lambda out: shop(2 - len(out))
+        self.assertEqual([answer(frozenset(some)) for some in ([], [1], [2], [1, 2])], [120, 120, 120, -50])
+        self.assertEqual([in_rounds(answer, [1, 2], []), in_rounds(answer, [1, 2])], [120, -50])
+        self.has("805", f"Somebody types that the shop sold Kestrel 10 crates for {typed} cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
+                 f"That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: {real} − {cost} = {up(shop(1))} cr. "
+                 f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The verdict is unknown.")
 
     def test_805_rounds_find_what_every_combination_finds(self):
         draw, ends, found, added, better = random.Random(805), 0, 0, 0, 0
