@@ -2,7 +2,7 @@
  "format": "gaiap-ecdysis-accounts/1",
  "roles": {"cash": "Money we can use, by place", "escrow": "Money set aside in a lot", "claim": "Paid ahead or owed, by lot and party", "goods": "Our goods, by place or lot", "between": "On its way from one of our pilots to another", "guest": "Goods of others in our hands", "plant": "Cost of a facility or a station", "cause": "Why something came in or went out", "estimate": "Not booked. Listed in left-out.json", "unused": "Reports read it, nothing writes it. The importer refuses it"},
  "bases": {"cash_realized": "observed", "internal_transfer": "observed", "starter_capital": "observed", "casualty_writeoff": "observed", "audit_adjustment": "unexplained", "station_mro_accrual": "estimated", "physical_variance": "unexplained", "nrv_mark": null, "v1_shadow_tap": null, "v1_shadow_tap_inferred": null, "rw_cash_accrual": null, "rw_shadow_meter": null, "test_balanced": null},
- "parties": {"empire": "authority", "insurer": "autonomous", "reserve": "autonomous", "citizens": "autonomous", "salvage-yard": "autonomous"},
+ "parties": {"empire": "authority", "pirates": "autonomous", "wildlife": "autonomous", "npcs": "autonomous", "insurer": "autonomous", "reserve": "autonomous", "citizens": "autonomous", "salvage-yard": "autonomous"},
  "ties": "An account that fits two patterns belongs to the one with more fixed words",
  "accounts": [
   {"account": "asset:pilot_wallet:{pilot}", "unit": "cr", "role": "cash", "place": "wallet:{pilot}"},

@@ -324,6 +324,8 @@ flowchart LR
 | Two orders, two messages, or an order that was sent after the loss | Two losses |
 | `self_destruct` in a fight | No loss yet. It only starts a countdown |
 | The ship is captured | The ship and all in it, without a payout |
+| The message says who did it: `killerName`, `captorUsername`, `attackerName` | The loss names that player. The game's own are `pirates`, `wildlife`, `npcs`, and `empire` for the police |
+| A hazard, or an order of our own | The loss names nobody |
 
 ### A trip
 
@@ -569,7 +571,7 @@ Some words are no names. Keep `self` and `station` in an offer, and the word bef
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId`, `ownerId`, `offererId`, `sourcePlayerId`, `sourceUsername` | `base_id`, `baseId`, `requestBaseId`, `stationId`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `shipId`, `droneId`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id`, `commissionId`, `order_id`, `orderId`, `trade_id`, `tradeId` | `id`, `source`, `deliver_to` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId`, `killerId`, `killerName`, `captorId`, `captorUsername`, `attackerId`, `attackerName`, `ownerId`, `offererId`, `sourcePlayerId`, `sourceUsername` | `base_id`, `baseId`, `requestBaseId`, `stationId`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `shipId`, `droneId`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id`, `commissionId`, `order_id`, `orderId`, `trade_id`, `tradeId` | `id`, `source`, `deliver_to` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 

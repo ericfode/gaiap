@@ -1167,6 +1167,41 @@ class Ships(Books):
             self.assertEqual(self.results(world)[0], {"asset:cash": 40_500, "expense:loss": 9500})
             self.assertEqual([accounts for _, _, accounts, _ in self.losses()], [{f"expense:loss:{account}"}])
 
+    def blamed(self):
+        return {entry["at"].get("party") for entry in self.journal if any(end["account"].startswith("expense:loss") for move in entry["moves"] for end in (move["from"], move["to"]))}
+
+    def test_a_loss_names_who_did_it_if_the_message_says_so(self):
+        for died, party in (
+            ({"cause": "combat", "killerName": "Vega Trader", "killerId": "player-9"}, "Vega.20Trader"), ({"cause": "combat", "killerId": "player-9"}, "player-9"), ({"killerName": "vega"}, "vega"),
+            ({"cause": "pirate", "killerName": "vega", "killerId": "pirate-9"}, "pirates"), ({"cause": "wildlife", "killerName": "Moth"}, "wildlife"), ({"cause": "police", "killerName": "Patrol"}, "empire"),
+            ({"cause": "hazard", "killerName": "Radiation"}, None), ({"cause": "self_destruct", "killerName": "vega"}, None), ({"cause": "combat"}, None), ({}, None),
+        ):
+            for told, shown in (["both"], 0), (["look", "both"], 0), (["lost", "told"], 0), (["lost", "told"], 1), (["told", "lost"], 1):
+                world = self.fitted(module=False)
+                world.dies("pilot-1", told, {shown: -500}, cloneCost=5, **died)
+                self.assertEqual((self.results(world)[0], self.blamed(), self.left_out["notes"]), ({"asset:cash": 40_500, "expense:loss": 9500}, {party}, []), (died, told, shown))
+
+    def test_a_captured_ship_names_who_took_it(self):
+        for taken, party in (
+            ({"captorKind": "player", "captorUsername": "vega", "captorId": "player-9"}, "vega"), ({"captorKind": "player", "captorId": "player-9"}, "player-9"), ({"captorUsername": "vega"}, "vega"),
+            ({"captorKind": "pirate", "captorUsername": "vega"}, "pirates"), ({"captorKind": "npc", "captorUsername": "Patrol"}, "npcs"), ({}, None),
+        ):
+            world = self.fitted(module=False)
+            world.fact("pilot-1", "observed", {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1", **taken}}]}, [])
+            self.assertEqual((self.results(world)[0], self.blamed()), ({"asset:cash": 41_000, "expense:loss": 9000}, {party}), taken)
+        world = self.fitted(module=False)
+        world.dies("pilot-1", ["told"], {}, {0: [{"name": "ship_captured", "detail": {"formerOwnerId": "kestrel", "captorKind": "player", "captorUsername": "drifter"}}]}, cause="combat", killerName="vega")
+        self.assertEqual((self.results(world)[0], self.blamed()), ({"asset:cash": 41_000, "expense:loss": 9000}, {"vega"}))
+
+    def test_one_of_our_own_who_destroys_a_ship_is_noted_and_stays_a_member(self):
+        for event in {"name": "player_died", "detail": {"cause": "combat", "killerName": "pilot-2"}}, {"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1", "captorKind": "player", "captorUsername": "pilot-2"}}:
+            world = self.fitted(module=False)
+            world.pilots.append("pilot-2")
+            world.fact("pilot-1", "observed", {"events": [event]}, [])
+            self.assertEqual((self.results(world)[0], self.blamed(), self.left_out["notes"]), (
+                {"asset:cash": 41_000, "expense:loss": 9000}, {None}, [{"note": "one of our own pilots destroyed or took what was lost", "times": "1"}]))
+            self.assertIn({"id": "pilot-2", "kind": "member"}, json.loads((self.folder / "policy.json").read_text())["parties"])
+
     def test_a_loss_is_booked_where_the_wreck_lies(self):
         for died, place in ({"wreckPoiId": "belt-7", "wreckSystemId": "system-9"}, "belt-7"), ({"wreckSystemId": "system-9"}, "system-9"), ({}, "aurora"):
             world = self.fitted()
@@ -3646,6 +3681,19 @@ class Said(Small):
                 self.hears(world, "pilot-1", "base_destroyed", detail={"baseId": base, "ownerId": "lantern", "attackerId": "vega"})
             sums = {"asset:cash": 38_000 - hall, "asset:stock": 2000 - 1600 * bool(lost), "asset:plant": hall * (not lost), "expense:loss": lost, "equity:opening": -40_000}
             self.assertEqual((self.ends(world), self.noted()), ({name: amount for name, amount in sums.items() if amount}, {}))
+
+    def test_a_drone_and_an_outpost_name_who_destroyed_them(self):
+        world = self.launched(scout=2)
+        for number, killer in enumerate(({"killerId": "player-9"}, {}), 1):
+            self.hears(world, "pilot-1", "drone_destroyed", detail={"droneId": f"drone-{number}", "droneType": "scout", **killer})
+        self.ends(world)
+        self.assertEqual([event["at"].get("party") for event in self.events("lose")], ["player-9", None])
+        for told, party in ({"attackerId": "player-9", "attackerName": "Vega Trader"}, "Vega.20Trader"), ({"attackerId": "player-9"}, "player-9"), ({}, None):
+            world = self.stocked()
+            world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [("stock:lockbox:aurora:water", WATER, "item:water", 4, "internal_transfer")])
+            self.hears(world, "pilot-1", "base_destroyed", detail={"baseId": "aurora", "ownerId": "lantern", **told})
+            self.ends(world)
+            self.assertEqual([event["at"].get("party") for event in self.events("lose")], [party])
 
     def test_an_outpost_that_is_destroyed_takes_nothing_that_stands_there_for_sale(self):
         world = self.stocked()

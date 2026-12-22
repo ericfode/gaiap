@@ -276,6 +276,18 @@
    "kind": "authority"
   },
   {
+   "id": "pirates",
+   "kind": "autonomous"
+  },
+  {
+   "id": "wildlife",
+   "kind": "autonomous"
+  },
+  {
+   "id": "npcs",
+   "kind": "autonomous"
+  },
+  {
    "id": "insurer",
    "kind": "autonomous"
   },

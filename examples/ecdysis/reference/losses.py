@@ -8,6 +8,7 @@ from said import CASUALTY, PAYOUT
 
 FLOOR = 10_000
 CAUSES = ("combat", "police", "pirate", "wildlife", "self_destruct", "hazard")
+FOES = {"police": "empire", "pirate": "pirates", "wildlife": "wildlife", "npc": "npcs", "self_destruct": None, "hazard": None}
 GRANT = "collect:grant"
 ABOARD = "hold", "tank", "bay"
 
@@ -49,21 +50,34 @@ class Losses:
             unit = next((unit for unit in flying if unit == f"item:{one.get('droneType')}" or len(flying) == 1), None)
             if unit:
                 lot.holds[unit] -= 1
-                self.put(f"lose/{one['droneId']}", "lose", {"cause": "combat", "goods": [line(unit, 1, {"lot": f"drones:{pilot}"})]}, actor=pilot)
+                self.put(f"lose/{one['droneId']}", "lose", {"cause": "combat", "goods": [line(unit, 1, {"lot": f"drones:{pilot}"})]}, actor=pilot, party=self.foe(None, one.get("killerId")))
             else:
                 story.notes["a drone was lost, and nobody says which one it was"] += 1
 
     def razed(self):
         story = self.story
-        for base in dict.fromkeys(one.get("baseId") for one in self.fact.told.get("base_destroyed", ())):
+        for base, foe in {one.get("baseId"): one.get("attackerName") or one.get("attackerId") for one in self.fact.told.get("base_destroyed", ())}.items():
             plant = [{"lot": id} for id, lot in story.lots.items() if id == f"station:{base}" or id.startswith("facility:") and lot.place == base]
             goods = [line(unit, units, {"place": place}) for (place, unit), units in sorted(story.free.items()) if place in (base, f"bunker:{base}") and units > 0]
             if plant or goods:
-                self.put(f"lose/{base}", "lose", {"cause": "combat", **({"goods": goods} if goods else {}), **({"plant": plant} if plant else {})}, place=base)
+                self.put(f"lose/{base}", "lose", {"cause": "combat", **({"goods": goods} if goods else {}), **({"plant": plant} if plant else {})}, place=base, party=self.foe(None, foe))
             for one in plant:
                 story.leaves(self.fact, one["lot"], None)
             for one in goods:
                 story.free[one["place"], f"item:{one['item']}"] = 0
+
+    def foe(self, kind, name):
+        if kind in FOES:
+            return FOES[kind]
+        if name and self.story.export.member(name, self.fact.at):
+            self.story.notes["one of our own pilots destroyed or took what was lost"] += 1
+        return self.story.outsider(name, self.fact.at)
+
+    def sinker(self, death):
+        taken, died = self.fact.seen.get("ship_captured") or {}, death.died
+        if self.fact.sunk == "capture":
+            return self.foe(taken.get("captorKind"), taken.get("captorUsername") or taken.get("captorId"))
+        return self.foe(death.cause, died.get("killerName") or died.get("killerId"))
 
     def helped_up(self, death):
         fact, place = self.fact, f"wallet:{self.fact.pilot}"
@@ -106,7 +120,7 @@ class Losses:
         for when, part in self.timed([part for part in cash if part[1].gap]):
             self.put("spend/loss", "spend", {"by": self.money(part, -1, when), "into": [{"as": f"loss:{cause}"}]}, when=when)
         if len(data) > 1:
-            where = {"place": death.died.get("wreckPoiId") or death.died.get("wreckSystemId") or self.base} if death else {}
+            where = {"place": death.died.get("wreckPoiId") or death.died.get("wreckSystemId") or self.base, "party": self.sinker(death)} if death else {}
             id = story.put(self.fact, f"lose/{cause}", "lose", data, self.dims(**where), rests=[one for one in death.facts if one.died] if death else ())
             if death:
                 death.lost.append((id, ours))
