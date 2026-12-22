@@ -5,6 +5,7 @@ use crate::facts::Facts;
 use crate::shape::{Row, count, hourly, list, maybe, name, part};
 
 const OTHERS: usize = 5;
+const LEADS: usize = 25;
 
 pub type Key = (&'static str, String);
 
@@ -81,12 +82,11 @@ impl Levers {
     pub fn new(mut rows: Vec<Lever>, room: BTreeMap<Key, u64>, least: u64) -> R<Levers> {
         rows.sort_by(|a, b| b.adds().cmp(&a.adds()).then_with(|| a.name.cmp(&b.name)));
         shared(&mut rows, &room);
-        let first: Vec<usize> = (0..rows.len()).collect();
-        let mut second = first.clone();
-        second.sort_by(|a, b| (rows[*b].adds() * rows[*a].ships()).cmp(&(rows[*a].adds() * rows[*b].ships())).then(a.cmp(b)));
-        let (first, second) = (plan(&rows, &room, first, least)?, plan(&rows, &room, second, least)?);
-        let sum = |plan: &[Taken]| plan.iter().map(|row| row.adds).sum::<i128>();
-        let mut plan = if sum(&second) > sum(&first) { second } else { first };
+        let mut plan = Vec::new();
+        for order in orders(&rows) {
+            let found = fill(&rows, &room, order, least)?;
+            if gain(&found) > gain(&plan) { plan = found; }
+        }
         plan.sort_by_key(|row| row.lever);
         Ok(Levers { rows, plan, room })
     }
@@ -133,22 +133,30 @@ fn shared(rows: &mut [Lever], room: &BTreeMap<Key, u64>) {
     }
 }
 
-fn plan(rows: &[Lever], room: &BTreeMap<Key, u64>, mut order: Vec<usize>, least: u64) -> R<Vec<Taken>> {
-    let (mut left, mut out): (BTreeMap<Key, u64>, Vec<Taken>) = (room.clone(), Vec::new());
-    loop {
-        let mut next = None;
-        for (at, lever) in order.iter().enumerate() {
-            let row = &rows[*lever];
-            let ready = row.buys() == 0 && row.after.iter().all(|name| out.iter().any(|own| rows[own.lever].name == *name));
-            let units = if ready { row.fits(&left) } else { 0 };
-            let adds = part(row.adds(), row.units, units)?;
-            if adds > least as i128 { next = Some((at, Taken { lever: *lever, units, adds })); break; }
-        }
-        let Some((at, taken)) = next else { return Ok(out) };
-        for (key, count) in rows[taken.lever].needs(taken.units) { if let Some(free) = left.get_mut(&key) { *free -= count; } }
-        order.remove(at);
-        out.push(taken);
+fn gain(plan: &[Taken]) -> i128 { plan.iter().map(|row| row.adds).sum() }
+
+fn orders(rows: &[Lever]) -> Vec<Vec<usize>> {
+    let most: Vec<usize> = (0..rows.len()).collect();
+    let mut each = most.clone();
+    each.sort_by(|a, b| (rows[*b].adds() * rows[*a].ships()).cmp(&(rows[*a].adds() * rows[*b].ships())).then(a.cmp(b)));
+    let led = |order: &Vec<usize>, first: usize| std::iter::once(first).chain(order.iter().copied().filter(|row| *row != first)).collect::<Vec<usize>>();
+    [&most, &each].into_iter().flat_map(|order| std::iter::once(order.clone()).chain(most.iter().take(LEADS).map(|first| led(order, *first))).collect::<Vec<_>>()).collect()
+}
+
+fn fill(rows: &[Lever], room: &BTreeMap<Key, u64>, mut order: Vec<usize>, least: u64) -> R<Vec<Taken>> {
+    let (mut left, mut out, mut at): (BTreeMap<Key, u64>, Vec<Taken>, usize) = (room.clone(), Vec::new(), 0);
+    while at < order.len() {
+        let row = &rows[order[at]];
+        if !row.after.iter().all(|name| out.iter().any(|own| rows[own.lever].name == *name)) { at += 1; continue; }
+        let lever = order.remove(at);
+        let units = if row.buys() == 0 { row.fits(&left) } else { 0 };
+        let adds = part(row.adds(), row.units, units)?;
+        if adds <= least as i128 { continue; }
+        for (key, count) in row.needs(units) { if let Some(free) = left.get_mut(&key) { *free -= count; } }
+        out.push(Taken { lever, units, adds });
+        at = 0;
     }
+    Ok(out)
 }
 
 pub fn per(row: &Lever) -> &'static str { if row.again { "turn" } else { "once" } }
