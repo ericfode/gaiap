@@ -64,7 +64,7 @@ Give the importer all files, old and new, in any order. It tells the old events 
 flowchart LR
   A["first file<br/>56 events"] --> I{{"importer"}}
   B["second file"] --> I
-  I --> E["133 events<br/>the first 56 unchanged"]
+  I --> E["134 events<br/>the first 56 unchanged"]
   E --> K{{"gaiap book<br/>--prior"}}
   O["old journal"] --> K
   K --> N["new entries only"]
@@ -273,8 +273,30 @@ flowchart LR
 | A pilot buys a ship | They fly it from then on. The old ship stays at the station with its modules |
 | A switch of ships unloads the cargo | It lies in the locker |
 | A scrapped ship, and the answer does not mention its modules | The modules are missing |
-| The ship was ours before the books began | Its cost is unknown, so all that a buyer pays is a gain |
+| A ship goes, and nobody saw it come | It was ours at the start, at an unknown cost, so all that a buyer pays is a gain. A pilot who joined later brought it |
+| The game gives a pilot a new ship after a loss | Given, at an unknown cost |
+| We buy a ship that the books still hold | The old one had left us unseen. It is missing, with its modules |
 | The ship goes, and its insurance still runs | The rest of the premium is used up that day |
+
+ecdysis tells one loss in up to three facts, each with a part of the money. GAIAP puts them together.
+
+```mermaid
+flowchart LR
+  O["order<br/>self_destruct"] --> D(["one loss"])
+  L["fact<br/>ship_lost"] --> D
+  M["message<br/>player_died"] --> D
+  D --> W["what: one ship<br/>and all in it"]
+  D --> S["how much:<br/>as the message says"]
+  D --> T["when: at the reading<br/>that shows it"]
+```
+
+| Case | In the books |
+|---|---|
+| The money shows in a reading beside, not more than ten seconds away | It belongs to the loss, if the sum is exactly what is still open |
+| More came or went than the message says | The rest is unexplained, or what another message says: a bounty, a trade |
+| Two orders, two messages, or an order that was sent after the loss | Two losses |
+| `self_destruct` in a fight | No loss yet. It only starts a countdown |
+| The ship is captured | The ship and all in it, without a payout |
 
 ### A trip
 
@@ -371,6 +393,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `revenue:mission_or_bounty` | `deliver` | Pay for freight |
 | `revenue:mission_reward` | `accept_mission` | Goods in trust. The game takes them back when the mission is dropped |
 | `expense:casualty_or_disposal` | `jettison`, `scrap_ship` | Goods thrown away, or parts of a scrapped ship |
+| `expense:casualty_or_disposal`, `revenue:insurance_payout` | `self_destruct` in a fight | Unexplained. Nothing is lost yet |
 | `expense:hull_repair` | `install_mod`, `uninstall_mod`, `switch_ship`, `refit_ship` | A fee for fitting |
 
 **The orders**
@@ -444,8 +467,8 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | What a bounty or a fare paid when no command caused it | Money that nobody can explain | `pirate_destroyed`, `passenger_arrivals`, `rescue_reward` | It stays unexplained |
 | What became of an offer to another pilot | Money and goods that nobody can explain. The command that accepts one names only its number | `trade_offer` with its terms, `trade_offer_received`, `trade_complete` | The same |
 | What became of an ordered ship, a drone, an outpost | Nothing | `ship_commission_complete`, `cancel_commission`, `drone_destroyed`, `base_destroyed` | They stay in the books |
-| Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
-| Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
+| Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship`, `shipLost` | The one that the pilot had from the start |
+| Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost`, `selfDestructFee` | What lifts the wallet to 100 cr is help |
 | Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
 | What a station cost | A number from management | | The basis stays `asserted` |
 | What an order should reach | Nothing | | Write a goal into the policy, else the verdict is `unknown` |
@@ -567,6 +590,7 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | What it costs to bring our own goods from one of our places to another | The fuel is a cost of its day |
 | A price for the goods at the start | They stand in the books without one, and the statement says how many |
 | Ships that are given away, sold through a listing or put into a garage | Their cost stays in the books. Post the change yourself |
+| Ships that nobody saw come and that are still ours | They enter the books when they go |
 | Goals in numbers | ecdysis has none. Write them into the policy |
 | Rent and guest income | Only listed in `left-out.json` |
 | Replacement, days of supply, raid risk | Section 500 of the [standard](../STANDARD.md) has the rules |

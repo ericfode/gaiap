@@ -55,10 +55,5 @@
   "epoch:1.0.1:1800010800000"
  ],
  "books_begin_ms": "1800003599999",
- "notes": [
-  {
-   "note": "a ship was lost, and nobody says whether it is one that we bought",
-   "times": "1"
-  }
- ]
+ "notes": []
 }

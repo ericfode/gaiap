@@ -2,9 +2,9 @@
 import collections
 
 from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
-from fleet import Fleet
+from fleet import Fleet, deaths
 from late import Recall
-from pairs import NOBODY, Gap, Lot, add, cell, line, met, pairs
+from pairs import NOBODY, Gap, Lot, Plant, add, cell, line, met, pairs
 from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
@@ -20,12 +20,12 @@ class Story(Hearing, Recall):
         self.export, self.now = export, now
         self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
-        self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
+        self.gifts, self.travels, self.doubted, self.counted, self.ended = collections.defaultdict(list), [], {}, set(), {}
         self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
         self.bids, self.veiled, self.nameless = collections.defaultdict(collections.OrderedDict), collections.Counter(), set()
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
-        self.pairs = {}
+        self.pairs, self.deaths = {}, deaths(self.facts)
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             rows = pairs(export.register, fact, legs, self.marks)
@@ -140,12 +140,12 @@ class Story(Hearing, Recall):
                 if where.early:
                     self.early(where, pair.unit, way * pair.amount)
         told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
-        only, scenes = self.only(told), collections.OrderedDict()
+        only, scenes, once = self.only(told), collections.OrderedDict(), fact.id in self.deaths or fact.did(SCRAPPED) or fact.did(REFITTED)
         for pair in told:
-            scenes.setdefault((pair.order or only, pair.deal), []).append(pair)
+            scenes.setdefault((only if once and not pair.deal else pair.order or only, pair.deal), []).append(pair)
         worked = ((pair.order or only, pair.deal) for pair in told if self.market(fact, pair)[1] == "job")
-        main = next(worked, (only or fact.event.get("order_id"), None))
-        if fact.works or (fact.sunk or fact.did(SCRAPPED) or fact.did(REFITTED)) and not scenes:
+        main = (only, None) if once and (only, None) in scenes else next(worked, (only or fact.event.get("order_id"), None))
+        if fact.works or once:
             scenes.setdefault(main, [])
         for key, part in scenes.items():
             Scene(self, fact, *key, part, key == main).tell()
@@ -259,7 +259,7 @@ class Story(Hearing, Recall):
         source, sink = pair.source, pair.sink
         if not any(where.role in ("cash", "goods") and not where.lot for where in (source, sink)):
             self.renamed[pair.unit, source.account, sink.account] += pair.amount
-        elif source.role == "between" or source.row.get("begins", "plant") != "plant":
+        elif source.role in ("between", "plant") or source.row.get("begins", "plant") != "plant":
             yield pair._replace(source=self.nobody(fact, pair.unit))
         elif sink.role in ("between", "guest") or not sink.held and Scene.word(fact, sink, "out").split(":")[0] in ("lose", "forfeit"):
             yield pair._replace(sink=self.nobody(fact, pair.unit))
@@ -361,8 +361,9 @@ class Story(Hearing, Recall):
                 need((amount < 0) == (where.row["as"] == "payable"), f"{where.account}: {amount} is no {where.row['as']}")
                 opens["balances"].append({"as": where.row["as"], "lot": where.lot, "party": where.row["party"], "amount": str(abs(amount))})
             elif amount and where.role == "plant":
-                opens["plant"].append({"lot": where.lot, "item": where.lot.split(":")[0], "place": where.lot.split(":")[1], "amount": str(amount)})
-                self.lots[where.lot] = Lot("plant", where.place)
+                kind, base = where.lot.split(":")[:2]
+                opens["plant"].append({"lot": where.lot, "item": kind, "place": base, "amount": str(amount)})
+                self.lots[where.lot] = Plant(kind, where.place)
             elif amount and unit == "cr" and not fresh:
                 self.strange(fact, "found", [(where, unit, amount)], {})
             elif amount:
@@ -393,11 +394,31 @@ class Story(Hearing, Recall):
 
     def brought(self, fact, opens, pilot, when):
         who = {"party": pilot, "actor": pilot}
-        if opens["goods"]:
-            self.put(fact, "gain", "gain", {"how": "contributed", "goods": opens["goods"]}, who, effective=when)
-        if opens["balances"]:
+        things = {name: opens[name] for name in ("goods", "plant") if opens.get(name)}
+        if things:
+            self.put(fact, "gain", "gain", {"how": "contributed", **things}, who, effective=when)
+        if opens.get("balances"):
             need(all(one["as"] == "cash" for one in opens["balances"]), f"{fact.id}: a pilot brings more than cash and goods")
             self.put(fact, "collect", "collect", {"from": [{"as": "contributed", "party": pilot}], "to": opens["balances"]}, who, effective=when)
+
+    def there(self, fact, lot, item, given=None, pilot=None):
+        if lot in self.lots:
+            return
+        item = self.ended.get(lot, item)
+        plant, joined = [{"lot": lot, "item": item, "amount": None}], self.export.joined.get(pilot)
+        if lot in self.ended:
+            self.put(fact, "found", "gap", {"how": "found", "goods": [{"item": item, "units": "1", "lot": lot}]}, {"actor": pilot})
+        elif given:
+            self.put(fact, "given", "gain", {"how": "given", "plant": plant}, {"party": "reserve", "actor": pilot}, rests=[given], effective=given.at)
+        elif joined:
+            self.brought(fact, {"plant": plant}, pilot, joined)
+        else:
+            self.put(fact, "open", "open", {"plant": plant}, effective=self.export.start)
+        self.lots[lot] = Plant(item)
+
+    def leaves(self, fact, lot, *who):
+        self.there(fact, lot, *who)
+        self.ended[lot] = self.lots.pop(lot).item
 
     def enter(self, fact, where, held, at, party=None, **clocks):
         lot, begins, rest = where.lot, where.row["begins"], held

@@ -3,7 +3,7 @@ import collections
 
 from jobs import Jobs
 from losses import Losses
-from pairs import Cell, Lot, Pair, add, line
+from pairs import Cell, Pair, Plant, add, line
 from rows import need
 from said import ACCEPTED, MARKET
 
@@ -236,9 +236,9 @@ class Scene(Losses, Jobs):
         party = self.partner
         _, ships = self.split("ship")
         if ships:
-            id = f"ship:{self.fact.named('ship_id') or self.fact.id}"
-            self.put("ship", "buy", {"plant": [{"lot": id, "item": "ship"}], "by": self.money(ships, -1)}, party=party)
-            self.story.lots[id] = Lot("plant")
+            lot, item = self.story.fleet.bought(self.fact), self.story.fleet.item(self.fact.named("class_id"))
+            self.put("ship", "buy", {"plant": [{"lot": lot, "item": item}], "by": self.money(ships, -1)}, party=party)
+            self.story.lots[lot] = Plant(item)
         self.swapped(party)
         goods, paid = self.split("buy")
         if goods and paid:
@@ -471,7 +471,7 @@ class Scene(Losses, Jobs):
                     self.put("spend", "spend", {"by": self.money(cash, -1)}, lot=work)
                 used = {"used": self.goods(goods, -1)} if goods else {}
                 self.put("yield", "yield", {**used, "plant": [{"lot": lot, "item": item}], "final": True}, lot=work)
-            story.lots.setdefault(lot, Lot("plant", self.base))
+            story.lots.setdefault(lot, Plant(item, self.base))
         if outs:
             self.dismantle(outs)
 
@@ -479,15 +479,14 @@ class Scene(Losses, Jobs):
         story, lot = self.story, outs[0].source.lot
         goods = [(pair, pair.sink) for pair in outs if pair.unit != "cr"]
         cash = [(pair, pair.sink) for pair in outs if pair.unit == "cr"]
+        lot = lot.replace("?", self.fact.id)
+        story.leaves(self.fact, lot, self.fact.named("facility_type") or lot.split(":")[0])
         if goods:
             self.put("gain", "gain", {"how": "salvaged", "goods": self.goods(goods, 1, amount=None)})
-        if cash and lot in story.lots:
+        if cash:
             self.put("sell/plant", "sell", {"plant": [{"lot": lot, "amount": str(sum(pair.amount for pair, _ in cash))}], "by": self.money(cash, 1)})
-        elif cash:
-            self.put("earn/salvage", "earn", {"services": [{"as": "salvage"}], "by": self.money(cash, 1)})
-        elif lot in story.lots:
+        else:
             self.put(f"close/{lot}", "close", {"into": [{"as": "disposal"}]}, lot=lot)
-        story.lots.pop(lot, None)
 
     def plain(self):
         trips = self.story.trips

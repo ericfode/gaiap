@@ -50,6 +50,12 @@ class Lot:
         self.begins, self.place, self.party, self.holds = begins, place, party, collections.Counter()
 
 
+class Plant(Lot):
+    def __init__(self, item, place=None):
+        super().__init__("plant", place)
+        self.item = item
+
+
 class Gap:
     def __init__(self, id, at, how, where, unit, left):
         self.id, self.at, self.how, self.where, self.unit, self.left = id, at, how, where, unit, left

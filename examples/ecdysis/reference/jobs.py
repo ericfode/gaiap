@@ -2,7 +2,7 @@
 import collections
 
 from export import LISTED, TREASURY
-from pairs import Lot, Pair, line
+from pairs import Pair, Plant, line
 from said import CALLED_OFF, units
 
 
@@ -251,15 +251,17 @@ class Jobs:
         story = self.story
         for one in self.fact.told.get("ship_commission_complete", ()) if self.lead else ():
             lot, ship, place = f"commission:{one['commissionId']}", one.get("shipId") or one["commissionId"], one.get("baseId") or self.base
-            held = story.lots.pop(lot, None)
+            held, item = story.lots.pop(lot, None), story.fleet.item(one.get("shipClass"))
+            story.fleet.parked[ship] = place
             if held is None:
-                story.notes["a ship that was ordered is ready, and no file says what it cost"] += 1
+                if f"ship:{ship}" not in story.ended:
+                    story.there(self.fact, f"ship:{ship}", item, None, self.fact.pilot)
                 continue
             cash, used = held.holds.pop("cr", 0), [line(unit, units, {}) for unit, units in sorted((+held.holds).items())]
             if cash:
                 self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", "amount": str(cash)}]}, lot=lot, place=place)
-            self.put(f"yield/{lot}", "yield", {**({"used": used} if used else {}), "plant": [{"lot": f"ship:{ship}", "item": one.get("shipClass") or "ship"}], "final": True}, lot=lot, place=place)
-            story.lots[f"ship:{ship}"], story.fleet.parked[ship] = Lot("plant"), place
+            self.put(f"yield/{lot}", "yield", {**({"used": used} if used else {}), "plant": [{"lot": f"ship:{ship}", "item": item}], "final": True}, lot=lot, place=place)
+            story.lots[f"ship:{ship}"] = Plant(item)
 
     def called_off(self):
         story, fact, lot = self.story, self.fact, f"commission:{self.fact.commission}"

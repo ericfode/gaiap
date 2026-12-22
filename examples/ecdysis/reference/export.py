@@ -13,14 +13,15 @@ NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
 ODD = re.compile(r"[^A-Za-z0-9:_/-]")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
 SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_ship", "spacemolt_ship/sell_ship_to_order"
-BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
+BOUGHT = "spacemolt_ship/buy_listed_ship"
+BOARDED = {"spacemolt_ship/switch_ship", BOUGHT}
 FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
 GIVES, TAKES = "spacemolt_storage/deposit", "spacemolt_storage/withdraw"
 SALE, BID, ASK, CANCEL = "spacemolt/sell", "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
 TURNS = {"assigned", "released", "cycle_marked"}
 RECEIPTS = {"command_uncertain", "command_resolved", "cancel_reconciled"}
-SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
+BLOWN, DEATHS = "spacemolt/self_destruct", {"ship_lost", "player_died", "spacemolt/self_destruct"}
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
 Look = collections.namedtuple("Look", "at id places")
@@ -67,6 +68,7 @@ class Fact:
         if arrived and "passenger_arrivals" not in self.told:
             self.told["passenger_arrivals"].append({"fareCollected": arrived.get("fare_collected"), "reserveBonus": arrived.get("reserve_bonus")})
         self.seen = {name: told[-1] for name, told in self.told.items()}
+        self.died = self.seen.get("player_died") or {}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
         self.since = min(at, int(asked.get("decisionAtMs") or at) + 1)
@@ -98,8 +100,12 @@ class Fact:
         return int(one.get("quantity_sold", one.get("quantity_filled")) or 0)
 
     @property
+    def signs(self):
+        return {name for name in self.causes & DEATHS if name != BLOWN or self.done}
+
+    @property
     def sunk(self):
-        if self.causes & SUNK or self.done and self.causes & SCUTTLED:
+        if self.signs:
             return "casualty"
         return "capture" if self.pilot and (self.seen.get("ship_captured") or {}).get("formerOwnerId") == self.pilot else None
 

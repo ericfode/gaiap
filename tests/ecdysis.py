@@ -86,6 +86,7 @@ HOURS = (
 )
 
 GIVEN_AWAY = {"item:water": 1}
+LOST_SHIP = {"postgres:60/open": (["postgres:60"], [])}
 
 SHIPS = {
     "asset:cash": 5200, "asset:stock": 1750,
@@ -603,6 +604,9 @@ class Ships(Books):
         self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", 9000, "cash_realized"))
         self.assertEqual(self.after(world)["asset:plant"], 9000)
         self.assertEqual([entry["at"].get("lot") or [end["lot"] for move in entry["moves"] for end in (move["from"], move["to"]) if "lot" in end][0] for entry in read_lines(self.folder / "journal.ndjson") if entry["kind"] == "buy"], ["ship:postgres:2"])
+        world.lose("pilot-1", 300)
+        self.assertEqual(self.berths(world), [(2000, "in:bought", "held:service", "ship", "ship:postgres:2", False), (3000, "held:service", "out:lost", "ship", "ship:postgres:2", False)])
+        self.assertEqual(self.after(world)["expense:loss"], 9000)
 
     def test_only_a_command_that_worked_ends_a_ship_and_its_policy(self):
         for name, details, gone in ("spacemolt/self_destruct", {}, "expense:loss"), ("spacemolt_ship/scrap_ship", {"scrapped_ship_id": "ship-2"}, "expense:impairment"):
@@ -627,19 +631,18 @@ class Ships(Books):
         world.fact("pilot-1", "ship_lost", {}, [])
         self.assertEqual(self.results(world), ({"asset:cash": 39_800, "asset:plant": 9000, "expense:loss": 1200}, {}))
 
-    def test_what_a_captured_ship_held_is_lost_and_what_others_miss_is_not(self):
-        locker = "stock:pilot_storage:pilot-1:aurora:ore"
-        for sunk, lost, missing in ("casualty", 500, 200), ("capture", 700, 0):
+    def test_what_a_lost_ship_held_is_lost_and_what_a_locker_misses_is_not(self):
+        locker, tank, nobody = "stock:pilot_storage:pilot-1:aurora:ore", "stock:ship_tank:pilot-1:fuel", "equity:unattributed"
+        for kind, name, detail, cause in (
+            ("ship_lost", None, {}, "expense:casualty_or_disposal"), ("observed", "player_died", {}, nobody), ("observed", "ship_captured", {"formerOwnerId": "pilot-1"}, nobody),
+        ):
             world = World(["pilot-1"], 5000)
             for place, units in (ORE, 5), (locker, 2):
                 self.ordered(world, "spacemolt/buy", ("expense:market_purchase", PAID, "cr", 100 * units, "cash_realized"), (place, "revenue:purchase_volume:ore", "item:ore", units, "cash_realized"))
-            payload, cause = {}, "expense:casualty_or_disposal:ore"
-            if sunk == "capture":
-                payload, cause = {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1"}}]}, "equity:unattributed:ore"
-            world.fact("pilot-1", "ship_lost" if sunk == "casualty" else "observed", payload, [
-                (cause, ORE, "item:ore", 5, "casualty_writeoff"), ("equity:unattributed:ore", locker, "item:ore", 2, "audit_adjustment"),
-                ("equity:unattributed", PAID, "cr", 30, "audit_adjustment")])
-            self.assertEqual(self.results(world)[0], some({"asset:cash": 4270, "expense:loss": lost, "equity:unidentified": missing + 30}), sunk)
+            world.fact("pilot-1", kind, {"events": [{"name": name, "detail": detail}]} if name else {}, [
+                (f"{cause}:ore", ORE, "item:ore", 5, "casualty_writeoff"), (f"{nobody}:ore", locker, "item:ore", 2, "audit_adjustment"), (tank, f"{cause}:fuel", "item:fuel", 7, "casualty_writeoff")])
+            self.assertEqual(self.results(world), ({"asset:cash": 4300, "expense:loss": 500, "equity:unidentified": 200}, {"fuel tank:pilot-1": 7}), (kind, name))
+            self.assertEqual({move["from"]["account"] for entry in self.journal for move in entry["moves"] if move["unit"] == "item:fuel" and entry["kind"] != "count"}, {"in:given"})
 
     def test_a_module_comes_out_of_the_ship_that_the_command_names(self):
         for args, plant, stock in ({}, 9000 + 1200, 500), ({"ship_id": "ship-1"}, 9000 + 500, 1200):
@@ -693,6 +696,305 @@ class Ships(Books):
             charge = [("expense:exchange_or_service_fee", "revenue:market_sale", "cr", fee, "cash_realized")] if fee else []
             self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", price - fee, "cash_realized"), *charge, ship_id=sold)
             self.assertEqual(self.results(world), (want, {}))
+            self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", 700, "cash_realized"), ship_id=sold)
+            self.assertEqual(self.results(world), ({**want, "asset:cash": want["asset:cash"] + 700, "revenue:gain": want.get("revenue:gain", 0) - 700}, {}))
+
+    def journal_of(self, kind):
+        return [entry for entry in read_lines(self.folder / "journal.ndjson") if entry["kind"] == kind]
+
+    def berths(self, world):
+        self.journal, moves = self.booked(world.tables())[0], []
+        for entry in self.journal:
+            for move in entry["moves"]:
+                lot = {**entry["at"], **move["from"], **move["to"]}.get("lot") or ""
+                if move["unit"].startswith("item:") and lot.split(":")[0] in ("ship", "facility"):
+                    blank = any(other["unit"] == f"unpriced:{move['unit'][5:]}" for other in entry["moves"])
+                    moves.append((int(entry["effectiveMs"]) - START, move["from"]["account"], move["to"]["account"], move["unit"][5:], lot, blank))
+        return moves
+
+    def test_a_ship_that_nobody_saw_come_was_there_all_along(self):
+        world = World(["pilot-1"], 50_000)
+        world.lose("pilot-1", 300, {"cause": "pirate", "shipLost": "hauler", "insurancePayout": 3})
+        world.lose("pilot-1", 300)
+        self.assertEqual(self.berths(world), [
+            (-1, "in:opening", "held:service", "hauler", "ship:pilot-1", True), (2000, "held:service", "out:lost", "hauler", "ship:pilot-1", True),
+            (2000, "in:given", "held:service", "ship", "ship:pilot-1:after-1", True), (3000, "held:service", "out:lost", "ship", "ship:pilot-1:after-1", True)])
+        self.assertEqual(self.after(world), {"asset:cash": 50_600, "revenue:recovery": -600, "equity:opening": -50_000})
+        verdict = next(one for one in self.told()["verdicts"] if one["id"] == "earned")
+        self.assertEqual((verdict["value"], verdict["low"], verdict["firm"]), ("600", None, False))
+
+    def test_a_pilot_who_joins_later_brings_the_ship_that_they_lose(self):
+        world = World(["pilot-1", "pilot-2"])
+        world.fact("pilot-1", "command", {}, [("asset:pilot_wallet:pilot-1", "equity:opening_balance", "cr", 50_000, "starter_capital")])
+        world.at = START + HOUR
+        world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
+        world.lose("pilot-2", 300)
+        self.assertEqual(self.berths(world), [
+            (HOUR + 1000, "in:given", "held:service", "ship", "ship:pilot-2", True), (HOUR + 2000, "held:service", "out:lost", "ship", "ship:pilot-2", True)])
+
+    def test_a_ship_has_the_name_and_the_class_that_its_message_states(self):
+        world = World(["pilot-1"], 50_000)
+        self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", 9000, "cash_realized"), ship_id="ship-2", old_ship_id="ship-1", class_id="miner")
+        self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ship_id="ship-1", class_id="old barge")
+        self.ordered(world, "spacemolt_ship/scrap_ship", scrapped_ship_id="ship-5", scrapped_class="scout", modules_to_storage=[])
+        world.fact("pilot-1", "observed", {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1", "shipId": "ship-2", "shipClass": "miner"}}]}, [])
+        world.fact("pilot-1", "observed", {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1", "shipId": "ship-7", "shipClass": "dart"}}]}, [])
+        self.assertEqual(sorted(self.berths(world)), sorted([
+            (2000, "in:bought", "held:service", "miner", "ship:ship-2", False), (5000, "held:service", "out:lost", "miner", "ship:ship-2", False),
+            (-1, "in:opening", "held:service", "old.20barge", "ship:ship-1", True), (3000, "held:service", "out:sold", "old.20barge", "ship:ship-1", True),
+            (-1, "in:opening", "held:service", "scout", "ship:ship-5", True), (4000, "held:service", "out:used", "scout", "ship:ship-5", True),
+            (5000, "in:given", "held:service", "dart", "ship:ship-7", True), (6000, "held:service", "out:lost", "dart", "ship:ship-7", True)]))
+        self.assertEqual(self.results(world)[0], {"asset:cash": 45_000, "revenue:gain": -4000, "expense:loss": 9000})
+
+    def test_a_pilot_who_sold_the_ship_that_they_flew_has_another_one(self):
+        taken = {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1", "shipId": "ship-4"}}]}
+        for kind, payload, last in ("ship_lost", {}, "ship:postgres:5"), ("observed", taken, "ship:ship-4"):
+            world = World(["pilot-1"], 50_000)
+            for price in 4000, 3000:
+                self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", price, "cash_realized"), ship_id="ship-1")
+            self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", 9000, "cash_realized"), ship_id="ship-2")
+            self.ordered(world, "spacemolt_ship/scrap_ship", scrapped_ship_id="ship-2")
+            world.fact("pilot-1", kind, payload, [])
+            self.assertEqual(sorted(self.berths(world)), sorted([
+                (-1, "in:opening", "held:service", "ship", "ship:ship-1", True), (2000, "held:service", "out:sold", "ship", "ship:ship-1", True),
+                (3000, "in:found", "held:service", "ship", "ship:ship-1", True), (3000, "held:service", "out:sold", "ship", "ship:ship-1", True),
+                (4000, "in:bought", "held:service", "ship", "ship:ship-2", False), (5000, "held:service", "out:used", "ship", "ship:ship-2", False),
+                (-1, "in:opening", "held:service", "ship", last, True), (6000, "held:service", "out:lost", "ship", last, True)]))
+            self.assertEqual(self.results(world)[0], {"asset:cash": 48_000, "revenue:gain": -7000, "expense:impairment": 9000})
+
+    def test_a_ship_that_the_game_gave_came_with_the_loss_that_it_makes_good(self):
+        world = World(["pilot-1"], 50_000)
+        world.lose("pilot-1", 300)
+        self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", 9000, "cash_realized"), ship_id="ship-2", old_ship_id="ship-1")
+        world.lose("pilot-1", 300)
+        self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ship_id="ship-1")
+        world.lose("pilot-1", 300)
+        self.assertEqual(sorted(self.berths(world)), sorted([
+            (-1, "in:opening", "held:service", "ship", "ship:pilot-1", True), (2000, "held:service", "out:lost", "ship", "ship:pilot-1", True),
+            (3000, "in:bought", "held:service", "ship", "ship:ship-2", False), (4000, "held:service", "out:lost", "ship", "ship:ship-2", False),
+            (2000, "in:given", "held:service", "ship", "ship:ship-1", True), (5000, "held:service", "out:sold", "ship", "ship:ship-1", True),
+            (4000, "in:given", "held:service", "ship", "ship:pilot-1:after-2", True), (6000, "held:service", "out:lost", "ship", "ship:pilot-1:after-2", True)]))
+        self.assertEqual({tuple(entry["evidence"]) for entry in self.journal_of("gain")}, {("postgres:2", "postgres:5"), ("postgres:4", "postgres:6")})
+
+    def test_a_ship_of_ours_that_is_for_sale_had_left_us_with_all_that_was_in_it(self):
+        world, hold = self.fitted(), "stock:pilot_cargo:pilot-1:module"
+        for price, ship, old in (100, "old-ship-2", "ship-2"), (5000, "ship-2", "old-ship-2"), (70, "ship-4", "ship-2"):
+            self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", price, "cash_realized"), ship_id=ship, old_ship_id=old)
+            if price == 100:
+                self.ordered(world, "spacemolt/buy", ("expense:market_purchase", PAID, "cr", 800, "cash_realized"), (hold, "revenue:purchase_volume:module", "item:module", 1, "cash_realized"))
+                self.ordered(world, "spacemolt/install_mod", ("expense:ship_fitting:module", hold, "item:module", 1, "cash_realized"))
+        self.assertEqual([move[1:5] for move in self.berths(world)][2:4], [("held:service", "out:missing", "ship", "ship:ship-2"), ("in:bought", "held:service", "ship", "ship:ship-2:postgres:8")])
+        self.assertEqual(self.results(world), ({"asset:cash": 33_830, "asset:plant": 5970, "equity:unidentified": 10_200}, {"module fitted": 1}))
+        self.assertEqual({entry["at"]["place"] for entry in self.journal_of("gap")}, {"aurora"})
+        self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", 6000, "cash_realized"), ship_id="ship-2")
+        self.assertEqual(self.results(world)[0], {"asset:cash": 39_830, "asset:plant": 970, "revenue:gain": -1000, "equity:unidentified": 10_200})
+
+    def test_a_ship_keeps_the_class_that_the_books_know(self):
+        world = World(["pilot-1"], 50_000)
+        for name in "barge", "dart":
+            self.ordered(world, "spacemolt_ship/sell_ship_to_order", (PAID, "revenue:market_sale", "cr", 4000, "cash_realized"), ship_id="ship-1", class_id=name)
+        self.ordered(world, "spacemolt_ship/buy_listed_ship", ("expense:market_purchase", PAID, "cr", 900, "cash_realized"), ship_id="ship-1", class_id="dart")
+        self.ordered(world, "spacemolt_ship/scrap_ship", scrapped_ship_id="ship-1", scrapped_class="barge")
+        self.assertEqual(sorted(move[:5] for move in self.berths(world)), sorted([
+            (-1, "in:opening", "held:service", "barge", "ship:ship-1"), (2000, "held:service", "out:sold", "barge", "ship:ship-1"),
+            (3000, "in:found", "held:service", "barge", "ship:ship-1"), (3000, "held:service", "out:sold", "barge", "ship:ship-1"),
+            (4000, "in:bought", "held:service", "dart", "ship:ship-1:postgres:4"), (5000, "held:service", "out:used", "dart", "ship:ship-1:postgres:4")]))
+
+    def test_random_yards_book_what_an_independent_count_says(self):
+        came = Counter()
+        for seed in range(60):
+            yard = Yard(seed)
+            with self.subTest(seed=seed):
+                moves = self.berths(yard)
+                self.assertEqual(classes(read_lines(self.folder / "journal.ndjson")), some(yard.results))
+                self.assertEqual(Counter(end for move in moves for end in move[1:3] if end != "held:service"), yard.units)
+                for lot in {move[4] for move in moves}:
+                    begins = [move[2] == "held:service" for move in sorted(moves, key=lambda move: move[0]) if move[4] == lot]
+                    self.assertEqual(begins, [number % 2 == 0 for number in range(len(begins))], lot)
+                came += yard.units
+        self.assertGreater(min(came[name] for name in ("in:opening", "in:given", "in:bought", "in:made", "out:sold", "out:used", "out:lost", "out:missing")), 40)
+
+    OWN, SHOT = {"cause": "self_destruct", "cloneCost": 5, "selfDestructFee": 2}, {"cause": "pirate", "cloneCost": 5, "insurancePayout": 30}
+
+    def losses(self):
+        return [(entry["id"], entry["at"]["place"], {end["account"] for move in entry["moves"] for end in (move["from"], move["to"]) if end["account"].startswith("expense:loss")}, entry["evidence"])
+                for entry in self.journal if entry["kind"] in ("lose", "spend") and "loss" in f"{entry['id']} {entry['moves']}"]
+
+    def test_one_death_is_one_loss_however_many_facts_tell_it(self):
+        for told in (["both"], ["lost", "told"], ["told", "lost"], ["look", "both"], ["both", "look"], ["fight", "both"], ["look", "fight", "fight", "lost", "told", "look"],
+                     ["order", "both"], ["order", "lost", "told"], ["order", "told", "lost"], ["look", "order", "look", "told", "lost"]):
+            for died, change, sums in (self.OWN, -700, {"expense:loss": 9700}), (self.SHOT, 2500, {"expense:loss": 9500, "revenue:recovery": -3000}):
+                for shown in range(len(told)) if "order" not in told or died is self.OWN else ():
+                    world = self.fitted(module=False)
+                    world.dies("pilot-1", told, {shown: change}, **died, shipLost="hauler", wreckPoiId="belt-7")
+                    first = 2 + min(number for number, name in enumerate(told, 1) if name not in ("look", "fight"))
+                    self.assertEqual(self.berths(world)[1:], [(1000 * first, "held:service", "out:lost", "ship", "ship:ship-2", False)], (told, shown))
+                    self.assertEqual(classes(self.journal), {"asset:cash": 41_000 + change, "equity:opening": -50_000, **sums}, (told, shown))
+                    self.assertEqual({(place, *accounts) for _, place, accounts, _ in self.losses()}, {("belt-7", f"expense:loss:{died['cause']}")})
+                    self.assertTrue(all(f"postgres:{3 + max(told.index(name) for name in ('both', 'told') if name in told)}" in evidence for *_, evidence in self.losses()))
+                    self.assertEqual({int(entry["effectiveMs"]) - START - 3000 for kind in ("lose", "collect") for entry in self.journal_of(kind) for move in entry["moves"] if "asset:cash" in (move["from"]["account"], move["to"]["account"])}, {1000 * shown})
+
+    def test_a_payout_and_a_cost_that_show_one_after_the_other_are_told_where_they_show(self):
+        for told, changes, want in (
+            (["lost", "told"], {0: 3000, 1: -500}, {3000: 3000, 4000: -500}), (["lost", "told"], {0: -500, 1: 3000}, {3000: -500, 4000: 3000}), (["lost", "told", "look"], {0: 2000, 2: 500}, {3000: 2000, 5000: 500}),
+        ):
+            world = self.fitted(module=False)
+            world.dies("pilot-1", told, changes, **self.SHOT)
+            self.assertEqual(self.results(world)[0], {"asset:cash": 43_500, "expense:loss": 9500, "revenue:recovery": -3000}, told)
+            cash = Counter()
+            for entry in [*self.journal_of("lose"), *self.journal_of("collect")]:
+                for move in entry["moves"]:
+                    for sign, end in (-1, move["from"]), (1, move["to"]):
+                        cash[int(entry["effectiveMs"]) - START] += sign * int(move["amount"]) if end["account"] == "asset:cash" else 0
+            self.assertEqual(some(cash), want)
+
+    def test_a_ship_that_nobody_saw_come_takes_its_class_from_the_message_that_comes_later(self):
+        world = World(["pilot-1"], 50_000)
+        world.dies("pilot-1", ["order", "lost", "told"], {}, **self.OWN, shipLost="old barge")
+        self.assertEqual({move[3] for move in self.berths(world)}, {"old.20barge"})
+
+    def test_two_deaths_are_two_losses(self):
+        wreck = {"cause": "pirate", "wreckId": "wreck-1"}
+        for first, wait, then, ships in (
+            (("order", {}), 0, ("order", {}), 2), (("both", {}), 0, ("both", {}), 2), (("lost", {}), 0, ("lost", {}), 2), (("told", {}), 0, ("told", {}), 2),
+            (("lost", {}), HOUR - 1000, ("told", {}), 2), (("lost", {}), HOUR - 1001, ("told", {}), 1), (("order", {}), HOUR - 1000, ("lost", {}), 2), (("order", {}), HOUR - 1001, ("both", self.OWN), 1),
+            (("order", {}), 0, ("both", self.SHOT), 2), (("both", self.OWN), 0, ("order", {}), 2), (("lost", {}), 0, ("order", {}), 2), (("both", self.SHOT), 0, ("order", {}), 2),
+            (("both", wreck), 2 * HOUR, ("told", wreck), 1), (("both", wreck), 0, ("told", {**wreck, "wreckId": "wreck-2"}), 2), (("taken", {}), 0, ("both", self.SHOT), 2), (("taken", {}), 0, ("told", {}), 2),
+        ):
+            world = self.fitted(module=False)
+            for name, died in first, then:
+                if name == "taken":
+                    world.fact("pilot-1", "observed", {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": "pilot-1"}}]}, [])
+                else:
+                    world.dies("pilot-1", [name], {}, **died)
+                world.at += wait
+            self.assertEqual(sum(move[2] == "out:lost" for move in self.berths(world)), ships, (first, wait, then))
+
+    def test_a_death_costs_what_its_message_says(self):
+        for told, changes, unknown in (
+            (["order", "both"], {0: -500}, -200), (["order", "both"], {0: -900}, 200), (["order", "both"], {0: -500, 1: -200}, 0), (["order", "both"], {0: -900, 1: -200}, 400),
+            (["lost", "told"], {1: -900}, 200), (["told", "lost"], {0: -900}, 200), (["lost", "told"], {0: -100, 1: -500}, -100), (["both"], {0: -900}, 200), (["both"], {0: 400}, -1100), (["both"], {}, -700),
+        ):
+            world = self.fitted(module=False)
+            world.dies("pilot-1", told, changes, **self.OWN)
+            self.assertEqual(self.results(world)[0], some({"asset:cash": 41_000 + sum(changes.values()), "expense:loss": 9700, "equity:unidentified": unknown}), (told, changes))
+
+    def test_money_of_a_death_is_looked_for_in_its_own_readings_and_in_those_within_ten_seconds(self):
+        for first, wait, then, open_lines in (
+            ("order", HOUR - 2000, "told", 0), ("told", HOUR - 2000, "lost", 0), ("look", 9000, "both", 0), ("both", 9000, "look", 0), ("look", 9001, "both", 2), ("both", 9001, "look", 2), ("fight", 9000, "both", 0), ("fight", 9001, "both", 2),
+        ):
+            world, amounts = self.fitted(module=False), ({}, {0: -700}) if first in ("told", "both") else ({0: -700}, {})
+            for name, changes, pause in (first, amounts[0], wait), (then, amounts[1], 0):
+                world.dies("pilot-1", [name], changes, **self.OWN)
+                world.at += pause
+            self.assertEqual(self.results(world)[0], {"asset:cash": 40_300, "expense:loss": 9700}, (first, wait, then))
+            self.assertEqual(sorted(unexplained(self.journal).values()), [700] * open_lines)
+
+    def test_a_death_leaves_money_to_the_answer_of_another_command(self):
+        for near, taken, want in (["repair", "look"], "postgres:4", {"expense:upkeep": 700}), (["look", "repair"], "postgres:3", {"expense:upkeep": 700}), (["repair"], "postgres:3", {"expense:upkeep": 700, "equity:unidentified": -700}):
+            world = self.fitted(module=False)
+            asked, loose = world.ask("spacemolt/repair"), ("equity:unattributed", PAID, "cr", 700, "audit_adjustment")
+            for name in near:
+                world.unclear("pilot-1", asked, loose) if name == "repair" else world.fact("pilot-1", "observed", {}, [loose])
+            world.dies("pilot-1", ["both"], {}, **self.OWN)
+            world.answer("pilot-1", asked, {}, "expense:hull_repair", "expense", 700)
+            self.assertEqual(self.results(world)[0], {"asset:cash": 41_000 - 700 * len(near), "expense:loss": 9700, **want})
+            died = f"postgres:{3 + len(near)}"
+            self.assertEqual([evidence for *_, evidence in self.losses()], [[taken, died], [died]], near)
+
+    def test_the_order_to_blow_up_in_a_fight_loses_nothing(self):
+        for changes, ore, want in ({}, 0, {}), ({0: -700}, 0, {"equity:unidentified": 700}), ({1: 500}, 0, {"equity:unidentified": -500}), ({}, 2, {"equity:unidentified": 200, "asset:stock": 300}):
+            world = self.fitted(module=False)
+            if ore:
+                self.ordered(world, "spacemolt/buy", ("expense:market_purchase", PAID, "cr", 500, "cash_realized"), (ORE, "revenue:purchase_volume:ore", "item:ore", 5, "cash_realized"))
+                self.ordered(world, "spacemolt_battle/self_destruct", ("expense:casualty_or_disposal:ore", ORE, "item:ore", ore, "casualty_writeoff"))
+            world.dies("pilot-1", ["fight", "fight"], changes)
+            self.assertEqual(self.results(world)[0], {"asset:cash": 41_000 + sum(changes.values()) - 500 * (ore > 0), "asset:plant": 9000, **want})
+
+    def test_a_late_answer_tells_no_second_death(self):
+        for wait, first, then, gaps in (0, -700, 0, 0), (0, 0, -700, 0), (0, -200, -500, 0), (60_000, -700, 0, 1), (60_000, -200, -500, 1), (60_000, 0, -700, 0):
+            world = self.fitted(module=False)
+            asked = world.ask("spacemolt/self_destruct")
+            world.unclear("pilot-1", asked, *([("equity:unattributed", PAID, "cr", -first, "audit_adjustment")] if first else []))
+            world.at += wait
+            world.dies("pilot-1", ["both"], {0: then}, **self.OWN)
+            world.answer("pilot-1", asked, {}, "expense:casualty_or_disposal", "expense", -first)
+            self.assertEqual([move[:3] for move in self.berths(world)[1:]], [(4000 + wait, "held:service", "out:lost")], (wait, first, then))
+            self.assertEqual((classes(self.journal), unexplained(self.journal)), ({"asset:cash": 40_300, "equity:opening": -50_000, "expense:loss": 9700}, {}), (wait, first, then))
+            self.assertEqual({(place, *accounts) for _, place, accounts, _ in self.losses()}, {("aurora", "expense:loss:self_destruct")})
+            self.assertEqual(sum(entry["kind"] == "gap" for entry in self.journal), gaps)
+
+    def test_an_order_that_was_sent_after_a_death_is_another_one(self):
+        for ahead, ships in (1000, 1), (0, 2):
+            world = self.fitted(module=False)
+            world.at -= ahead
+            asked = world.ask("spacemolt/self_destruct")
+            world.at += ahead
+            asked["decisionAtMs"] += 1000
+            world.dies("pilot-1", ["lost"], {})
+            world.answer("pilot-1", asked, {}, "expense:casualty_or_disposal", "expense", 0)
+            self.assertEqual(sum(move[2] == "out:lost" for move in self.berths(world)), ships)
+
+    def test_what_lay_in_a_ship_comes_back_from_its_wreck_whoever_told_the_loss(self):
+        world = self.fitted(module=False)
+        self.ordered(world, "spacemolt/buy", ("expense:market_purchase", PAID, "cr", 500, "cash_realized"), (ORE, "revenue:purchase_volume:ore", "item:ore", 5, "cash_realized"))
+        self.ordered(world, "spacemolt/self_destruct", ("expense:casualty_or_disposal:ore", ORE, "item:ore", 3, "casualty_writeoff"))
+        world.fact("pilot-1", "ship_lost", {"events": [{"name": "player_died", "detail": {"wreckId": "wreck-1"}}]}, [("expense:casualty_or_disposal:ore", ORE, "item:ore", 2, "casualty_writeoff")])
+        for units in 4, 2:
+            world.fact("pilot-1", "command", {**world.command("spacemolt_salvage", "loot_wreck"), "args": {"id": "wreck-1"}}, [(ORE, "revenue:combat_salvage:ore", "item:ore", units, "cash_realized")])
+        self.assertEqual(self.results(world), ({"asset:cash": 40_500, "expense:loss": 9500, "asset:stock": 500, "revenue:recovery": -500}, {"ore hold:pilot-1": 6}))
+        back = [[(one["of"], one["units"]) for one in event["data"]["goods"]] for event in read_lines(self.folder / "events.ndjson") if event["data"].get("how") == "recovered"]
+        self.assertEqual(back, [[("postgres:4/lose/self_destruct", "3"), ("postgres:5/lose/self_destruct", "1")], [("postgres:5/lose/self_destruct", "1")]])
+
+    def test_what_comes_with_the_money_of_a_death_is_told_apart(self):
+        bounty, trade = ("pirate_destroyed", {"creditsEarned": 5}), ("trade_complete", {"tradeId": "trade-1"})
+        for died, message, change, want in (
+            ({"insurancePayout": 30}, bounty, 3500, {"expense:loss": 9000, "revenue:recovery": -3000, "revenue:service": -500}),
+            ({"cloneCost": 7}, trade, -1200, {"expense:loss": 9700, "expense:aid": 500}),
+        ):
+            for told in ["both"], ["told"]:
+                for where in "with", "before", "after":
+                    world = self.fitted(module=False)
+                    Said().offers(world, "pilot-1", "vega", offer_credits=5)
+                    if where == "before":
+                        world.fact("pilot-1", "observed", {"events": [dict(zip(("name", "detail"), message))]}, [])
+                    world.dies("pilot-1", told, {0: change}, **died)
+                    if where == "with":
+                        world.events[-1][1]["payload_json"]["events"].append(dict(zip(("name", "detail"), message)))
+                    if where == "after":
+                        world.fact("pilot-1", "observed", {"events": [dict(zip(("name", "detail"), message))]}, [])
+                    self.assertEqual(self.results(world)[0], {"asset:cash": 41_000 + change, **want}, (told, where))
+                    self.assertEqual((unexplained(self.journal), self.left_out["notes"]), ({}, []))
+
+    def test_a_loss_and_two_trades_in_one_reading_are_told_once_each(self):
+        locker, module = "stock:pilot_storage:pilot-1:aurora:module", "expense:casualty_or_disposal:module"
+        for payload, moves, want, held in (
+            ({"events": [{"name": "player_died", "detail": self.SHOT}]}, [(PAID, "revenue:insurance_payout", "cr", 2500, "casualty_writeoff")],
+             {"asset:cash": 39_800 + 2500, "expense:loss": 10_700, "revenue:recovery": -3000}, {}),
+            (World.command(None, "spacemolt_ship", "scrap_ship", scrapped_ship_id="ship-2", modules_to_storage=[{"module_type": "module"}]), [(locker, module, "item:module", 1, "cash_realized")],
+             {"asset:cash": 39_800, "expense:impairment": 9000, "asset:stock": 1200}, {"module locker:aurora": 1}),
+            (World.command(None, "spacemolt_ship", "refit_ship", modules_returned=1), [], {"asset:cash": 39_800, "asset:plant": 9000, "asset:stock": 1200}, {"module locker:aurora": 1}),
+        ):
+            for first in True, False:
+                world, sold = self.fitted(), [("expense:cogs_volume:ore", ORE, "item:ore", 3, "cash_realized"), (PAID, "revenue:market_sale", "cr", 900, "cash_realized")]
+                world.fact("pilot-1", "command", world.command("spacemolt", "mine"), [(ORE, "revenue:extraction_volume:ore", "item:ore", 3, "cash_realized")])
+                fills = Fills.told(("sell", "ore", 1, 5, "kestrel"), ("sell", "ore", 2, 2, "vega"))
+                world.fact("pilot-1", "ship_lost" if "tool" not in payload else "command", {**payload, "events": [*payload["events"], *fills]}, [*sold, *moves] if first else [*moves, *sold])
+                self.assertEqual(self.results(world), ({**want, "asset:cash": want["asset:cash"] + 900, "revenue:goods": -900}, held))
+                self.assertEqual((sorted(entry["at"].get("party") for entry in self.journal_of("sell")), unexplained(self.journal), self.left_out["notes"]), (["kestrel", "vega"], {}, []))
+
+    def test_a_reading_that_tells_of_two_deaths_says_so(self):
+        world = self.fitted(module=False)
+        world.fact("pilot-1", "ship_lost", {"events": [{"name": "player_died", "detail": died} for died in (self.OWN, self.SHOT)]}, [(PAID, "revenue:insurance_payout", "cr", 2500, "casualty_writeoff")])
+        self.assertEqual(self.results(world)[0], {"asset:cash": 43_500, "expense:loss": 9500, "revenue:recovery": -3000})
+        self.assertEqual(self.left_out["notes"], [{"note": "one reading tells of several deaths, and only the last one is in the books", "times": "1"}])
+
+    def test_a_ship_that_blew_itself_up_is_not_paid_for(self):
+        for order, want in (True, {"revenue:grant": -5200}), (False, {"revenue:recovery": -5200}):
+            world = World(["pilot-1"], 5800)
+            world.insure("pilot-1", 1000)
+            world.dies("pilot-1", ["order"] if order else ["lost"], {0: 5200})
+            self.assertEqual(self.after(world), {"asset:cash": 10_000, "equity:opening": -5800, "expense:premium": 1000, **want})
 
     def test_a_scrapped_ship_leaves_what_its_answer_names(self):
         module, locker, back = [{"module_type": "module"}], "stock:pilot_storage:pilot-1:aurora:", ("asset:cash", 39_800)
@@ -733,6 +1035,7 @@ class Ships(Books):
             self.assertEqual(self.results(world), (
                 some({"asset:cash": cash, "expense:impairment": impaired, "asset:stock": stock, "equity:unidentified": missing}), some({"module locker:aurora": left})),
                 (fitted, parked, listed, seen))
+            self.assertEqual([event["at"]["lot"] for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "close"], ["fitted:pilot-1:ship-2"] * (impaired > 9000) + ["ship:ship-2"])
             self.assertEqual(([int(row["amount"]) for row in self.left_out["booked_before_seen"]], disagreed(self.journal)), ([ahead] if ahead else [], {}))
 
     def test_a_refit_puts_modules_and_cargo_into_the_locker(self):
@@ -885,12 +1188,13 @@ class Counts(Books):
             "opening/open/postgres:58": (["postgres:58"], ["treasury"]),
             "opening/open/postgres:60": (["postgres:60"], ["hold:pilot-3", "tank:pilot-3", "wallet:pilot-3"]),
             "opening/open/postgres:63": (["postgres:63"], ["hold:pilot-2", "tank:pilot-2"]),
+            **LOST_SHIP,
         })
 
     def test_a_first_look_vouches_for_the_opening_unless_something_was_missing(self):
         for change, resting, more, wrong in (
-            (1, ["tank:pilot-1", "wallet:pilot-1"], {"postgres:48/open": (["postgres:48"], ["wallet:pilot-1"])}, {("postgres:79/count", "cr", "wallet:pilot-1"): -1}),
-            (-1, ["tank:pilot-1"], {}, {("postgres:48/count", "cr", "wallet:pilot-1"): -1, ("postgres:79/count", "cr", "wallet:pilot-1"): 1}),
+            (1, ["tank:pilot-1", "wallet:pilot-1"], {"postgres:48/open": (["postgres:48"], ["wallet:pilot-1"]), **LOST_SHIP}, {("postgres:79/count", "cr", "wallet:pilot-1"): -1}),
+            (-1, ["tank:pilot-1"], LOST_SHIP, {("postgres:48/count", "cr", "wallet:pilot-1"): -1, ("postgres:79/count", "cr", "wallet:pilot-1"): 1}),
         ):
             tables = read(LATER)
             first = next(row for row in tables["sights"] if row["event_id"] == "postgres:48")
@@ -2001,7 +2305,7 @@ class Rules(Small):
             world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1"), [
                 ("stock:lockbox:aurora:steel", "asset:ppe_materials:aurora:steel", "item:steel", 2, "cash_realized")])
             self.assertEqual((self.ends(world), self.held()), ({"asset:cash": 5000 - built, **lost, "equity:opening": -5000}, {"steel aurora": 2}))
-            self.assertEqual(self.closed()[-1:], ["facility:smelter-1"] if built else [])
+            self.assertEqual(self.closed()[-1:], ["facility:smelter-1"])
 
     def test_goods_may_go_from_one_lot_straight_into_another(self):
         world, waits = World(["pilot-1"], 5000), "stock:market_escrow:pilot-1:aurora:water"
@@ -2989,6 +3293,14 @@ class Said(Small):
         world.fact("pilot-1", "ship_lost", {"events": [{"name": "player_died", "detail": {"cause": "combat"}}]}, [])
         self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 2000, "asset:stock": 1200, "expense:loss": 6800, "equity:opening": -10_000}, {}))
 
+    def test_a_new_ship_that_is_scrapped_leaves_its_modules_where_it_was_built(self):
+        for ordered in True, False:
+            world = self.ordered() if ordered else self.stocked()
+            self.hears(world, "pilot-1", "ship_commission_complete", detail={"commissionId": "order-1", "baseId": "borealis", "shipId": "ship-9", "shipClass": "hauler"})
+            world.fact("pilot-1", "command", world.command("spacemolt_ship", "scrap_ship", scrapped_ship_id="ship-9", modules_to_storage=[{"module_type": "module"}]), [])
+            self.assertEqual(self.ends(world), {**({"asset:cash": 2000, "expense:impairment": 6800} if ordered else {"asset:cash": 8000}), "asset:stock": 1200 if ordered else 2000, "equity:opening": -10_000})
+            self.assertEqual(self.held("locker"), {"module locker:borealis": 1})
+
     def test_a_ship_that_is_ready_is_told_once_with_the_name_and_the_place_that_are_known(self):
         sales = Fills.told(("sell", "water", 1, 14, "vega"), ("sell", "water", 1, 15, "kestrel"))
         sold = [(PAID, "revenue:market_sale", "cr", 2900, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 2, "cash_realized")]
@@ -3012,10 +3324,42 @@ class Said(Small):
         world.fact("pilot-1", "command", world.command("spacemolt_ship", "commission_quote", materials_supplied=self.items(water=2)), self.loose("pilot-1", water=-2))
         self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 8000, "asset:stock": 1200, "equity:unidentified": 800, "equity:opening": -10_000}, {}))
 
-    def test_a_ship_that_nobody_saw_being_ordered_is_a_note(self):
+    def test_a_ship_that_was_ordered_before_the_books_was_there_all_along(self):
+        ship = {"lot": "ship:ship-9", "item": "hauler", "amount": None}
+        for late in False, True:
+            world = World(["pilot-1", "pilot-2"])
+            world.fact("pilot-2" if late else "pilot-1", "command", {}, [(PAID.replace("1", "2") if late else PAID, "equity:opening_balance", "cr", 10_000, "starter_capital")])
+            world.at = START + HOUR
+            world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 700, "starter_capital")] if late else [])
+            self.hears(world, "pilot-1", "ship_commission_complete", detail={"commissionId": "order-1", "baseId": "borealis", "shipId": "ship-9", "shipClass": "hauler"})
+            have = {"asset:cash": 10_700, "equity:opening": -10_000, "equity:contributed": -700} if late else {"asset:cash": 10_000, "equity:opening": -10_000}
+            self.assertEqual((self.ends(world), self.noted()), (have, {}))
+            told, = (event for event in self.events("open", "gain") if "plant" in event["data"])
+            self.assertEqual((int(told["effectiveMs"]) - START, told["data"]), (HOUR + 1000, {"how": "contributed", "plant": [ship]}) if late else (-1, {"plant": [ship]}))
+            world.fact("pilot-1", "command", {**world.command("spacemolt_ship", "sell_ship_to_order", ship_id="ship-9"), "args": {"ship_id": "ship-9"}}, [(PAID, "revenue:market_sale", "cr", 4000, "cash_realized")])
+            self.assertEqual((self.ends(world), self.noted()), ({**have, "asset:cash": have["asset:cash"] + 4000, "revenue:gain": -4000}, {}))
+            self.hears(world, "pilot-1", "ship_commission_complete", detail={"commissionId": "order-1", "baseId": "borealis", "shipId": "ship-9", "shipClass": "hauler"})
+            self.ends(world)
+            self.assertEqual(len([event for event in self.events("open", "gain", "gap") if "ship-9" in json.dumps(event)]), 1)
+
+    def test_a_building_that_was_lost_and_brings_money_later_was_found_again(self):
         world = World(["pilot-1"], 10_000)
-        self.hears(world, "pilot-1", "ship_commission_complete", detail={"commissionId": "order-1", "baseId": "borealis", "shipId": "ship-9", "shipClass": "hauler"})
-        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 10_000, "equity:opening": -10_000}, {"a ship that was ordered is ready, and no file says what it cost": 1}))
+        plant = "asset:ppe:facilities:aurora"
+        world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_build", facility_id="smelter-1"), [(plant, PAID, "cr", 700, "cash_realized")])
+        self.hears(world, "pilot-1", "base_destroyed", detail={"baseId": "aurora", "ownerId": "lantern", "attackerId": "vega"})
+        world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1", facility_type="smelter"), [(PAID, plant, "cr", 300, "cash_realized")])
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 9600, "expense:loss": 700, "revenue:gain": -300, "equity:opening": -10_000}, {}))
+        self.assertEqual([event["data"] for event in self.events("gap")], [{"how": "found", "goods": [{"item": "facility", "units": "1", "lot": "facility:smelter-1"}]}])
+
+    def test_a_building_that_nobody_saw_built_was_there_all_along(self):
+        for details, item in ({"facility_type": "smelter"}, "smelter"), ({}, "facility"):
+            for cash in 300, 0:
+                world = World(["pilot-1"], 10_000)
+                rows = [(PAID, "asset:ppe:facilities:aurora", "cr", cash, "cash_realized")] if cash else [(WATER, "asset:ppe_materials:aurora:water", "item:water", 2, "internal_transfer")]
+                world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1", **details), rows)
+                self.assertEqual((self.ends(world), self.noted()), (some({"asset:cash": 10_000 + cash, "revenue:gain": -cash, "equity:opening": -10_000}), {}))
+                self.assertEqual([event["data"] for event in self.events("open")][1:], [{"plant": [{"lot": "facility:smelter-1", "item": item, "amount": None}]}])
+                self.assertEqual([event["id"] for event in self.events("sell", "close")], ["postgres:2/sell/plant" if cash else "postgres:2/close/facility:smelter-1"])
 
     def test_an_order_for_a_ship_that_is_called_off_wastes_what_does_not_come_back(self):
         started = {"asset:cash": 2000, "asset:restricted": 6000, "asset:stock": 2000}
@@ -4793,6 +5137,19 @@ class Continued(Books):
             self.assertEqual((one["result"]["net"], two["result"]["net"]), (str(then), "0"))
             self.assertEqual([two["result"]["prior"][when]["net"] for when in ("then", "now")], [str(then), "0"])
 
+    def test_a_death_whose_message_comes_in_the_next_file_is_told_again(self):
+        world = Ships().fitted(module=False)
+        world.dies("pilot-1", ["order", "lost"], {0: -900})
+        early = world.tables(until=START + HOUR, snapshot=START + HOUR)
+        world.at = START + HOUR
+        world.dies("pilot-1", ["told"], {}, **Ships.OWN, wreckPoiId="belt-7")
+        (first, _, one), (then, _, two) = self.grown([early, world.tables(START + HOUR, START + 2 * HOUR)])
+        self.assertEqual(classes(first), {"asset:cash": 40_100, "equity:opening": -50_000, "expense:loss": 9900})
+        self.assertEqual(classes(then), {"asset:cash": 40_100, "equity:opening": -50_000, "expense:loss": 9700, "equity:unidentified": 200})
+        self.assertEqual([two["result"]["prior"][when]["net"] for when in ("then", "now")], ["-9900", "-9700"])
+        lost = [event for event in read_lines(self.folder / "events.ndjson") if event["id"].startswith("postgres:3/lose")]
+        self.assertEqual([(event["revision"], event["at"]["place"], event["evidence"]) for event in lost], [(1, "aurora", ["postgres:3"]), (2, "belt-7", ["postgres:3", "postgres:5"])])
+
     def test_the_order_of_the_files_does_not_matter(self):
         self.assertEqual(convert([read(STORY), read(FIRST)], "lantern"), convert([read(FIRST), read(STORY)], "lantern"))
 
@@ -5045,7 +5402,7 @@ class Continued(Books):
             ((freight, ORE), "missing"), ((ORE, freight), "found"), ((PAID, offer), "found"), ((ORE, asked), "found"), ((ORE, way), "found"),
             ((PAID, "asset:shipping_escrow"), "found"), (("expense:hull_repair", PAID), None), ((ORE, "revenue:extraction_volume:ore"), None), (("asset:faction_treasury", PAID), None),
             ((offer, PAID), None), (("expense:market_purchase", offer), "listed"), (("expense:casualty_or_disposal:ore", asked), "listed"), ((way, came), "listed"),
-            (("equity:unattributed", gift), "listed"), ((PAID, tax), None), ((PAID, works), None),
+            (("equity:unattributed", gift), "listed"), ((PAID, tax), None), ((PAID, works), "found"),
         ):
             unit, amount, mine = ("item:ore", 3, ORE) if any(end.endswith(":ore") for end in ends) else ("cr", 300, PAID)
             held = [(end, mine, unit, amount) for end in ends if end in (offer, asked, way, gift, tax, works)] + [(mine, end, unit, amount) for end in ends if end == freight]
@@ -5523,6 +5880,15 @@ class World:
         payload = {} if died is None else {"events": [{"name": "player_died", "detail": died}]}
         self.fact(pilot, "ship_lost", payload, [(*ends, "cr", abs(change), "casualty_writeoff")])
 
+    def dies(self, pilot, told, changes, **died):
+        for number, name in enumerate(told):
+            change, known, message = changes.get(number, 0), name not in ("told", "look"), {"events": [{"name": "player_died", "detail": died}]}
+            order = {"order": "spacemolt", "fight": "spacemolt_battle"}.get(name)
+            cause = "equity:unattributed" if not known else "revenue:insurance_payout" if change > 0 else "expense:casualty_or_disposal"
+            ends = [f"asset:pilot_wallet:{pilot}", cause][::1 if change > 0 else -1]
+            self.fact(pilot, "command" if order else "ship_lost" if known else "observed", self.command(order, "self_destruct") if order else message if name in ("both", "told") else {},
+                      [(*ends, "cr", abs(change), "casualty_writeoff" if known else "audit_adjustment")] if change else [])
+
     def give(self, pilot, other, amount):
         self.fact(pilot, "command", self.command("spacemolt_storage", "deposit", target_id=other), [
             ("asset:transfer_control_out:fleet", f"asset:pilot_wallet:{pilot}", "cr", amount, "internal_transfer")])
@@ -5605,7 +5971,7 @@ class Random(World):
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn, self.slip, self.order, self.lap, self.lap)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn, self.slip, self.order, self.lap, self.lap, self.crash)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
@@ -5749,6 +6115,17 @@ class Random(World):
         self.fact(pilot, "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": told / 100}}]}, Said.loose(pilot, came))
         self.results["revenue:service"] -= self.counts(min(came, told))
         self.found += max(came - told, 0)
+
+    def crash(self, pilot):
+        own, cost = self.dice.random() < 0.3, 100 * self.dice.randint(0, 50)
+        paid, told = 0 if own else 100 * (1000 + self.seq), ["order"] * own + self.dice.choice((["both"], ["lost", "told"], ["told", "lost"], ["look", "both"], ["both", "look"]))
+        if self.counts(1) and self.cash(pilot) >= cost:
+            self.soon = 9999
+            self.dies(pilot, told, {told.index("look") if "look" in told and not own else told.index("both") if "both" in told else self.dice.randrange(len(told)): paid - cost},
+                      cause="self_destruct" if own else "pirate", insurancePayout=paid // 100, cloneCost=cost // 100)
+            self.soon = 0
+            self.spent += cost
+            self.results.update({"revenue:recovery": -paid, "expense:loss": cost})
 
     def deal(self, pilot):
         stock, price = self.stock(f"hold:{pilot}"), self.dice.randint(1, 5000)
@@ -5945,6 +6322,124 @@ class Crew(World):
 class Leg:
     def __init__(self, order, whole, won=False):
         self.order, self.whole, self.won, self.cost, self.units, self.earned = order, whole, won, 0, 0, 0
+
+
+class Hull:
+    def __init__(self, name, came, cost=None):
+        self.name, self.came, self.cost = name, came, cost
+
+
+class Yard(World):
+    def __init__(self, seed):
+        self.dice, self.names, self.units, self.results = random.Random(seed), itertools.count(1), Counter(), Counter()
+        super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
+        self.came, self.flown, self.docked, self.building, self.sold = {}, {}, {}, [], []
+        acts = self.buy, self.buy, self.switch, self.sell, self.scrap, self.sink, self.sink, self.capture, self.order, self.ready, self.surprise, self.regain, self.regain
+        for pilots, came in (self.pilots[:-1], "in:opening"), (self.pilots[-1:], "in:given"):
+            for pilot in pilots:
+                self.join(pilot, came)
+            for _ in range(self.dice.randint(4, 30) if self.flown else 0):
+                self.dice.choice(acts)(self.dice.choice(sorted(self.flown)))
+            self.at = max(self.at, START + HOUR)
+
+    def hull(self, came, cost=None):
+        return Hull(f"ship-{next(self.names)}", came, cost)
+
+    def join(self, pilot, came):
+        self.fact(pilot, "command", {}, [(f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", 900_000, "starter_capital")])
+        self.results.update({"asset:cash": 900_000, "equity:opening" if came == "in:opening" else "equity:contributed": -900_000})
+        self.came[pilot], self.flown[pilot], self.docked[pilot] = came, self.hull(came), [self.hull(came) for _ in range(self.dice.randint(0, 2))]
+
+    def works(self, pilot, action, moves=(), /, **details):
+        wallet = f"asset:pilot_wallet:{pilot}"
+        self.fact(pilot, "command", self.command("spacemolt_ship", action, **details), [
+            (*((wallet, other) if amount > 0 else (other, wallet)), "cr", abs(amount), basis) for other, amount, basis in moves])
+
+    def maybe(self, **details):
+        return details if self.dice.random() < 0.8 else {}
+
+    def goes(self, hull, way, price=0):
+        cost = hull.cost or 0
+        if hull.cost is None:
+            self.units[hull.came] += 1
+        self.units[way] += 1
+        self.results["asset:plant"] -= cost
+        self.results["asset:cash"] += price
+        self.results["revenue:gain"] -= max(price - cost, 0)
+        self.results["expense:loss" if way == "out:lost" else "expense:impairment"] += max(cost - price, 0)
+
+    def spare(self, pilot):
+        return self.docked[pilot].pop(self.dice.randrange(len(self.docked[pilot]))) if self.docked[pilot] else None
+
+    def buy(self, pilot, name=None):
+        price, old = self.dice.randint(1, 9000), self.flown[pilot]
+        self.flown[pilot] = Hull(name, "in:bought", price) if name else self.hull("in:bought", price)
+        self.docked[pilot].append(old)
+        self.units["in:bought"] += 1
+        self.results.update({"asset:cash": -price, "asset:plant": price})
+        ship = {"ship_id": self.flown[pilot].name}
+        self.works(pilot, "buy_listed_ship", [("expense:market_purchase", -price, "cash_realized")], old_ship_id=old.name, **(ship if name else self.maybe(**ship)), **self.maybe(class_id="hauler"))
+
+    def regain(self, pilot):
+        ship = self.spare(self.dice.choice(sorted(self.flown))) if self.dice.random() < 0.5 else None
+        if ship and ship.cost is not None:
+            self.units["out:missing"] += 1
+            self.results.update({"asset:plant": -ship.cost, "equity:unidentified": ship.cost})
+        if ship or self.sold:
+            self.buy(pilot, (ship or self.sold.pop()).name)
+
+    def switch(self, pilot):
+        ship = self.spare(pilot)
+        if ship:
+            old, self.flown[pilot] = self.flown[pilot], ship
+            self.docked[pilot].append(old)
+            self.works(pilot, "switch_ship", active_ship_id=ship.name, stored_ship_id=old.name)
+
+    def sell(self, pilot):
+        ship, price = self.spare(pilot), self.dice.randint(1, 9000)
+        if ship:
+            self.sold.append(ship)
+            self.goes(ship, "out:sold", price)
+            self.works(pilot, "sell_ship_to_order", [("revenue:market_sale", price, "cash_realized")], ship_id=ship.name, **self.maybe(class_id="hauler"))
+
+    def scrap(self, pilot):
+        ship = self.spare(pilot)
+        if ship:
+            self.goes(ship, "out:used")
+            self.works(pilot, "scrap_ship", scrapped_ship_id=ship.name, modules_to_storage=[], **self.maybe(scrapped_class="hauler"))
+
+    def sink(self, pilot):
+        own, cost, paid = self.dice.random() < 0.3, 100 * self.dice.randint(0, 9), 100 * self.dice.randint(0, 90)
+        paid, told = 0 if own else paid, ["order"] * own + self.dice.choice((["both"], ["lost", "told"], ["told", "lost"], ["fight", "both"]))
+        self.goes(self.flown[pilot], "out:lost")
+        self.results.update({"asset:cash": paid - cost, "revenue:recovery": -paid, "expense:loss": cost})
+        self.dies(pilot, told, {self.dice.randrange(len(told)): paid - cost}, insurancePayout=paid // 100, cloneCost=cost // 100, **self.maybe(shipLost="hauler"), **self.maybe(cause="self_destruct" if own else "pirate"))
+        self.flown[pilot] = self.hull("in:given")
+
+    def capture(self, pilot):
+        self.goes(self.flown[pilot], "out:lost")
+        self.fact(pilot, "observed", {"events": [{"name": "ship_captured", "detail": {"formerOwnerId": pilot, "shipId": self.flown[pilot].name, "shipClass": "hauler"}}]}, [])
+        self.flown[pilot] = self.hull("in:given")
+
+    def order(self, pilot):
+        paid = self.dice.randint(1, 9000)
+        self.building.append((pilot, self.hull("in:made", paid)))
+        self.results.update({"asset:cash": -paid, "asset:restricted": paid})
+        self.works(pilot, "commission_ship", [("asset:ship_commission", -paid, "internal_transfer")], commission_id=f"order-{self.building[-1][1].name}", credits_paid=paid / 100)
+
+    def ready(self, _):
+        if self.building:
+            pilot, ship = self.building.pop(self.dice.randrange(len(self.building)))
+            self.results.update({"asset:restricted": -ship.cost, "asset:plant": ship.cost})
+            self.stands(pilot, ship)
+
+    def surprise(self, pilot):
+        self.stands(pilot, self.hull(self.came[pilot], 0))
+
+    def stands(self, pilot, ship):
+        self.units[ship.came] += 1
+        self.docked[pilot].append(ship)
+        self.fact(pilot, "observed", {"events": [{"name": "ship_commission_complete", "detail": {"commissionId": f"order-{ship.name}", "shipId": ship.name, "shipClass": "hauler"}}]}, [])
 
 
 class Shop(World):
