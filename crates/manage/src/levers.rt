@@ -269,7 +269,7 @@ impl Yard<'_, '_> {
     }
 
     fn moved(&mut self, it: &Lever, kind: &str, ships: u64, says: &dyn Fn(u64) -> String) -> R<()> {
-        let from = self.jobs.works.iter().filter(|work| work.above() < Some(0) && work.above().is_some() && !SERVING.contains(&work.aim.as_str()) && !self.stops.contains(&work.id) && self.count(&crew(&work.id, kind)) > 0)
+        let from = self.jobs.works.iter().filter(|work| work.above().is_some() && !SERVING.contains(&work.aim.as_str()) && !self.stops.contains(&work.id) && self.count(&crew(&work.id, kind)) > 0)
             .min_by_key(|work| (work.above(), work.id.clone()));
         let Some(work) = from else { return Ok(()) };
         let key = crew(&work.id, kind);
@@ -277,11 +277,12 @@ impl Yard<'_, '_> {
         let fits = (it.units as u128 * count as u128 / ships as u128) as u64;
         if fits == 0 { return Ok(()); }
         let mut proof = cut(&it.proof, fits, it.units)?;
-        let earned = scaled(work.result + work.lost, hours(&proof)[kind] as i128, work.ms as i128);
+        let ms = hours(&proof)[kind];
+        let earned = scaled(work.result + work.lost, ms as i128, work.ms as i128);
         proof.push(Proof { item: work.id.clone(), ..line("job", -earned) });
         let names: Vec<String> = work.facts.hours.keys().filter(|name| self.facts.ships[*name].here && self.facts.ships[*name].kind == kind).map(|name| ship(name).to_string()).collect();
         let who = if names.len() as u64 == count && names.len() <= NAMES { listed(&names) } else { some(kind, count) };
-        let text = format!("take {who} off {}, where {} earned {}, and {}", work.title, if count == 1 { "it" } else { "they" }, credits(earned), says(fits));
+        let text = format!("take {who} off {} for {}{}, which earned {} there, and {}", work.title, long(ms / count), if count > 1 { " each" } else { "" }, credits(earned), says(fits));
         let lever = Lever { kind: "move", name: format!("move {} to {}", work.id, it.name), job: work.id.clone(), units: fits, proof, again: true, once: Some(0), crew: vec![Crew { kind: kind.to_string(), ships: count, from: vec![(work.id.clone(), count)], ..Crew::default() }], uses: vec![(key, count)], ..it.clone() };
         let says = text + "." + &self.sources(&lever);
         let lever = self.finished(Lever { says, ..lever });

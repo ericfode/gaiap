@@ -39,11 +39,6 @@ pub fn write(it: &Told) -> String {
     }
 }
 
-fn turn(facts: &Facts) -> &'static str {
-    let period = facts.policy.period;
-    span(facts.policy.turn.unwrap_or(period.to - period.from)).unwrap_or("turn")
-}
-
 impl Page {
     fn put(&mut self, text: String, hang: usize) {
         let words = text.trim_start();
@@ -83,8 +78,8 @@ impl Page {
         text += &if once == 0 { " All of it can come again.".to_string() } else if once < 0 { format!(" Without {} that need not come again it would be {}.", size(once), credits(facts.repeats)) }
             else { format!(" {} of it will not come again.", credits(once)) };
         text += &match facts.before {
-            None => format!(" There is no earlier {} to compare with.", turn(facts)),
-            Some(before) => match facts.result - before { 0 => format!(" The {} before was the same.", turn(facts)), more => format!(" That is {} {} than the {} before.", size(more), if more > 0 { "more" } else { "less" }, turn(facts)) },
+            None => format!(" There is no earlier {} to compare with.", facts.turn()),
+            Some(before) => match facts.result - before { 0 => format!(" The {} before was the same.", facts.turn()), more => format!(" That is {} {} than the {} before.", size(more), if more > 0 { "more" } else { "less" }, facts.turn()) },
         };
         self.put(text, 0);
         let (start, end, left) = (facts.credits.start, facts.credits.end, facts.free());
@@ -208,7 +203,7 @@ impl Page {
             let by = last(wheel).map_or("", |turn| word(turn, "holdsBack.by"));
             return self.say(if by == "buyers" { "Nothing here adds credits. Every bid you know is filled. Find a new buyer." } else { "Nothing here adds credits." }.to_string());
         }
-        let often = |row: &Lever| if row.again { format!("a {}", turn(facts)) } else { "once".to_string() };
+        let often = |row: &Lever| if row.again { format!("a {}", facts.turn()) } else { "once".to_string() };
         let number = |name: &str| levers.rows.iter().position(|row| row.name == name).map_or(0, |at| at + 1);
         for (at, row) in levers.rows.iter().take(self.most).enumerate() {
             let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
@@ -223,15 +218,15 @@ impl Page {
         let more = levers.plan.len() - parts.len();
         if more > 0 { parts.push(format!("{more} more from the full report")); }
         if levers.plan.is_empty() { return self.say("Nothing of this can be done with the ships and credits that are free.".to_string()); }
-        let sums = listed(&[(each, format!("a {}", turn(facts))), (once, "once".to_string())].into_iter().filter(|row| row.0 != 0).map(|(amount, often)| format!("{} {often}", signed(amount))).collect::<Vec<_>>());
-        let then = levers.then(facts).map_or(String::new(), |then| format!(" This {} would have ended at {} instead of {}.", turn(facts), credits(then), credits(facts.result)));
+        let sums = listed(&[(each, format!("a {}", facts.turn())), (once, "once".to_string())].into_iter().filter(|row| row.0 != 0).map(|(amount, often)| format!("{} {often}", signed(amount))).collect::<Vec<_>>());
+        let then = levers.then(facts).map_or(String::new(), |then| format!(" This {} would have ended at {} instead of {}.", facts.turn(), credits(then), credits(facts.result)));
         self.say(if levers.plan.len() == 1 && levers.plan[0].units == levers.rows[levers.plan[0].lever].units { format!("Do {}.{then}", listed(&parts)) } else { format!("Do {}. Together: {sums}.{then}", listed(&parts)) });
     }
 
     fn wheel(&mut self, facts: &Facts, wheel: &J) {
         if last(wheel).is_none() { return; }
         self.head("DOES IT GROW BY ITSELF?");
-        for text in told(wheel, turn(facts)) { self.say(text); }
+        for text in told(wheel, facts.turn()) { self.say(text); }
     }
 
     fn ask(&mut self, questions: &[Ask]) {

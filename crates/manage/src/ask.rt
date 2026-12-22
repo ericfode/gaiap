@@ -43,7 +43,7 @@ pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &B
         ask("no-ship", format!("{} of work for {} name no ship. An hour has a worth only with its ship.", long(work.facts.adrift), known(&work.id)), None, "", &work.id, None, "");
     }
     for row in levers.rows.iter().filter(|row| row.once.is_none()) {
-        for own in row.crew.iter().filter(|own| own.buy > 0) { ask("no-price", format!("Nobody knows what {} costs. {} more would add {} a turn.", a(&own.kind), some(&own.kind, own.buy), credits(row.adds())), None, "", &own.kind, None, ""); }
+        for own in row.crew.iter().filter(|own| own.buy > 0) { ask("no-price", format!("Nobody knows what {} costs. {} more {} would add {} a {}.", a(&own.kind), units(own.buy), many(&own.kind, own.buy), credits(row.adds()), facts.turn()), None, "", &own.kind, None, ""); }
     }
     out.sort_by(|a, b| b.worth.cmp(&a.worth).then_with(|| (a.kind, &a.place, &a.names).cmp(&(b.kind, &b.place, &b.names))));
     out

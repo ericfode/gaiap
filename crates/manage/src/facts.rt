@@ -9,6 +9,7 @@ use ledger::model::Journal;
 use ledger::policy::{Policy, Pools};
 use wire::R;
 use crate::shape::parts;
+use crate::words::span;
 pub use close::table::{Question, Trust};
 
 pub const SHARED: &str = "shared";
@@ -191,6 +192,7 @@ impl<'a> Facts<'a> {
     pub fn lost(&self, job: &str) -> Vec<(String, u64)> {
         self.arrows.iter().filter(|row| row.job == job && row.word == "lost").filter_map(|row| Some((row.unit.strip_prefix("item:")?.to_string(), size(row.amount)))).collect()
     }
+    pub fn turn(&self) -> &'static str { span(self.policy.turn.unwrap_or(self.policy.period.to - self.policy.period.from)).unwrap_or("turn") }
     pub fn free(&self) -> i128 { self.credits.end - self.aside - self.policy.reserve as i128 }
 }
 
