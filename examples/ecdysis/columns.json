@@ -6,7 +6,7 @@
     "credits": "credits as a JSON number with up to two decimals: read it as text and round half up to centi-credits",
     "document": "JSON whose fields may name anyone, anywhere or anything: keep only the fields the importer reads",
     "flag": "true or false",
-    "items": "a list of {item_id, quantity}",
+    "items": "a list of {item_id, quantity}, or of {module_type} for modules",
     "key": "a technical id that names nobody",
     "mixed": "an id built from other ids: alias each part and keep the shape",
     "plan": "an order, a revision or a procedure: shows what the faction is doing",
@@ -49,6 +49,8 @@
         "ship_id": "thing",
         "active_ship_id": "thing",
         "stored_ship_id": "thing",
+        "old_ship_id": "thing",
+        "scrapped_ship_id": "thing",
         "wreck_id": "thing",
         "wreckId": "thing",
         "id": "mixed",
@@ -56,6 +58,7 @@
         "decisionAtMs": "time",
         "item_id": "unit",
         "itemId": "unit",
+        "module_type": "unit",
         "facility_type": "word",
         "cause": "word",
         "job_id": "thing",
@@ -83,6 +86,7 @@
         "quantity_filled": "count",
         "fuel": "count",
         "runs": "count",
+        "modules_returned": "count",
         "price_each": "credits",
         "listing_fee": "credits",
         "cost": "credits",
@@ -95,7 +99,8 @@
         "produces": "items",
         "produced": "items",
         "outputs": "items",
-        "cargo_to_storage": "items"
+        "cargo_to_storage": "items",
+        "modules_to_storage": "items"
       }
     },
     "audit_actions.args_json": {

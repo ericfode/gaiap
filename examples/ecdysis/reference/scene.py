@@ -115,11 +115,6 @@ class Scene(Losses):
             lines.append(line(pair.unit, pair.amount, where.hold, **more))
         return lines
 
-    def weighed(self, lines, later=()):
-        if len({one["item"] for one in lines} | {unit[5:] for unit in later}) > 1:
-            self.story.notes["a price shared by units over several items"] += 1
-        return [{**one, "weight": one["units"]} for one in lines] if len(lines) > 1 else lines
-
     def money(self, parts, way, when=None):
         when = self.fact.at if when is None else when
         sums = collections.OrderedDict()
@@ -140,7 +135,7 @@ class Scene(Losses):
         return times.items()
 
     def waiting(self, one, at, way, early):
-        word, party = CLAIMS[way, early], self.story.party(self.fact, True)
+        word, party = CLAIMS[way, early], self.story.party(self.fact)
         claim = {"as": word, "lot": f"{'purchase' if way < 0 else 'sale'}:{self.fact.id}", **({"party": party} if party else {}), "amount": one["amount"]}
         kind = "apply" if one["as"] == "gap" else "pay" if way < 0 else "collect"
         self.put(word, kind, dict(zip(("from", "to"), ([one], [claim])[::-way])), when=at, party=party)
@@ -275,7 +270,7 @@ class Scene(Losses):
         if labor:
             self.put("spend", "spend", {"by": self.money(labor, -1)}, lot=lot)
         data = {"used": self.goods(used, -1)} if used else {}
-        self.put("yield", "yield", {**data, "goods": self.weighed(self.goods(made, 1)), "final": True}, lot=lot)
+        self.put("yield", "yield", {**data, "goods": self.goods(made, 1), "final": True}, lot=lot)
 
     def deliver(self, made):
         left = [[pair.amount, pair, where] for pair, where in made]
@@ -300,6 +295,9 @@ class Scene(Losses):
         job.cash -= cash
         job.inputs.subtract(used)
         lot, here = id, {}
+        kinds = {pair.unit for pair, _ in goods} | {unit for unit, amount in job.expected.items() if amount}
+        if (job.parts or rest) and len(kinds) > 1:
+            self.story.notes["a job brought several goods in parts, and each part took its share of the cost by units"] += 1
         if rest:
             job.parts += 1
             lot, here = f"{id}/{job.parts}", {"lot": id}
@@ -308,8 +306,7 @@ class Scene(Losses):
             self.put(f"spend/{lot}", "spend", {"by": [{"as": "escrow", **here, "amount": str(cash)}]}, lot=lot, purpose=job.order)
         lines = [{"item": unit[5:], "units": str(amount), **here} for unit, amount in used.items() if amount]
         data = {"used": lines} if lines else {}
-        weighed = self.weighed(self.goods(goods, 1), [unit for unit, amount in job.expected.items() if amount])
-        self.put(f"yield/{lot}", "yield", {**data, "goods": weighed, "final": True}, lot=lot, purpose=job.order)
+        self.put(f"yield/{lot}", "yield", {**data, "goods": self.goods(goods, 1), "final": True}, lot=lot, purpose=job.order)
         if not rest:
             del self.story.jobs[id]
 
@@ -344,7 +341,7 @@ class Scene(Losses):
         self.put(f"close/{id}", "close", data, lot=id, purpose=job.order)
 
     def trades(self):
-        party = self.story.party(self.fact, True)
+        party = self.story.party(self.fact)
         _, ships = self.split("ship")
         if ships:
             id = f"ship:{self.fact.named('ship_id') or self.fact.id}"
@@ -352,7 +349,7 @@ class Scene(Losses):
             self.story.lots[id] = Lot("plant")
         goods, paid = self.split("buy")
         if goods and paid:
-            self.put("buy", "buy", {"goods": self.weighed(self.goods(goods, 1)), "by": self.money(paid, -1)}, party=party)
+            self.put("buy", "buy", {"goods": self.goods(goods, 1), "by": self.money(paid, -1)}, party=party)
         elif goods and self.fact.proven("cost") == 0:
             self.put("gain", "gain", {"how": "given", "goods": self.goods(goods, 1, amount=None)})
         elif goods:
@@ -405,7 +402,7 @@ class Scene(Losses):
             by = self.money(got, 1, when)
             by[0]["amount"] = str(int(by[0]["amount"]) + charge)
             charges = {"charges": [{"as": "fee", "amount": str(charge)}]} if charge else {}
-            self.put("sell", "sell", {"goods": self.weighed(lines), "by": by, **charges}, when=when, party=party)
+            self.put("sell", "sell", {"goods": lines, "by": by, **charges}, when=when, party=party)
         elif got:
             tills, claims = self.money([part for part in got if not part[1].gap], 1), self.money([part for part in got if part[1].gap], 1, fact.at + 1)
             ends = [(one["amount"], {"account": "asset:cash", "place": one["place"]}) for one in tills]
@@ -552,7 +549,7 @@ class Scene(Losses):
                 if goods:
                     self.put("use/plant", "use", {"goods": self.goods(goods, -1), "into": [{"to": lot}]})
             elif not goods and "spacemolt_facility/buy_listing" in fact.causes:
-                self.put("buy/plant", "buy", {"plant": [{"lot": lot, "item": item}], "by": self.money(cash, -1)}, party=story.party(fact, True))
+                self.put("buy/plant", "buy", {"plant": [{"lot": lot, "item": item}], "by": self.money(cash, -1)}, party=story.party(fact))
             else:
                 work = f"build:{lot}"
                 self.put("begin", "begin", {"as": "build"}, lot=work)

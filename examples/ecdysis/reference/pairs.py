@@ -88,7 +88,7 @@ def netted(books):
     for leg, at in books:
         old = sums.setdefault(leg["unit"], collections.OrderedDict()).get(at.key, (0, leg, at))
         sums[leg["unit"]][at.key] = (old[0] + leg["amount"], *old[1:])
-    return [[one for one in run.values() if one[0]] for run in sums.values()]
+    return [list(run.values()) for run in sums.values()]
 
 
 def matched(run):

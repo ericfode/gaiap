@@ -19,12 +19,12 @@ class Teller:
         for now in sorted({self.known + 1, *(time for time in export.times() if time > self.known)}):
             self.story = Story(export, now)
             self.compare({**self.story.events, **beside}, now)
-        self.known = max(export.snapshot, export.end, *(event["admittedMs"] for event in self.events))
+        self.known = max(export.snapshot, *(event["admittedMs"] for event in self.events))
         self.periods.append(self.period())
 
     def compare(self, told, now):
         for id, event in told.items():
-            event = {**event, "data": renamed(event["data"], self.roots)} if self.roots else event
+            event = {**event, "data": renamed(event["data"], self.roots)}
             old = self.chains.get(id)
             if old and old["kind"] != "void":
                 if all(old[field] == event[field] for field in FIELDS):

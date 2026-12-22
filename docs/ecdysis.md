@@ -118,6 +118,17 @@ flowchart LR
 | The receipt names 15.00, and only 12.00 went | 12.00 explained. 3.00 paid and 3.00 found, unexplained |
 | ecdysis cannot sort the receipt either | The amount stays open |
 
+### A place that is counted for the first time
+
+Nobody had looked, so the first count says what was there when the books began.
+
+| The first count of a store | In the books |
+|---|---|
+| 40 water. 10 of them came in since the start | 30 water at the start, without a price |
+| 40 water. 10 went out since the start | 50 water at the start |
+| 4 water, although 10 came in | Nothing at the start, and 6 missing |
+| 7 water in the locker of a pilot who joined later | The pilot brought them |
+
 ## One story, two books
 
 Buying is not a cost. Pilot 2 had 40 fuel in the tank, bought 10 for 20.00 cr and burned 6.
@@ -170,6 +181,28 @@ The same happens to all goods. So the two results of the Lantern story differ, a
 | A store holds seven more ore than the books | Nothing | Seven ore found, unexplained |
 | A new policy for seven days | A cost today | One seventh of it each day |
 | A missing box | A cost at a quoted price | Missing until somebody explains it, outside the result |
+
+### A ship
+
+In ecdysis a ship is a cost on the day it is bought, and its modules stay fitted for ever. In GAIAP it is there until it goes.
+
+```mermaid
+flowchart LR
+  P["ship bought<br/>90.00"] --> S["one asset<br/>102.00"]
+  M["module fitted<br/>12.00"] --> S
+  S -- "sold for 100.00" --> A["loss 2.00"]
+  S -- "lost" --> B["loss 102.00. A payout<br/>is on another line"]
+  S -- "scrapped" --> C["module 12.00 in the locker,<br/>loss 90.00"]
+  S -- "refitted" --> D["module 12.00 in the locker,<br/>ship 90.00"]
+```
+
+| Case | In the books |
+|---|---|
+| A pilot buys a ship | They fly it from then on. The old ship stays at the station with its modules |
+| A switch of ships unloads the cargo | It lies in the locker |
+| A scrapped ship, and the answer does not mention its modules | The modules are missing |
+| The ship was ours before the books began | Its cost is unknown, so all that a buyer pays is a gain |
+| The ship goes, and its insurance still runs | The rest of the premium is used up that day |
 
 ## The mapping in short
 
@@ -301,8 +334,8 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | The books need | The postings say | The receipt says | Else |
 |---|---|---|---|
 | What goods cost | Money and goods in one group, each balanced alone | | Goods that were mined, looted or there at the start have no price |
-| Who was on the other side | Nothing | `counterpartyPilotId`, `seller`, `from_player_id` and others | `unknown` |
-| What a job made, and from what | Goods in and goods out, no link | `job_id`, `produces`, `runs` | The oldest open job that expects these goods |
+| Who was on the other side | Nothing | `counterpartyPilotId`, `seller`, `from_player_id` and others | Nobody. The statement counts the deal among those with strangers |
+| What a job made, and from what | Goods in and goods out, no link | `job_id`, `produces`, `runs` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
 | Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
 | Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
 | Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
@@ -322,7 +355,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | 7 | What nobody can explain stays open, outside the result. A receipt explains only what was seen since its command was sent, and at the time it was seen | Mistakes hide in other income, and the wrong amount is closed |
 | 8 | Keep three clocks: happened, seen, booked. A correction points at what it corrects | Old reports change without a trace |
 | 9 | Goods in trust are not ours. Buyers, jobs, ships, policies and losses are in the receipts, not in the postings | Freight becomes a sale, and every buyer a stranger |
-| 10 | A first sight is no income. What a receipt and a count both show is booked once. Count only what somebody saw | Every new store is a profit |
+| 10 | A first sight is no income. It completes the opening, or what a new pilot brought. What a receipt and a count both show is booked once | Every new store is a profit |
 
 ## The export
 
@@ -378,7 +411,7 @@ The words `self` and `station` in an offer are no names. Keep them.
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 
@@ -421,6 +454,7 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | Books that go on without all the old files | Every import tells the story from its beginning |
 | The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
 | A price for the goods at the start | The same |
+| Ships that are given away, sold through a listing or put into a garage | Their cost stays in the books. Post the change yourself |
 | Goals in numbers | ecdysis has none. Write them into the policy |
 | Rent and guest income | Only listed in `left-out.json` |
 | Replacement, days of supply, raid risk | Section 500 of the [standard](../STANDARD.md) has the rules |

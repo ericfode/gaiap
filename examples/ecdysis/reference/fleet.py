@@ -5,7 +5,6 @@ from export import BOARDED, SCRAPPED, SOLD
 from rows import centi
 
 DAY = 86_400_000
-UNFITTED = "spacemolt/uninstall_mod"
 
 
 class Policy:
@@ -36,7 +35,7 @@ class Fleet:
             self.flown[fact.pilot] = self.berths.get(ship, ship)
         if fact.did(SCRAPPED) or fact.did(SOLD):
             self.end(fact, (fact.pilot, self.known(self.named(fact))))
-        named = fact.args.get("ship_id") if UNFITTED in fact.causes else None
+        named = fact.args.get("ship_id")
         return left, self.known(named) if named else self.flown.get(fact.pilot)
 
     @staticmethod

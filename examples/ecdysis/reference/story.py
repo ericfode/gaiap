@@ -146,9 +146,9 @@ class Story:
         return Fact(look.id, look.at, self.export.received.get(look.id, self.export.snapshot), look.id)
 
     def count(self, look):
-        data, opens = {}, {}
+        data, rest = {}, collections.defaultdict(lambda: collections.defaultdict(list))
         for place, seen in look.places.items():
-            first = look.at <= self.export.begin and place not in self.counted
+            first, owner = place not in self.counted, place.split(":")[-1]
             self.counted.add(place)
             ours = collections.Counter(seen)
             for lot in self.lots.values():
@@ -160,13 +160,16 @@ class Story:
                     self.notes["goods of others were not seen where they should be"] += 1
                 units = max(ours[unit], 0)
                 add(data, unit, line(unit, units, {"place": place}))
-                if first and unit != "cr" and units > max(self.free[place, unit], 0):
-                    add(opens, unit, line(unit, units - max(self.free[place, unit], 0), {"place": place}, amount=None))
+                if first and units > self.free[place, unit]:
+                    self.held(rest[owner if owner in self.export.joined else None], place, unit, units - self.free[place, unit])
                     self.free[place, unit] = units
                 if units != self.free[place, unit]:
                     self.doubted.setdefault(place, look.at)
-        if opens:
-            self.put(self.shown(look), "open", "open", opens, effective=self.export.start)
+        for pilot, held in rest.items():
+            if pilot is None:
+                self.put(self.shown(look), "open", "open", held, effective=self.export.start)
+            else:
+                self.brought(self.shown(look), held, pilot, self.export.joined[pilot])
         if data:
             self.put(self.shown(look), "count", "count", data, known=max(self.heard[place] for place in look.places))
 
@@ -203,10 +206,7 @@ class Story:
                 self.lots[where.lot] = Lot("plant", where.place)
             elif amount:
                 place = where.place or ("treasury" if unit == "cr" else "elsewhere")
-                if unit == "cr":
-                    opens["balances"].append({"as": "cash", "place": place, "amount": str(amount)})
-                else:
-                    opens["goods"].append({"item": unit[5:], "units": str(amount), "place": place, "amount": None})
+                self.held(opens, place, unit, amount)
                 if where.lot:
                     lots.setdefault(where.lot, (where, []))[1].append((place, unit, amount))
                 else:
@@ -219,14 +219,24 @@ class Story:
             elif opens:
                 self.put(fact, "open", "open", {**opens, **basis}, effective=self.export.start)
         else:
-            who = {"party": pilot, "actor": pilot}
-            if opens["goods"]:
-                self.put(fact, "gain", "gain", {"how": "contributed", "goods": opens["goods"]}, who, effective=when)
-            if opens["balances"]:
-                need(all(one["as"] == "cash" for one in opens["balances"]), f"{fact.id}: a pilot brings more than cash and goods")
-                self.put(fact, "collect", "collect", {"from": [{"as": "contributed", "party": pilot}], "to": opens["balances"]}, who, effective=when)
+            self.brought(fact, opens, pilot, when)
         for where, held in lots.values():
             self.enter(fact, where, held, {}, effective=self.export.start if pilot is None else when)
+
+    @staticmethod
+    def held(opens, place, unit, amount):
+        if unit == "cr":
+            opens["balances"].append({"as": "cash", "place": place, "amount": str(amount)})
+        else:
+            opens["goods"].append({"item": unit[5:], "units": str(amount), "place": place, "amount": None})
+
+    def brought(self, fact, opens, pilot, when):
+        who = {"party": pilot, "actor": pilot}
+        if opens["goods"]:
+            self.put(fact, "gain", "gain", {"how": "contributed", "goods": opens["goods"]}, who, effective=when)
+        if opens["balances"]:
+            need(all(one["as"] == "cash" for one in opens["balances"]), f"{fact.id}: a pilot brings more than cash and goods")
+            self.put(fact, "collect", "collect", {"from": [{"as": "contributed", "party": pilot}], "to": opens["balances"]}, who, effective=when)
 
     def enter(self, fact, where, held, at, party=None, **clocks):
         lot, begins, rest = where.lot, where.row["begins"], held
@@ -383,10 +393,8 @@ class Story:
             if paid:
                 self.inside.append({"event": id, "place": giver.place, "amount": str(paid)})
 
-    def party(self, fact, trade=False):
+    def party(self, fact):
         named = fact.other()
-        if named is None:
-            return "unknown" if trade else None
         return None if self.export.member(named, fact.at) else named
 
     @staticmethod
