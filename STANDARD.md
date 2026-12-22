@@ -1328,7 +1328,7 @@ flowchart TD
 |---|---|---|
 | [403.1] | Sharing one amount over several things | Bids at any place. For things that were bought, asks at any place. The way is left out, because everything would travel together |
 | [306] | Write-down of sale stock | Bids at any place |
-| [317], [504], [602], [607], [805] | What a friend's price should have been | For a sale, the bids at its place. For a purchase, the asks at its place first, and those of other places for the units that are left |
+| [317], [504], [602], [607], [805] | What a friend's price should have been, and what a thing for use is worth at worst | For a sale, the bids at its place. For a purchase, the asks at its place first, and those of other places for the units that are left |
 | [404] | What the next unit costs | Asks at the place |
 | [503], [505] | Pricing the plan | Asks at the place of the step |
 | [607] | Goods that were dear to make or fetch | Asks at the place |
@@ -2189,7 +2189,7 @@ flowchart TD
 | No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
-| Thing still held for use that a related or unknown party sold or brought in above the independent price ([403]) | It is worth that price. Without one it is worth nothing. Only what an unknown party sold keeps its cost, printed as "price not tested" | It is worth what was paid |
+| Thing still held for use above the independent price ([403]) that the group made or won, or that a related or unknown party sold or brought in | It is worth that price. Without one, what a related party sold or anybody brought in is worth nothing. The rest keeps its cost, printed as "price not tested" | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
@@ -2225,6 +2225,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
 > **Example, a ship from a stranger.** An unknown seller takes 500 cr for a hauler, and Vega offers one for 90 cr. At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer.
+
+> **Example, a friend's help.** Lantern makes 10 plates for its own use from ore for 20 cr, and pays a friend 500 cr for help with it. The plates stand at 20 + 500 = 520 cr, and Vega asks 8 cr each. At worst they are worth 10 × 8 = 80 cr, and the assets are 520 − 80 = 440 cr lower.
 
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
@@ -3222,7 +3224,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, and of what friends sold too dear, owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, and of what friends owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |

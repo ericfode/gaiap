@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 432 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 24 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 25 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -358,6 +358,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T37 | A friend does not sell the dear ship. The friend gives it, with a receipt for 500 cr. Others offer such ships for 90 cr | Lender | What a friend brings in is tested like what a friend sells | [805], [101] | settled, needs code |
 | T38 | The policy cannot call a friend `independent` any more, so it calls the friend a station of the game | Lender | Every kind that counts as an outsider needs a record that shows it | [101] | settled, needs a format |
 | T39 | 500 cr are counted in the treasury, carried away and counted again in a wallet | Lender | The books have nothing in that wallet. Only a record of an independent party explains the difference. Without one the money goes back at worst | [203], [201], [805] | settled |
+| T40 | A friend gets 500 cr for help with a job. The plates for own use then stand at 52 cr each, and others ask 8 | Lender | What the group made is tested against the independent price too | [805], [403] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -634,7 +635,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose, by a pilot who also worked for one or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
-| D97 | A thing for use that a friend or an unknown party sold or brought in above the independent price, `close` | At worst worth that price, and nothing without one. Only what an unknown party sold then keeps its cost, and the report lists it as not tested | For goods and ships that were sold the doubt is there, since fa8b990 and aa780e7. Not yet for a right, for what was brought in, and in the list | [805], [403] | settled, needs code |
+| D97 | A thing for use above the independent price that the group made, or that a friend or an unknown party sold or brought in, `close` | At worst worth that price. Without one, what a friend sold or anybody brought in is worth nothing, and the report lists the rest as not tested | For goods and ships that were sold the doubt is there, since fa8b990 and aa780e7. Not yet for a right, for what was brought in or made, and in the list | [805], [403] | settled, needs code |
 | D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The same, since aa780e7. Before, the entry went as a whole: 100 cr, a ship of 500 cr and a loan of 300 cr left 0 at worst, and not −200 cr | [805] | settled |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
 

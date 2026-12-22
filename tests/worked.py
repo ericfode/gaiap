@@ -1357,7 +1357,7 @@ class Reports(Books):
         self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
 
     def test_805_dear_plates(self):
-        self.says(805, "| Thing still held for use that a related or unknown party sold or brought in above the independent price ([403]) | It is worth that price. Without one it is worth nothing. Only what an unknown party sold keeps its cost, printed as \"price not tested\" |")
+        self.says(805, "| Thing still held for use above the independent price ([403]) that the group made or won, or that a related or unknown party sold or brought in | It is worth that price. Without one, what a related party sold or anybody brought in is worth nothing. The rest keeps its cost, printed as \"price not tested\" |")
         first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 700, lot="loan-1", party="vega")]})
         rows = [first, buy("b", DAY, "plate", 20, 400, party="pilot-5"), use("u", 2 * DAY, "plate", 10, "supplies"),
                 count("c", 7 * DAY, 600), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
@@ -1372,10 +1372,11 @@ class Reports(Books):
     def test_805_a_ship_from_a_stranger(self):
         self.says(805, "At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too.")
         ship = {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(500))}], "by": [CASH]}
+        untested = lambda: sum(int(row["amount"]) for row in self.statement["notes"] if "price-not-tested" in (row["kind"], row.get("side")))
         found = {}
         for seller, quotes in [(seller, quotes) for seller in ("vega", "stranger-1") for quotes in ([quote("hauler", "ask", 90, 1, DAY)], [])]:
             self.close(begins(600), event("b", "buy", DAY, ship, place="aurora", party=seller), count("c", 7 * DAY, 100), fleet(7 * DAY, **{"1": "1"}), quotes=quotes)
-            found[seller, len(quotes)] = [int(self.answer("solvent")["low"]), sum(int(row["amount"]) for row in self.statement["notes"] if "price-not-tested" in (row["kind"], row.get("side")))]
+            found[seller, len(quotes)] = [int(self.answer("solvent")["low"]), untested()]
         self.says(805, "A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer.")
         given = event("g", "gain", DAY, {"how": "contributed", "plant": ship["plant"]}, place="aurora", party="pilot-5")
         for quotes in ([quote("hauler", "ask", 90, 1, DAY)], []):
@@ -1383,8 +1384,16 @@ class Reports(Books):
             found["given", len(quotes)] = int(self.answer("solvent")["low"])
         self.close(begins(600), event("r", "pay", DAY, {"from": [cash(500)], "to": [{"as": "right", "lot": "berth-1"}]}, party="pilot-5"), count("c", 7 * DAY, 100))
         found["right"] = int(self.answer("solvent")["low"])
+        self.says(805, "At worst they are worth 10 × 8 = 80 cr, and the assets are 520 − 80 = 440 cr lower.")
+        made = [begins(600, goods("ore", 20, 20, place="aurora")), begin("j", DAY, "job", "job-1", "aurora", goods("ore", 20)),
+                event("h", "spend", DAY + HOUR, {"by": [CASH], "into": [{"to": "job-1", "as": "fee", "amount": str(cr(500))}]}, place="aurora", party="pilot-5"),
+                event("y", "yield", 2 * DAY, {"used": [goods("ore", 20)], "goods": [goods("plate", 10)], "final": True, "to": {"place": "aurora"}}, lot="job-1", place="aurora"),
+                use("u", 3 * DAY, "plate", 5, "supplies"), count("c", 7 * DAY, 100), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 5)]}, place="aurora")]
+        for quotes in ([quote("plate", "ask", 8, 20, 7 * DAY)], []):
+            self.close(*made, quotes=quotes, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}])
+            found["made", len(quotes)] = [int(self.answer("solvent")["low"]), untested()]
         self.settles("D97", found, {("vega", 1): [cr(600), 0], ("vega", 0): [cr(600), 0], ("stranger-1", 1): [cr(600 - 410), 0], ("stranger-1", 0): [cr(600), cr(500)],
-                                    ("given", 1): cr(600 + 90), ("given", 0): cr(600), "right": cr(100)})
+                                    ("given", 1): cr(600 + 90), ("given", 0): cr(600), "right": cr(100), ("made", 1): [cr(100 + 5 * 8), 0], ("made", 0): [cr(100 + 260), cr(260)]})
 
     def test_805_an_opening_that_nobody_can_show(self):
         self.says(805, "At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.")

@@ -2290,8 +2290,8 @@ class Examples(Text):
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
-        self.row("805", "Thing still held for use that a related or unknown party sold or brought in above the independent price ([403])",
-                 "It is worth that price. Without one it is worth nothing. Only what an unknown party sold keeps its cost, printed as \"price not tested\"", "It is worth what was paid")
+        self.row("805", "Thing still held for use above the independent price ([403]) that the group made or won, or that a related or unknown party sold or brought in",
+                 "It is worth that price. Without one, what a related party sold or anybody brought in is worth nothing. The rest keeps its cost, printed as \"price not tested\"", "It is worth its cost")
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 
@@ -2306,6 +2306,13 @@ class Examples(Text):
         self.assertEqual([[worst(paid, price, party, sold=False) for price in (ask, None)] for party in ("unknown", "related")], [[90, 0], [90, 0]])
         self.has("805", f"An unknown seller takes {paid} cr for a hauler, and Vega offers one for {ask} cr. At worst it is worth those {ask} cr, and the assets are {paid} − {ask} = {paid - ask} cr lower. "
                  f"Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at {paid} cr is worth {ask} cr at worst as well, and nothing without the offer.")
+
+    def test_805_a_friends_help(self):
+        ore, help_, plates, ask = 20, 500, 10, 8
+        cost, worth = ore + help_, plates * ask
+        self.assertLess(worth, cost)
+        self.has("805", f"Lantern makes {plates} plates for its own use from ore for {ore} cr, and pays a friend {help_} cr for help with it. The plates stand at {ore} + {help_} = {cost} cr, and Vega asks {ask} cr each. "
+                 f"At worst they are worth {plates} × {ask} = {worth} cr, and the assets are {cost} − {worth} = {cost - worth} cr lower.")
 
     def test_805_an_opening_that_nobody_can_show(self):
         cash, ship, loan = 100, 500, 300
