@@ -628,10 +628,12 @@ class Numbers(Text):
             self.assertEqual([len(folds)] * 2, [whole.count("<details"), whole.count("</details>")])
             for title, inside in folds:
                 named, cases = re.sub("</?b>", "", title), titled.findall(inside)
-                many = re.search(r"\b(\d+) (more cases|cases|codes)\b", named)
+                many = re.search(r"\b(\d+) (more cases|cases|codes|more rows|rows)\b", named)
                 if many:
                     seen += 1
                     self.assertEqual(int(many.group(1)), len(cases) if "cases" in many.group(2) else len(tables(inside)[0][1]), named)
+                if "all settled" in named:
+                    self.assertEqual({row[-1] for row in tables(inside)[0][1]}, {"settled"})
                 if "more cases" in named:
                     self.assertEqual(named.split(": ", 1)[1], ", ".join(cases))
         self.assertGreaterEqual(seen, 19)
@@ -3461,7 +3463,10 @@ class Registers(Text):
         for row in self.register():
             groups.setdefault(row[0][0], []).append(int(row[0][1:]))
         for letter, numbers in groups.items():
-            self.assertEqual(numbers, list(range(1, len(numbers) + 1)), letter)
+            self.assertEqual(sorted(numbers), list(range(1, len(numbers) + 1)), letter)
+        for head, rows in tables(body(GAPS)):
+            if head[0] == "Id":
+                self.assertEqual([row[0] for row in rows], sorted(row[0] for row in rows))
 
     def test_counts_of_the_register(self):
         rows = self.register()
