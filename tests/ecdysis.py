@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "examples/ecdysis"
 sys.path.insert(0, str(HERE / "reference"))
 
-from events import convert
+from events import Teller, convert
 from export import Fact, Register
 from pairs import pairs
 from rows import Refused, read
@@ -4243,12 +4243,15 @@ class Pairs(unittest.TestCase):
     ASK, BID, COGS, FLEET = "stock:market_escrow:pilot-1:aurora:water", "asset:escrow:pilot:pilot-1", "expense:cogs_volume:water", "asset:escrow:faction"
     LOCKER, STORE, TILL = "stock:pilot_storage:pilot-1:aurora:water", "stock:lockbox:aurora:water", "asset:faction_treasury"
 
-    def told(self, unit, *groups):
+    def made(self, unit, *groups):
         fact = Fact("postgres:1", START, START, "postgres:1", {"pilot_id": "pilot-1", "payload_json": {}})
         legs = [{"account_id": account, "unit": unit, "amount": amount, "group_id": f"postgres:1{tail}", "order_id": None, "base_id": None, "pilot_id": None, **more}
                 for tail, *lines in groups for account, amount, more in lines]
+        return pairs(Register(), fact, legs, Counter())
+
+    def told(self, unit, *groups):
         return [(pair.amount, *(end.lot or end.place or end.account for end in (pair.source, pair.sink)), pair.order, pair.base, pair.pilot)
-                for pair in pairs(Register(), fact, legs, Counter())]
+                for pair in self.made(unit, *groups)]
 
     def test_every_amount_goes_from_one_end_to_one_other(self):
         self.assertEqual(self.told("cr", ("", (PAID, -1000, {}), (self.TILL, -500, {}), (self.BID, 700, {}), (self.FLEET, 800, {}))), [
@@ -4273,9 +4276,39 @@ class Pairs(unittest.TestCase):
         self.assertEqual(self.told("item:water", *(("", (self.COGS, units, {}), (place, -units, {})) for place, units in ((WATER, 3), (self.LOCKER, 5))),
                                    *(("", (place, 4, {}), (self.COGS, -4, {})) for place in (self.ASK, self.STORE))), [
             (3, hold, asks, None, None, None), (1, "locker:aurora:pilot-1", asks, None, None, None), (4, "locker:aurora:pilot-1", "aurora", None, None, None)])
+        for one, two in itertools.permutations((left, listed)):
+            self.assertEqual(self.told("item:water", ("", (self.COGS, 4, one), (WATER, -4, one)), ("", (self.ASK, 4, two), (self.COGS, -4, two))), [(4, hold, asks, "trade-water", "aurora", "pilot-1")])
+
+    def test_only_a_move_that_nobody_explained_is_a_guess(self):
+        for cause, word in (self.COGS, None), ("equity:unattributed:water", "guessed"):
+            made = self.made("item:water", ("", (cause, 4, {}), (WATER, -4, {})), ("", (self.ASK, 4, {}), (cause, -4, {})))
+            self.assertEqual([(pair.amount, pair.word) for pair in made], [(4, word)], cause)
 
     def test_a_correction_that_takes_everything_back_leaves_nothing(self):
         self.assertEqual(self.told("item:water", ("", (WATER, 5, {}), (self.STORE, -5, {})), ("|v2", (WATER, -5, {}), (self.STORE, 5, {}))), [])
+
+
+class Dates(unittest.TestCase):
+    @staticmethod
+    def event(known, *evidence, units="5"):
+        return {"kind": "gap", "effectiveMs": 10, "observedMs": 10, "evidence": ["fact-1", *evidence], "at": {}, "data": {"goods": [{"item": "ore", "units": units}]}, "known": known}
+
+    def admitted(self, *looks):
+        teller = Teller()
+        for start, told in looks:
+            teller.compare(told, start)
+        return {event["id"]: event["admittedMs"] for event in teller.events}
+
+    def test_a_change_is_dated_with_the_news_that_caused_it(self):
+        first, last = self.event(20), self.event(90, "fact-9")
+        self.assertEqual(self.admitted((0, {"sight": first, "answer": last})), {"sight": 20, "answer": 90})
+        for told, at in ({"answer": last}, 50), ({}, 50):
+            self.assertEqual(self.admitted((0, {"sight": first, **told}), (50, {"sight": self.event(20, units="3"), **told}))["sight/v2"], at)
+        for start in 20, 50:
+            for news in ({"answer": last}, {"answer": last, "message": self.event(70, "fact-7")}, {"message": self.event(70, "fact-7"), "answer": last}):
+                self.assertEqual(self.admitted((0, {"sight": first}), (start, {"sight": self.event(20, units="3"), **news}))["sight/v2"], 90, (start, list(news)))
+                self.assertEqual(self.admitted((0, {"sight": first}), (start, news))["sight/void"], 90, (start, list(news)))
+        self.assertEqual(self.admitted((0, {"other": first}), (15, {"other": first, "sight": self.event(60), "answer": last}))["sight"], 60)
 
 
 class Results(Books):
