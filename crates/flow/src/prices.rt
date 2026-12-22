@@ -82,10 +82,12 @@ impl<'a> Prices<'a> {
         self.near(item, side, None, at).first().map(|index| self.levels[*index])
     }
 
-    pub fn cost(&self, item: &str, at: u64, units: u64) -> Option<i128> {
+    pub fn cost(&self, item: &str, place: Option<&str>, at: u64, units: u64) -> Option<i128> {
         let mut rest = units;
         let mut total = 0i128;
-        for index in self.near(item, Side::Ask, None, at) {
+        let mut levels = self.near(item, Side::Ask, None, at);
+        levels.sort_by_key(|index| place.is_some_and(|place| place != self.levels[*index].place));
+        for index in levels {
             let level = &self.levels[index];
             let part = level.depth.min(rest);
             rest -= part;

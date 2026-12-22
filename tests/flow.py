@@ -268,7 +268,7 @@ class Leaks(Case):
         ("low-per-hour", "courier-desk", "cr"): 300, ("low-per-hour", "border-run", "cr"): 560, ("crossed-trades", None, "cr"): 200, ("no-result", "survey", "cr"): 450,
         ("goal-missed", "ferry", "cr"): 150, ("no-purpose", None, "cr"): 260, ("no-purpose", None, "ms"): 10 * HOURS, ("over-budget", "dock", "cr"): 600,
         ("over-allocated", "expansion", "cr"): 2000, ("after-close", "old-dock", "cr"): 120, ("while-paused", "outpost", "cr"): 75, ("without-authority", "new-wing", "cr"): 90,
-        ("officer-paid", "wing-b", "cr"): 100, ("closed-with-duties", "old-lease", "cr"): 330}
+        ("officer-paid", "wing-b", "cr"): 100, ("closed-with-duties", "old-lease", "cr"): 330, ("idle-asset", None, "cr"): 900}
     JUDGED = {
         "border-run": ("costs", "cost-exceeds-revenue", -1900), "berth-service": ("pays", "revenue-covers-cost", 1200), "guest-water": ("pays", "revenue-covers-cost", 1200),
         "far-run": ("costs", "cost-exceeds-revenue", -600), "guest-berths": ("costs", "cost-exceeds-revenue", -500), "ice-sales": ("unknown", "unpriced-input", 700),
@@ -737,6 +737,18 @@ class Verdicts(Case):
         self.assertEqual(self.judge(bargain(None), "trade", "friend-price"), ("unknown", "friend-price", 1500, None))
         self.assertEqual(self.judge(bargain(900), "stock-up"), ("feeds", "goods-went-on", 0, 0))
 
+    def test_a_favor_is_measured_at_the_place_of_the_purchase(self):
+        journal = Desk(5000)
+        journal.buy("bought", 1, "water", 10, 1000, party="pal")
+        journal.sell("sold", 24, "water", 10, 1000, 5000)
+        near, late, far, dear = ("water", "aurora", "ask", 600, 10, 1), ("water", "aurora", "ask", 600, 10, 30), ("water", "quarry", "ask", 200, 10, 1), ("water", "borealis", "ask", 700, 10, 1)
+        few, nine = (("water", "aurora", "ask", 600, units, 1) for units in (4, 9))
+        for quotes, answer in (([near, far], ("unknown", "friend-price", 4000, -1000)), ([far], ("pays", "revenue-covers-cost", 4000, 3000)), ([late, far], ("pays", "revenue-covers-cost", 4000, 3000)),
+                ([dear, far], ("pays", "revenue-covers-cost", 4000, 3000)), ([dear], ("unknown", "friend-price", 4000, -2000)), ([far, few], ("pays", "revenue-covers-cost", 4000, 1400)),
+                ([nine, far], ("unknown", "friend-price", 4000, -600)), ([nine], ("unknown", "friend-price", 4000, None))):
+            rules = policy([purpose("store", None, "earn")], quotes=quotes, parties=[("pal", "related")])
+            self.assertEqual(self.judge((journal, rules), "store", *["friend-price"] * (answer[0] == "unknown")), answer, quotes)
+
     def test_a_ship_from_a_friend_is_tried_at_the_independent_price(self):
         journal = Journal()
         journal.add("open", 0, "open", "", OPENING)
@@ -979,6 +991,63 @@ class Standard(Case):
             books.carry("on", 345, "plate", 100, 30000, "aurora", "borealis")
             books.carry("back", 346, "plate", 30, 9000, "borealis", "aurora")
         self.assertEqual(self.shelved(3, ("plate", None, "supply"), more=sent)[0], (str(300 * (930 - 130)), "800", "130", str(360 * HOURS)))
+
+    def harbor(self, named=True):
+        books = Desk(50000)
+        fleet = [("ship-1", "hauler", 4000, 1), ("ship-2", "hauler", 4000, 1), ("ship-3", "hauler", 3000, 2), ("ship-4", "hauler", 2000, 3), ("ship-5", "hauler", 1000, 90), ("ship-6", "hauler", 1500, 4),
+            ("ship-7", "hauler", 2500, 5), ("ship-8", "hauler", 1200, 6), ("hall-1", "hall", 6000, 7), ("mill-1", "mill", 800, 8), ("mill-2", "mill", 700, 8), ("scout-1", "scout", 0, 9), ("scout-2", "scout", 0, 9)]
+        for lot, item, cost, hour in fleet:
+            paid = f"cr {cost} asset:cash place=treasury > asset:plant item={item} lot={lot}\n" if cost else ""
+            books.add(lot, hour, "buy" if cost else "gain", f"place={'foundry' if item == 'mill' else 'aurora'} purpose=fleet party=vega", f"{paid}item:{item} 1 {'in:bought' if cost else 'in:given'} > held:service lot={lot}")
+
+        def begin(name, hour, lot, with_, shell="run"):
+            busy = f"\ncount 1 memo:contra lot={with_} > memo:open:busy lot={with_}" if with_ and named else ""
+            books.add(name, hour, "begin", "place=aurora purpose=fleet", f"count 1 memo:contra lot={lot} > memo:open:{shell} lot={lot}{busy}")
+
+        def close(name, hour, lot, with_, shell="run"):
+            busy = f"\ncount 1 memo:open:busy lot={with_} > memo:contra lot={with_}" if with_ and named else ""
+            books.add(name, hour, "close", "place=aurora purpose=fleet", f"count 1 memo:open:{shell} lot={lot} > memo:contra lot={lot}{busy}")
+
+        books.add("wear", 20, "wear", "place=aurora purpose=fleet lot=ship-2", "cr 500 asset:wear item=hauler lot=ship-2 > expense:wear")
+        for name, start, stop, lot, with_, shell in (("a", 100, 110, "trip-1", "ship-1", "run"), ("c", 10, 20, "trip-3", "ship-3", "run"), ("d", 50, None, "trip-4", "ship-4", "run"), ("m", 95, 99, "job-1", "mill-1", "job"),
+                ("s", 101, 102, "trip-5", "scout-1", "run"), ("nobody", 103, 104, "trip-6", None, "run")):
+            begin(name + "-out", start, lot, with_, shell)
+            if stop: close(name + "-back", stop, lot, with_, shell)
+        if named:
+            books.add("ferry", 120, "move", "purpose=fleet lot=ship-6", """
+                cr 1500 asset:plant item=hauler lot=ship-6 place=aurora > asset:plant item=hauler lot=ship-6 place=borealis allocated
+                item:hauler 1 held:service lot=ship-6 place=aurora > held:service lot=ship-6 place=borealis""")
+            books.add("guard", 100, "work", "place=aurora purpose=fleet lot=ship-7 actor=pilot-1", f"ms {HOURS} time:available > time:work")
+        books.add("gone", 130, "sell", "place=aurora purpose=fleet party=vega", """
+            cr 1200 asset:plant item=hauler lot=ship-8 > asset:cash place=treasury
+            item:hauler 1 held:service lot=ship-8 > out:sold""")
+        return books
+
+    def parked(self, page):
+        self.assertTrue(all(row["holds"] for row in page["checks"]))
+        return {(row["item"], row["place"]): (row["unit"], int(row["amount"]), row["cases"], int(row["sinceMs"]) // HOURS, [(lot["lot"], int(lot["amount"]), int(lot["sinceMs"]) // HOURS) for lot in row["lots"]], row["entries"])
+            for row in page["findings"] if row["kind"] == "idle-asset"}
+
+    def test_ships_and_machines_that_nobody_uses(self):
+        rules = policy([purpose("fleet", None, "support")])
+        page = self.flows(self.harbor(), rules)
+        self.assertEqual(self.parked(page), {
+            ("hauler", "aurora"): ("cr", 3500 + 3000, "2", 1, [("ship-2", 3500, 1), ("ship-3", 3000, 20)], ["ship-2", "ship-3", "c-back"]),
+            ("mill", "foundry"): ("cr", 700, "1", 8, [("mill-2", 700, 8)], ["mill-2"]),
+            ("scout", "aurora"): ("item:scout", 1, "1", 9, [("scout-2", 0, 9)], ["scout-2"])})
+        known = 4000 + 3500 + 3000 + 2000 + 1000 + 1500 + 2500 + 800 + 700
+        self.assertEqual({row["what"]: (row["by"], row["unit"], int(row["amount"]), int(row["known"])) for row in page["attributed"] if row["what"] in ("trips", "assets")},
+            {"trips": ("ship", "count", 5, 4), "assets": ("use", "cr", known + 6000, known)})
+
+    def test_no_ship_is_called_idle_before_half_the_idle_limit(self):
+        for start, wanted in ((48, {}), (72, {("hauler", "aurora"): ["ship-1", "ship-2", "ship-7", "ship-6", "ship-8"], ("mill", "foundry"): ["mill-2"]})):
+            page = self.flows(self.harbor(), policy([], start=start, stop=start + 24))
+            self.assertEqual({key: [lot[0] for lot in row[4]] for key, row in self.parked(page).items()}, wanted)
+
+    def test_books_that_name_no_ship_say_only_that(self):
+        page = self.flows(self.harbor(named=False), policy([purpose("fleet", None, "support")]))
+        self.assertEqual(self.parked(page), {})
+        self.assertEqual({row["what"]: (int(row["amount"]), int(row["known"])) for row in page["attributed"] if row["what"] in ("trips", "assets")}, {"trips": (5, 0), "assets": (25000, 0)})
 
     def test_books_younger_than_three_periods_leave_the_word_alone(self):
         self.assertEqual(self.shelved(2, ("plate", "aurora", "supply")), [])
@@ -1531,7 +1600,7 @@ class Random(Case):
     def test_a_question_is_new_or_gone_only_if_the_other_report_would_have_shown_it(self):
         said = Counter()
         keys = ("kind", "purpose", "place", "item", "lot", "party", "unit")
-        for seed in range(770, 860):
+        for seed in range(770, 850):
             with self.subTest(seed):
                 journal, rules = book(seed)
                 period = lambda start, stop, least: {**rules, "materiality": least, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
@@ -1539,7 +1608,7 @@ class Random(Case):
                 whole = [json.loads(answer(*self.files(journal, period(*half, "0")), "--findings", "all"))["findings"] for half in halves]
                 known = [{(*(row[key] for key in keys), row.get("way")) for row in rows} for rows in whole]
                 joined = {(row["kind"], row["unit"]) for rows in whole for row in rows if "rest" in row}
-                page = json.loads(answer("--compare", *(self.write("page.json", answer(*self.files(journal, period(*half, "60")), "--findings", "9")) for half in halves)))
+                page = json.loads(answer("--compare", *(self.write("page.json", answer(*self.files(journal, period(*half, "60")), "--findings", ("9", "40")[seed % 2])) for half in halves)))
                 FITS.validate(page)
                 for row in page["findings"]:
                     said[row["status"]] += 1
@@ -1549,7 +1618,7 @@ class Random(Case):
                     there = [(*(row[key] for key in keys), row["way"]) in rows for rows in known]
                     self.assertIn(there, {"new": [[False, True]], "gone": [[True, False]], "still": [[True, True]], "not-listed-before": [[False, True], [True, True]],
                         "not-listed-after": [[True, False], [True, True]]}[row["status"]], row)
-        self.assertGreater(min(said.values()), 9, said)
+        self.assertGreater(min(said.values()), 19, said)
 
     def test_two_halves_of_random_books_can_be_compared(self):
         for seed in range(700, 725):

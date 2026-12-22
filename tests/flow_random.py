@@ -25,7 +25,7 @@ class World:
         self.stock = {(place, item): [0, 0] for place in PLACES for item in ITEMS}
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
-        self.bought, self.free, self.things = [], [], {}
+        self.bought, self.free, self.things, self.tours = [], [], {}, {}
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -220,6 +220,28 @@ class World:
         money = self.paid(cost, f"cr {cost} asset:plant {near} > {word}\n")
         return "lose", self.at(place, party=self.pick(PARTIES)), f"{money}item:{thing} 1 held:service lot={lot} > {way}"
 
+    def fly(self):
+        if self.tours and self.r.random() < 0.4:
+            tour = self.pick(sorted(self.tours))
+            shell, lot = self.tours.pop(tour)
+            busy = f"\ncount 1 memo:open:busy lot={lot} > memo:contra lot={lot}" if lot else ""
+            return "close", self.at(lot=tour), f"count 1 memo:open:{shell} > memo:contra{busy}"
+        if not self.things:
+            return self.launch()
+        lot, act = self.pick(sorted(self.things)), self.r.random()
+        thing, place, cost = self.things[lot]
+        if act < 0.2:
+            return "work", self.at(place, lot), f"ms {self.r.randint(1, 9000)} time:available > {self.pick(EFFORT[1:4])}"
+        there = self.pick(PLACES)
+        if act < 0.4 and there != place:
+            self.things[lot][1] = there
+            money = self.paid(cost, f"cr {cost} asset:plant item={thing} place={place} > asset:plant item={thing} place={there} allocated\n")
+            return "move", self.at(lot=lot), f"{money}item:{thing} 1 held:service place={place} > held:service place={there}"
+        shell, tour, named = self.pick(("run", "run", "job")), f"tour-{self.r.randint(1, 99)}", self.r.random() < 0.8
+        self.tours[tour] = shell, lot if named else None
+        busy = f"\ncount 1 memo:contra lot={lot} > memo:open:busy lot={lot}" if named else ""
+        return "begin", self.at(lot=tour), f"count 1 memo:contra > memo:open:{shell}{busy}"
+
     def swap(self):
         (here, item), there = self.shelf(), self.pick(PLACES)
         held = self.stock[here, item][0] + self.stock[there, item][0]
@@ -281,7 +303,7 @@ class World:
         return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
 
 
-ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
+ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
     "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt")
 
 
@@ -341,4 +363,6 @@ def book(seed, size=60):
     rules = policy([purpose("trading", None, "earn", goals=goals(), revisions=revisions()), purpose("mining", "trading", goals=goals(), revisions=revisions()), purpose("hauling", "trading", "move"),
         purpose("selling", "trading", "earn", revisions=revisions()), purpose("upkeep", None, "support", goals=[("visits", 5)])], start=start, stop=stop, known=r.choice((stop, stop + 5, stop + 60)))
     rules["pools"] = r.choice(("place", "place", "entity"))
+    if r.random() < 0.6:
+        rules["limits"] = {"idleMs": str(r.choice((1, 3)) * 24 * 3_600_000)}
     return journal, rules

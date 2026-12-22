@@ -387,7 +387,7 @@ impl<'a> Finder<'a, '_> {
             for (unit, amount) in &whole.unpriced {
                 if *amount <= 0 { continue; }
                 let units = (*amount).min(u64::MAX as i128) as u64;
-                let cost = item(scope.text(*unit)).and_then(|item| prices.cost(item, scope.policy.period.to, units));
+                let cost = item(scope.text(*unit)).and_then(|item| prices.cost(item, None, scope.policy.period.to, units));
                 self.less(at, Doubt::Unpriced, cost);
             }
             if whole.cheap > 0 { self.less(at, Doubt::Friend, Some(whole.cheap)); }

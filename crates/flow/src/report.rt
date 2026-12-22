@@ -10,6 +10,7 @@ use crate::books::Books;
 use crate::cuts;
 use crate::engine::{Tanks, run};
 use crate::findings::{Finder, spending};
+use crate::fleet::{self, Fleet};
 use crate::gaps::{self, parties};
 use crate::graph;
 use crate::open;
@@ -69,7 +70,8 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let verdicts = acts::verdicts(scope, &registry, &all, &gaps.gaps);
     let mandates = authority::review(scope, &registry, &opened.rows);
     let crew = pilots::gather(scope);
-    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew,
+    let fleet = fleet::gather(scope, &sums);
+    let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, fleet: &fleet,
         spending: spending(scope), gaps: &gaps, verdicts: &verdicts };
     let (findings, found) = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
@@ -90,7 +92,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
         ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, room, limits.ends)), ("pilots", pilots::list(scope, &crew, room)),
-        ("cuts", cuts.list(scope, limits.rows.unwrap_or(ROWS))), ("findings", findings), ("attributed", attributed(scope, &all)),
+        ("cuts", cuts.list(scope, limits.rows.unwrap_or(ROWS))), ("findings", findings), ("attributed", attributed(scope, &all, &fleet)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
         ("detail", obj([vec![("refs", limit(limits.refs)), ("rows", limit(room)), ("ends", limit(limits.ends)), ("apart", limit(limits.apart))], graph.detail,
             vec![("origins", big(count as i128)), ("findings", big(found as i128))]].concat())),
@@ -109,7 +111,7 @@ fn undated(scope: &Scope) -> J {
     obj(refs.shown(scope))
 }
 
-fn attributed(scope: &Scope, all: &Purposes) -> J {
+fn attributed(scope: &Scope, all: &Purposes, fleet: &Fleet) -> J {
     let (mut sales, mut named) = (0, 0);
     let parties = parties(scope);
     for rank in scope.start..scope.order.len() {
@@ -126,7 +128,8 @@ fn attributed(scope: &Scope, all: &Purposes) -> J {
     let cost: i128 = all.owns.iter().map(|own| own.cost()).sum();
     let hours: i128 = all.owns.iter().map(|own| own.own).sum();
     let (free, idle) = all.owns.last().map(|own| (own.cost(), own.own)).unwrap_or((0, 0));
-    J::Arr([("costs", "purpose", scope.credits, cost, cost - free), ("hours", "purpose", scope.hours, hours, hours - idle), ("sales", "party", scope.credits, sales, named)]
+    J::Arr([("costs", "purpose", scope.credits, cost, cost - free), ("hours", "purpose", scope.hours, hours, hours - idle), ("sales", "party", scope.credits, sales, named),
+        ("trips", "ship", scope.each, fleet.trips, fleet.named), ("assets", "use", scope.credits, fleet.worth, fleet.known())]
         .iter().filter(|row| row.3 != 0 || row.4 != 0)
         .map(|(what, by, unit, amount, known)| obj(vec![("what", s(what)), ("by", s(by)), ("unit", name(scope, *unit)), ("amount", big(*amount)), ("known", big(*known))])).collect())
 }

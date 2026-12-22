@@ -10,6 +10,7 @@ use crate::graph::Sums;
 use crate::native::natives;
 use crate::open::{Open, Opened, late, longest};
 use crate::origins::Row;
+use crate::fleet::{Craft, Fleet};
 use crate::pilots::Pilot;
 use crate::prices::{Level, Prices, Side as Way};
 use crate::purposes::{Purposes, Trips};
@@ -21,13 +22,14 @@ use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
 
-pub const ASKS: [(&str, &str); 34] = [
+pub const ASKS: [(&str, &str); 35] = [
     ("loss", "What happened here, and is anything still to be recovered?"),
     ("waste", "What was wasted, and what was different when it was not?"),
     ("unexplained", "Which receipt, count or counterparty explains this amount?"),
     ("below-zero", "What did the books miss before more left than was there?"),
     ("idle-time", "What were these pilots waiting for?"),
     ("still-stock", "Who is this stock for, and by when?"),
+    ("idle-asset", "Who needs this, and what would it bring?"),
     ("unfinished-job", "What does this job still need before it can finish?"),
     ("late-shipment", "Where are these goods, and who has them?"),
     ("old-claim", "Why has this not come back yet?"),
@@ -82,6 +84,7 @@ pub struct Finder<'a, 'b> {
     pub mandates: &'b [Mandate],
     pub opened: &'b Opened,
     pub crew: &'b BTreeMap<Sym, Pilot>,
+    pub fleet: &'b Fleet,
     pub spending: i128,
     pub gaps: &'b Found,
     pub verdicts: &'b [Verdict],
@@ -176,6 +179,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         self.unknown(&mut out);
         self.idle(&mut out);
         self.still(&mut out);
+        self.parked(&mut out);
         self.late(&mut out);
         self.unproven(&mut out);
         self.results(&mut out);
@@ -374,6 +378,35 @@ impl<'a, 'b> Finder<'a, 'b> {
             found.since = Some(row.since);
             found.more.push(("native", obj(vec![("unit", name(scope, unit)), ("amount", big(units))])));
             if supply { found.more.push(("forUse", big(row.used))); }
+            out.push(found);
+        }
+    }
+
+    fn parked(&self, out: &mut Vec<Finding>) {
+        let scope = self.scope;
+        let mut groups: BTreeMap<(Sym, Sym), Vec<(Sym, &Craft)>> = BTreeMap::new();
+        for (lot, craft) in &self.fleet.crafts {
+            if self.fleet.rests(scope, craft) { groups.entry((craft.place, craft.item)).or_default().push((*lot, craft)); }
+        }
+        for ((place, item), mut crafts) in groups {
+            crafts.sort_by(|a, b| b.1.worth.cmp(&a.1.worth).then(a.1.since.cmp(&b.1.since)).then(scope.text(a.0).cmp(scope.text(b.0))));
+            let mut told: BTreeMap<usize, u64> = BTreeMap::new();
+            for (_, craft) in &crafts {
+                told.entry(craft.last).or_insert(0);
+                let slot = told.entry(craft.came).or_insert(0);
+                *slot = slot.saturating_add(craft.worth.clamp(1, u64::MAX as i128) as u64);
+            }
+            let mut refs = Refs::new();
+            for (rank, amount) in told { refs.note(rank, amount, scope.most); }
+            let worth: i128 = crafts.iter().map(|craft| craft.1.worth).sum();
+            let (at, unit) = (Dims { place, item, ..NOWHERE }, scope.ware(item));
+            let mut found = if worth > 0 { self.new("idle-asset", at, scope.credits, worth, "all-in-service", self.fleet.worth, refs) }
+                else { self.new("idle-asset", at, unit, crafts.len() as i128, "everything-put-in", self.totals.sum(unit, Side::Source), refs) };
+            found.cases = crafts.len();
+            found.since = crafts.iter().map(|craft| craft.1.since).min();
+            found.more.push(("lots", J::Arr(crafts.iter().take(EACH * 2).map(|(lot, craft)| {
+                obj(vec![("lot", s(scope.text(*lot))), ("amount", big(craft.worth)), ("sinceMs", time(Some(craft.since)))])
+            }).collect())));
             out.push(found);
         }
     }

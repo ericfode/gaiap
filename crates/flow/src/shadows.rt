@@ -361,9 +361,11 @@ impl<'a, 'b> Shadows<'a, 'b> {
 
     fn favour(&mut self, entry: &Entry, step: &Step, purpose: Sym) -> Option<(u32, u64)> {
         let scope = self.scope;
-        let unit = scope.unit(entry.moves[step.index].to);
+        let m = &entry.moves[step.index];
+        let unit = scope.unit(m.to);
         let mark = |carry: Carry, unit: Sym| Mark { carry, nature: Nature::Bought, unit, purpose };
-        let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), scope.time(step.rank), step.amount) else {
+        let place = scope.text(scope.near(m.from, m.to, entry, 'p'));
+        let Some(fair) = self.prices.cost(scope.text(scope.item(unit)), Some(place), scope.time(step.rank), step.amount) else {
             return Some((self.mark(mark(Carry::Friendly, unit)), step.amount));
         };
         let short = (fair - paid(scope, entry, step.index) as i128).clamp(0, u64::MAX as i128) as u64;

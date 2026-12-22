@@ -213,7 +213,7 @@ flowchart LR
 | `unexplained-receipt` | | the amount |
 | `unexplained-payment`, `missing-goods` | the amount | |
 | `unpriced-input` | the units at the independent ask, or without a limit if there is none | |
-| `friend-price`, `unknown-party` | what the price was above the independent bid, or the whole sale if there is none. For an input from a friend: what was taken off the ask, or without a limit if there is none | |
+| `friend-price`, `unknown-party` | what the price was above the independent bid, or the whole sale if there is none. For an input from a friend: what was taken off the ask, or without a limit if there is none. Asks at the place of the purchase come first, and those of other places fill what is left | |
 | `no-evidence`, `same-receipt` | what the entry brought | what it cost |
 | `no-time` | what the entries cost | what they brought |
 | `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)) | |
@@ -241,6 +241,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | Against each other | `crossed-trades` | one purpose bought an item at a place for more than another sold it there |
 | Idle pilots | `idle-time` | a pilot was idle for a quarter or more of the recorded hours online |
 | Stock that never moves | `still-stock` | none of it left since the middle of the period, and for at least half of `limits.idleMs`. Of goods declared for use only what is above the use of three periods |
+| Ships that never fly | `idle-asset` | a ship or a machine was in use at no time since the middle of the period, and for at least half of `limits.idleMs`. In use means: a trip, a job or an hour of work names it, or it went to another place. Asked only for an item of which the books name at least one |
 | Waits too long | `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | it is past its due date. Without a date: it is open longer than every one of its kind that ended. If fewer than three ended: longer than half of `limits.idleMs` |
 | Too little per hour | `low-per-hour` | an `earn` purpose brought less for an hour of work than `limits.perHour` asks, even if every gap turns out well |
 | Past its authority | `over-budget` `over-allocated` | more was spent and promised than the ceiling, or more was handed down |
@@ -328,7 +329,8 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 | Which sale paid for this ship? | Cash is one purse |
 | What caused the result at Aurora? | A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Judge work by purpose ([602](../STANDARD.md#602--performance)) |
 | What will it cost to finish? | The policy has no estimate |
-| Which ships does nobody fly? | A trip names its pilot and itself, not its ship |
+| Which ship flew a trip that names none? | The journal does not say. `attributed` counts these trips |
+| Is this a ship or a building? | The journal does not say. A thing of a kind that no trip, job or hour ever named is not asked about. `attributed` shows what such things cost |
 | Is there more stock than the floor? | The policy has no floors. Stock declared for use is held against what was used |
 | Did a friend post this quote, and what shows it? | A quote in the policy names neither its sender nor a record. Each one counts as independent |
 | Does this work bring enough for an hour? | Only if the policy sets `limits.perHour`. The report repeats the limits it used |
@@ -354,6 +356,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Reached before | Results with a receipt that took effect in the time of the same length before the report, of the purpose and all below it. Unknown, `null`, if the books begin later |
 | Paid to an officer | Cash that left the faction to the officer in force at that time, as far as it was known when the entry was booked. A purpose without a revision has the officer of the next one above it. Nothing is set off against it. The hours are those that the officer worked in the period for the same purpose, or for one below it without a revision of its own |
 | Alone | Nobody else is named in an entry of that purpose in the period |
+| Ships and machines in use | From the entry that marks one as `memo:open:busy` to the one that takes the mark off. Hours count at the time of their entry, and so does the move to another place. What nobody used yet counts from the day it came |
 | Entries of an end | Those that put something in, and those that took something back out |
 | Cuts and rest rows | The largest rows stay. The others are summed, one row for each kind of unit |
 

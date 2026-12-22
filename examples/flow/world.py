@@ -121,13 +121,13 @@ def fuel():
     books.add("open", 0, "open", "", {"balances": [cash(50000)], "plant": [{"lot": "ship-2", "item": "hauler", "place": "aurora", "amount": text(cr(3000))}]})
     books.add("fuel-day-1", 5, "buy", f"{store} actor=pilot-1 party=kestrel", {"goods": [goods("fuel", 100, 1000)], "by": [CASH]})
     books.add("fuel-day-2", 30, "buy", f"{store} actor=pilot-1 party=vega", {"goods": [goods("fuel", 300, 4200)], "by": [CASH]})
-    books.add("ore-start", 32, "begin", f"{ore} lot=run-1 actor=pilot-1", {"as": "run"})
+    books.add("ore-start", 32, "begin", f"{ore} lot=run-1 actor=pilot-1", {"as": "run", "with": "ship-2"})
     books.add("ore-fuel", 32, "use", f"{ore} lot=run-1 actor=pilot-1", {"goods": [goods("fuel", 100)], "from": spot("aurora"), "into": [cost("run-1", "fuel")]})
     books.add("ore-land", 40, "yield", f"{ore} lot=run-1 actor=pilot-1", {"goods": [goods("ore", 50)], "final": True, "to": spot("aurora")})
     books.add("ore-sold", 45, "sell", "place=aurora purpose=ore-run actor=pilot-1 party=vega", {"goods": [goods("ore", 30, 1800)], "by": [CASH]})
     books.add("smelt-start", 50, "begin", f"{smelt} lot=smelt-1 actor=pilot-3", {"as": "job"})
     books.add("smelt-fuel", 50, "use", f"{smelt} lot=smelt-1 actor=pilot-3", {"goods": [goods("fuel", 60)], "from": spot("aurora"), "into": [cost("smelt-1", "fuel")]})
-    books.add("far-start", 60, "begin", f"{far} lot=run-2 actor=pilot-2", {"as": "run"})
+    books.add("far-start", 60, "begin", f"{far} lot=run-2 actor=pilot-2", {"as": "run", "with": "ship-2"})
     books.add("far-fuel", 60, "use", f"{far} lot=run-2 actor=pilot-2", {"goods": [goods("fuel", 200)], "from": spot("aurora"), "into": [cost("run-2", "fuel")]})
     books.add("ship-lost", 70, "lose", f"{far} actor=pilot-2", {"cause": "storm", "plant": [{"lot": "ship-2"}]})
     books.add("run-lost", 70, "close", f"{far} lot=run-2 actor=pilot-2", {"into": [{"as": "loss:storm"}]})
@@ -186,7 +186,8 @@ def week(right):
     def place(name, where="aurora"):
         return f"place={where} purpose={name}"
 
-    books.add("open", 0, "open", "", {"balances": [cash(100000)]})
+    haulers = [{"lot": lot, "item": "hauler", "place": "aurora", "amount": text(cr(credits))} for lot, credits in (("ship-1", 1200), ("ship-2", 900))]
+    books.add("open", 0, "open", "", {"balances": [cash(100000)], "plant": haulers})
 
     border = place("border-run", "borealis")
     buy("plates", 5, border, "plates", 50, 5000)
@@ -246,7 +247,7 @@ def week(right):
     far = place("far-run")
     buy("spice", 11, far, "spice", 10, 200)
     buy("fuel", 11, far, "fuel", 90, 900)
-    books.add("far-start", 12, "begin", f"{far} lot=run-4", {"as": "run", "goods": [goods("spice", 10)], "from": spot("aurora")})
+    books.add("far-start", 12, "begin", f"{far} lot=run-4", {"as": "run", "goods": [goods("spice", 10)], "from": spot("aurora"), "with": "ship-1"})
     books.add("far-fuel", 12, "use", f"{far} lot=run-4", {"goods": [goods("fuel", 90)], "from": spot("aurora"), "into": [cost("run-4", "fuel")]})
     books.add("far-land", 18, "yield", f"{far} lot=run-4", {"how": "landed", "goods": [goods("spice", 10)], "to": spot("borealis"), "final": True})
     sell("spice-sold", 19, place("far-run", "borealis"), "spice", 10, 1500 if right else 500)
@@ -268,9 +269,13 @@ def week(right):
     reach("watches", 100, gate, "watches", 5 if right else 3)
     ferry = place("ferry")
     spend("ferry-fuel", 24, ferry, 150, "fuel")
+    books.add("ferry-start", 125, "begin", f"{ferry} lot=run-7", {"as": "run", "with": "ship-1"})
+    books.add("ferry-end", 130, "close", f"{ferry} lot=run-7", {})
     reach("ferried", 130, ferry, "passengers", 20 if right else 12)
     if right:
-        reach("mapped", 40, survey, "systems-mapped", 3)
+        books.add("survey-start", 90, "begin", f"{survey} lot=run-8", {"as": "run", "with": "ship-2"})
+        books.add("survey-end", 110, "close", f"{survey} lot=run-8", {})
+        reach("mapped", 110, survey, "systems-mapped", 3)
     else:
         reach("watches-told", 101, gate, "watches", 2, evidence=False)
 
@@ -295,7 +300,7 @@ def week(right):
     salt = place("salt-run")
     buy("salt", 52, place("salt-run", "borealis"), "salt", 10, 100 if right else 300)
     buy("salt-fuel", 52, place("salt-run", "borealis"), "fuel", 10, 100)
-    books.add("salt-start", 53, "begin", f"{salt} lot=run-6", {"as": "run", "goods": [goods("salt", 10)], "from": spot("borealis")})
+    books.add("salt-start", 53, "begin", f"{salt} lot=run-6", {"as": "run", "goods": [goods("salt", 10)], "from": spot("borealis"), "with": "ship-1"})
     books.add("salt-burn", 53, "use", f"{salt} lot=run-6", {"goods": [goods("fuel", 10)], "from": spot("borealis"), "into": [cost("run-6", "fuel")]})
     books.add("salt-land", 55, "yield", f"{salt} lot=run-6", {"how": "landed", "goods": [goods("salt", 10)], "to": spot("aurora"), "final": True})
     sell("salt-sold", 57, salt, "salt", 10, 500)

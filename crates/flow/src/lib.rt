@@ -22,6 +22,7 @@ pub mod gaps;
 pub mod authority;
 pub mod acts;
 pub mod pilots;
+pub mod fleet;
 pub mod cuts;
 pub mod findings;
 pub mod spending;

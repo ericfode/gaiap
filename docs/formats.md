@@ -193,7 +193,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `purposes` are those it worked for. `alone` means that nobody else is named in the entries of that purpose. `back` and `cost` are of the entries that name the pilot |
 | `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost. `id` is `null` for what names none |
 | `findings` | leak, the largest share first | See below |
-| `attributed` | `costs`, `hours` and `sales` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind |
+| `attributed` | `costs`, `hours`, `sales`, `trips` and `assets` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind, trips that name a `ship`, and the cost of ships, machines and buildings of a kind whose `use` the books name |
 | `checks` | sum that must meet | [Checks](flows.md#checks) |
 
 | Also | Meaning |
@@ -247,7 +247,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 ```json
 {"kind":"route-loss","purpose":"far-run",
  "place":null,"item":null,"lot":null,"party":null,"unit":"cr","amount":"60000",
- "share":{"of":"fuel","amount":"90000"},"weight":"5283","cases":"1","sinceMs":"39600000","timeMs":"0","count":"2","entries":["far-fuel","spice-sold"],
+ "share":{"of":"fuel","amount":"90000"},"weight":"5187","cases":"1","sinceMs":"39600000","timeMs":"0","count":"2","entries":["far-fuel","spice-sold"],
  "asks":"Why does this route burn more fuel than it brings home?"}
 ```
 
@@ -258,6 +258,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `below-zero` `crossed-trades` | `native` |
 | `idle-time` | `pilots` |
 | `still-stock` | `native`, and for goods declared for use `forUse` |
+| `idle-asset` | `lots`: at most ten ships or machines, each with its cost and `sinceMs`, the time of its last use |
 | `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | `seenMs` `dueMs` `longestMs` `pastLimit` |
 | `route-loss` `losing` `no-result` `goal-missed` | `timeMs` if it is in credits, and `goals` for a missed goal |
 | `unpriced-input` | `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |

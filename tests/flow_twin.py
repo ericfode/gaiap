@@ -1239,15 +1239,61 @@ class Twin:
                 "toOfficer": {officer: sums for (up, officer), sums in fees.items() if up == name}}
         return out
 
+    def fleet(self):
+        told, trips = defaultdict(list), [0, 0]
+        for entry in self.entries:
+            away, begun = {move.source.lot for move in entry.moves if code(move.source) == "held:service"}, [0, 0]
+            for move in entry.moves:
+                for cell, amount in ((move.source, -move.amount), (move.target, move.amount)):
+                    what = "there" if code(cell) == "held:service" else "busy" if cell.account == "memo:open:busy" else "toil" if code(cell) in EFFORT and amount > 0 else None
+                    if what and cell.lot:
+                        told[cell.lot].append((entry.time, what, amount, cell, cell.lot in away))
+                    begun = [begun[0] + amount * (cell.account == "memo:open:run"), begun[1] + amount * (what == "busy")]
+            if self.inside(entry) and begun[0] > 0:
+                trips = [trips[0] + begun[0], trips[1] + min(max(begun[1], 0), begun[0])]
+        kinds, ships, worth, loose = set(), {}, defaultdict(int), 0
+        for lot, events in told.items():
+            units = busy = 0
+            item = place = since = None
+            for time, what, amount, cell, moved in events:
+                if what == "there":
+                    since = time if since is None or amount > 0 and units <= 0 and not moved else since
+                    item, place = (item_of(cell.unit), cell.place) if amount > 0 or item is None else (item, place)
+                    units += amount
+                elif item is None:
+                    continue
+                busy += amount * (what == "busy")
+                if what != "there" or amount > 0 and moved:
+                    since = time
+                    kinds.add(item)
+            if units > 0:
+                ships[lot] = item, place, since, busy
+        for cell, amount in self.balances()[1].items():
+            if spot(cell) == "plant":
+                worth[cell.lot] += amount if cell.lot in ships else 0
+                loose += 0 if cell.lot else amount
+        rested = min(self.start + (self.stop - self.start) // 2, max(self.stop - int(self.policy.get("limits", {}).get("idleMs", WEEK)) // 2, 0))
+        parked = {lot: (item, place, worth[lot], since) for lot, (item, place, since, busy) in ships.items() if item in kinds and busy <= 0 and since <= rested}
+        shelves, sums = defaultdict(int), defaultdict(lambda: [0, 0])
+        for item, place, amount, _ in parked.values():
+            shelves[item, place] += amount
+        for item, place, amount, _ in parked.values():
+            row = sums["cr" if shelves[item, place] > 0 else f"item:{item}"]
+            row[0], row[1] = row[0] + (amount if shelves[item, place] > 0 else 1), row[1] + 1
+        known = sum(worth[lot] for lot, row in ships.items() if row[0] in kinds)
+        shown = {"trips": tuple(trips), "assets": (sum(worth[lot] for lot in ships) + loose, known)}
+        return {"parked": parked, "idle": {unit: tuple(row) for unit, row in sums.items()}, "known": {what: row for what, row in shown.items() if any(row)}}
+
     def report(self):
         sources, ends = self.totals()
         works = self.works()
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
-            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results()}
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(), **self.fleet()}
 
 
+WEEK = 7 * 86_400_000
 ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
 CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
@@ -1266,7 +1312,11 @@ def told(page):
     made = lambda row: filled({"amount": int(row["amount"]), "cost": int(row["cost"]), "unpriced": int(row["unpriced"]), "timeMs": int(row["timeMs"]),
         **{("restsOn", more["unit"]): int(more["amount"]) for more in row["restsOn"]}})
     works = {None if row["id"] == "unassigned" else row["id"]: row for row in page["purposes"]}
+    parked = [row for row in page["findings"] if row["kind"] == "idle-asset"]
     return {
+        "parked": {lot["lot"]: (row["item"], row["place"], int(lot["amount"]), int(lot["sinceMs"])) for row in parked for lot in row.get("lots", [])},
+        "idle": {unit: tuple(sum(int(row[key]) for row in parked if row["unit"] == unit) for key in ("amount", "cases")) for unit in {row["unit"] for row in parked}},
+        "known": {row["what"]: (int(row["amount"]), int(row["known"])) for row in page["attributed"] if row["what"] in ("trips", "assets")},
         "entries": int(page["entries"]), "corrections": int(page["corrections"]), "undated": page["undated"]["entries"],
         "sources": amounts(page["sources"], "unit", "nature", "line"), "ends": amounts(page["ends"], "unit", "end", "line"),
         "nodes": {nodes[row["id"]]: tuple(int(row[key]) for key in ("in", "out", "opening", "closing")) for row in page["nodes"]},
@@ -1301,6 +1351,8 @@ def differences(page, twin):
             ours = {name: {key: ours.get(name, {}).get(key, 0) for key in row} for name, row in theirs.items()}
         if part == "whole":
             ours = {name: ours.get(name, {}) for name in theirs}
+        if part == "parked":
+            ours = {name: ours.get(name) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
             if isinstance(ours, dict) else [f"{part}: program {theirs} twin {ours}"] * (theirs != ours)
     return sorted(found)

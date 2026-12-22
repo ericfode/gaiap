@@ -850,10 +850,10 @@
           "properties": {
             "kind": {
               "enum": [
-                "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
-                "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
-                "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
-                "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
+                "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
+                "old-claim", "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party",
+                "no-evidence", "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result",
+                "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
                 "closed-with-duties"
               ]
             },
@@ -898,6 +898,22 @@
         {
           "required": ["native"],
           "properties": {"kind": {"enum": ["still-stock"]}, "native": {"$ref": "#/$defs/native"}, "forUse": {"$ref": "#/$defs/count"}, "rest": false}
+        },
+        {
+          "required": ["lots"],
+          "properties": {
+            "kind": {"enum": ["idle-asset"]},
+            "lots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["lot", "amount", "sinceMs"],
+                "properties": {"lot": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/signed"}, "sinceMs": {"$ref": "#/$defs/count"}}
+              }
+            },
+            "rest": false
+          }
         },
         {"required": ["native"], "properties": {"kind": {"enum": ["crossed-trades"]}, "native": {"$ref": "#/$defs/native"}, "rest": false}},
         {
@@ -1079,8 +1095,8 @@
             "additionalProperties": false,
             "required": ["what", "by", "unit", "amount", "known"],
             "properties": {
-              "what": {"enum": ["costs", "hours", "sales"]},
-              "by": {"enum": ["purpose", "party"]},
+              "what": {"enum": ["costs", "hours", "sales", "trips", "assets"]},
+              "by": {"enum": ["purpose", "party", "ship", "use"]},
               "unit": {"$ref": "#/$defs/name"},
               "amount": {"$ref": "#/$defs/signed"},
               "known": {"$ref": "#/$defs/signed"}
@@ -1515,10 +1531,10 @@
               "status": {"enum": ["new", "gone", "still", "not-listed-before", "not-listed-after"]},
               "kind": {
                 "enum": [
-                  "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
-                  "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
-                  "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
-                  "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
+                  "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
+                  "old-claim", "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party",
+                  "no-evidence", "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result",
+                  "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
                   "closed-with-duties"
                 ]
               },

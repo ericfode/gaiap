@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use wire::{J, R, parse};
 use crate::model::{require, valid};
 use crate::read::natural;
@@ -166,6 +167,7 @@ pub fn read(text: &str) -> R<Policy> {
     let policy = Policy { entity: word(&row, "entity")?, period: period(row.at("period")?)?, prior, pools, materiality,
         limits: limits(row.get("limits"))?, purposes, places, parties, uses, quotes,
         baseline: row.get("baseline").cloned().unwrap_or(J::Null), public: row.get("public").cloned().unwrap_or(J::Null) };
+    policy.one_meaning()?;
     policy.acyclic()?;
     Ok(policy)
 }
@@ -178,6 +180,8 @@ fn limits(row: Option<&J>) -> R<Limits> {
     let reason = match row.get("reason") { Some(v) if !v.is_null() => Some(v.text()?.to_string()), _ => None };
     let hourly = match row.get("perHour") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
     let out = Limits { fresh: time("freshMs", usual.fresh)?, idle: time("idleMs", usual.idle)?, hourly, reason };
+    require(out.fresh <= 3 * DAY, "Evidence may not stay fresh for more than 3 days")?;
+    require(out.fresh <= DAY || out.reason.is_some(), "Evidence that stays fresh for more than a day needs a reason")?;
     require(out.idle <= 30 * DAY, "An open item may not rest longer than 30 days")?;
     require(out.idle <= 7 * DAY || out.reason.is_some(), "A rest longer than 7 days needs a reason")?;
     Ok(out)
@@ -213,6 +217,14 @@ fn listed(names: &[&str], value: &str, what: &str) -> R<()> {
     if names.contains(&value) { Ok(()) } else { Err(format!("{what} is one of {}, not {value}", names.join(", "))) }
 }
 
+fn once(what: &str, rows: Vec<(String, String)>) -> R<()> {
+    let mut told: BTreeMap<String, String> = BTreeMap::new();
+    for (name, says) in rows {
+        if let Some(old) = told.insert(name.clone(), says.clone()) { return Err(format!("The policy lists the {what} {name} twice, as {old} and as {says}")); }
+    }
+    Ok(())
+}
+
 fn list<'a>(row: &'a J, key: &str) -> R<&'a [J]> {
     match row.get(key) { None => Ok(&[]), Some(v) => v.list() }
 }
@@ -243,6 +255,15 @@ impl Policy {
     pub fn in_force(&self, id: &str, at: u64, known: u64) -> Option<&Revision> {
         let purpose = self.purpose(id)?;
         purpose.revisions.iter().rev().find(|r| r.effective <= at && r.admitted <= known)
+    }
+
+    fn one_meaning(&self) -> R<()> {
+        once("purpose", self.purposes.iter().map(|p| (p.id.clone(), format!("{} to {}", p.level, p.aim))).collect())?;
+        once("place", self.places.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
+        once("party", self.parties.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
+        for p in &self.purposes { once("goal", p.goals.iter().map(|g| (format!("{} of {}", g.metric, p.id), g.amount.to_string())).collect())?; }
+        let spot = |u: &Use| match &u.place { Some(place) => format!("{} at {place}", u.item), None => u.item.clone() };
+        once("use of", self.uses.iter().map(|u| (spot(u), u.designation.clone())).collect())
     }
 
     fn acyclic(&self) -> R<()> {
