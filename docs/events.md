@@ -753,7 +753,7 @@ What stays away was sold or given alone: of 10 crates that a friend bought for 8
 |---|---|
 | It left longer ago | `of` on the goods names the event, which then comes back before all others |
 | [Another friend](../examples/book/cases/317-go-between.ndjson) brings it | The same, if the policy calls both `related` |
-| The goods come in at another place, and the policy calls the party `independent`, `autonomous` or `authority` | They are other goods, and both deals stand. From a friend or a party without a kind they come back anywhere. A ship or a right has no place in this |
+| They come in at another place, and the policy calls the party `independent`, `autonomous` or `authority` | They are other goods, or another ship or facility, and both deals stand. From a friend or a party without a kind they come back anywhere. A right has no place in this |
 | Nobody saved the name of the buyer, or it is `unknown` | It stays a sale. `gaiap close` lists both |
 | Nobody knows the price, or the goods were found before | The same |
 | It leaves and comes in the same moment | [What comes in counts first](#one-moment). It was there before the sale, and nothing came back |

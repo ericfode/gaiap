@@ -316,6 +316,8 @@ impl Pool {
     pub fn near(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
 
     pub fn spot(&self, at: Dims) -> Dims { Dims { place: self.rests.or(at.place).or(self.place), ..at } }
+
+    pub fn berth(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
 }
 
 impl Lot {

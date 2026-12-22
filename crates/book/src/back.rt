@@ -19,8 +19,8 @@ pub fn returned(b: &mut Books, to: &Pool, g: &Goods, priced: bool) -> R<(Back, S
     }
     let mut back = b.back(&named, units);
     if !priced || named.is_empty() && !g.of.is_none() { return Ok((back, g.of)); }
-    let (rest, place) = (units - units_of(&back), if single(b, g) { NONE } else { to.spot(at).place });
-    back.extend(b.recent(Dims { place, ..at }, g.item, false, rest));
+    let (rest, spot) = (units - units_of(&back), if single(b, g) { to.berth(at) } else { to.spot(at) });
+    back.extend(b.recent(spot, g.item, false, rest));
     Ok((back, NONE))
 }
 

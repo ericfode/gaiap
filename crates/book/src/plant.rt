@@ -25,7 +25,7 @@ pub struct Thing {
 }
 
 impl Thing {
-    pub fn spot(&self, at: Dims) -> Dims { Dims { place: if self.whole { NONE } else { at.place }, ..at } }
+    pub fn spot(&self, at: Dims) -> Dims { Dims { place: if self.out.is_none() { NONE } else { at.place }, ..at } }
 }
 
 pub fn install(b: &mut Books, p: &Plant, to: Option<Hold>) -> R<(Pool, Goods)> {

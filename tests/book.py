@@ -1587,8 +1587,28 @@ class Friends(Case):
         self.assertEqual(self.left(self.PLATES, plates("s", "sell", "aurora", 10000), plates("b", "buy", "borealis", 10500, of="s")), {**own, **back})
         given, brought = self.gift("g", 2, 10, "vega", "aid"), event("j", "gain", 4, {"how": "given", "goods": [goods("plate", 10, None)]}, {"place": "borealis", "party": "vega"})
         self.assertEqual(self.left(self.PLATES, given, brought), {**own, "asset:cash treasury": 100000, "expense:aid aurora plate vega": 8000})
-        hauler = event("b", "buy", 4, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "50000"}], "by": [CASH]}, {"place": "borealis", "party": "vega"})
-        self.assertEqual(self.left(self.SHIP, self.ship("s", "sell", 2, 50000, "ship-1", "vega"), hauler), {"asset:cash treasury": 100000, "asset:plant borealis hauler ship-2": 8000})
+
+    def test_a_ship_of_strangers_at_another_place_is_another_ship(self):
+        both = lambda place: {"asset:cash treasury": 90000, f"asset:plant {place} hauler ship-2": 60000, "revenue:gain aurora hauler ship-1 vega": -42000}
+        back = lambda place: {"asset:cash treasury": 90000, f"asset:plant {place} hauler ship-2": 8000, f"expense:other {place} hauler ship-2 vega": 10000}
+        again = lambda place, **more: event("b", "buy", 4, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "60000", **more}], "by": [CASH]}, {"place": place, "party": "vega"})
+        ties, sold = lambda kind: [{"id": "vega", "kind": kind}], self.ship("s", "sell", 2, 50000, "ship-1", "vega")
+        landed = event("b", "buy", 4, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "60000"}], "to": {"place": "borealis"}, "by": [CASH]}, {"place": "aurora", "party": "vega"})
+        flown = event("m", "move", 1, {"plant": [{"lot": "ship-1"}], "to": {"place": "borealis"}})
+        for kind in ("independent", "autonomous", "authority"):
+            with self.subTest(kind=kind):
+                for bought, left in ((again("borealis"), both), (landed, both), (again("aurora"), back), (again("borealis", of="s"), back)):
+                    self.assertEqual(self.left(self.SHIP, sold, bought, parties=ties(kind)), left("aurora" if bought["at"]["place"] == "aurora" and bought is not landed else "borealis"))
+                there = {key.replace("aurora hauler ship-1", "borealis hauler ship-1"): amount for key, amount in both("aurora").items()}
+                self.assertEqual(self.left(self.SHIP, flown, sold, again("aurora"), parties=ties(kind)), there)
+        for some in (ties("related"), []):
+            self.assertEqual(self.left(self.SHIP, sold, again("borealis"), parties=some), back("borealis"))
+        permit = lambda name, time, amount, lot, place: event(name, "begin", time, {"as": "right", "cash": [{"place": "treasury", "amount": str(amount)}]}, {"lot": lot, "item": "permit", "party": "vega", "place": place})
+        sold = event("s", "sell", 2, {"plant": [{"lot": "permit-1", "amount": "9000"}], "by": [CASH]}, {"party": "vega"})
+        self.assertEqual(self.left(permit("p", 1, 6000, "permit-1", "aurora"), sold, permit("b", 3 + WEEK, 9500, "permit-2", "borealis"), parties=ties("authority")), {
+            "asset:cash treasury": 100000 - 6000 + 9000 - 9500, "asset:right permit-2 vega": 9500, "revenue:gain aurora permit permit-1 vega": -3000})
+        self.assertEqual(self.left(permit("p", 1, 6000, "permit-1", "aurora"), sold, permit("b", 3, 9500, "permit-2", "borealis"), parties=ties("authority")), {
+            "asset:cash treasury": 100000 - 6000 + 9000 - 9500, "asset:right permit-2 vega": 6000, "expense:other borealis permit permit-2 vega": 500})
 
     def test_goods_on_board_are_sold_where_the_event_says(self):
         trip = event("t", "begin", 1, {"as": "run", "goods": [goods("plate", 10)], "from": {"place": "aurora"}}, {"lot": "haul-1", "place": "aurora"})
@@ -4502,7 +4522,7 @@ class Oracle:
             some = min(deal["left"], int(row.get("units", 1)) - same)
             if deal["item"] != row["item"] or not some or deal["name"] != named and not (party and deal["party"] == party and now - WEEK <= deal["time"] < now):
                 continue
-            if deal["name"] != named and "lot" not in row and party in STRANGERS and deal["out"][0] != e["at"]["place"]:
+            if deal["name"] != named and party in STRANGERS and deal["out"][0] != e["at"]["place"]:
                 continue
             part = lambda amount: near(amount, deal["left"], some)
             plain, void = part(deal["plain"]), part(deal["blank"])
@@ -4889,6 +4909,7 @@ def favours(pick):
     for index in range(pick.choice([0, 1, 2, 5])):
         time, friend, item, place, units, top = pick.randint(1, 40), pick.choice(KIN[:2]), pick.choice(["ore", "gas", "plate"]), pick.choice(["aurora", "quarry", "foundry"]), pick.randint(1, 12), 3000
         later, some, other = lambda: time + pick.choice([0, 1, pick.randint(1, 30)]), lambda: str(pick.randint(1, top)), pick.choice([friend, friend, "vega"])
+        there = lambda: pick.choice([place, place, "aurora", "quarry", "foundry"])
         gift = {"into": [{"as": "aid" if other == "vega" else "distributed"}]}
         returns = {"how": "given" if other == "vega" else "contributed"}
         story = pick.choice(["money", "lent", "gift", "sale", "swap", "ship"])
@@ -4914,7 +4935,7 @@ def favours(pick):
             add("buy", time, {"goods": [goods("gem", 2)], "give": [goods(item, units)], "back": [{**CASH, "amount": some()}]}, other, False, place=place)
         if story in ("gift", "sale", "swap"):
             back = goods(item, pick.randint(1, units + 2), pick.choice([None, None, pick.randint(1, top)]))
-            add(*(("gain", later(), {**returns, "goods": [back]}) if back["amount"] is None else ("buy", later(), {"goods": [back], "by": [CASH]})), other, False, place=place)
+            add(*(("gain", later(), {**returns, "goods": [back]}) if back["amount"] is None else ("buy", later(), {"goods": [back], "by": [CASH]})), other, False, place=there())
         if story == "ship":
             ship = lambda letter, **more: {"lot": f"ship-{index}{letter}", **more}
             sold, back, away = later(), later(), later()
@@ -4922,7 +4943,7 @@ def favours(pick):
             add("sell", max(time, sold), {"plant": [ship("a", amount=some())], "by": [CASH]}, other)
             if pick.random() < 0.8:
                 again = {"plant": [ship("b", item="hauler", amount=pick.choice([None, some()]))]}
-                add(*(("gain", max(sold, back), {**returns, **again}) if again["plant"][0]["amount"] is None else ("buy", max(sold, back), {**again, "by": [CASH]})), other, place=place)
+                add(*(("gain", max(sold, back), {**returns, **again}) if again["plant"][0]["amount"] is None else ("buy", max(sold, back), {**again, "by": [CASH]})), other, place=there())
                 if pick.random() < 0.6:
                     add("close", max(sold, back, away), {"into": [{"as": "distributed"}]}, friend, lot=f"ship-{index}b")
     return rows
