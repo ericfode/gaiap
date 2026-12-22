@@ -545,7 +545,7 @@ flowchart LR
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
 7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on. The same holds for a ship, a facility or a job that nobody saw begin.
-8. Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
+8. Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction. Count a job by what it still has to give. One that the game's list no longer shows is missing, with all that it holds and has cost. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
 9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
 
 | What explains the line | Its time | The line |
@@ -560,7 +560,7 @@ flowchart LR
 
 > **Example.** The treasury rises 100 cr and later falls 100 cr without explanation. The net is zero. The report shows 100 found and 100 missing, 100 + 100 = 200 cr of open lines.
 
-<details><summary><b>7 more cases</b>: a late receipt, a typed count, a lost ship, gone on the way, a first look, a purse that nobody knew, a ship that nobody saw come</summary>
+<details><summary><b>8 more cases</b>: a late receipt, a typed count, a lost ship, gone on the way, a job that is gone, a first look, a purse that nobody knew, a ship that nobody saw come</summary>
 
 > **Example, a late receipt.** On day 4 somebody counts 90 cr, and the books say 100. Then a receipt turns up for a fee of 10 cr on day 2. It is booked on day 2. The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.
 
@@ -569,6 +569,8 @@ flowchart LR
 > **Example, a lost ship.** The books hold three haulers of 80 cr, 3 × 80 = 240 cr. The game's list names two of them. 240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up. Had nobody looked, the report would say that 240 cr were not checked.
 
 > **Example, gone on the way.** A ship leaves Aurora with 8 of 10 plates that cost 100 cr, and the pilot sells them on the way. Nobody books that. Somebody counts 2 plates on the shelf, just as the books say, and nobody looks into the hold. So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).
+
+> **Example, a job that is gone.** The shop puts ten ore that cost 40 cr into a job and pays a fee of 3 cr. Five plates are to come. On day 7 the game's list of jobs does not show it, and nobody has seen a plate. 40 + 3 = 43 cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open.
 
 > **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
 
@@ -2571,7 +2573,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 > **Example, a swap in between.** A friend sells Lantern 10 crates for 500 cr. Lantern swaps them with Vega for a hauler, so the hauler stands at 500 cr. Others offer such ships for 90 cr. Vega took no credits for it. At worst it is worth 90 cr, and the assets are 500 − 90 = 410 cr lower. So are they if the hauler stands at 500 cr in the opening of the books.
 
-> **Example, owes more than it ever paid.** On the last day the shop sells Vega plates that cost 80 cr for 500 cr, payable in a week. Before that Vega had bought water for 5 cr. The books show 500 − 80 = +420 cr. A payment of 5 cr says nothing about 500 cr. At worst nothing comes, and 420 − 500 = −80 cr. Had Vega paid 500 cr for other goods, at once or in parts, the answer would stand.
+> **Example, owes more than it ever paid.** On the last day the shop sells Vega plates that cost 80 cr for 500 cr, payable in a week. Before that Vega had bought water for 5 cr. The books show 500 − 80 = +420 cr. A payment of 5 cr says nothing about 500 cr. At worst nothing comes, and 420 − 500 = −80 cr. Had Vega paid 500 cr for other goods, at once or in parts, the answer would stand. What it paid on an old bill of the opening counts too.
 
 > **Example, a sale on own money.** On day 1 Lantern lends Vega 500 cr, and on day 3 Vega pays 500 cr for plates that cost 80 cr. The cash is as before, and the books show 500 − 80 = +420 cr. Vega is independent, so no other row fits. At worst it paid with Lantern's own money. The sale brought nothing, the loan does not come back, and 420 − 500 = −80 cr. With a loan of 100 cr it would be 420 − 100 = +320 cr, and the answer would stand.
 

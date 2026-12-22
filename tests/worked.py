@@ -2050,6 +2050,14 @@ class Reports(Books):
         self.assertEqual(found[2:], [[[420, 420]] * 2 + [[920, 920]]] * 2 + [[[420, 420]] * 3])
         self.settles("E59", found[:2], [[[-80, 420]] * 3, [[-80, 420]] * 2 + [[-75, 425]]])
 
+    def test_805_an_old_bill_of_the_opening(self):
+        self.says(805, "What it paid on an old bill of the opening counts too.")
+        first = event("start", "open", 0, {"balances": [cash(1000), line("receivable", 200, lot="claim-0", party="vega")]})
+        paid = event("old", "collect", HOUR, {"from": [line("receivable", 200, lot="claim-0")], "to": [cash(200)]}, party="vega")
+        berth = event("a", "earn", DAY, {"services": [{"as": "berth"}], "by": [line("receivable", 50, lot="claim-1")]}, place="aurora", party="vega", purpose="shop")
+        self.close(first, paid, berth, count("c", 7 * DAY, 1200), purposes=[purpose("shop", "standing", "earn")])
+        self.settles("E75", [*self.both_ways("shop")[1:], self.both_ends("earned")], [[50, 50]] * 3)
+
     def test_805_dear_both_ways(self):
         self.says(805, "At worst the smaller sum only went to and fro: 120 − 140 = −20 cr, and the hauler has cost 240 − 140 = 100 cr.", "Both were agreed apart")
         plates, sold = goods("plate", 10, 80, place="aurora"), sell("s", 2 * DAY, "plate", 10, 200, party="vega", purpose="shop")
@@ -2736,6 +2744,20 @@ class Reports(Books):
         self.assertEqual(found.pop(0), [[1020, 1020], [20, 20], [20, 20]])
         self.settles("E56", found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
 
+    def test_203_a_job_that_is_gone(self):
+        self.says(203, "Count a job by what it still has to give. One that the game's list no longer shows is missing, with all that it holds and has cost.", "40 + 3 = 43 cr are missing.")
+        start = event("j", "begin", DAY, {"as": "job", "goods": [goods("ore", 10)], "from": {"place": "foundry"}, "makes": [goods("plate", 5)]}, lot="job-1", place="foundry", purpose="shop")
+        rows = [begins(1000, goods("ore", 10, 40, place="foundry")), start, event("u", "use", DAY, {"goods": [goods("ore", 10)], "from": {"lot": "job-1"}}, lot="job-1", purpose="shop"),
+                event("f", "spend", DAY, {"by": [cash(3)], "into": [{"to": "job-1", "as": "fee"}]}, purpose="shop"), count("c", 7 * DAY, 997)]
+        there, gone = [], []
+        for asks in ([], [quote("ore", "ask", 5, 100, 7 * DAY, "foundry")]):
+            for found, plates in ((there, 5), (gone, 0)):
+                self.close(*rows, inside("job-1", "plate", plates), purposes=[purpose("shop", "standing", "earn")], quotes=asks)
+                found.append([self.holds("work-in-progress"), self.holds("unidentified"), self.net(), self.both_ends("earned"), *self.both_ways("shop")[1:]])
+        self.assertEqual(there, [[cr(43), 0, 0, [0, 0], [0, 0], [0, 0]]] * 2)
+        self.assertEqual([row[:3] for row in gone], [[0, -cr(43), 0]] * 2)
+        self.settles("E76", [row[3:] for row in gone], [[[-43, 0]] * 3] * 2)
+
     def test_203_gone_on_the_way(self):
         self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)).",
                   "So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).")
@@ -2777,12 +2799,10 @@ class Reports(Books):
         for time, name in ((DAY, "berths"), (DAY + 60_000, "berths"), (DAY, "guests")):
             rents = [{**event(key, "earn", when, {"services": [{"as": "berth"}], "by": [line("receivable", 50, lot="claim-1")]}, place="aurora", party="vega", purpose=work), "evidence": ["receipt-a"]}
                      for key, when, work in (("a", DAY, "berths"), ("b", time, name))]
-            known = [event("start", "open", 0, {"balances": [cash(1000), line("receivable", 200, lot="claim-0", party="vega")]}),
-                     event("old", "collect", HOUR, {"from": [line("receivable", 200, lot="claim-0")], "to": [cash(200)]}, party="vega")]
-            self.close(*known, *rents, count("c", 7 * DAY, 1200), purposes=[purpose(work, "standing", "earn") for work in ("berths", "guests")])
+            self.close(begins(1000), earn("old", HOUR, 200), *rents, count("c", 7 * DAY, 1200), purposes=[purpose(work, "standing", "earn") for work in ("berths", "guests")])
             found.append([int(self.answer("earned")[end]) for end in ("low", "value", "high")])
-        self.assertEqual(found.pop(0), [cr(50), cr(100), cr(100)])
-        self.settles("D92", found, [[cr(50), cr(100), cr(100)]] * 2)
+        self.assertEqual(found.pop(0), [cr(200 + 50), cr(200 + 100), cr(200 + 100)])
+        self.settles("D92", found, [[cr(200 + 50), cr(200 + 100), cr(200 + 100)]] * 2)
         self.assertEqual([self.both_ways(work)[2] for work in ("berths", "guests")], [[50, 50], [0, 50]])
         self.settles("E69", [self.both_ways(work)[1] for work in ("berths", "guests")], [[50, 50], [0, 50]])
 

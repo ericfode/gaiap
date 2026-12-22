@@ -828,10 +828,11 @@ class Examples(Text):
     def test_805_owes_more_than_it_ever_paid(self):
         price, cost, before = 500, 80, 5
         shown = price - cost
-        self.assertLess(before, price)
+        lost = lambda owed, *paid: owed if owed > sum(paid) else 0
+        self.assertEqual([lost(price, before), lost(price, price), lost(price, 300, 200), lost(50, 200)], [price, 0, 0, 0])
         self.has("301", "The amount is fixed, and it is paid or owed.", "Whether what is owed will come is no part of the test: [805] asks it.")
         self.has("805", f"On the last day the shop sells Vega plates that cost {cost} cr for {price} cr, payable in a week. Before that Vega had bought water for {before} cr. The books show {price} − {cost} = {up(shown)} cr. "
-                 f"A payment of {before} cr says nothing about {price} cr. At worst nothing comes, and {shown} − {price} = {up(shown - price)} cr. Had Vega paid {price} cr for other goods, at once or in parts, the answer would stand.")
+                 f"A payment of {before} cr says nothing about {price} cr. At worst nothing comes, and {shown} − {price} = {up(shown - price)} cr. Had Vega paid {price} cr for other goods, at once or in parts, the answer would stand. What it paid on an old bill of the opening counts too.")
         self.row("805", "What an independent party owes for sales and has not paid by the cutoff, if the game does not enforce it and it is more than all that the party has paid for sales by then", "It never comes, and these sales brought nothing", "All of it comes")
 
     def test_805_dear_both_ways(self):
@@ -1121,6 +1122,14 @@ class Examples(Text):
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
         self.row("201", "A count of a wallet, tank, store or fleet, or of what is set aside", "The quantity at that moment", "Price, owner or cause")
+
+    def test_203_a_job_that_is_gone(self):
+        ore, fee, plates = 40, 3, 5
+        missing = lambda still_to_come: 0 if still_to_come else ore + fee
+        self.assertEqual([missing(plates), missing(0)], [0, 43])
+        self.has("203", "Count a job by what it still has to give. One that the game's list no longer shows is missing, with all that it holds and has cost.")
+        self.has("203", f"The shop puts ten ore that cost {ore} cr into a job and pays a fee of {fee} cr. Five plates are to come. On day 7 the game's list of jobs does not show it, and nobody has seen a plate. "
+                 f"{ore} + {fee} = {missing(0)} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open.")
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
