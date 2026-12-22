@@ -157,6 +157,12 @@ had 10 water hold
   10 water hold > expense:cogs_volume
 = 60 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 2000)
 = 60 sell goods(water 10 hold:pilot-1) by(cash wallet:pilot-1 3000)
+== a part of an answer that failed does not count
+had 10 ore hold
+had 10 water hold
+60 spacemolt/sell {"results":[{"item_id":"ore","quantity_sold":10},{"item_id":"water","quantity_sold":10,"success":false}]}
+  2000 cr revenue:market_sale > wallet
+= 60 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 2000)
 == two goods sold for one sum share it by what they would bring
 had 10 ore hold
 had 10 water hold
@@ -971,10 +977,10 @@ row combat_conflicts {"conflict_id":"fight:pilot-1:dusk","status":"open","outcom
 == rent that ecdysis reckons and a debt that the game names are questions
 had 1 fuel tank
 60 observed
-  hears facility_rent_warning {"baseId":"aurora","creditsOwed":12.5}
+  hears facility_rent_warning {"baseId":"aurora","creditsOwed":12.505}
 row rollup_base_hourly {"bucket_start_ms":1800000000000,"base_id":"aurora","rent_centi":407,"tourism_delta_centi":5500}
 ? credits of guests that ecdysis reckons here, and no record says where they went: 5500
-? the game says that we owe rent here: 1250
+? the game says that we owe rent here: 1251
 ? rent that ecdysis reckons here, and no record says who paid it: 407
 == rent of an hour that two files hold is asked once
 cut 1 2
