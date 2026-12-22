@@ -1389,7 +1389,14 @@ class Reports(Books):
         dear, waste = buy("b", DAY, "water", 10, 30, party="kestrel", purpose="shop"), use("u", 3 * DAY, "water", 10, "waste")
         found = [self.ten_water(typed, sell("s", 3 * DAY, "water", 10, 50, purpose="shop"), cashed=49, ask=6, guests=0),
                  self.ten_water({**dear, "effectiveMs": None}, waste, cashed=-30, ask=6), self.ten_water({**dear, "evidence": []}, waste, cashed=-30, ask=6)]
-        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20])])
+        job = begin("j", int(2.5 * DAY), "job", "job-1", "aurora", goods("water", 10), purpose="shop")
+        made = event("y", "yield", 3 * DAY, {"used": [goods("water", 10)], "goods": [goods("plate", 10)], "final": True, "to": {"place": "aurora"}}, lot="job-1", purpose="shop")
+        for records in (["receipt-y"], []):
+            self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), dear, job, {**made, "evidence": records}, sell("s", 5 * DAY, "plate", 10, 50, purpose="shop"),
+                       count("c", 7 * DAY, 1040), shelf(water=0, plate=0), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "ask", 9, 50, 7 * DAY)])
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found.pop(-2), ("pays", [40, 40], [40, 40]))
+        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-20, 70], [-20, 70])])
 
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
         self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
