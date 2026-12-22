@@ -160,6 +160,7 @@ What a gift is called depends on the other side ([312](../STANDARD.md)). The `pa
 | | |
 |---|---|
 | Somebody joins or leaves | The policy is asked when an event enters the books. What stands in `--prior` is not judged again. A run without `--prior` judges every event by the policy of today |
+| Somebody buys shares of the group | They have a right to a part of it now, so the policy calls them `related` ([101](../STANDARD.md)). Their money is `contributed`, what they get is `distributed` |
 | The policy has no `parties` | Every name is good for every word. Only support and distributions without a name are refused |
 
 ## Lots
