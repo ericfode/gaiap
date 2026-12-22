@@ -6,7 +6,9 @@ use crate::covers::{Covers, Debt, Loss};
 use crate::engine::feeds;
 use crate::graph::Sums;
 use crate::later::{Turn, gather};
+use crate::purposes::proven;
 use crate::refs::Refs;
+use crate::repeats::Repeats;
 use crate::roles::Spot;
 use crate::scope::{Kind, Scope, WEEK};
 use crate::totals::Root;
@@ -39,6 +41,7 @@ pub type Lives = BTreeMap<&'static str, Vec<u64>>;
 pub struct Opened {
     pub rows: Vec<Open>,
     pub rest: Vec<Open>,
+    pub typed: Vec<Open>,
     pub lost: Vec<Loss>,
     pub lives: Lives,
     pub jobs: Jobs,
@@ -85,6 +88,8 @@ struct Queue {
 
 struct Shelf<'a, 'b, 'c> {
     scope: &'b Scope<'a>,
+    repeats: &'b Repeats,
+    typed: Vec<(u32, Piece)>,
     queues: BTreeMap<u32, Queue>,
     lives: Lives,
     loans: BTreeMap<Sym, Loans<'a>>,
@@ -125,8 +130,12 @@ impl Open {
     fn less(&self, settled: i128) -> Open { Open { amount: self.amount - settled, ..self.clone() } }
 }
 
+impl Opened {
+    pub fn unsettled(&self) -> impl Iterator<Item = &Open> { self.rest.iter().chain(&self.typed) }
+}
+
 impl Piece {
-    fn debt(&self) -> Debt { Debt { rank: self.rank, index: self.index, amount: self.amount } }
+    fn debt(&self) -> Debt { Debt { rank: self.rank, index: self.index, via: self.via, amount: self.amount } }
 }
 
 fn natural(class: &Class) -> i128 { if class.element == Element::Liability { -1 } else { 1 } }
@@ -213,7 +222,10 @@ impl<'a, 'b, 'c> Shelf<'a, 'b, 'c> {
                 if left == 0 || !awaited(scope, cell) { continue; }
                 let ahead = sign * natural(scope.class(cell)) < 0;
                 let gone = self.turn(cell, Piece { rank, index, via: rank, seen: 0, own: true, purpose, amount: left }, ahead, rank);
-                if sign < 0 && claims(scope.class(cell)) { self.covers.leave(scope, entry, m.to, gone.iter().map(|(piece, _)| piece.debt())); }
+                if sign < 0 && claims(scope.class(cell)) {
+                    self.covers.leave(scope, entry, m.to, gone.iter().map(|(piece, _)| piece.debt()));
+                    if real(scope, m.to) && self.loose(rank, m) { self.typed.extend(gone.iter().map(|(piece, _)| (cell, Piece { via: rank, ..*piece }))); }
+                }
                 let party = scope.own(cell, 'w');
                 if !lent(scope, cell) || !real(scope, if sign < 0 { m.to } else { m.from }) { continue; }
                 friends.insert(party);
@@ -225,6 +237,10 @@ impl<'a, 'b, 'c> Shelf<'a, 'b, 'c> {
         }
         for party in friends { self.renew(party, scope.time(rank)); }
         self.witness.read(scope, rank);
+    }
+
+    fn loose(&self, rank: usize, m: &Move) -> bool {
+        !proven(self.scope.entry(rank), m.basis) || self.repeats.alike(rank, true).first().is_some_and(|first| *first != rank)
     }
 
     fn turn(&mut self, cell: u32, piece: Piece, ahead: bool, now: usize) -> Vec<(Piece, Option<u64>)> {
@@ -318,11 +334,12 @@ impl<'c> Witness<'c> {
     }
 }
 
-pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
+pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums], repeats: &Repeats) -> Opened {
     let due = due(scope, sums);
-    let mut shelf = Shelf { scope, queues: BTreeMap::new(), lives: BTreeMap::new(), loans: BTreeMap::new(), covers: Covers::default(), witness: Witness::new(&due, passed(scope)) };
+    let mut shelf = Shelf { scope, repeats, typed: Vec::new(), queues: BTreeMap::new(), lives: BTreeMap::new(), loans: BTreeMap::new(), covers: Covers::default(), witness: Witness::new(&due, passed(scope)) };
     for rank in 0..scope.order.len() { shelf.read(rank); }
     let (queues, covers, mut lives) = (shelf.queues, shelf.covers, shelf.lives);
+    let mut typed: Vec<Open> = shelf.typed.iter().map(|(cell, piece)| Open { unpaid: vec![piece.debt()], ..piled(scope, *cell, side(scope.class(*cell), false), piece.purpose, &[*piece], &due) }).collect();
     let marks = marks(scope, &mut lives);
     let mut told = Told::default();
     awaiting(scope, &queues, &due, &mut told);
@@ -339,12 +356,12 @@ pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
     }
     for durations in lives.values_mut() { durations.sort(); }
     let Told { mut rows, mut rest } = told;
-    for list in [&mut rows, &mut rest] {
+    for list in [&mut rows, &mut rest, &mut typed] {
         shown(scope, &due, list);
         list.sort_by(|a, b| spelled(scope, a).cmp(&spelled(scope, b)));
     }
-    let lost = covers.settle(scope, &mut rest);
-    Opened { rows, rest, lost, lives, jobs, aside }
+    let lost = covers.settle(scope, rest.iter_mut().chain(&mut typed));
+    Opened { rows, rest, typed, lost, lives, jobs, aside }
 }
 
 #[derive(Default)]

@@ -2252,9 +2252,89 @@ class Owners(Case):
         self.assertEqual(owes((40, "cr 50 equity:contributed > asset:receivable lot=pledge-1", "party=ally")), ([("pays", 20, 20)], []))
         bill = (40, "cr 50 liability:payable lot=bill-1 > asset:advance lot=order-7", "party=ally")
         self.assertEqual(owes(bill), ([("pays", 20, 20)], []))
-        self.assertEqual(owes(bill, (44, "cr 30 revenue:gain > liability:payable lot=bill-1", "party=ally")), ([("pays", 20 + 30, 20 + 30)], []))
+        self.assertEqual(owes(bill, (44, "cr 30 revenue:gain > liability:payable lot=bill-1", "party=ally")), ([("pays", 20 + 30 - 30, 20 + 30)], []))
         self.assertEqual(owes(lent, stop=400), ([("unknown", 20 - 50, 20)], []))
         self.assertEqual(owes(bill, (44, f"cr 30 {cash} > liability:payable lot=bill-1", "party=ally")), ([("unknown", 20 - 30, 20)], [("30", "20", "-10", [{"party": "ally", "amount": "30"}], {"of": "all-open-claims", "amount": "50"}, ["tie-0"])]))
+
+    def test_what_a_friend_owes_and_the_gain_on_what_came_back_are_lost_once(self):
+        cash, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"
+        def deal(into, paid=0, water=30):
+            books = Store(1000, ("water", 10, water, "aurora"), ("crate", 10, 80, "aurora"))
+            books.sell("vega", 20, "water", 10, water, 10, "purpose=shop party=vega")
+            books.sell("s", 24, "crate", 10, 80, 100, "purpose=shop party=ally", into=into)
+            if paid:
+                books.add("part", 30, "collect", "purpose=shop party=ally", f"cr {paid} {into} > {cash}")
+            books.back("r", 72, "s", "crate", 10, 80, 100, 60, "purpose=shop party=ally", purse=into)
+            return self.friendly(books)[1]
+        self.assertEqual(deal(cash), [("unknown", 10 - 30, 10 - 30 + 40)])
+        self.assertEqual(deal(claim), [("unknown", 10 - 30 - 60, 10 - 30 + 40)])
+        self.assertEqual(deal(claim, paid=70), [("unknown", 10 - 30, 10 - 30 + 40)])
+        self.assertEqual(deal(claim, paid=20), [("unknown", 10 - 30 + 40 - 80, 10 - 30 + 40)])
+        self.assertEqual(deal(cash, water=5), [("pays", 10 - 5, 10 - 5 + 40)])
+
+    def test_a_friends_price_without_a_purpose_counts_as_far_as_others_bid(self):
+        def shop(*bids, known=True):
+            books = Store(1000)
+            books.buy("b", 1, "water", 20, 80, "purpose=shop")
+            books.add("rent", 24, "pay", "purpose=shop actor=pilot-1", "cr 10 asset:cash place=treasury > expense:upkeep")
+            books.sell("s", 48 if known else None, "water", 10, 40, 60, "party=ally actor=pilot-1", known=48)
+            return self.friendly(books, *(("water", "aurora", "bid", price, depth, 48) for price, depth in bids))[1]
+        self.assertEqual(shop(), [("unknown", -40 - 10, 60 - 40 - 10)])
+        self.assertEqual(shop((9, 10)), [("unknown", -10, 60 - 40 - 10)])
+        self.assertEqual(shop((3, 10)), [("unknown", 30 - 40 - 10, 60 - 40 - 10)])
+        self.assertEqual(shop((5, 4)), [("unknown", 20 - 40 - 10, 60 - 40 - 10)])
+        self.assertEqual(shop((9, 10), known=False), [("unknown", -40 - 10, 60 - 40 - 10)])
+
+    def test_income_that_was_no_sale_never_becomes_a_cost(self):
+        def ends(purpose, *rows, **how):
+            books = Store(1000)
+            books.add("help", 24, "earn", f"purpose={purpose} party=vega", "cr 50 revenue:support > asset:cash place=treasury", evidence=False)
+            for at, line in enumerate(rows):
+                books.add(f"more-{at}", 30, "pay", f"purpose={purpose}", line)
+            return self.ends(self.flows(books, policy(SHOPS)), purpose)
+        rent = "cr 10 asset:cash place=treasury > expense:upkeep"
+        self.assertEqual((ends("shop"), ends("order-1")), ([("quiet", 0, 50)], [("unfinished", 0, 50)]))
+        self.assertEqual((ends("shop", rent), ends("order-1", rent)), ([("costs", -10, 40)], [("costs", -10, 40)]))
+
+    def test_a_loan_to_a_friend_counts_where_it_was_given(self):
+        books = Store(1000)
+        for day in (4, 10):
+            books.add(f"g{day}", 24 * day, "earn", "purpose=shop party=guest", "cr 20 revenue:service > asset:cash place=treasury")
+        books.add("l", 24 * 5, "lend", "purpose=shop party=ally", "cr 80 asset:cash place=treasury > asset:lent lot=claim-1")
+        books.add("o", 24 * 5, "lend", "purpose=order-1 party=ally", "cr 30 asset:cash place=treasury > asset:lent lot=claim-2")
+        books.add("e", 24 * 10, "earn", "purpose=order-1 party=guest", "cr 20 revenue:service > asset:cash place=treasury")
+        for start, stop, shop, order in ((0, 168, ("unknown", 20 - 80, 20), 0 - 30), (168, 264, ("pays", 20, 20), 20 - 30)):
+            page = self.flows(books, policy(SHOPS, start, stop, parties=[("ally", "related")]))
+            row = self.purpose(page, "order-1")
+            self.assertEqual((self.ends(page, "shop"), int((row["toDate"] or row)["range"]["low"])), ([shop], order))
+
+    def test_a_payment_that_nobody_can_show_was_perhaps_never_made(self):
+        cash, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"
+        def sale(*paid, party="ally", bid=4, stop=168, **how):
+            books = Store(1000, ("plate", 10, 30, "aurora"))
+            books.sell("s", 24, "plate", 10, 30, 80, f"purpose=shop party={party}", into=claim)
+            for at, (amount, record) in enumerate(paid):
+                books.add(f"r{at}", 48 + at, "collect", f"purpose=shop party={party}", f"cr {amount} {claim} > {cash}", **record)
+            page = self.flows(books, policy(SHOPS, stop=stop, parties=[("ally", "related")], quotes=[("plate", "aurora", "bid", bid, 10, 24)]))
+            [low, high] = self.ends(page, "shop")[0][1:]
+            return self.ends(page, "shop")[0][0], low, high, sorted({name for gap in self.purpose(page, "shop")["range"]["gaps"] for name in gap["entries"]})
+        shown, typed, one = {}, {"evidence": False}, {"receipt": "receipt-1"}
+        self.assertEqual(sale((80, shown)), ("pays", 40 - 30, 80 - 30, ["s"]))
+        self.assertEqual(sale((80, typed)), ("unknown", -30, 80 - 30, ["r0", "s"]))
+        self.assertEqual(sale((40, shown), (40, typed), bid=8), ("pays", 80 - 40 - 30, 80 - 30, ["r1", "s"]))
+        self.assertEqual(sale((40, one), (40, one), bid=8), ("pays", 80 - 40 - 30, 80 - 30, ["r1", "s"]))
+        self.assertEqual(sale((40, shown), (40, shown), bid=8), ("pays", 80 - 30, 80 - 30, []))
+        self.assertEqual(sale((80, typed), party="vega"), ("pays", 80 - 30, 80 - 30, []))
+        self.assertEqual(sale((80, typed), party="vega", stop=336), ("unknown", -30, 80 - 30, ["r0", "s"]))
+        self.assertEqual(sale((80, shown), party="vega", stop=336), ("pays", 80 - 30, 80 - 30, []))
+        def loan(**record):
+            books, rules = self.shop(parties=[("ally", "related")])
+            books.add("lent", 40, "lend", "purpose=shop party=ally", f"cr 50 {cash} > asset:lent lot=loan-1")
+            books.add("back", 50, "lend", "purpose=shop party=ally", f"cr 50 asset:lent lot=loan-1 > {cash}", **record)
+            page = self.flows(books, rules)
+            return self.ends(page, "shop"), [(row["amount"], row["result"], row["withoutIt"], row["entries"]) for row in of(page["findings"], kind="friend-owes")]
+        self.assertEqual(loan(), ([("pays", 20, 20)], []))
+        self.assertEqual(loan(evidence=False), ([("unknown", 20 - 50, 20)], [("50", "20", str(20 - 50), ["lent", "back"])]))
 
     def test_an_earlier_version_of_a_sale_to_a_friend_is_tried_at_the_bids(self):
         books = Store(1000, ("plate", 10, 50, "aurora"))
@@ -2338,7 +2418,7 @@ class Owners(Case):
         for start in (0, 12):
             self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=start)), "shop"), [("unknown", 30 - 55, 90 + 30 - 100)], start)
         books.rows.pop()
-        self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=12)), "shop"), [("unknown", 0, 90)])
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=12)), "shop"), [("quiet", 0, 90)])
         books = Store(1000, ("plate", 10, 100, "aurora"))
         books.sell("x", 1, "plate", 10, 100, 100, "purpose=order-1 party=vega", evidence=False)
         books.back("b", 24, "x", "plate", 10, 100, 100, 0, "purpose=shop party=vega")
@@ -3019,7 +3099,7 @@ class RandomOrders(Case):
 
     def test_random_losses_and_open_entries_agree_with_the_second_calculation(self):
         told = Counter()
-        for seed in range(3000, 3130):
+        for seed in range(3000, 3170):
             with self.subTest(seed):
                 journal, rules = book(seed, only=HARMS)
                 trust(rules, seed)

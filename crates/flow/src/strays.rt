@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
 use ledger::model::{Entry, NONE, Sym};
 use crate::acts::{goals, near};
 use crate::deals::{sells, trade};
-use crate::gaps::{Doubt, earns, parties};
+use crate::gaps::{Back, Doubt, earns, parties};
 use crate::lives::lasts;
 use crate::owners::{Drawn, Owned};
 use crate::places::Places;
 use crate::prices::{Prices, tied};
 use crate::purposes::{Purposes, proven};
 use crate::refs::Refs;
+use crate::sales::Sales;
 use crate::scope::{Registry, Scope, item, metric};
 use crate::shadows::{Bare, Carry, Mark};
 use crate::totals::Root;
@@ -24,8 +26,8 @@ pub struct Strays {
 pub struct Stray {
     pub low: Option<i128>,
     pub high: i128,
-    pub fewer: i128,
-    pub more: i128,
+    pub fewer: Back,
+    pub more: Back,
     pub results: BTreeMap<Sym, i128>,
     pub refs: Refs,
 }
@@ -42,7 +44,7 @@ struct Burden {
 #[derive(Debug, Clone, Default)]
 struct Part {
     result: i128,
-    sales: i128,
+    back: Back,
     risky: i128,
     results: BTreeMap<Sym, i128>,
     burden: Burden,
@@ -54,6 +56,7 @@ pub struct Span<'a, 'b> {
     pub places: &'b Places,
     pub roots: &'b [Root],
     pub all: &'b Purposes,
+    pub sales: &'b Sales,
     pub keeps: Option<&'b [bool]>,
 }
 
@@ -99,7 +102,7 @@ fn starts(span: &Span) -> Vec<Option<u64>> {
 }
 
 impl Stray {
-    fn new() -> Stray { Stray { low: Some(0), high: 0, fewer: 0, more: 0, results: BTreeMap::new(), refs: Refs::new() } }
+    fn new() -> Stray { Stray { low: Some(0), high: 0, fewer: Back::default(), more: Back::default(), results: BTreeMap::new(), refs: Refs::new() } }
 
     fn less(&mut self, cost: Option<i128>) { self.low = self.low.zip(cost).map(|(sum, more)| sum - more); }
 }
@@ -238,8 +241,9 @@ impl<'a, 'b> Sorter<'a, 'b> {
                 for up in ups {
                     if part == 0 || named.contains(&up) || !self.kept(up) { continue; }
                     let stray = self.stray(up, doubt);
-                    if root.outward { stray.less(Some(part as i128)); } else { (stray.high, stray.more) = (stray.high + part as i128, stray.more + part as i128); }
-                    stray.refs.note(root.rank, part, scope.most);
+                    let part = part as i128;
+                    if root.outward { stray.less(Some(part)); } else { (stray.high, stray.more) = (stray.high + part, stray.more.plus(Back { sales: part, all: part })); }
+                    stray.refs.note(root.rank, part as u64, scope.most);
                 }
             }
         }
@@ -331,7 +335,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
         let entry = scope.entry(rank);
         let free = |cell: u32| self.of(scope.dim(cell, entry, 'q')).is_none();
         let loose: Vec<&Bare> = bare.iter().filter(|row| scope.class(row.cell).code != "out:missing" && free(row.cell)).collect();
-        let trade = trade(scope, entry);
+        let (trade, above) = (trade(scope, entry), self.above_bids(rank));
         let mut parts: BTreeMap<Sym, Part> = BTreeMap::new();
         for (index, m) in entry.moves.iter().enumerate() {
             let mut part = Part::default();
@@ -339,10 +343,14 @@ impl<'a, 'b> Sorter<'a, 'b> {
                 for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
                     if !earns(scope, cell) || !free(cell) { continue; }
                     part.result += sign * m.amount as i128;
-                    if sells(scope.class(cell).code) { part.sales += sign * m.amount as i128; }
+                    if scope.class(cell).element == Element::Revenue { part.back.all += sign * m.amount as i128; }
+                    if sells(scope.class(cell).code) { part.back.sales += sign * m.amount as i128; }
                 }
-                if let Some((cell, sign)) = trade.thing(scope, m) { if free(cell) { part.sales += sign * m.amount as i128; } }
-                if let Some((cell, sign)) = trade.price(scope, m) { if free(cell) && self.risky(scope.dim(cell, entry, 'w')) { part.risky += sign * m.amount as i128; } }
+                if let Some((cell, sign)) = trade.thing(scope, m) { if free(cell) { part.back.sales += sign * m.amount as i128; } }
+                if let Some((cell, sign)) = trade.price(scope, m) {
+                    if rank >= scope.order.len() && free(cell) && self.risky(scope.dim(cell, entry, 'w')) { part.risky += sign * m.amount as i128; }
+                }
+                part.risky += above.get(&index).copied().unwrap_or(0);
             }
             for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
                 if scope.class(cell).code != "outcome:achieved" || !free(cell) || !proven(entry, m.basis) { continue; }
@@ -364,6 +372,11 @@ impl<'a, 'b> Sorter<'a, 'b> {
         for (at, part) in done { self.weigh(rank, at, part); }
     }
 
+    fn above_bids(&self, rank: usize) -> BTreeMap<usize, i128> {
+        let none = self.span.registry.rows.len();
+        self.span.sales.of(rank).filter(|sale| sale.key.at == none).flat_map(|sale| sale.shares()).collect()
+    }
+
     fn came(&self, entry: &Entry, drawn: &[Drawn], loose: &[&Bare], whole: &Part) -> BTreeMap<usize, Part> {
         let scope = self.span.scope;
         let mut out: BTreeMap<usize, Part> = BTreeMap::new();
@@ -378,7 +391,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
         }
         for (at, sum) in sums {
             let share = |amount: i128| if total == 0 { 0 } else { near(amount.saturating_mul(sum) * total.signum(), total.abs()).unwrap_or(0) };
-            let part = Part { result: share(whole.result), sales: share(whole.sales), risky: share(whole.risky), ..Part::default() };
+            let part = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky), ..Part::default() };
             out.insert(at, part);
         }
         for row in loose {
@@ -396,12 +409,12 @@ impl<'a, 'b> Sorter<'a, 'b> {
             .filter(|(unit, amount)| *amount != 0 && known.iter().any(|goal| Some(goal.metric.as_str()) == metric(scope.text(*unit)))).collect();
         let worst = part.result.min(part.result - part.risky);
         let (low, high) = (self.bear(at, &part.burden).map(|cost| (worst - cost).min(0)), part.result.max(0));
-        if low == Some(0) && high == 0 && part.sales == 0 && wanted.is_empty() { return; }
+        if low == Some(0) && high == 0 && part.back.sales == 0 && wanted.is_empty() { return; }
         if low != Some(0) { self.take(at, &part.burden); }
         let stray = self.stray(at, Doubt::Nameless);
         stray.low = stray.low.zip(low).map(|(sum, low)| sum + low);
         stray.high += high;
-        if part.sales < 0 { stray.fewer -= part.sales; } else { stray.more += part.sales; }
+        (stray.fewer, stray.more) = (stray.fewer.plus(part.back.minus().gained()), stray.more.plus(part.back.gained()));
         for (unit, amount) in wanted { *stray.results.entry(unit).or_insert(0) += amount; }
         stray.refs.note(rank, low.map(|low| low.abs().max(high)).unwrap_or(high).min(u64::MAX as i128) as u64, scope.most);
     }
@@ -409,11 +422,11 @@ impl<'a, 'b> Sorter<'a, 'b> {
 
 impl Part {
     fn empty(&self) -> bool {
-        [self.result, self.sales, self.risky, self.burden.cheap] == [0; 4] && self.results.is_empty() && self.burden.units.is_empty() && self.burden.friendly.is_empty()
+        [self.result, self.back.sales, self.back.all, self.risky, self.burden.cheap] == [0; 5] && self.results.is_empty() && self.burden.units.is_empty() && self.burden.friendly.is_empty()
     }
 
     fn join(&mut self, other: &Part) {
-        (self.result, self.sales, self.risky) = (self.result + other.result, self.sales + other.sales, self.risky + other.risky);
+        (self.result, self.back, self.risky) = (self.result + other.result, self.back.plus(other.back), self.risky + other.risky);
         self.burden.cheap += other.burden.cheap;
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.burden.units, &other.burden.units), (&mut self.burden.friendly, &other.burden.friendly)] {
             for (unit, amount) in theirs { *mine.entry(*unit).or_insert(0) += amount; }

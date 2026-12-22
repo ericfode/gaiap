@@ -9,6 +9,7 @@ use crate::scope::Scope;
 pub struct Debt {
     pub rank: usize,
     pub index: usize,
+    pub via: usize,
     pub amount: u64,
 }
 
@@ -56,7 +57,7 @@ impl Covers {
         self.lost.extend(gone.map(|debt| Loss { debt, purpose }));
     }
 
-    pub fn settle(self, scope: &Scope, rest: &mut [Open]) -> Vec<Loss> {
+    pub fn settle<'c>(self, scope: &Scope, rest: impl Iterator<Item = &'c mut Open>) -> Vec<Loss> {
         let (mut lost, mut told) = (self.lost, self.told);
         let mut purses: BTreeMap<(Sym, Sym), Purse> = BTreeMap::new();
         for (key, cover) in self.by {

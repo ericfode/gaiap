@@ -1478,7 +1478,7 @@ class Twin:
 
     def waiting(self):
         piles, given, repaid, signs, levels = defaultdict(Pile), defaultdict(int), [], defaultdict(int), defaultdict(int)
-        idle, lots = max(WEEK, int(self.policy.get("limits", {}).get("idleMs", WEEK))), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}
+        idle, lots, self.paid = max(WEEK, int(self.policy.get("limits", {}).get("idleMs", WEEK))), {cell.lot for cell in self.cells if code(cell) in OWED_US} - {None}, []
         lent = lambda cell: code(cell) == "asset:lent" and cell.party
         real = lambda cell: about(cell).element in ("Asset", "Liability") and kin(cell) != "claims"
         for rank, entry in enumerate(self.entries):
@@ -1496,6 +1496,7 @@ class Twin:
                     if not left or not awaited(cell):
                         continue
                     gone = piles[cell].turn(sign, Piece(rank, purpose, left, at))
+                    self.paid += [(cell, old, entry, move) for old in gone if sign < 0 and code(cell) in OWED_US and real(other)]
                     if lent(cell) and real(other):
                         friends.add(cell.party)
                         given[rank, cell] += left if sign > 0 else 0
@@ -1846,6 +1847,7 @@ class Again:
             ways = [twin.turns(entry) for entry in group]
             masks[group[0].id] = {up for turns in ways for way in turns for up in way if len({tuple(up in other for other in patterns) for patterns in ways}) > 1}
             later |= {entry.id for entry in group[1:]}
+        self.later = later
         for at, (chain, entry) in enumerate(zip(twin.chains, twin.entries)):
             inside, mask, versions = twin.inside(entry), masks.get(entry.id, set()), self.versions(chain, entry)
             whole = lambda: summed(self.without(entry.moves, entry) if inside else {}, self.linked(at))
@@ -1874,6 +1876,7 @@ class Again:
         ways = [summed(*({up: amount} for name, amount in way.items() for up in self.twin.path(name))) for way in ways]
         cells = [(entry, cell) for entry in entries for move in entry.moves for cell in (move.source, move.target)]
         sales = [(entry, *(price(entry, move) or ())) for entry in entries for move in entry.moves]
+        sales += [(entry, move.source) for entry in entries for move in entry.moves if regained(move)]
         blurred = any(code(cell) in OWED_US for _, cell in cells) or any(row[1:] and row[0].dim(row[1], "party") not in self.trusted for row in sales)
         for up in {up for way in ways for up in way if counts(up)}:
             low, high = self.out[up, what]
@@ -1887,21 +1890,20 @@ class Again:
         kinds, ended = {row["id"]: row["kind"] for row in twin.policy["parties"]}, twin.ended()
         covered = {(cell.lot, cell.party) for cell in twin.cells if code(cell) == "asset:allowance"}
         half = int(twin.policy.get("limits", {}).get("idleMs", WEEK)) // 2
-        for cell, pile in twin.piles.items():
-            if code(cell) not in OWED_US or pile.sign < 0 or kinds.get(cell.party, "unknown") not in ("related", "unknown"):
+        rows = [(cell, piece, max(twin.stop - twin.entries[old.first].time for old in pile.pieces)) for cell, pile in twin.piles.items() if code(cell) in OWED_US and pile.sign > 0 for piece in pile.pieces]
+        rows += [(cell, piece, twin.stop - twin.entries[piece.first].time) for cell, piece, entry, move in twin.paid if not entry.evidence or move.basis == "asserted" or entry.id in self.later]
+        raised = Counter((piece.first, piece.index) for _, piece, _ in rows)
+        for cell, piece, age in rows:
+            entry = twin.entries[piece.first]
+            source, sale = about(entry.moves[piece.index].source).element, price(entry, entry.moves[piece.index])
+            if kinds.get(cell.party, "unknown") not in ("related", "unknown") or not twin.inside(entry) or sale and sale[1] > 0 or source in ("Revenue", "Expense") and entry.id in self.open:
                 continue
             settled = any(ended[cell, what, grows] for what in ("value", "nothing") for grows in (True, False))
-            vague = settled or (cell.lot, cell.party) in covered or any(twin.stop - twin.entries[piece.first].time > half for piece in pile.pieces)
-            for piece in pile.pieces:
-                entry = twin.entries[piece.first]
-                move, inside = entry.moves[piece.index], twin.inside(entry)
-                source, sale = about(move.source).element, price(entry, move)
-                if inside and (sale and sale[1] > 0 or source in ("Revenue", "Expense") and entry.id in self.open):
-                    continue
-                given = {"Liability": min(piece.amount, debts[piece.first, piece.index]), "Equity": piece.amount * (code(move.source) == "equity:opening")}
-                for up in twin.path(piece.purpose):
-                    self.out[up, "friend-owes"] = self.out[up, "friend-owes"][0] - given.get(source, piece.amount), 0
-                    self.unsaid |= {(up, "friend-owes")} if vague else set()
+            vague = settled or (cell.lot, cell.party) in covered or age > half or raised[piece.first, piece.index] > 1
+            lost = {"Liability": min(piece.amount, debts[piece.first, piece.index]), "Equity": 0}.get(source, piece.amount)
+            for up in twin.path(piece.purpose):
+                self.out[up, "friend-owes"] = self.out[up, "friend-owes"][0] - lost, 0
+                self.unsaid |= {(up, "friend-owes")} if vague else set()
 
     def debts(self):
         queues, out = defaultdict(list), Counter()
@@ -1912,7 +1914,7 @@ class Again:
                     raised, open_ = queues[move.target].pop(0)
                     part = min(left, open_)
                     left -= part
-                    out[raised] += part * (about(move.source).element == "Asset" and code(move.source) not in CLAIMS)
+                    out[raised] += part * (about(move.source).element in ("Asset", "Revenue", "Expense") and code(move.source) not in CLAIMS)
                     queues[move.target][:0] = [(raised, open_ - part)] * (open_ > part)
                 if about(move.source).element == "Liability":
                     queues[move.source].append(((rank, at), move.amount))
@@ -2093,11 +2095,12 @@ class Heap(NamedTuple):
     result: int = 0
     sales: int = 0
     risky: int = 0
+    maybe: int = 0
     units: Counter = Counter()
     results: Counter = Counter()
 
     def plus(self, other):
-        return Heap(self.result + other.result, self.sales + other.sales, self.risky + other.risky, summed(self.units, other.units), summed(self.results, other.results))
+        return Heap(self.result + other.result, self.sales + other.sales, self.risky + other.risky, self.maybe + other.maybe, summed(self.units, other.units), summed(self.results, other.results))
 
 
 class Astray:
@@ -2110,7 +2113,7 @@ class Astray:
         self.named = {entry.id: entry for entry in twin.entries}
         self.kinds = {row["id"]: row["kind"] for row in twin.policy["parties"]}
         self.friends = any(move.source.account in ("in:bought", "in:given") and self.risky(entry.whose(move.source, move.target, "party")) for entry in twin.entries for move in entry.moves)
-        self.taken, self.out = defaultdict(int), defaultdict(lambda: [0, 0, set()])
+        self.taken, self.out, self.vague = defaultdict(int), defaultdict(lambda: [0, 0, set()]), defaultdict(int)
         self.crews = self.crewed()
         self.missing()
         self.elsewhere()
@@ -2118,7 +2121,10 @@ class Astray:
             self.nameless(entry)
 
     def found(self):
-        return {key: (UNSAID if self.friends else low, high, frozenset(entries)) for key, (low, high, entries) in self.out.items() if low or high or low is None}
+        for name in self.vague:
+            self.out[name, "no-purpose"]
+        ends = lambda key, low: UNSAID if self.friends else (low - self.vague[key[0]], low) if low is not None and key[1] == "no-purpose" and key[0] in self.vague else low
+        return {key: (ends(key, low), high, frozenset(entries)) for key, (low, high, entries) in self.out.items() if low or high or low is None or isinstance(ends(key, low), tuple)}
 
     def starts(self, twin, begun):
         out = dict(begun)
@@ -2257,7 +2263,7 @@ class Astray:
             self.weigh(entry, name, part)
 
     def heap(self, entry, move, free):
-        result = sales = risky = 0
+        result = sales = risky = maybe = 0
         ends = [(move.source, 1, move.amount), (move.target, -1, move.amount)]
         results = Counter({unit(cell): -sign * amount for cell, sign, amount in ends if code(cell) == "outcome:achieved" and free(cell) and entry.evidence and move.basis != "asserted"})
         if kind(move.target) == "money":
@@ -2266,8 +2272,15 @@ class Astray:
             cell, sign = thing(entry, move) or (None, 0)
             sales += sign * move.amount if cell and free(cell) else 0
             cell, sign = price(entry, move) or (None, 0)
-            risky = sign * move.amount if cell and free(cell) and self.risky(entry.dim(cell, "party")) else 0
-        return Heap(result, sales, risky, Counter(), results)
+            if cell and free(cell) and self.risky(entry.dim(cell, "party")):
+                risky, maybe = (0, sign * move.amount) if self.testable(entry, cell) else (sign * move.amount, 0)
+            risky += move.amount if regained(move) and free(move.source) and self.risky(entry.dim(move.source, "party")) else 0
+        return Heap(result, sales, risky, maybe, Counter(), results)
+
+    def testable(self, entry, cell):
+        bids = any((row["item"], row["side"]) == (entry.dim(cell, "item"), "bid") for row in self.twin.policy["quotes"])
+        backs = lambda other, move: (price(other, move) or (None, 0))[1] < 0 and other.dim(price(other, move)[0], "party") == entry.dim(cell, "party")
+        return entry.id in self.named and (bids or any(backs(other, move) for other in self.twin.entries for move in other.moves))
 
     def goods(self, entry, rows, whole, free):
         used = [(owner, amount, kind(cell)) for name, _, cell, owner, amount, _ in self.twin.owned.used if name == entry.id and free(cell)] if entry.id in self.named else []
@@ -2278,7 +2291,7 @@ class Astray:
                 sums[up] += amount
         part = lambda amount, by: 0 if not total else nearest(abs(amount * by), 1, abs(total)) * (1 if amount * by * total > 0 else -1)
         for up, by in sums.items():
-            out[up] = Heap(part(whole.result, by), part(whole.sales, by), part(whole.risky, by))
+            out[up] = Heap(*(part(amount, by) for amount in (whole.result, whole.sales, whole.risky, whole.maybe)))
         for _, _, _, mark, amount in rows:
             for up in self.twin.path(mark.purpose) if mark.purpose else ():
                 out[up] = out[up]._replace(units=summed(out[up].units, Counter({mark.unit: amount})))
@@ -2287,7 +2300,9 @@ class Astray:
     def weigh(self, entry, name, part):
         goals = {f"metric:{goal['metric']}" for goal in self.twin.known_as.get(name, {}).get("goals", []) if int(goal["amount"])}
         cost, high = self.cost(name, part.units), max(0, part.result)
-        low = None if cost is None else min(0, min(part.result, part.result - part.risky) - cost)
+        least, low = (None if cost is None else min(0, min(part.result, part.result - risky) - cost) for risky in (part.risky + part.maybe, part.risky))
+        if part.maybe and low != least:
+            self.vague[name] += WEEK * WEEK if part.units else low - least
         if low == 0 and not high and not part.sales and not any(amount and what in goals for what, amount in part.results.items()):
             return
         if low != 0:
@@ -2312,6 +2327,10 @@ def thing(entry, move):
     if spot(move.source) == "purse" and (undoes and code(move.target) == "revenue:gain" or spot(move.target) == "plant" and move.target.lot in back):
         return move.target, -1
     return None
+
+
+def regained(move):
+    return (code(move.source), code(move.target)) == ("revenue:gain", "liability:borrowed")
 
 
 def price(entry, move):
@@ -2399,6 +2418,10 @@ def differences(page, twin):
             ours, theirs = ({key: ends for key, ends in side.items() if ours.get(key) != UNSAID} for side in (ours, theirs))
         if part == "astray" and friends:
             ours, theirs = ({key: row[1] for key, row in side.items() if row[1]} for side in (ours, theirs))
+        elif part == "astray":
+            within = lambda key, low, high: (theirs.get(key) or (0, 0))[1] == high and (theirs.get(key) or (0, 0))[0] is not None and low[0] <= (theirs.get(key) or (0, 0))[0] <= low[1]
+            near = {key for key, row in ours.items() if isinstance(row[0], tuple) and within(key, *row[:2])}
+            ours, theirs = ({key: row for key, row in side.items() if key not in near} for side in (ours, theirs))
         if part in ("parked", "begun", "older"):
             ours = {name: ours.get(name) for name in theirs}
         found += [f"{part} {name}: program {theirs.get(name)} twin {ours.get(name)}" for name in ours.keys() | theirs.keys() if theirs.get(name) != ours.get(name)] \
