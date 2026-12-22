@@ -530,11 +530,11 @@ flowchart TD
 
 | | Rule | At Lantern |
 |---|---|---|
-| **1001** | **Every job has an aim, a goal, a limit and one officer, written down before it starts.** The aim is to earn, make, move, build, defend, serve, explore or support. The order to the pilot names the job, so every move can | Sell plates: earn, 100 a week. Its officer is `pilot-5` |
+| **1001** | **Every job has an aim, a goal, a limit and one officer, written down before it starts.** The aim is to earn, make, move, build, defend, serve, explore or support. The order to the pilot names the job, so that every move can name it | Sell plates: earn, 100 a week. Its officer is `pilot-5` |
 | **1002** | **All jobs, and what has no job, add up to the faction** | 0 + 0 + 700 = 700 |
 | **1003** | **Allowed, set aside, spent and paid are four things** | 1,000 allowed for ore, 200 set aside, 400 spent: 1,000 − 200 − 400 = 400 left |
 | **1004** | **A plan stands beside the books, never in them.** Any job may have one: for its result, receipts, costs, hours, units or goal | The table below |
-| **1005** | **A promise stays on the list until a record ends it,** and so do goods of others. Also when the pilot has left | |
+| **1005** | **A promise stays on the list until a record ends it,** and so do goods of others | `pilot-1` leaves with a crate of Vega on board: the crate stays on the list |
 | **1006** | **Show the service beside its cost.** A station that closes costs less and serves nobody | Fuel sold against its target. If the target changes, show the old and the new one until the next close |
 | **1007** | **A job is over when its goods, credits and promises are handed on** | |
 | **1008** | **A cost counts once, however many levels show it.** What several jobs share stays on one line, `shared`, unless a bill says who used how much | The 400 of fuel under Plates are the 400 of its jobs |
