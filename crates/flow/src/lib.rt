@@ -26,6 +26,7 @@ pub mod moments;
 pub mod lives;
 pub mod purposes;
 pub mod prices;
+pub mod bids;
 pub mod deals;
 pub mod sales;
 pub mod favours;

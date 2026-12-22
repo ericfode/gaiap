@@ -23,7 +23,7 @@ if TESTS not in sys.path:
 
 from flow_audit import Broken, audit
 from flow_journals import Journal, policy, purpose
-from flow_random import DEBTS, HARMS, TRADES, book, named
+from flow_random import DEBTS, HARMS, TRADES, book, named, wanted
 from flow_twin import AGAIN, UNSAID, Twin, differences
 
 BINARY = None
@@ -2203,6 +2203,168 @@ class Owners(Case):
         self.assertEqual(shop(45, theft, ("back", f"cr 10 revenue:recovery > {cash}")), ([("pays", 45 - 40, 45 - 40)], []))
         self.assertEqual(shop(38, theft, ("back", f"cr 15 revenue:recovery > {cash}")), ([("pays", 38 - 40 - 10 + 15, 38 - 40 - 10 + 15)], [("5", "3", str(38 - 40), [{"nature": "recoveries", "amount": "5"}])]))
 
+    def plates(self, *quotes, books=None, price=600, pools="place", ore=320, shelf="held:free"):
+        books = books or Store(1000, ("ore", 40, 320, "foundry"))
+        written = f"\ncr {320 - ore} asset:stock item=ore place=foundry > asset:writedown item=ore place=foundry allocated" if ore < 320 else ""
+        books.add("runs", 48, "begin", "purpose=refinery", f"""
+            cr {ore} asset:stock item=ore place=foundry > asset:wip:goods lot=job-1 allocated
+            cr 80 asset:cash place=treasury > asset:wip:fee lot=job-1
+            item:ore 40 {shelf} place=foundry > held:job lot=job-1{written}""")
+        books.add("melted", 50, "yield", "purpose=refinery", f"""
+            cr {ore} asset:wip:goods lot=job-1 > asset:stock item=plate place=foundry allocated
+            cr 80 asset:wip:fee lot=job-1 > asset:stock item=plate place=foundry allocated
+            item:ore 40 held:job lot=job-1 > out:spent
+            item:plate 4 in:made > held:free place=foundry""")
+        return self.sells(books, quotes, price, ore + 80, pools)
+
+    def sells(self, books, quotes, price=600, cost=400, pools="place"):
+        if price:
+            books.add("sold", 72, "sell", "purpose=refinery place=foundry party=kestrel", f"""cr {price} revenue:goods item=plate > asset:cash place=treasury
+                cr {cost} asset:stock item=plate > expense:goods item=plate allocated
+                item:plate 4 held:free > out:sold""")
+        page = self.flows(books, {**policy([purpose("refinery", None, "earn")], quotes=quotes), "pools": pools})
+        leaks = {row["kind"]: (int(row["amount"]), int(row["share"]["amount"]), row.get("withIt"), row.get("forgone")) for row in page["findings"]}
+        return page, self.ends(page, "refinery")[0], leaks
+
+    def test_goods_that_others_wanted_more_as_they_were(self):
+        plain, ask = ("pays", 600 - 400, 600 - 400), ("plate", "foundry", "ask", 180, 4, 48)
+        for bid, *asks, wanted in ((20, {"better-as-it-was": (800 - 320, 80 + 800, str(600 - 800 - 80), None)}), (12, {}), (20, ask, {"better-as-it-was": (800 - 320, 80 + 800, str(600 - 800 - 80), None), "dear-make": (800 + 80 - 720, 800 + 80, None, str(800 - 320))}), (12, ask, {})):
+            page, ends, leaks = self.plates(("ore", "foundry", "bid", bid, 40, 48), *asks)
+            self.assertEqual((ends, leaks), (plain, wanted), (bid, asks))
+            [row] = page["purposes"][0]["forgone"]
+            self.assertEqual((row["purpose"], row["unit"], row["item"], row["amount"], row["entries"]), ("refinery", "cr", "ore", str(40 * bid - 320), ["sold"]))
+            for found in of(page["findings"], kind="better-as-it-was"):
+                self.assertEqual((found["result"], found["share"]["of"]), ("200", "cost-with-what-others-bid"))
+                self.assertEqual(found["goods"], [{"item": "ore", "amount": "480", "quote": {"side": "bid", "place": "foundry", "price": "20", "depth": "40", "atMs": str(48 * HOURS)}}])
+        self.assertEqual(self.plates(("ore", "foundry", "bid", 20, 40, 48), price=300)[1:], (("costs", -100, -100), {"losing": (100, 400, None, None)}))
+        self.assertEqual(self.plates(("ore", "foundry", "bid", 20, 40, 48), ("plate", "foundry", "ask", 180, 2, 48))[2]["dear-make"], ((880 - 720) // 2, 880, None, "240"))
+
+    def above(self, page, name="refinery"):
+        return {row["item"]: int(row["amount"]) for row in self.purpose(page, name)["forgone"]}
+
+    def test_what_a_bid_would_have_brought_counts_as_far_as_it_goes(self):
+        bid = lambda price=20, depth=40, hour=48, place="foundry": ("ore", place, "bid", price, depth, hour)
+        for name, quotes, wanted in (
+                ("only-ten-wanted", [bid(depth=10)], 200 - 80), ("ten-at-30-and-the-rest-at-10", [bid(30, 10), bid(10, 40)], 300 + 30 * 10 - 320), ("the-rest-below-its-cost", [bid(30, 10), bid(7, 40)], 300 - 80),
+                ("a-day-old", [bid(hour=24)], 800 - 320), ("older-than-a-day", [bid(hour=23)], 0), ("the-nearest-look", [bid(30, hour=40), bid(20, hour=47)], 800 - 320), ("at-another-place", [bid(place="aurora")], 0),
+                ("two-prices", [bid(30, 20), bid(20, 20)], 600 + 400 - 320), ("half-of-what-others-ask", [bid(20), ("ore", "foundry", "ask", 40, 40, 48)], 800 - 320), ("less-than-half", [bid(20), ("ore", "foundry", "ask", 41, 40, 48)], 0)):
+            with self.subTest(name):
+                self.assertEqual(self.above(self.plates(*quotes)[0]), {"ore": wanted} if wanted else {})
+
+    def test_the_fee_of_the_last_own_sale_there_goes_off_what_a_bid_would_have_brought(self):
+        for name, sales, wanted in (("ten-per-cent", [(10, "foundry", 10)], 800 - 80 - 320), ("the-last-one", [(10, "foundry", 50), (20, "foundry", 5)], 800 - 40 - 320), ("elsewhere", [(10, "aurora", 50)], 800 - 320),
+                ("after-the-use", [(60, "foundry", 50)], 800 - 320), ("in-the-same-moment", [(48, "foundry", 50)], 800 - 320), ("never-more-than-the-price", [(10, "foundry", 120)], 0),
+                ("the-fee-came-back", [(10, "foundry", 10), (20, "foundry", -10)], 800 - 320), ("at-two-places", [(10, "foundry", 5), (10, "aurora", 50), (20, "foundry aurora", 20)], 800 - 80 - 320),
+                ("taken-back-there", [(20, "aurora -foundry", 20)], 800 - 320)):
+            books = Store(1000, ("ore", 40, 320, "foundry"))
+            for number, (hour, places, fee) in enumerate(sales):
+                sold = [f"cr 40 asset:cash place=treasury > revenue:goods item=water place={place[1:]}" if place[0] == "-" else f"cr 100 revenue:goods item=water place={place} > asset:cash place=treasury" for place in places.split()]
+                paid = [f"cr {part} asset:cash place=treasury > expense:{what}" for what, part in (("fee", fee // 2), ("tax", fee - fee // 2)) if fee > 0] + [f"cr {-fee} expense:fee > asset:cash place=treasury"] * (fee < 0)
+                books.add(f"a-sale-{number}", hour, "sell", "party=guest purpose=other", "\n".join(sold + paid))
+            with self.subTest(name):
+                self.assertEqual(self.above(self.plates(("ore", "foundry", "bid", 20, 40, 48), books=books)[0]), {"ore": wanted} if wanted else {})
+
+    def test_ore_that_was_wanted_where_it_was_dug(self):
+        for pools in ("place", "entity"):
+            for name, there, here, wanted in (("at-the-mine", 20, None, 800 - 280), ("both", 20, 30, 1200 - 320), ("less-at-the-foundry", 20, 15, 800 - 280), ("only-here", None, 30, 1200 - 320)):
+                books = Store(1000, ("ore", 40, 280, "quarry"))
+                moved = "cr 280 asset:stock item=ore place=quarry > asset:stock item=ore place=foundry allocated\n" if pools == "place" else ""
+                books.add("carried", 40, "move", "purpose=refinery", f"""{moved}cr 40 asset:cash place=treasury > asset:stock item=ore place=foundry
+                    item:ore 40 held:free place=quarry > held:free place=foundry""")
+                quotes = [("ore", place, "bid", price, 40, hour) for place, price, hour in (("quarry", there, 40), ("foundry", here, 48)) if price]
+                with self.subTest(name, pools=pools):
+                    page, ends, leaks = self.plates(*quotes, books=books, pools=pools)
+                    self.assertEqual((ends, self.above(page), leaks), (("pays", 200, 200), {"ore": wanted}, {"better-as-it-was": (wanted, 80 + 320 + wanted, str(200 - wanted), None)}))
+
+    def test_one_bid_serves_each_unit_once(self):
+        for cost, wanted in ((160, ({"ore": 20 * (20 - 8)}, {"ore": 20 * (20 - 8)})), (400, ({}, {"ore": 40 * (20 - 8)})), (500, ({}, {"ore": 40 * (20 - 8)}))):
+            books = Store(1000, ("ore", 60, 320 + cost, "foundry"))
+            books.add("first", 47, "use", "purpose=other place=foundry", f"cr {cost} asset:stock item=ore > expense:supplies item=ore allocated\nitem:ore 20 held:free > out:used")
+            page, _, _ = self.plates(("ore", "foundry", "bid", 20, 40, 48), books=books)
+            self.assertEqual((self.above(page, "other"), self.above(page)), wanted, cost)
+
+    def test_what_goods_stand_at_when_they_go_into_a_job(self):
+        bid = ("ore", "foundry", "bid", 20, 40, 48)
+        books = Store(1000, ("ore", 40, 320, "foundry"))
+        books.add("worse", 10, "impair", "place=foundry", "cr 120 asset:writedown item=ore > expense:impairment:price item=ore estimated")
+        self.assertEqual(self.above(self.plates(bid, books=books, ore=200)[0]), {"ore": 800 - 200})
+        books = Store(1000, ("ore", 40, 320, "foundry"))
+        books.add("aside", 30, "reserve", "purpose=refinery", "item:ore 40 held:free place=foundry > held:reserved place=foundry lot=order-7")
+        self.assertEqual(self.above(self.plates(bid, books=books, shelf="held:reserved lot=order-7")[0]), {"ore": 800 - 320})
+        books = Store(1000, ("ore", 40, 320, "foundry"))
+        books.add("melted", 48, "yield", "purpose=refinery place=foundry", """cr 320 asset:stock item=ore > asset:stock item=plate allocated
+            cr 80 asset:cash place=treasury > asset:stock item=plate
+            item:ore 40 held:free > out:spent
+            item:plate 4 in:made > held:free""")
+        page, ends, _ = self.sells(books, [bid])
+        self.assertEqual((ends, self.above(page)), (("pays", 200, 200), {"ore": 800 - 320}))
+
+    def test_ore_that_left_on_a_trip_and_the_best_bid_of_all(self):
+        books = Store(1000, ("ore", 40, 320, "quarry"))
+        books.add("leaves", 30, "begin", "purpose=haul lot=trip-1", """cr 320 asset:stock item=ore place=quarry lot=- > asset:stock item=ore allocated
+            item:ore 40 held:free place=quarry lot=- > held:transit""")
+        books.add("lands", 40, "yield", "purpose=haul lot=trip-1", """cr 320 asset:stock item=ore > asset:stock item=ore place=foundry lot=- allocated
+            item:ore 40 held:transit > held:free place=foundry lot=-""")
+        page, ends, leaks = self.plates(("ore", "quarry", "bid", 15, 40, 30), ("ore", "foundry", "bid", 20, 10, 48), ("ore", "foundry", "bid", 18, 30, 48), books=books)
+        haul, refinery = 40 * 15 - 320, 200 + 540 - 600
+        self.assertEqual({(row["purpose"], row["amount"]) for row in self.purpose(page, "refinery")["forgone"]}, {("haul", str(haul)), ("refinery", str(refinery))})
+        self.assertEqual((ends, leaks["better-as-it-was"]), (("pays", 200, 200), (haul + refinery, 400 + haul + refinery, str(200 - haul - refinery), None)))
+        [found] = of(page["findings"], kind="better-as-it-was")
+        self.assertEqual([(row["item"], row["amount"], row["quote"]["place"], row["quote"]["price"]) for row in found["goods"]], [("ore", str(haul + refinery), "foundry", "20")])
+
+    def test_a_ship_built_from_plates_that_others_wanted(self):
+        for dock in ("ship-1", "job-1"):
+            books = Store(1000, ("plate", 4, 400, "foundry"))
+            books.add("keel", 40, "begin", f"purpose=yard lot={dock}", """cr 400 asset:stock item=plate place=foundry lot=- > asset:plant:building item=hauler place=foundry allocated
+                item:plate 4 held:free place=foundry lot=- > held:job place=foundry""")
+            books.add("launch", 48, "yield", f"purpose=yard lot={dock}", """cr 400 asset:plant:building item=hauler place=foundry > asset:plant item=hauler place=foundry lot=ship-1 allocated
+                item:plate 4 held:job place=foundry > out:spent
+                item:hauler 1 in:made > held:service place=foundry lot=ship-1""")
+            for bid, wanted in ((150, [("dear-make", str(600 - 500), "600", "200")]), (125, [])):
+                page = self.flows(books, policy([purpose("yard", None, "build")], quotes=[("plate", "foundry", "bid", bid, 4, 40), ("hauler", "foundry", "ask", 500, 1, 48)]))
+                self.assertEqual([(row["kind"], row["amount"], row["share"]["amount"], row["forgone"]) for row in page["findings"] if row["kind"].startswith("dear")], wanted, dock)
+
+    def test_the_best_bid_for_goods_that_one_purpose_used_twice(self):
+        books = Store(1000, ("fuel", 20, 80, "aurora"))
+        for name, hour in (("first", 10), ("next", 40)):
+            books.burn(name, hour, 10, 40, "place=aurora purpose=shop")
+        books.add("fare", 50, "earn", "place=aurora party=guest purpose=shop", "cr 90 revenue:service > asset:cash place=treasury")
+        for bids, best in (((6, 7), "7"), ((7, 6), "7")):
+            page = self.flows(books, policy(SHOPS, quotes=[("fuel", "aurora", "bid", bid, 10, hour) for bid, hour in zip(bids, (10, 40))]))
+            [found] = of(page["findings"], kind="better-as-it-was")
+            self.assertEqual((found["amount"], [(row["amount"], row["quote"]["price"]) for row in found["goods"]]), (str(130 - 80), [(str(130 - 80), best)]))
+
+    def test_what_others_bid_is_no_doubt_about_a_friends_price(self):
+        books = Store(1000)
+        books.add("b", 10, "buy", "place=foundry party=ally purpose=refinery", "cr 320 asset:cash place=treasury > asset:stock item=ore\nitem:ore 40 in:bought > held:free")
+        books.add("rest", 11, "open", "place=quarry", "cr 80 equity:opening > asset:stock item=ore\nitem:ore 10 in:opening > held:free")
+        books.add("u", 20, "use", "place=foundry purpose=refinery", "cr 320 asset:stock item=ore > expense:supplies item=ore allocated\nitem:ore 40 held:free > out:used")
+        books.add("v", 20, "use", "place=quarry purpose=refinery", "cr 80 asset:stock item=ore > expense:supplies item=ore allocated\nitem:ore 10 held:free > out:used")
+        page = self.flows(books, policy([purpose("refinery", None, "earn")], parties=[("ally", "related")],
+            quotes=[("ore", "foundry", "ask", 10, 40, 10), ("ore", "foundry", "bid", 9, 40, 20), ("ore", "quarry", "bid", 9, 10, 20)]))
+        self.assertEqual(self.above(page), {"ore": 40 * 9 - 320 + 10 * 9 - 80})
+        self.assertEqual([(gap["what"], gap["low"], gap["entries"]) for gap in self.purpose(page, "refinery")["range"]["gaps"]], [("friend-price", str(320 - 400), ["u"])])
+
+    def test_what_still_lies_there_has_not_been_given_up(self):
+        for price in (600, None):
+            page, _, leaks = self.plates(("ore", "foundry", "bid", 20, 40, 48), price=price)
+            self.assertEqual((self.above(page), "better-as-it-was" in leaks), ({"ore": 480}, True) if price else ({}, False))
+        books = Store(1000, ("ore", 40, 320, "quarry"))
+        books.add("carried", 40, "move", "purpose=refinery", """cr 320 asset:stock item=ore place=quarry > asset:stock item=ore place=foundry allocated
+            item:ore 40 held:free place=quarry > held:free place=foundry""")
+        books.add("back", 45, "sell", "purpose=refinery place=foundry party=vega", "cr 320 asset:stock item=ore > asset:cash place=treasury\nitem:ore 40 held:free > in:bought")
+        page = self.flows(books, policy([purpose("refinery", None, "earn")], quotes=[("ore", "quarry", "bid", 20, 40, 40)]))
+        self.assertEqual(self.above(page), {})
+
+    def test_fuel_that_others_would_have_bought(self):
+        for bid, wanted in ((6, [("trade", 60 - 40, 10, "-10")]), (5, [])):
+            books = Store(1000, ("fuel", 10, 40, "aurora"))
+            books.burn("fly", 24, 10, 40, "place=aurora purpose=run-1")
+            books.add("fare", 30, "earn", "place=aurora party=guest purpose=run-1", "cr 50 revenue:service > asset:cash place=treasury")
+            page = self.flows(books, policy([purpose("trade", None, "earn"), purpose("run-1", "trade", "earn")], quotes=[("fuel", "aurora", "bid", bid, 10, 24)]))
+            self.assertEqual(self.ask(page, "better-as-it-was", "result", "withIt"), [(("run-1",) + row[1:]) for row in wanted])
+            self.assertEqual([int(row["whole"]["forgone"]) for row in page["purposes"] if row["whole"]], [10 * (bid - 4)])
+
     def test_goods_that_came_as_a_gift_are_tried_at_the_ask(self):
         for name, kind, ask, wanted in (("dear", "related", 6, ("unknown", 50 - 60, 50 - 10)), ("cheap", "related", 4, ("pays", 50 - 40, 50 - 10)), ("unasked", "related", None, ("unknown", None, 50 - 10)), ("vega", "independent", 6, ("pays", 50 - 10, 50 - 10))):
             books = Store()
@@ -3240,6 +3402,18 @@ class RandomOrders(Case):
                 trust(rules, seed)
                 told.update(what for (_, _, what), ends in self.compared(journal, rules)["again"].items() if ends != UNSAID)
         self.assertGreater(min(told[what] for what in AGAIN), 20, told)
+
+    def test_random_bids_agree_with_the_second_calculation(self):
+        seen = Counter()
+        for seed in range(3200, 3280):
+            with self.subTest(seed):
+                journal, rules = book(seed, only=(None, HARMS)[seed % 2])
+                wanted(seed, rules)
+                page = self.flows(journal, rules)
+                seen["books"] += any(row["forgone"] for row in page["purposes"])
+                seen["of-others"] += any(line["purpose"] != row["id"] for row in page["purposes"] for line in row["forgone"])
+                seen.update(row["kind"] for row in page["findings"])
+        self.assertGreater(min(seen[what] for what in ("books", "of-others", "better-as-it-was", "dear-fetch")), 2, seen)
 
 
 class Random(Case):

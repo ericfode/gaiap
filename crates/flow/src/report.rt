@@ -82,7 +82,7 @@ pub fn document(scope: &Scope, mut owned: Owned, limits: &Limits) -> R<J> {
     let crew = pilots::gather(scope, &places);
     let fleet = fleet::gather(scope, &sums);
     let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, fleet: &fleet, places: &places,
-        unused: &unused, missed: missed(&rows), gaps: &gaps, verdicts: &verdicts };
+        unused: &unused, missed: missed(&rows), gaps: &gaps, verdicts: &verdicts, offers: &books.shadows.offers, raised: &books.shadows.raised };
     let (findings, found) = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
     let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();

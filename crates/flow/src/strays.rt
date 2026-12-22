@@ -113,7 +113,7 @@ impl Burden {
             Carry::Unpriced => *self.units.entry(mark.unit).or_insert(0) += amount,
             Carry::Friendly => *self.friendly.entry(mark.unit).or_insert(0) += amount,
             Carry::Cheap => self.cheap += amount,
-            Carry::Time | Carry::Operator => {}
+            Carry::Time | Carry::Operator | Carry::Forgone => {}
         }
     }
 }

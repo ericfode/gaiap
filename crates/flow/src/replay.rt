@@ -19,7 +19,7 @@ pub struct Replay {
     rows: [BTreeMap<(usize, usize), Costs>; 2],
 }
 
-type Key = (Sym, Sym, Sym);
+pub type Key = (Sym, Sym, Sym);
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Held {
@@ -106,7 +106,7 @@ impl Replay {
     }
 }
 
-fn pool(scope: &Scope, cell: u32) -> Option<Key> {
+pub fn pool(scope: &Scope, cell: u32) -> Option<Key> {
     let place = scope.basin(scope.own(cell, 'p'));
     match scope.spot(cell) {
         Spot::Stock => Some((place, scope.own(cell, 'i'), scope.own(cell, 'l'))),

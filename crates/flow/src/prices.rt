@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::policy::Policy;
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::acts::near;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Side {
@@ -121,6 +122,24 @@ impl<'a> Prices<'a> {
     pub fn free(&mut self, offer: &Offer) { for (index, part) in &offer.parts { self.left[*index] += part; } }
 
     pub fn serve(&mut self, offer: &Offer) { for (index, part) in &offer.parts { self.left[*index] -= part; } }
+
+    pub fn any(&self, side: Side) -> bool { self.by.keys().any(|key| key.1 == side) }
+
+    pub fn better(&mut self, item: &str, place: &str, at: u64, stands: i128, units: u64, net: impl Fn(i128) -> i128) -> Option<(u64, Level<'a>)> {
+        let (mut brings, mut rest, mut best) = (0i128, units, None);
+        for index in self.near(item, Side::Bid, Some(place), at) {
+            let level = self.levels[index];
+            if net((level.price as i128).saturating_mul(units as i128)) <= stands { break; }
+            let part = self.left[index].min(rest);
+            if part == 0 { continue; }
+            self.left[index] -= part;
+            rest -= part;
+            brings += net(part as i128 * level.price as i128);
+            best = best.or(Some(level));
+        }
+        let above = brings - near(stands.saturating_mul((units - rest) as i128), units as i128)?;
+        if above > 0 { Some((above.min(u64::MAX as i128) as u64, best?)) } else { None }
+    }
 
     pub fn cheaper(&mut self, item: &str, place: &str, at: u64, cost: u64, units: u64) -> Option<Cheaper<'a>> {
         let mut out: Option<Cheaper<'a>> = None;

@@ -601,6 +601,12 @@ def repeated(seed, journal):
                 journal.rows.pop()
 
 
+def wanted(seed, rules):
+    r, stop = random.Random(f"wanted {seed}"), int(rules["period"]["toMs"]) // 3_600_000
+    bids = [(item, place, "bid", r.randint(5, 90), r.randint(1, 60), hour) for item in ITEMS for place in PLACES for hour in range(r.randint(0, 20), stop, r.choice((15, 30)))]
+    rules["quotes"] += policy([], quotes=bids)["quotes"]
+
+
 def lockers(seed, rules):
     r = random.Random(f"lockers {seed}")
     for row in rules["places"] if r.random() < 0.6 else ():

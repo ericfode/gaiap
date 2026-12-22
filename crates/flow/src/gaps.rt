@@ -756,8 +756,11 @@ impl<'a, 'b> Finder<'a, 'b> {
         for at in 0..all.deeds.len() {
             let deed = if self.keeps.is_some() { all.lived(at) } else { &all.deeds[at] };
             for (input, (_, refs)) in &deed.inputs {
-                if input.carry.effort() { continue; }
-                let doubt = if input.carry == Carry::Unpriced { Doubt::Unpriced } else { Doubt::Friend };
+                let doubt = match input.carry {
+                    Carry::Unpriced => Doubt::Unpriced,
+                    Carry::Cheap | Carry::Friendly => Doubt::Friend,
+                    Carry::Time | Carry::Operator | Carry::Forgone => continue,
+                };
                 for up in self.above(at) {
                     if let Some(gap) = self.gaps[up].get_mut(&doubt) { gap.refs.join(refs, scope.most); }
                 }

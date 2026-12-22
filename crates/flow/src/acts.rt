@@ -439,12 +439,18 @@ fn full<'a>(scope: &Scope<'a>, deed: &Deed) -> Vec<(&'static str, Vec<Item<'a>>)
     };
     let mut paid = Vec::new();
     let mut free = Vec::new();
+    let mut above = Vec::new();
     for (purpose, (amount, refs)) in &deed.paid { paid.push(show(*purpose, scope.credits, *amount, refs, None)); }
     for (input, (amount, refs)) in &deed.inputs {
         if input.carry == Carry::Unpriced { free.push(show(input.purpose, input.unit, *amount, refs, Some(input.nature.name()))); }
         else if input.carry.effort() { paid.push(show(input.purpose, input.unit, *amount, refs, None)); }
+        else if input.carry == Carry::Forgone {
+            let item = scope.item(input.unit);
+            let row = vec![("purpose", name(scope, input.purpose)), ("unit", name(scope, scope.credits)), ("item", name(scope, item)), ("amount", big(*amount))];
+            above.push(Item { order: (0, vec![scope.text(item), scope.text(input.purpose)]), unit: scope.credits, amount: *amount, refs: refs.clone(), row });
+        }
     }
-    vec![("full", paid), ("unpriced", free)]
+    vec![("full", paid), ("unpriced", free), ("forgone", above)]
 }
 
 fn per_unit(scope: &Scope, whole: &Whole, counted: impl Fn(&(i128, i128)) -> i128) -> J {
@@ -468,7 +474,7 @@ fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
 fn added(scope: &Scope, whole: &Whole) -> Vec<(&'static str, J)> {
     vec![("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)), ("unexplained", big(whole.unexplained)), ("result", big(whole.result())),
         ("ownMs", big(whole.own)), ("fullMs", big(whole.full)), ("idleMs", big(whole.idle)), ("perHour", maybe(near(whole.result().saturating_mul(HOUR), whole.full))),
-        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced))]
+        ("operator", amounts(scope, &whole.operator)), ("unpriced", amounts(scope, &whole.unpriced)), ("forgone", big(whole.forgone))]
 }
 
 fn ever(scope: &Scope, life: &Whole, gaps: &Gaps) -> J {

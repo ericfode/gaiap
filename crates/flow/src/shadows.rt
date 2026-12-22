@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
+use crate::bids::Bids;
 use crate::engine::{NO, Step, Tanks, feeds};
 use crate::favours::{Favour, Favours, gather};
 use crate::pots::{Parts, Pot, minus, plus, portion};
+use crate::prices::Level;
 use crate::purposes::{Input, Trips};
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, nature, spoils};
@@ -17,6 +19,7 @@ pub enum Carry {
     Unpriced,
     Cheap,
     Friendly,
+    Forgone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -89,6 +92,9 @@ pub struct Shadows<'a, 'b> {
     pub owners: BTreeMap<Sym, Sym>,
     pub owned: BTreeMap<Sym, Sym>,
     favours: Favours,
+    bids: Bids<'a>,
+    pub offers: BTreeMap<(Sym, Sym), Level<'a>>,
+    pub raised: BTreeMap<(usize, usize), u64>,
 }
 
 struct Taker {
@@ -122,7 +128,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
         Shadows { scope, tanks, lots, jobs, shelves, marks: Vec::new(), by: BTreeMap::new(), with: vec![Vec::new(); count],
             early: Vec::new(), shops: BTreeMap::new(), shut: BTreeMap::new(), stays: BTreeMap::new(), stayed: BTreeMap::new(), seen: vec![BTreeMap::new(); count],
             past: vec![BTreeMap::new(); if ever { count } else { 0 }], landed: BTreeMap::new(), bare: Vec::new(), bases: BTreeMap::new(), opened: BTreeSet::new(), given: BTreeMap::new(), shared: BTreeMap::new(), spread: BTreeSet::new(), drawn: BTreeMap::new(),
-            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), owned: BTreeMap::new(), favours: Favours::new() }
+            now: 0, fresh: BTreeMap::new(), owners: BTreeMap::new(), owned: BTreeMap::new(), favours: Favours::new(),
+            bids: Bids::new(scope), offers: BTreeMap::new(), raised: BTreeMap::new() }
     }
 
     pub fn spread(&mut self) -> R<()> {
@@ -254,6 +261,8 @@ impl<'a, 'b> Shadows<'a, 'b> {
                 }
             }
         }
+        if goods && left == Spot::Goods { self.forgo(step, &mut parts)?; }
+        if goods && right == Spot::Goods { self.raise((step.rank, step.index), &parts); }
         if goods && left == Spot::Goods && right == Spot::Outside {
             let key = (scope.whose(m.to, m.from, entry, 'q'), nature(scope.class(m.to), left), scope.unit(m.to));
             let own = |p: &&(u32, u64)| self.marks[p.0 as usize].carry == Carry::Unpriced && self.marks[p.0 as usize].unit == key.2;
@@ -278,7 +287,7 @@ impl<'a, 'b> Shadows<'a, 'b> {
             let shop = Shop { lot: NONE, purpose: scope.whose(m.to, m.from, entry, 'q') };
             for (mark, amount) in parts {
                 let about = self.marks[*mark as usize];
-                if about.carry == Carry::Cheap || about.carry.units() && about.unit == scope.unit(m.from) { continue; }
+                if matches!(about.carry, Carry::Cheap | Carry::Forgone) || about.carry.units() && about.unit == scope.unit(m.from) { continue; }
                 self.credit(shop, *mark, *amount as i128);
             }
         } else {
@@ -290,6 +299,25 @@ impl<'a, 'b> Shadows<'a, 'b> {
             for (mark, amount) in parts { seen.entry(*mark).or_insert_with(Refs::new).note(step.rank, *amount, scope.most); }
         }
         Ok(())
+    }
+
+    fn forgo(&mut self, step: &Step, parts: &mut Parts) -> R<()> {
+        let scope = self.scope;
+        let Some((above, level)) = self.bids.above(scope, step.rank, step.index, self.forgone(parts) as i128) else { return Ok(()) };
+        let entry = scope.entry(step.rank);
+        let m = &entry.moves[step.index];
+        let (unit, purpose) = (scope.unit(m.from), scope.whose(m.from, m.to, entry, 'q'));
+        let best = self.offers.entry((unit, purpose)).or_insert(level);
+        if level.price > best.price { *best = level; }
+        let mark = self.mark(Mark { carry: Carry::Forgone, nature: Nature::Rest, unit, purpose });
+        plus(parts, &[(mark, above)])
+    }
+
+    fn forgone(&self, parts: &[(u32, u64)]) -> u64 { parts.iter().filter(|p| self.marks[p.0 as usize].carry == Carry::Forgone).map(|p| p.1).sum() }
+
+    fn raise(&mut self, at: (usize, usize), parts: &[(u32, u64)]) {
+        let more = self.forgone(parts);
+        if more > 0 { *self.raised.entry(at).or_insert(0) += more; }
     }
 
     fn bares(&mut self, step: &Step, tank: u32, cell: u32, parts: &[(u32, u64)], sign: i128) {
@@ -461,7 +489,10 @@ impl<'a, 'b> Shadows<'a, 'b> {
         let entry = scope.entry(step.rank);
         let plant = entry.moves[step.index].to;
         let unit = scope.ware(scope.own(plant, 'i'));
-        let Some(m) = entry.moves.iter().find(|m| scope.unit(m.to) == unit && serves(scope, m) && scope.spot(m.from) == Spot::Outside && agree(scope, m.to, plant)) else { return };
+        let there = |m: &Move| scope.unit(m.to) == unit && serves(scope, m) && scope.spot(m.from) == Spot::Outside && agree(scope, m.to, plant);
+        let Some(index) = entry.moves.iter().position(there) else { return };
+        let m = &entry.moves[index];
+        self.raise((step.rank, index), parts);
         self.behind((scope.whose(m.from, m.to, entry, 'q'), nature(scope.class(m.from), Spot::Goods), unit), 1, parts);
     }
 

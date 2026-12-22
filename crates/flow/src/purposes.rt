@@ -88,6 +88,7 @@ pub struct Whole {
     pub unpriced: BTreeMap<Sym, i128>,
     pub friendly: BTreeMap<Sym, i128>,
     pub cheap: i128,
+    pub forgone: i128,
     pub results: BTreeMap<Sym, (i128, i128)>,
     pub claims: BTreeMap<Sym, (i128, i128)>,
     pub early: BTreeMap<Sym, i128>,
@@ -264,6 +265,7 @@ impl Whole {
         for (unit, amount) in &other.unpriced { *self.unpriced.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.friendly { *self.friendly.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.early { *self.early.entry(*unit).or_insert(0) += amount; }
+        self.forgone += other.forgone;
         self.cheap += other.cheap;
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.claims, &other.claims)] {
             for (unit, amount) in theirs {
@@ -604,6 +606,7 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
         if input.carry == Carry::Unpriced && *amount != 0 { *out.unpriced.entry(input.unit).or_insert(0) += amount; }
         if input.carry == Carry::Friendly && *amount != 0 { *out.friendly.entry(input.unit).or_insert(0) += amount; }
         if input.carry == Carry::Cheap { out.cheap += amount; }
+        if input.carry == Carry::Forgone { out.forgone += amount; }
     }
     for (unit, told) in &deed.told {
         out.stirred |= told.amount != 0 || told.claimed != 0;

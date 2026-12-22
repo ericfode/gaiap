@@ -540,11 +540,13 @@ class Twin:
         self.carried, self.shops, self.fresh, self.moment = defaultdict(dict), defaultdict(lambda: defaultdict(int)), None, None
         self.owners, self.landed, self.firsts, self.strewn = {}, defaultdict(lambda: defaultdict(int)), None, []
         self.early, self.stays = None, defaultdict(int)
+        self.bids, self.taken, self.heaps = self.offers(), defaultdict(list), defaultdict(lambda: [0, 0])
         self.divide()
         for entry in self.entries:
             if self.early is None and self.inside(entry):
                 self.turn()
             self.apply(entry)
+            self.learn(entry)
         if self.early is None:
             self.turn()
 
@@ -792,6 +794,72 @@ class Twin:
             if amount > filled.get(origin, 0):
                 pot.parts[origin] += amount - filled.get(origin, 0)
 
+    def offers(self):
+        out = defaultdict(lambda: defaultdict(list))
+        rows = [{**row, **{key: int(row[key] or 0) for key in ("price", "depth", "atMs")}} for row in self.policy["quotes"]]
+        for bid in (row for row in rows if row["side"] == "bid" and row["price"] and row["depth"] and row["atMs"] <= self.known):
+            asks = [row for row in rows if (row["side"], row["item"]) == ("ask", bid["item"]) and 0 <= bid["atMs"] - row["atMs"] <= DAY]
+            newest = {place: max(row["atMs"] for row in asks if row["place"] == place) for place in {row["place"] for row in asks}}
+            left, brings, costs = bid["depth"], 0, 0
+            for _, price, depth in sorted((row["place"] != bid["place"], row["price"], row["depth"]) for row in asks if row["price"] and row["atMs"] == newest[row["place"]]):
+                units = min(left, depth)
+                left, brings, costs = left - units, brings + units * bid["price"], costs + units * price
+            if 2 * brings >= costs:
+                out[bid["item"], bid["place"]][bid["atMs"]].append([bid["price"], bid["depth"]])
+        return out
+
+    def learn(self, entry):
+        sold, taken = Counter(), 0
+        for move in entry.moves:
+            for cell, sign in ((move.source, 1), (move.target, -1)):
+                if code(cell) == "revenue:goods":
+                    sold[entry.dim(cell, "place")] += sign * move.amount
+                if code(cell) in ("expense:fee", "expense:tax"):
+                    taken -= sign * move.amount
+                if kind(cell) in ("money", "goods") and self.pool(cell) and self.pool(move.source) != self.pool(move.target):
+                    self.heaps[self.pool(cell)][kind(cell) == "goods"] -= sign * move.amount
+        whole = sold.total()
+        for place in (place for place, part in sold.items() if part > 0 and whole > 0):
+            self.taken[place].append((entry.time, whole, max(taken, 0)))
+
+    def pool(self, cell):
+        if spot(cell) == "stock":
+            return self.basin(cell), cell.item, cell.lot
+        if spot(cell) == "goods" and kind(cell) == "goods" and code(cell) != IN_SERVICE:
+            return self.basin(cell), item_of(cell.unit), None if self.aside(cell) else cell.lot
+        return None
+
+    def stands(self, entry, at):
+        here, stays = self.pool(entry.moves[at].source), lambda move: self.pool(move.target) == self.pool(move.source)
+        if stays(entry.moves[at]):
+            cost, units = self.heaps[here]
+            return nearest(max(cost, 0), min(entry.moves[at].amount, units), units) if units > 0 else 0
+        gone = [(index, move) for index, move in enumerate(entry.moves) if self.pool(move.source) == here and not stays(move)]
+        goods = [index for index, move in gone if kind(move.target) != "money"]
+        return split(sum(move.amount for _, move in gone if kind(move.target) == "money"), [entry.moves[index].amount for index in goods])[goods.index(at)]
+
+    def forgo(self, entry, at, parts):
+        move, shelves = entry.moves[at], ("held:free", "held:reserved")
+        carried = code(move.target) in shelves and move.target.place and move.target.place != move.source.place
+        if code(move.source) not in shelves or not move.source.place or not carried and code(move.target) not in ("held:job", "held:transit", "out:used", "out:spent"):
+            return {}
+        looks = self.bids.get((item_of(unit(move.source)), move.source.place), {})
+        look = min(looks, key=lambda time: (abs(time - entry.time), time), default=None)
+        if look is None or abs(look - entry.time) > int(self.policy.get("limits", {}).get("freshMs", DAY)):
+            return {}
+        _, sold, taken = next((row for row in reversed(self.taken[move.source.place]) if row[0] < entry.time), (0, 1, 0))
+        less = lambda amount: amount - nearest(amount, taken, sold)
+        stands = self.stands(entry, at) + sum(amount for mark, amount in parts.items() if mark.carry == "forgone")
+        brings, rest = 0, move.amount
+        for offer in sorted(looks[look], reverse=True):
+            if less(offer[0] * move.amount) <= stands:
+                break
+            part = min(offer[1], rest)
+            offer[1] -= part
+            brings, rest = brings + less(part * offer[0]), rest - part
+        above = brings - nearest(stands, move.amount - rest, move.amount)
+        return {self.mark("forgone", "rest", unit(move.source), entry.whose(move.source, move.target, "purpose")): above} if above > 0 else {}
+
     def mark(self, *words):
         mark = Mark(*words)
         self.marks.setdefault(mark, len(self.marks))
@@ -884,6 +952,8 @@ class Twin:
                 self.land(entry, at, (purpose, near, unit(move.target)), 1, free, parts)
             if free:
                 parts = merge(parts, {self.mark("unpriced", near, unit(move.target), purpose): free})
+        if goods and left == "goods":
+            parts = merge(parts, self.forgo(entry, at, parts))
         if goods and left == "goods" and right == "outside":
             free = sum(amount for mark, amount in parts.items() if mark.carry == "unpriced" and mark.unit == unit(move.target))
             self.land(entry, at, (entry.whose(move.target, move.source, "purpose"), nature(move.target, left), unit(move.target)), -1, free, parts)
@@ -907,7 +977,7 @@ class Twin:
                 self.credit(shop, mark, amount)
         elif target is None:
             for mark, amount in parts.items():
-                if not (mark.carry == "unpriced" and mark.unit == unit(move.source)):
+                if mark.carry != "forgone" and not (mark.carry == "unpriced" and mark.unit == unit(move.source)):
                     self.credit((None, entry.whose(move.target, move.source, "purpose")), mark, amount)
         else:
             self.carried[target] = dict(merge(self.carried[target], parts))
@@ -1204,7 +1274,7 @@ class Twin:
         for shops, owners, running, sign in ((self.shops, self.owners, self.now, 1), (self.shops_before, self.owners_before, self.before, -1)):
             for (lot, purpose), marks in shops.items():
                 for mark, amount in marks.items() if lot is None or lot not in running else ():
-                    owner = purpose if lot is None else mark.purpose if mark.carry != "unpriced" else owners.get(lot)
+                    owner = purpose if lot is None else mark.purpose if mark.carry in ("time", "operator") else owners.get(lot)
                     out[owner, mark] += sign * amount
         for stays, sign in ((self.stays, 1), (self.stays_before, -1)):
             for mark, amount in stays.items():
@@ -1231,12 +1301,13 @@ class Twin:
                 if origin.unit == "cr" and way.purpose == name and way.line in SPENT:
                     paid[origin.purpose, "cr"] += amount
             for (owner, mark), amount in inputs.items():
-                if owner == name and mark.carry != "unpriced":
+                if owner == name and mark.carry in ("time", "operator"):
                     paid[mark.purpose, mark.unit] += amount
             free = {(mark.purpose, mark.unit, mark.nature): amount for (owner, mark), amount in inputs.items() if owner == name and mark.carry == "unpriced"}
+            above = {(mark.purpose, item_of(mark.unit)): amount for (owner, mark), amount in inputs.items() if owner == name and mark.carry == "forgone"}
             made = {key[1:]: dict(filled(row)) for key, row in self.landed.items() if key[0] == name and row["amount"]}
             out[name] = {
-                "lines": mine, "full": filled(paid), "unpriced": free, "made": made, "into": {key[1:]: amount for key, amount in into.items() if key[0] == name},
+                "lines": mine, "full": filled(paid), "unpriced": free, "above": above, "forgone": sum(above.values()), "made": made, "into": {key[1:]: amount for key, amount in into.items() if key[0] == name},
                 "back": sums["back"], "used": sums["in"], "lost": sums["lost"], "unexplained": sums["unexplained"],
                 "result": sums["back"] - sums["in"] - sums["lost"] - sums["unexplained"],
                 "ownMs": sum(found[0] for key, found in mine.items() if key[1] in ("working", "travelling", "waiting")),
@@ -1992,7 +2063,7 @@ class Again:
                 homes = [move for move in entry.moves if spot(move.source) == "stock" and move.source.lot in kept[turn] and not (spot(move.target) == "stock" and move.target.lot in kept[turn])]
                 owed = sum(move.amount for move in undone.moves if code(move.source) == "liability:borrowed")
                 cost = owed - sum(gains.values()) - part(("given", None)) - sum(move.amount for move in homes)
-                out.append(Return(sold, back, undone, gains, self.pool(homes[0].target) if homes else None, cost if homes else 0))
+                out.append(Return(sold, back, undone, gains, self.twin.pool(homes[0].target) if homes else None, cost if homes else 0))
         return out
 
     def tied(self, at):
@@ -2012,14 +2083,6 @@ class Again:
         rows += [(row.sold + 1, row.undone.moves, -1) for row in self.returns if row.back == at]
         return rows + [(row.back + 1, {row.pool: row.cost}, 1) for row in self.returns if row.sold == at and row.pool]
 
-    def pool(self, cell):
-        twin = self.twin
-        if spot(cell) == "stock":
-            return twin.basin(cell), cell.item, cell.lot
-        if spot(cell) == "goods" and kind(cell) == "goods" and code(cell) != IN_SERVICE:
-            return twin.basin(cell), item_of(cell.unit), None if twin.aside(cell) else cell.lot
-        return None
-
     def differs(self, changes, sign):
         pools, jobs = defaultdict(Counter), Counter()
         if isinstance(changes, dict):
@@ -2027,8 +2090,8 @@ class Again:
         for move in changes:
             what = {"money": "cost", "goods": "units"}.get(kind(move.target))
             for cell, way in ((move.source, -sign), (move.target, sign)) if what else ():
-                if self.pool(cell):
-                    pools[self.pool(cell)][what] += way * move.amount
+                if self.twin.pool(cell):
+                    pools[self.twin.pool(cell)][what] += way * move.amount
                 if spot(cell) == "job" and what == "cost":
                     jobs["job", cell.lot] += way * move.amount
         return pools, jobs
@@ -2048,7 +2111,7 @@ class Again:
     def moved(self, entry, booked, works, more, owing, out):
         leaves, comes, fed, left, later = defaultdict(list), defaultdict(Counter), Counter(), defaultdict(list), []
         for move in entry.moves:
-            what, source, target = {"money": "cost", "goods": "units"}.get(kind(move.target)), self.pool(move.source), self.pool(move.target)
+            what, source, target = {"money": "cost", "goods": "units"}.get(kind(move.target)), self.twin.pool(move.source), self.twin.pool(move.target)
             if not what or source and source == target:
                 continue
             if source:
@@ -2063,8 +2126,8 @@ class Again:
         def lands(amount, parts):
             for (cell, _), part in zip(parts, split(abs(amount), [size for _, size in parts])) if amount else ():
                 part = part if amount > 0 else -part
-                if self.pool(cell):
-                    later.append((self.pool(cell), part))
+                if self.twin.pool(cell):
+                    later.append((self.twin.pool(cell), part))
                 elif spot(cell) == "job" or code(cell) == "out:spent":
                     owing["job", cell.lot] += part
                 elif about(cell).element in ("Expense", "Out") and code(cell) != "out:missing" and self.twin.inside(entry):
@@ -2357,7 +2420,7 @@ DAY, WEEK, UNSAID = 86_400_000, 7 * 86_400_000, "a friend's price or a lost clai
 SALES = ("revenue:goods", "revenue:service", "revenue:interest")
 AGAIN = ("same-receipt", "no-evidence", "no-time", "friend-owes")
 ASTRAY = ("unexplained-receipt", "unexplained-payment", "missing-goods", "loss-elsewhere", "no-purpose")
-ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
+ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs", "forgone")
 CUTS = {"place": "place", "pilot": "actor", "item": "item", "party": "party"}
 CLAIMS = ("asset:receivable", "asset:allowance", "asset:advance", "asset:lent")
 OURS = ("asset:restricted", "held:transit", "held:reserved", "held:job")
@@ -2393,7 +2456,7 @@ def told(page):
             (int(way["amount"]), frozenset(way["entries"])) for way in row["ends"]}) for row in page["origins"]},
         "purposes": {name: {
             "lines": lines(row), "full": amounts(row["full"], "purpose", "unit"), "unpriced": amounts(row["unpriced"], "purpose", "unit", "nature"),
-            "made": {(line["nature"], line["unit"]): made(line) for line in row["made"]}, "into": amounts(row["into"], "nature", "item"),
+            "above": amounts(row["forgone"], "purpose", "item"), "made": {(line["nature"], line["unit"]): made(line) for line in row["made"]}, "into": amounts(row["into"], "nature", "item"),
             **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
         "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
