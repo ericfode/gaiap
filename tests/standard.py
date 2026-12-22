@@ -198,45 +198,29 @@ class Form(unittest.TestCase):
         self.assertEqual(chart_differs(TEXT, CHART) + unknown_events(TEXT, WORDS), [])
 
 
+MISTAKES = [
+    (wrong_sums, "(200 + 400) ÷ 80 = 7.50", "(200 + 400) ÷ 80 = 7.60"),
+    (wrong_totals, "| Smelter | 2,000 | 2,000 |", "| Smelter | 2,000 | 2,100 |"),
+    (uneven, "| Cost of sales | −500 |", "| Cost of sales |"),
+    (misnumbered, "(602)", "(699)"),
+    (misnumbered, "**806**", "**803**"),
+    (lambda text: dead_links(STANDARD, text), "(#annex-a--finder)", "(#annex-a--finders)"),
+    (lambda text: dead_links(STANDARD, text), "(docs/why.md)", "(docs/whys.md)"),
+    (lambda text: "asset:lend" in chart_differs(text, CHART), "`asset:lent`", "`asset:lend`"),
+    (lambda text: "borrow" in unknown_events(text, WORDS), "| `impair` |", "| `borrow` |"),
+    (oversized, "## Running a faction by it\n", "## Running a faction by it\n" + "word " * 1000),
+    (long_winded, "## Ten rules\n", "## Ten rules\n\n" + "word " * 101),
+    (long_winded, "## Ten rules\n", "## Ten rules\n\nA dash \u2014 here\n"),
+    (broken_pictures, 'J["Journal<br/>every move, once"]', 'J["Journal<br/>every move, once"'),
+]
+
+
 class Planted(unittest.TestCase):
-    def broken(self, old, new):
-        self.assertIn(old, TEXT)
-        return TEXT.replace(old, new, 1)
-
-    def test_a_wrong_sum(self):
-        self.assertTrue(wrong_sums(self.broken("(200 + 400) ÷ 80 = 7.50", "(200 + 400) ÷ 80 = 7.60")))
-
-    def test_a_wrong_total(self):
-        self.assertTrue(wrong_totals(self.broken("| Smelter | 2,000 | 2,000 |", "| Smelter | 2,000 | 2,100 |")))
-
-    def test_a_missing_cell(self):
-        self.assertTrue(uneven(self.broken("| Cost of sales | −500 |", "| Cost of sales |")))
-
-    def test_a_number_without_a_rule(self):
-        self.assertTrue(misnumbered(self.broken("(602)", "(699)")))
-
-    def test_a_number_used_twice(self):
-        self.assertTrue(misnumbered(self.broken("**806**", "**803**")))
-
-    def test_a_dead_link(self):
-        self.assertTrue(dead_links(STANDARD, self.broken("(#annex-a--finder)", "(#annex-a--finders)")))
-        self.assertTrue(dead_links(STANDARD, self.broken("(docs/why.md)", "(docs/whys.md)")))
-
-    def test_an_account_that_is_not_in_the_chart(self):
-        self.assertTrue(chart_differs(self.broken("`asset:lent`", "`asset:lend`"), CHART))
-
-    def test_an_event_that_nobody_can_write(self):
-        self.assertIn("borrow", unknown_events(self.broken("| `impair` |", "| `borrow` |"), WORDS))
-
-    def test_a_part_that_grows(self):
-        self.assertTrue(oversized(self.broken("## Running a faction by it\n", "## Running a faction by it\n" + "word " * 1000)))
-
-    def test_a_paragraph_and_a_long_dash(self):
-        self.assertTrue(long_winded(TEXT + "\n\n" + "word " * 101))
-        self.assertTrue(long_winded(TEXT + "\nA dash \u2014 here"))
-
-    def test_a_broken_picture(self):
-        self.assertTrue(broken_pictures(self.broken('J["Journal<br/>every move, once"]', 'J["Journal<br/>every move, once"')))
+    def test_each_mistake_is_found(self):
+        for find, right, wrong in MISTAKES:
+            with self.subTest(mistake=wrong[:60]):
+                self.assertIn(right, TEXT)
+                self.assertTrue(find(TEXT.replace(right, wrong, 1)))
 
 
 if __name__ == "__main__":

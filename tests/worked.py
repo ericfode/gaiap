@@ -533,6 +533,11 @@ def ten_answers():
             "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": [], "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
 
 
+@told("**Do:** Ask what of it repeats")
+def free_to_spend(*shown):
+    same(money(REPORT["result"]["credits"], "end", "reserve", "free"), [*shown])
+
+
 @drawn("| Missing, found |")
 def unexplained():
     out = {}
@@ -653,7 +658,8 @@ def target(purse, reserve, saved, price, week):
 @told("**508 · For each good you make and use yourself")
 def loops(rule, whole, *shown):
     ore = {week: next(row for row in WHEELS[week]["loops"] if row["item"] == "ore") for week in (1, 2, 3)}
-    same([figure for row in ore.values() for figure in (int(row["made"]), int(row["used"]), Fraction(row["ratio"]) / 10_000)], [figure for at, figure in enumerate(shown[:12]) if at % 4 != 3])
+    fuel = next(row for row in WHEELS[3]["turns"][-1]["paid"]["rows"] if row["item"] == "fuel")
+    same([figure for week, row in ore.items() for figure in (int(row["made"]), int(row["used"]), Fraction(row["ratio"]) / 10_000, week)] + money(fuel, "amount"), [*shown])
 
 
 @case(6)

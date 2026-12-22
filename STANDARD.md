@@ -48,6 +48,7 @@ A rule has a **bold number**. Numbers that are missing are gone.
 | You want to | Read | Rules |
 |---|---|---|
 | Use the page | [The manager's page](#the-managers-page) | 400, 500 |
+| Fly, and decide on the next trip | [Your next trip](#your-next-trip) | 404 |
 | Book what happened | [Keeping the books](#keeping-the-books), [finder](#annex-a--finder) | 100 to 300, 700, 800 |
 | Show it to others | [The formal statement](#the-formal-statement) | 600 |
 | Lead people and money | [Running a faction by it](#running-a-faction-by-it) | 1000 |
