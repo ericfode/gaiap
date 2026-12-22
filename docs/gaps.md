@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 414 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 26 |
+| settled | The text decides, and nothing else is missing | 417 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 23 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 67 |
 | refused | No rule, on purpose | 16 |
 | open | Nobody can settle it with what is known | 7 |
@@ -343,7 +343,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled |
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled |
-| T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled, needs code |
+| T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled |
 | T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled, needs code |
 | T27 | The receipt of a deal on credit stands under two entries, a minute apart or for two purposes | Lender, leader | At worst the later one did not happen, if the two differ in nothing but id, time or purpose | [805] | settled, needs code |
 | T28 | An officer takes money from the treasury and types the count that the books want | Leader, lender | A count without a record checks nothing | [203], [805] | settled, needs code |
@@ -607,9 +607,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D82 | Stock whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | The same, since 594f8a2 | [805], [306] | settled |
 | D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | The same, since e5c53e3 | [403] | settled |
 | D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
-| D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | If the product is for use, nothing is said about the job | [306], [805] | settled, needs code |
+| D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | The same, since c5c2d8b. Before, nothing was said about a job if its product was for use | [306], [805] | settled |
 | D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
-| D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | 0 | [1009] | settled, needs code |
+| D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | The same, since 5dd9dc5. Before, 0 | [1009] | settled |
 | D88 | What the books do not keep, in the lists of `close` | Named, so that a reader can tell empty from forgotten | Not named: who controls the group, private deals, the rules it departs from, the game version, how many pilots could empty the treasury | [606] | settled, needs code |
 | D89 | A claim that was paid after the end and before the cutoff, `close` | Only the rest is in doubt | All of it is, as if nobody had paid. `flow` follows since d5f3d98 | [806], [318], [805] | settled, needs code |
 | D90 | A friend who pays a dear price after the end, `close` | What is above the independent price could go back | No doubt at all | [805] | settled, needs code |
