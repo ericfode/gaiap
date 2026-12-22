@@ -1,0 +1,263 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "1793577600000",
+  "toMs": "1794182400000",
+  "knownByMs": "1794182400000"
+ },
+ "pools": "place",
+ "materiality": "1000",
+ "turnMs": "604800000",
+ "reserve": "200000",
+ "target": {
+  "title": "Second smelter",
+  "price": "400000"
+ },
+ "purposes": [
+  {
+   "id": "plates",
+   "parent": null,
+   "title": "Plates from our own ore",
+   "level": "initiative",
+   "aim": "earn",
+   "goals": [],
+   "plan": [],
+   "revisions": []
+  },
+  {
+   "id": "bring-ore",
+   "parent": "plates",
+   "title": "Bring ore to Foundry",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "plan": [],
+   "revisions": []
+  },
+  {
+   "id": "smelt",
+   "parent": "plates",
+   "title": "Make plates",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "plan": [],
+   "revisions": []
+  },
+  {
+   "id": "sell-plates",
+   "parent": "plates",
+   "title": "Sell plates at Aurora",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [
+    {
+     "metric": "plates-sold",
+     "amount": "100"
+    }
+   ],
+   "plan": [
+    {
+     "measure": "units:plate",
+     "amount": "100"
+    },
+    {
+     "measure": "received",
+     "amount": "120000"
+    }
+   ],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-4",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "member"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "yard",
+   "kind": "autonomous"
+  }
+ ],
+ "uses": [
+  {
+   "item": "fuel",
+   "place": null,
+   "designation": "supply"
+  },
+  {
+   "item": "ore",
+   "place": null,
+   "designation": "supply"
+  },
+  {
+   "item": "plate",
+   "place": null,
+   "designation": "sale"
+  }
+ ],
+ "quotes": [
+  {
+   "item": "fuel",
+   "place": "foundry",
+   "side": "ask",
+   "price": "500",
+   "depth": "1000",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "ore",
+   "place": "foundry",
+   "side": "ask",
+   "price": "200",
+   "depth": "400",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "foundry",
+   "side": "ask",
+   "price": "600",
+   "depth": "200",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "hauler",
+   "place": "foundry",
+   "side": "ask",
+   "price": "70000",
+   "depth": "5",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "ore",
+   "place": "foundry",
+   "side": "sold",
+   "price": "200",
+   "depth": "500",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "foundry",
+   "side": "sold",
+   "price": "700",
+   "depth": "300",
+   "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "aurora",
+   "side": "bid",
+   "price": "1200",
+   "depth": "100",
+   "atMs": "1794182400000"
+  }
+ ],
+ "ways": [
+  {
+   "id": "mine-ore",
+   "gives": {
+    "item": "ore",
+    "place": "foundry",
+    "units": "20"
+   },
+   "needs": [
+    {
+     "item": "fuel",
+     "place": "foundry",
+     "units": "4"
+    }
+   ],
+   "fees": "0",
+   "ship": "hauler",
+   "hoursMs": "14400000",
+   "most": null
+  },
+  {
+   "id": "make-plate",
+   "gives": {
+    "item": "plate",
+    "place": "foundry",
+    "units": "1"
+   },
+   "needs": [
+    {
+     "item": "ore",
+     "place": "foundry",
+     "units": "2"
+    }
+   ],
+   "fees": "100",
+   "ship": null,
+   "hoursMs": "0",
+   "most": null
+  },
+  {
+   "id": "carry-plates",
+   "gives": {
+    "item": "plate",
+    "place": "aurora",
+    "units": "10"
+   },
+   "needs": [
+    {
+     "item": "plate",
+     "place": "foundry",
+     "units": "10"
+    },
+    {
+     "item": "fuel",
+     "place": "foundry",
+     "units": "4"
+    }
+   ],
+   "fees": "0",
+   "ship": "hauler",
+   "hoursMs": "14400000",
+   "most": null
+  }
+ ]
+}
