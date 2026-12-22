@@ -25,6 +25,7 @@ use crate::holders;
 use crate::hours;
 use crate::issued;
 use crate::jobs;
+use crate::lanes::Lanes;
 use crate::late;
 use crate::later::Later;
 use crate::lines::{Lines, Past};
@@ -79,7 +80,9 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let roots = open::roots(f, &now, &later);
     let (mut opens, settled) = open::gather(f, &now, &roots, &mut later);
     open::price(&mut opens, &goods.pooled.aside(f, &now));
-    let weak = Weak::new(f, &now);
+    let mut weak = Weak::new(f, &now);
+    let lanes = Lanes::new(f, &now, &weak.starts);
+    weak.watch(lanes.starts());
     let (ever, market) = friends::ever(f, &now, &weak);
     let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, favors };
     now.stays = friends::left(trade.deals.iter());
@@ -103,7 +106,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &forth, &bought);
     let lates = late::gather(&scene, &board);
     let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, forth: &forth, bought: &bought };
-    let (items, unfollowed) = doubts::gather(&scene, &mut board, &found);
+    let (items, unfollowed) = doubts::gather(&scene, &mut board, &found, lanes);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
     for row in lines.iter_mut() {

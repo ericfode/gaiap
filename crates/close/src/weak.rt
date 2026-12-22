@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 use ledger::model::{Basis, Move, Sym};
-use crate::frame::{Frame, Stage};
+use crate::frame::{Frame, RELATED, Stage};
 use crate::view::View;
 
 pub struct Weak {
     pub again: BTreeMap<usize, usize>,
     pub starts: Vec<usize>,
     marks: Vec<bool>,
+    beside: Vec<bool>,
 }
 
 impl Weak {
     pub fn new(f: &Frame, now: &View) -> Weak {
-        let mut out = Weak { again: repeats(f, now), starts: Vec::new(), marks: vec![false; f.order.len()] };
+        let mut out = Weak { again: repeats(f, now), starts: Vec::new(), marks: vec![false; f.order.len()], beside: Vec::new() };
         for start in 0..f.order.len() {
             if f.chain(start) != start || f.alone(start) && now.visible(start) && !f.bare(start) && !told(f, start) && !out.again.contains_key(&start) { continue; }
             let links = f.links(start);
@@ -22,10 +23,22 @@ impl Weak {
             out.marks[start] = true;
         }
         for (link, cause) in f.ties() { if out.marks[cause] { out.marks[f.chain(link)] = true; } }
+        if !out.starts.is_empty() { out.beside = friends(f, now); }
         out
     }
 
     pub fn has(&self, start: usize) -> bool { self.marks[start] }
+
+    pub fn watch(&mut self, starts: impl Iterator<Item = usize>) { for start in starts { if let Some(mark) = self.beside.get_mut(start) { *mark = true; } } }
+
+    pub fn near(&self, start: usize) -> bool { self.marks[start] || self.beside.get(start).copied().unwrap_or(false) }
+}
+
+fn friends(f: &Frame, now: &View) -> Vec<bool> {
+    let mut out = vec![false; f.order.len()];
+    let known: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.class(cell).code == "out:sold" && f.party(f.cell(cell).at.party) == RELATED).collect();
+    for at in 0..f.order.len() { if now.visible(at) && f.entry(at).moves.iter().any(|m| known[m.from as usize] || known[m.to as usize]) { out[f.chain(at)] = true; } }
+    out
 }
 
 pub fn said(m: &Move) -> bool { m.basis == Basis::Asserted }

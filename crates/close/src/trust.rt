@@ -107,7 +107,7 @@ struct Level {
 
 type Trusts<'a> = BTreeMap<(bool, u32), Trust<'a>>;
 
-fn odd(f: &Frame, party: Sym) -> bool { matches!(f.party(party), RELATED | UNKNOWN) }
+pub fn odd(f: &Frame, party: Sym) -> bool { matches!(f.party(party), RELATED | UNKNOWN) }
 
 fn doubted(f: &Frame, cell: usize) -> bool {
     let party = f.cell(cell).at.party;
@@ -155,9 +155,9 @@ fn named<'a, 'b>(f: &Frame<'a>, out: &'b mut Trusts<'a>, party: Sym) -> &'b mut 
     out.entry((f.party(party) == UNKNOWN, f.rank(party))).or_insert_with(|| Trust::new(f, party))
 }
 
-fn recent(f: &Frame, now: &View, at: usize) -> bool { f.entry(at).effective.is_none_or(|time| now.period.to.saturating_sub(time) <= f.look()) }
+pub fn recent(f: &Frame, now: &View, at: usize) -> bool { f.entry(at).effective.is_none_or(|time| now.period.to.saturating_sub(time) <= f.look()) }
 
-pub fn stake(f: &Frame, now: &View, seen: &[usize], kept: &[(usize, &Move)], odds: &[Odd]) -> Stake {
+pub fn stake(f: &Frame, now: &View, seen: &[usize], kept: &[(usize, &Move)], odds: &[Odd], more: i128) -> Stake {
     let ours = |cell: usize| open::kind(f, cell) == Some(OURS) && odd(f, f.cell(cell).at.party);
     let mut raised: BTreeMap<usize, [i128; 2]> = BTreeMap::new();
     for (_, m) in kept { for (cell, delta) in ends(m) { if ours(cell) { raised.entry(cell).or_insert([0; 2])[0] += delta; } } }
@@ -166,8 +166,10 @@ pub fn stake(f: &Frame, now: &View, seen: &[usize], kept: &[(usize, &Move)], odd
     let mut out = Stake { owed, back: 0, soon: 0 };
     if !kept.first().is_some_and(|x| recent(f, now, x.0)) { return out; }
     let (open, promised): (i128, i128) = (out.owed.iter().map(|x| x.1).sum(), raised.values().map(|x| x[0]).sum());
-    let (above, paid): (i128, i128) = (odds.iter().map(|odd| odd.above).sum(), odds.iter().map(|odd| odd.paid).sum());
-    let (mut all, mut money) = if odds.is_empty() { (-open, -open) } else { (0, 0) };
+    let priced: Vec<&Odd> = odds.iter().filter(|odd| !odd.waived()).collect();
+    let (above, paid): (i128, i128) = (priced.iter().map(|odd| odd.above).sum(), priced.iter().map(|odd| odd.paid).sum());
+    let free = more - if priced.is_empty() { open } else { 0 };
+    let (mut all, mut money) = (free, free);
     for (at, m) in kept {
         for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
             if gift(f, now, *at, cell, other).is_none() && !capital(f, cell, other, delta) { continue; }

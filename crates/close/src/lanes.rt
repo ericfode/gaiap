@@ -32,7 +32,7 @@ pub struct Deal {
     pub ends: BTreeMap<usize, i128>,
     pub cells: BTreeSet<usize>,
     pub giver: Option<usize>,
-    sent: i128,
+    pub sent: i128,
     lot: Sym,
     swap: bool,
     blank: i128,

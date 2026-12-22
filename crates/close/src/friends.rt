@@ -75,6 +75,21 @@ pub struct Odd {
     pub purpose: Sym,
     pub paid: i128,
     pub above: i128,
+    pub stays: i128,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Terms {
+    pub paid: i128,
+    pub units: i128,
+    pub cost: i128,
+    pub gain: i128,
+}
+
+pub struct Anew {
+    pub time: u64,
+    pub spot: [Sym; 3],
+    pub terms: BTreeMap<Sym, Terms>,
 }
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<Deal<'a>> {
@@ -117,7 +132,7 @@ fn sales<'a>(f: &Frame<'a>, market: &mut Market<'a>, weak: Option<&Weak>, within
         let links: Vec<usize> = f.links(at).into_iter().filter(|x| within(*x)).collect();
         let moves: Vec<(usize, &Move)> = links.iter().flat_map(|link| f.entry(*link).moves.iter().map(move |m| (*link, m))).collect();
         let (start, time) = (f.chain(at), f.entry(at).effective.unwrap_or(0));
-        let kept = weak.is_some_and(|weak| weak.has(start));
+        let kept = weak.is_some_and(|weak| weak.near(start));
         for (key, (draft, [paid, units, cost])) in market.basket(f, &moves) {
             let (item, place) = (f.text(draft.item), f.text(draft.place));
             let offers = if units <= 0 { NONE_FOUND } else if kept { market.bids.lend(start, item, place, time, units) } else { market.bids.take(item, place, time, units) };
@@ -136,13 +151,16 @@ impl<'a> Market<'a> {
         Market { sold: (0..f.j.cells.len()).map(|cell| SALES.contains(&f.class(cell).code) && [RELATED, UNKNOWN].contains(&f.dealing(cell))).collect(), bids: Offers::new(f, "bid", known) }
     }
 
-    pub fn odds(&self, f: &Frame<'a>, start: usize, time: u64, moves: &[(usize, &Move)]) -> Vec<Odd> {
+    pub fn odds(&self, f: &Frame<'a>, start: usize, moves: &[(usize, &Move)], anew: &Anew) -> Vec<Odd> {
         let mut back = self.bids.back(start);
         let mut out = Vec::new();
-        for (_, (mut deal, [paid, units, _])) in self.basket(f, moves) {
-            let offers = if units > 0 { self.bids.look(&mut back, f.text(deal.item), f.text(deal.place), time, units) } else { NONE_FOUND };
+        let mut rows = self.basket(f, moves);
+        for (item, terms) in &anew.terms { terms.fit(f, *item, anew.spot, &mut rows); }
+        for (_, (mut deal, [paid, units, cost])) in rows {
+            let offers = if units > 0 { self.bids.look(&mut back, f.text(deal.item), f.text(deal.place), anew.time, units) } else { NONE_FOUND };
+            let stays = if deal.known() { deal.release(cost, units, &offers) } else { 0 };
             deal.trade(paid, units, offers);
-            out.push(Odd { line: deal.line, party: deal.party, place: deal.place, purpose: deal.purpose, paid: paid.max(0), above: deal.above() });
+            out.push(Odd { line: deal.line, party: deal.party, place: deal.place, purpose: deal.purpose, paid: paid.max(0), above: deal.above(), stays });
         }
         out
     }
@@ -276,6 +294,27 @@ pub fn rows(f: &Frame, deals: &[Deal]) -> Vec<J> {
     out
 }
 
+impl Odd {
+    pub fn waived(&self) -> bool { waived(self.line) }
+}
+
+impl Terms {
+    pub fn add(&mut self, more: Terms) { *self = Terms { paid: self.paid + more.paid, units: self.units + more.units, cost: self.cost + more.cost, gain: self.gain + more.gain }; }
+
+    fn fit<'a>(&self, f: &Frame<'a>, item: Sym, [party, place, purpose]: [Sym; 3], rows: &mut Basket<'a>) {
+        for (gain, more) in [(false, [self.paid, self.units, self.cost]), (true, [self.gain, 0, 0])] {
+            if more == [0; 3] { continue; }
+            let head = line(if gain { "disposal-gains" } else { "sales" });
+            let found = rows.iter().find(|(_, row)| row.0.item == item && row.0.waived() == gain && (gain || matches!(CHART[row.0.line].line, "sales" | "plant"))).map(|row| *row.0);
+            let key = found.unwrap_or([0, head as u32, f.rank(party), f.rank(item), f.rank(place), f.rank(purpose)]);
+            let row = rows.entry(key).or_insert_with(|| (Deal::new(f.party(party), SOLD, head, [party, item, place, purpose]), [0; 3]));
+            for (sum, part) in row.1.iter_mut().zip(more) { *sum += part; }
+        }
+    }
+}
+
+fn waived(at: usize) -> bool { CHART[at].line == "disposal-gains" }
+
 impl<'a> Deal<'a> {
     fn new(kind: &'a str, way: usize, line: usize, [party, item, place, purpose]: [Sym; 4]) -> Deal<'a> {
         Deal { kind, way, line, party, item, place, purpose, units: 0, paid: 0, priced: 0, elsewhere: 0, compared: 0, independent: 0, gained: 0, lost: 0, above: 0, cost: 0, stays: 0, seen: Vec::new(), bills: Vec::new() }
@@ -283,7 +322,7 @@ impl<'a> Deal<'a> {
 
     pub fn known(&self) -> bool { self.kind != UNKNOWN }
 
-    pub fn waived(&self) -> bool { CHART[self.line].line == "disposal-gains" }
+    pub fn waived(&self) -> bool { waived(self.line) }
 
     pub fn above(&self) -> i128 { if self.way != SOLD { 0 } else { self.above.max(self.paid - self.independent).min(self.paid).max(0) } }
 

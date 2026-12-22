@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::chart::{CHART, Element};
-use ledger::model::{Move, Sym};
+use ledger::chart::Element;
+use ledger::model::{Move, NONE, Sym};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
 use crate::doubts::Kind;
 use crate::frame::{Frame, Stage, UNKNOWN, ends, latest, natural};
+use crate::friends::Anew;
 use crate::origin::named;
 use crate::things::{Takes, Things};
 use crate::trust::{self, Stake};
@@ -25,6 +26,7 @@ pub struct Held<'b> {
     weak: &'b Weak,
     rows: BTreeMap<(usize, usize), Part>,
     mends: BTreeMap<usize, i128>,
+    stays: BTreeMap<usize, i128>,
     pub facing: BTreeMap<usize, Sym>,
 }
 
@@ -67,11 +69,14 @@ struct Effect {
     things: Takes,
 }
 
+type Stakes = BTreeMap<usize, Part>;
+
 struct State<'b> {
     row: usize,
     effect: Effect,
     keeps: bool,
-    stakes: BTreeMap<usize, Part>,
+    stakes: Stakes,
+    stays: i128,
     kept: Vec<(usize, &'b Move)>,
     cuts: Vec<(usize, usize)>,
     adds: Vec<usize>,
@@ -95,7 +100,7 @@ impl Part {
 }
 
 impl<'b> Held<'b> {
-    pub fn new(weak: &'b Weak) -> Held<'b> { Held { weak, rows: BTreeMap::new(), mends: BTreeMap::new(), facing: BTreeMap::new() } }
+    pub fn new(weak: &'b Weak) -> Held<'b> { Held { weak, rows: BTreeMap::new(), mends: BTreeMap::new(), stays: BTreeMap::new(), facing: BTreeMap::new() } }
 
     fn on(&mut self, start: usize, verdict: usize) -> Option<&mut Part> {
         if self.weak.has(start) && verdict != NOWHERE { Some(self.rows.entry((start, verdict)).or_insert_with(Part::new)) } else { None }
@@ -126,6 +131,8 @@ impl<'b> Held<'b> {
     pub fn settle(&mut self) { for part in self.rows.values_mut() { part.settle(); } }
 
     pub fn mend(&mut self, start: usize, amount: i128) { if self.weak.has(start) { *self.mends.entry(start).or_insert(0) += amount; } }
+
+    pub fn stay(&mut self, start: usize, amount: i128) { if self.weak.has(start) { *self.stays.entry(start).or_insert(0) += amount; } }
 
     pub fn face(&mut self, start: usize, party: Sym) { if self.weak.has(start) { self.facing.insert(start, party); } }
 }
@@ -184,9 +191,63 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
     Item { start, found: out, cases }
 }
 
-pub fn freed(scene: &Scene, board: &Board, held: &Held, start: usize, gone: &BTreeSet<usize>) -> Case {
-    let all: Vec<usize> = scene.f.links(start).into_iter().filter(|at| scene.now.visible(*at)).collect();
-    State::new(scene, board, 0, [&all, &[], &[]], |k, _| !gone.contains(&all[k])).face(board, held, start)
+pub fn freed(scene: &Scene, board: &Board, gone: &BTreeSet<usize>) -> Case {
+    let mut effect = Effect::new();
+    for link in gone { for index in 0..scene.f.entry(*link).moves.len() { effect.add(scene, board, [*link, index], -1); } }
+    let of = |sums: &BTreeMap<usize, i128>, v: usize| sums.get(&v).copied().unwrap_or(0);
+    let gains: BTreeMap<usize, (i128, i128)> = effect.verdicts.keys().chain(effect.sales.keys()).map(|v| (*v, (of(&effect.verdicts, *v), of(&effect.sales, *v)))).filter(|row| row.1 != (0, 0)).collect();
+    let lows = gains.iter().map(|(v, up)| (*v, Some(*up))).collect();
+    Case { things: effect.things, gains, lows, ..Case::empty() }
+}
+
+pub fn anew(scene: &Scene, board: &Board, start: usize, kept: &[(usize, &Move)], anew: &Anew) -> Case {
+    let (f, now) = (scene.f, scene.now);
+    let mut out = Case::empty();
+    let Some(first) = kept.first().map(|x| x.0) else { return out };
+    let seen: Vec<usize> = f.links(start).into_iter().filter(|at| now.visible(*at)).collect();
+    let booked = Anew { time: latest(f.entry(first)).unwrap_or(0), spot: anew.spot, terms: BTreeMap::new() };
+    let ((was, stood), (is, stays)) = (stakes(scene, board, &seen, kept, &booked), stakes(scene, board, &seen, kept, anew));
+    if stays != stood { out.gains.insert(board.apart, (stood - stays, 0)); }
+    let none = Part::new();
+    for v in was.keys().chain(is.keys()).chain(out.gains.keys()).copied().collect::<BTreeSet<usize>>() {
+        let (old, new, up) = (was.get(&v).unwrap_or(&none), is.get(&v).unwrap_or(&none), out.gains.get(&v).map(|up| up.0).unwrap_or(0));
+        out.lows.insert(v, new.down.zip(old.down).map(|(new_down, old_down)| (up + new_down - old_down, old.fewer - new.fewer)));
+        let mut takes = new.takes.clone();
+        gain(&mut takes, &old.takes, -1);
+        takes.retain(|_, amount| *amount != 0);
+        if !takes.is_empty() { out.stakes.insert(v, takes); }
+    }
+    out
+}
+
+fn stakes(scene: &Scene, board: &Board, seen: &[usize], kept: &[(usize, &Move)], anew: &Anew) -> (Stakes, i128) {
+    let (f, now) = (scene.f, scene.now);
+    let mut out = Stakes::new();
+    let Some(first) = kept.first().map(|x| x.0) else { return (out, 0) };
+    let mut lose = |v: usize, amount: i128, fewer: i128, takes: &Takes| { if (amount, fewer) != (0, 0) { out.entry(v).or_insert_with(Part::new).add(Some(-amount), fewer, takes); } };
+    let during = now.stages[first] != Stage::Before;
+    let odds = scene.trade.market.odds(f, f.chain(first), kept, anew);
+    let Stake { owed, back, soon } = trust::stake(f, now, seen, kept, &odds, anew.terms.values().map(|terms| terms.gain).sum());
+    let paid: i128 = odds.iter().map(|odd| odd.paid).sum();
+    let open: i128 = owed.iter().map(|x| x.1).sum();
+    let lost = open.min(paid);
+    let (mut upto, mut told) = (0, 0);
+    for odd in &odds {
+        upto += odd.paid;
+        let part = share(lost, upto, paid) - told;
+        told += part;
+        let less = odd.above.max(part);
+        let sums = if during { board.cuts(scene, f.text(odd.purpose), f.text(odd.place)) } else { board.orders(scene, f.text(odd.purpose)) };
+        for v in sums { lose(v, less, if board.pays(v) { less } else { 0 }, &Takes::new()); }
+        if part == 0 || !during { continue; }
+        let takes = draw(&board.things, &owed, part);
+        lose(board.earned, part, 0, &takes);
+        if now.habits.repeats(odd.line) { lose(board.repeats, part, 0, &takes); }
+        if f.party(odd.party) == UNKNOWN && !now.friendly(first) { lose(board.apart, part, 0, &takes); }
+    }
+    lose(board.solvent, open + back, 0, &draw(&board.things, &owed, open));
+    lose(board.debts, soon, 0, &Takes::new());
+    (out, if during { odds.iter().map(|odd| odd.stays).sum() } else { 0 })
 }
 
 pub fn gain(sums: &mut Takes, takes: &Takes, sign: i128) { for (thing, amount) in takes { *sums.entry(*thing).or_insert(0) += sign * *amount; } }
@@ -222,7 +283,7 @@ impl Finding {
 impl<'b> State<'b> {
     fn new(scene: &Scene<'_, 'b>, board: &Board, row: usize, [seen, ties, added]: [&[usize]; 3], stands: impl Fn(usize, &Move) -> bool) -> State<'b> {
         let f = scene.f;
-        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: BTreeMap::new(), kept: Vec::new(), cuts: Vec::new(), adds: added.to_vec() };
+        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: Stakes::new(), stays: 0, kept: Vec::new(), cuts: Vec::new(), adds: added.to_vec() };
         for (part, links) in [seen, ties, added].into_iter().enumerate() {
             let tied = out.kept.len() > 0;
             for (k, at) in links.iter().enumerate() {
@@ -234,15 +295,19 @@ impl<'b> State<'b> {
                 }
             }
         }
-        out.stake(scene, board, &[seen, ties].concat());
+        if let Some(first) = out.kept.first().map(|x| x.0) {
+            let booked = Anew { time: latest(f.entry(first)).unwrap_or(0), spot: [NONE; 3], terms: BTreeMap::new() };
+            (out.stakes, out.stays) = stakes(scene, board, &[seen, ties].concat(), &out.kept, &booked);
+        }
         out.keeps = out.kept.iter().any(|(_, m)| f.class(m.to as usize).element == Element::Out);
         out
     }
 
     fn face(mut self, board: &Board, held: &Held, start: usize) -> Case {
         let none = Part::new();
-        let mends = held.mends.get(&start).copied().unwrap_or(0);
-        if mends != 0 && !self.keeps { *self.effect.verdicts.entry(board.apart).or_insert(0) += mends; }
+        let of = |sums: &BTreeMap<usize, i128>| sums.get(&start).copied().unwrap_or(0);
+        let mends = of(&held.stays) - self.stays + if self.keeps { 0 } else { of(&held.mends) };
+        if mends != 0 { *self.effect.verdicts.entry(board.apart).or_insert(0) += mends; }
         let own = held.rows.range((start, 0)..=(start, usize::MAX)).map(|row| row.0.1);
         let touched: BTreeSet<usize> = self.effect.verdicts.keys().chain(self.effect.sales.keys()).chain(self.stakes.keys()).copied().chain(own).collect();
         let (mut gains, mut lows, mut stakes) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
@@ -259,40 +324,11 @@ impl<'b> State<'b> {
         }
         Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, things: self.effect.things, stakes }
     }
-
-    fn stake(&mut self, scene: &Scene<'_, 'b>, board: &Board, seen: &[usize]) {
-        let (f, now) = (scene.f, scene.now);
-        let Some(first) = self.kept.first().map(|x| x.0) else { return };
-        let during = now.stages[first] != Stage::Before;
-        let odds = scene.trade.market.odds(f, f.chain(first), latest(f.entry(first)).unwrap_or(0), &self.kept);
-        let Stake { owed, back, soon } = trust::stake(f, now, seen, &self.kept, &odds);
-        let paid: i128 = odds.iter().map(|odd| odd.paid).sum();
-        let open: i128 = owed.iter().map(|x| x.1).sum();
-        let lost = open.min(paid);
-        let (mut upto, mut told) = (0, 0);
-        for odd in &odds {
-            upto += odd.paid;
-            let part = share(lost, upto, paid) - told;
-            told += part;
-            let less = odd.above.max(part);
-            let sums = if during { board.cuts(scene, f.text(odd.purpose), f.text(odd.place)) } else { board.orders(scene, f.text(odd.purpose)) };
-            for v in sums { self.lose(v, less, if board.pays(v) && CHART[odd.line].line != "disposal-gains" { less } else { 0 }, &Takes::new()); }
-            if part == 0 || !during { continue; }
-            let takes = draw(&board.things, &owed, part);
-            self.lose(board.earned, part, 0, &takes);
-            if now.habits.repeats(odd.line) { self.lose(board.repeats, part, 0, &takes); }
-            if f.party(odd.party) == UNKNOWN && !now.friendly(first) { self.lose(board.apart, part, 0, &takes); }
-        }
-        self.lose(board.solvent, open + back, 0, &draw(&board.things, &owed, open));
-        self.lose(board.debts, soon, 0, &Takes::new());
-    }
-
-    fn lose(&mut self, verdict: usize, amount: i128, fewer: i128, takes: &Takes) {
-        if amount != 0 || fewer != 0 { self.stakes.entry(verdict).or_insert_with(Part::new).add(Some(-amount), fewer, takes); }
-    }
 }
 
 impl Case {
+    fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), things: Takes::new(), stakes: BTreeMap::new() } }
+
     pub fn verdicts(&self) -> impl Iterator<Item = usize> + '_ { self.gains.keys().copied().chain(self.lows.iter().filter(|low| low.1.is_none_or(|low| low != (0, 0))).map(|low| *low.0)) }
 
     pub fn takes(&self, board: &Board, verdict: usize) -> Takes {

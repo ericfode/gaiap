@@ -103,7 +103,7 @@ struct Leg {
 
 pub struct Deck<'a, 'b> {
     pub f: &'b Frame<'a>,
-    now: &'b View,
+    pub now: &'b View,
     gifts: Gifts<'a>,
     homes: Vec<usize>,
     names: Vec<Sym>,
@@ -482,7 +482,7 @@ impl<'a, 'b> Deck<'a, 'b> {
         [self.f.cell(m.from as usize).at.lot, self.f.cell(m.to as usize).at.lot, e.at.lot].into_iter().map(|lot| self.now.origins.owner(lot)).find(|owner| !owner.is_none()).unwrap_or(NONE)
     }
 
-    fn name(&self, cell: usize) -> Sym { good(self.f.text(self.f.cell(cell).unit)).and_then(|found| self.f.j.names.find(found.0)).unwrap_or(NONE) }
+    pub fn name(&self, cell: usize) -> Sym { good(self.f.text(self.f.cell(cell).unit)).and_then(|found| self.f.j.names.find(found.0)).unwrap_or(NONE) }
 
     fn makes(&self, cell: usize) -> bool { MAKES.contains(&self.f.class(cell).code) }
 

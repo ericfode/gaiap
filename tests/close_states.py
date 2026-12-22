@@ -4,8 +4,8 @@ import collections
 import functools
 
 from close_deals import THINGS, Deal, sent_in
-from close_reference import CHART, earning, ends, of, share, sort_key
-from close_rounds import Case, Rounds, World
+from close_reference import CHART, earning, ends, head_of, of, share, sort_key
+from close_rounds import Anew, Case, Rounds, World
 
 FIRM = ("solvent", "pays-debts")
 UNDOES = ("no-clock", "asserted", "no-evidence", "suspected-repeat")
@@ -43,7 +43,7 @@ class States:
 
     @functools.lru_cache(None)
     def beside(self):
-        weak, out, mends = set(self.doubted()), collections.defaultdict(Beside), collections.Counter()
+        weak, out, mends, stood = set(self.doubted()), collections.defaultdict(Beside), collections.Counter(), collections.Counter()
         weak |= {self.book.starts[name] for name, causes in self.causes.items() if name in self.now.ids and weak & set(causes)}
         for deals, whole in ((self.trades(), False), (self.ever_sold(), True)):
             for key, deal in deals.items():
@@ -55,7 +55,7 @@ class States:
                         out[start, v].lost += above
                         out[start, v].sold += above if self.pays(v) else 0
                     if not whole and self.kind_of(party) == "related":
-                        mends[start] += stays
+                        stood[start] += stays
         for (_, _, place, purpose, aside, early), row in self.favored(self.now).items():
             for start, amount in ((self.book.starts[e.id], amount) for e, amount in row[3]):
                 if start in weak:
@@ -75,7 +75,7 @@ class States:
             if start in weak:
                 out[start, v].idle += amount
                 out[start, v].waits[thing] += amount
-        return out, mends
+        return out, mends, stood
 
     def beside_trust(self, party, row, weak, out):
         def owes(start, v, amount, sold, takes):
@@ -115,8 +115,23 @@ class States:
         if start in {e.id for e in self.twins()}:
             yield self.world(start, "suspected-repeat", every, lambda e, m: True)
 
-    def freed(self, start, links):
-        return self.world(start, "", self.booked(start), lambda e, m: e.id in links, tied=False)
+    def freed(self, links):
+        verdicts = collections.Counter(self.effects([touch for e in links for touch in self.touches(e)], -1)[0])
+        sold, things = self.sold_by(links, lambda e, m: True), collections.Counter()
+        for c, delta, _, _, owner in (touch for e in links for touch in self.touches(e)):
+            if of(c).element == "asset" and owner is None:
+                things[self.thing_of(c)] += delta
+        gains = {v: (verdicts[v], -sold.get(v, 0)) for v in {*verdicts, *sold} & set(self.board) if (verdicts[v], sold.get(v, 0)) != (0, 0)}
+        return World("", set(), (), False, gains, dict(gains), functools.partial(self.took, things, {}), {})
+
+    def anew(self, start, kept, anew):
+        links, out, takes = self.booked(start), {}, {}
+        (was, stood), (now, stays) = self.stakes(start, links, kept, Anew(kept[0][0].time or 0)), self.stakes(start, links, kept, anew)
+        gains = {"without-friends": (stood - stays, 0)} if stood != stays else {}
+        for v in {*was, *now, *gains} & set(self.board):
+            (before, unsold, less), (after, fewer, more) = was.get(v, (0, 0, {})), now.get(v, (0, 0, {}))
+            out[v], takes[v] = (gains.get(v, (0, 0))[0] - after + before, unsold - fewer), (more, less)
+        return World("", set(), (), False, gains, out, functools.partial(self.took, {}, takes), {})
 
     def world(self, start, kind, links, gone, added=(), tied=True):
         follow = [e for e in links if tied and e.id in self.causes]
@@ -126,16 +141,16 @@ class States:
         kept = [(e, m) for e in (*(e for e in links if e not in follow), *follow, *added) for m in e.moves if (e.id in {x.id for x in added} or stands(e, m))]
         lost = [touch for e in links for touch in self.touches(e, {i for name, i in cuts if name == e.id})]
         more = [touch for e in added for touch in self.touches(e)]
-        verdicts, lines, (beside, mends) = collections.Counter(), collections.Counter(), self.beside()
+        verdicts, lines, (beside, mends, stood) = collections.Counter(), collections.Counter(), self.beside()
         for posts, sign in ((lost, -1), (more, 1)):
             for sums, found in zip((verdicts, lines), self.effects(posts, sign)):
                 sums.update({key: amount if sums is verdicts else sign * amount for key, amount in found.items()})
         stays = any(of(m.b).element == "out" for _, m in kept)
-        verdicts["without-friends"] += 0 if stays else mends[start]
+        stakes, own = self.stakes(start, links, kept, Anew(kept[0][0].time or 0)) if kept else ({}, 0)
+        verdicts["without-friends"] += stood[start] - own + (0 if stays else mends[start])
         sold = collections.Counter(self.sold_by(added, lambda e, m: True))
         sold.subtract(self.sold_by(links, lambda e, m: not stands(e, m)))
-        stakes, order = self.stakes(start, links, kept), self.order_of_things()
-        gains, lows, takes = {}, {}, {}
+        gains, lows, takes, order = {}, {}, {}, self.order_of_things()
         for v in {*verdicts, *sold, *stakes, *(v for name, v in beside if name == start)} & set(self.board):
             books = beside[start, v].worst(order) if (start, v) in beside else (0, 0, 0, {})
             (risk, unsold, owed), (gain, price) = stakes.get(v, (0, 0, {})), (verdicts[v], sold[v])
@@ -196,9 +211,7 @@ class States:
             first.setdefault(self.thing_of(c), len(first))
         return first
 
-    def stakes(self, start, links, kept):
-        if not kept:
-            return {}
+    def stakes(self, start, links, kept, anew):
         first, out = kept[0][0], {}
         during = first in self.now.loose or first.effective > self.now.start
         def lose(v, amount, sold=0, takes=()):
@@ -207,11 +220,11 @@ class States:
                 had[0] += amount
                 had[1] += sold
                 had[2].update(dict(takes))
-        odds = self.odds(start, first.time or 0, kept)
-        owed, back, soon = self.at_stake(links, kept, odds)
-        price, open_ = sum(paid for _, paid, _ in odds), sum(amount for _, amount in owed)
+        odds = self.odds(start, kept, anew)
+        owed, back, soon = self.at_stake(links, kept, odds, sum(terms["gain"] for terms in anew.terms.values()))
+        price, open_ = sum(paid for _, paid, _, _ in odds), sum(amount for _, amount in owed)
         upto = told_ = 0
-        for key, paid, above in odds:
+        for key, paid, above, _ in odds:
             _, line, party, _, place, purpose = key
             upto += paid
             part = (share(min(open_, price), upto, price) if min(open_, price) else 0) - told_
@@ -223,18 +236,24 @@ class States:
                     lose(v, part, 0, self.drawn(owed, part))
         lose("solvent", open_ + back, 0, self.drawn(owed, open_))
         lose("pays-debts", soon)
-        return out
+        return out, sum(stays for *_, stays in odds) if during else 0
 
-    def odds(self, start, time, kept):
+    def odds(self, start, kept, anew):
         self.ever_sold()
-        bids, out = self.ever_bids.given_back(start), []
-        for key, (paid, units, _) in sorted(self.pieces(self.sides_of(kept), sent_in(m for _, m in kept))[0].items()):
-            deal = Deal("sold")
-            deal.book(paid, units, *(bids.take(key[3], time, units, key[4], False) if units > 0 else (0, 0, 0)))
-            out.append((key, max(paid, 0), deal.above()))
+        bids, out, pieces = self.ever_bids.given_back(start), [], self.pieces(self.sides_of(kept), sent_in(m for _, m in kept))[0]
+        for item, terms in sorted(anew.terms.items()):
+            for lines, own, more in ((("sales", "plant"), "revenue", [terms["paid"], terms["units"], terms["cost"]]), (("disposal-gains",), "revenue", [terms["gain"], 0, 0])):
+                if any(more):
+                    key = next((key for key in sorted(pieces) if key[3] == item and CHART[key[1]].line in lines), ("sold", head_of(lines[0], own), anew.party, item, anew.place, anew.purpose))
+                    pieces[key] = [had + part for had, part in zip(pieces.get(key, [0, 0, 0]), more)]
+        for key, (paid, units, cost) in sorted(pieces.items()):
+            deal, offers = Deal("sold"), bids.take(key[3], anew.time, units, key[4], False) if units > 0 else (0, 0, 0)
+            stays = deal.release(cost, units, *offers[:2]) if self.kind_of(key[2]) == "related" else 0
+            deal.book(paid, units, *offers)
+            out.append((key, max(paid, 0), deal.above(), stays))
         return out
 
-    def at_stake(self, links, kept, odds):
+    def at_stake(self, links, kept, odds, more):
         theirs = lambda c: self.kind(c) == "owed-to-us" and self.outside(c.party)
         then, now = collections.Counter(), collections.Counter()
         for sums, moves in ((then, [m for _, m in kept]), (now, [m for e in links for m in e.moves])):
@@ -247,8 +266,9 @@ class States:
         if first.effective is not None and not self.lately(first):
             return owed, 0, 0
         open_, promised = sum(amount for _, amount in owed), sum(amount for c, amount in then.items() if theirs(c))
-        back = max(0, min(sum(above for _, _, above in odds) - open_, sum(paid for _, paid, _ in odds) - max(0, promised)))
-        whole = money = 0 if odds else -open_
+        priced = [(paid, above) for key, paid, above, _ in odds if CHART[key[1]].line != "disposal-gains"]
+        back = max(0, min(sum(above for _, above in priced) - open_, sum(paid for paid, _ in priced) - max(0, promised)))
+        whole = money = more - (0 if priced else open_)
         for e, _, c, d, other in self.sides_of(kept):
             capital = of(other).element != "equity" and (of(c).code == "equity:contributed" or of(c).code == "equity:distributed" and d > 0)
             if self.gift_of(e, c, other) or capital:

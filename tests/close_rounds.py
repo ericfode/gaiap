@@ -21,6 +21,7 @@ Sent = collections.namedtuple("Sent", "by units price paid backs")
 World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines")
 Way = collections.namedtuple("Way", "world spot late", defaults=(None, False))
 Case = collections.namedtuple("Case", "kind entries lines wakes low high")
+Anew = collections.namedtuple("Anew", "time party place purpose terms", defaults=("", "", "", {}))
 
 
 def lends(e):
@@ -59,6 +60,7 @@ def arrived(entries):
 
 
 def sums(backs):
+    backs = list(backs)
     return sum(back.units for back in backs), sum(back.price for back in backs)
 
 
@@ -198,6 +200,14 @@ class Returns:
                         by.paid += 0 if by.giver else price
                         by.pairs.append(Pair(by, sale, units, link, price))
 
+    def cost_of(self, link, item):
+        out = 0
+        for m in link.moves:
+            for (c, d), other in zip(ends(m), (m.b, m.a)):
+                if c.item == item:
+                    out += d if of(c).line == "plant" and of(other).line != "plant" else -d if of(c).element in ("expense", "equity") else 0
+        return out
+
     def worth(self, link, item):
         out = 0
         for m in link.moves:
@@ -333,6 +343,7 @@ def stirs(world):
 class Follow:
     def __init__(self):
         self.gains, self.lost, self.sold, self.blind, self.bare, self.things, self.cases = *(collections.Counter() for _ in range(6)), []
+        self.terms = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
 
     def verdicts(self):
         return {v for sums in (self.gains, self.lost, self.sold) for v, amount in sums.items() if amount} | {v for sums in (self.blind, self.bare) for (v, _), units in sums.items() if units} | {v for world in self.cases for v in stirs(world)}
@@ -493,8 +504,7 @@ class Rounds:
                 if world.gone:
                     moved[deal] = None
                 if spot is not None and deal.loose:
-                    first = self.close.now.start
-                    moved[deal] = 4 * spot + late, first if spot == 0 else max(group.turns[spot - 1].effective, min(first, self.seen[start]))
+                    moved[deal] = 4 * spot + late, self.time(group, start, spot)
         lost, fresh, sent = self.returns.turn(moved) if moved else ([], [], [])
         out.cuts |= {(pair.link.id, i) for pair in lost for i in range(len(pair.link.moves))}
         for deal in (row.by for row in [*fresh, *sent]):
@@ -511,6 +521,10 @@ class Rounds:
             backs = [(sale.start, deal.item, units) for sale, units, _ in row.backs]
             out.fresh[deal.first if deal.loose else deal.start].append(Came(self.home_of(deal), row.units, row.cost, e.at["purpose"], tags, backs))
         return out, lost, fresh, sent
+
+    def time(self, group, start, spot):
+        first = self.close.now.start
+        return first if spot == 0 else max(group.turns[spot - 1].effective, min(first, self.seen[start]))
 
     def marks(self, item, backs):
         out = {}
@@ -548,13 +562,32 @@ class Rounds:
         for row in fresh:
             self.trade(out, row, {row.by for row in sent})
         for i, row in enumerate(sent):
-            taken = sum(back.price for other in fresh for back in other.backs if back.of == row.by)
-            self.part(out, row, *(run.legs[-1 - 3 * i - k, 0] for k in range(3)), taken)
-        loose = collections.defaultdict(set)
+            self.part(out, row, *(run.legs[-1 - 3 * i - k, 0] for k in range(3)), sums(back for other in fresh for back in other.backs if back.of == row.by))
+        loose = collections.defaultdict(dict)
         for pair in lost:
-            loose[pair.of.start].add(pair.link.id)
-        out.cases = [self.close.freed(start, links) for start, links in loose.items() if start not in gone]
+            loose[pair.of.start][pair.link.id] = pair.link
+            if not pair.of.gift:
+                self.term(out, pair.of.start, pair.of.item, paid=pair.price, units=pair.units, cost=self.returns.cost_of(pair.link, pair.of.item))
+        out.cases = [self.close.freed(list(links.values())) for start, links in loose.items() if start not in gone]
+        ways = dict(turned)
+        for start, way in turned:
+            if way.spot is not None and any(deal.out for deal in self.returns.deals.get(start, ())):
+                out.terms[start] = out.terms[start]
+        for start, terms in out.terms.items():
+            e, deals = self.book.by_id[start], self.returns.deals.get(start)
+            buyer = deals[0].party if deals else e.at["party"]
+            if start in gone or self.close.kind_of(buyer) not in ("related", "unknown"):
+                continue
+            world, spot, _ = ways.get(start, Way(None))
+            kept = [(e, m) for e in self.close.chains[start] if e.id in self.close.now.ids or world and e in world.adds for i, m in enumerate(e.moves) if not world or (e.id, i) not in world.cuts]
+            time = self.time(group, start, spot) if spot is not None else kept[0][0].time or 0
+            out.cases.append(self.close.anew(start, kept, Anew(time, buyer, e.at["place"], e.at["purpose"], terms)))
         return out
+
+    def term(self, out, start, item, **more):
+        for name, amount in more.items():
+            if amount:
+                out.terms[start][item][name] += amount
 
     def reach(self, sums, posts, sign):
         for v, amount in self.close.effects(posts, sign)[0].items():
@@ -593,14 +626,16 @@ class Rounds:
             if f"pays:purpose:{name}" in self.close.board and (during or self.close.lives(name)):
                 out.sold[f"pays:purpose:{name}"] += amount
 
-    def wins(self, out, spot, party, amount):
+    def waive(self, out, spot, deal, amount):
         self.sells(out, spot, amount)
-        for v in self.named(spot, False) if self.close.kind_of(party) not in NEAR else ():
+        e = self.book.by_id[deal.start]
+        lately = ["solvent", "pays-debts"] if e.effective is None or self.close.lately(e) else []
+        for v in self.named(spot, False) + lately if self.close.kind_of(deal.party) not in NEAR else ():
             out.lost[v] += amount
 
-    def gain(self, out, spot, party, amount):
+    def gain(self, out, spot, amount):
         self.charge(out, spot, "disposal-gains", amount)
-        self.wins(out, spot, party, amount)
+        self.sells(out, spot, amount)
 
     def terms(self, e, item):
         price = 0
@@ -611,15 +646,19 @@ class Rounds:
     def read(self, out, was, leg):
         m, homes, cost = leg.row.move, self.deck.homes, leg.cost - leg.booked
         end, sign = (m.b, 1) if homes[m.b] is None else (m.a, -1)
-        spot, code = self.spot(leg.row.entry, end), of(end).code
+        spot, code, start = self.spot(leg.row.entry, end), of(end).code, self.book.starts[leg.row.entry.id]
         for c, delta in ((m.a, -cost), (m.b, cost)) if money(m.a) and cost else ():
             self.shift(out, spot, c, delta)
+        if code == "expense:goods" and self.close.kind_of(end.party or leg.row.entry.at["party"]) not in NEAR:
+            self.term(out, start, end.item, cost=sign * cost)
         if homes[end] is not None:
             return
         if sign > 0 and code in CAME:
             price = leg.booked + self.terms(leg.row.entry, told(end))
             self.store(out, spot, self.deck.shelves.get(homes[m.a]), -cost)
-            self.gain(out, spot, end.party, max(0, price - leg.cost) - max(0, price - leg.booked))
+            gain = max(0, price - leg.cost) - max(0, price - leg.booked)
+            self.gain(out, spot, gain)
+            self.term(out, start, told(end), gain=gain)
             self.charge(out, spot, "other-costs", max(0, leg.booked - price) - max(0, leg.cost - price))
             left = dict(leg.tags)
             added(left, was.tags if was else {}, -1)
@@ -631,6 +670,8 @@ class Rounds:
             self.store(out, spot, self.deck.shelves.get(homes[m.a if sign > 0 else m.b]), -sign * cost)
             for v in self.charged(spot, LINES[code]) if code in LINES and not given else ():
                 out.gains[v] -= sign * cost
+            if code == "out:sold" and self.close.kind_of(end.party or leg.row.entry.at["party"]) not in NEAR:
+                self.term(out, start, told(end), cost=sign * cost)
         if missing and not money(m.a) or money(m.a) and is_open(end):
             for v in self.named(spot):
                 out.lost[v] += sign * cost
@@ -676,15 +717,17 @@ class Rounds:
         links = [e for e in close.chains[deal.start] if (e in close.now.loose if deal.loose else e.id in close.now.ids and not lends(e))]
         for c, d in (end for e in links for m in e.moves for end in ends(m) if money(end[0]) and end[0].item == deal.item):
             self.shift(out, spot, c, -d)
-            if of(c).code == "revenue:goods":
+            if of(c).code in ("revenue:goods", "revenue:gain"):
                 self.sells(out, spot, d)
-            if of(c).code == "revenue:gain":
-                self.wins(out, spot, deal.party, d)
+            name = {"revenue:goods": "paid", "revenue:gain": "gain", "expense:goods": "cost"}.get(of(c).code)
+            self.term(out, deal.start, deal.item, **{name: -d if name == "cost" else d} if name else {})
         self.store(out, spot, self.deck.shelves.get(home), -back.cost - plain.cost)
-        price, sales = (row.price, 0) if deal.gift else (row.paid, deal.paid - row.paid - taken)
+        price, sales = (row.price, 0) if deal.gift else (row.paid, deal.paid - row.paid - taken[1])
+        gain = max(0, price - back.cost)
+        self.term(out, deal.start, deal.item, gain=gain, **{} if deal.gift else {"paid": sales, "cost": plain.cost, "units": deal.sent - row.units - taken[0]})
         self.charge(out, spot, "sales", sales)
         self.sells(out, spot, sales)
-        self.gain(out, spot, deal.party, max(0, price - back.cost))
+        self.gain(out, spot, gain)
         self.charge(out, spot, "other-costs", -max(0, back.cost - price))
         if not deal.gift or close.kind_of(deal.party) not in TIED:
             self.charge(out, spot, "aid-given" if deal.gift else "cost-of-sales", -plain.cost - (price if deal.gift else 0))
@@ -713,10 +756,11 @@ class Rounds:
         for c, amount in deal.ends.items():
             self.shift(out, spot, c, -amount)
             waived += min(amount, 0)
-        self.wins(out, spot, deal.party, waived)
+        self.waive(out, spot, deal, waived)
         self.charge(out, spot, "other-costs" if row.more > 0 else "disposal-gains", -row.more)
-        for sale, _, price in (back for back in row.backs if back.of not in parted_too):
+        for sale, units, price in (back for back in row.backs if back.of not in parted_too):
             then = self.spot(self.book.by_id[sale.start])
+            self.term(out, sale.start, sale.item, **{} if sale.gift else {"paid": -price, "units": -units})
             for c, amount in parted(sale.takes, price):
                 self.shift(out, then, c, amount)
                 for name in close.up("purpose", c.purpose) if of(c).code == "revenue:goods" else ():

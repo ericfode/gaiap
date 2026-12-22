@@ -93,6 +93,7 @@ class Offers:
     def given_back(self, whose):
         out = copy.copy(self)
         out.quotes = [{**q, "left": q["left"] + self.served[whose][i]} for i, q in enumerate(self.quotes)]
+        out.served = collections.defaultdict(collections.Counter)
         return out
 
     def take(self, item, time, units, place, elsewhere):

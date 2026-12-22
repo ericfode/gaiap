@@ -13,6 +13,7 @@ use crate::favors::gifts;
 use crate::forth::Forth;
 use crate::inputs::{Bag, put};
 use crate::jobs::Job;
+use crate::lanes::Lanes;
 use crate::late::Lates;
 use crate::lines::{line, top};
 use crate::open::{Open, OURS, Root, TIED, errands};
@@ -416,7 +417,7 @@ pub struct Findings<'a, 'b> {
     pub bought: &'b [Purchase<'a>],
 }
 
-pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>, Vec<(usize, &'static str)>) {
+pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) -> (Vec<Doubt>, Vec<(usize, &'static str)>) {
     let mut out = Vec::new();
     let mut ladder = Ladder::new(found.worths);
     let mut held = Held::new(scene.weak);
@@ -433,7 +434,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>
     nameless(scene, board, found, &mut ladder, &mut rest);
     late(board, found.lates, &mut rest);
     let items: Vec<Item> = scene.weak.starts.iter().map(|start| weigh(scene, board, found.counts, &held, *start)).collect();
-    let mut rounds = Rounds::new(scene, board, &held, gifts(scene.f, found.forth, found.bought), items);
+    let mut rounds = Rounds::new(scene, board, gifts(scene.f, found.forth, found.bought), lanes, items);
     let aside = unsupported(scene, board, &mut rounds, &ladder, &held, &mut odd, &mut out);
     overlooked(scene, board, found.counts, &mut out);
     out.extend(odd.into_values().filter_map(|odd| odd.show(scene, board)));
@@ -742,7 +743,7 @@ fn given(scene: &Scene, board: &Board, held: &mut Held) {
             let sums = if whole { orders } else { board.cuts(scene, f.text(deal.purpose), f.text(deal.place)).into_iter().filter(|v| !orders.contains(v)).collect() };
             for bill in &deal.bills {
                 for v in &sums { held.note(bill.start, *v, bill.above, if board.pays(*v) { bill.above } else { 0 }); }
-                if !whole { held.mend(bill.start, bill.stays); }
+                if !whole { held.stay(bill.start, bill.stays); }
             }
         }
     }
