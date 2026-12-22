@@ -95,7 +95,7 @@ flowchart LR
 | Question | Rule |
 |---|---|
 | What did a job earn? | Received + gave − took − spent − lost + kept. `kept` is how much more its goods and ships cost at the end than at the start, had nothing been lost: a new ship, or ore on a shelf |
-| What does a hand-over count? | What the taker would have paid outsiders there (`outside`). If nobody sells it, what outsiders would pay (`brings`). Else its cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up |
+| What does a hand-over count? | What the taker would have paid outsiders there (`outside`). Units that nobody sells count at what outsiders would pay (`brings`), then at what a way of our own takes (`gets`), then at their cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up |
 | What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. `above` is the result − the usual hour × hours. Over all jobs it is zero |
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run |

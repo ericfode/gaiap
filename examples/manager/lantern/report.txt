@@ -11,7 +11,7 @@ moved, and up to 1.00% is fine. Only 5,573.00 of 5,652.00 in credits was counted
 
 WHERE THE CREDITS WENT
   4,215.00 came in: 1,860.00 for water, 1,040.00 for plates, 400.00 for lamps, 320.00 for tea, 135.00 for
-  mission and 460.00 for other things.
+  missions and 460.00 for other things.
   4,104.00 went out: 1,526.00 for water, 800.00 for haulers, 760.00 for fuel, 200.00 for loans, 200.00 for tea
   and 618.00 for other things.
 
@@ -64,10 +64,12 @@ DOES IT GROW BY ITSELF?
 
 WHAT TO FIND OUT FIRST
   Insurer owes 1,250.00, due on 9 December. Ask for it, or agree on a new day.
-  Nobody wrote down a price for a plate at Foundry. Between your jobs it counts at its cost of 732.50 until
-  then.
-  Nobody wrote down a price for ore at Foundry. Between your jobs it counts at its cost of 670.00 until then.
+  Nobody wrote down a price for the last 130 plates at Foundry. Between your jobs they count at their cost of
+  560.15 until then.
   Nobody wrote down a price for fuel at Foundry. The 20 there cost 80.00. Between your jobs it counts at its
   cost of 320.00 until then.
-  Nobody wrote down a price for ore at Quarry. Between your jobs it counts at its cost of 320.00 until then.
-  11 more questions are in the full report.
+  Nobody wrote down a price for a lamp at Foundry. Between your jobs it counts at its cost of 100.00 until
+  then.
+  Nobody wrote down a price for a drone at Quarry. Between your jobs it counts at its cost of 100.00 until
+  then.
+  9 more questions are in the full report.

@@ -78,9 +78,9 @@ pub fn long(ms: u64) -> String {
 pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
 
 pub fn line(word: &str) -> String {
-    const PLAIN: [(&str, &str); 24] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
+    const PLAIN: [(&str, &str); 28] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
         ("payables", "older bills"), ("receivables", "older claims"), ("advances", "things paid ahead"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
-        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept")];
+        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept"), ("mission", "missions"), ("bounty", "bounties"), ("fare", "fares"), ("arena", "arena prizes")];
     PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
 }
 

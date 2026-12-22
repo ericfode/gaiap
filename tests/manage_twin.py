@@ -1,5 +1,6 @@
 """Work out the jobs, the hand-overs, the usual hours, the levers and the plan of an invented faction a second time."""
 
+import copy
 import itertools
 import math
 from collections import defaultdict
@@ -61,6 +62,17 @@ class Market:
                 row[:] = row[0] + many * count, row[1] + amount * count, row[2] + hours * count
         return math.ceil(cost), left, uses
 
+    def without(self, uses):
+        used, left = defaultdict(int), copy.copy(self)
+        for (source, item, place, _), row in uses.items():
+            used[source, item, place] += math.ceil(row[0])
+        left.asks, left.ways = [], [{**way, "most": way["most"] and way["most"] - used[way["id"], *way["gives"][:2]]} for way in self.ways]
+        for item, place, side, price, depth in sorted(self.asks, key=lambda row: row[3]):
+            gone = min(depth, used["ask", item, place])
+            used["ask", item, place] -= gone
+            left.asks.append((item, place, side, price, depth - gone))
+        return left
+
     def paid(self, item, place, units):
         blocks = [(Fraction(price), "bid", depth) for what, where, _, price, depth in self.bids if (what, where) == (item, place)]
         if (item, place) in self.sold:
@@ -90,22 +102,24 @@ class Twin:
         self.levers()
 
     def price(self, item, place, units, cost):
-        bought, short, _ = self.outside.fill(item, place, units)
         if "cost" in self.wrong:
-            return cost, "cost"
-        if not short:
-            return bought, "outside"
-        sold, rest = self.free.brings(item, place, short)
-        return bought + sold + nearest(Fraction(cost * rest, units)), "cost" if rest == units else "brings" if short == units and not rest else "mixed"
+            return cost, "cost", 0
+        bought, short, uses = self.outside.fill(item, place, units)
+        steps, rest, _ = self.free.paid(item, place, short)
+        made, blind, _ = self.free.without(uses).fill(item, place, rest)
+        made = min([made, *(step[2] * (rest - blind) // step[1] for step in steps[-1:])])
+        names = [name for name, count in (("outside", units - short), ("brings", short - rest), ("gets", rest - blind), ("cost", blind)) if count]
+        guess = nearest(Fraction(cost * blind, units))
+        return bought + sum(step[2] for step in steps) + made + guess, names[0] if len(names) == 1 else "mixed", guess
 
     def jobs(self):
         world, spots = self.world, defaultdict(list)
         for hand, (units, cost) in sorted(world.hands.items()):
             spots[hand[2:]].append((hand, units, cost))
-        self.hands, self.result = {}, {name: job.books for name, job in world.jobs.items()}
+        self.hands, self.result, self.blind = {}, {name: job.books for name, job in world.jobs.items()}, defaultdict(int)
         self.result.setdefault(SHARED, 0)
         for (item, place), rows in spots.items():
-            price, source = self.price(item, place, sum(row[1] for row in rows), sum(row[2] for row in rows))
+            price, source, self.blind[item, place] = self.price(item, place, sum(row[1] for row in rows), sum(row[2] for row in rows))
             for (hand, units, cost), amount in zip(rows, split(price, [row[1] for row in rows])):
                 self.hands[hand] = (units, cost, amount, source)
                 self.result[hand[0]] += amount - cost
@@ -356,6 +370,9 @@ def differences(report, twin):
     shelves = {spot: (sum(row[1] for row in rows), sum(row[2] for row in rows)) for spot, rows in world.shelf.items() if rows}
     same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],))) for spot, (units, cost) in shelves.items()},
          {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"])) for row in report["stock"]["rows"]})
+    for spot, (units, cost) in shelves.items():
+        twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
+    same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})
     same("idle ships", {key[1]: count for key, count in twin.room.items() if key and key[0] == "ships" and key[2] == "" and count}, {row["kind"]: int(row["ships"]) for row in report["stuck"]["ships"]})
     same("crafts", [(twin.adds, twin.saves)] if world.crafts else [], [(whole(row["adds"]), whole(row["saves"])) for row in report["crafts"]["rows"]])
     levers = {row["name"]: row for row in report["levers"]["rows"]}
@@ -373,6 +390,7 @@ def differences(report, twin):
             same(f"{name} ships", row["crew"], crew)
             same(f"{name} new ships", row["buy"], sum(int(own["buy"]) for own in theirs["needs"]["ships"]))
             same(f"{name} after", row["after"], theirs["after"])
+            same(f"{name} per", "turn" if row["again"] else "once", theirs["per"])
             if row["again"]:
                 same(f"{name} once", row.get("once", 0), whole(theirs["once"]))
     plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["rows"]}

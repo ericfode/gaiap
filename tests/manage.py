@@ -313,13 +313,60 @@ class Small(unittest.TestCase):
     def test_goods_between_two_jobs_say_what_they_count_at(self):
         events = [pilot.event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")]}),
                   pilot.event("drink", 9, "use", {"goods": [good("water", 5)], "into": [line("supplies")]}, purpose="mine", actor="pilot-1", place="aurora")]
-        for side, price, source, says in ((None, 10, "cost", "cost, because nobody knows what they would have cost outside"), ("bid", 15, "brings", "what outsiders would pay, because nobody knows what they would have cost outside"),
-                                          ("ask", 15, "outside", "what they would have cost outside")):
-            with self.subTest(side=side):
-                quotes = [{"item": "water", "place": "aurora", "side": side, "price": "300", "depth": "100", "atMs": pilot.policy()["period"]["toMs"]}] if side else []
-                books = booked("between", events, {**pilot.policy(), "quotes": quotes, "ways": []})
-                self.assertEqual([(hand["units"], hand["cost"], hand["price"], hand["source"]) for hand in job(page(books), "mine")["took"]["rows"]], [("5", "1000", str(price * CR), source)])
+        blind, some, unknown = "Nobody wrote down a price for ", "what they would have cost outside, or as the full report says where nobody knows that", ", because nobody knows what they would have cost outside"
+        last = [f"{blind}the last 2 water at Aurora. Between your jobs they count at their cost of 4.00 until then."]
+        water, melt, carry = lambda place: {"item": "water", "place": place, "units": "1"}, (4, 9, ()), (1, 3, ("foundry",))
+        for offers, ways, price, source, says, asks in (
+            ("", (), 10, "cost", f"cost{unknown}", [f"{blind}water at Aurora. The 15 there cost 30.00. Between your jobs it counts at its cost of 10.00 until then."]),
+            ("bid aurora 3 9", (), 15, "brings", f"what outsiders would pay{unknown}", []), ("ask aurora 3 9", (), 15, "outside", "what they would have cost outside", []),
+            ("ask aurora 3 3", (), 13, "mixed", some, last), ("ask aurora 3 3, bid aurora 1 9", (), 11, "mixed", some, []), ("", (melt,), 20, "gets", f"what it takes to get them{unknown}", []),
+            ("ask aurora 3 3", (melt,), 17, "mixed", some, []), ("bid aurora 2 3", (melt,), 10, "mixed", some, []), ("ask foundry 2 9", (carry,), 13, "mixed", some, last)):
+            with self.subTest(offers=offers, ways=ways):
+                quotes = [{"item": "water", "place": place, "side": side, "price": each + "00", "depth": depth, "atMs": pilot.policy()["period"]["toMs"]} for side, place, each, depth in (offer.split() for offer in offers.split(", ") if offer)]
+                ways = [{"id": f"way-{fees}", "gives": water("aurora"), "needs": [water(place) for place in needs], "fees": str(fees * CR), "ship": None, "hoursMs": "0", "most": str(most)} for fees, most, needs in ways]
+                books = booked("between", events, {**pilot.policy(), "quotes": quotes, "ways": ways, "materiality": "0"})
+                own = page(books)
+                self.assertEqual([(hand["units"], hand["cost"], hand["price"], hand["source"]) for hand in job(own, "mine")["took"]["rows"]], [("5", "1000", str(price * CR), source)])
+                self.assertEqual([ask["says"] for ask in own["ask"]["rows"] if ask["kind"] == "no-price"], asks)
                 self.assertIn(f"Goods that one job hands to the next count at {says}.", " ".join(brief(books).split()))
+
+    def test_the_plan_takes_no_ship_from_a_job_that_goes_on(self):
+        at = {"lot": "trip-1", "purpose": "dig", "actor": "pilot-1", "place": "foundry"}
+        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+                  pilot.event("go", 1, "begin", {"as": "run", "with": pilot.SHIP}, **at), pilot.event("fuel", 1, "spend", {"by": [cash(200 * CR)], "into": [into("trip-1", "fuel")]}, party="yard", **at),
+                  pilot.event("ore", 41, "yield", {"how": "mined", "goods": [good("ore", 100)], "to": {"place": "foundry"}, "final": True}, **at), pilot.event("hours", 41, "work", {"time": [{"as": "work", "amount": str(40 * HOUR), "lot": pilot.SHIP}]}, purpose="dig", actor="pilot-1"),
+                  pilot.event("feed", 50, "use", {"goods": [good("ore", 100)], "into": [line("supplies")]}, purpose="hall", actor="pilot-1", place="foundry")]
+        spot = lambda item, place, units: {"item": item, "place": place, "units": str(units)}
+        quote = lambda item, place, side, price, depth: {"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": pilot.policy()["period"]["toMs"]}
+        policy = {**pilot.policy(), "purposes": [{**pilot.policy()["purposes"][0], "id": name, "title": name.capitalize(), "aim": aim} for name, aim in (("dig", "earn"), ("hall", "support"))],
+                  "quotes": [quote("ore", "foundry", "ask", 1, 100), quote("fuel", "foundry", "ask", 5, 100), quote("lamp", "aurora", "bid", 10, 50)],
+                  "ways": [{"id": "carry-lamps", "gives": spot("lamp", "aurora", 50), "needs": [spot("ore", "foundry", 100), spot("fuel", "foundry", 40)], "fees": "0", "ship": "hauler", "hoursMs": str(40 * HOUR), "most": None}]}
+        own = page(booked("busy", events, policy))
+        self.assertEqual([(lever["name"], lever["adds"], lever["after"]) for lever in own["levers"]["rows"]], [("open lamp aurora at 10.00", "20000", ["stop dig"]), ("stop dig", "10000", [])])
+        self.assertEqual([(taken["lever"], taken["adds"]) for taken in own["levers"]["plan"]["rows"]], [("stop dig", "10000")])
+
+    def test_the_last_gap_is_the_one_that_hides_the_growth(self):
+        earn = lambda name, hour: pilot.event(name, hour, "earn", {"services": [line("fare", 40 * CR)], "by": [cash()]}, purpose="mine", actor="pilot-1", party="yard", place="aurora")
+        count = lambda name, hour, amount: pilot.event(name, hour, "count", {"cash": [till(amount * CR)]}, actor="pilot-1")
+        events = [pilot.event("start", -168, "open", {"balances": [cash(100 * CR)]}), earn("first", -100), count("old", -1, 145), earn("second", 100), count("new", 167, 195)]
+        text = " ".join(brief(booked("gaps", events, pilot.policy())).split())
+        self.assertIn("DOES IT GROW BY ITSELF? Nobody can say: 20.00% of what moved in this week is unexplained.", text)
+        self.assertIn("40.00 came in for fares.", text)
+
+    def test_a_page_about_many_jobs_still_fits(self):
+        halls = [f"hall-{number}" for number in range(14)]
+        events = [pilot.event("start", 0, "open", {"balances": [cash(900 * CR)]})]
+        for number, name in enumerate(halls):
+            at = {"purpose": name, "actor": "pilot-1", "place": "aurora"}
+            events += [pilot.event(f"{name}-rent", 2, "spend", {"by": [cash((10 + number) * CR)], "into": [line("upkeep")]}, party="yard", **at),
+                       pilot.event(f"{name}-days", 9, "achieve", {"results": [{"metric": metric, "amount": "5"} for metric in ("open-days", "guests", "meals", "beds")]}, **at)]
+        goals = [{"metric": metric, "amount": "7"} for metric in ("open-days", "guests", "meals")]
+        books = booked("halls", events, {**pilot.policy(), "purposes": [{**pilot.policy()["purposes"][0], "id": name, "title": name.replace("-", " ").capitalize(), "aim": "support", "goals": goals} for name in halls]})
+        text = brief(books)
+        self.assertLessEqual(len(text.splitlines()), 80)
+        self.assertEqual(len(page(books)["jobs"]["rows"]), 14)
+        self.assertRegex(text, r"-\d+\.00  \d+ more jobs in between")
+        self.assertEqual(sum(int(amount) for amount in re.findall(r"^ +-(\d+)\.00  (?:Hall \d+|\d+ more jobs)", text, re.M)), sum(10 + number for number in range(14)))
 
     def test_only_what_waits_too_long_is_late(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry"}
