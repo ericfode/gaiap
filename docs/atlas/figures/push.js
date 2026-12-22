@@ -268,7 +268,7 @@
         G.box(from, top, wide, high, { fill: tone, fade: page ? 0.42 : 1 }),
         page && G.box(from + 1, top + 1, Math.max(0, wide - 2), high - 2, { fill: 'none', line: tone, size: 2 }),
         G.text(from, top - 12 - size * 1.17, name, { size, weight: 800 }),
-        page && G.rule(from, top - 8 - size * 1.17, from + G.width(name, size, 800), top - 8 - size * 1.17, { tone: 'trade', size: 2 }),
+        G.figures[page] && G.rule(from, top - 8 - size * 1.17, from + G.width(name, size, 800), top - 8 - size * 1.17, { tone: 'trade', size: 2 }),
         G.text(from, top - 12, money(value), { size, weight: 600 }),
         page && G.box(from - 3, top - 24 - size * 1.17, Math.max(wide, G.width(name, size, 800)) + 6, high + 28 + size * 1.17, { fill: 'transparent', tap: `page:${page}`, label: `Open ${name}` }),
       ]
@@ -290,6 +290,13 @@
     enter: () => G.walk(1, 3, 2800),
     pick: { step: (now, value) => ({ set: { step: value }, ms: 1000 + 900 * Math.abs(value - now.step), ease: t => t }) },
     tap: { open: (now, id) => { location.hash = `job-${id}` }, page: (now, id) => { location.hash = id } },
+    ships(step, v) {
+      const p = plan(v)
+      return { ...p, bars: crew.map(ship => {
+        const seat = views[step].seats.get(ship), at = p.seat(step, seat), [tone, fade] = looks[kind(ship, seat.each, seat.plus)]
+        return { job: ship.job, at, long: Math.sign(seat.each || 1) * Math.max(Math.abs(seat.each) * p.scale, 2.5), d: bar(p, at, seat.each), tone, fade }
+      }) }
+    },
     draw(s, v) {
       const p = plan(v)
       const a = clamp(Math.floor(s.step), 0, 3), b = Math.min(3, a + 1), f = s.step - a
