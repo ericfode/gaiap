@@ -115,6 +115,11 @@ impl<'a> Frame<'a> {
 
     pub fn kind(&self, party: &str) -> &'a str { self.kinds.get(party).copied().unwrap_or("unknown") }
 
+    pub fn keeper(&self, place: &str) -> Option<&'a str> {
+        let name = place.rsplit_once(':').map_or(place, |parts| parts.1);
+        self.kinds.get_key_value(name).map(|own| *own.0)
+    }
+
     pub fn circle(&self, cell: usize) -> bool { CIRCLE.contains(&self.kind(self.at(cell).party)) }
 }
 

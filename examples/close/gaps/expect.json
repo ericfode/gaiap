@@ -1,35 +1,191 @@
 {
- "journal": "journal.ndjson",
- "values": {
-  "status": null,
-  "reasons/0/reason": "a-check-fails",
-  "reasons/0/names/0": "own-dealings-eliminated",
-  "reasons/1/reason": "an-open-item-could-change-a-decision",
-  "result/net": "4050",
-  "position/cash/closing": "13900",
-  "checks/own-dealings-eliminated/holds": false,
-  "checks/assets-equal-claims/holds": true,
-  "notes/clock-missing|effective|-|-/count": "2",
-  "notes/clock-missing|effective|-|-/amount": "550",
-  "notes/clock-missing|admitted|-|-/count": "1",
-  "notes/clock-missing|observed|-|-/count": "1",
-  "notes/after-the-period|other|-|-/count": "1",
-  "notes/suspected-repeat|-|-|-/count": "1",
-  "notes/asserted|revenue|services|-/amount": "900",
-  "notes/no-evidence|revenue|services|-/amount": "400",
-  "notes/policy-gap|place-not-listed|-|-/names/0": "quarry",
-  "doubts/no-clock|-|-|-/amount": "550",
-  "doubts/asserted|-|-|-/amount": "900",
-  "doubts/no-evidence|-|-|-/amount": "400",
-  "doubts/suspected-repeat|-|-|-/amount": "700",
-  "doubts/unpriced-cost|quarry|ore|-/amount": "4",
-  "doubts/uncounted|treasury|-|-/amount": "13900",
-  "resources/ore|quarry/unpriced": "2",
-  "resources/ore|quarry/unpricedOut": "4",
-  "notes/unpriced|held|-|ore/amount": "2",
-  "notes/unpriced|used|-|ore/amount": "4",
-  "verdicts/earned/value": "4050",
-  "verdicts/earned/high": "4350",
-  "verdicts/earned/low": "-12850"
+ "first.policy.json": {
+  "values": {
+   "liquidity": {
+    "opening": 200000,
+    "closing": 278100
+   },
+   "position/stock": {
+    "opening": 30000,
+    "closing": 39000
+   },
+   "counts/credits|treasury": {
+    "books": 278100,
+    "counted": 278100,
+    "difference": 600,
+    "state": "differs"
+   },
+   "counts/goods|fuel|foundry": {
+    "books": 78,
+    "counted": 78,
+    "difference": -2,
+    "cost": 39000,
+    "state": "differs"
+   },
+   "resources/fuel|foundry": {
+    "in": {
+     "bought": 80
+    },
+    "out": {
+     "unexplained-loss": 2
+    },
+    "closing": 78
+   },
+   "status": "unsure",
+   "result": {
+    "status": "unsure",
+    "net": 90000
+   },
+   "trust": {
+    "status": "unsure",
+    "gaps": 4100,
+    "received": 120600,
+    "paid": 42500,
+    "share": 252,
+    "limit": 100,
+    "credits": {
+     "found": 600,
+     "missing": 2500
+    },
+    "goods": {
+     "found": 0,
+     "missing": 1000
+    }
+   },
+   "position/unidentified": {
+    "closing": -2900,
+    "gross": {
+     "in": 600,
+     "out": 3500
+    }
+   },
+   "cash/unidentified|unidentified": {
+    "in": 600,
+    "out": 2500
+   },
+   "liquidity/unidentified": -1900,
+   "equity/closing": {
+    "amount": 317100
+   },
+   "questions/0": {
+    "kind": "missing",
+    "unit": "cr",
+    "worth": 2500,
+    "place": "treasury",
+    "sinceMs": null,
+    "seenMs": 259200000,
+    "whom": [
+     "pilot-2",
+     "pilot-1"
+    ]
+   },
+   "questions/1": {
+    "kind": "missing",
+    "item": "fuel",
+    "amount": 2,
+    "worth": 1000,
+    "place": "foundry",
+    "whom": [
+     "pilot-1"
+    ]
+   },
+   "questions/2": {
+    "kind": "found",
+    "unit": "cr",
+    "worth": 600,
+    "sinceMs": 259200000,
+    "seenMs": 604800000,
+    "whom": []
+   },
+   "questions/3": null
+  }
+ },
+ "again.policy.json": {
+  "values": {
+   "liquidity": {
+    "opening": 200000,
+    "closing": 278100
+   },
+   "position/stock": {
+    "opening": 30000,
+    "closing": 39000
+   },
+   "counts/credits|treasury": {
+    "books": 278100,
+    "counted": 278100,
+    "difference": 600,
+    "state": "differs"
+   },
+   "counts/goods|fuel|foundry": {
+    "books": 78,
+    "counted": 78,
+    "difference": -2,
+    "cost": 39000,
+    "state": "differs"
+   },
+   "resources/fuel|foundry": {
+    "in": {
+     "bought": 80
+    },
+    "out": {
+     "unexplained-loss": 2
+    },
+    "closing": 78
+   },
+   "status": "sound",
+   "result": {
+    "net": 87500,
+    "prior": {
+     "then": {
+      "net": 90000
+     },
+     "now": {
+      "net": 87500
+     }
+    }
+   },
+   "trust": {
+    "gaps": 1600,
+    "share": 99,
+    "credits": {
+     "found": 600,
+     "missing": 0
+    }
+   },
+   "performance/fees": {
+    "amount": 2500
+   },
+   "position/unidentified": {
+    "closing": -400,
+    "gross": {
+     "in": 600,
+     "out": 1000
+    }
+   },
+   "cash/unidentified|unidentified": {
+    "in": 600,
+    "out": 0
+   },
+   "cash/operating|fees": {
+    "out": 2500
+   },
+   "equity/unidentified": {
+    "amount": -400,
+    "prior": {
+     "then": -2900,
+     "now": -400
+    }
+   },
+   "equity/closing": {
+    "amount": 317100
+   },
+   "questions/0": {
+    "item": "fuel"
+   },
+   "questions/1": {
+    "kind": "found"
+   },
+   "questions/2": null
+  }
  }
 }

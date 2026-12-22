@@ -16,6 +16,8 @@ pub struct Hours<'a> {
     pub owned: i128,
     pub acts: [i128; ACTS.len()],
     pub last: Option<u64>,
+    pub flown_by: &'a str,
+    pub here: bool,
     pub cost: i128,
     trail: Trail,
 }
@@ -34,8 +36,11 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
                 let own = things.entry(lot).or_insert_with(|| Hours::new(lot, kind));
                 if own.kind == kind { own.owned += delta * left; }
                 if own.kind == kind && delta > 0 { own.place = f.at(cell).place; }
+                if own.kind == kind { own.here = delta > 0; }
             } else if !time && f.account(cell) != "memo:open:busy" { continue; }
-            if let Some(own) = things.get_mut(lot) { own.last = entry.effective; }
+            let Some(own) = things.get_mut(lot) else { continue };
+            own.last = entry.effective;
+            if !f.actor(at).is_empty() { own.flown_by = f.actor(at); }
         }
     }
     for cell in f.cells().filter(|cell| f.class(*cell).code == "held:service") { if let Some(own) = things.get_mut(f.at(cell).lot) { own.cost += costs[cell]; } }
@@ -71,7 +76,7 @@ pub fn rows(f: &Frame, hours: &[Hours]) -> J {
 
 impl<'a> Hours<'a> {
     fn new(ship: &'a str, kind: &'a str) -> Hours<'a> {
-        Hours { ship, kind, place: "", pilots: BTreeSet::new(), owned: 0, acts: [0; ACTS.len()], last: None, cost: 0, trail: Trail::new() }
+        Hours { ship, kind, place: "", pilots: BTreeSet::new(), owned: 0, acts: [0; ACTS.len()], last: None, flown_by: "", here: false, cost: 0, trail: Trail::new() }
     }
 
     pub fn recorded(&self) -> i128 { self.acts.iter().sum() }

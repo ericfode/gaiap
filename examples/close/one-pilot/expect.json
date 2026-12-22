@@ -1,48 +1,57 @@
 {
- "journal": "journal.ndjson",
- "values": {
-  "status": "closed",
-  "equity/opening/amount": "23000",
-  "equity/result/amount": "8400",
-  "equity/unidentified/amount": "-200",
-  "equity/closing/amount": "31200",
-  "position/cash/opening": "15000",
-  "position/cash/closing": "22100",
-  "position/stock/closing": "8500",
-  "position/advances/closing": "600",
-  "performance/sales/amount": "7500",
-  "performance/services/amount": "3000",
-  "performance/cost-of-sales/amount": "1500",
-  "performance/supplies/amount": "500",
-  "performance/insurance/amount": "100",
-  "result/net": "8400",
-  "result/paidBy/autonomous": "10500",
-  "result/withoutFriends": "8400",
-  "liquidity/opening": "15000",
-  "liquidity/operating": "7300",
-  "liquidity/unidentified": "-200",
-  "liquidity/closing": "22100",
-  "liquidity/lowest/amount": "14300",
-  "liquidity/lowest/atMs": "3600000",
-  "cash/unidentified|unidentified/out": "200",
-  "resources/fuel|hold:lamp/closing": "40",
-  "resources/fuel|hold:lamp/out/spent": "10",
-  "resources/fuel|hold:lamp/in/bought": "10",
-  "resources/fuel|hold:lamp/counted": "40",
-  "resources/fuel|hold:lamp/cost": "8500",
-  "resources/ore|hold:lamp/in/mined": "20",
-  "resources/ore|hold:lamp/out/sold": "15",
-  "resources/ore|hold:lamp/out/used": "5",
-  "resources/ore|hold:lamp/closing": "0",
-  "doubts/unidentified-payment|wallet|-|-|-/amount": "200",
-  "doubts/unidentified-payment|wallet|-|-|-/material": false,
-  "verdicts/earned/low": "8200",
-  "verdicts/earned/high": "8400",
-  "verdicts/earned/firm": true,
-  "lists/open-items/says": "listed",
-  "lists/friends/says": "listed",
-  "lists/free-help/says": "none",
-  "lists/capital/says": "none",
-  "notes/unidentified|out|unidentified|-/oldestMs": "86400000"
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "entity": "pilot-2",
+   "result": {
+    "net": 40000
+   },
+   "equity/closing": {
+    "amount": 200000
+   },
+   "performance/sales": {
+    "amount": 120000
+   },
+   "performance/cost-of-sales": {
+    "amount": 80000
+   },
+   "liquidity": {
+    "opening": 90000,
+    "closing": 130000,
+    "lowest": {
+     "amount": 10000,
+     "atMs": 86400000
+    }
+   },
+   "hours/ship:hauler-1": {
+    "working": 144000000
+   },
+   "purposes/sell-plates": {
+    "revenue": 120000,
+    "cost": 80000,
+    "net": 40000
+   },
+   "outcomes/sell-plates|plates-sold": {
+    "goal": 100,
+    "achieved": 100,
+    "state": "reached",
+    "cost": 80000
+   },
+   "resources/plate|foundry": {
+    "in": {
+     "bought": 100
+    },
+    "moved": -100,
+    "closing": 0
+   },
+   "resources/plate|aurora": {
+    "moved": 100,
+    "out": {
+     "sold": 100
+    },
+    "closing": 0
+   },
+   "questions/0": null
+  }
  }
 }

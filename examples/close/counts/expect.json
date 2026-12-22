@@ -1,0 +1,91 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "trust": {
+    "gaps": 300,
+    "received": 120000,
+    "paid": 4000,
+    "share": 25
+   },
+   "trust/counted/credits": {
+    "books": 224000,
+    "counted": 216000,
+    "firstMs": 86400000,
+    "lastMs": 604800000
+   },
+   "trust/counted/goods": {
+    "books": 13700,
+    "counted": 2700
+   },
+   "counts/credits|treasury": {
+    "state": "agrees",
+    "difference": 0
+   },
+   "counts/credits|aurora-till": {
+    "state": "never",
+    "counted": null,
+    "difference": null
+   },
+   "counts/credits|wallet:pilot-1": {
+    "state": "old",
+    "countedMs": 86400000
+   },
+   "counts/goods|plate|aurora": {
+    "state": "differs",
+    "books": 9,
+    "counted": 9,
+    "difference": -1
+   },
+   "counts/goods|ore|foundry": {
+    "state": "old",
+    "books": 70,
+    "counted": 50,
+    "cost": 9000
+   },
+   "counts/goods|fuel|foundry": {
+    "state": "never"
+   },
+   "questions/0": {
+    "kind": "uncounted",
+    "place": "foundry",
+    "worth": 11000,
+    "sinceMs": null,
+    "names": [
+     "ore",
+     "fuel"
+    ],
+    "whom": [
+     "pilot-3"
+    ]
+   },
+   "questions/1": {
+    "kind": "uncounted",
+    "place": "aurora-till",
+    "worth": 5000,
+    "names": [
+     "credits"
+    ],
+    "whom": []
+   },
+   "questions/2": {
+    "kind": "uncounted",
+    "place": "wallet:pilot-1",
+    "worth": 3000,
+    "sinceMs": 86400000,
+    "whom": [
+     "pilot-1"
+    ]
+   },
+   "questions/3": {
+    "kind": "missing",
+    "item": "plate",
+    "worth": 300,
+    "whom": [
+     "pilot-2"
+    ]
+   },
+   "questions/4": null
+  }
+ }
+}

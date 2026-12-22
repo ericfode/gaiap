@@ -1,0 +1,54 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": 6000
+   },
+   "position/stock": {
+    "closing": 30000
+   },
+   "resources/plate|aurora": {
+    "closing": 100,
+    "cost": {
+     "closing": 30000
+    }
+   },
+   "resources/lamp|aurora": {
+    "closing": 3,
+    "unpriced": 3,
+    "cost": {
+     "closing": 0
+    }
+   },
+   "resources/relic|aurora": {
+    "in": {
+     "looted": 10
+    },
+    "out": {
+     "sold": 4
+    },
+    "closing": 6,
+    "cost": {
+     "closing": 0
+    }
+   },
+   "notes/estimates": {
+    "amount": 30000,
+    "names": [
+     "start"
+    ]
+   },
+   "questions/0": {
+    "kind": "unpriced",
+    "item": "lamp",
+    "amount": 3,
+    "worth": null,
+    "names": [
+     "aurora"
+    ]
+   },
+   "questions/1": null
+  }
+ }
+}

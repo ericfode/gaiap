@@ -1,0 +1,68 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": 10000,
+    "once": 10000
+   },
+   "performance/disposal-gains": {
+    "amount": 10000
+   },
+   "liquidity": {
+    "investing": 10000
+   },
+   "position/plant": {
+    "closing": 210000
+   },
+   "hours/ship:hauler-1": {
+    "working": 115200000,
+    "travelling": 28800000,
+    "waiting": 28800000,
+    "recorded": 172800000,
+    "owned": 864000000,
+    "notRecorded": 691200000,
+    "pilots": [
+     "pilot-1",
+     "pilot-2"
+    ]
+   },
+   "hours/ship:hauler-2": {
+    "place": "aurora",
+    "recorded": 0,
+    "owned": 864000000,
+    "lastMs": 86400000
+   },
+   "hours/ship:hauler-3": {
+    "owned": 86400000
+   },
+   "hours/ship:hauler-4": {
+    "owned": 172800000
+   },
+   "hours/pilot-3": {
+    "idle": 18000000
+   },
+   "resources/hauler|foundry": {
+    "closing": 2,
+    "out": {
+     "sold": 1
+    },
+    "moved": -1
+   },
+   "resources/hauler|aurora": {
+    "closing": 1,
+    "moved": 1
+   },
+   "questions/0": {
+    "kind": "unseen",
+    "lot": "ship:hauler-2",
+    "worth": 70000,
+    "sinceMs": 86400000,
+    "whom": [
+     "pilot-2"
+    ]
+   },
+   "questions/1": null
+  }
+ }
+}

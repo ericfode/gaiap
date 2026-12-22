@@ -1,9 +1,0 @@
-{
- "journal": "some-went-back-before.journal.ndjson",
- "values": {
-  "verdicts/pays:purpose:shop/low": "7500",
-  "verdicts/pays:purpose:shop/value": "7500",
-  "verdicts/pays:purpose:shop/high": "10000",
-  "verdicts/pays:purpose:shop/firm": true
- }
-}

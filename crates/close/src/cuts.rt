@@ -75,11 +75,10 @@ impl<'a> Cut<'a> {
 
     pub fn cost_to_date(&self, node: usize) -> i128 { self.sum(Sum::CostToDate, node) }
 
-    pub fn purse(&self, member: &str) -> Option<i128> {
-        let own = |name: &str| name == member || name.strip_suffix(member).is_some_and(|start| start.ends_with(':'));
-        let mut places = self.tree.nodes.iter().enumerate().filter(|node| own(node.1.name)).map(|node| self.direct_holds[node.0]).peekable();
-        places.peek()?;
-        Some(places.sum())
+    pub fn kept_by(&self, f: &Frame, member: &str) -> Option<i128> {
+        let own = |at: &usize| f.keeper(self.tree.nodes[*at].name) == Some(member);
+        let places: Vec<usize> = (0..self.tree.nodes.len()).filter(own).collect();
+        if places.is_empty() { None } else { Some(places.iter().map(|at| self.direct_holds[*at]).sum()) }
     }
 
     pub fn show(&self, f: &Frame, past: Option<&Past>) -> J {
