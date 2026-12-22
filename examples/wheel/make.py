@@ -42,9 +42,9 @@ class Case:
     def buy(self, item, units, each, purpose=TRADE, name="buy"):
         self.tell(f"{name}-{item}-{self.week}", self.at(1), "buy", {"goods": [good(item, units, units * each)], "by": self.pays(units * each)}, place="foundry", purpose=purpose, actor="pilot-1", party="kestrel")
 
-    def trips(self, *ships, plates=100, each=12 * CR, ask=6 * CR, fuel=5 * CR, bought=None, beside=()):
-        self.buy("plate", plates * len(ships), ask)
-        self.buy("fuel", bought or 40 * len(ships), fuel)
+    def trips(self, *ships, plates=100, each=12 * CR, ask=6 * CR, fuel=5 * CR, bought=None, beside=(), name="buy"):
+        self.buy("plate", plates * len(ships), ask, name=name)
+        self.buy("fuel", bought or 40 * len(ships), fuel, name=name)
         for ship in ships:
             self.carry(ship, "plate", plates, each, beside=beside)
 
@@ -157,6 +157,17 @@ def dear(case):
     case.close()
     case.trips(1, each=24 * CR, ask=12 * CR, fuel=10 * CR)
     case.close(fuel=10 * CR, plate=12 * CR)
+
+
+@told(2)
+def lower_bid(case):
+    bids = [("plate", "aurora", 12 * CR, 200), ("plate", "aurora", 9 * CR, 500)]
+    case.trips(1, 2)
+    case.ship(3)
+    case.close(bids=bids)
+    case.trips(1, 2)
+    case.trips(3, each=9 * CR, name="more")
+    case.close(bids=bids)
 
 
 @told(2, stock=[("ore", 400, 2 * CR)])

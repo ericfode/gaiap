@@ -20,6 +20,10 @@ def taken(case, amount):
     return [till(amount * CR)]
 
 
+def raid(case, ship, hour=1):
+    case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+
+
 @told(1)
 def owners(case):
     case.trips(1)
@@ -27,7 +31,7 @@ def owners(case):
     pays(case, 250, "distributed", "pilot-6")
     case.close(hauler=None)
     case.trips(1, 2)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.cash += 600 * CR
     case.tell("cover", case.at(130), "collect", {"from": [line("recovery", 500 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
     case.tell("prize", case.at(131), "collect", {"from": [line("grant", 100 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
@@ -160,13 +164,12 @@ def half(case):
 @told(1)
 def corrected(case):
     case.trips(1)
-    when = case.at(160)
     case.ship(2)
+    first = {event["id"]: event for event in case.events}
     case.close(counted=False)
     case.trips(1)
-    case.cash += 50 * CR
-    case.tell("hauler-2-right", when, "buy", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)], "by": [cash(650 * CR)]}, place="foundry", purpose=TRADE, actor="pilot-5", party="yard")
-    case.events[-1].update(revision=2, corrects="hauler-2", observedMs=str(case.at(1)), admittedMs=str(case.at(1)))
+    for name, what in (("hauler-2", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)]}), ("buy-plate-1", {"goods": [good("plate", 100, 650 * CR)]})):
+        case.events.append({**first[name], "id": f"{name}-right", "revision": 2, "corrects": name, "observedMs": str(case.at(1)), "admittedMs": str(case.at(1)), "data": {**what, "by": [cash(650 * CR)]}})
     case.close()
 
 
@@ -204,7 +207,7 @@ def leaks(case):
     site(case, "build-2", 60, 0)
     case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
     case.tell("away", case.at(110), "move", {"plant": [asset("ship:hauler-2")], "from": FOUNDRY, "to": AURORA}, purpose=TRADE)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.close(offers=[("hauler", "aurora", 950 * CR, 9)], hauler=900 * CR)
 
 
@@ -225,9 +228,25 @@ def better_ship(case):
     for ships in ((1, 2), (1,), (1,), (1, 3)):
         case.trips(*ships)
         if case.week == 2:
-            case.tell("raid", case.at(1), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+            raid(case, 2)
         if case.week == 3:
             case.ship(3, each=1400 * CR)
+        case.close()
+
+
+@told(2)
+def sold_later(case):
+    case.trips(1, 2)
+    case.close()
+    case.trips(1)
+    raid(case, 2)
+    case.ship(3)
+    case.close()
+    for sold in (0, 100):
+        case.trips(1)
+        case.trips(3, each=None, name="more")
+        if sold:
+            case.sell("plate", sold, 12 * CR, "later", hour=2)
         case.close()
 
 
@@ -250,6 +269,9 @@ loan          verdict reason  received paid left outside put  own pushed unpaid 
 dear          verdict reason received paid left more hours use prices growth
               unknown first  1200     800  400  -    -     -   -      -
               lifted  prices 2400     1600 800  400  0     0   400    0
+lower-bid     verdict reason received paid left put own ready credits work more hours use  prices growth payback
+              unknown first  2400     1600 800  700 700 700   100     80   -    -     -    -      -      -
+              turns   hours  3300     2400 900  0   0   0     900     120  100  400   -300 0      100    7
 carried       verdict reason  received paid stock left put own pushed unpaid credits work more hours use payback
               unknown first   0        400  400   0    400 0   400    400    -400    80   -    -     -   -
               pushed  savings 1200     1000 300   500  300 300 0      200    200     40   500  0     500 -
@@ -266,6 +288,11 @@ better-ship   verdict   reason received paid lost left put own saved pushed read
               runs-down losses 1200     800  700  -300 0   0   0     0      0     400     -700 -1100 -400  -700 0      -1100  -
               lifted    losses 1200     800  0    400  700 400 300   0      700   -1000   700  700   0     700  700    0      -
               turns     hours  2400     1600 0    800  0   0   0     0      0     800     0    400   400   0    200    200    3.5
+sold-later    verdict   reason received paid stock lost left put own saved credits back more  hours use  spared growth
+              unknown   first  2400     1600 0     0    800  0   0   0     800     0    -     -     -    -      -
+              runs-down losses 1200     800  0     700  -300 0   0   0     -300    0    -1100 -400  -700 0      -1100
+              lifted    losses 1200     1600 800   0    400  800 400 400   -400    0    700   400   300  700    0
+              lifted    losses 2400     1600 0     0    800  0   0   0     800     0    400   0     400  400    0
 closed        verdict reason  received paid left more use spared growth
               unknown first   2400     2100 300  -    -   -      -
               lifted  service 2400     1600 800  500  500 500    0
@@ -323,9 +350,9 @@ unquoted      verdict reason received paid stock left put own credits back more 
 half          verdict reason received paid left put  own ready credits more hours growth payback idle
               unknown first  3600     2400 1200 1200 1200 1200 0       -    -     -      -       0
               turns   hours  4800     3200 1600 0    0    0    1600    400  400   400    3       600
-corrected     verdict reason received paid left once put own pushed unpaid ready credits more
-              unknown first  1200     800  400  0    650 400 250    250    650   -250    -
-              stands  idle   1200     800  400  0    0   0   0      0      0     400     0
+corrected     verdict reason received paid left once put own pushed unpaid ready credits more prices
+              unknown first  1200     850  350  0    650 350 300    300    650   -300    -    -
+              lifted  prices 1200     800  400  0    0   0   0      0      0     400     50   50
 explained     verdict reason received paid stock left once put own credits gaps
               unknown first  1200     900  100   400  0    100 100 300     0
               stands  buyers 1210     800  0     410  0    0   0   410     0

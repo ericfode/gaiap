@@ -4,6 +4,7 @@ use tally::split;
 use value::prices::Prices;
 use wire::R;
 use crate::flows::{Deal, Flow, Line, Past, Spot};
+use crate::worth::part;
 
 const PLENTY: u64 = 1_000_000_000_000;
 const FINE: i128 = 1_000;
@@ -31,16 +32,26 @@ struct Run<'a> {
 type Runs<'a> = BTreeMap<(Spot<'a>, &'a str), Run<'a>>;
 
 impl<'a, 'p> View<'a, 'p> {
-    pub fn rate(&self, side: &'static str, spot: Spot<'a>) -> Option<Deal> {
-        let line = Line { name: "goods", item: spot.0, place: spot.1 };
-        let own = if side == "ask" { self.flow.paid.get(&line) } else { self.flow.received.get(&line) };
-        own.copied().filter(Deal::real).or_else(|| self.quoted(side, spot))
+    pub fn priced(&self, side: &'static str, spot: Spot<'a>, today: &[Deal]) -> Option<i128> {
+        let own: Vec<(i128, Deal)> = self.flow.traded(side, spot).into_iter().map(|deal| (deal.units, deal)).collect();
+        let known = if own.is_empty() { vec![self.quoted(side, spot)?] } else { own };
+        let (mut left, mut all, last) = (today.iter().map(|deal| deal.units).sum::<i128>(), 0, known[known.len() - 1].1);
+        for (units, deal) in known {
+            let take = left.min(units);
+            (left, all) = (left - take, all + part(deal.amount, deal.units, take));
+        }
+        for deal in today.iter().rev() {
+            let take = left.min(deal.units);
+            let (then, now) = (part(last.amount, last.units, take), part(deal.amount, deal.units, take));
+            (left, all) = (left - take, all + if side == "ask" { then.max(now) } else { then.min(now) });
+        }
+        Some(all)
     }
 
-    fn quoted(&self, side: &str, spot: Spot<'a>) -> Option<Deal> {
-        let at = |side: &str| -> Vec<u64> { self.policy.quotes.iter().filter(|quote| quote.side == side && quote.item == spot.0 && quote.place == spot.1).map(|quote| quote.price).collect() };
-        let price = if side == "ask" { at("ask").into_iter().min() } else { at("bid").into_iter().max().or_else(|| at("sold").into_iter().max()) };
-        price.map(|price| Deal { units: 1, amount: price as i128 })
+    fn quoted(&self, side: &str, spot: Spot<'a>) -> Option<(i128, Deal)> {
+        let at = |side: &str| -> Vec<(u64, u64)> { self.policy.quotes.iter().filter(|quote| quote.side == side && quote.item == spot.0 && quote.place == spot.1).map(|quote| (quote.price, quote.depth.unwrap_or(1))).collect() };
+        let best = if side == "ask" { at("ask").into_iter().min_by_key(|(price, _)| *price) } else { at("bid").into_iter().max().or_else(|| at("sold").into_iter().max()) };
+        best.map(|(price, depth)| (depth as i128, Deal { units: 1, amount: price as i128 }))
     }
 }
 

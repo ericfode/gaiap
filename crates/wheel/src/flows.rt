@@ -51,6 +51,7 @@ pub struct Flow<'a> {
     pub to: u64,
     pub received: BTreeMap<Line<'a>, Deal>,
     pub paid: BTreeMap<Line<'a>, Deal>,
+    pub deals: BTreeMap<(&'static str, Spot<'a>), BTreeMap<&'a str, Deal>>,
     pub once: BTreeMap<Line<'a>, Deal>,
     pub outside: BTreeMap<Line<'a>, Deal>,
     pub out: i128,
@@ -319,7 +320,7 @@ impl<'a> Past<'a> {
                 let added = flow.add(j.text(c.at.item), j.text(c.at.lot), now);
                 if sign > 0 || !self.deed.apart && added.amount >= x { added.amount += sign; continue; }
             }
-            flow.term(side(j.class(cell)), Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, sign);
+            flow.term(side(j.class(cell)), Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, self.deed.id, sign);
         }
     }
 
@@ -383,7 +384,7 @@ impl<'a> Past<'a> {
             _ if serves => Change::Raised,
             _ => Change::Stock,
         };
-        if kind == Change::Stock && !makes && !swap { flow.paid.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
+        if kind == Change::Stock && !makes && !swap { flow.deal("ask", Line { name: "goods", item: spot.0, place: spot.1 }, id, x, 0); }
         if makes && kind != Change::Apart {
             *flow.made.entry(spot.0).or_default() += x;
             *flow.came.entry(spot).or_default() += x;
@@ -410,7 +411,7 @@ impl<'a> Past<'a> {
             _ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),
             _ => flow.thing(Change::Stock, "", spot, -x),
         }
-        if out == "out:sold" && !serves && !swap { flow.received.entry(Line { name: "goods", item: spot.0, place: spot.1 }).or_default().units += x; }
+        if out == "out:sold" && !serves && !swap { flow.deal("bid", Line { name: "goods", item: spot.0, place: spot.1 }, deed.id, x, 0); }
     }
 }
 
@@ -434,20 +435,37 @@ impl<'a> End<'a> {
 }
 
 impl<'a> Flow<'a> {
+    pub fn traded(&self, side: &'static str, spot: Spot<'a>) -> Vec<Deal> {
+        let mut rows: Vec<Deal> = self.deals.get(&(side, spot)).into_iter().flat_map(|deals| deals.values().copied()).collect();
+        let all = rows.iter().fold(Deal::default(), |sum, deal| Deal { units: sum.units + deal.units, amount: sum.amount + deal.amount });
+        if !all.real() { return Vec::new(); }
+        if !rows.iter().all(Deal::real) { return vec![all]; }
+        rows.sort_by(|one, other| (one.amount * other.units).cmp(&(other.amount * one.units)));
+        if side == "bid" { rows.reverse(); }
+        rows
+    }
+
+    fn deal(&mut self, side: &'static str, line: Line<'a>, id: &'a str, units: i128, amount: i128) {
+        let lines = if side == "ask" { &mut self.paid } else { &mut self.received };
+        let mut rows = vec![lines.entry(line).or_default()];
+        if line.name == "goods" { rows.push(self.deals.entry((side, (line.item, line.place))).or_default().entry(id).or_default()); }
+        for row in rows { *row = Deal { units: row.units + units, amount: row.amount + amount }; }
+    }
+
     fn thing(&mut self, kind: Change, lot: &'a str, spot: Spot<'a>, x: i128) { *self.things.entry((kind, lot, spot)).or_default() += x; }
 
     fn add(&mut self, item: &'a str, lot: &'a str, at: u64) -> &mut Added { self.added.entry((item, lot)).or_insert(Added { at, ..Added::default() }) }
 
-    fn term(&mut self, side: Side, line: Line<'a>, x: i128) {
+    fn term(&mut self, side: Side, line: Line<'a>, id: &'a str, x: i128) {
         match side {
             Side::Purse => self.purse += x,
             Side::Claim => self.claims += x,
             Side::Debt => self.debts += x,
-            Side::Stock | Side::Cost => self.paid.entry(line).or_default().amount += x,
+            Side::Stock | Side::Cost => self.deal("ask", line, id, 0, x),
             Side::Gear => self.once.entry(Line { name: "equipment-sold", ..line }).or_default().amount -= x,
             Side::Outside => self.outside.entry(Line { item: "", place: "", ..line }).or_default().amount -= x,
             Side::Owners => self.out += x,
-            Side::Income => self.received.entry(line).or_default().amount -= x,
+            Side::Income => self.deal("bid", line, id, 0, -x),
             Side::Harm | Side::Luck | Side::Gap => self.once.entry(Line { item: "", place: "", ..line }).or_default().amount -= x,
             Side::Opening | Side::Beside => {}
         }
