@@ -921,6 +921,17 @@ class Reports(Books):
         open_ends = [ways("unknown", 200 - 210, high) for high in (200 - 100, 0)] * 2 + [ways("unknown", -210, 0)]
         self.settles("E62", list(found.values()), [open_ends, open_ends])
 
+    def test_204_an_order_that_never_was(self):
+        self.says(204, "What was taken back did not happen. No sum, verdict, number of deals or limit in days uses it. Only the list of corrections names it.")
+        bought, undo = buy("b", DAY, "crate", 10, 60, purpose="order-1"), event("v", "void", DAY, {}, known=2 * DAY, corrects="b", revision=2)
+        found = []
+        for records in (["note"], []):
+            self.state(begins(1000), bought, {**undo, "evidence": records}, purposes=[purpose("order-1", "order", "earn")])
+            self.flows = json.loads(self.passes("flows", "journal", "policy", "--all"))
+            said = self.answer("pays:purpose:order-1")
+            found.append((self.verdict("order-1"), said["answer"] if said["firm"] else "unknown"))
+        self.settles("E74", found, [("quiet", "quiet"), ("unknown", "unknown")])
+
     def test_204_a_receipt_for_a_closed_week(self):
         self.says(204, "This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.")
         periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
@@ -1672,7 +1683,7 @@ class Reports(Books):
             found.append([*shop, self.both_ends("solvent")])
         self.assertEqual(found[0], [[10, 50], [10, 50], [50, 50], [1040, 1080], [700, 700]])
         self.assertEqual(found[1][0], [-30, 50])
-        self.settles("E31", found[1], [[-30, 50], [-30, 50], [-30, 50], [1000, 1080], [600, 700]])
+        self.settles("E31", found[1], [[-30, 50], [-30, 50], [-30, 50 + 80], [1000, 1080 + 80], [600, 700]])
 
     def test_805_the_only_purchase(self):
         self.says(805, "Others ask 6 cr each, so at worst it is 50 − 10 × 6 = −10 cr.", "If a pool then holds too little, the rest came in without a price ([203] (7)).")
@@ -1685,8 +1696,8 @@ class Reports(Books):
         for records in (["receipt-y"], []):
             self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), dear, job, {**made, "evidence": records}, sell("s", 5 * DAY, "plate", 10, 50, purpose="shop"),
                        count("c", 7 * DAY, 1040), shelf(water=0, plate=0), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "ask", 9, 50, 7 * DAY)])
-            found.append(self.both_ways("shop"))
-        self.assertEqual(found.pop(-2), ("pays", [40, 40], [40, 40]))
+            ends = self.both_ways("shop")
+            self.assertTrue(ends == ("pays", [40, 40], [40, 40]) if records else ends[0] == "unknown" and max(ends[1][0], ends[2][0]) <= 20 + 50 - 90, ends)
         self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), {**dear, "effectiveMs": None}, shelf(water=0), purposes=[purpose("shop", "standing", "earn")])
         found.append(self.both_ways("shop"))
         hull = lambda amount: [{"lot": "ship-1", "item": "hauler", "amount": str(cr(amount))}]
@@ -1694,7 +1705,7 @@ class Reports(Books):
         sold = event("s", "sell", 3 * DAY, {"plant": hull(100), "by": [CASH]}, place="aurora", party="vega", purpose="shop")
         self.close(begins(1000), earn("g", 4 * DAY, 20, party="kestrel", purpose="shop"), bought, sold, purposes=[purpose("shop", "standing", "earn")], quotes=[quote("hauler", "ask", 90, 5, day * DAY) for day in (3, 7)])
         found.append(self.both_ways("shop"))
-        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-20, 70], [-20, 70]),
+        self.settles("E26", found, [("unknown", [-10, 50], [-10, 50]), ("unknown", [-10, 20], [-10, 20]), ("unknown", [-10, 20], [-10, 20]),
                                     ("unknown", [20 - 30, 20], [20 - 30, 20]), ("pays", [20 + 100 - 90, 20 + 100], [20 + 100 - 90, 20 + 100])])
 
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
@@ -2106,36 +2117,60 @@ class Reports(Books):
         self.settles("D90", [int(self.answer("solvent")[key]) for key in ("value", "low")], [cr(300), cr(300 - 410)])
 
     def test_805_an_entry_without_a_record(self):
-        self.says(805, "| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
+        self.says(805, "| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen, and the counts stand ((14)). Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
         told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
-        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
-        self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
+        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200), shelf(plate=10))
+        self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value")], [0, cr(200 - 80)])
 
     def test_805_a_sale_that_nobody_can_show(self):
-        self.says(805, "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.")
-        bought = buy("b", HOUR, "plate", 10, 80, purpose="shop")
-        sold = sell("s", DAY, "plate", 10, 200, purpose="shop")
-        rent = spend("r", DAY, "upkeep", 30, purpose="shop")
-        bare = lambda row: {**row, "evidence": []}
+        self.says(805, "Then the count misses ten of them and finds 76 cr that have to go back: 60 − 80 = −20 cr. The verdict is `unknown`, as it is if nobody types anything. It is the same if somebody types that the watch used them up.",
+                  "What a count misses or finds there, and what nobody counted there, is open too ([203]).", "An entry that nobody can show never makes an answer surer than silence.")
+        water, plates, typed = earn("e", HOUR, 60, purpose="shop"), buy("b", DAY, "plate", 10, 80, purpose="shop"), lambda row: {**row, "evidence": []}
+        away = lambda word, **at: event("s", "use", 2 * DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": word}]}, place="aurora", purpose="watch", **at)
+        sold, taken = sell("s", 2 * DAY, "plate", 10, 76, purpose="shop"), buy("s", 2 * DAY, "crate", 10, 100, purpose="watch")
+        empty, purse, gone = shelf(plate=0), lambda amount: count("c", 7 * DAY, amount), [[-20, 60], [980, 1060], [-20, 60]]
         found = []
-        for rows, cashed in (([bought, sold], 120), ([rent], -30), ([bought, bare(sold)], 120), ([bare(rent)], -30)):
-            self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("shop", "standing", "earn")])
-            found.append(self.verdict("shop"))
-        self.assertEqual(found, ["pays", "costs", "unknown", "unknown"])
+        for before, last, seen, right in (([plates], sold, [empty, purse(1056)], [[-20, 136], [980, 1136], [-20, 60]]), ([plates], sold, [purse(1056)], [[-20, 136], [980, 1136], [-20, 60]]),
+                                          ([plates], away("supplies"), [empty, purse(980)], gone), ([plates], away("aid", party="vega"), [empty, purse(980)], gone),
+                                          ([], taken, [shelf(crate=10), purse(960)], [[-40, 60], [960, 1060], [60, 60]])):
+            ends = []
+            for told in ([typed(last)], [last], []):
+                self.close(begins(1000), water, *before, *told, *seen, purposes=[purpose("shop", "standing", "earn"), purpose("watch", "standing", "defend", days=7)])
+                ends.append([self.both_ends(name) for name in ("earned", "solvent", "pays:purpose:shop")])
+            self.assertEqual([[min(with_it[0], without[0]), max(with_it[1], without[1])] for with_it, without in zip(*ends[1:])], right)
+            found.append((ends[0], right))
+        self.settles("E72", *map(list, zip(*found)))
 
-    def test_805_the_only_sale_and_a_patron(self):
-        self.says(805, "The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)).", "Without the sale the shop has 5 cr, which is more, but it sold nothing.")
-        bought, sold = buy("b", HOUR, "plate", 10, 80, purpose="shop"), sell("s", 2 * DAY, "plate", 10, 76, purpose="shop")
-        gift = event("h", "collect", DAY, {"from": [line("support", 5)], "to": [CASH]}, party="vega", purpose="shop")
+    def test_805_the_only_sale(self):
+        self.says(805, "The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)).",
+                  "Then the shop has 5 cr, which is more, but it sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.")
+        works, bought = [purpose("shop", "standing", "earn")], buy("b", HOUR, "plate", 10, 80, purpose="shop")
+        rent, bare, words = spend("r", DAY, "upkeep", 30, purpose="shop"), lambda row: {**row, "evidence": []}, []
+        for rows, cashed in (([bought, sell("s", DAY, "plate", 10, 200, purpose="shop")], 120), ([rent], -30), ([bare(rent)], -30)):
+            self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=works)
+            words.append(self.verdict("shop"))
+        self.assertEqual(words, ["pays", "costs", "unknown"])
+        sold, gift = sell("s", 2 * DAY, "plate", 10, 76, purpose="shop"), event("h", "collect", DAY, {"from": [line("support", 5)], "to": [CASH]}, party="vega", purpose="shop")
         found = []
-        for rows, left in (([sold], 0), ([], 10), ([{**sold, "evidence": []}], 0)):
-            self.close(begins(1000), bought, gift, *rows, shelf(plate=left), purposes=[purpose("shop", "standing", "earn")])
+        for rows, left in (([sold], 0), ([], 10), ([bare(sold)], 10)):
+            self.close(begins(1000), bought, gift, *rows, shelf(plate=left), purposes=works)
             found.append((self.verdict("shop"), self.both_ways("shop")[1], self.answer("pays:purpose:shop")["firm"]))
         self.assertEqual([row[:2] for row in found], [("pays", [1, 1]), ("quiet", [5, 5]), ("unknown", [1, 5])])
         nameless = event("n", "sell", 2 * DAY, {"goods": [goods("plate", 10, 80)], "by": [CASH]}, place="aurora", party="vega")
-        self.close(begins(1000), buy("b", HOUR, "plate", 10, 80, purpose="shop"), nameless, shelf(plate=0), purposes=[purpose("shop", "standing", "earn")])
+        self.close(begins(1000), bought, nameless, shelf(plate=0), purposes=works)
         self.assertEqual(self.both_ways("shop"), ("unknown", [0, 0], [0, 0]))
         self.settles("E54", [*(firm for *_, firm in found), self.answer("pays:purpose:shop")["firm"]], [True, True, False, False])
+
+    def test_805_a_receipt_that_explains_a_count(self):
+        self.says(805, "Before day 1 there was no water that could leave. If the receipt belongs to another period, at worst the 3 are lost: 100 − 18 = +82 cr. The shop `pays` for certain.",
+                  "Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment.")
+        late = {**sell("s", DAY, "water", 3, 6, purpose="shop"), "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
+        found = []
+        for left in (5, 2, 0):
+            self.close(begins(1000), earn("e", HOUR, 100, purpose="shop"), buy("b", DAY, "water", 5, 30, purpose="shop"), late, shelf(water=left), purposes=[purpose("shop", "standing", "earn")])
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found.pop(0), ("pays", [88, 100], [88, 100]))
+        self.settles("E73", found, [("pays", [82, 100], [82, 100]), ("pays", [70, 100], [70, 100])])
 
     def test_103_2_the_parts_of_a_loss(self):
         self.says("103.2", "An amount made of parts, such as the kinds of cost in a job, is shared as a whole first. Then its parts follow, by running totals over what each of them still holds.")
@@ -2493,7 +2528,7 @@ class Reports(Books):
             self.close(begins(1000, plates), bought, sell("s", 2 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 1041), shelf(plate=90), purposes=works)
             found.append(self.both_ways("shop"))
         gone = {**sell("x", HOUR, "plate", 10, 100, purpose="order-1"), "evidence": []}
-        self.close(begins(1000, plates), gone, buy("b", DAY, "plate", 10, 10, purpose="shop"), sell("s", 2 * DAY, "plate", 10, 30, purpose="shop"), count("c", 7 * DAY, 1120), shelf(plate=0), purposes=works)
+        self.close(begins(1000, plates), gone, buy("b", DAY, "plate", 10, 10, purpose="shop"), sell("s", 2 * DAY, "plate", 10, 30, purpose="shop"), count("c", 7 * DAY, 1120), shelf(plate=10), purposes=works)
         found.append(self.both_ways("shop"))
         undated = {**buy("b", DAY, "plate", 10, 100, purpose="order-1"), "effectiveMs": None}
         self.close(begins(1000, goods("plate", 10, 10, place="aurora")), undated, sell("s", 3 * DAY, "plate", 10, 50, purpose="shop"), count("c", 7 * DAY, 950), shelf(plate=10), purposes=works)
@@ -2511,7 +2546,7 @@ class Reports(Books):
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
         sold = {**sell("s", DAY, "crate", 10, 100, purpose="shop"), "evidence": []}
-        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, party="vega", purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, party="vega", purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=20), purposes=works)
         found.append(self.both_ways("shop"))
         found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2], *(closing for _, _, closing in self.typed_sales(1, 2))]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
@@ -2527,8 +2562,8 @@ class Reports(Books):
         return found
 
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
-        self.says(805, "Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.", "What had been matched with it is matched with the next deal that fits, if there is one.",
-                  "start from the books with every open entry in them, one without a time at the start, and from the books with none.")
+        self.says(805, "Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The count then misses ten crates, but no purpose had brought them in. The verdict is `unknown`.", "What had been matched with it is matched with the next deal that fits, if there is one.",
+                  "start from the books with every open entry in them, one without a time at its first moment, and from the books with none.")
         none, *typed = self.typed_sales(0, 1, 2)
         self.assertEqual(none, ("costs", [-50, -50], [-50, -50]))
         self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
@@ -2563,7 +2598,7 @@ class Reports(Books):
         self.says(805, "That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr.", "Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.")
         favor, sale = buy("f", DAY, "water", 10, 10, party="pilot-5", purpose="shop"), sell("s", 3 * DAY, "water", 10, 50, purpose="shop")
         halves = self.two_halves()[:2]
-        self.close(begins(1000), favor, {**sale, "evidence": []}, count("c", 7 * DAY, 1040), shelf(water=0), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, DAY)])
+        self.close(begins(1000), favor, {**sale, "evidence": []}, count("c", 7 * DAY, 1040), shelf(water=10), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "ask", 6, 50, DAY)])
         beside = self.both_ways("shop")[:2]
         dear = buy("f", DAY, "water", 10, 100, party="kestrel", purpose="shop")
         self.close(begins(1000), dear, {**sale, "effectiveMs": None}, count("c", 7 * DAY, 900), shelf(water=10), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("water", "bid", 4, 50, 7 * DAY)])
@@ -2626,7 +2661,7 @@ class Reports(Books):
 
     def test_805_two_deals_without_a_time(self):
         self.says(805, "So it is enough to leave the entry out, and to try one moment between each two of these.",
-                  "start from the books with every open entry in them, one without a time at the start, and from the books with none.")
+                  "start from the books with every open entry in them, one without a time at its first moment, and from the books with none.")
         seen = lambda row: {**row, "effectiveMs": None, "observedMs": str(6 * DAY), "admittedMs": str(6 * DAY)}
         deals = [seen(sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop")), seen(buy("b", 3 * DAY, "crate", 10, 250, party="kestrel", purpose="mine"))]
         self.close(begins(1000, goods("crate", 40, 320, place="aurora")), *deals, shelf(crate=40), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])

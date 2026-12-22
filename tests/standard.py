@@ -390,6 +390,26 @@ def in_rounds(answer, books, loose, lost=(), together=True):
     return min(met)
 
 
+def one_case(steps):
+    units, held, made, gone, short = 0, 0, 0, 0, 0
+    for kind, amount, credits in steps:
+        if kind == "in":
+            units, held = units + amount, held + credits
+            continue
+        leaves = max(units - amount, 0) if kind == "count" else amount
+        cost = round_alone(held * min(leaves, units), units) if units else 0
+        short += max(leaves - units, 0)
+        units, held = amount if kind == "count" else max(units - leaves, 0), held - cost
+        made += (credits - cost) * (kind == "out")
+        gone += cost * (kind == "count")
+    return made - gone, made, short
+
+
+def widest(moments, without):
+    cases = [without, *([case for case in moments if not case[2]] or moments)]
+    return min(low for low, _, _ in cases), max(high for _, high, _ in cases)
+
+
 def every_line(books, loose, lost=()):
     lines = {tuple(at for at in books if at not in lost and at not in out) for many in range(len(loose) + 1) for out in itertools.combinations(loose, many)}
     for item in lost:
@@ -1150,7 +1170,9 @@ class Examples(Text):
         self.assertEqual([(end["sold"], end["result"]) for end in (stands, gone)], [(0, sold - bought), (sold, sold - cost)])
         self.has("204", f"The shop's ten plates cost {cost} cr. It buys ten more from Vega for {bought} cr, and two days later Vega buys ten for {sold} cr. "
                  f"So nothing was bought or sold ([317] (6)), and {sold} − {bought} = {up(stands['result'])} cr. Then somebody types that the purchase never was, and names its receipt. "
-                 f"The books say {sold} − {cost} = {up(gone['result'])} cr. At worst the purchase stands, and it is {up(stands['result'])} cr.")
+                 f"The books say {sold} − {cost} = {up(gone['result'])} cr. At worst the purchase stands, and it is {up(stands['result'])} cr. The ten plates that a count still finds say so too.",
+                 "What was taken back did not happen. No sum, verdict, number of deals or limit in days uses it. Only the list of corrections names it.")
+        self.assertEqual([units + sum(amount if way == "in" else -amount for _, way, amount, *_ in rows) for rows in (deals, deals[1:])], [10, 0])
 
     def test_204_a_late_receipt(self):
         profit, fuel = 12, 3
@@ -3041,15 +3063,46 @@ class Examples(Text):
                  f"At worst the crates cost {cost} cr, not {cost} + {cost} − {bids} = {cost + cost - bids} cr.")
 
     def test_805_a_sale_that_nobody_can_show(self):
-        cost, price, units = 80, 200, 10
-        pays = lambda back, used: back > 0 and back >= used
-        patron, poor = 5, 76
-        self.assertEqual([pays(price, cost), pays(0, 0)], [True, False])
-        self.assertTrue(patron + poor - cost >= 0 and patron > patron + poor - cost)
-        self.has("805", f"A shop buys {units} plates for {cost} cr and books their sale for {price} cr, without a record. The books show {price} − {cost} = {up(price - cost)} cr. "
-                 "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is unknown. "
-                 f"So it is if the sale brought {poor} cr and a patron gave {patron} cr: {patron} + {poor} − {cost} = {up(patron + poor - cost)} cr. Without the sale the shop has {patron} cr, which is more, but it sold nothing.",
+        earned, units, cost, price = 60, 10, 80, 76
+        bought, sold, empty = ("in", units, cost), ("out", units, price), ("count", 0, 0)
+        told, silent = one_case([bought, sold, empty]), one_case([bought, empty])
+        shown, (low, high) = earned + told[1], widest([told], silent)
+        self.assertEqual((shown, earned + low, earned + high), (56, -20, 60))
+        self.assertEqual(widest([told], silent), silent[:2])
+        self.has("805", f"The shop earned {earned} cr with water and holds {units} plates that cost {cost} cr. A raid takes them, and nobody says so. "
+                 f"Somebody types that Vega bought them for {price} cr, and a friend puts that money into the treasury, so every count fits. The books show {earned} + {price} − {cost} = {up(shown)} cr. "
+                 f"At worst nobody bought the plates. Then the count misses ten of them and finds {price} cr that have to go back: {earned} − {cost} = {up(earned + low)} cr. "
+                 "The verdict is unknown, as it is if nobody types anything. It is the same if somebody types that the watch used them up.",
+                 "Each of these cases is a full set of books, and every count stands in it. What a count misses or finds there, and what nobody counted there, is open too ([203]). "
+                 "So the two ends are the widest of several reports: one with the entry for each moment that it may have had, and one without it. An entry that nobody can show never makes an answer surer than silence.")
+        self.row("805", "A sale that nobody can show", up(shown), up(earned + low), "unknown", "The shop")
+        self.has("203", "A manager's word does not clear a line, and an entry without a record does not keep one from opening ([805] (14)).")
+
+    def test_805_the_only_sale(self):
+        cost, price, units, patron = 80, 76, 10, 5
+        pays = lambda sold, result: sold > 0 and result >= 0
+        found = ("count", units, 0)
+        told, silent = one_case([("in", units, cost), ("out", units, price), found]), one_case([("in", units, cost), found])
+        shown, without = patron + told[0], patron + silent[0]
+        self.assertEqual([(shown, pays(price, shown)), (without, pays(0, without))], [(1, True), (5, False)])
+        self.has("805", f"Somebody types that the shop sold {units} plates that cost {cost} cr, for {price} cr. A patron gave {patron} cr: {patron} + {price} − {cost} = {up(shown)} cr. "
+                 f"A count finds the ten plates on the shelf, so at worst nobody bought them. Then the shop has {without} cr, which is more, but it sold nothing. "
+                 "A purpose that sold nothing does not pay ([607] (6)), so the verdict is unknown.",
                  "If one verdict differs, the item is material. The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)).")
+        self.row("805", "The only sale", up(shown), f"{up(without)}, and nothing sold", "unknown", "The shop")
+
+    def test_805_a_receipt_that_explains_a_count(self):
+        earned, units, cost, left, sold, price = 100, 5, 30, 2, 3, 6
+        bought, sale, count = ("in", units, cost), ("out", sold, price), ("count", left, 0)
+        moments = [one_case(steps) for steps in ([sale, bought, count], [bought, sale, count], [bought, count, sale])]
+        self.assertEqual([short > 0 for *_, short in moments], [True, False, True])
+        gone, (low, high) = share(cost, [sold, left])[0], widest(moments, one_case([bought, count]))
+        self.assertEqual((gone, earned + moments[1][0], earned + low, earned + high), (18, 88, 82, 100))
+        self.has("805", f"The shop earned {earned} cr with crates. On day 1 it buys {units} water for {cost} cr, and on day 7 somebody counts {left}. The {sold} that are missing cost {cost} × {sold} ÷ {units} = {gone} cr. "
+                 f"A receipt says that {sold} water brought {price} cr, but not when. If that was since day 1, nothing is missing: {earned} + {price} − {gone} = {up(earned + moments[1][0])} cr. "
+                 "Before day 1 there was no water that could leave. "
+                 f"If the receipt belongs to another period, at worst the {sold} are lost: {earned} − {gone} = {up(earned + low)} cr. The shop pays for certain.")
+        self.row("805", "A receipt that explains a count", up(earned), up(earned + low), "pays, at both ends", "The shop")
 
     def test_805_one_receipt_twice(self):
         rent = 50
@@ -3112,7 +3165,7 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. "
+        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), what a count misses or finds ((14)), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. "
                  "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
                  "A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. "
                  "If a pool then holds too little, the rest came in without a price ([203] (7)). "
@@ -3150,7 +3203,7 @@ class Examples(Text):
                  f"That is less than {exact(shown)}, so the first round leaves both out, and 50 − 100 = {up(both // 100)} cr. "
                  f"Whoever adds up what each half changes gets {exact(shown)} − 2 × {exact(shown - one)} = +{exact(shown - 2 * (shown - one))} cr, and calls it certain.",
                  "Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows.",
-                 "Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none.",
+                 "Do it twice: start from the books with every open entry in them, one without a time at its first moment, and from the books with none.",
                  "In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again.",
                  "Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way.")
         self.drawn('T["Try every item alone<br/>and every two together"]', 'U["Turn all that hurt alone,<br/>or the two that<br/>hurt most"]', "W -- yes --> T", "W -- no --> E")
@@ -3191,9 +3244,11 @@ class Examples(Text):
         back_for = lambda price: undone(cost, price, back)["result"]
         self.assertEqual([shop(fakes) for fakes in (0, 1, 2)], [-50, 120, 120])
         self.assertEqual(in_rounds(lambda line: shop(len(line)), (1, 2), [1, 2]), -50)
-        self.has("805", f"Somebody types that the shop sold Kestrel 10 crates for {typed} cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
+        self.assertEqual(share(320, [10, 30])[0], cost)
+        self.has("805", f"40 crates were there when the books began, and they cost {cost // 10} cr each. Somebody types that the shop sold Kestrel 10 of them for {typed} cr on day 1. "
+                 f"On day 3 the shop really sells Kestrel 10 that cost {cost} cr, for {real} cr. On day 5 it buys 10 back for {back} cr. "
                  f"That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: {real} − {cost} = {up(shop(1))} cr. "
-                 f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The verdict is unknown.")
+                 f"Without the typed sale the real one is undone, and {real} − {back} = {up(shop(0))} cr. The count then misses ten crates, but no purpose had brought them in. The verdict is unknown.")
 
     def test_805_a_typed_purchase_in_front_of_a_real_sale(self):
         units, cost, typed, real = 10, 100, 10, 90
@@ -3324,6 +3379,7 @@ class Examples(Text):
         self.assertEqual([early, late, *ends], [7200, 3600, -200, 3400])
         self.assertEqual(moments([("out", 9, 0)], ("in", 10, 8000), of=0), [7200])
         self.has("805", "An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). "
+                 "Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment. "
                  "The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). "
                  "So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.",
                  f"The shop made {made} cr with crates and holds 10 water that cost 80 cr. On day 2 it buys 20 more for 40 cr. A receipt says that 9 water brought {brings} cr, but not when. "
@@ -3391,7 +3447,7 @@ class Examples(Text):
         worst = lambda counted: (cash if counted else 0) - loan
         self.assertEqual([worst(True), worst(False)], [-200, -300])
         self.row("805", "Entry, correction ([204]) or result without a record, or that somebody only asserts",
-                 "It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
+                 "It did not happen, and the counts stand ((14)). Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
         self.has("805", f"The first entry of the books names {cash} cr, a hauler of {ship} cr and a loan of {loan} cr. No record stands behind it, and later somebody counts the {cash} cr. "
                  f"The books show {cash} + {ship} − {loan} = {cash + ship - loan} cr. At worst there was no hauler, and the loan is real: {cash} − {loan} = {up(worst(True))} cr.")
 

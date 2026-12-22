@@ -540,7 +540,7 @@ flowchart LR
 
 1. Book the difference at the time of the count, in its own unit, with basis `unexplained`. Goods found are unpriced ([303]). Goods missing leave at the cost of their pool.
 2. Open lines stay outside the result. Net assets show them on their own line.
-3. Give no cause without evidence. A manager's word does not clear a line.
+3. Give no cause without evidence. A manager's word does not clear a line, and an entry without a record does not keep one from opening ([805] (14)).
 4. Show found and missing apart, each with amount, number, oldest age, who is looking into it and what evidence is needed.
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
@@ -597,6 +597,7 @@ flowchart LR
 2. The same evidence and the same policy always give the same books. What was booked before plus the corrections equals a fresh start with all evidence.
 3. If only an amount was wrong, book the difference. If the time, or who, where or what for was wrong, take the whole entry back and book it again.
 4. A correction needs a record too ([805]). A changed entry may name the old record again. An entry that is only taken back needs another one, because the old one shows that it happened.
+5. What was taken back did not happen. No sum, verdict, number of deals or limit in days uses it. Only the list of corrections names it.
 
 > **Example.** A closed week reported a profit of 12 cr. A fuel receipt of 3 cr for that week arrives. This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.
 
@@ -604,7 +605,7 @@ flowchart LR
 
 > **Example, a bill typed away.** The shop earns 20 cr. Vega repairs it for 50 cr, payable later, so the result is 20 − 50 = −30 cr. Somebody takes the bill back and shows nothing for it. The books say +20 cr. At worst the bill stands, and the result is −30 cr. The receipt of the bill does not help: it shows that the bill is there.
 
-> **Example, a purchase typed away.** The shop's ten plates cost 100 cr. It buys ten more from Vega for 210 cr, and two days later Vega buys ten for 200 cr. So nothing was bought or sold ([317] (6)), and 200 − 210 = −10 cr. Then somebody types that the purchase never was, and names its receipt. The books say 200 − 100 = +100 cr. At worst the purchase stands, and it is −10 cr.
+> **Example, a purchase typed away.** The shop's ten plates cost 100 cr. It buys ten more from Vega for 210 cr, and two days later Vega buys ten for 200 cr. So nothing was bought or sold ([317] (6)), and 200 − 210 = −10 cr. Then somebody types that the purchase never was, and names its receipt. The books say 200 − 100 = +100 cr. At worst the purchase stands, and it is −10 cr. The ten plates that a count still finds say so too.
 
 ### 205 · Events in one tick
 
@@ -2397,18 +2398,19 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), what a count misses or finds ((14)), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
-10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
-11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two.
+10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). Goods cannot leave before they came: a moment at which the books would run short ([203] (7)) counts only if they would at every moment. The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
+11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at its first moment, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two.
 12. Under each open verdict list the items that could change it, alone or with others, each with what would settle it and whom to ask. Take each one at its best and the rest at their worst: the one that lifts the answer most stands first. What can no longer change the verdict needs no search.
 13. A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).
+14. Each of these cases is a full set of books, and every count stands in it. What a count misses or finds there, and what nobody counted there, is open too ([203]). So the two ends are the widest of several reports: one with the entry for each moment that it may have had, and one without it. An entry that nobody can show never makes an answer surer than silence.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
   I(["One open item,<br/>or all together"]) --> T["The worst and the best<br/>it can turn out to be"]
-  T --> F["What follows from it:<br/>costs, undone deals"]
+  T --> F["What follows from it:<br/>costs, counts, undone deals"]
   F --> P["Whose loss<br/>it would be"]
   P --> V["Every verdict again,<br/>at both ends"]
   V --> S{{"The same answer<br/>at both ends?"}}
@@ -2440,7 +2442,7 @@ flowchart LR
 | Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something | It paid with that money, up to its sum and the earliest sale first. These sales brought that much less, and so much of the aid cost nothing | It paid with money of its own |
 | Dear both ways: an `independent` party paid the group more than others bid ([403]), or gave it something for nothing, and less than the idle limit ([318]) before or after, the group paid it more than others ask | The smaller of the two excesses only went to and fro, the earliest sale first. The sale or the gift brought that much less, and what was bought cost that much less. A thing without an independent price is printed as "price not tested" | Both were agreed apart |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]). A friend's low price counts once the goods are sold, used or lost | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
-| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
+| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen, and the counts stand ((14)). Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it | It was for that purpose, with all that is open about it, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
@@ -2482,7 +2484,9 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A sale without a time | +10 | −2 | `unknown` | The shop |
 | Two without a time | +10 | −10 | `unknown` | The shop |
 | Seven days between two deals | +100 | −10 | `unknown` | The shop |
-| A sale that nobody can show | +120 | 0, and nothing sold | `unknown` | The shop |
+| A receipt that explains a count | +100 | +82 | `pays`, at both ends | The shop |
+| A sale that nobody can show | +56 | −20 | `unknown` | The shop |
+| The only sale | +1 | +5, and nothing sold | `unknown` | The shop |
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
 | A typed sale in front of a real one | +120 | −50 | `unknown` | The shop |
 | A typed purchase in front of a real sale | +80 | −10 | `unknown` | The shop |
@@ -2513,7 +2517,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 17 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 19 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
@@ -2533,11 +2537,15 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 > **Example, seven days between two deals.** A report covers two weeks. The shop holds 10 plates that cost 100 cr, and on day 12 it sells ten to Vega for 200 cr: 200 − 100 = +100 cr. A receipt seen on day 11 says that it had bought ten from Vega for 210 cr, but not when. If that was before day 12 − 7 = 5, ten plates cost 10 × 310 ÷ 20 = 155 cr, and 200 − 155 = +45 cr. If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr. Whoever tries only the start calls the shop sure to pay. The verdict is `unknown`.
 
-> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`. So it is if the sale brought 76 cr and a patron gave 5 cr: 5 + 76 − 80 = +1 cr. Without the sale the shop has 5 cr, which is more, but it sold nothing.
+> **Example, a receipt that explains a count.** The shop earned 100 cr with crates. On day 1 it buys 5 water for 30 cr, and on day 7 somebody counts 2. The 3 that are missing cost 30 × 3 ÷ 5 = 18 cr. A receipt says that 3 water brought 6 cr, but not when. If that was since day 1, nothing is missing: 100 + 6 − 18 = +88 cr. Before day 1 there was no water that could leave. If the receipt belongs to another period, at worst the 3 are lost: 100 − 18 = +82 cr. The shop `pays` for certain.
+
+> **Example, a sale that nobody can show.** The shop earned 60 cr with water and holds 10 plates that cost 80 cr. A raid takes them, and nobody says so. Somebody types that Vega bought them for 76 cr, and a friend puts that money into the treasury, so every count fits. The books show 60 + 76 − 80 = +56 cr. At worst nobody bought the plates. Then the count misses ten of them and finds 76 cr that have to go back: 60 − 80 = −20 cr. The verdict is `unknown`, as it is if nobody types anything. It is the same if somebody types that the watch used them up.
+
+> **Example, the only sale.** Somebody types that the shop sold 10 plates that cost 80 cr, for 76 cr. A patron gave 5 cr: 5 + 76 − 80 = +1 cr. A count finds the ten plates on the shelf, so at worst nobody bought them. Then the shop has 5 cr, which is more, but it sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 
 > **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
 
-> **Example, a typed sale in front of a real one.** Somebody types that the shop sold Kestrel 10 crates for 250 cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost 80 cr, for 200 cr. On day 5 it buys 10 back for 250 cr. That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: 200 − 80 = +120 cr. Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.
+> **Example, a typed sale in front of a real one.** 40 crates were there when the books began, and they cost 8 cr each. Somebody types that the shop sold Kestrel 10 of them for 250 cr on day 1. On day 3 the shop really sells Kestrel 10 that cost 80 cr, for 200 cr. On day 5 it buys 10 back for 250 cr. That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: 200 − 80 = +120 cr. Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The count then misses ten crates, but no purpose had brought them in. The verdict is `unknown`.
 
 > **Example, a typed purchase in front of a real sale.** The shop sells Vega 10 plates that cost 100 cr, for 90 cr. Somebody types that it had bought 10 from Vega the day before, for 10 cr. Then these go back to Vega ([317] (6)), and 90 − 10 = +80 cr. Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.
 
@@ -3532,7 +3540,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed with their cost and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Everything is counted wherever it is: ships, and what is set aside, in a job, on its way or with others. A count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
-| [204] | Reverse and correct | A table of six cases, when to issue again, when the whole entry goes back, and a record for each correction | Forward | A late receipt of 3 cr reads like a new cost of this week |
+| [204] | Reverse and correct | A table of six cases, when to issue again, when the whole entry goes back, and a record for each correction. What was taken back did not happen | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first, a write-down later, a count last | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day before or after, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
 | [207] | none | Reset, rollback of an event or of one side of it, new version, swap. One set of books for each epoch | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
@@ -3594,7 +3602,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from. The statement decides the verdict of each purpose, and the flow report takes it from there | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, of customers who owe more than they ever paid, of dear deals both ways, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, of customers who owe more than they ever paid, of dear deals both ways, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit. Every count stands in every case, so an entry that nobody can show makes no answer surer | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. What must be paid back even after a loss is a debt. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
