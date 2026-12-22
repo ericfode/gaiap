@@ -188,12 +188,16 @@ def exact(cents):
     return f"{cents // 100:,}.{cents % 100:02d}"
 
 
-Step = collections.namedtuple("Step", "name start end takes gives pays needs", defaults=({}, {}, 0, ()))
+Step = collections.namedtuple("Step", "name start end takes gives pays", defaults=({}, {}, 0))
 Outcome = collections.namedtuple("Outcome", "works failed stock cash lowest")
 
 
+def staffed(step, source, target, *crew):
+    return step._replace(takes={**step.takes, **{(source, who): 1 for who in crew}}, gives={**step.gives, **{(target, who): 1 for who in crew}})
+
+
 def follow(stock, cash, steps, floors=None, deadline=math.inf):
-    left, busy, lowest = collections.Counter(stock), {}, cash
+    left, lowest = collections.Counter(stock), cash
     waiting, running = sorted(steps, key=lambda s: (s.start, s.name)), []
     for moment in sorted({t for s in steps for t in (s.start, s.end)}):
         for step in [s for s in running if s.end == moment]:
@@ -201,7 +205,7 @@ def follow(stock, cash, steps, floors=None, deadline=math.inf):
             running.remove(step)
         starting = [s for s in waiting if s.start == moment]
         while starting:
-            ready = next((s for s in starting if all(left[k] >= n for k, n in s.takes.items()) and all(busy.get(r, -math.inf) <= moment for r in s.needs)), None)
+            ready = next((s for s in starting if all(left[k] >= n for k, n in s.takes.items())), None)
             if ready is None:
                 return Outcome(False, starting[0].name, left, cash, lowest)
             starting.remove(ready)
@@ -209,7 +213,6 @@ def follow(stock, cash, steps, floors=None, deadline=math.inf):
             left.subtract(ready.takes)
             cash -= ready.pays
             lowest = min(lowest, cash)
-            busy.update({r: ready.end for r in ready.needs})
             if ready.end == moment:
                 left.update(ready.gives)
             else:
@@ -958,9 +961,9 @@ class Examples(Text):
         self.row("501", "Floors for stock and cash", "Before the period", f"{opening} water, 100 cr", "The opening amounts are the floors")
         self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
         self.row("501", "Sellers, prices, depth, time of quote", "At the close", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
-        self.row("501", "Capacity: pilots, holds, runs, by date", "At the close", "1 hauler, 10 units", "Unknown")
-        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "What the period paid for it ([504] (9))")
-        self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Every debt in the books counts as due")
+        self.row("501", "Pilots, ships with the room in their holds, slots: where each stands and from when", "At the close", "pilot-1 and a hauler for 10 units at Aurora", "Unknown")
+        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "The running costs of the period ([504] (9))")
+        self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Every debt that does not count already ([504] (9))")
         self.row("501", "The plan ([503])", "At the close", f"Buy {used} water at Aurora", "Buy what is missing at the place itself")
         for name, units in (("Opening", opening), ("Bought", 0), ("Used for guests", up(-used)), ("Closing by the books", opening - used), ("Counted", opening - used), ("Unexplained", 0)):
             self.row("502", name, units)
@@ -977,9 +980,11 @@ class Examples(Text):
 
     def test_503_two_plans_for_one_station(self):
         water, fuel, there = ("aurora", "water"), ("aurora", "fuel"), ("hold", "water")
-        stock, floors, cash, sales = {water: 6, fuel: 20, ("borealis", "ask"): 5}, {water: 10, fuel: 20}, 152, 52
-        fetch = [Step("Fly to Borealis with 4 fuel", 0, 2, {fuel: 4}, {}, 0, ("hauler",)), Step("Buy 4 water at 9 cr", 2, 2, {("borealis", "ask"): 4}, {there: 4}, 4 * 9),
-                 Step("Fly back with 4 fuel", 2, 4, {fuel: 4, there: 4}, {water: 4}, 0, ("hauler",)), Step("Buy 8 fuel at 2 cr", 4, 4, {}, {fuel: 8}, 8 * 2)]
+        crew = ("pilot-1", "hauler")
+        stock = {water: 6, fuel: 20, ("borealis", "ask"): 5, **{("aurora", who): 1 for who in crew}}
+        floors, cash, sales = {water: 10, fuel: 20}, 152, 52
+        fetch = [staffed(Step("Fly to Borealis with 4 fuel", 0, 2, {fuel: 4}), "aurora", "borealis", *crew), Step("Buy 4 water at 9 cr", 2, 2, {("borealis", "ask"): 4}, {there: 4}, 4 * 9),
+                 staffed(Step("Fly back with 4 fuel", 2, 4, {fuel: 4, there: 4}, {water: 4}), "borealis", "aurora", *crew), Step("Buy 8 fuel at 2 cr", 4, 4, {}, {fuel: 8}, 8 * 2)]
         self.row("503", "The station fetches 4 water from Borealis", "Done at", "Water", "Fuel", "Cash, cr")
         self.row("503", "Counted at the close", "0 h", stock[water], stock[fuel], cash)
         before = cash
@@ -999,15 +1004,50 @@ class Examples(Text):
         self.row("503", "Verdict", *[restored(True, True, sales - cost, False) for cost in costs])
 
     def test_503_a_plan_fails_at_the_first_step_that_cannot_happen(self):
-        ore, plate = ("foundry", "ore"), ("foundry", "plate")
-        run = lambda name, start: Step(name, start, start + 1, {ore: 3}, {plate: 1, ore: 0}, 0, ("smelter",))
-        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (True, None))
-        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 0)], {plate: 2}, 2)[:2], (False, "second"))
-        self.assertEqual(follow({ore: 5}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (False, "second"))
-        self.assertEqual(follow({ore: 6}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 1)[:2], (False, "second"))
+        ore, plate, slot = ("foundry", "ore"), ("foundry", "plate"), ("foundry", "smelter")
+        run = lambda name, start: staffed(Step(name, start, start + 1, {ore: 3}, {plate: 1}), "foundry", "foundry", "smelter")
+        self.assertEqual(follow({ore: 6, slot: 1}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (True, None))
+        self.assertEqual(follow({ore: 6, slot: 1}, 0, [run("first", 0), run("second", 0)], {plate: 2}, 2)[:2], (False, "second"))
+        self.assertEqual(follow({ore: 5, slot: 1}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 2)[:2], (False, "second"))
+        self.assertEqual(follow({ore: 6, slot: 1}, 0, [run("first", 0), run("second", 1)], {plate: 2}, 1)[:2], (False, "second"))
         eager = [Step("fly", 0, 2, {plate: 1}, {}), run("first", 0)]
-        self.assertEqual(follow({ore: 6}, 0, eager, {}, 2)[:2], (False, "fly"))
-        self.has("503", "What a step gives is there when the step ends.", "a ship, slot or offer that another step is using")
+        self.assertEqual(follow({ore: 6, slot: 1}, 0, eager, {}, 2)[:2], (False, "fly"))
+        self.has("503", "What a step gives is there when the step ends.", "The plan fails at the first step that takes what is not there. Name that step.")
+
+    def test_503_one_pilot_flies_one_ship_from_where_it_stands(self):
+        hours, home = 4, {("aurora", "pilot-1"): 1, ("aurora", "hauler"): 2}
+        trip = lambda name, start: staffed(Step(name, start, start + hours), "aurora", "aurora", "pilot-1", "hauler")
+        self.assertEqual(follow(home, 0, [trip("one", 0), trip("two", 0)])[:2], (False, "two"))
+        in_turn = [trip("one", 0), trip("two", hours)]
+        self.assertTrue(follow(home, 0, in_turn).works)
+        self.has("503", "Two haulers stand at Aurora, but only pilot-1 can fly.", f"both leave at 0 h and are back after {hours} h",
+                 f"One after the other, the trips end after {in_turn[0].end} h and after {hours} + {hours} = {in_turn[1].end} h.")
+        away = [staffed(Step("out", 0, 2), "aurora", "borealis", "pilot-1", "hauler"), staffed(Step("from the mine", 2, 4), "quarry", "aurora", "pilot-1", "hauler")]
+        self.assertEqual(follow(home, 0, away)[:2], (False, "from the mine"))
+        room, load = ("hauler", "room"), lambda units: Step("haul", 0, 2, {("quarry", "ore"): units, ("hauler", "room"): units}, {("aurora", "ore"): units, ("hauler", "room"): units})
+        self.assertTrue(follow({("quarry", "ore"): 30, room: 10}, 0, [load(10)]).works)
+        self.assertEqual(follow({("quarry", "ore"): 30, room: 10}, 0, [load(11)])[:2], (False, "haul"))
+
+    def test_503_no_plan_that_works_uses_a_pilot_or_ship_twice(self):
+        pick, seen, places = random.Random(5031), collections.Counter(), ("aurora", "borealis")
+        for _ in range(4000):
+            stands = {who: pick.choice(places) for who in ("pilot-1", "pilot-2", "hauler", "barge")}
+            steps = []
+            for n in range(pick.randrange(1, 4)):
+                start, crew = pick.randrange(6), (pick.choice(("pilot-1", "pilot-2")), pick.choice(("hauler", "barge")))
+                steps.append((staffed(Step(f"step {n}", start, start + pick.randrange(1, 4)), pick.choice(places), pick.choice(places), *crew), crew))
+            got = follow({(place, who): 1 for who, place in stands.items()}, 0, [step for step, _ in steps])
+            possible = True
+            for who, place in stands.items():
+                now, free = place, 0
+                for step, _ in sorted((s for s in steps if who in s[1]), key=lambda s: (s[0].start, s[0].name)):
+                    source, = [spot for spot, name in step.takes if name == who]
+                    possible &= step.start >= free and source == now
+                    now, = [spot for spot, name in step.gives if name == who]
+                    free = step.end
+            self.assertEqual(got.works, possible)
+            seen[got.works] += 1
+        self.assertGreater(min(seen.values()), 300)
 
     def test_503_usual_losses(self):
         before, now = [35, 55], 0
@@ -1109,8 +1149,53 @@ class Examples(Text):
     def test_504_the_books_set_the_least(self):
         sales, units, price, stated, paid = 52, 4, 12, 0, 30
         cost, other = units * price, max(stated, paid)
-        self.has("504", f"Water costs {price} cr, so four cost {cost} cr. The issuer states no other cash, but the period paid {paid} cr of rent. "
+        self.has("504", f"Water costs {price} cr, so four cost {cost} cr. The issuer states no other cash, but the period cost {paid} cr of rent. "
                  f"The surplus is {sales} − {other} − {cost} = {up(sales - other - cost)} cr, and not {sales} − {stated} − {cost} = {up(sales - stated - cost)} cr.")
+
+    def test_504_when_a_bill_is_paid_changes_nothing(self):
+        pick, fooled = random.Random(5049), 0
+        for _ in range(300):
+            sales, rent, water, loan = (pick.randrange(200) for _ in range(4))
+            answers, careless = set(), set()
+            for bill, supply in itertools.product(("at once", "owed", "in advance"), ("before the close", "on credit", "after the close")):
+                paid = {"rent": 0 if bill == "owed" else rent, "water": water if supply == "before the close" else 0}
+                debts = [("loan", loan)] + [("running cost", rent)] * (bill == "owed") + [("step of the plan", water)] * (supply == "on credit")
+                answers.add(sales - rent - water - sum(size for what, size in debts if what not in ("running cost", "step of the plan")))
+                careless.add(sales - paid["rent"] - water - sum(size for _, size in debts))
+            self.assertEqual(answers, {sales - rent - water - loan})
+            fooled += len(careless) > 1
+        self.assertGreater(fooled, 200)
+        self.row("504", "Payments due", "Debts that fall due before the horizon or have no date", "Debts for running costs of the period and for purchases that are steps of the plan")
+        self.has("504", "So it changes nothing whether a bill is paid early, at once or late.", "If the rent is still owed at the close, the answer is the same.")
+
+    def test_504_a_sale_and_its_replacement_stand_together(self):
+        spot = ("aurora", "water")
+
+        def surplus(opening, floor, used, sold, price, offer, guests):
+            steps, offers = buy_here({spot: opening - used - sold}, {spot: max(opening, floor)}, {spot: [(offer, 999)]})
+            plan = follow({spot: opening - used - sold, **offers}, 0, steps, {spot: max(opening, floor)}, 1)
+            self.assertTrue(plan.works)
+            return guests + sold * price + plan.cash
+
+        opening, floor, used, sold, price, guests = 20, 10, 4, 10, 14, 52
+        both, back = surplus(opening, floor, used, sold, price, price, guests), used + sold
+        self.assertEqual(both, surplus(opening, floor, used, 0, price, price, guests))
+        self.has("504", f"The station starts with {opening} water. It uses {used} for its guests and sells {sold} for {sold * price} cr. Enough water is on offer at {price} cr. "
+                 f"Both sides count: {guests} + {sold * price} − {price} × {back} = {up(both)} cr, as if the {sold} had never been sold. "
+                 f"To leave out the {sold * price} cr and still replace the water would give {guests} − {price} × {back} = {up(guests - price * back)} cr.")
+        pick = random.Random(5044)
+        for _ in range(300):
+            opening, floor = pick.randrange(4, 40), pick.randrange(40)
+            used, price, offer = pick.randrange(opening), pick.randrange(1, 20), pick.randrange(1, 20)
+            sold = pick.randrange(opening - used)
+            self.assertEqual(surplus(opening, floor, used, sold, price, offer, guests) - surplus(opening, floor, used, 0, price, offer, guests), sold * (price - offer))
+
+    def test_504_a_patron(self):
+        paid, services, others, water = 52, 4, 10, 12
+        fair, cost = services * others, services * water
+        self.has("504", f"A friend pays {paid} cr for {services} services. Other guests pay {others} cr for one. So {services} × {others} = {fair} cr are collections, and {paid} − {fair} = {paid - fair} cr are support. "
+                 f"With water at {water} cr the surplus is {fair} − {cost} = {up(fair - cost)} cr without support and {up(fair - cost)} + {paid - fair} = {up(paid - cost)} cr with it.")
+        self.assertEqual([restored(True, True, surplus, False) for surplus in (fair - cost, paid - cost)], ["draws-on-capital", "self-maintaining"])
 
     def test_505_break_even_and_the_rescue_service(self):
         sales = 5200
@@ -1139,8 +1224,9 @@ class Examples(Text):
         need, trip, makes, uses = 40, 6, 25, 5
 
         def chain(runs, on_hand):
-            steps = [Step(f"run {n}", n, n + 1, {mine: uses}, {mine: makes}, 0, ("refinery",)) for n in range(runs)]
-            return follow({mine: on_hand}, 0, [*steps, Step("trip", runs, runs + 1, {mine: need + trip}, {tank: need}, 0, ("tanker",))], {tank: need, mine: on_hand}, runs + 1)
+            steps = [staffed(Step(f"run {n}", n, n + 1, {mine: uses}, {mine: makes}), "foundry", "foundry", "refinery") for n in range(runs)]
+            steps.append(staffed(Step("trip", runs, runs + 1, {mine: need + trip}, {tank: need}), "foundry", "aurora", "tanker"))
+            return follow({mine: on_hand, ("foundry", "refinery"): 1, ("foundry", "tanker"): 1}, 0, steps, {tank: need, mine: on_hand}, runs + 1)
 
         self.assertEqual([chain(2, uses)[:2], chain(3, uses)[:2], chain(3, 0)[:2]], [(False, "trip"), (True, None), (False, "run 0")])
         self.has("506", "The first run needs its own inputs on hand.", "the plan fails ([503])")
@@ -1149,8 +1235,8 @@ class Examples(Text):
         batch, needed = ("refinery", "batch"), 2
 
         def plan(*pilots):
-            steps = [Step(f"batch {n}", 0, 1, {}, {batch: 1}, 0, (pilot,)) for n, pilot in enumerate(pilots)]
-            return follow({}, 0, steps, {batch: needed}, 1)
+            steps = [staffed(Step(f"batch {n}", 0, 1, {}, {batch: 1}), "refinery", "refinery", pilot) for n, pilot in enumerate(pilots)]
+            return follow({("refinery", pilot): 1 for pilot in pilots}, 0, steps, {batch: needed}, 1)
 
         alone = plan("pilot-1", "pilot-1")
         self.assertEqual(alone[:2], (False, "batch 1"))

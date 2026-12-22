@@ -1229,6 +1229,7 @@ flowchart TD
 | [317] | Showing what a friend's price should have been |
 | [404] | What the next unit costs |
 | [503], [505] | Pricing the plan |
+| [504] | What is support in a friend's payment |
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
 
@@ -1318,9 +1319,9 @@ flowchart TD
 | One step of growth that can be measured | Before the period | A fifth service | Growth is not tested |
 | Stock counted now | At the close | 6 water | Unknown |
 | Sellers, prices, depth, time of quote | At the close | 5 at 14 cr | Unknown, unless known limits already prove a shortage |
-| Capacity: pilots, holds, runs, by date | At the close | 1 hauler, 10 units | Unknown |
-| Other cash the operation needs each cycle | At the close | 0 cr | What the period paid for it ([504] (9)) |
-| Payments due before the horizon | At the close | 0 cr | Every debt in the books counts as due |
+| Pilots, ships with the room in their holds, slots: where each stands and from when | At the close | `pilot-1` and a hauler for 10 units at Aurora | Unknown |
+| Other cash the operation needs each cycle | At the close | 0 cr | The running costs of the period ([504] (9)) |
+| Payments due before the horizon | At the close | 0 cr | Every debt that does not count already ([504] (9)) |
 | The plan ([503]) | At the close | Buy 4 water at Aurora | Buy what is missing at the place itself |
 
 1. Set the baseline, the first five inputs, before the period starts, with its date. The report prints that date.
@@ -1353,9 +1354,9 @@ flowchart TD
 
 **Price a plan that can really happen by the deadline and replaces everything that was used up.**
 
-1. A plan is one list of steps for all services of the group: buy, make, move, repair. Each step says where, when it starts and ends, what it takes, what it gives, and which ship, slot or offer it needs.
-2. Follow the steps in the order of time, from the stock that was counted. The plan fails at the first step that takes what is not there, or a ship, slot or offer that another step is using ([401]). Name that step.
-3. What a step gives is there when the step ends. A chain that needs its own output needs a first supply on hand. Goods with others count only if they can be called back in time.
+1. A plan is one list of steps for all services of the group: buy, make, move, repair. Each step says where and when it starts and ends, what it takes and what it gives.
+2. A step also takes the pilot, the ship with room for the load, the slot and the part of an offer that it needs ([401]). It gives pilot, ship and slot back where it ends. What a step gives is there when the step ends.
+3. Follow the steps in the order of time, from what was counted at the close. The plan fails at the first step that takes what is not there. Name that step. A chain that needs its own output needs a first supply on hand. Goods with others count only if they can be called back in time.
 4. By the deadline the plan brings every stock and every ship back to where it stood at the start of the period, or to its floor if that is higher. So it replaces what was sold, used and lost, and what the replacements use up themselves ([506]).
 5. Goods bought during the period are steps already done, at the average price that was paid. What was bought beyond the units that left and the units that were missing to the floor is new stock. It is no part of the plan.
 6. The cost of the plan is the cash of all its steps, at independent prices ([403]), with taxes, fees and repairs. Too little cash does not make a plan fail. It shows in [504].
@@ -1379,6 +1380,8 @@ flowchart TD
 | Surplus from 52 cr of receipts | 52 − 56 = −4 | 52 − 52 = 0 |
 | Verdict | `draws-on-capital` | `self-maintaining` |
 
+> **Example, one pilot.** Two haulers stand at Aurora, but only `pilot-1` can fly. In the plan both leave at 0 h and are back after 4 h. The second trip takes a pilot who is not there, so the plan fails. One after the other, the trips end after 4 h and after 4 + 4 = 8 h.
+
 > **Example, bought before the close.** The station buys its 4 water at 14 cr an hour before the close. The count shows 10 water, and nothing is missing. The step is done, and it still costs 56 cr: 52 − 56 = −4 cr, as if it had waited an hour.
 
 > **Example, usual losses.** Ships of 35 and 55 cr were lost in the last two periods and none in this one. The plan still pays (35 + 55 + 0) ÷ 3 = 30 cr for ships.
@@ -1389,17 +1392,22 @@ flowchart TD
 
 **What the receipts leave after everything used up has been replaced is all that growth can spend.**
 
-> **Cash surplus after replacement** = repeatable outside collections from operations − other cash the operation needs each time − cash needed for replacement − mandatory payments and required additions to protected cash
+> **Cash surplus after replacement** = repeatable collections from outside − other cash the operation needs each time − cash needed for replacement − mandatory payments and required additions to protected cash
 
 1. Use one horizon and one cash boundary for all parts of a plan. Keep each cash floor at its due date.
 2. If restoration is physically impossible, name the blocking limit instead of printing a surplus.
 3. The parts must not overlap. Count collections only if they can be used within the period.
-4. Repeatable collections are what customers paid for work that is finished. They exclude advances ([302]), new contributions, loans, sale of reserves, starter payouts and one-time recoveries ([602]).
-5. Print the surplus without support and with support, side by side. The one without support decides the verdict ([505]).
+4. Repeatable collections are what customers paid for finished work, goods and ships, and what insurers paid for losses that the plan makes good ([503] (4)). A sale or a loss and its replacement always stand together, also when a reserve was sold. Advances ([302]), contributions, loans, starter payouts and other one-time lines ([602]) never count.
+5. Print the surplus without support and with support, side by side. The one without support decides the verdict ([505]). What a related party paid above the independent price ([403]) is support here. Without such a price all of it is. For an unknown party the answer is open ([805]).
 6. Print the lowest cash on the way, and any bridge loan that covers it.
 7. Bridge from the result to this amount: timing of collection and payment, one-time flows, historical cost that replacement supersedes, replacement outlays, cash commitments outside the result. Coming from operating cash flow, adjust only for what is still different.
 8. Never count a purchase twice, or wear together with its full cash replacement, or an input both in a recipe and in a delivered price. Keep money saved for rare replacements apart from payments out of it.
-9. For other cash and for payments due the books set the least. Other cash is at least what the period paid for rent, pay, tax, fees and whatever else the plan does not cover, unless a record shows that it has ended. Payments due are at least the debts that fall due before the horizon or have no date.
+9. For other cash and for payments due the books set the least, as in the next table. So it changes nothing whether a bill is paid early, at once or late.
+
+| Part | At least | Not counted again |
+|---|---|---|
+| Other cash | What the running costs of the period took besides goods, paid or still owed: rent, pay, premiums, permits, tax, interest and fees, also those inside a job or a trip | What the plan has a step for. What a record shows to have ended |
+| Payments due | Debts that fall due before the horizon or have no date | Debts for running costs of the period and for purchases that are steps of the plan |
 
 | Station, four replacements at 14 cr | cr |
 |---|---:|
@@ -1412,7 +1420,11 @@ flowchart TD
 | Cash at the close | 152 |
 | **Lowest cash on the way,** replacement paid before the guests pay: 152 − 56 | 96 |
 
-> **Example, forgotten rent.** Water costs 12 cr, so four cost 48 cr. The issuer states no other cash, but the period paid 30 cr of rent. The surplus is 52 − 30 − 48 = −26 cr, and not 52 − 0 − 48 = +4 cr.
+> **Example, forgotten rent.** Water costs 12 cr, so four cost 48 cr. The issuer states no other cash, but the period cost 30 cr of rent. The surplus is 52 − 30 − 48 = −26 cr, and not 52 − 0 − 48 = +4 cr. If the rent is still owed at the close, the answer is the same. The debt does not count a second time.
+
+> **Example, a reserve is sold.** The station starts with 20 water. It uses 4 for its guests and sells 10 for 140 cr. Enough water is on offer at 14 cr. Both sides count: 52 + 140 − 14 × 14 = −4 cr, as if the 10 had never been sold. To leave out the 140 cr and still replace the water would give 52 − 14 × 14 = −144 cr.
+
+> **Example, a patron.** A friend pays 52 cr for 4 services. Other guests pay 10 cr for one. So 4 × 10 = 40 cr are collections, and 52 − 40 = 12 cr are support. With water at 12 cr the surplus is 40 − 48 = −8 cr without support and −8 + 12 = +4 cr with it.
 
 ### 505 · Test expansion
 
@@ -1969,7 +1981,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
-| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [607] (10) tests its price | It is independent |
+| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test its price | It is independent |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
@@ -2910,7 +2922,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
 | [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it | Forward | A floor that nobody named reads as zero |
 | [503] | Include what replacements use | The plan is a list of dated steps that a program follows. Without one: buy at the place. What was bought before the close is part of it, and so are losses that repeat | Shown only | One station is −4 with one plan and 0 with another, and no report says which it used |
-| [504] | Show support in a separate column | Surplus with and without support, and the lowest cash. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
+| [504] | Show support in a separate column. Leave out what a reserve brought | Surplus with and without support, and the lowest cash. A sale and its replacement both count. What a friend pays too much is support. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
 | [505] | The largest step that can be paid. Six results | One declared step. The same six results, with codes | Shown only | Two programs look for the largest step and find two |
 | [506] | none | Runs from net output and the chain's own use | Shown only | Two runs deliver 34 of 40 units |
 | [507] | none | One bad day at each place, also for a ship on its way | Shown only | 828 cr could not be replaced, and no report says so |

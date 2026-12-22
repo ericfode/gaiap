@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 246 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 54 |
+| settled | The text decides, and nothing else is missing | 250 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -142,6 +142,9 @@ flowchart LR
 | R84 | A gap is seen on day 2. The receipt that explains it only says that it was written on day 5 | Implementer | The event happened at the latest when the gap was first seen | [203], [202] | settled |
 | R85 | A store of ours is read for the first time on day 3. Is its content found, or was it there all along? | Implementer | A first count completes the opening. It is never income | [203], [101] | settled |
 | R86 | One filter lasts ten cycles. Is the use per cycle 0 or 1? | Implementer | Neither. Two whole numbers, and only the answer is rounded | [508] | settled, needs a format |
+| R87 | What a reserve brought is no repeatable collection, and the plan still has to replace the reserve. The same goods count twice against the group | Issuer | The plan brings back what was sold or lost. So its price or its insurance counts as well | [504], [503] | settled |
+| R88 | Rent that is still owed counts twice: as a cost of each cycle and as a debt that is due. Water bought on credit too | Issuer, implementer | A debt for a cost or a step of the period does not count again. When a bill is paid changes nothing | [504] | settled |
+| R89 | "Whatever else the plan does not cover" takes in a new facility | Implementer | Running costs besides goods, by the other side of the move | [504] | settled |
 
 ## The game does it, the standard did not
 
@@ -255,7 +258,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C50 | One side picks the public value after it has seen what it would draw | Lender | Name the value before it exists | [1107] | settled |
 | C51 | Supplies are bought an hour before the close. Nothing is missing, so replacing them seems free | Lender | Purchases of the period are steps of the plan that are already done, at the price paid | [503] | settled |
 | C52 | A low floor lets the stock above it pay for the service | Lender | The plan brings every stock back to where it stood. If it cannot, the group draws on its capital | [503], [505] | settled |
-| C53 | An advance for next month makes this week look self-maintaining | Lender | Only what was paid for finished work is a repeatable collection | [504] | settled |
+| C53 | An advance for next month makes this week look self-maintaining | Lender | Only what was paid for finished work and for things that left counts | [504] | settled |
 | C54 | A cent of insurance in two earlier weeks makes 100 cr of this week "repeat" | Buyer of shares | Only a period with at least a tenth of the amount counts | [602] | settled, needs code |
 | C55 | A loan to a friend is due in ten years, so nobody ever looks at it | Lender | A date counts for at most 30 days without evidence | [318] | settled, needs code |
 | C56 | A friend pays back a cent a week, and the claim stays fresh | Lender | A payment is evidence only if it was all that was due | [318] | settled, needs code |
@@ -278,6 +281,8 @@ Every command of the public API description of 21 December 2026 was held against
 | C73 | Amounts without a time, or after the end, vanish under the seal | Reader | The first have a line of their own, the others are counted | [1107], [202] | settled |
 | C74 | A partner is shown entries that stand under no seal | Partners | Entries from the published seal, and how many stay closed | [1108] | settled |
 | C75 | Dear inputs go into a long job on the last day, so nobody tests their price | Lender | A job is tested like its product | [306] | settled, needs a format |
+| C76 | The plan flies ten ships at once, and the group has one pilot. Or a ship leaves from where it is not, or carries more than its hold | Lender | A step takes its pilot, ship, room and slot where it starts, and gives them back where it ends | [503], [401], [501] | settled, needs a format |
+| C77 | A friend pays more than the water is worth, week after week, and the station seems to keep itself | Lender | What a friend pays above the independent price is support. The surplus without support decides | [504], [403] | settled |
 
 ## The standard asks, no program can answer
 
@@ -442,6 +447,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | Neither is there | [806], [317], [606] | settled, needs code |
 | D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
 | D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | Only goods that were made are compared with an ask | [607] | settled, needs code |
+| D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
@@ -478,6 +484,7 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 [317]: ../STANDARD.md#317--dealings-inside-the-group-and-with-friends
 [318]: ../STANDARD.md#318--nothing-sits-still
 [400]: ../STANDARD.md#400--what-a-resource-is-worth
+[401]: ../STANDARD.md#401--shared-constraints
 [402]: ../STANDARD.md#402--explaining-a-change
 [403]: ../STANDARD.md#403--independent-price
 [403.1]: ../STANDARD.md#4031--sharing-by-price
