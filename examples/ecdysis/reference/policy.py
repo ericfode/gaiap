@@ -106,7 +106,7 @@ def policy(export, entity, events, periods):
     prior, period = [None, *({key: str(value) for key, value in one.items()} for one in periods)][-2:]
     return {"format": "gaiap-policy/1", "entity": entity, "period": period, "prior": prior, "pools": "place", "materiality": "0",
             "purposes": purposes(export), "places": places(events, export), "parties": parties(export, events), "uses": [],
-            "quotes": quotes(export, entity), "baseline": None, "public": None}
+            "quotes": quotes(export, entity), "public": None}
 
 
 def left_out(export, entity, story):

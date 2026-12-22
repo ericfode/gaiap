@@ -32,7 +32,7 @@ CASH = {"as": "cash", "place": "treasury"}
 WEEK = 7 * 24 * 3600 * 1000
 POLICY = {"format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": "0", "toMs": "1000", "knownByMs": "2000"},
           "prior": None, "pools": "place", "materiality": "0", "purposes": [], "places": [], "parties": [], "uses": [],
-          "quotes": [], "baseline": None, "public": None}
+          "quotes": [], "public": None}
 
 
 def event(identity, kind, time, data, at=None, seen=None, known=None, evidence=True, revision=1, corrects=None):

@@ -109,7 +109,7 @@ impl Part {
         self.used || self.then != 0 || self.now != 0 || match axis {
             Axis::Purpose => self.busy || self.committed != 0 || self.life.revenue != 0 || self.life.cost != 0 || self.friendly() != Some(0) || self.life.friendly() != Some(0),
             Axis::Place => [self.holds, self.direct_holds, self.average, self.direct_average].iter().any(|sum| *sum != 0) || self.friendly() != Some(0),
-            Axis::Party => [self.ours, self.theirs, self.tied, self.gained, self.lost].iter().any(|sum| *sum != 0),
+            Axis::Party => [self.ours, self.theirs, self.tied, self.above, self.gained, self.lost].iter().any(|sum| *sum != 0),
         }
     }
 }

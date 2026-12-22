@@ -78,8 +78,7 @@ What the books cannot know from events: the period, who and what the names stand
  "places":[{"id":"aurora","parent":"system-1","kind":"station"},{"id":"treasury","parent":null,"kind":"account"}],
  "parties":[{"id":"vega","kind":"independent"},{"id":"pilot-3","kind":"member"}],
  "uses":[{"item":"water","place":"aurora","designation":"supply"}],
- "quotes":[{"item":"water","place":"aurora","side":"ask","price":"1400","depth":"5","atMs":"604000000"}],
- "baseline":null,"public":null}
+ "quotes":[{"item":"water","place":"aurora","side":"ask","price":"1400","depth":"5","atMs":"604000000"}],"public":null}
 ```
 
 | Field | Choices |
@@ -89,6 +88,20 @@ What the books cannot know from events: the period, who and what the names stand
 | `parties.kind` | `self` `member` `related` `independent` `autonomous` `authority` |
 | `pools` | `place` (default) or `entity`: the scope of moving average cost |
 | `uses.designation` | `supply` or `sale` |
+| `quotes.side` | `bid`: somebody buys. `ask`: somebody sells. `sold`: what outsiders really paid, `price` is the mean and `depth` the units |
+
+Everything below may be left out.
+
+| Field | Meaning |
+|---|---|
+| `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received`, `spent`, `hours`, `units:<item>`, `metric:<name>` |
+| `ways` | `[{"id":"mine-ore","gives":{"item":"ore","place":"foundry","units":"20"},"needs":[{"item":"fuel","place":"quarry","units":"4"}],"fees":"0","ship":"hauler","hoursMs":"14400000","most":null}]`: how you can get a good, one run each. A trip that carries is a way too: it needs the good in one place and gives it in another. `most`: units per turn |
+| `keep` | `[{"item":"water","place":"aurora","units":"10"}]`: the stock to be ready with. Without it, the opening stock |
+| `reserve` | The free credits you want to keep |
+| `turnMs` | The length of one turn of the wheel. Without it, the period |
+| `target` | `{"title":"Second Foundry","price":"48000000"}`: what you save for |
+| `haircut` | Taken off the mean price that outsiders paid, in parts of 10,000. `2000` if it is missing |
+| `limits.unexplained` | The gap that the books may have, in parts of 10,000 of all credits received and paid. `100` if it is missing |
 
 ## gaiap-statement/1
 

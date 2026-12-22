@@ -1122,7 +1122,7 @@ class Judged(States, Aiming, Owning, Bare, Counting, Lists, Lately, Dearly, Trus
         out += gap("bid-without-depth", [item for item, w in self.worths().items() if any(q.get("depth") is None for q in w["bids"])], "the units each bid takes")
         out += gap("bid-below-half", sorted({f"{q['item']}:{q['place']}" for q in self.hopes if int(q["atMs"]) <= self.now.known}), "a bid of at least half of what others ask")
         for side, absent, needs in (("no-materiality", self.limit == 0, "an amount, until then every open amount is material"),
-                                    ("no-baseline", self.p.get("baseline") is None, "the service to maintain"),
+                                    ("no-baseline", not self.p.get("keep"), "the service to maintain"),
                                     ("no-public-subjects", self.p.get("public") is None, "who the public counters belong to"),
                                     ("no-prior", self.p.get("prior") is None, "the period and cutoff of the report before")):
             out += gap(side, ["policy"] if absent else [], needs)

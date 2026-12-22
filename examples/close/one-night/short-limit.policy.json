@@ -60,7 +60,6 @@
  ],
  "uses": [],
  "quotes": [],
- "baseline": null,
  "public": null,
  "limits": {
   "idleMs": "60000"

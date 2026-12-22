@@ -385,7 +385,7 @@ class Translator:
         return {"format": "gaiap-policy/1", "entity": self.data["entity"], "pools": "place", "materiality": "0", "prior": None,
                 "period": {"fromMs": str(self.data["start"]), "toMs": str(self.data["end"]), "knownByMs": str(self.data["knowledge"])},
                 "purposes": list(purposes.values()), "places": [{"id": place, "parent": None, "kind": "place"} for place in sorted(self.places)],
-                "parties": [], "uses": [], "quotes": [], "baseline": None, "public": None}
+                "parties": [], "uses": [], "quotes": [], "public": None}
 
     def named(self, unit, account, at):
         lot, place, item = at.get("lot", ""), at.get("place", ""), at.get("item", "")

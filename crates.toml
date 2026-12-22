@@ -30,17 +30,25 @@ deps = ["core", "std", "wire", "posting"]
 path = "crates/book"
 deps = ["core", "std", "wire", "ledger", "tally"]
 
-[crate.restore]
-path = "crates/restore"
-deps = ["core", "std", "wire", "ledger", "tally"]
-
 [crate.close]
 path = "crates/close"
-deps = ["core", "std", "wire", "ledger", "tally", "restore"]
+deps = ["core", "std", "wire", "ledger", "tally"]
 
 [crate.flow]
 path = "crates/flow"
 deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.value]
+path = "crates/value"
+deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.wheel]
+path = "crates/wheel"
+deps = ["core", "std", "wire", "ledger", "tally", "value"]
+
+[crate.manage]
+path = "crates/manage"
+deps = ["core", "std", "wire", "ledger", "tally", "close", "flow", "value", "wheel"]
 
 [crate.format]
 checkout = "examples/zlib/format"
@@ -84,5 +92,5 @@ deps = ["core", "std", "witness", "wire"]
 
 [crate.gaiap]
 path = "crates/gaiap"
-deps = ["core", "std", "wire", "ledger", "tally", "topics", "book", "close", "flow", "restore", "seal", "attest", "intake"]
+deps = ["core", "std", "wire", "ledger", "tally", "topics", "book", "close", "flow", "value", "wheel", "manage", "seal", "attest", "intake"]
 binary = true

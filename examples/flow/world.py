@@ -82,8 +82,7 @@ def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=(), parties=
             "parties": [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guest", "insurer")] + [{"id": name, "kind": kind} for name, kind in parties],
             "uses": [{"item": item, "place": place, "designation": what} for item, place, what in uses],
             "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": text(depth), "atMs": text(hour * HOUR)}
-                       for item, place, side, price, depth, hour in quotes],
-            "baseline": None, "public": None}
+                       for item, place, side, price, depth, hour in quotes], "public": None}
 
 
 def plates():

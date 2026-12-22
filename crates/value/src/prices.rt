@@ -1,0 +1,62 @@
+use std::collections::BTreeSet;
+use ledger::model::Journal;
+use ledger::policy::{Policy, Quote};
+use wire::R;
+
+pub struct Step {
+    pub source: String,
+    pub units: u64,
+    pub each: u64,
+}
+
+pub struct Sum {
+    pub amount: u64,
+    pub short: u64,
+    pub steps: Vec<Step>,
+}
+
+pub struct Prices<'a> {
+    pub journal: &'a Journal,
+    pub policy: &'a Policy,
+}
+
+impl<'a> Prices<'a> {
+    pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Prices<'a>> { Ok(Prices { journal, policy }) }
+
+    pub fn price(&self, item: &str, place: &str, units: u64) -> R<Sum> {
+        let mut offers = self.offers(item, place, "ask");
+        offers.sort_by_key(|quote| quote.price);
+        fill(&offers, units)
+    }
+
+    pub fn worth(&self, item: &str, place: &str, units: u64) -> R<Sum> {
+        let mut offers = self.offers(item, place, "bid");
+        offers.sort_by_key(|quote| std::cmp::Reverse(quote.price));
+        fill(&offers, units)
+    }
+
+    pub fn known(&self) -> Vec<(String, String)> {
+        let spots: BTreeSet<(String, String)> = self.policy.quotes.iter().map(|quote| (quote.item.clone(), quote.place.clone())).collect();
+        spots.into_iter().collect()
+    }
+
+    fn offers(&self, item: &str, place: &str, side: &str) -> Vec<&'a Quote> {
+        let end = self.policy.period.to;
+        let near = |quote: &&Quote| quote.item == item && quote.place == place && quote.side == side && quote.at <= end && end - quote.at <= self.policy.limits.fresh;
+        let last = self.policy.quotes.iter().filter(near).map(|quote| quote.at).max();
+        self.policy.quotes.iter().filter(near).filter(|quote| Some(quote.at) == last).collect()
+    }
+}
+
+fn fill(offers: &[&Quote], units: u64) -> R<Sum> {
+    let mut out = Sum { amount: 0, short: units, steps: Vec::new() };
+    for quote in offers {
+        let taken = quote.depth.unwrap_or(0).min(out.short);
+        if taken == 0 { continue; }
+        let cost = quote.price.checked_mul(taken).and_then(|cost| out.amount.checked_add(cost)).ok_or_else(|| format!("{}: a price is too large", quote.item))?;
+        out.amount = cost;
+        out.short -= taken;
+        out.steps.push(Step { source: quote.side.clone(), units: taken, each: quote.price });
+    }
+    Ok(out)
+}

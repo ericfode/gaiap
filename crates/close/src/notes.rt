@@ -1005,7 +1005,7 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
     out.extend(gap("bid-below-half", papers.hopes.to_vec(), "a bid of at least half of what others ask"));
     let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { out.extend(gap(side, vec!["policy".to_string()], needs)); };
     missing(f.p.materiality == 0, "no-materiality", "an amount, until then every open amount is material");
-    missing(f.p.baseline.is_null(), "no-baseline", "the service to maintain");
+    missing(f.p.keep.is_empty(), "no-baseline", "the service to maintain");
     missing(f.p.public.is_null(), "no-public-subjects", "who the public counters belong to");
     missing(f.p.prior.is_none(), "no-prior", "the period and cutoff of the report before");
     out

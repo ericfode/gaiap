@@ -34,7 +34,9 @@ flowchart TD
   subgraph work["One crate for each step"]
     direction LR
     intake["<b>intake</b><br/>rows to events"] ~~~ book["<b>book</b><br/>events to journal"] ~~~ flow["<b>flow</b><br/>journal to origins<br/>and outcomes"]
-    close["<b>close</b><br/>journal to statement"] --> restore["<b>restore</b><br/>replacement and growth"]
+    manage["<b>manage</b><br/>the manager's report"] --> close["<b>close</b><br/>journal to statement"]
+    manage --> wheel["<b>wheel</b><br/>surplus, additions,<br/>what they brought"] --> value["<b>value</b><br/>what a good costs to get<br/>and what it brings"]
+    manage --> flow
     attest["<b>attest</b><br/>claims against<br/>public files"] --> seal["<b>seal</b><br/>commitment and disclosure"]
   end
   subgraph proven["Proven arithmetic and logic"]

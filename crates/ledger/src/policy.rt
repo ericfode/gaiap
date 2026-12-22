@@ -21,6 +21,7 @@ pub struct Limits {
     pub fresh: u64,
     pub idle: u64,
     pub hourly: Option<u64>,
+    pub unexplained: u64,
     pub reason: Option<String>,
 }
 
@@ -42,6 +43,12 @@ pub struct Revision {
 }
 
 #[derive(Debug, Clone)]
+pub struct Plan {
+    pub measure: String,
+    pub amount: i128,
+}
+
+#[derive(Debug, Clone)]
 pub struct Purpose {
     pub id: String,
     pub parent: Option<String>,
@@ -49,6 +56,7 @@ pub struct Purpose {
     pub level: String,
     pub aim: String,
     pub goals: Vec<Goal>,
+    pub plan: Vec<Plan>,
     pub revisions: Vec<Revision>,
 }
 
@@ -76,6 +84,30 @@ pub struct Quote {
 }
 
 #[derive(Debug, Clone)]
+pub struct Goods {
+    pub item: String,
+    pub place: String,
+    pub units: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Way {
+    pub id: String,
+    pub gives: Goods,
+    pub needs: Vec<Goods>,
+    pub fees: u64,
+    pub ship: Option<String>,
+    pub hours: u64,
+    pub most: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Target {
+    pub title: String,
+    pub price: u64,
+}
+
+#[derive(Debug, Clone)]
 pub struct Use {
     pub item: String,
     pub place: Option<String>,
@@ -94,7 +126,12 @@ pub struct Policy {
     pub parties: Vec<Party>,
     pub uses: Vec<Use>,
     pub quotes: Vec<Quote>,
-    pub baseline: J,
+    pub ways: Vec<Way>,
+    pub keep: Vec<Goods>,
+    pub reserve: u64,
+    pub turn: Option<u64>,
+    pub target: Option<Target>,
+    pub haircut: u64,
     pub public: J,
 }
 
@@ -103,17 +140,18 @@ pub const LEVELS: [&str; 4] = ["initiative", "project", "order", "standing"];
 pub const STATES: [&str; 3] = ["active", "paused", "closed"];
 pub const PARTIES: [&str; 7] = ["self", "member", "related", "independent", "autonomous", "authority", "unknown"];
 pub const DESIGNATIONS: [&str; 2] = ["supply", "sale"];
-pub const SIDES: [&str; 2] = ["bid", "ask"];
+pub const SIDES: [&str; 3] = ["bid", "ask", "sold"];
 pub const DAY: u64 = 86_400_000;
+pub const WHOLE: u64 = 10_000;
 
 pub fn read(text: &str) -> R<Policy> {
     let row = parse(text)?;
     row.only(&["format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
-        "quotes", "baseline", "public"])?;
+        "quotes", "ways", "keep", "reserve", "turnMs", "target", "haircut", "public"])?;
     require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
     let mut purposes = Vec::new();
     for p in list(&row, "purposes")? {
-        p.only(&["id", "parent", "title", "level", "aim", "goals", "revisions"])?;
+        p.only(&["id", "parent", "title", "level", "aim", "goals", "plan", "revisions"])?;
         let mut goals = Vec::new();
         for g in list(p, "goals")? {
             g.only(&["metric", "amount"])?;
@@ -124,7 +162,7 @@ pub fn read(text: &str) -> R<Policy> {
         let level = word(p, "level")?;
         listed(&LEVELS, &level, "A level")?;
         purposes.push(Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(),
-            level, aim, goals, revisions: revisions(p)? });
+            level, aim, goals, plan: plan(p)?, revisions: revisions(p)? });
     }
     let mut places = Vec::new();
     for p in list(&row, "places")? {
@@ -148,11 +186,10 @@ pub fn read(text: &str) -> R<Policy> {
     let mut quotes = Vec::new();
     for q in list(&row, "quotes")? {
         q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
-        let depth = match q.get("depth") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
         let side = word(q, "side")?;
         listed(&SIDES, &side, "A side of a quote")?;
         quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side,
-            price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
+            price: natural(q.at("price")?)?, depth: some(q, "depth")?, at: natural(q.at("atMs")?)? });
     }
     let quotes = prices(quotes);
     let pools = match row.get("pools") {
@@ -166,27 +203,74 @@ pub fn read(text: &str) -> R<Policy> {
     let prior = match row.get("prior") { Some(v) if !v.is_null() => Some(period(v)?), _ => None };
     let materiality = match row.get("materiality") { Some(v) => natural(v)?, None => 0 };
     let policy = Policy { entity: word(&row, "entity")?, period: period(row.at("period")?)?, prior, pools, materiality,
-        limits: limits(row.get("limits"))?, purposes, places, parties, uses, quotes,
-        baseline: row.get("baseline").cloned().unwrap_or(J::Null), public: row.get("public").cloned().unwrap_or(J::Null) };
+        limits: limits(row.get("limits"))?, purposes, places, parties, uses, quotes, ways: ways(&row)?,
+        keep: list(&row, "keep")?.iter().map(goods).collect::<R<Vec<Goods>>>()?, reserve: some(&row, "reserve")?.unwrap_or(0),
+        turn: some(&row, "turnMs")?, target: target(row.get("target"))?, haircut: some(&row, "haircut")?.unwrap_or(2_000),
+        public: row.get("public").cloned().unwrap_or(J::Null) };
+    require(policy.turn != Some(0), "A turn takes time")?;
+    require(policy.haircut <= WHOLE, "A haircut takes at most the whole price")?;
     policy.one_meaning()?;
     policy.acyclic()?;
     Ok(policy)
 }
 
 fn limits(row: Option<&J>) -> R<Limits> {
-    let usual = Limits { fresh: DAY, idle: 7 * DAY, hourly: None, reason: None };
+    let usual = Limits { fresh: DAY, idle: 7 * DAY, hourly: None, unexplained: WHOLE / 100, reason: None };
     let row = match row { Some(v) if !v.is_null() => v, _ => return Ok(usual) };
-    row.only(&["freshMs", "idleMs", "perHour", "reason"])?;
+    row.only(&["freshMs", "idleMs", "perHour", "unexplained", "reason"])?;
     let time = |key: &str, usual: u64| match row.get(key) { Some(v) if !v.is_null() => natural(v), _ => Ok(usual) };
     let reason = match row.get("reason") { Some(v) if !v.is_null() => Some(v.text()?.to_string()), _ => None };
-    let hourly = match row.get("perHour") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
-    let out = Limits { fresh: time("freshMs", usual.fresh)?, idle: time("idleMs", usual.idle)?, hourly, reason };
+    let out = Limits { fresh: time("freshMs", usual.fresh)?, idle: time("idleMs", usual.idle)?, hourly: some(row, "perHour")?,
+        unexplained: time("unexplained", usual.unexplained)?, reason };
     require(out.fresh >= DAY, "Evidence stays fresh for a day at least")?;
     require(out.fresh <= 3 * DAY, "Evidence may not stay fresh for more than 3 days")?;
     require(out.fresh <= DAY || out.reason.is_some(), "Evidence that stays fresh for more than a day needs a reason")?;
     require(out.idle <= 30 * DAY, "An open item may not rest longer than 30 days")?;
     require(out.idle <= 7 * DAY || out.reason.is_some(), "A rest longer than 7 days needs a reason")?;
+    require(out.unexplained <= WHOLE / 100 || out.reason.is_some(), "More than 1% without an explanation needs a reason")?;
     Ok(out)
+}
+
+fn plan(p: &J) -> R<Vec<Plan>> {
+    let mut out = Vec::new();
+    for row in list(p, "plan")? {
+        row.only(&["measure", "amount"])?;
+        let text = row.at("amount")?.text()?;
+        let amount = text.parse::<i128>().map_err(|_| "A plan needs a whole number".to_string())?;
+        require(amount.to_string() == text, "A plan needs a plain whole number")?;
+        out.push(Plan { measure: word(row, "measure")?, amount });
+    }
+    Ok(out)
+}
+
+fn goods(row: &J) -> R<Goods> {
+    row.only(&["item", "place", "units"])?;
+    Ok(Goods { item: word(row, "item")?, place: word(row, "place")?, units: natural(row.at("units")?)? })
+}
+
+fn ways(row: &J) -> R<Vec<Way>> {
+    let mut out = Vec::new();
+    for w in list(row, "ways")? {
+        w.only(&["id", "gives", "needs", "fees", "ship", "hoursMs", "most"])?;
+        let gives = goods(w.at("gives")?)?;
+        require(gives.units > 0, "A way gives something")?;
+        let ship = maybe(w, "ship")?;
+        let hours = some(w, "hoursMs")?.unwrap_or(0);
+        require(ship.is_some() == (hours > 0), "A way that takes time names its ship, and the other way round")?;
+        out.push(Way { id: word(w, "id")?, gives, needs: list(w, "needs")?.iter().map(goods).collect::<R<Vec<Goods>>>()?,
+            fees: some(w, "fees")?.unwrap_or(0), ship, hours, most: some(w, "most")? });
+    }
+    Ok(out)
+}
+
+fn target(row: Option<&J>) -> R<Option<Target>> {
+    let row = match row { Some(v) if !v.is_null() => v, _ => return Ok(None) };
+    row.only(&["title", "price"])?;
+    Ok(Some(Target { title: row.at("title")?.text()?.to_string(), price: natural(row.at("price")?)? }))
+}
+
+fn some(row: &J, key: &str) -> R<Option<u64>> {
+    match row.get(key) { Some(v) if !v.is_null() => Ok(Some(natural(v)?)), _ => Ok(None) }
 }
 
 fn revisions(p: &J) -> R<Vec<Revision>> {
@@ -195,9 +279,8 @@ fn revisions(p: &J) -> R<Vec<Revision>> {
         r.only(&["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"])?;
         let status = word(r, "status")?;
         listed(&STATES, &status, "A status")?;
-        let ceiling = match r.get("ceiling") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
         let next = Revision { revision: r.at("revision")?.nat()?, effective: natural(r.at("effectiveMs")?)?,
-            admitted: natural(r.at("admittedMs")?)?, status, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling };
+            admitted: natural(r.at("admittedMs")?)?, status, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling: some(r, "ceiling")? };
         let ordered = match out.last() {
             None => next.revision == 1,
             Some(prior) => next.revision == prior.revision + 1 && next.effective > prior.effective && next.admitted >= prior.admitted,
@@ -291,7 +374,12 @@ impl Policy {
         once("purpose", self.purposes.iter().map(|p| (p.id.clone(), format!("{} to {}", p.level, p.aim))).collect())?;
         once("place", self.places.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
         once("party", self.parties.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
-        for p in &self.purposes { once("goal", p.goals.iter().map(|g| (format!("{} of {}", g.metric, p.id), g.amount.to_string())).collect())?; }
+        for p in &self.purposes {
+            once("goal", p.goals.iter().map(|g| (format!("{} of {}", g.metric, p.id), g.amount.to_string())).collect())?;
+            once("plan", p.plan.iter().map(|g| (format!("{} of {}", g.measure, p.id), g.amount.to_string())).collect())?;
+        }
+        once("way", self.ways.iter().map(|w| (w.id.clone(), w.gives.item.clone())).collect())?;
+        once("stock to keep of", self.keep.iter().map(|k| (format!("{} at {}", k.item, k.place), k.units.to_string())).collect())?;
         let spot = |u: &Use| match &u.place { Some(place) => format!("{} at {place}", u.item), None => u.item.clone() };
         once("use of", self.uses.iter().map(|u| (spot(u), u.designation.clone())).collect())
     }

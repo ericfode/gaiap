@@ -164,6 +164,11 @@
   {"item": "tea", "place": "borealis", "side": "bid", "price": "800", "depth": "20", "atMs": "1796932800000"},
   {"item": "relic", "place": "borealis", "side": "bid", "price": "1000", "depth": "60", "atMs": "1796932800000"}
  ],
- "baseline": {"purpose": "guest-water", "place": "aurora", "declaredMs": "1796098380000", "cycleMs": "86400000", "cycles": "1", "service": {"metric": "guests", "amount": "12"}, "needs": [{"item": "water", "units": "12"}, {"item": "filter", "units": "1"}], "floors": {"goods": [{"item": "water", "place": "aurora", "units": "24"}, {"item": "filter", "place": "aurora", "units": "2"}], "cash": [{"place": "treasury", "amount": "50000"}]}, "capacity": [{"what": "tank", "units": "14"}], "otherCash": "0", "duePayments": "0", "growth": {"metric": "guests", "amount": "2"}},
+ "keep": [
+  {"item": "water", "place": "aurora", "units": "24"},
+  {"item": "filter", "place": "aurora", "units": "2"}
+ ],
+ "reserve": "50000",
+ "turnMs": "172800000",
  "public": {"subjects": [{"id": "faction:lantern", "actor": null, "place": null}, {"id": "player:pilot-1", "actor": "pilot-1", "place": null}, {"id": "player:pilot-2", "actor": "pilot-2", "place": null}, {"id": "player:pilot-3", "actor": "pilot-3", "place": null}, {"id": "player:pilot-4", "actor": "pilot-4", "place": null}, {"id": "player:pilot-5", "actor": "pilot-5", "place": null}, {"id": "player:pilot-6", "actor": "pilot-6", "place": null}]}
 }

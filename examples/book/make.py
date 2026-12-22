@@ -28,8 +28,7 @@ def policy():
                      for name, aim in PURPOSES.items()],
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in spots.items()],
         "parties": [{"id": name, "kind": "member"} for name in MEMBERS] + [{"id": name, "kind": kind} for name, kind in PARTIES.items() if kind != "unknown"],
-        "uses": [], "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": "0"} for item, side, price, depth, place in PRICES],
-        "baseline": None, "public": None}
+        "uses": [], "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": "0"} for item, side, price, depth, place in PRICES], "public": None}
 
 
 def written(rows, prefix):

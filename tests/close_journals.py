@@ -316,7 +316,7 @@ class Maker:
         subjects = [{"id": "faction:lantern"}, {"id": "player:pilot-1", "actor": "pilot-1"}, {"id": "station:aurora", "place": "aurora"}, {"id": "player:pilot-9", "actor": "pilot-9"}]
         out = {"format": "gaiap-policy/1", "entity": "lantern", "period": period, "prior": prior, "pools": r.choice(("place", "place", "entity")),
                "materiality": r.choice(("0", "10", "100", "1000", "100000")), "purposes": purposes, "places": places, "parties": parties, "uses": uses, "quotes": quotes,
-               "baseline": r.choice((None, {})), "public": r.choice((None, {"subjects": subjects}, {"subjects": subjects, **self.bridge(subjects)}))}
+               "keep": r.choice(([], [{"item": "water", "place": "aurora", "units": "10"}])), "public": r.choice((None, {"subjects": subjects}, {"subjects": subjects, **self.bridge(subjects)}))}
         if limits:
             out["limits"] = limits
         return json.dumps(out) + "\n"

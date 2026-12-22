@@ -60,14 +60,7 @@ QUOTES = [
     ("crystal", "borealis", "ask", 15, 30), ("plate", "borealis", "bid", 10, 60), ("plate", "borealis", "ask", 11, 40), ("lamp", "borealis", "bid", 20, 10),
     ("lamp", "borealis", "ask", 23, 30), ("tea", "borealis", "bid", 8, 20), ("relic", "borealis", "bid", 10, 60)]
 
-BASELINE = {
-    "purpose": "guest-water", "place": "aurora", "declaredMs": str(START), "cycleMs": str(DAY), "cycles": "1",
-    "service": {"metric": "guests", "amount": "12"},
-    "needs": [{"item": "water", "units": "12"}, {"item": "filter", "units": "1"}],
-    "floors": {"goods": [{"item": "water", "place": "aurora", "units": "24"}, {"item": "filter", "place": "aurora", "units": "2"}],
-               "cash": [{"place": "treasury", "amount": str(500 * CR)}]},
-    "capacity": [{"what": "tank", "units": "14"}], "otherCash": "0", "duePayments": "0",
-    "growth": {"metric": "guests", "amount": "2"}}
+KEEP = [("water", "aurora", 24), ("filter", "aurora", 2)]
 
 
 def policy(span, known, prior=None):
@@ -81,7 +74,7 @@ def policy(span, known, prior=None):
         "uses": [{"item": item, "place": None, "designation": what} for item, what in USES],
         "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(time)}
                    for time, station in SEEN for item, place, side, price, depth in QUOTES if station in ("", place)],
-        "baseline": BASELINE,
+        "keep": [{"item": item, "place": place, "units": str(units)} for item, place, units in KEEP], "reserve": str(500 * CR), "turnMs": str(2 * DAY),
         "public": {"subjects": [{"id": "faction:lantern", "actor": None, "place": None}] + [{"id": f"player:{name}", "actor": name, "place": None} for name in members]}}
 
 

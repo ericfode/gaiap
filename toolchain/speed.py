@@ -91,7 +91,7 @@ def policy(count):
             "purposes": [{"id": "guest-water", "parent": None, "title": "guest-water", "level": "standing", "aim": "serve", "goals": [], "revisions": []}],
             "places": [{"id": place, "parent": None, "kind": kind} for place, kind in PLACES.items()],
             "parties": [{"id": party, "kind": "independent"} for party in ("kestrel", "vega")],
-            "uses": [], "quotes": [], "baseline": None, "public": None}
+            "uses": [], "quotes": [], "public": None}
 
 
 if __name__ == "__main__":

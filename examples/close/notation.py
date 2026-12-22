@@ -36,7 +36,7 @@ def stamps(at, seen, known):
 def policy(to, known=None, start=0, entity="lantern", **fields):
     period = {"fromMs": str(start), "toMs": str(to), "knownByMs": str(to if known is None else known)}
     base = {"format": "gaiap-policy/1", "entity": entity, "period": period, "prior": None, "pools": "place", "materiality": "10000",
-            "purposes": [], "places": [], "parties": [], "uses": [], "quotes": [], "baseline": None, "public": None}
+            "purposes": [], "places": [], "parties": [], "uses": [], "quotes": [], "public": None}
     return {**base, **fields}
 
 

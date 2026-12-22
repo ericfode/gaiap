@@ -37,7 +37,7 @@ def policy(**rest):
     entity, days = rest.pop("entity", "lantern"), rest.pop("days", 7)
     return {"format": "gaiap-policy/1", "entity": entity, "period": {"fromMs": "0", "toMs": str(days * DAY), "knownByMs": str((days + 1) * DAY)}, "prior": None,
             "pools": "place", "materiality": str(cr(1)), "purposes": [], "places": [], "parties": [{"id": name, "kind": kind} for name, kind in PARTIES.items()],
-            "uses": [], "quotes": [], "baseline": None, "public": None, **rest}
+            "uses": [], "quotes": [], "public": None, **rest}
 
 
 def purpose(name, level, aim, **goals):

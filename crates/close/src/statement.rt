@@ -121,7 +121,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("funds", J::Arr(cash::funds(f, &now, &position.trails, &counts))), ("equity", J::Arr(equity::rows(f, &now, before)?)),
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(f, &now, &worths))),
         ("rates", J::Arr(rates::rows(f, &charged))), ("jobs", J::Arr(jobs::rows(f, &works))),
-        ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
+        ("replacement", J::Null), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before, &aims))), ("places", J::Arr(places.show(f, before, &aims))), ("parties", J::Arr(parties.show(f, before, &aims))), ("friends", J::Arr(friends::rows(f, &trade.deals))),
         ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
         ("members", J::Arr(members::rows(f, &now, &places, &trade.deals, &crew))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))), ("outsiders", holders::outsiders(f, &now)),
