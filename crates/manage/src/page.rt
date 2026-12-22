@@ -5,7 +5,7 @@ use value::crafts::Craft;
 use wire::{J, obj, s};
 use crate::facts::{Facts, Step};
 use crate::jobs::{Flight, Given, Jobs, Work};
-use crate::shape::{Row, count, hourly, list, maybe, name, per};
+use crate::shape::{Row, count, hourly, largest, list, maybe, name, per};
 
 pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
     let usual = jobs.kinds.iter().map(|kind| obj(vec![("kind", s(&kind.kind)), ("ships", count(kind.ships)), ("hoursMs", count(kind.ms)), ("ofMs", count(kind.of)),
@@ -25,11 +25,8 @@ pub fn crafts(facts: &Facts, crafts: &[Craft], most: usize) -> J {
 
 fn job(facts: &Facts, jobs: &Jobs, work: &Work, most: usize) -> J {
     let ships = work.ships.iter().map(|(kind, (ships, ms))| obj(vec![("kind", s(kind)), ("ships", count(*ships)), ("hoursMs", count(*ms))])).collect();
-    let words = |rows: &BTreeMap<String, i128>| {
-        let mut rows: Vec<(&String, &i128)> = rows.iter().filter(|row| *row.1 != 0).collect();
-        rows.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-        J::Arr(rows.into_iter().map(|(what, amount)| obj(vec![("what", s(what)), ("amount", big(*amount))])).collect())
-    };
+    let words = |rows: &BTreeMap<String, i128>| list(rows.iter().filter(|row| *row.1 != 0).map(|(what, amount)| Row { weight: *amount, name: what.clone(), sums: vec![("amount", *amount)], body: obj(vec![("what", s(what)), ("amount", big(*amount))]) }).collect(), most);
+    let gone = facts.lost(&work.id).into_iter().map(|(item, units)| Row { weight: units as i128, body: obj(vec![("item", s(&item)), ("units", count(units))]), name: item, sums: vec![("units", units as i128)] }).collect();
     let given = |rows: &[Given], word: &'static str| list(rows.iter().map(|row| Row { weight: row.price, name: format!("{} {} {}", row.other, row.item, row.place), sums: vec![("cost", row.cost), ("price", row.price)],
         body: obj(vec![(word, s(&row.other)), ("item", s(&row.item)), ("place", name(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("price", big(row.price)), ("source", s(row.source))]) }).collect(), most);
     let plan = work.plan.iter().map(|row| obj(vec![("measure", s(&row.measure)), ("plan", big(row.plan)), ("actual", big(row.actual)), ("more", big(row.actual - row.plan)),
@@ -41,10 +38,10 @@ fn job(facts: &Facts, jobs: &Jobs, work: &Work, most: usize) -> J {
     };
     let steps = legs(&work.flights);
     obj(vec![("id", s(&work.id)), ("title", s(&work.title)), ("parent", name(work.parent.as_deref().unwrap_or(""))), ("aim", name(&work.aim)), ("ships", J::Arr(ships)), ("pilots", count(work.facts.pilots)),
-        ("hoursMs", count(work.ms)), ("received", big(work.received)), ("receivedFor", words(&work.facts.received)), ("spent", big(work.spent)), ("spentOn", words(&work.facts.spent)), ("lost", big(work.lost)), ("lostBy", words(&work.facts.lost)), ("lostGoods", J::Arr(facts.lost(&work.id).iter().map(|(item, units)| obj(vec![("item", s(item)), ("units", count(*units))])).collect())),
+        ("hoursMs", count(work.ms)), ("received", big(work.received)), ("receivedFor", words(&work.facts.received)), ("spent", big(work.spent)), ("spentOn", words(&work.facts.spent)), ("lost", big(work.lost)), ("lostBy", words(&work.facts.lost)), ("lostGoods", list(gone, most)),
         ("gave", given(&work.gave, "to")), ("took", given(&work.took, "from")), ("kept", big(work.kept())), ("books", big(work.facts.books)), ("result", big(work.result)), ("perHour", maybe(work.hourly())),
         ("usual", maybe(work.usual.and_then(|usual| hourly(usual, work.ms)))), ("above", maybe(work.above())), ("plan", J::Arr(plan)), ("goals", J::Arr(goals)),
-        ("trip", average(&work.flights, &steps)), ("trips", trips(work, &steps, most)), ("whole", whole), ("verdict", s(work.verdict)), ("reason", s(work.reason))])
+        ("trip", average(&work.flights, &steps, most)), ("trips", trips(work, &steps, most)), ("whole", whole), ("verdict", s(work.verdict)), ("reason", s(work.reason))])
 }
 
 fn within(facts: &Facts, id: &str, top: &str) -> bool {
@@ -71,12 +68,13 @@ pub fn legs(flights: &[Flight]) -> Vec<Step> {
     out
 }
 
-fn average(flights: &[Flight], steps: &[Step]) -> J {
+fn average(flights: &[Flight], steps: &[Step], most: usize) -> J {
     if flights.is_empty() { return J::Null; }
     let many = flights.len() as u64;
-    let steps = steps.iter().map(|step| obj(vec![("place", name(&step.place)), ("what", s(&step.what)), ("as", s(step.how)), ("afterMs", count(step.after)), ("amount", big(step.amount)), ("each", maybe(per(step.amount, many, 1)))])).collect();
+    let steps = steps.iter().enumerate().map(|(at, step)| Row { weight: step.amount, name: format!("{at:08}"), sums: vec![("amount", step.amount)],
+        body: obj(vec![("place", name(&step.place)), ("what", s(&step.what)), ("as", s(step.how)), ("afterMs", count(step.after)), ("amount", big(step.amount)), ("each", maybe(per(step.amount, many, 1)))]) }).collect();
     let result = flights.iter().map(|flight| flight.result).sum();
-    obj(vec![("count", count(many)), ("hoursMs", count(flights.iter().map(|flight| flight.ms).sum::<u64>() / many)), ("result", big(result)), ("each", maybe(per(result, many, 1))), ("steps", J::Arr(steps))])
+    obj(vec![("count", count(many)), ("hoursMs", count(flights.iter().map(|flight| flight.ms).sum::<u64>() / many)), ("result", big(result)), ("each", maybe(per(result, many, 1))), ("steps", largest(steps, most, &|a, b| a.name.cmp(&b.name)))])
 }
 
 fn trips(work: &Work, steps: &[Step], most: usize) -> J {

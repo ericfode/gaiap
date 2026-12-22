@@ -45,12 +45,12 @@
     "pilots":"1",
     "hoursMs":"576000000",
     "received":"120000",
-    "receivedFor":[{"what":"ore","amount":"120000"}],
+    "receivedFor":{"rows":[{"what":"ore","amount":"120000"}],"rest":null},
     "spent":"80000",
-    "spentOn":[{"what":"fuel","amount":"80000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"80000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -61,7 +61,7 @@
     "above":"0",
     "plan":[],
     "goals":[],
-    "trip":{"count":"10","hoursMs":"57600000","result":"40000","each":"4000","steps":[{"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-80000","each":"-8000"},{"place":"foundry","what":"ore","as":"received","afterMs":"57600000","amount":"120000","each":"12000"}]},
+    "trip":{"count":"10","hoursMs":"57600000","result":"40000","each":"4000","steps":{"rows":[{"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-80000","each":"-8000"},{"place":"foundry","what":"ore","as":"received","afterMs":"57600000","amount":"120000","each":"12000"}],"rest":null}},
     "trips":{
      "rows":[
       {"id":"trip-1","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
@@ -142,7 +142,7 @@
    }
   ],
   "rest":null,
-  "plan":{"levers":[{"lever":"move mine to plate aurora at 12.00","units":"60","of":"60","adds":"12000","per":"turn"}],"adds":"12000","once":"0","result":"52000"}
+  "plan":{"rows":[{"lever":"move mine to plate aurora at 12.00","units":"60","of":"60","adds":"12000","per":"turn"}],"rest":null,"adds":"12000","once":"0","result":"52000"}
  },
  "wheel":{
   "turns":[

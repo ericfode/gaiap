@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use ledger::write::big;
 use wire::{J, R, obj, s};
 
@@ -10,10 +11,12 @@ pub struct Row {
     pub body: J,
 }
 
-pub fn list(mut rows: Vec<Row>, most: usize) -> J {
+pub fn list(rows: Vec<Row>, most: usize) -> J { largest(rows, most, &|a, b| b.weight.cmp(&a.weight).then_with(|| a.name.cmp(&b.name))) }
+
+pub fn largest(mut rows: Vec<Row>, most: usize, order: &dyn Fn(&Row, &Row) -> Ordering) -> J {
     rows.sort_by(|a, b| b.weight.abs().cmp(&a.weight.abs()).then_with(|| a.name.cmp(&b.name)));
     let left = if rows.len() > most { rows.split_off(most) } else { Vec::new() };
-    rows.sort_by(|a, b| b.weight.cmp(&a.weight).then_with(|| a.name.cmp(&b.name)));
+    rows.sort_by(order);
     let mut rest = vec![("count", big(left.len() as i128))];
     for at in 0..left.first().map_or(0, |row| row.sums.len()) {
         rest.push((left[0].sums[at].0, big(left.iter().map(|row| row.sums[at].1).sum())));

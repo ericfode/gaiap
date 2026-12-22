@@ -105,12 +105,12 @@
     "pilots":"64",
     "hoursMs":"37975080000",
     "received":"21484275",
-    "receivedFor":[{"what":"plate","amount":"21484275"}],
+    "receivedFor":{"rows":[{"what":"plate","amount":"21484275"}],"rest":null},
     "spent":"13076040",
-    "spentOn":[{"what":"ore","amount":"7680000"},{"what":"fuel","amount":"2304000"},{"what":"fees","amount":"1495040"},{"what":"hauler","amount":"1245000"},{"what":"upkeep","amount":"352000"}],
+    "spentOn":{"rows":[{"what":"ore","amount":"7680000"},{"what":"fuel","amount":"2304000"},{"what":"fees","amount":"1495040"},{"what":"hauler","amount":"1245000"},{"what":"upkeep","amount":"352000"}],"rest":null},
     "lost":"1245000",
-    "lostBy":[{"what":"raid","amount":"1245000"}],
-    "lostGoods":[{"item":"hauler","units":"1"}],
+    "lostBy":{"rows":[{"what":"raid","amount":"1245000"}],"rest":null},
+    "lostGoods":{"rows":[{"item":"hauler","units":"1"}],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"1245000",
@@ -126,17 +126,20 @@
      "hoursMs":"118672125",
      "result":"8408235",
      "each":"26276",
-     "steps":[
-      {"place":"quarry","what":"ore","as":"spent","afterMs":"60000","amount":"-7680000","each":"-24000"},
-      {"place":"quarry","what":"fuel","as":"spent","afterMs":"120000","amount":"-512000","each":"-1600"},
-      {"place":"foundry","what":"fees","as":"spent","afterMs":"39660000","amount":"-1280000","each":"-4000"},
-      {"place":"foundry","what":"fuel","as":"spent","afterMs":"39840000","amount":"-960000","each":"-3000"},
-      {"place":"aurora","what":"plate","as":"received","afterMs":"79200000","amount":"21484275","each":"67138"},
-      {"place":"aurora","what":"listing","as":"spent","afterMs":"79320000","amount":"-215040","each":"-672"},
-      {"place":"aurora","what":"upkeep","as":"spent","afterMs":"79380000","amount":"-352000","each":"-1100"},
-      {"place":"aurora","what":"fuel","as":"spent","afterMs":"79440000","amount":"-832000","each":"-2600"},
-      {"place":"aurora","what":"raid","as":"lost","afterMs":"96960000","amount":"-1245000","each":"-3891"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"quarry","what":"ore","as":"spent","afterMs":"60000","amount":"-7680000","each":"-24000"},
+       {"place":"quarry","what":"fuel","as":"spent","afterMs":"120000","amount":"-512000","each":"-1600"},
+       {"place":"foundry","what":"fees","as":"spent","afterMs":"39660000","amount":"-1280000","each":"-4000"},
+       {"place":"foundry","what":"fuel","as":"spent","afterMs":"39840000","amount":"-960000","each":"-3000"},
+       {"place":"aurora","what":"plate","as":"received","afterMs":"79200000","amount":"21484275","each":"67138"},
+       {"place":"aurora","what":"listing","as":"spent","afterMs":"79320000","amount":"-215040","each":"-672"},
+       {"place":"aurora","what":"upkeep","as":"spent","afterMs":"79380000","amount":"-352000","each":"-1100"},
+       {"place":"aurora","what":"fuel","as":"spent","afterMs":"79440000","amount":"-832000","each":"-2600"},
+       {"place":"aurora","what":"raid","as":"lost","afterMs":"96960000","amount":"-1245000","each":"-3891"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -477,12 +480,12 @@
     "pilots":"52",
     "hoursMs":"30688320000",
     "received":"6121130",
-    "receivedFor":[{"what":"fares","amount":"6121130"}],
+    "receivedFor":{"rows":[{"what":"fares","amount":"6121130"}],"rest":null},
     "spent":"3990515",
-    "spentOn":[{"what":"fuel","amount":"2704000"},{"what":"fees","amount":"662515"},{"what":"upkeep","amount":"624000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"2704000"},{"what":"fees","amount":"662515"},{"what":"upkeep","amount":"624000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -498,15 +501,18 @@
      "hoursMs":"147540000",
      "result":"2130615",
      "each":"10243",
-     "steps":[
-      {"place":"kestrel","what":"docking","as":"spent","afterMs":"60000","amount":"-208000","each":"-1000"},
-      {"place":"kestrel","what":"fuel","as":"spent","afterMs":"120000","amount":"-1456000","each":"-7000"},
-      {"place":"borealis","what":"fares","as":"received","afterMs":"49200000","amount":"6121130","each":"29429"},
-      {"place":"borealis","what":"docking","as":"spent","afterMs":"49260000","amount":"-208000","each":"-1000"},
-      {"place":"borealis","what":"late","as":"spent","afterMs":"49320000","amount":"-246515","each":"-1185"},
-      {"place":"borealis","what":"fuel","as":"spent","afterMs":"49324038","amount":"-1248000","each":"-6000"},
-      {"place":"kestrel","what":"upkeep","as":"spent","afterMs":"98400000","amount":"-624000","each":"-3000"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"kestrel","what":"docking","as":"spent","afterMs":"60000","amount":"-208000","each":"-1000"},
+       {"place":"kestrel","what":"fuel","as":"spent","afterMs":"120000","amount":"-1456000","each":"-7000"},
+       {"place":"borealis","what":"fares","as":"received","afterMs":"49200000","amount":"6121130","each":"29429"},
+       {"place":"borealis","what":"docking","as":"spent","afterMs":"49260000","amount":"-208000","each":"-1000"},
+       {"place":"borealis","what":"late","as":"spent","afterMs":"49320000","amount":"-246515","each":"-1185"},
+       {"place":"borealis","what":"fuel","as":"spent","afterMs":"49324038","amount":"-1248000","each":"-6000"},
+       {"place":"kestrel","what":"upkeep","as":"spent","afterMs":"98400000","amount":"-624000","each":"-3000"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -735,12 +741,12 @@
     "pilots":"38",
     "hoursMs":"20508600000",
     "received":"9809680",
-    "receivedFor":[{"what":"rooms","amount":"6129680"},{"what":"drinks","amount":"3680000"}],
+    "receivedFor":{"rows":[{"what":"rooms","amount":"6129680"},{"what":"drinks","amount":"3680000"}],"rest":null},
     "spent":"6148020",
-    "spentOn":[{"what":"food","amount":"3040000"},{"what":"fees","amount":"1748020"},{"what":"fuel","amount":"1360000"}],
+    "spentOn":{"rows":[{"what":"food","amount":"3040000"},{"what":"fees","amount":"1748020"},{"what":"fuel","amount":"1360000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[{"from":"ice","item":"water","place":"quarry","units":"2850","cost":"862377","price":"2394000","source":"outside"}],"rest":null},
     "kept":"0",
@@ -756,15 +762,18 @@
      "hoursMs":"107940000",
      "result":"1267660",
      "each":"6672",
-     "steps":[
-      {"place":"borealis","what":"food","as":"spent","afterMs":"60000","amount":"-3040000","each":"-16000"},
-      {"place":"borealis","what":"fuel","as":"spent","afterMs":"120000","amount":"-760000","each":"-4000"},
-      {"place":"quarry","what":"water","as":"took","afterMs":"36000000","amount":"-2394000","each":"-12600"},
-      {"place":"quarry","what":"fuel","as":"spent","afterMs":"36060000","amount":"-600000","each":"-3158"},
-      {"place":"aurora","what":"rooms","as":"received","afterMs":"72060000","amount":"6129680","each":"32261"},
-      {"place":"aurora","what":"drinks","as":"received","afterMs":"72120000","amount":"3680000","each":"19368"},
-      {"place":"aurora","what":"power","as":"spent","afterMs":"72180000","amount":"-1748020","each":"-9200"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"borealis","what":"food","as":"spent","afterMs":"60000","amount":"-3040000","each":"-16000"},
+       {"place":"borealis","what":"fuel","as":"spent","afterMs":"120000","amount":"-760000","each":"-4000"},
+       {"place":"quarry","what":"water","as":"took","afterMs":"36000000","amount":"-2394000","each":"-12600"},
+       {"place":"quarry","what":"fuel","as":"spent","afterMs":"36060000","amount":"-600000","each":"-3158"},
+       {"place":"aurora","what":"rooms","as":"received","afterMs":"72060000","amount":"6129680","each":"32261"},
+       {"place":"aurora","what":"drinks","as":"received","afterMs":"72120000","amount":"3680000","each":"19368"},
+       {"place":"aurora","what":"power","as":"spent","afterMs":"72180000","amount":"-1748020","each":"-9200"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -975,12 +984,12 @@
     "pilots":"22",
     "hoursMs":"12669360000",
     "received":"3111865",
-    "receivedFor":[{"what":"scrap","amount":"3111865"}],
+    "receivedFor":{"rows":[{"what":"scrap","amount":"3111865"}],"rest":null},
     "spent":"2064000",
-    "spentOn":[{"what":"fuel","amount":"1144000"},{"what":"fees","amount":"560000"},{"what":"upkeep","amount":"360000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"1144000"},{"what":"fees","amount":"560000"},{"what":"upkeep","amount":"360000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -996,14 +1005,17 @@
      "hoursMs":"287940000",
      "result":"1047865",
      "each":"23815",
-     "steps":[
-      {"place":"aurora","what":"fuel","as":"spent","afterMs":"60000","amount":"-528000","each":"-12000"},
-      {"place":"wrecks","what":"cutting","as":"spent","afterMs":"96000000","amount":"-440000","each":"-10000"},
-      {"place":"wrecks","what":"fuel","as":"spent","afterMs":"96060000","amount":"-616000","each":"-14000"},
-      {"place":"foundry","what":"scrap","as":"received","afterMs":"192000000","amount":"3111865","each":"70724"},
-      {"place":"foundry","what":"yard","as":"spent","afterMs":"192120000","amount":"-120000","each":"-2727"},
-      {"place":"foundry","what":"upkeep","as":"spent","afterMs":"192180000","amount":"-360000","each":"-8182"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"aurora","what":"fuel","as":"spent","afterMs":"60000","amount":"-528000","each":"-12000"},
+       {"place":"wrecks","what":"cutting","as":"spent","afterMs":"96000000","amount":"-440000","each":"-10000"},
+       {"place":"wrecks","what":"fuel","as":"spent","afterMs":"96060000","amount":"-616000","each":"-14000"},
+       {"place":"foundry","what":"scrap","as":"received","afterMs":"192000000","amount":"3111865","each":"70724"},
+       {"place":"foundry","what":"yard","as":"spent","afterMs":"192120000","amount":"-120000","each":"-2727"},
+       {"place":"foundry","what":"upkeep","as":"spent","afterMs":"192180000","amount":"-360000","each":"-8182"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -1068,12 +1080,12 @@
     "pilots":"30",
     "hoursMs":"12305160000",
     "received":"2940625",
-    "receivedFor":[{"what":"ice","amount":"2940625"}],
+    "receivedFor":{"rows":[{"what":"ice","amount":"2940625"}],"rest":null},
     "spent":"4311890",
-    "spentOn":[{"what":"fuel","amount":"2508000"},{"what":"upkeep","amount":"912000"},{"what":"fees","amount":"891890"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"2508000"},{"what":"upkeep","amount":"912000"},{"what":"fees","amount":"891890"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[{"to":"guests","item":"water","place":"quarry","units":"2850","cost":"862377","price":"2394000","source":"outside"}],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -1089,15 +1101,18 @@
      "hoursMs":"107940000",
      "result":"1022735",
      "each":"8971",
-     "steps":[
-      {"place":"quarry","what":"fuel","as":"spent","afterMs":"60000","amount":"-1026000","each":"-9000"},
-      {"place":"ice-field","what":"upkeep","as":"spent","afterMs":"36000000","amount":"-912000","each":"-8000"},
-      {"place":"ice-field","what":"fuel","as":"spent","afterMs":"36060000","amount":"-1482000","each":"-13000"},
-      {"place":"quarry","what":"refining","as":"spent","afterMs":"72000000","amount":"-570000","each":"-5000"},
-      {"place":"quarry","what":"docking","as":"spent","afterMs":"72060000","amount":"-321890","each":"-2824"},
-      {"place":"quarry","what":"ice","as":"received","afterMs":"72120000","amount":"2940625","each":"25795"},
-      {"place":"quarry","what":"water","as":"gave","afterMs":"107940000","amount":"2394000","each":"21000"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"quarry","what":"fuel","as":"spent","afterMs":"60000","amount":"-1026000","each":"-9000"},
+       {"place":"ice-field","what":"upkeep","as":"spent","afterMs":"36000000","amount":"-912000","each":"-8000"},
+       {"place":"ice-field","what":"fuel","as":"spent","afterMs":"36060000","amount":"-1482000","each":"-13000"},
+       {"place":"quarry","what":"refining","as":"spent","afterMs":"72000000","amount":"-570000","each":"-5000"},
+       {"place":"quarry","what":"docking","as":"spent","afterMs":"72060000","amount":"-321890","each":"-2824"},
+       {"place":"quarry","what":"ice","as":"received","afterMs":"72120000","amount":"2940625","each":"25795"},
+       {"place":"quarry","what":"water","as":"gave","afterMs":"107940000","amount":"2394000","each":"21000"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -1232,12 +1247,12 @@
     "pilots":"6",
     "hoursMs":"3562200000",
     "received":"600000",
-    "receivedFor":[{"what":"ore","amount":"600000"}],
+    "receivedFor":{"rows":[{"what":"ore","amount":"600000"}],"rest":null},
     "spent":"900000",
-    "spentOn":[{"what":"fuel","amount":"900000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"900000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -1253,11 +1268,14 @@
      "hoursMs":"118740000",
      "result":"-300000",
      "each":"-10000",
-     "steps":[
-      {"place":"aurora","what":"fuel","as":"spent","afterMs":"60000","amount":"-420000","each":"-14000"},
-      {"place":"vega-dock","what":"ore","as":"received","afterMs":"39600000","amount":"600000","each":"20000"},
-      {"place":"vega-dock","what":"fuel","as":"spent","afterMs":"39720000","amount":"-480000","each":"-16000"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"aurora","what":"fuel","as":"spent","afterMs":"60000","amount":"-420000","each":"-14000"},
+       {"place":"vega-dock","what":"ore","as":"received","afterMs":"39600000","amount":"600000","each":"20000"},
+       {"place":"vega-dock","what":"fuel","as":"spent","afterMs":"39720000","amount":"-480000","each":"-16000"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -1308,12 +1326,12 @@
     "pilots":"29",
     "hoursMs":"16475220000",
     "received":"0",
-    "receivedFor":[],
+    "receivedFor":{"rows":[],"rest":null},
     "spent":"2490000",
-    "spentOn":[{"what":"corvette","amount":"2490000"}],
+    "spentOn":{"rows":[{"what":"corvette","amount":"2490000"}],"rest":null},
     "lost":"2490000",
-    "lostBy":[{"what":"raid","amount":"2490000"}],
-    "lostGoods":[{"item":"corvette","units":"1"}],
+    "lostBy":{"rows":[{"what":"raid","amount":"2490000"}],"rest":null},
+    "lostGoods":{"rows":[{"item":"corvette","units":"1"}],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"2490000",
@@ -1324,7 +1342,7 @@
     "above":"0",
     "plan":[],
     "goals":[{"metric":"trips-escorted","goal":"200","reached":"212","each":"11745"}],
-    "trip":{"count":"84","hoursMs":"196133571","result":"-2490000","each":"-29643","steps":[{"place":"aurora","what":"raid","as":"lost","afterMs":"46140000","amount":"-2490000","each":"-29643"}]},
+    "trip":{"count":"84","hoursMs":"196133571","result":"-2490000","each":"-29643","steps":{"rows":[{"place":"aurora","what":"raid","as":"lost","afterMs":"46140000","amount":"-2490000","each":"-29643"}],"rest":null}},
     "trips":{
      "rows":[
       {"id":"guard-1","ship":"ship:corvette-214","hoursMs":"197940000","received":"0","spent":"0","gave":"0","took":"0","lost":"0","kept":"0","result":"0","parts":["0"]},
@@ -1428,12 +1446,12 @@
     "pilots":"46",
     "hoursMs":"27145560000",
     "received":"5287010",
-    "receivedFor":[{"what":"parcel","amount":"4002000"},{"what":"charter","amount":"1285010"}],
+    "receivedFor":{"rows":[{"what":"parcel","amount":"4002000"},{"what":"charter","amount":"1285010"}],"rest":null},
     "spent":"12801235",
-    "spentOn":[{"what":"freighter","amount":"4980000"},{"what":"fuel","amount":"3681235"},{"what":"parcel","amount":"2484000"},{"what":"upkeep","amount":"966000"},{"what":"fees","amount":"690000"}],
+    "spentOn":{"rows":[{"what":"freighter","amount":"4980000"},{"what":"fuel","amount":"3681235"},{"what":"parcel","amount":"2484000"},{"what":"upkeep","amount":"966000"},{"what":"fees","amount":"690000"}],"rest":null},
     "lost":"4980000",
-    "lostBy":[{"what":"raid","amount":"4980000"}],
-    "lostGoods":[{"item":"freighter","units":"2"}],
+    "lostBy":{"rows":[{"what":"raid","amount":"4980000"}],"rest":null},
+    "lostGoods":{"rows":[{"item":"freighter","units":"2"}],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"4980000",
@@ -1449,18 +1467,21 @@
      "hoursMs":"196706956",
      "result":"-7514225",
      "each":"-54451",
-     "steps":[
-      {"place":"aurora","what":"parcel","as":"spent","afterMs":"60000","amount":"-2484000","each":"-18000"},
-      {"place":"aurora","what":"fuel","as":"spent","afterMs":"120000","amount":"-552000","each":"-4000"},
-      {"place":"borealis","what":"parcel","as":"received","afterMs":"66000000","amount":"4002000","each":"29000"},
-      {"place":"borealis","what":"upkeep","as":"spent","afterMs":"66120000","amount":"-138000","each":"-1000"},
-      {"place":"borealis","what":"fuel","as":"spent","afterMs":"66180000","amount":"-1932000","each":"-14000"},
-      {"place":"borealis","what":"raid","as":"lost","afterMs":"112800000","amount":"-4980000","each":"-36087"},
-      {"place":"far-reach","what":"toll","as":"spent","afterMs":"132000000","amount":"-690000","each":"-5000"},
-      {"place":"far-reach","what":"charter","as":"received","afterMs":"132060000","amount":"1285010","each":"9312"},
-      {"place":"far-reach","what":"upkeep","as":"spent","afterMs":"132120000","amount":"-828000","each":"-6000"},
-      {"place":"far-reach","what":"fuel","as":"spent","afterMs":"132180000","amount":"-1197235","each":"-8676"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"aurora","what":"parcel","as":"spent","afterMs":"60000","amount":"-2484000","each":"-18000"},
+       {"place":"aurora","what":"fuel","as":"spent","afterMs":"120000","amount":"-552000","each":"-4000"},
+       {"place":"borealis","what":"parcel","as":"received","afterMs":"66000000","amount":"4002000","each":"29000"},
+       {"place":"borealis","what":"upkeep","as":"spent","afterMs":"66120000","amount":"-138000","each":"-1000"},
+       {"place":"borealis","what":"fuel","as":"spent","afterMs":"66180000","amount":"-1932000","each":"-14000"},
+       {"place":"borealis","what":"raid","as":"lost","afterMs":"112800000","amount":"-4980000","each":"-36087"},
+       {"place":"far-reach","what":"toll","as":"spent","afterMs":"132000000","amount":"-690000","each":"-5000"},
+       {"place":"far-reach","what":"charter","as":"received","afterMs":"132060000","amount":"1285010","each":"9312"},
+       {"place":"far-reach","what":"upkeep","as":"spent","afterMs":"132120000","amount":"-828000","each":"-6000"},
+       {"place":"far-reach","what":"fuel","as":"spent","afterMs":"132180000","amount":"-1197235","each":"-8676"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -1763,12 +1784,13 @@
   ],
   "rest":null,
   "plan":{
-   "levers":[
+   "rows":[
     {"lever":"stop outer","units":"1","of":"1","adds":"7514225","per":"turn"},
     {"lever":"open plate aurora at 9.10","units":"7200","of":"7200","adds":"2112000","per":"turn"},
     {"lever":"open fare borealis at 9.25","units":"4800","of":"4800","adds":"1560000","per":"turn"},
     {"lever":"stop vega","units":"1","of":"1","adds":"300000","per":"turn"}
    ],
+   "rest":null,
    "adds":"11486225",
    "once":"0",
    "result":"15059110"

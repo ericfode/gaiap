@@ -386,7 +386,7 @@ The share is never smaller than the amount. If so much came back that less than 
     "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"100","cost":"30000","price":"60000","source":"outside"}],"rest":null}}],"rest":null},
  "crafts":{"adds":"14000","saves":"30000"},
  "levers":{"rows":[{"kind":"open","name":"open plate aurora at 12.00","units":"100","adds":"50000","per":"turn","once":"0","needs":{"credits":"70000","ships":[{"kind":"hauler","ships":"1","idle":"1","from":[],"buy":"0"}]},"ends":"bid"}],
-  "plan":{"levers":[{"lever":"open plate aurora at 12.00","units":"100","of":"100","adds":"50000","per":"turn"}],"adds":"50000","once":"0","result":"120000"}},
+  "plan":{"rows":[{"lever":"open plate aurora at 12.00","units":"100","of":"100","adds":"50000","per":"turn"}],"rest":null,"adds":"50000","once":"0","result":"120000"}},
  "ask":{"rows":[{"kind":"no-result","says":"Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.","worth":null}]}}
 ```
 

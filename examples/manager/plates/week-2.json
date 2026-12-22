@@ -75,12 +75,12 @@
     "pilots":"2",
     "hoursMs":"288000000",
     "received":"240000",
-    "receivedFor":[{"what":"plate","amount":"240000"}],
+    "receivedFor":{"rows":[{"what":"plate","amount":"240000"}],"rest":null},
     "spent":"40000",
-    "spentOn":[{"what":"fuel","amount":"40000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"40000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"200","cost":"80000","price":"120000","source":"outside"}],"rest":null},
     "kept":"0",
@@ -96,11 +96,14 @@
      "hoursMs":"144000000",
      "result":"80000",
      "each":"40000",
-     "steps":[
-      {"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-40000","each":"-20000"},
-      {"place":"foundry","what":"plate","as":"took","afterMs":"0","amount":"-120000","each":"-60000"},
-      {"place":"aurora","what":"plate","as":"received","afterMs":"144000000","amount":"240000","each":"120000"}
-     ]
+     "steps":{
+      "rows":[
+       {"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-40000","each":"-20000"},
+       {"place":"foundry","what":"plate","as":"took","afterMs":"0","amount":"-120000","each":"-60000"},
+       {"place":"aurora","what":"plate","as":"received","afterMs":"144000000","amount":"240000","each":"120000"}
+      ],
+      "rest":null
+     }
     },
     "trips":{
      "rows":[
@@ -123,12 +126,12 @@
     "pilots":"1",
     "hoursMs":"144000000",
     "received":"0",
-    "receivedFor":[],
+    "receivedFor":{"rows":[],"rest":null},
     "spent":"20000",
-    "spentOn":[{"what":"fuel","amount":"20000"}],
+    "spentOn":{"rows":[{"what":"fuel","amount":"20000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[{"to":"smelt","item":"ore","place":"foundry","units":"200","cost":"20000","price":"40000","source":"outside"}],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"0",
@@ -139,7 +142,7 @@
     "above":"-13333",
     "plan":[],
     "goals":[],
-    "trip":{"count":"1","hoursMs":"144000000","result":"20000","each":"20000","steps":[{"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-20000","each":"-20000"},{"place":"foundry","what":"ore","as":"gave","afterMs":"144000000","amount":"40000","each":"40000"}]},
+    "trip":{"count":"1","hoursMs":"144000000","result":"20000","each":"20000","steps":{"rows":[{"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-20000","each":"-20000"},{"place":"foundry","what":"ore","as":"gave","afterMs":"144000000","amount":"40000","each":"40000"}],"rest":null}},
     "trips":{"rows":[{"id":"ore-2-1","ship":"ship:hauler-1","hoursMs":"144000000","received":"0","spent":"20000","gave":"40000","took":"0","lost":"0","kept":"0","result":"20000"}],"rest":null,"apart":"0"},
     "whole":null,
     "verdict":"earns",
@@ -154,12 +157,12 @@
     "pilots":"1",
     "hoursMs":"0",
     "received":"0",
-    "receivedFor":[],
+    "receivedFor":{"rows":[],"rest":null},
     "spent":"60000",
-    "spentOn":[{"what":"ore","amount":"40000"},{"what":"fees","amount":"20000"}],
+    "spentOn":{"rows":[{"what":"ore","amount":"40000"},{"what":"fees","amount":"20000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[{"to":"sell-plates","item":"plate","place":"foundry","units":"200","cost":"80000","price":"120000","source":"outside"}],"rest":null},
     "took":{"rows":[{"from":"bring-ore","item":"ore","place":"foundry","units":"200","cost":"20000","price":"40000","source":"outside"}],"rest":null},
     "kept":"0",
@@ -185,12 +188,12 @@
     "pilots":"1",
     "hoursMs":"0",
     "received":"0",
-    "receivedFor":[],
+    "receivedFor":{"rows":[],"rest":null},
     "spent":"70000",
-    "spentOn":[{"what":"hauler","amount":"70000"}],
+    "spentOn":{"rows":[{"what":"hauler","amount":"70000"}],"rest":null},
     "lost":"0",
-    "lostBy":[],
-    "lostGoods":[],
+    "lostBy":{"rows":[],"rest":null},
+    "lostGoods":{"rows":[],"rest":null},
     "gave":{"rows":[],"rest":null},
     "took":{"rows":[],"rest":null},
     "kept":"70000",
@@ -244,7 +247,7 @@
    }
   ],
   "rest":null,
-  "plan":{"levers":[{"lever":"make ore foundry","units":"200","of":"200","adds":"20000","per":"turn"}],"adds":"20000","once":"0","result":"140000"}
+  "plan":{"rows":[{"lever":"make ore foundry","units":"200","of":"200","adds":"20000","per":"turn"}],"rest":null,"adds":"20000","once":"0","result":"140000"}
  },
  "wheel":{
   "turns":[

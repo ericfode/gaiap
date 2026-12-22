@@ -5,6 +5,7 @@ use ledger::policy::{Place, Policy};
 use wire::R;
 
 const INSIDE: [&str; 2] = ["ship", "storage"];
+const DEEP: usize = 8;
 
 pub type Homes = BTreeMap<String, String>;
 
@@ -14,7 +15,7 @@ pub fn homes(policy: &Policy) -> Homes {
     let mut out = Homes::new();
     for id in all.keys() {
         let mut home = above(id);
-        for _ in 0..all.len() { home = home.map(|own| above(&own).unwrap_or(own)); }
+        for _ in 0..DEEP { home = home.map(|own| above(&own).unwrap_or(own)); }
         if let Some(home) = home { out.insert(id.to_string(), home); }
     }
     out

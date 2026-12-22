@@ -318,9 +318,9 @@ def differences(report, twin):
         row, hours = found.pop(name), sum(job.hours.values())
         for word in ("received", "spent", "lost"):
             same(f"{name} {word}", sum(getattr(job, word).values()), int(row[word]))
-        same(f"{name} spent on", dict(job.spent), {part["what"]: int(part["amount"]) for part in row["spentOn"]})
-        same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]})
-        same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]})
+        same(f"{name} spent on", dict(job.spent), {part["what"]: int(part["amount"]) for part in row["spentOn"]["rows"]})
+        same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]["rows"]})
+        same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]["rows"]})
         same(f"{name} books", job.books, int(row["books"]))
         same(f"{name} result", twin.result[name], int(row["result"]))
         same(f"{name} pilots", len(job.pilots), int(row["pilots"]))
@@ -361,7 +361,7 @@ def differences(report, twin):
             same(f"{name} after", row["after"], theirs["after"])
             if row["again"]:
                 same(f"{name} once", row.get("once", 0), whole(theirs["once"]))
-    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["levers"]}
+    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["rows"]}
     if plan.keys() <= twin.rows.keys():
         same("levers that the plan cannot have yet", [], [name for name in plan if twin.rows[name]["buy"] or not set(twin.rows[name]["after"]) <= plan.keys()])
         used = {key: sum(Fraction(twin.rows[name]["uses"].get(key, 0) * units, twin.rows[name]["units"]) for name, units in plan.items()) for key in twin.room}

@@ -107,10 +107,11 @@ impl Levers {
 
     pub fn show(&self, facts: &Facts, most: usize) -> J {
         let rows = self.rows.iter().map(|row| Row { weight: row.adds(), name: row.name.clone(), sums: vec![("adds", row.adds())], body: lever(row) }).collect();
-        let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) }).collect();
-        let J::Obj(fields) = list(rows, most) else { return J::Null };
-        let plan = obj(vec![("levers", J::Arr(plan)), ("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(self.then(facts)))]);
-        J::Obj([vec![("status".to_string(), s(facts.trust().status()))], fields, vec![("plan".to_string(), plan)]].concat())
+        let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; Row { weight: own.adds, name: row.name.clone(), sums: vec![("adds", own.adds)],
+            body: obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) } }).collect();
+        let (J::Obj(rows), J::Obj(plan)) = (list(rows, most), list(plan, most)) else { return J::Null };
+        let sums = vec![("adds".to_string(), big(self.sum(true))), ("once".to_string(), big(self.sum(false))), ("result".to_string(), maybe(self.then(facts)))];
+        J::Obj([vec![("status".to_string(), s(facts.trust().status()))], rows, vec![("plan".to_string(), J::Obj([plan, sums].concat()))]].concat())
     }
 }
 

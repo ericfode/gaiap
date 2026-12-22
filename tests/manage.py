@@ -173,14 +173,14 @@ class Plates(unittest.TestCase):
             with self.subTest(week=number):
                 rows, plan = own["levers"]["rows"], own["levers"]["plan"]
                 self.assertEqual([[lever[key] for key in ("name", "adds", "units", "perHour")] + [lever["needs"]["credits"], lever["once"], lever["ends"]] for lever in rows], LEVERS[number])
-                self.assertEqual(([lever["lever"] for lever in plan["levers"]], plan["result"]), PLANS[number])
+                self.assertEqual(([lever["lever"] for lever in plan["rows"]], plan["result"]), PLANS[number])
 
     def test_a_ship_that_must_be_bought_is_paid_once_and_is_no_part_of_the_plan(self):
         books = self.altered(lambda events, _: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000")))
         own = page(books)["levers"]
         self.assertEqual([(lever["name"], lever["adds"], lever["once"], lever["needs"]["ships"][0]["buy"]) for lever in own["rows"]],
                          [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to plate aurora at 12.00", "30000", "0", "0")])
-        self.assertEqual([lever["lever"] for lever in own["plan"]["levers"]], ["move bring-ore to plate aurora at 12.00"])
+        self.assertEqual([lever["lever"] for lever in own["plan"]["rows"]], ["move bring-ore to plate aurora at 12.00"])
         self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
 
     def test_crafting_at_a_loss_is_said_and_stops_only_where_the_plates_are_not_needed(self):
@@ -200,7 +200,7 @@ class Plates(unittest.TestCase):
         self.assertEqual((buy["adds"], buy["says"]), ("14000", "buy 100 plates at Foundry for 280.00 instead of making them. The 200 ore in them would have brought 320.00, and the fees were 100.00."))
         self.assertEqual((best["adds"], best["needs"]["credits"]), ("72000", "48000"))
         self.assertIn({"lever": best["name"], "what": "ask"}, buy["shares"])
-        self.assertEqual(([lever["lever"] for lever in own["plan"]["levers"]], own["plan"]["adds"]), ([best["name"]], "72000"))
+        self.assertEqual(([lever["lever"] for lever in own["plan"]["rows"]], own["plan"]["adds"]), ([best["name"]], "72000"))
 
     def test_gaps_above_one_hundredth_make_everything_unsure(self):
         for missing, share, status in ((2_400, "100", "sound"), (3_000, "124", "unsure")):
@@ -254,7 +254,7 @@ class Large(unittest.TestCase):
         self.assertEqual([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]], [("hauler", "26")])
         hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
         self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
-        self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["levers"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
+        self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
         self.assertEqual(own["levers"]["plan"]["result"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 4_800 * 925 - 160 * 18_000 + 300_000))
 
 
