@@ -454,7 +454,8 @@ def one_pool():
         "status": "provisional",
         "resources/plate|aurora/closing": 10, "resources/plate|aurora/cost": 0, "resources/plate|aurora/unpriced": 0, "resources/plate|-/cost": 6000, "resources/plate|-/closing": 0,
         "values/plate/units": 40, "values/plate/cost": 6000, "values/plate/forSale": 30, "values/plate/forSaleCost": 4500, "values/plate/covered": 20,
-        "values/plate/untested": 10, "values/plate/impairment": 200, "doubts/uncounted|aurora|plate/amount": 10, "doubts/uncounted|aurora|plate/worth": 1500,
+        "values/plate/forUse": 10, "values/plate/forUseCost": 1500, "values/plate/supply/0/used": 0, "values/plate/untested": 20, "values/plate/untestedCost": 3000,
+        "values/plate/impairment": 200, "doubts/uncounted|aurora|plate/amount": 10, "doubts/uncounted|aurora|plate/worth": 1500,
         "doubts/uncounted|aurora|plate/why": "turns", "verdicts/earned/value": 0, "verdicts/earned/low": -1700, "verdicts/in-stock:plate:aurora/atLow": "no"}
     return [("", books, rules, expect)]
 
@@ -497,6 +498,33 @@ def promises():
         still + "-|-|-|vega|loan-9/amount": 8000, still + "-|-|-|vega|job-3/amount": 3500, still + "-|-|-|kestrel/amount": 1500, still + "aurora|-|dock|-/amount": 4000,
         still + "-|-|-|vega|loan-9/why": "sum", still + "-|-|-|vega|loan-9/over/0": "kind:sits-still", still + "-|-|-|kestrel/material": True,
         "verdicts/earned/low": -17500, "verdicts/earned/firm": True}
+    return [("", books, rules, expect)]
+
+
+@case
+def stock_for_use():
+    def used(key, day, item, units, price, place="aurora", line="expense:supplies"):
+        return entry(key, "use", day * DAY, [mv(units * price, "cr", f"asset:stock item={item}", line, "allocated"), mv(units, f"item:{item}", "held:free", "out:used")], place=place)
+
+    def sent(key, day, units, source, target):
+        return entry(key, "move", day * DAY, [mv(100 * units, "cr", f"asset:stock item=fuel place={source}", f"asset:stock item=fuel place={target}", "allocated"),
+                                              mv(units, "item:fuel", f"held:free place={source}", f"held:free place={target}")])
+
+    books = [entry("open", "open", 0, cash(10000) + stock("plate", 1160, 348000, "aurora") + stock("fuel", 100, 10000, "aurora") + stock("lamp", 4, 4000, "aurora"))]
+    books += [used(f"plates-{day}", day, "plate", units, 300) for day, units in ((3, 100), (8, 20), (15, 30), (22, 10))]
+    books += [
+        sent("load-9", 9, 20, "aurora", "hold:lamp"), used("burn-10", 10, "fuel", 20, 100, "hold:lamp", "expense:fuel"), sent("load-22", 22, 30, "aurora", "hold:lamp"),
+        sent("back-23", 23, 5, "hold:lamp", "aurora"), used("burn-24", 24, "fuel", 25, 100, "hold:lamp", "expense:fuel"),
+        entry("mast", "build", 23 * DAY, [mv(1000, "cr", "asset:stock item=lamp", "asset:plant lot=mast-1", "allocated"), mv(1, "item:lamp", "held:free", "held:service lot=mast-1")], place="aurora"),
+        entry("sold", "sell", 24 * DAY, [mv(1500, "cr", "revenue:goods item=lamp", "asset:cash place=treasury"), mv(1000, "cr", "asset:stock item=lamp", "expense:goods item=lamp", "allocated"),
+              mv(1, "item:lamp", "held:free", "out:sold")], place="aurora", party="vega")]
+    rules = policy(28 * DAY, start=21 * DAY, places=PLACES, parties=PARTIES, quotes=[quote("plate", "aurora", "bid", 100, 50, 28)],
+                   uses=[{"item": item, "place": place, "designation": "supply"} for item, place in (("plate", "aurora"), ("fuel", "aurora"), ("lamp", None))])
+    expect = {"position/stock/closing": 307500, "notes/policy-gap|price-not-tested/amount": 284000, "notes/policy-gap|price-not-tested/count": 3,
+              "values/plate/reachable": 50, "values/plate/covered": 0, "values/plate/impairment": None}
+    for item, (place, units, cost, spent, rest, blind) in {"plate": ("aurora", 1000, 300000, 60, 940, 282000), "fuel": ("aurora", 55, 5500, 45, 10, 1000), "lamp": (None, 2, 2000, 1, 1, 1000)}.items():
+        expect.update({f"values/{item}/forUse": units, f"values/{item}/forUseCost": cost, f"values/{item}/untested": rest, f"values/{item}/untestedCost": blind})
+        expect.update({f"values/{item}/supply/0/place": place, f"values/{item}/supply/0/used": spent, f"values/{item}/supply/0/untested": rest})
     return [("", books, rules, expect)]
 
 

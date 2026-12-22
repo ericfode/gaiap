@@ -5,6 +5,7 @@ use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
+use crate::values::SUPPLY;
 
 pub const ALL: usize = usize::MAX;
 pub const UNKNOWN: &str = "unknown";
@@ -147,6 +148,11 @@ impl<'a> Frame<'a> {
 
     pub fn usage(&self, item: &str, place: &str) -> Option<&'a str> {
         self.uses.get(&(item, place)).or_else(|| self.uses.get(&(item, ""))).copied()
+    }
+
+    pub fn supplied(&self, item: &str, place: &'a str) -> Option<&'a str> {
+        if self.usage(item, place) != Some(SUPPLY) { return None; }
+        Some(if self.uses.contains_key(&(item, place)) { place } else { "" })
     }
 
     pub fn entry(&self, at: usize) -> &'a Entry { &self.j.entries[self.order[at] as usize] }

@@ -4,7 +4,7 @@ use wire::{J, R, s};
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
 use crate::open::{FAR, RESTS};
-use crate::values::share;
+use crate::values::{part, share};
 
 const TRAILED: [&str; 19] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "friends", "members",
     "effort", "hours", "instruments", "open", "public", "trial"];
@@ -461,18 +461,38 @@ fn shelves(doc: &J) -> R<BTreeMap<&str, Shelf>> {
         shelf.sale += units;
         shelf.sale_cost += cost;
     }
-    if word(doc.at("rules")?, "pools")? == "entity" { for shelf in out.values_mut() { shelf.sale_cost = share(shelf.cost, shelf.sale, shelf.units); } }
+    if word(doc.at("rules")?, "pools")? == "entity" { for shelf in out.values_mut() { shelf.sale_cost = part(shelf.cost, shelf.sale, shelf.units); } }
     Ok(out)
+}
+
+fn depots(check: &mut Check, row: &J, shelf: &Shelf) -> R<(i128, i128)> {
+    let item = word(row, "item")?;
+    let (mut kept, mut spent, mut rest, mut blind) = (0, 0, 0, 0);
+    for depot in rows(row, "supply")? {
+        let (units, cost) = (num(depot, "units")?, num(depot, "cost")?);
+        let bare = (units - num(depot, "used")?.max(0)).max(0);
+        let price = if bare == 0 { 0 } else { cost - share(cost, units - bare, units) };
+        check.same(&format!("{item}:supply:{}", word(depot, "place")?), num(depot, "untested")?, bare);
+        check.same(&format!("{item}:supply-cost:{}", word(depot, "place")?), num(depot, "untestedCost")?, price);
+        for (sum, part) in [(&mut kept, units), (&mut spent, cost), (&mut rest, bare), (&mut blind, price)] { *sum += part; }
+    }
+    for (key, found, wanted) in [("forUse", kept, shelf.units - shelf.sale), ("forUseCost", spent, shelf.cost - shelf.sale_cost)] {
+        check.same(&format!("{item}:{key}"), num(row, key)?, wanted);
+        check.same(&format!("{item}:{key}:supply"), found, wanted);
+    }
+    Ok((rest, blind))
 }
 
 fn prices(doc: &J) -> R<Check> {
     let mut check = Check::new("prices-face-the-stock");
-    let shelves = shelves(doc)?;
+    let mut shelves = shelves(doc)?;
     let none = Shelf { units: 0, free: 0, cost: 0, sale: 0, sale_cost: 0 };
     let mut short: BTreeMap<&str, i128> = BTreeMap::new();
     for row in rows(doc, "values")? {
         let item = word(row, "item")?;
-        let shelf = shelves.get(item).unwrap_or(&none);
+        let own = shelves.remove(item);
+        let shelf = own.as_ref().unwrap_or(&none);
+        let (bare, blind) = depots(&mut check, row, shelf)?;
         let (mut free, mut sale) = (shelf.free.max(0), shelf.sale.max(0));
         let (mut proceeds, mut covered, mut gained) = (0, 0, 0);
         let mut last: Option<i128> = None;
@@ -491,13 +511,15 @@ fn prices(doc: &J) -> R<Check> {
         }
         let reached = shelf.free.max(0) - free;
         for (key, wanted) in [("units", shelf.units), ("free", shelf.free), ("cost", shelf.cost), ("reachable", reached), ("proceeds", proceeds), ("unmatched", shelf.free - reached),
-            ("forSale", shelf.sale), ("forSaleCost", shelf.sale_cost), ("covered", covered), ("untested", (shelf.sale - covered).max(0))] {
+            ("forSale", shelf.sale), ("forSaleCost", shelf.sale_cost), ("covered", covered), ("untested", (shelf.sale - covered).max(0) + bare),
+            ("untestedCost", if shelf.sale > covered { shelf.sale_cost - share(shelf.sale_cost, covered, shelf.sale) + blind } else { blind })] {
             check.same(&format!("{item}:{key}"), num(row, key)?, wanted);
         }
         let loss = if covered > 0 && shelf.sale_cost >= 0 { Some((share(shelf.sale_cost, covered, shelf.sale) - gained).max(0)) } else { None };
         check.same(&format!("{item}:impairment"), yes(maybe(row, "impairment")? == loss), 1);
         if loss.unwrap_or(0) > 0 { short.insert(item, loss.unwrap_or(0)); }
     }
+    for (item, shelf) in &shelves { check.same(&format!("{item}:not-listed"), shelf.sale.max(0), 0); }
     for row in rows(doc, "doubts")? {
         if word(row, "kind")? == "impairment-indicated" { check.same(&format!("{}:doubt", word(row, "item")?), num(row, "amount")?, short.remove(word(row, "item")?).unwrap_or(0)); }
     }
@@ -642,7 +664,8 @@ fn told(doc: &J) -> R<Check> {
     for row in rows(doc, "parties")? { if !row.at("id")?.is_null() { parties.insert(word(row, "id")?, row); } }
     let mut states: BTreeMap<&str, i128> = BTreeMap::new();
     for row in rows(doc, "counts")? { *states.entry(word(row, "state")?).or_insert(0) += 1; }
-    let mut stale = [0, 0];
+    let (mut stale, mut blind) = ([0, 0], 0);
+    for row in rows(doc, "values")? { blind += num(row, "untestedCost")?; }
     for row in rows(doc, "values")? { for (i, side) in ["bids", "asks"].iter().enumerate() { for offer in rows(row, side)? { stale[i] += yes(offer.at("stale")?.flag()?); } } }
     let mut past: BTreeMap<(&str, &str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "ageing")? { past.insert((word(row, "kind")?, word(row, "line")?, word(row, "unit")?), num(row, "past")?); }
@@ -726,6 +749,7 @@ fn told(doc: &J) -> R<Check> {
                 }
             }
             "count" => check.same(&own, num(row, "count")?, states.remove(side).unwrap_or(0)),
+            "policy-gap" if side == "price-not-tested" => check.same(&own, amount, std::mem::take(&mut blind)),
             "stale-price" => check.same(&own, num(row, "count")?, std::mem::take(&mut stale[(side == "ask") as usize])),
             "concentration" => {
                 let key = match side { "revenue-by-party" => "revenue", "owed-to-us-by-party" => "owedToUs", "owed-by-us-by-party" => "owedByUs", "held-by-place" => "directHolds", _ => continue };
@@ -746,6 +770,7 @@ fn told(doc: &J) -> R<Check> {
     for (state, rest) in states { if state != "agrees" { check.same(&format!("count:{state}"), rest, 0); } }
     for (i, side) in ["bid", "ask"].iter().enumerate() { check.same(&format!("stale-price:{side}"), stale[i], 0); }
     for (unit, rest) in wrong { check.same(&format!("wrong-side:{unit}"), rest, 0); }
+    check.same("price-not-tested", blind, 0);
     check.same("falls-due", due, 0);
     for ((unit, party), sums) in trips { for (rest, part) in sums.into_iter().zip(["units", "result", "assets", "sales", "cost-of-sales"]) { check.same(&format!("round-trip:{unit}:{party}:{part}"), rest, 0); } }
     Ok(check)

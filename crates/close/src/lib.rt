@@ -26,6 +26,7 @@ mod open;
 mod outcomes;
 mod public;
 mod statement;
+mod supply;
 mod ties;
 mod tree;
 mod trips;

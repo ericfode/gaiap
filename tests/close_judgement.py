@@ -754,7 +754,7 @@ class Judged(Lists, Deals, Close):
             yield self.note("policy-change", "period-length", unit="ms", amount=spans[1], of=spans[0], needs="the reason, the date and the effect of the change", then=str(spans[0]), now=str(spans[1]))
 
     def gap_notes(self):
-        gap = lambda side, names, needs: [self.note("policy-gap", side, count=len(names), needs=needs, names=names)] if names else []
+        gap = lambda side, names, needs, amount=None: [self.note("policy-gap", side, amount=amount, count=len(names), needs=needs, names=names)] if names else []
         out = []
         for axis in ("purpose", "place", "party"):
             known = {x["id"] for x in self.listed(axis)}
@@ -766,7 +766,8 @@ class Judged(Lists, Deals, Close):
             out += gap(side, [f"{name}:{metric}" for (name, metric), g in goals if g["row"]["state"] == state], needs)
         loose = [f"{item}:{place}" for (item, place), cells in self.piles().items() if self.stocked(cells) > 0 and self.usage(item, place) is None]
         out += gap("stock-without-use", loose, "a designation, until then it is for sale")
-        out += gap("price-not-tested", [item for item, w in self.worths().items() if w["untested"] > 0], "an independent bid deep enough for all that is for sale")
+        out += gap("price-not-tested", [item for item, w in self.worths().items() if w["untested"] > 0],
+                   "an independent bid for what is for sale, three periods of use or a floor for what is for use", sum(w["blind"] for w in self.worths().values()))
         out += gap("bid-without-depth", [item for item, w in self.worths().items() if any(q.get("depth") is None for q in w["bids"])], "the units each bid takes")
         for side, absent, needs in (("no-materiality", self.limit == 0, "an amount, until then every open amount is material"),
                                     ("no-baseline", self.p.get("baseline") is None, "the service to maintain"),

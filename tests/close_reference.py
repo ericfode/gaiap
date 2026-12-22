@@ -728,6 +728,45 @@ class Close:
         return 0 if self.now.end - int(q["atMs"]) > self.fresh else int(q.get("depth") or 0)
 
     @functools.lru_cache(None)
+    def depots(self):
+        named = {(u["item"], u.get("place") or "") for u in self.p.get("uses", [])}
+        scope = lambda item, place: None if not item or self.usage(item, place) != "supply" else (item, place if (item, place) in named else "")
+        shelved = lambda c: of(c).element == "held" and real(c) and of(c).code != "held:service"
+        home = lambda c: scope(good(c.unit)[0], c.place)
+        out = {}
+        for (item, place), cells in self.piles().items():
+            if scope(item, place):
+                d = out.setdefault(scope(item, place), collections.Counter())
+                d["units"] += self.stocked(cells)
+                d["cost"] += sum(self.now.last[c] for c in cells if of(c).line == "stock")
+        sent = collections.Counter()
+        for e in self.now.all:
+            if e.effective <= self.now.start - 2 * (self.now.end - self.now.start):
+                continue
+            for m in e.moves:
+                for a, b, units in ((m.a, m.b, m.amount), (m.b, m.a, -m.amount)):
+                    if not shelved(a) or not home(a):
+                        continue
+                    if of(b).code in ("out:used", "out:spent", "held:service"):
+                        out[home(a)]["used"] += units
+                    elif shelved(b) and home(b) != home(a):
+                        sent[(home(a), b.place)] += units
+        for (key, _), units in sent.items():
+            out[key]["used"] += max(units, 0)
+        return out
+
+    def supplies(self, item, cost):
+        rows, all_units, before, names = [], sum(d["units"] for (name, _), d in self.depots().items() if name == item), 0, [name for name, _ in self.depots()]
+        for (name, place), d in sorted(self.depots().items()):
+            if name == item:
+                before += d["units"]
+                whole = (cost if len(rows) == names.count(item) - 1 else share(cost, before, all_units)) - sum(int(row["cost"]) for row in rows) if self.wide else d["cost"]
+                bare = max(d["units"] - max(d["used"], 0), 0)
+                rows.append({"place": place or None, "units": str(d["units"]), "cost": str(whole), "used": str(d["used"]), "untested": str(bare),
+                             "untestedCost": str(whole - share(whole, d["units"] - bare, d["units"]) if bare else 0)})
+        return rows
+
+    @functools.lru_cache(None)
     def worths(self):
         items = {}
         fresh = lambda: collections.Counter(bids=[], asks=[], used=[])
@@ -745,9 +784,9 @@ class Close:
         for side in ("bid", "ask"):
             for q in self.quotes(side):
                 items.setdefault(q["item"], fresh())[side + "s"].append(q)
-        for w in items.values():
+        for item, w in items.items():
             if self.wide:
-                w["sale_cost"] = share(w["cost"], w["sale"], w["units"])
+                w["sale_cost"] = w["cost"] if w["sale"] == w["units"] else share(w["cost"], w["sale"], w["units"])
             free, sale = max(w["free"], 0), max(w["sale"], 0)
             for q in w["bids"]:
                 take, sell = min(self.depth(q), free), min(self.depth(q), sale)
@@ -757,7 +796,10 @@ class Close:
                 w["proceeds"] += take * int(q["price"])
                 w["covered"] += sell
                 w["brings"] += sell * int(q["price"])
-            w["untested"] = max(w["sale"] - w["covered"], 0)
+            w["supply"] = self.supplies(item, w["cost"] - w["sale_cost"])
+            bare = max(w["sale"] - w["covered"], 0)
+            w["untested"] = bare + sum(int(d["untested"]) for d in w["supply"])
+            w["blind"] = (w["sale_cost"] - share(w["sale_cost"], w["covered"], w["sale"]) if bare else 0) + sum(int(d["untestedCost"]) for d in w["supply"])
             w["impairment"] = max(0, share(w["sale_cost"], w["covered"], w["sale"]) - w["brings"]) if w["covered"] > 0 and w["sale_cost"] >= 0 else None
         return dict(sorted(items.items()))
 
@@ -767,8 +809,9 @@ class Close:
             return {"place": q["place"], "price": q["price"], "depth": q.get("depth"), **more, "atMs": q["atMs"], "ageMs": str(age), "stale": age > self.fresh}
         return [{"item": item, "units": str(w["units"]), "free": str(w["free"]), "cost": str(w["cost"]), "reachable": str(w["reachable"]), "proceeds": str(w["proceeds"]),
                  "unmatched": str(w["free"] - w["reachable"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), "covered": str(w["covered"]),
-                 "untested": str(w["untested"]), "impairment": big(w["impairment"]), "bids": [offer(q, used=str(u)) for q, u in zip(w["bids"], w["used"])],
-                 "asks": [offer(q) for q in w["asks"]]} for item, w in self.worths().items() if w["bids"] or w["asks"]]
+                 "forUse": str(w["units"] - w["sale"]), "forUseCost": str(w["cost"] - w["sale_cost"]), "supply": w["supply"],
+                 "untested": str(w["untested"]), "untestedCost": str(w["blind"]), "impairment": big(w["impairment"]), "bids": [offer(q, used=str(u)) for q, u in zip(w["bids"], w["used"])],
+                 "asks": [offer(q) for q in w["asks"]]} for item, w in self.worths().items() if w["bids"] or w["asks"] or w["untested"]]
 
     def listed(self, axis):
         return self.p.get({"purpose": "purposes", "place": "places", "party": "parties"}[axis], [])

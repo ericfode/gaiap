@@ -832,29 +832,28 @@ fn number(value: &J) -> R<i128> { value.text()?.parse::<i128>().map_err(|_| "Exp
 fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
     let f = scene.f;
     let mut out = Vec::new();
-    let mut gap = |side: &'static str, names: Vec<String>, needs: &'static str| {
-        if !names.is_empty() { out.push(Note::new("policy-gap").side(side).needs(needs).named(f, names)); }
-    };
+    let gap = |side: &'static str, names: Vec<String>, needs: &'static str| if names.is_empty() { None } else { Some(Note::new("policy-gap").side(side).needs(needs).named(f, names)) };
     for (side, cut) in [("purpose-not-listed", scene.purposes), ("place-not-listed", scene.places), ("party-not-listed", papers.parties)] {
-        gap(side, cut.tree.ids[cut.tree.known..].to_vec(), "a row in the policy");
+        out.extend(gap(side, cut.tree.ids[cut.tree.known..].to_vec(), "a row in the policy"));
     }
     let listed = |pick: &dyn Fn(usize) -> bool| (0..scene.purposes.tree.known).filter(|i| pick(*i)).map(|i| scene.purposes.tree.ids[i].clone()).collect::<Vec<String>>();
-    gap("purpose-without-goal", listed(&|i| f.p.purposes[i].goals.is_empty() && f.p.purposes[i].aim != "earn"), "a goal in native units");
-    gap("purpose-without-date", listed(&|i| f.p.purposes[i].revisions.is_empty()), "the time its aim and goals were set");
+    out.extend(gap("purpose-without-goal", listed(&|i| f.p.purposes[i].goals.is_empty() && f.p.purposes[i].aim != "earn"), "a goal in native units"));
+    out.extend(gap("purpose-without-date", listed(&|i| f.p.purposes[i].revisions.is_empty()), "the time its aim and goals were set"));
     let goals = |state: &str| scene.outcomes.order().into_iter().map(|i| &scene.outcomes.rows[i]).filter(|r| r.state() == state)
         .map(|r| format!("{}:{}", scene.purposes.tree.ids[r.node], r.metric)).collect::<Vec<String>>();
-    gap("goal-without-result", goals("unknown"), "a recorded result");
-    gap("goal-set-late", goals("set-late"), "a goal set before the work");
+    out.extend(gap("goal-without-result", goals("unknown"), "a recorded result"));
+    out.extend(gap("goal-set-late", goals("set-late"), "a goal set before the work"));
     let mut unused = Vec::new();
     for at in &scene.goods.order {
         let pile = &scene.goods.piles[*at];
         if pile.stocked() > 0 && f.usage(pile.name, f.text(pile.place)).is_none() { unused.push(format!("{}:{}", pile.name, f.text(pile.place))); }
     }
-    gap("stock-without-use", unused, "a designation, until then it is for sale");
+    out.extend(gap("stock-without-use", unused, "a designation, until then it is for sale"));
     let named = |pick: &dyn Fn(&Worth) -> bool| papers.worths.iter().filter(|w| pick(*w)).map(|w| w.item.to_string()).collect::<Vec<String>>();
-    gap("price-not-tested", named(&|w| w.untested() > 0), "an independent bid deep enough for all that is for sale");
-    gap("bid-without-depth", named(&|w| w.bids.iter().any(|b| b.quote.depth.is_none())), "the units each bid takes");
-    let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { gap(side, vec!["policy".to_string()], needs); };
+    let blind = papers.worths.iter().map(|w| w.untested_cost()).sum();
+    out.extend(gap("price-not-tested", named(&|w| w.untested() > 0), "an independent bid for what is for sale, three periods of use or a floor for what is for use").map(|note| note.amount(blind)));
+    out.extend(gap("bid-without-depth", named(&|w| w.bids.iter().any(|b| b.quote.depth.is_none())), "the units each bid takes"));
+    let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { out.extend(gap(side, vec!["policy".to_string()], needs)); };
     missing(f.p.materiality == 0, "no-materiality", "an amount, until then every open amount is material");
     missing(f.p.baseline.is_null(), "no-baseline", "the service to maintain");
     missing(f.p.public.is_null(), "no-public-subjects", "who the public counters belong to");

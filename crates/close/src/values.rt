@@ -4,6 +4,7 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
 use crate::goods::Goods;
+use crate::supply::{self, Depot};
 use crate::view::View;
 
 pub const SUPPLY: &str = "supply";
@@ -28,12 +29,15 @@ pub struct Worth<'a> {
     pub matched: i128,
     pub matched_cost: Option<i128>,
     pub matched_proceeds: i128,
+    pub depots: Vec<Depot<'a>>,
 }
 
 pub fn share(cost: i128, units: i128, all: i128) -> i128 {
     if cost <= 0 || units <= 0 || all <= 0 { return 0; }
     tally::release(cost as u64, all as u64, units.min(all) as u64).unwrap_or(0) as i128
 }
+
+pub fn part(cost: i128, units: i128, all: i128) -> i128 { if units == all { cost } else { share(cost, units, all) } }
 
 fn quoted<'a>(f: &Frame<'a>, end: u64, side: &str) -> Vec<Offer<'a>> {
     let mut last: BTreeMap<(&'a str, &'a str), u64> = BTreeMap::new();
@@ -78,9 +82,11 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Worth<'a>
             if bid { row.bids.push(offer); } else { row.asks.push(offer); }
         }
     }
+    for depot in supply::gather(f, now, goods) { if let Some(row) = items.get_mut(depot.item) { row.depots.push(depot); } }
     let mut out = Vec::new();
     for (_, mut row) in items {
-        if f.p.pools == Pools::Entity { row.sale_cost = share(row.cost, row.sale, row.units); }
+        row.depots.sort_by(|a, b| a.place.cmp(b.place));
+        if f.p.pools == Pools::Entity { row.spread(); }
         row.walk();
         out.push(row);
     }
@@ -102,7 +108,18 @@ impl<'a> Offer<'a> {
 impl<'a> Worth<'a> {
     fn new(item: &'a str) -> Worth<'a> {
         Worth { item, units: 0, free: 0, cost: 0, bids: Vec::new(), asks: Vec::new(), reachable: 0, proceeds: 0,
-            sale: 0, sale_cost: 0, matched: 0, matched_cost: None, matched_proceeds: 0 }
+            sale: 0, sale_cost: 0, matched: 0, matched_cost: None, matched_proceeds: 0, depots: Vec::new() }
+    }
+
+    fn spread(&mut self) {
+        self.sale_cost = part(self.cost, self.sale, self.units);
+        let (kept, cost, last) = (self.kept(), self.cost - self.sale_cost, self.depots.len());
+        let (mut before, mut spent) = (0, 0);
+        for (i, depot) in self.depots.iter_mut().enumerate() {
+            before += depot.units;
+            depot.cost = if i + 1 == last { cost } else { share(cost, before, kept) } - spent;
+            spent += depot.cost;
+        }
     }
 
     fn walk(&mut self) {
@@ -127,17 +144,25 @@ impl<'a> Worth<'a> {
         match self.matched_cost { Some(cost) => (cost - self.matched_proceeds).max(0), None => 0 }
     }
 
-    pub fn untested(&self) -> i128 { (self.sale - self.matched).max(0) }
+    fn kept(&self) -> i128 { self.units - self.sale }
+
+    pub fn untested(&self) -> i128 { (self.sale - self.matched).max(0) + self.depots.iter().map(|depot| depot.untested()).sum::<i128>() }
+
+    pub fn untested_cost(&self) -> i128 {
+        let sale = if self.sale > self.matched { self.sale_cost - self.matched_cost.unwrap_or(0) } else { 0 };
+        sale + self.depots.iter().map(|depot| depot.untested_cost()).sum::<i128>()
+    }
 }
 
 pub fn rows(now: &View, worths: &[Worth]) -> Vec<J> {
     let end = now.period.to;
     let mut out = Vec::new();
     for w in worths {
-        if w.bids.is_empty() && w.asks.is_empty() { continue; }
+        if w.bids.is_empty() && w.asks.is_empty() && w.untested() == 0 { continue; }
         out.push(obj(vec![("item", s(w.item)), ("units", big(w.units)), ("free", big(w.free)), ("cost", big(w.cost)), ("reachable", big(w.reachable)),
             ("proceeds", big(w.proceeds)), ("unmatched", big(w.free - w.reachable)), ("forSale", big(w.sale)), ("forSaleCost", big(w.sale_cost)),
-            ("covered", big(w.matched)), ("untested", big(w.untested())), ("impairment", if w.matched_cost.is_none() { J::Null } else { big(w.shortfall()) }),
+            ("covered", big(w.matched)), ("forUse", big(w.kept())), ("forUseCost", big(w.cost - w.sale_cost)), ("supply", J::Arr(w.depots.iter().map(|depot| depot.show()).collect())),
+            ("untested", big(w.untested())), ("untestedCost", big(w.untested_cost())), ("impairment", if w.matched_cost.is_none() { J::Null } else { big(w.shortfall()) }),
             ("bids", J::Arr(w.bids.iter().map(|b| b.show(end, true)).collect())), ("asks", J::Arr(w.asks.iter().map(|a| a.show(end, false)).collect()))]));
     }
     out
