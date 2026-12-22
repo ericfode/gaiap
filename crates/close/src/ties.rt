@@ -1253,8 +1253,11 @@ fn told(doc: &J) -> R<Check> {
     }
     let mut parties: BTreeMap<&str, &J> = BTreeMap::new();
     for row in rows(doc, "parties")? { if !row.at("id")?.is_null() { parties.insert(word(row, "id")?, row); } }
-    let mut states: BTreeMap<&str, i128> = BTreeMap::new();
-    for row in rows(doc, "counts")? { *states.entry(word(row, "state")?).or_insert(0) += 1; }
+    let mut states: BTreeMap<&str, [i128; 2]> = BTreeMap::new();
+    for row in rows(doc, "counts")? {
+        let own = states.entry(word(row, "state")?).or_insert([0; 2]);
+        (own[0], own[1]) = (own[0] + 1, own[1] + num(row, "cost")?.abs());
+    }
     let (mut stale, mut blind) = ([0, 0], 0);
     for row in rows(doc, "values")? { blind += num(row, "untestedCost")?; }
     for row in rows(doc, "jobs")? { blind += match maybe(row, "untestedCost")? { Some(part) => part, None => num(row, "cost")? }; }
@@ -1368,7 +1371,11 @@ fn told(doc: &J) -> R<Check> {
                 let clear = !row.at("amount")?.is_null();
                 check.same(&format!("{own}:uncovered"), yes(maybe(row, "uncovered")? == if ours && clear { Some((amount - of.max(0)).max(0)) } else { None }), 1);
             }
-            "count" => check.same(&own, num(row, "count")?, states.remove(side).unwrap_or(0)),
+            "count" => {
+                let [count, cost] = states.remove(side).unwrap_or([0; 2]);
+                check.same(&own, num(row, "count")?, count);
+                check.same(&format!("{own}:cost"), amount, cost);
+            }
             "both-ways" => {
                 let (sold, bought) = (num(row, "sold")?, num(row, "bought")?);
                 check.same(&own, amount, sold.min(bought));
@@ -1392,7 +1399,7 @@ fn told(doc: &J) -> R<Check> {
     }
     for (item, rest) in goods { for (i, key) in ["held", "used", "", "help", "with-others"].iter().enumerate() { if i != 2 { check.same(&format!("{item}:{key}"), rest[i], 0); } } }
     for ((kind, line, _), rest) in past { check.same(&format!("sits-still:{kind}:{line}"), rest, 0); }
-    for (state, rest) in states { if state != "agrees" { check.same(&format!("count:{state}"), rest, 0); } }
+    for (state, rest) in states { if state != "agrees" { check.same(&format!("count:{state}"), rest[0], 0); } }
     for (i, side) in ["bid", "ask"].iter().enumerate() { check.same(&format!("stale-price:{side}"), stale[i], 0); }
     for (unit, rest) in wrong { check.same(&format!("wrong-side:{unit}"), rest, 0); }
     check.same("price-not-tested", blind, 0);

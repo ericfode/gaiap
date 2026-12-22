@@ -275,6 +275,7 @@ def open_job():
             mv(2, "item:plate", f"in:made lot={job}", "held:free"),
             mv(2, "metric:plates", "outcome:measured", "outcome:achieved")], place="foundry", purpose="plates", actor="pilot-2"),
         count("count-cash", 7, 4500, "cr", "treasury"), count("count-ore", 7, 4, "item:ore", "foundry"), count("count-plate", 7, 2, "item:plate", "foundry")]
+    look = count("count-job", 7, 2, "item:ore", "foundry", lot=job)
     closed = [{"revision": 1, "effectiveMs": "0", "admittedMs": "0", "status": "active", "officer": "steward", "authority": "vote-1", "ceiling": "4000"},
               {"revision": 2, "effectiveMs": str(3 * DAY), "admittedMs": str(3 * DAY), "status": "closed", "officer": "steward", "authority": "vote-2", "ceiling": "4000"}]
     rules = policy(7 * DAY, places=PLACES, purposes=[purpose("plates", level="project", aim="make", goals=[("plates", 4)], revisions=closed)])
@@ -284,12 +285,14 @@ def open_job():
         "resources/ore|foundry/closing": 6, "resources/ore|foundry/states/free": 4, "resources/ore|foundry/states/job": 2,
         "resources/ore|foundry/out/spent": 4, "resources/ore|foundry/cost": 1800, "resources/plate|foundry/in/made": 2, "resources/plate|foundry/cost": 850,
         "open/tied-up|work-in-progress|job:plates-7|-/amount": 850, "open/tied-up|work-in-progress|job:plates-7|-/sinceMs": DAY,
-        "open/tied-up|stock|job:plates-7|-/amount": 600, "open/tied-up|work-in-progress|job:plates-7|-/idleMs": 5 * DAY - 1,
+        "open/tied-up|stock|job:plates-7|-/amount": 600, "open/tied-up|work-in-progress|job:plates-7|-/idleMs": 0,
         "counts/item:ore|foundry/books": 4, "counts/item:ore|foundry/state": "agrees", "outcomes/plates|plates/setMs": 0, "outcomes/plates|plates/begunMs": DAY,
-        "open/tied-up|in-job|job:plates-7|-/amount": 2, "open/tied-up|in-job|job:plates-7|-/sinceMs": DAY,
+        "counts/count|foundry|job:plates-7|in-work/state": "agrees", "counts/count|foundry|job:plates-7|in-work/cost": 850 + 600, "open/tied-up|in-job|job:plates-7|-/amount": 2, "open/tied-up|in-job|job:plates-7|-/sinceMs": DAY,
         "cash/operating|work-in-progress/amount": -500, "outcomes/plates|plates/toDate": 2, "outcomes/plates|plates/missing": 2,
         "outcomes/plates|plates/state": "short", "public/items_crafted|faction:lantern/amount": 2}
-    return [("", books, rules, expect)]
+    unseen = {"status": "provisional", "counts/count|foundry|job:plates-7|in-work/state": "missing", "counts/count|foundry|job:plates-7|in-work/books": 1, "doubts/uncounted|foundry|-|plates|-|job:plates-7/amount": 1,
+              "open/tied-up|work-in-progress|job:plates-7|-/idleMs": 5 * DAY - 1, "verdicts/earned/value": 0, "verdicts/earned/low": -850 - 600, "verdicts/solvent/value": 8000, "verdicts/solvent/low": 4500}
+    return [("", [*books, look], rules, expect), ("not-seen", books, rules, unseen)]
 
 
 @case
@@ -515,7 +518,7 @@ def promises():
         "notes/sits-still|claimed|claimed/amount": 2500, "notes/commitments|to-deliver|-|memo:promised/amount": 900, "notes/insurance-claims|asked-for/amount": 2500,
         still + "-|-|-|vega|loan-9/amount": 8000, still + "-|-|-|vega|job-3/amount": 3500, still + "-|-|-|kestrel/amount": 1500, still + "aurora|-|dock|-/amount": 4000,
         still + "-|-|-|vega|loan-9/why": "sum", still + "-|-|-|vega|loan-9/over/0": "kind:sits-still", still + "-|-|-|kestrel/material": True,
-        "verdicts/earned/low": -17500, "verdicts/earned/firm": True}
+        "verdicts/earned/low": -500 - 3500 - 1500 - 8000 - 4000 - 700, "verdicts/earned/firm": True, "counts/cr|treasury|bid-1|set-aside/cost": 700, "counts/count|aurora|build-2|in-work/cost": 4000}
     return [("", books, rules, expect)]
 
 
@@ -935,7 +938,7 @@ def open_work():
     bid = lambda day: quote("plate", "foundry", "bid", 600, 10, day)
     tested = {row + "place": "foundry", row + "purpose": "plates", row + "cost": 7000, row + "aside": 0, row + "toPay": 500, row + "products/plate/covered": 10, row + "products/plate/brings": 6000,
               row + "worth": 6000, row + "impairment": 1500, row + "pastAmount": 0, row + "atMost": True, row + "count": 1, odd + "amount": 1500, odd + "lines/0/line": "work-in-progress",
-              "verdicts/earned/value": 0, "verdicts/earned/low": -1500, "verdicts/pays:purpose:plates/low": -1500, "position/work-in-progress/closing": 7000, "performance/impairment/amount": None,
+              "verdicts/earned/value": 0, "verdicts/earned/low": -7000, "verdicts/pays:purpose:plates/low": -7000, "position/work-in-progress/closing": 7000, "performance/impairment/amount": None,
               "open/work|open-work|job-1|-/count": 1, "notes/policy-gap|bid-at-most/names/0": "lot:job-1", "notes/policy-gap|price-not-tested/count": None}
     two = [entry("open", "open", 0, cash(100000) + stock("ore", 19, 10000, "foundry") + stock("scrap", 6, 60, "foundry")),
            entry("sold", "sell", DAY, [mv(100, "cr", "revenue:goods item=scrap", "asset:cash place=treasury"), mv(10, "cr", "asset:cash place=treasury", "expense:tax item=scrap"),

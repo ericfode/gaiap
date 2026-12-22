@@ -1,10 +1,11 @@
 """Random journals and policies of the Lantern world: python3 tests/close_journals.py SEED prints one pair"""
 
+import collections
 import json
 import random
 import sys
 
-from close_reference import cell_of, share
+from close_reference import cell_of, is_product, of, real, share
 
 HALF = 43_200_000
 DAY = 2 * HALF
@@ -864,6 +865,37 @@ class Story(Maker):
         self.put("count", [move(1, "count", contra, counted), move(abs(size - before), unit, *((contra, counted) if size > before else (counted, contra)))],
                  at={"place": place, "item": key and key[0]})
 
+    def visits(self):
+        r, books, contra, counted = self.r, collections.Counter(), end("memo:contra"), end("memo:counted")
+        for row in self.rows:
+            for m in row["moves"]:
+                for side, sign in (("from", -1), ("to", 1)):
+                    books[cell_of(row["at"], m["unit"], m[side])] += sign * int(m["amount"])
+        kept = {c: n for c, n in books.items() if n > 0 and c.lot}
+        waits = [c for c in kept if of(c).code in ("held:reserved", "held:transit", "held:away", "asset:restricted") and (real(c) or c.unit == "cr")]
+        inside = [c for c in kept if of(c).code == "held:job" and real(c)]
+        makes = [c for c in kept if is_product(c)]
+        rights = [c for c in kept if of(c).code == "asset:right"]
+        jobs = [c for c in makes + inside if books[c._replace(account="memo:open:job", unit="count")] > 0 or c in inside]
+        if not waits + inside + makes + rights:
+            return self.sets_aside()
+        c = r.choice(r.choice([row for row in (waits, inside, makes, rights, jobs) if row]))
+        unit, at = c.unit, {"place": c.place or r.choice(PLACES[:2]), "lot": c.lot, "item": "berth" if c in rights else None if c.unit == "cr" else c.unit[5:]}
+        moves = [move(1, "count", contra, counted)]
+        if c in jobs and r.random() < 0.2:
+            for d, n in kept.items():
+                own = {"place": d.place or None, "lot": d.lot, "item": d.item or None}
+                gone = "out:missing" if of(d).code == "held:job" else "equity:unidentified" if of(d).line == "work-in-progress" else "memo:contra" if of(d).code in ("memo:open", "memo:committed") else None
+                if d.lot == c.lot and gone:
+                    moves.insert(0, move(n, d.unit, end(d.account, **own), end(gone, **own), "unexplained" if gone != "memo:contra" else "agreed"))
+            self.jobs = [job for job in self.jobs if job["lot"] != c.lot]
+        elif c in waits + inside:
+            size = max(sum(books[d] for d in waits + inside if (d.unit, d.lot, d.place) == (unit, c.lot, c.place)) + r.choice((0, 0, 0, 0, 0, -1, 1)), 0)
+            before = self.level.get((unit, c.place, c.lot), 0)
+            self.level[unit, c.place, c.lot] = size
+            moves.append(move(abs(size - before), unit, *((contra, counted) if size > before else (counted, contra))))
+        self.put("count", moves, at=at)
+
     def journal(self):
         r = self.r
         self.cash, moves = r.randrange(50, 400), []
@@ -875,16 +907,16 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.retypes, self.reopens, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.comes_home, self.tends, self.tends, self.lists, self.clocks)
+                 self.serves, self.spends, self.retypes, self.reopens, self.promises, self.looks, self.visits, self.visits, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.comes_home, self.tends, self.tends, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()
         self.clock = self.end
         for _ in range(r.choice((0, 3, 9))):
-            self.looks()
+            r.choice((self.looks, self.looks, self.visits))()
         for moment in sorted(self.end + r.randrange(1, DAY) for _ in range(r.choice((0, 0, 2, 5, 9)))):
             self.clock = moment
-            r.choice((lambda: self.looks(error=r.choice((0, 0, 0, 0, 1, -1, 5))), self.collects, self.fetches, self.escrows, self.pays_in, self.lends))()
+            r.choice((lambda: self.looks(error=r.choice((0, 0, 0, 0, 1, -1, 5))), self.visits, self.collects, self.fetches, self.escrows, self.pays_in, self.lends))()
         return "\n".join(json.dumps(row, separators=(",", ":")) for row in self.rows) + "\n"
 
     def policy(self):

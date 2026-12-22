@@ -6,6 +6,7 @@ import itertools
 
 from close_aims import Aiming, Part
 from close_blanks import Bare, Ladder
+from close_counts import Counting
 from close_deals import Deals
 from close_dear import Dearly
 from close_forth import Returning
@@ -15,7 +16,7 @@ from close_lists import Lists, about
 from close_origins import Owning
 from close_states import FIRM, UNDOES, States
 from close_trust import Party, Trusting
-from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
+from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, FREE, KINDS, MONEY, NEEDS, RIGHTS, WORKS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
 BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
@@ -131,7 +132,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Returning, Deals, Close):
+class Judged(States, Aiming, Owning, Bare, Counting, Lists, Lately, Dearly, Trusting, Returning, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -379,8 +380,9 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
         groups = {}
         for r in self.roots():
             place = r.open.place or r.end.place
-            kind = "unidentified-receipt" if r.inward else "missing-goods" if of(r.end).line in ("stock", "plant") else "unidentified-payment"
-            about = {"place": place, "item": r.open.item, "lot": r.open.lot, "purpose": r.entry.at["purpose"], "party": r.entry.at["party"]}
+            kind = "unidentified-receipt" if r.inward else "missing-goods" if of(r.end).line in ("stock", "plant", "work-in-progress", "rights") else "unidentified-payment"
+            held = of(r.end).line == "restricted"
+            about = {"place": place, "item": r.open.item, "lot": r.open.lot, "purpose": r.entry.at["purpose"] or (self.lot_owner(r.end.lot) if held else ""), "party": r.entry.at["party"]}
             rest = r.rest if r.inward else r.rest - min(r.rest, self.afterwards()[2][f"{r.entry.id}:{r.index}"])
             if not rest:
                 continue
@@ -393,6 +395,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
             for v in self.named(about["purpose"], place) if r.entry.effective > self.now.start else self.orders(about["purpose"]):
                 d.push(v, *income)
                 d.sell(v, 0, income[1] if self.pays(v) else 0)
+                d.stuck[v] -= income[0] if held and self.pays(v) else 0
             aims = set(self.up("purpose", about["purpose"])) if about["purpose"] else set()
             if kind == "missing-goods":
                 pot = self.origin(self.now).unknown[f"{r.entry.id}:{r.index}"]
@@ -410,17 +413,13 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
                 d.push("pays-debts", *claim)
         return [groups[k] for k in sorted(groups)]
 
-    def worth_of(self, key, units):
-        (unit, place, lot, kept), item = key, key[0][5:]
-        return share(self.held(self.thing("plant", item, place, lot, "")), units, self.count_of(key)[3]) if kept == SERVES else self.cost_of(item, place, lot, units)
-
     def count_doubts(self):
         out = []
         for key in self.reported():
             unit, place, lot, tied = key
             last, _, _, closing, gained = self.count_of(key)
             state = self.state(key)
-            if tied == ASIDE or state not in ("open", "missing", "late", "stale"):
+            if state not in ("open", "missing", "late", "stale"):
                 continue
             if state == "open":
                 gap = last.seen - last.after
@@ -432,21 +431,23 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
                 d = Doubt("stale-count" if last else "uncounted", unit, abs(closing), place=place, lot=lot)
             if last:
                 d.saw(last.entry)
-            touched = [*self.named("", place), "solvent"]
-            if unit == "cr":
-                d.touch(line_at("cash"), max(-low, high))
-                touched.append("pays-debts")
-            else:
-                item = d.about["item"] = unit[5:]
-                if tied != SERVES:
+            owner = d.about["purpose"] = self.lot_owner(lot) if tied in (ASIDE, WORKS, RIGHTS) else ""
+            parts, units = self.missing_from(key, -low), -low
+            if unit != "cr":
+                item = d.about["item"] = "" if unit == "count" else unit[5:]
+                if tied == FREE:
                     d.push(self.shelf(item, place), low, high)
-                units, low, high = -low, -self.worth_of(key, -low), 0
-                d.touch(line_at("plant" if tied == SERVES else "stock"), low)
-            thing = self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("plant", item, place, lot, "") if tied == SERVES else self.thing("stock", *self.stands(item, place, lot), "")
-            for v in touched:
-                d.push(v, low, high)
-                d.take(v, thing, -low)
-            self.blame(d, thing, -low)
+                high = 0
+            for v in [*self.named(owner if unit == "cr" else "", place), "solvent", *(["pays-debts"] if unit == "cr" and tied == FREE else [])]:
+                d.push(v, -sum(amount for _, amount in parts), high)
+                d.stuck[v] += sum(amount for _, amount in parts) if unit == "cr" and tied == ASIDE and self.pays(v) else 0
+                for thing, amount in parts:
+                    d.take(v, thing, amount)
+            if unit == "cr":
+                d.touch(line_at("restricted" if tied == ASIDE else "cash"), max(sum(amount for _, amount in parts), high))
+            for thing, amount in parts:
+                d.touch(line_at(thing[0]), 0 if unit == "cr" else amount)
+                self.blame(d, thing, amount)
             if unit != "cr":
                 bag, owners = self.unpriced_within(key, units)
                 d.inputs = {name: units for name, units in bag.items() if units > 0}
@@ -689,12 +690,10 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
     @functools.lru_cache(None)
     def still_doubts(self):
         now, groups, self.idle_claims = self.now, {}, []
-        allowed, work = collections.Counter(), {}
+        allowed, work = collections.Counter(), self.errands()
         for c in self.book.cells:
             if of(c).code == "asset:allowance":
                 allowed[(c.lot, c.party)] -= now.last[c]
-            if is_contract(c) and c.purpose:
-                work[c.lot] = min(work.get(c.lot, c.purpose), c.purpose)
         for o in self.opens():
             goods = o.cell.unit != "cr"
             c, left = o.cell, o.gone if goods else o.late
@@ -826,11 +825,10 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Retu
         for state, needs in (("missing", "a first count"), ("late", "a count that was known by the cutoff"), ("stale", "a count younger than the age limit"),
                              ("open", "an entry for the difference"), ("differs", "the cause of the difference")):
             keys = [key for key in self.reported() if self.state(key) == state]
-            worth = lambda key: abs(self.count_of(key)[3]) if key[0] == "cr" else self.worth_of(key, self.count_of(key)[3])
             told = [self.count_of(key)[0].entry if self.count_of(key)[0] else self.count_of(key)[1] for key in keys]
             told = [e for e in told if e]
             if keys:
-                out.append(self.note("count", state, amount=sum(map(worth, keys)), count=len(keys), oldest=min((e.effective for e in told), default=None), needs=needs, entries=told))
+                out.append(self.note("count", state, amount=sum(abs(self.stake(key)) for key in keys), count=len(keys), oldest=min((e.effective for e in told), default=None), needs=needs, entries=told))
         return out
 
     def price_notes(self):

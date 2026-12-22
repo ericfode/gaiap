@@ -5,7 +5,7 @@ use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::aims::Sway;
 use crate::board::{Board, NOWHERE, Scene, plus};
-use crate::counts::{Counts, Kept};
+use crate::counts::{Counts, Kept, Spot};
 use crate::dear::Dear;
 use crate::frame::{Frame, RELATED, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::blanks::{Bearers, Blanks, Ladder, bearers, lost, price};
@@ -641,7 +641,7 @@ impl Shift {
 }
 
 fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
-    let (f, now) = (scene.f, scene.now);
+    let (f, now, work) = (scene.f, scene.now, errands(scene.f));
     let mut groups: BTreeMap<(Kind, [u32; 5]), Doubt> = BTreeMap::new();
     for root in scene.roots {
         let rest = if root.inward { root.rest } else { root.rest - root.came };
@@ -649,26 +649,28 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
         let e = f.entry(root.at);
         let own = f.cell(root.open).at;
         let place = own.place.or(f.cell(root.end).at.place);
-        let goods = matches!(f.class(root.end).line, "stock" | "plant");
+        let goods = matches!(f.class(root.end).line, STOCK | PLANT | WORK | "rights");
+        let purpose = if e.at.purpose.is_none() && f.held(root.end) { keeper(scene, &work, f.cell(root.end).at.lot) } else { e.at.purpose };
         let kind = if root.inward { Kind::Receipt } else if goods { Kind::Gone } else { Kind::Payment };
-        let key = [f.rank(place), f.rank(own.item), f.rank(own.lot), f.rank(e.at.purpose), f.rank(e.at.party)];
+        let key = [f.rank(place), f.rank(own.item), f.rank(own.lot), f.rank(purpose), f.rank(e.at.party)];
         let doubt = groups.entry((kind, key)).or_insert_with(|| {
             let mut fresh = Doubt::new(kind, "cr", 0);
             fresh.item = f.text(own.item).to_string();
-            (fresh.place, fresh.lot, fresh.purpose, fresh.party) = (place, own.lot, f.text(e.at.purpose).to_string(), e.at.party);
+            (fresh.place, fresh.lot, fresh.purpose, fresh.party) = (place, own.lot, f.text(purpose).to_string(), e.at.party);
             fresh
         });
         doubt.amount += rest;
         doubt.touch(line("unidentified"), Some(rest));
         doubt.seen(root.at);
         let (down, up) = if root.inward { (0, rest) } else { (-rest, 0) };
-        let touched = if now.during(root.at) { board.named(scene, f.text(e.at.purpose), f.text(place)) } else { board.orders(scene, f.text(e.at.purpose)) };
+        let touched = if now.during(root.at) { board.named(scene, f.text(purpose), f.text(place)) } else { board.orders(scene, f.text(purpose)) };
         for v in touched {
             doubt.push(v, Some(down), Some(up));
             if board.pays(v) { doubt.sell(v, 0, up); }
+            if f.held(root.end) { doubt.stick(board, v, -down); }
         }
         if kind == Kind::Gone { came_from(scene, board, root, rest, doubt); }
-        if e.at.purpose.is_none() && !goods {
+        if purpose.is_none() && !goods {
             for node in scene.crew.team(scene.crew.who(f, root.at, &e.moves[root.index]), e.effective, scene.purposes, f) {
                 if !now.during(root.at) && !board.lives[node] { continue; }
                 doubt.push(board.purposes[node], Some(down), Some(up));
@@ -691,10 +693,15 @@ fn came_from(scene: &Scene, board: &Board, root: &Root, rest: i128, doubt: &mut 
     }
 }
 
+fn keeper(scene: &Scene, work: &BTreeMap<Sym, Sym>, lot: Sym) -> Sym {
+    if lot.is_none() { return NONE; }
+    work.get(&lot).copied().unwrap_or_else(|| scene.now.origins.owner(lot))
+}
+
 fn uncounted<'a>(scene: &Scene<'a, '_>, board: &Board, found: &Findings<'a, '_>, ladder: &mut Ladder<'a, '_>, out: &mut Vec<Doubt>) {
-    let f = scene.f;
+    let (f, work) = (scene.f, errands(scene.f));
     for spot in &found.counts.spots {
-        if spot.kept == Kept::Aside || !spot.told() { continue; }
+        if !spot.told() { continue; }
         let state = spot.state();
         let gap = if state == "open" { spot.gap() } else { None };
         if gap.is_none() && !matches!(state, "missing" | "late" | "stale") { continue; }
@@ -703,27 +710,24 @@ fn uncounted<'a>(scene: &Scene<'a, '_>, board: &Board, found: &Findings<'a, '_>,
         let (low, high) = (low.min(high).min(0), high.max(low).max(0));
         let mut doubt = Doubt::new(kind, &spot.unit, match gap { Some(d) => d.abs(), None => spot.closing.abs() });
         (doubt.place, doubt.lot) = (spot.place, spot.lot);
-        let mut worth = (low, high);
-        let head = line(if spot.money() { "cash" } else if spot.serves() { "plant" } else { "stock" });
-        if !spot.money() {
-            let place = f.text(spot.place);
-            doubt.item = good(&spot.unit).map(|g| g.0).unwrap_or("").to_string();
-            worth = (-price(scene, spot, -low), 0);
-            if !spot.serves() { doubt.push(board.shelf(&doubt.item, place), Some(low), Some(high)); }
-        }
-        doubt.touch(head, Some(worth.0.abs().max(worth.1)));
-        let (down, up) = worth;
+        if !spot.money() { doubt.item = good(&spot.unit).map(|g| g.0).unwrap_or("").to_string(); }
+        if !spot.money() && spot.kept == Kept::Free { doubt.push(board.shelf(&doubt.item, f.text(spot.place)), Some(low), Some(high)); }
+        let owner = if spot.aside() || spot.whole() { keeper(scene, &work, spot.lot) } else { NONE };
+        doubt.purpose = f.text(owner).to_string();
+        let parts = gone(scene, board, spot, -low);
+        let up = if spot.money() { high } else { 0 };
+        if spot.money() { doubt.touch(line(if spot.aside() { "restricted" } else { "cash" }), Some(parts.iter().map(|part| part.1).sum::<i128>().max(up))); }
+        else { for (head, part, _) in &parts { doubt.touch(*head, Some(*part)); } }
         if let Some(c) = &spot.last { doubt.seen(c.entry); }
-        let own = Dims { item: f.j.names.find(&doubt.item).unwrap_or(NONE), place: spot.place, lot: if spot.serves() || scene.goods.pooled.alone(&doubt.item, f.text(spot.lot)) { spot.lot } else { NONE }, ..NO_DIMS };
-        let thing = board.things.find(f, head, own);
-        let mut touched = [board.named(scene, "", f.text(spot.place)), vec![board.solvent]].concat();
-        if spot.money() { touched.push(board.debts); }
-        let down = if thing.is_some() { down } else { 0 };
+        let down: i128 = parts.iter().filter(|part| part.2.is_some()).map(|part| part.1).sum();
+        let mut touched = [board.named(scene, if spot.money() { f.text(owner) } else { "" }, f.text(spot.place)), vec![board.solvent]].concat();
+        if spot.money() && !spot.aside() { touched.push(board.debts); }
         for v in touched {
-            doubt.push(v, Some(down), Some(up));
-            doubt.grab(v, -down, thing);
+            doubt.push(v, Some(-down), Some(up));
+            if spot.money() && spot.aside() { doubt.stick(board, v, down); }
+            for (_, part, thing) in &parts { if thing.is_some() { doubt.grab(v, *part, *thing); } }
         }
-        doubt.trace(scene, board, thing, -down);
+        for (_, part, thing) in &parts { doubt.trace(scene, board, *thing, *part); }
         if !spot.money() {
             let (bag, owners) = found.blanks.within(scene, spot, -low);
             doubt.inputs = bag.iter().map(|x| (x.0.to_string(), *x.1)).collect();
@@ -733,6 +737,30 @@ fn uncounted<'a>(scene: &Scene<'a, '_>, board: &Board, found: &Findings<'a, '_>,
         }
         out.push(doubt);
     }
+}
+
+fn gone(scene: &Scene, board: &Board, spot: &Spot, units: i128) -> Vec<(usize, i128, Option<usize>)> {
+    let f = scene.f;
+    let find = |head: usize, at: Dims| board.things.find(f, head, at);
+    let spot_at = Dims { place: spot.place, lot: spot.lot, ..NO_DIMS };
+    if spot.money() && !spot.aside() { return vec![(line("cash"), units, find(line("cash"), spot_at))]; }
+    if spot.money() {
+        let mut left = units;
+        return f.sorted(spot.cells.clone()).into_iter().map(|cell| {
+            let part = scene.now.closing(cell).max(0).min(left);
+            left -= part;
+            (f.head(cell), part, board.things.of(cell))
+        }).filter(|part| part.1 > 0).collect();
+    }
+    if spot.whole() {
+        let mut parts: BTreeMap<Option<usize>, (usize, i128)> = BTreeMap::new();
+        for cell in &spot.costs { parts.entry(board.things.of(*cell)).or_insert((f.head(*cell), 0)).1 += scene.now.closing(*cell); }
+        return parts.into_iter().map(|(thing, (head, amount))| (head, amount.max(0), thing)).collect();
+    }
+    let name = good(&spot.unit).map(|found| found.0).unwrap_or("");
+    let own = Dims { item: f.j.names.find(name).unwrap_or(NONE), lot: if spot.serves() || scene.goods.pooled.alone(name, f.text(spot.lot)) { spot.lot } else { NONE }, ..spot_at };
+    let head = line(if spot.serves() { PLANT } else { STOCK });
+    vec![(head, price(scene, spot, units), find(head, own))]
 }
 
 fn given(scene: &Scene, board: &Board, held: &mut Held) {

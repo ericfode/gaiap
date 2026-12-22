@@ -79,6 +79,7 @@ flowchart TD
   R["resources"] -- "stock-cost-equals-line" --> L
   O["open"] -- "contracts-equal-lines" --> L
   K["counts"] -- "counts-face-the-books" --> R
+  K -- "counts-face-the-books" --> L
   U["purposes<br/>places<br/>parties"] -- "cuts-sum-to-result" --> P
   D["doubts"] -- "doubts-explain-verdicts" --> V["verdicts"]
   L -- "verdicts-match-statement" --> V
@@ -656,7 +657,15 @@ The story is [rise-and-fall](../examples/close/rise-and-fall). One wallet shows 
 
 ## Counts
 
-`counts` puts the last count beside the books, for each unit, place and lot that is free, and for ships and facilities in service. Goods that are set aside are listed when somebody counted them.
+`counts` puts the last count beside the books, wherever the thing is. What nobody saw with a record may be gone.
+
+| `kept` | What stands there | How it is counted |
+|---|---|---|
+| `free` | A purse, a shelf, a hold | By amount |
+| `set-aside` | Money in an order. Goods that wait for a job, are on offer, travel, or lie with others | By amount, for each lot |
+| `in-service` | Ships and machines | One by one |
+| `in-work` | A job, or a building site | As one thing, by its lot |
+| `right` | A berth, a permit, a pass | As one thing, by its lot and without a place |
 
 ```mermaid
 stateDiagram-v2
@@ -673,8 +682,20 @@ stateDiagram-v2
 |---|---|
 | The count nearest to the end counts, also one shortly after it | `countedMs` says when. It is compared with the books of its own moment, and `since` is what moved in between |
 | A count without a record is no count | The row still names its entry. A difference that it booked stays booked |
-| `kept` | `free`, `set-aside` or `in-service` |
+| `cost` | What the books carry for all that the row counts. For a job that is everything that went into it, goods and fees |
 | `difference` `unbooked` | What the count found, and the part that nobody booked |
+
+The story is [out-of-sight](../examples/close/out-of-sight). The shop earns 20 cr and sets 900 cr aside in an order. At the end somebody counts the purse, and nobody looks at the order. An order of the workshop puts 105 cr into a job:
+
+| What | Where | cr |
+|---|---|---:|
+| The order in the books | `an-order-that-nobody-saw/counts/cr\|aurora\|order-7\|set-aside/cost` | 900 |
+| The shop, if the order is gone: 20 − 900 | `an-order-that-nobody-saw/verdicts/pays:purpose:shop/low` | −880 |
+| The group has that much for sure | `an-order-that-nobody-saw/verdicts/solvent/low` | 120 |
+| The order is on the game's list | `an-order-on-the-list/verdicts/pays:purpose:shop/low` | 20 |
+| Somebody only says that it is there | `an-order-that-somebody-typed/verdicts/pays:purpose:shop/low` | −880 |
+| Nobody saw the job: its ore and its fee are lost | `in-a-job/verdicts/pays:purpose:order-1/low` | −105 |
+| The job is on the game's list | `in-a-job-on-the-list/verdicts/pays:purpose:order-1/low` | 0 |
 
 ## Public totals
 
@@ -758,7 +779,7 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `unidentified-receipt` | It was a loan and goes back | It was income | The receipt |
 | `unidentified-payment` | It was a cost | It comes back | The receipt |
 | `missing-goods` | They are lost | They turn up | A record of where they went |
-| `uncounted` | Nothing is there | All that ever came in is still there | A first count |
+| `uncounted` | Nothing is there. What was set aside, a job, a site or a right is gone too | All that ever came in is still there | A first count, for what has a lot one by that lot |
 | `stale-count` | Gone since the count | What was counted, and all that came since | A younger count |
 | `count-not-booked` | The number that is worse | The number that is better | An entry for the difference |
 | `no-clock` | It belongs here, or does not | the other way round | The times |
@@ -1040,7 +1061,7 @@ The program recomputes each sum from the finished document and prints both sides
 | `goods-results-equal-lines` | `earned` and `released` | Sales and cost of sales |
 | `unpriced-within-stock` | Units without a cost | Not more than there are |
 | `custody-rolls-forward` | Goods of others | Their own walk |
-| `counts-face-the-books` | The count | The books at that moment |
+| `counts-face-the-books` | The count, and the `cost` of what is set aside, in work or a right | The books at that moment, and their lines at the end |
 | `prices-face-the-stock` | Pools, bids, rates and jobs | The goods and the stock line |
 | `unpriced-cost-is-the-ask` | A doubt about goods without a cost | What others ask for them |
 | **Purposes, people and contracts** | | |
@@ -1183,7 +1204,9 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Which one | The last one at or before the end, and the first one after it, both admitted by the cutoff. The nearer to the end counts, the earlier one of a tie |
 | What it is held against | The books after every entry up to its own moment, without the difference that it booked itself |
 | After the end | `since` = closing less the books at the count. If it is stale, the best end is what was seen and what left in between |
-| Where it belongs | Without a lot: the free goods, else the thing in service. With a lot: the free goods of that lot, else the thing in service, else what is set aside |
+| Where it belongs | Without a lot: the free goods, else the thing in service. With a lot: the free goods of that lot, else the thing in service, else what is set aside. A mark without an amount is one of a job, a site or a right |
+| Is a job there? | Yes if a count with a record finds anything under its name above zero, or all of the goods in work. A product counts too, as long as one is to come. If none is to come, the job is gone. None of the goods that wait says nothing about it |
+| Goods in work | They are part of the job. A count that names them is taken for the goods that wait only as far as it is more |
 | No record | An entry without a record, or a mark that is only asserted, is no count, also if it is the last one |
 | `state` | The first that fits of `missing`, `late`, `open`, `stale`, `differs`, `agrees` |
 
@@ -1237,7 +1260,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Which losses | Casualties, impairment, uncollectible claims, waste and idle capacity, if they name no purpose |
 | Recoveries | If they name none: by the losses of their lot, else of their item |
 | `elsewhere` | The same shares of losses that name a purpose, unless the owner is that purpose or stands above it |
-| Whose loss a doubt is | What is missing, not counted, not written down or waits too long moves the verdicts of the purposes that the goods came from, by the same shares. A claim that waits belongs to the owner of its lot |
+| Whose loss a doubt is | What is missing, not counted, not written down or waits too long moves the verdicts of the purposes that the goods came from, by the same shares. A claim that waits, and money that is set aside, belong to the owner of their lot |
 | Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
 | Who only looked | A move of something unidentified, missing or found, a write-down, or a claim that is given up. It belongs to the pilot whose own place it is, or to nobody, whatever actor it names |
 | Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged. For an order or project that time begins with its approval, if that came before its first entry |
@@ -1362,5 +1385,5 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | What did a correction without a record do to the units of a deal? | The pools are worked out again, and the matching takes the units that a record shows |
 | Is a job worth its cost if nobody said what it makes? | `untestedCost` is `null`, and the row is there |
 | Does the game make a customer pay? | Neither file says it. Each claim on an independent party counts as one that nobody enforces |
-| Are licences and rights still there? | They have no units that somebody could count |
+| Is what a trip has cost so far, or a policy paid ahead, still worth something? | No count asks for them. A right without a lot stays `missing`, because nothing names it |
 | Who controls the group, when did somebody join, what did pilots do for themselves? | Neither file says it. `notKept` of each list names all such questions |

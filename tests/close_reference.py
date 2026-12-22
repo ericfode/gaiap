@@ -39,7 +39,7 @@ KINDS = {"asset:receivable": "owed-to-us", "asset:advance": "owed-to-us", "asset
          "asset:wip": "tied-up", "held:reserved": "tied-up", "held:transit": "tied-up", "held:job": "tied-up", "held:away": "tied-up", "held:custody": "held-for-others",
          "in:found": "found", "out:missing": "missing", "memo:committed": "promised-to-pay", "memo:promised": "promised-to-deliver", "memo:claimed": "claimed",
          "memo:exposed": "exposed"}
-FREE, ASIDE, SERVES = range(3)
+FREE, ASIDE, SERVES, WORKS, RIGHTS = range(5)
 RESTING = ("owed-to-us", "tied-up", "claimed", "work", "found", "missing")
 LEAVES = ("out:sold", "out:used", "out:lost", "out:given")
 GONE = (*LEAVES, "out:missing")
@@ -681,105 +681,6 @@ class Close:
     def recorded(self, e, anytime=False):
         return self.book.starts[e.id] in self.on_record(anytime)
 
-    def tells(self, e, marks, anytime=False):
-        read = any(c in marks and of(c).code == "memo:counted" for m in e.moves if m.basis != "asserted" for c in (m.a, m.b))
-        return read and self.recorded(e, anytime)
-
-    def fails(self, e, marks):
-        counted = any(c in marks and of(c).code == "memo:counted" for m in e.moves for c in (m.a, m.b))
-        said = counted and not self.recorded(e) or any(c in marks and of(c).code == "memo:counted" for m in e.moves if m.basis == "asserted" for c in (m.a, m.b))
-        return said or any(m.b in marks and of(m.b).code == "memo:unknown" for m in e.moves)
-
-    @functools.lru_cache(None)
-    def spots(self):
-        kept = collections.defaultdict(lambda: ([], []))
-        for c in self.book.cells:
-            if is_cash(c) or of(c).element == "held" and real(c):
-                kept[c.unit, c.place, c.lot, {"asset:cash": FREE, "held:free": FREE, "held:service": SERVES}.get(of(c).code, ASIDE)][0].append(c)
-        plain = set(kept)
-        for c in self.book.cells:
-            if of(c).code in ("memo:counted", "memo:unknown"):
-                unit = c.unit if c.unit != "count" else f"item:{c.item}" if c.item else "cr"
-                homes = [(unit, c.place, c.lot, state) for state in (FREE, SERVES)]
-                kept[next((home for home in homes if home in plain), (unit, c.place, c.lot, ASIDE if c.lot else FREE))][1].append(c)
-        return dict(sorted(kept.items()))
-
-    @functools.lru_cache(None)
-    def looked(self, key):
-        now, (cells, marks) = self.now, self.spots()[key]
-        line = sorted(now.all + now.later, key=Entry.key)
-        tells = lambda e: self.tells(e, marks)
-        level = lambda upto, wanted: sum(d for e in line if e.effective <= upto for m in e.moves for c, d in ends(m) if c in wanted)
-        strange = lambda c: of(c).code in ("in:found", "out:missing", "equity:unidentified")
-        said = [c for c in marks if of(c).code == "memo:counted" and c.unit != "count"]
-        out = []
-        for time in sorted({e.effective for e in line if tells(e)}):
-            settled = lambda start: sum(d for e in line if start < e.effective <= time for m in e.moves for (c, d), other in zip(ends(m), (m.b, m.a))
-                                        if c in cells and (tells(e) or strange(other)))
-            books, alone = level(time, cells), settled(time - 1)
-            out.append((Count([e for e in line if e.effective == time and tells(e)][-1], time, level(time, said), books - (settled(now.end) if time > now.end else alone), books), books - alone))
-        return out
-
-    @functools.lru_cache(None)
-    def count_of(self, key):
-        now, (cells, marks) = self.now, self.spots()[key]
-        counts = [count for count, _ in self.looked(key)]
-        before = next((c for c in reversed(counts) if c.time <= now.end), None)
-        after = next((c for c in counts if c.time > now.end), None)
-        last = min((c for c in (before, after) if c), key=lambda c: abs(c.time - now.end), default=None)
-        late = next((e for e in reversed(now.hidden) if e.effective is not None and e.effective <= now.end and self.tells(e, marks, True)), None)
-        failed = next((e for e in reversed(now.all) if self.fails(e, marks)), None)
-        turned = lambda entries: [d for e in entries for m in e.moves for c, d in ends(m) if c in cells]
-        if last and last.time > now.end:
-            more = -sum(min(d, 0) for d in turned(e for e in now.later if e.effective <= last.time))
-        else:
-            more = sum(max(d, 0) for d in turned(e for e in now.all if last is None or e.effective > last.time))
-        return last, late, failed, sum(now.last[c] for c in cells), more
-
-    @functools.lru_cache(None)
-    def strays(self):
-        return {count.entry.id for key in self.spots() for count, books in self.looked(key) if count.time > self.now.end and count.seen != books}
-
-    def state(self, key):
-        last, late, failed, closing, gained = self.count_of(key)
-        if last is None:
-            return "late" if late else "missing"
-        if last.seen != last.after:
-            return "open"
-        if abs(self.now.end - last.time) > self.fresh:
-            return "late" if late else "stale"
-        return "agrees" if last.seen == last.before else "differs"
-
-    def reported(self):
-        return [key for key in self.spots() if any(self.count_of(key)[:3]) or key[3] != ASIDE and self.count_of(key)[3]]
-
-    def counted_since(self, c, time):
-        if not (is_cash(c) or of(c).element == "held" and real(c)):
-            return False
-        last = next((self.count_of(key)[0] for key, (cells, _) in self.spots().items() if c in cells), None)
-        return last is not None and last.time >= time
-
-    def counted_early(self, c, time, limit):
-        key = next((key for key, (cells, _) in self.spots().items() if c in cells), None)
-        return any(time <= count.time <= limit and count.seen >= count.before for count, _ in self.looked(key))
-
-    def brief(self, key):
-        last = self.count_of(key)[0] if key in self.spots() else None
-        if last is None:
-            return {"counted": None, "countedMs": None, "difference": None}
-        return {"counted": str(last.seen), "countedMs": str(last.time), "difference": str(last.seen - last.before)}
-
-    def counts(self):
-        out = []
-        for key in self.reported():
-            unit, place, lot, tied = key
-            last, late, failed, closing, _ = self.count_of(key)
-            told = last.entry if last else late or failed
-            out.append({"unit": unit, "place": word(place), "lot": word(lot), "kept": ("free", "set-aside", "in-service")[tied], "books": str(closing), **self.brief(key),
-                        "ageMs": str(abs(self.now.end - last.time)) if last else None, "unbooked": str(last.seen - last.after) if last else None,
-                        "since": str(closing - last.after) if last else None, "state": self.state(key), "entries": [told.id] if told else []})
-        return out
-
     def usage(self, item, place):
         uses = {}
         for u in self.p.get("uses", []):
@@ -806,7 +707,9 @@ class Close:
         return {good(m.a.unit)[0] for m in moves if of(m.a).element == "held" and of(m.b).element == "in" and good(m.a.unit)}
 
     def unsupported(self, e, ways=LEAVES):
-        priced = {c.item for m in e.moves for c in (m.a, m.b) if of(c).line in ("stock", "plant")}
+        both = [c for m in e.moves for c in (m.a, m.b)]
+        jobs = {c.lot for c in both if of(c).line == "work-in-progress"}
+        priced = {c.item for c in both if of(c).line in ("stock", "plant")} | {good(c.unit)[0] for c in both if of(c).code == "held:job" and good(c.unit) and c.lot in jobs}
         for i, m in enumerate(e.moves):
             for cell, units in ends(m):
                 name, blank = good(cell.unit) or (None, False)
@@ -1140,10 +1043,7 @@ class Close:
         left, self.made = {scope: max(0, max(0, d["used"]) - max(0, d["units"])) for scope, d in self.depots().items()}, collections.defaultdict(lambda: [0, 0])
         roles = {c: "cost" if of(c).code == "asset:wip" else "owed" if of(c).code == "memo:committed" and c.unit == "cr" else "product" if is_product(c)
                  else "aside" if of(c).line == "stock" and c.lot else None for c in self.book.cells}
-        purposes = {}
-        for c in self.book.cells:
-            if is_contract(c) and c.purpose:
-                purposes[c.lot] = min(purposes.get(c.lot, c.purpose), c.purpose)
+        purposes = self.errands()
         for lot in sorted({c.lot for c, role in roles.items() if role in ("cost", "product") and now.last[c]}):
             mine = {role: [c for c in sorted(self.book.cells, key=sort_key) if roles[c] == role and c.lot == lot and now.last[c]] for role in ("cost", "aside", "owed", "product")}
             cost, aside, owed = (sum(now.last[c] for c in mine[role]) for role in ("cost", "aside", "owed"))
@@ -1292,7 +1192,7 @@ class Close:
             committed = sum(now.last[c] for c in under if of(c).code == "memo:committed" and c.unit == "cr")
             ever = self.whole_life(name, under, part["own"]) if axis == "purpose" else {}
             leans = axis != "party" and (self.leaning(axis, name) != 0 or axis == "purpose" and ever["friendly"] != 0)
-            live = live or leans or {"purpose": busy or committed != 0 or any(ever.get(k) for k in ("revenue", "cost")), "place": part["holds"] != 0 or part["average"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied")) or axis == "party" and any(self.prices(name))}[axis]
+            live = live or leans or {"purpose": busy or committed != 0 or any(ever.get(k) for k in ("revenue", "cost")), "place": any(part.get(k) for k in ("holds", "directHolds", "average", "directAverage")), "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied")) or axis == "party" and any(self.prices(name))}[axis]
             if known is None and not live:
                 continue
             row = {"id": name}

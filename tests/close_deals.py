@@ -484,11 +484,11 @@ class Deals:
                 continue
             sold, bought = self.traded(chain)
             for (*kind, party, place, purpose), sums in sorted(sold.items()):
-                lane = lanes[(*kind, party)]
+                lane, station = lanes[(*kind, party)], self.port(self.book.by_id[self.book.starts[first.id]], place)
                 if sums["units"] > 0 and first.effective <= self.now.end:
-                    lane.append({"sale": first, "station": self.port(self.book.by_id[self.book.starts[first.id]], place), "place": place, "purpose": purpose, "units": sums["units"], "left": sums["units"], "sold": sums["price"], "cost": sums["cost"]})
+                    lane.append({"sale": first, "station": station, "place": place, "purpose": purpose, "units": sums["units"], "left": sums["units"], "sold": sums["price"], "cost": sums["cost"]})
                 if sums["units"] < 0:
-                    out += self.met(lane, *kind, party, first, -sums["units"], -sums["price"])
+                    out += self.met(lane, *kind, party, first, -sums["units"], -sums["price"], station, True)
             for (*kind, party, station), (units, paid, cells) in sorted(bought.items(), key=lambda x: x[0]):
                 out += [{**trip, "cells": cells} for trip in self.met(lanes[(*kind, party)], *kind, party, first, units, paid, station)]
         return out
@@ -526,8 +526,8 @@ class Deals:
         first = min(trades, key=lambda e: e.key(), default=None)
         return first if whole else (float("inf"),) if first is None else first.key()
 
-    def met(self, lane, item, plant, party, back, units, paid, station=None):
-        now, done, named = self.now, 0, station is None
+    def met(self, lane, item, plant, party, back, units, paid, station, named=False):
+        now, done = self.now, 0
         for sale in lane:
             far = station and sale["station"] and station != sale["station"] and self.kind_of(party) in NEAR
             step = 0 if far or not named and back.effective - sale["sale"].effective > self.back else min(sale["left"], units - done)

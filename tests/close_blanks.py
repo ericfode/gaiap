@@ -4,10 +4,10 @@ import collections
 import functools
 
 from close_origins import Pot
-from close_reference import ASIDE, CHART, FREE, SERVES, good, line_at, of, real, share
+from close_counts import SHELVED, in_job
+from close_reference import ASIDE, CHART, good, line_at, of, real, share
 
 LOST = ("out:lost", "out:missing")
-KEPT = {"held:free": FREE, "held:service": SERVES}
 LINES = {"out:sold": "cost-of-sales", "out:lost": "casualties", "out:given": "aid-given", "out:missing": "unidentified"}
 
 
@@ -48,16 +48,19 @@ class Bare:
                 self.charge(d, [f"pays:purpose:{name}"], bag)
 
     def lies(self, key):
-        unit, place, lot, kept = key
-        return [c for c in self.book.cells if of(c).element == "held" and (good(c.unit) or ("",))[0] == unit[5:] and (c.place, c.lot, KEPT.get(of(c).code, ASIDE)) == (place, lot, kept)]
+        (unit, place, lot, kept), whole = key, self.lots().get(key)
+        near = [c for c in self.book.cells if of(c).element == "held" and good(c.unit)]
+        return whole.goods if whole else [c for c in near if good(c.unit)[0] == unit[5:] and not in_job(c) and (c.place, c.lot, SHELVED.get(of(c).code, ASIDE)) == (place, lot, kept)]
 
     def unpriced_within(self, key, units):
         cells, closing, whole = self.lies(key), self.count_of(key)[3], collections.Counter()
         bare = [c for c in cells if not real(c)]
         for c in bare:
             whole.update(self.goods_gone().kept.get(c, {}))
-        if not any(whole.values()) and not self.marked(key[0][5:]) and not self.worth_of(key, closing):
-            bare, whole = [c for c in cells if real(c)], collections.Counter({key[0][5:]: closing})
+        if not any(whole.values()) and not self.worth_of(key, closing):
+            bare, whole = [c for c in cells if real(c)], collections.Counter()
+            for c in bare:
+                whole[good(c.unit)[0]] += 0 if self.marked(good(c.unit)[0]) else self.now.last[c]
         bag = {item: share(amount, units, closing) for item, amount in whole.items()}
         return bag, self.borne(self.passing(self.now).rest(bare), bag)
 

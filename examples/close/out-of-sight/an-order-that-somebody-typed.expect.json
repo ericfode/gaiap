@@ -1,0 +1,14 @@
+{
+ "journal": "an-order-that-somebody-typed.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-88000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/solvent/low": "12000",
+  "verdicts/solvent/value": "102000",
+  "verdicts/solvent/high": "102000",
+  "counts/cr|aurora|order-7|set-aside/state": "missing",
+  "counts/cr|aurora|order-7|set-aside/entries/0": "typed"
+ }
+}

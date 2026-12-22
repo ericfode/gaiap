@@ -240,10 +240,8 @@ class Aiming:
     def holdings(self, name):
         now, mine = self.now, lambda owner: bool(owner) and name in self.up("purpose", owner)
         stock = sum(part for home, pot in self.origin(now).pots.items() if home[0] in ("stock", "work-in-progress") for owner, part in pot.parts.items() if mine(owner))
-        lots, still_open = {}, {c.lot for c in self.book.cells if is_contract(c) and now.last[c] > 0}
-        for c in self.book.cells:
-            if is_contract(c) and c.purpose and c.lot in still_open - {""}:
-                lots[c.lot] = min(lots.get(c.lot, c.purpose), c.purpose)
+        still_open = {c.lot for c in self.book.cells if is_contract(c) and now.last[c] > 0}
+        lots = {lot: owner for lot, owner in self.errands().items() if lot and lot in still_open}
         aside = self.set_aside(now)
         errands = sum(now.last[c] if of(c).line in ("stock", "work-in-progress") else aside.get(c, 0) for c in self.book.cells if mine(lots.get(c.lot, "")))
         nets = collections.Counter()

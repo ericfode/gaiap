@@ -212,6 +212,57 @@ def owes_more_than_it_paid():
             **ends("solvent", 94000 + 8000, 94000 + 50000 + 8000, 94000 + 50000 + 8000), **told(50000, 0, 50000), f"{vega}unpaid/0/fair": 44000, f"{vega}unpaid/1/amount": 6000})]
 
 
+@story
+def out_of_sight():
+    first, shop, guests = begins(100000), rules(SHOP), earns("guests", 2 * DAY, 2000)
+    order = event("order", "begin", DAY, {"as": "bid", "cash": [{"place": "treasury", "amount": "90000"}]}, lot="order-7", place="aurora", purpose="shop")
+    held = lambda amount: {"lot": "order-7", "amount": str(amount)}
+    cash = lambda *held: event("purse", "count", 7 * DAY, {"cash": [{"place": "treasury", "amount": "12000"}, *held]})
+    typed = event("typed", "count", 7 * DAY, {"cash": [held(90000)]}, evidence=[])
+    inside = lambda item, units, lot: event("inside", "count", 7 * DAY, {"goods": [thing(item, units, lot=lot)]})
+    leaves = lambda kind, **more: event("leaves", "begin", 5 * DAY, {"as": kind, "goods": [thing("plate", 8)], "from": {"place": "aurora"}, **({"makes": [thing("lamp", 1)]} if kind == "job" else {})},
+                                        lot="lot-7", place="aurora", purpose="order-1", **more)
+    away = lambda kind, *more, **who: [first, buys("plates", DAY, "plate", 10, 10000), leaves(kind, **who), purse(7 * DAY, 90000), looks("shelf", 7 * DAY, "aurora", plate=2), *more]
+    begin = lambda kind, lot, **data: event("begins", "begin", 2 * DAY, {"as": kind, **data}, lot=lot, place="aurora", purpose="order-1")
+    pays_in = lambda lot, amount, word: event("pays", "spend", 3 * DAY, {"by": [{**PURSE, "amount": str(amount)}], "into": [{"to": lot, "as": word}]})
+    job = [first, buys("ore", DAY, "ore", 10, 10000), begin("job", "job-1", goods=[thing("ore", 10)], **{"from": {"place": "aurora"}}, makes=[thing("plate", 5)]),
+           event("works", "use", 3 * DAY, {"goods": [thing("ore", 10)], "from": {"lot": "job-1"}}, lot="job-1"), pays_in("job-1", 500, "fee"), purse(7 * DAY, 89500), looks("shelf", 7 * DAY, "aurora", ore=0)]
+    yard = [first, buys("plates", DAY, "plate", 10, 10000), begin("build", "slip-1", makes=[thing("hauler", 1)]),
+            event("works", "use", 3 * DAY, {"goods": [thing("plate", 10)], "from": {"place": "aurora"}, "into": [{"to": "slip-1"}]}), pays_in("slip-1", 1000, "labor"),
+            purse(7 * DAY, 89000), looks("shelf", 7 * DAY, "aurora", plate=0)]
+    berth = [first, event("berth", "begin", DAY, {"as": "right", "cash": [{"place": "treasury", "amount": "8000"}]}, lot="berth-1", place="aurora", party="kestrel", purpose="shop"), purse(7 * DAY, 92000)]
+    both = rules(SHOP, ORDER, quotes=[bid("plate", 3000, 10, 7), bid("lamp", 9000, 1, 7)])
+    bill, work, yards, right = "counts/cr|aurora|order-7|set-aside/", "counts/count|aurora|job-1|in-work/", "counts/count|aurora|slip-1|in-work/", "counts/count|-|berth-1|right/"
+    unseen = {**ends("shop", -8000, 0, 0, firm=False), **ends("order-1", 0, 0, 0, firm=True), **ends("solvent", 92000, 100000, 100000), "counts/item:plate|aurora|lot-7|set-aside/state": "missing",
+              "counts/item:plate|aurora|lot-7|set-aside/cost": 8000, "doubts/uncounted|aurora|plate|order-1|-|lot-7/amount": 8, "status": "provisional"}
+    sure = lambda name, value, worth: {**ends(name, value, value, value, firm=True), **ends("solvent", worth, worth, worth), "status": "closed"}
+    return [
+        ("an-order-that-nobody-saw", [first, order, guests, cash()], shop, {
+            **ends("shop", 2000 - 90000, 2000, 2000, answer="yes", atLow="no", firm=False), **ends("earned", 2000 - 90000, 2000, 2000), **ends("solvent", 102000 - 90000, 102000, 102000),
+            **ends("pays-debts", 12000, 12000, 12000, firm=True), f"{bill}state": "missing", f"{bill}cost": 90000, "doubts/uncounted|aurora|-|shop|-|order-7/amount": 90000, "status": "provisional"}),
+        ("an-order-on-the-list", [first, order, guests, cash(held(90000))], shop, {**sure("shop", 2000, 102000), f"{bill}state": "agrees", f"{bill}counted": 90000}),
+        ("an-order-that-somebody-typed", [first, order, guests, cash(), typed], shop, {
+            **ends("shop", 2000 - 90000, 2000, 2000, firm=False), **ends("solvent", 12000, 102000, 102000), f"{bill}state": "missing", f"{bill}entries/0": "typed"}),
+        ("an-order-that-is-gone", [first, order, guests, cash(held(0))], shop, {
+            **ends("shop", 2000 - 90000, 2000, 2000, answer="yes", atLow="no", firm=False), **ends("solvent", 12000, 12000, 102000), f"{bill}state": "differs", f"{bill}difference": -90000,
+            "doubts/unidentified-payment|aurora|-|shop|-|order-7/amount": 90000}),
+        ("on-a-trip", away("run"), both, unseen),
+        ("on-a-trip-and-counted", away("run", inside("plate", 8, "lot-7")), both, sure("shop", 0, 100000)),
+        ("with-a-carrier", away("parcel", party="kestrel"), both, unseen),
+        ("on-offer", away("ask"), both, unseen),
+        ("waits-for-a-job", away("job"), both, unseen),
+        ("in-a-job", job, both, {
+            **ends("order-1", -10500, 0, 0, firm=False), **ends("shop", 0, 0, 0, firm=True), **ends("solvent", 89500, 100000, 100000), f"{work}state": "missing", f"{work}cost": 10500, f"{work}books": 1}),
+        ("in-a-job-on-the-list", [*job, inside("plate", 5, "job-1")], both, {**sure("order-1", 0, 100000), f"{work}state": "agrees", f"{work}counted": 1}),
+        ("in-a-job-that-is-gone", [*job, inside("plate", 0, "job-1")], both, {
+            **ends("order-1", -10500, 0, 0, firm=False), **ends("shop", 0, 0, 0, firm=True), **ends("solvent", 89500, 89500, 100000), f"{work}state": "differs", f"{work}books": 0, f"{work}difference": -1,
+            "doubts/missing-goods|aurora|plate|-|-|job-1/amount": 10500, "doubts/unpriced-cost": None}),
+        ("in-the-yard", yard, both, {**ends("order-1", -11000, 0, 0, firm=False), **ends("solvent", 89000, 100000, 100000), f"{yards}state": "missing", f"{yards}cost": 11000}),
+        ("in-the-yard-and-seen", [*yard, inside("hauler", 1, "slip-1")], both, {**sure("order-1", 0, 100000), f"{yards}state": "agrees"}),
+        ("a-right-that-nobody-saw", berth, shop, {**ends("shop", -8000, 0, 0, firm=False), **ends("solvent", 92000, 100000, 100000), f"{right}state": "missing", f"{right}cost": 8000}),
+        ("a-right-on-the-list", [*berth, inside("berth", 1, "berth-1")], shop, {**sure("shop", 0, 100000), f"{right}state": "agrees"})]
+
+
 def files():
     out = {}
     for name, make in STORIES.items():

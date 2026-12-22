@@ -48,7 +48,9 @@
   "doubts/sits-still|-|-|-|vega|loan-9/why": "sum",
   "doubts/sits-still|-|-|-|vega|loan-9/over/0": "kind:sits-still",
   "doubts/sits-still|-|-|-|kestrel/material": true,
-  "verdicts/earned/low": "-17500",
-  "verdicts/earned/firm": true
+  "verdicts/earned/low": "-18200",
+  "verdicts/earned/firm": true,
+  "counts/cr|treasury|bid-1|set-aside/cost": "700",
+  "counts/count|aurora|build-2|in-work/cost": "4000"
  }
 }

@@ -10,7 +10,7 @@ use crate::lines::Past;
 use crate::low::{Low, lows};
 use crate::open::{BUILDING, under};
 use crate::pooled::Pooled;
-use crate::values::share;
+use crate::values::{WORK, share};
 use crate::view::View;
 
 pub const SERVICE: &str = "held:service";
@@ -261,6 +261,11 @@ fn priced<'a>(f: &Frame<'a>, e: &Entry) -> BTreeMap<&'a str, bool> {
     let mut out = BTreeMap::new();
     for m in &e.moves {
         for (cell, _) in ends(m) { if matches!(f.class(cell).line, "stock" | "plant") { out.insert(f.text(f.cell(cell).at.item), true); } }
+    }
+    let mut lots = Vec::new();
+    for m in &e.moves { for (cell, _) in ends(m) { if f.class(cell).line == WORK { lots.push(f.cell(cell).at.lot); } } }
+    for m in &e.moves {
+        for (cell, _) in ends(m) { if f.class(cell).code == JOB && lots.contains(&f.cell(cell).at.lot) { if let Some((name, _)) = good(f.text(f.cell(cell).unit)) { out.insert(name, true); } } }
     }
     out
 }

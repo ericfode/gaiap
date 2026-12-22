@@ -37,9 +37,13 @@ impl<'a> Blanks<'a> {
         let f = scene.f;
         let mut whole = Bag::new();
         for cell in &spot.bare { for (name, amount) in self.kept.get(cell).into_iter().flatten() { put(&mut whole, name, *amount); } }
-        let name = spot.cells.first().and_then(|cell| good(f.text(f.cell(*cell).unit))).map(|found| found.0).unwrap_or("");
-        let plain = whole.is_empty() && !scene.goods.marked(name) && price(scene, spot, spot.closing) == 0;
-        if plain { put(&mut whole, name, spot.closing); }
+        let plain = whole.is_empty() && price(scene, spot, spot.closing) == 0;
+        if plain {
+            for cell in &spot.cells {
+                let Some((name, _)) = good(f.text(f.cell(*cell).unit)) else { continue };
+                if !scene.goods.marked(name) { put(&mut whole, name, scene.now.closing(*cell)); }
+            }
+        }
         let mut out = Bag::new();
         for (name, amount) in &whole { put(&mut out, name, share(*amount, units, spot.closing)); }
         let owners = scene.now.origins.passes.rest(f, if plain { &spot.cells } else { &spot.bare });
@@ -49,7 +53,7 @@ impl<'a> Blanks<'a> {
 }
 
 pub fn price(scene: &Scene, spot: &Spot, units: i128) -> i128 {
-    if spot.serves() { return spot.worth(units); }
+    if spot.serves() || spot.whole() { return spot.worth(units); }
     let Some((name, _)) = good(&spot.unit) else { return 0 };
     scene.goods.find(name, scene.f.text(spot.place)).map(|at| scene.goods.cost(scene.f, at, spot.lot, units)).unwrap_or(0)
 }

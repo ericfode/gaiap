@@ -643,11 +643,18 @@ fn hours(doc: &J) -> R<Check> {
 fn counts(doc: &J) -> R<Check> {
     let mut check = Check::new("counts-face-the-books");
     let mut books: BTreeMap<String, (i128, i128)> = BTreeMap::new();
-    for row in rows(doc, "counts")? { if word(row, "kept")? != "set-aside" { books.entry(format!("{}:{}", word(row, "unit")?, word(row, "kept")?)).or_insert((0, 0)).0 += num(row, "books")?; } }
-    for row in rows(doc, "resources")? {
-        for (state, kept) in [("free", "free"), ("service", "in-service")] { books.entry(format!("item:{}:{kept}", word(row, "item")?)).or_insert((0, 0)).1 += num(row.at("states")?, state)?; }
+    let mut rights = 0;
+    for row in rows(doc, "counts")? {
+        let (unit, kept, cost) = (word(row, "unit")?, word(row, "kept")?, num(row, "cost")?);
+        if kept == "right" { rights += cost; }
+        if unit == "cr" { check.same(&format!("cr:{}:{}", word(row, "place")?, word(row, "lot")?), cost, num(row, "books")?); }
+        if unit != "count" { books.entry(format!("{unit}:{kept}")).or_insert((0, 0)).0 += num(row, "books")?; }
     }
-    books.entry("cr:free".to_string()).or_insert((0, 0)).1 += num(doc.at("liquidity")?, "free")?;
+    check.same("rights", rights, line_of(doc, "asset", "rights", "closing")?);
+    for row in rows(doc, "resources")? {
+        for (state, kept) in [("free", "free"), ("service", "in-service"), ("reserved", "set-aside"), ("transit", "set-aside"), ("away", "set-aside")] { books.entry(format!("item:{}:{kept}", word(row, "item")?)).or_insert((0, 0)).1 += num(row.at("states")?, state)?; }
+    }
+    for (part, kept) in [("free", "free"), ("restricted", "set-aside")] { books.entry(format!("cr:{kept}")).or_insert((0, 0)).1 += num(doc.at("liquidity")?, part)?; }
     for (unit, (left, right)) in books { check.same(&unit, left, right); }
     let fresh = num(doc.at("rules")?.at("limits")?, "freshMs")?;
     let mut told: BTreeMap<(String, &str, &str, bool), &J> = BTreeMap::new();

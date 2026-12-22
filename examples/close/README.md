@@ -49,7 +49,7 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [one-pool](one-pool) | One average cost for the whole group |
 | [bid-less-fee](bid-less-fee) | A bid counts less the fee of its place |
 | [stock-for-use](stock-for-use) | 1,000 plates, and 60 used in three weeks |
-| [open-job](open-job) | A job that took ore and has delivered half |
+| [open-job](open-job) | A job that took ore and has delivered half. Somebody saw it on the game's list, or nobody did |
 | [open-work](open-work) | What an open job will bring: too little, two products, nobody said what, waited too long |
 | [stocktake](stocktake) | Counts that agree, differ, come late, are old, or were never made |
 | [uncounted-tank](uncounted-tank) | Three oxygen that nobody counted decide the status |
@@ -115,6 +115,7 @@ These stories are told as events, in `<part>.events.ndjson`. `gaiap book` makes 
 | [at-the-dock](at-the-dock) | Plates leave the hold of a docked ship, or go into it |
 | [a-right](a-right) | A berth is bought, passed on, sold for less, or given back |
 | [just-its-cost](just-its-cost) | A sale brings about what the goods had cost. Its result says little, but it decides whether anything was sold |
+| [out-of-sight](out-of-sight) | Money waits in an order, plates travel, a job runs, a ship is built, a berth is rented. Nobody looks at it, somebody looks, or it is gone |
 
 ## Outsiders
 

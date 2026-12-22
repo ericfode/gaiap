@@ -1,0 +1,20 @@
+{
+ "journal": "with-a-carrier.journal.ndjson",
+ "values": {
+  "verdicts/pays:purpose:shop/low": "-8000",
+  "verdicts/pays:purpose:shop/value": "0",
+  "verdicts/pays:purpose:shop/high": "0",
+  "verdicts/pays:purpose:shop/firm": false,
+  "verdicts/pays:purpose:order-1/low": "0",
+  "verdicts/pays:purpose:order-1/value": "0",
+  "verdicts/pays:purpose:order-1/high": "0",
+  "verdicts/pays:purpose:order-1/firm": true,
+  "verdicts/solvent/low": "92000",
+  "verdicts/solvent/value": "100000",
+  "verdicts/solvent/high": "100000",
+  "counts/item:plate|aurora|lot-7|set-aside/state": "missing",
+  "counts/item:plate|aurora|lot-7|set-aside/cost": "8000",
+  "doubts/uncounted|aurora|plate|order-1|-|lot-7/amount": "8",
+  "status": "provisional"
+ }
+}

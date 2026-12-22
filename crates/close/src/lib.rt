@@ -33,6 +33,7 @@ mod jobs;
 mod late;
 mod later;
 mod lines;
+mod lots;
 mod low;
 mod members;
 mod notes;

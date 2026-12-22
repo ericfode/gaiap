@@ -1231,13 +1231,14 @@
     "count-row": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["unit", "place", "lot", "kept", "books", "counted", "countedMs", "difference", "ageMs", "unbooked", "since", "state", "entries"],
+      "required": ["unit", "place", "lot", "kept", "books", "cost", "counted", "countedMs", "difference", "ageMs", "unbooked", "since", "state", "entries"],
       "properties": {
         "unit": {"$ref": "#/$defs/name"},
         "place": {"$ref": "#/$defs/name-or-none"},
         "lot": {"$ref": "#/$defs/name-or-none"},
-        "kept": {"enum": ["free", "set-aside", "in-service"]},
+        "kept": {"enum": ["free", "set-aside", "in-service", "in-work", "right"]},
         "books": {"$ref": "#/$defs/signed"},
+        "cost": {"$ref": "#/$defs/signed"},
         "counted": {"$ref": "#/$defs/signed-or-none"},
         "countedMs": {"$ref": "#/$defs/count-or-none"},
         "difference": {"$ref": "#/$defs/signed-or-none"},
