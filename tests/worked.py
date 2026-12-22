@@ -2123,6 +2123,16 @@ class Reports(Books):
         found += [[low for low, _ in self.both_ways("shop")[1:]], int(self.answer("earned")["low"]) // 100]
         self.settles("E05", found, [[15 - 40] * 2, [-80] * 2, [0] * 2, [40 - 100] * 2, 40 - 100])
 
+    def test_805_a_friend_owes_for_what_went_back(self):
+        self.says(805, "| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it arose in what is judged, it is a loss there:")
+        found = []
+        for price in (60, 150):
+            back = event("b", "sell", 2 * DAY, {"goods": [goods("plate", 10, price)], "by": [line("receivable", price, lot="claim-1")]}, place="aurora", party="pilot-5", purpose="shop")
+            self.close(begins(1000), buy("a", DAY, "plate", 10, 100, party="pilot-5", purpose="shop"), back, count("c", 7 * DAY, 900), shelf(plate=0), purposes=[purpose("shop", "standing", "earn")])
+            found.append([*self.both_ways("shop")[1:], self.both_ends("earned")])
+        self.assertEqual([flows for flows, *_ in found], [[-100, 60 - 100], [-100, 150 - 100]])
+        self.settles("E51", found, [[[-100, -40]] * 3, [[-100, 50]] * 3])
+
     def test_805_one_claim_and_two_purposes(self):
         self.says(805, "The books show 50 − 40 = +10 cr for the shop and 50 − 30 = +20 cr for the order.", "so the shop loses all of it, as it would if somebody gave it up ([607] (5)): 10 − 100 = −90 cr.")
         owed = event("s", "sell", DAY, {"goods": [goods("crate", 10, 100)], "by": [line("receivable", 100, lot="claim-1")]}, place="aurora", party="pilot-5", purpose="shop")

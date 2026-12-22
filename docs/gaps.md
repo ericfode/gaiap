@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 503 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 70 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 71 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -449,7 +449,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46, E47 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46, E47, E51 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 | P87 | The shop sells to a friend on credit, an order buys half of it back, and the friend never pays. Who loses the claim? | Leader, implementer | The shop, all of it, because the claim began with its sale. What the order gained is "at most" | [805], [607] | settled, needs code |
@@ -642,7 +642,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` a46a695, `book` a062be2, `flow` 0b889ed, `close` d350794. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
+On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` a46a695, `book` a062be2, `flow` 5a96694, `close` d350794. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -688,11 +688,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E43 | The share that a part of an order or of a job takes, the reader of ecdysis | To the nearest whole, by running totals | It rounds down. 0.05 cr of tax wait with an offer for 10 water, and 3 arrive: 0.05 × 3 ÷ 10 = 0.015 cr. To the nearest that is 0.02 cr, and it takes 0.01 cr. The goods inside a job are split the same way | [103.2], [302], [305] | settled, needs code |
 | E44 | Two deals without a time that only together undo each other, `close` | The rounds begin with every open entry in the books, and each one is also tried right after the other ([805] (10), (11)) | Since d350794 it does the second within one purpose, not between two. Two receipts have no time: the shop sold Kestrel 10 crates for 200 cr, and the mine bought 10 from Kestrel for 250 cr. If the sale came first, the crates came back, and the mine has 200 − 250 = −50 cr. A count finds all the crates, and `close` is sure of 0 cr | [805], [317] | settled, needs code |
 | E45 | What a purpose ties up, `flow` and `close` | The average over the period, for each purpose | `flow` gives `capital`, what is left at the end of the money that the purpose spent, also inside the work of others. `close` gives an `average` for places only | [602], [607] | settled, needs code |
-| E46 | A claim on a friend for goods that another purpose bought back, `flow` and `close` | The purpose of the sale loses all of the claim, and the gain of the other one is "at most" | Of 100 cr that a friend owes the shop, `close` takes 80: what the order gained comes off. `flow` takes all of it, and is sure of the gain of the order | [805], [607] | settled, needs code |
+| E46 | A claim on a friend for goods that another purpose bought back, `flow` and `close` | The purpose of the sale loses all of the claim, and the gain of the other one is "at most" | The same in `flow`, since 5a96694. Of 100 cr that a friend owes the shop, `close` takes 80: what the order gained comes off | [805], [607] | settled, needs code |
 | E47 | Goods that go back to their seller, when that purchase is open, `close` and `flow` | Without the purchase they left at the average, as in any sale | Neither works them out again. In the case of T80 both are sure of +80 cr. A gift to the seller and a deal without a time are no better | [805], [317] | settled, needs code |
 | E48 | What counts as a sale when a purpose is judged, `flow` and `close` | A gain on what went to and fro does, and so does the price of a right | Both say that nothing was sold. A shop with a gain of 40 cr from Vega and 5 cr of upkeep has +35 cr and `costs`. One that sells a right of 80 cr for 120 cr is `quiet` | [607], [317] | settled, needs code |
 | E49 | A gain on goods that a friend sells and takes back, `flow` and `close` | It is "at most", as in the other order (E21) | A friend sells the shop plates for 80 cr and takes them back for 120 cr. Both are sure of the gain of 40 cr. If the friend takes twenty and had sold ten, the other ten are tested wrong as well | [607], [317] | settled, needs code |
 | E50 | Goods that went back to their seller, in the list of round trips and in the bridge to a public counter, `close` | They stand in both, as those that came back do | They stand in neither. Vega sells the shop plates for 80 cr and buys them back for 120 cr on the exchange. The counter of sales rises by 120 cr, and `close` says that it must show 0 | [1101], [606], [317] | settled, needs code |
+| E51 | A friend owes for goods that went back to the friend, `close` | The friend may never pay, and that is a loss of the period and of the purpose, as in the other order (E05) | It lowers only the assets. The shop buys plates from a friend for 100 cr and gives them back for 60 cr, payable later. That is −40 cr, at worst −100 cr. `flow` says so, and `close` is sure of −40 cr | [805], [317] | settled, needs code |
 
 <details><summary><b>108 more rows, all settled</b></summary>
 
