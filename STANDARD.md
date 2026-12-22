@@ -606,7 +606,7 @@ flowchart LR
 **Inside one moment, what comes in counts before what goes out.**
 
 1. Entries with the same effective time have no order of their own.
-2. For each pool, add everything that comes in at that moment first. Everything that leaves at that moment takes the same average cost.
+2. For each pool, add everything that comes in at that moment first. Then take out what goes back to its seller ([317] (6)). Everything else that leaves at that moment takes the same average cost.
 3. If one event makes what another uses at the same moment, work out the maker first.
 4. If events at one moment feed each other in a circle, take them in the order of their entry ids and list them.
 5. Where an order is still needed, use the entry id.
@@ -779,7 +779,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 
 1. Cost is the price plus fees, taxes and freight inward, less discounts. Book what was really paid. A quoted value never changes it. Charges for several things together follow the price of each. If one of these prices is unknown, share by [403.1].
 2. All units of one item in one place are one pool, also those that are set aside there for an order, a contract or a job. An entity may choose one pool per item for everything instead. Choose once per epoch, print the choice, and change it only by [803].
-3. Units that leave take the average cost of the pool: cost × units leaving ÷ units held ([103.2](#1032--rounding)).
+3. Units that leave take the average cost of the pool: cost × units leaving ÷ units held ([103.2](#1032--rounding)). Only what goes back to its seller leaves at the price it came for ([317] (6)).
 4. A pool also carries the number of its unpriced units ([107] (5)). They move with the goods in the same entry. Units that leave take the same share of them. Unknown cost is never zero cost. What came for a price of zero is a gift, and unpriced as well.
 5. Ships, facilities and other lots with a number keep their own cost. They are never pooled.
 6. Goods moved between own places keep their cost and their unpriced share ([308]).
@@ -1198,7 +1198,7 @@ flowchart LR
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
 4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
-6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, whatever the place. What is matched keeps its cost. Only the difference between what it had brought and what it costs now counts, for all matched units of one purchase together: as other cost, or as a one-time gain. The table shows the special cases.
+6. What is sold or given to a party and comes back from it within the idle limit ([318]) was neither sold nor given. In the other order it is the same: what was bought from a party and goes back to it was not bought. This holds for goods, and for ships, facilities and rights of one kind. The oldest deal is matched first, and each unit once. What comes back keeps its old cost. What goes back leaves at the price it came for, as priced units, at most with all that its pool holds. Only the difference between the two prices counts, for all matched units of one deal together: as other cost, or as a one-time gain. The table shows the special cases.
 7. A party that only passes goods or money on to a related party is itself related.
 8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
@@ -1206,19 +1206,20 @@ flowchart LR
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
 flowchart TD
-  I(["Goods, a ship or a right<br/>come in from somebody"]) --> S{{"Did the same kind go<br/>to them within<br/>the idle limit?"}}
-  S -- no --> B["A purchase"]
+  I(["Goods, a ship or a right<br/>come in from somebody,<br/>or go out to somebody"]) --> S{{"Did the same kind go<br/>the other way between<br/>the same two within<br/>the idle limit?"}}
+  S -- no --> B["A purchase<br/>or a sale"]
   S -- yes --> M["Match the oldest<br/>deal first"]
-  M --> O["What is back was<br/>never sold. It keeps<br/>its old cost"]
+  M --> O["What is matched was neither<br/>bought nor sold. The shelf<br/>costs what it cost before"]
   M --> D["The difference in price is<br/>a cost or a one-time gain"]
-  M --> R["What stays away was sold<br/>and is tested alone"]
+  M --> R["The rest of the deal stands<br/>and is tested alone"]
 ```
 
-| It comes back | Then |
+| It comes back, or goes back | Then |
 |---|---|
 | With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |
-| At the moment of the sale | What comes in counts first ([205]). It came before the sale, and nothing came back |
+| At the same moment | What comes in counts first ([205]). So it was bought and goes back, before anything else leaves |
 | In part | What stays away is a sale of its own, at its share of the price. The independent price tests those units alone ([403]) |
+| As goods at another place | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101]): goods at another place are other goods. From anybody else they are matched |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
 | For nothing, or because the buyer joins the group | Matched at the price of the sale. That price is what the buyer gave or paid in ([312], [101]) |
@@ -1235,9 +1236,13 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 
 > **Example, a ship on a round trip.** A hauler that cost 80 cr goes to a friend for 500 cr and comes back two days later for 500 cr. The two trades bring 500 − 500 = 0 cr, and the ship stands at 80 cr as before. Without the rule Lantern earned 500 − 80 = 420 cr and owned a ship of 500 cr.
 
-> **Example, half of it comes back.** A friend pays 80 cr for 10 crates that cost 80 cr. Others bid 3 cr each for ten of them. Two days later 5 crates come back for 40 cr. The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr. What came back is no part of that.
+> **Example, bought first.** Ten units that cost 100 cr are on the shelf. Vega sells Lantern ten more for 210 cr and buys ten for 200 cr, a day later or in the same tick. At the average they would cost 10 × 310 ÷ 20 = 155 cr, and two trades that change nothing would earn 200 − 155 = 45 cr. They leave at the price they came for: 200 − 210 = −10 cr. The shelf holds 100 + 210 − 210 = 100 cr as before.
 
-<details><summary><b>4 more cases</b>: a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
+<details><summary><b>6 more cases</b>: one partner at two stations, half of it comes back, a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
+
+> **Example, one partner at two stations.** Three times in a week the shop buys 10 plates from Kestrel at Aurora for 80 cr, brings them to Borealis and sells them to Kestrel for 120 cr. Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`. Matched, the same week would show no sale, and 120 cr of one-time gains.
+
+> **Example, half of it comes back.** A friend pays 80 cr for 10 crates that cost 80 cr. Others bid 3 cr each for ten of them. Two days later 5 crates come back for 40 cr. The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr. What came back is no part of that.
 
 > **Example, a buyer who joins.** 10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along. Nothing was sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in. Without the rule Lantern earned 100 − 80 = 20 cr and owned plates of 100 cr.
 
@@ -2013,7 +2018,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
 | A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
 | Goods that a related party sold or brought in below the independent price, whether sold, used or lost | The independent ask when they came | The cost has no limit |
-| A gain on what a related or unknown party sold back to the group ([317] (6)) | What that party had paid | There is no gain |
+| A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
 Eleven ways in which a purpose looks better or worse than it is:
@@ -2274,7 +2279,7 @@ flowchart TD
 | 15 | A facility costs 60 cr a day for 12 normal runs and does 8 | 40 cr into goods, 20 cr idle ([305]) |
 | 16 | A buy order for 4 at 10 cr with 1 % fee fills 2 at 9 cr | 18.18 cr paid, 2.02 cr back, 20.20 cr still set aside ([302]) |
 | 17 | A ship at 80 cr and cargo at 30 cr are lost. Insurance pays 60 cr | Loss 80 + 30 = 110 cr and recovery 60 cr, on two lines ([309]) |
-| 18 | 10 units that cost 100 cr are sold to a party for 200 cr and bought back for 210 cr within the week | Sales 0, other cost 210 − 200 = 10 cr, stock 100 cr ([317]) |
+| 18 | 10 units that cost 100 cr are sold to a party for 200 cr and bought back for 210 cr within the week, in either order | Sales 0, other cost 210 − 200 = 10 cr, stock 100 cr ([317]) |
 | 19 | A job took in 70 cr and has not moved for nine days. Cancelling returns goods of 25 cr | Carry 25 cr, cost 70 − 25 = 45 cr ([318]) |
 | 20 | A party that nobody classified buys for 90 cr | Sales 90 cr, party `unknown`, on its own line ([101]) |
 | 21 | Purpose is missing on 11 of 108 cr of cost | 97 cr by purpose, 11 cr under "no purpose", 97 + 11 = 108 ([108]) |
@@ -2293,7 +2298,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
@@ -2776,7 +2781,7 @@ sequenceDiagram
 | Sales in the report | 90 |
 | Of these by orders of the faction, or not on an exchange. The counter leaves them out | −30 |
 | On an exchange from one member to another. The report cancels them ([317]) | 12 |
-| On an exchange and bought back. The report takes them out ([317] (6)) | 20 |
+| On an exchange and matched with a purchase. The report takes them out ([317] (6)) | 20 |
 | On an exchange by the same pilots for themselves. The report leaves them out ([101] (13)) | 8 |
 | The counters must rise by 90 − 30 + 12 + 20 + 8 | 100 |
 
@@ -3413,7 +3418,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay, and so is what only some get | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips of goods, ships and gifts in either order, buyers who join, agreed buy-backs, goods that may be returned, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down. A cent is no evidence, a far date counts for 30 days, and a new loan is as old as the one it pays for | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500

@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 481 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 58 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 63 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 9 |
@@ -293,6 +293,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T72 | On the last day a friend sells the group a hauler for 10 cr, and Vega buys it for 480 cr. Others ask 500 cr for such ships. The report says that the assets cover every debt, and nothing about the friend | Lender | What a friend gave up on a price is tested like what a friend paid, once the thing is sold, used or lost | [805], [403] | settled, needs code |
 | T73 | The shop earns 20 cr and lends a friend 80 cr. The statement is sure that the period added to net assets and that the shop `pays`. The flow report is not | Leader, lender | At worst such a loan was a gift, on the day when it was given and by the purpose that gave it | [805], [310] | settled, needs code |
 | T74 | Somebody types that the group has paid 100 cr of its debt. The debt is gone from the books, and the money from the till | Lender | At worst the debt is still there, and the money is gone | [805], [310] | settled, needs code |
+| T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled, needs code |
 
 <details><summary><b>123 more rows, all settled</b></summary>
 
@@ -440,9 +441,10 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18, E19, E20, E22 to E26, E30 and E31 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18 to E26, E30, E31 and E35 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
+| P85 | A trader buys plates from Kestrel at Aurora and sells plates to Kestrel at Borealis, all week. Did they come back each time? | Pilot, implementer | No. Goods at another place are other goods, unless the partner is a friend or unknown | [317] | settled, needs code |
 
 <details><summary><b>69 more rows, all settled</b></summary>
 
@@ -479,7 +481,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P38 | Is a surplus of zero a surplus? | Implementer | Zero is enough. A result of zero added nothing | [500], [505], [602] | settled |
 | P39 | On which account stand a share of another group and what it pays out? | Implementer | A right, and interest earned. A note is a loan | [902], [313], [310] | settled |
 | P40 | Two programs round a share before they test it, and give two answers | Implementer | Tests multiply whole amounts | [103.2] | settled |
-| P41 | Three sales to Vega and one repurchase. Which of the sales never was? | Implementer | The oldest within the limit, whatever the place | [317] | settled |
+| P41 | Three sales to Vega and one repurchase. Which of the sales never was? | Implementer | The oldest within the limit, and each unit once | [317] | settled |
 | P42 | At which place, and at which moment, is an independent price taken? | Implementer | One table for all uses. The place comes first, and nothing seen later books an event | [403] | settled |
 | P43 | The best bid is ten jumps away. What would the goods bring? | Implementer, lender | The bid less fee, tax and the way. What nobody knows is left out, and the report says "at most" | [306], [403] | settled |
 | P44 | The same ore lies cheap at the mine and dear on the shelf. Which of it does a bid cover? | Implementer, lender | Pool by pool, the dearest units first. Each takes the best bids that are left | [306] | settled |
@@ -622,8 +624,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
-| Give the numbers of the standard | 1 to 7, 10 to 21 |
+| Give the numbers of the standard | 1 to 7, 10 to 17, 19 to 21 |
 | Give them in part: earnings yes, surplus not yet | 8 |
+| Give them in one order: sold first yes, bought first not yet ([E33](#where-the-text-and-the-programs-differ)) | 18 |
 | Wait for the program of [500] | 9, 22 |
 
 | Id | Where | The text says | The program or page says | Section | Status |
@@ -647,7 +650,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E18 | An entry without a time, for an order that began before the period, `flow` | At worst it was there since the order began | It is there only since the period began. An order sells 10 plates for 50 cr, five in each of two weeks. They cost 10 cr, and somebody left the time off a purchase of 10 for 100 cr. The report of the second week says 10 cr at worst and `pays`, the one over both weeks −5 cr and `unknown` | [805], [607] | settled, needs code |
 | E19 | A friend's price in a sale that names no purpose, `flow` | It counts as far as others bid | It counts for nothing. The shop has 20 water for 80 cr and used 10 cr of upkeep. A friend pays 60 cr for ten of them, and others bid 9 cr each. If it was the shop's sale, it earned 60 − 40 − 10 = +10 cr. If not, the shop has −10 cr. `flow` says −50 cr at worst | [403], [805] | settled, needs code |
 | E20 | The moment of an entry without a time, `close` and `flow` | Each one between the start of what is judged and the moment when it was seen, and the worst and the best of them | Both take the cost of a sale on the day when it was booked. The shop made 10 cr. Ten water had cost 80 cr, and on day 2 come 20 more for 40 cr. For nine that brought 60 cr nobody noted the day. On day 1 the shop has −2 cr, later +34 cr. Both say 10 to 34 cr, and `pays`. In `flow` a purchase was there from the start, but for one purpose a later day can be worse | [805], [303] | settled, needs code |
-| E21 | A gain on what a friend sold back, `close` and `flow` | It is "at most" | Both take it for certain. Vega pays 10 cr for water that cost 30 cr. A friend buys 10 crates for 100 cr and sells them back for 60 cr. Both say +20 cr and `pays`, though the shop has −20 cr without the friend | [607], [317] | settled, needs code |
+| E21 | A gain on what a friend sold back, `flow` | It is "at most" | The same in `close`, since cd6d63e. `flow` takes it for certain. Vega pays 10 cr for water that cost 30 cr. A friend buys 10 crates for 100 cr and sells them back for 60 cr. `flow` says +20 cr and `pays`, though the shop has −20 cr without the friend | [607], [317] | settled, needs code |
 | E22 | Several open items for one purpose, `close` and `flow` | They are turned together, in rounds | Both turn one at a time and add up what each changes. In `flow`, 90 plates for 9 cr, typed at once, give the shop −50 cr at worst. Typed in two halves they give +22.90 cr, and it `pays`. Ten water that a friend sold for 10 cr go to Vega for 50 cr, and that sale has no record. Others ask 60 cr, so the worst is 50 − 60 = −10 cr. `flow` says −50 cr. The shop bought ten water for 100 cr, and bids would bring 40 cr. A receipt says that they brought 50 cr, but not when. So they are sold with a loss of 50 cr, or still there and worth 60 cr less. `close` says −110 cr | [805] | settled, needs code |
 | E23 | A purchase that undid a sale which nobody can show, `flow` | Without that sale it undoes the next one | It undoes nothing then. The shop sells ten crates that cost 80 cr for 200 cr and buys ten back for 250 cr, so it has −50 cr. With a typed sale for 250 cr in front, `flow` is sure of +120 cr | [805], [317] | settled, needs code |
 | E24 | Goods that a friend sold too cheap, `close` | They cost the independent ask in every case, and without an ask they have no limit | The same in `flow`. `close` asks for it only if the goods were sold or used for a purpose, and forgets it if they were lost or wasted, are missing or were not counted, or if their sale names no purpose and nobody else offers them. A friend sells the shop ten water for 10 cr, others ask 100 cr, and guests pay 20 cr. If the water is gone, the shop has 20 − 100 = −80 cr at worst. `close` is sure of +10 cr, and its third answer ([602]) has the same hole | [607], [805] | settled, needs code |
@@ -659,6 +662,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E30 | A loan or an advance to a friend, `close` and `flow` | At worst it was a gift of the period in which it was given, and of the purpose that gave it | `close` takes it from the assets alone, `flow` from the purpose in every later period too. The shop earns 20 cr and lends a friend 80 cr. At worst that is 20 − 80 = −60 cr, and `close` is sure of +20 cr. A report that begins after the loan has +20 cr at both ends, until the loan has sat still for too long ([318]). `flow` says −60 cr at worst | [805], [310] | settled, needs code |
 | E31 | A payment of a claim or a debt that nobody can show, `close` and `flow` | At worst it was not made: a friend still owes and never pays, and the debt of the group is still there | Both take it as made. A friend owes 80 cr for plates that cost 30 cr, and somebody types that they came. At worst that is 50 − 80 = −30 cr for the shop, and both say +10 cr. A typed payment of 100 cr on a debt leaves assets less debts 100 cr lower at worst. `close` is sure that nothing changed | [805] | settled, needs code |
 | E32 | A ship, a facility or a job that nobody saw begin, `book` | It is found at that moment, without a price, and the books go on | It refuses the entry, and there is no report: `ship-1 has not begun`. One purchase without a time is enough for that. With goods, claims and debts it goes on | [203], [202] | settled, needs code |
+| E33 | What was bought from a party and goes back to it, `book`, `close` and `flow` | It leaves at the price it came for, and nothing was bought or sold | It leaves at the average, as a sale. Ten units for 210 cr join ten that cost 100 cr, and ten go back for 200 cr. That is a loss of 10 cr, and all three are sure of +45 cr. In one tick it is the same. There `close` doubts the sale if its name stands before that of the purchase, and is sure of it if not | [317], [303], [205] | settled, needs code |
+| E34 | Goods of an independent party at another place, `book`, `close` and `flow` | They did not come back, and both deals stand | They are matched whatever the place. The shop buys plates from Kestrel at Aurora for 80 cr and sells them to Kestrel at Borealis for 120 cr, three times in a week. Of the 120 cr it made, 80 are called a one-time gain. If the third load is still on the shelf, it has 80 cr, sold nothing, and its verdict is `feeds` | [317], [602], [607] | settled, needs code |
+| E35 | Entries of one moment, `close` and `flow` | A name decides only whose unit or offer comes first | A purchase that nobody can show and a sale in one tick: `flow` works the sale out again without the purchase only if the name of the purchase stands first. The shop has +9.50 cr for certain or −10 cr at worst. A friend buys on credit and pays 40 cr at once: `close` takes the 40 cr back at worst only if the name of the sale stands first. A purchase that is taken back a day later, beside a loss in the same tick: the purpose that bought the rest of the goods has 120 cr at risk, or 78.69 cr | [205], [805] | settled, needs code |
 
 <details><summary><b>100 more rows, all settled</b></summary>
 

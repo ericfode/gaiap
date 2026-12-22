@@ -533,7 +533,7 @@ class Reports(Books):
         self.settles("C02", [self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(1), cr(80)])
 
     def test_317_one_purchase_two_sales(self):
-        self.says(317, "for all matched units of one purchase together")
+        self.says(317, "for all matched units of one deal together")
         shelf = begins(1000, goods("plate", 20, 200, place="aurora"))
         self.close(shelf, sell("a", DAY, "plate", 10, 200), sell("c", 2 * DAY, "plate", 10, 100), buy("b", 3 * DAY, "plate", 20, 300))
         self.assertEqual([self.statement["result"]["net"], self.earned("other-costs"), self.earned("disposal-gains"), self.holds("stock")], ["0", 0, 0, cr(200)])
@@ -546,13 +546,43 @@ class Reports(Books):
         self.settles("D80", [self.net(), self.holds("stock")], [sold - both // 2, cost + both // 2])
 
     def test_317_special_cases(self):
-        self.says(317, "| With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |", "It came before the sale, and nothing came back |")
+        self.says(317, "| With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |")
         shelf = begins(1000, goods("plate", 10, 100, place="aurora"))
         fee = event("b", "buy", 2 * DAY, {"goods": [goods("plate", 10, 210)], "charges": [line("fee", 2)], "by": [CASH]}, place="aurora", party="vega")
         self.close(shelf, sell("s", DAY, "plate", 10, 200), fee)
         self.assertEqual([self.earned("sales"), self.earned("other-costs"), self.holds("stock")], [0, cr(212 - 200), cr(100)])
-        self.close(shelf, sell("s", DAY, "plate", 10, 200), buy("b", DAY, "plate", 10, 210))
-        self.assertEqual([self.earned("sales"), self.earned("cost-of-sales"), self.holds("stock")], [cr(200), cr("155"), cr("155")])
+
+    def test_317_bought_first(self):
+        self.says(317, "They leave at the price they came for: 200 − 210 = −10 cr. The shelf holds 100 + 210 − 210 = 100 cr as before.",
+                  "| At the same moment | What comes in counts first ([205]). So it was bought and goes back, before anything else leaves |")
+        self.says(303, "Only what goes back to its seller leaves at the price it came for ([317] (6)).")
+        start, shop = begins(1000, goods("plate", 10, 100, place="aurora")), [purpose("shop", "standing", "earn")]
+        found = []
+        for came, went, units, paid, names in ((DAY, 2 * DAY, 10, 210, "bs"), (DAY, DAY, 10, 210, "bs"), (DAY, DAY, 10, 210, "sb"), (DAY, 2 * DAY, 4, 84, "bs")):
+            self.close(start, buy(names[0], came, "plate", units, paid, party="vega", purpose="shop"), sell(names[1], went, "plate", 10, 200, purpose="shop"),
+                       count("c", 7 * DAY, 1200 - paid), shelf(plate=units), purposes=shop)
+            found.append([self.net(), self.earned("sales"), self.holds("stock"), *self.both_ways("shop")[1:]])
+        hauler = lambda lot, amount: {"plant": [{"lot": lot, "item": "hauler", "amount": str(cr(amount))}], "by": [CASH]}
+        fleet = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        self.close(fleet, event("b", "buy", DAY, hauler("ship-2", 500), place="aurora", party="pilot-5"), event("s", "sell", 2 * DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5"))
+        found.append([self.net(), self.holds("plant")])
+        whole, part = [-cr(10), 0, cr(100), [-10, -10], [-10, -10]], [cr(56), cr(120), cr(40), [56, 56], [56, 56]]
+        self.settles("E33", found, [whole, whole, whole, part, [0, cr(80)]])
+
+    def test_317_one_partner_at_two_stations(self):
+        self.says(317, "Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`.", "goods at another place are other goods. From anybody else they are matched |")
+        found, places = [], [place("treasury"), place("aurora"), place("borealis")]
+        for sold in (3, 2):
+            rows = []
+            for trip in range(3):
+                time = (2 * trip + 1) * 20 * HOUR
+                rows += [buy(f"b{trip}", time, "plate", 10, 80, party="kestrel", purpose="shop"), event(f"m{trip}", "move", time + HOUR, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "to": {"place": "borealis"}})]
+                rows += [event(f"s{trip}", "sell", time + 2 * HOUR, {"goods": [goods("plate", 10, 120)], "by": [CASH]}, place="borealis", party="kestrel", purpose="shop")] * (trip < sold)
+            left = event("shelf", "count", 7 * DAY, {"goods": [{"item": "plate", "units": str(10 * (3 - sold))}]}, place="borealis")
+            self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 - 240 + 120 * sold), left, purposes=[purpose("shop", "standing", "earn")], places=places)
+            result = self.statement["result"]
+            found.append([self.net(), self.earned("sales"), int(result["once"]), *self.both_ways("shop")])
+        self.settles("E34", found, [[cr(120), cr(360), 0, "pays", [120, 120], [120, 120]], [cr(80), cr(240), 0, "pays", [80, 80], [80, 80]]])
 
     def test_317_a_ship_on_a_round_trip(self):
         self.says(317, "The two trades bring 500 − 500 = 0 cr, and the ship stands at 80 cr as before.")
@@ -675,6 +705,23 @@ class Reports(Books):
         self.close(begins(1000), begin("r", HOUR, "run", "run-1", "quarry"), *paid, half, ends)
         self.assertEqual([self.earned("fuel"), self.earned("fees"), self.holds("stock")], [3 - 1, 3 - 2, 3])
 
+    def test_205_names_decide_nothing(self):
+        self.says(805, "the cost of all that leaves its pools from that moment on ([303])")
+        found, shop = [], [purpose("shop", "standing", "earn")]
+        for first, last in (("a", "z"), ("z", "a")):
+            typed = {**buy(last, DAY, "water", 10, 1, party="kestrel", purpose="shop"), "evidence": []}
+            self.close(begins(1000, goods("water", 10, 40, place="aurora")), typed, sell(first, DAY, "water", 10, 30, purpose="shop"), count("c", 7 * DAY, 1029), shelf(water=10), purposes=shop)
+            told = self.flows["purposes"][0]["range"]
+            credit = event(first, "sell", DAY, {"goods": [goods("water", 10, 100)], "by": [line("receivable", 100, lot="claim-1")]}, place="aurora", party="pilot-5", purpose="shop")
+            self.close(begins(1000, goods("water", 10, 30, place="aurora")), credit, event(last, "collect", DAY, {"from": [line("receivable", 40, lot="claim-1")], "to": [cash(40)]}, party="pilot-5"),
+                       count("c", 7 * DAY, 1040), shelf(water=0), purposes=shop)
+            sound = self.answer("solvent")
+            lost = event("m", "lose", DAY, {"cause": "raid", "goods": [goods("plate", 9)]}, place="aurora", purpose="shop")
+            self.close(begins(1000), buy(first, DAY, "plate", 20, 140, party="kestrel"), lost, event(last, "void", DAY, {}, known=2 * DAY, corrects=first, revision=2),
+                       buy("b", 3 * DAY, "plate", 15, 120, party="kestrel", purpose="order-1"), count("c", 7 * DAY, 880), purposes=[*shop, purpose("order-1", "order", "earn")])
+            found.append([told["low"], told["high"], sound["low"], sound["high"], self.answer("pays:purpose:order-1")["low"]])
+        self.settles("E35", found, [[str(cr(-10)), str(cr("9.50")), str(cr(1000)), str(cr(1100)), str(cr(-120))]] * 2)
+
     def test_203_a_cause_from_before_the_count(self):
         self.says(203, "The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.")
         fee = spend("fee", 2 * DAY, "fee", 10, known=5 * DAY)
@@ -691,7 +738,7 @@ class Reports(Books):
         self.assertEqual(moved, [[cr(1)], [cr(3), cr(3)]])
 
     def test_205_a_write_down_comes_last(self):
-        self.says(205, "With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 cr instead of 48.")
+        self.says(205, "With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 cr instead of 48.", "Entries with the same effective time have no order of their own.")
         off = event("a", "impair", DAY, {"cause": "price", "goods": [goods("water", 16, 32)]}, place="aurora")
         self.close(begins(1000, goods("water", 10, 100, place="aurora")), off, buy("b", DAY, "water", 10, 140), sell("s", DAY, "water", 4, 60))
         self.assertEqual([self.earned("cost-of-sales"), self.earned("impairment"), self.holds("stock")], [cr(48), cr(32), cr(160)])
@@ -1283,7 +1330,7 @@ class Reports(Books):
 
     def test_607_a_friend_s_round_trip(self):
         self.says(607, '−20 + 40 = +20 cr is "at most", because the friend set both prices.', "With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.",
-                  "| A gain on what a related or unknown party sold back to the group ([317] (6)) | What that party had paid | There is no gain |")
+                  "| A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |")
         water = [buy("w", HOUR, "water", 10, 30, party="kestrel", purpose="shop"), sell("v", 2 * HOUR, "water", 10, 10, purpose="shop")]
         found = {}
         for party, back in (("kestrel", 60), ("pilot-5", 100), ("pilot-5", 60), ("stranger-1", 60)):

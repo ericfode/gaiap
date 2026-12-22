@@ -504,6 +504,33 @@ def undone(cost, sold, back=None):
     return {"stock": cost, "result": 0 if joined else sold - back, "paid in": sold if joined else 0}
 
 
+def to_and_fro(stock, deals, outsider=True, limit=7):
+    shelf, waiting, sold, result = {place: list(held) for place, held in stock.items()}, [], 0, 0
+    for day, way, units, price, place in sorted(deals, key=lambda deal: (deal[0], deal[1] == "out")):
+        held = shelf.setdefault(place, [0, 0])
+        for old in waiting:
+            part = min(units, old["units"])
+            if old["way"] == way or not part or day - old["day"] > limit or outsider and old["place"] != place:
+                continue
+            (first, old["price"]), (cost, old["cost"]) = share(old["price"], [part, old["units"] - part]), share(old["cost"], [part, old["units"] - part])
+            second, price = share(price, [part, units - part])
+            units, old["units"] = units - part, old["units"] - part
+            if way == "in":
+                held[0], held[1] = held[0] + part, held[1] + cost
+                sold, result = sold - first, result + cost - second
+            else:
+                cost = held[1] if part == held[0] else min(first, held[1])
+                held[0], held[1] = held[0] - part, held[1] - cost
+                result += second - cost
+        if not units:
+            continue
+        cost = price if way == "in" else share(held[1], [units, held[0] - units])[0]
+        held[0], held[1] = (held[0] + units, held[1] + cost) if way == "in" else (held[0] - units, held[1] - cost)
+        sold, result = (sold, result) if way == "in" else (sold + price, result + price - cost)
+        waiting.append({"day": day, "way": way, "units": units, "price": price, "cost": cost, "place": place})
+    return {"sold": sold, "result": result, "shelf": {place: tuple(held) for place, held in shelf.items()}}
+
+
 def traced(steps):
     pool, sold, lost, own = {}, collections.Counter(), collections.Counter(), collections.Counter()
     for kind, purpose, amount in steps:
@@ -1455,6 +1482,55 @@ class Examples(Text):
         self.row("317", "Profit", f"{sold} − {cost} = {sold - cost}", f"{sold} − {back} = {up(sold - back)}")
         self.row("317", "Stock", back, cost)
 
+    def test_317_bought_first(self):
+        units, cost, bought, sold = 10, 100, 210, 200
+        shelf, whole = {"aurora": (units, cost)}, cost + bought
+        found = [to_and_fro(shelf, [(there, "in", units, bought, "aurora"), (back, "out", units, sold, "aurora")]) for there, back in ((1, 2), (1, 1), (2, 1))]
+        self.assertEqual(found, [{"sold": 0, "result": sold - bought, "shelf": shelf}] * 3)
+        average = share(whole, [units, units])[0]
+        self.assertEqual(to_and_fro(shelf, [(1, "in", units, bought, "aurora"), (9, "out", units, sold, "aurora")])["result"], sold - average)
+        self.has("317", f"Ten units that cost {cost} cr are on the shelf. Vega sells Lantern ten more for {bought} cr and buys ten for {sold} cr, a day later or in the same tick. "
+                 f"At the average they would cost {units} × {whole} ÷ {2 * units} = {average} cr, and two trades that change nothing would earn {sold} − {average} = {sold - average} cr. "
+                 f"They leave at the price they came for: {sold} − {bought} = {up(sold - bought)} cr. The shelf holds {cost} + {bought} − {bought} = {cost} cr as before.",
+                 "In the other order it is the same: what was bought from a party and goes back to it was not bought.", "The oldest deal is matched first, and each unit once.",
+                 "What goes back leaves at the price it came for, as priced units, at most with all that its pool holds.")
+        self.row("317", "At the same moment", "What comes in counts first ([205]). So it was bought and goes back, before anything else leaves")
+        self.has("205", "Then take out what goes back to its seller ([317] (6)). Everything else that leaves at that moment takes the same average cost.")
+        self.has("303", "Only what goes back to its seller leaves at the price it came for ([317] (6)).")
+
+    def test_317_one_partner_at_two_stations(self):
+        units, paid, brought, trips = 10, 80, 120, 3
+        deals = [deal for trip in range(trips) for deal in ((2 * trip, "in", units, paid, "aurora"), (2 * trip + 1, "out", units, brought, "borealis"))]
+        hauled = [(day, way, count, price, "borealis") for day, way, count, price, _ in deals]
+        apart, matched = to_and_fro({}, hauled, limit=-1), to_and_fro({}, hauled, outsider=False)
+        self.assertEqual([apart["sold"], apart["result"], matched["sold"], matched["result"]], [trips * brought, trips * (brought - paid), 0, trips * (brought - paid)])
+        self.has("317", f"Three times in a week the shop buys {units} plates from Kestrel at Aurora for {paid} cr, brings them to Borealis and sells them to Kestrel for {brought} cr. "
+                 f"Each trip earns {brought} − {paid} = {brought - paid} cr, all three {trips} × {brought - paid} = {trips * (brought - paid)} cr, and the shop pays. "
+                 f"Matched, the same week would show no sale, and {trips * (brought - paid)} cr of one-time gains.")
+        self.row("317", "As goods at another place", "Both deals stand if the party is independent, autonomous or authority ([101]): goods at another place are other goods. From anybody else they are matched")
+
+    def test_317_the_order_changes_nothing(self):
+        draw = random.Random(3170)
+        for _ in range(500):
+            units, cost, bought, sold = draw.randrange(1, 30), draw.randrange(900), draw.randrange(900), draw.randrange(900)
+            shelf = {"aurora": (units, cost)}
+            ways = [to_and_fro(shelf, [(there, "in", units, bought, "aurora"), (back, "out", units, sold, "aurora")]) for there, back in ((1, 2), (1, 1), (2, 1))]
+            self.assertEqual(ways, [{"sold": 0, "result": sold - bought, "shelf": shelf}] * 3)
+        for _ in range(500):
+            held, deals = draw.randrange(40, 80), []
+            stock = {"aurora": (held, draw.randrange(4000))}
+            for day in sorted(draw.randrange(20) for _ in range(draw.randrange(2, 9))):
+                way, units = draw.choice(("in", "out")), draw.randrange(1, 12)
+                units = units if way == "in" else min(units, held)
+                if units:
+                    held += units if way == "in" else -units
+                    deals.append((day, way, units, draw.randrange(900), "aurora"))
+            end = to_and_fro(stock, deals)
+            [(left, worth)] = end["shelf"].values()
+            cash = sum(price if way == "out" else -price for _, way, _, price, _ in deals)
+            self.assertEqual((left, end["result"]), (held, cash + worth - stock["aurora"][1]))
+            self.assertGreaterEqual(min(left, worth, end["sold"]), 0)
+
     def test_317_a_ship_on_a_round_trip(self):
         cost, sold, back = 80, 500, 500
         true = undone(cost, sold, back)
@@ -2315,7 +2391,7 @@ class Examples(Text):
         self.has("607", f"Vega pays the shop {sold} cr for water that cost {cost} cr: {sold} − {cost} = {up(shop)} cr. Then a friend buys 10 crates for {paid} cr, and sells them back two days later for {back} cr. "
                  f"Nothing was sold, and the {paid} − {back} = {gain} cr are a gain ([317] (6)). {up(shop)[0]}{-shop} + {gain} = {up(shop + gain)} cr is \"at most\", because the friend set both prices. "
                  f"With the same price both times nothing is gained, and the shop stands at {up(shop + none)} cr. The verdict is unknown.")
-        self.row("607", "A gain on what a related or unknown party sold back to the group ([317] (6))", "What that party had paid", "There is no gain")
+        self.row("607", "A gain on goods that went to and fro with a related or unknown party ([317] (6))", "The price of the first of the two deals", "There is no gain")
 
     def test_607_to_and_fro(self):
         def reached(there, back, limit=7):
@@ -2506,7 +2582,7 @@ class Examples(Text):
         paid, aside = 2 * 900 * 101 // 100, 2 * 1000 * 101 // 100
         case(16, "A buy order for 4 at 10 cr with 1 % fee fills 2 at 9 cr", f"{exact(paid)} cr paid, {exact(aside - paid)} cr back, {exact(aside)} cr still set aside ([302])")
         case(17, "A ship at 80 cr and cargo at 30 cr are lost. Insurance pays 60 cr", f"Loss 80 + 30 = {80 + 30} cr and recovery 60 cr, on two lines ([309])")
-        case(18, "10 units that cost 100 cr are sold to a party for 200 cr and bought back for 210 cr within the week", f"Sales 0, other cost 210 − 200 = {210 - 200} cr, stock 100 cr ([317])")
+        case(18, "10 units that cost 100 cr are sold to a party for 200 cr and bought back for 210 cr within the week, in either order", f"Sales 0, other cost 210 − 200 = {210 - 200} cr, stock 100 cr ([317])")
         case(19, "A job took in 70 cr and has not moved for nine days. Cancelling returns goods of 25 cr", f"Carry 25 cr, cost 70 − 25 = {70 - 25} cr ([318])")
         case(20, "A party that nobody classified buys for 90 cr", "Sales 90 cr, party unknown, on its own line ([101])")
         case(21, "Purpose is missing on 11 of 108 cr of cost", f'{108 - 11} cr by purpose, 11 cr under "no purpose", {108 - 11} + 11 = 108 ([108])')
@@ -2612,7 +2688,7 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. "
+        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. "
                  "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
                  "If a pool then holds too little, the rest came in without a price ([203] (7)). "
                  "A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
@@ -2962,7 +3038,7 @@ class Examples(Text):
         for row in (("From the line to a counter: what pilots sold on exchanges by their own orders", "cr"), ("Sales in the report", sales),
                     ("Of these by orders of the faction, or not on an exchange. The counter leaves them out", up(-elsewhere)),
                     ("On an exchange from one member to another. The report cancels them ([317])", inside),
-                    ("On an exchange and bought back. The report takes them out ([317] (6))", undone),
+                    ("On an exchange and matched with a purchase. The report takes them out ([317] (6))", undone),
                     ("On an exchange by the same pilots for themselves. The report leaves them out ([101] (13))", private),
                     (f"The counters must rise by {sales} − {elsewhere} + {inside} + {undone} + {private}", sales - elsewhere + inside + undone + private)):
             self.row("1101", *row)
