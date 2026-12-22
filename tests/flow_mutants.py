@@ -156,6 +156,8 @@ MUTANTS = (
     ("ships rest since the first of them", "findings", "ships.iter().map(|ship| ship.since).max()", "ships.iter().map(|ship| ship.since).min()"),
     ("a route loses since its last trip", "findings", "trips.iter().map(|trip| trip.0.begun).min()", "trips.iter().map(|trip| trip.0.begun).max()"),
     ("a trail back from a hole finds nobody", "trace", "if within && wants(End::Overdrawn, new) { size += filled as i128; }", ""),
+    ("a trail forgets the entry that took goods back", "trace", "if from > 0 && facts.tanks.end(step.from).is_some() {", "if from < 0 {"),
+    ("a cost without goods is a deal", "findings", "batch.out.units > 0 && ", ""),
     ("a line names nine", "refs", "const SHOWN: usize = 8;", "const SHOWN: usize = 9;"),
     ("one entry behind two ships counts twice", "refs", "let at = *places.entry(name).or_insert(names.len());", "let at = names.len();"),
     ("credits left through a gap that is not in the books", "scope", "gap.back && gap.root.is_some()", "gap.back"),

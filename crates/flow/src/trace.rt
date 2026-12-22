@@ -80,6 +80,7 @@ impl<'a> Trail<'a> {
             let (step, mut lands, mut asked) = (turned.step, BTreeMap::<u32, (i128, u64)>::new(), 0);
             for (old, new, amount) in &turned.strands {
                 let from = part(cells.entry((step.from, *old)).or_default(), amount - born(turned, *old))?;
+                if from > 0 && facts.tanks.end(step.from).is_some() { self.ends.entry(labels.way(step.from, labels.label(*old).owner)).or_default().refs.note(step.rank, from as u64); }
                 let size = if step.rank == rank { *amount as i128 } else { from };
                 let land = lands.entry(*new).or_default();
                 (land.0, land.1, asked) = (land.0 + size, land.1 + amount, asked + size);
@@ -145,20 +146,9 @@ impl<'a> Trail<'a> {
     }
 
     fn gather(&mut self, facts: &Facts<'a, '_>, end: End, job: Option<Sym>) {
-        let labels = &facts.labels;
-        for ((_, way), sum) in labels.ends.iter().filter(|row| row.0.1.end == end && job.is_none_or(|job| row.0.1.job == job)) { self.ends.entry(*way).or_default().amount += sum.amount; }
-        for turned in labels.tape.iter().filter(|turned| facts.scope.inside(turned.step.rank)) {
-            let step = turned.step;
-            for (colour, amount) in &turned.filled {
-                if let Some(row) = self.ends.get_mut(&Way { end: End::Overdrawn, ..labels.way(step.to, labels.label(*colour).owner) }) { row.refs.note(step.rank, *amount); }
-            }
-            for (old, new, amount) in &turned.strands {
-                let goes = if step.to == NO { labels.way_out(&step, labels.label(*new).owner) } else { labels.way(step.to, labels.label(*new).owner) };
-                if let Some(row) = self.ends.get_mut(&goes) { row.refs.note(step.rank, *amount); }
-                if step.from == NO { continue; }
-                if let Some(row) = self.ends.get_mut(&labels.way(step.from, labels.label(*old).owner)) { row.refs.note(step.rank, *amount); }
-            }
-        }
+        let mut rows: BTreeMap<Way<'a>, Vec<&Sum>> = BTreeMap::new();
+        for ((_, way), sum) in facts.labels.ends.iter().filter(|row| row.0.1.end == end && job.is_none_or(|job| row.0.1.job == job)) { rows.entry(*way).or_default().push(sum); }
+        self.ends = rows.into_iter().map(|(way, sums)| (way, Sum::of(sums.into_iter()))).collect();
     }
 
     fn sold(&self, facts: &Facts<'a, '_>) -> BTreeMap<Way<'a>, (i128, i128)> {

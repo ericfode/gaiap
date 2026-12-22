@@ -150,7 +150,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | In every row | |
 |---|---|
 | `job` `item` `place` `party` `lot` | What it is about. A `lot` is one trip, craft, building, bill or ship |
-| `count` `entries` | How many entries are behind it, and up to 8 of the largest |
+| `count` `entries` | How many entries are behind it, and up to 8 of the largest. None are behind what was there before or is still here |
 | `units` `unpriced` `cost` | Units, how many of them have no known cost, and the cost of the others |
 
 | Part | One row for each | Fields |

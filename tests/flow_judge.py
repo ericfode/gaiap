@@ -366,6 +366,18 @@ def ended(twin, end, job):
     return starts
 
 
+def reached(twin, mine, within=True):
+    out = defaultdict(Counter)
+    for turn, old, new, size, filled in twin.parts:
+        unit, name = turn.move.far.unit, twin.entries[turn.rank].id
+        if mine(new) and (filled or turn.end) and turn.inside >= within:
+            lands = twin.way(turn.far, new.owner) if turn.far else twin.beyond(turn, new.owner)
+            out[(unit, "overdrawn", *lands[1:5], None, None) if filled else (unit, *lands)][name] += size
+        if mine(old) and turn.was and not filled and turn.inside >= within:
+            out[(unit, *twin.way(turn.near, old.owner))][name] += size
+    return out
+
+
 def shown(page, twin, asked):
     ranks, sales = {entry.id: rank for rank, entry in enumerate(twin.entries)}, defaultdict(set)
     side = lambda pot, name: (*names(pot.code, pot.tail, pot.item), pot.place, pot.lot) if pot else (name, None, None, None)
@@ -403,7 +415,7 @@ def walked(ask, twin, wrong, *words):
     for name, way in (("starts", lambda row: (row["key"], row["entry"])), ("ahead", lambda row: (row["entry"], row["unit"])), ("back", lambda row: (row["entry"], row["unit"])), ("ends", ends)):
         for row in page[name]["rows"]:
             out[name][way(row)] += int(row["amount"])
-    return {**out, "times": {name: Counter(row["entry"] for row in page[name]["rows"]) for name in ("back", "ahead")}}
+    return {**out, "times": {name: Counter(row["entry"] for row in page[name]["rows"]) for name in ("back", "ahead")}, "rows": [(ends(row), row) for row in page["ends"]["rows"]]}
 
 
 def unlike(one, other, least):
@@ -440,8 +452,11 @@ def trails(ask, page, text, policy, pick):
     twin = Twin(text, policy)
     wrong, least, ranks = [], rounding(twin), {entry.id: rank for rank, entry in enumerate(twin.entries)}
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
+    named = lambda one, by: wrong.extend(("entries", way, row["count"], row["entries"], dict(by[way])) for way, row in one["rows"] if not largest(row, by[way], least))
     entry = pick(twin.entries).id
-    one, other, most = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry)), pick(range(1, 9))
+    asked, most = Twin(text, policy, entry), pick(range(1, 9))
+    one, other = walked(ask, twin, wrong, "--trace", entry), followed(asked)
+    named(one, reached(asked, lambda label: label.asked, False))
     wrong += cut(page, ask(rows=most), most) + cut(ask("--trace", entry), ask("--trace", entry, rows=most), most)
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
@@ -464,6 +479,7 @@ def trails(ask, page, text, policy, pick):
         for turn, old, _, size, filled in twin.parts:
             ahead[twin.entries[turn.rank].id, unit] += size if turn.inside and not filled and key(old.origin) == row["key"] else 0
         same((row["key"], "ahead"), one["ahead"], ahead)
+        named(one, reached(twin, lambda label: key(label.origin) == row["key"]))
         end = pick([end for row in rows for end in row["ends"]["rows"]] or [{"end": "sold", "job": None}])
         for job in {None, end["job"]}:
             one = walked(ask, twin, wrong, "--end", end["end"], *(("--purpose", job) if job else ()))
@@ -474,6 +490,7 @@ def trails(ask, page, text, policy, pick):
                         sums[(row["key"].split(",")[0], *(found[name] for name in ("end", "name", "what", "item", "job", "place", "lot")))] += int(found["amount"])
             same((end["end"], job, "ends"), one["ends"], sums)
             same((end["end"], job, "starts"), one["starts"], ended(twin, end["end"], job))
+            named(one, reached(twin, lambda label: True))
             alone((end["end"], job), None, one, lambda trail: sum(size for way, size in trail["ends"].items() if way[1] == end["end"] and job in (None, way[5])))
     return wrong
 
