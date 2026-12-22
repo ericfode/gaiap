@@ -5,6 +5,7 @@ use crate::above;
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
 use crate::habit::WEEK;
+use crate::late;
 use crate::open::{BUILDING, FAR, RESTS, under};
 use crate::owing;
 use crate::public::COUNTED;
@@ -18,7 +19,7 @@ const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subje
 const WEAK: [&str; 4] = ["estimated", "asserted", "unexplained", "no-evidence"];
 
 pub fn run(doc: &J) -> R<Vec<Check>> {
-    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, above::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, public(doc)?])
+    Ok(vec![listed(doc)?, weak(doc)?, nested(doc)?, payers(doc)?, ages(doc)?, doubts(doc)?, small(doc)?, members(doc)?, goals(doc)?, prices(doc)?, friends(doc)?, owing::run(doc)?, above::run(doc)?, unpriced(doc)?, columns(doc)?, told(doc)?, lists(doc)?, late::run(doc)?, public(doc)?])
 }
 
 fn name(part: &str, row: &J) -> R<String> {
@@ -427,7 +428,7 @@ fn doubts(doc: &J) -> R<Check> {
         for line in rows(row, "lines")? { largest = largest.max(maybe(line, "amount")?.unwrap_or(0)); }
         let size = match word(row, "kind")? {
             "unidentified-receipt" | "unidentified-payment" | "missing-goods" | "impairment-indicated" | "price-not-tested" | "sits-still" => Some(largest),
-            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" => Some(largest.max(worth.unwrap_or(0))),
+            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" | "late-receipts" => Some(largest.max(worth.unwrap_or(0))),
             "unknown-party" if !folded(row) => {
                 for shift in rows(row, "shifts")? { for key in ["low", "high"] { largest = largest.max(maybe(shift, key)?.unwrap_or(0).abs()); } }
                 Some(largest)
@@ -1095,7 +1096,7 @@ fn told(doc: &J) -> R<Check> {
     for row in rows(doc, "counts")? { *states.entry(word(row, "state")?).or_insert(0) += 1; }
     let (mut stale, mut blind) = ([0, 0], 0);
     for row in rows(doc, "values")? { blind += num(row, "untestedCost")?; }
-    for row in rows(doc, "jobs")? { if row.at("impairment")?.is_null() { blind += num(row, "cost")?; } }
+    for row in rows(doc, "jobs")? { blind += match maybe(row, "untestedCost")? { Some(part) => part, None => num(row, "cost")? }; }
     for row in rows(doc, "values")? { for (i, side) in ["bids", "asks"].iter().enumerate() { for offer in rows(row, side)? { stale[i] += yes(offer.at("stale")?.flag()?); } } }
     let mut past: BTreeMap<(&str, &str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "ageing")? { past.insert((word(row, "kind")?, word(row, "line")?, word(row, "unit")?), num(row, "past")?); }

@@ -21,6 +21,7 @@ use crate::holders;
 use crate::hours;
 use crate::issued;
 use crate::jobs;
+use crate::late;
 use crate::lines::{Lines, Past};
 use crate::members;
 use crate::notes;
@@ -81,7 +82,8 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
     let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &bought);
-    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears };
+    let lates = late::gather(&scene, &board);
+    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates };
     let items = doubts::gather(&scene, &mut board, &found);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
@@ -101,7 +103,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("trust", J::Arr(trust::rows(f, &trusts))), ("dear", J::Arr(dear::rows(f, &dears))), ("favors", J::Arr(trade.favors.iter().filter(|favor| !favor.early).map(|favor| favor.show(f)).collect())),
         ("members", J::Arr(members::rows(f, &now, &places, &trade.deals))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
-        ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),
+        ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())), ("late", J::Arr(lates.show(&board))),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())), ("things", J::Arr(board.things.show(f))),
     ];
     let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();

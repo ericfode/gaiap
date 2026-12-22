@@ -165,7 +165,7 @@ pub const TOPICS: [Topic; 16] = [
     Topic { name: "equipment", rules: &["307", "314"], sections: &[], unkept: &["repair bills", "upkeep that was needed and not delivered"] },
     Topic { name: "tax-and-penalties", rules: &["311", "315"], sections: &[], unkept: &["the taxable result", "fines that nobody collected"] },
     Topic { name: "free-help", rules: &["312"], sections: &[], unkept: &[] },
-    Topic { name: "calendar", rules: &["204", "806"], sections: &["liquidity", "resources"], unkept: &[] },
+    Topic { name: "calendar", rules: &["204", "806"], sections: &["liquidity", "resources", "late"], unkept: &[] },
     Topic { name: "capital", rules: &["901", "902", "903", "904"], sections: &["instruments"], unkept: &["terms", "disputes"] },
     Topic { name: "joint-work", rules: &["1003", "1005", "1007"], sections: &["purposes", "outcomes"], unkept: &["shared charges"] },
     Topic { name: "withheld", rules: &["608"], sections: &[], unkept: &[] },
@@ -964,8 +964,8 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
     out.extend(gap("stock-without-use", unused, "a designation, until then it is for sale"));
     let named = |pick: &dyn Fn(&Worth) -> bool| papers.worths.iter().filter(|w| pick(*w)).map(|w| w.item.to_string()).collect::<Vec<String>>();
     let lots = |pick: &dyn Fn(&Job) -> bool| papers.works.iter().filter(|job| pick(*job)).map(|job| job.name(f)).collect::<Vec<String>>();
-    let blind = papers.worths.iter().map(|w| w.untested_cost()).sum::<i128>() + papers.works.iter().filter(|job| job.loss().is_none()).map(|job| job.cost).sum::<i128>();
-    out.extend(gap("price-not-tested", [named(&|w| w.untested() > 0), lots(&|job| job.loss().is_none())].concat(),
+    let blind = papers.worths.iter().map(|w| w.untested_cost()).sum::<i128>() + papers.works.iter().map(|job| job.untested_cost().unwrap_or(job.cost)).sum::<i128>();
+    out.extend(gap("price-not-tested", [named(&|w| w.untested() > 0), lots(&|job| job.untested_cost() != Some(0))].concat(),
         "an independent bid for what is for sale, three periods of use or a floor for what is for use, what an open job will give").map(|note| note.amount(blind)));
     out.extend(gap("bid-at-most", [named(&|w| w.most()), lots(&|job| job.most())].concat(), "the fee and tax at the place of the bid, and what the way there costs"));
     out.extend(gap("bid-without-depth", named(&|w| w.bids.iter().any(|b| b.quote.depth.is_none())), "the units each bid takes"));

@@ -23,6 +23,7 @@ mod hours;
 mod inputs;
 mod issued;
 mod jobs;
+mod late;
 mod lines;
 mod low;
 mod members;

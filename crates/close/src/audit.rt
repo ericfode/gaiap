@@ -193,7 +193,7 @@ fn result(doc: &J) -> R<Check> {
         if let Some((repeats, lines)) = &mut joint {
             let own = (num(row, "amount")?, three(row)?);
             let alone = habit(&own.1, own.0);
-            if cost && !alone { check.same(&format!("{line}:together"), (lines.remove(line) == Some(own)) as i128, 1); }
+            if cost && !alone { check.same(&format!("{line}:together"), (lines.remove(line).unwrap_or((0, vec![0; 3])) == own) as i128, 1); }
             by = if cost && !alone && *repeats { "together" } else { "history" };
             again = alone || cost && *repeats;
         }
@@ -235,7 +235,7 @@ fn together<'a>(total: &'a J, check: &mut Check) -> R<Option<Joint<'a>>> {
     Ok(Some((repeats, lines)))
 }
 
-fn three(row: &J) -> R<Vec<i128>> {
+pub fn three(row: &J) -> R<Vec<i128>> {
     let mut out = Vec::new();
     for x in rows(row, "before")? { out.push(decimal(x).ok_or_else(|| "before is not a list of decimal strings".to_string())?); }
     Ok(out)

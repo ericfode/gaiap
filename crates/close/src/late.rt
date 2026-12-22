@@ -1,0 +1,88 @@
+use std::collections::BTreeMap;
+use ledger::write::big;
+use wire::{J, R, obj, s};
+use crate::audit::{Check, maybe, num, rows, three, word};
+use crate::board::{Board, Scene};
+use crate::frame::{METHOD, Stage, ends};
+use crate::habit::{habit, stretch};
+use crate::ties::yes;
+
+pub struct Late {
+    pub verdict: usize,
+    pub amount: i128,
+    before: [i128; 3],
+    repeats: bool,
+}
+
+pub struct Lates {
+    pub rows: Vec<Late>,
+    pub entries: Vec<usize>,
+}
+
+fn part(amount: i128, span: i128, whole: i128) -> i128 {
+    let size = (amount.abs() * span * 2 + whole) / (whole * 2);
+    if amount < 0 { -size } else { size }
+}
+
+pub fn gather(scene: &Scene, board: &Board) -> Lates {
+    let (f, period) = (scene.f, scene.now.period);
+    let (from, span, whole) = (period.from as i128, period.to as i128 - period.from as i128, stretch(&period) as i128);
+    let delay = period.known as i128 - period.to as i128;
+    let first = f.j.entries.iter().filter_map(|e| e.admitted).min().unwrap_or(0) as i128;
+    let last = f.p.prior.as_ref().filter(|last| last.to == period.from);
+    let mut sums: BTreeMap<usize, [i128; 3]> = BTreeMap::new();
+    let mut newest: Vec<(usize, Vec<usize>)> = Vec::new();
+    for at in 0..f.order.len() {
+        let e = f.entry(at);
+        let (Some(time), Some(told)) = (e.effective, e.admitted) else { continue };
+        if span <= 0 || scene.now.stages[at] != Stage::Before || f.text(e.kind) == METHOD { continue; }
+        let age = from - time as i128;
+        let cutoff = match last { Some(last) if time > last.from => last.known as i128, _ => from - age / span * span + delay };
+        if age / whole > 2 || told as i128 <= cutoff || cutoff < first { continue; }
+        let mut found: BTreeMap<usize, i128> = BTreeMap::new();
+        for m in &e.moves { for (cell, delta) in ends(m) { board.effect(scene, cell, delta, true, scene.now.friendly(at), &mut found); } }
+        found.retain(|_, amount| *amount != 0);
+        for (verdict, amount) in &found { sums.entry(*verdict).or_insert([0; 3])[2 - (age / whole) as usize] += *amount; }
+        if age < whole { newest.push((at, found.into_keys().collect())); }
+    }
+    let rows: Vec<Late> = sums.into_iter().filter(|(_, before)| *before != [0; 3]).map(|(verdict, before)| {
+        let repeats = before[2] != 0 && habit(&before, before[2]);
+        Late { verdict, before, repeats, amount: if repeats { part(before[2], span, whole) } else { 0 } }
+    }).collect();
+    let entries = newest.into_iter().filter(|(_, touched)| rows.iter().any(|row| row.amount != 0 && touched.contains(&row.verdict))).map(|x| x.0).collect();
+    Lates { rows, entries }
+}
+
+pub fn run(doc: &J) -> R<Check> {
+    let mut check = Check::new("late-receipts-repeat");
+    let (period, limits) = (doc.at("period")?, doc.at("rules")?.at("limits")?);
+    let (span, whole) = (num(period, "toMs")? - num(period, "fromMs")?, num(limits, "lookBackMs")?);
+    let mut wanted: BTreeMap<&str, i128> = BTreeMap::new();
+    for row in rows(doc, "late")? {
+        let id = word(row, "verdict")?;
+        let before = three(row)?;
+        check.same(&format!("{id}:before"), yes(before.len() == 3 && before.iter().any(|amount| *amount != 0)), 1);
+        let last = before.last().copied().unwrap_or(0);
+        let repeats = last != 0 && habit(&before, last);
+        let amount = if repeats { part(last, span, whole) } else { 0 };
+        check.same(&format!("{id}:repeats"), yes(row.at("repeats")?.flag()?), yes(repeats));
+        check.same(&format!("{id}:amount"), num(row, "amount")?, amount);
+        if amount != 0 { wanted.insert(id, amount); }
+    }
+    for row in rows(doc, "doubts")? {
+        if word(row, "kind")? != "late-receipts" { continue; }
+        for shift in rows(row, "shifts")? {
+            let (id, amount) = (word(shift, "verdict")?, maybe(shift, "low")?.unwrap_or(0) + maybe(shift, "high")?.unwrap_or(0));
+            check.same(&format!("{id}:shift"), amount, wanted.remove(id).unwrap_or(0));
+        }
+    }
+    for (id, amount) in wanted { check.same(&format!("{id}:shift"), 0, amount); }
+    Ok(check)
+}
+
+impl Lates {
+    pub fn show(&self, board: &Board) -> Vec<J> {
+        self.rows.iter().map(|row| obj(vec![("verdict", s(&board.verdicts[row.verdict].id)), ("unit", s(&board.verdicts[row.verdict].unit)),
+            ("before", J::Arr(row.before.iter().map(|amount| big(*amount)).collect())), ("repeats", J::Bool(row.repeats)), ("amount", big(row.amount))])).collect()
+    }
+}

@@ -91,8 +91,8 @@ fn homes(f: &Frame) -> Vec<usize> {
     (0..f.j.cells.len()).map(|cell| {
         let (at, unit) = (f.cell(cell).at, f.cell(cell).unit);
         if f.class(cell).element != Element::Held { return cell; }
-        let place = if at.lot.is_none() && f.p.pools == Pools::Entity { NONE } else { at.place };
         let busy = match f.class(cell).code { SERVICE => SERVICE, JOB => JOB, _ => "" };
+        let place = if at.lot.is_none() && f.p.pools == Pools::Entity && busy != SERVICE { NONE } else { at.place };
         *first.entry((unit, place, at.lot, busy)).or_insert(cell)
     }).collect()
 }

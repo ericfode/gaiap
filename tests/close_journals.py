@@ -265,7 +265,7 @@ class Maker:
         period = {"fromMs": str(self.start), "toMs": str(self.end), "knownByMs": str(self.known)}
         prior = None
         shape = r.choice((None, "next", "next", "same", "gap"))
-        if shape == "next" and self.start:
+        if shape == "next" and self.start >= self.span:
             prior = {"fromMs": str(self.start - self.span), "toMs": str(self.start), "knownByMs": str(min(self.start + r.choice((0, 1, 4)) * HALF, self.known))}
         if shape == "same" and self.known > self.end:
             prior = {**period, "knownByMs": str(self.end)}
@@ -890,8 +890,43 @@ class Tidy(Story):
         return json.dumps(policy) + "\n"
 
 
+class Tardy(Story):
+    def __init__(self, seed):
+        super().__init__(seed)
+        r = self.r
+        self.span = r.choice((1, 2, 6, 14, 14, 20)) * HALF
+        self.start = r.choice((9, 16, 23, 40, 61)) * DAY
+        self.end = self.start + self.span
+        self.known, self.last = self.end + r.choice((0, 1, 1, 6)) * HALF, self.end + 4 * HALF
+
+    def lags(self):
+        r, week = self.r, max(self.span, 7 * DAY)
+        item, place = r.choice(ITEMS[:2]), r.choice(PLACES[:2])
+        at, size, purse = {**self.about(), "place": place}, r.choice((4, 10, 30)), end("asset:cash", place="treasury")
+        shelf, stock = self.shelf((item, place))
+        shapes = {"pay": lambda n: [move(n, "cr", purse, end(r.choice(("expense:fuel", "expense:upkeep"))))],
+                  "earn": lambda n: [move(n, "cr", end("revenue:service"), purse)],
+                  "judge": lambda n: [move(n, f"metric:{METRICS[0]}", end("outcome:measured"), end("outcome:achieved"))],
+                  "use": lambda n: [move(n, f"item:{item}", shelf, end("out:used", place=place)), move(2 * n, "cr", stock, end("expense:supplies"))],
+                  "borrow": lambda n: [move(n, "cr", end("liability:borrowed", party="vega", lot="loan-late"), purse)]}
+        kind = r.choice(list(shapes))
+        for back in range(3):
+            self.clock = self.start - back * week - r.randrange(0, week)
+            told = self.start - (self.start - self.clock) // self.span * self.span + self.known - self.end
+            if self.clock > 0 and r.random() < 0.9:
+                self.put(r.choice((kind,) * 9 + ("method",)), shapes[kind](max(1, r.choice((size, size, size + 1, size - 2, size // 12)))), at=at, late=(0,),
+                         after=told + r.choice((0, 1, 1, 1, HALF, HALF, DAY)))
+
+    def journal(self):
+        lines = super().journal()
+        told = len(self.rows)
+        for _ in range(self.r.choice((1, 2, 4))):
+            self.lags()
+        return lines + "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in self.rows[told:])
+
+
 def make(seed):
-    maker = (Maker, Story, Maker, Tidy)[seed % 4](seed)
+    maker = (Maker, Story, Maker, Tidy, Tardy)[seed % 5](seed)
     return maker.journal(), maker.policy()
 
 

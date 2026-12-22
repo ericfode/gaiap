@@ -59,7 +59,7 @@
         "listed-entries-match-counts", "weak-parts-equal-their-notes", "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period",
         "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines", "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price",
         "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes",
-        "public-totals-equal-lines", "prior-report-comes-out-again"
+        "late-receipts-repeat", "public-totals-equal-lines", "prior-report-comes-out-again"
       ]
     },
     "period": {
@@ -920,6 +920,18 @@
         }
       }
     },
+    "late": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verdict", "unit", "before", "repeats", "amount"],
+      "properties": {
+        "verdict": {"$ref": "#/$defs/name"},
+        "unit": {"$ref": "#/$defs/name"},
+        "before": {"type": "array", "items": {"$ref": "#/$defs/signed"}, "minItems": 3, "maxItems": 3},
+        "repeats": {"$ref": "#/$defs/flag"},
+        "amount": {"$ref": "#/$defs/signed"}
+      }
+    },
     "dear": {
       "type": "object",
       "additionalProperties": false,
@@ -1267,7 +1279,7 @@
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
             "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "dear-from-friend", "round-trip", "unpriced-cost", "impairment-indicated",
-            "price-not-tested", "sits-still", "claimed-result"
+            "price-not-tested", "sits-still", "claimed-result", "late-receipts"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},
@@ -1363,8 +1375,8 @@
             "properties": {
               "section": {
                 "enum": [
-                  "ageing", "counts", "custody", "dear", "favors", "friends", "hours", "instruments", "jobs", "liquidity", "members", "open", "outcomes", "parties",
-                  "purposes", "resources", "rules", "trust", "values"
+                  "ageing", "counts", "custody", "dear", "favors", "friends", "hours", "instruments", "jobs", "late", "liquidity", "members", "open", "outcomes",
+                  "parties", "purposes", "resources", "rules", "trust", "values"
                 ]
               },
               "rows": {"$ref": "#/$defs/count"}
@@ -2405,7 +2417,7 @@
       "required": [
         "format", "entity", "source", "epoch", "status", "reasons", "period", "prior", "rules", "position", "performance", "result", "cash", "liquidity", "funds",
         "equity", "resources", "custody", "values", "rates", "jobs", "replacement", "outcomes", "purposes", "places", "parties", "friends", "trust", "dear", "favors",
-        "members", "effort", "hours", "instruments", "open", "ageing", "counts", "public", "verdicts", "doubts", "things", "lists", "notes", "trial", "checks"
+        "members", "effort", "hours", "instruments", "open", "ageing", "counts", "public", "verdicts", "late", "doubts", "things", "lists", "notes", "trial", "checks"
       ],
       "properties": {
         "format": {"const": "gaiap-statement/1"},
@@ -2447,6 +2459,7 @@
         "counts": {"type": "array", "items": {"$ref": "#/$defs/count-row"}},
         "public": {"type": "array", "items": {"$ref": "#/$defs/public"}},
         "verdicts": {"type": "array", "items": {"$ref": "#/$defs/verdict"}},
+        "late": {"type": "array", "items": {"$ref": "#/$defs/late"}},
         "doubts": {"type": "array", "items": {"$ref": "#/$defs/doubt"}},
         "things": {"type": "array", "items": {"$ref": "#/$defs/thing"}},
         "lists": {"type": "array", "items": {"$ref": "#/$defs/list"}, "minItems": 16, "maxItems": 16},

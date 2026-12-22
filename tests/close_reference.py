@@ -50,7 +50,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
          "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",
          "sits-still": "outside evidence that it will come back, or a write-down",
-         "claimed-result": "a record of the result"}
+         "claimed-result": "a record of the result", "late-receipts": "a later cutoff, or receipts that come in time"}
 
 
 def read_chart():

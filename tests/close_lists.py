@@ -17,7 +17,7 @@ LISTS = {
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),
     "tax-and-penalties": ("311 315", "", ["the taxable result", "fines that nobody collected"]),
     "free-help": ("312", "", []),
-    "calendar": ("204 806", "liquidity resources", []),
+    "calendar": ("204 806", "liquidity resources late", []),
     "capital": ("901 902 903 904", "instruments", ["terms", "disputes"]),
     "joint-work": ("1003 1005 1007", "purposes outcomes", ["shared charges"]),
     "withheld": ("608", "", [])}

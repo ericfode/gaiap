@@ -9,6 +9,7 @@ use crate::dear::Dear;
 use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::inputs;
 use crate::jobs::Job;
+use crate::late::Lates;
 use crate::lines::{line, top};
 use crate::open::{Open, OURS, TIED, errands};
 use crate::things::{Takes, Things};
@@ -38,9 +39,10 @@ pub enum Kind {
     Untested,
     Still,
     Claimed,
+    Late,
 }
 
-pub const KINDS: [(Kind, &str, &str); 20] = [
+pub const KINDS: [(Kind, &str, &str); 21] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -61,6 +63,7 @@ pub const KINDS: [(Kind, &str, &str); 20] = [
     (Kind::Untested, "price-not-tested", "an independent bid for what is for sale, or use within three periods"),
     (Kind::Still, "sits-still", "outside evidence that it will come back, or a write-down"),
     (Kind::Claimed, "claimed-result", "a record of the result"),
+    (Kind::Late, "late-receipts", "a later cutoff, or receipts that come in time"),
 ];
 
 impl Kind {
@@ -285,6 +288,7 @@ pub struct Findings<'a, 'b> {
     pub opens: &'b [Open],
     pub trusts: &'b [Trust<'a>],
     pub dears: &'b [Dear<'a>],
+    pub lates: &'b Lates,
 }
 
 pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> {
@@ -301,6 +305,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> 
     untested(scene, board, found.worths, found.works, &mut out);
     still(scene, board, found.opens, &mut out);
     claimed(scene, board, &mut out);
+    late(board, found.lates, &mut out);
     for doubt in out.iter_mut() {
         doubt.cap(&board.things);
         if matches!(doubt.kind, Kind::Clockless | Kind::Asserted | Kind::Unproven | Kind::Twice) { doubt.amount = doubt.size(board); }
@@ -674,6 +679,16 @@ fn friends(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>)
         doubt.pay(board, trust);
         out.push(doubt);
     }
+}
+
+fn late(board: &Board, lates: &Lates, out: &mut Vec<Doubt>) {
+    let mut doubt = Doubt::new(Kind::Late, "cr", 0);
+    for row in &lates.rows {
+        doubt.push(row.verdict, Some(row.amount.min(0)), Some(row.amount.max(0)));
+        if board.verdicts[row.verdict].unit == "cr" { doubt.amount = doubt.amount.max(row.amount.abs()); }
+    }
+    doubt.entries = lates.entries.clone();
+    out.push(doubt);
 }
 
 fn dear(board: &Board, dears: &[Dear], out: &mut Vec<Doubt>) {

@@ -6,6 +6,7 @@ import itertools
 
 from close_deals import Deals
 from close_dear import Dearly
+from close_late import Lately
 from close_lists import Lists, about
 from close_trust import Trusting
 from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
@@ -28,7 +29,7 @@ IDENTITIES = ("every-entry-balances", "every-move-counted-once", "books-stay-apa
               "open-items-equal-unidentified", "opening-equals-prior-closing", "corrections-explain-the-prior", "contracts-equal-lines", "custody-rolls-forward",
               "effort-sums-to-zero", "counts-face-the-books", "lowest-is-lowest", "what-came-in-ended-or-is-held", "verdicts-match-statement", "listed-entries-match-counts", "weak-parts-equal-their-notes",
               "parts-add-up-to-their-parents", "payers-equal-detail", "ages-fit-the-period", "doubts-explain-verdicts", "small-doubts-turn-nothing", "members-equal-lines",
-              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "public-totals-equal-lines")
+              "outcomes-face-their-goals", "prices-face-the-stock", "friends-face-the-price", "trust-faces-the-books", "dear-things-face-their-cost", "unpriced-cost-is-the-ask", "prior-columns-add-up", "notes-equal-lines", "lists-cover-the-notes", "late-receipts-repeat", "public-totals-equal-lines")
 
 
 def plus(a, b):
@@ -100,7 +101,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Lists, Dearly, Trusting, Deals, Close):
+class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -211,7 +212,7 @@ class Judged(Lists, Dearly, Trusting, Deals, Close):
 
     def gather(self):
         out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
-               *self.still_doubts(), *self.claim_doubts()]
+               *self.still_doubts(), *self.claim_doubts(), *self.late_doubts()]
         for d in out:
             for v, takes in d.takes.items():
                 low, high = d.shifts.get(v, (0, 0))
@@ -427,6 +428,14 @@ class Judged(Lists, Dearly, Trusting, Deals, Close):
                 fill(d, row)
                 out.append(d)
         return out
+
+    def late_doubts(self):
+        rows, entries = self.lateness()
+        d = Doubt("late-receipts", "cr", max([0] + [abs(amount) for v, (_, _, amount) in rows.items() if self.board[v].unit == "cr"]))
+        for v, (_, _, amount) in rows.items():
+            d.push(v, min(amount, 0), max(amount, 0))
+        d.saw(*entries)
+        return [d]
 
     def dear_doubts(self):
         out = {}
@@ -949,10 +958,10 @@ class Judged(Lists, Dearly, Trusting, Deals, Close):
             out += gap(side, [f"{name}:{metric}" for (name, metric), g in goals if g["row"]["state"] == state], needs)
         loose = [f"{item}:{place}" for (item, place), cells in self.piles().items() if self.stocked(cells) > 0 and self.usage(item, place) is None]
         out += gap("stock-without-use", loose, "a designation, until then it is for sale")
-        blind = [j for j in self.works() if j["loss"] is None]
+        blind = [j for j in self.works() if j["blind"] != 0]
         out += gap("price-not-tested", [item for item, w in self.worths().items() if w["untested"] > 0] + ["lot:" + j["lot"] for j in blind],
                    "an independent bid for what is for sale, three periods of use or a floor for what is for use, what an open job will give",
-                   sum(w["blind"] for w in self.worths().values()) + sum(j["cost"] for j in blind))
+                   sum(w["blind"] for w in self.worths().values()) + sum(j["cost"] if j["blind"] is None else j["blind"] for j in blind))
         out += gap("bid-at-most", [item for item, w in self.worths().items() if w["most"]] + ["lot:" + j["lot"] for j in self.works() if j["most"]],
                    "the fee and tax at the place of the bid, and what the way there costs")
         out += gap("bid-without-depth", [item for item, w in self.worths().items() if any(q.get("depth") is None for q in w["bids"])], "the units each bid takes")
@@ -962,7 +971,7 @@ class Judged(Lists, Dearly, Trusting, Deals, Close):
                                     ("no-public-subjects", self.p.get("public") is None, "who the public counters belong to"),
                                     ("no-prior", self.p.get("prior") is None, "the period and cutoff of the report before")):
             out += gap(side, ["policy"] if absent else [], needs)
-        empty = [name for name in SECTIONS if not getattr(self, name)()] + ([] if self.board else ["verdicts"]) + ([] if self.found else ["doubts"]) + ([] if self.things() else ["things"])
+        empty = [name for name in SECTIONS if not getattr(self, name)()] + ([] if self.board else ["verdicts"]) + ([] if self.late() else ["late"]) + ([] if self.found else ["doubts"]) + ([] if self.things() else ["things"])
         if empty:
             out.append(self.note("not-applicable", count=len(empty), names=empty))
         return out + [self.note("not-reported", None, "replacement", count=1, needs="the replacement and growth schedule")]
