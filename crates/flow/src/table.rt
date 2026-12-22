@@ -232,11 +232,11 @@ pub struct Facts<'a, 'b> {
 pub fn read(journal: &Journal, policy: &Policy) -> R<Table> {
     let scope = Scope::new(journal, policy)?;
     let tanks = Tanks::new(&scope);
-    table(&facts(&scope, &tanks)?)
+    table(&facts(&scope, &tanks, false)?)
 }
 
-pub fn facts<'a, 'b>(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>) -> R<Facts<'a, 'b>> {
-    let mut labels = Labels::new(scope, tanks);
+pub fn facts<'a, 'b>(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> R<Facts<'a, 'b>> {
+    let mut labels = Labels::new(scope, tanks, taping);
     let pots = run(scope, tanks, &mut labels)?;
     Ok(Facts { scope, tanks, labels, pots, went: went::read(scope)? })
 }

@@ -18,15 +18,15 @@ pub fn document(facts: &Facts, most: usize) -> R<J> {
         ("entries", big((scope.len() - scope.start) as i128)), ("undated", J::Arr(scope.undated.iter().map(|id| s(scope.text(*id))).collect())),
         ("gaps", obj(vec![("creditsFound", big(table.gaps.credits_found)), ("creditsMissing", big(table.gaps.credits_missing)),
             ("goodsFound", big(table.gaps.goods_found)), ("goodsMissing", big(table.gaps.goods_missing))])),
-        ("went", list(&table.went, most, |row| row.amount, went)),
+        ("went", list(&table.went, most, "cr", |row| if row.unit == "cr" { Some(row.amount) } else { None }, went)),
         ("jobs", J::Arr(table.jobs.iter().map(job).collect())),
-        ("handed", list(&table.handed, most, |row| row.cost, handed)),
-        ("lots", list(&table.lots, most, |row| row.result, lot)),
-        ("hours", list(&table.hours, most, |row| row.ms as i128, hours)),
-        ("stock", list(&table.stock, most, |row| row.cost.unwrap_or(0), stock)),
-        ("assets", list(&table.assets, most, |row| row.cost, asset)),
+        ("handed", list(&table.handed, most, "cr", |row| Some(row.cost), handed)),
+        ("lots", list(&table.lots, most, "cr", |row| Some(row.result), lot)),
+        ("hours", list(&table.hours, most, "ms", |row| Some(row.ms as i128), hours)),
+        ("stock", list(&table.stock, most, "cr", |row| row.cost, stock)),
+        ("assets", list(&table.assets, most, "cr", |row| Some(row.cost), asset)),
         ("origins", origins(facts, most)),
-        ("findings", list(&table.findings, most, |row| row.amount.unwrap_or(0), finding)),
+        ("findings", list(&table.findings, most, "cr", |row| if row.unit == "cr" { row.amount } else { None }, finding)),
         ("checks", J::Arr(table.checks.iter().map(check).collect())),
     ]);
     Ok(obj(out))
@@ -38,14 +38,14 @@ pub fn head(scope: &Scope, format: &str) -> Row {
         ("period", obj(vec![("fromMs", clock(Some(period.from))), ("toMs", clock(Some(period.to))), ("knownByMs", clock(Some(period.known)))]))]
 }
 
-pub fn list<T>(rows: &[T], most: usize, size: impl Fn(&T) -> i128, show: impl Fn(&T) -> J) -> J {
+pub fn list<T>(rows: &[T], most: usize, unit: &'static str, size: impl Fn(&T) -> Option<i128>, show: impl Fn(&T) -> J) -> J {
     let mut order: Vec<usize> = (0..rows.len()).collect();
-    if rows.len() > most { order.sort_by_key(|at| std::cmp::Reverse(size(&rows[*at]).abs())); }
+    if rows.len() > most { order.sort_by_key(|at| std::cmp::Reverse(size(&rows[*at]).map(|amount| amount.abs()))); }
     let mut kept: Vec<usize> = order.iter().take(most).copied().collect();
     kept.sort();
-    let rest: i128 = order.iter().skip(most).map(|at| size(&rows[*at])).sum();
+    let rest: i128 = order.iter().skip(most).filter_map(|at| size(&rows[*at])).sum();
     obj(vec![("rows", J::Arr(kept.into_iter().map(|at| show(&rows[at])).collect())),
-        ("rest", if rows.len() > most { obj(vec![("count", big((rows.len() - most) as i128)), ("amount", big(rest))]) } else { J::Null })])
+        ("rest", if rows.len() > most { obj(vec![("count", big((rows.len() - most) as i128)), (unit, big(rest))]) } else { J::Null })])
 }
 
 pub fn word(text: &Option<String>) -> J { match text { Some(text) => s(text), None => J::Null } }
@@ -138,19 +138,20 @@ fn origins(facts: &Facts, most: usize) -> J {
     let mut rows: Vec<(String, u32)> = labels.origins.iter().enumerate().filter(|(_, source)| source.opening + source.added.amount != 0)
         .map(|(at, _)| (facts.key(at as u32), at as u32)).collect();
     rows.sort();
-    list(&rows, most, |row| labels.origins[row.1 as usize].opening + labels.origins[row.1 as usize].added.amount, |(key, at)| {
+    let size = |row: &(String, u32)| { let source = &labels.origins[row.1 as usize]; if row.0.starts_with("cr,") { Some(source.opening + source.added.amount) } else { None } };
+    list(&rows, most, "cr", size, |(key, at)| {
         let source = &labels.origins[*at as usize];
         let seen = source.added.refs.seen(scope);
         with(vec![("key", s(key)), ("opening", big(source.opening)), ("added", big(source.added.amount)),
-            ("ends", list(ends.get(at).map(|rows| rows.as_slice()).unwrap_or(&[]), most, |row| row.1.amount, |row| end(facts, row.0, row.1)))], &seen)
+            ("ends", list(ends.get(at).map(|rows| rows.as_slice()).unwrap_or(&[]), most, "amount", |row| Some(row.1.amount), |row| end(facts, row.0, row.1, Vec::new())))], &seen)
     })
 }
 
-pub fn end(facts: &Facts, way: &Way, sum: &Sum) -> J {
+pub fn end(facts: &Facts, way: &Way, sum: &Sum, more: Row) -> J {
     let (name, what) = names(&CHART[way.class], way.detail, way.item);
-    let named = |text: &str| if text.is_empty() { J::Null } else { s(text) };
-    let mut row = vec![("end", s(way.end.name())), ("name", s(name)), ("what", named(what)), ("job", word(&facts.named(way.job)))];
-    row.extend([("place", word(&facts.named(way.place))), ("lot", word(&facts.named(way.lot))), ("amount", big(sum.amount))]);
+    let mut row = vec![("end", s(way.end.name())), ("name", s(name)), ("what", word(&facts.maybe(what))), ("item", word(&facts.maybe(way.item))), ("job", word(&facts.named(way.job))),
+        ("place", word(&facts.named(way.place))), ("lot", word(&facts.named(way.lot))), ("amount", big(sum.amount))];
+    row.extend(more);
     with(row, &sum.refs.seen(facts.scope))
 }
 
