@@ -15,7 +15,7 @@ impl Weak {
         for start in 0..f.order.len() {
             if f.chain(start) != start || f.alone(start) && now.visible(start) && !f.bare(start) && !told(f, start) && !out.again.contains_key(&start) { continue; }
             let links = f.links(start);
-            let seen: Vec<usize> = links.iter().copied().filter(|at| now.visible(*at) && f.cause(*at).is_none()).collect();
+            let seen: Vec<usize> = links.iter().copied().filter(|at| now.visible(*at) && !f.tied(*at)).collect();
             let doubted = seen.first().is_some_and(|at| f.bare(*at) || out.again.contains_key(&start)) || seen.iter().any(|at| told(f, *at));
             if !doubted && !links.iter().any(|at| now.stages[*at] == Stage::Loose) { continue; }
             out.starts.push(start);

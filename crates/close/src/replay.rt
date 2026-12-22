@@ -42,7 +42,7 @@ pub struct Land {
     pub tags: Tags,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Load {
     units: i128,
     cost: Bag,
@@ -50,7 +50,7 @@ struct Load {
     fed: bool,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Stood {
     home: usize,
     key: Key,
@@ -94,10 +94,13 @@ pub struct Deck<'a, 'b> {
     names: Vec<Sym>,
     works: Vec<bool>,
     nets: BTreeMap<usize, Vec<usize>>,
+    leads: BTreeMap<usize, usize>,
     watched: BTreeSet<usize>,
     pub shelves: Vec<usize>,
     pub turns: Vec<usize>,
 }
+
+type Spots<T> = Vec<(usize, T)>;
 
 #[derive(Default)]
 pub struct Reach {
@@ -105,20 +108,39 @@ pub struct Reach {
     pub turns: Vec<usize>,
     pub first: usize,
     pub lands: Lands,
-    pub tight: i128,
-    loads: BTreeMap<usize, Load>,
-    stood: BTreeMap<(usize, usize), Stood>,
+    loads: BTreeMap<usize, Spots<Load>>,
+    stood: BTreeMap<(usize, usize), Spots<Stood>>,
+    visits: BTreeMap<usize, Vec<usize>>,
+    rooms: Vec<Vec<usize>>,
+    chains: BTreeMap<usize, Vec<usize>>,
+    shorts: BTreeMap<usize, i128>,
     rules: BTreeMap<(usize, usize), [i128; 2]>,
     backs: BTreeMap<Key, i128>,
     carried: Lands,
 }
 
+impl Change {
+    pub fn sort(&mut self) {
+        for keys in [&mut self.cuts, &mut self.drops] {
+            keys.sort();
+            keys.dedup();
+        }
+        self.placed.sort();
+    }
+}
+
 #[derive(Default)]
 pub struct Change {
-    pub cuts: BTreeSet<Key>,
-    pub drops: BTreeSet<Key>,
+    pub cuts: Vec<Key>,
+    pub drops: Vec<Key>,
     pub placed: Vec<(usize, usize)>,
     pub fresh: BTreeMap<usize, Vec<Arrival>>,
+}
+
+pub struct Again {
+    pub lands: Lands,
+    pub short: i128,
+    pub steps: usize,
 }
 
 struct Run<'a, 'b, 'c> {
@@ -128,6 +150,9 @@ struct Run<'a, 'b, 'c> {
     reach: Option<&'c Reach>,
     change: &'c Change,
     loose: bool,
+    spot: usize,
+    used: BTreeSet<usize>,
+    stirred: BTreeSet<(usize, usize)>,
     loads: BTreeMap<usize, Load>,
     stood: BTreeMap<(usize, usize), Stood>,
     rules: BTreeMap<(usize, usize), [i128; 2]>,
@@ -139,13 +164,15 @@ struct Run<'a, 'b, 'c> {
 
 fn sum(rows: &[(Key, i128)]) -> i128 { rows.iter().map(|row| row.1).sum() }
 
-fn release(cost: i128, units: &BTreeMap<usize, i128>) -> BTreeMap<usize, i128> {
-    let (mut cost, mut left) = (cost, units.values().sum::<i128>());
-    units.iter().map(|(way, own)| {
+fn release(cost: i128, steps: &[(usize, i128)]) -> BTreeMap<usize, i128> {
+    let (mut cost, mut left) = (cost, steps.iter().map(|step| step.1).sum::<i128>());
+    let mut out: BTreeMap<usize, i128> = BTreeMap::new();
+    for (way, own) in steps {
         let part = if *own >= left { cost } else { share(cost, *own, left) };
         (cost, left) = (cost - part, left - own);
-        (*way, part)
-    }).collect()
+        *out.entry(*way).or_insert(0) += part;
+    }
+    out
 }
 
 fn signed(amount: i128, units: i128, all: i128) -> i128 { amount.signum() * if units >= all { amount.abs() } else { share(amount.abs(), units, all) } }
@@ -170,7 +197,7 @@ fn job(code: &str) -> bool { code == JOB || code == "out:spent" || MAKES.contain
 impl<'a, 'b> Deck<'a, 'b> {
     pub fn new(f: &'b Frame<'a>, now: &'b View, gifts: Gifts<'a>) -> Deck<'a, 'b> {
         let size = f.j.cells.len();
-        let mut out = Deck { f, now, gifts, homes: vec![NO; size], names: Vec::new(), works: Vec::new(), nets: BTreeMap::new(), watched: BTreeSet::new(), shelves: Vec::new(), turns: Vec::new() };
+        let mut out = Deck { f, now, gifts, homes: vec![NO; size], names: Vec::new(), works: Vec::new(), nets: BTreeMap::new(), leads: BTreeMap::new(), watched: BTreeSet::new(), shelves: Vec::new(), turns: Vec::new() };
         let own: BTreeSet<(Sym, Sym)> = (0..size).filter(|cell| stock(f, *cell)).map(|cell| (f.cell(cell).at.item, f.cell(cell).at.lot)).collect();
         let mut jobs: BTreeMap<Sym, usize> = BTreeMap::new();
         let mut index: BTreeMap<[Sym; 3], usize> = BTreeMap::new();
@@ -201,18 +228,17 @@ impl<'a, 'b> Deck<'a, 'b> {
 
     pub fn line_up(&mut self, watched: BTreeSet<usize>) {
         let f = self.f;
-        let mut led = BTreeSet::new();
         for start in f.changed() {
             let mut same: BTreeMap<Option<u64>, Vec<usize>> = BTreeMap::new();
             for at in f.links(start) { if self.now.visible(at) { same.entry(f.entry(at).effective).or_insert_with(Vec::new).push(at); } }
             for links in same.into_values() {
                 if links.len() < 2 { continue; }
-                led.extend(links[1..].iter().copied());
+                self.leads.extend(links[1..].iter().map(|link| (*link, links[0])));
                 self.nets.insert(links[0], links);
             }
         }
         self.watched = watched;
-        let mut turns: Vec<(Option<u64>, usize, usize)> = (0..f.order.len()).filter(|at| self.now.visible(*at) && !led.contains(at) && (self.touches(*at) || self.watched.contains(at))).map(|at| (f.entry(at).effective, self.turn(at), at)).collect();
+        let mut turns: Vec<(Option<u64>, usize, usize)> = (0..f.order.len()).filter(|at| self.now.visible(*at) && !self.leads.contains_key(at) && (self.touches(*at) || self.watched.contains(at))).map(|at| (f.entry(at).effective, self.turn(at), at)).collect();
         turns.sort();
         self.turns = turns.into_iter().map(|row| row.2).collect();
     }
@@ -233,6 +259,18 @@ impl<'a, 'b> Deck<'a, 'b> {
         let mut out: Vec<(Key, i128)> = sums.iter().map(|((from, to), (key, amount))| (*key, amount - sums.get(&(*to, *from)).map(|back| back.1).unwrap_or(0))).filter(|row| row.1 > 0).collect();
         out.sort();
         out
+    }
+
+    fn pieces(&self, key: Key, amount: i128, stands: impl Fn(&Key) -> bool) -> Vec<(usize, i128)> {
+        let own = self.mover(key);
+        let links = self.links(self.lead(key.0));
+        let mut out: Vec<(usize, i128)> = Vec::new();
+        for (step, link) in links.into_iter().enumerate() {
+            let rows = self.f.entry(link).moves.iter().enumerate().filter(|(index, _)| stands(&(link, *index)));
+            let some: i128 = rows.map(|(_, m)| if (m.from, m.to) == (own.from, own.to) { m.amount as i128 } else if (m.from, m.to) == (own.to, own.from) { -(m.amount as i128) } else { 0 }).sum();
+            if some != 0 { out.push((step, some)); }
+        }
+        if out.iter().any(|row| row.1 < 0) || out.iter().map(|row| row.1).sum::<i128>() != amount { vec![(0, amount)] } else { out }
     }
 
     fn given(&self, at: usize, key: Key, stands: impl Fn(&Key) -> bool) -> inputs::Bag<'a> {
@@ -292,7 +330,13 @@ impl<'a, 'b> Deck<'a, 'b> {
         out
     }
 
-    pub fn meet(&self, reaches: &mut [Reach], beside: impl Fn(usize) -> Vec<usize>) -> Vec<usize> {
+    pub fn lead(&self, at: usize) -> usize { self.leads.get(&at).copied().unwrap_or(at) }
+
+    fn homes_of(&self, at: usize) -> BTreeSet<usize> {
+        self.links(at).into_iter().flat_map(|link| &self.f.entry(link).moves).map(|m| [self.home(m.from), self.home(m.to)]).filter(|ends| ends[0] != ends[1]).flat_map(|ends| ends).filter(|home| *home != NO).collect()
+    }
+
+    pub fn meet(&self, reaches: &mut [Reach], beside: impl Fn(usize) -> Vec<usize>) -> (Vec<usize>, Vec<(usize, usize)>) {
         let mut of = vec![NO; self.names.len()];
         let mut groups: BTreeMap<usize, usize> = BTreeMap::new();
         for (i, reach) in reaches.iter_mut().enumerate() {
@@ -302,32 +346,40 @@ impl<'a, 'b> Deck<'a, 'b> {
                 reach.homes.insert(home);
             }
         }
-        for at in &self.turns {
+        let mut marks = Vec::new();
+        for (turn, at) in self.turns.iter().enumerate() {
             let mut seen: BTreeSet<usize> = beside(*at).into_iter().filter_map(|home| groups.get(&home).copied()).collect();
-            for m in self.links(*at).into_iter().flat_map(|link| &self.f.entry(link).moves) {
-                let (from, to) = (self.home(m.from), self.home(m.to));
-                if from == to { continue; }
-                for home in [from, to] { if home != NO && of[home] != NO { seen.insert(of[home]); } }
+            seen.extend(self.homes_of(*at).into_iter().map(|home| of[home]).filter(|group| *group != NO));
+            for i in seen {
+                reaches[i].turns.push(*at);
+                marks.push((turn, i));
             }
-            for i in seen { reaches[i].turns.push(*at); }
         }
-        of
+        (of, marks)
     }
 
-    pub fn tell(&self, of: &[usize], reaches: &mut [Reach]) {
+    pub fn tell(&self, of: &[usize], marks: &[(usize, usize)], reaches: &mut [Reach]) {
         let none = Change::default();
-        let mut run = Run { deck: self, of, own: NO, reach: None, change: &none, loose: false, loads: BTreeMap::new(), stood: BTreeMap::new(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() };
-        let mut begins: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for (i, reach) in reaches.iter().enumerate() { if let Some(at) = reach.turns.get(reach.first) { begins.entry(*at).or_insert_with(Vec::new).push(i); } }
-        for at in &self.turns {
-            for i in begins.get(at).into_iter().flatten() { reaches[*i].begin(&run, *i); }
+        let mut run = Run::new(self, of, NO, None, &none);
+        let mut spots = vec![0; reaches.len()];
+        let mut next = 0;
+        for (turn, at) in self.turns.iter().enumerate() {
+            let start = next;
+            while next < marks.len() && marks[next].0 == turn { next += 1; }
+            for (_, i) in &marks[start..next] { if spots[*i] == reaches[*i].first { reaches[*i].begin(&run, *i); } }
             run.read(*at);
+            for (_, i) in &marks[start..next] {
+                reaches[*i].follow(&run, *i, *at, spots[*i]);
+                spots[*i] += 1;
+            }
+            run.used.clear();
+            run.stirred.clear();
+            run.short.clear();
         }
         for (i, reach) in reaches.iter_mut().enumerate() { if reach.first >= reach.turns.len() { reach.begin(&run, i); } }
         for ((at, home), rule) in run.rules { reaches[of[home]].rules.insert((at, home), rule); }
         for (key, all) in run.backs { reaches[of[self.home(self.mover(key).to)]].backs.insert(key, all); }
         for (key, land) in run.carried { reaches[of[self.home(self.mover(key).to)]].carried.insert(key, land); }
-        for (home, units) in run.short { if of[home] != NO { reaches[of[home]].tight += units; } }
         for (key, land) in run.lands {
             let m = self.mover(key);
             let home = if self.home(m.from) != NO && of[self.home(m.from)] != NO { self.home(m.from) } else { self.home(m.to) };
@@ -335,19 +387,34 @@ impl<'a, 'b> Deck<'a, 'b> {
         }
     }
 
-    pub fn again(&self, of: &[usize], own: usize, reach: &Reach, change: &Change) -> (Lands, i128) {
-        let mut run = Run { deck: self, of, own, reach: Some(reach), change, loose: false, loads: reach.loads.clone(), stood: reach.stood.clone(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() };
-        let mut next = 0;
-        for i in reach.first..=reach.turns.len() {
-            while next < change.placed.len() && change.placed[next].0 <= i {
-                run.loose = true;
-                run.read(change.placed[next].1);
-                run.loose = false;
+    pub fn again(&self, of: &[usize], own: usize, reach: &Reach, spots: &BTreeMap<usize, usize>, change: &Change) -> Again {
+        let mut run = Run::new(self, of, own, Some(reach), change);
+        let changed = change.cuts.iter().chain(&change.drops).map(|key| self.lead(key.0)).chain(change.fresh.keys().copied());
+        let mut queue: BTreeSet<usize> = changed.filter_map(|at| spots.get(&at).copied()).collect();
+        let (mut next, mut short, mut steps) = (0, 0, 0);
+        loop {
+            let turn = queue.iter().next().copied();
+            steps += 1;
+            if let Some((spot, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
                 next += 1;
+                (run.spot, run.loose) = (spot, true);
+                run.meet(at);
+                run.read(at);
+                run.loose = false;
+                run.settle(reach, [spot, spot], &mut queue);
+                continue;
             }
-            if let Some(at) = reach.turns.get(i) { run.read(*at); }
+            let Some(spot) = turn else { break };
+            queue.remove(&spot);
+            run.spot = spot;
+            for home in &reach.rooms[spot - reach.first] { run.load(*home); }
+            run.look_back(reach.turns[spot]);
+            run.read(reach.turns[spot]);
+            run.settle(reach, [spot + 1, spot + 1], &mut queue);
+            short -= reach.shorts.get(&spot).copied().unwrap_or(0);
         }
-        (run.lands, run.short.values().sum())
+        short += run.short.values().sum::<i128>();
+        Again { lands: run.lands, short, steps }
     }
 
     fn owner(&self, e: &Entry, m: &Move) -> Sym {
@@ -368,11 +435,34 @@ impl<'a, 'b> Deck<'a, 'b> {
     fn pours(&self, cell: usize) -> bool { matches!(self.f.class(cell).code, "out:used" | "out:spent") && self.f.cell(cell).at.lot.is_none() }
 }
 
+fn version<T>(rows: Option<&Spots<T>>, spot: usize) -> Option<&T> {
+    let rows = rows?;
+    let after = rows.partition_point(|row| row.0 <= spot);
+    if after == 0 { None } else { Some(&rows[after - 1].1) }
+}
+
+fn later(rows: Option<&Vec<usize>>, spot: usize) -> Option<usize> { rows.and_then(|rows| rows.get(rows.partition_point(|row| *row < spot)).copied()) }
+
 impl Reach {
     fn begin(&mut self, run: &Run, own: usize) {
-        for home in &self.homes { if let Some(load) = run.loads.get(home) { self.loads.insert(*home, load.clone()); } }
-        for (key, stood) in &run.stood { if run.of[stood.home] == own { self.stood.insert(*key, stood.clone()); } }
-        self.tight = -self.homes.iter().map(|home| run.short.get(home).copied().unwrap_or(0)).sum::<i128>();
+        for home in &self.homes { if let Some(load) = run.loads.get(home) { self.loads.insert(*home, vec![(self.first, load.clone())]); } }
+        for (key, stood) in &run.stood { if run.of[stood.home] == own { self.stood.insert(*key, vec![(self.first, stood.clone())]); } }
+    }
+
+    fn follow(&mut self, run: &Run, own: usize, at: usize, spot: usize) {
+        if spot < self.first { return; }
+        self.rooms.push(run.deck.homes_of(at).into_iter().filter(|home| run.of[*home] == own).collect());
+        for home in run.used.iter().filter(|home| run.of[**home] == own) {
+            self.visits.entry(*home).or_insert_with(Vec::new).push(spot);
+            if let Some(load) = run.loads.get(home) { self.loads.entry(*home).or_insert_with(Vec::new).push((spot + 1, load.clone())); }
+        }
+        for key in &run.stirred {
+            let Some(stood) = run.stood.get(key).filter(|stood| run.of[stood.home] == own) else { continue };
+            self.stood.entry(*key).or_insert_with(Vec::new).push((spot + 1, stood.clone()));
+        }
+        if !run.deck.f.alone(at) { self.chains.entry(run.deck.f.chain(at)).or_insert_with(Vec::new).push(spot); }
+        let short: i128 = run.short.iter().filter(|row| run.of[*row.0] == own).map(|row| row.1).sum();
+        if short != 0 { self.shorts.insert(spot, short); }
     }
 }
 
@@ -400,6 +490,61 @@ impl Out {
 }
 
 impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
+    fn new(deck: &'c Deck<'a, 'b>, of: &'c [usize], own: usize, reach: Option<&'c Reach>, change: &'c Change) -> Run<'a, 'b, 'c> {
+        Run { deck, of, own, reach, change, loose: false, spot: 0, used: BTreeSet::new(), stirred: BTreeSet::new(), loads: BTreeMap::new(), stood: BTreeMap::new(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() }
+    }
+
+    fn load(&mut self, home: usize) -> &mut Load {
+        self.used.insert(home);
+        let (reach, spot) = (self.reach, self.spot);
+        self.loads.entry(home).or_insert_with(|| reach.and_then(|reach| version(reach.loads.get(&home), spot)).cloned().unwrap_or_default())
+    }
+
+    fn recall(&mut self, key: (usize, usize)) {
+        self.stirred.insert(key);
+        let Some(reach) = self.reach else { return };
+        if self.stood.contains_key(&key) { return; }
+        if let Some(stood) = version(reach.stood.get(&key), self.spot) { self.stood.insert(key, stood.clone()); }
+    }
+
+    fn remember(&mut self, chain: usize) {
+        let Some(reach) = self.reach else { return };
+        for key in reach.stood.range((chain, 0)..=(chain, usize::MAX)).map(|row| *row.0).collect::<Vec<(usize, usize)>>() { self.recall(key); }
+    }
+
+    fn meet(&mut self, at: usize) {
+        for home in self.deck.homes_of(at) { if self.mine(home) { self.load(home); } }
+        self.look_back(at);
+    }
+
+    fn look_back(&mut self, at: usize) {
+        if !self.deck.f.alone(at) || self.deck.watched.contains(&at) { self.remember(self.deck.f.chain(at)); }
+    }
+
+    fn settle(&mut self, reach: &Reach, [after, from]: [usize; 2], queue: &mut BTreeSet<usize>) {
+        for home in std::mem::take(&mut self.used) {
+            let same = match (self.loads.get(&home), version(reach.loads.get(&home), after)) {
+                (Some(load), Some(books)) => load == books,
+                (Some(load), None) => *load == Load::default(),
+                (None, _) => true,
+            };
+            if same {
+                self.loads.remove(&home);
+                continue;
+            }
+            if let Some(next) = later(reach.visits.get(&home), from) { queue.insert(next); }
+        }
+        for key in std::mem::take(&mut self.stirred) {
+            let books = version(reach.stood.get(&key), after);
+            if self.stood.get(&key) == books {
+                self.stood.remove(&key);
+                continue;
+            }
+            if let (false, Some(books)) = (self.stood.contains_key(&key), books) { self.stood.insert(key, Stood { home: books.home, key: books.key, ..Stood::default() }); }
+            if let Some(next) = later(reach.chains.get(&key.0), from) { queue.insert(next); }
+        }
+    }
+
     fn mine(&self, home: usize) -> bool { home != NO && (self.own == NO || self.of[home] == self.own) }
 
     fn kept(&self, home: usize) -> bool { home != NO && self.of[home] != NO }
@@ -475,7 +620,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         for row in self.change.fresh.get(&at).into_iter().flatten() { self.renew(row); }
     }
 
-    fn stands(&self, key: &Key) -> bool { !self.change.drops.contains(key) && (self.loose || !self.change.cuts.contains(key)) }
+    fn stands(&self, key: &Key) -> bool { self.change.drops.binary_search(key).is_err() && (self.loose || self.change.cuts.binary_search(key).is_err()) }
 
     fn renew(&mut self, row: &Arrival) {
         for (chain, item, units) in &row.backs {
@@ -488,11 +633,13 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
 
     fn back(&mut self, chain: usize, item: Sym, units: i128) -> Cargo {
         let f = self.deck.f;
+        self.remember(chain);
         let mut out = Cargo::default();
         let own = |cell: usize| if f.money(cell) { f.cell(cell).at.item == item } else { good(f.text(f.cell(cell).unit)).and_then(|found| f.j.names.find(found.0)) == Some(item) };
         let cells: Vec<usize> = self.stood.range((chain, 0)..=(chain, usize::MAX)).map(|row| row.0.1).filter(|cell| own(*cell)).collect();
         let all: i128 = cells.iter().filter(|cell| !f.money(**cell)).filter_map(|cell| self.stood.get(&(chain, *cell))).map(|stood| stood.units).sum();
         for cell in cells {
+            self.stirred.insert((chain, cell));
             let Some(stood) = self.stood.get_mut(&(chain, cell)) else { continue };
             let mut row = self.lands.get(&stood.key).cloned().or_else(|| self.reach.and_then(|reach| reach.lands.get(&stood.key).cloned())).unwrap_or_default();
             let whole = total(&stood.cost).max(0);
@@ -537,6 +684,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         }
         let own = self.of[deck.home(m.to)];
         let stored = self.own != NO || own != NO;
+        if !f.alone(at) || deck.watched.contains(&at) { self.recall((f.chain(at), from)); }
         let all = self.stood.get(&(f.chain(at), from)).map(|stood| total(&stood.cost)).unwrap_or(0).max(0);
         let before = match self.reach { Some(reach) => reach.backs.get(&index).copied().unwrap_or(0), None => all };
         let known = self.stood.get_mut(&(f.chain(at), from));
@@ -573,7 +721,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
 
     fn merge(&mut self, home: usize, cargo: Cargo) {
         let f = self.deck.f;
-        let load = self.loads.entry(home).or_insert_with(Load::default);
+        let load = self.load(home);
         load.units += cargo.units;
         for (who, part) in &cargo.parts { put(f, &mut load.cost, *who, *part); }
         for (key, units) in cargo.tags { tag(&mut load.tags, key, units); }
@@ -585,7 +733,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let (from, to, works) = (m.from as usize, m.to as usize, deck.works[home]);
         let turned = stock(f, from) && stock(f, to) && f.cell(from).at.item != f.cell(to).at.item;
         let owner = if works { deck.keeper(e, m) } else if turned { named(f, e, m) } else { NONE };
-        let load = self.loads.entry(home).or_insert_with(Load::default);
+        let load = self.load(home);
         load.units += units;
         load.fed = load.fed || works && tags.keys().any(|key| key.0 == Mark::Bare);
         for ((mark, name, who), units) in tags { tag(&mut load.tags, (mark, name, if owner.is_none() { who } else { owner }), units); }
@@ -611,10 +759,11 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
     }
 
     fn fix(&mut self, home: usize, out: &Out, later: &mut Vec<Leg>) {
-        let f = self.deck.f;
-        let load = self.loads.entry(home).or_insert_with(Load::default);
+        let deck = self.deck;
+        let f = deck.f;
+        let load = self.load(home);
         for (index, amount) in &out.fixed {
-            let own = named(f, f.entry(index.0), self.deck.mover(*index));
+            let own = named(f, f.entry(index.0), deck.mover(*index));
             let first = load.cost.iter().find(|part| part.0 == own).map(|part| part.1.min(*amount).max(0)).unwrap_or(0);
             let mut parts = Bag::new();
             put(f, &mut parts, own, first);
@@ -645,7 +794,14 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         };
         let (booked, units) = (ways(&out.paid), ways(&out.goods));
         if works || booked.len() < 2 || booked.keys().any(|way| !units.contains_key(way)) { return split(cost, &paid); }
-        let (before, now) = (release(sum(&out.paid), &units), release(cost, &units));
+        let mut steps: Vec<(bool, usize, usize, i128)> = Vec::new();
+        for (key, amount) in &out.goods {
+            let to = self.deck.home(self.deck.mover(*key).to);
+            if to == NO { steps.push((true, 0, to, *amount)); } else { steps.extend(self.deck.pieces(*key, *amount, |key| self.stands(key)).into_iter().map(|(step, some)| (false, step, to, some))); }
+        }
+        steps.sort();
+        let steps: Vec<(usize, i128)> = steps.into_iter().map(|row| (row.2, row.3)).collect();
+        let (before, now) = (release(sum(&out.paid), &steps), release(cost, &steps));
         let parts: BTreeMap<usize, i128> = booked.iter().map(|(way, had)| (*way, had + now[way] - before[way])).collect();
         if parts.values().any(|part| *part < 0) || units.keys().any(|way| !parts.contains_key(way) && now[way] != before[way]) { return split(cost, &paid); }
         let mut own: BTreeMap<usize, std::vec::IntoIter<i128>> = BTreeMap::new();
@@ -657,7 +813,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
     fn leave(&mut self, at: usize, home: usize, out: &Out, pot: &mut Option<Load>) {
         let deck = self.deck;
         let (f, works) = (deck.f, deck.works[home]);
-        let mut load = std::mem::take(self.loads.entry(home).or_insert_with(Load::default));
+        let mut load = std::mem::take(self.load(home));
         let units = sum(&out.goods);
         let rule = if works { total(&load.cost).max(0) } else { load.rule(units, sum(&out.paid)) };
         if self.reach.is_none() && self.kept(home) { self.rules.insert((at, home), [rule, sum(&out.paid)]); }
@@ -714,6 +870,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             for (key, units) in tags { tag(&mut pot.tags, key, units); }
         } else {
             if !f.alone(at) || deck.watched.contains(&at) {
+                self.recall((f.chain(at), to));
                 let stood = self.stood.entry((f.chain(at), to)).or_insert_with(|| Stood { home: from, key: index, ..Stood::default() });
                 stood.units += units;
                 for (who, part) in &parts { put(f, &mut stood.cost, *who, *part); }

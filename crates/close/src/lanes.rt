@@ -102,15 +102,21 @@ impl Lanes {
     pub fn new(f: &Frame, now: &View, starts: &[usize]) -> Lanes {
         let mut out = Lanes { deals: Vec::new(), pairs: Vec::new(), parts: Vec::new(), size: 0, at: BTreeMap::new(), keys: Vec::new(), lanes: Vec::new(), seats: Vec::new(), booked: BTreeMap::new(), fixed: BTreeSet::new(), members: BTreeMap::new(), late: BTreeSet::new(), knots: BTreeSet::new(), idle: f.p.limits.idle };
         let mut links: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+        let mut takers: BTreeMap<usize, usize> = BTreeMap::new();
         for (link, cause) in f.ties() {
             if !now.visible(link) { continue; }
+            let away: BTreeSet<u32> = f.entry(link).moves.iter().flat_map(|m| [m.from, m.to]).filter(|cell| f.class(*cell as usize).code == AWAY).collect();
+            if away.is_empty() { continue; }
             if kept(f, link).is_empty() {
-                if f.entry(link).moves.iter().any(|m| [m.from, m.to].iter().any(|cell| f.class(*cell as usize).code == AWAY)) { out.late.extend([cause, f.chain(link)]); }
+                out.late.extend([cause, f.chain(link)]);
                 continue;
             }
+            if !f.booked(cause).into_iter().flat_map(|at| &f.entry(at).moves).any(|m| away.contains(&m.from)) { continue; }
+            if let Some(other) = takers.insert(link, cause) { out.late.extend([other, cause, f.chain(link)]); }
             links.entry(cause).or_insert_with(Vec::new).push((link, f.chain(link)));
             links.entry(f.chain(link)).or_insert_with(Vec::new).push((link, cause));
         }
+        out.late.extend(at_once(f, now));
         let mut keys: BTreeSet<(Sym, Sym)> = BTreeSet::new();
         let mut open: Vec<usize> = starts.to_vec();
         let mut known: BTreeSet<usize> = BTreeSet::new();
@@ -156,7 +162,7 @@ impl Lanes {
 
     fn marry(&mut self, f: &Frame, links: &BTreeMap<usize, Vec<(usize, usize)>>) {
         for (cause, rows) in links {
-            for (link, _) in rows.iter().filter(|row| f.cause(row.0) == Some(*cause)) {
+            for (link, _) in rows.iter().filter(|row| f.chain(row.0) != *cause) {
                 for (unit, (units, _, _)) in kept(f, *link) {
                     let Some(item) = good(f.text(unit)).filter(|found| !found.1).and_then(|found| f.j.names.find(found.0)) else { continue };
                     let find = |start: usize, out: bool| self.find(start).iter().copied().find(|i| self.deals[*i].item == item && self.deals[*i].out == out);
@@ -327,6 +333,16 @@ pub fn part(rows: &BTreeMap<usize, i128>, amount: i128) -> Vec<(usize, i128)> {
     }).collect()
 }
 
+fn at_once(f: &Frame, now: &View) -> BTreeSet<usize> {
+    let lots: BTreeSet<Sym> = (0..f.j.cells.len()).filter(|cell| f.class(*cell).code == AWAY).map(|cell| f.cell(cell).at.lot).filter(|lot| !lot.is_none()).collect();
+    if lots.is_empty() { return BTreeSet::new(); }
+    let lent = |at: usize, cell: u32| f.class(cell as usize).code == AWAY && f.cell(cell as usize).at.lot == f.entry(at).id;
+    let own: BTreeSet<Sym> = (0..f.order.len()).filter(|at| f.chain(*at) == *at && now.visible(*at) && lots.contains(&f.entry(*at).id) && f.entry(*at).moves.iter().any(|m| lent(*at, m.to))).map(|at| f.entry(at).id).collect();
+    if own.is_empty() { return BTreeSet::new(); }
+    let meets = |cell: u32| f.class(cell as usize).code == AWAY && own.contains(&f.cell(cell as usize).at.lot);
+    (0..f.order.len()).filter(|at| now.visible(*at) && f.entry(*at).moves.iter().any(|m| meets(m.from) || meets(m.to))).map(|at| f.chain(at)).collect()
+}
+
 fn top(roots: &[usize], mut at: usize) -> usize {
     while roots[at] != at { at = roots[at]; }
     at
@@ -355,7 +371,7 @@ fn worth(f: &Frame, link: usize, item: Sym) -> [i128; 2] {
 fn gives(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element, Element::Equity | Element::Revenue) && f.class(cell).code != "revenue:gain" }
 
 fn read(f: &Frame, now: &View, start: usize, tied: bool) -> Vec<Deal> {
-    let own: Vec<usize> = f.links(start).into_iter().filter(|at| f.cause(*at).is_none()).collect();
+    let own: Vec<usize> = f.links(start).into_iter().filter(|at| !f.tied(*at)).collect();
     let mut links: Vec<usize> = own.iter().copied().filter(|at| now.visible(*at)).collect();
     let loose = links.is_empty();
     if loose { links = own.into_iter().filter(|at| now.stages[*at] == Stage::Loose).collect(); }

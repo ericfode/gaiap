@@ -28,7 +28,7 @@ pub struct Frame<'a> {
     shown: Vec<bool>,
     proven: Vec<bool>,
     sure: BTreeMap<u32, usize>,
-    causes: BTreeMap<u32, u32>,
+    causes: BTreeMap<u32, Vec<u32>>,
     related: Vec<bool>,
 }
 
@@ -91,9 +91,13 @@ impl<'a> Frame<'a> {
         let record = |sym: Sym| spot(sym) == u32::MAX;
         for at in revised {
             let told = &self.entry(at).evidence;
-            let Some(cause) = told.iter().map(|x| spot(*x)).find(|other| *other != u32::MAX && chains[*other as usize] != chains[at]) else { continue };
-            let event = self.entry(cause as usize);
-            if self.placed(cause as usize) && told.iter().all(|x| *x == event.id || event.evidence.contains(x)) { self.causes.insert(at as u32, chains[cause as usize]); }
+            let events: Vec<usize> = told.iter().map(|x| spot(*x)).filter(|other| *other != u32::MAX).map(|other| other as usize).filter(|other| chains[*other] != chains[at] && self.placed(*other)).collect();
+            let named = |x: &Sym| events.iter().map(|other| self.entry(*other)).any(|event| *x == event.id || event.evidence.contains(x));
+            if events.is_empty() || !told.iter().all(named) { continue; }
+            let mut causes: Vec<u32> = events.iter().map(|other| chains[*other]).collect();
+            causes.sort();
+            causes.dedup();
+            self.causes.insert(at as u32, causes);
         }
         let shown: Vec<bool> = (0..self.order.len()).map(|at| self.entry(at).evidence.iter().any(|x| record(*x))).collect();
         self.chains = chains;
@@ -105,7 +109,7 @@ impl<'a> Frame<'a> {
             for at in &links { proven[*at] = last == links.len(); }
             sure.insert(*start, last);
         }
-        for (at, cause) in &self.causes { proven[*at as usize] = proven[self.chains[*at as usize] as usize] && proven[*cause as usize]; }
+        for (at, causes) in &self.causes { proven[*at as usize] = proven[self.chains[*at as usize] as usize] && causes.iter().all(|cause| proven[*cause as usize]); }
         let tied: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
         self.related = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| tied[m.from as usize] || tied[m.to as usize])).collect();
         (self.shown, self.proven, self.sure) = (shown, proven, sure);
@@ -137,9 +141,9 @@ impl<'a> Frame<'a> {
 
     pub fn sure(&self, at: usize) -> usize { self.sure.get(&self.chains[at]).copied().unwrap_or(self.shown[at] as usize) }
 
-    pub fn ties(&self) -> impl Iterator<Item = (usize, usize)> + '_ { self.causes.iter().map(|(link, cause)| (*link as usize, *cause as usize)) }
+    pub fn ties(&self) -> impl Iterator<Item = (usize, usize)> + '_ { self.causes.iter().flat_map(|(link, causes)| causes.iter().map(|cause| (*link as usize, *cause as usize))) }
 
-    pub fn cause(&self, at: usize) -> Option<usize> { self.causes.get(&(at as u32)).map(|cause| *cause as usize) }
+    pub fn tied(&self, at: usize) -> bool { self.causes.contains_key(&(at as u32)) }
 
     pub fn booked(&self, at: usize) -> Vec<usize> { self.links(at).into_iter().filter(|link| self.placed(*link)).collect() }
 

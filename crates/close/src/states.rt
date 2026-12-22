@@ -150,7 +150,7 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
     let (f, now) = (scene.f, scene.now);
     let links = f.links(start);
     let loose: Vec<usize> = links.iter().copied().filter(|at| now.stages[*at] == Stage::Loose).collect();
-    let (seen, ties): (Vec<usize>, Vec<usize>) = links.into_iter().filter(|at| now.visible(*at)).partition(|at| f.cause(*at).is_none());
+    let (seen, ties): (Vec<usize>, Vec<usize>) = links.into_iter().filter(|at| now.visible(*at)).partition(|at| !f.tied(*at));
     let mut out: Vec<Finding> = Vec::new();
     let mut states: Vec<State> = Vec::new();
     if !loose.is_empty() {
