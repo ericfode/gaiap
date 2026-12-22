@@ -617,6 +617,15 @@ class Reports(Books):
             told.append([self.net(), self.holds("contributed"), self.holds("cash")])
         self.assertEqual(told, [[0, 0, cr(1000)], [-cr(5), cr(5), cr(1000)]])
 
+    def test_101_shares_of_others(self):
+        self.says(101, "Vega holds 30 of them: 130 × 30 ÷ 100 = 39 cr.")
+        end = lambda account, **at: {"account": account, "lot": "class-a", **at}
+        issue = lambda name, units: event(f"shares-{name}", "post", DAY, {"moves": [{"unit": "share:class-a", "amount": str(units), "from": end("holder:outstanding"), "to": end("holder:register", party=name)}]})
+        paid = event("in", "collect", DAY, {"from": [{"as": "contributed"}], "to": [cash(30)]}, party="vega")
+        self.close(begins(100), paid, issue("lantern", 70), issue("vega", 30), count("c", 7 * DAY, 130), parties=[{"id": name, "kind": kind} for name, kind in {**PARTIES, "vega": "related"}.items()])
+        found = self.statement["outsiders"]
+        self.assertEqual([found[name] for name in ("netAssets", "shares", "held", "amount")], [str(cr(130)), "100", "30", str(cr(39))])
+
     def test_103_kinds_of_cost(self):
         self.says("103.2", "Half of what it brought has landed and takes 6 ÷ 2 = 3 centi-cr. \"Fees\" comes first by name, so these are 2 of fees and 1 of fuel.")
         paid = [event(word, "spend", DAY, {"by": [CASH], "into": [{"to": "run-1", "as": word, "amount": "3"}]}, lot="run-1") for word in ("fuel", "fee")]
@@ -1044,6 +1053,13 @@ class Reports(Books):
         both = lambda **worth: event("b", "buy", HOUR, {"goods": [goods("ore", 24, **worth), goods("gas", 16, **worth)], "by": [cash(50)]}, place="aurora", party="vega")
         self.assertTrue(self.takes(both()))
         self.settles("D43", self.takes(both(weight="1")), False)
+
+    def test_602_friends_and_strangers_beside_each_line(self):
+        self.says(602, "Show dealings with related and unknown parties on rows of their own below each line ([317]).")
+        sales = [sell(f"s-{party}", DAY, "plate", units, 10 * units, party=party) for party, units in (("pilot-5", 6), ("stranger-1", 2), ("vega", 4))]
+        self.close(begins(1000, goods("plate", 12, 60, place="aurora")), *sales, count("c", 7 * DAY, 1120))
+        found = {row["line"]: [int(row[name]) for name in ("amount", "related", "unknown")] for row in self.statement["performance"]}
+        self.assertEqual(found, {"sales": [cr(120), cr(60), cr(20)], "cost-of-sales": [cr(60), cr(30), cr(10)]})
 
     def test_602_three_answers(self):
         self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")
@@ -1645,6 +1661,14 @@ class Reports(Books):
         lowest = self.statement["liquidity"]["lowest"]
         self.assertEqual([self.holds("cash"), lowest["amount"], int(lowest["atMs"]) // DAY + 1], [cr(152), str(cr(4)), 5])
 
+    def test_806_undone_on_the_next_day(self):
+        self.says(806, "The report for days 1 to 7 shows no sale. The plates stand there at 80 cr, and 100 cr are owed to Vega.")
+        back = event("b", "buy", 7 * DAY + HOUR, {"goods": [goods("plate", 10, 101, of="s")], "by": [CASH]}, place="aurora", party="vega")
+        self.close(begins(1000), buy("p", HOUR, "plate", 10, 80), sell("s", 6 * DAY + HOUR, "plate", 10, 100), count("c", 7 * DAY, 1020), back)
+        self.assertEqual([row["entries"] for kind in ("round-trip", "after-the-period") for row in self.notes(kind)], [["s", "b"], ["b"]])
+        owed = sum(int(row["closing"]) for row in self.statement["position"] if row["element"] == "liability")
+        self.settles("E02", [self.net(), self.earned("sales"), self.holds("stock"), owed], [0, 0, cr(80), cr(100)])
+
     def test_806_seen_and_not_said(self):
         self.says(806, "The next report prints it as a correction that had been seen 9 − 8 = 1 day before the cutoff.")
         periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 9) * DAY)} for first in (0, 7)]
@@ -1676,6 +1700,14 @@ class Reports(Books):
         self.assertEqual((row["amount"], row["goal"]), ("6", "5"))
         self.settles("D51", '"20"' in json.dumps(row), True)
 
+    def test_1001_work_for_another_purpose(self):
+        self.says(1001, "It keeps the first purpose readable, and the report prints the amount that was moved.")
+        end = lambda name: {"account": "expense:fuel", "purpose": name}
+        moved = event("m", "post", 2 * DAY, {"moves": [{"unit": "cr", "amount": str(cr(3)), "from": end("borealis-run"), "to": end("guest-water")}]})
+        self.close(begins(1000), spend("f", DAY, "fuel", 9, purpose="borealis-run"), moved, purposes=[purpose("borealis-run", "order", "move"), purpose("guest-water", "standing", "earn")])
+        self.assertEqual([[row["amount"], row["entries"]] for row in self.notes("other-purpose")], [[str(cr(3)), ["m"]]])
+        self.assertEqual({row["id"]: row["result"] for row in self.flows["purposes"]}, {"borealis-run": str(-cr(9 - 3)), "guest-water": str(-cr(3))})
+
     def test_1003_the_officer_is_paid(self):
         self.says(1003, "7. Print each payment to the officer who answers for it, because nobody else agreed.")
         rows = [begins(1000), spend("wage", DAY, "labor", 12, party="pilot-2", purpose="haul"), result("haul", DAY, "crates", 20)]
@@ -1701,6 +1733,18 @@ class Reports(Books):
         self.close(begins(1000))
         named = " ".join(gap for row in self.statement["lists"] for gap in row["notKept"])
         self.settles("D88", [word for word in ("controls", "private", "departs", "game version", "empty the treasury") if word not in named], [])
+
+    def test_1009_who_puts_in_and_who_takes_out(self):
+        self.says(1009, "| `pilot-1` | 40 | 10 | 40 − 10 = 30 | 12 | 40 | Ship, 80 cr |", "| `pilot-2` | 0 | 25 | 0 − 25 = −25 | 0 | 6 | Nothing |")
+        first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "hold:hauler-1", "amount": str(cr(80))}]})
+        out = [event(f"out-{name}", "pay", DAY, {"from": [CASH], "to": [line("distributed", amount)]}, party=name) for name, amount in (("pilot-1", 10), ("pilot-2", 25))]
+        into = event("in", "collect", 2 * DAY, {"from": [{"as": "contributed"}], "to": [cash(40)]}, party="pilot-1")
+        worked = [{**hours(f"h-{name}", 4 * DAY, work=amount), "at": {"actor": name}} for name, amount in (("pilot-1", 40), ("pilot-2", 6))]
+        self.close(first, *out, into, spend("w", 3 * DAY, "labor", 12, party="pilot-1"), *worked, count("c", 7 * DAY, 1000 - 35 + 40 - 12),
+                   places=[place("treasury"), place("pilot-1"), place("hold:hauler-1", "pilot-1"), place("pilot-2")])
+        found = {row["member"]: [int(row[name]) for name in ("paidIn", "takenOut", "net", "paidForWork", "holds")] for row in self.statement["members"]}
+        self.assertEqual(found, {"pilot-1": [cr(40), cr(10), cr(30), cr(12), cr(80)], "pilot-2": [0, cr(25), -cr(25), 0, 0]})
+        self.assertEqual({row["pilot"]: int(row["time"]["working"]) // HOUR for row in self.flows["pilots"] if row["time"].get("working")}, {"pilot-1": 40, "pilot-2": 6})
 
     def test_1009_what_a_pilot_holds(self):
         self.says(1009, "If it lists none, what the pilot holds is unknown and not zero.")

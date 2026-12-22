@@ -2287,6 +2287,8 @@ A reader who sees only 100 and 152 misses that the station nearly ran dry.
 
 > **Example, paid after the end.** Vega has owed 200 cr since day 1. The period ends on day 14, and evidence is let in until day 16. At the end the claim is 14 − 1 = 13 days old, past the limit of 7. On day 15 Vega pays 150 cr. The report shows 200 cr owed and doubts 200 − 150 = 50 cr.
 
+> **Example, undone on the next day.** On day 7 Lantern sells Vega 10 plates that cost 80 cr for 100 cr. On day 8, before the cutoff, it takes them back for 101 cr. The report for days 1 to 7 shows no sale. The plates stand there at 80 cr, and 100 cr are owed to Vega. The other 101 − 100 = 1 cr is a cost of day 8.
+
 > **Example, seen and not said.** The report for days 1 to 7 let evidence in until day 9. A loss of 40 cr was seen on day 8 and booked on day 10. The next report prints it as a correction that had been seen 9 − 8 = 1 day before the cutoff.
 
 ## 900 · Organizations raising capital

@@ -2495,6 +2495,13 @@ class Examples(Text):
         self.has("806", f"Lantern lost ships of {weeks[0]}, {weeks[1]} and {weeks[2]} cr in the last three weeks, and one of {now} cr today. Nothing was lost in the last three days, "
                  f"so day by day every loss would be called one-time. Week by week {weeks[0]} and {weeks[2]} cr are above {now} ÷ 10 = {exact(now * 10)} cr, and the loss repeats.")
 
+    def test_806_undone_on_the_next_day(self):
+        cost, price, again, sold, back = 80, 100, 101, 7, 8
+        self.assertLessEqual(back - sold, 7)
+        self.has("806", f"On day {sold} Lantern sells Vega 10 plates that cost {cost} cr for {price} cr. On day {back}, before the cutoff, it takes them back for {again} cr.",
+                 f"The plates stand there at {cost} cr, and {price} cr are owed to Vega. The other {again} − {price} = {again - price} cr is a cost of day {back}.",
+                 "is taken out of the period if it was undone before the knowledge cutoff ([317] (6))")
+
     def test_806_seen_and_not_said(self):
         end, seen, cutoff, booked, lost = 7, 8, 9, 10, 40
         self.assertTrue(end < seen <= cutoff < booked)

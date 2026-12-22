@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 428 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 43 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 72 |
+| settled | The text decides, and nothing else is missing | 436 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 45 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 63 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
 
@@ -48,7 +48,7 @@ flowchart LR
 | K21 | One raid could end the group | Lender, members | Cost to replace each place, less cover, less cash | [507] | settled, needs a format |
 | K22 | "Could change a decision" is not computable | Implementer, reader | Verdicts at both ends of each gap, one by one and together | [805] | settled |
 | K23 | Replacements use up things themselves | Leader | Runs from net output and the chain's own use | [506] | settled, needs code |
-| K24 | Old evidence looks like new | Reader | An age limit. Stale evidence decides nothing | [206] | settled, needs a format |
+| K24 | Old evidence looks like new | Reader | An age limit. Stale evidence decides nothing | [206] | settled |
 | K25 | Two groups cannot compare their books | Partners | Match by game id, four answers, dated disputes | [1108] | settled |
 | K26 | What may be hidden? | Reader, issuer | A list of what may and what may not, and a line for what is | [608] | settled, needs a format |
 
@@ -220,16 +220,16 @@ Every command of the public API description of 21 December 2026 was held against
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
-| C01 | Wash sales with a friend | Buyer of shares | Related and unknown parties on their own lines | [317], [101] | settled, needs a format |
+| C01 | Wash sales with a friend | Buyer of shares | Related and unknown parties on their own lines | [317], [101] | settled |
 | C02 | A round trip through a go-between | Buyer of shares | A go-between is related. The round trip is no sale | [317] | settled |
 | C03 | Own station's price list as "the market" | Lender | Own prices never count | [403] | settled, needs a format |
 | C04 | Losses parked in jobs that never finish | Lender | Seven days without outside evidence, then write down | [318] | settled |
 | C05 | Goods parked in a friend's locker | Lender | Still in the books, "with others", with an age | [102], [318] | settled |
-| C06 | Costs moved to another purpose afterwards | Leader | A dated entry with a reason, first purpose kept, amount printed | [1001] | settled, needs a format |
+| C06 | Costs moved to another purpose afterwards | Leader | A dated entry with a reason, first purpose kept, amount printed | [1001] | settled |
 | C07 | A goal written after the result | Leader | Printed as such. It cannot support `serves` | [1001], [607] | settled, needs a format |
 | C08 | Changing the cost pool when it helps | Reader | Once per epoch | [303], [803] | settled |
 | C09 | Ending the period on a good day | Lender | Fixed length, periods touch | [806] | settled |
-| C10 | A sale on the last day, undone on the next | Buyer of shares | Taken out if undone before the cutoff, listed anyway | [806], [317] | settled, needs a format |
+| C10 | A sale on the last day, undone on the next | Buyer of shares | Taken out if undone before the cutoff, listed anyway | [806], [317] | settled, needs code |
 | C11 | Many gaps, each below the limit | Lender | Sums per line, party and kind, and all gaps at once | [805] | settled |
 | C12 | Losses every week called one-time, help called sales | Buyer of shares | "Repeats" is computed from three periods. Support has a line | [602], [312] | settled |
 | C13 | Sale stock renamed as supply to avoid a write-down | Lender | Undeclared is for sale. A change is dated and named | [306] | settled |
@@ -378,7 +378,7 @@ Every command of the public API description of 21 December 2026 was held against
 | Id | Missing input | Who is hurt | Where it now comes from | Section | Status |
 |---|---|---|---|---|---|
 | P01 | Normal runs of a facility | Implementer | Policy, dated, with a reason | [305] | settled, needs a format |
-| P02 | Age limit for evidence, idle limit for open items | Implementer | Policy. Without them one day and seven days | [206], [318] | settled, needs a format |
+| P02 | Age limit for evidence, idle limit for open items | Implementer | Policy. Without them one day and seven days | [206], [318] | settled |
 | P03 | Shape of the baseline | Implementer | Eleven inputs, each with an answer when missing | [501] | settled, needs a format |
 | P04 | From when until when a pilot is inside | Implementer | Dated membership, and the list of who is left out | [101] | settled, needs a format |
 | P05 | Who posted a quote, and how many pairs traded | Implementer | A field on each quote. The public list of fills names both sides | [403] | settled, needs a format |
@@ -447,7 +447,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P68 | A job builds a ship for the group itself. Is that ship for sale, like all that nobody declared? | Implementer | No. What is built to keep is under construction and no job | [306], [307] | settled |
 | P69 | How does a program know what a pilot holds? | Implementer, members | The policy lists lockers and ships below the pilot. None listed: unknown | [1009] | settled |
 | P70 | Which right, line, item, service or difference "matters"? A program cannot tell | Implementer | Each place names its test: what a purpose needs, what is not zero, a use or a floor, a baseline of its own, the limit of the policy, a tenth of the total | [313], [500], [600], [606], [806], [1007] | settled |
-| P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that count. Terms that divide it otherwise come first | [101], [902] | settled, needs a format |
+| P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that count. Terms that divide it otherwise come first | [101], [902] | settled |
 | P72 | A claim past its limit is paid two days after the end. Is it in doubt? | Implementer, lender | What was paid, came back or was finished by the cutoff is open no more. It stays on the list of the end | [806], [318], [805] | settled |
 | P73 | A deal with a friend has no record either. Which row of the table counts? | Implementer | The worst and the best of all rows that fit. An entry happened or did not, as a whole | [805] | settled |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
@@ -469,8 +469,8 @@ Every command of the public API description of 21 December 2026 was held against
 | L09 | Where is our money stuck? | Leader | Restricted money, claims and jobs by age | [318], [606] | settled |
 | L10 | On whom do we depend? | Leader | Shares of single parties, places and treaties | [606] | settled |
 | L11 | What do we not know? | Leader | Gaps, and which verdicts they block | [805], [606] | settled |
-| L12 | Who puts in, and who takes out? | Members | One row per member | [1009] | settled, needs a format |
-| L13 | Did we nearly run dry? | Leader | Lowest cash and lowest stock, with times | [806] | settled, needs a format |
+| L12 | Who puts in, and who takes out? | Members | One row per member | [1009] | settled |
+| L13 | Did we nearly run dry? | Leader | Lowest cash and lowest stock, with times | [806] | settled |
 | L14 | Do our own pilots trade against each other? | Leader | A leak of its own | [607] | settled |
 | L15 | Would buying be cheaper than making or fetching? | Leader | A leak of its own, against independent asks | [607], [403] | settled |
 | L16 | Which purposes stood still? | Leader | `quiet` | [607] | settled |
@@ -479,7 +479,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L19 | At which price may we sell? A sale can show a profit and still not pay for the next unit | Leader | Two prices for each item for sale: one returns its cost, one pays for a new unit | [404] | settled, needs a format |
 | L20 | What can we sell, and what must we get? | Leader | Stock and agreed deliveries, less use until the deadline, less the floor | [508] | settled, needs a format |
 | L21 | What does it cost if one ship does not arrive? | Leader | A ship on its way is a place of its own, with its cargo | [507] | settled, needs a format |
-| L22 | Which work brings too little for the hours it takes? | Leader | A leak of its own, against the least that the policy asks for | [607] | settled, needs a format |
+| L22 | Which work brings too little for the hours it takes? | Leader | A leak of its own, against the least that the policy asks for | [607] | settled |
 | L23 | Up to which price may we buy? The break-even price counted the goods and forgot the rent | Leader | What the collections leave for replacement, for each unit | [505] | settled |
 | L24 | One station earned 40 cr, another 15. Which of them should get the next credit? | Leader | The result of each place beside what it ties up | [602] | settled |
 | L25 | Who could empty the treasury tonight? | Members, lender | How many pilots hold the keys, and the most that one of them could take | [507], [606] | settled, needs a format |
@@ -567,12 +567,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | The game version, who controls the group, age and idle limits, members and ties with dates and who is left out, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | The game version, who controls the group, members and ties with dates and who is left out, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. The limits stand there since `close` 4a06a1f | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
-| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, since when the books run and when they were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot, what outsiders hold of the net assets | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
+| D16 | `gaiap-statement/1` | Withheld rows and how many things stand behind aliases, items at the edge, since when the books run, all that was ever earned and paid out, each issue with its price, what a member disputes | No place for them. The rest that the text asks for stands there since `close` 4a06a1f | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
-| D19 | Examples in `docs/formats.md` | One story | Two: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200 | [601], [607] | settled, needs a format |
+| D19 | Examples in `docs/formats.md` | One story | One since `close` 4a06a1f, except for the verdict: it speaks of a closing cash of 15,200, and the books say 15,800 | [601], [607] | settled, needs a format |
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
@@ -654,6 +654,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. Not yet the second: money in an opening of day 3, or in one that was first seen on day 3, raises no doubt | [203], [805] | settled, needs code |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
 | E01 | A correction without a record, or an entry taken back on its own old one, `close` and `flow` | At worst it did not happen, and the entry that it takes back stands | The record of the old entry covers it. A bill of 50 cr that somebody types away turns a sure "no" into a sure "yes" | [204], [805] | settled, needs code |
+| E02 | A sale of the last day that is undone after the end and before the cutoff, `close` and `book` | It is taken out of the period. The goods are still there at their cost, and the money is owed | It stays, and the doubt `round-trip` names it. A gain of 20 cr is shown, and at worst it is 0 | [806], [317] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
