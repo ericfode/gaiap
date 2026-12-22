@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 494 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 60 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 20 |
 | open | Nobody can settle it with what is known | 9 |
@@ -442,7 +442,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36 and E40 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 and E41 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 
@@ -675,6 +675,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E38 | The share of a common cost in what a purpose used, `flow` | What one entry divides between a purpose and others stands beside what it used, also when it came with goods | No field says it. A shop that carries 25 of 100 cr of rent has the same row as one with a bill of its own for 25 cr. To close the first one saves nothing | [607], [1004], [305] | settled, needs code |
 | E39 | A ship or a facility of an independent party at another place, `book` | Like goods: both deals stand | It is matched whatever the place. Lantern sells Kestrel a workshop at Aurora that cost 700 cr, for 840 cr. Two days later it buys one from Kestrel at Borealis for 900 cr. That is a gain of 840 − 700 = 140 cr and a workshop of 900 cr. `book` says that nothing was sold: a cost of 900 − 840 = 60 cr, and a workshop of 700 cr | [317], [102] | settled, needs code |
 | E40 | More open entries than a program tries, `close` and `flow` | It names those that it left out, and takes an end that holds in any case, or none | The shop holds 10 plates that cost 100 cr and sells ten for 50 cr. Somebody types 1,490 purchases of one plate for 0.10 cr each. Now ten plates cost 10 × 249 ÷ 1,500 = 1.66 cr, and it shows +48.34 cr. At worst none of them happened, and it has −50 cr. `close` leaves most of them out and is sure of at least +42.81 cr. `flow` adds up what each one changes and is sure of +47.86 cr. Neither says that it stopped | [805] | settled, needs code |
+| E41 | A deal without a time that comes back, or that undoes another one, `close` and `flow` | It is matched like any other deal, at each moment that it may have had | `flow` matches nothing. `close` lets an undated purchase undo a sale, since d76a8e8, but an undated sale that comes back still pays for its goods. The shop holds crates that cost 8 cr each. A receipt seen on day 1 says that Kestrel took 10 for 200 cr, but not when. On day 3 the shop buys 10 back for 150 cr. If that sale was of this week, nothing was sold, and 200 − 150 = +50 cr is left. `close` says 50 − 80 = −30 cr at worst and 0 at best. `flow` says 0 and 200 − 80 = +120 cr | [805], [317] | settled, needs code |
 
 <details><summary><b>105 more rows, all settled</b></summary>
 
