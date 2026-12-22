@@ -104,6 +104,7 @@ impl Story<'_> {
             uses.insert((item.to_string(), base.to_string()));
             let place = self.names.intern(base);
             self.places.insert(place);
+            self.bases.insert(place);
         }
         for (item, rate) in brings { plan.push(measure(&format!("units:{item}"), rate * time / (100 * HOUR as i128))); }
         plan
@@ -148,7 +149,7 @@ impl Story<'_> {
         let mut rows = Vec::new();
         for way in all {
             let (unit, place, units) = way.gives;
-            if units == 0 || way.needs.contains_key(&(unit, place)) { continue; }
+            if way.needs.contains_key(&(unit, place)) { continue; }
             for spot in way.needs.keys().map(|need| need.1).chain([place]) { self.places.insert(spot); }
             let goods = |unit: Sym, place: Sym, units: i128| obj(vec![("item", s(self.bare(unit))), ("place", s(self.text(place))), ("units", txt(units))]);
             let needs = way.needs.iter().map(|((unit, place), units)| goods(*unit, *place, *units)).collect();
@@ -160,12 +161,13 @@ impl Story<'_> {
 
     fn map(&mut self) -> Vec<J> {
         let mut above: BTreeMap<Sym, Sym> = BTreeMap::new();
-        let mut waiting: Vec<Sym> = self.places.iter().copied().collect();
-        while let Some(place) = waiting.pop() {
-            if place.is_none() || above.contains_key(&place) { continue; }
-            let parent = self.above(place);
-            above.insert(place, parent);
-            waiting.push(parent);
+        for place in self.places.clone() {
+            let mut at = place;
+            while !at.is_none() {
+                let parent = self.above(at);
+                above.insert(at, parent);
+                at = parent;
+            }
         }
         let mut all: Vec<(&str, Sym, Sym)> = above.iter().map(|(place, parent)| (self.text(*place), *place, *parent)).collect();
         all.sort();

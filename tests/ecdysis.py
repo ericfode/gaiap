@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 import ecdysis_rows
-from ecdysis_cases import CASES, RULES, STOCK
+from ecdysis_cases import CASES, ORE_POLICY, ORE_RUN, RULES, SECOND_POLICY, STOCK, TWO_HOURS
 from ecdysis_random import Morning, counted
 from ecdysis_rows import HOUR, START, Books, World, ran
 
@@ -92,35 +92,6 @@ With what the orders delivered | order_economics.*.realizedCenti | job:
 Hours of all orders | orders.*.berthHours | hours
 """
 
-LEVEL = {"itemId": "ore", "priceCenti": 300, "qty": 40}
-ORE_RUN = f"""
-book aurora 0 {json.dumps({"bids": [LEVEL, {**LEVEL, "ownerTag": "lantern"}], "asks": [{**LEVEL, "priceCenti": 400, "qty": 9}], "observedAtByItem": [{"itemId": "ore", "atMs": START - 5}]})}
-order feed {{"title":"Feed Aurora","kind":"upkeep"}}
-order trade {{"title":"Bring ore","kind":"logistics","parent":"feed","pilots":2,"credits":50000,"flows":[{{"resourceId":"item:aurora:ore","unitsPerHr":2.5}},{{"resourceId":"item:borealis:ore","unitsPerHr":-9}}],"made":[[-60,"incumbent"],[1800,"incumbent"]]}}
-order done {{"status":"archived","given":-7200,"ended":-3600}}
-order dream {{"status":"draft"}}
-had 90 fuel tank
-had 9000 cr wallet
-30 read @borealis
-60 spacemolt/buy @borealis {{"item_id":"ore","quantity":20,"fills":[{{"quantity":20,"price_each":2,"counterparty":"vega"}}]}}
-  4000 cr wallet > expense:market_purchase
-  20 ore revenue:purchase_volume > hold
-300 spacemolt/travel @aurora
-  5 fuel tank > expense:fuel_burn
-900 spacemolt_storage/deposit @aurora
-  20 ore hold > shelf
-"""
-POLICY = {
-    "purposes": [
-        {"id": "dream", "parent": None, "title": "dream", "level": "order", "aim": "earn", "plan": [], "revisions": [(1, 0, 0, "paused", "dream-r1", None)]},
-        {"id": "feed", "parent": None, "title": "Feed Aurora", "level": "standing", "aim": "support", "plan": [], "revisions": [(1, 0, 0, "active", "feed-r1", None)]},
-        {"id": "trade", "parent": "feed", "title": "Bring ore", "level": "order", "aim": "move", "plan": [("hours", "2"), ("units:ore", "5")],
-         "revisions": [(1, -60, -60, "active", "trade-r1", "50000"), (2, 1800, 1800, "active", "trade-r2", "50000")]},
-    ],
-    "uses": [("ore", "borealis", "supply")],
-    "quotes": [("ore", "aurora", "ask", "400", "9", -5), ("ore", "aurora", "bid", "300", "40", -5)],
-    "ways": [("carry:ore:borealis:aurora", "20 ore aurora", ["5 fuel borealis", "20 ore borealis"], "0", "hauler", "600000")],
-}
 
 LATE = """
 0 @- #- nobody count cash(0 treasury)
@@ -315,27 +286,22 @@ class Worlds(Case):
     def test_late_answers_are_told_when_the_change_was_seen(self):
         books, _ = self.world("late")
         self.assertEqual(books.told(), LATE.strip().splitlines())
-        self.assertEqual(books.asked(), ["a message or a late answer names a sum that no reading shows: 900"])
+        self.assertEqual(books.asked(), ["1800 wallet:pilot-1: a message or a late answer names a sum that no reading shows: 900"])
 
     def test_the_same_rows_give_the_same_bytes(self):
         one, two = (self.world("every rule")[0].folder for _ in range(2))
         for name in ("events.ndjson", "policy.json", "questions.json"):
             self.assertEqual((one / name).read_bytes(), (two / name).read_bytes())
 
-    def test_an_order_becomes_a_job_with_a_plan(self):
-        books, moment = self.books(World(ORE_RUN).rows()), lambda text: (int(text) - START) // 1000
-        policy = books.policy
-        purposes = [{**row, "plan": [(one["measure"], one["amount"]) for one in row["plan"]],
-                     "revisions": [(one["revision"], moment(one["effectiveMs"]), moment(one["admittedMs"]), one["status"], one["authority"], one["ceiling"]) for one in row["revisions"]]} for row in policy["purposes"]]
-        goods = lambda one: f"{one['units']} {one['item']} {one['place']}"
-        self.assertEqual({
-            "purposes": purposes, "uses": [(one["item"], one["place"], one["designation"]) for one in policy["uses"]],
-            "quotes": [(one["item"], one["place"], one["side"], one["price"], one["depth"], int(one["atMs"]) - START) for one in policy["quotes"]],
-            "ways": [(way["id"], goods(way["gives"]), [goods(need) for need in way["needs"]], way["fees"], way["ship"], way["hoursMs"]) for way in policy["ways"]]}, POLICY)
-        self.assertEqual((policy["period"], policy["prior"]), ({"fromMs": str(START - 1), "toMs": str(START + HOUR - 1), "knownByMs": str(START + HOUR)}, None))
-        kinds = {place["id"]: (place["parent"], place["kind"]) for place in policy["places"]}
-        self.assertEqual((kinds["aurora"], kinds["hold:pilot-1"], kinds["wallet:pilot-1"]), (("dawn", "station"), ("aurora", "ship"), (None, "account")))
-        self.assertEqual([(party["id"], party["kind"]) for party in policy["parties"]], [("pilot-1", "member"), ("pilot-2", "member"), ("pilot-3", "member"), ("vega", "independent")])
+    def test_orders_and_market_books_become_the_policy(self):
+        books = self.books(World(ORE_RUN).rows())
+        self.assertEqual(books.rules("period", "purposes", "uses", "quotes", "ways", "places", "parties"), ORE_POLICY.strip().splitlines())
+        self.assertIsNone(books.policy["prior"])
+
+    def test_the_policy_speaks_of_the_last_file(self):
+        books = self.books(*World(TWO_HOURS).files())
+        self.assertEqual(books.rules("period", "prior", "purposes", "quotes"), SECOND_POLICY.strip().splitlines())
+        self.assertEqual({event["epoch"] for event in books.events}, {"epoch:1.1.0:2"})
 
     def test_our_own_policy_replaces_what_ecdysis_says(self):
         own = self.home / "own.json"

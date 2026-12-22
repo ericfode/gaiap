@@ -26,12 +26,15 @@ OURS = ("asset:cash", "asset:restricted", "asset:advance:tax", "liability:payabl
 ORDER = ("export", "game_epochs", "balances", "pilot_checkpoints", "sights", "storage_observation_latest", "orders", "order_revisions", "postings", "events", "rollup_revision_pilot_hourly",
          "order_cycles", "rollup_base_hourly", "combat_conflicts", "market_books", "end")
 WHEN = {"sights": "at_ms", "storage_observation_latest": "observed_at_ms", "postings": "at_ms", "events": "at_ms", "rollup_revision_pilot_hourly": "bucket_start_ms", "order_cycles": "ended_at_ms",
-        "rollup_base_hourly": "bucket_start_ms", "combat_conflicts": "last_event_at_ms"}
+        "rollup_base_hourly": "bucket_start_ms", "combat_conflicts": "last_event_at_ms", "market_books": "observed_at_ms"}
+ONE = {"sights": ["pilot_id"], "storage_observation_latest": ["base_id", "custody", "owner_id"], "market_books": ["base_id"],
+       "rollup_revision_pilot_hourly": ["bucket_start_ms", "order_revision_id", "pilot_id"], "rollup_base_hourly": ["bucket_start_ms", "base_id"]}
+BACK = {"storage_observation_latest": START, "market_books": START, "rollup_revision_pilot_hourly": 24 * HOUR, "rollup_base_hourly": 24 * HOUR}
 
 
 class World:
     def __init__(self, text="", hours=1):
-        self.cut, self.until = None, START + hours * HOUR
+        self.cut, self.until, self.treasury = None, START + hours * HOUR, None
         self.tables, self.hidden, self.lines, self.apart, self.wanted, self.asks, self.opened = defaultdict(list), [], Counter(), Counter(), [], [], []
         self.tables["game_epochs"].append({"epoch_id": "epoch:1.0.0:1", "started_at_ms": 1})
         for pilot in ("pilot-1", "pilot-2", "pilot-3"):
@@ -56,6 +59,8 @@ class World:
             self.cut, self.until = START + int(words[1]) * HOUR, START + int(words[2]) * HOUR
         elif first == "until":
             self.until = START + int(words[1]) * HOUR
+        elif first == "treasury":
+            self.treasury = START + int(words[1]) * 1000
         elif first == "apart":
             self.apart[words[1], unit(words[2])] += int(words[3])
         elif first == "book":
@@ -156,10 +161,13 @@ class World:
             if leg["at_ms"] < until:
                 sums[leg["account_id"], leg["unit"], leg["basis"]][leg["at_ms"] >= since] += leg["delta_scaled"]
         for name, rows in self.tables.items():
-            back = 24 * HOUR if name.startswith("rollup") else 0
-            out[name] = [row for row in rows if name not in WHEN or since - back <= row[WHEN[name]] < until]
+            out[name] = [row for row in rows if name not in WHEN or since - BACK.get(name, 0) <= row[WHEN[name]] < until]
+            if name in ONE:
+                first = name.startswith("rollup") and since == START
+                last = {tuple(row[key] for key in ONE[name]): row for row in (reversed(out[name]) if first else out[name])}
+                out[name] = [last[key] for key in sorted(last)]
         out["balances"] = [{"account_id": key[0], "unit": key[1], "basis": key[2], "before_scaled": sum_[0], "within_scaled": sum_[1]} for key, sum_ in sorted(sums.items())]
-        out["export"] = [{"format": "gaiap-ecdysis/1", "from_ms": since, "until_ms": until, "snapshot_ms": until, "treasury_seen_ms": None}]
+        out["export"] = [{"format": "gaiap-ecdysis/1", "from_ms": since, "until_ms": until, "snapshot_ms": until, "treasury_seen_ms": self.treasury}]
         out["end"] = [{name: len(out[name]) for name in ("postings", "events")}]
         return "".join(json.dumps({"table": name, "row": row}, separators=(",", ":")) + "\n" for name in ORDER for row in out[name])
 
@@ -194,7 +202,13 @@ class Books:
 
     def asked(self):
         rows = [row for row in self.questions if row["what"] != "nobody knows a price for this old stock"]
-        return [f"{row['what']}: {row['amount'] or row['units'] + ' ' + row['item']}" for row in rows]
+        return [" ".join([second(row["sinceMs"]), row["place"] or "-", *marks({"actor": row["whom"]}, USUAL[2:])]) + f": {row['what']}: {row['amount'] or row['units'] + ' ' + row['item']}" for row in rows]
+
+    def rules(self, *names):
+        when = lambda key, value: second(value) if key.endswith(("atMs", "tiveMs", "ttedMs", "fromMs", "toMs", "ByMs")) else dated(value)
+        dated = lambda value: {key: when(key, one) for key, one in value.items()} if isinstance(value, dict) else list(map(dated, value)) if isinstance(value, list) else value
+        rows = [(name, row) for name in names for row in (self.policy[name] if isinstance(self.policy[name], list) else [self.policy[name]])]
+        return [f"{name} " + " ".join(f"{key}({shown(value)})" for key, value in dated(row).items()) for name, row in rows]
 
     def sums(self, by=lambda entry, end: ()):
         sums = Counter()
@@ -255,16 +269,20 @@ def shown(value):
         return " ".join(map(shown, value.values()))
     if isinstance(value, list):
         return ", ".join(map(shown, value))
-    return {None: "?", True: "yes"}.get(value, value) if not isinstance(value, str) else value
+    return "?" if value is None else "yes" if value is True else str(value)
 
 
 def second(text):
     return f"{(int(text) - START) / 1000:.3f}".rstrip("0").rstrip(".")
 
 
+def marks(at, usual):
+    return [mark + (at.get(key) or none) for mark, key, own, none in usual if at.get(key) != own]
+
+
 def short(event):
-    at, seen = event["at"], event["evidence"]
-    where = [] if event["id"].startswith("opening") else [mark + at.get(key, none) for mark, key, usual, none in USUAL if at.get(key) != usual]
+    at, seen, own, opening = event["at"], event["evidence"], event["id"].split("/")[0], event["id"].startswith("opening")
+    where = marks(at, [(mark, key, None, "") for mark, key, _, _ in USUAL] if opening else USUAL)
     words = [second(event["effectiveMs"]), *where, event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
-    data = {**event["data"], **({"seen": [*seen, second(event["observedMs"])]} if len(seen) > 1 else {})}
+    data = {**event["data"], **({} if seen == ([] if opening else [own]) else {"seen": [*seen, *([second(event["observedMs"])] if seen else [])]})}
     return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])
