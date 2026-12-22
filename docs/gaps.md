@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 417 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 37 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 69 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
 
@@ -354,6 +354,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T33 | A ship that nobody can show stands in one opening entry with the debts. In doubt both vanish together | Lender | In doubt every debt of an opening was there, and of its assets only the money that was counted since | [805] | settled, needs code |
 | T34 | The write-down of an order names the watch, and nobody asks a watch for a profit. The order `pays`, and the watch `serves` | Leader, lender | The margin of a purpose is worked out again with every loss of its own goods, whatever purpose the loss names | [607] | settled, needs code |
 | T35 | A route buys the fuel, and somebody else burns it on an entry that names nothing. The route `pays` | Leader, lender | So does such an entry count for the purpose that its goods came from | [805], [607] | settled, needs code |
+| T36 | A report calls its plates "price not tested" and shows no loss, although others paid half of their cost that very day | Buyer of shares, lender | What others paid is public. A verifier prints the price that was left out, and the test with it | [1106], [403] | settled, needs a format |
 
 ## The standard asks, no program can answer
 
@@ -551,7 +552,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures, what a member disputes, the purposes that hang on one pilot, what outsiders hold of the net assets | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
-| D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
+| D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
 | D19 | Examples in `docs/formats.md` | One story | Two: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200 | [601], [607] | settled, needs a format |
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
@@ -630,7 +631,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose, by a pilot who also worked for one or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
-| D97 | A thing for use that an unknown party sold above the independent price, `close` | At worst worth that price. Without a price it keeps its cost | No doubt at all | [805], [403] | settled, needs code |
+| D97 | A thing for use that an unknown party sold above the independent price, `close` | At worst worth that price. Without a price it keeps its cost, and the report lists it as not tested | No doubt at all, and no note | [805], [403] | settled, needs code |
 | D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The entry goes as a whole. 100 cr, a ship of 500 cr and a loan of 300 cr leave 0 at worst, and not −200 cr | [805] | settled, needs code |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | Nothing is said. If somebody does count one, the row is there | [203], [805] | settled, needs code |
 

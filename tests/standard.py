@@ -2291,7 +2291,7 @@ class Examples(Text):
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
         self.row("805", "Thing still held for use that a related or unknown party sold above the independent price ([403])",
-                 "It is worth that price. Without one, what a related party sold is worth nothing, and what an unknown one sold keeps its cost", "It is worth what was paid")
+                 "It is worth that price. Without one, what a related party sold is worth nothing. What an unknown one sold keeps its cost, printed as \"price not tested\"", "It is worth what was paid")
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 
@@ -2813,6 +2813,14 @@ class Examples(Text):
         self.has("1110", f'"{parts["Verified"]} of {line} cr of sales are verified')
         inside = 12
         self.has("1106", f"With {inside} cr sold between members the files would allow {least} − {inside} = {least - inside} to {greatest} − {inside} = {greatest - inside} cr.")
+
+    def test_1106_a_price_that_was_left_out(self):
+        plates, cost, paid, traded = 10, 8000, 360, 30
+        loss = cost - plates * paid
+        self.assertTrue(plates <= traded and 0 < 2 * plates * paid < cost)
+        self.has("1106", "Look for prices that were left out, too. The list of fills shows what others paid ([403] (12)).")
+        self.has("1106", f"Lantern calls {plates} plates that cost {cr(cost)} cr \"price not tested\", so its result shows no loss. The list shows that Vega paid {cr(paid)} cr each for {traded} plates at the same station an hour before the close. "
+                 f"{cr(cost)} − {plates} × {cr(paid)} = {cr(loss)} cr should have been written off.")
         for stated in range(0, 12):
             for low in range(0, 12):
                 for high in [None, *range(low, 14)]:

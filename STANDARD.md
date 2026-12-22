@@ -1808,7 +1808,7 @@ Aurora earns more. A credit at Borealis earns more.
 | Boundary | Who is inside, who is left out, what each member put in, took out, holds and is owed | [101], [1009] |
 | Choices | Policy, limits, cost pools, changes of a rule or a choice | [303], [318], [803] |
 | Purposes | Baseline and goals with the date they were set, what was moved to another purpose, share of costs with a purpose, share of sales with a known party | [108], [501], [1001], [1002] |
-| Gaps | Unexplained lines, unpriced goods, stock whose price was not tested | [203], [303], [306] |
+| Gaps | Unexplained lines, unpriced goods, stock and things from unknown sellers whose price was not tested | [203], [303], [306], [805] |
 | Evidence | Uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
 | Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
@@ -2169,7 +2169,7 @@ flowchart TD
 | No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
-| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing, and what an unknown one sold keeps its cost | It is worth what was paid |
+| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing. What an unknown one sold keeps its cost, printed as "price not tested" | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
@@ -2659,6 +2659,9 @@ flowchart LR
 4. Print the coverage of every line, also where it is zero.
 5. Say for each figure who stands behind it: anyone with the public files, the issuer's sealed entries, a counterparty, or only the issuer.
 6. Move both limits by the bridge of [1101] before you split. With 12 cr sold between members the files would allow 41 − 12 = 29 to 70 − 12 = 58 cr.
+7. Look for prices that were left out, too. The list of fills shows what others paid ([403] (12)). Where the report says "price not tested", or a paid price would change a test ([306], [805]), print that price and what the test gives with it.
+
+> **Example, nobody looked.** Lantern calls 10 plates that cost 80 cr "price not tested", so its result shows no loss. The list shows that Vega paid 3.60 cr each for 30 plates at the same station an hour before the close. 80 − 10 × 3.60 = 44 cr should have been written off.
 
 ### 1107 · Seal and samples
 

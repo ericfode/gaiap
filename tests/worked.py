@@ -1357,7 +1357,7 @@ class Reports(Books):
         self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
 
     def test_805_dear_plates(self):
-        self.says(805, "| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing, and what an unknown one sold keeps its cost |")
+        self.says(805, "| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing. What an unknown one sold keeps its cost, printed as \"price not tested\" |")
         first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 700, lot="loan-1", party="vega")]})
         rows = [first, buy("b", DAY, "plate", 20, 400, party="pilot-5"), use("u", 2 * DAY, "plate", 10, "supplies"),
                 count("c", 7 * DAY, 600), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
@@ -1375,8 +1375,8 @@ class Reports(Books):
         found = {}
         for seller, quotes in [(seller, quotes) for seller in ("vega", "stranger-1") for quotes in ([quote("hauler", "ask", 90, 1, DAY)], [])]:
             self.close(begins(600), event("b", "buy", DAY, ship, place="aurora", party=seller), count("c", 7 * DAY, 100), fleet(7 * DAY, **{"1": "1"}), quotes=quotes)
-            found[seller, len(quotes)] = int(self.answer("solvent")["low"])
-        self.settles("D97", found, {("vega", 1): cr(600), ("vega", 0): cr(600), ("stranger-1", 1): cr(600 - 410), ("stranger-1", 0): cr(600)})
+            found[seller, len(quotes)] = [int(self.answer("solvent")["low"]), sum(int(row["amount"]) for row in self.statement["notes"] if "price-not-tested" in (row["kind"], row.get("side")))]
+        self.settles("D97", found, {("vega", 1): [cr(600), 0], ("vega", 0): [cr(600), 0], ("stranger-1", 1): [cr(600 - 410), 0], ("stranger-1", 0): [cr(600), cr(500)]})
 
     def test_805_an_opening_that_nobody_can_show(self):
         self.says(805, "At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.")
