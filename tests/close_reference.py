@@ -47,6 +47,7 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "missing-goods": "a record that shows where the goods went", "uncounted": "a first count", "stale-count": "a count younger than the age limit",
          "count-not-booked": "an entry for the difference between the count and the books", "no-clock": "the time it happened and the time it entered the books",
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
+         "late-opening": "a count of the day on which the books began, or the balance of that day in a log of the game",
          "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
          "friend-paid": "a record that it stays, or a close after the idle limit", "paid-in-lately": "a record that it stays, or a close after the idle limit", "dear-from-friend": "an independent price as high as what was paid, or a write-down",
          "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
@@ -408,7 +409,27 @@ class Close:
         for e in self.now.loose + self.now.all:
             self.chains[self.book.starts[e.id]].append(e)
         for e in self.book.entries:
-            e.proven = any(proof not in self.book.by_id for x in self.chains[self.book.starts[e.id]] for proof in x.evidence)
+            e.proven = bool(self.records(e))
+        for links in map(self.booked, list(self.chains)):
+            for e in links:
+                e.proven = self.proved(links) == len(links)
+
+    def records(self, e):
+        return {proof for proof in e.evidence if proof not in self.book.by_id}
+
+    def booked(self, start):
+        return sorted((e for e in self.chains[start] if e.id in self.now.ids), key=lambda e: e.revision)
+
+    def proved(self, links):
+        left, named, last = collections.Counter(), set(), 0
+        for k, e in enumerate(links):
+            for m in e.moves:
+                for c, d in ends(m):
+                    left[c] += d
+            if self.records(e) - (named if k and not any(left.values()) else set()):
+                last = k + 1
+            named |= self.records(e)
+        return last
 
     def prior(self, measure):
         return pair(measure(self.then), measure(self.again)) if self.then else None
@@ -720,6 +741,10 @@ class Close:
             return False
         last = next((self.count_of(key)[0] for key, (cells, _) in self.spots().items() if c in cells), None)
         return last is not None and last.time >= time
+
+    def counted_early(self, c, time, limit):
+        key = next((key for key, (cells, _) in self.spots().items() if c in cells), None)
+        return any(time <= count.time <= limit and count.seen >= count.before for count, _ in self.looked(key))
 
     def brief(self, key):
         last = self.count_of(key)[0] if key in self.spots() else None

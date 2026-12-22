@@ -634,8 +634,9 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `count-not-booked` | The number that is worse | The number that is better | An entry for the difference |
 | `no-clock` | It belongs here, or does not | the other way round | The times |
 | `asserted` | It did not happen as somebody says | It did | A record |
-| `no-evidence` | The whole entry did not happen | It did | A record |
+| `no-evidence` | The entry did not happen, or a change of it did not | It did | A record |
 | `suspected-repeat` | It is the same event booked twice | Two events | Proof that they are two |
+| `late-opening` | Money of the start that nobody saw then was found later, and goes back | It was there, or it was income of the week in which it was seen | A count of the first day, or its balance in a log |
 | `unknown-party` | A friend who paid too much, owes and never pays, and takes back what it paid in | An independent party | Its kind in the policy |
 | `friend-owes` | It never comes, and what was earned with it neither | It comes | The payment by the cutoff |
 | `friend-paid` | What a friend paid in or paid too much goes back | It stays | A record, or a later close |
@@ -686,6 +687,15 @@ The other story is [uncounted-tank](../examples/close/uncounted-tank): three oxy
 | If the tank is empty | `verdicts/in-stock:oxygen:aurora/low` | 0 |
 | The reason | `doubts/uncounted\|aurora\|oxygen/why` | `turns` |
 | The status | `status` | `provisional` |
+
+In [typed-away](../examples/close/typed-away) a shop sells for 20 cr and owes 50 cr for a repair. Then somebody takes the bill back and shows only the old receipt. That receipt proves the bill.
+
+| What | Where | cr |
+|---|---|---:|
+| The books after that: 20 | `on-the-old-receipt/verdicts/earned/value` | 20.00 |
+| At worst the bill stands: 20 − 50 | `on-the-old-receipt/verdicts/earned/low` | −30.00 |
+| With a note that shows why | `with-a-note/verdicts/earned/low` | 20.00 |
+| Lowered to 5 cr on the same receipt: 20 − 5 | `lower-on-the-same-receipt/verdicts/earned/low` | 15.00 |
 
 `late` shows how much the last three periods were corrected after their cutoffs, for each verdict. If that repeats, this period is expected to be corrected too.
 
@@ -959,7 +969,9 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 |---|---|
 | `low` | `value` − `friendly` + all lows, but what several items take from one thing is at most the thing |
 | An entry without a record | All of it is taken back. With a record, only the moves that are asserted |
+| A changed entry | The truth is its last state with a record, with or without what is only asserted in it, or any later state. The worst and the best of them count. A change that leaves nothing needs a record that the entry did not name before |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
+| `late-opening` | Money from `equity:opening` that was seen later after the first entry than evidence stays fresh. A count of that place within the same time, with a record and with nothing missing, clears it |
 | `suspected-repeat` | Same record, same kind, same moves. Another time or another purpose does not matter |
 | `unknown-party` | One row for each party. It is tested by itself first. Only what turns nothing and stays below the limit may share a row |
 | `round-trip` | The same goods, sold to a party and bought from it within the idle limit, the oldest sale first. The loss is what the purchase cost more than the goods stood at before |

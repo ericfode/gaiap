@@ -1,0 +1,15 @@
+{
+ "journal": "with-a-note.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "2000",
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": "2000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "verdicts/solvent/low": "102000",
+  "verdicts/solvent/value": "102000",
+  "verdicts/pays-debts/low": "102000",
+  "doubts/no-evidence": null
+ }
+}

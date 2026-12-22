@@ -431,7 +431,7 @@ fn doubts(doc: &J) -> R<Check> {
         for line in rows(row, "lines")? { largest = largest.max(maybe(line, "amount")?.unwrap_or(0)); }
         let size = match word(row, "kind")? {
             "unidentified-receipt" | "unidentified-payment" | "missing-goods" | "impairment-indicated" | "price-not-tested" | "sits-still" => Some(largest),
-            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" | "late-receipts" => Some(largest.max(worth.unwrap_or(0))),
+            "no-clock" | "asserted" | "no-evidence" | "suspected-repeat" | "late-opening" | "late-receipts" => Some(largest.max(worth.unwrap_or(0))),
             "unknown-party" if !folded(row) => {
                 for shift in rows(row, "shifts")? { for key in ["low", "high"] { largest = largest.max(maybe(shift, key)?.unwrap_or(0).abs()); } }
                 Some(largest)

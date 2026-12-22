@@ -1,0 +1,10 @@
+{
+ "journal": "seen-in-time.journal.ndjson",
+ "values": {
+  "verdicts/solvent/low": "30000",
+  "verdicts/solvent/value": "30000",
+  "verdicts/solvent/high": "30000",
+  "verdicts/pays-debts/low": "30000",
+  "doubts/late-opening": null
+ }
+}

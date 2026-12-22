@@ -1293,7 +1293,7 @@
         "kind": {
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
-            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip", "unpriced-cost",
+            "suspected-repeat", "late-opening", "unknown-party", "friend-owes", "friend-paid", "paid-in-lately", "dear-from-friend", "round-trip", "unpriced-cost",
             "impairment-indicated", "price-not-tested", "sits-still", "claimed-result", "late-receipts"
           ]
         },

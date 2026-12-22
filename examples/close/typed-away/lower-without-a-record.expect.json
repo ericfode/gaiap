@@ -1,0 +1,17 @@
+{
+ "journal": "lower-without-a-record.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "-3000",
+  "verdicts/earned/value": "1500",
+  "verdicts/earned/high": "1500",
+  "verdicts/pays:purpose:shop/low": "-3000",
+  "verdicts/pays:purpose:shop/value": "1500",
+  "verdicts/pays:purpose:shop/high": "1500",
+  "verdicts/solvent/low": "97000",
+  "verdicts/solvent/value": "101500",
+  "verdicts/pays-debts/low": "97000",
+  "doubts/no-evidence|-|-|shop/shifts/earned/low": "-4500",
+  "doubts/no-evidence|-|-|shop/shifts/earned/high": "0",
+  "doubts/no-evidence|-|-|shop/count": "1"
+ }
+}

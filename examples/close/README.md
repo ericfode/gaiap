@@ -84,6 +84,8 @@ A folder with several reports names each one: `week-1.policy.json` goes with `we
 | [gaps](gaps) | Missing clocks, missing records, one receipt under two entries, names that the policy does not know |
 | [no-record](no-record) | A sale without a record happened or did not. One receipt stands under two entries |
 | [first-entry](first-entry) | An opening without a record: the debts are believed, the assets are not |
+| [late-purse](late-purse) | Money of the start that somebody saw only on day 3 |
+| [typed-away](typed-away) | A bill of 50 cr is taken back: with a note, with nothing, or with its own old receipt |
 | [small-gaps](small-gaps) | Three small gaps, just above and just at the limit |
 | [quiet-and-unsaid](quiet-and-unsaid) | A purpose where nothing happened, and a goal that nobody measured |
 

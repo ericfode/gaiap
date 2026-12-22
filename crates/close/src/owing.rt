@@ -27,6 +27,7 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
     let mut books = books(doc, &kinds)?;
     let mut friends: BTreeMap<&'a str, (Reach<'a>, Reach<'a>)> = BTreeMap::new();
     let mut strangers = (Reach::new(), Reach::new());
+    let mut brought = 0;
     let steady = steady(doc)?;
     let trees = [("purposes", "purpose", ups(doc, "purposes")?), ("places", "place", ups(doc, "places")?)];
     for row in rows(doc, "trust")? {
@@ -36,6 +37,7 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
         let (owes, paid) = (owes(row, &steady, &trees)?, paid(row)?);
         if !matches!(kind, "related" | "unknown") { check.same(&format!("{party}:only-paid-in"), owes.rest + num(row, "paidAbove")? + rows(row, "owes")?.len() as i128 + rows(row, "unpaid")?.len() as i128, 0); }
         if kind != "unknown" { friends.insert(party, (owes, paid)); } else {
+            brought += num(row, "paidIn")? - num(row, "paidInMoney")?;
             strangers.0.add(owes);
             strangers.1.add(paid);
         }
@@ -44,7 +46,7 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
     let mut dear = 0;
     for row in rows(doc, "dear")? { if word(row, "kind")? == "unknown" { dear += num(row, "open")?; } }
     *strangers.1.lows.entry("solvent".to_string()).or_insert(0) += dear;
-    let loose = strangers.0.rest > 0 && dear > 0 || strangers.0.rest > 0 && books.wrong.keys().any(|party| kinds.get(party).copied().unwrap_or("unknown") == "unknown");
+    let loose = strangers.0.rest + brought > 0 && dear > 0 || strangers.0.rest > 0 && books.wrong.keys().any(|party| kinds.get(party).copied().unwrap_or("unknown") == "unknown");
     doubts(doc, &mut check, &books, friends, strangers, loose)?;
     Ok(check)
 }

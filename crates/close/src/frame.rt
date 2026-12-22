@@ -27,6 +27,7 @@ pub struct Frame<'a> {
     later: BTreeMap<u32, Vec<u32>>,
     shown: Vec<bool>,
     proven: Vec<bool>,
+    sure: BTreeMap<u32, usize>,
     related: Vec<bool>,
 }
 
@@ -72,7 +73,7 @@ impl<'a> Frame<'a> {
         }
         let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
         let heads = CHART.iter().map(|c| first(c)).collect();
-        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), related: Vec::new() };
+        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), sure: BTreeMap::new(), related: Vec::new() };
         frame.link();
         frame
     }
@@ -87,12 +88,32 @@ impl<'a> Frame<'a> {
         for at in revised { self.later.entry(chains[at]).or_insert_with(Vec::new).push(at as u32); }
         let record = |sym: Sym| spots.get(sym.0 as usize).copied().unwrap_or(u32::MAX) == u32::MAX;
         let shown: Vec<bool> = (0..self.order.len()).map(|at| self.entry(at).evidence.iter().any(|x| record(*x))).collect();
-        let mut proven = vec![false; self.order.len()];
-        for at in 0..self.order.len() { if shown[at] && stage(self.entry(at), &self.p.period) != Stage::Hidden { proven[chains[at] as usize] = true; } }
+        self.chains = chains;
+        let mut proven = shown.clone();
+        let mut sure = BTreeMap::new();
+        for start in self.later.keys() {
+            let links = self.booked(*start as usize);
+            let last = self.settled(&links, record);
+            for at in &links { proven[*at] = last == links.len(); }
+            sure.insert(*start, last);
+        }
         let tied: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
         self.related = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| tied[m.from as usize] || tied[m.to as usize])).collect();
-        (self.shown, self.proven) = (shown, proven);
-        self.chains = chains;
+        (self.shown, self.proven, self.sure) = (shown, proven, sure);
+    }
+
+    fn settled(&self, links: &[usize], record: impl Fn(Sym) -> bool) -> usize {
+        let mut left: BTreeMap<usize, i128> = BTreeMap::new();
+        let mut named: Vec<Sym> = Vec::new();
+        let mut last = 0;
+        for (k, at) in links.iter().enumerate() {
+            let e = self.entry(*at);
+            for m in &e.moves { for (cell, delta) in ends(m) { *left.entry(cell).or_insert(0) += delta; } }
+            let gone = k > 0 && left.values().all(|v| *v == 0);
+            if e.evidence.iter().any(|x| record(*x) && !(gone && named.contains(x))) { last = k + 1; }
+            named.extend(e.evidence.iter().copied());
+        }
+        last
     }
 
     pub fn chain(&self, at: usize) -> usize { self.chains[at] as usize }
@@ -101,7 +122,13 @@ impl<'a> Frame<'a> {
 
     pub fn shown(&self, at: usize) -> bool { self.shown[at] }
 
-    pub fn bare(&self, at: usize) -> bool { !self.proven[self.chain(at)] }
+    pub fn bare(&self, at: usize) -> bool { !self.proven[at] }
+
+    pub fn sure(&self, at: usize) -> usize { self.sure.get(&self.chains[at]).copied().unwrap_or(self.shown[at] as usize) }
+
+    pub fn booked(&self, at: usize) -> Vec<usize> {
+        self.links(at).into_iter().filter(|link| matches!(stage(self.entry(*link), &self.p.period), Stage::Before | Stage::During)).collect()
+    }
 
     pub fn related(&self, at: usize) -> bool { self.related[at] }
 

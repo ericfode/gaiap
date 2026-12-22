@@ -1,0 +1,14 @@
+{
+ "journal": "word-of-mouth.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "0",
+  "verdicts/earned/value": "1500",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": "0",
+  "verdicts/pays:purpose:shop/value": "1500",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "doubts/asserted|-|-|shop/shifts/earned/low": "-1500",
+  "doubts/asserted|-|-|shop/shifts/earned/high": "500",
+  "doubts/asserted|-|-|shop/count": "2"
+ }
+}

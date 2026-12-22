@@ -39,6 +39,7 @@ pub struct Spot {
     booked: i128,
     gained: i128,
     gone: i128,
+    shown: Option<u64>,
     end: u64,
     fresh: u64,
 }
@@ -46,6 +47,7 @@ pub struct Spot {
 pub struct Counts {
     pub spots: Vec<Spot>,
     pub strays: BTreeMap<usize, bool>,
+    pub began: Option<u64>,
     index: BTreeMap<Key, usize>,
 }
 
@@ -106,12 +108,12 @@ impl Counts {
         let mut marks = Vec::new();
         for cell in 0..size { if let Some(key) = marked(f, cell, &found) { marks.push((cell, key)); } }
         for (cell, key) in &marks { found.entry(key.clone()).or_insert_with(|| fresh(*cell)); }
-        let mut counts = Counts { spots: Vec::new(), strays: BTreeMap::new(), index: BTreeMap::new() };
+        let mut counts = Counts { spots: Vec::new(), strays: BTreeMap::new(), began: None, index: BTreeMap::new() };
         let mut cells = Marked { of: vec![usize::MAX; size], mark: vec![usize::MAX; size], register: vec![usize::MAX; size] };
         for (key, (place, lot, own)) in found {
             for cell in &own { cells.of[*cell] = counts.spots.len(); }
             counts.index.insert(key.clone(), counts.spots.len());
-            counts.spots.push(Spot { unit: key.0, place, lot, kept: key.3, cost: 0, last: None, late: None, failed: None, next: None, booked: 0, gained: 0, gone: 0,
+            counts.spots.push(Spot { unit: key.0, place, lot, kept: key.3, cost: 0, last: None, late: None, failed: None, next: None, booked: 0, gained: 0, gone: 0, shown: None,
                 closing: own.iter().map(|cell| view.closing(*cell)).sum(), end: view.period.to, fresh: f.p.limits.fresh });
         }
         for (cell, key) in marks {
@@ -132,6 +134,13 @@ impl Counts {
         kept(f, cell).and_then(|key| self.index.get(&key)).and_then(|at| self.spots[*at].last.as_ref()).is_some_and(|count| count.time >= time)
     }
 
+    pub fn missed(&self, f: &Frame, cell: usize, at: usize) -> bool {
+        let e = f.entry(at);
+        let (Some(began), Some(time), Some(seen)) = (self.began, e.effective, e.observed.or(e.effective)) else { return false };
+        let shown = kept(f, cell).and_then(|key| self.index.get(&key)).and_then(|at| self.spots[*at].shown);
+        seen - began > f.p.limits.fresh && shown.is_none_or(|count| count < time)
+    }
+
     fn follow(&mut self, f: &Frame, view: &View, cells: &Marked) {
         let size = self.spots.len();
         let mut now = Moment { time: 0, books: vec![0; size], seen: vec![0; size], booked: BTreeMap::new(), told: BTreeMap::new() };
@@ -141,6 +150,7 @@ impl Counts {
             let (late, beyond) = (view.stages[at] == Stage::Hidden && time <= view.period.to, time > view.period.to);
             if !view.visible(at) && !late && !(beyond && matches!(e.admitted, Some(told) if told <= view.period.known)) { continue; }
             if time != now.time { self.settle(&mut now, time); }
+            if view.visible(at) && self.began.is_none() { self.began = Some(time); }
             let told = told(f, view, at, late, cells);
             for ((spot, failed), _) in &told {
                 if !late { now.told.insert((*spot, *failed), at); } else if !failed { self.spots[*spot].late = Some(at); }
@@ -173,6 +183,7 @@ impl Counts {
             }
             let (seen, after, booked) = (now.seen[*spot], now.books[*spot], now.booked.get(spot).copied().unwrap_or(0));
             let count = Count { time: now.time, seen, before: after - booked - row.booked, after, entry: *at };
+            if self.began.is_some_and(|began| now.time - began <= row.fresh) && seen >= count.before { row.shown = Some(now.time); }
             if !beyond {
                 row.last = Some(count);
                 row.gained = 0;

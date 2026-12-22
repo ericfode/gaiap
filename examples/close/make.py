@@ -1558,6 +1558,54 @@ def first_entry():
 
 
 @case
+def typed_away():
+    purse, owed = "asset:cash place=treasury", "liability:payable lot=bill-1 party=vega"
+    sale = entry("sale", "earn", DAY, [mv(2000, "cr", "revenue:service", purse)], purpose="shop", party="vega")
+    bill = entry("bill", "spend", 2 * DAY, [mv(5000, "cr", owed, "expense:upkeep")], purpose="shop")
+    less = lambda amount, evidence: entry("again", "spend", 2 * DAY, [mv(amount, "cr", "expense:upkeep", owed)], known=5 * DAY, corrects="bill", revision=2, evidence=evidence, purpose="shop")
+    said = entry("sale", "earn", DAY, [mv(2000, "cr", "revenue:service", purse, "asserted")], purpose="shop", party="vega")
+    lower = entry("sale-again", "earn", DAY, [mv(500, "cr", purse, "revenue:service", "asserted")], known=5 * DAY, corrects="sale", revision=2, evidence=[], purpose="shop", party="vega")
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("shop", aim="earn")])
+    books = lambda *more, cash_left=102000: [entry("open", "open", 0, cash(100000)), *more, count("count-cash", 7, cash_left, "cr", "treasury")]
+    ends = lambda low, value, high: {f"verdicts/{name}/{end}": amount for name in ("earned", "pays:purpose:shop") for end, amount in (("low", low), ("value", value), ("high", high))}
+    owes = lambda low, value: {"verdicts/solvent/low": low, "verdicts/solvent/value": value, "verdicts/pays-debts/low": low}
+    doubt = lambda kind, low, high, count: {f"doubts/{kind}|-|-|shop/shifts/earned/low": low, f"doubts/{kind}|-|-|shop/shifts/earned/high": high, f"doubts/{kind}|-|-|shop/count": count}
+    return [("bill", books(sale, bill), rules, {**ends(-3000, -3000, -3000), **owes(97000, 97000), "doubts/no-evidence": None}),
+            ("with-a-note", books(sale, bill, less(5000, ["note-1"])), rules, {**ends(2000, 2000, 2000), **owes(102000, 102000), "doubts/no-evidence": None}),
+            ("lower-on-the-same-receipt", books(sale, bill, less(4500, ["proof-bill"])), rules, {**ends(1500, 1500, 1500), **owes(101500, 101500), "doubts/no-evidence": None}),
+            ("without-a-record", books(sale, bill, less(5000, [])), rules, {**ends(-3000, 2000, 2000), **owes(97000, 102000), **doubt("no-evidence", -5000, 0, 1), "doubts/no-evidence|-|-|shop/amount": 5000,
+                                                                          "doubts/no-evidence|-|-|shop/turns/0": "earned"}),
+            ("on-the-old-receipt", books(sale, bill, less(5000, ["proof-bill"])), rules, {**ends(-3000, 2000, 2000), **owes(97000, 102000), **doubt("no-evidence", -5000, 0, 1)}),
+            ("lower-without-a-record", books(sale, bill, less(4500, [])), rules, {**ends(-3000, 1500, 1500), **owes(97000, 101500), **doubt("no-evidence", -4500, 0, 1)}),
+            ("word-of-mouth", books(said, lower, cash_left=101500), rules, {**ends(0, 1500, 2000), **doubt("asserted", -1500, 500, 2)})]
+
+
+@case
+def late_purse():
+    first = entry("open", "open", 0, [*cash(10000), mv(30000, "cr", "liability:borrowed lot=loan-1 party=vega", "equity:opening")])
+    purse = lambda at, seen, **more: entry("purse", "open", at, cash(50000, "purse"), seen=seen, **more)
+    look = lambda day, before=0: count(f"purse-{day}", day, 50000, "cr", "purse", before)
+    till = count("count-cash", 7, 10000, "cr", "treasury")
+    places = [*PLACES, {"id": "purse", "parent": None, "kind": "pilot"}]
+    rules = policy(7 * DAY, places=places, parties=PARTIES)
+    solvent = lambda low, value=30000: {"verdicts/solvent/low": low, "verdicts/solvent/value": value, "verdicts/solvent/high": value, "verdicts/pays-debts/low": low}
+    found = {**solvent(10000 - 30000), "doubts/late-opening|purse/amount": 50000, "doubts/late-opening|purse/shifts/solvent/low": -50000, "doubts/late-opening|purse/shifts/earned/high": 50000,
+             "verdicts/earned/value": 0, "verdicts/earned/low": 0, "verdicts/earned/high": 50000, "doubts/late-opening|purse/lines/0/line": "cash", "doubts/late-opening|purse/lines/0/amount": 50000}
+    early = entry("purse-first", "count", DAY // 2, [mv(1, "count", "memo:contra", "memo:counted"), mv(50000, "cr", "memo:contra", "memo:counted")], place="purse")
+    sure = {**solvent(30000), "doubts/late-opening": None}
+    week = policy(14 * DAY, start=7 * DAY, places=places, parties=PARTIES)
+    later = [count("count-cash", 14, 10000, "cr", "treasury"), count("purse-14", 14, 50000, "cr", "purse")]
+    return [("opened-on-day-3", [first, purse(3 * DAY, 3 * DAY), look(3), look(7, 50000), till], rules, found),
+            ("seen-on-day-3", [first, purse(0, 3 * DAY), look(3), look(7, 50000), till], rules, found),
+            ("seen-in-time", [first, purse(0, DAY // 2), look(7), till], rules, sure),
+            ("counted-in-time", [first, purse(0, 3 * DAY), early, look(7, 50000), till], rules, sure),
+            ("without-a-record", [first, purse(0, 3 * DAY, evidence=[]), look(3), look(7, 50000), till], rules, {**found, "doubts/no-evidence": None}),
+            ("not-even-counted", [first, purse(0, 3 * DAY, evidence=[]), till], rules, {**solvent(10000 - 30000), "doubts/late-opening": None, "doubts/no-evidence/shifts/solvent/low": -50000,
+                                                                                        "doubts/uncounted|purse/shifts/solvent/low": -50000}),
+            ("a-week-later", [first, purse(0, 3 * DAY), *later], week, {**solvent(10000 - 30000), "doubts/late-opening|purse/shifts/earned": None, "verdicts/earned/firm": True})]
+
+
+@case
 def dear_stranger():
     purse = "asset:cash place=treasury"
     bought = lambda party: [entry("open", "open", 0, cash(60000)),

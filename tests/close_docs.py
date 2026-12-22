@@ -100,7 +100,7 @@ def stories(program, find):
     checked, seen = 0, {}
     for name, head, rows in tables(STATEMENT.read_text()):
         for row in rows if head[:2] == ["What", "Where"] else ():
-            path = re.fullmatch(r"`([a-z]+(?:/[^`]+)?)`", row[1])
+            path = re.fullmatch(r"`([a-z-]+(?:/[^`]+)?)`", row[1])
             assert path and name, f"docs/statement.md: {row} names no place in the statement of a story"
             folder, where = ROOT / "examples" / "close" / name, path[1].replace("\\|", "|")
             first, _, rest = where.partition("/")

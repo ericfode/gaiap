@@ -217,8 +217,27 @@ class Maker:
         if r.random() < 0.6:
             moves.append(self.move("money"))
         told = int(prior["admittedMs"]) + r.choice((0, 1, 2, 5)) * HALF
-        row = self.add(r.choice((prior["kind"], "method")), moves, at=prior["at"], time=int(prior["effectiveMs"]), corrects=prior["id"], revision=prior["revision"] + 1, admitted=told)
+        row = self.add(r.choice((prior["kind"], "method")), moves, at=prior["at"], time=int(prior["effectiveMs"]), corrects=prior["id"], revision=prior["revision"] + 1, admitted=told, evidence=self.proof_again(prior))
         self.note_open(row)
+
+    def proof_again(self, prior):
+        return self.r.choice((None, None, [], prior["evidence"], [*prior["evidence"], f"proof-{len(self.rows)}"])) if self.sloppy else None
+
+    def reopens(self):
+        r = self.r
+        if not self.sloppy:
+            return
+        time = r.choice((0, 0, 0, 1, 3, 6)) * HALF
+        seen = time + r.choice((0, 1, 2, 3, 9)) * HALF
+        opened = move(self.amount(), "cr", end("equity:opening"), end(r.choice(("asset:cash", "asset:cash", "asset:restricted")), place=r.choice(PLACES)), r.choice(("observed", "observed", "asserted")))
+        row = self.add("open", [opened], at={}, time=time, admitted=seen + r.choice((0, 1)) * HALF)
+        row.update(effectiveMs=str(time), observedMs=str(seen), admittedMs=row["admittedMs"] or str(seen))
+        for asked in ("amount", "from") if r.random() < 0.2 else ():
+            self.looks_at(opened["to"].get("place"), int(opened["amount"]) - (asked == "amount"), r.choice((time, seen)), seen)
+
+    def looks_at(self, place, size, time, told):
+        contra, counted = end("memo:contra"), end("memo:counted")
+        self.add("count", [m for m in (move(1, "count", contra, counted), move(size, "cr", contra, counted)) if m["amount"] != "0"], at={"place": place} if place else {}, time=time, admitted=max(told, time))
 
     def fallback(self):
         return {"unit": "cr", "amount": "1", "from": {"account": "equity:contributed"}, "to": {"account": "asset:cash"}, "basis": "observed", "clears": None}
@@ -243,7 +262,7 @@ class Maker:
             m["to"] = {**m["to"], "account": r.choice(("asset:cash", "asset:stock")) if m["unit"] == "cr" else "held:free"}
         self.add("open", opening, time=0, admitted=0)
         self.rows[0].update(effectiveMs="0", observedMs="0", admittedMs="0")
-        steps = (self.anything, self.anything, self.trade, self.trade, self.craft, self.craft, self.count, self.clear, self.correct, self.twin)
+        steps = (self.anything, self.anything, self.trade, self.trade, self.craft, self.craft, self.count, self.clear, self.correct, self.twin, self.reopens)
         for _ in range(r.choice((3, 8, 15, 30))):
             r.choice(steps)()
         lines = [json.dumps(row, separators=(",", ":")) for row in self.rows]
@@ -325,8 +344,9 @@ class Story(Maker):
 
     def put(self, kind, moves, at=None, late=(0, 0, 0, HALF), after=0, **more):
         moves = [m for m in moves if m["amount"] != "0"]
+        proof = more.pop("proof", None)
         row = self.add(kind, moves, at={k: v for k, v in (at or {}).items() if v}, time=more.pop("time", self.clock), admitted=max(self.clock + self.r.choice(late), after),
-                       evidence=[] if self.r.random() < self.bare else [f"proof-{len(self.rows)}"], **more)
+                       evidence=proof if proof is not None else [] if self.r.random() < self.bare else [f"proof-{len(self.rows)}"], **more)
         self.note_open(row)
         return row
 
@@ -527,6 +547,18 @@ class Story(Maker):
         paid, at = self.r.randrange(1, 60), {**self.about(), "place": self.r.choice(PLACES[:2])}
         self.cash += paid
         self.put("serve", [move(paid, "cr", end(self.r.choice(SERVICES)), end("asset:cash", place="treasury"))], at=at)
+
+    def retypes(self):
+        r, done = self.r, {row["corrects"] for row in self.rows}
+        plain = [row for row in self.rows if row["id"] not in done and row["kind"] in ("serve", "spend") and None not in (row["effectiveMs"], row["admittedMs"])]
+        if not plain:
+            return
+        prior = r.choice(plain[-6:])
+        parts = [(int(m["amount"]), m) for m in prior["moves"]]
+        back = [{**m, "amount": str(amount if whole else max(1, amount // 3)), "from": m["to"], "to": m["from"], "basis": r.choice((m["basis"], "asserted"))} for whole in (r.random() < 0.6,) for amount, m in parts]
+        for m in back:
+            self.cash += int(m["amount"]) * ((m["to"]["account"] == "asset:cash") - (m["from"]["account"] == "asset:cash"))
+        self.put(prior["kind"], back, at=prior["at"], time=int(prior["effectiveMs"]), corrects=prior["id"], revision=prior["revision"] + 1, after=int(prior["admittedMs"]), proof=self.proof_again(prior))
 
     def equips(self, key=None, party=None):
         r, key = self.r, key or self.r.choice(ITEMS)
@@ -843,7 +875,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.comes_home, self.tends, self.tends, self.lists, self.clocks)
+                 self.serves, self.spends, self.retypes, self.reopens, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.comes_home, self.tends, self.tends, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()

@@ -1,0 +1,12 @@
+{
+ "journal": "not-even-counted.journal.ndjson",
+ "values": {
+  "verdicts/solvent/low": "-20000",
+  "verdicts/solvent/value": "30000",
+  "verdicts/solvent/high": "30000",
+  "verdicts/pays-debts/low": "-20000",
+  "doubts/late-opening": null,
+  "doubts/no-evidence/shifts/solvent/low": "-50000",
+  "doubts/uncounted|purse/shifts/solvent/low": "-50000"
+ }
+}
