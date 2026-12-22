@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 330 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 32 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 34 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 62 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -375,6 +375,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P50 | Bids cover 6 of the 10 plates that a job will give. How much of the job is tested? | Implementer | The share of the 6 in what it has cost and still costs | [306] | settled |
 | P51 | Goods are past their limit, and bids are below their cost. Are both write-downs booked? | Implementer, lender | What sits still comes first, and only the rest is tested against bids. Nothing is lost twice | [318], [306], [805] | settled, needs code |
 | P52 | An initiative has no end. Is it `unfinished` for ever? | Implementer, leader | Never. Like a standing service it is judged for the period alone | [607], [1001] | settled, needs code |
+| P53 | A report for each day: what comes once a week is one-time in every one of them | Lender, implementer | Look-backs take at least 7 days for each period | [806], [602] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -532,6 +533,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D59 | An order that began before the period, `flow` and `close` | Judged by all it used and brought back since its first entry | By the period alone: +30 cr and `pays`, although all of it is −10 cr. `flow` adds up its goals from the start already | [607] | settled, needs code |
 | D60 | An initiative that misses its goal, `flow` | Judged for the period, `costs` | `unfinished` in every report | [607], [1001] | settled, needs code |
 | D61 | What a place ties up, `close` | The average over the period. The test looks for it as `average` beside `holds` | What lies there at the end | [602] | settled, needs code |
+| D62 | Reports shorter than a week, `close` and `flow` | Each of the three periods before is at least 7 days long | As short as the report. A weekly loss is one-time every day, and three days of use are all that "for use" covers | [806], [602], [306] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

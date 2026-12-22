@@ -715,6 +715,17 @@ class Reports(Books):
         self.assertEqual([row["line"], row["amount"], row["repeatsBy"]], ["support", str(cr(100)), "history"])
         self.settles("D35", row["repeats"], False)
 
+    def test_806_a_report_for_each_day(self):
+        self.says(806, "each of them is at least 7 days long")
+        fines = [spend(f"p{number}", time, "penalty", amount) for number, (time, amount) in enumerate(((3 * DAY, 40), (17 * DAY, 35), (21 * DAY + HOUR, 55)))]
+        eaten = [use(f"u{number}", (number * 7 + 3) * DAY, "plate", units, "supplies") for number, units in enumerate((20, 30, 10))]
+        self.close(begins(1000, goods("plate", 1060, 3180, place="aurora")), *fines, *eaten, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}],
+                   period={"fromMs": str(21 * DAY), "toMs": str(22 * DAY), "knownByMs": str(23 * DAY)})
+        [line], [pile] = self.statement["performance"], self.statement["values"]
+        self.assertEqual([line["line"], line["amount"], line["repeatsBy"], pile["units"]], ["penalties", str(cr(55)), "history", "1000"])
+        still = [row["amount"] for row in self.flows["findings"] if row["kind"] == "still-stock"]
+        self.settles("D62", [line["repeats"], pile["untested"], still], [True, "940", [str(cr(2820))]])
+
     def test_403_gravel_takes_no_cost(self):
         self.says("403.1", "| A trip that also brings gravel | 50 | 10 crystals worth 100 | 40 gravel | Crystals 50. The gravel is unpriced |")
         self.trip(goods("crystal", 10), goods("gravel", 40), quotes=[quote("crystal", "bid", 10, 10, HOUR)])

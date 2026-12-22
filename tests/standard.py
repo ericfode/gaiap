@@ -1965,6 +1965,16 @@ class Examples(Text):
         self.row("806", "Closing", cash[7])
         self.has("806", f"A reader who sees only {cash[0]} and {cash[7]} misses that the station nearly ran dry.")
 
+    def test_806_a_report_for_each_day(self):
+        lost, today, now = {3: 40, 17: 35}, 21, 55
+        def before(length):
+            return [sum(amount for day, amount in lost.items() if today - back * length < day <= today - (back - 1) * length) for back in (3, 2, 1)]
+        weeks = before(max(1, 7))
+        self.assertEqual([weeks, before(1)], [[40, 0, 35], [0, 0, 0]])
+        self.assertEqual([repeats(weeks, now), repeats(before(1), now)], [True, False])
+        self.has("806", f"Lantern lost ships of {weeks[0]}, {weeks[1]} and {weeks[2]} cr in the last three weeks, and one of {now} cr today. Nothing was lost in the last three days, "
+                 f"so day by day every loss would be called one-time. Week by week {weeks[0]} and {weeks[2]} cr are above {now} ÷ 10 = {exact(now * 10)} cr, and the loss repeats.")
+
     def test_806_seen_and_not_said(self):
         end, seen, cutoff, booked, lost = 7, 8, 9, 10, 40
         self.assertTrue(end < seen <= cutoff < booked)

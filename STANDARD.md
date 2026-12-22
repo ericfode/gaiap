@@ -808,7 +808,7 @@ flowchart LR
 
 **Stock for use keeps its cost until it is used. Stock for sale may never stand above what it would bring.**
 
-1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale. "For use" covers what the last three periods used, or the floor of [501] if that is more. Print the rest as "price not tested".
+1. Say for each item and place whether it is for use or for sale, with a date. What nobody declared is for sale. "For use" covers what the last three periods ([806] (6)) used, or the floor of [501] if that is more. Print the rest as "price not tested".
 2. At the close, compare stock for sale with what it would bring: independent bids ([403]) for as many units as they cover, less fees, tax and freight to get there. If nobody stated the rate of a fee or tax, take what the last own sale there paid. What is still unknown is left out, and the report says "at most".
 3. Test each pool ([303]) by itself, the one with the dearest units first. Each takes the best bids that are left. If the covered units would bring less than their cost, write the difference off. What leaves the pool later leaves at the lower cost.
 4. Units that no bid covers keep their cost. Print them as "price not tested".
@@ -1401,7 +1401,7 @@ flowchart TD
 4. By the deadline every floor holds at its place, and the group has as much of every item, and as many ships of each kind, as at the start of the period. So the plan replaces what was sold, used and lost, and what the replacements use up themselves ([506]). What only moved between own places is not missing.
 5. Goods bought during the period are steps already done, at the average price that was paid. What was bought beyond the units that left and the units that were missing to the floor is new stock. It is no part of the plan.
 6. The cost of the plan is the cash of all its steps, at independent prices ([403]), with taxes, fees and repairs. Too little cash does not make a plan fail. It shows in [504].
-7. If losses came in at least two of the last three periods, this one included, the plan also pays what their average is above the loss of this period.
+7. If losses came in at least two of the last three periods ([806] (6)), this one included, the plan also pays what their average is above the loss of this period.
 8. Without a plan, buy what is missing at the place itself, the cheapest independent offers first: up to each floor, then up to the old amount.
 9. The verdict speaks about the plan that is printed. Compare buying, making and fetching before you choose one. Anybody may hand in a better one.
 10. A plan that fails says nothing about other plans. For each floor add up what lies there, what is offered there, what pilots with ships could bring and what slots could make by the deadline, as if no other floor needed any of it. Only if even that is too little is the service physically short. If the floors hold and the old amounts do not come back, the group draws on its capital.
@@ -1643,7 +1643,7 @@ flowchart LR
 
 1. Show revenue from outside, support ([301], [312]), cost of sales, operating costs by kind, write-downs, losses with their cause ([309]), recoveries, finance costs, tax and the net result.
 2. Show dealings with related and unknown parties on rows of their own below each line ([317]).
-3. A line repeats if at least two of the three periods before had at least a tenth of this period's amount. Otherwise it is one-time.
+3. A line repeats if at least two of the three periods before ([806] (6)) had at least a tenth of this period's amount. Otherwise it is one-time.
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
@@ -2122,7 +2122,8 @@ The verdict changes, so 5 cr are material here.
 3. List what happened between the end of the period and the knowledge cutoff and matters for it: large deals that were undone, loans repaid, goods that came back or went back, ships lost, counts that found something else than the books.
 4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
 5. Print how many entries, and how many credits, were admitted after the end of the period. Print which corrections ([204]) had been observed before the cutoff of the report they correct. Somebody knew, and the report did not say so.
-6. Choose an end at which somebody else counts for you.
+6. Where a rule looks back over periods ([306], [503], [602]), each of them is at least 7 days long. An average is then taken for as many days as the report has.
+7. Choose an end at which somebody else counts for you.
 
 | The period ends | What you get for nothing |
 |---|---|
@@ -2138,6 +2139,8 @@ Goods, tanks and the treasury need a count of your own either way.
 | Closing | 152 |
 
 A reader who sees only 100 and 152 misses that the station nearly ran dry.
+
+> **Example, a report for each day.** Lantern lost ships of 40, 0 and 35 cr in the last three weeks, and one of 55 cr today. Nothing was lost in the last three days, so day by day every loss would be called one-time. Week by week 40 and 35 cr are above 55 ÷ 10 = 5.50 cr, and the loss repeats.
 
 > **Example, seen and not said.** The report for days 1 to 7 let evidence in until day 9. A loss of 40 cr was seen on day 8 and booked on day 10. The next report prints it as a correction that had been seen 9 − 8 = 1 day before the cutoff.
 
@@ -3077,7 +3080,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
-| [806] | none | Fixed length and cutoff, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
+| [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
 | [1001] | Register of work | Standing services. Aim, goals and end date before the work, what was reached before beside the goal, relabeling with a date | Forward | A goal written after the result is always met |
