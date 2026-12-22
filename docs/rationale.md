@@ -62,7 +62,7 @@ Everything else in the tables below is work for a program, or for a group that s
 | [105] | Six questions in one order | *By the label of the receipt*: it says how it was paid, not why.<br/>*All that comes in is income*: loans and gifts would be earnings | Other side, terms | A thought per odd receipt |
 | [106] | One amount, one cell to one other cell | *Postings, many to many*: nobody can follow a credit through them.<br/>*Money here, goods in another system*: goods get lost in between | One row per amount | "From, to, how much" |
 | [107] | One chart with codes for money, goods, hours and results | *Own accounts and a mapping*: every mapping is a second standard.<br/>*A code per item or mission*: the dimensions do that | The chart | About ten codes |
-| [108] | Six dimensions, and missing stays missing | *Free tags*: two words for one thing.<br/>*More of them, such as ship, route, skill*: lot and purpose already name them.<br/>*Spread what has no purpose*: hides how much nobody planned.<br/>*Hours as the pilot calls them*: nobody calls it idle to sit still | The purpose, written into the order | Place and item |
+| [108] | Six dimensions, and missing stays missing | *Free tags*: two words for one thing.<br/>*More of them, such as ship, route, skill*: lot and purpose already name them.<br/>*Spread what has no purpose*: hides how much nobody planned.<br/>*Hours as the pilot calls them*: nobody calls it idle to sit still.<br/>*An entry without a pilot is nobody's*: one more word left out would hide the fuel, although the ship that burned it is known | The purpose, written into the order | Place and item |
 
 </details>
 

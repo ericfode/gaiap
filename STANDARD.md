@@ -1816,7 +1816,7 @@ Aurora earns more. A credit at Borealis earns more.
 | Boundary | Who is inside, who is left out, what each member put in, took out, holds and is owed | [101], [1009] |
 | Choices | Policy, limits, cost pools, changes of a rule or a choice | [303], [318], [803] |
 | Purposes | Baseline and goals with the date they were set, what was moved to another purpose, share of costs with a purpose, share of sales with a known party | [108], [501], [1001], [1002] |
-| Gaps | Unexplained lines, unpriced goods, stock and things from unknown sellers whose price was not tested | [203], [303], [306], [805] |
+| Gaps | Unexplained lines, unpriced goods, stock and things for use whose price was not tested | [203], [303], [306], [805] |
 | Evidence | Uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
 | Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
