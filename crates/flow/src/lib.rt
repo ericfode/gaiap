@@ -26,9 +26,10 @@ pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--rows N
        gaiap flows JOURNAL.ndjson POLICY.json --trace ENTRY | --origin KEY | --end END [--purpose ID] [--rows N|all]";
 
 const ASKS: [&str; 4] = ["--trace", "--origin", "--end", "--purpose"];
+const ROWS: usize = 25;
 
 pub fn cli(args: &[String]) -> R<String> {
-    let (mut files, mut asks, mut most, mut at) = (Vec::new(), Vec::new(), 200, 0);
+    let (mut files, mut asks, mut most, mut at) = (Vec::new(), Vec::new(), ROWS, 0);
     while at < args.len() {
         let word = args[at].as_str();
         at += 1;

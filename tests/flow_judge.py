@@ -71,8 +71,9 @@ class Judge:
         same("kinds", {(row["job"], row["ship"], row["state"]): row["kind"] for row in page["hours"]["rows"]}, {way: self.kinds.get(way[1]) for way in self.hours})
         same("pilots", {row["id"]: int(row["pilots"]) for row in page["jobs"]}, {row["id"]: len(self.twin.actors[row["id"]]) for row in page["jobs"]})
         stock = {(row["item"], row["place"], row["lot"]): row for row in page["stock"]["rows"]}
-        for way, (last, jobs, takers) in self.shelves.items():
-            row = stock[way]
+        same("shelves", set(self.shelves) - set(stock), set())
+        for way in set(stock) & set(self.shelves):
+            row, (last, jobs, takers) = stock[way], self.shelves[way]
             same(way, (int(row["sinceMs"]), row["last"], row["job"] in jobs, row["by"] in takers), (self.time(last), self.twin.entries[last].id, True, True))
         ships = {asset_of_row(row): row for row in page["assets"]["rows"]}
         same("ships", set(ships), set(self.ships))
@@ -256,7 +257,7 @@ class Judge:
         fresh, sums, first = int((self.twin.policy.get("limits") or {}).get("freshMs") or DAY), Counter(), {}
         offers = [[row["side"] == "bid", row["item"], self.station(row["place"]), int(row["price"]), int(row["atMs"]), int(row["depth"] or 0)] for row in self.twin.policy["quotes"] if row["side"] != "sold"]
         offers.sort(key=lambda row: (row[1], row[2], -row[3] if row[0] else row[3], row[4]))
-        for rank, item, bid, job, place, units, amount in sorted(self.deals(), key=lambda row: (row[0], row[1] or "", row[2])):
+        for rank, item, bid, job, place, units, amount in sorted(self.deals(), key=lambda row: (*row[:1], *(str(word or "") for word in row[1:5]), *row[5:])):
             wants = units
             for offer in offers:
                 if offer[:3] == [bid, item, self.station(place)] and abs(offer[4] - self.time(rank)) <= fresh:
@@ -286,7 +287,7 @@ class Judge:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
             rank = max(self.out.last[one] for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.last)
-            if units > self.least and cost > self.least and rank >= self.twin.start:
+            if units > 2 + len(self.twin.entries) and cost > self.least and rank >= self.twin.start:
                 yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
 
 

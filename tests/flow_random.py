@@ -86,7 +86,7 @@ class World:
     def sell(self):
         place, item = self.shelf()
         lines = []
-        for item in {item, self.pick(ITEMS)} if self.often(.2) else {item}:
+        for item in sorted({item, self.pick(ITEMS)}) if self.often(.2) else [item]:
             units, cost = self.lift(place, item)
             blank = max(self.has(f"unpriced:{item}", "held:free", place), 0) * units // max(self.has(f"item:{item}", "held:free", place), 1)
             lines += [f"cr {self.size(900)} revenue:goods item={item} > {self.pick((CASH, 'asset:receivable lot=bill-1'))}", f"cr {cost} asset:stock item={item} > expense:goods item={item}",
