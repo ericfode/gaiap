@@ -69,6 +69,7 @@ pub struct Batch<'a> {
     pub missing: Part,
     pub held: Part,
     pub received: i128,
+    pub rank: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -89,6 +90,7 @@ pub struct Line<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hole<'a> {
     pub job: Sym,
+    pub place: Sym,
     pub missing: bool,
     pub item: &'a str,
 }
@@ -121,7 +123,7 @@ pub struct Pass<'a> {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Shelf {
-    pub last: u64,
+    pub last: usize,
     pub used: u64,
 }
 
@@ -182,7 +184,7 @@ impl Load {
 impl<'a> Batch<'a> {
     fn new(lot: Sym, item: &'a str, place: Sym) -> Batch<'a> {
         let none = Part::default();
-        Batch { lot, item, place, out: none, sold: none, used: none, passed: none, lost: none, missing: none, held: none, received: 0 }
+        Batch { lot, item, place, out: none, sold: none, used: none, passed: none, lost: none, missing: none, held: none, received: 0, rank: 0 }
     }
 
     fn fate(&mut self, end: End) -> &mut Part {
@@ -387,7 +389,11 @@ impl<'a, 'b> Labels<'a, 'b> {
     fn pass(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, new: &Label, size: i128) {
         let (left, open) = (&self.batches[old.batch as usize], &self.batches[new.batch as usize]);
         let (lot, lands, lifts) = (open.lot, !open.item.is_empty(), left.lot == open.lot && left.item.is_empty());
-        if lands { self.batches[new.batch as usize].out.add(turn.kind, size); }
+        if lands {
+            let batch = &mut self.batches[new.batch as usize];
+            batch.out.add(turn.kind, size);
+            batch.rank = step.rank;
+        }
         if lifts && !lot.is_none() { return; }
         if old.batch != 0 { self.batches[old.batch as usize].passed.add(turn.kind, size); }
         if lot.is_none() { return; }
@@ -418,7 +424,8 @@ impl<'a, 'b> Labels<'a, 'b> {
         if !self.scope.inside(rank) { return Ok(()); }
         let item = if self.scope.item(m.from).is_empty() { self.scope.item(m.to) } else { self.scope.item(m.from) };
         let (missing, amount) = match self.scope.gap(m)? { Gap::New(missing) => (missing, size), Gap::Back(missing) => (missing, -size), Gap::Late => return Ok(()) };
-        self.holes.entry(Hole { job, missing, item }).or_default().add(rank, amount);
+        let place = self.scope.near(self.scope.entry(rank), m, |at| at.place);
+        self.holes.entry(Hole { job, place, missing, item }).or_default().add(rank, amount);
         Ok(())
     }
 
@@ -428,11 +435,10 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     fn shelve(&mut self, step: &Step, turn: &Turn<'a>) {
         if turn.kind != Kind::Goods { return; }
-        let time = self.scope.time(step.rank);
-        if step.to != NO && step.fresh { self.shelves[step.to as usize].last = time; }
+        if step.to != NO && step.fresh { self.shelves[step.to as usize].last = step.rank; }
         if step.from == NO { return; }
         let shelf = &mut self.shelves[step.from as usize];
-        shelf.last = time;
+        shelf.last = step.rank;
         if !turn.inside || turn.end.is_some_and(End::loses) { return; }
         shelf.used += step.amount;
         *self.takers.entry((step.from, turn.job)).or_insert(0) += step.amount;

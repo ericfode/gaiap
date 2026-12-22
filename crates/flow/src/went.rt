@@ -28,7 +28,9 @@ pub struct Went<'a> {
     pub opening: i128,
     pub closing: i128,
     pub hours: BTreeMap<Hour<'a>, i128>,
-    pub latest: BTreeMap<Sym, u64>,
+    pub latest: BTreeMap<Sym, usize>,
+    pub idle: BTreeMap<Sym, Sum>,
+    pub aimless: BTreeMap<(Sym, &'a str), Sum>,
     pub metrics: BTreeMap<(Sym, &'a str), (i128, i128)>,
     pub actors: BTreeSet<(Sym, Sym)>,
 }
@@ -63,8 +65,9 @@ fn side<'a>(scope: &Scope<'a>, cell: u32) -> (&'a str, &'a str) {
 impl<'a> Went<'a> {
     fn point(&mut self, scope: &Scope<'a>, rank: usize, cell: u32, m: &Move, out: bool, amount: i128) {
         let (name, what) = side(scope, cell);
-        let job = scope.job(scope.entry(rank), m);
-        self.arrows.entry(Arrow { unit: scope.cell(cell).unit, out, name, what, job }).or_default().add(rank, amount);
+        let (unit, job) = (scope.cell(cell).unit, scope.job(scope.entry(rank), m));
+        self.arrows.entry(Arrow { unit, out, name, what, job }).or_default().add(rank, amount);
+        if out && job.is_none() && !["claims", "debts", "unexplained", "distributed", "contributed"].contains(&name) { self.aimless.entry((unit, name)).or_default().add(rank, amount); }
     }
 
     fn pay(&mut self, scope: &Scope<'a>, rank: usize, m: &Move) -> R<()> {
@@ -96,8 +99,12 @@ impl<'a> Went<'a> {
             let named = scope.cell(cell).at.lot.or(entry.at.lot);
             let ship = scope.works.get(&named).map(|work| work.ship).unwrap_or(named);
             let state = scope.class(cell).code.strip_prefix("time:").unwrap_or("");
-            if sign > 0 && state != "idle" && state != "offline" { self.latest.insert(ship, scope.time(rank)); }
-            if scope.inside(rank) { *self.hours.entry(Hour { job: scope.job(entry, m), ship, state }).or_insert(0) += sign * m.amount as i128; }
+            let (rests, job, size) = (["idle", "offline"].contains(&state), scope.job(entry, m), sign * m.amount as i128);
+            if sign > 0 && !rests { self.latest.insert(ship, rank); }
+            if !scope.inside(rank) { continue; }
+            *self.hours.entry(Hour { job, ship, state }).or_insert(0) += size;
+            if state == "idle" { self.idle.entry(job).or_default().add(rank, size); }
+            if !rests && job.is_none() { self.aimless.entry((scope.cell(cell).unit, state)).or_default().add(rank, size); }
         }
     }
 
