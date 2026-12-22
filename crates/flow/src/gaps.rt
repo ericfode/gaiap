@@ -269,6 +269,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let sales = Market { scope, registry: self.registry, parties: &self.parties, dues: &self.dues, turns: self.turns }.sales(&ranks, &loose, &mut prices);
         let mut open: BTreeSet<usize> = ranks.into_iter().collect();
         open.extend(self.replay.ranks(self.keeps.is_some()).filter(|rank| *rank < scope.order.len()));
+        open.extend((0..first).filter(|rank| self.turns.of(*rank).any(|turn| scope.inside(turn.by))));
         for rank in open { if rank < first { self.older(rank, repeats); } else { self.weigh(rank, scope.entry(rank), repeats, &sales); } }
         for rank in scope.order.len()..scope.order.len() + scope.undated.len() { self.timeless(rank); }
         self.capped();
@@ -557,10 +558,18 @@ impl<'a, 'b> Finder<'a, 'b> {
     }
 
     fn older(&mut self, rank: usize, repeats: &Repeats) {
-        let replay = self.replay;
-        if let Some(first) = repeats.alike(rank, false).first().filter(|first| **first != rank) { return self.spread(Doubt::Twice, &[moved(replay.whole(rank, false))], &[rank, *first]); }
-        let mut ways = vec![moved(replay.loose(rank, false))];
-        ways.extend((0..self.scope.undone(rank).len()).map(|way| moved(replay.way(rank, way, false))));
+        let (scope, replay, linked) = (self.scope, self.replay, self.linked(rank));
+        let gone = |costs: Option<&Costs>| {
+            let mut out = moved(costs);
+            for (at, part) in &linked {
+                let swing = out.entry(*at).or_default();
+                (swing.result, swing.sales) = (swing.result + part.result, swing.sales + part.sales);
+            }
+            out
+        };
+        if let Some(first) = repeats.alike(rank, false).first().filter(|first| **first != rank) { return self.spread(Doubt::Twice, &[gone(replay.whole(rank, false))], &[rank, *first]); }
+        let mut ways = vec![if open(scope, rank) { gone(replay.loose(rank, false)) } else { moved(replay.loose(rank, false)) }];
+        ways.extend((0..scope.undone(rank).len()).map(|way| moved(replay.way(rank, way, false))));
         self.spread(Doubt::Unproven, &ways, &[rank]);
     }
 

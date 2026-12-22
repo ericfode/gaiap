@@ -17,7 +17,7 @@ MONEY = ("asset:cash", "asset:restricted", "asset:receivable", "asset:advance", 
     "expense:tax", "expense:interest", "expense:aid", "expense:wear", "expense:idle", "expense:labor")
 GOODS = ("held:free", "held:reserved", "held:transit", "held:job", "held:away", "held:service", "in:bought", "in:mined", "in:made", "in:given", "in:found", "out:sold", "out:used",
     "out:spent", "out:lost", "out:missing", "out:given")
-THINGS, PLAIN = ("hauler", "tank"), ("asset:cash", "revenue:service", "revenue:grant", "revenue:recovery")
+THINGS = ("hauler", "tank")
 OWED = (("asset:receivable", "asset:advance", "asset:lent", "asset:lent"), ("liability:payable", "liability:borrowed", "liability:unearned"))
 EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
 
@@ -257,6 +257,11 @@ class World:
         self.claims[lot, party] -= 0 if "allowance" in way else part
         return "forgive", self.nameless(self.pick(PLACES), lot, party), f"cr {part} {way}"
 
+    def owe(self):
+        way = self.pick(("asset:cash place=treasury lot=- > asset:lent", "asset:cash place=treasury lot=- > asset:advance", "liability:payable lot=debt-1 > asset:lent", "liability:payable lot=debt-1 > asset:advance",
+            "asset:cash place=treasury lot=- > liability:payable lot=debt-1", "equity:contributed lot=- > asset:receivable", "asset:lent > asset:cash place=treasury lot=-", "asset:advance > asset:cash place=treasury lot=-"))
+        return "lend", self.nameless(self.pick(PLACES), f"tie-{self.r.randint(1, 4)}", self.pick(PARTIES)), f"cr {self.r.randint(1, 400)} {way}"
+
     def lacks(self, name):
         known = [key for key, (left, *_) in self.lacking.items() if left]
         if known and self.r.random() < 0.4:
@@ -454,7 +459,7 @@ ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gai
 
 
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
-HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks")
+HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
 SAID = ("receipt", "lacks")
 
 
@@ -479,7 +484,7 @@ def corrected(journal, world, stop):
         if row["effectiveMs"] is None or not safe or r.random() > 0.12:
             continue
         for turn in range(r.randint(1, 2)):
-            journal.add(f"{row['id']}{r.choice(('/r', '-again-'))}{turn + 2}", 1, row["kind"], world.at(), "cr 1 asset:cash > expense:fee", corrects=row["id"] if turn == 0 else journal.rows[-1]["id"])
+            journal.add(f"{row['id']}{r.choice(('/r', '-again-'))}{turn + 2}", 1, row["kind"], world.at(), "cr 1 asset:cash > expense:fee", corrects=row["id"] if turn == 0 else journal.rows[-1]["id"], evidence=r.random() < 0.7)
             new = journal.rows[-1]
             new["effectiveMs"], new["observedMs"] = row["effectiveMs"], row["effectiveMs"]
             new["admittedMs"] = str(max(int(row["admittedMs"]), int(r.randint(0, stop + 8) * 3_600_000)))
@@ -488,6 +493,58 @@ def corrected(journal, world, stop):
                 journal.rows.pop()
                 break
             row = new
+
+
+def dealt(row):
+    ways = {(move["from"]["account"], move["to"]["account"]): move for move in row["moves"]}
+    goods = next((move for (_, far), move in ways.items() if far in ("out:sold", "out:given") and move["unit"].startswith("item:")), None)
+    price = next((move for (near, far), move in ways.items() if near == "revenue:goods" and far in ("asset:cash", "asset:receivable")), None)
+    cost = next((move for (near, far), move in ways.items() if near == "asset:stock" and far in ("expense:goods", "expense:aid")), None)
+    return (goods, price, cost) if goods and goods["from"]["account"] == "held:free" and (price or goods["to"]["account"] == "out:given") else None
+
+
+def undone(seed, journal):
+    r, fixed = random.Random(f"undo {seed}"), {row["corrects"] for row in journal.rows}
+    deals = [row for row in journal.rows if not row["corrects"] and row["id"] not in fixed and row["effectiveMs"] is not None and dealt(row)]
+    deals = [row for row in deals if r.random() < 0.4] if r.random() < 0.6 else []
+    alike = lambda one, other: dealt(one)[0]["unit"] == dealt(other)[0]["unit"] and all(one["at"].get(name) == other["at"].get(name) for name in ("party", "place"))
+    while deals:
+        first = deals.pop(0)
+        group = [first] + [row for row in deals if alike(first, row)][:r.choice((0, 0, 1))]
+        deals = [row for row in deals if row not in group]
+        name, shown = f"back-{len(journal.rows)}", r.random() < 0.6
+        when = max(int(row["effectiveMs"]) for row in group) + r.choice((0, 1, 5, 20)) * 3_600_000
+        known, moves, owed = max(when, *(int(row["admittedMs"]) for row in group)), [], 0
+        far = lambda account, lot, **more: {"account": account, "place": first["at"].get("place"), "lot": lot, **more}
+        item, basis = dealt(first)[0]["unit"].removeprefix("item:"), "observed" if shown else "asserted"
+        step = lambda amount, near, to, how="observed", unit="cr": [{"unit": unit, "amount": str(amount), "from": near, "to": to, "basis": how, "clears": None}] * (amount > 0)
+        purse, again = {"account": "asset:cash", "place": "treasury", "lot": None}, []
+        for row in group:
+            goods, price, cost = dealt(row)
+            units, lot = int(goods["amount"]), row["id"]
+            part = units if r.random() < 0.6 else r.randint(1, units)
+            of = lambda move: (2 * int(move["amount"]) * part + units) // (2 * units) if move else 0
+            shelf, kept = far("asset:stock", None, item=item), far("asset:stock", lot, item=item)
+            fix = (step(of(price), price["to"], price["from"]) if price else []) + (step(of(cost), cost["to"], cost["from"], "allocated") if cost else [])
+            fix += step(part, goods["to"], goods["from"], unit=goods["unit"]) + (step(of(price), far("liability:borrowed", lot), price["to"]) if price else [])
+            fix += step(of(cost), shelf, kept, "allocated") + step(part, far("held:free", None), far("held:away", lot), unit=goods["unit"])
+            again.append({**row, "id": f"{lot}/r2", "observedMs": row["effectiveMs"], "admittedMs": str(known), "revision": 2, "corrects": lot, "evidence": [name] + [f"receipt-{name}"] * shown, "moves": fix})
+            moves += step(of(cost), kept, shelf, "allocated") + step(part, far("held:away", lot), far("held:free", None), basis, goods["unit"])
+            owed += of(price)
+            debts = [(of(price), far("liability:borrowed", lot))] if price else []
+            moves += [{"unit": "cr", "amount": str(amount), "from": purse, "to": debt, "basis": basis, "clears": None} for amount, debt in debts if amount]
+        paid = r.choice((owed, r.randint(0, 2 * owed + 9)))
+        left = max(owed - paid, 0)
+        for move in [move for move in moves if move["to"]["account"] == "liability:borrowed"]:
+            less = min(left, int(move["amount"]))
+            left -= less
+            move["amount"] = str(int(move["amount"]) - less)
+            moves += step(less, far(r.choice(("revenue:gain", "revenue:gain", "equity:contributed")), None, item=item), move["to"], basis)
+        moves += step(max(paid - owed, 0), purse, far("expense:other", None, item=item), basis)
+        journal.rows += again
+        at = {**first["at"], "purpose": r.choice((first["at"].get("purpose"), *PURPOSES[:4], None)), "lot": None}
+        journal.rows.append({**first, "id": name, "kind": "buy", "effectiveMs": str(when), "observedMs": str(when), "admittedMs": str(known), "evidence": [f"receipt-{name}"] * shown, "at": at,
+            "moves": [move for move in moves if int(move["amount"])]})
 
 
 def named(journal, hour, r):
@@ -526,13 +583,11 @@ def slower(seed, journal, rules):
         rules["prior"] = {"fromMs": str(max(start - length, 0)), "toMs": str(start), "knownByMs": str(start + r.choice((0, 5, 80)) * 3_600_000)}
 
 
-def repeated(seed, journal, rules):
+def repeated(seed, journal):
     r, copies = random.Random(f"again {seed}"), 0
-    trusted = {row["id"] for row in rules["parties"] if row["kind"] == "independent"}
     sides = lambda row: [side for move in row["moves"] for side in (move["from"], move["to"])]
-    plain = lambda row: row["evidence"] and all(side["account"].split(":")[0] in ("expense", "outcome", "time") or side["account"] in PLAIN and (
-        side["account"] == "asset:cash" or side.get("party", row["at"].get("party")) in trusted) for side in sides(row))
-    for row in [row for row in journal.rows if not row["corrects"] and plain(row) and r.random() < 0.2] if r.random() < 0.5 else ():
+    plain = lambda row: row["evidence"] and not any(side["account"] == "equity:unidentified" for side in sides(row)) and not any(move["clears"] for move in row["moves"])
+    for row in [row for row in journal.rows if not row["corrects"] and plain(row) and r.random() < 0.08] if r.random() < 0.6 else ():
         for turn in range(r.choice((1, 1, 2))):
             time, known = int(row["effectiveMs"] or row["admittedMs"]), int(row["admittedMs"])
             wait = r.choice((0, 0, 60_000, 3_600_000, 90_000_000, 700_000_000, -7_200_000))
@@ -576,6 +631,7 @@ def book(seed, size=60, only=None, weeks=True):
             if not distinct(journal.rows[-1]):
                 journal.rows.pop()
     corrected(journal, world, stop)
+    undone(seed, journal)
     revisions = lambda: [(r.choice((0, 0, 20)), None, "active", r.choice((None, 500, 5000)), r.choice(PILOTS[:3]))] + [(40, 45, r.choice(("active", "paused", "closed")), 9000, r.choice(PILOTS[:3]))] * (r.random() < 0.4)
     goals = lambda: [(metric, r.choice((0, 1, 2, 9))) for metric in METRICS if r.random() < 0.5]
     rules = policy([purpose("trading", None, "earn", goals=goals(), revisions=revisions()), purpose("mining", "trading", goals=goals(), revisions=revisions()), purpose("hauling", "trading", "move"),
@@ -591,6 +647,6 @@ def book(seed, size=60, only=None, weeks=True):
     rules["quotes"] = policy([], quotes=offers() if r.random() < 0.8 else [])["quotes"]
     if weeks:
         slower(seed, journal, rules)
-    repeated(seed, journal, rules)
+    repeated(seed, journal)
     lockers(seed, rules)
     return journal, rules

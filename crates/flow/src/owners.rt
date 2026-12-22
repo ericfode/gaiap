@@ -313,7 +313,10 @@ impl Painter for Owners<'_, '_> {
 
     fn missing(&mut self, step: &Step, _short: u64) -> R<u32> {
         let entry = self.scope.entry(step.rank);
-        Ok(self.named(entry, &entry.moves[step.index]))
+        let m = &entry.moves[step.index];
+        let named = self.named(entry, m);
+        if named != self.none || !matches!(self.scope.spot(m.from), Spot::Job | Spot::Plant | Spot::Right) { return Ok(named); }
+        Ok(self.began(self.scope.own(m.from, 'l')).unwrap_or(named))
     }
 
     fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {

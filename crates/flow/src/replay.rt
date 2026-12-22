@@ -40,6 +40,7 @@ struct What {
 
 #[derive(Default)]
 struct Out {
+    first: usize,
     units: i128,
     fixed: i128,
     paid: i128,
@@ -199,14 +200,14 @@ impl Player<'_, '_> {
         let entry = scope.entry(rank);
         let mut outs: BTreeMap<Key, Out> = BTreeMap::new();
         let mut brings: BTreeMap<Key, Held> = BTreeMap::new();
-        let (mut fed, mut left): (BTreeMap<Sym, i128>, BTreeMap<Sym, Vec<(u32, i128)>>) = (BTreeMap::new(), BTreeMap::new());
-        for m in &entry.moves {
+        let (mut fed, mut left): (BTreeMap<Sym, i128>, BTreeMap<Sym, (usize, Vec<(u32, i128)>)>) = (BTreeMap::new(), BTreeMap::new());
+        for (index, m) in entry.moves.iter().enumerate() {
             let (money, amount) = (scope.money(m.to), m.amount as i128);
             if !money && scope.kind(m.to) != Kind::Goods && scope.kind(m.from) != Kind::Goods { continue; }
             let (from, to) = (pool(scope, m.from), pool(scope, m.to));
             if from.is_some() && from == to { continue; }
             if let Some(key) = from {
-                let out = outs.entry(key).or_default();
+                let out = outs.entry(key).or_insert_with(|| Out { first: index, ..Out::default() });
                 if !money { out.units += amount; out.goods.push((m.to, amount)); }
                 else if matches!(scope.spot(m.to), Spot::Purse | Spot::Outside) { out.fixed += amount; }
                 else { out.paid += amount; out.money.push((m.to, amount)); }
@@ -216,13 +217,16 @@ impl Player<'_, '_> {
                 if money { held.cost += amount; } else { held.units += amount; }
             }
             if !money || job(scope, m.from) == job(scope, m.to) { continue; }
-            if let Some(lot) = job(scope, m.from) { left.entry(lot).or_default().push((m.to, amount)); }
+            if let Some(lot) = job(scope, m.from) { left.entry(lot).or_insert_with(|| (index, Vec::new())).1.push((m.to, amount)); }
             if let Some(lot) = job(scope, m.to) { *fed.entry(lot).or_insert(0) += amount; }
         }
         let mut later: Vec<(Key, usize, i128)> = Vec::new();
+        let (mut outs, mut left): (Vec<(Key, Out)>, Vec<(Sym, (usize, Vec<(u32, i128)>))>) = (outs.into_iter().collect(), left.into_iter().collect());
+        outs.sort_by_key(|row| row.1.first);
+        left.sort_by_key(|row| row.1.0);
         for (key, out) in &outs { self.leave(rank, *key, out, &mut later); }
         for (lot, amount) in fed { *self.works.entry(lot).or_insert(0) += amount; }
-        for (lot, parts) in left { self.finish(rank, lot, &parts, &mut later); }
+        for (lot, (_, parts)) in left { self.finish(rank, lot, &parts, &mut later); }
         for (key, more) in brings {
             let held = self.pools.entry(key).or_default();
             *held = Held { units: held.units + more.units, cost: held.cost + more.cost };

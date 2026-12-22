@@ -899,17 +899,17 @@ impl<'a, 'b> Finder<'a, 'b> {
         for (kind, doubt, deals) in [("no-evidence", Doubt::Unproven, &self.gaps.bare), ("same-receipt", Doubt::Twice, &self.gaps.twice), ("no-time", Doubt::Timeless, &self.gaps.timeless)] {
             let turned = self.lowest(doubt.name());
             let mut deals = deals.clone();
-            let mut older = BTreeSet::new();
+            let mut older: BTreeMap<usize, Option<usize>> = BTreeMap::new();
             for at in &turned {
-                let gap = self.gaps.judged(*at).get(&doubt);
-                older.extend(gap.into_iter().flat_map(|gap| gap.refs.every()).filter(|rank| scope.earlier(*rank)));
+                let ever = self.all.life(*at).is_some();
+                let first = |rank: usize| self.gaps.repeats.alike(rank, ever).first().copied().filter(|_| doubt == Doubt::Twice);
+                let ranks = self.gaps.judged(*at).get(&doubt).into_iter().flat_map(|gap| gap.refs.every());
+                older.extend(ranks.filter(|rank| scope.earlier(*rank) && first(*rank) != Some(*rank)).map(|rank| (rank, first(rank))));
             }
-            let first = |rank: usize| self.gaps.repeats.alike(rank, true).first().copied().filter(|_| doubt == Doubt::Twice);
-            older.retain(|rank| first(*rank) != Some(*rank));
-            for rank in &older {
+            for (rank, first) in &older {
                 deals.add(scope, *rank, size(scope, scope.entry(*rank)));
                 deals.others += self.gaps.replay.size(*rank);
-                if let Some(first) = first(*rank) { deals.refs.note(first, 0, scope.most); }
+                if let Some(first) = first { deals.refs.note(*first, 0, scope.most); }
             }
             if deals.cases == 0 || turned.is_empty() && doubt == Doubt::Unproven { continue; }
             let aside = if doubt == Doubt::Timeless { (deals.amount, deals.cases) } else { (0, older.len()) };
