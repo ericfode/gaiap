@@ -5,7 +5,7 @@ ecdysis=$(cd "$1" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 shift 2
-[ $# -gt 0 ] || set -- lantern every-rule hour
+[ $# -gt 0 ] || set -- lantern every-rule late hour
 rm -rf "$ecdysis/gaiap-oracle"
 mkdir "$ecdysis/gaiap-oracle"
 cp "$here"/oracle/*.ts "$here/rows.sql" "$ecdysis/gaiap-oracle/"

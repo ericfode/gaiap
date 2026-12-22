@@ -15,11 +15,13 @@ SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_sh
 BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
 FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
+SALE, BID, ASK, CANCEL = "spacemolt/sell", "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
+RECEIPTS = {"command_uncertain", "command_resolved", "cancel_reconciled"}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
 Look = collections.namedtuple("Look", "at id places")
-Fill = collections.namedtuple("Fill", "number own side unit units worth bonus party")
+Fill = collections.namedtuple("Fill", "number own side unit units worth bonus party order", defaults=[None])
 PEERS = ("seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
@@ -67,14 +69,26 @@ class Fact:
         self.sent = min(at, int(asked.get("decisionAtMs") or at))
         self.nobody, self.nowhere = (None, None) if evidence else ("before", "elsewhere")
         self.pilot = self.event.get("pilot_id")
-        self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
+        self.place = later.get("requestBaseId") or self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
         self.done = asked.get("outcome") in (None, "ok", "acknowledged")
+        self.late = bool(later)
         self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(self.told["exchange_fill"])))]
         self.landed = collections.Counter()
         for one in self.told["crafting_update"]:
             for part in one.get("outputs") or []:
                 self.landed[one.get("storage") or "station", f"item:{part['itemId']}"] += int(part["quantity"])
+
+    @property
+    def unread(self):
+        if not (self.late and self.done and self.causes & {SALE, BID, ASK, CANCEL}) or self.details.get("faction_order"):
+            return False
+        sums = [one.get("total_spent" if BID in self.causes else "total_earned") for one in self.results() if self.filled(one)]
+        return None not in sums and not any(leg["suspense_root_id"] for _, leg in self.legs)
+
+    @staticmethod
+    def filled(one):
+        return int(one.get("quantity_sold", one.get("quantity_filled")) or 0)
 
     @property
     def sunk(self):
@@ -93,7 +107,7 @@ class Fact:
     def heard(told):
         for one in told:
             units, price = int(one.get("quantity") or 0), centi(one.get("priceEach") or 0)
-            yield not one.get("factionOrder"), one.get("side"), f"item:{one.get('itemId')}", units, units * price, 0, one.get("counterpartyPilotId")
+            yield not one.get("factionOrder"), one.get("side"), f"item:{one.get('itemId')}", units, units * price, 0, one.get("counterpartyPilotId"), one.get("orderId")
 
     def prices(self):
         sold, contract = [fill for fill in self.fills if fill.own and fill.side == "sell"], self.details.get("contract") or {}
@@ -185,7 +199,11 @@ class Fact:
             worth = int(units) * centi(price) if units is not None and price is not None else None
             due = worth if one.get("remaining_escrowed") is None else centi(one["remaining_escrowed"])
             if due is not None:
-                yield (due, 0) if worth is None or worth > due else (worth, due - worth)
+                yield one.get("order_id"), *((due, 0) if worth is None or worth > due else (worth, due - worth))
+
+    def returned(self):
+        name = self.args.get("order_id")
+        return [(one.get("order_id") or name, centi(one["returned_credits"])) for one in self.results() if one.get("returned_credits") is not None]
 
     def order(self):
         digits = re.findall(r"\d+", self.id)
@@ -338,7 +356,7 @@ class Export:
         for id, event in self.events.items():
             if id in self.received and id not in self.facts:
                 fact = Fact(id, int(event["at_ms"]), self.received[id], id, event)
-                if fact.sunk or fact.causes & (FLIGHTS | HEARD) or fact.works:
+                if fact.sunk or fact.causes & (FLIGHTS | HEARD) or fact.works or fact.unread:
                     self.facts[id] = fact
         for id, at in self.before.items():
             if id in self.facts:

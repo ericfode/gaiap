@@ -3,7 +3,8 @@ import collections
 
 from export import REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
-from pairs import HELD, Gap, Lot, add, cell, line, met, pairs
+from late import Recall
+from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
 from rows import centi, need
 from said import MARKET, Hearing
 from scene import Scene
@@ -13,21 +14,23 @@ FACTION = "treasury"
 Trade = collections.namedtuple("Trade", "fact side who named offer goods cash spots")
 
 
-class Story(Hearing):
+class Story(Hearing, Recall):
     def __init__(self, export, now):
         self.export, self.now = export, now
         self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
         self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
-        self.taxes, self.veiled = collections.Counter(), collections.Counter()
+        self.bids, self.veiled = collections.defaultdict(collections.OrderedDict), collections.Counter()
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
-            self.pairs[fact.id] = self.accepted(fact, self.dealt(fact, pairs(export.register, fact, legs, self.marks)))
+            rows = pairs(export.register, fact, legs, self.marks)
+            self.pairs[fact.id] = rows if fact.unread else self.accepted(fact, self.dealt(fact, rows))
         self.hear()
+        self.recall()
         self.open()
         self.crossed()
         self.between()
@@ -36,9 +39,9 @@ class Story(Hearing):
         for fact in self.facts:
             while looks and looks[0].at < fact.at:
                 self.count(looks.popleft())
-            for where, unit, amount, received in self.gifts[fact.id]:
+            for where, unit, amount, received, payer, deal in self.gifts[fact.id]:
                 self.hears = received
-                if tax := self.taxed(where, -amount):
+                if tax := self.taxed(payer, where, -amount, deal):
                     self.shift(where, unit, -tax)
                     owner = {"actor": self.export.pilots.get(where.lot.split(":")[1])}
                     self.put(fact, "tax", "spend", {"by": [{"as": "escrow", "lot": where.lot, "amount": str(tax)}], "into": [{"as": "fee:market"}]}, owner, known=received)
@@ -82,19 +85,33 @@ class Story(Hearing):
     def early(self, where, unit, amount):
         self.ahead[where.key, unit] += amount
 
-    def levy(self, where, amount):
-        self.taxes[where.lot] += amount
-        self.veiled[where.key, "cr"] += amount
+    def offer(self, lot, order, worth, tax):
+        old = self.bids[lot].get(order, (0, 0))
+        self.bids[lot][order] = old[0] + worth, old[1] + tax
 
-    def share(self, lot, part, whole):
-        return self.taxes[lot] if part >= whole else self.taxes[lot] * part // whole
+    def share(self, lot, order, part, gross=False):
+        bids, total = self.bids[lot], 0
+        for name in [order] if order else list(bids):
+            worth, tax = bids.get(name, (0, 0))
+            size = worth + tax * gross
+            gone = min(part, size)
+            if gone:
+                mine = tax * gone // size
+                bids[name] = worth - gone + mine * gross, tax - mine
+                part, total = part - gone, total + mine
+        return total
 
-    def taxed(self, where, amount, gone=0):
-        if where.role != "escrow" or amount <= 0 or not self.taxes[where.lot]:
+    def taxed(self, fact, where, amount, deal=None):
+        if where.role != "escrow" or amount <= 0:
             return 0
-        tax = self.share(where.lot, amount, self.lots[where.lot].holds["cr"] - self.taxes[where.lot] - gone)
-        self.levy(where, -tax)
-        return tax
+        total, own = 0, where.lot != "bids:faction"
+        for fill in fact.fills:
+            if (fill.side, fill.own) == ("buy", own) and deal in (None, self.deal(fact, fill)):
+                part = min(amount, fill.worth)
+                amount, total = amount - part, total + self.share(where.lot, fill.order, part)
+        total += self.share(where.lot, None, amount)
+        self.veiled[where.key, "cr"] -= total
+        return total
 
     def explained(self, where, unit, amount):
         ahead = self.ahead[where.key, unit]
@@ -162,7 +179,8 @@ class Story(Hearing):
 
     @staticmethod
     def bid(fact, amount, came, seen):
-        fee, (worth, tax) = min(amount, fact.total("listing_fee")), map(sum, zip((0, 0), *fact.waiting()))
+        fee, waits = min(amount, fact.total("listing_fee")), list(fact.waiting())
+        worth, tax = (sum(one[at] for one in waits) for at in (1, 2))
         left = amount - fee
         if came or fact.units("quantity_filled"):
             tax = min(tax, max(left - worth * (not seen), 0))
@@ -222,7 +240,7 @@ class Story(Hearing):
     def cleared(self, fact, told):
         if not any("gap" in (pair.source.role, pair.sink.role) for pair in told):
             return told
-        wallet, nobody = (self.at(account, "cr", fact, fact.pilot) for account in (f"{WALLET}{fact.pilot}", "equity:unattributed"))
+        wallet, nobody = (self.at(account, "cr", fact, fact.pilot) for account in (f"{WALLET}{fact.pilot}", NOBODY))
         told = [pair for pair in told if {pair.source.role, pair.sink.role} != {"gap"}]
         for how, mine, other in (("missing", "source", "sink"), ("found", "sink", "source")):
             loose = collections.OrderedDict()
@@ -536,7 +554,7 @@ class Story(Hearing):
         moved, received, loads = self.gifts[first.id], max(giver.received, taker.received), collections.OrderedDict()
         for one, two, passes in (giver, taker, goods), (taker, giver, price):
             for amount, gave, got in passes:
-                moved += [(gave.source, gave.unit, -amount, received), (got.sink, got.unit, amount, received)]
+                moved += [(gave.source, gave.unit, -amount, received, one, gave.deal), (got.sink, got.unit, amount, received, two, got.deal)]
                 self.travels += [(gave.source.place, gave.unit, first.at, one.at), (got.sink.place, got.unit, first.at, two.at)]
         for amount, gave, got in goods:
             add(loads.setdefault(got.sink.key, (got.sink, {}))[1], gave.unit, line(gave.unit, amount, gave.source.hold))

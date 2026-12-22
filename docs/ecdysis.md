@@ -119,6 +119,21 @@ flowchart LR
 | The receipt names 4 steel, and only 3 came | 4 bought, and 1 is missing |
 | ecdysis cannot sort the receipt either | The amount stays open |
 
+ecdysis leaves some late answers aside: about a sale, about an offer, and about an offer that was called off. The importer reads them as if they had come in time.
+
+```mermaid
+flowchart LR
+  S["3:00<br/>sell 5 ore"] ~~~ L["3:01<br/>15.00 came, 5 ore went,<br/>nobody knows why"] ~~~ A["3:02 answer:<br/>5 ore sold for 15.00"]
+  A == "GAIAP" ==> L
+  A -. "ecdysis" .-> X["not used"]
+```
+
+| Case | In the books |
+|---|---|
+| One reading between the command and the next look after the answer shows the money, and one shows the goods | The trade, at the earliest of these moments |
+| Nobody has looked into the locker yet | The trade too. `booked_before_seen` lists the goods until somebody looks |
+| A reading shows another sum, or nothing | Nothing from the answer. What moved stays open, and `notes` counts it |
+
 ### A place that is counted for the first time
 
 Nobody had looked, so the first count says what was there when the books began.
@@ -205,7 +220,7 @@ flowchart LR
 | The Galactic Reserve added a bonus | Support, on a line of its own |
 | More or less money came than the price, and nobody says why | One sum. `notes` counts it |
 | A new offer finds a taker at once | That part is a trade. The rest waits |
-| The station takes the sales tax of a purchase in advance | It waits with the offer. Each fill takes its share into the cost of its goods, and the last one takes the rest. ecdysis counts only units times price as waiting |
+| The station takes the sales tax of a purchase in advance | It waits with its offer. Each fill takes its share into the cost of its goods, and the last one takes the rest. ecdysis counts only units times price as waiting |
 | The name has a space or another odd sign | `Station Market` becomes `Station.20Market`. Two names never become one |
 | A gift to a pilot who joined us only later | Given to an outsider. No move |
 
@@ -478,7 +493,7 @@ Some words are no names. Keep `self` and `station` in an offer, and the word bef
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId`, `ownerId`, `offererId`, `sourcePlayerId`, `sourceUsername` | `base_id`, `baseId`, `stationId`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `shipId`, `droneId`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id`, `commissionId`, `trade_id`, `tradeId` | `id`, `source`, `deliver_to` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId`, `ownerId`, `offererId`, `sourcePlayerId`, `sourceUsername` | `base_id`, `baseId`, `requestBaseId`, `stationId`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `shipId`, `droneId`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id`, `commissionId`, `order_id`, `orderId`, `trade_id`, `tradeId` | `id`, `source`, `deliver_to` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 
@@ -502,6 +517,7 @@ flowchart LR
 |---|---|---|
 | `lantern` | Four hours of a small faction: trade, offers, a job, freight, a gift, insurance, a lost ship, upkeep, late receipts, a pilot who joins | [Rows, events, policy and reports](../examples/ecdysis/lantern). The rows also as a file for the first hour, and as books that begin with the second |
 | `every-rule` | Every account that ecdysis can write, at least once | [Rows](../examples/ecdysis/every-rule) |
+| `late` | Seven sales and offers whose answers came late. One of them does not fit what was seen | [Rows](../examples/ecdysis/late) |
 | `hour` | One busy hour with some 12,000 legs | Made when you run the oracle |
 
 ```sh
@@ -509,7 +525,7 @@ examples/ecdysis/oracle.sh ECDYSIS_DIR out
 python3 tests/ecdysis.py PROGRAM
 ```
 
-The first command needs a copy of ecdysis with its packages installed. It writes a folder `gaiap-oracle` into that copy and nothing else.
+The first command needs a copy of ecdysis with its packages installed. It writes a folder `gaiap-oracle` into that copy and nothing else. It writes the same bytes every time, except `currentUtcDayStartMs` in the reports, where ecdysis looks at the clock of the machine.
 
 ## Not done yet
 

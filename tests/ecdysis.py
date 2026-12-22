@@ -28,7 +28,8 @@ FIRST = HERE / "lantern/first-hour.ndjson"
 STORY = HERE / "lantern/rows.ndjson"
 LATER = HERE / "lantern/second-hour.ndjson"
 RULES = HERE / "every-rule/rows.ndjson"
-WORLDS = (FIRST, STORY, LATER, RULES)
+ANSWERS = HERE / "late/rows.ndjson"
+WORLDS = (FIRST, STORY, LATER, RULES, ANSWERS)
 HOUR = 3_600_000
 DAY = 24 * HOUR
 START = 1_800_000_000_000
@@ -3277,6 +3278,13 @@ class Offers(Small):
             self.assertEqual(self.ends(world), {"asset:cash": 36_900, "asset:restricted": 9400, "asset:stock": 4200, "expense:fee": 100, "expense:goods": 1400, "revenue:goods": -2000, "equity:opening": -50_000})
             self.assertEqual(self.held(), {"ore asks:aurora:pilot-1": 3})
 
+    def test_random_offers_lose_no_centi_however_late_their_answers_come(self):
+        for seed in range(60):
+            with self.subTest(seed=seed):
+                shop = Shop(seed)
+                self.assertEqual(self.ends(shop), some({"asset:cash": shop.cash_left, "asset:restricted": shop.waits, "asset:stock": shop.cost, "equity:opening": -10_000_000}))
+                self.assertEqual((sum(self.early().values()), self.noted(), disagreed(self.journal)), (shop.tax, {}, {}))
+
     def test_goods_offered_from_two_places_are_sold_once(self):
         world, locker, sold = World(["pilot-1"], 50_000), "stock:pilot_storage:pilot-1:aurora:ore", "expense:cogs_volume:ore"
         self.bought(world, "ore", 5, 200)
@@ -3285,6 +3293,188 @@ class Offers(Small):
             (PAID, "revenue:market_sale", "cr", 900, "cash_realized"), (sold, ORE, "item:ore", 3, "cash_realized"), (sold, locker, "item:ore", 2, "cash_realized")])
         self.assertEqual(self.ends(world), {"asset:cash": 49_900, "asset:stock": 800, "expense:goods": 200, "revenue:goods": -900, "equity:opening": -50_000})
         self.assertEqual((self.held(), self.noted()), ({"ore asks:aurora:pilot-1": 4}, {}))
+
+
+class Late(Small):
+    SOLD, SPENT, MADE = "expense:cogs_volume:ore", "expense:market_purchase", "revenue:purchase_volume:ore"
+    LOCKER, ASKS = "stock:pilot_storage:pilot-1:aurora:ore", "stock:market_escrow:pilot-1:aurora:ore"
+    BUY, SELL, UNDO = "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
+    SALE = {"item_id": "ore", "quantity_sold": 5, "total_earned": 20}
+    OPEN = "an answer that came late states a trade that the readings around it do not show"
+
+    def stocked(self, units=5, stored=0):
+        world = World(["pilot-1", "pilot-2"], 25_000)
+        if units:
+            self.bought(world, "ore", units, 200)
+        if stored:
+            world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [(self.LOCKER, ORE, "item:ore", stored, "internal_transfer")])
+        return world
+
+    def late(self, world, name, details, look, *shows, rule=(), last=(), outcome="acknowledged", **args):
+        asked = world.ask(name, **args)
+        for when in "before", "with", "answer", "after":
+            moves = shows if when == look else ()
+            if when == "with":
+                world.unclear("pilot-1", asked, *moves)
+            elif when == "answer":
+                told = {**asked, "requestBaseId": "aurora", "outcome": outcome, "details": details}
+                world.mark(world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": told}, [(*move, "cash_realized") for move in rule], seen=False), base_id="borealis")
+            elif when == "after" or moves:
+                world.fact("pilot-1", "observed", {}, [*moves, *(last if when == "after" else ())])
+
+    def stands(self, world, sums, held, hidden=None, notes=None):
+        self.assertEqual(self.ends(world), some({**sums, "equity:opening": -50_000}))
+        self.assertEqual((self.held(), self.early(), self.noted(), disagreed(self.journal)), (held, hidden or {}, notes or {}, {}))
+
+    def times(self, world, kind):
+        told, start = [event for event in read_lines(self.folder / "events.ndjson") if event["kind"] == kind], START
+        return [tuple((int(event[clock]) - start) // 1000 for clock in ("effectiveMs", "observedMs", "admittedMs")) for event in told]
+
+    def test_seven_late_answers_of_ecdysis_itself_book_to_the_amounts_worked_out_by_hand(self):
+        self.journal, self.left_out = self.booked(read(ANSWERS))
+        self.assertEqual(classes(self.journal), {
+            "asset:cash": 95_840, "asset:stock": 5360, "revenue:goods": -2700, "revenue:support": -100, "expense:goods": 1800, "equity:unidentified": 600 - 800, "equity:opening": -100_000})
+        self.assertEqual(self.held(), {"fuel tank:pilot-1": 50, "ore hold:pilot-1": 2, "ore locker:aurora": 6, "water locker:aurora": 4})
+        self.assertEqual((self.early(), self.noted(), disagreed(self.journal)), ({}, {self.OPEN: 1}, {}))
+        self.assertEqual(closing(read(ANSWERS))["cr", "expense:market_purchase"], -1400)
+        self.told()
+
+    def test_a_sale_is_dated_when_it_first_showed_and_known_when_its_answer_came(self):
+        for look, times in ("before", (4, 6, 6)), ("with", (4, 5, 5)), ("after", (5, 5, 6)):
+            world = self.stocked()
+            self.late(world, "spacemolt/sell", self.SALE, look, *Said.loose("pilot-1", 2000, ore=-5))
+            self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
+            self.assertEqual(self.times(world, "sell"), [times])
+
+    def test_goods_that_ecdysis_books_with_the_answer_belong_to_money_that_shows_later(self):
+        fill = {"counterparty": "vega", "quantity": 5, "price_each": 4, "subtotal": 20, "reserve_bonus": 1}
+        for bonus in 0, 1:
+            world = self.stocked()
+            self.late(world, "spacemolt/sell", {**self.SALE, "fills": [{**fill, "reserve_bonus": bonus}]}, "after", *Said.loose("pilot-1", 2000 + 100 * bonus), rule=[(self.SOLD, ORE, "item:ore", 5)])
+            self.stands(world, {"asset:cash": 51_000 + 100 * bonus, "revenue:goods": -2000, "revenue:support": -100 * bonus, "expense:goods": 1000}, {})
+            self.assertEqual({entry["at"].get("party") for entry in self.journal if entry["kind"] == "sell"}, {"vega"})
+
+    def test_a_sale_that_ecdysis_books_with_its_answer_stays_as_it_is(self):
+        world = self.stocked()
+        self.late(world, "spacemolt/sell", self.SALE, None, rule=[(PAID, "revenue:market_sale", "cr", 2000), (self.SOLD, ORE, "item:ore", 5)])
+        self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
+
+    def test_what_nobody_saw_of_a_locker_is_booked_before_it_is_seen(self):
+        for rule, hidden in ([(self.SOLD, self.LOCKER, "item:ore", 2)], {}), ([], {("locker:aurora:pilot-1", "item:ore"): -2}):
+            world = self.stocked(5, 2)
+            self.late(world, "spacemolt/sell", {**self.SALE, "from_cargo": 3, "from_storage": 2}, "with", *Said.loose("pilot-1", 2000, ore=-3), rule=rule)
+            self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {}, hidden)
+            if hidden:
+                world.fact("pilot-1", "observed", {}, [("equity:unattributed:ore", self.LOCKER, "item:ore", 2, "audit_adjustment")])
+                self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
+
+    def test_an_offer_whose_answer_came_late_sets_its_money_and_its_tax_aside(self):
+        details = {"item_id": "ore", "quantity": 9, "price_each": 10, "quantity_listed": 9, "total_escrowed": 94, "remaining_escrowed": 94}
+        shown = (Fills.BID, self.SPENT, "cr", 9000)
+        for look in "before", "with", "after":
+            world = self.stocked(0)
+            self.late(world, self.BUY, details, look, *Said.loose("pilot-1", -9400), rule=[shown], item_id="ore", quantity=9, price_each=10)
+            self.stands(world, {"asset:cash": 40_600, "asset:restricted": 9400}, {}, {("bids:pilot-1", "cr"): 400})
+            Offers.taken(self, world, 4)
+            self.stands(world, {"asset:cash": 40_600, "asset:restricted": 5223, "asset:stock": 4177}, {"ore locker:aurora": 4}, {("bids:pilot-1", "cr"): 223})
+        world = self.stocked(0)
+        self.late(world, self.BUY, details, "after", *Said.loose("pilot-1", -9400), (Fills.BID, "equity:unattributed", "cr", 9000, "audit_adjustment"))
+        self.stands(world, {"asset:cash": 40_600, "asset:restricted": 9400}, {}, {("bids:pilot-1", "cr"): 400})
+
+    def test_an_offer_that_was_partly_filled_and_answered_late(self):
+        details = {"item_id": "ore", "quantity": 9, "price_each": 10, "quantity_filled": 4, "quantity_listed": 5, "total_spent": 33.42, "remaining_escrowed": 52.22, "listing_fee": 1}
+        for more, args, where in ({}, {}, "hold:pilot-1"), ({"delivered_to_storage": 4}, {}, "locker:aurora"), ({}, {"deliver_to": "storage"}, "locker:aurora"):
+            world = self.stocked(0)
+            goods = {"ore": 4} if where.startswith("hold") else {}
+            rule = [(Fills.BID, self.SPENT, "cr", 5000), *([] if goods else [(self.LOCKER, self.MADE, "item:ore", 4)])]
+            self.late(world, self.BUY, {**details, **more}, "with", *Said.loose("pilot-1", -8664, **goods), rule=rule, item_id="ore", quantity=9, price_each=10, **args)
+            self.stands(world, {"asset:cash": 41_336, "asset:restricted": 5222, "asset:stock": 3342, "expense:fee": 100}, {f"ore {where}": 4}, {("bids:pilot-1", "cr"): 222})
+
+    def test_goods_that_were_offered_and_answered_late_wait_at_the_market(self):
+        details = {"item_id": "ore", "quantity": 5, "price_each": 9, "quantity_filled": 1, "quantity_listed": 4, "from_cargo": 3, "from_storage": 2, "total_earned": 9, "listing_fee": 1}
+        for look in "before", "with", "after":
+            world = self.stocked(5, 2)
+            self.late(world, self.SELL, details, look, *Said.loose("pilot-1", 800, ore=-3), rule=[(self.ASKS, self.SOLD, "item:ore", 4), (self.SOLD, self.LOCKER, "item:ore", 2)], item_id="ore", quantity=5, price_each=9)
+            self.stands(world, {"asset:cash": 49_800, "asset:stock": 800, "revenue:goods": -900, "expense:goods": 200, "expense:fee": 100}, {"ore asks:aurora:pilot-1": 4})
+
+    def test_a_cancelled_offer_gives_back_its_money_and_its_tax_whenever_the_answer_came(self):
+        falls = ("equity:unattributed", Fills.BID, "cr", 9000, "audit_adjustment")
+        for look in "before", "with", "after":
+            world = self.stocked(0)
+            Offers.bid(self, world)
+            self.late(world, self.UNDO, {"order_id": "order-9", "returned_credits": 94}, look, *Said.loose("pilot-1", 9400), last=[falls])
+            self.stands(world, {"asset:cash": 50_000}, {})
+
+    def test_goods_of_a_cancelled_offer_go_back_whenever_the_answer_came(self):
+        back = {"order_id": "order-9", "returned_items": {"item_id": "ore", "quantity": 5}}
+        falls = ("equity:unattributed:ore", self.ASKS, "item:ore", 5, "audit_adjustment")
+        for more, account, place in ({}, self.LOCKER, "locker:aurora"), ({"delivered_to": "storage"}, self.LOCKER, "locker:aurora"), ({"delivered_to": "cargo"}, ORE, "hold:pilot-1"):
+            for seen in True, False:
+                world = self.stocked()
+                world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order", item_id="ore", quantity=5, quantity_listed=5), [(self.ASKS, ORE, "item:ore", 5, "internal_transfer")])
+                self.late(world, self.UNDO, {**back, **more}, "after", *([(account, "equity:unattributed:ore", "item:ore", 5, "audit_adjustment")] if seen else []), last=[falls])
+                if seen or place.startswith("locker"):
+                    self.stands(world, {"asset:cash": 49_000, "asset:stock": 1000}, {f"ore {place}": 5}, {} if seen else {(f"{place}:pilot-1", "item:ore"): 5})
+                else:
+                    self.ends(world)
+                    self.assertEqual((self.noted(), unexplained(self.journal)), ({self.OPEN: 1}, {"postgres:7/missing": 1000, ("item:ore", "aurora"): 5}))
+
+    def test_an_answer_whose_sums_nobody_saw_explains_nothing(self):
+        for money, goods in (1500, -5), (2000, -4), (2000, 0), (0, -5), (-2000, 5):
+            world = self.stocked()
+            self.late(world, "spacemolt/sell", self.SALE, "before", *Said.loose("pilot-1", money, **({"ore": goods} if goods else {})))
+            self.assertNotIn("revenue:goods", self.ends(world))
+            gaps = [(event["data"]["how"], int(one.get("units") or one["amount"])) for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "gap" for part in ("cash", "goods") for one in event["data"].get(part, ())]
+            self.assertEqual((self.noted(), sorted(gaps)), ({self.OPEN: 1}, sorted(("found" if amount > 0 else "missing", abs(amount)) for amount in (money, goods) if amount)))
+
+    def test_an_answer_takes_its_part_of_a_larger_change_and_leaves_the_rest(self):
+        world = self.stocked()
+        self.late(world, "spacemolt/sell", {**self.SALE, "quantity_sold": 4}, "with", *Said.loose("pilot-1", 2700, ore=-5))
+        self.stands(world, {"asset:cash": 51_700, "revenue:goods": -2000, "expense:goods": 800, "equity:unidentified": 200 - 700}, {})
+
+    def test_an_answer_explains_nothing_from_before_its_command_or_after_the_next_reading(self):
+        for first in True, False:
+            world, moves = self.stocked(), Said.loose("pilot-1", 2000, ore=-5)
+            if first:
+                world.fact("pilot-1", "observed", {}, moves)
+                world.at += 1
+            self.late(world, "spacemolt/sell", self.SALE, None)
+            if not first:
+                world.fact("pilot-1", "observed", {}, moves)
+            self.assertNotIn("revenue:goods", self.ends(world))
+            self.assertEqual(self.noted(), {self.OPEN: 1})
+
+    def test_only_answers_about_own_goods_that_were_done_count(self):
+        for more in {"outcome": "refused"}, {"details": {**self.SALE, "faction_order": True}}:
+            world = self.stocked()
+            self.late(world, "spacemolt/sell", **{"details": self.SALE, "look": "before", **more})
+            self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 49_000, "asset:stock": 1000, "equity:opening": -50_000}, {}))
+
+    def test_two_answers_share_one_reading_and_one_answer_counts_once(self):
+        world = self.stocked()
+        asked = [world.ask("spacemolt/sell") for _ in range(2)]
+        for one in asked:
+            world.unclear("pilot-1", one)
+        for one, units in (asked[0], 2), (asked[0], 2), (asked[1], 3):
+            world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**one, "outcome": "acknowledged", "details": {"item_id": "ore", "quantity_sold": units, "total_earned": 4 * units}}}, [], seen=False)
+        world.fact("pilot-1", "observed", {}, Said.loose("pilot-1", 2000, ore=-5))
+        self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
+
+    def test_a_late_sale_to_a_pilot_of_ours_is_a_move(self):
+        for look in "before", "after":
+            world = self.stocked()
+            Offers.bid(self, world, pilot="pilot-2", tax=0)
+            fills = Fills.fills(("pilot-2", 5, 4))
+            self.late(world, "spacemolt/sell", {**self.SALE, "fills": fills}, look, *Said.loose("pilot-1", 2000, ore=-5))
+            world.fact("pilot-2", "observed", {"events": Fills.told(("buy", "ore", 5, 4, "pilot-1"))}, [
+                (self.SPENT, "asset:escrow:pilot:pilot-2", "cr", 2000, "cash_realized"), ("stock:pilot_storage:pilot-2:aurora:ore", self.MADE, "item:ore", 5, "cash_realized")])
+            self.stands(world, {"asset:cash": 50_000 - 1000 - 9000 + 2000, "asset:restricted": 7000, "asset:stock": 1000}, {"ore locker:aurora": 5})
+
+    def test_a_late_sale_to_two_buyers_is_two_sales(self):
+        world = self.stocked()
+        self.late(world, "spacemolt/sell", {**self.SALE, "fills": Fills.fills(("vega", 2, 4), ("kestrel", 3, 4))}, "before", *Said.loose("pilot-1", 2000, ore=-5))
+        self.stands(world, {"asset:cash": 51_000, "revenue:goods": -2000, "expense:goods": 1000}, {})
+        self.assertEqual({entry["at"]["party"]: sum(int(move["amount"]) for move in entry["moves"] if move["unit"] == "item:ore") for entry in self.journal if entry["kind"] == "sell"}, {"vega": 2, "kestrel": 3})
 
 
 class Pairs(unittest.TestCase):
@@ -4045,7 +4235,7 @@ class World:
         return self.fact(pilot, "command", {**asked, "outcome": "ambiguous"}, moves)
 
     def answer(self, pilot, asked, details, account, way, amount, *moves):
-        id = self.fact(pilot, "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, moves)
+        id = self.fact(pilot, "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, moves, seen=False)
         self.sent[id], left, taken = asked["decisionAtMs"], amount, self.taken(self.known)
         for name, root in sorted(self.roots.items(), key=lambda one: (one[1].at, one[0])):
             part = min(left, root.amount - taken[name]) if (root.pilot, root.way) == (pilot, way) else 0
@@ -4150,13 +4340,13 @@ class Random(World):
         self.dice, self.pace = random.Random(seed), pace
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
         self.at -= early
-        self.gaps, self.results, self.spent, self.found, self.away, self.waiting = [], Counter(), 0, 0, [], []
+        self.gaps, self.results, self.spent, self.found, self.away, self.waiting, self.unread = [], Counter(), 0, 0, [], [], []
         for pilot in self.pilots:
             self.fact(pilot, "command", {}, [
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
@@ -4311,6 +4501,29 @@ class Random(World):
         for side in self.dice.sample(sides, len(sides)):
             side()
 
+    def tardy(self, pilot):
+        if stock := self.stock(f"hold:{pilot}"):
+            unit, has = self.dice.choice(stock)
+            units, total, look, asked = self.dice.randint(1, has), self.dice.randint(1, 9000), self.dice.choice(("before", "with", "after")), self.ask("spacemolt/sell")
+            shown = Said.loose(pilot, total, **{unit[5:]: -units})
+            if look == "before":
+                self.fact(pilot, "observed", {}, shown)
+            at, sale = self.at, (pilot, asked, {"item_id": unit[5:], "quantity_sold": units, "total_earned": total / 100}, total)
+            self.unclear(pilot, asked, *(shown if look == "with" else []))
+            self.found += total
+            self.unread.append((*sale, at if look == "before" else self.at))
+            if look == "after":
+                by_rule = [(f"expense:cogs_volume:{unit[5:]}", f"stock:pilot_cargo:{pilot}:{unit[5:]}", unit, units, "cash_realized")] if self.dice.random() < 0.5 else []
+                self.learn(rule=by_rule, late=True)
+                self.fact(pilot, "observed", {}, shown[:1] if by_rule else shown)
+
+    def learn(self, _=None, rule=(), late=False):
+        if self.unread:
+            pilot, asked, details, total, at = self.unread.pop(-1 if late else self.dice.randrange(len(self.unread)))
+            self.fact(pilot, "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, rule, seen=False)
+            self.found -= total
+            self.results["revenue:goods"] -= total if (self.at if late else at) >= START else 0
+
     def bank(self, pilot):
         amount = self.dice.randint(1, 5000)
         if self.cash(pilot) >= amount:
@@ -4325,6 +4538,64 @@ class Random(World):
             ("asset:transfer_control_in:treasury", unread, "internal_transfer"), ("revenue:faction_treasury_unattributed", extra, "audit_adjustment")) if amount]
         self.fact(pilot, "command", self.command("spacemolt_faction", "info"), moves)
         self.audits.append((self.known, {"at_ms": str(self.at)}))
+
+
+class Shop(World):
+    BID, SPENT = "asset:escrow:pilot:pilot-1", "expense:market_purchase"
+
+    def __init__(self, seed):
+        super().__init__(["pilot-1"], 10_000_000)
+        self.dice, self.offers = random.Random(seed), []
+        self.cash_left, self.waits, self.tax, self.cost = 10_000_000, 0, 0, 0
+        for _ in range(self.dice.randint(3, 20)):
+            act = self.dice.choice((self.place, self.fill, self.fill, self.undo)) if self.offers else self.place
+            act(*([self.dice.choice(self.offers)] if self.offers and act != self.place else []))
+
+    def tell(self, action, args, details, paid, rose):
+        way, late = 1 if paid > 0 else -1, self.dice.choice((None, None, "before", "with", "after"))
+        nobody, purse = "equity:unattributed", PAID
+        cash, lot = (*(purse, nobody)[::way], "cr", abs(paid), "audit_adjustment"), (*(self.BID, nobody)[::1 if rose > 0 else -1], "cr", abs(rose), "audit_adjustment")
+        if late is None:
+            shown, cause = self.dice.random() < 0.7, "revenue:market_sale" if paid > 0 else self.SPENT
+            known = [(*(purse, cause)[::way], "cr", abs(paid), "cash_realized"), (*(self.BID, cause)[::1 if rose > 0 else -1], "cr", abs(rose), "cash_realized")]
+            self.fact("pilot-1", "command", {**self.command("spacemolt_market", action, **details), "args": args}, known if shown else known[:1])
+            if not shown:
+                self.fact("pilot-1", "observed", {}, [lot])
+            return
+        asked = self.ask(f"spacemolt_market/{action}", **args)
+        if late == "before":
+            self.fact("pilot-1", "observed", {}, [cash])
+        self.unclear("pilot-1", asked, *([cash] if late == "with" else []))
+        rule = [(self.BID, self.SPENT, "cr", rose, "cash_realized")] if rose > 0 else []
+        self.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, rule, seen=False)
+        self.fact("pilot-1", "observed", {}, [*([cash] if late == "after" else []), *([] if rule else [lot])])
+
+    def place(self):
+        units, price, name = self.dice.randint(1, 30), self.dice.randint(1, 40), f"bid-{self.seq}"
+        worth = 100 * units * price
+        tax = worth * self.dice.choice((0, 3, 5, 7)) // 100
+        self.tell("create_buy_order", {"item_id": "ore", "quantity": units, "price_each": price}, {
+            "order_id": name, "item_id": "ore", "price_each": price, "quantity": units, "quantity_listed": units, "remaining_escrowed": (worth + tax) / 100}, -worth - tax, worth)
+        self.offers.append([name, units, price, tax])
+        self.cash_left, self.waits, self.tax = self.cash_left - worth - tax, self.waits + worth + tax, self.tax + tax
+
+    def fill(self, offer):
+        name, units, price, tax = offer
+        some = self.dice.randint(1, units)
+        share, worth = tax * some // units, 100 * some * price
+        self.fact("pilot-1", "observed", {"events": Fills.told(("buy", "ore", some, price, "vega"), orderId=name)}, [
+            (self.SPENT, self.BID, "cr", worth, "cash_realized"), ("stock:pilot_storage:pilot-1:aurora:ore", "revenue:purchase_volume:ore", "item:ore", some, "cash_realized")])
+        offer[1], offer[3] = units - some, tax - share
+        self.waits, self.tax, self.cost = self.waits - worth - share, self.tax - share, self.cost + worth + share
+        if some == units:
+            self.offers.remove(offer)
+
+    def undo(self, offer):
+        name, units, price, tax = offer
+        worth = 100 * units * price
+        self.tell("cancel_order", {"order_id": name}, {"order_id": name, "returned_credits": (worth + tax) / 100}, worth + tax, -worth)
+        self.cash_left, self.waits, self.tax = self.cash_left + worth + tax, self.waits - worth - tax, self.tax - tax
+        self.offers.remove(offer)
 
 
 def read_lines(path):

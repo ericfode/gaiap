@@ -9,7 +9,6 @@ from said import ACCEPTED, MARKET
 
 STAYS = ("bid", "ask", "reserve", "plant")
 PAYERS = {"grant": "reserve", "support": "reserve", "recovery:insurance": "insurer"}
-FACTION_BID = "spacemolt_faction_commerce/create_buy_order"
 CLAIMS = {(-1, True): "advance", (-1, False): "payable", (1, True): "unearned", (1, False): "receivable"}
 
 
@@ -174,7 +173,7 @@ class Scene(Losses, Jobs):
             account = f"asset:escrow:pilot:{pair.pilot}" if pair.unit == "cr" else f"stock:market_escrow:{pair.pilot}:{self.base}:{pair.unit[5:]}"
             return story.at(account, pair.unit, fact, pair.pilot)
 
-        self.offered()
+        levied = 0
         for word in "set", "levy":
             for pair, _ in self.words.pop(word, []):
                 lot = waiting(pair)
@@ -182,31 +181,44 @@ class Scene(Losses, Jobs):
                 if word == "set":
                     story.early(lot, pair.unit, pair.amount)
                 else:
-                    story.levy(lot, pair.amount)
+                    levied += pair.amount
+                    story.veiled[lot.key, "cr"] += pair.amount
         for pair, where in self.words.pop("unset", []):
             lot = waiting(pair)
             gone = sum(one.amount for one in self.passes if (one.source.key, one.unit) == (lot.key, pair.unit))
             has = story.lots[lot.lot].holds[pair.unit] - gone if lot.lot in story.lots and where.key != lot.key else 0
             part = min(pair.amount, max(has, 0))
             if part:
-                tax = 0 if pair.unit != "cr" else min(part, story.taxes[lot.lot]) if gone else story.share(lot.lot, part, has)
                 self.passes.append(pair._replace(amount=part, source=lot))
-                story.early(lot, pair.unit, tax - part)
-                story.levy(lot, -tax)
+                story.early(lot, pair.unit, -part)
             if pair.amount > part:
                 self.words["found"].append((pair._replace(amount=pair.amount - part), where))
-        bought, self.words["buy"] = self.words["buy"], []
-        for pair, where in bought:
-            gone = sum(one.amount for one, at in self.words["buy"] if at.key == where.key)
-            self.words["buy"].append((pair._replace(amount=pair.amount + story.taxed(where, pair.amount, gone)), where))
+        self.offered(levied)
+        self.words["buy"] = [(pair._replace(amount=pair.amount + story.taxed(fact, where, pair.amount, pair.deal)), where) for pair, where in self.words["buy"]]
 
-    def offered(self):
-        story, lot, new = self.story, "bids:faction", self.fact.did(FACTION_BID)
+    def offered(self, levied):
+        story, fact, name, sums = self.story, self.fact, self.fact.named("order_id"), collections.Counter()
         for pair in self.passes:
-            if new and pair.sink.lot == lot:
-                story.taxes[lot] += min(pair.amount, sum(tax for _, tax in self.fact.waiting()))
-            elif not new and pair.source.lot == lot and lot in story.lots:
-                story.taxes[lot] -= story.share(lot, pair.amount, story.lots[lot].holds["cr"])
+            for where, way in (pair.sink, 1), (pair.source, -1):
+                if pair.unit == "cr" and (where.lot or "").startswith("bids:"):
+                    sums[where.key] += way * pair.amount
+        for key, put in sums.items():
+            lot, left = key[2], abs(put)
+            if put > 0:
+                for order, worth, tax in list(fact.waiting()) or [(name, put - levied, levied)]:
+                    worth = min(worth, left)
+                    tax = min(tax, left - worth)
+                    left -= worth + tax
+                    story.offer(lot, order, worth, tax)
+                story.offer(lot, order, 0, left)
+            elif put:
+                for order, amount in fact.returned() or ([(name, left)] if name else []):
+                    amount = min(amount, left)
+                    left -= amount
+                    tax = story.share(lot, order, amount, True)
+                    if lot != "bids:faction":
+                        story.ahead[key, "cr"] += tax
+                        story.veiled[key, "cr"] -= tax
 
     def custody(self):
         story, fact = self.story, self.fact

@@ -116,6 +116,7 @@ WITH seen AS (
     AND (current_setting('gaiap.epoch') = '' OR e.epoch_id = current_setting('gaiap.epoch'))
     AND e.pilot_id IS NOT NULL
     AND jsonb_typeof(e.payload_json->'state') = 'object'
+    AND coalesce(e.payload_json->>'signal', '') NOT IN ('command_uncertain', 'command_resolved', 'cancel_reconciled')
 ), ends AS (
   SELECT
     s.*,
@@ -508,6 +509,7 @@ CROSS JOIN LATERAL (SELECT
       SELECT count(*) AS sights FROM events
       WHERE at_ms >= w.from_ms AND at_ms < w.until_ms AND (w.epoch = '' OR epoch_id = w.epoch)
         AND pilot_id IS NOT NULL AND jsonb_typeof(payload_json->'state') = 'object'
+        AND coalesce(payload_json->>'signal', '') NOT IN ('command_uncertain', 'command_resolved', 'cancel_reconciled')
       GROUP BY pilot_id) p)::text AS sights,
     (SELECT count(*) FROM storage_observation_latest
       WHERE observed_at_ms < w.until_ms AND (w.epoch = '' OR epoch_id = w.epoch))::text AS storage_observation_latest,

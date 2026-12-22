@@ -5,6 +5,7 @@ import re
 from rows import need
 
 HELD = {"cash", "escrow", "claim", "goods", "plant", "between", "guest", "gap"}
+NOBODY, GUESSED = "equity:unattributed", "guessed"
 Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot deal word", defaults=[None, None])
 
 
@@ -128,6 +129,7 @@ def linked(made):
         outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key)]
         rest = [pair for pair in made if all(pair is not one for _, one in ins + outs)]
         for amount, (_, a), (_, b) in met(ins, outs):
-            rest.append(Pair(unit, amount, a.source, b.sink, a.order or b.order, a.base or b.base, a.pilot or b.pilot))
+            word = GUESSED if key[1].startswith(NOBODY) else None
+            rest.append(Pair(unit, amount, a.source, b.sink, a.order or b.order, a.base or b.base, a.pilot or b.pilot, word=word))
         made = rest + [pair._replace(amount=amount) for amount, pair in ins + outs if amount]
     return made

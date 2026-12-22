@@ -1,0 +1,116 @@
+"""Books an answer that came too late for ecdysis as if it had come in time, if the readings around it show what it says."""
+import collections
+
+from export import BID, CANCEL, RECEIPTS, WALLET, Fact
+from pairs import GUESSED, NOBODY, pairs
+from rows import centi
+
+
+class Recall:
+    def recall(self):
+        asked = set()
+        for late in [fact for fact in self.facts if fact.unread]:
+            rows = self.pairs[late.id]
+            request = late.request or late.id
+            if request in asked or not self.recalled(late):
+                self.pairs[late.id] = self.dealt(late, rows) if rows else rows
+            asked.add(request)
+        self.facts.sort(key=Fact.order)
+
+    def recalled(self, late):
+        made, near = pairs(self.export.register, late, list(self.legs(late)), collections.Counter()), self.around(late)
+        moved, cells, spots = collections.Counter(), collections.defaultdict(list), {}
+        for pair in made:
+            for where, way in (pair.sink, 1), (pair.source, -1):
+                if where.held:
+                    moved[where.key, pair.unit] += way * pair.amount
+                    cells[where.key, pair.unit].append(where)
+        moved = {spot: amount for spot, amount in moved.items() if amount}
+        for spot, amount in moved.items():
+            shown = [(sum(pair.amount for pair in self.pairs[fact.id] if self.shows(late, fact, pair, spot, amount > 0)), fact) for fact in near]
+            fits = [(total != abs(amount), fact.order(), fact) for total, fact in shown if total >= abs(amount)]
+            if fits:
+                spots[spot] = min(fits)[2]
+            elif not cells[spot][0].place.startswith("locker:"):
+                self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
+                return False
+        if all(spots.get(spot) is late for spot in moved):
+            return False
+        first = min([late, *spots.values()], key=Fact.order)
+        new = late if first is late else self.again(late, first)
+        for spot, amount in moved.items():
+            if spot in spots:
+                self.take(late, spots[spot], spot, amount)
+                self.travels.append((cells[spot][0].place, spot[1], new.at, spots[spot].at))
+            for where in cells[spot]:
+                where.early = spot not in spots
+        self.rests[new.id] += [fact for fact in dict.fromkeys(spots.values()) if fact is not late]
+        if new is not late:
+            self.facts.append(new)
+        self.pairs[new.id] = self.dealt(new, made) + self.pairs.get(new.id, [])
+        return True
+
+    @staticmethod
+    def again(late, first):
+        payload = {key: value for key, value in late.event["payload_json"].items() if key != "events"}
+        new = Fact(f"{first.id}/{late.id}", first.at, late.received, late.evidence, {**late.event, "payload_json": payload})
+        new.seen_at = late.at
+        return new
+
+    def around(self, late):
+        def order(row):
+            return int(row["at_ms"]), int(row["event_id"].split(":")[1])
+        told = late.order()[:2]
+        later = [order(row) for row in self.export.events.values() if row["pilot_id"] == late.pilot and row["payload_json"].get("signal") not in RECEIPTS]
+        since, until = self.export.sent.get(late.request, late.sent), min((at for at in later if at > told), default=told)
+        return [fact for fact in self.facts if fact.pilot == late.pilot and since <= fact.at and fact.order()[:2] <= until]
+
+    def shows(self, late, fact, pair, spot, up):
+        mine, far = (pair.sink, pair.source) if up else (pair.source, pair.sink)
+        said = pair.word == GUESSED if far.held else self.market(fact, pair)[1] == ("found" if up else "missing")
+        return (mine.key, pair.unit) == spot and (said or fact is late)
+
+    def take(self, late, fact, spot, amount):
+        rows, left, up = [], abs(amount), amount > 0
+        for pair in self.pairs[fact.id]:
+            part = min(left, pair.amount) if self.shows(late, fact, pair, spot, up) else 0
+            left -= part
+            if part and (pair.source if up else pair.sink).held:
+                nobody = self.at(NOBODY if pair.unit == "cr" else f"{NOBODY}:{pair.unit[5:]}", pair.unit, fact, fact.pilot)
+                rows.append(pair._replace(amount=part, word=None, **{"sink" if up else "source": nobody}))
+            if pair.amount > part:
+                rows.append(pair._replace(amount=pair.amount - part))
+        self.pairs[fact.id] = rows
+
+    def legs(self, late):
+        for number, (unit, source, sink, amount) in enumerate(self.due(late)):
+            for account, change in ((source, -amount), (sink, amount)) if amount else ():
+                yield {"group_id": f"{late.id}/{number}", "unit": unit, "account_id": account, "amount": change,
+                       "order_id": late.event.get("order_id"), "base_id": late.place, "pilot_id": late.pilot}
+
+    @staticmethod
+    def due(late):
+        purse, fee, spent = f"{WALLET}{late.pilot}", late.total("listing_fee"), late.total("total_spent")
+        came = late.total("total_earned") + sum(amount for _, amount in late.returned())
+        for one in late.results():
+            back = one.get("returned_items") or {}
+            item = back.get("item_id") or one.get("item_id") or late.args.get("item_id") or late.args.get("id")
+            unit, hold, locker = f"item:{item}", f"stock:pilot_cargo:{late.pilot}:{item}", f"stock:pilot_storage:{late.pilot}:{late.place}:{item}"
+            filled = late.filled(one)
+            if late.did(CANCEL):
+                yield unit, f"expense:cogs_volume:{item}", hold if one.get("delivered_to") == "cargo" else locker, int(back.get("quantity") or 0)
+            elif late.did(BID):
+                stored = one.get("delivered_to_storage")
+                stored = int(stored) if stored is not None else filled if late.args.get("deliver_to") == "storage" else 0
+                yield unit, f"revenue:purchase_volume:{item}", hold, filled - stored
+                yield unit, f"revenue:purchase_volume:{item}", locker, stored
+            else:
+                units, stored = filled + int(one.get("quantity_listed") or 0) or int(one.get("quantity") or 0), int(one.get("from_storage") or 0)
+                yield unit, hold, f"expense:cogs_volume:{item}", units - stored
+                yield unit, locker, f"expense:cogs_volume:{item}", stored
+            came += sum(centi(fill.get("reserve_bonus") or 0) for fill in one.get("fills") or [])
+        if late.did(BID):
+            yield "cr", purse, "expense:market_purchase", spent + fee + sum(worth + tax for _, worth, tax in late.waiting())
+        else:
+            yield "cr", "revenue:market_sale", purse, came
+            yield "cr", purse, "expense:exchange_or_service_fee", fee
