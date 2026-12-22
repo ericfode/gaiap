@@ -96,25 +96,19 @@ impl Flow {
 
 impl Pairing<'_> {
     pub fn flows(&mut self) -> Vec<Flow> {
-        let causes = self.causes();
-        let again = self.fact.legs.iter().any(|leg| leg.again);
-        let (mut made, mut run, mut key) = (Vec::new(), Vec::new(), (NONE, NONE));
-        let fact = self.fact;
+        let (fact, causes, mut made) = (self.fact, self.causes(), Vec::new());
+        let again = fact.legs.iter().any(|leg| leg.again);
         for unit in units(fact) {
-            for leg in &fact.legs {
-                if leg.unit != unit { continue; }
+            let (mut run, mut own) = (Vec::new(), Vec::new());
+            for leg in fact.legs.iter().filter(|leg| leg.unit == unit) {
                 let Some(cell) = self.cell(leg, &causes) else { continue };
-                if !again && key != (leg.group, unit) { self.finish(unit, &mut run, &mut made); }
-                key = (leg.group, unit);
                 if again { net(&mut run, cell); } else { run.push(cell); }
-                if !again && run.iter().map(|one| one.left).sum::<i128>() == 0 { self.finish(unit, &mut run, &mut made); }
+                if !again && run.iter().map(|one| one.left).sum::<i128>() == 0 { self.finish(unit, std::mem::take(&mut run), &mut own); }
             }
-            self.finish(unit, &mut run, &mut made);
+            self.finish(unit, run, &mut own);
+            made.extend(self.linked(own));
         }
-        let offered = self.fact.line.is_none() || causes.iter().any(|cause| cause.contains("order"));
-        let mut linked = self.linked(made, offered);
-        linked.retain(|flow| flow.from != flow.to);
-        linked
+        made
     }
 
     fn causes(&self) -> Vec<String> {
@@ -152,7 +146,7 @@ impl Pairing<'_> {
         self.names.intern(&name)
     }
 
-    fn finish(&mut self, unit: Sym, run: &mut Vec<Cell>, made: &mut Vec<Flow>) {
+    fn finish(&mut self, unit: Sym, mut run: Vec<Cell>, made: &mut Vec<Flow>) {
         let left = run.iter().map(|one| one.left).sum::<i128>();
         if left != 0 {
             let nobody = self.names.intern("equity:unattributed");
@@ -169,7 +163,6 @@ impl Pairing<'_> {
                 }
             }
         }
-        run.clear();
     }
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
@@ -193,29 +186,22 @@ impl Pairing<'_> {
         Spot { kind, name: self.names.intern(&name) }
     }
 
-    fn linked(&mut self, mut made: Vec<Flow>, offered: bool) -> Vec<Flow> {
-        let mut ways = BTreeSet::new();
-        for flow in &made {
-            if flow.goes() && !flow.comes() && made.iter().any(|other| other.unit == flow.unit && other.from == flow.to) { ways.insert((flow.unit, flow.to)); }
-        }
-        for (unit, cause) in ways {
+    fn linked(&self, mut made: Vec<Flow>) -> Vec<Flow> {
+        let causes: BTreeSet<Spot> = made.iter().filter(|flow| flow.goes()).map(|flow| flow.to).collect();
+        for cause in causes {
             let word = if self.names.text(cause.name).starts_with("equity:unattributed") { GUESSED } else { "" };
-            let mut joined = Vec::new();
             for into in 0..made.len() {
                 for from in 0..made.len() {
                     let (a, b) = (made[into], made[from]);
-                    if a.unit != unit || b.unit != unit || a.to != cause || b.from != cause || a.comes() || b.goes() { continue; }
-                    if !offered && (a.from.kind.offered() || b.to.kind.offered()) { continue; }
+                    if a.to != cause || b.from != cause { continue; }
                     let amount = a.amount.min(b.amount);
-                    if amount == 0 { continue; }
                     made[into].amount -= amount;
                     made[from].amount -= amount;
-                    joined.push(Flow { amount, to: b.to, word, ..a });
+                    made.push(Flow { amount, to: b.to, word, ..a });
                 }
             }
-            made.retain(|flow| flow.amount != 0);
-            made.append(&mut joined);
         }
+        made.retain(|flow| flow.amount != 0 && flow.from != flow.to);
         made
     }
 }

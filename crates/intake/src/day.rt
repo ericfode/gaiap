@@ -96,7 +96,7 @@ impl Story<'_> {
             self.ask(doubt.what, doubt.spot.name, doubt.unit, doubt.amount);
         }
         self.notes(rows, start)?;
-        self.expire(end);
+        self.uncover(NONE, end);
         self.periods.push((start, end, self.admitted));
         Ok(())
     }
