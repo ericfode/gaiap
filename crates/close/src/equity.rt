@@ -125,7 +125,7 @@ pub fn accumulated(f: &Frame, now: &View, past: Option<&Past>) -> R<J> {
         sum
     };
     let prior = match past { None => J::Null, Some(p) => pair(gained(&p.then), gained(&p.now)) };
-    let mut row = vec![("line", s("result")), ("element", s("equity")), ("opening", big(opening)), ("closing", big(closing)),
+    let mut row = vec![("line", s("result")), ("element", s("equity")), ("unit", s("cr")), ("opening", big(opening)), ("closing", big(closing)),
         ("gross", big(closing)), ("contra", J::Null), ("prior", prior)];
     row.extend(amount.show(f));
     row.push(("detail", J::Arr(detail)));

@@ -426,7 +426,7 @@ class Close:
         now = self.now
         posts = now.posts(now.all, earning)
         total = lambda look: -sum(v for c, v in look.last.items() if earning(c))
-        row = {"line": "result", "element": "equity", "opening": str(-sum(v for c, v in now.first.items() if earning(c))), "closing": str(total(now)),
+        row = {"line": "result", "element": "equity", "unit": "cr", "opening": str(-sum(v for c, v in now.first.items() if earning(c))), "closing": str(total(now)),
                "gross": str(total(now)), "contra": None, "prior": self.prior(total), **measured(posts, -1), "detail": [], "within": []}
         for account in sorted({c.account for c in self.book.cells if earning(c)}):
             mine = [c for c in self.book.cells if c.account == account]

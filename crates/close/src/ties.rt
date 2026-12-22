@@ -70,8 +70,8 @@ fn weak(doc: &J) -> R<Check> {
     }
     for (part, key) in [("position", "closing"), ("performance", "amount"), ("effort", "amount")] {
         for row in rows(doc, part)? {
-            let (element, line) = (word(row, "element")?, word(row, "line")?);
-            let unit = match row.get("unit") { Some(unit) => unit.text()?, None => continue };
+            let (element, line, unit) = (word(row, "element")?, word(row, "line")?, word(row, "unit")?);
+            if element == "equity" && line == "result" { continue; }
             let all = num(row, key)?;
             for kind in WEAK {
                 let part = if kind == "no-evidence" { all - num(row, "evidenced")? } else { num(row.at("basis")?, kind)? };

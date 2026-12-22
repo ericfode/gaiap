@@ -511,6 +511,56 @@ def promises():
 
 
 @case
+def dues():
+    purse, week, empire = "asset:cash place=treasury", 7, {"party": "empire"}
+    fall = lambda day: mv(day * DAY, "clock", "memo:contra", "memo:due", "agreed")
+    books = [
+        entry("open", "open", 0, cash(100000) + stock("fuel", 20, 2000, "aurora") + stock("ice", 4, 1200, "aurora")
+              + [mv(2500, "cr", "liability:tax lot=tax-0 party=empire", "equity:opening"), mv(3 * DAY, "clock", "memo:contra lot=tax-0", "memo:due lot=tax-0 party=empire", "agreed"),
+                 mv(1500, "cr", "memo:contra lot=guarantee-1", "memo:exposed lot=guarantee-1 party=vega", "agreed")]),
+        entry("rent", "serve", DAY, [mv(40000, "cr", "revenue:service", purse)], place="aurora", purpose="aurora-station", actor="pilot-1", party="guests"),
+        entry("stay", "deposit", DAY, [mv(6000, "cr", "liability:deposit", purse)], lot="stay-1", party="guests"),
+        entry("upkeep", "pay", 2 * DAY, [mv(2000, "cr", purse, "expense:upkeep")], place="aurora", purpose="aurora-station"),
+        entry("customs", "pay", 3 * DAY, [mv(3000, "cr", purse, "expense:penalty"), mv(1200, "cr", "asset:stock item=ice", "expense:loss:seizure item=ice", "allocated"),
+                                          mv(4, "item:ice", "held:free", "out:lost")], place="aurora", **empire),
+        entry("tax-0-paid", "pay", 3 * DAY, [mv(2500, "cr", purse, "liability:tax")], lot="tax-0", **empire),
+        entry("ally-fuel", "receive", 3 * DAY, [mv(5, "item:fuel", "in:given", "held:free"), mv(5, "unpriced:fuel", "in:given", "held:free")], place="aurora", party="kestrel"),
+        entry("stay-over", "pay", 4 * DAY, [mv(2000, "cr", purse, "liability:deposit")], lot="stay-1", party="guests"),
+        entry("station-tax", "pay", 5 * DAY, [mv(700, "cr", purse, "expense:tax")], place="aurora", **empire),
+        entry("for-the-dock", "agree", 5 * DAY, [mv(800, "cr", "expense:upkeep purpose=aurora-station", "expense:upkeep purpose=dock", "agreed")], place="aurora"),
+        entry("fuel-gone", "count", 5 * DAY, [mv(1, "count", "memo:contra", "memo:counted"), mv(24, "item:fuel", "memo:contra", "memo:counted"),
+                                              mv(1, "item:fuel", "held:free", "out:missing", "unexplained"), mv(80, "cr", "asset:stock", "equity:unidentified", "unexplained")], place="aurora", item="fuel"),
+        entry("never-found", "judge", 6 * DAY, [mv(80, "cr", "equity:unidentified", "expense:shrinkage", "estimated", "fuel-gone:3"), mv(1, "item:fuel", "out:missing", "out:lost", "estimated")],
+              place="aurora", item="fuel"),
+        entry("kestrel-stops-paying", "judge", 6 * DAY, [mv(1500, "cr", "liability:provision", "expense:credit", "agreed"), mv(1500, "cr", "memo:exposed", "memo:contra", "agreed")],
+              place="aurora", lot="guarantee-1", party="vega"),
+        entry("tax-1-so-far", "charge", week * DAY, [mv(3000, "cr", "liability:tax", "expense:tax", "estimated"), fall(10)], lot="tax-1", **empire),
+        count("count-cash", week, 135800, "cr", "treasury"), count("count-fuel", week, 24, "item:fuel", "aurora", before=24)]
+    rules = policy(week * DAY, places=PLACES, parties=PARTIES + [{"id": "empire", "kind": "authority"}],
+                   purposes=[purpose("aurora-station", level="initiative", aim="earn"), purpose("dock", level="project", aim="build")])
+    expect = {
+        "status": "closed", "result/net": 40000 - 2000 - 3000 - 1200 - 3700 - 80 - 1500, "result/repeatable": 32800, "result/once": -4280, "result/groups/9/amount": -3700, "result/groups/3/amount": -6500,
+        "position/cash/closing": 135800, "position/stock/closing": 1920, "position/deposits/closing": 4000, "position/tax-due/opening": 2500, "position/tax-due/closing": 3000,
+        "position/provisions/closing": 1500, "equity/opening/amount": 100700, "equity/result/amount": 28520, "equity/closing/amount": 129220, "equity/unidentified/amount": 0,
+        "performance/tax/amount": 3700, "performance/tax/group": "tax", "performance/penalties/amount": 3000, "performance/penalties/repeats": False, "performance/casualties/amount": 1200,
+        "performance/shrinkage/amount": 80, "performance/uncollectible/amount": 1500, "cash/operating|tax/amount": -700, "cash/operating|tax-due/amount": -2500, "cash/operating|penalties/out": 3000,
+        "cash/financing|deposits/in": 6000, "cash/financing|deposits/out": 2000, "cash/financing|deposits/amount": 4000, "liquidity/operating": 31800, "liquidity/financing": 4000,
+        "notes/tax|-|tax/amount": 3700, "notes/tax|-|tax/of": 32220, "notes/tax|-|tax/bookResult": 32220, "notes/tax|-|tax/taxable": None, "notes/tax|-|tax/paidDirect": 700,
+        "notes/tax|-|tax/dueOpening": 2500, "notes/tax|-|tax/dueClosing": 3000, "notes/estimated|expense|tax/amount": 3000, "notes/estimated|expense|tax/of": 3700,
+        "notes/deposits|-|deposits/amount": 4000, "notes/deposits|-|deposits/of": 135800, "notes/deposits|-|deposits/count": 1,
+        "notes/help|-|-|kestrel/amount": 5, "notes/help|-|-|kestrel/unit": "item:fuel", "notes/help|-|-|kestrel/count": 1, "notes/other-purpose/amount": 800, "notes/other-purpose/count": 1,
+        "notes/falls-due|not-yet-due/amount": 3000, "notes/falls-due|not-yet-due/count": 1, "notes/falls-due|no-date/amount": 5500, "notes/falls-due|no-date/count": 2, "notes/falls-due|past-due/amount": None,
+        "notes/unidentified|out/arisen": 80, "notes/unidentified|out/identified": 80, "notes/unidentified|out/amount": 0, "notes/unexplained-goods|out|-|fuel/explained": 1,
+        "notes/related-party|authority|-|empire/cost": 7900, "notes/related-party|authority|-|empire/owedByUs": 3000, "notes/exposure|at-most/amount": None,
+        "resources/fuel|aurora/in/given": 5, "resources/fuel|aurora/out/lost": 1, "resources/fuel|aurora/out/missing": 0, "resources/fuel|aurora/closing": 24, "resources/fuel|aurora/cost": 1920,
+        "resources/fuel|aurora/unpriced": 5, "resources/fuel|aurora/difference": 0, "resources/ice|aurora/out/lost": 4, "resources/ice|aurora/closing": 0,
+        "purposes/aurora-station/net": 38800, "purposes/dock/net": -800, "parties/empire/cost": 7900, "parties/guests/owedByUs": 4000,
+        "ageing/owed-by-us|deposits|cr/ages/week": 4000, "ageing/owed-by-us|tax-due|cr/ages/day": 3000, "ageing/owed-by-us|provisions|cr/ages/three-days": 1500,
+        "lists/free-help/says": "listed", "lists/tax-and-penalties/says": "listed", "verdicts/pays-debts/value": 135800 - 8500, "verdicts/pays:purpose:aurora-station/value": 38800}
+    return [("", books, rules, expect)]
+
+
+@case
 def seen_and_not_said():
     books = [entry("open", "open", 0, cash(10000)),
              entry("raid", "lose", 6 * DAY, [mv(4000, "cr", "asset:cash place=treasury", "expense:loss")], seen=8 * DAY, known=10 * DAY),

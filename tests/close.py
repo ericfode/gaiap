@@ -14,6 +14,8 @@ import tempfile
 import close_compared
 import close_journals
 import close_judgement
+import close_schema
+from close_journals import DAY
 from close_reference import digest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -223,6 +225,10 @@ def bump(doc, *path):
     doc[path[-1]] = str(int(doc[path[-1]]) + 1)
 
 
+def changed_rules(doc):
+    return {n["side"]: (n["unit"], n["amount"], n["of"], n["then"], n["now"]) for n in doc["notes"] if n["kind"] == "policy-change" and not n["side"].startswith("period")}
+
+
 def prior_report(program):
     checked = 0
     for seed in range(program.seeds):
@@ -236,12 +242,22 @@ def prior_report(program):
         doc = json.loads(program.close(books, rules, "--prior", program.save("last.json", text)))
         assert holds(doc)["prior-report-comes-out-again"], f"seed {seed}"
         assert doc["rules"]["prior"] == {"statement": digest(text), "status": last["status"]}, f"seed {seed}"
+        assert not changed_rules(doc), f"seed {seed}: a rule changed that did not"
+        other = {**earlier(policy), "materiality": str(int(policy["materiality"]) + 5), "pools": "entity" if policy["pools"] == "place" else "place", "limits": {"freshMs": "7", "idleMs": "9"}}
+        old = json.loads(program.close(books, program.save("last.policy.json", other)))
+        old["rules"]["standard"] = "0.2"
+        doc = json.loads(program.close(books, rules, "--prior", program.save("last.json", old)))
+        now = {"freshMs": str(DAY), "idleMs": str(7 * DAY), **policy.get("limits", {})}
+        steps = {"standard": (None, "0.2", "0.3"), "pools": (None, other["pools"], policy["pools"]), "materiality": ("cr", other["materiality"], policy["materiality"]),
+                 "fresh-limit": ("ms", "7", now["freshMs"]), "idle-limit": ("ms", "9", now["idleMs"])}
+        same({side: (unit, now if unit else None, then if unit else None, then, now) for side, (unit, then, now) in steps.items()}, changed_rules(doc), f"seed {seed}, changed rules")
+        assert holds(doc)["prior-report-comes-out-again"], f"seed {seed}: other rules changed the amounts of the journal"
         section = random.Random(seed).choice([name for name in ("position", "performance", "resources") if last[name]])
         bump(last, section, -1, "amount" if section == "performance" else "closing")
         doc = json.loads(program.close(books, rules, "--prior", program.save("last.json", last)))
         assert not holds(doc)["prior-report-comes-out-again"] and doc["status"] is None, f"seed {seed}: a changed prior report went unnoticed"
         checked += 1
-    return f"{checked} reports come out again, {checked} changed ones are caught"
+    return f"{checked} reports come out again, {checked} changed ones are caught, {checked} with other rules name all five"
 
 
 def issue_time(program):
@@ -255,6 +271,36 @@ def issue_time(program):
         assert ("the-cutoff-is-not-past" in [r["reason"] for r in doc["reasons"]]) == early and (doc["status"] == "provisional" or not early), at
     assert json.loads(program.close(books, rules))["rules"]["issuedMs"] is None
     return "a report issued before its cutoff is provisional"
+
+
+def fits_the_schema(program):
+    close_schema.Draft202012Validator.check_schema(close_schema.SCHEMA)
+    kinds, documents = {}, 0
+
+    def fits(text, where):
+        nonlocal documents
+        doc = json.loads(text)
+        wrong = list(close_schema.misfits(doc, close_schema.SCHEMA if documents % 25 == 0 else None))
+        assert not wrong, f"{where}\n" + "\n".join(wrong[:12])
+        documents += 1
+        for path, node, row in close_schema.rows(close_schema.WHOLE, doc):
+            kinds.setdefault((doc["format"], *close_schema.kind_of(path, row)), (node, row))
+        return program.save("fitting.json", text)
+
+    for path, expect in told(False):
+        fits(program.close(path.parent / expect["journal"], policy_of(path)), path)
+    for seed in range(min(program.seeds, 24)):
+        journal, policy = close_journals.make(seed)
+        books, rules = program.save("journal.ndjson", journal), program.save("policy.json", policy)
+        first = program.save("last.json", program.close(books, program.save("last.policy.json", earlier(json.loads(policy)))))
+        size = (("--rows", "1"), ("--rows", "2", "--refs", "1", "--at", "7"), ("--refs", "all"))[seed % 3]
+        given = ("--prior", first) if json.loads(policy)["prior"] else ()
+        page = fits(program.close(books, rules, *size, *given), f"seed {seed}")
+        fits(program.close("--compare", first, page), f"seed {seed} compared")
+        fits(program.close("--check", first), f"seed {seed} checked again")
+    slack = {f"{'/'.join(map(str, kind))} {fault}" for kind, (node, row) in kinds.items() for fault in close_schema.loose(node, row)}
+    assert not slack, "\n".join(sorted(slack)[:20])
+    return f"{documents} documents fit, and {len(kinds)} kinds of row take no other field, miss none and refuse a bare number"
 
 
 def refusals(program):
@@ -430,7 +476,7 @@ def planted_mistakes(program):
     return f"{len(table) + 1} mistakes written into finished statements, each caught by its check"
 
 
-CHECKS = (hand_worked, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, refusals, planted_mistakes, every_number_is_tied)
+CHECKS = (hand_worked, compared_by_hand, agrees_with_second_close, random_closes, random_comparisons, prior_report, issue_time, fits_the_schema, refusals, planted_mistakes, every_number_is_tied)
 
 
 def main():
