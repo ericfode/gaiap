@@ -805,14 +805,14 @@ class Examples(Text):
         self.row("805", "Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something",
                  "It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing", "It paid with money of its own")
 
-    def test_805_a_customer_who_has_never_paid(self):
+    def test_805_owes_more_than_it_ever_paid(self):
         price, cost, before = 500, 80, 5
         shown = price - cost
         self.assertLess(before, price)
         self.has("301", "The amount is fixed, and it is paid or owed.", "Whether what is owed will come is no part of the test: [805] asks it.")
         self.has("805", f"On the last day the shop sells Vega plates that cost {cost} cr for {price} cr, payable in a week. Before that Vega had bought water for {before} cr. The books show {price} − {cost} = {up(shown)} cr. "
-                 f"A payment of {before} cr says nothing about {price} cr. At worst nothing comes, and {shown} − {price} = {up(shown - price)} cr. Had Vega ever paid {price} cr, the answer would stand.")
-        self.row("805", "What an independent party still owes for a sale, if the game does not enforce it and the party has never paid the group as much before, as far as nothing came by the cutoff", "It never comes, and the sale brought nothing", "All of it comes")
+                 f"A payment of {before} cr says nothing about {price} cr. At worst nothing comes, and {shown} − {price} = {up(shown - price)} cr. Had Vega paid {price} cr for other goods, at once or in parts, the answer would stand.")
+        self.row("805", "What an independent party owes for sales and has not paid by the cutoff, if the game does not enforce it and it is more than all that the party has paid for sales by then", "It never comes, and these sales brought nothing", "All of it comes")
 
     def test_805_dear_both_ways(self):
         cost, price, bid, paid, ask = 80, 200, 50, 240, 100

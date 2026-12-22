@@ -1965,18 +1965,18 @@ class Reports(Books):
             found.append(list(self.both_ways("shop")[1:]))
         self.settles("E17", found, [[[-80, 420]] * 3 + [[1000, 1500]]] * 3 + [[[320, 420]] * 3 + [[1400, 1500]]] + [[[-80, 420]] * 2] * 2)
 
-    def test_805_a_customer_who_has_never_paid(self):
-        self.says(805, "At worst nothing comes, and 420 − 500 = −80 cr. Had Vega ever paid 500 cr, the answer would stand.")
+    def test_805_owes_more_than_it_ever_paid(self):
+        self.says(805, "At worst nothing comes, and 420 − 500 = −80 cr. Had Vega paid 500 cr for other goods, at once or in parts, the answer would stand.")
         claim, plates = line("receivable", 500, lot="bill-1"), goods("plate", 10, 80, place="aurora")
         sold = event("s", "sell", 6 * DAY, {"goods": [goods("plate", 10, 500)], "by": [claim]}, place="aurora", party="vega", purpose="shop")
         came = event("c", "collect", 7 * DAY + HOUR, {"from": [claim], "to": [cash(500)]}, party="vega")
         found = []
-        for before, *more in ((0,), (5,), (500,), (0, came)):
-            self.close(begins(1000, plates), *([earn("w", DAY, before)] if before else []), sold, *more, count("k", 7 * DAY, 1000 + before),
+        for before, *more in (((),), ((5,),), ((500,),), ((300, 200),), ((), came)):
+            self.close(begins(1000, plates), *[earn(f"w{day}", day * DAY, paid) for day, paid in enumerate(before, 1)], sold, *more, count("k", 7 * DAY, 1000 + sum(before)),
                        purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "bid", 50, 10, 6 * DAY)])
-            self.assertEqual(self.net(), cr(420 + before))
+            self.assertEqual(self.net(), cr(420 + sum(before)))
             found.append([*self.both_ways("shop")[1:], [int(self.answer("earned")[end]) // 100 for end in ("low", "high")]])
-        self.assertEqual(found[2:], [[[420, 420]] * 2 + [[920, 920]], [[420, 420]] * 3])
+        self.assertEqual(found[2:], [[[420, 420]] * 2 + [[920, 920]]] * 2 + [[[420, 420]] * 3])
         self.settles("E59", found[:2], [[[-80, 420]] * 3, [[-80, 420]] * 2 + [[-75, 425]]])
 
     def test_805_dear_both_ways(self):
