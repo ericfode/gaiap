@@ -188,7 +188,7 @@ class Week:
     def files(self, folder, begin, end, known, limit=None):
         opening = {"balances": [{"as": "cash", "place": place, "amount": "100000000"} for place in ["treasury", *(f"wallet:{pilot}" for pilot in PILOTS)]],
                    "goods": [{"item": item, "units": "100000", "amount": "50000000", "place": "aurora"} for item in ("plate", "ore", "fuel")],
-                   "plant": [{"lot": lot, "item": item, "amount": "70000", "place": "aurora"} for lot, item in [("hall", "hall"), *self.plants]]}
+                   "plant": [{"lot": lot, "item": item, "amount": "2500", "place": "aurora"} for lot, item in [("hall", "hall"), *self.plants]]}
         whole = Week(self.dice)
         whole.say("start", "open", START - DAY, {}, opening)
         whole.events += sorted(self.events, key=lambda event: int(event["admittedMs"]))
@@ -462,6 +462,16 @@ class PublicFiles(Case):
         self.assertIn("The journal is about lantern and the policy about vega", self.refused(self.books[0], self.folder / "other", self.before, near))
         for words in ((), (*self.books, self.before), (*self.books, "--brief"), (*self.books, self.before, near, "--long"), (*self.books, self.before, near, near)):
             self.assertIn("Use one of", self.refused(*words))
+
+    def test_a_date_means_the_same_moment_in_every_year(self):
+        for day in ((2026, 12, 31), (2027, 2, 28), (2028, 2, 28), (2028, 2, 29), (2028, 12, 31), (2100, 2, 28), (2400, 2, 29)):
+            with self.subTest(day):
+                week, before = Week(random.Random(1), changes=0), int(datetime(*day, 13, 14, 15, tzinfo=UTC).timestamp()) * 1000
+                after = before + DAY
+                for size, ms in ((1, before), (2, before + 1), (4, after), (8, after + 1)):
+                    week.happen("mined", f"ore-{size}", "pilot-1", ms, size=size)
+                folders = [save(self.folder / str(built), built, self.rows) for built in (before, after)]
+                self.assertEqual(self.page(*week.files(self.folder, START, START + DAY, START + DAY), *folders)["rows"][4]["ours"], "6")
 
     def test_every_way_to_pack_a_file_is_read(self):
         dice = random.Random(2)
