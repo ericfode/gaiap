@@ -157,12 +157,27 @@ def week(draw):
     return rows + ([shelf(**stock)] if draw.random() < 0.5 else [])
 
 
+ANSWERS = {"yes": "pays", "no": "costs"}
+
+
 class Books(unittest.TestCase):
     maxDiff = None
 
     def close(self, *rows, **choices):
         self.state(*rows, **choices)
-        self.flows = json.loads(self.passes("flows", "journal", "policy", "--all"))
+        self.flows = json.loads(self.passes("flows", "journal", "policy", "--all", "--statement", "statement"))
+        self.one_verdict()
+
+    def one_verdict(self):
+        self.assertEqual([check["id"] for check in self.flows["checks"] if not check["holds"]], [])
+        rows = {row["id"]: row for row in self.flows["purposes"]}
+        for said in self.statement["verdicts"]:
+            if said["id"].startswith("pays:purpose:"):
+                work = rows[said["subject"]]
+                ends = (work["toDate"] or work)["range"]
+                self.assertTrue(ends["low"] is None or said["low"] is not None and int(ends["low"]) <= int(said["low"]), [work, said])
+                self.assertTrue(ends["high"] is None or said["high"] is not None and int(ends["high"]) >= int(said["high"]), [work, said])
+                self.assertIn(work["verdict"], ("unknown", *([ANSWERS.get(said["answer"], said["answer"])] if said["firm"] else [])), [work, said])
 
     def state(self, *rows, **choices):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -170,7 +185,8 @@ class Books(unittest.TestCase):
         (self.home / "policy").write_text(json.dumps(policy(**choices)))
         (self.home / "journal").write_text(self.passes("book", "events", "policy"))
         self.journal = [json.loads(row) for row in (self.home / "journal").read_text().splitlines()]
-        self.statement = json.loads(self.passes("close", "journal", "policy", "--refs", "all"))
+        (self.home / "statement").write_text(self.passes("close", "journal", "policy", "--refs", "all"))
+        self.statement = json.loads((self.home / "statement").read_text())
         self.assertEqual([check["id"] for check in self.statement["checks"] if not check["holds"]], [])
 
     def passes(self, *words):
@@ -2208,8 +2224,9 @@ class Reports(Books):
         self.assertEqual(found[:3], [["quiet", "quiet", True], ["feeds", "feeds", True], ["quiet", "quiet", True]])
         self.settles("E36", found[3], ["quiet", "quiet", True])
 
-    def fed(self, *rows):
-        self.close(begins(1000), buy("b", HOUR, "crate", 10, 60, purpose="shop"), *rows, purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "standing", "earn")])
+    def fed(self, *rows, left=7, away=0):
+        seen = [shelf(crate=left), event("away", "count", 7 * DAY, {"goods": [goods("crate", away)]}, place="borealis")]
+        self.close(begins(1000), buy("b", HOUR, "crate", 10, 60, purpose="shop"), *rows, *seen, purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "standing", "earn")])
         return [self.verdict("shop"), self.answer("pays:purpose:shop")["answer"]]
 
     def test_607_whom_a_purpose_feeds(self):
@@ -2218,18 +2235,18 @@ class Reports(Books):
         part, order = goods("crate", 3), {"purpose": "order-1"}
         job, ask = (begin("j", DAY, word, f"{word}-1", "aurora", part, **order) for word in ("job", "ask"))
         carries = lambda who: event("m", "move", DAY, {"goods": [part], "from": {"place": "aurora"}, "to": {"place": "borealis"}}, purpose=who)
-        for rows in ([], [job], [ask], [carries("order-1")]):
-            self.assertEqual(self.fed(*rows), ["quiet", "quiet"])
-        for rows in ([sell("s", DAY, "crate", 3, 30, **order)], [use("u", DAY, "crate", 3, "supplies", **order)], [use("u", DAY, "crate", 3, "aid", **order)], [carries("shop")]):
-            self.assertEqual(self.fed(*rows), ["feeds", "feeds"])
+        for rows, found in (([], {"left": 10}), ([job], {}), ([ask], {}), ([carries("order-1")], {"away": 3})):
+            self.assertEqual(self.fed(*rows, **found), ["quiet", "quiet"])
+        for rows, found in (([sell("s", DAY, "crate", 3, 30, **order)], {}), ([use("u", DAY, "crate", 3, "supplies", **order)], {}), ([use("u", DAY, "crate", 3, "aid", **order)], {}), ([carries("shop")], {"away": 3})):
+            self.assertEqual(self.fed(*rows, **found), ["feeds", "feeds"])
         runs = event("w", "use", 2 * DAY, {"goods": [part], "from": {"lot": "job-1"}}, lot="job-1")
         self.settles("E61", self.fed(job, runs), ["feeds", "feeds"])
 
     def test_607_goods_that_are_back_feed_nobody(self):
         self.says(607, "or came back ([317] (6)) | No |")
         sold = sell("s", DAY, "crate", 3, 30, purpose="order-1")
-        self.assertEqual(self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="kestrel", purpose="order-1")), ["feeds", "feeds"])
-        back = self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="vega", purpose="order-1"))
+        self.assertEqual(self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="kestrel", purpose="order-1"), left=10), ["feeds", "feeds"])
+        back = self.fed(sold, buy("r", 3 * DAY, "crate", 3, 27, party="vega", purpose="order-1"), left=10)
         self.assertEqual([self.net(), self.pile("crate")["cost"]], [cr(30 - 27), str(cr(60))])
         self.settles("E60", back, ["quiet", "quiet"])
 
@@ -2251,6 +2268,28 @@ class Reports(Books):
             stakes.append([int(watch[turn]["stake"]["amount"]) // 100 for turn in ("before", "now")])
         self.assertEqual(stakes[0], [149 - 64, 149 - 64 - 9 + 14])
         self.settles("E65", stakes[1][1], 90 * 2)
+
+    def test_801_a_wider_end_is_named(self):
+        self.says(801, "If it finds a wider end itself, it shows that one and names the purpose, because one of the two reports is wrong.")
+        sale = {**sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop"), "effectiveMs": None, "observedMs": str(DAY), "admittedMs": str(DAY)}
+        self.close(begins(1000, goods("crate", 40, 320, place="aurora")), sale, buy("b", 3 * DAY, "crate", 10, 150, party="kestrel", purpose="shop"), shelf(crate=50), purposes=[purpose("shop", "standing", "earn")])
+        _, flow, close = self.both_ways("shop")
+        self.assertEqual(close, [0, 200 - 150])
+        self.assertIsNotNone(self.flows["statement"])
+        if flow == close:
+            self.skipTest("Both reports have the same ends here")
+        self.settles("E70", "shop" in json.dumps(self.flows["statement"]), True)
+
+    def test_607_given_back_for_nothing(self):
+        self.says(607, "What goes back where it came from takes its own origin first.")
+        gift = event("g", "use", 2 * DAY, {"goods": [goods("plate", 20)], "from": {"place": "aurora"}, "into": [{"as": "aid"}]}, place="aurora", party="vega", purpose="shop")
+        rows = [begins(1000, goods("plate", 30, 300, place="aurora")), buy("b", DAY, "plate", 30, 300, party="vega", purpose="shop"), gift,
+                event("x", "lose", 3 * DAY, {"cause": "raid", "goods": [goods("plate", 10)]}, place="aurora"), earn("e", 5 * DAY, 400, party="kestrel", purpose="shop"), shelf(plate=30)]
+        works, results = [purpose("shop", "standing", "earn")], []
+        self.state(*rows, purposes=works)
+        alone = json.loads(self.passes("flows", "journal", "policy", "--all"))
+        results = [int(self.answer("pays:purpose:shop")["value"]), next(int(row["result"]) for row in alone["purposes"] if row["id"] == "shop")]
+        self.settles("E71", results, [cr(400 - 200 - 100 * 10 // 40)] * 2)
 
     def test_805_one_range_in_both_reports(self):
         self.says(805, "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).")
@@ -2709,6 +2748,8 @@ class Reports(Books):
             found.append([int(self.answer("earned")[end]) for end in ("low", "value", "high")])
         self.assertEqual(found.pop(0), [cr(50), cr(100), cr(100)])
         self.settles("D92", found, [[cr(50), cr(100), cr(100)]] * 2)
+        self.assertEqual([self.both_ways(work)[2] for work in ("berths", "guests")], [[50, 50], [0, 50]])
+        self.settles("E69", [self.both_ways(work)[1] for work in ("berths", "guests")], [[50, 50], [0, 50]])
 
     def test_806_paid_after_the_end(self):
         self.says(806, "On day 15 Vega pays 150 cr. The report shows 200 cr owed and doubts 200 − 150 = 50 cr.")

@@ -2311,6 +2311,7 @@ flowchart TD
 5. A policy that says two things about one name, such as a party with two kinds, is refused. Name both.
 6. A report follows this standard if it follows every rule of its version and of its [profile](#two-ways-to-use-it). Where it departs from one, it names the section, the reason and, if anyone can tell, what the rule would have given. A departure that nobody names means that the report does not follow the standard.
 7. What the close itself finds, such as a write-down ([306], [318]), interest ([310]), tax ([311]), a duty that runs with time ([314]) or a time that was sold ([302] (6)), is booked with the time of the end, less what was booked for it before. Until somebody books it, it stands among the open items ([805]).
+8. The statement decides the verdict of each purpose. The flow report ([607]) takes it from there, with both ends. If it finds a wider end itself, it shows that one and names the purpose, because one of the two reports is wrong. A flow report without the statement says so, and its verdicts are provisional.
 
 > **Example, a rule left out.** A report shows 60 cr of sales and no row for friends. It has to say: "Departs from [317]. Nobody saved the names. Sales without a name: 20 cr." Then a reader knows that 60 − 20 = 40 cr had a known buyer.
 
@@ -3590,7 +3591,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [607] | none | Ends, purposes, verdicts, leaks, and what counts as a sale. An order counts from its approval or first entry, with every loss of what it bought. What is undone is no result. Every report gives the same verdict | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
-| [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
+| [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from. The statement decides the verdict of each purpose, and the flow report takes it from there | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends of each open item, and of all together in rounds, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, of customers who owe more than they ever paid, of dear deals both ways, and of what came in at the last moment. What moves a verdict furthest stands first. What was not tried is named, and has no limit | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |

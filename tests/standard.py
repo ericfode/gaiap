@@ -2882,6 +2882,8 @@ class Examples(Text):
         sales, used = 52, 40
         self.has("607", "Every report that names the verdict of a purpose gives this one.")
         self.row("801", "Result, worst, best and verdict of a purpose = the same in every other report that names it ([607])", f"{sales - used} = {sales - used}")
+        self.has("801", "The statement decides the verdict of each purpose. The flow report ([607]) takes it from there, with both ends. "
+                 "If it finds a wider end itself, it shows that one and names the purpose, because one of the two reports is wrong. A flow report without the statement says so, and its verdicts are provisional.")
         self.row("805", "Which verdict does each purpose have?", "[607] (6)")
 
     def test_607_hours_in_goods(self):
