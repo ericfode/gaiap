@@ -2626,6 +2626,12 @@ class Examples(Text):
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
 
+    def test_203_a_ship_that_nobody_saw_come(self):
+        brings, known = 100, 0
+        self.has("203", "The same holds for a ship, a facility or a job that nobody saw begin.")
+        self.has("203", f"Lantern sells a hauler for {brings} cr, and the receipt of its purchase has no time. The hauler was found at that moment, without a price: "
+                 f"{brings} − {known} = {up(brings - known)} cr \"at most\". The books go on, and the gaps name both the ship and the receipt.")
+
     def test_805_the_only_purchase(self):
         units, typed, brings, ask = 10, 1, 50, 6
         found = {"shown": brings - typed, "without it, for nothing": brings, "without it, at the ask": brings - units * ask}

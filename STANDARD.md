@@ -541,7 +541,7 @@ flowchart LR
 4. Show found and missing apart, each with amount, number, oldest age, who is looking into it and what evidence is needed.
 5. Evidence clears a line in full or in part, never beyond what is open. What remains keeps its age.
 6. Match specific evidence first. Among like items that cannot be told apart, clear the oldest first. A later action cannot explain an earlier movement. The table says which time an explanation gets.
-7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on.
+7. The books never go below zero. If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on. The same holds for a ship, a facility or a job that nobody saw begin.
 8. Count money and goods by amount, and ships, facilities and rights one by one, by their number. A count that nobody took is not a difference. Say that the amount was not checked. A count without a record ([201]) checks nothing either: book the difference that it reports, and the amount stays unchecked.
 9. The first count of a place that was yours at the start completes the opening: what was counted, less what came in since, plus what went out. For a pilot who joined later it completes what they brought ([101] (6)). Neither is income. If the sum is below zero, nothing was there and the rest is missing. Money completes nothing unless the count is fresh ([206]) at the start or at the joining, or the log shows the balance of that day ([201] (7)). Money that somebody saw only later was found.
 
@@ -557,7 +557,7 @@ flowchart LR
 
 > **Example.** The treasury rises 100 cr and later falls 100 cr without explanation. The net is zero. The report shows 100 found and 100 missing, 100 + 100 = 200 cr of open lines.
 
-<details><summary><b>5 more cases</b>: a late receipt, a typed count, a lost ship, a first look, a purse that nobody knew</summary>
+<details><summary><b>6 more cases</b>: a late receipt, a typed count, a lost ship, a first look, a purse that nobody knew, a ship that nobody saw come</summary>
 
 > **Example, a late receipt.** On day 4 somebody counts 90 cr, and the books say 100. Then a receipt turns up for a fee of 10 cr on day 2. It is booked on day 2. The books now say 100 − 10 = 90 on day 4 as well, and nothing is open.
 
@@ -568,6 +568,8 @@ flowchart LR
 > **Example, a first look.** On day 3 somebody reads a store that was yours all along. It holds 40 water, and 10 of them came in on day 2. The opening was 40 − 10 = 30 water, unpriced. Had it held only 4, the opening was zero, and 10 − 4 = 6 are missing.
 
 > **Example, a purse that nobody knew.** On day 3 an officer reads 500 cr in a wallet that the books never named, and says that they were there all along. The log of the game shows 40 cr for the first day. 40 cr complete the opening, and 500 − 40 = 460 cr are an open line.
+
+> **Example, a ship that nobody saw come.** Lantern sells a hauler for 100 cr, and the receipt of its purchase has no time. The hauler was found at that moment, without a price: 100 − 0 = +100 cr "at most". The books go on, and the gaps name both the ship and the receipt.
 
 </details>
 

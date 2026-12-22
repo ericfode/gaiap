@@ -1836,6 +1836,21 @@ class Reports(Books):
             if self.shown or not needs_code("E10"):
                 self.assertEqual([said["low"], said["value"], said["high"]], [work["range"]["low"], sums["result"], work["range"]["high"]], work["id"])
 
+    def test_203_a_ship_that_nobody_saw_come(self):
+        self.says(203, "The hauler was found at that moment, without a price: 100 − 0 = +100 cr \"at most\".", "The same holds for a ship, a facility or a job that nobody saw begin.")
+        bought = event("b", "buy", DAY, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(80))}], "by": [CASH]}, place="aurora", party="kestrel")
+        sold = event("s", "sell", 2 * DAY, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(100))}], "by": [CASH]}, place="aurora", party="vega")
+        made = event("y", "yield", 2 * DAY, {"used": [goods("water", 10)], "goods": [goods("plate", 10)], "final": True, "to": {"place": "aurora"}}, lot="job-1")
+        found = []
+        for rows in ((bought, sold), ({**bought, "effectiveMs": None}, sold), (made,)):
+            if self.refused(begins(1000), *rows):
+                found.append("no report")
+                continue
+            self.close(begins(1000), *rows)
+            found.append(self.net())
+        self.assertEqual(found.pop(0), cr(100 - 80))
+        self.settles("E32", found, [cr(100), 0])
+
     def test_203_a_count_without_a_record(self):
         self.says(203, "No answer of the game stands behind it, so the 100 cr were not checked.")
         told, read, early = {**count("c", 7 * DAY, 100), "evidence": []}, count("c", 7 * DAY, 100), count("early", DAY, 100)
