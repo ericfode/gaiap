@@ -3144,7 +3144,7 @@ flowchart LR
 1. With each report publish the seal of the journal behind it, in one place that everybody can see. It also fixes the report and its policy: who is inside, the kind of each party, uses, goals and limits. Its totals must equal those of the statement, in every unit and on every line.
 2. No unit stays closed in it, and no name stands in it twice: an entry, a unit, a line, a balance. Entries without a time have a line of their own ([202] (4)). Of entries after the end it shows how many there are.
 3. Each seal names the one before it and comes with proof that every entry of the old journal is still in the new one. Nothing is erased ([204]), so no old report can be swapped quietly. If the periods touch, the report compares itself with the one under that seal.
-4. A disclosed entry comes with its corrections and with proof that they are under the seal. One that a verifier drew also comes with the place of each of its moves in the totals.
+4. A disclosed entry comes with its corrections and with proof that they are under the seal. One that a verifier drew also comes with the place of each of its moves in the totals. Whether it is true shows its record ([201] (9)), or the books of the other side ([1108]).
 5. The seal and one public value decide the sample. Name that value before it exists, such as the hash of the next nightly file. Then neither side can choose what is drawn.
 6. The size of a sample follows from two numbers that the verifier states: the share of false entries it wants to catch and the confidence.
 7. Nothing is drawn twice. Enough is drawn when the chance that all of it is good is at most 1 − confidence, computed in whole numbers.
