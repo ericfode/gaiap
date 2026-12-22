@@ -6,10 +6,11 @@ from scipy.ndimage import median_filter
 from scipy.signal import oaconvolve, resample_poly
 
 import picture
-from basics import RATE, band, decibels, high, samples, times
-from clock import EIGHTH, HUSH, LENGTH, STRUCK, bar, says
+from basics import RATE, band, decibels, high, low, samples, times
+from clock import HUSH, LENGTH, STRUCK, bar
 from files import opened
 from harmony import pitch
+from jobs import NOTES
 from loudness import curve, integrated, limited, true_peak
 from voice import phrases
 
@@ -19,11 +20,17 @@ CHORDS = {
     'the hit': (STRUCK + 0.02, 'D3 G3 B3'),
     'after the hit': (bar(1) + 0.05, 'G3 E4 G4'),
     'tower tops': (picture.TOPS_MEET + 0.1, 'G2 G3 D4 G4'),
-    'made eighteen': (says('twins', 3) + 0.05, 'C2 G2'),
-    'lost two': (says('twins', 4) + 0.05, 'B2'),
-    'told whole': (picture.TOMORROW + 0.75 + 4 * EIGHTH + 0.05, 'G2 G3'),
+    'both stand': (picture.SLAB[1] + 0.1, 'C3 G3 E4'),
+    'four times': (picture.STOREYS[-1] + 0.4, 'G2 D3 B4 G5'),
+    'first quarter': (picture.GREEN[1] + 0.05, 'G2 G3'),
     'last credit': (picture.REST + 0.1, 'G3 G4'),
 }
+HITS = (*picture.PLATES, *picture.RISES, *(at + picture.FALLEN for at in picture.SINKS), picture.LIT, picture.WATER[0], *picture.SLAB,
+        picture.RED, *picture.SHUTS, picture.BLOCK, *picture.STOREYS, *picture.WHEEL, picture.GREEN[1],
+        *picture.POSTS, *picture.BEYOND, *picture.WORDS, picture.REST)
+CROWDS = (('Freight', picture.TO_FREIGHT), ('Exchange', picture.TO_EXCHANGE))
+RESTS = (picture.LIT, picture.RED, picture.BLOCK, picture.WHEEL[0], picture.POSTS[0])
+NEW = 83.7
 
 
 def cut(x, start, end):
@@ -76,6 +83,29 @@ def off_pitch(music):
     return max(abs(strayed(music, at, pitch(note))) for at, notes in CHORDS.values() for note in notes.split())
 
 
+def away(bed, at, reach=0.05, around=0.3, span=0.012):
+    power = np.cumsum(np.sum(band(cut(bed, at - around, at + around), 200, 9000) ** 2, axis=0))
+    spots, size = samples(around) + np.arange(-samples(reach), samples(reach)), samples(span)
+    rise = (power[spots + size] - power[spots]) / (power[spots] - power[spots - size] + 1e-9)
+    return abs(int(spots[np.argmax(rise)]) - samples(around)) / RATE
+
+
+def landed(bed, job, crowds):
+    note = pitch(NOTES[job])
+    narrow = band(cut(bed, picture.LAUNCH, picture.BLOCK), note * 0.95, note * 1.055)
+    level = np.convolve(np.sum(narrow ** 2, axis=0), np.ones(samples(0.006)) / samples(0.006), 'same')
+    spots = [samples(at - picture.LAUNCH) for at, _, _ in picture.landings(crowds)]
+    return sum(level[spot:spot + samples(0.018)].max() > 2 * level[spot - samples(0.008):spot + samples(0.001)].min() for spot in spots)
+
+
+def hum(bed):
+    return max(float(decibels(np.sqrt(power(low(cut(bed, at - 0.6, at - 0.02), 120, 4)[:, -samples(0.13):])))) for at in RESTS)
+
+
+def jump(x):
+    return float(np.abs(np.diff(x)).max())
+
+
 def loudest(x, start, end):
     return float(curve(cut(x, start, end), 0.4, 0.02)[1].max())
 
@@ -94,12 +124,16 @@ def measured(mix, stems):
         ('constant offset, dB', peak(mix.mean(1)), lambda offset: offset < -80),
         ('clicks', clicks(mix), lambda count: count == 0),
         ('lost in mono, dB', lost_in_mono(mix), lambda lost: lost < 1.5),
-        ('least speech above the rest, dB', lead(voice, bed), lambda ratio: ratio >= 12),
+        ('least speech above the rest, dB', lead(voice, bed), lambda ratio: ratio >= 13),
         ('silence after the short day, LUFS', loudest(mix, 32.2, 33.4), lambda loud: loud < -60),
         ('silence before the hit, dB', peak(cut(mix, HUSH + 0.005, STRUCK - 0.012)), lambda top: top < -50),
         ('hit above every other moment, dB', loudest(bed, 49, 50.2) - others, lambda ahead: ahead > 0),
         ('likeness of any eight seconds to what follows', repeated(music), lambda like: like < 0.9),
         ('furthest chord note from its pitch, cents', off_pitch(music), lambda cents: cents < 8),
+        ('furthest hit from its moment in the picture, ms', 1000 * max(away(bed, at) for at in HITS), lambda late: late < 20),
+        ('ships heard landing', sum(landed(bed, *crowd) for crowd in CROWDS), lambda ships: ships == 64),
+        ('low hum in the silences, dB', hum(bed), lambda left: left < -40),
+        ('largest sample jump in the new half against the old, dB', float(decibels(jump(bed[:, samples(NEW):]) / jump(bed[:, :samples(NEW)]))), lambda over: over < 0),
         ('last fifth of a second, dB', peak(mix[:, -samples(0.2):]), lambda top: top < -60),
     )
 

@@ -1,4 +1,4 @@
-import { faction, station, twins } from './faction.js'
+import { faction, station } from './faction.js'
 import { floor, sum } from './math.js'
 
 export const till = {
@@ -9,12 +9,7 @@ export const till = {
 till.earned = till.cameIn - till.used
 till.short = till.needed - till.cameIn
 
-export const twin = twins.cost.map(cost => {
-  const cameIn = twins.sold * twins.price, used = twins.sold * cost + twins.fee
-  return { cost, cameIn, used, made: cameIn - used }
-})
-
-const { owners, routes, lost, away, unknown, kept } = faction
+const { owners, routes, lost, away, unknown, kept, plan } = faction
 const better = routes.filter(route => route.returned > route.spent)
 const worse = routes.filter(route => route.returned <= route.spent)
 
@@ -29,6 +24,21 @@ export const totals = {
   stillHere: sum(Object.values(kept)),
   gone: sum(Object.values(gone)),
 }
+
+const idle = { spent: 0, returned: 0 }
+const earned = ({ name, wrecks = [] }) => {
+  const { spent, returned } = routes.find(route => route.name === name) ?? idle
+  return returned - spent - sum(wrecks)
+}
+export const jobs = faction.jobs.map(job => ({ ...job, result: earned(job) })).sort((a, b) => b.result - a.result)
+export const wrecks = faction.jobs.flatMap(job => job.wrecks ?? [])
+export const resultOf = name => jobs.find(job => job.name === name).result
+
+export const water = { ...faction.water, worth: faction.water.units * faction.water.price }
+export const freed = [...jobs.filter(job => plan.close.includes(job.name)), plan.idle]
+export const more = Object.fromEntries(plan.room.map(({ name, ships, each }) => [name, ships * each]))
+export const week = sum(jobs, job => job.result) - unknown
+export const planned = week - sum(plan.close, resultOf) + sum(Object.values(more))
 
 export const amount = (centi, digits = centi % 100 ? 2 : 0) => {
   const whole = String(floor(centi / 100)).replace(/\B(?=(\d{3})+$)/g, ',')

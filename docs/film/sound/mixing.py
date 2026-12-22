@@ -18,7 +18,7 @@ def closing(start, end):
     return 1 - smooth((times(samples(LENGTH)) - start) / (end - start))
 
 
-CLOSED = {'station': (said('short') - 1.2, said('short') + 0.1), 'swarm': (HUSH - 0.012, HUSH), 'whole': (129.4, 131.2)}
+CLOSED = {'station': (said('short') - 1.2, said('short') + 0.1), 'swarm': (HUSH - 0.012, HUSH), 'title': (129.4, 131.2)}
 
 
 def closed(x, scene):

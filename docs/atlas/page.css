@@ -30,10 +30,41 @@
 .chip[data-state="short"] .loop { color: #ff6a61 }
 .chip[data-state="funded"] .loop, .chip[data-state="grown"] .loop { color: #37d394 }
 
-.film { position: relative; background: #0d1015 }
-.film video { display: block; width: 100%; height: min(56.25vw, calc(100svh - 60px)); object-fit: cover; background: #0d1015 }
-.film video[controls] { object-fit: contain }
-.play { position: absolute; left: var(--side); bottom: clamp(16px, 5vw, 64px); display: grid; grid-template-columns: auto auto; gap: 4px 20px; align-items: center; text-align: start; border: 0; padding: 24px 28px 18px; background: #f4f4f1; color: #121518; border-radius: 4px; box-shadow: inset 0 9px 0 #f4f4f1, inset 0 12px 0 #121518; max-width: calc(100% - var(--gutter) * 2) }
+.film { position: relative; scroll-margin-top: 60px; background: #0d1015; color: #f4f4f1; --high: min(56.25vw, calc(100svh - 60px)) }
+.screen { position: relative; height: var(--high) }
+.screen video, .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.film[data-on] :is(video, canvas) { object-fit: contain }
+.film[data-on] .screen { background: #000 }
+.screen canvas { opacity: 0; transition: opacity 0.35s }
+.film[data-live] canvas { opacity: 1 }
+.film[data-on] .screen { cursor: pointer; touch-action: pan-y }
+.film[data-live] .screen { cursor: grab }
+.film[data-live] .screen:active { cursor: grabbing }
+.film[data-on]:not([data-awake]) { cursor: none }
+.film[data-on]:not([data-awake]) .screen { cursor: none }
+.said { position: absolute; left: 50%; bottom: clamp(72px, 8vw, 96px); translate: -50% 0; width: max-content; max-width: 92%; padding: 9px 16px 5px; background: #0d1015d9; border-radius: 4px; font-size: clamp(18px, 2.1vw, 28px); font-weight: 600; line-height: 1.28; text-align: center; white-space: pre-line; pointer-events: none }
+.said:empty, .film:not([data-on]) .said { display: none }
+.hint { position: absolute; left: 50%; top: 24px; translate: -50% 0; padding: 12px 18px 8px; background: #f4f4f1; color: #121518; border-radius: 4px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.4s }
+.film[data-live][data-awake]:not([data-turned]) .hint { opacity: 1 }
+.desk { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px clamp(10px, 2vw, 24px); background: #0d1015e6; transition: opacity 0.3s, translate 0.3s }
+.desk[hidden] { display: none }
+.film:not([data-awake]) .desk:not(:focus-within) { opacity: 0; translate: 0 8px }
+.film:not([data-awake]) .desk:has(:focus-visible) { opacity: 1; translate: none }
+.desk button { min-width: 44px; height: 44px; display: grid; place-items: center; padding: 0 8px; border: 0; background: none; color: inherit; font-weight: 600; border-radius: 4px }
+.desk button:hover { background: #ffffff24 }
+.desk button svg { width: 28px }
+.desk [data-off] { opacity: 0.45 }
+.now { display: grid; grid-template-columns: 2.6em 1fr; min-width: 17em; font-size: 16px; font-weight: 500; line-height: 1.1; padding-top: 4px }
+.now b { font-weight: 800 }
+.way { position: relative; height: 44px; margin-inline: 6px }
+.way input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; --done: 0; --dot: calc(14px + (100% - 28px) * var(--done)) }
+.way input::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(90deg, #4c8dff var(--dot), #5a6370 var(--dot)) }
+.way input::-moz-range-track { height: 8px; background: linear-gradient(90deg, #4c8dff var(--dot), #5a6370 var(--dot)) }
+.way input::-webkit-slider-thumb { appearance: none; position: relative; z-index: 1; width: 28px; height: 28px; margin-top: -10px; border: 6px solid #f4f4f1; border-radius: 50%; background: #0d1015 }
+.way input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border: 6px solid #f4f4f1; border-radius: 50%; background: #0d1015 }
+.way i { position: absolute; left: calc(14px + (100% - 28px) * var(--at)); top: 50%; width: 8px; height: 8px; translate: -50% -50%; border-radius: 50%; background: #f4f4f1; pointer-events: none }
+.film:fullscreen { display: grid; --high: 100vh }
+.play { position: absolute; left: var(--side); bottom: clamp(16px, 5vw, 64px); display: grid; grid-template-columns: auto auto; gap: 4px 20px; align-items: center; text-align: start; border: 0; padding: 24px 28px 18px; background: #f4f4f1; color: #121518; border-radius: 4px; box-shadow: inset 0 9px 0 #f4f4f1, inset 0 12px 0 #121518; max-width: min(calc(100% - var(--gutter) * 2), 760px) }
 .play[hidden] { display: none }
 .play svg { width: clamp(44px, 6vw, 72px); grid-row: span 2; transition: scale 0.18s }
 .play:hover svg { scale: 1.1 }
@@ -104,6 +135,13 @@
 @media (max-width: 900px) {
   .doors ol { grid-template-columns: 1fr 1fr }
   .doors li:nth-child(2n):not(:last-child)::before { right: 0 }
+  .film[data-on] { --high: 56.25vw }
+  .film[data-on] .said { position: static; translate: none; width: auto; max-width: none; min-height: 3.9em; padding: 14px var(--side) 8px; background: none }
+  .film[data-on] .said:empty { display: block }
+  .desk { position: static; grid-template-columns: auto 1fr auto auto auto; row-gap: 0 }
+  .film:not([data-awake]) .desk:not(:focus-within) { opacity: 1; translate: none }
+  .way { grid-column: 1 / -1; grid-row: 1 }
+  .now { min-width: 0; padding-left: 4px }
 }
 @media (max-width: 640px) {
   .chip { padding: 12px 10px 8px; column-gap: 8px }
@@ -117,7 +155,7 @@
   .week .back::before { left: 8px; top: 12px; width: 22px; height: 22px; background: var(--ink) }
   .week span { display: none }
   .week b { left: 14%; right: 14% }
-  .film video { height: 66svh }
+  .film:not([data-on]) { --high: 66svh }
   .play { padding: 22px 18px 14px; gap: 2px 14px; right: var(--gutter) }
 }
 @media (prefers-reduced-motion: no-preference) {

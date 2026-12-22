@@ -72,6 +72,13 @@ def edges(x, rise=0.002, fall=0.01):
     return out
 
 
+def dropped(out, sound, at, side):
+    start = samples(at)
+    m = min(len(sound), out.shape[1] - start)
+    out[0, start:start + m] += sound[:m] * np.sqrt(1 - side)
+    out[1, start:start + m] += sound[:m] * np.sqrt(side)
+
+
 def dying(n, t60):
     return np.exp(-6.9078 * times(n) / t60)
 

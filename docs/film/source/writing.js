@@ -14,8 +14,6 @@ export const makeWriter = (type, painter) => {
   }
   return {
     write,
-    eye: (at, { size, right, up, tone, fade = 1 }) =>
-      painter.glyph(add(at, add(scale(right, -size / 2), scale(up, -size / 2))), scale(right, size), scale(up, size), type.eye, tone, fade),
     width: (text, face, even) => type.line(text, face, even).width,
     label(camera, text, at, { size, dx = 0, dy = 0, ...look }) {
       const depth = (at[0] - camera.eye[0]) * camera.ahead[0] + (at[1] - camera.eye[1]) * camera.ahead[1] + (at[2] - camera.eye[2]) * camera.ahead[2]

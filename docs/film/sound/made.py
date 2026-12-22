@@ -2,7 +2,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from basics import RATE, band, chance, dying, edges, high, low, path, samples, smooth, times, wander
+from basics import RATE, band, chance, dropped, dying, edges, high, low, path, samples, smooth, times, wander
 from bodies import through
 from bowed import lean, one_turn, read
 from loudness import brought
@@ -55,9 +55,7 @@ def specks(seconds, moments, bottom, top, life, rng):
         m = samples(life * rng.uniform(0.5, 1.6))
         hz = np.exp(rng.uniform(np.log(bottom), np.log(top)))
         speck = np.sin(2 * np.pi * hz * times(m) + rng.uniform(0, 6)) * dying(m, life) * smooth(np.arange(m) / 12) * rng.uniform(0.2, 1)
-        start, side = samples(at), rng.uniform(0.15, 0.85)
-        out[0, start:start + m] += speck * np.sqrt(1 - side)
-        out[1, start:start + m] += speck * np.sqrt(side)
+        dropped(out, speck, at, rng.uniform(0.15, 0.85))
     return out[:, :n]
 
 
@@ -81,6 +79,16 @@ def paper(take=0):
 
 
 @lru_cache(None)
+def slid_out(take=0):
+    rng = chance('slid out', take)
+    n = samples(0.42)
+    t = times(n)
+    rush = path(((0, 0), (0.1, 1), (0.28, 0.5), (0.31, 0.9), (0.42, 0)), t) ** 1.5
+    fibres = grains(n / RATE, 700, 1400, 7000, 0.003, rng)
+    return brought(edges((band(rng.normal(0, 1, (2, n)), 700, 5200, 1) * 0.5 + fibres) * rush, 0.004, 0.05))
+
+
+@lru_cache(None)
 def window(hz, take=0):
     rng = chance('window', hz, take)
     n = samples(0.8)
@@ -88,25 +96,19 @@ def window(hz, take=0):
     return brought(edges(tick + ring(n, ((hz, 0.5, 0.5), (hz * 2.76, 0.12, 0.2)), rng, 0.2) * onset(n, 0.004), 0.0005, 0.2))
 
 
-def slide(start, goal, along, rng):
-    n = len(along)
-    leave, land = rng.uniform(0, 0.2), rng.uniform(0.86, 1.0)
-    way = smooth((along - leave) / (land - leave))
-    cents = rng.normal(0, 7) + 5 * wander(n, 3, rng)
-    return start * (goal / start) ** way * 2 ** (cents / 1200)
-
-
-def sinking(starts, goals, seconds, players=4):
-    rng = chance('sinking', seconds)
+@lru_cache(None)
+def gliding(start, goal, seconds, players=5):
+    rng = chance('gliding', start, goal)
     n = samples(seconds)
     along = times(n) / seconds
     out = np.zeros((2, n))
-    for start, goal in zip(starts, goals):
-        for _ in range(players):
-            tone = read(one_turn(start), np.cumsum(slide(start, goal, along, rng)) / RATE + rng.uniform(0, 1))
-            out += lean(tone * (1 + 0.2 * wander(n, 6, rng)), rng.uniform(-0.9, 0.9) * (1 - 0.7 * along))
-    dark = sweeping(through(out, 'cello'), 260 + 5200 * (1 - smooth(along / 0.75)))
-    return brought(edges(dark * path(((0, 0), (0.18, 0.7), (0.6, 1), (1, 0.55)), along), 0.01, 0.06))
+    for _ in range(players):
+        way = np.clip((along - rng.uniform(0, 0.12)) / 0.88, 0, 1) ** 2.4
+        cents = rng.normal(0, 6) + 5 * wander(n, 3, rng)
+        phase = np.cumsum(start * (goal / start) ** way * 2 ** (cents / 1200)) / RATE
+        out += lean(read(one_turn(max(start, goal)), phase + rng.uniform(0, 1)), rng.uniform(-0.6, 0.6))
+    light = 1 - along if goal < start else along
+    return brought(edges(sweeping(through(out, 'cello'), 300 + 3600 * light ** 1.5) * (0.35 + 0.65 * along), 0.03, 0.05))
 
 
 def sweeping(x, hz, width=2):
@@ -201,16 +203,3 @@ def laid_down(take=0):
     n = samples(0.3)
     slap = low(rng.normal(0, 1, (2, n)), 500, 1) * dying(n, 0.09) * 2 + band(rng.normal(0, 1, (2, n)), 1500, 6000, 1) * dying(n, 0.04) * 0.5
     return brought(edges(slap * onset(n, 0.003), 0.001, 0.05))
-
-
-@lru_cache(None)
-def passing(seconds):
-    rng = chance('passing', seconds)
-    n = samples(seconds)
-    along = times(n) / seconds
-    shut = 9000 * np.exp(-6.0 * smooth((along - 0.35) / 0.5)) + 90
-    rush = np.exp(-((along - 0.52) / 0.2) ** 2)
-    air = sweeping(rng.normal(0, 1, (2, n)), shut)
-    gap = samples(0.0016)
-    air[:, gap:] += 0.6 * air[:, :-gap]
-    return brought(high(air, 45) * rush)

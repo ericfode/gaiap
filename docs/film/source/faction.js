@@ -17,7 +17,22 @@ export const faction = {
   away: 6637750,
   unknown: 121845,
   kept: { cash: 9540235, stock: 8348055, ships: 9925000 },
-  seen: { trades: 214, pilots: 312, wrecks: 4 },
+  jobs: [
+    { name: 'Exchange', ships: 64, wrecks: [1245000] },
+    { name: 'Guests', ships: 38 },
+    { name: 'Freight', ships: 52 },
+    { name: 'Salvage', ships: 22 },
+    { name: 'No job', ships: 26 },
+    { name: 'Vega', ships: 6 },
+    { name: 'Deep ice', ships: 30 },
+    { name: 'Guard', ships: 28, wrecks: [2490000], shields: true },
+    { name: 'Outer run', ships: 46, wrecks: [2490000, 2490000] },
+  ],
+  water: { from: 'Deep ice', to: 'Guests', units: 2850, price: 840 },
+  plan: {
+    close: ['Vega', 'Outer run'],
+    idle: { name: 'No job', ships: 12 },
+    room: [{ name: 'Exchange', ships: 24, each: 88000 }, { name: 'Freight', ships: 40, each: 39000 }],
+  },
+  wallet: { holds: 24000000, stays: 12000000, foundry: 48000000 },
 }
-
-export const twins = { sold: 4, price: 15, fee: 2, cost: [10, 15] }

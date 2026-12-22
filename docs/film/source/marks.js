@@ -196,47 +196,6 @@ void main() {
 }`,
 }
 
-export const tube = {
-  fields: [3, 3, 3, 3, 4, 4],
-  vertex: `${head}${eye}${air}
-layout(location = 0) in vec3 from;
-layout(location = 1) in vec3 to;
-layout(location = 2) in vec3 ahead;
-layout(location = 3) in vec3 next;
-layout(location = 4) in vec4 tone;
-layout(location = 5) in vec4 form;
-out vec2 spot;
-out vec3 color;
-flat out vec3 shape;
-void main() {
-  vec2 c = corner();
-  float k = c.y * 0.5 + 0.5;
-  vec3 p = mix(from, to, k);
-  vec3 side = normalize(cross(mix(ahead, next, k), p));
-  float w = (view * vec4(p, 1.0)).w, wide = tone.w + max(w, 0.0) / lens.x * 1.5;
-  spot = vec2(c.x * wide, mix(form.x, form.y, k));
-  color = tone.rgb * clear(length(p));
-  shape = vec3(tone.w, form.zw);
-  gl_Position = view * vec4(p + side * c.x * wide, 1.0);
-}`,
-  fragment: `${head}
-in vec2 spot;
-in vec3 color;
-flat in vec3 shape;
-out vec4 ink;
-void main() {
-  float x = abs(spot.x) / shape.x, pixel = max(fwidth(spot.x) / shape.x, 1e-5);
-  float cover = clamp((1.0 - x) / pixel + 0.5, 0.0, 1.0) * min(1.0, 2.0 / pixel);
-  float rim = 0.05 + 0.95 * pow(clamp(x, 0.0, 1.0), 14.0) + 0.16 * x * x;
-  if (shape.y > 0.0) {
-    float s = spot.y / shape.y, gap = abs(fract(s + 0.5) - 0.5) - shape.z * 0.5;
-    rim *= clamp(0.5 - gap / max(fwidth(s), 1e-5), 0.0, 1.0);
-  }
-  if (cover <= 0.0) discard;
-  ink = vec4(color * rim * cover, 0.0);
-}`,
-}
-
 export const pool = {
   fields: [3, 4, 3],
   vertex: `${head}${eye}

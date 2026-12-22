@@ -2,9 +2,10 @@ from basics import chance, samples
 from bowed import blown, bowed, drawn
 from harmony import pitch
 from plucked import pluck
-from struck import bell, cymbal, drum, glass, marimba, piano
+from struck import bell, cymbal, drum, glass, marimba, piano, tile
 
-MAKERS = {'piano': piano, 'marimba': marimba, 'glass': glass, 'bell': bell, 'pluck': pluck, 'drum': drum, 'cymbal': cymbal}
+MAKERS = {'piano': piano, 'marimba': marimba, 'glass': glass, 'bell': bell, 'pluck': pluck, 'drum': drum, 'cymbal': cymbal,
+          'tile': tile}
 
 
 def height(note):
@@ -21,9 +22,6 @@ class Players:
         self.turn += 1
         sound = MAKERS[kind](height(note), hard=round(hard, 1), take=self.turn % 3, **more)
         self.desk.add(room, sound, at + self.rng.normal(0, loose), level + self.rng.normal(0, 0.5), side)
-
-    def same(self, kind, note, at, level, side=0.0, hard=0.3, room='near', **more):
-        self.desk.add(room, MAKERS[kind](height(note), hard=hard, take=1, **more), at, level, side)
 
     def bow(self, note, at, shape, level, side=0.0, kind='violin', players=8, room='glow', **more):
         self.turn += 1

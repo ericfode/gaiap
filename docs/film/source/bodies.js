@@ -1,4 +1,4 @@
-import { air, boxes, eye, head } from './glsl.js'
+import { boxes, eye, head } from './glsl.js'
 
 const light = `
 uniform vec4 lamp;
@@ -156,36 +156,18 @@ export const shine = {
   vertex: sheet,
   fragment: `${head}
 ${light}
-uniform int fingers;
-uniform vec4 fingerFrom[9];
-uniform vec4 fingerTo[9];
 uniform float leaves;
 uniform vec3 leafAt;
 uniform vec3 leafRight;
 uniform vec3 leafUp;
+uniform vec3 thin;
+uniform int spills;
+uniform vec3 spillAt[12];
+uniform vec3 spillTone[12];
 in vec3 place;
 flat in vec3 normal;
 flat in vec4 color;
 out vec4 ink;
-float gap(vec3 a, vec3 way, vec3 b, vec3 bone, out float near) {
-  vec3 r = a - b;
-  float aa = dot(way, way), bb = dot(bone, bone), ab = dot(way, bone), ar = dot(way, r), br = dot(bone, r);
-  float k = clamp((ab * br - bb * ar) / max(aa * bb - ab * ab, 1e-6), 0.0, 1.0);
-  float j = clamp((ab * k + br) / bb, 0.0, 1.0);
-  near = clamp((ab * j - ar) / aa, 0.0, 1.0);
-  return length(r + way * near - bone * j);
-}
-float hand(vec3 at) {
-  float free = 1.0;
-  vec3 way = lamp.xyz - at;
-  for (int i = 0; i < fingers; i++) {
-    float near;
-    float d = gap(at, way, fingerFrom[i].xyz, fingerTo[i].xyz - fingerFrom[i].xyz, near);
-    float blur = max(lamp.w * 1.6 * near, 1.0);
-    free = min(free, smoothstep(-blur, blur, d - fingerFrom[i].w));
-  }
-  return free;
-}
 float leaf(vec3 at, vec3 way) {
   vec2 reach = vec2(length(leafRight), length(leafUp));
   mat2x3 along = mat2x3(leafRight / reach.x, leafUp / reach.y);
@@ -196,13 +178,23 @@ float leaf(vec3 at, vec3 way) {
   vec2 gap = (abs((at + way * k - leafAt) * along) - reach) * abs(dot(ray, facing)) / sqrt(1.0 - lean.yx * lean.yx);
   return mix(0.1, 1.0, seen(max(gap.x, gap.y), lamp.w * k));
 }
+vec3 spilt(vec3 face) {
+  vec3 all = vec3(0.0);
+  for (int i = 0; i < spills; i++) {
+    vec3 way = spillAt[i] - place;
+    float near = dot(way, way);
+    all += spillTone[i] * max(dot(face, way), 0.0) / (near * sqrt(near));
+  }
+  return all;
+}
 void main() {
   vec3 face = dot(normal, place) > 0.0 ? -normal : normal;
   vec3 way = lamp.xyz - place;
   float side = dot(face, way) / length(way);
   float level = max(side, -0.24 * side) * power(way);
-  if (side > 0.0) level *= open(place + face * length(place) * 1e-4, way) * hand(place) * leaf(place, way);
-  ink = vec4(mix(vec3(1.0), sky + lampTone.rgb * level, color.a), 1.0);
+  level *= open(place + face * sign(side) * length(place) * 1e-4, way);
+  if (side > 0.0) level *= leaf(place, way);
+  ink = vec4(mix(vec3(1.0), sky + lampTone.rgb * level * (side > 0.0 ? vec3(1.0) : thin) + spilt(face), color.a), 1.0);
 }`,
 }
 
@@ -252,70 +244,50 @@ void main() {
 }`,
 }
 
-export const house = {
-  fields: [3, 3, 4, 4, 4],
+export const grains = {
+  fields: [3, 3, 4, 3, 3],
   solid: true,
   box: true,
   vertex: `${head}${eye}${boxes}
 layout(location = 0) in vec3 at;
 layout(location = 1) in vec3 reach;
 layout(location = 2) in vec4 tone;
-layout(location = 3) in vec4 panes;
-layout(location = 4) in vec4 life;
+layout(location = 3) in vec3 cells;
+layout(location = 4) in vec3 first;
 out vec3 place;
 out vec3 spot;
 flat out vec3 normal;
-flat out vec3 size;
-flat out vec4 wall;
-flat out vec4 grid;
-flat out vec4 glow;
+flat out vec4 color;
 void main() {
   vec3 c = cube();
+  spot = at + c * reach;
   normal = faces[gl_VertexID / 6];
-  spot = c;
-  size = reach;
-  wall = tone;
-  grid = panes;
-  glow = life;
-  place = at + c * reach;
-  gl_Position = view * vec4(place, 1.0);
+  place = first + (c * 0.5 + 0.5) * cells;
+  color = tone;
+  gl_Position = view * vec4(spot, 1.0);
 }`,
-  fragment: `${head}${air}
+  fragment: `${head}
+${light}
 in vec3 place;
 in vec3 spot;
 flat in vec3 normal;
-flat in vec3 size;
-flat in vec4 wall;
-flat in vec4 grid;
-flat in vec4 glow;
+flat in vec4 color;
 out vec4 ink;
-float chance(vec2 cell, float seed) {
-  uvec2 q = uvec2(cell + 0.5) * uvec2(1597334677u, 3812015801u) + uint(seed) * 2798796415u;
-  uint n = (q.x ^ q.y) * 1597334677u;
-  n ^= n >> 15;
-  n *= 2246822519u;
-  n ^= n >> 13;
-  return float(n) * (1.0 / 4294967295.0);
-}
+float chance(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+vec3 across(vec2 q) { return abs(normal.z) > 0.5 ? vec3(q, 0.0) : abs(normal.y) > 0.5 ? vec3(q.x, 0.0, q.y) : vec3(0.0, q); }
 void main() {
   vec3 side = abs(normal);
-  vec2 p = side.z > 0.5 ? spot.xy : side.y > 0.5 ? spot.xz : spot.yz;
-  vec2 wide = side.z > 0.5 ? size.xy : side.y > 0.5 ? size.xz : size.yz;
-  vec2 q = (1.0 - abs(p)) * wide, w = max(fwidth(p) * wide, 1e-5);
-  float far = length(place);
-  float line = max(clamp(0.5 - (q.x - glow.z) / w.x, 0.0, 1.0) * min(1.0, glow.z / w.x), clamp(0.5 - (q.y - glow.z) / w.y, 0.0, 1.0) * min(1.0, glow.z / w.y));
-  float height = (spot.z + 1.0) * size.z;
-  vec3 tone = wall.rgb * (side.z > 0.5 ? 0.55 : side.y > 0.5 ? 1.0 : 0.6) * (1.0 + 2.2 * exp(-height / 30.0));
-  tone += wall.rgb * line * wall.a;
-  if (side.z < 0.5 && glow.x > 0.0) {
-    vec2 n = vec2(side.y > 0.5 ? grid.x : grid.y, grid.z);
-    vec2 cell = (p * 0.5 + 0.5) * n, id = floor(cell), v = max(fwidth(cell), 1e-5);
-    vec2 m = clamp(0.5 - (abs(fract(cell) - 0.5) - vec2(0.27, 0.3)) / v, 0.0, 1.0);
-    float seed = grid.w + side.x * 57.0;
-    float on = smoothstep(0.0, 0.06, glow.x - chance(id, seed));
-    float cover = mix(m.x * m.y, 0.32, smoothstep(0.3, 0.9, max(v.x, v.y)));
-    tone += vec3(1.0, 0.76, 0.5) * on * cover * glow.y * (0.35 + 0.9 * chance(id + 31.0, seed));
-  }
-  ink = vec4(mix(air.rgb, tone, clear(far)), 1.0);
+  vec2 p = side.z > 0.5 ? place.xy : side.y > 0.5 ? place.xz : place.yz;
+  vec2 r = fract(p) - 0.5, q = abs(r) - 0.31, e = max(q, 0.0);
+  float d = length(e) + min(max(q.x, q.y), 0.0) - 0.14;
+  vec2 w = fwidth(p);
+  float pixel = max(max(w.x, w.y), 1e-5), near = 1.0 - smoothstep(0.12, 0.35, pixel);
+  float cover = mix(clamp(0.5 - d / pixel, 0.0, 1.0), 0.78, smoothstep(0.25, 0.7, pixel));
+  vec2 out2 = length(e) > 0.0 ? e / length(e) * sign(r) : q.x > q.y ? vec2(sign(r.x), 0.0) : vec2(0.0, sign(r.y));
+  vec3 round = normalize(normal + across(out2) * 0.9 * smoothstep(-0.09, 0.0, d) * near);
+  float own = 0.8 + 0.36 * chance(floor(place - normal * 0.01));
+  vec3 tone = color.rgb * own * mix(0.1, 1.0, cover);
+  float shade = side.z > 0.5 ? 1.15 : side.y > 0.5 ? 0.82 : 0.4;
+  ink = vec4(lit(spot, round, tone, 0.05 * cover) + tone * color.a * shade, 1.0);
 }`,
 }

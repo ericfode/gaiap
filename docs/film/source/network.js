@@ -72,25 +72,25 @@ const drawStops = (t, brush, turn, size, fade = 1, gain = 1) => {
   for (const { x, y } of halts) lay(brush, turn, x, y, 12, 1.1 * unit, 1.1 * unit, { corner: 1e6, fill: scale(night.ink, (0.85 + beat * 2) * gain), fade: seen })
 }
 
-const drawDashes = (t, brush, turn, size, fade, gain) => {
-  const tone = [...scale(night.ink, 0.85 * gain), ease(t, 49.8, 50.6) * fade]
+const drawDashes = (t, brush, turn, size, fade) => {
+  const tone = [...scale(night.ink, 0.85), ease(t, 49.8, 50.6) * fade]
   const look = { dash: 2.4 * unit / siding.long, gap: 0.6, half: 0.26 * unit * size }
   for (const side of [-1, 1]) drawLine(siding, tone, look, brush, turn, size, side * 1.35 * unit)
 }
 
 const toneOf = new Map(kinds.map(({ path, tone }) => [path, tone]))
-const drawLines = (t, brush, turn, size, fade = 1, gain = 1) => {
+const drawLines = (t, brush, turn, size, fade = 1) => {
   const bent = t > folds[0][0] && t < folds[0][1]
   brush.trace(mark(t), bins, paths.length)
   for (const path of paths) {
-    if (path === siding) drawDashes(t, brush, turn, size, fade, gain)
-    else drawLine(path, [...scale(toneOf.get(path), 0.62 * gain), fade], { trace: rowOf.get(path), bent }, brush, turn, size)
+    if (path === siding) drawDashes(t, brush, turn, size, fade)
+    else drawLine(path, [...scale(toneOf.get(path), 0.62), fade], { trace: rowOf.get(path), bent }, brush, turn, size)
   }
 }
 
-export const drawSmall = (t, brush, turn, size, fade, gain) => {
-  drawLines(t, brush, turn, size, fade, gain)
-  drawStops(t, brush, turn, size, fade, gain)
+export const drawSmall = (t, brush, turn, size, fade) => {
+  drawLines(t, brush, turn, size, fade)
+  drawStops(t, brush, turn, size, fade)
 }
 
 const moved = (id, from, to) => abs(along(id, to) - along(id, from)) < unit * 10

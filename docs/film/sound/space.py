@@ -15,8 +15,6 @@ ROOM = dict(size=(5.6, 4.3, 2.7), ear=(2.5, 1.6, 1.3), front=1.1, wall=0.55, ear
             lives=(0.42, 0.40, 0.36, 0.33, 0.30, 0.27, 0.22, 0.17, 0.12), tint=(-9, -4, 0, 0, 0, -1, -3, -6, -12))
 VOID = dict(size=None, early=0.0, late=1.0, grow=0.22,
             lives=(5.0, 5.2, 5.4, 5.0, 4.2, 2.8, 1.6, 0.8, 0.4), tint=(-4, -2, 0, -1, -4, -8, -14, -23, -34))
-TUNNEL = dict(size=(140, 6.5, 5.2), ear=(60, 2.6, 1.7), front=24.0, wall=0.93, early=0.9, late=1.0, grow=0.05,
-              lives=(6.5, 6.0, 5.2, 4.2, 3.0, 1.9, 1.0, 0.5, 0.25), tint=(2, 2, 1, 0, -3, -8, -15, -24, -34))
 PLATE = dict(size=None, early=0.0, late=1.0, grow=0.004,
              lives=(1.2, 1.3, 1.6, 1.9, 2.1, 2.1, 1.8, 1.3, 0.8), tint=(-12, -8, -4, -1, 0, 0, -1, -3, -7))
 
@@ -46,8 +44,6 @@ def late_tail(space, rng):
 def mirrors(space, side, reach=0.11):
     size, ear = np.array(space['size'], float), np.array(space['ear'], float)
     source = ear + (side * space['front'] * 0.55, 0, 0.2) + np.array([0, space['front'], 0]) * (np.arange(3) == 1)
-    if size[0] > 100:
-        source = ear + (space['front'], side * 1.2, 0.2)
     limits = [range(-int(reach * SPEED / s) - 1, int(reach * SPEED / s) + 2) for s in size]
     for cell in product(*limits):
         for flip in product((0, 1), repeat=3):
@@ -63,7 +59,7 @@ def early_echoes(space, side):
     out = np.zeros((2, n + 512))
     straight = space['front']
     for shift, away, bounces in mirrors(space, side):
-        turn = shift[0] / away if space['size'][0] < 100 else shift[1] / away
+        turn = shift[0] / away
         at = samples((away - straight) / SPEED + 0.0006)
         loud = straight / away * space['wall'] ** bounces
         soft = min(0.75, 0.16 * bounces + 0.05)

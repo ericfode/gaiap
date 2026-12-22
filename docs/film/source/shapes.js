@@ -12,16 +12,14 @@ export const makeShapes = (put, eye) => {
       put('solid', ...off(at), ...size, turn, corner, bevel, axis, ...tone, shine, ...glow),
     paper: (at, right, up, tone, fade) => put('paper', ...off(at), ...right, ...up, ...tone, fade),
     shine: (at, right, up, fade) => put('shine', ...off(at), ...right, ...up, ...none, fade),
-    house: (at, size, { tone, line = 0, columns = 1, deep = 1, rows = 1, seed = 0, lit = 0, gain = 0, edge = 0 }) =>
-      put('house', ...off(at), ...size, ...tone, line, columns, deep, rows, seed, lit, gain, edge, 0),
-    tube: (from, to, ahead, after, radius, tone, { start = 0, end = 0, dash = 0, gap = 0.5 }) =>
-      put('tube', ...off(from), ...off(to), ...ahead, ...after, ...tone, radius, start, end, dash, gap),
     ribbon: (from, to, side, other, first, last, { half, start = 0, end = 0, dash = 0, gap = 0.5, trace = -1 }) =>
       put('ribbon', ...off(from), ...off(to), ...side, ...other, ...first, ...last, half, start, end, dash, trace, gap),
     stack: ([x, y], [cx, cy, cz, nx, ny, nz], size, wide, tone, gain, way = 1) => {
       const at = [x + (cx + nx / 2 - wide / 2) * size, y + (cy + ny / 2 - wide / 2) * size, (cz + nz / 2) * size * way]
       put('stack', ...off(at), nx * size / 2, ny * size / 2, nz * size / 2 * way, ...tone, gain, nx, ny, nz, cx, cy, cz)
     },
+    grains: (at, size, { grain, first = [0, 0, 0], tone, glow = 0 }) =>
+      put('grains', ...off(at), ...size, ...tone, glow, ...size.map(x => x * 2 / grain), ...first),
     pool: (at, radius, tone, gain, height, grid, dots = 1) =>
       put('pool', ...off(at), tone[0] * gain, tone[1] * gain, tone[2] * gain, radius, height, grid, dots),
   }

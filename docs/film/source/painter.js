@@ -59,21 +59,22 @@ export const makePainter = (canvas, atlas, width, height) => {
     glyph: read(letters),
     ribbon: read(traces),
     solid: cast,
-    house: breathe,
-    tube: breathe,
+    grains: cast,
     shine(kind) {
-      const { hand = [], leaf } = mood
+      const { leaf, thin = [1, 1, 1], spills = [] } = mood
       cast(kind)
+      gl.uniform3f(kind.place('thin'), ...thin)
+      gl.uniform1i(kind.place('spills'), spills.length)
+      if (spills.length) {
+        gl.uniform3fv(kind.place('spillAt'), spills.flatMap(({ at }) => near(at)))
+        gl.uniform3fv(kind.place('spillTone'), spills.flatMap(({ tone }) => tone))
+      }
       gl.uniform1f(kind.place('leaves'), leaf ? 1 : 0)
       if (leaf) {
         gl.uniform3f(kind.place('leafAt'), ...near(leaf.at))
         gl.uniform3f(kind.place('leafRight'), ...leaf.right)
         gl.uniform3f(kind.place('leafUp'), ...leaf.up)
       }
-      gl.uniform1i(kind.place('fingers'), hand.length)
-      if (!hand.length) return
-      gl.uniform4fv(kind.place('fingerFrom'), hand.flatMap(({ from, wide }) => [...near(from), wide]))
-      gl.uniform4fv(kind.place('fingerTo'), hand.flatMap(({ to }) => [...near(to), 0]))
     },
     pool: ({ place }) => gl.uniform3f(place('origin'), ...eye.map(x => x % 1000)),
   }

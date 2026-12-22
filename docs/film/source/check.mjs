@@ -1,12 +1,18 @@
 import { length } from './clock.js'
-import { faction, station, twins } from './faction.js'
-import { back, gone, till, totals, twin } from './ledger.js'
+import { faction, station } from './faction.js'
+import { back, gone, jobs, more, planned, resultOf, till, totals, water, week } from './ledger.js'
 import { count, each, kinds, lights } from './crowd.js'
 import { loose, resting, riding, whereIs } from './journey.js'
 import { bases, cell, pillars, pillarSlot } from './towers.js'
 import { bars, report } from './page.js'
+import { changes, levelOf, rise } from './row.js'
+import { added, flights, landings } from './plan.js'
+import { parts } from './jobs.js'
+import { built, purse } from './wheel.js'
+import { moodAt } from './mood.js'
 import { place } from './camera.js'
 import { poseAt } from './path.js'
+import { night } from './tone.js'
 import { abs, acos, ceil, cos, dot, hypot, log, max, min, PI, range, scale, sin, sub, sum, tan } from './math.js'
 
 let wrong = 0
@@ -27,14 +33,61 @@ const checkFaction = () => {
   same('came in, and the lines that carry it', totals.cameIn, sum(kinds.filter(kind => !kind.side), kind => kind.amount))
   same('gone, and the lines that carry it', totals.gone, sum(kinds.filter(kind => kind.fate), kind => kind.amount))
   say(back.more > gone.more && back.less < gone.less, `more is ${back.more / 100} for ${gone.more / 100}, less is ${back.less / 100} for ${gone.less / 100}`)
-  twin.forEach(({ cost, cameIn, used, made }) => say(cameIn - used === made && cameIn === twins.sold * twins.price, `a unit that cost ${cost}: ${cameIn} less ${used} is ${made}`))
 }
 
-const checkPage = () => [84, 88, 112].forEach(t => {
-  const row = Object.fromEntries(report(t).map(({ name, centi }) => [name, centi]))
-  same(`the page at ${t} s balances, one route ${row['Lost on one route'] / 100}`, row['Came in'], row['Still here'] + row.Gone)
-  Object.entries(bars).forEach(([name, list]) => t === 84 && same(`the bar of ${name}`, row[name], sum(list, ([, centi]) => centi)))
-})
+const checkPage = () => {
+  const row = Object.fromEntries(report.map(({ name, centi }) => [name, centi]))
+  same('the page balances', row['Came in'], row['Still here'] + row.Gone)
+  Object.entries(bars).forEach(([name, list]) => same(`the bar of ${name}`, row[name], sum(list, ([, centi]) => centi)))
+}
+
+const results = {
+  Exchange: 8408235, Guests: 3661660, Freight: 2130615, Salvage: 1047865, 'No job': 0,
+  Vega: -300000, 'Deep ice': -1371265, Guard: -2490000, 'Outer run': -7514225,
+}
+const checkJobs = () => {
+  Object.entries(results).forEach(([name, centi]) => same(name, resultOf(name), centi))
+  say(jobs.length === 9 && jobs.every(({ result }, i) => !i || result <= jobs[i - 1].result), `${jobs.length} jobs, from the best to the worst`)
+  same('nine jobs, less what nobody can explain', sum(jobs, ({ result }) => result) - faction.unknown, 3451040)
+  same('the same from the books', week, back.more + back.less - gone.more - gone.less - gone.lost - gone.unknown)
+  jobs.forEach(({ name, result }) => same(`${name} stands or hangs at 95 s`, levelOf(name, 95), result))
+}
+
+const checkSlab = () => {
+  const { from, to, units, price, worth } = water, moves = changes.filter(({ by }) => abs(by) === worth)
+  same(`${units} water at ${price / 100}`, worth, 2394000)
+  say(moves.length === 2 && !sum(moves, ({ by }) => by), 'the slab leaves one job and reaches one other, and adds nothing')
+  const held = t => sum(parts(t).filter(({ name, tone }) => [from, to].includes(name) && tone !== night.short), ({ low, high }) => high - low) / rise
+  const times = range(430).map(n => 96.4 + n / 100), offs = times.map(t => abs(held(t) - resultOf(to)) / 100), off = max(...offs)
+  say(off < 1, `what ${to} had stays as large as it was all the way, off by at most ${off.toFixed(2)}, at ${times[offs.indexOf(off)].toFixed(2)} s`)
+  same(`${from} with its water paid`, levelOf(from, 101), 1022735)
+  same(`${to} with its water paid`, levelOf(to, 101), 1267660)
+  same('both together, before and after', levelOf(from, 95) + levelOf(to, 95), levelOf(from, 101) + levelOf(to, 101))
+}
+
+const checkShips = () => {
+  const { close, idle, room } = faction.plan, from = name => flights.filter(ship => ship.from === name).length
+  say(flights.length === 64 && new Set(flights.map(ship => ship.from + ship.berth)).size === 64, `${flights.length} ships fly, each of them once`)
+  const sent = close.map(name => `${from(name)} from ${name}`).join(', ')
+  say(close.every(name => from(name) === jobs.find(job => job.name === name).ships) && from(idle.name) === idle.ships, `${sent} and ${from(idle.name)} without a job`)
+  say(flights.every(({ leaves, at }) => at - leaves > 0.5), 'no ship lands before it has flown')
+  room.forEach(({ name, ships, each }) => {
+    say(landings[name].length === ships, `${landings[name].length} lights land on ${name}`)
+    same(`${name} grows by ${ships} times ${each / 100}`, added(name, 108), ships * each)
+    say(landings[name].every((at, i) => added(name, at) <= i * each && added(name, at + 0.1) >= (i + 1) * each - 0.001), `each ship that lands on ${name} adds one layer`)
+  })
+  close.forEach(name => same(`${name} is closed`, levelOf(name, 105), 0))
+  same('projected', planned, 14937265)
+  same('projected, from the towers', planned, sum(jobs, ({ name }) => levelOf(name, 108)) + sum(Object.values(more)) - faction.unknown)
+}
+
+const checkWallet = () => {
+  const { holds, stays, foundry } = faction.wallet, credits = lights => lights * faction.light
+  same('the wallet before the train leaves', credits(purse(112.4)), holds)
+  same('the wallet when the train is back', credits(purse(114.25)), holds)
+  same('the wallet when the rest is built', credits(purse(116.05)), stays)
+  same('the second Foundry, one quarter', credits(built(116.05)), foundry / 4)
+}
 
 const checkLights = () => {
   const [left, right] = [0, 1].map(side => lights.filter(light => light.side === side).length)
@@ -51,6 +104,11 @@ const checkLights = () => {
   say(cells.size === count, `${cells.size} cells in the towers, one for each light`)
   const parts = lights.filter(light => light.kind.fate), seats = new Set(parts.map(light => cell(pillars[light.kind.fate], pillarSlot(light), spot) ?? spot.join()))
   say(seats.size === parts.length, `${seats.size} cells in the pillars, one for each light that is gone`)
+}
+
+const checkBodies = () => {
+  const times = range(40 * 480).map(n => 84 + n / 480), thin = times.filter(t => moodAt(t).walls.some(({ half }) => !(min(...half) >= 1)))
+  say(!thin.length, `everything that throws a shadow is at least one unit thick ${thin.slice(0, 6).map(t => t.toFixed(3)).join(' ')}`)
 }
 
 const checkPaths = () => {
@@ -107,7 +165,12 @@ const checkCamera = () => {
 checkStation()
 checkFaction()
 checkPage()
+checkJobs()
+checkSlab()
+checkShips()
+checkWallet()
 checkLights()
+checkBodies()
 checkPaths()
 checkCamera()
 if (wrong) process.exitCode = 1

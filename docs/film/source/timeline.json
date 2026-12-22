@@ -345,168 +345,176 @@
    ]
   },
   {
-   "id": "believe",
-   "text": "But why believe a faction that keeps its own books?",
-   "start": 85.501,
-   "end": 88.083,
+   "id": "use",
+   "text": "Now it is. So use it.",
+   "start": 85.101,
+   "end": 86.744,
    "phrases": [
     {
-     "text": "But why believe a faction that keeps its own books?",
-     "start": 85.57,
-     "end": 87.96
+     "text": "Now it is.",
+     "start": 85.17,
+     "end": 85.8
+    },
+    {
+     "text": "So use it.",
+     "start": 85.9,
+     "end": 86.6
     }
    ]
   },
   {
-   "id": "public",
-   "text": "Part of it, the game makes public. Trades on the exchange. Rosters. Battles. Anyone can look.",
-   "start": 89.083,
-   "end": 95.184,
+   "id": "jobs",
+   "text": "Here is every job, side by side. The ones that earn stand up. The ones that lose sink in.",
+   "start": 87.844,
+   "end": 93.604,
    "phrases": [
     {
-     "text": "Part of it, the game makes public.",
-     "start": 89.12,
-     "end": 90.55
+     "text": "Here is every job,",
+     "start": 87.91,
+     "end": 88.99
     },
     {
-     "text": "Trades on the exchange.",
-     "start": 91.0,
-     "end": 92.31
+     "text": "side by side.",
+     "start": 89.08,
+     "end": 90.05
     },
     {
-     "text": "Rosters.",
-     "start": 92.63,
-     "end": 93.29
+     "text": "The ones that earn stand up.",
+     "start": 90.46,
+     "end": 91.72
     },
     {
-     "text": "Battles.",
-     "start": 93.43,
-     "end": 93.89
-    },
-    {
-     "text": "Anyone can look.",
-     "start": 94.15,
-     "end": 94.91
+     "text": "The ones that lose sink in.",
+     "start": 92.13,
+     "end": 93.5
     }
    ]
   },
   {
-   "id": "under",
-   "text": "The rest runs underground.",
-   "start": 96.084,
-   "end": 97.663,
+   "id": "ice",
+   "text": "This one sinks. But the guests drink its water. Price that water, and both of them stand.",
+   "start": 95.104,
+   "end": 100.33,
    "phrases": [
     {
-     "text": "The rest runs underground.",
-     "start": 96.12,
-     "end": 97.53
+     "text": "This one sinks.",
+     "start": 95.16,
+     "end": 96.02
+    },
+    {
+     "text": "But the guests drink its water.",
+     "start": 96.36,
+     "end": 97.78
+    },
+    {
+     "text": "Price that water,",
+     "start": 98.19,
+     "end": 99.08
+    },
+    {
+     "text": "and both of them stand.",
+     "start": 99.13,
+     "end": 100.21
     }
    ]
   },
   {
-   "id": "twins",
-   "text": "Here are two factions. From the street, they are identical. One of them made eighteen. The other lost two. Nobody outside can tell which.",
-   "start": 99.263,
-   "end": 107.86,
+   "id": "close",
+   "text": "These two only sink. Close them, and send the ships where buyers still wait.",
+   "start": 102.13,
+   "end": 106.525,
    "phrases": [
     {
-     "text": "Here are two factions.",
-     "start": 99.33,
-     "end": 100.54
+     "text": "These two only sink.",
+     "start": 102.17,
+     "end": 103.3
     },
     {
-     "text": "From the street,",
-     "start": 100.96,
-     "end": 101.49
+     "text": "Close them,",
+     "start": 103.75,
+     "end": 104.39
     },
     {
-     "text": "they are identical.",
-     "start": 101.62,
-     "end": 102.61
-    },
-    {
-     "text": "One of them made eighteen.",
-     "start": 103.06,
-     "end": 104.3
-    },
-    {
-     "text": "The other lost two.",
-     "start": 104.67,
-     "end": 105.76
-    },
-    {
-     "text": "Nobody outside can tell which.",
-     "start": 106.11,
-     "end": 107.77
+     "text": "and send the ships where buyers still wait.",
+     "start": 104.52,
+     "end": 106.41
     }
    ]
   },
   {
-   "id": "honest",
-   "text": "So an honest report says it. This number, you can check. This one, you have to trust.",
-   "start": 109.06,
-   "end": 114.265,
+   "id": "four",
+   "text": "The same faction could earn four times as much.",
+   "start": 108.025,
+   "end": 110.756,
    "phrases": [
     {
-     "text": "So an honest report says it.",
-     "start": 109.1,
-     "end": 110.6
+     "text": "The same faction could earn four times as much.",
+     "start": 108.08,
+     "end": 110.68
+    }
+   ]
+  },
+  {
+   "id": "wheel",
+   "text": "Keep enough to go around again. Build with the rest.",
+   "start": 112.456,
+   "end": 115.464,
+   "phrases": [
+    {
+     "text": "Keep enough to go around again.",
+     "start": 112.49,
+     "end": 113.92
     },
     {
-     "text": "This number, you can check.",
-     "start": 111.01,
-     "end": 112.23
-    },
-    {
-     "text": "This one, you have to trust.",
-     "start": 112.78,
-     "end": 114.11
+     "text": "Build with the rest.",
+     "start": 114.28,
+     "end": 115.39
     }
    ]
   },
   {
    "id": "all",
-   "text": "What came in. What is left. Where the rest went. And whether you can do it all again tomorrow.",
-   "start": 116.065,
-   "end": 121.228,
+   "text": "What came in. What is left. Where the rest went. And where to go next.",
+   "start": 117.364,
+   "end": 121.225,
    "phrases": [
     {
      "text": "What came in.",
-     "start": 116.13,
-     "end": 116.78
+     "start": 117.42,
+     "end": 118.08
     },
     {
      "text": "What is left.",
-     "start": 116.99,
-     "end": 117.72
+     "start": 118.28,
+     "end": 118.94
     },
     {
      "text": "Where the rest went.",
-     "start": 118.02,
-     "end": 118.85
+     "start": 119.2,
+     "end": 120.02
     },
     {
-     "text": "And whether you can do it all again tomorrow.",
-     "start": 119.26,
-     "end": 121.13
+     "text": "And where to go next.",
+     "start": 120.21,
+     "end": 121.12
     }
    ]
   },
   {
    "id": "end",
    "text": "Generally accepted interstellar accounting practices. It is a draft. Come and break it.",
-   "start": 122.828,
-   "end": 128.311,
+   "start": 122.825,
+   "end": 128.308,
    "phrases": [
     {
      "text": "Generally accepted interstellar accounting practices.",
-     "start": 122.87,
+     "start": 122.86,
      "end": 125.84
     },
     {
      "text": "It is a draft.",
      "start": 126.28,
-     "end": 127.04
+     "end": 127.03
     },
     {
      "text": "Come and break it.",

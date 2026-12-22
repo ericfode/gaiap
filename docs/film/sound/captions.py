@@ -1,7 +1,8 @@
+import json
 import sys
 from pathlib import Path
 
-from clock import CUES, spoken
+from clock import CUES, LENGTH, spoken
 
 WIDTH = 42
 SHORTEST, LINGER = 0.85, 0.6
@@ -38,9 +39,15 @@ def stamp(seconds):
     return f'00:{minutes:02}:{rest // 1000:02}.{rest % 1000:03}'
 
 
-def written():
+def track():
     return 'WEBVTT\n' + ''.join(f'\n{stamp(start)} --> {stamp(end)}\n{text}\n' for start, end, text in spans())
 
 
+def script():
+    rows = ''.join(f'  {json.dumps([round(start, 3), round(end, 3), text])},\n' for start, end, text in spans())
+    return f'G.film = {{ length: {LENGTH} }}\nG.film.words = [\n{rows}]\n'
+
+
 if __name__ == '__main__':
-    Path(sys.argv[1]).write_text(written())
+    path = Path(sys.argv[1])
+    path.write_text(track() if path.suffix == '.vtt' else script())

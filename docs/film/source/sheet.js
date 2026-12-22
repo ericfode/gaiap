@@ -58,10 +58,16 @@ const leaf = ([a, b, c], tone, fade = 1) => ({
 const area = (x, y, w, h, z) => [[x, y, z], [x + w, y, z], [x, y + h, z]]
 
 export const inset = { u: 97, v: 50.8, wide: 54.1, tall: 38.2 }
+export const small = inset.wide / size[0]
+const [mx, my] = onPage(inset.u + inset.wide / 2, inset.v + inset.tall / 2)
+export const shrink = ([x, y, z]) => [mx + (x - cx) * small, my + (y - cy) * small, z * small]
 
 const around = ({ u, v, wide, tall }, turn) => [
   [0, 0, page[0], v], [0, v + tall, page[0], page[1] - v - tall], [0, v, u, tall], [u + wide, v, page[0] - u - wide, tall],
 ].map(([a, b, w, h]) => leaf(area(...onPage(a, b).slice(0, 2), w * unit, h * unit, 0).map(turn), white))
+
+const gap = leaf(area(...onPage(inset.u, inset.v).slice(0, 2), inset.wide * unit, inset.tall * unit, 0), white)
+export const filled = fade => fade ? [{ ...gap, fade }] : []
 
 export const covered = t => ease(t, 75.4, 77.4)
 

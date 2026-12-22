@@ -25,14 +25,28 @@ TOPS_MEET = says('equal', 2)
 SPLIT = (70.3, 71.45)
 OUT, SAND = (75.7, 77.8), (79.35, 81.6)
 FOLDS = ((81.0, 82.15), (82.2, 83.35))
-FORGED = 86.9
-WINDOWS = ((says('public', 1), 1.1, 214), (says('public', 2), 0.75, 312), (says('public', 3), 0.3, 4))
-STREET, FLOOR = 96.16, 97.1
-ALIKE = says('twins', 2) + 0.15
-SLIDE = (says('twins', 5) - 0.1, said('twins', 5) + 0.03)
+ROW = ('Exchange', 'Guests', 'Freight', 'Salvage', 'No job', 'Vega', 'Deep ice', 'Guard', 'Outer run')
+PLACES = dict(zip(ROW, np.linspace(-0.8, 0.8, len(ROW))))
+QUARTER = 0.25
+PLATES, SLIDES = [88.2 + QUARTER * k for k in range(len(ROW))], 0.3
+RISES, RISEN = [says('jobs', 2) + QUARTER * k for k in range(4)], 0.69
+SINKS, FALLEN = [says('jobs', 3) + QUARTER * k for k in range(4)], 0.32
+LIT = says('ice')
+WATER = (96.4, 98.0)
+SLAB, LIFTED = (98.3, 99.75), 98.9
+RED, SHUTS = says('close'), (104.08, 104.4)
+LAUNCH, LANDED = 104.5, 107.4
+BLOCK, STOREYS = 108.1, [108.675 + 0.575 * k for k in range(4)]
+TICK = (BLOCK - LANDED) / 6
+TO_FREIGHT = (1,) * 5 + (2,) * 10 + (3,) * 5
+TO_EXCHANGE = tuple(ships * beat for ships in (1, 2, 2, 3) for beat in (0, 1, 1, 0, 1))
+WHEEL = (112.5, 114.2)
+GREEN = (114.3, 116.0)
+POSTS = [says('all', i) for i in range(3)]
+BEYOND = (120.2, 121.4)
+TURNS = (121.4, 123.4)
 WORDS = (122.87, 123.55, 124.1, 124.82, 125.3)
 LETTERS = [(11 + 31.5 * k) / 137 for k in range(5)]
-TOMORROW = 120.6
 ROLLS, REST = 125.9, 128.5
 
 
@@ -97,3 +111,8 @@ def right_height(t):
     here = np.clip((t - POUR_HERE[0]) / (POUR_HERE[1] - POUR_HERE[0]), 0, 1)
     gone = np.clip((t - POUR_GONE[0]) / (POUR_GONE[1] - POUR_GONE[0]), 0, 1)
     return float(STILL_HERE * here + (1 - STILL_HERE) * gone)
+
+
+def landings(crowds):
+    first = LANDED - (len(crowds) - 1) * TICK
+    return [(first + k * TICK - early * TICK / 4, k / (len(crowds) - 1), early) for k, ships in enumerate(crowds) for early in range(ships)[::-1]]

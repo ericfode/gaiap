@@ -137,6 +137,15 @@ def wood(hz, seconds=0.6, hard=0.4, take=0):
     return evened(edges(tone * onset(n, 0.0012), 0.0004, 0.1))
 
 
+@lru_cache(None)
+def tile(hz, seconds=0.35, hard=0.4, take=0):
+    rng = chance('tile', hz, hard, take)
+    n = samples(seconds)
+    thin = [(hz, 1.0, 0.15), (hz * 2.0, 0.3, 0.10), (hz * 2.76, 0.12 + 0.2 * hard, 0.06), (hz * 5.4, 0.05 + 0.15 * hard, 0.03)]
+    tap = hiss(n, 1800, 7000, 0.008, rng) * (0.04 + 0.08 * hard)
+    return evened(edges(ring(n, thin, rng, 0.12) * onset(n, 0.0009) + tap, 0.0012, 0.1))
+
+
 SHEETS = ((280, 900, 0.001, 1.0, 0.5), (900, 2600, 0.003, 0.95, 0.8), (2600, 6200, 0.008, 0.8, 1.0),
           (6200, 11000, 0.014, 0.55, 0.8), (11000, 17000, 0.02, 0.35, 0.4))
 

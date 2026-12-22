@@ -1,15 +1,18 @@
-import below
-import doubt
 import gone
+import ice
+import jobs
 import rails
+import ships
 import station
 import swarm
+import title
+import wheel
 import whole
 from clock import LENGTH
 from desk import Desk
 from players import Hands, Players
 
-SCENES = (station, swarm, rails, gone, doubt, below, whole)
+SCENES = (station, swarm, rails, gone, jobs, ice, ships, wheel, whole, title)
 MUSIC = {
     'near': (0, {'ROOM': -8}),
     'hall': (0, {'HALL': -8}),
@@ -21,8 +24,6 @@ MUSIC = {
     'void': (-2, {'VOID': -2}),
     'cave': (0, {'VOID': -9}),
     'swarm': (0, {'HALL': -8}),
-    'tunnel': (-2, {'TUNNEL': -2}),
-    'walls': (-4, {'TUNNEL': -2}),
     'dry': (0, {}),
 }
 EFFECTS = {
@@ -34,9 +35,8 @@ EFFECTS = {
 WHEELS = {
     'rail': (0, {'HALL': -10}),
     'yard': (0, {'HALL': -6, 'VOID': -14}),
-    'under': (0, {'TUNNEL': -12}),
 }
-DULL = {'walls': 420, 'under': 2200, 'yard': 4000, 'rail': 2600}
+DULL = {'yard': 4000, 'rail': 2600}
 
 
 def performed(scene):
