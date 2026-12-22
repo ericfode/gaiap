@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 527 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 72 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 74 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -305,6 +305,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T85 | An officer sets 900 cr aside in an order, shows the receipt, cancels the order and takes the money. The purse agrees with its count | Lender, members | What is set aside is counted like a purse or a shelf, by the game's lists of what is open. If nobody looked, it was not checked, and at worst it is gone | [302], [203], [805] | settled, needs code |
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
 | T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a facility if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
+| T92 | Vega pays the shop 200 cr for plates that others would take for 50, and two days later sells Lantern a hauler for 240 cr that others offer for 100. Vega is independent, so both prices stand, and the shop surely `pays` | Lender, buyer of shares | At worst the smaller of the two excesses only went to and fro | [805], [317] | settled, needs code |
 
 <details><summary><b>135 more rows, all settled</b></summary>
 
@@ -714,6 +715,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E55 | An entry without a time of an order that is as old as the books or older, `close` | It happened after the opening, which holds all that came before | It is also tried before the opening, when no goods were there. The books begin with five water that cost 40 cr. An order sells three for 27 cr, nobody knows when, and then one for 4 cr. That is 27 + 4 − 4 × 8 = −1 cr, or 4 − 8 = −4 cr if the first sale was in another period. So it `costs`. `close` finds no worst end, and says that the answer is open | [805], [202] | settled, needs code |
 | E56 | Money or goods that are set aside, on their way or with others, when nobody looked, `close` and `flow` | It was not checked. At worst it is gone, and that is a loss of the purpose that it came from | Nothing is said. Of 1,000 cr an order holds 900, and only the purse is counted. The assets are 1,000 − 900 = 100 cr at worst. `close` is sure of 1,000. It is the same with plates in an offer, in a queued job, in a ship on its way or in a package with Kestrel. A count that names the lot settles it | [203], [302], [805] | settled, needs code |
 | E57 | Goods that go back to their seller, when that purchase has no time, `close` | It is matched with the sale or the gift at each moment that it may have had | The same in `flow`, since 0352057. `close` matches them only if the purchase has a time, and takes the average otherwise. The shop has 50 cr, and its ten plates cost 100 cr. On day 2 it gives Vega ten plates. A receipt says that it had bought ten from Vega for 10 cr, but not when. If that was before, these went back, and 50 − 10 = +40 cr. `close` is sure of −5 cr or less, and says `costs` | [805], [317] | settled, needs code |
+| E58 | Dear deals with one independent party in both directions, `close` and `flow` | At worst the smaller of the two excesses only went to and fro | Both take the two prices as they are. In the case of T92 the shop earns +120 cr for certain, although −20 cr is possible | [805], [317] | settled, needs code |
 
 <details><summary><b>116 more rows, all settled</b></summary>
 

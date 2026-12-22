@@ -1965,6 +1965,19 @@ class Reports(Books):
             found.append(list(self.both_ways("shop")[1:]))
         self.settles("E17", found, [[[-80, 420]] * 3 + [[1000, 1500]]] * 3 + [[[320, 420]] * 3 + [[1400, 1500]]] + [[[-80, 420]] * 2] * 2)
 
+    def test_805_dear_both_ways(self):
+        self.says(805, "At worst the smaller sum only went to and fro: 120 − 140 = −20 cr, and the hauler has cost 240 − 140 = 100 cr.", "Both were agreed apart")
+        plates, sold = goods("plate", 10, 80, place="aurora"), sell("s", 2 * DAY, "plate", 10, 200, party="vega", purpose="shop")
+        hull = lambda amount: event("h", "buy", 4 * DAY, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(amount))}], "by": [CASH]}, place="aurora", party="vega")
+        prices = lambda bid, ask: [quote("plate", "bid", bid, 10, 2 * DAY), quote("hauler", "ask", ask, 1, 4 * DAY)]
+        found = []
+        for paid, bid, ask in ((240, 5, 100), (240, 20, 100), (240, 5, 240), (120, 5, 100)):
+            self.close(begins(1000, plates), sold, hull(paid), fleet(7 * DAY, **{"1": "1"}), count("c", 7 * DAY, 1000 + 200 - paid), purposes=[purpose("shop", "standing", "earn")], quotes=prices(bid, ask))
+            self.assertEqual(self.net(), cr(200 - 80))
+            found.append([*self.both_ways("shop")[1:], [int(self.answer("earned")[end]) // 100 for end in ("low", "high")]])
+        self.assertEqual(found[1:3], [[[120, 120]] * 3] * 2)
+        self.settles("E58", [found[0], found[3]], [[[-20, 120]] * 3, [[100, 120]] * 3])
+
     def test_805_plates_with_a_friend(self):
         self.says(805, "| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes.")
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})

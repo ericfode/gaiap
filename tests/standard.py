@@ -805,6 +805,17 @@ class Examples(Text):
         self.row("805", "Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something",
                  "It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing", "It paid with money of its own")
 
+    def test_805_dear_both_ways(self):
+        cost, price, bid, paid, ask = 80, 200, 50, 240, 100
+        shown, theirs, ours = price - cost, price - bid, paid - ask
+        fro = min(theirs, ours)
+        self.assertEqual([fro, shown - fro, paid - fro], [ours, bid - cost + theirs - ours, ask])
+        self.has("805", f"The shop sells Vega plates that cost {cost} cr for {price} cr. Others bid {bid} cr for them. Two days later Lantern buys a hauler from Vega for {paid} cr, while others ask {ask} cr. The books show {price} − {cost} = {up(shown)} cr. "
+                 f"Vega paid {price} − {bid} = {theirs} cr too much, and Lantern {paid} − {ask} = {ours} cr. At worst the smaller sum only went to and fro: {shown} − {fro} = {up(shown - fro)} cr, and the hauler has cost {paid} − {fro} = {paid - fro} cr.")
+        self.row("805", "Dear both ways: an independent party paid the group more than others bid ([403]), or gave it something for nothing, and less than the idle limit ([318]) before or after, the group paid it more than others ask",
+                 "The smaller of the two excesses only went to and fro, the earliest sale first. The sale or the gift brought that much less, and what was bought cost that much less. A thing without an independent price is printed as \"price not tested\"", "Both were agreed apart")
+        self.has("317", "Two prices that are too high pay for each other, and both sides show a profit. [805] tests that.")
+
     def test_805_a_friend_owes_for_what_is_back(self):
         cost, price, back = 80, 100, 60
         shown, worst, given = undone(cost, price, back)["result"], undone(cost, 0, back)["result"], undone(cost, 0)["result"]
