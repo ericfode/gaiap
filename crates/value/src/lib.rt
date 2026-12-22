@@ -1,4 +1,5 @@
 #![dialect(Rust)]
+#![targets("x86_64-linux")]
 
 pub mod crafts;
 pub mod market;
@@ -7,6 +8,7 @@ pub mod openings;
 pub mod plan;
 pub mod prices;
 pub mod search;
+pub mod shares;
 
 use std::collections::BTreeMap;
 use wire::{J, R, file, obj, s};
@@ -37,8 +39,10 @@ pub fn report(prices: &Prices, usual: &BTreeMap<String, u64>, asked: &[(String, 
     let full = prices.market(usual)?;
     let mut rows = Vec::new();
     for (item, place, units) in if asked.is_empty() { &known[..] } else { asked } {
-        rows.push(obj(vec![("item", s(item)), ("place", s(place)), ("units", count(*units)), ("gets", sum(&prices.gets(item, place, *units)?)), ("full", sum(&full.gets(item, place, *units)?)),
-            ("outside", sum(&prices.outside(item, place, *units)?)), ("brings", sum(&prices.brings(item, place, *units)?))]));
+        let mut row = vec![("item", s(item)), ("place", s(place)), ("units", count(*units)), ("gets", sum(&prices.gets(item, place, *units)?)), ("full", sum(&full.gets(item, place, *units)?)),
+            ("brings", sum(&prices.brings(item, place, *units)?))];
+        if !asked.is_empty() { row.push(("outside", sum(&prices.outside(item, place, *units)?))); }
+        rows.push(obj(row));
     }
     let mut out = vec![("format", s("gaiap-value/1")), ("entity", s(&prices.journal.entity)), ("toMs", big(prices.policy.period.to as i128)),
         ("usual", J::Obj(usual.iter().map(|(ship, hourly)| (ship.clone(), count(*hourly))).collect())), ("prices", J::Arr(rows))];

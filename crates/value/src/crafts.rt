@@ -3,6 +3,7 @@ use ledger::model::Sym;
 use ledger::policy::WHOLE;
 use wire::R;
 use crate::prices::{Prices, Sum};
+use crate::shares::share;
 
 #[derive(Debug, Clone)]
 pub struct Part {
@@ -57,8 +58,8 @@ impl<'a> Prices<'a> {
     pub fn crafts(&self) -> R<Vec<Craft>> {
         let mut rows: BTreeMap<(&str, &str, &str, &str), Row> = BTreeMap::new();
         for work in self.works()?.values().filter(|work| work.done) {
-            let costs: Vec<u64> = work.made.keys().map(|(item, _)| work.stock.get(item).map_or(0, |cost| (*cost).max(0) as u64)).collect();
-            let shares = |amount: i128| tally::shares::split(amount.max(0) as u64, &costs).unwrap_or_else(|| tally::queues::clear(&vec![u64::MAX; costs.len()], amount.max(0) as u64).0);
+            let costs: Vec<u128> = work.made.keys().map(|(item, _)| work.stock.get(item).map_or(0, |cost| (*cost).max(0) as u128)).collect();
+            let shares = |amount: i128| share(amount.max(0) as u64, &vec![0; costs.len()], &costs).unwrap_or_default();
             let fees = shares(work.stock.values().sum());
             let used: Vec<(&(&str, &str), Vec<u64>)> = work.used.iter().map(|(part, units)| (part, shares(*units))).collect();
             for (at, ((item, place), units)) in work.made.iter().enumerate() {

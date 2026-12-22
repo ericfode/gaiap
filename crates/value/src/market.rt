@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use ledger::policy::{Quote, Way};
 use wire::R;
-use crate::plan::{FINE, GRID, Need, Source, WHOLE};
+use crate::plan::{FINE, GRID, Need, SLACK, Source, WHOLE};
 
 #[derive(Clone, Copy)]
 pub enum Origin<'a> {
@@ -32,9 +32,9 @@ impl<'a> Market<'a> {
         }
         for (way, hourly) in ways {
             let costs = way.fees.checked_mul(FINE).and_then(|fees| fees.checked_add(way.hours.checked_mul(*hourly)?)).ok_or_else(|| format!("{}: the costs are too large", way.id))?;
-            let needs = way.needs.iter().filter(|need| need.units > 0).map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
+            let needs = way.needs.iter().map(|need| Need { good: it.good(&need.item, &need.place), units: need.units }).collect();
             let good = it.good(&way.gives.item, &way.gives.place);
-            if way.most != Some(0) { it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way)); }
+            it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way));
         }
         let known = it.worth(true).ok_or("The ways go round without an end")?.0;
         let starts: Vec<bool> = it.sources.iter().map(|source| source.needs.iter().all(|need| known[need.good] != UNKNOWN)).collect();
@@ -61,13 +61,14 @@ impl<'a> Market<'a> {
     pub fn settle(&self, goods: &[usize], costs: &impl Fn(usize) -> u128, up: bool, prices: &mut [u128], picks: &mut [usize]) -> Option<()> {
         for _ in 0..ROUNDS {
             let mut moved = false;
-            for &good in goods {
+            for &good in goods.iter().rev() {
                 for &giver in &self.givers[good] {
                     let source = &self.sources[giver];
-                    let mut all = costs(giver);
+                    let (gives, mut all) = (source.gives as u128, costs(giver));
                     for need in &source.needs { all = all.saturating_add(prices[need.good].saturating_mul(need.units as u128)); }
-                    let each = if up { all.div_ceil(source.gives as u128) } else { all / source.gives as u128 };
-                    if all != UNKNOWN && each < prices[good] { (prices[good], picks[good], moved) = (each, giver, true); }
+                    if all >= prices[good].saturating_mul(gives) { continue; }
+                    let each = if up { all.div_ceil(gives) } else { all / gives };
+                    if each < prices[good] { (prices[good], picks[good], moved) = (each, giver, true); }
                 }
             }
             if !moved { return Some(()); }
@@ -119,3 +120,5 @@ impl<'a> Market<'a> {
         self.origins.push(origin);
     }
 }
+
+pub fn near(parts: u128) -> u64 { ((parts + WHOLE - 1 - SLACK) / WHOLE) as u64 }
