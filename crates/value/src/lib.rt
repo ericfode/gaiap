@@ -28,7 +28,8 @@ pub fn cli(args: &[String]) -> R<String> {
         let number = number.parse::<u64>().map_err(|_| format!("{word}: a whole number belongs after ="))?;
         match name.split_once('@') {
             Some((item, place)) => asked.push((item.to_string(), place.to_string(), number)),
-            None => { usual.insert(name.to_string(), number); }
+            None if policy.ways.iter().any(|way| way.ship.as_deref() == Some(name)) => { usual.insert(name.to_string(), number); }
+            None => return Err(format!("{name}: no way of the policy uses this ship")),
         }
     }
     Ok(format!("{}\n", report(&Prices::new(&journal, &policy)?, &usual, &asked)?.render()))

@@ -300,3 +300,33 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | `bounded` | The claim holds in some, and the files force the amount into `low` to `high` |
 | `undetermined` | The claim holds in some and not in others, and the files give no bound. `histories` shows one of each. |
 | `unavailable` | The files that would decide it are missing, late or unreadable |
+
+## gaiap-value/1
+
+What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.md) explains each number. This is a part of week 1 of the [four weeks of plates](../examples/plates/README.md).
+
+```json
+{"format":"gaiap-value/1","entity":"lantern","toMs":"1794182400000","usual":{"hauler":"750"},
+ "prices":[{"item":"plate","place":"aurora","units":"1",
+  "gets":{"amount":"500","short":"0","steps":[{"source":"carry-plates","units":"1","each":"500","amount":"500"}],
+   "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"1","amount":"400","ship":null,"hoursMs":"0"},
+    {"source":"mine-ore","item":"ore","place":"foundry","units":"2","amount":"0","ship":"hauler","hoursMs":"1440000"},
+    {"source":"make-plate","item":"plate","place":"foundry","units":"1","amount":"100","ship":null,"hoursMs":"0"},
+    {"source":"carry-plates","item":"plate","place":"aurora","units":"1","amount":"0","ship":"hauler","hoursMs":"1440000"}]},
+  "brings":{"amount":"1200","short":"0","steps":[{"source":"bid","units":"1","each":"1200","amount":"1200"}],"chain":[]}}],
+ "crafts":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"100",
+  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000"}],
+  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false}],
+ "openings":[{"item":"plate","place":"aurora","price":"1200","left":"100","units":"100","first":"70000","hoursMs":{"hauler":"144000000"},
+  "gain":"50000","each":"500","perHour":"1250","above":"20000","ends":"bid"}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `usual` | What a ship hour usually earns, by kind of ship, as you gave it |
+| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` when you ask for units |
+| `amount` | For all units but the `short` ones. `null` if nobody can give any |
+| `steps` | Where the units come from: `ask`, a way, or in `brings` `bid`, `sold` and `gets`. They add up to the units and to the amount |
+| `chain` | All that is bought and done for it. `units` are rounded up, `amount` holds credits only. In `full` the rest of the amount is the worth of the hours |
+| `crafts` | `count`: jobs. `raises`: what comes out ÷ what goes in, in parts of 10,000. `adds`, `raises` and `saves` are `null` if a price is missing |
+| `openings` | `first`: credits before the bid pays. `hoursMs`: by kind of ship. `ends`: `bid`, `credits`, `most of WAY`, `ITEM at PLACE` or `price` |
