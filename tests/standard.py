@@ -2022,6 +2022,12 @@ class Examples(Text):
             fooled += line != counter
         self.assertGreater(fooled, 1000)
 
+    def test_306_a_bid_elsewhere(self):
+        bids, fee, way, cost = 10 * 900, 5, 950, 8000
+        lost = [max(cost - (bids - bids * fee // 100 - less), 0) for less in (way, 0)]
+        self.assertEqual(lost, [400, 0])
+        self.has("306", "The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off.", 'they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.')
+
     def test_403_two_places(self):
         units, paid, here, far = 10, 10, 6, 2
         self.assertEqual([units * price - paid for price in (here, far)], [50, 10])

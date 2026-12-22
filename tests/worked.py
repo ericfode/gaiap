@@ -547,6 +547,13 @@ class Reports(Books):
         self.assertEqual([row["units"], row["cost"]], ["1000", str(cr(3000))])
         self.settles("D37", row["untested"], "940")
 
+    def test_306_a_bid_less_the_fee(self):
+        self.says(306, "If nobody stated the rate of a fee or tax, take what the last own sale there paid.")
+        rows = [begins(1000), buy("b", HOUR, "plate", 11, 88), sell("s", DAY, "plate", 1, 10, line("fee", "0.50"))]
+        self.close(*rows, quotes=[quote("plate", "bid", "8.20", 10, 6 * DAY)])
+        self.assertEqual(self.holds("stock") + self.earned("impairment"), cr(80))
+        self.settles("D53", self.earned("impairment"), cr(80) - (cr(82) - cr("4.10")))
+
     def test_306_a_job_is_tested_like_its_product(self):
         self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.")
         terms = {"as": "job", "goods": [goods("ore", 35)], "from": {"place": "foundry"}, "makes": [goods("plate", 10)], "committed": str(cr(5))}
