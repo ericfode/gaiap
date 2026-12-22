@@ -97,6 +97,13 @@ impl Note {
         self.older(o.since);
     }
 
+    fn rest(&mut self, f: &Frame, o: &Open) {
+        self.amount = Some(self.amount.unwrap_or(0) + o.late);
+        self.count = Some(self.total() + 1);
+        self.entries.extend(o.rests.iter().copied());
+        for at in &o.rests { self.older(f.entry(*at).effective); }
+    }
+
     fn show(mut self, f: &Frame) -> J {
         self.entries.sort();
         self.entries.dedup();
@@ -428,10 +435,10 @@ fn uncertain(f: &Frame, opens: &[Open]) -> Option<Note> {
 fn resting(f: &Frame, opens: &[Open]) -> Vec<Note> {
     let mut sums: BTreeMap<(&str, usize, u32), Note> = BTreeMap::new();
     for o in opens {
-        if !o.past { continue; }
+        if !o.past() { continue; }
         let unit = f.cell(o.cell).unit;
         sums.entry((o.kind, f.j.classes[o.cell], f.rank(unit))).or_insert_with(|| Note::new("sits-still").side(o.kind).line(f.class(o.cell).line).unit(f.text(unit))
-            .needs("outside evidence that it will come back, or a write-down")).open(o);
+            .needs("outside evidence that it will come back, or a write-down")).rest(f, o);
     }
     sums.into_values().collect()
 }

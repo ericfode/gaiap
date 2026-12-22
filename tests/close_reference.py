@@ -8,6 +8,8 @@ import json
 import pathlib
 import re
 
+from close_waiting import Waiting, runs_from
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
 MARKS = dict(zip("pilqaw", DIMS))
@@ -22,7 +24,7 @@ Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
-Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence idle past ages pieces")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late ages pieces rests")
 GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
@@ -217,9 +219,12 @@ class Look:
                 sums[2 - back // span] += sum(natural(of(c).element, d) for m in e.moves for c, d in ends(m) if earning(c) and head(c) == at)
         return sums
 
+    @functools.lru_cache(None)
     def repeats(self, at):
         past = self.before_this(at)
-        return CHART[at].repeats if past is None else sum(1 for amount in past if amount) >= 2
+        this = natural(CHART[at].element, sum(self.turn(c) for c in self.book.cells if earning(c) and head(c) == at))
+        enough = lambda amount: amount and (not this or 10 * amount // this >= 1)
+        return CHART[at].repeats if past is None else sum(1 for amount in past if enough(amount)) >= 2
 
 
 class Book:
@@ -961,24 +966,18 @@ class Close:
     @functools.lru_cache(None)
     def opens(self):
         now, out = self.now, []
-        dues = {(c.lot, c.party): now.last[c] for c in self.book.cells if of(c).code == "memo:due" and now.last[c] > 0}
-        proofs = {}
-        for e in now.all:
-            if e.evidence and any(m.basis in ("observed", "agreed", "unexplained") and of(m.a) != of(m.b) for m in e.moves):
-                for m in e.moves:
-                    for c in (m.a, m.b):
-                        proofs[c.lot or c] = e.effective
+        waiting = Waiting(now.all, self.kind, lambda c: of(c).code)
 
-        def finish(kind, c, amount, wrong, pieces):
-            due = None
-            if c.lot:
-                due = dues.get((c.lot, c.party)) or min((time for (lot, _), time in dues.items() if lot == c.lot), default=None)
-            since, evidence = pieces[0][0].effective if pieces else None, proofs.get(c.lot or c)
-            idle = max(now.end - first(due, evidence, since, now.end), 0)
-            ages = collections.Counter()
-            for e, part in pieces:
+        def finish(kind, c, wrong, due, pieces):
+            ages, late, rests = collections.Counter(), 0, []
+            for e, part, spoken in pieces:
                 ages[next(name for name, limit in AGES if limit is None or now.end - e.effective < limit)] += part
-            out.append(Open(kind, c, amount, wrong, since, due, evidence, idle, kind in RESTING and not wrong and idle > self.idle, ages, [e for e, _ in pieces]))
+                if kind in RESTING and not wrong and now.end - runs_from(e.effective, spoken, due) > self.idle:
+                    late += part
+                    rests.append(e)
+            runs, _, evidence = min((runs_from(e.effective, spoken, due), i, spoken) for i, (e, _, spoken) in enumerate(pieces))
+            out.append(Open(kind, c, sum(part for _, part, _ in pieces), wrong, pieces[0][0].effective, due, evidence, runs, max(now.end - runs, 0), late, ages,
+                            [e for e, _, _ in pieces], rests))
         for c in self.book.cells:
             kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:
@@ -986,27 +985,19 @@ class Close:
             wrong = closing > 0 if of(c).element in ("liability", "in") or kind == "allowance" else closing < 0
             if wrong:
                 kind = {"owed-to-us": "owed-by-us", "owed-by-us": "owed-to-us"}.get(kind, kind)
-            sums = {}
-            for p in now.posts(now.all, lambda x: x == c):
-                sums.setdefault(p.entry.id, [p.entry, 0])[1] += p.delta if closing > 0 else -p.delta
-            rest, pieces = abs(closing), []
-            for e, amount in reversed(list(sums.values())):
-                if rest and amount > 0:
-                    pieces.insert(0, (e, min(rest, amount)))
-                    rest -= pieces[0][1]
-            finish(kind, c, abs(closing), wrong, pieces)
+            finish(kind, c, wrong, waiting.due(c), [(p.entry, abs(p.amount), waiting.since(c, p.entry, p.seen)) for p in waiting.parts[c]])
         for c, outward in sorted({(r.open, not r.inward) for r in self.roots()}, key=lambda k: (sort_key(k[0]), k[1])):
             mine = [r for r in self.roots() if (r.open, not r.inward) == (c, outward)]
             sums = {}
             for r in mine:
                 sums.setdefault(r.entry.id, [r.entry, 0])[1] += r.rest
-            finish("missing" if outward else "found", c, sum(r.rest for r in mine), False, [tuple(v) for v in sums.values()])
+            finish("missing" if outward else "found", c, False, None, [(e, part, e.effective if waiting.is_record(e) else None) for e, part in sums.values()])
         return sorted(out, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
 
     def open(self):
         return [{"kind": o.kind, "line": of(o.cell).line, "account": o.cell.account, "unit": o.cell.unit, **dims(o.cell), "amount": str(o.amount), "wrongSide": o.wrong,
                  "sinceMs": big(o.since), "ageMs": big(None if o.since is None else self.now.end - o.since), "dueMs": big(o.due), "evidenceMs": big(o.evidence),
-                 "idleMs": str(o.idle), "past": o.past, "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
+                 "runsFromMs": str(o.runs), "idleMs": str(o.idle), "past": o.late > 0, "pastAmount": str(o.late), "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
 
     def ageing(self):
         out = []
@@ -1014,7 +1005,7 @@ class Close:
             group = list(group)
             ages = {name: sum(o.ages[name] for o in group) for name, _ in AGES}
             out.append({"kind": kind, "line": CHART[at].line, "unit": unit, "amount": str(sum(ages.values())), "contracts": str(len(group)), "ages": shown(ages),
-                        "past": str(sum(o.amount for o in group if o.past))})
+                        "past": str(sum(o.late for o in group))})
         return out
 
     def trial(self):

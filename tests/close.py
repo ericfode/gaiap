@@ -23,7 +23,7 @@ KEYS = {
     "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "outcomes": ("purpose", "metric"),
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
-    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
+    "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((

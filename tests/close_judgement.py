@@ -393,9 +393,9 @@ class Judged(Lists, Deals, Close):
             if of(c).code == "memo:open" and c.purpose:
                 work[c.lot] = min(work.get(c.lot, c.purpose), c.purpose)
         for o in self.opens():
-            if not o.past or o.kind not in ("owed-to-us", "tied-up") or o.cell.unit != "cr":
+            if not o.late or o.kind not in ("owed-to-us", "tied-up") or o.cell.unit != "cr":
                 continue
-            c, left = o.cell, o.amount
+            c, left = o.cell, o.late
             if o.kind == "owed-to-us":
                 used = min(max(allowed[(c.lot, c.party)], 0), left)
                 allowed[(c.lot, c.party)] -= used
@@ -409,7 +409,7 @@ class Judged(Lists, Deals, Close):
                 d.about["lot"] = ""
             d.amount += left
             d.touch(head(c), left)
-            for e in o.pieces:
+            for e in o.rests:
                 d.saw(e)
             for v in [*self.named(purpose, c.place), "solvent"]:
                 d.push(v, -left, 0)
@@ -562,11 +562,12 @@ class Judged(Lists, Deals, Close):
             out.append(self.note("wrong-side", unit=unit, amount=sum(o.amount for o in group), count=len(group), oldest=oldest(group),
                                  needs="a claim or a debt on its own side", entries=pieces(group)))
         out += self.unstated_notes()
-        still = sorted((o for o in self.opens() if o.past), key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
+        still = sorted((o for o in self.opens() if o.late), key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
         for (kind, at, unit), group in itertools.groupby(still, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit)):
             group = list(group)
-            out.append(self.note("sits-still", kind, CHART[at].line, None, unit, signed(group), None, len(group), oldest(group),
-                                 "outside evidence that it will come back, or a write-down", pieces(group)))
+            rests = [e for o in group for e in o.rests]
+            out.append(self.note("sits-still", kind, CHART[at].line, None, unit, sum(o.late for o in group), None, len(group), min(e.effective for e in rests),
+                                 "outside evidence that it will come back, or a write-down", rests))
         return out
 
     def unstated_notes(self):

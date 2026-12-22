@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::{Basis, Entry, NOWHERE, Sym};
+use ledger::model::{Basis, Entry, NONE, NOWHERE, Sym};
 use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good, places};
@@ -8,6 +8,8 @@ use crate::lines::top;
 use crate::view::View;
 
 pub const DAY: u64 = 86_400_000;
+
+pub const FAR: u64 = 30 * DAY;
 
 pub const AGES: [(&str, u64); 5] = [("day", DAY), ("three-days", 3 * DAY), ("week", 7 * DAY), ("month", 30 * DAY), ("older", u64::MAX)];
 
@@ -34,10 +36,12 @@ pub struct Open {
     pub since: Option<u64>,
     pub due: Option<u64>,
     pub evidence: Option<u64>,
+    pub runs: u64,
     pub idle: u64,
-    pub past: bool,
+    pub late: i128,
     pub ages: [i128; 5],
     pub pieces: Vec<usize>,
+    pub rests: Vec<usize>,
 }
 
 pub struct Root {
@@ -49,11 +53,19 @@ pub struct Root {
     pub end: usize,
 }
 
-struct Marks {
-    due: BTreeMap<(Sym, Sym), u64>,
-    first: BTreeMap<Sym, u64>,
+struct Part {
+    amount: i128,
+    seen: Option<u64>,
+}
+
+struct Shelf {
+    kinds: Vec<Option<&'static str>>,
+    parts: BTreeMap<usize, BTreeMap<(u64, u32), Part>>,
+    claims: BTreeMap<Sym, Vec<usize>>,
+    levels: BTreeMap<usize, i128>,
+    dues: BTreeMap<(Sym, Sym), i128>,
     lots: BTreeMap<Sym, u64>,
-    cells: BTreeMap<usize, u64>,
+    shown: BTreeMap<Sym, u64>,
 }
 
 pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
@@ -106,109 +118,162 @@ pub fn roots(f: &Frame, now: &View) -> Vec<Root> {
 }
 
 pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
-    let kinds: Vec<Option<&'static str>> = (0..f.j.cells.len()).map(|cell| if now.closing(cell) == 0 { None } else { kind(f, cell) }).collect();
-    let mut lanes: BTreeMap<usize, Vec<(u32, i128)>> = BTreeMap::new();
-    for at in 0..f.order.len() {
-        if !now.visible(at) { continue; }
-        for m in &f.entry(at).moves {
-            for (cell, delta) in ends(m) {
-                if kinds[cell].is_none() { continue; }
-                let lane = lanes.entry(cell).or_insert_with(Vec::new);
-                match lane.last_mut() {
-                    Some(last) if last.0 == at as u32 => last.1 += delta,
-                    _ => lane.push((at as u32, delta)),
-                }
-            }
-        }
-    }
-    let marks = Marks::new(f, now);
+    let mut shelf = Shelf::new(f);
+    for at in 0..f.order.len() { if now.visible(at) { shelf.read(f, at); } }
     let mut out = Vec::new();
-    for cell in f.sorted(lanes.keys().copied().collect()) {
-        let normal = match kinds[cell] { Some(name) => name, None => continue };
+    for cell in f.sorted(shelf.parts.keys().copied().collect()) {
         let closing = now.closing(cell);
+        let normal = match shelf.kinds[cell] { Some(name) if closing != 0 => name, _ => continue };
         let credit = matches!(f.class(cell).element, Element::Liability | Element::In) || normal == ALLOWED;
         let wrong = if credit { closing > 0 } else { closing < 0 };
-        let mut row = Open::new(if wrong { flip(normal) } else { normal }, cell, closing.abs(), wrong);
-        let mut rest = closing.abs();
-        if let Some(lane) = lanes.get(&cell) {
-            for (at, delta) in lane.iter().rev() {
-                let added = if closing > 0 { *delta } else { -*delta };
-                if rest == 0 { break; }
-                if added <= 0 { continue; }
-                let part = added.min(rest);
-                rest -= part;
-                row.take(f, now, *at as usize, part);
-            }
-        }
-        row.pieces.reverse();
+        let mut row = Open::new(if wrong { flip(normal) } else { normal }, cell, wrong);
+        row.due = shelf.due(f, cell);
+        let lot = f.cell(cell).at.lot;
+        let told = if strict(f, cell, normal) { shelf.shown.get(&lot) } else { shelf.lots.get(&lot) };
+        if let Some(parts) = shelf.parts.get(&cell) { for ((_, at), part) in parts { row.take(f, now, *at as usize, part.amount.abs(), part.seen.max(told.copied())); } }
         out.push(row);
     }
     out.extend(unexplained(f, now, roots));
-    for row in out.iter_mut() { row.rest(f, now, &marks); }
     out
 }
 
 fn unexplained(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
     let mut sides: BTreeMap<([u32; 9], bool), Open> = BTreeMap::new();
-    for root in roots.iter().rev() {
-        let row = sides.entry((f.key(root.open), !root.inward)).or_insert_with(|| Open::new(if root.inward { FOUND } else { MISSING }, root.open, 0, false));
-        row.amount += root.rest;
-        row.take(f, now, root.at, root.rest);
+    for root in roots {
+        let row = sides.entry((f.key(root.open), !root.inward)).or_insert_with(|| Open::new(if root.inward { FOUND } else { MISSING }, root.open, false));
+        let e = f.entry(root.at);
+        row.take(f, now, root.at, root.rest, if outside(f, e) { e.effective } else { None });
     }
-    let mut out: Vec<Open> = sides.into_values().collect();
-    for row in out.iter_mut() {
-        row.pieces.reverse();
-        row.pieces.dedup();
-    }
-    out
+    sides.into_values().collect()
 }
+
+fn strict(f: &Frame, cell: usize, kind: &str) -> bool { matches!(kind, OURS | CLAIMED) || f.class(cell).code == "held:away" }
 
 impl Open {
-    fn new(kind: &'static str, cell: usize, amount: i128, wrong: bool) -> Open {
-        Open { kind, cell, amount, wrong, since: None, due: None, evidence: None, idle: 0, past: false, ages: [0; 5], pieces: Vec::new() }
+    fn new(kind: &'static str, cell: usize, wrong: bool) -> Open {
+        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new() }
     }
 
-    fn take(&mut self, f: &Frame, now: &View, at: usize, part: i128) {
-        self.pieces.push(at);
-        self.since = f.entry(at).effective;
-        self.ages[bucket(now.period.to, self.since)] += part;
-    }
+    pub fn past(&self) -> bool { self.late > 0 }
 
-    fn rest(&mut self, f: &Frame, now: &View, marks: &Marks) {
-        let at = f.cell(self.cell).at;
-        self.due = marks.due(at.lot, at.party);
-        self.evidence = if at.lot.is_none() { marks.cells.get(&self.cell).copied() } else { marks.lots.get(&at.lot).copied() };
-        self.idle = now.period.to.saturating_sub(self.due.or(self.evidence).or(self.since).unwrap_or(now.period.to));
-        self.past = RESTS.contains(&self.kind) && !self.wrong && self.idle > f.p.limits.idle;
+    fn take(&mut self, f: &Frame, now: &View, at: usize, part: i128, seen: Option<u64>) {
+        let since = f.entry(at).effective.unwrap_or(0);
+        let shown = seen.filter(|time| *time >= since);
+        let from = shown.unwrap_or(since);
+        let runs = match self.due { Some(due) => due.min(from + FAR), None => from };
+        let idle = now.period.to.saturating_sub(runs);
+        if runs < self.runs { (self.runs, self.idle, self.evidence) = (runs, idle, shown); }
+        if self.since.is_none() || self.since > Some(since) { self.since = Some(since); }
+        self.amount += part;
+        self.ages[bucket(now.period.to, Some(since))] += part;
+        if self.pieces.last() != Some(&at) { self.pieces.push(at); }
+        if !RESTS.contains(&self.kind) || self.wrong || idle <= f.p.limits.idle { return; }
+        self.late += part;
+        if self.rests.last() != Some(&at) { self.rests.push(at); }
     }
 }
 
-impl Marks {
-    fn new(f: &Frame, now: &View) -> Marks {
-        let mut marks = Marks { due: BTreeMap::new(), first: BTreeMap::new(), lots: BTreeMap::new(), cells: BTreeMap::new() };
-        for cell in 0..f.j.cells.len() {
-            let (at, time) = (f.cell(cell).at, now.closing(cell).max(0) as u64);
-            if f.class(cell).code != "memo:due" || time == 0 { continue; }
-            marks.due.insert((at.lot, at.party), time);
-            let first = marks.first.entry(at.lot).or_insert(time);
-            *first = time.min(*first);
+impl Shelf {
+    fn new(f: &Frame) -> Shelf {
+        let kinds: Vec<Option<&'static str>> = (0..f.j.cells.len()).map(|cell| kind(f, cell)).collect();
+        let mut claims: BTreeMap<Sym, Vec<usize>> = BTreeMap::new();
+        for (cell, kind) in kinds.iter().enumerate() {
+            let lot = f.cell(cell).at.lot;
+            if !lot.is_none() && kind.is_some_and(|name| strict(f, cell, name)) { claims.entry(lot).or_insert_with(Vec::new).push(cell); }
         }
-        for at in 0..f.order.len() {
-            if !now.visible(at) || !outside(f, f.entry(at)) { continue; }
-            let time = f.entry(at).effective.unwrap_or(0);
-            for m in &f.entry(at).moves {
-                for (cell, _) in ends(m) {
-                    let lot = f.cell(cell).at.lot;
-                    if lot.is_none() { marks.cells.insert(cell, time); } else { marks.lots.insert(lot, time); }
-                }
-            }
-        }
-        marks
+        Shelf { kinds, parts: BTreeMap::new(), claims, levels: BTreeMap::new(), dues: BTreeMap::new(), lots: BTreeMap::new(), shown: BTreeMap::new() }
     }
 
-    fn due(&self, lot: Sym, party: Sym) -> Option<u64> {
-        if lot.is_none() { return None; }
-        self.due.get(&(lot, party)).or_else(|| self.first.get(&lot)).copied()
+    fn read(&mut self, f: &Frame, at: usize) {
+        let e = f.entry(at);
+        let time = e.effective.unwrap_or(0);
+        let seen = if outside(f, e) { Some(time) } else { None };
+        let mut nets: BTreeMap<usize, i128> = BTreeMap::new();
+        for m in &e.moves {
+            let (from, to) = (m.from as usize, m.to as usize);
+            if self.kinds[from].is_some() && self.kinds[from] == self.kinds[to] { self.hand(f, from, to, m.amount as i128, (time, at as u32), seen); }
+            for (cell, delta) in ends(m) {
+                let own = f.cell(cell).at;
+                if f.class(cell).code == "memo:due" { *self.dues.entry((own.lot, own.party)).or_insert(0) += delta; }
+                if self.kinds[cell].is_none() { continue; }
+                *self.levels.entry(cell).or_insert(0) += delta;
+                if self.kinds[from] != self.kinds[to] { *nets.entry(cell).or_insert(0) += delta; }
+            }
+        }
+        for (cell, delta) in nets { self.settle(cell, delta, (time, at as u32), seen); }
+        if seen.is_some() { self.witness(f, e, time); }
+    }
+
+    fn hand(&mut self, f: &Frame, from: usize, to: usize, amount: i128, key: (u64, u32), seen: Option<u64>) {
+        let gives = self.parts.get(&from).is_some_and(|parts| parts.values().next().is_some_and(|part| part.amount > 0));
+        let (cell, other, sign) = if gives { (from, to, 1) } else { (to, from, -1) };
+        let claims = [cell, other].iter().all(|end| self.kinds[*end].is_some_and(|name| strict(f, *end, name)));
+        let told = self.told(f, cell).max(if claims { None } else { seen });
+        let mut rest = amount;
+        for (own, part) in self.draw(cell, -sign * amount) {
+            rest -= part.amount.abs();
+            self.settle(other, part.amount, own, part.seen.max(told));
+        }
+        if rest > 0 {
+            self.settle(cell, -sign * rest, key, seen);
+            self.settle(other, sign * rest, key, seen);
+        }
+    }
+
+    fn told(&self, f: &Frame, cell: usize) -> Option<u64> {
+        let lot = f.cell(cell).at.lot;
+        if self.kinds[cell].is_some_and(|name| strict(f, cell, name)) { self.shown.get(&lot).copied() } else { self.lots.get(&lot).copied() }
+    }
+
+    fn draw(&mut self, cell: usize, delta: i128) -> Vec<((u64, u32), Part)> {
+        let mut out = Vec::new();
+        let parts = self.parts.entry(cell).or_insert_with(BTreeMap::new);
+        let mut rest = delta;
+        while rest != 0 {
+            let (key, held, seen) = match parts.iter().next() { Some((key, part)) if (part.amount > 0) != (rest > 0) => (*key, part.amount, part.seen), _ => break };
+            let amount = if held.abs() <= rest.abs() { held } else { -rest };
+            if amount == held { parts.remove(&key); } else if let Some(part) = parts.get_mut(&key) { part.amount -= amount; }
+            rest += amount;
+            out.push((key, Part { amount, seen }));
+        }
+        out
+    }
+
+    fn settle(&mut self, cell: usize, delta: i128, key: (u64, u32), seen: Option<u64>) {
+        let mut rest = delta;
+        for (_, part) in self.draw(cell, delta) { rest += part.amount; }
+        if rest == 0 { return; }
+        let part = self.parts.entry(cell).or_insert_with(BTreeMap::new).entry(key).or_insert(Part { amount: 0, seen });
+        part.amount += rest;
+        part.seen = part.seen.max(seen);
+    }
+
+    fn witness(&mut self, f: &Frame, e: &Entry, time: u64) {
+        let mut deltas: BTreeMap<Sym, BTreeMap<usize, i128>> = BTreeMap::new();
+        for m in &e.moves {
+            for (cell, delta) in ends(m) {
+                let lot = f.cell(cell).at.lot;
+                if !lot.is_none() { *deltas.entry(lot).or_insert_with(BTreeMap::new).entry(cell).or_insert(0) += delta; }
+            }
+        }
+        for (lot, cells) in deltas {
+            self.lots.insert(lot, time);
+            let claims = match self.claims.get(&lot) { Some(claims) => claims, None => continue };
+            let delta = |cell: &usize| cells.get(cell).copied().unwrap_or(0);
+            let owed = |cell: &usize| self.levels.get(cell).copied().unwrap_or(0) > 0;
+            let raised = claims.iter().any(|cell| delta(cell) > 0);
+            let paid = claims.iter().any(|cell| delta(cell) < 0);
+            let short = claims.iter().any(|cell| owed(cell) && (delta(cell) < 0 || match self.due(f, *cell) { Some(due) => due <= time, None => true }));
+            if !raised && !(paid && short) { self.shown.insert(lot, time); }
+        }
+    }
+
+    fn due(&self, f: &Frame, cell: usize) -> Option<u64> {
+        let at = f.cell(cell).at;
+        if at.lot.is_none() { return None; }
+        let agreed = |time: i128| if time > 0 { Some(time as u64) } else { None };
+        let own = self.dues.get(&(at.lot, at.party)).copied().and_then(agreed);
+        own.or_else(|| self.dues.range((at.lot, NONE)..).take_while(|x| x.0.0 == at.lot).filter_map(|x| agreed(*x.1)).min())
     }
 }
 
@@ -243,7 +308,7 @@ pub fn rows(f: &Frame, now: &View, opens: &[Open]) -> Vec<J> {
         for i in kept { out.push(show(f, now, &opens[i])); }
         for wrong in [false, true] {
             for past in [false, true] {
-                let part: Vec<&Open> = merged.iter().map(|i| &opens[*i]).filter(|o| o.wrong == wrong && o.past == past).collect();
+                let part: Vec<&Open> = merged.iter().map(|i| &opens[*i]).filter(|o| o.wrong == wrong && o.past() == past).collect();
                 if !part.is_empty() { out.push(folded(f, now, &part)); }
             }
         }
@@ -257,8 +322,10 @@ fn folded(f: &Frame, now: &View, part: &[&Open]) -> J {
     let mut row = vec![("kind", s(first.kind)), ("line", s(f.class(first.cell).line)), ("account", J::Null), ("unit", maybe(f.j, f.cell(first.cell).unit))];
     row.extend(places(f, NOWHERE));
     row.extend([("amount", big(part.iter().map(|o| o.amount).sum::<i128>())), ("wrongSide", J::Bool(first.wrong)), ("sinceMs", clock(since)),
-        ("ageMs", age(now.period.to, since)), ("dueMs", J::Null), ("evidenceMs", J::Null), ("idleMs", clock(part.iter().map(|o| o.idle).max())),
-        ("past", J::Bool(first.past)), ("count", J::Null), ("entries", J::Arr(Vec::new())), ("merged", big(part.len() as i128))]);
+        ("ageMs", age(now.period.to, since)), ("dueMs", J::Null), ("evidenceMs", J::Null), ("runsFromMs", clock(part.iter().map(|o| o.runs).min())),
+        ("idleMs", clock(part.iter().map(|o| o.idle).max())),
+        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("count", J::Null), ("entries", J::Arr(Vec::new())),
+        ("merged", big(part.len() as i128))]);
     obj(row)
 }
 
@@ -267,7 +334,8 @@ fn show(f: &Frame, now: &View, o: &Open) -> J {
     let mut row = vec![("kind", s(o.kind)), ("line", s(f.class(o.cell).line)), ("account", maybe(f.j, c.account)), ("unit", maybe(f.j, c.unit))];
     row.extend(places(f, c.at));
     row.extend([("amount", big(o.amount)), ("wrongSide", J::Bool(o.wrong)), ("sinceMs", clock(o.since)), ("ageMs", age(now.period.to, o.since)),
-        ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("idleMs", clock(Some(o.idle))), ("past", J::Bool(o.past))]);
+        ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("runsFromMs", clock(Some(o.runs))), ("idleMs", clock(Some(o.idle))), ("past", J::Bool(o.past())),
+        ("pastAmount", big(o.late))]);
     row.extend(ids(f, &o.pieces));
     obj(row)
 }
@@ -279,7 +347,7 @@ pub fn ageing(f: &Frame, opens: &[Open]) -> Vec<J> {
         let row = sums.entry((o.kind, f.j.classes[o.cell], f.rank(unit))).or_insert((unit, 0, [0; 5], 0));
         row.1 += 1;
         for i in 0..5 { row.2[i] += o.ages[i]; }
-        if o.past { row.3 += o.amount; }
+        row.3 += o.late;
     }
     let mut out = Vec::new();
     for ((kind, class, _), (unit, count, ages, past)) in sums {

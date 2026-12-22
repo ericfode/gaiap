@@ -7,20 +7,23 @@ pub struct Habits {
     from: u64,
     earliest: Option<u64>,
     sums: Vec<[i128; 3]>,
+    this: Vec<i128>,
 }
 
 impl Habits {
-    pub fn new(period: &Period) -> Habits { Habits { span: period.to - period.from, from: period.from, earliest: None, sums: vec![[0; 3]; CHART.len()] } }
+    pub fn new(period: &Period) -> Habits { Habits { span: period.to - period.from, from: period.from, earliest: None, sums: vec![[0; 3]; CHART.len()], this: vec![0; CHART.len()] } }
 
     pub fn note(&mut self, f: &Frame, at: usize) {
         let e = f.entry(at);
         let time = match e.effective { Some(time) => time, None => return };
         if self.earliest.is_none() { self.earliest = Some(time); }
-        if self.span == 0 || time > self.from || (self.from - time) / self.span > 2 { return; }
-        let slot = 2 - ((self.from - time) / self.span) as usize;
+        let inside = time > self.from;
+        if !inside && (self.span == 0 || (self.from - time) / self.span > 2) { return; }
         for m in &e.moves {
             for (cell, delta) in ends(m) {
-                if earning(f.class(cell)) { self.sums[f.head(cell)][slot] += natural(f.class(cell).element, delta); }
+                if !earning(f.class(cell)) { continue; }
+                let (head, amount) = (f.head(cell), natural(f.class(cell).element, delta));
+                if inside { self.this[head] += amount; } else { self.sums[head][2 - ((self.from - time) / self.span) as usize] += amount; }
             }
         }
     }
@@ -30,6 +33,10 @@ impl Habits {
     pub fn before(&self, head: usize) -> Option<[i128; 3]> { if self.known() { Some(self.sums[head]) } else { None } }
 
     pub fn repeats(&self, head: usize) -> bool {
-        match self.before(head) { Some(three) => three.iter().filter(|amount| **amount != 0).count() > 1, None => CHART[head].repeats }
+        match self.before(head) { Some(three) => habit(&three, self.this[head]), None => CHART[head].repeats }
     }
+}
+
+pub fn habit(before: &[i128], this: i128) -> bool {
+    before.iter().filter(|amount| **amount != 0 && if this < 0 { **amount * 10 <= this } else { this == 0 || **amount * 10 >= this }).count() > 1
 }

@@ -297,7 +297,12 @@ class Story(Maker):
     def __init__(self, seed):
         super().__init__(seed)
         self.stock, self.cash, self.clock = {(item, place): [0, 0, 0] for item in ITEMS for place in PLACES[:2]}, 0, 0
-        self.jobs, self.sales = [], []
+        self.jobs, self.sales, self.loans = [], [], []
+        if self.r.random() < 0.3:
+            self.span = self.r.choice((20, 40)) * HALF
+            self.start = self.r.choice((0, 1, 3)) * self.span
+            self.end = self.start + self.span
+            self.known, self.last = self.end + self.r.choice((0, 0, 6)) * HALF, self.end + 4 * HALF
 
     def put(self, kind, moves, at=None, late=(0, 0, 0, HALF), after=0, **more):
         moves = [m for m in moves if m["amount"] != "0"]
@@ -455,6 +460,51 @@ class Story(Maker):
             moves.append(move(r.randrange(1, 90), "cr", end("memo:contra"), end(stated)))
         self.put("promise", moves, at={"lot": f"deal-{len(self.rows)}", "place": r.choice(PLACES[:2]), **self.about()})
 
+    def lends(self):
+        r, purse = self.r, end("asset:cash", place="treasury")
+        live = [loan for loan in self.loans if loan["owed"] or loan["charged"]]
+        paid = min(r.randrange(1, 60), self.cash)
+        if live and r.random() < 0.7:
+            return self.goes_on(r.choice(live), paid, purse)
+        if not paid:
+            return self.serves()
+        loan = {"lot": f"loan-{len(self.rows)}", "party": r.choice(PARTIES), "owed": paid, "charged": 0, "account": r.choice(("asset:lent", "asset:lent", "asset:advance"))}
+        self.cash -= paid
+        self.loans.append(loan)
+        self.put("lend", [move(paid, "cr", purse, end(loan["account"])), *self.falls_due(0.6)], at={"lot": loan["lot"], "party": loan["party"]})
+
+    def falls_due(self, chance):
+        if self.r.random() > chance:
+            return []
+        return [move(max(self.clock + self.r.choice((-3, 0, 2, 8, 30, 90)) * DAY, 1), "clock", end("memo:contra"), end("memo:due"), "agreed")]
+
+    def goes_on(self, loan, paid, purse):
+        r, at, body, rent = self.r, {"lot": loan["lot"], "party": loan["party"]}, end(loan["account"]), end("asset:receivable")
+        step = r.choice(("more", "charge", "charge", "pay-interest", "pay-interest", "pay-part", "pay-part", "pay-all", "rename", "rename", "word"))
+        if step == "more" and paid:
+            self.cash -= paid
+            loan["owed"] += paid
+            self.put("lend", [move(paid, "cr", purse, body)], at=at)
+        elif step == "charge":
+            rate = r.randrange(1, 9)
+            loan["charged"] += rate
+            self.put("charge", [move(rate, "cr", end("revenue:interest"), rent, "agreed")], at=at)
+        elif step == "rename":
+            fresh = {**loan, "lot": f"loan-{len(self.rows)}", "party": r.choice((loan["party"], r.choice(PARTIES)))}
+            loan["owed"], loan["charged"] = 0, 0
+            self.loans.append(fresh)
+            other = {"lot": fresh["lot"], "party": fresh["party"]}
+            moves = [move(size, "cr", {**kept, **at}, {**kept, **other}, r.choice(("agreed", "asserted"))) for kept, size in ((body, fresh["owed"]), (rent, fresh["charged"]))]
+            self.put("agree", [*moves, *[{**m, "from": {**m["from"], **other}, "to": {**m["to"], **other}} for m in self.falls_due(0.4)]])
+        elif step == "word":
+            self.put("write", [move(1, "count", end("memo:contra"), end("memo:open:contract"), r.choice(("agreed", "asserted")))], at=at)
+        else:
+            principal = {"pay-interest": 0, "pay-part": loan["owed"] // 2, "pay-all": loan["owed"]}[step]
+            interest = loan["charged"] if step != "pay-part" or r.random() < 0.5 else loan["charged"] // 2
+            loan["owed"], loan["charged"], self.cash = loan["owed"] - principal, loan["charged"] - interest, self.cash + principal + interest
+            if principal + interest:
+                self.put("receive", [move(principal, "cr", body, purse), move(interest, "cr", rent, purse)], at=at)
+
     def looks(self):
         key = self.r.choice([None, *self.stock])
         size = self.stock[key][0] if key else self.cash
@@ -476,7 +526,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.begins, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.serves, self.spends, self.promises,
-                 self.looks)
+                 self.looks, self.lends, self.lends, self.lends)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()

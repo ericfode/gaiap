@@ -3,6 +3,7 @@ use ledger::chart::{CHART, class};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::cash::ACTIVITIES;
+use crate::habit::habit;
 use crate::hours::ACTS;
 use crate::lines::SOLID;
 use crate::ties;
@@ -39,10 +40,12 @@ impl Check {
     }
 }
 
-pub fn num(row: &J, key: &str) -> R<i128> {
-    let text = row.at(key)?.text().map_err(|_| format!("{key} is not a decimal string"))?;
-    let value = text.parse::<i128>().map_err(|_| format!("{key} is not a decimal string"))?;
-    if value.to_string() == text { Ok(value) } else { Err(format!("{key} is not a canonical decimal string")) }
+pub fn num(row: &J, key: &str) -> R<i128> { decimal(row.at(key)?).ok_or_else(|| format!("{key} is not a canonical decimal string")) }
+
+fn decimal(value: &J) -> Option<i128> {
+    let text = value.text().ok()?;
+    let amount = text.parse::<i128>().ok()?;
+    if amount.to_string() == text { Some(amount) } else { None }
 }
 
 pub fn maybe(row: &J, key: &str) -> R<Option<i128>> { if row.at(key)?.is_null() { Ok(None) } else { Ok(Some(num(row, key)?)) } }
@@ -179,11 +182,15 @@ fn result(doc: &J) -> R<Check> {
         if row.at("repeats")?.flag()? { repeatable += signed; } else { once += signed; }
         *groups.entry(word(row, "group")?).or_insert(0) += signed;
         let line = word(row, "line")?;
-        let habit = match word(row, "repeatsBy")? {
-            "history" => rows(row, "before")?.iter().filter(|x| !x.same(&s("0"))).count() > 1,
+        let again = match word(row, "repeatsBy")? {
+            "history" => {
+                let mut before = Vec::new();
+                for x in rows(row, "before")? { before.push(decimal(x).ok_or_else(|| "before is not a list of decimal strings".to_string())?); }
+                habit(&before, num(row, "amount")?)
+            }
             _ => CHART.iter().any(|c| c.line == line && c.repeats),
         };
-        check.same(&format!("{line}:repeats"), row.at("repeats")?.flag()? as i128, habit as i128);
+        check.same(&format!("{line}:repeats"), row.at("repeats")?.flag()? as i128, again as i128);
     }
     let total = doc.at("result")?;
     check.same("repeatable", num(total, "repeatable")?, repeatable);
@@ -476,7 +483,7 @@ fn contracts(doc: &J) -> R<Check> {
         let sums = totals.entry((word(row, "kind")?, word(row, "line")?, word(row, "unit")?)).or_insert([0; 6]);
         sums[0] += amount;
         sums[1] += match row.get("merged") { Some(_) => num(row, "merged")?, None => 1 };
-        if row.at("past")?.flag()? { sums[2] += amount; }
+        sums[2] += num(row, "pastAmount")?;
         let less = row.at("wrongSide")?.flag()? != matches!(word(row, "kind")?, "allowance" | "missing");
         if word(row, "unit")? == "cr" { *lines.entry(word(row, "line")?).or_insert(0) += if less { -amount } else { amount }; }
     }

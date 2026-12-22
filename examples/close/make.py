@@ -274,7 +274,7 @@ def open_job():
         "position/work-in-progress/closing": 850, "position/stock/closing": 2650, "position/cash/closing": 4500, "result/net": 0,
         "resources/ore|foundry/closing": 6, "resources/ore|foundry/states/free": 4, "resources/ore|foundry/states/job": 2,
         "resources/ore|foundry/out/spent": 4, "resources/ore|foundry/cost": 1800, "resources/plate|foundry/in/made": 2, "resources/plate|foundry/cost": 850,
-        "open/tied-up|work-in-progress|job:plates-7|-/amount": 850, "open/tied-up|work-in-progress|job:plates-7|-/sinceMs": 2 * DAY,
+        "open/tied-up|work-in-progress|job:plates-7|-/amount": 850, "open/tied-up|work-in-progress|job:plates-7|-/sinceMs": DAY,
         "open/tied-up|stock|job:plates-7|-/amount": 600, "open/tied-up|work-in-progress|job:plates-7|-/idleMs": 5 * DAY - 1,
         "counts/item:ore|foundry/books": 4, "counts/item:ore|foundry/state": "agrees", "outcomes/plates|plates/setMs": 0, "outcomes/plates|plates/begunMs": DAY,
         "open/tied-up|in-job|job:plates-7|-/amount": 2, "open/tied-up|in-job|job:plates-7|-/sinceMs": DAY,
@@ -483,8 +483,8 @@ def promises():
         "status": "provisional", "result/net": -500, "equity/opening/amount": 53300, "equity/closing/amount": 52800,
         ours + "loans|loan-9|vega/amount": 8000, ours + "loans|loan-9|vega/sinceMs": DAY, ours + "loans|loan-9|vega/dueMs": 9 * DAY,
         ours + "loans|loan-9|vega/idleMs": 11 * DAY, ours + "loans|loan-9|vega/past": True,
-        ours + "receivables|job-3|vega/amount": 3500, "ageing/owed-to-us|receivables|cr/ages/month": 3500, ours + "receivables|job-3|vega/sinceMs": 2 * DAY, ours + "receivables|job-3|vega/evidenceMs": 15 * DAY,
-        ours + "receivables|job-3|vega/idleMs": 5 * DAY, ours + "receivables|job-3|vega/past": False,
+        ours + "receivables|job-3|vega/amount": 3500, "ageing/owed-to-us|receivables|cr/ages/month": 3500, ours + "receivables|job-3|vega/sinceMs": 2 * DAY, ours + "receivables|job-3|vega/evidenceMs": 2 * DAY,
+        ours + "receivables|job-3|vega/idleMs": 18 * DAY, ours + "receivables|job-3|vega/past": True, ours + "receivables|job-3|vega/pastAmount": 3500,
         ours + "advances|order-7|kestrel/evidenceMs": 3 * DAY, ours + "advances|order-7|kestrel/idleMs": 17 * DAY, ours + "advances|order-7|kestrel/past": True,
         "open/allowance|receivables|order-7|kestrel/amount": 500, "open/tied-up|restricted|bid-1|vega/past": False,
         "open/tied-up|work-in-progress|build-2|-/idleMs": 16 * DAY, "open/tied-up|work-in-progress|build-2|-/past": True,
@@ -492,10 +492,57 @@ def promises():
         "open/claimed|claimed|ship:lamp-1|kestrel/past": True, "open/owed-by-us|payables|supplies-2|kestrel/dueMs": 12 * DAY,
         "open/owed-by-us|payables|supplies-2|kestrel/idleMs": 8 * DAY, "open/owed-by-us|payables|supplies-2|kestrel/past": False,
         "open/work|open-work|build-2|-/amount": 1, "open/work|open-work|build-2|-/past": True, "ageing/owed-to-us|loans|cr/ages/month": 8000, "ageing/owed-to-us|loans|cr/past": 8000,
-        "notes/sits-still|owed-to-us|loans/amount": 8000, "notes/sits-still|owed-to-us|advances/amount": 2000, "notes/sits-still|tied-up|work-in-progress/amount": 4000,
+        "notes/sits-still|owed-to-us|loans/amount": 8000, "notes/sits-still|owed-to-us|receivables/amount": 3500, "notes/sits-still|owed-to-us|advances/amount": 2000, "notes/sits-still|tied-up|work-in-progress/amount": 4000,
         "notes/sits-still|claimed|claimed/amount": 2500, "notes/commitments|to-deliver|-|memo:promised/amount": 900, "notes/insurance-claims|asked-for/amount": 2500,
-        still + "-|-|-|vega/amount": 8000, still + "-|-|-|kestrel/amount": 1500, still + "aurora|-|dock|-/amount": 4000, still + "-|-|-|vega/why": "sum",
-        still + "-|-|-|vega/over/0": "kind:sits-still", still + "-|-|-|kestrel/material": True, "verdicts/earned/low": -14000, "verdicts/earned/firm": True}
+        still + "-|-|-|vega|loan-9/amount": 8000, still + "-|-|-|vega|job-3/amount": 3500, still + "-|-|-|kestrel/amount": 1500, still + "aurora|-|dock|-/amount": 4000,
+        still + "-|-|-|vega|loan-9/why": "sum", still + "-|-|-|vega|loan-9/over/0": "kind:sits-still", still + "-|-|-|kestrel/material": True,
+        "verdicts/earned/low": -17500, "verdicts/earned/firm": True}
+    return [("", books, rules, expect)]
+
+
+@case
+def habits():
+    purse, lost, paid, support, grant = "asset:cash place=treasury", "expense:loss", "revenue:recovery", "revenue:support", "revenue:grant"
+    told = [(3, 4000, purse, lost), (4, 1, support, purse), (5, 1000, grant, purse), (11, 1, support, purse), (12, 1000, grant, purse), (17, 3500, purse, lost),
+            (18, 3000, paid, purse), (24, 5500, purse, lost), (25, 2500, paid, purse), (26, 10000, support, purse), (27, 10000, grant, purse)]
+    books = [entry("open", "open", 0, cash(50000)), *(entry(f"day-{day}", "post", day * DAY, [mv(amount, "cr", a, b)], party="vega") for day, amount, a, b in told),
+             count("count-cash", 28, 64502, "cr", "treasury")]
+    rules = policy(28 * DAY, start=21 * DAY, places=PLACES, parties=PARTIES)
+    expect = {"status": "closed", "result/net": 17000, "result/repeatable": 4500, "result/once": 12500, "verdicts/repeats/value": 4500}
+    before = {"casualties": (4000, 0, 3500, 5500, True), "recoveries": (0, 0, 3000, 2500, False), "support": (1, 1, 0, 10000, False), "grants": (1000, 1000, 0, 10000, True)}
+    for line, (*past, amount, repeats) in before.items():
+        expect.update({f"performance/{line}/before/{i}": sum for i, sum in enumerate(past)})
+        expect.update({f"performance/{line}/amount": amount, f"performance/{line}/repeats": repeats, f"performance/{line}/repeatsBy": "history"})
+    return [("", books, rules, expect)]
+
+
+@case
+def long_loans():
+    purse, loan, fall = "asset:cash place=treasury", "asset:lent", lambda day: mv(day * DAY, "clock", "memo:contra", "memo:due", "agreed")
+    lend = lambda key, day, amount, party, *more: entry(f"{key}-lent", "lend", day * DAY, [mv(amount, "cr", purse, loan), *more], lot=key, party=party)
+    books = [entry("open", "open", 0, cash(100000)), lend("open-end", 1, 10000, "vega"), lend("far-date", 1, 10000, "vega", fall(300)), lend("cent-a-week", 1, 10000, "kestrel")]
+    books += [entry(f"cent-{week}", "receive", (1 + 7 * week) * DAY, [mv(1, "cr", loan, purse)], lot="cent-a-week", party="kestrel") for week in range(1, 9)]
+    books += [
+        lend("old-name", 2, 5000, "vega"), lend("twice", 3, 4000, "vega"), lend("pays-interest", 10, 20000, "kestrel", fall(62)),
+        entry("interest", "charge", 45 * DAY, [mv(300, "cr", "revenue:interest", "asset:receivable", "agreed")], lot="pays-interest", party="kestrel"),
+        entry("renamed", "agree", 50 * DAY, [mv(5000, "cr", f"{loan} lot=old-name", f"{loan} lot=new-name", "agreed"),
+              mv(90 * DAY, "clock", "memo:contra lot=new-name", "memo:due lot=new-name", "agreed")], party="vega"),
+        entry("twice-more", "lend", 55 * DAY, [mv(4000, "cr", purse, loan)], lot="twice", party="vega"),
+        entry("interest-paid", "receive", 56 * DAY, [mv(300, "cr", "asset:receivable", purse)], lot="pays-interest", party="kestrel"),
+        entry("twice-paid", "receive", 57 * DAY, [mv(1000, "cr", loan, purse)], lot="twice", party="vega"),
+        count("count-cash", 60, 38308, "cr", "treasury")]
+    rules = policy(60 * DAY, start=40 * DAY, places=PLACES, parties=PARTIES)
+    ours, still = "open/owed-to-us|loans|", "doubts/sits-still|-|-|-|"
+    expect = {"status": "provisional", "result/net": 300, "ageing/owed-to-us|loans|cr/amount": 61992, "ageing/owed-to-us|loans|cr/past": 37992, "ageing/owed-to-us|loans|cr/contracts": 6,
+              "ageing/owed-to-us|loans|cr/ages/week": 4000, "ageing/owed-to-us|loans|cr/ages/older": 57992, "notes/sits-still|owed-to-us|loans/amount": 37992,
+              "notes/sits-still|owed-to-us|loans/count": 5, "notes/sits-still|owed-to-us|loans/oldestMs": DAY, "notes/sits-still|owed-to-us|receivables/amount": None,
+              still + "vega/amount": 28000, still + "kestrel/amount": 9992, "verdicts/earned/value": 300, "verdicts/earned/low": -37692, "verdicts/earned/atLow": "no"}
+    told = {"open-end|vega": (10000, 1, None, 1, 1, 59, 10000), "far-date|vega": (10000, 1, 300, 1, 31, 29, 10000), "cent-a-week|kestrel": (9992, 1, None, 1, 1, 59, 9992),
+            "pays-interest|kestrel": (20000, 10, 62, 56, 62, 0, 0), "new-name|vega": (5000, 2, 90, 2, 32, 28, 5000), "twice|vega": (7000, 3, None, 3, 3, 57, 3000)}
+    for name, (amount, since, due, seen, runs, idle, late) in told.items():
+        expect.update({f"{ours}{name}/amount": amount, f"{ours}{name}/sinceMs": since * DAY, f"{ours}{name}/dueMs": None if due is None else due * DAY,
+                       f"{ours}{name}/evidenceMs": seen * DAY, f"{ours}{name}/runsFromMs": runs * DAY, f"{ours}{name}/idleMs": idle * DAY,
+                       f"{ours}{name}/past": late > 0, f"{ours}{name}/pastAmount": late})
     return [("", books, rules, expect)]
 
 

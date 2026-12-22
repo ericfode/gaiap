@@ -30,7 +30,7 @@ MUTANTS = (
     ("a friend counted among the independent", "frame", "self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }",
      "self.parties.get(self.text(id)).copied().map(|kind| if kind == RELATED { \"independent\" } else { kind }).unwrap_or(UNKNOWN) }", "friends", "payers-equal-detail"),
     ("doubts judged one by one only", "doubts", "while at < rest.len() && verdict.turned(total.low(), total.high()) {", "while at > rest.len() && verdict.turned(total.low(), total.high()) {",
-     "strangers", "small-doubts-turn-nothing"),
+     "strangers", "doubts-explain-verdicts"),
     ("an amount equal to the limit called large", "doubts", "Some(a) => a > limit, None => true", "Some(a) => a >= limit, None => true", "rise-and-fall", "doubts-explain-verdicts"),
     ("a stale price used", "values", "if self.stale { 0 } else { self.quote.depth.unwrap_or(0) as i128 }", "self.quote.depth.unwrap_or(0) as i128", "losses", "prices-face-the-stock"),
     ("a transfer of shares called an issue", "holders", "{ issues[i].transferred += amount; }", "{ issues[i].issued += amount; }", "capital", "registers-agree"),
@@ -43,9 +43,14 @@ MUTANTS = (
     ("the largest entries left out of the list", "frame", "[(\"count\", big(self.total())), (\"entries\", J::Arr(ids))]", "[(\"count\", big(self.total() + 1)), (\"entries\", J::Arr(ids))]",
      "station", "listed-entries-match-counts"),
     ("a count taken from the books", "counts", "row.last = Some(Count { time: now.time, seen,", "row.last = Some(Count { time: now.time, seen: after,", "stocktake", HAND),
-    ("a one-time item that repeats", "habit", "filter(|amount| **amount != 0).count() > 1", "filter(|amount| **amount != 0).count() > 0", "month", HAND),
+    ("one earlier time taken for a habit", "habit", ".count() > 1", ".count() > 0", "habits", HAND),
+    ("a cent that makes support repeat", "habit", "this == 0 || **amount * 10 >= this", "this == 0 || **amount > 0", "habits", HAND),
     ("an identified receipt that keeps its old basis", "lines", "line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));", "", "late-receipt", HAND),
-    ("an age counted from the first move", "open", "for (at, delta) in lane.iter().rev() {", "for (at, delta) in lane.iter() {", "promises", HAND))
+    ("a payment taken off the newest part", "open", "match parts.iter().next()", "match parts.iter().next_back()", "long-loans", HAND),
+    ("a far date that keeps a loan young", "open", "Some(due) => due.min(from + FAR), None => from };", "Some(due) => due, None => from };", "long-loans", HAND),
+    ("a cent a week taken as evidence", "open", "if !raised && !(paid && short) {", "if !raised {", "long-loans", HAND),
+    ("lending more taken as evidence", "open", "if !raised && !(paid && short) {", "if !(paid && short) {", "long-loans", HAND),
+    ("a new name that makes a loan young", "open", "self.settle(other, part.amount, own, part.seen.max(told));", "self.settle(other, part.amount, key, seen);", "long-loans", HAND))
 
 
 def arrange(folder):
@@ -68,7 +73,7 @@ def caught(run, folder, example, by):
     for doc, values in statements(run, folder, example):
         if by == HAND and any(find(doc, key) != value for key, value in values.items()):
             return True
-        if by != HAND and not holds(doc)[by] and doc["status"] == "provisional":
+        if by != HAND and not holds(doc)[by] and doc["status"] is None:
             return True
     return False
 

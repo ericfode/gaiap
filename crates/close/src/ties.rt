@@ -3,7 +3,7 @@ use ledger::chart::code;
 use wire::{J, R, s};
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
-use crate::open::RESTS;
+use crate::open::{FAR, RESTS};
 use crate::values::share;
 
 const TRAILED: [&str; 19] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "friends", "members",
@@ -172,11 +172,17 @@ fn ages(doc: &J) -> R<Check> {
         let own = name(word(row, "kind")?, row)?;
         let since = maybe(row, "sinceMs")?;
         check.same(&format!("{own}:age"), maybe(row, "ageMs")?.unwrap_or(-1), since.map(|time| (end - time).max(0)).unwrap_or(-1));
-        if folded(row) { continue; }
-        let idle = (end - maybe(row, "dueMs")?.or(maybe(row, "evidenceMs")?).or(since).unwrap_or(end)).max(0);
-        check.same(&format!("{own}:idle"), num(row, "idleMs")?, idle);
+        let (runs, idle, amount, late) = (num(row, "runsFromMs")?, num(row, "idleMs")?, num(row, "amount")?, num(row, "pastAmount")?);
+        check.same(&format!("{own}:idle"), idle, (end - runs).max(0));
         let past = RESTS.contains(&word(row, "kind")?) && !row.at("wrongSide")?.flag()? && idle > still;
         check.same(&format!("{own}:past"), yes(row.at("past")?.flag()?), yes(past));
+        check.same(&format!("{own}:past-part"), yes(if past { 0 < late && late <= amount } else { late == 0 }), 1);
+        if folded(row) { continue; }
+        let (seen, due, alone) = (maybe(row, "evidenceMs")?, maybe(row, "dueMs")?, num(row, "count")? == 1);
+        let from = seen.or(if alone { since } else { None });
+        if let Some(from) = from { check.same(&format!("{own}:runs-from"), runs, match due { Some(due) => due.min(from + FAR as i128), None => from }); }
+        if due.is_none() { check.same(&format!("{own}:not-before"), yes(since.is_some_and(|time| time <= runs)), 1); }
+        if alone && past { check.same(&format!("{own}:past-whole"), late, amount); }
     }
     for row in rows(doc, "values")? {
         for side in ["bids", "asks"] {
@@ -238,11 +244,30 @@ impl Reach {
     fn new() -> Reach { Reach { low: Some(0), high: Some(0), count: 0 } }
 
     fn add(&mut self, shift: &J) -> R<()> {
-        self.low = plus(self.low, maybe(shift, "low")?);
-        self.high = plus(self.high, maybe(shift, "high")?);
-        self.count += 1;
+        *self = self.with(&Reach { low: maybe(shift, "low")?, high: maybe(shift, "high")?, count: 1 });
         Ok(())
     }
+
+    fn with(&self, other: &Reach) -> Reach { Reach { low: plus(self.low, other.low), high: plus(self.high, other.high), count: self.count + other.count } }
+
+    fn size(&self) -> i128 { match (self.low, self.high) { (Some(low), Some(high)) => low.abs().max(high.abs()), _ => i128::MAX } }
+}
+
+fn turning(case: &Case, mut parts: Vec<(usize, Reach)>) -> Vec<usize> {
+    parts.sort_by(|a, b| (b.1.size(), a.0).cmp(&(a.1.size(), b.0)));
+    let mut left = vec![Reach::new()];
+    for part in parts.iter().rev() { left.push(left[left.len() - 1].with(&part.1)); }
+    left.reverse();
+    let (mut out, mut at) = (Vec::new(), 0);
+    while at < parts.len() && case.turned(&left[at]) {
+        let mut taken = Reach::new();
+        while at < parts.len() && !case.turned(&taken) {
+            taken = taken.with(&parts[at].1);
+            out.push(parts[at].0);
+            at += 1;
+        }
+    }
+    out
 }
 
 fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
@@ -276,6 +301,7 @@ fn doubts(doc: &J) -> R<Check> {
     let above = |amount: Option<i128>| match amount { Some(a) => a > limit, None => true };
     let mut reached: BTreeMap<&str, Reach> = BTreeMap::new();
     let mut sums: BTreeMap<String, Option<i128>> = BTreeMap::new();
+    let mut touching: BTreeMap<&str, Vec<(usize, Reach)>> = BTreeMap::new();
     let mut found = Vec::new();
     for row in rows(doc, "doubts")? {
         let (mut worth, mut turns) = (Some(0), Vec::new());
@@ -285,7 +311,7 @@ fn doubts(doc: &J) -> R<Check> {
             reached.entry(id).or_insert_with(Reach::new).add(shift)?;
             let mut alone = Reach::new();
             alone.add(shift)?;
-            if case.turned(&alone) { turns.push(id); }
+            if case.turned(&alone) { turns.push(id); } else { touching.entry(id).or_insert_with(Vec::new).push((found.len(), alone)); }
             if !case.credits || word(row, "kind")? == "unknown-party" && id == "without-friends" { continue; }
             worth = match (worth, alone.low, alone.high) { (Some(most), Some(low), Some(high)) => Some(most.max(low.abs()).max(high.abs())), _ => None };
         }
@@ -310,7 +336,9 @@ fn doubts(doc: &J) -> R<Check> {
         check.same(&format!("{id}:firm"), yes(case.row.at("firm")?.flag()?), yes(!case.blind && !case.leans() && !case.turned(&reach)));
         check.same(&format!("{id}:doubts"), num(case.row, "doubts")?, reach.count);
     }
-    for (row, worth, turns, mine) in found {
+    let mut joint: BTreeMap<usize, bool> = BTreeMap::new();
+    for (id, parts) in touching { for i in turning(case(&cases, id)?, parts) { joint.insert(i, true); } }
+    for (i, (row, worth, turns, mine)) in found.into_iter().enumerate() {
         let id = word(row, "id")?;
         let over: Vec<&String> = mine.iter().filter(|share| above(sums.get(&share.0).copied().unwrap_or(Some(0)))).map(|share| &share.0).collect();
         check.same(&format!("{id}:worth"), yes(maybe(row, "worth")? == worth), 1);
@@ -329,7 +357,7 @@ fn doubts(doc: &J) -> R<Check> {
         };
         if let Some(size) = size { check.same(&format!("{id}:amount"), num(row, "amount")?, size); }
         let why = word(row, "why")?;
-        let reason = if !turns.is_empty() { "turns" } else if why == "jointly" { why } else if above(worth) { "amount" } else if !over.is_empty() { "sum" } else { "" };
+        let reason = if !turns.is_empty() { "turns" } else if joint.contains_key(&i) { "jointly" } else if above(worth) { "amount" } else if !over.is_empty() { "sum" } else { "" };
         check.same(&format!("{id}:why"), yes(why == reason), 1);
         check.same(&format!("{id}:material"), yes(row.at("material")?.flag()?), yes(!reason.is_empty()));
     }

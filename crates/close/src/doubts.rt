@@ -594,9 +594,9 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
     }
     let mut groups: BTreeMap<(usize, [u32; 3]), Doubt> = BTreeMap::new();
     for o in opens {
-        if !o.past || !matches!(o.kind, OURS | TIED) || f.text(f.cell(o.cell).unit) != "cr" { continue; }
+        if !o.past() || !matches!(o.kind, OURS | TIED) || f.text(f.cell(o.cell).unit) != "cr" { continue; }
         let at = f.cell(o.cell).at;
-        let mut left = o.amount;
+        let mut left = o.late;
         if o.kind == OURS {
             if let Some(less) = allowed.get_mut(&(at.lot, at.party)) {
                 let used = (*less).max(0).min(left);
@@ -614,7 +614,7 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
         if doubt.lot != at.lot { doubt.lot = NONE; }
         doubt.amount += left;
         doubt.touch(f.head(o.cell), Some(left));
-        for piece in &o.pieces { doubt.seen(*piece); }
+        for piece in &o.rests { doubt.seen(*piece); }
         for v in board.named(scene, f.text(purpose), f.text(at.place)) { doubt.push(v, Some(-left), Some(0)); }
         doubt.push(board.solvent, Some(-left), Some(0));
     }

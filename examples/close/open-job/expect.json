@@ -14,7 +14,7 @@
   "resources/plate|foundry/in/made": "2",
   "resources/plate|foundry/cost": "850",
   "open/tied-up|work-in-progress|job:plates-7|-/amount": "850",
-  "open/tied-up|work-in-progress|job:plates-7|-/sinceMs": "172800000",
+  "open/tied-up|work-in-progress|job:plates-7|-/sinceMs": "86400000",
   "open/tied-up|stock|job:plates-7|-/amount": "600",
   "open/tied-up|work-in-progress|job:plates-7|-/idleMs": "431999999",
   "counts/item:ore|foundry/books": "4",
