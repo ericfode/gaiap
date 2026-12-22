@@ -135,25 +135,25 @@ def workshop(folder):
 def caught(folder):
     done = subprocess.run(["tc", "build"], cwd=folder, capture_output=True, text=True)
     if done.returncode:
-        return None, f"NOT BUILT {(done.stdout + done.stderr)[-900:]}"
+        sys.exit(f"It does not build: {(done.stdout + done.stderr)[-900:]}")
     import flow
     flow.PROGRAM = str(folder / "build" / "inside" / "gaiap")
     tests = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case) for case in (flow.Rules, flow.Verdicts, flow.Findings, flow.Trails, flow.Words))
     result = unittest.TextTestRunner(stream=io.StringIO(), failfast=True).run(tests)
     if not result.wasSuccessful():
-        return (result.failures + result.errors)[0][0].id().split(".")[-1], None
+        return (result.failures + result.errors)[0][0].id().split(".")[-1]
     for seed in range(40):
         try:
             wrong = flow.drawn(seed)[1]
-        except AssertionError as told:
-            wrong = str(told)
+        except Exception as told:
+            wrong = repr(told)
         if wrong:
-            return f"random book {seed}", None
-    return None, None
+            return f"random book {seed}"
+    return None
 
 
 def plant(rows):
-    told = []
+    missed = 0
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "copy"
         workshop(folder)
@@ -161,12 +161,13 @@ def plant(rows):
             path = folder / "crates" / "flow" / "src" / f"{module}.rt"
             text = path.read_text()
             if text.count(old) != 1:
-                told.append((name, None, f"{module}.rt holds it {text.count(old)} times"))
-                continue
+                sys.exit(f"{module}.rt holds {text.count(old)} times: {old}")
             path.write_text(text.replace(old, new))
-            told.append((name, *caught(folder)))
+            by = caught(folder)
             path.write_text(text)
-    return told
+            print(f"caught: {name}, by {by}" if by else f"MISSED: {name}", flush=True)
+            missed += by is None
+    return missed
 
 
 def main():
@@ -174,11 +175,9 @@ def main():
     part, _, parts = word.partition("/")
     rows = MUTANTS[int(part) - 1::int(parts)] if parts.isdigit() else [row for row in MUTANTS if word in row[0]]
     with ProcessPoolExecutor(4) as pool:
-        told = sorted(row for rows in pool.map(plant, [rows[at::4] for at in range(4) if rows[at::4]]) for row in rows)
-    for name, by, wrong in told:
-        print(f"caught: {name}, by {by}" if by else f"MISSED: {name}. {wrong or ''}")
-    if any(by is None for _, by, _ in told) or not told:
-        sys.exit("Some mistakes were not caught")
+        missed = sum(pool.map(plant, [rows[at::4] for at in range(4) if rows[at::4]]))
+    if missed or not rows:
+        sys.exit(f"{missed} of {len(rows)} mistakes were not caught")
 
 
 if __name__ == "__main__":

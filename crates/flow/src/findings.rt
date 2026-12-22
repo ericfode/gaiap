@@ -304,7 +304,7 @@ impl<'a> Finder<'_, 'a, '_> {
             let Some(work) = scope.works.get(&batch.lot).filter(|work| work.ended.is_none_or(|time| time > scope.policy.period.from)) else { continue };
             out.push(Deal { bid: false, time: scope.time(batch.rank), rank: batch.rank, job: work.job, item: batch.item, place: batch.place, units: batch.out.units, amount: batch.out.cost });
         }
-        out.sort_by_key(|deal| (deal.rank, deal.item, deal.bid));
+        out.sort_by_key(|deal| (deal.rank, deal.item, deal.bid, scope.text(deal.job), scope.text(deal.place), deal.units, deal.amount));
         out
     }
 }
