@@ -478,7 +478,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 | An accepted order or contract | Money or goods set aside, a promise made | A sale |
 | A fill, a delivery, a finished service, a notice of loss | Rights changed | Who stands behind the other name |
 | A payment | A claim ended, or an advance was made | What it was for |
-| A count of a wallet, tank, store or fleet, or of what open orders hold | The quantity at that moment | Price, owner or cause |
+| A count of a wallet, tank, store or fleet, or of what is set aside | The quantity at that moment | Price, owner or cause |
 | A public counter | An increase between two snapshots | Which event caused it |
 
 1. Give each economic event one stable identity within its source and epoch.

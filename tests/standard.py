@@ -1080,7 +1080,7 @@ class Examples(Text):
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
-        self.row("201", "A count of a wallet, tank, store or fleet, or of what open orders hold", "The quantity at that moment", "Price, owner or cause")
+        self.row("201", "A count of a wallet, tank, store or fleet, or of what is set aside", "The quantity at that moment", "Price, owner or cause")
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
