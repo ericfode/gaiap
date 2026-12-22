@@ -1145,12 +1145,19 @@ class Examples(Text):
         self.row("201", "A count of a wallet, tank, store or fleet, or of what is set aside", "The quantity at that moment", "Price, owner or cause")
 
     def test_203_a_job_that_is_gone(self):
-        ore, fee, plates = 40, 3, 5
-        missing = lambda still_to_come: 0 if still_to_come else ore + fee
-        self.assertEqual([missing(plates), missing(0)], [0, 43])
-        self.has("203", "Count a job by what it still has to give. If the game's list shows it, the goods that wait in it are there too. If not, it is missing, with all that it holds and has cost.")
+        ore, fee, plates, other = 40, 3, 5, 2
+        missing = lambda held, listed: share(held, [plates - listed, listed])[0]
+        self.assertEqual([missing((ore + fee) * 100, listed) for listed in (plates, other, 0)], [0, 2580, 4300])
+        for held in range(60):
+            gone = [missing(held, listed) for listed in range(plates + 1)]
+            self.assertEqual((gone[-1], gone[0], gone), (0, held, sorted(gone, reverse=True)))
+            landed = lambda whole, listed: share(whole, [1] * plates)[: plates - listed]
+            self.assertTrue(all(sum(landed(held, listed)) == gone[listed] for listed in range(plates)))
+        self.has("203", "Count a job by what it still has to give. The goods in it and what it has cost go with that, in the same share ([403.1] (8)). So what the game's list no longer shows as still to come is missing, and if it does not show the job, all of it.")
+        self.has("403.1", "If only a part has arrived, first take the share of its units in all that is still to come.")
         self.has("203", f"The shop puts ten ore that cost {ore} cr into a job and pays a fee of {fee} cr. Five plates are to come. On day 7 the game's list of jobs does not show it, and nobody has seen a plate. "
-                 f"{ore} + {fee} = {missing(0)} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits.")
+                 f"{ore} + {fee} = {ore + fee} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits. "
+                 f"With two to come, {ore + fee} × {plates - other} ÷ {plates} = {exact(missing((ore + fee) * 100, other))} cr would be missing until somebody finds the other three plates.")
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
