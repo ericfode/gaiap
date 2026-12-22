@@ -689,3 +689,6 @@ case("1001", "1001-another-purpose", "A haul burned fuel for 9 cr. Afterwards th
      start(), ("spend", {"by": [cash(9_00)], "into": [line("fuel")]}, {"purpose": "haul"}),
      ("post", {"moves": [{"unit": "cr", "amount": str(3_00), "from": {"account": "expense:fuel", "purpose": "haul"}, "to": {"account": "expense:fuel", "purpose": "guest-water"}}],
                "note": "The water would have run out"}))
+
+MINIMUM = {11: "303-unpriced-pool", 12: "203-explained-in-part", 13: "205-one-tick", 14: "304-mining", 15: "305-idle-capacity", 16: "302-buy-order", 17: "309-wreck",
+           18: "317-round-trip", 19: "318-stuck-job", 20: "804-unknown-party", 21: "804-no-purpose", 22: "804-open-receipt"}

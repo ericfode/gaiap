@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from finder import FINDER
-from cases import CASES
+from cases import CASES, MINIMUM
 
 HERE = Path(__file__).resolve().parent
 TICK = 10_000
@@ -87,6 +87,8 @@ def readme(ids):
         "## Worked examples", "", "| Rule | Story | The books then show | File |", "|---|---|---|---|"]
     for case in CASES:
         text.append(f"| {case['rule']} | {case['story']} | {case['shows']} | [{case['file']}](cases/{case['file']}.ndjson) |")
+    text += ["", "## Minimum cases of section 804", "", "The first ten are the tests `MinimumCases` in [`tests/book.py`](../../tests/book.py). The others are files:", "", "| Case | File |", "|---:|---|"]
+    text += [f"| {number} | [{file}](cases/{file}.ndjson) |" for number, file in MINIMUM.items()]
     text += ["", "## Event finder", "", "Every row of Annex A, the events that say it, and the moves they give. Moves inside one account, registers and unpriced units are left out unless the row is about them."]
     section = None
     for row, names in zip(FINDER, ids):

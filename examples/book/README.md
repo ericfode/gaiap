@@ -126,6 +126,25 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 806 | On day 7 10 plates that cost 80 cr go to Vega for 100 cr. On day 8 they come back for 101 cr | On day 7 there was no sale: the plates stand at 80, and 100 are owed. 101 − 100 = 1 is a cost of day 8 | [806-next-day](cases/806-next-day.ndjson) |
 | 1001 | A haul burned fuel for 9 cr. Afterwards the leader gives 3 cr of it to the guests | Haul 9 − 3 = 6, guests 3. The entry names the decision, and the first one stays as it was | [1001-another-purpose](cases/1001-another-purpose.ndjson) |
 
+## Minimum cases of section 804
+
+The first ten are the tests `MinimumCases` in [`tests/book.py`](../../tests/book.py). The others are files:
+
+| Case | File |
+|---:|---|
+| 11 | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |
+| 12 | [203-explained-in-part](cases/203-explained-in-part.ndjson) |
+| 13 | [205-one-tick](cases/205-one-tick.ndjson) |
+| 14 | [304-mining](cases/304-mining.ndjson) |
+| 15 | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
+| 16 | [302-buy-order](cases/302-buy-order.ndjson) |
+| 17 | [309-wreck](cases/309-wreck.ndjson) |
+| 18 | [317-round-trip](cases/317-round-trip.ndjson) |
+| 19 | [318-stuck-job](cases/318-stuck-job.ndjson) |
+| 20 | [804-unknown-party](cases/804-unknown-party.ndjson) |
+| 21 | [804-no-purpose](cases/804-no-purpose.ndjson) |
+| 22 | [804-open-receipt](cases/804-open-receipt.ndjson) |
+
 ## Event finder
 
 Every row of Annex A, the events that say it, and the moves they give. Moves inside one account, registers and unpriced units are left out unless the row is about them.

@@ -3648,6 +3648,14 @@ class Examples(Case):
         kept = {f"cases/{path.name}" for path in (ROOT / "examples/book/cases").iterdir()}
         self.assertEqual(kept, {name for name in self.make.files() if name.startswith("cases/")})
 
+    def test_every_minimum_case_of_the_standard_is_booked(self):
+        table = STANDARD.split("Minimum cases for independent implementations", 1)[1].split("\n#", 1)[0]
+        listed = set(range(1, len(re.findall(r"^\| ", table, re.M))))
+        tested = {int(name.split("_")[1]) for name in dir(MinimumCases) if re.match(r"test_\d+_", name)}
+        self.assertGreaterEqual(len(listed), 10)
+        self.assertLessEqual(listed, tested | set(self.make.MINIMUM))
+        self.assertLessEqual(set(self.make.MINIMUM.values()), {case["file"] for case in self.make.CASES})
+
     def test_every_worked_example_ends_with_the_balances_worked_out_by_hand(self):
         for name, wanted in json.loads((ROOT / "examples/book/expected.json").read_text()).items():
             with self.subTest(example=name):
