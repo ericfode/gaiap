@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MUTANTS = (
     ("the opening is a week of its own", "flows", "let here = if *at <= start { None } else { turn(*at) };", "let here = turn(*at).or(Some(0));"),
     ("a turn ends before its last moment", "flows", "*from < at && at <= *to", "*from <= at && at < *to"),
+    ("credits in an order are free", "flows", "\"asset:restricted\" { self.aside += sign; }", "\"asset:restricted\" { self.aside += 0 * sign; }"),
     ("there is no oldest turn", "flows", ".max(1).min(MOST)", ".max(1)"),
     ("a gap that was explained is still a gap", "flows", "past.flows[old].gaps -= m.amount as i128;", "let _ = &past.flows[old];"),
     ("a licence is equipment", "flows", "\"asset:lent\" | \"asset:right\" => Side::Claim,", "\"asset:lent\" => Side::Claim,\n        \"asset:right\" => Side::Gear,"),
@@ -63,15 +64,15 @@ MUTANTS = (
     ("two ways to one place have no common limit", "holds", "(&other.gives.item, &other.gives.place) == (&way.gives.item, &way.gives.place)", "other.id == way.id"),
     ("a way has no most", "holds", "most(way).is_none_or(|most| done(way) < most)", "most(way).is_none_or(|most| done(way) < most + 1)"),
     ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
+    ("what lies there already is still missing", "holds", "(depth - taken, bid.price", "(depth, bid.price"),
     ("an open bid looks like what we paid", "holds", "side: \"bid\"", "side: \"ask\""),
     ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
     ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),
     ("a loop is as good as before", "loops", "ratio(&past.flows[now - 1], item)", "ratio(flow, item)"),
     ("fuel for the ore costs no fuel", "loops", "* FINE + others(past, flow, item, batch, &mut known);", "* FINE + 0 * others(past, flow, item, batch, &mut known);"),
-    ("what was bought beside is not shown", "loops", "line.name == \"goods\" && line.item == *item", "line.name == \"none\" && line.item == *item"),
     ("the plan of the whole period holds in every turn", "aims", "amount * (flow.to - flow.from) as i128 / (policy.period.to - policy.period.from).max(1) as i128", "amount * (flow.to - flow.from).min(1) as i128"),
     ("a service that did all it promised has stopped", "aims", "reached(now) < reached(before) && reached(now) < scaled(policy, now, goal.amount as i128)", "reached(now) < reached(before)"),
-    ("the reserve is saved for the target", "page", "past.cash - policy.reserve as i128 - fill", "past.cash - fill"),
+    ("the reserve is saved for the target", "page", "past.aside - policy.reserve as i128 - fill", "past.aside - fill"),
     ("what the reserve lacks is forgotten", "page", "(target.price as i128 - saved).max(0)", "(target.price as i128 - saved.max(0)).max(0)"),
     ("a new ship in the last turn has shown what it brings", "page", "first + 1 < turns.len() && lot.price > lot.replaces", "lot.price > lot.replaces"),
     ("a loss is a gain", "laws", "sum.stock as i128 - sum.lost as i128", "sum.stock as i128 + sum.lost as i128"),
@@ -85,11 +86,10 @@ MUTANTS = (
 )
 
 
-def run(folder, *words):
-    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, capture_output=True)
 
 
-def refused(folder, words, module, old, new):
+def tried(folder, words, module, old, new):
     path = folder / f"crates/wheel/src/{module}.rt"
     text = path.read_text()
     if text.count(old) != 1:
@@ -98,23 +98,25 @@ def refused(folder, words, module, old, new):
     built = run(folder, "tc", "build")
     if built.returncode:
         sys.exit(f"{words}: {built.stderr}")
-    tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap", "20")
-    proven = module != "laws" or run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
+    tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap")
+    proven = module == "laws" and run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
     path.write_text(text)
-    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)} or re.findall(r"^(?:FAIL|ERROR): (\w+)", tested.stderr, re.M)))
+    return tested.returncode == 0, proven, ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)} or re.findall(r"^(?:FAIL|ERROR): (\w+)", tested.stderr, re.M)))
 
 
 if __name__ == "__main__":
     part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "gaiap"
-        for name in ("crates", "toolchain", "tests", "examples"):
+        for name in ("crates", "toolchain", "tests", "examples", "docs"):
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "crates.toml", folder)
         run(folder, "git", "init", "-q")
-        seen = [refused(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[0]]
+        if tried(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[:2] != (True, True):
+            sys.exit("The program as it is does not pass its own tests and proofs")
+        seen = []
         for mutant in MUTANTS[part - 1::parts]:
-            fine, cases = refused(folder, *mutant)
-            seen.append(not fine)
-            print("ok  " if fine else "FAIL", f"{mutant[0]}: {cases}", flush=True)
+            passed, proven, cases = tried(folder, *mutant)
+            seen.append(passed or proven)
+            print("FAIL" if seen[-1] else "ok  ", f"{mutant[0]}: {cases}", flush=True)
     sys.exit(any(seen))

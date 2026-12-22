@@ -86,6 +86,10 @@ class Case:
         for number in numbers:
             self.tell(f"hauler-{number}", self.at(hour), "buy", {"plant": [asset(f"ship:hauler-{number}", each, item="hauler", **FOUNDRY)], "by": self.pays(each)}, place="foundry", purpose=self.spare.get(number, TRADE), actor="pilot-5", party="yard")
 
+    def order(self, amount):
+        self.cash -= amount
+        self.tell(f"order-{self.week}", self.at(3), "begin", {"as": "bid", "cash": [till(amount)]}, lot=f"order-{self.week}", place="foundry", purpose=TRADE, actor="pilot-5")
+
     def close(self, bids=(), offers=(), counted=True, **asks):
         self.end += WEEK
         rows = [(item, "foundry", "ask", price, 9000) for item, price in {"fuel": 5 * CR, "plate": 6 * CR, "hauler": 700 * CR, **asks}.items() if price]
@@ -255,6 +259,7 @@ def saved_up(case):
     case.trips(1, 2)
     case.ship(3, 4)
     case.close()
+    case.order(300 * CR)
     case.trips(1, 2, 3, 4)
     case.close()
 

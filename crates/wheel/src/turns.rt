@@ -105,7 +105,7 @@ fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>],
     let idle = idle(past, policy, at, earlier);
     Ok(Turn {
         left, old: settled.old, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
-        holds: holds(past, policy, view, at, memory.cash + bought)?, missing: BTreeMap::new(), verdict: Verdict::Unknown, reason: if sound { "first" } else { "gaps" }, put: settled.put, sum, lines,
+        holds: holds(past, policy, view, at, memory.cash - flow.aside + bought)?, missing: BTreeMap::new(), verdict: Verdict::Unknown, reason: if sound { "first" } else { "gaps" }, put: settled.put, sum, lines,
     })
 }
 

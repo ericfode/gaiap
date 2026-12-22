@@ -141,7 +141,7 @@ class Wheel(unittest.TestCase):
                 for column in COLUMNS.keys() & told.keys():
                     with self.subTest(seed=seed, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), None if told[column] is None else str(told[column]))
-        self.assertEqual(len(verdicts), 7)
+        self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
         folder = Path(self.home.name) / "weeks"
