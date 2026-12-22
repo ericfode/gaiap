@@ -237,6 +237,9 @@ class Books(unittest.TestCase):
         for event in told:
             if event["kind"] != "count":
                 walk(event["data"])
+            if event["kind"] in ("pay", "collect", "apply"):
+                paid, came = ({one["as"] for one in event["data"][side]} & {"cash", "escrow"} for side in ("from", "to"))
+                self.assertEqual(event["kind"], "pay" if paid and not came else "collect" if came and not paid else "apply" if not paid else "move", event["id"])
         for part in "places", "purposes":
             listed = {one["id"] for one in policy[part]}
             self.assertEqual([one["id"] for one in policy[part] if one["parent"] and one["parent"] not in listed], [])
@@ -1058,6 +1061,26 @@ class Receipts(Books):
         self.assertEqual(unexplained(journal), {"postgres:2/missing": 500})
         self.assertEqual(classes(journal), {"asset:cash": 48_300, "equity:opening": -50_000, "equity:unidentified": 500, "expense:upkeep": 1200})
 
+    def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
+        world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
+        world.fact("pilot-1", "observed", {}, [ends])
+        world.at += 20_000
+        asked = world.ask("spacemolt/repair")
+        world.unclear("pilot-1", asked, ends)
+        for account in "expense:unclassified", "expense:hull_repair":
+            world.answer("pilot-1", asked, COST, account, "expense", 1200)
+        journal, _ = self.closed(world)
+        self.assertEqual(unexplained(journal), {"postgres:2/missing": 1200})
+        self.assertEqual(classes(journal), {"asset:cash": 47_600, "equity:opening": -50_000, "equity:unidentified": 1200, "expense:upkeep": 1200})
+
+    def test_what_was_paid_before_the_goods_came_waits_with_the_one_who_was_paid(self):
+        for deal, party, lot, early, late in (DEALS[0], "seller", "purchase", "asset:advance", "liability:payable"), (DEALS[2], "counterparty_id", "sale", "liability:unearned", "asset:receivable"):
+            for money, goods, claim in ("with", "receipt", early), ("receipt", "with", late):
+                name, details, *ends = deal
+                journal, _ = self.closed(self.dealt(name, {**details, party: "vega"}, *ends, money, goods))
+                claims = {(end["account"], end["lot"], {**entry["at"], **end}["party"]) for entry in journal for move in entry["moves"] for end in (move["from"], move["to"]) if "lot" in end}
+                self.assertEqual(claims, {(claim, f"{lot}:postgres:3", "vega")})
+
     def test_a_receipt_without_a_reason_leaves_the_gap_open(self):
         for way, account, how in (("expense", "expense:unclassified", "missing"), ("income", "revenue:unclassified", "found")):
             journal, _ = self.closed(self.answered([700], 1200, "spacemolt/whistle", {}, COST, account, way))
@@ -1273,6 +1296,17 @@ class Rules(Small):
             world.fact("pilot-1", "command", world.command("spacemolt_shipping", "post" if way > 0 else "cancel"), [
                 (*("asset:shipping_escrow", PAID)[::way], "cr", 800, "internal_transfer"), (*("stock:shipping_transit:aurora:water", WATER)[::way], "item:water", 3, "internal_transfer")])
         self.assertEqual((self.ends(world), self.held(), unexplained(self.journal)), ({"asset:cash": 4700, "asset:stock": 300, "equity:opening": -5000}, {"water hold:pilot-1": 3}, {}))
+
+    def test_of_two_shipments_without_a_name_the_one_that_fits_comes_back(self):
+        for cash, units, left in (500, 2, {"asset:restricted": 800, "water shipment": 3}), (800, 3, {"asset:restricted": 500, "water shipment": 2}):
+            world = World(["pilot-1"], 5000)
+            self.bought(world, "water", 5, 100)
+            for action, price, goods in ("post", 800, 3), ("post", 500, 2), ("cancel", cash, units):
+                way = 1 if action == "post" else -1
+                world.fact("pilot-1", "command", world.command("spacemolt_shipping", action), [
+                    (*("asset:shipping_escrow", PAID)[::way], "cr", price, "internal_transfer"), (*("stock:shipping_transit:aurora:water", WATER)[::way], "item:water", goods, "internal_transfer")])
+            sums = self.ends(world)
+            self.assertEqual(({"asset:restricted": sums["asset:restricted"], **self.held("shipment")}, len(self.closed())), (left, 1))
 
     def test_a_reward_names_who_paid_it(self):
         for name, account, code, always in (
@@ -1712,6 +1746,18 @@ class Jobs(Small):
 
 
 class Causes(Books):
+    def test_a_station_that_only_the_opening_names_is_in_the_policy(self):
+        world = World(["pilot-1"])
+        world.at = START - 60_000
+        world.fact("pilot-1", "command", {}, [(f"stock:{store}:{item}", f"equity:opening_balance:{item}", f"item:{item}", 5, "starter_capital") for store, item in (("pilot_storage:pilot-1:quarry", "ore"), ("lockbox:foundry", "steel"))])
+        world.at = START + 60_000
+        world.fact("pilot-1", "observed", {}, [])
+        self.booked(world.tables())
+        places = {one["id"]: (one["parent"], one["kind"]) for one in json.loads((self.folder / "policy.json").read_text())["places"]}
+        self.assertEqual(places, {
+            "aurora": ("system-1", "station"), "system-1": (None, "space"), "quarry": (None, "station"), "foundry": (None, "station"), "locker:quarry:pilot-1": ("quarry", "storage"),
+            "wallet:pilot-1": (None, "account"), "tank:pilot-1": (None, "ship")})
+
     RESERVE, UNSURE = "asset:cash:restricted_reserve", "revenue:unclassified"
     OWED, FINED = "liability:payable:tax_and_bounty", "expense:tax_and_bounty"
 
@@ -2713,6 +2759,12 @@ class Mistakes(unittest.TestCase):
         def change(tables):
             tables["postings"][0]["account_id"] = "asset:cash"
         self.refused(change, "asset:cash has no known writer")
+
+    def test_goods_in_a_wallet(self):
+        world = World(["pilot-1"], 5000)
+        world.fact("pilot-1", "command", {}, [(WATER, PAID, "item:water", 5, "cash_realized")], seen=False)
+        with self.assertRaisesRegex(Refused, "asset:pilot_wallet:pilot-1 in item:water is not in accounts.json"):
+            convert([world.tables()], "lantern")
 
     def test_a_basis_nobody_described(self):
         def change(tables):

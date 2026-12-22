@@ -16,30 +16,30 @@ def epoch(export):
     return max(named, key=lambda row: int(row["started_at_ms"]))["epoch_id"]
 
 
-def places(events, export):
-    bases = {row["base_id"] for name in ("events", "postings", "market_books") for row in export.tables[name] if row.get("base_id")}
-    systems = {row["base_id"]: row["system_id"] for row in export.tables["events"] if row.get("base_id") and row.get("system_id")}
-    found = set(bases)
+def named(value):
+    if isinstance(value, dict):
+        yield from [value["place"]] if "place" in value else []
+        value = list(value.values())
+    for inner in value if isinstance(value, list) else []:
+        yield from named(inner)
 
-    def walk(value):
-        if isinstance(value, dict):
-            for key, inner in value.items():
-                if key == "place":
-                    found.add(inner)
-                walk(inner)
-        elif isinstance(value, list):
-            for inner in value:
-                walk(inner)
-    for event in events:
-        walk(event["at"])
-        walk(event["data"])
-    found |= {systems[base] for base in found & set(systems)}
+
+def station(place):
+    head, _, rest = place.partition(":")
+    return rest.split(":")[0] if head in ("locker", "bunker") else None if rest or head in KINDS else place
+
+
+def places(events, export):
+    held = {place for event in events for place in named(event["data"])}
+    bases = {row["base_id"] for name in ("events", "postings", "market_books") for row in export.tables[name]} | {*map(station, held)}
+    systems = {row["base_id"]: row["system_id"] for row in export.tables["events"] if row["base_id"] and row["system_id"]}
+    found = held | bases | {event["at"].get("place") for event in events}
+    found = (found | {systems.get(base) for base in found}) - {None}
     out = []
     for place in sorted(found):
         need(NAME.fullmatch(place), f"{place} is no public name. Replace names by aliases first")
-        head, _, rest = place.partition(":")
-        parent = rest.split(":")[0] if head in ("locker", "bunker") else systems.get(place)
-        kind = KINDS.get(head) or ("station" if place in bases else "space")
+        parent = systems.get(place) if station(place) == place else station(place)
+        kind = KINDS.get(place.split(":")[0]) or ("station" if place in bases else "space")
         out.append({"id": place, "parent": parent, "kind": kind})
     return out
 

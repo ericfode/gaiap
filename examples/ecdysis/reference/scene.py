@@ -330,7 +330,7 @@ class Scene(Losses, Jobs):
             kind, pilot = named.split(":")[:2]
             same = [named, *(id for id in lots if id != named and f"{id}:".startswith(f"{kind}:{pilot}:")), f"{kind}:before"]
         else:
-            same = [named] if not named.endswith("?") else [id for id in lots if id.startswith(named[:-1])]
+            same = [named] if not named.endswith("?") else sorted((id for id in lots if id.startswith(named[:-1])), key=lambda id: lots[id].holds[unit] != left)
         for id in same:
             part = min(left, lots[id].holds[unit]) if id in lots and lots[id].begins == pair.source.row["begins"] else 0
             if part:
