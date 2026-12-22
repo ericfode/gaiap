@@ -2204,7 +2204,7 @@ flowchart TD
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
 8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
-9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).
+9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 
 | Open item | At its worst | At its best |
 |---|---|---|

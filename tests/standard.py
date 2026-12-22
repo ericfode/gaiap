@@ -2456,7 +2456,7 @@ class Examples(Text):
         cost = round_alone(paid * sold, units)
         rest = paid - cost
         self.assertEqual([with_loose_ends(price - cost, loose) for loose in ([-rest], [])], ["unknown", "pays"])
-        self.has("805", "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)).",
+        self.has("805", "What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.",
                  f"The shop buys {units} plates for {paid} cr and sells {sold} of them for {price} cr: {price} − {cost} = {up(price - cost)} cr. Nobody counts the other {units - sold}, which cost {rest} cr. "
                  f"At worst they are gone, and the shop had bought them: {price - cost} − {rest} = {up(price - cost - rest)} cr. The verdict is unknown until somebody counts.")
         self.row("805", "Unpriced units that were used, sold or lost, or are missing",
