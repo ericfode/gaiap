@@ -206,7 +206,7 @@ After week 1 Vega still wants 100 plates a week:
 
 | Lever | Adds a week | Needs once | Ends |
 |---|---:|---|---|
-| `open`: the new hauler carries plates from bought ore | (12.00 − 7.00) × 100 = +500 | 400 for ore + 100 + 200 for fuel = 700, until the plates are sold | When Vega has 200 a week |
+| `open`: the new hauler carries plates from bought ore | (12.00 − 7.00) × 100 = +500 | Ore 400 + fee 100 + fuel 200 = 700, until the plates are sold | When Vega has 200 a week |
 | `move`: the hauler that mines carries them instead | 500 − 200 = +300 | The same, and 200 more: ore must be bought that was mined | The same |
 
 For these plates `gets` is 7.00 and not 5.00: the hauler that mines has no more trips, so their ore is bought.
