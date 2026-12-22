@@ -81,6 +81,7 @@ impl Lever {
 impl Levers {
     pub fn new(mut rows: Vec<Lever>, room: BTreeMap<Key, u64>, least: u64) -> R<Levers> {
         rows.sort_by(|a, b| b.adds().cmp(&a.adds()).then_with(|| a.name.cmp(&b.name)));
+        for row in &mut rows { row.uses = once(&row.uses); }
         shared(&mut rows, &room);
         let mut plan = Vec::new();
         for order in orders(&rows) {
@@ -111,6 +112,12 @@ impl Levers {
         let plan = obj(vec![("levers", J::Arr(plan)), ("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(self.then(facts)))]);
         J::Obj([vec![("status".to_string(), s(facts.trust().status()))], fields, vec![("plan".to_string(), plan)]].concat())
     }
+}
+
+fn once(uses: &[(Key, u64)]) -> Vec<(Key, u64)> {
+    let mut sums: BTreeMap<Key, u64> = BTreeMap::new();
+    for (key, count) in uses.iter().filter(|row| row.1 > 0) { *sums.entry(key.clone()).or_default() += count; }
+    sums.into_iter().collect()
 }
 
 fn shared(rows: &mut [Lever], room: &BTreeMap<Key, u64>) {

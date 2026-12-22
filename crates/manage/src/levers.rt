@@ -171,7 +171,7 @@ impl Yard<'_, '_> {
         for ((item, place), lump) in &self.facts.bought {
             let count = scaled(lump.units as i128, self.turn as i128, self.whole as i128) as u64;
             let sum = self.prices.gets(item, place, count)?;
-            if sum.short > 0 || sum.steps.iter().all(|step| step.source == "ask") { continue; }
+            if count == 0 || sum.short > 0 || sum.steps.iter().all(|step| step.source == "ask") { continue; }
             let cost = part(lump.cost, lump.units.max(count), count)?;
             let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: cost, ..Proof::default() };
             let proof = [vec![saved], chain(&sum.chain)].concat();
