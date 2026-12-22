@@ -56,6 +56,8 @@ struct Stay {
 
 struct Group {
     items: Vec<usize>,
+    kinds: Vec<Vec<usize>>,
+    kind: Vec<usize>,
     spots: BTreeMap<usize, usize>,
     crowd: BTreeMap<usize, Vec<(usize, Way)>>,
     reach: Reach,
@@ -63,7 +65,7 @@ struct Group {
     floors: BTreeMap<usize, Floor>,
     known: BTreeMap<Vec<usize>, usize>,
     keys: Vec<Vec<usize>>,
-    steps: BTreeMap<[usize; 3], usize>,
+    steps: BTreeMap<[usize; 4], usize>,
     told: Vec<Follow>,
     touched: BTreeSet<usize>,
 }
@@ -320,6 +322,13 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 last = own;
             }
         }
+        for group in &mut self.groups {
+            let mut kinds: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+            for (slot, i) in group.items.iter().enumerate() { kinds.entry(self.kin[*i]).or_insert_with(Vec::new).push(slot); }
+            group.kinds = kinds.into_values().collect();
+            group.kind = vec![0; group.items.len()];
+            for (kind, slots) in group.kinds.iter().enumerate() { for slot in slots { group.kind[*slot] = kind; } }
+        }
     }
 
     fn alike(&self, a: usize, b: usize) -> bool {
@@ -377,7 +386,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
             let mut met = BTreeSet::new();
             for way in &self.ways[*i] { if let (Some(spot), false) = (way.spot, way.late) { if met.insert(spot) { crowd.entry(spot).or_insert_with(Vec::new).push((*i, *way)); } } }
         }
-        self.groups.push(Group { items: seated, spots, crowd, reach, ground, floors, known: BTreeMap::new(), keys: Vec::new(), steps: BTreeMap::new(), told: Vec::new(), touched: BTreeSet::new() });
+        self.groups.push(Group { items: seated, kinds: Vec::new(), kind: Vec::new(), spots, crowd, reach, ground, floors, known: BTreeMap::new(), keys: Vec::new(), steps: BTreeMap::new(), told: Vec::new(), touched: BTreeSet::new() });
     }
 
     fn stay(&self, i: usize, reach: &Reach, orders: &BTreeSet<usize>, floors: &BTreeMap<usize, Floor>, ground: Floor, touched: &BTreeSet<usize>) -> Option<Stay> {
@@ -441,19 +450,15 @@ impl<'a, 'b> Rounds<'a, 'b> {
 
     fn paired(&self, g: usize) -> usize {
         let group = &self.groups[g];
-        let slots: Vec<usize> = (0..group.items.len()).filter(|slot| self.seats[group.items[*slot]].is_some()).collect();
-        let mut kinds: BTreeMap<usize, [usize; 2]> = BTreeMap::new();
-        for i in slots.iter().map(|slot| group.items[*slot]) {
-            let kind = kinds.entry(self.kin[i]).or_insert([self.ways[i].len(), 0]);
-            kind[1] += 1;
-        }
+        let kinds: Vec<&Vec<usize>> = group.kinds.iter().filter(|slots| self.seats[group.items[slots[0]]].is_some()).collect();
         let (mut before, mut pairs) = (0, 0);
-        for [ways, count] in kinds.values() {
-            pairs += ways * (before + if *count > 1 { *ways } else { 0 });
+        for slots in &kinds {
+            let ways = self.ways[group.items[slots[0]]].len();
+            pairs += ways * (before + if slots.len() > 1 { ways } else { 0 });
             before += ways;
         }
-        let steps = slots.iter().map(|slot| self.effort(g, *slot)).sum::<usize>() / before.max(1);
-        pairs * (steps + STATE) * if slots.len() > 2 { 4 } else { 1 }
+        let steps = kinds.iter().map(|slots| self.effort(g, slots[0])).sum::<usize>() / before.max(1);
+        pairs * (steps + STATE) * if kinds.len() > 2 { 4 } else { 1 }
     }
 
     fn possible(&mut self, i: usize, g: usize) {
@@ -488,18 +493,17 @@ impl<'a, 'b> Rounds<'a, 'b> {
     }
 
     fn first(&mut self, scene: &Scene<'a, 'b>, board: &Board) {
-        let costs: Vec<Vec<usize>> = (0..self.groups.len()).map(|g| (0..self.groups[g].items.len()).map(|slot| 2 * self.effort(g, slot)).collect()).collect();
-        let slots: Vec<(usize, (usize, usize))> = costs.iter().enumerate().flat_map(|(g, row)| row.iter().enumerate().map(move |(slot, cost)| (*cost, (g, slot)))).collect();
-        let kept = within(slots, ALONE);
+        let kinds: Vec<(usize, usize)> = self.groups.iter().enumerate().flat_map(|(g, group)| (0..group.kinds.len()).map(move |kind| (g, kind))).collect();
+        let kept = within(kinds.into_iter().map(|(g, kind)| (2 * self.effort(g, self.groups[g].kinds[kind][0]), (g, kind))).collect(), ALONE);
         for g in 0..self.groups.len() {
             let size = self.groups[g].items.len();
             let books = self.follow(scene, board, g, vec![0; size]);
             let mut wide = None;
             for slot in 0..size {
                 let i = self.groups[g].items[slot];
-                if kept.contains(&(g, slot)) {
+                if kept.contains(&(g, self.groups[g].kind[slot])) {
                     self.possible(i, g);
-                    for way in 0..self.ways[i].len() { self.step(scene, board, g, [books, slot, way + 1]); }
+                    for way in 0..self.ways[i].len() { self.step(scene, board, g, [books, slot, 0, way + 1]); }
                     continue;
                 }
                 let wide = wide.get_or_insert_with(|| self.wide(scene, board, &self.groups[g].reach.turns, &self.groups[g].items)).clone();
@@ -634,8 +638,13 @@ impl<'a, 'b> Rounds<'a, 'b> {
 
     fn buyer(&self, start: usize) -> Sym { self.lanes.find(start).iter().map(|deal| self.lanes.deals[*deal].party).next().unwrap_or(self.deck.f.entry(start).at.party) }
 
-    fn follow(&mut self, scene: &Scene<'a, 'b>, board: &Board, g: usize, key: Vec<usize>) -> usize {
+    fn follow(&mut self, scene: &Scene<'a, 'b>, board: &Board, g: usize, mut key: Vec<usize>) -> usize {
         let f = self.deck.f;
+        for slots in self.groups[g].kinds.iter().filter(|slots| slots.len() > 1) {
+            let mut ways: Vec<usize> = slots.iter().map(|slot| key[*slot]).collect();
+            ways.sort();
+            for (slot, way) in slots.iter().zip(ways.into_iter().rev()) { key[*slot] = way; }
+        }
         if let Some(at) = self.groups[g].known.get(&key) { return *at; }
         if self.spent > STEPS {
             self.broke = true;
@@ -709,14 +718,15 @@ impl<'a, 'b> Rounds<'a, 'b> {
 
     fn moves(&self, i: usize, way: usize) -> bool { way > 0 && (self.ways[i][way - 1].spot.is_some() || !self.items[i].cases[self.ways[i][way - 1].case].cuts.is_empty()) }
 
-    fn step(&mut self, scene: &Scene<'a, 'b>, board: &Board, g: usize, [state, slot, way]: [usize; 3]) -> usize {
-        let way = self.lead(self.groups[g].items[slot], way);
-        if self.groups[g].keys[state][slot] == way { return state; }
-        if let Some(at) = self.groups[g].steps.get(&[state, slot, way]) { return *at; }
+    fn step(&mut self, scene: &Scene<'a, 'b>, board: &Board, g: usize, [state, slot, was, way]: [usize; 4]) -> usize {
+        let [was, way] = [was, way].map(|way| self.lead(self.groups[g].items[slot], way));
+        if was == way { return state; }
+        let memo = [state, self.groups[g].kind[slot], was, way];
+        if let Some(at) = self.groups[g].steps.get(&memo) { return *at; }
         let mut key = self.groups[g].keys[state].clone();
-        key[slot] = way;
+        self.groups[g].turn(&mut key, slot, was, way);
         let next = self.follow(scene, board, g, key);
-        if !self.broke { self.groups[g].steps.insert([state, slot, way], next); }
+        if !self.broke { self.groups[g].steps.insert(memo, next); }
         next
     }
 
@@ -733,7 +743,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
     fn alone(&self, i: usize, way: usize) -> Option<&Follow> {
         let (g, slot) = self.seats[i]?;
         let group = &self.groups[g];
-        if self.moves(i, way + 1) { group.steps.get(&[0, slot, way + 1]).map(|at| &group.told[*at]) } else { None }
+        if self.moves(i, way + 1) { group.steps.get(&[0, group.kind[slot], 0, way + 1]).map(|at| &group.told[*at]) } else { None }
     }
 
     pub fn rows(&mut self, board: &Board, ladder: &Ladder) -> Vec<(usize, Vec<Finding>)> {
@@ -854,11 +864,12 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 let (both, pair) = if now.0 && !table.hosts.is_empty() { self.leans(scene, board, ladder, table, &mut hand, &looks, (now, found)) } else { found };
                 if self.broke { return met; }
                 met = met.min(both);
-                for (k, way) in turned.into_iter().enumerate() { self.swap(scene, board, table, &mut hand, k, way); }
+                self.turn(scene, board, table, &mut hand, turned.into_iter().enumerate().collect());
                 let mut next = self.answer(ladder, table, &hand);
                 if both < next {
-                    for (k, way) in before.into_iter().enumerate() { self.swap(scene, board, table, &mut hand, k, way); }
-                    for (k, way) in pair { self.swap(scene, board, table, &mut hand, k, way); }
+                    let mut after = before;
+                    for (k, way) in pair { after[k] = way; }
+                    self.turn(scene, board, table, &mut hand, after.into_iter().enumerate().collect());
                     next = both;
                 }
                 if next >= now { break; }
@@ -916,11 +927,11 @@ impl<'a, 'b> Rounds<'a, 'b> {
             for piece in 0..SIDES[side] { rows.push(near.iter().map(|k| (*k, turned(*k, Some((*party, piece))))).collect()); }
         }
         let count = plain.iter().zip(&before).filter(|(way, was)| way != was).count();
-        for (k, way) in plain.iter().enumerate() { self.swap(scene, board, table, hand, k, *way); }
+        self.turn(scene, board, table, hand, plain.iter().copied().enumerate().collect());
         for row in rows {
             let more = row.iter().filter(|(k, way)| *way != before[*k]).count();
             if count + more < 2 + row.iter().filter(|(k, _)| plain[*k] != before[*k]).count() { continue; }
-            for (k, way) in &row { self.swap(scene, board, table, hand, *k, *way); }
+            self.turn(scene, board, table, hand, row.clone());
             let answer = self.answer(ladder, table, hand);
             for (k, way) in &row {
                 if *way == before[*k] || self.met.contains(&table.items[*k]) { continue; }
@@ -929,10 +940,10 @@ impl<'a, 'b> Rounds<'a, 'b> {
                 self.swap(scene, board, table, hand, *k, *way);
             }
             if answer < best.0 { best = (answer, hand.at.iter().copied().enumerate().filter(|(k, way)| *way != before[*k]).collect()); }
-            for (k, _) in &row { self.swap(scene, board, table, hand, *k, plain[*k]); }
+            self.turn(scene, board, table, hand, row.iter().map(|(k, _)| (*k, plain[*k])).collect());
             self.spent += row.len();
         }
-        for (k, way) in before.iter().enumerate() { self.swap(scene, board, table, hand, k, *way); }
+        self.turn(scene, board, table, hand, before.iter().copied().enumerate().collect());
         best
     }
 
@@ -993,15 +1004,43 @@ impl<'a, 'b> Rounds<'a, 'b> {
         hand.at[k] = way;
         let Some((g, slot)) = self.seats[i] else { return };
         let Some(state) = hand.states.get(&g).copied() else { return };
-        let next = self.step(scene, board, g, [state, slot, way]);
+        let next = self.step(scene, board, g, [state, slot, was, way]);
         for (state, sign) in [(state, -1), (next, 1)] { hand.tally.follow(board, &self.groups[g].told[state], sign); }
         hand.states.insert(g, next);
+    }
+
+    fn turn(&mut self, scene: &Scene<'a, 'b>, board: &Board, table: &Table, hand: &mut Hand, to: Vec<(usize, usize)>) {
+        let mut keys: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (k, way) in to {
+            let (i, was) = (table.items[k], hand.at[k]);
+            if was == way { continue; }
+            for (own, sign) in [(was, -1), (way, 1)] { if own > 0 { hand.tally.case(board, &self.items[i].cases[self.ways[i][own - 1].case], sign); } }
+            hand.at[k] = way;
+            let Some((g, slot)) = self.seats[i] else { continue };
+            let Some(state) = hand.states.get(&g).copied() else { continue };
+            let (was, way) = (self.lead(i, was), self.lead(i, way));
+            let key = keys.entry(g).or_insert_with(|| self.groups[g].keys[state].clone());
+            self.groups[g].turn(key, slot, was, way);
+        }
+        for (g, key) in keys {
+            let next = self.follow(scene, board, g, key);
+            let was = hand.states.insert(g, next).unwrap_or(next);
+            for (state, sign) in [(was, -1), (next, 1)] { hand.tally.follow(board, &self.groups[g].told[state], sign); }
+        }
     }
 
     fn answer(&self, ladder: &Ladder, table: &Table, hand: &Hand) -> Answer {
         let (limited, mut money, mut sold) = hand.tally.answer(self.deck.f, ladder, &self.guests);
         if table.on.side == HIGH { (money, sold) = (-money, -sold); }
         if table.sales { (true, if limited { sold } else { hand.tally.sold }, money) } else { (limited, money, sold) }
+    }
+}
+
+impl Group {
+    fn turn(&self, key: &mut [usize], slot: usize, was: usize, way: usize) {
+        let slots = &self.kinds[self.kind[slot]];
+        let own = if slots.len() == 1 { slot } else { slots.iter().copied().find(|slot| key[*slot] == was).unwrap_or(slot) };
+        key[own] = way;
     }
 }
 
