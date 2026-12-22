@@ -29,6 +29,13 @@ def release(cost, stock, out):
     return nearest(Fraction(cost * out, stock))
 
 
+def scale(cost, stock, more):
+    if stock == 0:
+        return None
+    part = nearest(Fraction(cost * more, stock))
+    return part if part < WORD else None
+
+
 def split(total, weights):
     whole = sum(weights)
     if whole == 0:
@@ -37,31 +44,13 @@ def split(total, weights):
     return [after - before for before, after in zip(ends, ends[1:])]
 
 
-def fill(amount, items):
-    ends = [0] + [min(amount, seen) for seen in accumulate(items)]
-    return [[after - before for before, after in zip(ends, ends[1:])], amount - ends[-1]]
-
-
 def clear(items, asked):
-    return fill(asked, items)
-
-
-def cover(depth, wants):
-    return fill(depth, wants)
-
-
-def lower(cost, net):
-    return [min(cost, net), max(cost - net, 0)]
+    ends = [0] + [min(asked, seen) for seen in accumulate(items)]
+    return [[after - before for before, after in zip(ends, ends[1:])], asked - ends[-1]]
 
 
 def gap(books, count):
     return [max(count - books, 0), max(books - count, 0)]
-
-
-def wear(cost, salvage, life, used):
-    if life == 0 or salvage > cost:
-        return None
-    return nearest(Fraction((cost - salvage) * min(used, life), life))
 
 
 def sides(moves, count):
@@ -111,8 +100,7 @@ def rollup(direct, parents):
     return totals
 
 
-KNOWN = {call.__name__: call for call in
-         (release, split, clear, cover, lower, gap, wear, balances, period, gather, rollup)}
+KNOWN = {call.__name__: call for call in (release, scale, split, clear, gap, balances, period, gather, rollup)}
 
 WORKED = [
     (["release", 5, 2, 1], 3),
@@ -121,6 +109,11 @@ WORKED = [
     (["release", 7, 0, 0], None),
     (["release", 7, 3, 4], None),
     (["release", WORD - 1, WORD - 1, WORD - 2], WORD - 2),
+    (["scale", 5, 2, 3], 8),
+    (["scale", 3000, 10, 25], 7500),
+    (["scale", 7, 0, 3], None),
+    (["scale", WORD - 1, 1, 2], None),
+    (["scale", WORD - 1, 2, 2], WORD - 1),
     (["split", 1005, [6, 1, 1, 2]], [603, 101, 100, 201]),
     (["split", 48, [60, 4]], [45, 3]),
     (["split", 0, [3, 4]], [0, 0]),
@@ -129,17 +122,8 @@ WORKED = [
     (["split", WORD - 1, [WORD - 1, WORD - 1]], [2**63, 2**63 - 1]),
     (["clear", [5, 3, 9], 7], [[5, 2, 0], 0]),
     (["clear", [5, 3], 20], [[5, 3], 12]),
-    (["cover", 10, [10, 10]], [[10, 0], 0]),
-    (["cover", 10, [4, 4]], [[4, 4], 2]),
-    (["lower", 48, 36], [36, 12]),
-    (["lower", 36, 48], [36, 0]),
     (["gap", 100, 200], [100, 0]),
     (["gap", 200, 100], [0, 100]),
-    (["wear", 6000, 0, 30, 10], 2000),
-    (["wear", 100, 10, 3, 2], 60),
-    (["wear", 100, 10, 3, 9], 90),
-    (["wear", 100, 101, 3, 1], None),
-    (["wear", 100, 10, 0, 0], None),
     (["balances", [[10, 0, 1], [4, 1, 2]], [100, 0, 0]], [90, 6, 4]),
     (["balances", [[10, 0, 3]], [100, 0, 0]], None),
     (["balances", [[1, 0, 1]], [0, SIGNED - 1]], None),
@@ -210,11 +194,6 @@ def near_edge(draw, limit):
     return max(0, min(WORD - 1, limit + draw.randint(-2, 2)))
 
 
-def wearing(draw):
-    cost, life = word(draw), word(draw)
-    return cost, min(word(draw), cost) if draw.random() < 0.8 else word(draw), life, near_edge(draw, life) if draw.random() < 0.3 else word(draw)
-
-
 def leaving(draw):
     stock = word(draw)
     return word(draw), stock, draw.choice([min(word(draw), stock), near_edge(draw, stock)])
@@ -232,12 +211,10 @@ def asking(draw):
 
 DRAWN = {
     "release": leaving,
+    "scale": lambda draw: (word(draw), word(draw), word(draw)),
     "split": sharing,
     "clear": asking,
-    "cover": lambda draw: tuple(reversed(asking(draw))),
-    "lower": lambda draw: (word(draw), word(draw)),
     "gap": lambda draw: (word(draw), word(draw)),
-    "wear": wearing,
     "balances": booked,
     "period": dated,
     "gather": lined,
@@ -336,6 +313,9 @@ BUGS = [
     ("tally", "shares", "release", "whole / 2 + out as u128", "whole - 1 + out as u128", "the share is rounded up"),
     ("tally", "shares", "release", "out as u128 * cost as u128", "(out * cost) as u128", "the product is taken in 64 bits"),
     ("tally", "shares", "release", "out as u128 * cost as u128", "(stock - out) as u128 * cost as u128", "the cost that stays is released"),
+    ("tally", "shares", "scale", "if stock == 0", "if cost == 0", "an empty pool sets a price"),
+    ("tally", "shares", "scale", "whole / 2 + more as u128", "more as u128", "the cost is rounded down"),
+    ("tally", "shares", "scale", "    if part > u64::MAX as u128 {\n        return None;\n    }\n", "", "a cost too large is cut"),
     ("tally", "shares", "split", "let mut rest = all / 2;", "let mut rest = 0u128;", "running totals are rounded down"),
     ("tally", "shares", "split", "        rest = left;\n", "", "the remainder is forgotten"),
     ("tally", "shares", "split", "    if all == 0 {\n        return None;\n    }\n", "", "weights of zero are divided"),
@@ -346,21 +326,13 @@ BUGS = [
     ("tally", "shares", "portion", "all <= u64::MAX as u128", "all <= u128::MAX / 2", "a wide product overflows"),
     ("tally", "shares", "portion", "if left >= all", "if left > all", "a full unit stays in the remainder"),
     ("tally", "shares", "portion", "parts += times;", "parts += 1;", "a doubled step counts once"),
-    ("tally", "queues", "fill", "        left -= part;\n", "", "the same depth serves every use"),
-    ("tally", "queues", "fill", "if item < left { item } else { left }", "item", "more is given than is left"),
-    ("tally", "queues", "fill", "if item < left { item } else { left }", "left", "the first in line gets everything"),
-    ("tally", "queues", "fill", "parts.push(part);", "if part > 0 {\n            parts.push(part);\n        }", "an unserved use is left out"),
-    ("tally", "queues", "clear", "fill(asked, open)", "(fill(asked, open).0, 0)", "what could not be cleared is hidden"),
-    ("tally", "queues", "cover", "fill(depth, wants)", "(fill(depth, wants).0, 0)", "spare depth is hidden"),
-    ("tally", "limits", "lower", "net < cost", "cost < net", "the higher amount is carried"),
-    ("tally", "limits", "lower", "(net, cost - net)", "(net, cost)", "the whole cost is written off"),
-    ("tally", "limits", "lower", "(cost, 0)", "(net, 0)", "a gain is booked before a sale"),
-    ("tally", "limits", "gap", "books < count", "count < books", "found and missing are exchanged"),
-    ("tally", "limits", "gap", "(0, books - count)", "(0, 0)", "missing goods are not shown"),
-    ("tally", "limits", "wear", "cost < salvage", "cost == salvage", "salvage may exceed cost"),
-    ("tally", "limits", "wear", "release(cost - salvage,", "release(cost,", "salvage is worn off as well"),
-    ("tally", "limits", "wear", "if used < life { used } else { life }", "used", "use past the end of life is refused"),
-    ("tally", "limits", "wear", "if used < life { used } else { life }", "life", "the whole life is charged at once"),
+    ("tally", "queues", "clear", "        left -= part;\n", "", "the same credits clear every amount"),
+    ("tally", "queues", "clear", "if one < left { one } else { left }", "one", "more is cleared than was asked"),
+    ("tally", "queues", "clear", "if one < left { one } else { left }", "left", "the first in line gets everything"),
+    ("tally", "queues", "clear", "parts.push(part);", "if part > 0 {\n            parts.push(part);\n        }", "an amount that stays open is left out"),
+    ("tally", "queues", "clear", "(parts, left)", "(parts, 0)", "what could not be cleared is hidden"),
+    ("tally", "gaps", "gap", "books < count", "count < books", "found and missing are exchanged"),
+    ("tally", "gaps", "gap", "(0, books - count)", "(0, 0)", "missing goods are not shown"),
     ("posting", "books", "turnover", "from >= count || to >= count", "to >= count", "a move leaves an unknown cell"),
     ("posting", "books", "turnover", "            return None;\n", "            continue;\n", "a move of an unknown cell is skipped"),
     ("posting", "books", "turnover", "        out[from] += m.amount as u128;\n", "", "money enters and leaves nowhere"),
