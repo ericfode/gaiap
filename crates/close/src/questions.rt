@@ -1,0 +1,196 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::{big, clock};
+use wire::{J, obj, s};
+use crate::claims::{CLAIMED, Claim, DELIVER, OURS, PAY, THEIRS};
+use crate::counts::{Counts, Spot};
+use crate::frame::{Frame, Stage, earning, ends, good};
+use crate::gaps::Pile;
+use crate::goods::Goods;
+use crate::hours::Hours;
+use crate::rows::{given, known, list, merged};
+use crate::table::Table;
+use crate::view::View;
+
+const WHOM: usize = 3;
+const UNITS: &str = "units";
+
+#[derive(Default)]
+pub struct Question<'a> {
+    pub kind: &'static str,
+    pub worth: Option<i128>,
+    pub amount: Option<i128>,
+    pub unit: &'a str,
+    pub place: &'a str,
+    pub item: &'a str,
+    pub lot: &'a str,
+    pub purpose: &'a str,
+    pub party: &'a str,
+    pub since: Option<u64>,
+    pub seen: Option<u64>,
+    pub count: i128,
+    pub names: Vec<&'a str>,
+    pub whom: Vec<&'a str>,
+}
+
+type Movers<'a> = BTreeMap<&'a str, u128>;
+
+fn ask(kind: &str) -> &'static str {
+    match kind {
+        "found" => "More was there than the books say. Who brought it, or which record is missing?",
+        "missing" => "Less was there than the books say. Who took it, or which record is missing?",
+        "uncounted" => "Nobody counted this in time. Count it.",
+        "unpriced" => "Nobody knows what these goods cost. Give an estimate and the reason for it.",
+        "late" => "They owe this and the day has passed. Ask them, or agree on a new day.",
+        "overdue" => "We owe this and the day has passed. Settle it, or agree on a new day.",
+        "unfinished" => "This began, and for a long time nobody said more. Is it done, lost or still running?",
+        "unresolved" => "The answer to this command was lost. Did it happen?",
+        "unseen" => "Nobody has heard of this ship for a long time. Is it still there?",
+        "no-purpose" => "This was booked without a purpose. What was it for?",
+        "no-time" => "Nobody said when this happened. It counts in no period until then.",
+        _ => "This goal has no record. What was reached?",
+    }
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<'a>> {
+    let mut out = gaps(f, now, table);
+    out.extend(uncounted(f, now, &table.counts));
+    out.extend(unpriced(&table.goods));
+    out.extend(table.claims.iter().filter(|own| own.late != 0).filter_map(late));
+    out.extend(table.jobs.iter().filter(|job| job.state != "running").map(|job| Question { kind: job.state, worth: Some(job.stake()), place: job.place, lot: job.lot,
+        purpose: job.purpose, party: job.party, since: job.last, count: 1, whom: some(job.actor), ..Question::default() }));
+    let silent = |own: &&Hours| own.owned != 0 && own.last.is_some_and(|last| last.saturating_add(f.p.limits.idle) < now.period.to);
+    out.extend(table.hours.iter().filter(silent).map(|own| Question { kind: "unseen", worth: Some(own.cost), place: own.place, item: own.kind, lot: own.ship, since: own.last, count: 1, ..Question::default() }));
+    out.extend(aimless(f, now));
+    out.extend(undated(f, now));
+    out.extend(table.outcomes.iter().filter(|own| own.state == "unknown").filter_map(|own| {
+        let rule = f.p.in_force(own.purpose, f.p.period.to, f.p.period.known);
+        if rule.map_or(f.p.purpose(own.purpose)?.revisions.len() > 0, |rule| rule.status != "active") { return None; }
+        Some(Question { kind: "no-result", amount: own.goal, item: own.metric, purpose: own.purpose, count: 1, whom: rule.map_or(Vec::new(), |rule| some(&rule.officer)), ..Question::default() })
+    }));
+    out.sort_by_key(|own| (Reverse(own.worth), own.kind, own.place, own.item, own.lot, own.purpose, own.party));
+    out
+}
+
+pub fn rows(f: &Frame, questions: &[Question]) -> J {
+    let mut rows: Vec<J> = questions.iter().map(|own| own.show(f)).collect();
+    let rest = rows.split_off(f.rows.min(rows.len()));
+    if !rest.is_empty() { rows.push(merged(&rest, &["worth", "count"])); }
+    J::Arr(rows)
+}
+
+impl Question<'_> {
+    fn show(&self, f: &Frame) -> J {
+        let mut row = vec![("kind", s(self.kind)), ("worth", known(self.worth))];
+        if let Some(amount) = self.amount { row.push(("amount", big(amount))); }
+        row.extend(given(&[("unit", self.unit), ("place", self.place), ("item", self.item), ("lot", self.lot), ("purpose", self.purpose), ("party", self.party)]));
+        row.push(("sinceMs", clock(self.since)));
+        if self.seen.is_some() { row.push(("seenMs", clock(self.seen))); }
+        row.extend([("count", big(self.count)), ("names", list(self.names.iter().take(f.refs).copied())), ("whom", list(self.whom.iter().copied())), ("ask", s(ask(self.kind)))]);
+        obj(row)
+    }
+}
+
+fn some(name: &str) -> Vec<&str> { if name.is_empty() { Vec::new() } else { vec![name] } }
+
+fn most<'a>(movers: Option<&Movers<'a>>) -> Vec<&'a str> {
+    let mut order: Vec<(&str, u128)> = movers.into_iter().flatten().map(|own| (*own.0, *own.1)).collect();
+    order.sort_by_key(|own| (Reverse(own.1), own.0));
+    order.into_iter().take(WHOM).map(|own| own.0).collect()
+}
+
+fn pile<'a>(f: &Frame<'a>, cell: usize) -> Option<Pile<'a>> {
+    let held = f.class(cell).element == Element::Held;
+    if !held && !f.own(cell) { return None; }
+    Some(Pile { item: if held { Some(good(f.unit(cell))?) } else { None }, place: f.at(cell).place, lot: f.at(cell).lot })
+}
+
+fn gaps<'a>(f: &Frame<'a>, now: &View, table: &Table<'a>) -> Vec<Question<'a>> {
+    let mut rows: BTreeMap<(Pile<'a>, bool), Question<'a>> = BTreeMap::new();
+    for gap in &table.gaps {
+        let (pile, time) = (gap.pile, f.entry(gap.at).effective);
+        let row = rows.entry((pile, gap.found)).or_insert_with(|| Question { kind: if gap.found { "found" } else { "missing" }, worth: Some(0), amount: Some(0), unit: if pile.item.is_none() { "cr" } else { UNITS },
+            place: pile.place, item: pile.item.unwrap_or(""), lot: pile.lot, since: table.counts.find(pile).and_then(|spot| spot.times.iter().rev().find(|count| Some(**count) < time).copied()), ..Question::default() });
+        row.worth = row.worth.zip(gap.worth).map(|(sum, worth)| sum + worth);
+        row.amount = row.amount.map(|sum| sum + gap.units);
+        row.seen = time;
+        row.count += 1;
+        row.names.push(f.id(gap.at));
+    }
+    let mut movers: BTreeMap<(Pile<'a>, bool), Movers<'a>> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| !rows.is_empty() && now.visible(*at) && !f.actor(*at).is_empty()) {
+        let time = f.entry(at).effective;
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends) {
+            let Some(pile) = pile(f, cell) else { continue };
+            for key in [(pile, true), (pile, false)] {
+                let within = rows.get(&key).is_some_and(|row| time > row.since && time <= row.seen);
+                if within { *movers.entry(key).or_default().entry(f.actor(at)).or_insert(0) += delta.unsigned_abs(); }
+            }
+        }
+    }
+    rows.into_iter().map(|(key, row)| Question { whom: most(movers.get(&key)), ..row }).collect()
+}
+
+fn uncounted<'a>(f: &Frame<'a>, now: &View, counts: &Counts<'a>) -> Vec<Question<'a>> {
+    let mut places: BTreeMap<&'a str, Vec<&Spot<'a>>> = BTreeMap::new();
+    for spot in counts.spots.values().filter(|spot| !spot.sure() && spot.books != 0) { places.entry(spot.pile.place).or_default().push(spot); }
+    let mut movers: BTreeMap<&'a str, Movers<'a>> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| !places.is_empty() && now.visible(*at) && !f.actor(*at).is_empty()) {
+        for (cell, _) in f.entry(at).moves.iter().flat_map(ends) {
+            let Some(pile) = pile(f, cell).filter(|pile| places.contains_key(pile.place)) else { continue };
+            *movers.entry(pile.place).or_default().entry(f.actor(at)).or_insert(0) += 1;
+        }
+    }
+    places.into_iter().map(|(place, mut spots)| {
+        spots.sort_by_key(|spot| Reverse(spot.cost));
+        let last: Option<Vec<u64>> = spots.iter().map(|spot| spot.times.last().copied()).collect();
+        Question { kind: "uncounted", worth: Some(spots.iter().map(|spot| spot.cost).sum()), place, since: last.and_then(|times| times.into_iter().min()), count: spots.len() as i128,
+            names: spots.iter().map(|spot| if spot.thing { spot.pile.lot } else { spot.pile.item.unwrap_or("credits") }).collect(), whom: most(movers.get(place)), ..Question::default() }
+    }).collect()
+}
+
+fn unpriced<'a>(goods: &Goods<'a>) -> Vec<Question<'a>> {
+    let mut items: BTreeMap<&'a str, Question<'a>> = BTreeMap::new();
+    for pile in goods.piles.iter().filter(|pile| pile.unpriced != 0) {
+        let row = items.entry(pile.item).or_insert_with(|| Question { kind: "unpriced", item: pile.item, unit: UNITS, amount: Some(0), ..Question::default() });
+        row.amount = row.amount.map(|sum| sum + pile.unpriced);
+        row.count += 1;
+        row.names.push(pile.place);
+    }
+    items.into_values().collect()
+}
+
+fn late<'a>(own: &Claim<'a>) -> Option<Question<'a>> {
+    let kind = match own.kind { OURS | CLAIMED => "late", THEIRS | PAY | DELIVER => "overdue", _ => return None };
+    let (credits, at) = (own.unit == "cr", own.at);
+    Some(Question { kind, worth: Some(own.late).filter(|_| credits), amount: Some(own.late), unit: if credits { "cr" } else { UNITS }, item: good(own.unit).unwrap_or(""), lot: at.lot, purpose: at.purpose,
+        party: at.party, since: own.due.or(own.since), count: 1, whom: some(at.party), ..Question::default() })
+}
+
+fn aimless<'a>(f: &Frame<'a>, now: &View) -> Vec<Question<'a>> {
+    let mut actors: BTreeMap<&'a str, Question<'a>> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| now.during(*at) && !f.p.purposes.is_empty()) {
+        let sums = f.entry(at).moves.iter().flat_map(ends).filter(|end| earning(f.class(end.0).element) && f.at(end.0).purpose.is_empty());
+        let sum: i128 = sums.map(|end| end.1.abs()).sum();
+        if sum != 0 { told(&mut actors, "no-purpose", f, at, sum); }
+    }
+    actors.into_values().collect()
+}
+
+fn undated<'a>(f: &Frame<'a>, now: &View) -> Vec<Question<'a>> {
+    let mut actors: BTreeMap<&'a str, Question<'a>> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| now.stage(*at) == Stage::Undated) {
+        let credits = f.entry(at).moves.iter().filter(|m| f.unit(m.from as usize) == "cr").map(|m| m.amount as i128);
+        told(&mut actors, "no-time", f, at, credits.max().unwrap_or(0));
+    }
+    actors.into_values().collect()
+}
+
+fn told<'a>(actors: &mut BTreeMap<&'a str, Question<'a>>, kind: &'static str, f: &Frame<'a>, at: usize, sum: i128) {
+    let actor = f.actor(at);
+    let row = actors.entry(actor).or_insert_with(|| Question { kind, worth: Some(0), since: f.entry(at).effective, whom: some(actor), ..Question::default() });
+    row.worth = row.worth.map(|worth| worth + sum);
+    row.count += 1;
+    row.names.push(f.id(at));
+}

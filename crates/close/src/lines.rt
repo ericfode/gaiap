@@ -1,231 +1,192 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Class, Element};
-use ledger::model::{NOWHERE, Sym};
-use ledger::write::{big, maybe};
-use wire::{J, R, obj, s};
-use crate::frame::{Amount, Frame, Trail, UNKNOWN, earning, ends, first, natural, places};
-use crate::view::View;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::frame::{Frame, Trail, earning, ends, money, natural};
+use crate::rows::{Fields, heaviest, names, pair};
+use crate::view::{Past, View};
 
-pub struct Past {
-    pub then: View,
-    pub now: View,
-    pub same: bool,
-    pub meets: bool,
+pub const GROUPS: [&str; 10] = ["revenue", "support", "cost-of-sales", "operating-cost", "impairment", "loss", "recovery", "windfall", "finance", "tax"];
+pub const RESULT: &str = "result";
+const NONE: (usize, usize) = (usize::MAX, usize::MAX);
+
+struct Line {
+    class: &'static Class,
+    name: &'static str,
+    element: Element,
+    sum: Turn,
+    parts: Vec<Part>,
+    trail: Trail,
 }
 
-pub struct Line {
-    pub unit: Sym,
-    pub class: &'static Class,
-    pub cells: Vec<usize>,
-    pub amount: Amount,
+#[derive(Clone, Copy)]
+struct Turn {
+    opening: i128,
+    into: i128,
+    out: i128,
 }
 
-pub struct Lines {
-    pub lines: Vec<Line>,
-    pub trails: Vec<Trail>,
-    flows: bool,
+struct Part {
+    cells: Vec<usize>,
+    sum: Turn,
+    trail: Trail,
 }
 
-pub const GROUPS: [(&str, &[&str]); 10] = [
-    ("revenue", &["sales", "services"]),
-    ("support", &["support", "grants"]),
-    ("cost-of-sales", &["cost-of-sales"]),
-    ("operating-cost", &["fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "depreciation", "idle-capacity",
-        "waste", "uncollectible", "penalties", "aid-given", "other-costs"]),
-    ("impairment", &["impairment"]),
-    ("loss", &["casualties", "shrinkage"]),
-    ("recovery", &["recoveries"]),
-    ("windfall", &["disposal-gains"]),
-    ("finance", &["finance-income", "finance-cost"]),
-    ("tax", &["tax"]),
-];
-
-pub const SOLID: [&str; 6] = ["cash", "restricted", "stock", "work-in-progress", "plant", "rights"];
-
-fn broken(f: &Frame, view: &View, cell: usize) -> bool {
-    if f.class(cell).contra { return view.closing(cell) > 0; }
-    SOLID.contains(&f.class(cell).line) && (view.opening[cell] < 0 || view.closing(cell) < 0)
-}
-
-pub fn group(line: &str) -> &'static str {
-    for (name, lines) in GROUPS {
-        if lines.contains(&line) { return name; }
+pub fn group(line: &str, element: Element) -> &'static str {
+    match line {
+        "support" | "grants" => "support",
+        "cost-of-sales" => "cost-of-sales",
+        "impairment" => "impairment",
+        "casualties" | "shrinkage" => "loss",
+        "recoveries" => "recovery",
+        "disposal-gains" => "windfall",
+        "finance-income" | "finance-cost" => "finance",
+        "tax" => "tax",
+        _ => if element == Element::Revenue { "revenue" } else { "operating-cost" },
     }
-    "other"
 }
 
-impl Lines {
-    pub fn gather(f: &Frame, view: &View, elements: &[Element], flows: bool) -> R<Lines> {
-        let mut index: BTreeMap<(usize, u32), usize> = BTreeMap::new();
-        let mut lines: Vec<Line> = Vec::new();
-        let mut of = vec![usize::MAX; f.j.cells.len()];
-        for cell in 0..f.j.cells.len() {
-            let class = f.class(cell);
-            if !elements.contains(&class.element) { continue; }
-            let unit = f.cell(cell).unit;
-            let at = *index.entry((f.head(cell), f.rank(unit))).or_insert(lines.len());
-            if at == lines.len() { lines.push(Line { unit, class: &CHART[f.head(cell)], cells: Vec::new(), amount: Amount::new() }); }
-            lines[at].cells.push(cell);
-            of[cell] = at;
-        }
-        let mut trails = vec![Trail::new(); f.j.cells.len()];
-        for at in 0..f.order.len() {
-            if !(view.during(at) || !flows && view.visible(at)) { continue; }
-            for m in &f.entry(at).moves {
-                let root = f.cleared(m)?;
-                for (cell, delta) in ends(m) {
-                    if of[cell] == usize::MAX { continue; }
-                    let line = &mut lines[of[cell]];
-                    line.amount.add(f, at, f.basis(m, root, cell), natural(line.class.element, delta));
-                    trails[cell].add(at, delta, f.refs);
-                }
-                if let Some(r) = root {
-                    let (end, signed) = if f.open(r.from as usize) { (r.to as usize, m.amount as i128) } else { (r.from as usize, -(m.amount as i128)) };
-                    if of[end] != usize::MAX && !flows {
-                        let line = &mut lines[of[end]];
-                        line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));
-                    }
-                }
+pub fn position(f: &Frame, now: &View, past: Option<&Past>, gross: [i128; 2]) -> J {
+    let key = |cell: usize| {
+        let element = f.class(cell).element;
+        if earning(element) { Some(CHART.len()) } else if money(element) { Some(f.head(cell)) } else { None }
+    };
+    let mut rows = Vec::new();
+    for line in gather(f, now, key, |at| now.visible(at)) {
+        let prior = past.map(|past| [&past.then, &past.now].map(|view| line.natural(|cell| view.closing(cell))));
+        if [line.sum.opening, line.sum.into, line.sum.out].iter().chain(prior.iter().flatten()).all(|sum| *sum == 0) { continue; }
+        let related = line.natural(|cell| if f.circle(cell) { now.closing(cell) } else { 0 });
+        let mut row = vec![("line", s(line.name)), ("element", s(element(line.element)))];
+        row.extend(line.sum.show(line.sum.closing()));
+        row.extend([("related", big(related)), ("prior", prior.map_or(J::Null, |[then, now]| pair(then, now)))]);
+        if line.name == "unidentified" { row.push(("gross", obj(vec![("in", big(gross[0])), ("out", big(gross[1]))]))); }
+        row.extend(line.trail.show(f));
+        row.push(("detail", line.balances(f, now)));
+        rows.push(obj(row));
+    }
+    J::Arr(rows)
+}
+
+pub fn performance(f: &Frame, now: &View, past: Option<&Past>) -> J {
+    let mut rows = Vec::new();
+    for line in gather(f, now, |cell| Some(f.head(cell)).filter(|_| earning(f.class(cell).element)), |at| now.during(at)) {
+        let prior = past.map(|past| [&past.then, &past.now].map(|view| line.natural(|cell| view.turnover(cell))));
+        if [line.sum.into, line.sum.out].iter().chain(prior.iter().flatten()).all(|sum| *sum == 0) { continue; }
+        let related = line.natural(|cell| if f.circle(cell) { now.turnover(cell) } else { 0 });
+        let mut row = vec![("line", s(line.name)), ("element", s(element(line.element))), ("group", s(group(line.name, line.element))),
+            ("repeats", J::Bool(line.class.repeats)), ("amount", big(line.sum.into - line.sum.out)), ("related", big(related)),
+            ("prior", prior.map_or(J::Null, |[then, now]| pair(then, now)))];
+        row.extend(line.trail.show(f));
+        row.push(("detail", line.turnovers(f, now)));
+        rows.push(obj(row));
+    }
+    J::Arr(rows)
+}
+
+fn gather(f: &Frame, now: &View, key: impl Fn(usize) -> Option<usize>, counts: impl Fn(usize) -> bool) -> Vec<Line> {
+    let mut found: BTreeMap<usize, Line> = BTreeMap::new();
+    for cell in f.sorted(f.cells().filter(|cell| key(*cell).is_some())) {
+        let key = key(cell).unwrap_or(0);
+        let own = found.entry(key).or_insert_with(|| Line::new(key, f.class(cell)));
+        own.place(f, cell, natural(own.element, now.opening[cell]));
+    }
+    let mut lines: Vec<Line> = found.into_values().collect();
+    let mut of = vec![NONE; f.cells().len()];
+    for (i, line) in lines.iter().enumerate() {
+        for (k, part) in line.parts.iter().enumerate() { for cell in &part.cells { of[*cell] = (i, k); } }
+    }
+    for at in (0..f.len()).filter(|at| counts(*at)) {
+        for m in &f.entry(at).moves {
+            let inside = of[m.from as usize].0 == of[m.to as usize].0;
+            for (cell, delta) in ends(m) {
+                let (i, k) = of[cell];
+                if i == usize::MAX { continue; }
+                let line = &mut lines[i];
+                let part = &mut line.parts[k];
+                part.trail.add(at, delta, f.refs);
+                line.trail.add(at, delta, f.refs);
+                if !now.during(at) || inside { continue; }
+                let up = natural(line.element, delta);
+                line.sum.add(up);
+                part.sum.add(up);
             }
         }
-        let mut sorted = Vec::new();
-        let mut taken: Vec<Option<Line>> = lines.into_iter().map(Some).collect();
-        for (_, at) in index {
-            if let Some(line) = taken[at].take() { sorted.push(line); }
-        }
-        Ok(Lines { lines: sorted, trails, flows })
     }
-
-    pub fn total(&self, view: &View, element: Element, closing: bool) -> i128 {
-        let mut sum = 0;
-        for line in &self.lines {
-            if line.class.element == element { sum += line.sum(view, closing); }
-        }
-        sum
-    }
-
-    pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>) -> Vec<J> {
-        let mut out = Vec::new();
-        for line in &self.lines {
-            let used = line.amount.told() || line.moved(past, self.flows);
-            let detail = self.detail(f, view, line);
-            if !used && detail.is_empty() { continue; }
-            let mut row = vec![("line", s(line.class.line)), ("element", s(element(line.class.element))), ("unit", maybe(f.j, line.unit))];
-            if self.flows {
-                if earning(line.class) { row.extend(line.label(view)); }
-                row.push(("amount", big(line.sum(view, false))));
-                if earning(line.class) { row.extend([("related", big(line.with(f, view, "related"))), ("unknown", big(line.with(f, view, UNKNOWN)))]); }
-            } else {
-                row.push(("opening", big(line.opening(view))));
-                row.push(("closing", big(line.sum(view, true))));
-                let contra = line.contra(f, view);
-                row.push(("gross", big(line.sum(view, true) - contra.unwrap_or(0))));
-                row.push(("contra", match contra { Some(c) => big(c), None => J::Null }));
-            }
-            row.push(("prior", line.prior(past, !self.flows)));
-            row.extend(line.amount.show(f));
-            row.push(("detail", J::Arr(detail)));
-            out.push(obj(row));
-        }
-        out
-    }
-
-    fn detail(&self, f: &Frame, view: &View, line: &Line) -> Vec<J> {
-        let mut cells = Vec::new();
-        for cell in &line.cells {
-            let live = if self.flows { view.turnover(*cell) != 0 } else { view.opening[*cell] != 0 || view.closing(*cell) != 0 };
-            if live { cells.push(*cell); }
-        }
-        let weigh = |c: usize| if self.flows { view.turnover(c) } else { view.closing(c) };
-        let (broken, sound) = cells.into_iter().partition(|c| !self.flows && broken(f, view, *c));
-        let (kept, merged) = keep(f, sound, weigh);
-        let kept = f.sorted([kept, broken].concat());
-        let mut rows = Vec::new();
-        for cell in kept {
-            let c = f.cell(cell);
-            let mut row = vec![("account", maybe(f.j, c.account))];
-            row.extend(places(f, c.at));
-            row.extend(self.figures(view, line, &[cell]));
-            row.extend(self.trails[cell].show(f));
-            rows.push(obj(row));
-        }
-        if !merged.is_empty() {
-            let mut row = vec![("account", J::Null)];
-            row.extend(places(f, NOWHERE));
-            row.extend(self.figures(view, line, &merged));
-            row.extend([("count", J::Null), ("entries", J::Arr(Vec::new())), ("merged", big(merged.len() as i128))]);
-            rows.push(obj(row));
-        }
-        rows
-    }
-
-    fn figures(&self, view: &View, line: &Line, cells: &[usize]) -> Vec<(&'static str, J)> {
-        let element = line.class.element;
-        let (mut opening, mut debits, mut credits) = (0, 0, 0);
-        for cell in cells {
-            opening += view.opening[*cell];
-            debits += view.debits[*cell];
-            credits += view.credits[*cell];
-        }
-        if self.flows { return vec![("amount", big(natural(element, debits - credits)))]; }
-        vec![("opening", big(natural(element, opening))), ("debits", big(debits)), ("credits", big(credits)),
-            ("closing", big(natural(element, opening + debits - credits)))]
-    }
+    lines
 }
 
 impl Line {
-    pub fn sum(&self, view: &View, closing: bool) -> i128 {
-        let mut sum = 0;
-        for cell in &self.cells { sum += if closing { view.closing(*cell) } else { view.turnover(*cell) }; }
-        natural(self.class.element, sum)
+    fn new(key: usize, class: &'static Class) -> Line {
+        let (name, element) = if key == CHART.len() { (RESULT, Element::Equity) } else { (class.line, class.element) };
+        Line { class, name, element, sum: Turn::new(), parts: Vec::new(), trail: Trail::new() }
     }
 
-    pub fn opening(&self, view: &View) -> i128 {
-        let mut sum = 0;
-        for cell in &self.cells { sum += view.opening[*cell]; }
-        natural(self.class.element, sum)
-    }
-
-    fn label(&self, view: &View) -> Vec<(&'static str, J)> {
-        let head = first(self.class);
-        let before = view.habits.before(head);
-        vec![("group", s(group(self.class.line))), ("repeats", J::Bool(view.habits.repeats(head))),
-            ("repeatsBy", s(view.habits.by(head))),
-            ("before", match before { Some(three) => J::Arr(three.iter().map(|amount| big(*amount)).collect()), None => J::Null })]
-    }
-
-    fn with(&self, f: &Frame, view: &View, kind: &str) -> i128 {
-        let mut sum = 0;
-        for cell in &self.cells { if f.dealing(*cell) == kind { sum += view.turnover(*cell); } }
-        natural(self.class.element, sum)
-    }
-
-    fn contra(&self, f: &Frame, view: &View) -> Option<i128> {
-        if !CHART.iter().any(|c| c.contra && c.line == self.class.line) { return None; }
-        let mut sum = 0;
-        for cell in &self.cells {
-            if f.class(*cell).contra { sum += view.closing(*cell); }
+    fn place(&mut self, f: &Frame, cell: usize, opening: i128) {
+        let joins = self.name == RESULT && self.parts.last().is_some_and(|part| f.account(part.cells[0]) == f.account(cell));
+        if !joins { self.parts.push(Part { cells: Vec::new(), sum: Turn::new(), trail: Trail::new() }); }
+        self.sum.opening += opening;
+        if let Some(part) = self.parts.last_mut() {
+            part.cells.push(cell);
+            part.sum.opening += opening;
         }
-        Some(sum)
     }
 
-    fn prior(&self, past: Option<&Past>, closing: bool) -> J {
-        match past { None => J::Null, Some(p) => pair(self.sum(&p.then, closing), self.sum(&p.now, closing)) }
+    fn natural(&self, balance: impl Fn(usize) -> i128) -> i128 {
+        natural(self.element, self.parts.iter().flat_map(|part| &part.cells).map(|cell| balance(*cell)).sum())
     }
 
-    fn moved(&self, past: Option<&Past>, flows: bool) -> bool {
-        let live = |view: &View, c: usize| if flows { view.turnover(c) != 0 } else { view.opening[c] != 0 || view.closing(c) != 0 };
-        match past { None => false, Some(p) => self.cells.iter().any(|c| live(&p.then, *c) || live(&p.now, *c)) }
+    fn balances(&self, f: &Frame, now: &View) -> J {
+        let mut rows = Vec::new();
+        for part in &self.parts {
+            let closing = natural(self.element, part.cells.iter().map(|cell| now.closing(*cell)).sum());
+            if [part.sum.opening, part.sum.into, part.sum.out, closing] == [0; 4] { continue; }
+            let mut row = self.names(f, part);
+            row.extend(part.sum.show(closing));
+            row.extend(part.trail.show(f));
+            rows.push((part.sum.opening.unsigned_abs() + closing.unsigned_abs(), obj(row)));
+        }
+        let lasting = rows.iter().filter(|row| row.0 > 0).count();
+        heaviest(rows, f.rows.min(lasting), &["opening", "in", "out", "moved", "closing"])
+    }
+
+    fn turnovers(&self, f: &Frame, now: &View) -> J {
+        let mut rows = Vec::new();
+        for part in &self.parts {
+            let amount = natural(self.element, part.cells.iter().map(|cell| now.turnover(*cell)).sum());
+            if amount == 0 { continue; }
+            let mut row = self.names(f, part);
+            row.push(("amount", big(amount)));
+            row.extend(part.trail.show(f));
+            rows.push((amount.unsigned_abs(), obj(row)));
+        }
+        heaviest(rows, f.rows, &["amount"])
+    }
+
+    fn names(&self, f: &Frame, part: &Part) -> Fields {
+        let mut row = vec![("account", s(f.account(part.cells[0])))];
+        if self.name != RESULT { row.extend(names(f.at(part.cells[0]))); }
+        row
     }
 }
 
-pub fn line(name: &str) -> usize { CHART.iter().position(|c| c.line == name).unwrap_or(0) }
+impl Turn {
+    fn new() -> Turn { Turn { opening: 0, into: 0, out: 0 } }
 
-pub fn pair(then: i128, now: i128) -> J { obj(vec![("then", big(then)), ("now", big(now))]) }
+    fn add(&mut self, up: i128) { if up > 0 { self.into += up; } else { self.out -= up; } }
 
-pub fn element(e: Element) -> &'static str {
-    match e {
+    fn closing(&self) -> i128 { self.opening + self.into - self.out }
+
+    fn show(&self, closing: i128) -> Fields {
+        let mut row = vec![("opening", big(self.opening)), ("in", big(self.into)), ("out", big(self.out))];
+        let moved = closing - self.closing();
+        if moved != 0 { row.push(("moved", big(moved))); }
+        row.push(("closing", big(closing)));
+        row
+    }
+}
+
+pub fn element(element: Element) -> &'static str {
+    match element {
         Element::Asset => "asset",
         Element::Liability => "liability",
         Element::Equity => "equity",
@@ -240,22 +201,4 @@ pub fn element(e: Element) -> &'static str {
         Element::Outcome => "outcome",
         Element::Register => "register",
     }
-}
-
-pub fn keep(f: &Frame, cells: Vec<usize>, weigh: impl Fn(usize) -> i128) -> (Vec<usize>, Vec<usize>) {
-    let (kept, merged) = top(f.sorted(cells), f.rows, weigh);
-    (f.sorted(kept), merged)
-}
-
-pub fn top(items: Vec<usize>, limit: usize, weigh: impl Fn(usize) -> i128) -> (Vec<usize>, Vec<usize>) {
-    if items.len() <= limit { return (items, Vec::new()); }
-    let mut ranked: Vec<(usize, usize)> = items.into_iter().enumerate().collect();
-    ranked.sort_by(|a, b| {
-        let by = weigh(b.1).unsigned_abs().cmp(&weigh(a.1).unsigned_abs());
-        if by == Ordering::Equal { a.0.cmp(&b.0) } else { by }
-    });
-    let mut rest = ranked.split_off(limit);
-    ranked.sort();
-    rest.sort();
-    (ranked.into_iter().map(|p| p.1).collect(), rest.into_iter().map(|p| p.1).collect())
 }

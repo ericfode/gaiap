@@ -1,60 +1,37 @@
-use std::collections::BTreeMap;
-use ledger::chart::Activity;
-use ledger::model::{Basis, Move};
+use ledger::model::Move;
 use ledger::policy::Period;
 use wire::R;
-use crate::favors::{Favor, endless};
-use crate::frame::{Amount, Frame, RELATED, Stage, earning, stage};
-use crate::habit::Habits;
-use crate::inputs::Bag;
-use crate::origin::{NOTHING, Origins};
+use crate::frame::{Frame, Stage, stage};
 
 pub struct View {
     pub period: Period,
-    pub stages: Vec<Stage>,
     pub opening: Vec<i128>,
     pub debits: Vec<i128>,
     pub credits: Vec<i128>,
-    pub through: BTreeMap<(usize, Activity), i128>,
-    pub received: BTreeMap<usize, i128>,
-    pub paid: BTreeMap<usize, i128>,
-    pub moved: BTreeMap<usize, i128>,
-    pub by_line: BTreeMap<(Activity, usize), Flow>,
-    pub by_other: BTreeMap<usize, Flow>,
-    pub habits: Habits,
-    pub aided: i128,
-    pub stays: i128,
-    pub favors: i128,
-    pub endless: bool,
-    pub origins: Origins,
-    friendly: Vec<bool>,
+    pub flows: Vec<Flow>,
+    stages: Vec<Stage>,
 }
 
+#[derive(Clone, Copy)]
 pub struct Flow {
-    pub into: i128,
-    pub out: i128,
-    pub amount: Amount,
+    pub at: usize,
+    pub own: usize,
+    pub other: usize,
+    pub amount: i128,
+    pub inward: bool,
 }
 
-struct Leg {
-    own: usize,
-    other: usize,
-    signed: i128,
-    undo: bool,
-    basis: Basis,
+pub struct Past {
+    pub then: View,
+    pub now: View,
 }
 
 impl View {
     pub fn new(f: &Frame, period: Period) -> R<View> {
-        let size = f.j.cells.len();
-        let mut stages = Vec::new();
-        for at in 0..f.order.len() { stages.push(stage(f.entry(at), &period)); }
-        let mut view = View { period, stages, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size],
-            through: BTreeMap::new(), received: BTreeMap::new(), paid: BTreeMap::new(), moved: BTreeMap::new(),
-            by_line: BTreeMap::new(), by_other: BTreeMap::new(), habits: Habits::new(&period), aided: 0, stays: 0, favors: 0, endless: false, origins: NOTHING, friendly: vec![false; f.order.len()] };
-        view.befriend(f);
-        for at in 0..f.order.len() {
-            if view.visible(at) { view.habits.note(f, at); }
+        let size = f.cells().len();
+        let stages: Vec<Stage> = (0..f.len()).map(|at| stage(f.entry(at), &period)).collect();
+        let mut view = View { period, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size], flows: Vec::new(), stages };
+        for at in 0..f.len() {
             for m in &f.entry(at).moves {
                 let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
                 match view.stages[at] {
@@ -65,91 +42,52 @@ impl View {
                     Stage::During => {
                         view.credits[from] += amount;
                         view.debits[to] += amount;
-                        if view.friendly(at) { view.aided += earned(f, from) * amount - earned(f, to) * amount; }
-                        view.trace_cash(f, at, m)?;
+                        view.follow(f, at, m)?;
                     }
-                    _ => {}
+                    Stage::Hidden | Stage::Undated => {}
                 }
             }
         }
-        view.habits.settle();
         Ok(view)
     }
 
-    fn befriend(&mut self, f: &Frame) {
-        for at in 0..f.order.len() {
-            if !f.related(at) || self.stages[at] == Stage::Hidden { continue; }
-            let links: Vec<usize> = if self.visible(at) { f.links(at).into_iter().filter(|x| self.visible(*x)).collect() } else { vec![at] };
-            if f.dealt(&links, RELATED).is_empty() { continue; }
-            for x in links { self.friendly[x] = true; }
-        }
-    }
-
-    pub fn friendly(&self, at: usize) -> bool { self.friendly[at] }
-
-    pub fn face(&mut self, favors: &[Favor]) {
-        let mut blind = Bag::new();
-        for favor in favors {
-            if favor.aside || favor.early { continue; }
-            self.favors += favor.amount;
-            favor.blind(&mut blind);
-        }
-        self.endless = endless(&blind);
-    }
-
-    pub fn without(&self, net: i128) -> i128 { net - self.aided - self.stays - self.favors }
-
-    pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.debits[cell] - self.credits[cell] }
-
     pub fn turnover(&self, cell: usize) -> i128 { self.debits[cell] - self.credits[cell] }
+
+    pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.turnover(cell) }
+
+    pub fn stage(&self, at: usize) -> Stage { self.stages[at] }
 
     pub fn visible(&self, at: usize) -> bool { matches!(self.stages[at], Stage::Before | Stage::During) }
 
     pub fn during(&self, at: usize) -> bool { self.stages[at] == Stage::During }
 
-    fn trace_cash(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
+    fn follow(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
         let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
-        match (f.cash(from), f.cash(to)) {
-            (true, true) => {
-                bump(&mut self.moved, from, -amount);
-                bump(&mut self.moved, to, amount);
-            }
-            (false, true) => self.book(f, at, Leg { own: to, other: from, signed: amount, undo: false, basis: m.basis }),
-            (true, false) => self.book(f, at, Leg { own: from, other: to, signed: -amount, undo: false, basis: m.basis }),
-            (false, false) => if !m.clears.is_none() { self.reclass(f, at, m)?; }
+        let (gives, takes) = (f.own(from), f.own(to));
+        if gives && takes { return Ok(()); }
+        if let Some(gap) = self.gap(f, m)? {
+            let undo = Flow { at, amount: -amount, own: if gives { from } else if takes { to } else { gap.own }, ..gap };
+            self.flows.push(undo);
+            if !gives && !takes { self.flows.push(Flow { amount, other: if gap.inward { from } else { to }, ..undo }); }
+        } else if gives {
+            self.flows.push(Flow { at, own: from, other: to, amount, inward: false });
+        } else if takes {
+            self.flows.push(Flow { at, own: to, other: from, amount, inward: true });
         }
         Ok(())
     }
 
-    fn reclass(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
-        let (entry, root) = f.root(m.clears)?;
-        let (from, to, amount) = (root.from as usize, root.to as usize, m.amount as i128);
-        if stage(entry, &self.period) != Stage::During || f.cash(from) == f.cash(to) { return Ok(()); }
-        let (own, open, end, signed) = if f.cash(to) { (to, from, m.from, amount) } else { (from, to, m.to, -amount) };
-        self.book(f, at, Leg { own, other: open, signed: -signed, undo: true, basis: root.basis });
-        self.book(f, at, Leg { own, other: end as usize, signed, undo: false, basis: m.basis });
-        Ok(())
-    }
-
-    fn book(&mut self, f: &Frame, at: usize, leg: Leg) {
-        let class = f.class(leg.other);
-        *self.through.entry((leg.own, class.activity)).or_insert(0) += leg.signed;
-        let inward = (leg.signed > 0) != leg.undo;
-        bump(if inward { &mut self.received } else { &mut self.paid }, leg.own, if inward { leg.signed } else { -leg.signed });
-        self.by_line.entry((class.activity, f.head(leg.other))).or_insert_with(Flow::new).add(f, at, &leg, inward);
-        self.by_other.entry(leg.other).or_insert_with(Flow::new).add(f, at, &leg, inward);
+    fn gap(&self, f: &Frame, m: &Move) -> R<Option<Flow>> {
+        if m.clears.is_none() { return Ok(None); }
+        let (entry, gap) = f.gap(m.clears)?;
+        let (from, to) = (gap.from as usize, gap.to as usize);
+        if stage(entry, &self.period) != Stage::During || f.own(from) == f.own(to) { return Ok(None); }
+        let inward = f.own(to);
+        let (own, other) = if inward { (to, from) } else { (from, to) };
+        Ok(Some(Flow { at: 0, own, other, amount: 0, inward }))
     }
 }
 
 impl Flow {
-    fn new() -> Flow { Flow { into: 0, out: 0, amount: Amount::new() } }
-
-    fn add(&mut self, f: &Frame, at: usize, leg: &Leg, inward: bool) {
-        if inward { self.into += leg.signed; } else { self.out -= leg.signed; }
-        self.amount.add(f, at, leg.basis, leg.signed);
-    }
+    pub fn signed(&self) -> i128 { if self.inward { self.amount } else { -self.amount } }
 }
-
-fn earned(f: &Frame, cell: usize) -> i128 { earning(f.class(cell)) as i128 }
-
-pub fn bump(map: &mut BTreeMap<usize, i128>, key: usize, amount: i128) { *map.entry(key).or_insert(0) += amount; }

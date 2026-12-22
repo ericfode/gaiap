@@ -1,50 +1,37 @@
 use std::collections::BTreeMap;
 use wire::{J, R};
-use crate::audit::{Check, maybe, num, rows, word};
+use crate::audit::{Check, num, rows, word};
 use crate::frame::Frame;
 use crate::statement::FORMAT;
 
 pub fn fits(f: &Frame, last: &J) -> R<()> {
-    let told = |key: &str| last.at(key)?.text();
-    if told("format")? != FORMAT { return Err("The prior statement has another format".to_string()); }
-    if told("entity")? != f.j.entity || told("epoch")? != f.j.epoch { return Err("The prior statement is about another entity or epoch".to_string()); }
+    if word(last, "format") != FORMAT { return Err("The prior statement has another format".to_string()); }
+    if word(last, "entity") != f.j.entity || word(last, "epoch") != f.j.epoch { return Err("The prior statement is about another entity or epoch".to_string()); }
     let want = f.p.prior.ok_or_else(|| "The policy names no prior period, and a prior statement was given".to_string())?;
-    let period = last.at("period")?;
     for (key, value) in [("fromMs", want.from), ("toMs", want.to), ("knownByMs", want.known)] {
-        if num(period, key)? != value as i128 { return Err(format!("The prior statement has another {key} than the prior period of the policy")); }
+        if num(last.at("period")?, key)? != value as i128 { return Err(format!("The prior statement has another {key} than the prior period of the policy")); }
     }
     Ok(())
 }
 
 pub fn check(doc: &J, last: &J) -> R<Check> {
-    let mut check = Check::new("prior-report-comes-out-again");
-    for (part, key) in [("position", "closing"), ("performance", "amount")] {
-        let mut told: BTreeMap<(&str, &str), i128> = BTreeMap::new();
-        for row in rows(last, part)? { told.insert((word(row, "element")?, word(row, "line")?), num(row, key)?); }
-        for row in rows(doc, part)? {
-            let (element, line) = (word(row, "element")?, word(row, "line")?);
-            check.same(&format!("{element}:{line}"), told.remove(&(element, line)).unwrap_or(0), num(row.at("prior")?, "then")?);
+    let mut check = Check::new("prior-statement-comes-out-again");
+    for (part, names, key) in [("position", ["element", "line"], "closing"), ("performance", ["element", "line"], "amount"), ("equity", ["line", "line"], "amount")] {
+        let mut told: BTreeMap<[&str; 2], i128> = BTreeMap::new();
+        for row in rows(last, part)?.iter().filter(|row| word(row, "line") != "corrections") { told.insert(names.map(|name| word(row, name)), num(row, key)?); }
+        for row in rows(doc, part)?.iter().filter(|row| word(row, "line") != "corrections") {
+            let own = names.map(|name| word(row, name));
+            check.same(&own.join(":"), told.remove(&own).unwrap_or(0), num(row.at("prior")?, "then")?);
         }
-        for ((element, line), amount) in told { check.same(&format!("{element}:{line}"), amount, 0); }
+        for (own, amount) in told { check.same(&own.join(":"), amount, 0); }
     }
-    let mut told: BTreeMap<&str, i128> = BTreeMap::new();
-    for row in rows(last, "equity")? { if !matches!(word(row, "line")?, "corrections" | "change-of-rules" | "opening") { told.insert(word(row, "line")?, maybe(row, "amount")?.unwrap_or(0)); } }
-    for row in rows(doc, "equity")? {
-        if let Some(amount) = told.remove(word(row, "line")?) { check.same(&format!("net-assets:{}", word(row, "line")?), amount, num(row.at("prior")?, "then")?); }
+    let goods: BTreeMap<[&str; 2], &J> = rows(last, "resources")?.iter().filter(|row| row.get("merged").is_none()).map(|row| ([word(row, "item"), word(row, "place")], row)).collect();
+    for row in rows(doc, "resources")?.iter().filter(|row| row.get("merged").is_none()) {
+        let own = [word(row, "item"), word(row, "place")];
+        let (Some(told), then) = (goods.get(&own), row.at("prior")?.at("then")?) else { continue };
+        check.same(&own.join(":"), num(told, "closing")?, num(then, "closing")?);
+        check.same(&own.join(":"), num(told.at("cost")?, "closing")?, num(then, "cost")?);
     }
-    let mut goods: BTreeMap<(&str, &str), (i128, i128)> = BTreeMap::new();
-    for row in rows(last, "resources")? { goods.insert((word(row, "item")?, word(row, "place")?), (num(row, "closing")?, num(row, "cost")?)); }
-    for row in rows(doc, "resources")? {
-        let (item, place) = (word(row, "item")?, word(row, "place")?);
-        let (units, cost) = goods.remove(&(item, place)).unwrap_or((0, 0));
-        let then = row.at("prior")?.at("then")?;
-        check.same(&format!("{item}:{place}"), units, num(then, "closing")?);
-        check.same(&format!("{item}:{place}:cost"), cost, num(then, "cost")?);
-    }
-    for ((item, place), (units, cost)) in goods {
-        check.same(&format!("{item}:{place}"), units, 0);
-        check.same(&format!("{item}:{place}:cost"), cost, 0);
-    }
-    check.main("net-assets", num(last.at("result")?, "net")?, num(doc.at("result")?.at("prior")?.at("then")?, "net")?);
+    check.same("net", num(last.at("result")?, "net")?, num(doc.at("result")?.at("prior")?.at("then")?, "net")?);
     Ok(check)
 }

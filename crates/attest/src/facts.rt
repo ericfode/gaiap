@@ -1,0 +1,234 @@
+use std::collections::BTreeMap;
+use ledger::chart::{Class, Element};
+use ledger::model::{Cell, Entry, Journal, NONE, Sym};
+
+pub struct Counter {
+    pub name: &'static str,
+    pub unit: &'static str,
+}
+
+const fn counter(name: &'static str, unit: &'static str) -> Counter { Counter { name, unit } }
+
+pub const EARNED: usize = 0;
+pub const EXCHANGE: usize = 1;
+pub const CRAFTED: usize = 2;
+pub const MISSIONS: usize = 3;
+pub const MINED: usize = 4;
+pub const LOST: usize = 5;
+pub const TRADES: usize = 6;
+pub const TIME: usize = 7;
+
+pub const COUNTERS: [Counter; 16] = [
+    counter("credits_earned", "cr"), counter("exchange_credits_earned", "cr"), counter("items_crafted", "item"), counter("missions_completed", "mission"),
+    counter("ore_mined", "item"), counter("ships_lost", "ship"), counter("trades_completed", "trade"), counter("time_played", "s"),
+    counter("damage_dealt", "point"), counter("distance_traveled", "distance"), counter("jumps_completed", "jump"), counter("pirates_destroyed", "ship"),
+    counter("ships_destroyed", "ship"), counter("systems_explored", "system"), counter("times_docked", "docking"), counter("wormholes_traversed", "passage"),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Why {
+    Counts,
+    Undated,
+    Faction,
+    Terms,
+    Service,
+    Refuelled,
+    Resting,
+    Facility,
+    Built,
+    Taken,
+}
+
+pub const LEFT_OUT: [(Why, &str); 9] = [
+    (Why::Undated, "undated"), (Why::Faction, "faction-order"), (Why::Terms, "on-account"), (Why::Service, "other-service"), (Why::Refuelled, "refuelling"),
+    (Why::Resting, "resting-order"), (Why::Facility, "by-a-facility"), (Why::Built, "asset-built"), (Why::Taken, "taken-not-destroyed"),
+];
+
+const PAID_BY_THE_GAME: [&str; 4] = ["fare", "mission", "rescue", "salvage"];
+const MISSION: [&str; 2] = ["mission", "rescue"];
+const TAKEN: [&str; 6] = ["boarding", "capture", "given-up", "robbery", "seizure", "theft"];
+
+pub struct Fact {
+    pub counter: usize,
+    pub why: Why,
+    pub pilot: Sym,
+    pub at: Option<u64>,
+    pub amount: i128,
+    pub entry: Sym,
+}
+
+pub fn facts(j: &Journal, known: u64) -> Vec<Fact> {
+    let heard = |e: &Entry| e.admitted.is_none_or(|at| at <= known);
+    let mut later: BTreeMap<Sym, Vec<&Entry>> = BTreeMap::new();
+    for e in j.entries.iter().filter(|e| !e.corrects.is_none() && heard(e)) {
+        let mut first = e;
+        while let Some(prior) = j.find(first.corrects) { first = prior; }
+        later.entry(first.id).or_default().push(e);
+    }
+    let marks = Marks::of(j);
+    let mut out = Vec::new();
+    for e in j.entries.iter().filter(|e| e.corrects.is_none() && heard(e)) {
+        let mut deal = Deal { j, marks: &marks, first: e, sums: BTreeMap::new(), tills: BTreeMap::new(), traded: 0, fuel: 0, carried: false, passed: false, rests: false, cause: None };
+        deal.read(e);
+        for next in later.get(&e.id).into_iter().flatten() { deal.read(next); }
+        deal.tell(&mut out);
+    }
+    out
+}
+
+struct Marks {
+    orders: BTreeMap<Sym, bool>,
+    facilities: BTreeMap<Sym, bool>,
+    purses: BTreeMap<Sym, Sym>,
+}
+
+impl Marks {
+    fn of(j: &Journal) -> Marks {
+        let mut marks = Marks { orders: BTreeMap::new(), facilities: BTreeMap::new(), purses: BTreeMap::new() };
+        for cell in &j.cells {
+            match j.text(cell.account) {
+                "memo:open:ask" | "memo:open:bid" => { marks.orders.insert(cell.at.lot, true); }
+                "asset:cash" => if let Some(owner) = j.text(cell.at.place).strip_prefix("wallet") {
+                    marks.purses.insert(cell.at.place, j.names.find(owner.trim_start_matches(':')).unwrap_or(NONE));
+                },
+                _ => {}
+            }
+        }
+        for e in &j.entries {
+            if e.moves.iter().any(|m| j.text(j.cells[m.to as usize].account) == "memo:open:busy") { marks.facilities.insert(e.at.lot, true); }
+        }
+        marks
+    }
+}
+
+struct Step<'a> {
+    e: &'a Entry,
+    a: Cell,
+    b: Cell,
+    source: &'static Class,
+    sink: &'static Class,
+    pilot: Sym,
+    amount: i128,
+}
+
+struct Deal<'a> {
+    j: &'a Journal,
+    marks: &'a Marks,
+    first: &'a Entry,
+    sums: BTreeMap<(usize, Why, Sym), i128>,
+    tills: BTreeMap<Sym, i128>,
+    traded: i128,
+    fuel: i128,
+    carried: bool,
+    passed: bool,
+    rests: bool,
+    cause: Option<&'a str>,
+}
+
+impl<'a> Deal<'a> {
+    fn read(&mut self, e: &'a Entry) {
+        let j = self.j;
+        for m in &e.moves {
+            for (from, to, amount) in [(m.from, m.to, m.amount as i128), (m.to, m.from, -(m.amount as i128))] {
+                let (a, b) = (j.cells[from as usize], j.cells[to as usize]);
+                let step = Step { e, a, b, source: j.class(from), sink: j.class(to), pilot: a.at.actor.or(b.at.actor).or(e.at.actor), amount };
+                match j.text(a.unit).split_once(':') {
+                    None => self.credits_or_time(&step),
+                    Some(("item", item)) => self.goods(&step, item),
+                    Some(("metric", name)) => self.result(&step, name),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn credits_or_time(&mut self, step: &Step<'a>) {
+        let service = self.word(step.a.account);
+        if step.sink.code == "asset:cash" {
+            *self.tills.entry(step.b.at.place).or_insert(0) += step.amount;
+            self.passed |= step.source.code == "asset:cash";
+        }
+        if step.sink.element == Element::Time && !["time:available", "time:offline"].contains(&step.sink.code) { self.add(TIME, Why::Counts, step.pilot, step.amount); }
+        match step.source.code {
+            "revenue:goods" => self.earn(true, step.sink.code, step.b.at.place, step.pilot, step.amount),
+            "revenue:service" if !PAID_BY_THE_GAME.contains(&service) => self.add(EARNED, Why::Service, step.pilot, step.amount),
+            "revenue:service" => {
+                self.earn(false, step.sink.code, step.b.at.place, step.pilot, step.amount);
+                if MISSION.contains(&service) { self.add(MISSIONS, Why::Counts, step.pilot, step.amount); }
+            }
+            "asset:plant" | "revenue:gain" if self.j.text(step.e.kind) == "sell" && step.sink.code == "asset:cash" => self.earn(false, step.sink.code, step.b.at.place, step.pilot, step.amount),
+            _ => {}
+        }
+    }
+
+    fn goods(&mut self, step: &Step<'a>, item: &str) {
+        let lot = step.a.at.lot.or(step.e.at.lot);
+        let asset = [step.source.code, step.sink.code].contains(&"held:service");
+        self.rests |= self.marks.orders.contains_key(&lot);
+        self.carried |= step.source.element == Element::Held && step.sink.element == Element::Held;
+        match (step.source.code, step.sink.code) {
+            ("in:mined", _) => self.add(MINED, Why::Counts, step.pilot, step.amount),
+            ("in:made", _) => {
+                let why = if asset { Why::Built } else if self.marks.facilities.contains_key(&lot) { Why::Facility } else { Why::Counts };
+                self.add(CRAFTED, why, step.pilot, step.amount);
+            }
+            ("in:bought", _) if !asset => {
+                self.traded += step.amount;
+                if item == "fuel" { self.fuel += step.amount; }
+            }
+            (_, "out:sold") if !asset => self.traded += step.amount,
+            ("held:service", "out:lost") if ship(self.j.text(lot)) => {
+                let cells = step.e.moves.iter().flat_map(|m| [m.from, m.to]);
+                self.cause = self.cause.or(cells.filter(|cell| self.j.class(*cell).code == "expense:loss").map(|cell| self.word(self.j.cells[cell as usize].account)).next());
+                self.add(LOST, Why::Counts, step.pilot, step.amount);
+            }
+            _ => {}
+        }
+    }
+
+    fn result(&mut self, step: &Step<'a>, name: &str) {
+        let counter = COUNTERS.iter().position(|known| known.name == name).filter(|at| *at > TIME);
+        if let (Some(counter), "outcome:achieved") = (counter, step.sink.code) { self.add(counter, Why::Counts, step.pilot, step.amount); }
+    }
+
+    fn word(&self, account: Sym) -> &'a str { self.j.text(account).split(':').nth(2).unwrap_or("") }
+
+    fn add(&mut self, counter: usize, why: Why, pilot: Sym, amount: i128) { *self.sums.entry((counter, why, pilot)).or_insert(0) += amount; }
+
+    fn earn(&mut self, exchange: bool, paid: &str, till: Sym, pilot: Sym, amount: i128) {
+        let owner = self.marks.purses.get(&till).copied();
+        let why = if paid != "asset:cash" { Why::Terms } else if owner.is_none() { Why::Faction } else { Why::Counts };
+        let pilot = owner.unwrap_or(NONE).or(pilot);
+        self.add(EARNED, why, pilot, amount);
+        if exchange { self.add(EXCHANGE, why, pilot, amount); }
+    }
+
+    fn tell(mut self, out: &mut Vec<Fact>) {
+        self.trade();
+        for ((counter, why, pilot), amount) in &self.sums {
+            let amount = if [MISSIONS, TRADES].contains(counter) { (*amount > 0) as i128 } else { *amount };
+            let taken = *counter == LOST && self.cause.is_some_and(|cause| TAKEN.contains(&cause));
+            let why = if self.first.effective.is_none() { Why::Undated } else if taken { Why::Taken } else { *why };
+            if amount > 0 { out.push(Fact { counter: *counter, why, pilot: *pilot, at: self.first.effective, amount, entry: self.first.id }); }
+        }
+    }
+
+    fn trade(&mut self) {
+        let actor = self.first.at.actor;
+        let tills: Vec<(Sym, i128)> = self.tills.iter().map(|till| (*till.0, *till.1)).filter(|till| till.1 != 0).collect();
+        let among_us = self.traded == 0 && self.carried && self.passed && !tills.is_empty();
+        if among_us {
+            for (till, change) in &tills { if *change > 0 { self.earn(true, "asset:cash", *till, actor, *change); } }
+        }
+        if self.traded <= 0 && !among_us { return; }
+        let owner = tills.iter().filter_map(|till| self.marks.purses.get(&till.0)).copied().find(|owner| !among_us || owner.is_none() || *owner == actor);
+        let why = match owner {
+            _ if self.rests && !among_us => Why::Resting,
+            None => if tills.is_empty() { Why::Terms } else { Why::Faction },
+            Some(_) => if self.fuel > 0 && self.fuel == self.traded { Why::Refuelled } else { Why::Counts },
+        };
+        self.add(TRADES, why, owner.unwrap_or(NONE).or(actor), 1);
+    }
+}
+
+fn ship(lot: &str) -> bool { lot.strip_prefix("ship").is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric())) }
