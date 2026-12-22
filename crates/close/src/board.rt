@@ -13,6 +13,7 @@ use crate::open::Root;
 use crate::origin::{Bag, inherits};
 use crate::outcomes::{ACHIEVED, Outcomes};
 use crate::things::Things;
+use crate::tills::Tills;
 use crate::values::SUPPLY;
 use crate::view::View;
 use crate::weak::Weak;
@@ -53,6 +54,7 @@ pub struct Board {
     pub goals: BTreeMap<usize, usize>,
     pub supplies: BTreeMap<usize, usize>,
     pub things: Things,
+    pub tills: Tills,
     shelves: BTreeMap<(String, String), usize>,
 }
 
@@ -170,7 +172,7 @@ impl Board {
         }
         if now.endless { verdicts[2].friendly = None; }
         let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, apart: 2, solvent: 3, debts: 4, purposes: vec![NOWHERE; scene.purposes.parts.len()],
-            places: vec![NOWHERE; scene.places.parts.len()], lives: (0..scene.purposes.parts.len()).map(|i| scene.purposes.lives(f, i)).collect(), goals: BTreeMap::new(), supplies: BTreeMap::new(), things: Things::new(f, now), shelves: BTreeMap::new() };
+            places: vec![NOWHERE; scene.places.parts.len()], lives: (0..scene.purposes.parts.len()).map(|i| scene.purposes.lives(f, i)).collect(), goals: BTreeMap::new(), supplies: BTreeMap::new(), things: Things::new(f, now), tills: Tills::default(), shelves: BTreeMap::new() };
         for i in 0..scene.purposes.tree.known {
             if f.p.purposes[i].aim != "earn" { continue; }
             board.purposes[i] = verdicts.len();

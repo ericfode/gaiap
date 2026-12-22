@@ -471,14 +471,18 @@ class Run:
         plain = split(cost, [row.amount for row in paid])
         if whole or len(booked) < 2 or set(booked) - set(units):
             return plain
-        steps = sorted((way(row) is None, k, row.at, row.index, way(row), some) for row in goods for k, some in ([(0, row.amount)] if way(row) is None else self.deck.steps(lead, row, self.stands)))
-        steps = [step[4:] for step in steps]
+        steps = [(way(row), some) for row, some in self.in_steps(lead, goods)]
         before, now = let_go(sum(row.amount for row in paid), steps), let_go(cost, steps)
         parts = {to: had + now[to] - before[to] for to, had in booked.items()}
         if min(parts.values()) < 0 or any(now[to] != before[to] for to in set(units) - set(parts)):
             return plain
         own = {to: iter(split(part, [row.amount for row in paid if way(row) == to])) for to, part in parts.items()}
         return [next(own[way(row)]) for row in paid]
+
+    def in_steps(self, lead, goods):
+        lasting = lambda row: self.deck.homes[row.move.b] is None
+        steps = sorted(((lasting(row), k, row.at, row.index), row, some) for row in goods for k, some in ([(0, row.amount)] if lasting(row) else self.deck.steps(lead, row, self.stands)))
+        return [(row, some) for _, row, some in steps]
 
     def leave(self, lead, home, rows, pot):
         paid, fixed, goods, made, typed, sent, over = self.sorted_out(rows)
@@ -509,12 +513,17 @@ class Run:
         if units > ready and not whole:
             added(tags, {("bare", home[1], self.deck.owner(goods[0].entry, goods[0].move)): units - ready})
             self.short += units - ready
-        for left, some in ((units, goods), (sum(row.amount for row in made), made)):
-            if some is made and made:
-                tags, pool.tags, pool.units = pool.tags, {}, 0
-            for row in some:
-                legs.append((row, 0, drawn(pool.pot, next(rest)), taken(tags, row.amount, left), row.amount))
-                left -= row.amount
+        marks, left = collections.defaultdict(dict), units
+        for row, some in self.in_steps(lead, goods):
+            added(marks[row[:3:2]], taken(tags, some, left))
+            left -= some
+        for row in goods:
+            legs.append((row, 0, drawn(pool.pot, next(rest)), marks[row[:3:2]], row.amount))
+        if made:
+            tags, pool.tags, pool.units, left = pool.tags, {}, 0, sum(row.amount for row in made)
+        for row in made:
+            legs.append((row, 0, drawn(pool.pot, next(rest)), taken(tags, row.amount, left), row.amount))
+            left -= row.amount
         for row in typed if made and not pool.fed else ():
             legs.append((row, 0, {}, {("bare", told(row.move.a), self.deck.owner(row.entry, row.move)): row.amount}, 0))
         if not sent:

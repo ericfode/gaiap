@@ -51,8 +51,18 @@ pub struct Spot {
     fresh: u64,
 }
 
+pub struct Look {
+    pub spot: usize,
+    pub at: usize,
+    pub time: u64,
+    pub booked: i128,
+    pub gone: bool,
+}
+
 pub struct Counts {
     pub spots: Vec<Spot>,
+    pub looks: Vec<Look>,
+    pub of: Vec<usize>,
     pub strays: BTreeMap<usize, bool>,
     pub began: Option<u64>,
     index: BTreeMap<Key, usize>,
@@ -137,7 +147,7 @@ impl Counts {
             found.insert(key.clone(), (lot.place, lot.name, Vec::new()));
             wholes.insert(key, lot);
         }
-        let mut counts = Counts { spots: Vec::new(), strays: BTreeMap::new(), began: None, index: BTreeMap::new(), jobs: BTreeMap::new(), lots: BTreeMap::new() };
+        let mut counts = Counts { spots: Vec::new(), looks: Vec::new(), of: Vec::new(), strays: BTreeMap::new(), began: None, index: BTreeMap::new(), jobs: BTreeMap::new(), lots: BTreeMap::new() };
         let mut cells = Marked { of: vec![usize::MAX; size], mark: vec![usize::MAX; size], register: vec![usize::MAX; size], whole: vec![Vec::new(); size] };
         for (key, (place, lot, own)) in found {
             for cell in &own { cells.of[*cell] = counts.spots.len(); }
@@ -161,6 +171,7 @@ impl Counts {
             if let Some(at) = counts.index.get(&key) { counts.spots[*at].cost += view.closing(cell); counts.spots[*at].costs.push(cell); }
         }
         counts.follow(f, view, &cells);
+        counts.of = cells.of;
         counts
     }
 
@@ -245,6 +256,7 @@ impl Counts {
             let count = Count { time: now.time, seen, before: after - booked - row.booked, after, entry: *at };
             if self.began.is_some_and(|began| now.time - began <= row.fresh) && seen >= count.before { row.shown = Some(now.time); }
             if !beyond {
+                self.looks.push(Look { spot: *spot, at: *at, time: now.time, booked, gone: whole.is_some() && seen == 0 });
                 row.last = Some(count);
                 row.gained = 0;
                 continue;

@@ -22,6 +22,7 @@ use crate::purchases::Purchase;
 use crate::rounds::Rounds;
 use crate::states::{Held, Item, certain, weigh};
 use crate::things::{Sums, Takes, Things, meets};
+use crate::tills::Tills;
 use crate::trips::Trip;
 use crate::trust::Trust;
 use crate::weak::said;
@@ -418,6 +419,7 @@ pub struct Findings<'a, 'b> {
 
 pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) -> (Vec<Doubt>, Vec<(usize, &'static str)>) {
     let mut out = Vec::new();
+    board.tills = Tills::new(scene, board, found.counts);
     let mut ladder = Ladder::new(found.worths);
     let mut held = Held::new(scene.weak);
     let bare = unpriced(scene, board, found.blanks, &mut ladder, &mut held);
@@ -434,7 +436,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings, lanes: Lanes) 
     late(board, found.lates, &mut rest);
     let items: Vec<Item> = scene.weak.starts.iter().map(|start| weigh(scene, board, found.counts, &held, *start)).collect();
     let guests = odd.values().map(|odd| (odd.doubt.party, odd.guest(board))).collect();
-    let mut rounds = Rounds::new(scene, board, (gifts(scene.f, found.forth, found.bought), guests), lanes, items);
+    let mut rounds = Rounds::new(scene, board, found.counts, (gifts(scene.f, found.forth, found.bought), guests), lanes, items);
     unsupported(scene, board, &mut rounds, &ladder, &mut out);
     overlooked(scene, board, found.counts, &mut out);
     out.extend(odd.into_values().filter_map(|odd| odd.show(scene, board)));
@@ -693,7 +695,7 @@ fn came_from(scene: &Scene, board: &Board, root: &Root, rest: i128, doubt: &mut 
     }
 }
 
-fn keeper(scene: &Scene, work: &BTreeMap<Sym, Sym>, lot: Sym) -> Sym {
+pub fn keeper(scene: &Scene, work: &BTreeMap<Sym, Sym>, lot: Sym) -> Sym {
     if lot.is_none() { return NONE; }
     work.get(&lot).copied().unwrap_or_else(|| scene.now.origins.owner(lot))
 }

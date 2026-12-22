@@ -91,6 +91,8 @@ impl<'a> Crew<'a> {
         if keepers.len() > 1 { self.keepers[m.from as usize] } else { keepers.first().copied() }
     }
 
+    pub fn keeper(&self, cell: usize) -> Option<&'a str> { self.keepers[cell] }
+
     pub fn team(&self, who: Option<&str>, time: Option<u64>, purposes: &Cut, f: &Frame) -> Vec<usize> {
         let Some(who) = who else { return Vec::new() };
         (0..purposes.tree.known).filter(|node| self.worked.contains(&(who, *node)) && self.begun(*node, time, purposes, f)).collect()

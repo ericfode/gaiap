@@ -10,7 +10,7 @@ use crate::lines::line;
 use crate::origin::{Bag, put, unnamed};
 use crate::passes::LOST;
 use crate::purchases::tied;
-use crate::replay::{Deck, Land, Mark, NO, Tags, tag};
+use crate::replay::{Deck, Land, Mark, Missed, NO, Tags, Unseen, tag};
 use crate::states::{Case, Face, Guests, host};
 use crate::things::Takes;
 use crate::trust::{BORROWED, odd, recent};
@@ -21,6 +21,7 @@ const LINES: [(&str, &str); 4] = [("out:sold", "cost-of-sales"), ("out:used", "s
 pub struct Follow {
     pub gains: BTreeMap<usize, i128>,
     pub lost: BTreeMap<usize, i128>,
+    pub won: BTreeMap<usize, i128>,
     pub blind: BTreeMap<(usize, Sym), i128>,
     pub bare: BTreeMap<(usize, Sym), i128>,
     pub sold: BTreeMap<usize, i128>,
@@ -51,7 +52,7 @@ fn apart(was: Option<&Land>, is: &Land) -> Tags {
 
 impl Follow {
     pub fn verdicts(&self, board: &Board) -> BTreeSet<usize> {
-        let sums = [&self.gains, &self.lost, &self.sold].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| *sum.0);
+        let sums = [&self.gains, &self.lost, &self.won, &self.sold].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| *sum.0);
         let goods = [&self.blind, &self.bare].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| sum.0.0);
         let guests = self.guests.values().any(|sums| *sums != [0; 2]).then_some(board.apart);
         sums.chain(goods).chain(guests).chain(self.cases.iter().flat_map(|case| case.verdicts(board))).collect()
@@ -235,11 +236,34 @@ impl Follow {
         self.charge(scene, board, spot, name, -spot.sign * cost);
     }
 
-    fn miss(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) { for v in self.touched(scene, board, spot, true) { count(&mut self.lost, v, spot.sign * cost); } }
+    fn miss(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) {
+        for v in self.touched(scene, board, spot, true) { count(&mut self.lost, v, spot.sign * cost); }
+        count(&mut self.won, board.solvent, spot.sign * cost);
+    }
+
+    pub fn lack(&mut self, scene: &Scene, board: &Board, deck: &Deck, row: &Missed) {
+        let (at, shelf, land) = (row.at, deck.shelf(row.spot), &row.land);
+        let spot = Spot { start: scene.f.chain(at), code: "out:missing", party: NONE, sign: 1, during: scene.now.during(at), purpose: NONE, place: deck.place(row.spot) };
+        self.store(scene, board, &spot, shelf, -land.cost);
+        self.miss(scene, board, &spot, land.cost);
+        self.bear(scene, board, &spot, shelf, &land.parts);
+        self.mark(scene, board, &spot, &land.tags);
+    }
+
+    pub fn unseen(&mut self, scene: &Scene, board: &Board, deck: &Deck, row: &Unseen) {
+        let (shelf, land) = (deck.shelf(row.spot), &row.land);
+        let spot = Spot { start: 0, code: "out:missing", party: NONE, sign: 1, during: true, purpose: NONE, place: deck.place(row.spot) };
+        if land.cost > 0 {
+            for v in self.touched(scene, board, &spot, true).into_iter().chain([board.solvent]) { count(&mut self.lost, v, land.cost); }
+            if let Some(thing) = [shelf].into_iter().filter(|shelf| *shelf != NO).find_map(|shelf| board.things.of(shelf)) { count(&mut self.things, thing, land.cost); }
+        }
+        self.bear(scene, board, &spot, shelf, &land.parts);
+        self.mark(scene, board, &spot, &land.tags);
+    }
 
     fn bear(&mut self, scene: &Scene, board: &Board, spot: &Spot, end: usize, parts: &Bag) {
         let f = scene.f;
-        let open = f.open(end) || spot.code == "out:missing";
+        let open = spot.code == "out:missing" || f.open(end);
         if !open && !unnamed(f, end) && !(spot.code == "out:lost" && spot.purpose.is_none()) { return; }
         let named = if open { spot.purpose } else { NONE };
         for (who, part) in parts {

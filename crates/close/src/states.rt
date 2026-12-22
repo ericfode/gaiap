@@ -8,6 +8,7 @@ use crate::frame::{Frame, RELATED, Stage, UNKNOWN, earning, ends, latest, natura
 use crate::friends::Anew;
 use crate::origin::named;
 use crate::things::{Takes, Things};
+use crate::tills::{COST, Fate, UNITS};
 use crate::trust::{self, Stake};
 use crate::values::{share, split};
 use crate::weak::{Weak, said, told};
@@ -59,6 +60,8 @@ pub struct Case {
     pub gains: BTreeMap<usize, (i128, i128)>,
     pub lows: BTreeMap<usize, Option<(i128, i128)>>,
     pub guests: Guests,
+    pub tills: BTreeMap<usize, i128>,
+    loose: Moved,
     things: Takes,
     stakes: BTreeMap<usize, Takes>,
 }
@@ -74,9 +77,18 @@ pub struct Finding {
 
 struct Effect {
     verdicts: BTreeMap<usize, i128>,
+    ends: [BTreeMap<usize, i128>; 2],
     sales: BTreeMap<usize, i128>,
     lines: BTreeMap<usize, i128>,
     things: Takes,
+    tills: BTreeMap<usize, i128>,
+    moved: Moved,
+}
+
+#[derive(Clone, Default, PartialEq)]
+struct Moved {
+    cash: BTreeMap<(Option<u64>, usize), [i128; 2]>,
+    wares: BTreeMap<(Option<u64>, usize), [i128; 2]>,
 }
 
 type Stakes = BTreeMap<usize, Part>;
@@ -197,19 +209,59 @@ fn apart([was, is]: [Face; 2], [before, after]: [Rest; 2]) -> (i128, Guests) {
     (is.own(after) - was.own(before), guests)
 }
 
+fn plain(sums: &mut BTreeMap<usize, i128>, key: usize, amount: i128) { if amount != 0 { *sums.entry(key).or_insert(0) += amount; } }
+
 impl Effect {
-    fn new() -> Effect { Effect { verdicts: BTreeMap::new(), sales: BTreeMap::new(), lines: BTreeMap::new(), things: Takes::new() } }
+    fn new() -> Effect { Effect { verdicts: BTreeMap::new(), ends: [BTreeMap::new(), BTreeMap::new()], sales: BTreeMap::new(), lines: BTreeMap::new(), things: Takes::new(), tills: BTreeMap::new(), moved: Moved::default() } }
 
     fn add(&mut self, scene: &Scene, board: &Board, [at, index]: [usize; 2], sign: i128) {
         let (f, now) = (scene.f, scene.now);
         let (m, during) = (&f.entry(at).moves[index], now.stages[at] != Stage::Before);
         board.borne(scene, [at, index], sign, during, &mut self.verdicts);
         board.sold(scene, [at, index], sign, during, &mut self.sales);
+        if !m.clears.is_none() { self.reopen(scene, board, m, sign); }
         for (cell, delta) in ends(m) {
             board.effect(scene, cell, sign * delta, during, true, &mut self.verdicts);
             if f.money(cell) { *self.lines.entry(f.head(cell)).or_insert(0) += natural(f.class(cell).element, delta); }
+            if !self.moved.add(board, f.entry(at).effective, cell, sign, delta) { continue; }
             if let Some(thing) = board.things.of(cell) { *self.things.entry(thing).or_insert(0) -= sign * delta; }
         }
+    }
+
+    fn reopen(&mut self, scene: &Scene, board: &Board, m: &Move, sign: i128) {
+        let f = scene.f;
+        let Ok((e, root)) = f.root(m.clears) else { return };
+        let inward = f.open(root.from as usize);
+        let end = if inward { root.to } else { root.from } as usize;
+        let delta = if inward { sign } else { -sign } * m.amount as i128;
+        let basics = if f.free(end) { vec![board.solvent, board.debts] } else { vec![board.solvent] };
+        for v in &basics { plain(&mut self.verdicts, *v, delta); }
+        if let Some(row) = board.tills.root(m.clears) { return plain(&mut self.tills, row, delta); }
+        let during = e.effective.is_some_and(|time| time > scene.now.period.from);
+        let (purpose, place) = (f.text(e.at.purpose), f.text(f.cell(end).at.place));
+        let named = if during { board.named(scene, purpose, place) } else { board.orders(scene, purpose) };
+        for v in named.into_iter().chain(basics) { plain(&mut self.ends[inward as usize], v, -delta); }
+    }
+}
+
+impl Moved {
+    fn add(&mut self, board: &Board, time: Option<u64>, cell: usize, sign: i128, delta: i128) -> bool {
+        if board.tills.holds(cell) {
+            let row = self.cash.entry((time, cell)).or_insert([0; 2]);
+            *row = [row[0] + sign * delta, row[1] + sign * delta.min(0)];
+            return false;
+        }
+        let Some((ware, side)) = board.tills.ware(cell) else { return true };
+        let row = self.wares.entry((time, ware)).or_insert([0; 2]);
+        row[side] += sign * delta;
+        if side == COST && !board.tills.serves(ware) { row[UNITS] += sign * delta; }
+        side == COST
+    }
+
+    fn split(self) -> [Moved; 2] {
+        let part = |rows: BTreeMap<(Option<u64>, usize), [i128; 2]>| rows.into_iter().partition(|row| row.0.0.is_some());
+        let ((cash, later), (wares, after)) = (part(self.cash), part(self.wares));
+        [Moved { cash, wares }, Moved { cash: later, wares: after }]
     }
 }
 
@@ -247,7 +299,7 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
             *most = (*most).max(amount.abs());
         }
     }
-    let cases = states.into_iter().map(|state| state.face(board, held, start)).collect();
+    let cases = states.into_iter().map(|state| state.face(scene, board, held, start)).collect();
     Item { start, found: out, cases }
 }
 
@@ -260,7 +312,9 @@ pub fn freed(scene: &Scene, board: &Board, kept: &[(usize, &Move)], gone: &BTree
     let of = |sums: &BTreeMap<usize, i128>, v: usize| sums.get(&v).copied().unwrap_or(0);
     let gains: BTreeMap<usize, (i128, i128)> = effect.verdicts.keys().chain(effect.sales.keys()).map(|v| (*v, (of(&effect.verdicts, *v), of(&effect.sales, *v)))).filter(|row| row.1 != (0, 0)).collect();
     let lows = gains.iter().map(|(v, up)| (*v, Some(*up))).collect();
-    Case { things: effect.things, gains, lows, guests, ..Case::empty() }
+    let mut out = Case { things: effect.things, gains, lows, guests, tills: effect.tills, ..Case::empty() };
+    out.meet(scene, board, &effect.moved, (0, true));
+    out
 }
 
 pub fn anew(scene: &Scene, board: &Board, start: usize, kept: &[(usize, &Move)], face: Face, anew: &Anew) -> Case {
@@ -385,26 +439,32 @@ impl<'b> State<'b> {
         out
     }
 
-    fn face(mut self, board: &Board, held: &Held, start: usize) -> Case {
+    fn face(mut self, scene: &Scene, board: &Board, held: &Held, start: usize) -> Case {
         let none = Part::new();
         let (own, guests) = apart(self.faces, [held.rest(start), self.rest]);
         let mends = if self.keeps { 0 } else { held.mends.get(&start).copied().unwrap_or(0) };
         if own + mends != 0 || !guests.is_empty() { self.effect.verdicts.insert(board.apart, own + mends); }
         let own = held.rows.range((start, 0)..=(start, usize::MAX)).map(|row| row.0.1);
-        let touched: BTreeSet<usize> = self.effect.verdicts.keys().chain(self.effect.sales.keys()).chain(self.stakes.keys()).copied().chain(own).collect();
+        let [downs, ups] = &self.effect.ends;
+        let touched: BTreeSet<usize> = self.effect.verdicts.keys().chain(self.effect.sales.keys()).chain(self.stakes.keys()).chain(downs.keys()).chain(ups.keys()).copied().chain(own).collect();
         let (mut gains, mut lows, mut stakes) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         for v in touched {
             let (books, stake) = (held.rows.get(&(start, v)).unwrap_or(&none), self.stakes.get(&v).unwrap_or(&none));
-            let up = (self.effect.verdicts.get(&v).copied().unwrap_or(0), self.effect.sales.get(&v).copied().unwrap_or(0));
-            if up != (0, 0) { gains.insert(v, up); }
+            let of = |sums: &BTreeMap<usize, i128>| sums.get(&v).copied().unwrap_or(0);
+            let up = (of(&self.effect.verdicts), of(&self.effect.sales));
+            let best = (up.0 + of(ups), up.1 + if board.pays(v) { of(ups) } else { 0 });
+            if best != (0, 0) { gains.insert(v, best); }
             let mut takes = stake.takes.clone();
             gain(&mut takes, &books.takes, -1);
             takes.retain(|_, amount| *amount != 0);
             if !takes.is_empty() { stakes.insert(v, takes); }
             let lost = plus(stake.down, if self.keeps { books.leaves } else { Some(0) });
-            lows.insert(v, lost.zip(books.down).map(|(lost, down)| (up.0 + lost - down, up.1 - stake.fewer + books.fewer)));
+            lows.insert(v, lost.zip(books.down).map(|(lost, down)| (up.0 + of(downs) + lost - down, up.1 - stake.fewer + books.fewer)));
         }
-        Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, guests, things: self.effect.things, stakes }
+        let [moved, loose] = self.effect.moved.split();
+        let mut out = Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, guests, tills: self.effect.tills, loose, things: self.effect.things, stakes };
+        out.meet(scene, board, &moved, (0, true));
+        out
     }
 }
 
@@ -412,14 +472,67 @@ impl Case {
     pub fn like(&self, other: &Case) -> bool {
         let steps = |case: &Case| case.cuts.iter().map(|cut| cut.1).collect::<Vec<usize>>();
         let same = self.gone == other.gone && self.gains == other.gains && self.lows == other.lows && self.guests == other.guests;
-        same && self.things == other.things && self.stakes == other.stakes && steps(self) == steps(other)
+        same && self.things == other.things && self.stakes == other.stakes && self.tills == other.tills && self.loose == other.loose && steps(self) == steps(other)
     }
 
-    fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), guests: Guests::new(), things: Takes::new(), stakes: BTreeMap::new() } }
+    fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), guests: Guests::new(), tills: BTreeMap::new(), loose: Moved::default(), things: Takes::new(), stakes: BTreeMap::new() } }
 
     pub fn verdicts(&self, board: &Board) -> BTreeSet<usize> {
         let lows = self.lows.iter().filter(|low| low.1.is_none_or(|low| low != (0, 0))).map(|low| *low.0);
-        self.gains.keys().copied().chain(lows).chain((!self.guests.is_empty()).then_some(board.apart)).collect()
+        let tills = self.tills.keys().flat_map(|row| board.tills.verdicts(*row));
+        self.gains.keys().copied().chain(lows).chain((!self.guests.is_empty()).then_some(board.apart)).chain(tills).collect()
+    }
+
+    pub fn dated(&self) -> bool { self.loose == Moved::default() }
+
+    pub fn purses(&self) -> impl Iterator<Item = usize> + '_ { self.loose.cash.keys().map(|key| key.1) }
+
+    pub fn wares(&self) -> impl Iterator<Item = usize> + '_ { self.loose.wares.keys().map(|key| key.1) }
+
+    pub fn at(&self, scene: &Scene, board: &Board, moment: (u64, bool)) -> Case {
+        let mut out = Case { row: self.row, gone: self.gone, cuts: self.cuts.clone(), adds: self.adds.clone(), gains: self.gains.clone(), lows: self.lows.clone(), guests: self.guests.clone(), tills: self.tills.clone(), loose: Moved::default(), things: self.things.clone(), stakes: self.stakes.clone() };
+        out.meet(scene, board, &self.loose, moment);
+        out
+    }
+
+    fn lose(&mut self, verdict: usize, amount: i128) {
+        let low = self.lows.entry(verdict).or_insert(Some((0, 0)));
+        *low = low.map(|(money, sold)| (money - amount, sold));
+    }
+
+    fn take(&mut self, board: &Board, cell: usize, amount: i128) { if let Some(thing) = board.things.of(cell) { plain(&mut self.things, thing, amount); } }
+
+    fn meet(&mut self, scene: &Scene, board: &Board, moved: &Moved, moment: (u64, bool)) {
+        let when = |time: &Option<u64>| time.map(|time| (time, false)).unwrap_or(moment);
+        let mut unseen: BTreeMap<usize, (usize, [i128; 2])> = BTreeMap::new();
+        for ((time, cell), [delta, out]) in &moved.cash {
+            let (time, after) = when(time);
+            let fate = board.tills.fate(*cell, time, after);
+            if let Fate::Met(row) = fate {
+                plain(&mut self.tills, row, *delta);
+                continue;
+            }
+            self.take(board, *cell, -*delta);
+            if fate == Fate::Kept { continue; }
+            let row = unseen.entry(board.tills.purse(*cell)).or_insert((*cell, [0; 2]));
+            row.1 = [row.1[0] + delta, row.1[1] + out];
+        }
+        for (cell, [delta, out]) in unseen.into_values() {
+            for v in board.tills.on(cell) {
+                if delta > 0 { self.lose(v, delta); }
+                if out != 0 { self.gains.entry(v).or_insert((0, 0)).0 -= out; }
+            }
+            self.take(board, cell, delta.max(0));
+        }
+        for ((time, ware), [units, cost]) in &moved.wares {
+            let (time, after) = when(time);
+            if *units <= 0 || *cost <= 0 { continue; }
+            let Some(lost) = board.tills.lost(scene, board, *ware, time, after) else { continue };
+            for v in lost { self.lose(v, *cost); }
+            self.take(board, board.tills.body(*ware), *cost);
+        }
+        self.tills.retain(|_, amount| *amount != 0);
+        self.gains.retain(|_, up| *up != (0, 0));
     }
 
     pub fn takes(&self, board: &Board, verdict: usize) -> Takes {
