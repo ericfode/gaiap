@@ -31,7 +31,7 @@ fn job(facts: &Facts, jobs: &Jobs, work: &Work, most: usize) -> J {
     };
     let steps = legs(&work.flights);
     obj(vec![("id", s(&work.id)), ("title", s(&work.title)), ("parent", name(work.parent.as_deref().unwrap_or(""))), ("aim", name(&work.aim)), ("ships", J::Arr(ships)), ("pilots", count(work.facts.pilots)),
-        ("hoursMs", count(work.ms)), ("received", big(work.received)), ("receivedFor", words(&work.facts.received)), ("spent", big(work.spent)), ("spentOn", words(&work.facts.spent)), ("lost", big(work.lost)), ("lostBy", words(&work.facts.lost)),
+        ("hoursMs", count(work.ms)), ("received", big(work.received)), ("receivedFor", words(&work.facts.received)), ("spent", big(work.spent)), ("spentOn", words(&work.facts.spent)), ("lost", big(work.lost)), ("lostBy", words(&work.facts.lost)), ("lostGoods", J::Arr(facts.lost(&work.id).iter().map(|(item, units)| obj(vec![("item", s(item)), ("units", count(*units))])).collect())),
         ("gave", given(&work.gave, "to")), ("took", given(&work.took, "from")), ("kept", big(work.kept())), ("books", big(work.facts.books)), ("result", big(work.result)), ("perHour", maybe(work.hourly())),
         ("usual", maybe(work.usual.and_then(|usual| hourly(usual, work.ms)))), ("above", maybe(work.above())), ("plan", J::Arr(plan)), ("goals", J::Arr(goals)),
         ("trip", average(&work.flights, &steps)), ("trips", trips(work, &steps, most)), ("whole", whole), ("verdict", s(work.verdict)), ("reason", s(work.reason))])

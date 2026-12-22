@@ -73,7 +73,7 @@ impl Page {
         for (inward, whole, verb) in [(true, sum(facts, true), "came in"), (false, sum(facts, false), "went out")] {
             let mut sums: BTreeMap<(bool, String), (i128, u64)> = BTreeMap::new();
             for own in arrows(facts, "cr", inward) {
-                let row = sums.entry((own.item != "fuel" && !own.item.is_empty(), if own.item.is_empty() { own.word.clone() } else { own.item.clone() })).or_default();
+                let row = sums.entry(match own.word.as_str() { "stock" | "sales" | "equipment" => (true, own.item.clone()), "services" if !own.item.is_empty() => (false, own.item.clone()), word => (false, word.to_string()) }).or_default();
                 *row = (row.0 + own.amount, row.1 + own.count);
             }
             let mut rows: Vec<_> = sums.into_iter().collect();
@@ -110,9 +110,8 @@ impl Page {
             };
             let row = format!("  {:>left$}  {:<name$}  {:<flown$}  {pace}", credits(work.result), work.title, fleet(work));
             self.say(row.trim_end().to_string());
-            let wrecks = |kind: &str| facts.arrows.iter().filter(|row| row.unit.strip_prefix("item:") == Some(kind) && row.word == "lost" && row.job == work.id).map(|row| row.amount).sum::<i128>() as u64;
-            let gone = work.facts.lost.iter().filter(|row| *row.1 > 0).map(|(what, _)| match wrecks(what) { 0 => format!("lost {}", many(what, 2)), count => format!("{} lost {}", units(count), many(what, count)) }).collect::<Vec<_>>();
-            if !gone.is_empty() { self.say(format!("  {:>left$}  That counts {} for {}.", "", credits(work.lost), listed(&gone))); }
+            let gone: Vec<String> = facts.lost(&work.id).into_iter().map(|(what, count)| format!("{} lost {}", units(count), many(&what, count))).collect();
+            if work.lost > 0 { self.say(format!("  {:>left$}  That counts {} for {}.", "", credits(work.lost), if gone.is_empty() { "losses".to_string() } else { listed(&gone) })); }
         }
         if !facts.hands.is_empty() { self.say("  Goods that one job hands to the next count at what they would have cost outside.".to_string()); }
         let whole = facts.policy.period.to - facts.policy.period.from;

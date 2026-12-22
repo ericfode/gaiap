@@ -158,7 +158,7 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
     let notes = Notes::new(&scope);
     let mut jobs = jobs(&table);
     let whose = |sym| whose(&followed.named(sym));
-    let bought = |at: u32| Some(followed.labels.origins[at as usize].origin).filter(|origin| scope.text(origin.unit) == "cr" && ["bought", "paid"].contains(&origin.source));
+    let bought = |at: u32| Some(followed.labels.origins[at as usize].origin).filter(|origin| scope.text(origin.unit) == "cr" && ["bought", "paid"].contains(&origin.source) && origin.what != "distributed");
     for at in 0..followed.labels.origins.len() {
         let Some(origin) = bought(at as u32) else { continue };
         *jobs.entry(whose(origin.job)).or_default().spent.entry(origin.what.to_string()).or_default() += followed.labels.origins[at].added.amount;
@@ -183,6 +183,9 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
 impl<'a> Facts<'a> {
     pub fn trust(&self) -> &Trust { &self.books.trust }
     pub fn questions(&self) -> &[Question<'a>] { &self.books.questions }
+    pub fn lost(&self, job: &str) -> Vec<(String, u64)> {
+        self.arrows.iter().filter(|row| row.job == job && row.word == "lost").filter_map(|row| Some((row.unit.strip_prefix("item:")?.to_string(), size(row.amount)))).collect()
+    }
     pub fn free(&self) -> i128 { self.credits.end - self.aside - self.policy.reserve as i128 }
 }
 
@@ -250,9 +253,8 @@ fn bought_goods(followed: &flows::Facts) -> BTreeMap<Spot, Lump> {
 }
 
 fn arrows(table: &Table) -> Vec<Arrow> {
-    let ends = ["credits", "stock"];
-    table.went.iter().filter(|row| ends.contains(&row.from.as_str()) != ends.contains(&row.to.as_str())).map(|row| {
-        let inward = ends.contains(&row.to.as_str());
+    table.went.iter().filter(|row| row.unit == "cr" || row.unit.starts_with("item:")).map(|row| {
+        let inward = row.to == if row.unit == "cr" { "credits" } else { "stock" };
         Arrow { unit: row.unit.clone(), inward, word: if inward { &row.from } else { &row.to }.clone(), item: text(&row.what), job: whose(&row.job), amount: row.amount, count: row.seen.count }
     }).collect()
 }

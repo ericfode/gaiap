@@ -5,7 +5,7 @@ use crate::facts::{Facts, Question, SHARED, Spot};
 use crate::idle::Idle;
 use crate::jobs::Jobs;
 use crate::shape::{Row, list, maybe, name};
-use crate::words::{credits, day, listed, long, many, ship, some, title, units};
+use crate::words::{credits, day, listed, long, many, ship, some, thing, title, units};
 
 pub struct Ask {
     pub kind: &'static str,
@@ -64,7 +64,7 @@ fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
         "unseen" => format!("Nobody has heard of {} for long: the last word was on {}. Is it still there?", ship(row.lot), row.since.map_or("no day".to_string(), day)),
         "no-purpose" => format!("{worth} was booked without a job, in {}. What was it for?", if row.count == 1 { lot } else { count("entry").replace("entrys", "entries") }),
         "no-time" => format!("Nobody said when {} happened. It counts nowhere until then.", if row.count == 1 { lot } else { count("entry").replace("entrys", "entries") }),
-        _ => format!("Nobody recorded {} for {}. The goal is {}.", many(row.item, 2), known(if row.purpose.is_empty() { SHARED } else { row.purpose }), units(amount.unsigned_abs() as u64)),
+        _ => format!("Nobody recorded {} for {}. The goal is {}.", thing(row.item), known(if row.purpose.is_empty() { SHARED } else { row.purpose }), units(amount.unsigned_abs() as u64)),
     }
 }
 
