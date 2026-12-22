@@ -25,6 +25,8 @@ impl Open<'_> {
     pub fn live(&self) -> bool { self.marks > 0 || self.aside > 0 || self.owed > 0 || self.noted > 0 }
 
     pub fn work(&self) -> bool { WORKS.contains(&self.kind) }
+
+    pub fn doubt(&self) -> bool { self.marks > 0 && ["unresolved", "uncertain"].contains(&self.kind) }
 }
 
 pub fn read<'a>(scope: &Scope<'a>) -> BTreeMap<(Sym, Sym), Open<'a>> {

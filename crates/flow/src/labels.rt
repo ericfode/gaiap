@@ -34,6 +34,7 @@ pub struct Source<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Way<'a> {
+    pub unit: Sym,
     pub end: End,
     pub class: usize,
     pub detail: &'a str,
@@ -127,6 +128,14 @@ pub struct Shelf {
     pub used: u64,
 }
 
+#[derive(Debug, Clone)]
+pub struct Turned {
+    pub step: Step,
+    pub strands: Vec<(u32, u32, u64)>,
+    pub born: (u32, u64),
+    pub filled: Parts,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Turn<'a> {
     job: Sym,
@@ -150,6 +159,9 @@ pub struct Labels<'a, 'b> {
     born: BTreeMap<Origin<'a>, u32>,
     placed: BTreeMap<(Sym, &'a str, Sym), u32>,
     sales: Vec<(&'a str, u32, u64)>,
+    taping: bool,
+    short: (u32, u64),
+    pub tape: Vec<Turned>,
     pub origins: Vec<Source<'a>>,
     pub ends: BTreeMap<(u32, Way<'a>), Sum>,
     pub books: BTreeMap<Line<'a>, Sum>,
@@ -200,8 +212,8 @@ impl<'a> Batch<'a> {
 }
 
 impl<'a, 'b> Labels<'a, 'b> {
-    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>) -> Labels<'a, 'b> {
-        Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), origins: Vec::new(),
+    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> Labels<'a, 'b> {
+        Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
             ends: BTreeMap::new(), books: BTreeMap::new(), holes: BTreeMap::new(), handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
             before: BTreeMap::new(), after: BTreeMap::new(), shelves: vec![Shelf::default(); tanks.keys.len()], takers: BTreeMap::new() }
     }
@@ -220,20 +232,25 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     pub fn paint(&mut self, step: &Step, parts: Parts) -> R<Parts> {
         let turn = self.turn(step);
-        let parts = if step.from == NO { vec![(self.birth(step, &turn), step.amount)] } else { parts };
+        let mut born = std::mem::replace(&mut self.short, (NO, 0));
+        if step.from == NO { born = (self.birth(step, &turn), step.amount); }
+        let parts = if step.from == NO { vec![born] } else { parts };
         self.shelve(step, &turn);
         let stays = match turn.end {
             None | Some(End::Lost | End::Wasted | End::Returned) => turn.job.is_none(),
             Some(end) => end == End::Unexplained,
         };
-        let mut out = Parts::new();
+        let (mut out, mut strands) = (Parts::new(), Vec::new());
         for (colour, amount) in parts {
             let old = self.label(colour);
             let owner = if stays { old.owner } else { turn.job };
             let new = Label { origin: old.origin, owner, batch: self.batch(step, &turn, &old, owner) };
             self.tell(step, &turn, &old, &new, amount)?;
-            plus(&mut out, self.colour(new), amount)?;
+            let next = self.colour(new);
+            plus(&mut out, next, amount)?;
+            if self.taping { strands.push((colour, next, amount)); }
         }
+        if self.taping { self.tape.push(Turned { step: *step, strands, born, filled: Parts::new() }); }
         Ok(out)
     }
 
@@ -241,10 +258,12 @@ impl<'a, 'b> Labels<'a, 'b> {
         let key = *self.tanks.key(step.from);
         let (job, _) = self.who(step);
         let what = if key.item.is_empty() { self.scope.names(self.moved(step).from).0 } else { key.item };
-        self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, short)
+        self.short = (self.arise(step, Origin { unit: key.unit, source: "overdrawn", what, place: key.place, job, party: NONE }, short), short);
+        self.short.0
     }
 
     pub fn filled(&mut self, step: &Step, parts: &[(u32, u64)]) {
+        if let Some(turned) = self.tape.last_mut() { turned.filled = parts.to_vec(); }
         if !self.scope.inside(step.rank) { return; }
         for (colour, amount) in parts {
             let label = self.label(*colour);
@@ -290,8 +309,7 @@ impl<'a, 'b> Labels<'a, 'b> {
     pub fn close(&mut self, pots: &[Pot]) {
         for (tank, colour, amount) in held(self.tanks, pots) {
             let (label, key, size) = (self.label(colour), self.tanks.keys[tank], amount as i128);
-            let way = Way { end: End::Held, class: key.class, detail: key.detail, item: key.item, place: key.place, lot: key.lot, job: label.owner };
-            self.ends.entry((label.origin, way)).or_default().amount += size;
+            self.ends.entry((label.origin, self.rests(tank as u32, label.owner))).or_default().amount += size;
             let unit = self.scope.text(key.unit);
             let kind = if unit == "cr" { Kind::Money } else if unit.starts_with("item:") { Kind::Goods } else { Kind::Blank };
             self.batches[label.batch as usize].held.add(kind, size);
@@ -319,7 +337,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         self.arise(step, origin, step.amount)
     }
 
-    fn how(&self, step: &Step) -> &'a str {
+    pub fn how(&self, step: &Step) -> &'a str {
         let scope = self.scope;
         let m = self.moved(step);
         let explained = scope.class(m.from).code == "equity:unidentified" && !m.clears.is_none();
@@ -377,7 +395,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let Some(end) = turn.end else { return Ok(()) };
         self.batches[new.batch as usize].fate(end).add(kind, size);
         if end == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, new.batch, amount)); }
-        self.tally(rank, new, if step.to == NO { self.beyond(&m, end, new.owner) } else { self.way(step.to, new.owner) }, size);
+        self.tally(rank, new, if step.to == NO { self.way_out(step, new.owner) } else { self.way(step.to, new.owner) }, size);
         let lot = self.batches[new.batch as usize].lot;
         if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
             let (name, what) = self.scope.names(m.to);
@@ -444,13 +462,19 @@ impl<'a, 'b> Labels<'a, 'b> {
         *self.takers.entry((step.from, turn.job)).or_insert(0) += step.amount;
     }
 
-    fn way(&self, tank: u32, job: Sym) -> Way<'a> {
+    pub fn way(&self, tank: u32, job: Sym) -> Way<'a> {
         let key = self.tanks.key(tank);
-        Way { end: self.tanks.end(tank).unwrap_or(End::Held), class: key.class, detail: key.detail, item: key.item, place: NONE, lot: NONE, job }
+        Way { unit: key.unit, end: self.tanks.end(tank).unwrap_or(End::Held), class: key.class, detail: key.detail, item: key.item, place: NONE, lot: NONE, job }
     }
 
-    fn beyond(&self, m: &Move, end: End, job: Sym) -> Way<'a> {
-        Way { end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.item(m.from), place: NONE, lot: NONE, job }
+    pub fn rests(&self, tank: u32, job: Sym) -> Way<'a> {
+        let (way, key) = (self.way(tank, job), self.tanks.key(tank));
+        if way.end == End::Held { Way { place: key.place, lot: key.lot, ..way } } else { way }
+    }
+
+    pub fn way_out(&self, step: &Step, job: Sym) -> Way<'a> {
+        let (m, end) = (self.moved(step), self.turn(step).end.unwrap_or(End::Returned));
+        Way { unit: self.scope.cell(m.to).unit, end, class: self.scope.journal.classes[m.to as usize], detail: self.scope.detail(m.to), item: self.scope.item(m.from), place: NONE, lot: NONE, job }
     }
 }
 

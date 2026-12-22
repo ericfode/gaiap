@@ -152,7 +152,7 @@ impl<'a> Finder<'_, 'a, '_> {
     fn shelves(&mut self) {
         let (policy, names) = (self.facts.scope.policy, &self.facts.scope.journal.names);
         for row in &self.table.stock {
-            let waits = row.lot.as_ref().and_then(|lot| names.find(lot)).is_some_and(|lot| self.open.get(&(lot, NONE)).is_some_and(Open::live));
+            let waits = row.lot.as_ref().and_then(|lot| names.find(lot)).and_then(|lot| self.open.get(&(lot, NONE))).is_some_and(|open| open.live() && (open.work() || open.doubt()));
             if waits || row.units <= 0 || self.now - row.since < self.rest { continue; }
             let place = row.place.as_deref().unwrap_or("");
             let keep: u64 = policy.keep.iter().filter(|keep| keep.item == row.item && station(policy, &keep.place) == station(policy, place)).map(|keep| keep.units).sum();
@@ -170,11 +170,12 @@ impl<'a> Finder<'_, 'a, '_> {
         for ((lot, _), row) in std::mem::take(&mut self.open) {
             let claim = if row.owed > 0 { row.owed } else { row.noted };
             let late = if row.due > 0 { row.due <= self.now as i128 } else { self.now - row.since >= idle };
-            let doubt = row.marks > 0 && ["unresolved", "uncertain"].contains(&row.kind);
-            let still = !doubt && row.aside > 0 && !row.work() && self.now - row.moved >= self.rest;
-            for (kind, holds, amount, since) in [("unresolved", doubt, row.aside, row.since), ("still-credits", still, row.aside, row.moved), ("old-claim", claim > 0 && late, claim, row.since)] {
+            let still = !row.doubt() && row.aside > 0 && !row.work() && self.now - row.moved >= self.rest;
+            let name = self.named(lot);
+            let goods: i128 = self.table.stock.iter().filter(|stock| row.doubt() && name.is_some() && stock.lot == name).map(|stock| stock.cost.unwrap_or(0)).sum();
+            for (kind, holds, amount, since) in [("unresolved", row.doubt(), row.aside + goods, row.since), ("still-credits", still, row.aside, row.moved), ("old-claim", claim > 0 && late, claim, row.since)] {
                 if !holds { continue; }
-                let (lots, job, party, what) = (seen(self.named(lot).as_deref().into_iter()), self.named(row.job), self.named(row.party), self.facts.maybe(row.kind));
+                let (lots, job, party, what) = (seen(name.as_deref().into_iter()), self.named(row.job), self.named(row.party), self.facts.maybe(row.kind));
                 let out = self.add(kind, "cr", if amount > 0 { Some(amount) } else { None }, Some(since), row.refs.seen(scope));
                 (out.lots, out.job, out.party, out.what) = (lots, job, party, what);
             }
