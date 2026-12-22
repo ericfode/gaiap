@@ -29,12 +29,12 @@ KEYS = {
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "owes": ("line",), "unpaid": ("line", "place", "purpose"), "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
-    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|units)|sold/units)",
+    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"dear/(above|count|written)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|priced|units)|sold/units)", r"jobs/(products/units|written)", r"late/before",
     r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",
-    r"notes/(admitted-late|after-the-period|commitments|count|exposure|high-limit|insurance-claims|known-later|other-purpose|seen-and-not-said|without-wear)\|.*/(amount|of)",
+    r"notes/(admitted-late|after-the-period|commitments|count|exposure|high-limit|insurance-claims|known-later|other-purpose|seen-and-not-said|suspected-repeat|without-wear)\|.*/(amount|of)",
     r"notes/(concentration\|revenue-by-place|prior-needs-restating\|verdict)/(amount|of)", r"notes/policy-change\|period-\w+/(amount|of|then|now)", r"notes/both-ways\|\w+/bought",
-    r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|renewed|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before",
-    r"purposes/(ceiling|committed)", r"rates/(atMs|fee|sold|tax)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
+    r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|renewed|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|setMs|toDate)", r"performance/before",
+    r"purposes/(ceiling|committed)", r"rates/(atMs|fee|sold|tax)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks/(depth|price)|bids/depth|pools/written)", r"checks/.*")))
 
 
 class Program:

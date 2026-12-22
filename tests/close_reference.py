@@ -1261,7 +1261,7 @@ class Close:
                 row["friendly"] = big(self.leaning(axis, name))
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds", "average", "directAverage"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
-                row.update(committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items()})
+                row.update(committed=str(committed), active=self.active(name), span="start" if self.lives(name) else "period", toDate={k: big(v) for k, v in ever.items() if k != "friendly"})
             row["prior"] = self.prior(lambda look: self.net_of(look, under))
             row.update(followed((p.entry, p.delta) for p in now.posts(now.during, lambda c: earning(c) and c in under)))
             out.append(row)

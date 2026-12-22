@@ -1018,8 +1018,8 @@ fn friends(doc: &J) -> R<Check> {
             check.same(&format!("{part}:{id}"), yes(maybe(row, "friendly")? == friendly), 1);
             let asked = format!("pays:{part}:{id}");
             if let Some(shown) = verdicts.remove(asked.as_str()) {
-                check.same(&asked, yes(shown == if whole { maybe(row.at("toDate")?, "friendly")? } else { friendly }), 1);
                 if whole { continue; }
+                check.same(&asked, yes(shown == friendly), 1);
                 check.same(&format!("{asked}:unknown"), told.get(&("shift", asked.as_str())).copied().unwrap_or(0), sums.get(&("unknown", id)).copied().unwrap_or(0));
             }
         }

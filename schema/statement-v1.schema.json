@@ -819,14 +819,8 @@
         "toDate": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["revenue", "cost", "net", "direct", "friendly"],
-          "properties": {
-            "revenue": {"$ref": "#/$defs/signed"},
-            "cost": {"$ref": "#/$defs/signed"},
-            "net": {"$ref": "#/$defs/signed"},
-            "direct": {"$ref": "#/$defs/signed"},
-            "friendly": {"$ref": "#/$defs/signed-or-none"}
-          }
+          "required": ["revenue", "cost", "net", "direct"],
+          "properties": {"revenue": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}, "net": {"$ref": "#/$defs/signed"}, "direct": {"$ref": "#/$defs/signed"}}
         },
         "prior": {"anyOf": [{"$ref": "#/$defs/then-and-now"}, {"type": "null"}]},
         "count": {"$ref": "#/$defs/count"},

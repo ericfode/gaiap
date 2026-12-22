@@ -70,7 +70,7 @@ impl Life {
 
     pub fn quiet(&self) -> bool { self.revenue == 0 && self.cost == 0 && !self.toil }
 
-    fn show(&self) -> J { obj(vec![("revenue", big(self.revenue)), ("cost", big(self.cost)), ("net", big(self.net())), ("direct", big(self.direct)), ("friendly", limit(self.friendly()))]) }
+    fn show(&self) -> J { obj(vec![("revenue", big(self.revenue)), ("cost", big(self.cost)), ("net", big(self.net())), ("direct", big(self.direct))]) }
 }
 
 impl Part {
