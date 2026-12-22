@@ -779,7 +779,7 @@
       "additionalProperties": false,
       "required": ["side", "place", "price", "depth", "atMs"],
       "properties": {
-        "side": {"enum": ["bid", "ask"]},
+        "side": {"enum": ["ask"]},
         "place": {"$ref": "#/$defs/name"},
         "price": {"$ref": "#/$defs/count"},
         "depth": {"$ref": "#/$defs/count"},

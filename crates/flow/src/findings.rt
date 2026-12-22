@@ -122,6 +122,7 @@ struct Dear<'a> {
 struct Below {
     refs: Refs,
     worked: Refs,
+    burnt: Refs,
     fuel: i128,
 }
 
@@ -437,7 +438,7 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn below(&self, at: usize) -> Below {
         let most = self.scope.most;
-        let mut out = Below { refs: Refs::new(), worked: Refs::new(), fuel: 0 };
+        let mut out = Below { refs: Refs::new(), worked: Refs::new(), burnt: Refs::new(), fuel: 0 };
         for below in 0..self.registry.rows.len() {
             if !self.registry.path(below).contains(&at) { continue; }
             let deed = &self.all.deeds[below];
@@ -449,7 +450,9 @@ impl<'a, 'b> Finder<'a, 'b> {
                 if matches!(class.code, "expense:fuel" | "expense:freight") { out.fuel += line.amount; }
             }
             for ((account, _), line) in &deed.into {
-                if matches!(self.scope.text(*account), "asset:wip:fuel" | "asset:wip:freight") { out.fuel += line.amount; }
+                if !matches!(self.scope.text(*account), "asset:wip:fuel" | "asset:wip:freight") { continue; }
+                out.fuel += line.amount;
+                out.burnt.join(&line.refs, most);
             }
         }
         out
@@ -468,13 +471,14 @@ impl<'a, 'b> Finder<'a, 'b> {
             let missed = verdict.because == "goal-missed";
             if verdict.word != "costs" && !silent { continue; }
             let place = Dims { purpose: self.registry.rows[at].sym, ..NOWHERE };
-            let below = self.below(at);
+            let mut below = self.below(at);
             let before = told[at].clone();
             let known = (whole.lost + whole.unexplained - whole.recovered).max(0);
             let spent = if silent || missed { whole.used } else { -whole.result() - known } - before.credits;
             let hours = whole.own - before.hours;
             let kind = if missed { "goal-missed" } else if silent { "no-result" }
                 else if whole.sales() > 0 && below.fuel >= -whole.result() - known { "route-loss" } else { "losing" };
+            if kind == "route-loss" { below.refs.join(&below.burnt, scope.most); }
             let mut rows = Vec::new();
             if spent > 0 {
                 let (of, all) = match kind { "route-loss" => ("fuel", below.fuel), "losing" => ("cost-of-the-purpose", whole.cost()), _ => ("all-that-was-used", self.used()) };

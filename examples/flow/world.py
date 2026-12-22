@@ -16,24 +16,28 @@ def text(value):
     return None if value is None else str(int(value))
 
 
+def cr(credits):
+    return None if credits is None else credits * 100
+
+
 def dims(words):
     return dict(word.split("=") for word in words.split())
 
 
 def goods(item, units, amount=MISSING, **rest):
-    return {"item": item, "units": text(units), **({} if amount is MISSING else {"amount": text(amount)}), **rest}
+    return {"item": item, "units": text(units), **({} if amount is MISSING else {"amount": text(cr(amount))}), **rest}
 
 
 def money(word, amount, **rest):
-    return {"as": word, "amount": text(amount), **rest}
+    return {"as": word, "amount": text(cr(amount)), **rest}
 
 
 def cash(amount):
-    return {**CASH, "amount": text(amount)}
+    return {**CASH, "amount": text(cr(amount))}
 
 
 def cost(lot, word, amount=None):
-    return {"to": lot, "as": word, **({} if amount is None else {"amount": text(amount)})}
+    return {"to": lot, "as": word, **({} if amount is None else {"amount": text(cr(amount))})}
 
 
 def spot(place):
@@ -114,7 +118,7 @@ def plates():
 def fuel():
     books = Books()
     store, ore, smelt, far = "place=aurora purpose=fuel-store", "place=quarry purpose=ore-run", "place=foundry purpose=smelting", "place=aurora purpose=far-run"
-    books.add("open", 0, "open", "", {"balances": [cash(50000)], "plant": [{"lot": "ship-2", "item": "hauler", "place": "aurora", "amount": "3000"}]})
+    books.add("open", 0, "open", "", {"balances": [cash(50000)], "plant": [{"lot": "ship-2", "item": "hauler", "place": "aurora", "amount": text(cr(3000))}]})
     books.add("fuel-day-1", 5, "buy", f"{store} actor=pilot-1 party=kestrel", {"goods": [goods("fuel", 100, 1000)], "by": [CASH]})
     books.add("fuel-day-2", 30, "buy", f"{store} actor=pilot-1 party=vega", {"goods": [goods("fuel", 300, 4200)], "by": [CASH]})
     books.add("ore-start", 32, "begin", f"{ore} lot=run-1 actor=pilot-1", {"as": "run"})
@@ -190,7 +194,7 @@ def week(right):
     books.work("border-rest", 52, "place=borealis actor=pilot-1", "idle", 2)
     if not right:
         books.add("raid", 20, "lose", f"{border} actor=pilot-1", {"cause": "piracy", "goods": [goods("plates", 40)]})
-        books.add("claim", 21, "begin", f"{border} lot=claim-9 party=insurer", {"as": "claim", "claimed": "4000"})
+        books.add("claim", 21, "begin", f"{border} lot=claim-9 party=insurer", {"as": "claim", "claimed": text(cr(4000))})
         books.add("claim-paid", 40, "collect", f"{border} lot=claim-9 party=insurer", {"from": [money("recovery", 1500)], "to": [cash(1500)]})
     sell("plates-sold", 60, border, "plates", 50 if right else 10, 8000 if right else 1600)
 
@@ -211,7 +215,7 @@ def week(right):
     books.work("stray-hours", 90, f"{upkeep if right else 'place=aurora'} actor=pilot-9", "work", 10)
     reach("station-open", 166, upkeep, "station-days", 7)
     if not right:
-        books.add("till-short", 160, "gap", "place=aurora", {"how": "missing", "cash": [{"place": "treasury", "amount": text(300)}]})
+        books.add("till-short", 160, "gap", "place=aurora", {"how": "missing", "cash": [{"place": "treasury", "amount": text(cr(300))}]})
         books.add("ore-found", 160, "gap", "place=quarry", {"how": "found", "goods": [goods("ore", 5)]})
 
     cold = place("cold-store")
@@ -333,7 +337,7 @@ def week(right):
     if right:
         books.add("lease-paid", 55, "pay", f"{lease} party=kestrel", {"from": [cash(330)], "to": [money("payable", 330, lot="lease-1")]})
 
-    active, earn = [(0, None, "active", 5000)], "earn"
+    active, earn = [(0, None, "active", cr(5000))], "earn"
     return books, policy([
         purpose("trading", None, earn, "initiative", "Everything Lantern sells"),
         *(purpose(name, "trading", earn) for name in ("border-run", "guest-water", "berth-service", "far-run", "guest-berths", "ice-sales", "panel-shop", "gear-shop",
@@ -344,14 +348,14 @@ def week(right):
         purpose("workshop", "home", "make", goals=[("hulls-mended", 2)]), purpose("ferry", "home", "move", goals=[("passengers", 20)]),
         purpose("survey", None, "explore", goals=[("systems-mapped", 3)]), purpose("guard-gate", None, "defend", goals=[("watches", 5)]),
         purpose("dock", None, "build", "project", goals=[("docks-open", 1)], revisions=active),
-        purpose("expansion", None, "build", "initiative", goals=[("rooms", 8)], revisions=[(0, None, "active", 10000)]),
+        purpose("expansion", None, "build", "initiative", goals=[("rooms", 8)], revisions=[(0, None, "active", cr(10000))]),
         purpose("wing-a", "expansion", "build", "project", goals=[("rooms", 4)], revisions=active),
-        purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", 4000 if right else 7000)]),
-        purpose("old-dock", None, "serve", "project", goals=[("ships-docked", 2)], revisions=[(0, None, "active", 1000), (50, None, "closed", 1000)]),
-        purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", 1000), (40, None, "paused", 1000)]),
-        purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", 1000)]),
-        purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", 1000), (60, None, "closed", 1000)])],
-        quotes=[("gears", "foundry", "ask", 100, 50, 100), ("salt", "aurora", "ask", 25, 10, 55), ("oxygen", "aurora", "bid", 3, 100, 46)], parties=[("pal", "related")], hourly=20)
+        purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", cr(4000 if right else 7000))]),
+        purpose("old-dock", None, "serve", "project", goals=[("ships-docked", 2)], revisions=[(0, None, "active", cr(1000)), (50, None, "closed", cr(1000))]),
+        purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", cr(1000)), (40, None, "paused", cr(1000))]),
+        purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", cr(1000))]),
+        purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", cr(1000)), (60, None, "closed", cr(1000))])],
+        quotes=[("gears", "foundry", "ask", cr(100), 50, 100), ("salt", "aurora", "ask", cr(25), 10, 55), ("oxygen", "aurora", "bid", cr(3), 100, 46)], parties=[("pal", "related")], hourly=cr(20))
 
 
 def leaks():

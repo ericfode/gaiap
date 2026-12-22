@@ -1,10 +1,12 @@
 """Check gaiap flows with journals worked out by hand, random journals worked out twice, and leaks planted in one of two equal weeks."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
 
@@ -42,6 +44,14 @@ def answer(*args):
 @cache
 def story(name, *options):
     return json.loads(answer(STORIES / f"{'weeks' if name.startswith('week') else name}.ndjson", STORIES / f"{name}.policy.json", *options))
+
+
+def cr(credits):
+    if isinstance(credits, dict):
+        return {key: cr(value) for key, value in credits.items()}
+    if isinstance(credits, (list, tuple)):
+        return type(credits)(map(cr, credits))
+    return credits and (str(int(credits) * 100) if isinstance(credits, str) else credits * 100)
 
 
 def of(rows, **wanted):
@@ -121,9 +131,9 @@ class Chain(Case):
     def test_every_credit_of_the_chain_ends_once(self):
         page = story("plates")
         self.assertEqual(amounts(page["sources"], "unit"), amounts(page["ends"], "unit"))
-        self.assertEqual(amounts(of(page["sources"], unit="cr"), "nature"), {"opening": 100000, "earned": 4500})
-        self.assertEqual(amounts(of(page["ends"], unit="cr"), "end", "line"), {("held", "cash"): 100210, ("held", "stock"): 1200, ("sold", "cost-of-sales"): 2500,
-            ("lost", "casualties"): 500, ("used", "fees"): 90})
+        self.assertEqual(amounts(of(page["sources"], unit="cr"), "nature"), cr({"opening": 100000, "earned": 4500}))
+        self.assertEqual(amounts(of(page["ends"], unit="cr"), "end", "line"), cr({("held", "cash"): 100210, ("held", "stock"): 1200, ("sold", "cost-of-sales"): 2500,
+            ("lost", "casualties"): 500, ("used", "fees"): 90}))
         self.assertEqual(amounts(of(page["ends"], unit="item:plates"), "end"), {"sold": 25, "lost": 5, "held": 10})
         self.assertEqual(amounts(of(page["ends"], unit="item:ore"), "end"), {"made-into": 400})
         self.assertEqual(amounts(of(page["sources"], unit="ms"), "nature"), {"available": 8.5 * HOURS})
@@ -135,72 +145,71 @@ class Chain(Case):
         for key, wanted in chain.items():
             [row] = of(page["origins"], id=key)
             ends = amounts(row["ends"], "end")
-            self.assertEqual(tuple(ends.get(end, 0) for end in WAYS), wanted, key)
+            self.assertEqual(tuple(ends.get(end, 0) for end in WAYS), cr(wanted), key)
         [fuel] = of(page["origins"], id="cr,bought,stock,fuel,quarry,mine-ore,vega")
-        self.assertEqual(amounts(fuel["ends"], "end", "item"), {("sold", "plates"): 1375, ("held", "plates"): 550, ("held", "fuel"): 200, ("lost", "plates"): 275})
+        self.assertEqual(amounts(fuel["ends"], "end", "item"), cr({("sold", "plates"): 1375, ("held", "plates"): 550, ("held", "fuel"): 200, ("lost", "plates"): 275}))
         self.assertEqual({end: row["entries"] for row in fuel["ends"] for end in [row["end"]] if end in ("sold", "lost")}, {"sold": ["sell"], "lost": ["raid"]})
 
     def test_each_stage_hands_on_its_cost_and_its_hours(self):
         page = story("plates")
         made = {name: [row for row in self.purpose(page, name)["made"] if row["nature"] != "bought"] for name in ("mine-ore", "make-plates")}
-        self.assertEqual([(row["amount"], row["cost"]) for rows in made.values() for row in rows], [("400", "3000"), ("40", "4000")])
-        self.assertEqual(made["make-plates"][0]["perUnit"], {"cost": "100", "timeMs": "630000"})
+        self.assertEqual([(row["amount"], row["cost"]) for rows in made.values() for row in rows], [("400", cr("3000")), ("40", cr("4000"))])
+        self.assertEqual(made["make-plates"][0]["perUnit"], {"cost": cr("100"), "timeMs": "630000"})
         into = {name: amounts(self.purpose(page, name)["into"], "nature") for name in ("mine-ore", "haul-ore", "make-plates")}
-        self.assertEqual(into, {"mine-ore": {"fuel": 2000, "labor": 1000}, "haul-ore": {"fuel": 200}, "make-plates": {"goods": 3200, "fee": 800}})
+        self.assertEqual(into, cr({"mine-ore": {"fuel": 2000, "labor": 1000}, "haul-ore": {"fuel": 200}, "make-plates": {"goods": 3200, "fee": 800}}))
         self.assertEqual(amounts(self.purpose(page, "haul-ore")["moved"], "unit"), {"item:ore": 400})
         sale = self.purpose(page, "sell-plates")
-        self.assertEqual([sale[key] for key in ("result", "ownMs", "fullMs", "perHour")], ["1410", "5400000", "23400000", "217"])
+        self.assertEqual([sale[key] for key in ("result", "ownMs", "fullMs", "perHour")], [cr("1410"), "5400000", "23400000", "21692"])
         hours, tokens = (amounts(of(sale["full"], unit=unit), "purpose") for unit in ("ms", "tokens"))
         self.assertEqual(hours, {"mine-ore": 10800000, "haul-ore": 5400000, "make-plates": 2700000, "sell-plates": 4500000})
         self.assertEqual(tokens, {"mine-ore": 30000, "haul-ore": 15000, "make-plates": 7500, "sell-plates": 10000})
         self.assertEqual({name: self.judged(page, name)[0] for name in ("mine-ore", "haul-ore", "make-plates", "sell-plates", "plates")},
             {"mine-ore": "feeds", "haul-ore": "feeds", "make-plates": "feeds", "sell-plates": "pays", "plates": "pays"})
-        self.assertEqual([self.purpose(page, "plates")["whole"][key] for key in ("purposes", "back", "used", "lost", "result", "capital")], ["5", "4500", "2590", "500", "1410", "1200"])
+        self.assertEqual([self.purpose(page, "plates")["whole"][key] for key in ("purposes", "back", "used", "lost", "result", "capital")], ["5", *cr(["4500", "2590", "500", "1410", "1200"])])
 
     def test_the_result_can_be_cut_four_ways(self):
         cuts = {cut["by"]: {row["id"]: int(row["result"]) for row in cut["rows"] if row["result"] != "0"} for cut in story("plates")["cuts"]}
-        self.assertEqual(cuts, {"place": {"aurora": 1410}, "pilot": {"pilot-2": 1410}, "item": {"plates": 1500, None: -90}, "party": {"vega": 1910, None: -500}})
+        self.assertEqual(cuts, cr({"place": {"aurora": 1410}, "pilot": {"pilot-2": 1410}, "item": {"plates": 1500, None: -90}, "party": {"vega": 1910, None: -500}}))
 
     def test_the_two_open_questions_are_asked(self):
-        self.assertEqual(self.found(story("plates"), "place", "item"), [("still-stock", None, "cr", "1000", "aurora", "plates"), ("loss", "sell-plates", "cr", "500", "aurora", "plates")])
+        self.assertEqual(self.found(story("plates"), "place", "item"), [("still-stock", None, "cr", cr("1000"), "aurora", "plates"), ("loss", "sell-plates", "cr", cr("500"), "aurora", "plates")])
 
 
 class Spending(Case):
     def test_the_fuel_bought_at_vega_on_day_two_ends_five_ways(self):
         page = story("fuel", "--trace", "fuel-day-2")
         ends = amounts(of(page["forward"]["ends"], unit="cr"), "end", "line", "item")
-        self.assertEqual(ends, {("lost", "casualties", None): 2100, ("held", "work-in-progress", None): 630, ("sold", "cost-of-sales", "ore"): 630, ("held", "stock", "fuel"): 420,
-            ("held", "stock", "ore"): 420})
+        self.assertEqual(ends, cr({("lost", "casualties", None): 2100, ("held", "work-in-progress", None): 630, ("sold", "cost-of-sales", "ore"): 630,
+            ("held", "stock", "fuel"): 420, ("held", "stock", "ore"): 420}))
         self.assertEqual(amounts(of(page["forward"]["ends"], unit="item:fuel"), "end", "purpose"), {("used", "far-run"): 150, ("used", "ore-run"): 75, ("held", None): 75})
         self.assertEqual({row["entries"][0] for row in page["forward"]["ends"] if row["end"] == "lost"}, {"run-lost"})
         self.assertEqual([row["id"] for row in page["backward"]["origins"]], ["cr,bought,stock,fuel,aurora,fuel-store,vega", "item:fuel,bought,free,fuel,aurora,fuel-store,vega"])
 
     def test_an_origin_an_end_and_a_purpose_can_be_followed_too(self):
         page = story("fuel", "--origin", "cr,bought,stock,fuel,aurora,fuel-store,kestrel")
-        self.assertEqual(sorted(amounts(page["forward"]["ends"], "end", "item").items(), key=str), [(("held", "fuel"), 100), (("held", "ore"), 100), (("held", None), 150),
-            (("lost", None), 500), (("sold", "ore"), 150)])
+        self.assertEqual(amounts(page["forward"]["ends"], "end", "item"), cr({("held", "fuel"): 100, ("held", "ore"): 100, ("held", None): 150, ("lost", None): 500, ("sold", "ore"): 150}))
         lost = story("fuel", "--end", "lost")
         self.assertIsNone(lost["forward"])
-        self.assertEqual(amounts(of(lost["backward"]["origins"], unit="cr"), "id"), {"cr,bought,stock,fuel,aurora,fuel-store,vega": 2100,
-            "cr,bought,stock,fuel,aurora,fuel-store,kestrel": 500, "cr,opening,plant,hauler,aurora,,": 3000})
+        self.assertEqual(amounts(of(lost["backward"]["origins"], unit="cr"), "id"), cr({"cr,bought,stock,fuel,aurora,fuel-store,vega": 2100,
+            "cr,bought,stock,fuel,aurora,fuel-store,kestrel": 500, "cr,opening,plant,hauler,aurora,,": 3000}))
         run = story("fuel", "--purpose", "ore-run")
-        self.assertEqual(amounts(of(run["backward"]["origins"], unit="cr"), "id"), {"cr,bought,stock,fuel,aurora,fuel-store,vega": 630, "cr,bought,stock,fuel,aurora,fuel-store,kestrel": 150})
+        self.assertEqual(amounts(of(run["backward"]["origins"], unit="cr"), "id"), cr({"cr,bought,stock,fuel,aurora,fuel-store,vega": 630, "cr,bought,stock,fuel,aurora,fuel-store,kestrel": 150}))
         both = story("fuel", "--end", "sold", "--purpose", "ore-run")
-        self.assertEqual(amounts(both["backward"]["origins"], "unit"), {"cr": 780, "item:ore": 30})
+        self.assertEqual(amounts(both["backward"]["origins"], "unit"), {"cr": cr(780), "item:ore": 30})
 
     def test_the_purposes_of_the_fuel_story(self):
         page = story("fuel")
         self.assertEqual({row["id"]: (row["verdict"], row["because"], row["result"]) for row in page["purposes"] if row["id"] != "unassigned"}, {
-            "fuel-store": ("feeds", "goods-went-on", "0"), "ore-run": ("pays", "revenue-covers-cost", "1020"), "smelting": ("unfinished", "goal-not-reached", "0"),
-            "far-run": ("unknown", "no-goal-set", "-5600")})
-        self.assertEqual([self.purpose(page, name)["capital"] for name in ("fuel-store", "smelting")], ["1820", "0"])
-        self.assertEqual(self.found(page, "lot", "item"), [("loss", "far-run", "cr", "3000", "ship-2", "hauler"), ("loss", "far-run", "cr", "2600", "run-2", None),
-            ("unfinished-job", "smelting", "cr", "780", "smelt-1", None), ("still-stock", None, "cr", "520", None, "ore")])
+            "fuel-store": ("feeds", "goods-went-on", "0"), "ore-run": ("pays", "revenue-covers-cost", cr("1020")), "smelting": ("unfinished", "goal-not-reached", "0"),
+            "far-run": ("unknown", "no-goal-set", cr("-5600"))})
+        self.assertEqual([self.purpose(page, name)["capital"] for name in ("fuel-store", "smelting")], [cr("1820"), "0"])
+        self.assertEqual(self.found(page, "lot", "item"), [("loss", "far-run", "cr", cr("3000"), "ship-2", "hauler"), ("loss", "far-run", "cr", cr("2600"), "run-2", None),
+            ("unfinished-job", "smelting", "cr", cr("780"), "smelt-1", None), ("still-stock", None, "cr", cr("520"), None, "ore")])
 
 
 class Weeks(Case):
-    PARTS = {"guest-water": {"started": 30, "quantity": 2560, "place": 600, "price": 600, "cost": -240, "other:other-costs:rent": -50},
-        "scrap-trade": {"stopped": -150}, "plate-trade": {"started": 300}}
+    PARTS = cr({"guest-water": {"started": 30, "quantity": 2560, "place": 600, "price": 600, "cost": -240, "other:other-costs:rent": -50},
+        "scrap-trade": {"stopped": -150}, "plate-trade": {"started": 300}})
 
     def compared(self, first, second):
         pages = [self.write(f"{name}.json", answer(STORIES / "weeks.ndjson", STORIES / f"{name}.policy.json")) for name in (first, second)]
@@ -210,9 +219,9 @@ class Weeks(Case):
 
     def test_the_change_is_split_into_price_quantity_mix_and_new_work(self):
         page = self.compared("week-1", "week-2")
-        self.assertEqual((page["relation"], [page["result"][key] for key in ("before", "after", "change")]), ("next", ["6010", "9660", "3650"]))
-        self.assertEqual(amounts(page["result"]["parts"], "part"), {"started": 330, "stopped": -150, "quantity": 2621, "mix": -61, "place": 600, "price": 600, "cost": -240,
-            "other:other-costs:rent": -50})
+        self.assertEqual((page["relation"], [page["result"][key] for key in ("before", "after", "change")]), ("next", cr(["6010", "9660", "3650"])))
+        self.assertEqual(amounts(page["result"]["parts"], "part"), {"quantity": 262128, "mix": -6128,
+            **cr({"started": 330, "stopped": -150, "place": 600, "price": 600, "cost": -240, "other:other-costs:rent": -50})})
         for name, wanted in self.PARTS.items():
             [row] = of(page["purposes"], id=name)
             parts = amounts([part for line in row["lines"] for part in line["parts"]], "part")
@@ -222,17 +231,17 @@ class Weeks(Case):
 
     def test_the_change_is_cut_by_place_item_and_party(self):
         cuts = {cut["by"]: {row["id"]: (row["before"], row["after"]) for row in cut["rows"] if row["change"] != "0"} for cut in self.compared("week-1", "week-2")["cuts"]}
-        self.assertEqual(cuts["place"], {"borealis": ("3150", "5400"), "aurora": ("2860", "3960"), "foundry": ("0", "300")})
-        self.assertEqual(cuts["item"], {"water": ("6000", "9360"), "plates": ("0", "300"), "oxygen": ("160", "320"), "scrap": ("150", "0"), None: ("-300", "-350"), "ice": ("0", "30")})
-        self.assertEqual(cuts["party"], {"guest": ("6310", "10010"), "kestrel": ("-300", "-350")})
+        self.assertEqual(cuts["place"], cr({"borealis": ("3150", "5400"), "aurora": ("2860", "3960"), "foundry": ("0", "300")}))
+        self.assertEqual(cuts["item"], cr({"water": ("6000", "9360"), "plates": ("0", "300"), "oxygen": ("160", "320"), "scrap": ("150", "0"), None: ("-300", "-350"), "ice": ("0", "30")}))
+        self.assertEqual(cuts["party"], cr({"guest": ("6310", "10010"), "kestrel": ("-300", "-350")}))
 
     def test_a_late_bill_restates_the_first_week(self):
         page = self.compared("week-1", "week-1-again")
-        self.assertEqual((page["relation"], page["result"]["change"]), ("restates", "-120"))
+        self.assertEqual((page["relation"], page["result"]["change"]), ("restates", cr("-120")))
         [cash] = of(page["ends"], unit="cr", line="cash")
-        self.assertEqual((cash["before"], cash["after"]), ("56010", "55890"))
+        self.assertEqual((cash["before"], cash["after"]), cr(("56010", "55890")))
         restated = self.compared("week-1", "week-2")["restated"]
-        self.assertEqual([(row["line"], row["change"]) for row in restated if row["unit"] == "cr"], [("cash", "-120")])
+        self.assertEqual([(row["line"], row["change"]) for row in restated if row["unit"] == "cr"], [("cash", cr("-120"))])
 
 
 class Leaks(Case):
@@ -266,16 +275,16 @@ class Leaks(Case):
     def test_every_planted_leak_is_found_once_and_nothing_else(self):
         found = self.found(story("leaks"))
         self.assertEqual(len(found), len(self.PLANTED))
-        self.assertEqual({row[:3]: int(row[3]) for row in found}, self.PLANTED)
+        self.assertEqual({row[:3]: int(row[3]) for row in found}, {key: cr(amount) if key[2] == "cr" else amount for key, amount in self.PLANTED.items()})
 
     def test_every_leak_names_its_entries_its_share_and_a_question(self):
         for row in story("leaks")["findings"]:
             self.assertTrue(row["entries"] and row["asks"].endswith("?") and int(row["share"]["amount"]) >= int(row["amount"]), row)
         kinds = {row["kind"]: row for row in story("leaks")["findings"]}
-        self.assertEqual([kinds["loss"][key] for key in ("cause", "recovered", "entries")], ["piracy", "1500", ["raid"]])
-        self.assertEqual(kinds["unpriced-input"]["breakEven"], "14")
-        self.assertEqual([kinds["friend-price"][key] for key in ("result", "withoutIt")], ["300", "-40"])
-        self.assertEqual(kinds["unknown-party"]["parties"], [{"party": "drifter", "amount": "300", "count": "1"}])
+        self.assertEqual([kinds["loss"][key] for key in ("cause", "recovered", "entries")], ["piracy", cr("1500"), ["raid"]])
+        self.assertEqual(kinds["unpriced-input"]["breakEven"], cr("14"))
+        self.assertEqual([kinds["friend-price"][key] for key in ("result", "withoutIt")], cr(["300", "-40"]))
+        self.assertEqual(kinds["unknown-party"]["parties"], [{"party": "drifter", "amount": cr("300"), "count": "1"}])
         self.assertEqual(kinds["idle-time"]["pilots"], [{"pilot": "pilot-7", "idleMs": str(28 * HOURS)}])
         self.assertEqual(kinds["goal-missed"]["goals"], [{"metric": "passengers", "amount": "12", "claimed": "0", "goal": "20"}])
 
@@ -287,13 +296,14 @@ class Leaks(Case):
         page = story("clean")
         self.assertEqual(page["findings"], [])
         self.assertEqual({row["verdict"] for row in page["purposes"] if row["id"] != "unassigned"} - {"pays", "serves"}, {"unfinished"})
-        self.assertEqual([self.purpose(page, name)["whole"]["result"] for name in ("trading", "home")], ["9800", "-2505"])
+        self.assertEqual([self.purpose(page, name)["whole"]["result"] for name in ("trading", "home")], cr(["9800", "-2505"]))
 
     def test_every_purpose_of_the_leaking_week_is_judged(self):
         page = story("leaks")
-        self.assertEqual({row["id"]: (row["verdict"], row["because"], int((row["whole"] or row)["result"])) for row in page["purposes"]}, self.JUDGED)
+        self.assertEqual({row["id"]: (row["verdict"], row["because"], int((row["whole"] or row)["result"])) for row in page["purposes"]},
+            {name: (verdict, because, cr(result)) for name, (verdict, because, result) in self.JUDGED.items()})
         lows = {row["id"]: row["range"]["low"] for row in page["purposes"] if row["range"]["gaps"]}
-        self.assertEqual({name: None if low is None else int(low) for name, low in lows.items()}, self.LOWS)
+        self.assertEqual({name: None if low is None else int(low) for name, low in lows.items()}, cr(self.LOWS))
 
     def test_the_leaking_week_against_the_clean_one_shows_each_leak_gone(self):
         page = json.loads(answer("--compare", *(self.write(f"{name}.json", answer(STORIES / f"{name}.ndjson", STORIES / f"{name}.policy.json")) for name in ("leaks", "clean"))))
@@ -1071,6 +1081,57 @@ class Schema(Case):
         self.assertGreater(len(seen), 120)
 
 
+class Docs(Case):
+    PAGES = [(ROOT / "docs" / name).read_text() for name in ("formats.md", "flows.md")]
+
+    def published(self):
+        blocks = [json.loads(text) for text in re.findall(r"```json\n(.*?)\n```", self.PAGES[0], re.S)]
+        return {block.get("format") or block.get("kind"): block for block in blocks}
+
+    def test_the_published_example_is_what_the_program_prints(self):
+        shown = self.published()
+        journal = Journal()
+        journal.add("e1", 0, "open", "place=aurora", """
+            cr 10000 equity:opening > asset:cash place=treasury
+            cr 10000 equity:opening > asset:stock item=water
+            item:water 10 in:opening > held:free""")
+        journal.rows.append(shown["gaiap-ledger/2"])
+        journal.add("e43", 1, "work", "place=aurora purpose=guest-water actor=pilot-3", "ms 3600000 time:available > time:work")
+        journal.add("e44", 1, "achieve", "place=aurora purpose=guest-water actor=pilot-3", "metric:guests 4 outcome:measured > outcome:achieved")
+        example, page = shown["gaiap-flows/1"], self.flows(journal, shown["gaiap-policy/1"])
+        self.assertEqual(set(example), set(page))
+        for key, value in example.items():
+            rows = [row for row in page[key] if row in value] if isinstance(value, list) else page[key]
+            self.assertEqual(rows, value, key)
+
+    def test_the_published_finding_is_one_of_the_leaks(self):
+        self.assertIn(self.published()["route-loss"], story("leaks")["findings"])
+
+    def test_every_word_and_field_of_a_report_is_explained(self):
+        def walk(value, words, fields):
+            if isinstance(value, dict):
+                words |= {word for word in value.get("enum", []) if isinstance(word, str)} | ({value["const"]} if isinstance(value.get("const"), str) else set())
+                fields |= set(value["properties"]) if isinstance(value.get("properties"), dict) else set()
+            for part in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+                walk(part, words, fields)
+            return words, fields
+
+        words, fields = walk(FITS.schema, set(), set())
+        joined = "\n".join(self.PAGES)
+        named = set(re.findall(r"`([^`\n]+)`|\"([^\"\n]+)\"|^#+ ([a-z]\S+)$", joined, re.M))
+        self.assertEqual(sorted({part for word in words | fields for part in word.split()} - {name for names in named for name in names}), [])
+
+    def test_every_option_is_explained(self):
+        for option in (*Sizes.LIMITS, "--all", "--trace", "--origin", "--end", "--purpose", "--compare"):
+            self.assertRegex(self.PAGES[1], rf"`(gaiap flows )?{option}[ `]", option)
+
+    def test_the_steps_between_two_weeks_are_those_of_the_file(self):
+        steps = re.findall(r"^\| `([a-z:-]+)` \| ([+−][\d,.]+) \| [\d,.]+ \|", self.PAGES[1], re.M)
+        change = json.loads((STORIES / "weeks.change.json").read_text())["result"]["parts"]
+        hundredths = {part: int(Decimal(amount.replace(",", "").replace("−", "-")) * 100) for part, amount in steps}
+        self.assertEqual(hundredths, {part["part"]: int(part["amount"]) for part in change})
+
+
 class Refusals(Case):
     def refused(self, *options, books=None, rules=None):
         done = run(*(self.files(books, rules) if books else (STORIES / "leaks.ndjson", STORIES / "leaks.policy.json")), *options)
@@ -1112,8 +1173,8 @@ class Tampered(Case):
     def test_a_report_with_a_changed_number_is_refused(self):
         one = story("week-1")
         for path, value, words in (
-                (("purposes", 0, "result"), "9361", "its lines give 9360, not its result 9361"), (("purposes", 0, "back", 0, "amount"), "1", "do not add up"),
-                (("purposes", 0, "result"), "007", "canonical"), (("purposes", 0, "result"), 9360, "decimal string"), (("purposes", 1), story("week-2")["purposes"][0], "listed twice")):
+                (("purposes", 0, "result"), "936001", "its lines give 936000, not its result 936001"), (("purposes", 0, "back", 0, "amount"), "1", "do not add up"),
+                (("purposes", 0, "result"), "007", "canonical"), (("purposes", 0, "result"), 936000, "decimal string"), (("purposes", 1), story("week-2")["purposes"][0], "listed twice")):
             page = json.loads(json.dumps(story("week-2")))
             *way, last = path
             spot = page
