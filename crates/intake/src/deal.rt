@@ -80,14 +80,15 @@ impl Story<'_> {
         let (pool, price) = (self.taxed(lot.name), self.has(lot.name, flow.unit) - self.taxed(lot.name));
         if flow.word == LEVY || into {
             if flow.word == LEVY { self.tax.insert(lot.name, (if into { pool + flow.amount } else { pool - flow.amount }).max(0)); }
-            return self.flows.push(Flow { word: "", ..flow });
+            let early = if flow.word != LEVY { flow.early } else if into { [flow.early[0], false] } else { [false, flow.early[1]] };
+            return self.flows.push(Flow { word: "", early, ..flow });
         }
         let own = self.stall(Kind::Bid, flow.to) == lot;
         if own && !flow.early[0] || flow.word == MISSING || flow.word == FOUND { return self.flows.push(flow); }
         let part = if own { flow.amount * pool / (pool + price).max(1) } else if flow.amount >= price { pool } else { pool * flow.amount / price };
         self.tax.insert(lot.name, pool - part.min(pool));
         if own {
-            self.flows.push(Flow { amount: part, early: [false; 2], ..flow });
+            self.flows.push(Flow { amount: part, early: [false, flow.early[1]], ..flow });
             self.flows.push(Flow { amount: flow.amount - part, ..flow });
         } else if flow.word == BUY {
             self.flows.push(Flow { amount: part, early: [false; 2], ..flow });
