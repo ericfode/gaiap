@@ -1068,7 +1068,7 @@ flowchart LR
 1. Transfers, sales, fees and rent between members cancel. Goods keep the cost the group paid. Only what outsiders took stays as a cost.
 2. An own order filled by an own pilot is a transfer. Keep its price: public counters count it as a sale ([1101]).
 3. Save the name of the other side with every fill. The answer to a trade and the notice of a fill give it. The public list of fills shows both names for about 7 days. The action log does not keep it. Without a name the party is `unknown` ([101]). An exchange is a place, never a party.
-4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price, or say there is none.
+4. For each related party print sales, purchases, loans, balances and goods held. Beside each price print the independent price ([403]), or say there is none. Add up what the group gained by the difference, and what it lost. This is printed, not booked.
 5. Do the same for all unknown parties together.
 6. Goods sold and bought back from the same party within the idle limit ([318]) were not sold. The matched units keep their cost. Only the credits lost or gained between the two trades count, as other cost or as a one-time gain. Trades without a name are not matched. They already stand among the unknown parties.
 7. A party that only passes goods or money on to a related party is itself related.
@@ -1086,6 +1086,8 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 > **Example, sold for ten days.** On the last day of the period 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed. Stock stays 80 cr, and the group owes 100 cr. Nothing is earned, and 101 − 100 = 1 cr is interest.
 
 > **Example, two good deals.** Lantern sells Vega plates that cost 100 cr for 200 cr, and buys crates from Vega for 200 cr. Its cash is as before, and its profit is 200 − 100 = +100 cr. The report prints Vega with both sums, 200 and 200, and the independent prices beside them.
+
+> **Example, a ship for one credit.** The second pilot of an officer buys a hauler that cost Lantern 80 cr. The price is 1 cr. Vega had offered 90 cr. The books show what was paid: 1 − 80 = −79 cr. The list of related parties shows what the price cost Lantern: 90 − 1 = 89 cr.
 
 ### 318 · Nothing sits still
 
@@ -1413,7 +1415,7 @@ flowchart TD
 | Part | What counts | What does not |
 |---|---|---|
 | Repeatable collections | What customers paid for finished work, goods and ships. What insurers paid for losses that the plan makes good | Advances ([302]), contributions and loans. One-time lines ([602]) such as starter payouts, unless the plan replaces what was sold or lost |
-| Support | Support ([312]). What a related party paid above the independent price ([403]), or all of it where there is none. Goods that others gave for nothing: without support the plan buys them at the place | Contributions ([312]), in money or in goods. The plan buys such goods with and without support |
+| Support | Support ([312]). What a related party paid above the independent price ([403]), or all of it where there is none. What it took off that price on goods for the plan. Goods that others gave for nothing: without support the plan buys them at the place | Contributions ([312]), in money or in goods. The plan buys such goods with and without support |
 | Other cash | At least the running costs of the period besides goods, paid or still owed: rent, pay, premiums, permits, tax, interest and fees, also those inside a job or a trip | What the plan has a step for. What a record shows to have ended |
 | Replacement | The cost of the plan ([503]) | New stock |
 | Payments due | At least the debts that fall due before the horizon or have no date | Debts for running costs of the period and for purchases that are steps of the plan |
@@ -1436,7 +1438,7 @@ flowchart TD
 | **Forgotten rent.** Water costs 12 cr. The issuer states no other cash, but the period cost 30 cr of rent | 52 − 30 − 48 = −26 | The books set the least. Paid or still owed, the rent counts once |
 | **A reserve is sold.** The station started with 20 water and sold 10 of them for 140 cr. Water costs 14 cr | 52 + 140 − 14 × 14 = −4 | As if the 10 had never been sold. To leave out the 140 cr and still replace the water would give 52 − 14 × 14 = −144 |
 | **A patron.** A friend pays the 52 cr. Other guests pay 10 cr for one service. Water costs 12 cr | 4 × 10 − 48 = −8 | 52 − 40 = 12 cr are support. With them it is −8 + 12 = +4 |
-| **Free water.** An ally brings the 4 water for nothing, so nothing is missing at the close. Water costs 14 cr | 52 − 4 × 14 = −4 | Without the ally the plan has to buy them. With the gift 52 cr are left |
+| **Free water.** An ally brings the 4 water for nothing, so nothing is missing at the close. Water costs 14 cr | 52 − 4 × 14 = −4 | Without the ally the plan has to buy them. With the gift 52 cr are left. If a friend sells them for 1 cr each, the −4 stay, and with the favor 52 − 4 × 1 = 48 cr are left |
 | **The money is spent.** Water costs 12 cr, and the station bought a shuttle for 60 cr | 52 − 48 = +4 | The cash falls to 152 − 60 − 48 = 44 cr. The floor is 100, so 100 − 44 = 56 cr of new money are needed: `draws-on-capital` |
 | **A gift is spent.** Water costs 12 cr. An empire gives 60 cr, and the station buys the shuttle with it | 52 − 48 = +4 | The cash falls to 152 + 60 − 60 − 48 = 104 cr and stays above the floor: `self-maintaining`. The gift paid for the shuttle and not for the water |
 
@@ -1601,7 +1603,7 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties?
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What such a party sold to the group below the independent price ([403]) costs that price.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 
@@ -1611,7 +1613,7 @@ flowchart LR
 | Insurance received | 0, 0, 30 | 25 | 2.50 | One-time: 1 of 3 |
 | Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |
 
-> **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.
+> **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no. They are the same if there was no such sale, but a friend asked 3 cr for fuel that Vega sells for 17 cr: 12 + 3 − 17 = −2 cr.
 
 | The week of [607], cut by place | Came back, cr | Used, cr | Result, cr |
 |---|---:|---:|---:|
@@ -1680,7 +1682,7 @@ flowchart LR
 | Gaps | Unexplained lines, unpriced goods, stock whose price was not tested | [203], [303], [306] |
 | Evidence | Uncertain results, conflicts, entries without time, edge items, circles in one tick, stale counts and prices | [201], [202], [205], [206] |
 | Judgment | Estimates and assertions by line, each independent price that was used, every place where a rule says "say so" | [106], [403], [803] |
-| Friends | Related and unknown parties, round trips, parties that both bought and sold, goods with others | [102], [317] |
+| Friends | Related and unknown parties, what their prices gave the group and cost it, round trips, parties that both bought and sold, goods with others | [102], [317] |
 | Open items | Jobs, orders, shipments, claims, loans with their collateral, escrow, by age and due date | [302], [308], [310], [318] |
 | Exposure | Promises, guarantees, packages in custody and the most they could cost. Deposits beside free cash. Dependence on single parties, places, rights and treaties | [310], [313], [316], [507] |
 | Equipment | Ships and facilities without wear: age, repair bill, losses of their kind. Upkeep that was needed and not delivered | [307], [314] |
@@ -1768,11 +1770,19 @@ flowchart TD
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
 8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
 9. An aim other than `earn` needs a goal set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
-10. A margin is "at most" when it rests on unpriced goods, or on a sale to a related or unknown party above the independent price ([403]). Work it out again with the unpriced goods as in [805], and with such a sale at the independent price, or at nothing where there is none. If the purpose then no longer pays, the verdict is `unknown`.
+10. A margin is "at most" when it rests on something in the next table. Work it out again as the table says. If the purpose then no longer pays, the verdict is `unknown`.
+
+| The margin rests on | Work it out again with | No such price |
+|---|---|---|
+| Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
+| A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
+| Goods that a related party sold below the independent price | The independent ask when they were bought | The cost has no limit |
 
 > **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
 
 > **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Vega bids 35 cr for it. 60 − 40 = +20 cr is "at most", because at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.
+
+> **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.
 
 11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
@@ -1783,7 +1793,7 @@ flowchart TD
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
-| Looks good | A purpose would pay only because an input is unpriced ([303]), or because a related or unknown party paid more than the independent price ([403]) | What would the margin be at an independent price? |
+| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10) | What would the margin be at an independent price? |
 | Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
@@ -2004,7 +2014,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
-| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test its price | It is independent |
+| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
@@ -2251,7 +2261,7 @@ The [worked close](docs/faction.md) shows the whole case. The [private attributi
 
 **Every member can see what they put in, what they took out, and what the group still owes them.**
 
-1. For each pilot inside print: paid in, taken out, paid for work, owed, hours by activity ([108]), goods of the group they hold, and the results of the purposes they worked on.
+1. For each pilot inside print: paid in, taken out, paid for work, owed, hours by activity ([108]), goods of the group they hold, the results of the purposes they worked on, and what the group lost by their prices ([317]).
 2. Goods of the group in a pilot's locker or ship are the group's ([102]).
 3. Say which goods a pilot may keep when they leave ([101]).
 4. In a public report members appear under aliases ([608]).
@@ -2930,7 +2940,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [314] | none | Per finished cycle, paid or not. What a pilot may keep is pay | Opening. Book arrears | 200 of 258 cr are paid, and net assets are 58 cr too high |
 | [315] | none | From the deed, as far as it can be collected | Forward | 50 cr are assessed, 30 collected, and two readers book two costs |
 | [316] | Disclose exposures | A list with the most each could cost | Shown only | Three packages for 8 cr of pay carry 4,100 cr of risk |
-| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips, agreed buy-backs, parties that both buy and sell | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
+| [317] | Eliminate internal dealings | Also own orders, friends, unknown parties, round trips, agreed buy-backs, parties that both buy and sell. What a friend's price gave the group or cost it | Forward. Take out open round trips once | Sold for 200 and bought back for 210 cr shows a profit of 100 |
 | [318] | none | 7 days without outside evidence, then write down. A cent is no evidence, and a far date counts for 30 days | Opening. Test all open items | A job of 70 cr that never runs stays an asset for ever |
 
 ### Sections 400 and 500
@@ -2945,7 +2955,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
 | [501] | Declare it | A list of eleven inputs: when each is fixed, and what happens without it | Forward | A floor that nobody named reads as zero |
 | [503] | Include what replacements use | The plan is a list of dated steps that a program follows. Without one: buy at the place. Floors hold at their places, the old amounts for the group as a whole. What was bought before the close is part of it, and so are losses that repeat | Shown only | One station is −4 with one plan and 0 with another, and no report says which it used |
-| [504] | Show support in a separate column. Leave out what a reserve brought | Surplus with and without support, and the lowest cash. A sale and its replacement both count. What a friend pays too much is support, and so is what is given for nothing. The cash is followed by date. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
+| [504] | Show support in a separate column. Leave out what a reserve brought | Surplus with and without support, and the lowest cash. A sale and its replacement both count. What a friend pays too much or asks too little is support, and so is what others give for nothing. The cash is followed by date. The books set the least for other cash and payments due | Shown only | −4 without and +1 with support are different answers |
 | [505] | The largest step that can be paid. Six results | One declared step. The same six results, with codes | Shown only | Two programs look for the largest step and find two |
 | [506] | none | Runs from net output and the chain's own use | Shown only | Two runs deliver 34 of 40 units |
 | [507] | none | One bad day at each place, also for a ship on its way | Shown only | 828 cr could not be replaced, and no report says so |

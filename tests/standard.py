@@ -296,10 +296,13 @@ def judged(week, floors):
     came = {item: week.bought.get(item, (0, 0))[0] + week.given.get(item, 0) for item in need}
     gone = {item: by_item(week.opening)[item] + came[item] - now[item] + short[item] for item in need}
     cost, gifts = sum(step.pays for step in plan), 0
-    for item, (units, paid) in week.bought.items():
+    for item, lot in week.bought.items():
+        units, paid, fair = (*lot, lot[1])[:3]
         useful = min(units, gone[item])
         gone[item] -= useful
-        cost += round_alone(paid * useful, units)
+        spent = round_alone(paid * useful, units)
+        cost += spent
+        gifts += math.inf if fair is None else max(0, round_alone(fair * useful, units) - spent)
     for item, units in week.given.items():
         useful = min(units, gone[item])
         taken, lacking = cheapest([(spot, price, depth) for spot, asks in week.asks.items() if spot[1] == item for price, depth in asks], useful)
@@ -321,6 +324,12 @@ def judged(week, floors):
     low, high = surplus - gifts, surplus + unsure - (0 if gifts == math.inf else gifts)
     word = "draws-on-capital" if not back or high < 0 or lowest < floor else "unknown" if low < 0 else "self-maintaining"
     return word, low, high, lowest, surplus + support
+
+
+def at_worst(sales, inputs):
+    tied = lambda kind, paid, fair: min(paid, fair or 0) if kind in ("related", "unknown") else paid
+    dear = lambda kind, paid, fair: max(paid, math.inf if fair is None else fair) if kind in ("related", "unpriced") else paid
+    return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
 def continued(week):
@@ -966,6 +975,11 @@ class Examples(Text):
         self.has("317", f"Lantern sells Vega plates that cost {cost} cr for {sold} cr, and buys crates from Vega for {bought} cr. "
                  f"Its cash is as before, and its profit is {sold} − {cost} = {up(sold - cost)} cr. The report prints Vega with both sums, {sold} and {bought},")
 
+    def test_317_a_ship_for_one_credit(self):
+        cost, paid, bid = 80, 1, 90
+        self.has("317", f"The second pilot of an officer buys a hauler that cost Lantern {cost} cr. The price is {paid} cr. Vega had offered {bid} cr. "
+                 f"The books show what was paid: {paid} − {cost} = {up(paid - cost)} cr. The list of related parties shows what the price cost Lantern: {bid} − {paid} = {bid - paid} cr.")
+
     def test_318_what_keeps_a_claim_alive(self):
         lent, amount, due, week, month = 1, 100, 300, 7, 30
         starts = runs_from(lent, due)
@@ -1305,8 +1319,12 @@ class Examples(Text):
         self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "friend")]), ("draws-on-capital", *[fair - used * cheap] * 2, close - used * cheap, sales - used * cheap))
         self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "unknown")])[:3], ("unknown", fair - used * cheap, sales - used * cheap))
         self.row("504", f"Free water. An ally brings the {used} water for nothing, so nothing is missing at the close. Water costs {dear} cr", f"{sales} − {used} × {dear} = {up(sales - used * dear)}",
-                 f"Without the ally the plan has to buy them. With the gift {sales} cr are left")
+                 f"Without the ally the plan has to buy them. With the gift {sales} cr are left. "
+                 f"If a friend sells them for 1 cr each, the {up(sales - used * dear)} stay, and with the favor {sales} − {used} × 1 = {sales - used} cr are left")
         self.assertEqual(self.station(dear, closing={spot: 10}, given={"water": used}), ("draws-on-capital", *[sales - used * dear] * 2, close, sales))
+        favor = lambda fair: self.station(dear, closing={spot: 10}, cash=(100, close - used, 100), bought={"water": (used, used, fair)})
+        self.assertEqual(favor(used * dear), ("draws-on-capital", *[sales - used * dear] * 2, close - used, sales - used))
+        self.assertEqual(favor(None), ("unknown", -math.inf, sales - used, close - used, sales - used))
         shuttle, floor = 60, 100
         least = close - shuttle - used * cheap
         self.row("504", f"The money is spent. Water costs {cheap} cr, and the station bought a shuttle for {shuttle} cr", f"{sales} − {used * cheap} = {up(sales - used * cheap)}",
@@ -1352,6 +1370,10 @@ class Examples(Text):
             gift = continued(week._replace(closing=full, given={"water": early}))
             coin = continued(week._replace(cash=(start, cash + early * price, floor), receipts=[*week.receipts, Paid("support", early * price)]))
             self.assertEqual(gift, coin)
+            asked = pick.randrange(early * price + 1)
+            favor = continued(week._replace(closing=full, cash=(start, cash - asked, floor), bought={"water": (early, asked, early * price)} if early else {}))
+            coin = continued(week._replace(cash=(start, cash + early * price - asked, floor), receipts=[*week.receipts, Paid("support", early * price - asked)]))
+            self.assertEqual(favor, coin if early else got)
             same("a gift that is spent", week._replace(receipts=[*week.receipts, Paid("support", extra)]))
             if sale == sold * price:
                 same("never sold", week._replace(closing={**closing, here: closing[here] + sold}, receipts=[Paid("customer", guests)], cash=(start, cash - sale, floor)))
@@ -1466,6 +1488,9 @@ class Examples(Text):
         self.has("602", f"The result is {result} cr. Without a one-time grant of {grant} cr it is {result} − {grant} = {left[1]} cr. "
                  f"Without the sale to a friend, {friend} cr for goods that cost {cost} cr, it is {result} − {friend} + {cost} = {up(left[2])} cr. "
                  f"The three answers are {', '.join(answers)}.")
+        asked, fair = 3, 17
+        self.assertEqual(at_worst([("independent", result + asked, None)], [("related", asked, fair)]), left[2])
+        self.has("602", f"They are the same if there was no such sale, but a friend asked {asked} cr for fuel that Vega sells for {fair} cr: {result} + {asked} − {fair} = {up(left[2])} cr.")
 
     def test_602_a_cut_by_place_has_the_total_of_the_purposes(self):
         water, run, watch, loose, sales, bonus = 42, 35, 20, 11, 60, 5
@@ -1576,6 +1601,24 @@ class Examples(Text):
         self.has("607", f"Water that cost {cost} cr goes to a friend for {friend} cr. Vega bids {bid} cr for it. {friend} − {cost} = {up(friend - cost)} cr "
                  f'is "at most", because at Vega\'s price it is {bid} − {cost} = {up(bid - cost)} cr. The verdict is unknown. '
                  f"If Vega had bid {better} cr, {better} − {cost} = {up(better - cost)} cr would still pay.")
+
+    def test_607_a_favor_of_a_friend(self):
+        units, paid, guests, ask, lower = 10, 10, 50, 6, 4
+        worst = lambda kind, fair: at_worst([("independent", guests, None)], [(kind, paid, fair)])
+        self.assertEqual([worst("related", units * ask), worst("related", units * lower), worst("unknown", units * ask)], [-10, 10, 40])
+        self.has("607", f"A friend sells Lantern {units} water for {paid} cr, and guests pay {guests} cr for it. Vega asks {ask} cr for each. {guests} − {paid} = {up(guests - paid)} cr "
+                 f'is "at most", because at Vega\'s price it is {guests} − {units} × {ask} = {up(guests - units * ask)} cr. The verdict is unknown. '
+                 f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay.")
+
+    def test_607_what_a_margin_may_rest_on(self):
+        sale, nothing = [("independent", 50, None)], []
+        for rests, again, missing in (("Unpriced goods", at_worst(sale, [("unpriced", 0, 60)]), at_worst(sale, [("unpriced", 0, None)])),
+                                      ("A sale to a related or unknown party above the independent price", at_worst([("related", 60, 35)], nothing), at_worst([("unknown", 60, None)], nothing)),
+                                      ("Goods that a related party sold below the independent price", at_worst(sale, [("related", 10, 60)]), at_worst(sale, [("related", 10, None)]))):
+            row = next(row for head, rows in tables(self.rules["607"]) if head[0] == "The margin rests on" for row in rows if row[0].startswith(rests))
+            self.assertEqual((again, missing), (35, 0) if "sale to" in rests else (-10, -math.inf))
+            self.assertEqual(row[2], "The sale brings nothing" if "sale to" in rests else "The cost has no limit")
+            self.assertIn("independent bid" if "sale to" in rests else "independent ask", row[1])
 
     def test_607_every_cost_line_has_one_end(self):
         ends = next(rows for head, rows in tables(self.rules["607"]) if head[0] == "End")

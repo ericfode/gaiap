@@ -705,17 +705,30 @@ class Reports(Books):
         self.assertEqual([self.shop("pilot-5", "8.75"), self.shop("pilot-5", "11.25"), self.shop("vega")], ["unknown", "pays", "pays"])
 
     def test_607_a_friends_price_beside_no_other(self):
-        self.says(607, "or at nothing where there is none")
+        self.says(607, "The independent bid | The sale brings nothing |")
         got = self.shop("pilot-5")
         self.shop("pilot-5", "8.75")
         self.assertEqual(got, "unknown")
         self.settles("D10", self.answer("pays:purpose:guest-water")["firm"], False)
 
     def test_607_an_unknown_buyer_is_at_worst_a_friend(self):
-        self.says(607, "a sale to a related or unknown party above the independent price")
-        self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test its price | It is independent |")
+        self.says(607, "A sale to a related or unknown party above the independent price")
+        self.says(805, "| Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid.")
         self.assertEqual([self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")], ["unknown", "pays", "unknown"])
         self.settles("D23", [self.answer("earned")["low"], self.answer("without-friends")["low"]], [str(cr(20)), "0"])
+
+    def favor(self, party, *asks):
+        self.close(begins(1000), buy("b", HOUR, "water", 10, 10, party=party), sell("s", DAY, "water", 10, 50, purpose="guest-water"), count("c", 7 * DAY, 1000 - 10 + 50),
+                   purposes=[purpose("guest-water", "standing", "earn")], quotes=[quote("water", "ask", ask, 10, HOUR) for ask in asks])
+        return self.verdict("guest-water")
+
+    def test_607_a_favor_of_a_friend(self):
+        self.says(607, "at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.", "The independent ask when they were bought | The cost has no limit |")
+        self.says(805, "A low price that it asked opens no answer")
+        self.assertEqual([self.favor("pilot-5", 6), self.favor("pilot-5", 4), self.favor("pilot-5")], ["unknown", "pays", "unknown"])
+        self.assertEqual([self.favor("stranger-1", 6), self.favor("vega", 6)], ["pays", "pays"])
+        self.favor("pilot-5", 6)
+        self.settles("D44", [self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], [str(-cr(10)), -cr(10)])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
@@ -842,15 +855,26 @@ class Reports(Books):
         self.assertEqual([limits[key] for key in ("ceiling", "committed", "charged", "remaining")], [str(cr(amount)) for amount in (100, 30, 45, 25)])
         self.assertEqual(self.holds("payables"), cr(5))
 
-    def test_1101_what_a_public_counter_must_show(self):
-        self.says(1101, "On an exchange and bought back. The report takes them out ([317] (6))")
+    def counter(self, name):
+        return next(row for row in self.statement["public"] if row["metric"] == name)
+
+    def test_1101_the_bridge_to_a_public_counter(self):
+        self.says(1101, "The counters must rise by 90 − 30 + 12 + 20 + 8", "Print no such number if something for the bridge was never recorded.")
         ship = {"lot": "ship-1", "item": "hauler", "amount": str(cr(80))}
-        self.close(event("start", "open", 0, {"balances": [cash(1000)], "plant": [ship]}), buy("a", HOUR, "plate", 10, 100), sell("s", DAY, "plate", 10, 200),
-                   event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210, of="s")], "by": [CASH]}, place="aurora", party="vega"),
-                   sell("t", 4 * DAY, "plate", 5, 90), event("x", "lose", 5 * DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}]}))
+        week = [event("start", "open", 0, {"balances": [cash(1000)], "plant": [ship]}), buy("a", HOUR, "plate", 10, 100), sell("s", DAY, "plate", 1, 20),
+                event("b", "buy", 3 * DAY, {"goods": [goods("plate", 1, 21, of="s")], "by": [CASH]}, place="aurora", party="vega"),
+                sell("t", 4 * DAY, "plate", 5, 90), event("x", "lose", 5 * DAY, {"cause": "raid", "plant": [{"lot": "ship-1"}]})]
+        self.close(*week)
         self.assertEqual([self.earned("sales"), self.earned("casualties")], [cr(90), cr(80)])
-        shown = {row["metric"]: row["amount"] for row in self.statement["public"]}
-        self.settles("D26", [shown["exchange_credits_earned"], shown["ships_lost"]], [str(cr(90 + 200)), "1"])
+        sales, ships = self.counter("exchange_credits_earned"), self.counter("ships_lost")
+        self.settles("D26", [sales["line"], sales["amount"], sales["mustShow"], ships["amount"]], [str(cr(90)), str(cr(90 + 20)), None, "1"])
+        self.assertEqual(sales["notRecorded"], ["away-from-exchanges", "between-members", "by-faction-orders", "own-account"])
+        told = {"by-faction-orders": -30, "away-from-exchanges": 0, "between-members": 12, "own-account": 8}
+        about = {"subject": "faction:lantern", "metric": "exchange_credits_earned"}
+        self.close(*week, public={"subjects": [{"id": "faction:lantern"}], "bridge": [{**about, "why": why, "amount": str(cr(amount))} for why, amount in told.items()]})
+        sales = self.counter("exchange_credits_earned")
+        self.assertEqual({row["why"]: int(row["amount"]) for row in sales["bridge"]}, {"taken-back": cr(20), **{why: cr(amount) for why, amount in told.items()}})
+        self.assertEqual([sales["line"], sales["mustShow"], sales["notRecorded"]], [str(cr(90)), str(cr(100)), []])
 
 
 if __name__ == "__main__":

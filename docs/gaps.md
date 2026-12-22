@@ -15,10 +15,10 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 278 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 20 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
-| refused | No rule, on purpose | 13 |
+| settled | The text decides, and nothing else is missing | 281 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 21 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 54 |
+| refused | No rule, on purpose | 14 |
 | open | Nobody can settle it with what is known | 7 |
 
 ## Known from the start
@@ -259,7 +259,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C42 | The report leaves out sales that the public files show | Buyer of shares | The least that was left out is printed | [1106] | settled, needs a format |
 | C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled |
 | C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled |
-| C45 | A friend sells the inputs cheaply, so the purpose pays | Buyer of shares | Cost stays what was paid. The independent price stands beside it | [317], [303] | settled |
+| C45 | A friend sells the inputs cheaply, so the purpose pays | Buyer of shares | Cost stays what was paid. Worked out again at the independent price, the margin is "at most". The answer without friends takes that price too | [607], [602] | settled, needs code |
 | C46 | One false sale of 5,000 cr hides among 1,000 honest entries | Lender | Draw credits as well as entries. Then it is found as often as it is large | [1107] | settled |
 | C47 | Two readers get two different seals for the same week | Lender | One place for the seal that everybody can see | [1107] | settled |
 | C48 | An entry is shown, and its correction is kept back | Verifier | An entry is shown with its corrections | [1107] | settled |
@@ -294,6 +294,8 @@ Every command of the public API description of 21 December 2026 was held against
 | C77 | A friend pays more than the water is worth, week after week, and the station seems to keep itself | Lender | What a friend pays above the independent price is support. The surplus without support decides | [504], [403] | settled |
 | C78 | The receipts cover the replacement, but the money went into a new ship, and nobody can pay for the plan | Lender | The cash is followed by date. Below its floor the group draws on its capital | [504], [500] | settled |
 | C79 | An ally brings the supplies for nothing, and the station seems to keep itself | Lender | Without support the plan buys them. What friends bring is a contribution, and the plan buys it in any case | [504], [312] | settled |
+| C80 | A friend sells the supplies for a cent, so they are no gift, and the station seems to keep itself | Lender | What a friend takes off the independent price is support, like what one pays above it | [504], [403] | settled |
+| C81 | An officer's second pilot buys a ship of the group for one credit, or sells ore to the group at three times its price. Nothing stands under "taken out" | Members | What the group lost by the prices of each related party is added up and printed | [317], [1009] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -321,7 +323,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P20 | When did a pilot leave? No file says | Verifier | Between the last roster with them and the first without | [1105] | settled |
 | P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled |
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
-| P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
+| P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled |
 | P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
 | P25 | Whom does a claim mean, if tags and names change hands? | Verifier | The id in the public file. A pilot has none: name and date of creation | [1101] | settled |
 | P26 | A claim speaks of a pilot under an alias, and nobody can check it | Verifier | It names the id, or it is no claim | [1101], [608] | settled |
@@ -380,6 +382,7 @@ Every command of the public API description of 21 December 2026 was held against
 | N11 | Tracing one sale's cash to one purchase | Leader | Cash has no name. Any link would be a story | [607] | refused |
 | N12 | Profit on internal prices | Leader | It comes from nobody outside | [317], [1004] | refused |
 | N13 | An own rule for each kind of mission, wreck or drone | Pilots | The event finder leads each to a general rule | [300], Annex A | refused |
+| N14 | Doubting a margin because an unknown seller was cheap | Pilots who trade on an exchange | An ask there is open to everybody, and most sellers have no name. The deal is printed | [607], [317] | refused |
 
 ## Open
 
@@ -430,19 +433,19 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, how many units its pairs traded, when a goal was set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
-| D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | Seven ends and neither verdict. `flow` already writes them | [607] | settled, needs a format |
+| D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
-| D19 | Examples in `docs/formats.md` | One story | Three: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200, `guest-water` as `serve` and as `earn` | [601], [607] | settled, needs a format |
+| D19 | Examples in `docs/formats.md` | One story | Two: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200 | [601], [607] | settled, needs a format |
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
 | D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | The same, since c1294c1 | [805], [602] | settled |
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | The same, since 3b92d92. Its tests compare every title with Annex A | Annex A, [316] | settled |
-| D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
+| D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The same, since 4354318. What the books cannot know stands in the policy under `public.bridge`. Until then `mustShow` is `null` | [1101] | settled |
 | D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | The same, since c1294c1 | [805] | settled |
 | D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | The same, since ad9e0f0 | [607] | settled |
 | D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The same, since c1294c1 | [805] | settled |
@@ -460,6 +463,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | The same, since cc4e3dd. The policy states the least for an hour as `perHour` in `limits` | [607] | settled |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 | D43 | Goods without any price, `book` | Shared by units | By units too, unless the event states weights. Then these decide, and nobody can check them | [403.1] | settled, needs code |
+| D44 | Friends, `close` | What a friend took off the independent price lowers the answer without friends and the least that a purpose earned. The list of friends adds up what their prices gave the group and cost it, for sales and purchases | Only sales are compared, and only what was paid above the price. `flow` tests a purpose as the text says, since 1209302 | [317], [602], [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
