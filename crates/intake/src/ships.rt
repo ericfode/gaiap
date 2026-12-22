@@ -5,6 +5,7 @@ use crate::accounts::Kind;
 use crate::claim::{CASUALTY, PAYOUT};
 use crate::day::OPEN;
 use crate::flow::{FOUND, Flow, Spot, pick, sum};
+use crate::pass::LENT;
 use crate::read::{Rows, word};
 use crate::story::{Lot, Now, Story, txt};
 use crate::told::{bag, field, list, text};
@@ -12,19 +13,21 @@ use crate::told::{bag, field, list, text};
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
 const COVERED: i64 = 7 * DAY;
+const SAME: i64 = 600_000;
 const FLOOR: i128 = 10_000;
 const CAUSES: [(&str, &str); 6] = [("combat", ""), ("police", "empire"), ("pirate", "pirates"), ("wildlife", "wildlife"), ("self_destruct", ""), ("hazard", "")];
 const DRONE: &str = "a drone was lost, and nobody saw where it came from";
 
 struct Loss {
     at: i64,
+    seen: bool,
     signs: Vec<&'static str>,
     wreck: String,
     cause: String,
 }
 
 pub struct Ships {
-    pub flown: BTreeMap<Sym, Sym>,
+    pub flown: BTreeMap<Sym, Vec<(i64, Sym)>>,
     pub waiting: BTreeSet<Sym>,
     known: BTreeMap<String, Sym>,
     classes: BTreeMap<Sym, String>,
@@ -42,10 +45,14 @@ impl Ships {
         }
     }
 
+    pub fn of(&self, pilot: Sym) -> Sym { self.flown.get(&pilot).and_then(|log| log.last()).map(|one| one.1).unwrap_or(NONE) }
+
     pub fn class(&self, ship: Sym) -> String { self.classes.get(&ship).cloned().unwrap_or("ship".to_string()) }
 }
 
 impl Story<'_> {
+    fn flies(&mut self, pilot: Sym, lot: Sym) { self.ships.flown.entry(pilot).or_default().push((self.now.at, lot)); }
+
     pub fn vessel(&mut self, lot: Sym, item: &str) -> J {
         let item = if item.is_empty() { "ship".to_string() } else { item.to_string() };
         self.ships.classes.insert(lot, item.clone());
@@ -71,7 +78,7 @@ impl Story<'_> {
             let lot = self.names.intern(&format!("ship:{}", self.names.text(pilot)));
             let class = classes.get(&pilot).cloned().unwrap_or_default();
             plant.push(self.priceless(lot, &class));
-            self.ships.flown.insert(pilot, lot);
+            self.flies(pilot, lot);
         }
         if !plant.is_empty() { self.put("ships", "open", NONE, NONE, vec![("plant", J::Arr(plant))]); }
         for (pilot, class) in classes { if !self.ships.flown.contains_key(&pilot) { self.ships.classes.insert(pilot, class); } }
@@ -85,7 +92,7 @@ impl Story<'_> {
             let lot = self.names.intern(&format!("ship:{}", self.names.text(pilot)));
             let class = self.ships.class(pilot);
             let line = self.priceless(lot, &class);
-            self.ships.flown.insert(pilot, lot);
+            self.flies(pilot, lot);
             self.put("joined/ship", "gain", NONE, pilot, vec![("how", s("contributed")), ("plant", J::Arr(vec![line]))]);
         }
         for flow in pick(&mut mine, |flow| flow.goes()) { self.flows.push(Flow { word: crate::flow::MISSING, ..flow }); }
@@ -102,7 +109,7 @@ impl Story<'_> {
         let pilot = self.now.actor;
         if pilot.is_none() { return; }
         self.arrive();
-        let old = self.ships.flown.get(&pilot).copied().unwrap_or(NONE);
+        let old = self.ships.of(pilot);
         let (switches, buys) = (self.told.ok("spacemolt_ship/switch_ship"), self.told.ok("spacemolt_ship/buy_listed_ship"));
         let mut lot = old;
         if switches || buys {
@@ -110,7 +117,7 @@ impl Story<'_> {
             if !stored.is_empty() { self.ships.known.insert(stored, old); }
             let id = if id.is_empty() { self.text(self.now.id).to_string() } else { id };
             lot = if buys { self.bought(&id, &item) } else { self.unknown(&id, &item) };
-            self.ships.flown.insert(pilot, lot);
+            self.flies(pilot, lot);
         }
         let locker = self.shelf(pilot);
         let mut flows = std::mem::take(&mut self.flows);
@@ -162,7 +169,7 @@ impl Story<'_> {
         }
         self.flows.retain(|flow| flow.amount != 0);
         if !short.is_empty() { self.older("fitted", short); }
-        let (pilot, lot) = (self.now.actor, self.ships.flown.get(&self.now.actor).copied().unwrap_or(NONE));
+        let (pilot, lot) = (self.now.actor, self.ships.of(self.now.actor));
         let back = self.told.ok("spacemolt_ship/refit_ship") && self.told.proven("modules_returned").map(|count| crate::read::units(&count)).unwrap_or(0) > 0;
         if back { self.strip(lot, pilot, None); }
     }
@@ -205,7 +212,7 @@ impl Story<'_> {
             self.put("ship", "sell", NONE, party, vec![("plant", J::Arr(vec![obj(vec![("lot", s(self.text(lot)))])])), ("by", by)]);
             self.forget(lot);
         }
-        if self.ships.flown.get(&self.now.actor) == Some(&lot) { self.next_ship("open"); }
+        if self.ships.of(self.now.actor) == lot { self.next_ship("open"); }
     }
 
     fn next_ship(&mut self, kind: &str) {
@@ -219,13 +226,13 @@ impl Story<'_> {
         let mut data = vec![("plant", J::Arr(vec![line]))];
         if kind != "open" { data.push(("how", s("given"))); }
         self.put("ship/next", kind, NONE, party, data);
-        self.ships.flown.insert(pilot, lot);
+        self.flies(pilot, lot);
     }
 
     fn insure(&mut self) {
         let paid = pick(&mut self.flows, |flow| flow.word == "cover");
         let Some(first) = paid.first().copied() else { return };
-        let ship = self.ships.flown.get(&self.now.actor).copied().unwrap_or(NONE);
+        let ship = self.ships.of(self.now.actor);
         self.uncover(ship);
         let (lot, party, due) = (self.names.intern(&format!("cover:{}", self.names.text(self.now.id).to_string())), self.names.intern("insurer"), self.now.at + COVERED);
         let spot = Spot { kind: Kind::Advance, name: lot };
@@ -274,7 +281,7 @@ impl Story<'_> {
         let taken = self.told.message("ship_captured").cloned().unwrap_or(J::Null);
         let (wreck, said) = (text(&field(&died, "wreckId")), text(&field(&died, "cause")));
         let cause = CAUSES.iter().find(|row| row.0 == said).map(|row| row.0).unwrap_or(if signs.contains(&"blown") { "self_destruct" } else if signs.contains(&"captured") { "capture" } else { "casualty" });
-        let same = self.ships.lost.get(&pilot).is_some_and(|old| !wreck.is_empty() && old.wreck == wreck || self.now.at - old.at < HOUR && signs.iter().all(|sign| !old.signs.contains(sign)));
+        let same = self.ships.lost.get(&pilot).is_some_and(|old| !wreck.is_empty() && old.wreck == wreck || self.now.at - old.at < SAME && signs.iter().all(|sign| !old.signs.contains(sign)));
         if same {
             if let Some(old) = self.ships.lost.get_mut(&pilot) {
                 old.signs.extend(&signs);
@@ -282,22 +289,25 @@ impl Story<'_> {
             }
             return;
         }
-        self.ships.lost.insert(pilot, Loss { at: self.now.at, signs, wreck, cause: cause.to_string() });
-        let ship = self.ships.flown.get(&pilot).copied().unwrap_or(NONE);
+        self.ships.lost.insert(pilot, Loss { at: self.now.at, seen: false, signs, wreck, cause: cause.to_string() });
+        let ship = self.ships.of(pilot);
         self.helped(ship, cause);
         let foe = [field(&taken, "captorUsername"), field(&taken, "captorId"), field(&died, "killerName"), field(&died, "killerId")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
         let foe = CAUSES.iter().find(|row| row.0 == said).map(|row| row.1).filter(|foe| !foe.is_empty()).map(|foe| foe.to_string()).unwrap_or(foe);
         let foe = self.names.intern(&foe);
         let party = self.outsider(foe);
         let mut flows = pick(&mut self.flows, |flow| flow.word == CASUALTY);
-        for place in ["hold", "tank"] {
-            let spot = self.spot(Kind::Goods, &format!("{place}:{}", self.names.text(pilot).to_string()));
-            for (unit, amount) in self.inside(spot.name) {
-                let left = amount - self.lodged(spot.name, unit).min(0) - sum(&flows, |flow| flow.from == spot && flow.unit == unit);
-                let left = left - sum(&self.flows, |flow| flow.from == spot && flow.unit == unit);
-                if left > 0 { flows.push(Flow::went(unit, left, spot, CASUALTY)); self.early(spot, unit, -left); }
+        let shown = pick(&mut flows, |flow| flow.from.kind == Kind::Goods);
+        for flow in &shown { self.sunk(flow.from, flow.unit, flow.amount, &mut flows); }
+        for spot in if shown.is_empty() { self.aboard(pilot) } else { Vec::new() } {
+            let lots: Vec<Sym> = self.guests.get(&spot.name).into_iter().flatten().copied().chain([spot.name]).collect();
+            let units: BTreeSet<Sym> = lots.iter().flat_map(|lot| self.inside(*lot)).map(|row| row.0).collect();
+            for unit in units {
+                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.from == spot && flow.unit == unit);
+                if left > 0 { self.sunk(spot, unit, left, &mut flows); self.early(spot, unit, -left); }
             }
         }
+        if let Some(loss) = self.ships.lost.get_mut(&pilot) { loss.seen = !shown.is_empty(); }
         self.uncover(ship);
         self.fold(pilot);
         let mut data = vec![("cause", s(cause)), ("plant", J::Arr(vec![obj(vec![("lot", s(self.text(ship)))])]))];
@@ -305,6 +315,48 @@ impl Story<'_> {
         self.put("lost", "lose", NONE, party, data);
         self.forget(ship);
         self.next_ship("gain");
+    }
+
+    fn sunk(&mut self, spot: Spot, unit: Sym, amount: i128, flows: &mut Vec<Flow>) {
+        let mut left = amount - amount.min(self.has(spot.name, unit));
+        for lot in self.guests.get(&spot.name).cloned().unwrap_or_default() {
+            let part = left.min(self.has(lot, unit));
+            if part == 0 { continue; }
+            left -= part;
+            flows.push(Flow::went(unit, part, Spot { kind: Kind::Guest, name: lot }, CASUALTY));
+            self.ask(LENT, spot.name, unit, part);
+        }
+        let own = amount.min(self.has(spot.name, unit)) + left;
+        if own > 0 { flows.push(Flow::went(unit, own, spot, CASUALTY)); }
+    }
+
+    fn unseen(&self) -> Option<i64> { self.ships.lost.get(&self.now.actor).filter(|loss| !loss.seen).map(|loss| loss.at) }
+
+    pub fn sighted(&mut self, seen: &mut BTreeMap<(Spot, Sym), i128>) {
+        let (Some(at), aboard) = (self.unseen(), self.aboard(self.now.actor)) else { return };
+        if at >= self.now.at { return seen.retain(|key, _| !aboard.contains(&key.0)); }
+        for ((spot, unit), amount) in seen.iter() { if aboard.contains(spot) { self.ahead.insert((spot.name, *unit), -*amount); } }
+        self.reborn();
+        self.flows.clear();
+    }
+
+    pub fn reborn(&mut self) {
+        let pilot = self.now.actor;
+        let Some(at) = self.unseen() else { return };
+        if let Some(loss) = self.ships.lost.get_mut(&pilot) { loss.seen = true; }
+        for spot in self.aboard(pilot) {
+            let kept: Vec<(Sym, i128)> = self.ahead.range((spot.name, NONE)..=(spot.name, Sym(u32::MAX))).map(|row| (row.0.1, -*row.1)).collect();
+            for (unit, amount) in kept {
+                self.ahead.remove(&(spot.name, unit));
+                if amount <= 0 { continue; }
+                if unit != self.fuel { self.flows.push(Flow::came(unit, amount, spot, FOUND)); continue; }
+                let (now, party) = (self.now, self.names.intern("reserve"));
+                self.now.at = at + 1;
+                let goods = J::Arr(self.lines(&[Flow::came(unit, amount, spot, "")], true).0);
+                self.put("ship/fuel", "gain", NONE, party, vec![("how", s("given")), ("goods", goods)]);
+                self.now = now;
+            }
+        }
     }
 
     fn helped(&mut self, ship: Sym, cause: &str) {
@@ -357,5 +409,10 @@ impl Story<'_> {
         }
     }
 
-    pub fn cause(&self) -> String { self.ships.lost.get(&self.now.actor).map(|loss| loss.cause.clone()).unwrap_or("casualty".to_string()) }
+    pub fn aboard(&mut self, pilot: Sym) -> Vec<Spot> {
+        let name = self.text(pilot).to_string();
+        ["hold", "tank"].iter().map(|place| self.spot(Kind::Goods, &format!("{place}:{name}"))).collect()
+    }
+
+    pub fn cause(&self) -> String { self.ships.lost.get(&self.now.actor).filter(|loss| self.now.at - loss.at < HOUR).map(|loss| loss.cause.clone()).unwrap_or("casualty".to_string()) }
 }

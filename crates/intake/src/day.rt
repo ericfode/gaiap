@@ -372,6 +372,7 @@ impl Story<'_> {
         self.proof = vec![look.id];
         let mut seen: BTreeMap<(Spot, Sym), i128> = look.seen.iter().map(|(spot, unit, amount)| ((*spot, *unit), *amount)).collect();
         for spot in &look.places { for (unit, _) in self.inside(spot.name) { seen.entry((*spot, unit)).or_insert(0); } }
+        self.sighted(&mut seen);
         for (spot, unit, from, to) in &tale.passing { if look.at >= *from && look.at < *to { seen.remove(&(*spot, *unit)); } }
         let (mut goods, mut cash) = (Vec::new(), Vec::new());
         for ((spot, unit), amount) in seen {
@@ -393,19 +394,26 @@ impl Story<'_> {
     fn hours(&mut self, row: wire::View, at: i64) {
         let pilot = self.names.intern(word(row, "pilot_id"));
         let id = format!("hour:{}:{}:{}", moment(row, "bucket_start_ms"), word(row, "order_revision_id"), word(row, "pilot_id"));
-        let active = whole(row, "active_socket_ms");
-        let (mut time, mut spent) = (Vec::new(), Vec::new());
-        for (word, amount) in [("work", active), ("offline", whole(row, "assigned_berth_ms") - active)] {
-            if amount > 0 { time.push(obj(vec![("as", s(word)), ("amount", txt(amount))])); }
-        }
+        let (from, active) = (moment(row, "bucket_start_ms"), whole(row, "active_socket_ms"));
+        let offline = (whole(row, "assigned_berth_ms") - active).max(0);
+        let mut spent = Vec::new();
         for (unit, amount) in [("tokens", whole(row, "tokens_total")), ("micro_usd", whole(row, "direct_cash_usd_micro"))] {
             if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); }
         }
         let order = self.names.intern(word(row, "order_id"));
         *self.berths.entry(order).or_insert(0) += whole(row, "assigned_berth_ms");
         self.beside(&id, at, NONE, order, pilot);
-        let ship = self.ships.flown.get(&pilot).copied().unwrap_or(NONE);
-        if !time.is_empty() || !spent.is_empty() { self.put("work", "work", ship, NONE, with(vec![("time", time), ("spent", spent)])); }
+        let log: Vec<(i64, Sym)> = [(0, NONE)].into_iter().chain(self.ships.flown.get(&pilot).into_iter().flatten().copied()).collect();
+        let ends: Vec<i64> = log.iter().skip(1).map(|one| one.0).chain([i64::MAX]).collect();
+        let parts: Vec<(Sym, i64, u64)> = log.iter().zip(ends).map(|(one, until)| (one.1, until - 1, (until.min(from + HOUR) - one.0.max(from)).max(0) as u64)).filter(|part| part.2 > 0).collect();
+        let weights: Vec<u64> = parts.iter().map(|part| part.2).collect();
+        let shares = |sum: i128| tally::split(sum as u64, &weights).unwrap_or(vec![0; parts.len()]);
+        for ((ship, left, _), (active, offline)) in parts.iter().zip(shares(active).into_iter().zip(shares(offline))) {
+            let time = [("work", active), ("offline", offline)].iter().filter(|one| one.1 > 0).map(|one| obj(vec![("as", s(one.0)), ("amount", txt(one.1 as i128))])).collect();
+            let data = with(vec![("time", time), ("spent", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })]);
+            self.now.at = at.min(*left);
+            if !data.is_empty() { self.put("work", "work", *ship, NONE, data); }
+        }
     }
 
     fn cycle(&mut self, row: wire::View, at: i64) {

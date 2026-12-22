@@ -43,8 +43,8 @@ impl Trips {
 impl Story<'_> {
     pub fn bears(&mut self, word: &str, amount: i128) -> Sym {
         let (now, pilot) = (self.now, self.now.actor);
-        let Some(ship) = self.ships.flown.get(&pilot).copied() else { return NONE };
-        if !COSTS.contains(&word) { return NONE; }
+        let ship = self.ships.of(pilot);
+        if ship.is_none() || !COSTS.contains(&word) { return NONE; }
         if !self.trips.on.contains_key(&pilot) {
             let name = format!("trip:{}", self.text(now.id));
             let lot = self.names.intern(&name);
@@ -116,7 +116,7 @@ impl Story<'_> {
         self.now.at = now.at;
         for (unit, _, _) in &aboard { self.trips.loaded.insert((hold, *unit), now.place); }
         if aboard.len() > 1 || now.place.is_none() { return; }
-        let ship = self.ships.class(self.ships.flown.get(&pilot).copied().unwrap_or(NONE));
+        let ship = self.ships.class(self.ships.of(pilot));
         let (item, units, from) = aboard[0];
         let new = Way { item, from, to: now.place, ship, trips: 0, units: 0, fuel: 0, fees: 0, time: 0 };
         let way = self.trips.ways.entry((item, from, now.place)).or_insert(new);

@@ -2,21 +2,24 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use wire::{J, obj, s};
 use crate::accounts::Kind;
-use crate::claim::SUPPORT;
+use crate::claim::{CASUALTY, SUPPORT};
 use crate::day::OPEN;
 use crate::flow::{FOUND, Flow, MISSING, Spot, pick};
 use crate::story::{Lot, Story, merged, txt, with, with_to};
 
-const PAYERS: [(&str, &str); 9] = [
+const PAYERS: [(&str, &str); 10] = [
+    ("earn:bounty", ""),
     ("spend:penalty:bounty", "empire"), ("spend:fee:citizenship", "empire"), ("spend:fee:license", "empire"), ("collect:recovery:citizenship", "empire"), ("earn:fare", "citizens"),
     ("earn:salvage", "salvage-yard"), ("collect:recovery:insurance", "insurer"), (SUPPORT, "reserve"), ("collect:grant", "reserve"),
 ];
-const LENT: &str = "goods of others are gone, and nobody says what we owe for them";
+pub const LENT: &str = "goods of others are gone, and nobody says what we owe for them";
 const ADRIFT: &str = "a debt or a building changed, and nobody says why";
 
 impl Story<'_> {
     pub fn absorb(&mut self) {
         let mut flows = std::mem::take(&mut self.flows);
+        let aboard = self.aboard(self.now.actor);
+        let seen = flows.iter().any(|flow| flow.word != OPEN && aboard.iter().any(|spot| flow.from == *spot || flow.to == *spot));
         for flow in flows.iter_mut() {
             if flow.early != [false; 2] || flow.word == OPEN { continue; }
             let (came, gone) = (!flow.goes(), !flow.comes());
@@ -29,10 +32,12 @@ impl Story<'_> {
         }
         flows.retain(|flow| flow.amount != 0);
         self.flows = flows;
+        if seen { self.reborn(); }
     }
 
     pub fn redirect(&mut self) {
         let mut taken: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
+        for flow in &self.flows { if !flow.to.kind.lot().is_empty() { *taken.entry((flow.to.name, flow.unit)).or_insert(0) -= flow.amount; } }
         for mut flow in std::mem::take(&mut self.flows) {
             if flow.from.kind.lot().is_empty() { self.flows.push(flow); continue; }
             let mut room = self.has(flow.from.name, flow.unit) - taken.get(&(flow.from.name, flow.unit)).copied().unwrap_or(0);
@@ -203,9 +208,12 @@ impl Story<'_> {
 
     fn tell(&mut self, word: &'static str, deal: usize, flows: &[Flow]) {
         let (cash, into) = (flows[0].unit == self.cr, flows[0].comes());
-        let tail = word.split_once(':').map(|parts| parts.1).unwrap_or("other").to_string();
-        let payer = PAYERS.iter().find(|row| row.0 == word).map(|row| self.names.intern(row.1)).unwrap_or(NONE);
-        let party = payer.or(self.outsider(self.deals[deal].or(self.named)));
+        let tail = if word == CASUALTY { self.cause() } else { word.split_once(':').map(|parts| parts.1).unwrap_or("other").to_string() };
+        let party = match PAYERS.iter().find(|row| row.0 == word) {
+            Some((_, "")) => NONE,
+            Some((_, payer)) => self.names.intern(payer),
+            None => self.outsider(self.deals[deal].or(self.named)),
+        };
         let total: i128 = flows.iter().map(|flow| flow.amount).sum();
         let as_word = |word: &str| J::Arr(vec![obj(vec![("as", s(word))])]);
         if word.starts_with("lose:") && !into {
@@ -255,7 +263,7 @@ impl Story<'_> {
             let total: i128 = rows.iter().map(|row| row.1).sum();
             let station = self.names.intern(&station);
             let worth = self.market.brings(station, unit, total);
-            if worth.is_none() { self.ask(crate::day::UNPRICED, station, unit, total); }
+            if worth.is_none() { self.ask(crate::day::UNPRICED, station.or(rows[0].0.name), unit, total); }
             let weights: Vec<u64> = rows.iter().map(|row| row.1 as u64).collect();
             let parts = worth.and_then(|worth| tally::split(worth as u64, &weights));
             for (number, (spot, amount)) in rows.iter().enumerate() {
