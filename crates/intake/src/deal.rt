@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use wire::{J, obj, s};
 use crate::accounts::Kind;
@@ -10,6 +10,13 @@ use crate::told::{field, sold, text};
 const HALF: &str = "two of our pilots traded, and only one half was seen";
 const UNNAMED: &str = "a sale, and nobody saw which goods left";
 const SHARED: &str = "one price for several goods, shared by what each would bring";
+
+struct Pool {
+    tax: i128,
+    price: i128,
+    gone: i128,
+    levied: i128,
+}
 
 impl Story<'_> {
     pub fn stall(&mut self, kind: Kind, from: Spot) -> Spot {
@@ -41,7 +48,11 @@ impl Story<'_> {
         for flow in unset {
             if flow.to.kind.offered() { self.flows.push(Flow { word: FOUND, ..flow }); } else if flow.unit == cr { self.unbid(flow); } else { self.unlisted(flow); }
         }
-        for flow in pick(&mut self.flows, |flow| flow.word == LEVY || flow.unit == cr && (flow.from.kind == Kind::Bid || flow.to.kind == Kind::Bid)) { self.levied(flow); }
+        let (levies, fills): (Vec<Flow>, Vec<Flow>) = pick(&mut self.flows, |flow| flow.word == LEVY || flow.unit == cr && (flow.from.kind == Kind::Bid || flow.to.kind == Kind::Bid))
+            .into_iter().partition(|flow| flow.word == LEVY || flow.to.kind == Kind::Bid);
+        let mut pools = BTreeMap::new();
+        for flow in levies { self.levied(flow, &mut pools); }
+        for flow in fills { self.taken(flow, &mut pools); }
         self.flows.retain(|flow| flow.amount != 0);
         for flow in self.flows.clone() {
             if flow.early[0] { self.early(flow.from, flow.unit, -flow.amount); }
@@ -74,29 +85,40 @@ impl Story<'_> {
         self.flows.push(Flow { amount: flow.amount - levy - price, word: FOUND, ..flow });
     }
 
-    fn levied(&mut self, flow: Flow) {
+    fn pool<'a>(&self, lot: Spot, pools: &'a mut BTreeMap<Sym, Pool>) -> &'a mut Pool {
+        let tax = self.taxed(lot.name);
+        pools.entry(lot.name).or_insert(Pool { tax, price: self.has(lot.name, self.cr) - tax, gone: 0, levied: 0 })
+    }
+
+    fn levied(&mut self, flow: Flow, pools: &mut BTreeMap<Sym, Pool>) {
         let into = flow.to.kind == Kind::Bid;
-        let lot = if into { flow.to } else { flow.from };
-        let (pool, price) = (self.taxed(lot.name), self.has(lot.name, flow.unit) - self.taxed(lot.name));
-        if flow.word == LEVY || into {
-            if flow.word == LEVY { self.tax.insert(lot.name, (if into { pool + flow.amount } else { pool - flow.amount }).max(0)); }
-            let early = if flow.word != LEVY { flow.early } else if into { [flow.early[0], false] } else { [false, flow.early[1]] };
-            return self.flows.push(Flow { word: "", early, ..flow });
+        let (lot, sign) = if into { (flow.to, 1) } else { (flow.from, -1) };
+        let pool = self.pool(lot, pools);
+        if flow.word != LEVY {
+            pool.price += flow.amount;
+            return self.flows.push(Flow { word: "", ..flow });
         }
+        pool.tax = (pool.tax + sign * flow.amount).max(0);
+        self.tax.insert(lot.name, pool.tax);
+        self.flows.push(Flow { word: "", early: if into { [flow.early[0], false] } else { [false, flow.early[1]] }, ..flow });
+    }
+
+    fn taken(&mut self, flow: Flow, pools: &mut BTreeMap<Sym, Pool>) {
+        let lot = flow.from;
         let own = self.stall(Kind::Bid, flow.to) == lot;
         if own && !flow.early[0] || flow.word == MISSING || flow.word == FOUND { return self.flows.push(flow); }
-        let part = if own { flow.amount * pool / (pool + price).max(1) } else if flow.amount >= price { pool } else { pool * flow.amount / price };
-        self.tax.insert(lot.name, pool - part.min(pool));
+        let pool = self.pool(lot, pools);
+        let (tax, price, all) = (pool.tax - pool.levied, pool.price - pool.gone, pool.gone + flow.amount);
+        let part = if own { flow.amount * tax / (tax + price).max(1) } else if all >= pool.price { tax } else { pool.tax * all / pool.price - pool.levied };
+        pool.gone = if own { all - part } else { all };
+        pool.levied += part;
+        self.tax.insert(lot.name, tax - part);
         if own {
             self.flows.push(Flow { amount: part, early: [false, flow.early[1]], ..flow });
-            self.flows.push(Flow { amount: flow.amount - part, ..flow });
-        } else if flow.word == BUY {
-            self.flows.push(Flow { amount: part, early: [false; 2], ..flow });
-            self.flows.push(flow);
-        } else {
-            self.flows.push(Flow::went(flow.unit, part, lot, "spend:fee:market"));
-            self.flows.push(flow);
+            return self.flows.push(Flow { amount: flow.amount - part, ..flow });
         }
+        self.flows.push(if flow.word == BUY { Flow { amount: part, early: [false; 2], ..flow } } else { Flow::went(flow.unit, part, lot, "spend:fee:market") });
+        self.flows.push(flow);
     }
 
     pub fn taxed(&self, lot: Sym) -> i128 { self.tax.get(&lot).copied().unwrap_or(0) }

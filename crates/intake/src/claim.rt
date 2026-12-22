@@ -16,7 +16,6 @@ pub const SUPPORT: &str = "collect:support";
 pub const LEVY: &str = "levy";
 const UNSHOWN: &str = "a message or a late answer names a sum that no reading shows";
 const MIXED: &str = "one answer names several partners, and their parts do not add up";
-const OLDER: &str = "a late answer explains money from before this file";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Reach { Near, Hour, Late(i64) }
@@ -211,9 +210,10 @@ impl Tale {
         }
     }
 
-    fn receipt(&mut self, names: &Names, at: usize) {
+    fn receipt(&mut self, names: &mut Names, at: usize) {
         if self.flows[at].iter().all(|flow| flow.root == 0) { return; }
-        let mut home = at;
+        let (mut home, pilot, cr) = (at, names.text(self.facts.all[at].pilot).to_string(), names.intern("cr"));
+        let purse = Spot { kind: Kind::Cash, name: names.intern(&if pilot.is_empty() { "treasury".to_string() } else { format!("wallet:{pilot}") }) };
         for flow in &self.flows[at] {
             if let Some(first) = self.seqs.get(&flow.root) { if flow.root != 0 { home = home.min(*first); } }
         }
@@ -232,7 +232,10 @@ impl Tale {
                     self.flows[home].push(Flow { word: flow.word, deal: flow.deal, ..part });
                 }
             }
-            if left != 0 { self.doubt(OLDER, at, flow.own(), flow.unit, left); }
+            if left == 0 { continue; }
+            if self.seqs.contains_key(&flow.root) || flow.unit != cr { self.doubt(UNSHOWN, at, flow.own(), flow.unit, left); continue; }
+            let own = Flow { amount: left, root: 0, ..flow };
+            self.flows[home].extend(if gone { [Flow { from: purse, ..own }, Flow::came(cr, left, purse, FOUND)] } else { [Flow { to: purse, ..own }, Flow::went(cr, left, purse, MISSING)] });
         }
         if home != at { self.rests[home].push(at); }
     }

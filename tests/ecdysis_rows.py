@@ -5,7 +5,7 @@ import re
 import subprocess
 from collections import Counter, defaultdict
 
-HOUR = 3_600_000
+PROGRAM, HOUR = "gaiap", 3_600_000
 START = 1_800_000_000_000
 SHORT = {
     "wallet": "asset:pilot_wallet:{who}", "treasury": "asset:faction_treasury", "bids": "asset:escrow:pilot:{who}", "nobody": "equity:unattributed", "before": "equity:opening_balance",
@@ -30,8 +30,8 @@ WHEN = {"sights": "at_ms", "storage_observation_latest": "observed_at_ms", "post
 
 class World:
     def __init__(self, text="", hours=1):
-        self.until = START + hours * HOUR
-        self.tables, self.hidden, self.lines, self.apart, self.wanted, self.asks = defaultdict(list), [], Counter(), Counter(), [], []
+        self.cut, self.until = None, START + hours * HOUR
+        self.tables, self.hidden, self.lines, self.apart, self.wanted, self.asks, self.opened = defaultdict(list), [], Counter(), Counter(), [], [], []
         self.tables["game_epochs"].append({"epoch_id": "epoch:1.0.0:1", "started_at_ms": 1})
         for pilot in ("pilot-1", "pilot-2", "pilot-3"):
             self.tables["pilot_checkpoints"].append({"pilot_id": pilot, "name": pilot})
@@ -43,14 +43,18 @@ class World:
         head, brace, tail = line.partition("{")
         given, words = json.loads(brace + tail) if brace else {}, head.split()
         first = words[0]
-        if first in "=?":
-            (self.wanted if first == "=" else self.asks).append(line[1:].strip())
+        if first in "=?^":
+            {"=": self.wanted, "?": self.asks, "^": self.opened}[first].append(line[1:].strip())
         elif line.startswith("  "):
             self.detail(first, words, given)
         elif first == "had":
             self.post(START - 1, "opening", words[1], words[2], "before", words[3], basis="starter_capital")
-        elif first == "hidden":
-            self.hidden += [self.leg(START, "", words[2], account, sign * int(words[1])) for account, sign in ((words[3], -1), (words[5], 1))]
+        elif first in ("hidden", "between"):
+            self.hidden += [(first == "between", self.leg(START, "", words[2], account, sign * int(words[1]))) for account, sign in ((words[3], -1), (words[5], 1))]
+        elif first == "cut":
+            self.cut, self.until = START + int(words[1]) * HOUR, START + int(words[2]) * HOUR
+        elif first == "until":
+            self.until = START + int(words[1]) * HOUR
         elif first == "apart":
             self.apart[words[1], unit(words[2])] += int(words[3])
         elif first == "book":
@@ -143,10 +147,13 @@ class World:
         return {"posting_id": sum(self.lines.values()), "group_id": group, "at_ms": at, "unit": unit(name), "line_no": self.lines[group, name] - 1, "account_id": account, "delta_scaled": amount,
                 "order_id": here["order"], "base_id": here["base"], "pilot_id": here["who"], "basis": basis, "suspense_root_id": root}
 
+    def files(self):
+        return [self.rows()] if self.cut is None else [self.rows(until=self.cut), self.rows(self.cut)]
+
     def rows(self, since=START, until=None):
         until = until or self.until
         out, sums = defaultdict(list), defaultdict(lambda: [0, 0])
-        for leg in self.tables["postings"] + self.hidden:
+        for leg in self.tables["postings"] + [leg for later, leg in self.hidden if since > START or not later]:
             if leg["at_ms"] < until:
                 sums[leg["account_id"], leg["unit"], leg["basis"]][leg["at_ms"] >= since] += leg["delta_scaled"]
         for name, rows in self.tables.items():
@@ -167,7 +174,7 @@ def lines(path):
 
 
 def ran(*words):
-    done = subprocess.run(["gaiap", *map(str, words)], text=True, capture_output=True)
+    done = subprocess.run([PROGRAM, *map(str, words)], text=True, capture_output=True)
     if done.returncode:
         raise AssertionError(done.stderr.strip() or f"exit {done.returncode}")
     return done.stdout
@@ -183,8 +190,8 @@ class Books:
         (folder / "journal.ndjson").write_text(journal)
         self.journal = [json.loads(line) for line in journal.splitlines()]
 
-    def told(self):
-        return [short(event) for event in self.events if not event["id"].startswith("opening")]
+    def told(self, opening=False):
+        return [short(event) for event in self.events if event["id"].startswith("opening") == opening]
 
     def asked(self):
         rows = [row for row in self.questions if row["what"] != "nobody knows a price for this old stock"]

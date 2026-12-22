@@ -139,7 +139,8 @@ impl Story<'_> {
         }
         self.proof = proof.iter().map(|id| self.names.intern(id)).collect();
         self.act();
-        if tale.lost[at] { self.asked.insert(fact_pilot(tale, at), self.now); } else if !self.told.did.is_empty() && !self.told.late { self.asked.remove(&self.now.actor); }
+        let known = self.asked.get(&self.now.actor).is_some_and(|asked| asked.1 == self.told.request);
+        if tale.lost[at] { self.asked.insert(self.now.actor, (self.now.id, self.told.request.clone())); } else if known || !self.told.did.is_empty() && !self.told.late { self.asked.remove(&self.now.actor); }
         Ok(())
     }
 
@@ -499,8 +500,6 @@ impl Story<'_> {
 }
 
 fn metric(name: &str, amount: i128) -> J { obj(vec![("metric", s(name)), ("amount", txt(amount))]) }
-
-fn fact_pilot(tale: &Tale, at: usize) -> Sym { tale.facts.all[at].pilot }
 
 fn epoch(rows: &Rows, from: i64) -> R<String> {
     let (mut sheet, mut best) = (Sheet::new(), (0, String::new()));
