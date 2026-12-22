@@ -1,0 +1,134 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+use Rattle.digest.crate.given as given
+from Rattle.digest.crate.given use
+    sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
+from Rattle.digest.specs use
+    Below, Distinct, IsCrcTable, ShownSized, SlotsSized, booked_out, constants, crc_from, crc_steps, digested, drawn, entry_bytes, extended, falling,
+    has, hashes_of, initial, joined_up, laid_out, number_bytes, opened_of, padded, padding, rounds, scale, words
+from native.List use drop, length, replicate, take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub sha256-sha256 {𝓁} : sha256-sha256-given {𝓁, _}
+sha256-sha256 = record {
+  loop-bytes = λ now. now.at ≤ length now.bytes.now
+    × (digested now.state (drop now.at (padded now.bytes.now)) ≡ digested initial (padded now.bytes.now));
+  loop-bytes-measure = λ now. length now.bytes - now.at;
+  loop-last = λ now. now.from ≤ length now.last
+    × (digested now.state (drop now.from now.last) ≡ digested initial (padded now.bytes.now));
+  loop-last-measure = λ now. length now.last - now.from;
+}
+
+abbrev pub sha256-padding {𝓁} : sha256-padding-given {𝓁, _}
+sha256-padding = record {
+  loop-byte = λ now. now.last ++ now.byte-iterator ≡ now.rest.now;
+  loop-added = λ now. now.added ≤ now.filler × (now.last ≡ now.rest.now ++ [ 128 ] ++ replicate now.added 0);
+  loop-added-measure = λ now. now.filler - now.added;
+  loop-byte-2 = λ now. now.last ++ now.byte-iterator ≡ now.rest.now ++ padding now.size;
+}
+
+abbrev pub sha256-schedule {𝓁} : sha256-schedule-given {𝓁, _}
+sha256-schedule = record {
+  loop-i = λ now. now.i ≤ 16
+    × (take now.i now.w ++ words (drop (4 * now.i) now.block.now) ≡ words now.block.now);
+  loop-i-measure = λ now. 16 - now.i;
+  loop-j = λ now. 16 ≤ now.j × now.j ≤ 64
+    × (take now.j now.w ≡ extended (now.j - 16) (words now.block.now));
+  loop-j-measure = λ now. 64 - now.j;
+}
+
+abbrev pub sha256-rounds {𝓁} : sha256-rounds-given {𝓁, _}
+sha256-rounds = record {
+  loop-k = λ now.
+    rounds [ now.a, now.b, now.c, now.d, now.e, now.f, now.g, now.h ]
+      (drop now.k constants) (drop now.k now.words.now)
+    ≡ rounds now.args.state constants now.words.now;
+  loop-k-measure = λ now. 64 - now.k;
+}
+
+abbrev pub tree-root-size {𝓁} : given.tree-root-size-type {𝓁}
+tree-root-size leaves = length leaves.now
+
+abbrev pub tree-read-size {𝓁} : given.tree-read-size-type {𝓁}
+tree-read-size from count opened shut = count
+
+abbrev pub tree-pass-size {𝓁} : given.tree-pass-size-type {𝓁}
+tree-pass-size from count opened shut sums out = count
+
+abbrev pub tree-lengthen-size {𝓁} : given.tree-lengthen-size-type {𝓁}
+tree-lengthen-size old count nodes = count
+
+abbrev pub tree-write_sums {𝓁} : given.tree-write_sums-given {𝓁, _}
+tree-write_sums = record {
+  loop-sum = λ now. now.out.old ++ number_bytes now.sum-iterator ≡ now.args.out.old ++ number_bytes now.sums.now;
+}
+
+abbrev pub record-entry {𝓁} : given.record-entry-given {𝓁, _}
+record-entry = record {
+  loop-slot = λ now. now.input ++ joined_up now.slot-iterator
+    ≡ entry_bytes now.args.moves now.args.evidence now.slots.now;
+}
+
+abbrev pub shown-leaf {𝓁} : given.shown-leaf-given {𝓁, _}
+shown-leaf = record {
+  loop-slot = λ now. (now.hashes ++ hashes_of now.slot-iterator ≡ hashes_of now.slots.now)
+    × (SlotsSized now.slot-iterator → SlotsSized now.slots.now);
+}
+
+abbrev pub shown-shown {𝓁} : given.shown-shown-given {𝓁, _}
+shown-shown = record {
+  loop-one = λ now. (now.opened ++ opened_of now.one-iterator ≡ opened_of now.entries.now)
+    × (ShownSized now.one-iterator → ShownSized now.entries.now);
+}
+
+abbrev pub draw-enough {𝓁} : given.draw-enough-given {𝓁, _}
+draw-enough = record {
+  loop-bound = λ now. (now.taken ≤ now.count) × ((now.taken + now.bad ≤ now.count) ⊎ (now.bound ≡ 0)) × (now.bound ≤ scale)
+    × (scale * falling (now.count - now.bad) now.taken ≤ now.bound * falling now.count now.taken);
+  loop-bound-measure = λ now. now.count - now.taken;
+}
+
+abbrev pub draw-draw {𝓁} : given.draw-draw-given {𝓁, _}
+draw-draw = record {
+  loop-top = λ now. (now.top ≤ now.count) × (now.size ≤ now.count) × (length now.chosen + (now.count - now.size) ≡ now.top)
+    × (drawn now.seal.now now.beacon.now (now.count - now.top) now.top now.chosen
+        ≡ drawn now.seal.now now.beacon.now now.size (now.count - now.size) [])
+    × Below now.top now.chosen × Distinct now.chosen;
+  loop-top-measure = λ now. now.count - now.top;
+}
+
+abbrev pub draw-has {𝓁} : given.draw-has-given {𝓁, _}
+draw-has = record {
+  loop-one = λ now. has now.wanted now.one-iterator ≡ has now.wanted now.list.now;
+}
+
+abbrev pub crc-crc32 {𝓁} : given.crc-crc32-given {𝓁, _}
+crc-crc32 = record {
+  loop-byte = λ now. crc_from now.sum now.byte-iterator ≡ crc_from 0xffffffff now.bytes.now;
+}
+
+abbrev pub crc-table {𝓁} : given.crc-table-given {𝓁, _}
+crc-table = record {
+  loop-at = λ now. (now.at ≤ 256) × IsCrcTable now.at now.table;
+  loop-at-measure = λ now. 256 - now.at;
+}
+
+abbrev pub crc-turned {𝓁} : given.crc-turned-given {𝓁, _}
+crc-turned = record {
+  loop-left = λ now. crc_steps now.left now.sum ≡ crc_steps 8 now.start;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub books-laid {𝓁} : given.books-laid-given {𝓁, _}
+books-laid = record {
+  loop-one = λ now. now.nodes ++ laid_out now.kind now.one-iterator ≡ laid_out now.kind now.opened.now;
+}
+
+abbrev pub books-booked {𝓁} : given.books-booked-given {𝓁, _}
+books-booked = record {
+  loop-one = λ now. now.nodes ++ booked_out now.one-iterator ≡ booked_out now.opened.now;
+}

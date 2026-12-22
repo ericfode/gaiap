@@ -1,0 +1,43 @@
+use crate::record::{entry, field};
+use crate::tree::{Node, Opened, rebuild};
+
+#[derive(Drop)]
+pub enum Slot {
+    Shut([u8; 32]),
+    Open([u8; 32], Vec<u8>),
+}
+
+#[derive(Drop)]
+pub struct Shown {
+    pub at: usize,
+    pub moves: u32,
+    pub evidence: u32,
+    pub slots: Vec<Slot>,
+}
+
+pub fn shown(count: usize, root: &Node, entries: &[Shown], shut: &[Node]) -> bool
+    ensures { specs.TrueTo result count root.now entries.now shut.now }
+{
+    let mut opened = Vec::with_capacity(entries.len());
+    for one in entries {
+        opened.push(Opened { at: one.at, node: leaf(one.moves, one.evidence, &one.slots) });
+    }
+    match rebuild(count, &opened, shut) {
+        Some(node) => node.hash == root.hash && node.sums == root.sums,
+        None => false,
+    }
+}
+
+pub fn leaf(moves: u32, evidence: u32, slots: &[Slot]) -> Node
+    ensures { result ≡ specs.leaf_of moves evidence (specs.hashes_of slots.now) }
+    ensures sized { specs.SlotsSized slots.now }
+{
+    let mut hashes = Vec::with_capacity(slots.len());
+    for slot in slots {
+        hashes.push(match slot {
+            Slot::Shut(hash) => *hash,
+            Slot::Open(salt, value) => field(salt, value),
+        });
+    }
+    Node { hash: entry(moves, evidence, &hashes), sums: [1, 2 * moves as u128, 0, 0, 0] }
+}

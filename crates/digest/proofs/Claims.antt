@@ -1,0 +1,191 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Claims ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Ahead use ahead_before
+from Rattle.digest.crate.proofs.Agreement use reading_rising, readings_agree
+from Rattle.digest.crate.proofs.Growth use front_of, grown_same
+from Rattle.digest.crate.proofs.Joins use built_amount, either_way
+from Rattle.digest.crate.proofs.Members use built_same, reading_placed
+from Rattle.digest.crate.proofs.Openings use nothing_left, reading_amount
+from Rattle.digest.crate.proofs.Shapes use leaves_of_shape
+from Rattle.digest.crate.proofs.Tree use tree-root-returns, tree-root-returns-then-len-eq1
+from Rattle.digest.specs.Claims use
+    Accounts, AllSized, Alone, Covers, Extends, Found, HashedInAll, Members, Ordered, Settled, Sized, amount, nodes_of,
+    total
+from Rattle.digest.specs.Tree use
+    Node, Opened, all_fit, built, growing, grown, leaf_count, reading, rebuilt, root, shape, when_empty
+from native.Bool use ltb
+from native.List use get_elem?, length
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub fits_every : (amounts : List ℕ) → ((i x : ℕ) → get_elem? amounts i ≡ some x → x < 2 ^ 128) → all_fit amounts ≡ true
+fits_every [] _ = refl
+fits_every (amount ∷ amounts) each =
+    let test : ltb amount (2 ^ 128) ≡ true = grind (each 0 amount refl) in
+    rw (test, fits_every amounts (λ i x same. each (suc i) x same)) refl
+
+pub sized_every : (nodes : List Node) →
+    ((i : ℕ) (node : Node) → get_elem? nodes i ≡ some node → length node.hash ≡ 32) →
+    ((i : ℕ) (node : Node) → get_elem? nodes i ≡ some node → length node.sums ≡ 5) →
+    ((i : ℕ) (node : Node) → get_elem? nodes i ≡ some node → (j x : ℕ) → get_elem? node.sums j ≡ some x → x < 2 ^ 128) →
+    AllSized nodes
+sized_every [] _ _ _ = tt
+sized_every (node ∷ nodes) hashes sums fits =
+    ((hashes 0 node refl, sums 0 node refl, fits_every node.sums (fits 0 node refl)),
+        sized_every nodes (λ i node same. hashes (suc i) node same) (λ i node same. sums (suc i) node same)
+            (λ i node same. fits (suc i) node same))
+
+pub sized_opened : (opened : List Opened) →
+    ((i : ℕ) (next : Opened) → get_elem? opened i ≡ some next → length next.node.hash ≡ 32) →
+    ((i : ℕ) (next : Opened) → get_elem? opened i ≡ some next → length next.node.sums ≡ 5) →
+    ((i : ℕ) (next : Opened) → get_elem? opened i ≡ some next → (j x : ℕ) → get_elem? next.node.sums j ≡ some x → x < 2 ^ 128) →
+    AllSized (nodes_of opened)
+sized_opened [] _ _ _ = tt
+sized_opened (next ∷ opened) hashes sums fits =
+    ((hashes 0 next refl, sums 0 next refl, fits_every next.node.sums (fits 0 next refl)),
+        sized_opened opened (λ i next same. hashes (suc i) next same) (λ i next same. sums (suc i) next same)
+            (λ i next same. fits (suc i) next same))
+
+root_covers : (leaves : List Node) (result : Option Node) → result ≡ root leaves → Covers result leaves
+root_covers leaves result is node found i = built_amount (shape (length leaves)) leaves i (sym is ∙ found)
+
+root_alone : (leaves : List Node) (result : Option Node) → AllSized leaves → result ≡ root leaves → Alone result leaves
+root_alone leaves result sized is node found others settled size made apart =
+    built_same (shape (length leaves)) leaves others sized settled (sym is ∙ found)
+        (ap (λ n. built (shape n) others) (sym size) ∙ made) apart
+
+rebuilt_accounts : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    result ≡ rebuilt count opened shut → Accounts result opened shut
+rebuilt_accounts zero opened shut result is node found i = absurd grind_qf
+rebuilt_accounts (suc count) opened shut result is node found i =
+    let whole = shape (suc count) in
+    sym (reading_amount whole 0 opened shut i (nothing_left (reading whole 0 opened shut) (sym is ∙ found)) ∙ omega)
+
+rebuilt_members : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    AllSized (nodes_of opened) → AllSized shut → result ≡ rebuilt count opened shut → Members result count opened shut
+rebuilt_members zero opened shut result seen closed is node found leaves sized size made apart = absurd grind_qf
+rebuilt_members (suc count) opened shut result seen closed is node found leaves sized size made apart =
+    let whole = shape (suc count) in
+    reading_placed whole 0 opened shut leaves leaves
+        (λ i node same. ap (λ n. get_elem? leaves n) {x = 0 + i} {y = i} omega ∙ same)
+        sized seen closed (ap (λ n. built (shape n) leaves) (sym size) ∙ made)
+        (nothing_left (reading whole 0 opened shut) (sym is ∙ found)) apart tt
+
+rebuilt_ordered : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    result ≡ rebuilt count opened shut → Ordered result count opened
+rebuilt_ordered zero opened shut result is node found = absurd grind_qf
+rebuilt_ordered (suc count) opened shut result is node found =
+    let whole = shape (suc count) in
+    let size : leaf_count whole ≡ suc count = leaves_of_shape (suc count) omega in
+    reading_rising whole 0 (suc count) opened shut (omega size)
+        (nothing_left (reading whole 0 opened shut) (sym is ∙ found)) tt
+
+rebuilt_settled : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option Node) →
+    AllSized (nodes_of opened) → AllSized shut → result ≡ rebuilt count opened shut → Settled result count opened shut
+rebuilt_settled zero opened shut result seen tight is node found others closed shown bound made apart = absurd grind_qf
+rebuilt_settled (suc count) opened shut result seen tight is node found others closed shown bound made apart =
+    let whole = shape (suc count) in
+    let size : leaf_count whole ≡ suc count = leaves_of_shape (suc count) omega in
+    readings_agree whole 0 (suc count) opened shut others closed (omega size) seen tight shown bound
+        (nothing_left (reading whole 0 opened shut) (sym is ∙ found))
+        (nothing_left (reading whole 0 others closed) made) refl apart tt tt (λ at left right shown there. absurd shown)
+
+none_left : (found : Option ((Node × Node) × List Node)) {roots : Node × Node} → when_empty found ≡ some roots →
+    found ≡ some (roots, [])
+none_left none same = absurd grind_qf
+none_left (some (roots, [])) same = cc
+none_left (some (_, _ ∷ _)) same = absurd grind_qf
+
+grown_extends : (old count : ℕ) (nodes : List Node) (result : Option (Node × Node)) → AllSized nodes →
+    result ≡ grown old count nodes → Extends result old count nodes
+grown_extends zero count nodes result sized is roots found before now _ _ size length_now made remade apart = absurd grind_qf
+grown_extends (suc less) count nodes result sized is roots found before now sized_before sized_now size length_now made remade
+        apart =
+    let old = suc less in
+    elim (either_way (ltb count old)) [
+      | inl short ↦ absurd grind_qf
+      | inr long ↦
+          let within : old ≤ count = grind in
+          let opened : when_empty (growing (shape count) old nodes) ≡ some roots =
+              sym (ap (λ test. cond test none (when_empty (growing (shape count) old nodes))) long) ∙ sym is ∙ found in
+          grown_same (shape count) (shape old) old nodes before now (HashedInAll old count before now nodes) omega
+              (front_of count old omega within) sized_before sized_now sized
+              (none_left (growing (shape count) old nodes) opened)
+              (ap (λ n. built (shape n) before) (sym size) ∙ made)
+              (ap (λ n. built (shape n) now) (sym length_now) ∙ remade)
+              apart (λ x here. inl here) (λ x here. inr (inl here)) (λ x here. inr (inr here))
+    ]
+
+pub tree-root-returns-then-len-eq1-clause-alone {𝓁} : needs.tree-root-returns-then-len-eq1-clause-alone-goal {𝓁}
+tree-root-returns-then-len-eq1-clause-alone known =
+    root_alone known.args.leaves.now _
+        (sized_every known.args.leaves.now known.ranges.leaves-items-hash-length known.ranges.leaves-items-sums-length
+            known.ranges.leaves-items-sums-items)
+        (tree-root-returns-then-len-eq1 known)
+
+pub tree-root-returns-clause-sums {𝓁} : needs.tree-root-returns-clause-sums-goal {𝓁}
+tree-root-returns-clause-sums known = root_covers known.args.leaves.now _ (tree-root-returns known)
+
+pub tree-root-returns-clause-alone {𝓁} : needs.tree-root-returns-clause-alone-goal {𝓁}
+tree-root-returns-clause-alone known =
+    root_alone known.args.leaves.now _
+        (sized_every known.args.leaves.now known.ranges.leaves-items-hash-length known.ranges.leaves-items-sums-length
+            known.ranges.leaves-items-sums-items)
+        (tree-root-returns known)
+
+pub tree-rebuild-returns {𝓁} : needs.tree-rebuild-returns-goal {𝓁}
+tree-rebuild-returns known = grind_qf
+
+pub tree-rebuild-returns-clause-sums {𝓁} : needs.tree-rebuild-returns-clause-sums-goal {𝓁}
+tree-rebuild-returns-clause-sums known =
+    rebuilt_accounts known.args.count known.args.opened.now known.args.shut.now _ (tree-rebuild-returns known)
+
+pub tree-rebuild-returns-clause-ordered {𝓁} : needs.tree-rebuild-returns-clause-ordered-goal {𝓁}
+tree-rebuild-returns-clause-ordered known =
+    rebuilt_ordered known.args.count known.args.opened.now known.args.shut.now _ (tree-rebuild-returns known)
+
+pub tree-rebuild-returns-clause-settled {𝓁} : needs.tree-rebuild-returns-clause-settled-goal {𝓁}
+tree-rebuild-returns-clause-settled known =
+    rebuilt_settled known.args.count known.args.opened.now known.args.shut.now _
+        (sized_opened known.args.opened.now known.ranges.opened-items-node-hash-length
+            known.ranges.opened-items-node-sums-length known.ranges.opened-items-node-sums-items)
+        (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
+            known.ranges.shut-items-sums-items)
+        (tree-rebuild-returns known)
+
+pub tree-rebuild-returns-clause-members {𝓁} : needs.tree-rebuild-returns-clause-members-goal {𝓁}
+tree-rebuild-returns-clause-members known =
+    rebuilt_members known.args.count known.args.opened.now known.args.shut.now _
+        (sized_opened known.args.opened.now known.ranges.opened-items-node-hash-length
+            known.ranges.opened-items-node-sums-length known.ranges.opened-items-node-sums-items)
+        (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
+            known.ranges.shut-items-sums-items)
+        (tree-rebuild-returns known)
+
+pub tree-ahead-returns {𝓁} : needs.tree-ahead-returns-goal {𝓁}
+tree-ahead-returns known = grind_qf
+
+pub tree-ahead-returns-clause-before {𝓁} : needs.tree-ahead-returns-clause-before-goal {𝓁}
+tree-ahead-returns-clause-before known =
+    ahead_before known.args.count known.args.opened.now known.args.shut.now _
+        (sized_opened known.args.opened.now known.ranges.opened-items-node-hash-length
+            known.ranges.opened-items-node-sums-length known.ranges.opened-items-node-sums-items)
+        (sized_every known.args.shut.now known.ranges.shut-items-hash-length known.ranges.shut-items-sums-length
+            known.ranges.shut-items-sums-items)
+        (tree-ahead-returns known)
+
+pub tree-grow-returns {𝓁} : needs.tree-grow-returns-goal {𝓁}
+tree-grow-returns known = grind_qf
+
+pub tree-grow-returns-clause-extends {𝓁} : needs.tree-grow-returns-clause-extends-goal {𝓁}
+tree-grow-returns-clause-extends known =
+    grown_extends known.args.old known.args.count known.args.nodes.now _
+        (sized_every known.args.nodes.now known.ranges.nodes-items-hash-length known.ranges.nodes-items-sums-length
+            known.ranges.nodes-items-sums-items)
+        (tree-grow-returns known)

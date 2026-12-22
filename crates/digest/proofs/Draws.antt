@@ -1,0 +1,214 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Draws ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Blocks use four_dropped
+from Rattle.digest.crate.proofs.Joins use either_way
+from Rattle.digest.specs.Draws use
+    Below, Distinct, draw, drawn, falling, has, next_pick, number, scale
+from Rattle.digest.specs.Sha256 use sha256
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, length-append, take
+from native.Nat use div-eq_of_lt, div-lt_iff_lt-mul, lt-div-mul-add, mul-le-mul_left, mod-lt, mul-le-mul_right, mul-zero
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+rounded_up : (x size : ℕ) → 0 < size → x ≤ (x + size - 1) / size * size
+rounded_up x size above =
+    let next = lt-div-mul-add {a = x + size - 1} {b = size} above in
+    omega (next, above)
+
+never_grows : (bound good size : ℕ) → good < size → (bound * good + size - 1) / size ≤ bound
+never_grows bound good size less =
+    let more : bound * suc good ≤ bound * size = mul-le-mul_left bound less in
+    let small : bound * good + size - 1 < suc bound * size = omega (more, less) in
+    omega ((div-lt_iff_lt-mul {k = size} {x = bound * good + size - 1} {y = suc bound} (omega less)).1 small)
+
+pub enough_step : (count bad taken bound : ℕ) → 1 ≤ bad → taken + bad ≤ count →
+    scale * falling (count - bad) taken ≤ bound * falling count taken →
+    scale * falling (count - bad) (suc taken)
+        ≤ (bound * (count - taken - bad) + (count - taken) - 1) / (count - taken) * falling count (suc taken)
+enough_step count bad taken bound above room so_far =
+    let size = count - taken in
+    let good = count - bad - taken in
+    let same : count - taken - bad ≡ good = omega in
+    let next = (bound * good + size - 1) / size in
+    let front = falling (count - bad) taken in
+    let back = falling count taken in
+    let first : scale * front * good ≤ bound * back * good = mul-le-mul_right good so_far in
+    let second : bound * good * back ≤ next * size * back =
+        mul-le-mul_right back (rounded_up (bound * good) size (omega (above, room))) in
+    let both : scale * (front * good) ≤ next * (back * size) = omega (first, second) in
+    rw same both
+
+pub enough_end : (bound miss of one other : ℕ) → bound * of ≤ miss * scale → scale * one ≤ bound * other → one * of ≤ miss * other
+enough_end bound miss of one other stop so_far =
+    let first : scale * one * of ≤ bound * other * of = mul-le-mul_right of so_far in
+    let second : bound * of * other ≤ miss * scale * other = mul-le-mul_right other stop in
+    omega (first, second)
+
+runs_out : (bound size : ℕ) → 0 < size → (bound * 0 + size - 1) / size ≡ 0
+runs_out bound size above =
+    ap (λ n. (n + size - 1) / size) (mul-zero bound) ∙ div-eq_of_lt (omega above)
+
+pub draw-enough-loop-bound-preserved {𝓁} : needs.draw-enough-loop-bound-preserved-goal {𝓁}
+draw-enough-loop-bound-preserved known =
+    let count = known.args.count in
+    let bad = known.args.bad in
+    let taken = known.loop-bound.taken in
+    let bound = known.loop-bound.bound in
+    let above = known.requires.0 in
+    let kept = known.loop-bound.invariant in
+    let room : taken + bad ≤ count = elim kept.1 [
+          | inl room ↦ room
+          | inr empty ↦ absurd grind
+        ] in
+    let cases : (taken + bad < count) ⊎ (taken + bad ≡ count) = omega room in
+    let left : known.left.result ≡ count - taken = known.left.is in
+    let next : known.bound.result ≡ (bound * (count - taken - bad) + (count - taken) - 1) / (count - taken) =
+        known.bound.is ∙ ap (λ size. (bound * (size - bad) + size - 1) / size) left in
+    let small = never_grows bound (count - taken - bad) (count - taken) (omega (above, room)) in
+    let turn : known.taken.result ≡ suc taken = omega known.taken.is in
+    let last : (known.taken.result + bad ≤ count) ⊎ (known.bound.result ≡ 0) =
+        elim cases [
+          | inl less ↦ inl (omega (known.taken.is, less))
+          | inr full ↦
+              let nothing : count - taken - bad ≡ 0 = omega full in
+              inr (next ∙ ap (λ n. (bound * n + (count - taken) - 1) / (count - taken)) nothing
+                  ∙ runs_out bound (count - taken) (omega (above, full)))
+        ] in
+    (omega (known.taken.is, room, above), last, omega (next, small, kept.2),
+        rw (turn, next) (enough_step count bad taken bound above room kept.3))
+
+pub draw-enough-returns {𝓁} : needs.draw-enough-returns-goal {𝓁}
+draw-enough-returns known =
+    (known.loop-bound.invariant.0,
+        enough_end known.loop-bound.bound known.args.miss known.args.of _ _ known.loop-bound-test.is
+            known.loop-bound.invariant.3)
+
+
+below_end : (limit : ℕ) (chosen : List ℕ) (next : ℕ) → Below limit chosen → next ≤ limit → Below (suc limit) (chosen ++ [ next ])
+below_end limit [] next _ within = (omega within, tt)
+below_end limit (one ∷ rest) next below within = (omega below.0, below_end limit rest next below.1 within)
+
+has_end : (wanted : ℕ) (chosen : List ℕ) (next : ℕ) → has wanted chosen ≡ false → eqb next wanted ≡ false →
+    has wanted (chosen ++ [ next ]) ≡ false
+has_end wanted [] next absent other = rw other refl
+has_end wanted (one ∷ rest) next absent other = elim (either_way (eqb one wanted)) [
+      | inl is ↦ absurd grind_qf
+      | inr is ↦ rw is (has_end wanted rest next (sym (ap (λ test. cond test true (has wanted rest)) is) ∙ absent) other)
+    ]
+
+apart_from : (wanted one : ℕ) (rest : List ℕ) → has wanted (one ∷ rest) ≡ false →
+    (eqb wanted one ≡ false) × (has wanted rest ≡ false)
+apart_from wanted one rest absent = after (eqb one wanted) refl
+  where
+    after : (test : Bool) → eqb one wanted ≡ test → (eqb wanted one ≡ false) × (has wanted rest ≡ false)
+    after true is = absurd grind_qf
+    after false is =
+        (grind, sym (ap (λ test. cond test true (has wanted rest)) is) ∙ absent)
+
+distinct_end : (chosen : List ℕ) (next : ℕ) → Distinct chosen → has next chosen ≡ false → Distinct (chosen ++ [ next ])
+distinct_end [] next _ _ = (refl, tt)
+distinct_end (one ∷ rest) next distinct absent =
+    let parts = apart_from next one rest absent in
+    (has_end one rest next distinct.0 parts.0, distinct_end rest next distinct.1 parts.1)
+
+beyond : (limit : ℕ) (chosen : List ℕ) → Below limit chosen → has limit chosen ≡ false
+beyond limit [] _ = refl
+beyond limit (one ∷ rest) below =
+    let other : eqb one limit ≡ false = grind (below.0) in
+    rw other (beyond limit rest below.1)
+
+picked : (seal beacon : List ℕ) (top : ℕ) (chosen : List ℕ) → Below top chosen →
+    (next_pick seal beacon top chosen ≤ top) × (has (next_pick seal beacon top chosen) chosen ≡ false)
+picked seal beacon top chosen below = elim (either_way (has pick chosen)) [
+      | inl taken ↦ rw taken (omega, beyond top chosen below)
+      | inr free ↦ rw free (omega (mod-lt (number seal beacon top) {m = suc top} omega), free)
+    ]
+  where
+    pick : ℕ
+    pick = number seal beacon top % suc top
+
+drawn_next : (seal beacon : List ℕ) (more left top : ℕ) (chosen : List ℕ) → more ≡ suc left →
+    drawn seal beacon more top chosen ≡ drawn seal beacon left (suc top) (chosen ++ [ next_pick seal beacon top chosen ])
+unfolding drawn
+drawn_next seal beacon more left top chosen same = ap (λ n. drawn seal beacon n top chosen) same
+
+drawn_done : (seal beacon : List ℕ) (more top : ℕ) (chosen : List ℕ) → more ≡ 0 → drawn seal beacon more top chosen ≡ chosen
+unfolding drawn
+drawn_done seal beacon more top chosen same = ap (λ n. drawn seal beacon n top chosen) same
+
+pub draw-draw-loop-top-preserved {𝓁} : needs.draw-draw-loop-top-preserved-goal {𝓁}
+draw-draw-loop-top-preserved known =
+    let seal = known.args.seal.now in
+    let beacon = known.args.beacon.now in
+    let count = known.args.count in
+    let top = known.loop-top.top in
+    let chosen = known.loop-top.chosen in
+    let kept = known.loop-top.invariant in
+    let more : known.top-2.result ≡ suc top = omega known.top-2.is in
+    let pick : known.pick.result ≡ number seal beacon top % suc top = known.pick.is ∙ ap (λ n. n % (top + 1)) known.number.ensures.value ∙ ap (λ n. number seal beacon top % n) {x = top + 1} {y = suc top} omega in
+    let tested : has (number seal beacon top % suc top) chosen ≡ known.has.result =
+        ap (λ n. has n chosen) (sym pick) ∙ ap (λ list. has known.pick.result list) (sym known.deref.ensures.value)
+        ∙ sym known.has.ensures.value in
+    let next : known.if-has.next ≡ next_pick seal beacon top chosen =
+        elim known.if-has.branch [
+          | inl way ↦ way.next-is ∙ sym (ap (λ test. cond test top (number seal beacon top % suc top)) (tested ∙ way.if-has.is))
+          | inr way ↦ way.next-is ∙ pick
+              ∙ sym (ap (λ test. cond test top (number seal beacon top % suc top)) (tested ∙ way.if-has.is))
+        ] in
+    let list : known.borrow-push.new ≡ chosen ++ [ next_pick seal beacon top chosen ] = known.push.ensures.value ∙ ap (λ n. chosen ++ [ n ]) next in
+    let good = picked seal beacon top chosen kept.4 in
+    (omega (known.top-2.is, known.loop-top-test.is), kept.1,
+        rw list (omega (length-append chosen [ next_pick seal beacon top chosen ], kept.2, more)),
+        rw (list, more) (sym (drawn_next seal beacon (count - top) (count - suc top) top chosen (omega known.loop-top-test.is))
+            ∙ kept.3),
+        rw (more, list) (below_end top chosen (next_pick seal beacon top chosen) kept.4 good.0),
+        rw list (distinct_end chosen (next_pick seal beacon top chosen) kept.5 good.1))
+
+pub draw-draw-returns {𝓁} : needs.draw-draw-returns-goal {𝓁}
+draw-draw-returns known =
+    let kept = known.loop-top.invariant in
+    let test : ltb known.args.count known.args.size ≡ false = grind only (known.if-count-size.is) in
+    let done = drawn_done known.args.seal.now known.args.beacon.now (known.args.count - known.loop-top.top) known.loop-top.top
+        known.loop-top.chosen (omega known.loop-top-test.is) in
+    rw test (ap some (sym done ∙ kept.3))
+
+sixteen_first : (list : List ℕ) {a b c d e f g h i j k l m n o p : ℕ} →
+    get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c → get_elem? list 3 ≡ some d →
+    get_elem? list 4 ≡ some e → get_elem? list 5 ≡ some f → get_elem? list 6 ≡ some g → get_elem? list 7 ≡ some h →
+    get_elem? list 8 ≡ some i → get_elem? list 9 ≡ some j → get_elem? list 10 ≡ some k → get_elem? list 11 ≡ some l →
+    get_elem? list 12 ≡ some m → get_elem? list 13 ≡ some n → get_elem? list 14 ≡ some o → get_elem? list 15 ≡ some p →
+    take 16 list ≡ a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ i ∷ j ∷ k ∷ l ∷ m ∷ n ∷ o ∷ p ∷ []
+sixteen_first list {a} {b} {c} {d} {e} {f} {g} {h} {i} {j} {k} {l} {m} {n} {o} {p}
+        a-is b-is c-is d-is e-is f-is g-is h-is i-is j-is k-is l-is m-is n-is o-is p-is =
+    let one : list ≡ a ∷ b ∷ c ∷ d ∷ drop 4 list = four_dropped list 0 a-is b-is c-is d-is in
+    let two : drop 4 list ≡ e ∷ f ∷ g ∷ h ∷ drop 8 list = four_dropped list 4 e-is f-is g-is h-is in
+    let three : drop 8 list ≡ i ∷ j ∷ k ∷ l ∷ drop 12 list = four_dropped list 8 i-is j-is k-is l-is in
+    let four : drop 12 list ≡ m ∷ n ∷ o ∷ p ∷ drop 16 list = four_dropped list 12 m-is n-is o-is p-is in
+    ap (take 16) one ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ take 12 rest) two
+    ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ take 8 rest) three
+    ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ i ∷ j ∷ k ∷ l ∷ take 4 rest) four
+
+pub draw-number-returns {𝓁} : needs.draw-number-returns-goal {𝓁}
+unfolding number
+draw-number-returns known =
+    let written : known.deref.result.now ≡ 8 ∷ known.args.seal.now ++ (known.args.beacon.now ++ big_endian 8 known.args.turn) =
+        grind only (with_elements, append-nil, append_assoc, known.deref.ensures.value, known.push.ensures.value,
+            known.with_capacity-input.ensures.value, known.extend_from_slice.ensures.value,
+            known.extend_from_slice-2.ensures.value, known.extend_from_slice-3.ensures.value,
+            known.to_be_bytes.ensures.value) in
+    let front = sixteen_first known.sha256-a.result
+        known.element-value.is known.element-value-2.is known.element-value-3.is known.element-value-4.is
+        known.element-value-5.is known.element-value-6.is known.element-value-7.is known.element-value-8.is
+        known.element-value-9.is known.element-value-10.is known.element-value-11.is known.element-value-12.is
+        known.element-value-13.is known.element-value-14.is known.element-value-15.is known.element-value-16.is in
+    known.from_be_bytes.ensures.value.0
+    ∙ ap of_big_endian (sym front ∙ ap (take 16) (known.sha256-a.ensures.value ∙ ap sha256 written))

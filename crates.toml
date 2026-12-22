@@ -42,9 +42,33 @@ deps = ["core", "std", "wire", "ledger", "tally", "restore"]
 path = "crates/flow"
 deps = ["core", "std", "wire", "ledger", "tally"]
 
+[crate.format]
+checkout = "examples/zlib/format"
+deps = ["core", "std"]
+
+[crate.lemmas]
+checkout = "examples/zlib/lemmas"
+deps = ["core", "std", "format"]
+
+[crate.bytes]
+checkout = "examples/zlib/bytes"
+deps = ["core", "std", "format", "lemmas"]
+
+[crate.common]
+checkout = "examples/zlib/common"
+deps = ["core", "std", "format", "lemmas", "bytes"]
+
+[crate.inflate]
+checkout = "examples/zlib/inflate"
+deps = ["core", "std", "format", "lemmas", "bytes", "common"]
+
+[crate.digest]
+path = "crates/digest"
+deps = ["core", "std"]
+
 [crate.seal]
 path = "crates/seal"
-deps = ["core", "std", "wire", "ledger", "tally"]
+deps = ["core", "std", "wire", "ledger", "tally", "digest", "common", "inflate"]
 
 [crate.attest]
 path = "crates/attest"

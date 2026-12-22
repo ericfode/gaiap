@@ -1,0 +1,109 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, take_next, written_next
+from Rattle.core.specs.Numbers.Bits use of_big_endian
+from Rattle.digest.specs.Sha256 use
+    absorb, back, big_sigma_1, choice, compress, constants, digested, extended, first_sum, next_word, plus, round,
+    rounds, second_sum, small_sigma_0, small_sigma_1, words
+from native.List use
+    drop, drop-take, replicate, replicate-append-replicate, drop-append_of_le, drop-drop, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, get_or-take, length, length-drop,
+    length-take_of_le, set, take, take-append_of_le
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub extended_once : (count : ℕ) (known : List ℕ) →
+    extended (suc count) known ≡ extended count known ++ [ next_word (extended count known) ]
+unfolding extended
+extended_once zero known = refl
+extended_once (suc count) known = extended_once count (known ++ [ next_word known ])
+
+pub four_dropped : (block : List ℕ) (at : ℕ) {a b c d : ℕ} →
+    get_elem? block at ≡ some a → get_elem? block (at + 1) ≡ some b →
+    get_elem? block (at + 2) ≡ some c → get_elem? block (at + 3) ≡ some d →
+    drop at block ≡ a ∷ b ∷ c ∷ d ∷ drop (at + 4) block
+four_dropped block at {a} {b} {c} {d} first second third fourth =
+    let one : drop at block ≡ a ∷ drop (at + 1) block = drop_next block at first in
+    let two : drop (at + 1) block ≡ b ∷ drop (at + 2) block =
+        drop_next block (at + 1) second ∙ ap (λ n. b ∷ drop n block) omega in
+    let three : drop (at + 2) block ≡ c ∷ drop (at + 3) block =
+        drop_next block (at + 2) third ∙ ap (λ n. c ∷ drop n block) omega in
+    let four : drop (at + 3) block ≡ d ∷ drop (at + 4) block =
+        drop_next block (at + 3) fourth ∙ ap (λ n. d ∷ drop n block) omega in
+    rw (one, two, three, four) refl
+
+pub known_at : (list : List ℕ) (i : ℕ) {x : ℕ} → get_elem? list i ≡ some x → get_or list i 0 ≡ x
+known_at list i {x} found = grind (get_elem?-eq-get_or, at_bound list i found)
+
+pub absorbed_one : (state message : List ℕ) → 64 ≤ length message →
+    digested state message ≡ digested (compress state (take 64 message)) (drop 64 message)
+unfolding absorb
+absorbed_one state message enough =
+    let blocks : length message / 64 ≡ suc (length (drop 64 message) / 64) =
+        omega (length-drop 64 message) in
+    ap (λ n. absorb n state message) blocks
+
+pub absorbed_none : (state message : List ℕ) → length message < 64 → digested state message ≡ state
+unfolding absorb
+absorbed_none state message short =
+    let blocks : length message / 64 ≡ zero = omega in
+    ap (λ n. absorb n state message) blocks
+
+pub one_more : (value count : ℕ) → replicate count value ++ [ value ] ≡ replicate (count + 1) value
+unfolding replicate
+one_more value count = replicate-append-replicate count 1 value
+
+pub picked_block : (message : List ℕ) (at : ℕ) → drop at (take (at + 64) message) ≡ take 64 (drop at message)
+picked_block message at =
+    let size : at + 64 - at ≡ 64 = omega in
+    drop-take at (at + 64) message ∙ ap (λ n. take n (drop at message)) size
+
+pub absorbed_at : (state message : List ℕ) (at : ℕ) → at + 64 ≤ length message →
+    digested state (drop at message)
+    ≡ digested (compress state (drop at (take (at + 64) message))) (drop (at + 64) message)
+absorbed_at state message at enough =
+    let left : 64 ≤ length (drop at message) = omega (length-drop at message) in
+    absorbed_one state (drop at message) left
+    ∙ ap (λ rest. digested (compress state (take 64 (drop at message))) rest) (drop-drop 64 at message)
+    ∙ ap (λ block. digested (compress state block) (drop (at + 64) message)) (sym (picked_block message at))
+
+pub eight_listed : (list : List ℕ) {a b c d e f g h : ℕ} → length list ≡ 8 →
+    get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c → get_elem? list 3 ≡ some d →
+    get_elem? list 4 ≡ some e → get_elem? list 5 ≡ some f → get_elem? list 6 ≡ some g → get_elem? list 7 ≡ some h →
+    list ≡ [ a, b, c, d, e, f, g, h ]
+eight_listed list {a} {b} {c} {d} {e} {f} {g} {h} size zeroth first second third fourth fifth sixth seventh =
+    let front : list ≡ a ∷ b ∷ c ∷ d ∷ drop 4 list = four_dropped list 0 zeroth first second third in
+    let back = four_dropped list 4 fourth fifth sixth seventh in
+    let short : length list ≤ 8 = omega in
+    let nothing : drop 8 list ≡ [] = drop_of_length-le list short in
+    front ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ rest) (back ∙ ap (λ rest. e ∷ f ∷ g ∷ h ∷ rest) nothing)
+
+pub looked_back : (w : List ℕ) (j distance : ℕ) {x : ℕ} → j ≤ length w → 0 < distance → distance ≤ j →
+    get_elem? w (j - distance) ≡ some x → back (take j w) distance ≡ x
+looked_back w j distance {x} room above within found =
+    let size : length (take j w) ≡ j = length-take_of_le j w room in
+    let before : j - distance < j = omega in
+    ap (λ n. get_or (take j w) (n - distance) 0) size
+    ∙ get_or-take j w (j - distance) 0 before
+    ∙ known_at w (j - distance) found
+
+pub next_from : (w : List ℕ) (j : ℕ) {a b c d : ℕ} → 16 ≤ j → j ≤ length w →
+    get_elem? w (j - 2) ≡ some a → get_elem? w (j - 7) ≡ some b →
+    get_elem? w (j - 15) ≡ some c → get_elem? w (j - 16) ≡ some d →
+    next_word (take j w) ≡ plus (plus (plus (small_sigma_1 a) b) (small_sigma_0 c)) d
+unfolding next_word
+next_from w j {a} {b} {c} {d} late room two seven fifteen sixteen =
+    let second = looked_back w j 2 room omega omega two in
+    let seventh = looked_back w j 7 room omega omega seven in
+    let last_but_one = looked_back w j 15 room omega omega fifteen in
+    let last = looked_back w j 16 room omega omega sixteen in
+    rw (second, seventh, last_but_one, last) refl
+
+pub five_listed : (list : List ℕ) {a b c d e : ℕ} → length list ≡ 5 →
+    get_elem? list 0 ≡ some a → get_elem? list 1 ≡ some b → get_elem? list 2 ≡ some c → get_elem? list 3 ≡ some d →
+    get_elem? list 4 ≡ some e → list ≡ [ a, b, c, d, e ]
+five_listed list {a} {b} {c} {d} {e} size zeroth first second third fourth =
+    let front : list ≡ a ∷ b ∷ c ∷ d ∷ drop 4 list = four_dropped list 0 zeroth first second third in
+    let back : drop 4 list ≡ e ∷ drop 5 list = drop_next list 4 fourth in
+    let short : length list ≤ 5 = omega in
+    let nothing : drop 5 list ≡ [] = drop_of_length-le list short in
+    front ∙ ap (λ rest. a ∷ b ∷ c ∷ d ∷ rest) (back ∙ ap (λ rest. e ∷ rest) nothing)

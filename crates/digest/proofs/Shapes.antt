@@ -1,0 +1,82 @@
+from Prim.Native.Nat use log2, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.digest.specs.Tree use Shape, half, leaf_count, tip, shape, shape_within, fork
+from native.Bits use log2_self-le, two-pow-pos
+from native.Bool use leb
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub half_bounds : (count : ℕ) → 2 ≤ count → (1 ≤ half count) × (half count < count)
+unfolding half
+half_bounds count big =
+    let low : 2 ^ log2 (count - 1) ≤ count - 1 = log2_self-le (count - 1) omega in
+    let above : 0 < 2 ^ log2 (count - 1) = two-pow-pos (log2 (count - 1)) in
+    (above, omega)
+
+pub small_shape : (depth count : ℕ) → count ≤ 1 → shape_within depth count ≡ tip
+unfolding shape_within
+small_shape zero _ _ = refl
+small_shape (suc depth) count small =
+    let test : leb count 1 ≡ true = grind in
+    ap (λ is. cond is tip (fork (shape_within depth (half count)) (shape_within depth (count - half count)))) test
+
+large_shape : (depth count : ℕ) → 2 ≤ count →
+    shape_within (suc depth) count ≡ fork (shape_within depth (half count)) (shape_within depth (count - half count))
+unfolding shape_within
+large_shape depth count large =
+    let test : leb count 1 ≡ false = grind in
+    ap (λ is. cond is tip (fork (shape_within depth (half count)) (shape_within depth (count - half count)))) test
+
+pub enough_depth : (depth more count : ℕ) → count ≤ depth → count ≤ more →
+    shape_within depth count ≡ shape_within more count
+enough_depth zero more count within room =
+    small_shape zero count omega ∙ sym (small_shape more count omega)
+enough_depth (suc depth) zero count within room =
+    small_shape (suc depth) count omega ∙ sym (small_shape zero count omega)
+enough_depth (suc depth) (suc more) count within room =
+    let sizes : (count ≤ 1) ⊎ (2 ≤ count) = omega in
+    elim sizes [
+      | inl small ↦ small_shape (suc depth) count small ∙ sym (small_shape (suc more) count small)
+      | inr large ↦
+          let bounds = half_bounds count large in
+          let front = enough_depth depth more (half count) (omega bounds) (omega bounds) in
+          let back = enough_depth depth more (count - half count) (omega bounds) (omega bounds) in
+          large_shape depth count large
+          ∙ ap (λ left. fork left (shape_within depth (count - half count))) front
+          ∙ ap (λ right. fork (shape_within more (half count)) right) back
+          ∙ sym (large_shape more count large)
+    ]
+
+pub shape_tip : shape 1 ≡ tip
+shape_tip = small_shape 1 1 omega
+
+pub shape_fork : (count : ℕ) → 2 ≤ count → shape count ≡ fork (shape (half count)) (shape (count - half count))
+shape_fork zero large = absurd omega
+shape_fork (suc less) large =
+    let count = suc less in
+    let bounds = half_bounds count large in
+    large_shape less count large
+    ∙ ap (λ left. fork left (shape_within less (count - half count)))
+        (enough_depth less (half count) (half count) (omega bounds) omega)
+    ∙ ap (λ right. fork (shape (half count)) right)
+        (enough_depth less (count - half count) (count - half count) (omega bounds) omega)
+
+leaves_within : (depth count : ℕ) → 1 ≤ count → count ≤ depth → leaf_count (shape_within depth count) ≡ count
+leaves_within zero count some within = absurd omega
+leaves_within (suc depth) count some within =
+    let sizes : (count ≤ 1) ⊎ (2 ≤ count) = omega in
+    elim sizes [
+      | inl small ↦ ap leaf_count (small_shape (suc depth) count small) ∙ omega
+      | inr large ↦
+          let bounds = half_bounds count large in
+          let front = leaves_within depth (half count) bounds.0 (omega bounds) in
+          let back = leaves_within depth (count - half count) (omega bounds) (omega bounds) in
+          ap leaf_count (large_shape depth count large) ∙ omega (front, back, bounds)
+    ]
+
+pub leaves_of_shape : (count : ℕ) → 1 ≤ count → leaf_count (shape count) ≡ count
+leaves_of_shape count some = leaves_within count count some omega
+
+pub some_leaves : (shape : Shape) → 1 ≤ leaf_count shape
+some_leaves tip = omega
+some_leaves (fork left right) = omega (some_leaves left, some_leaves right)

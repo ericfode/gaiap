@@ -1,0 +1,241 @@
+from Prim.Native.Nat use log2, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.digest.crate.proofs.Joins use
+    bound_some, built_parts, built_sized, built_tip, joined_sized, mapped_some, sized_back, sized_front
+from Rattle.digest.crate.proofs.Members use built_same, paired
+from Rattle.digest.crate.proofs.Openings use after, first_parts, joins
+from Rattle.digest.crate.proofs.Readings use growing_back, growing_front, growing_whole
+from Rattle.digest.crate.proofs.Shapes use enough_depth, half_bounds, leaves_of_shape, shape_fork, shape_tip, some_leaves
+from Rattle.digest.specs.Claims use
+    After, AllSized, Apart, HashedBuilding, HashedGrowing, Joins, Sized
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Shape, bind, built, first, fork, growing, half, joined, leaf_count, map_some, pair_bytes, shape, shape_within, tip
+from native.Bits use log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-pos
+from native.List use drop, length, length-append, take, take-add, take-append-drop, take-length, take-take
+from native.Nat use min-eq_left
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Grown : Type 0
+Grown = (Node × Node) × List Node
+
+pub growing_whole_parts : (whole : Shape) (old : ℕ) (nodes : List Node) {found : Grown} → old ≡ leaf_count whole →
+    growing whole old nodes ≡ some found → (nodes ≡ found.0.0 ∷ found.1) × (found.0.0 ≡ found.0.1)
+growing_whole_parts whole old nodes {found} all same =
+    let parts = mapped_some (first nodes) _ (sym (growing_whole whole old nodes all) ∙ same) in
+    let before : parts.0.0 ≡ found.0.0 = ap (λ (found : Grown). found.0.0) parts.2 in
+    let now : parts.0.0 ≡ found.0.1 = ap (λ (found : Grown). found.0.1) parts.2 in
+    let rest : parts.0.1 ≡ found.1 = ap (λ (found : Grown). found.1) parts.2 in
+    (first_parts nodes parts.1 ∙ ap (λ node. node ∷ parts.0.1) before ∙ ap (λ list. found.0.0 ∷ list) rest,
+        sym before ∙ now)
+
+pub growing_front_parts : (left right : Shape) (old : ℕ) (nodes : List Node) {found : Grown} →
+    old < leaf_count (fork left right) → old ≤ leaf_count left → growing (fork left right) old nodes ≡ some found →
+    (l : Grown) × (r : Node × List Node) × (growing left old nodes ≡ some l) × (first l.1 ≡ some r)
+    × (l.0.0 ≡ found.0.0) × (joined l.0.1 r.0 ≡ some found.0.1) × (r.1 ≡ found.1)
+growing_front_parts left right old nodes less within same =
+    let l = bound_some (growing left old nodes) _ (sym (growing_front left right old nodes less within) ∙ same) in
+    let r = bound_some (first l.0.1) _ l.2 in
+    let node = mapped_some (joined l.0.0.1 r.0.0) _ r.2 in
+    (l.0, r.0, l.1, r.1, ap (λ (found : Grown). found.0.0) node.2,
+        node.1 ∙ ap some (ap (λ (found : Grown). found.0.1) node.2), ap (λ (found : Grown). found.1) node.2)
+
+pub growing_back_parts : (left right : Shape) (old : ℕ) (nodes : List Node) {found : Grown} →
+    old < leaf_count (fork left right) → leaf_count left < old → growing (fork left right) old nodes ≡ some found →
+    (l : Node × List Node) × (r : Grown) × (first nodes ≡ some l)
+    × (growing right (old - leaf_count left) l.1 ≡ some r) × (joined l.0 r.0.0 ≡ some found.0.0)
+    × (joined l.0 r.0.1 ≡ some found.0.1) × (r.1 ≡ found.1)
+growing_back_parts left right old nodes less beyond same =
+    let l = bound_some (first nodes) _ (sym (growing_back left right old nodes less beyond) ∙ same) in
+    let r = bound_some (growing right (old - leaf_count left) l.0.1) _ l.2 in
+    let kept = bound_some (joined l.0.0 r.0.0.0) _ r.2 in
+    let node = mapped_some (joined l.0.0 r.0.0.1) _ kept.2 in
+    (l.0, r.0, l.1, r.1, kept.1 ∙ ap some (ap (λ (found : Grown). found.0.0) node.2),
+        node.1 ∙ ap some (ap (λ (found : Grown). found.0.1) node.2), ap (λ (found : Grown). found.1) node.2)
+
+sized_first : (nodes : List Node) {found : Node × List Node} → AllSized nodes → first nodes ≡ some found →
+    Sized found.0 × AllSized found.1
+sized_first nodes sized same = rw (first_parts nodes same) at sized
+
+pub growing_sized : (whole : Shape) (old : ℕ) (nodes : List Node) {found : Grown} → 1 ≤ old → old ≤ leaf_count whole →
+    AllSized nodes → growing whole old nodes ≡ some found → Sized found.0.0 × Sized found.0.1 × AllSized found.1
+growing_sized tip old nodes above within sized same =
+    let parts = growing_whole_parts tip old nodes omega same in
+    let all = rw parts.0 at sized in
+    (all.0, rw parts.1 at all.0, all.1)
+growing_sized (fork left right) old nodes {found} above within sized same = elim sizes [
+      | inl all_of ↦
+          let parts = growing_whole_parts (fork left right) old nodes all_of same in
+          let all = rw parts.0 at sized in
+          (all.0, rw parts.1 at all.0, all.1)
+      | inr (inl (less, early)) ↦
+          let parts = growing_front_parts left right old nodes less early same in
+          let l = growing_sized left old nodes above early sized parts.2 in
+          let r = sized_first parts.0.1 l.2 parts.3 in
+          (rw parts.4 at l.0, joined_sized parts.0.0.1 parts.1.0 l.1 r.0 parts.5, rw parts.6 at r.1)
+      | inr (inr (less, late)) ↦
+          let parts = growing_back_parts left right old nodes less late same in
+          let l = sized_first nodes sized parts.2 in
+          let r = growing_sized right (old - leaf_count left) parts.0.1 omega omega l.1 parts.3 in
+          (joined_sized parts.0.0 parts.1.0.0 l.0 r.0 parts.4, joined_sized parts.0.0 parts.1.0.1 l.0 r.1 parts.5,
+              rw parts.6 at r.2)
+    ]
+  where
+    sizes : (old ≡ leaf_count (fork left right)) ⊎ ((old < leaf_count (fork left right)) × (old ≤ leaf_count left))
+        ⊎ ((old < leaf_count (fork left right)) × (leaf_count left < old))
+    sizes = omega
+
+same_log : (k n : ℕ) → 2 ^ k ≤ n → n < 2 ^ suc k → log2 n ≡ k
+same_log k n low high = elim sizes [
+      | inl less ↦ absurd (omega (lt-log2_self n, two-pow-le-two-pow (suc (log2 n)) k less, low))
+      | inr (inl more) ↦ absurd (omega (log2_self-le n above, two-pow-le-two-pow (suc k) (log2 n) more, high))
+      | inr (inr same) ↦ same
+    ]
+  where
+    above : 0 < n
+    above = omega (two-pow-pos k, low)
+    sizes : (suc (log2 n) ≤ k) ⊎ ((suc k ≤ log2 n) ⊎ (log2 n ≡ k))
+    sizes = omega
+
+half_same : (old count : ℕ) → 2 ≤ count → half count < old → old ≤ count → half old ≡ half count
+unfolding half
+half_same old count large beyond within =
+    let k = log2 (count - 1) in
+    let high : count - 1 < 2 ^ suc k = lt-log2_self (count - 1) in
+    ap (λ n. 2 ^ n) (same_log k (old - 1) (omega beyond) (omega (high, within)))
+
+abbrev pub Front : Shape → ℕ → Shape → Type 0
+Front tip old part = (old ≡ 1) × (part ≡ tip)
+Front (fork left right) old part =
+    ((old ≡ leaf_count (fork left right)) × (part ≡ fork left right))
+    ⊎ ((old ≤ leaf_count left) × Front left old part)
+    ⊎ ((leaf_count left < old) × (old < leaf_count (fork left right))
+        × (rest : Shape) × Front right (old - leaf_count left) rest × (part ≡ fork left rest))
+
+front_within : (depth count old : ℕ) → count ≤ depth → 1 ≤ old → old ≤ count → Front (shape count) old (shape old)
+front_within zero count old room above within = absurd omega
+front_within (suc depth) count old room above within = elim sizes [
+      | inl (single, one) ↦ rw (single, one, shape_tip) (refl, refl)
+      | inr large ↦
+          let bounds = half_bounds count large in
+          let k = half count in
+          let front : leaf_count (shape k) ≡ k = leaves_of_shape k bounds.0 in
+          let back : leaf_count (shape (count - k)) ≡ count - k = leaves_of_shape (count - k) (omega bounds) in
+          let cases : (old ≡ count) ⊎ ((old ≤ k) ⊎ ((k < old) × (old < count))) = omega in
+          rw (shape_fork count large) (elim cases [
+              | inl all_of ↦ inl (omega (all_of, front, back, bounds), ap shape all_of ∙ shape_fork count large)
+              | inr (inl early) ↦ inr (inl (omega (early, front), front_within depth k old (omega (room, bounds)) above early))
+              | inr (inr (late, less)) ↦
+                  let same : half old ≡ k = half_same old count large late (omega less) in
+                  let split : shape old ≡ fork (shape k) (shape (old - k)) =
+                      shape_fork old (omega (late, bounds)) ∙ ap (λ n. fork (shape n) (shape (old - n))) same in
+                  let rest = front_within depth (count - k) (old - k) (omega (room, bounds)) (omega late) (omega (less, late)) in
+                  inr (inr (omega (late, front), omega (less, front, back, bounds), shape (old - k), rw front rest, split))
+            ])
+    ]
+  where
+    sizes : ((count ≡ 1) × (old ≡ 1)) ⊎ (2 ≤ count)
+    sizes = omega
+
+pub front_of : (count old : ℕ) → 1 ≤ old → old ≤ count → Front (shape count) old (shape old)
+front_of count old above within = front_within count count old omega above within
+
+built_length : (whole : Shape) (leaves : List Node) {node : Node} → built whole leaves ≡ some node →
+    length leaves ≡ leaf_count whole
+built_length tip leaves same = ap length (built_tip leaves same)
+built_length (fork left right) leaves same =
+    let k = leaf_count left in
+    let parts = built_parts left right leaves same in
+    ap length (sym (take-append-drop k leaves)) ∙ length-append (take k leaves) (drop k leaves)
+    ∙ omega (built_length left (take k leaves) parts.2, built_length right (drop k leaves) parts.3)
+
+take_shorter : (m n : ℕ) (nodes : List Node) → m ≤ n → take m (take n nodes) ≡ take m nodes
+take_shorter m n nodes within = take-take m n nodes ∙ ap (λ i. take i nodes) (min-eq_left within)
+
+pub grown_same : (whole part : Shape) (old : ℕ) (nodes before now : List Node) {found : Grown} (Hashed : List ℕ → Type 0) →
+    1 ≤ old → Front whole old part → AllSized before → AllSized now → AllSized nodes →
+    growing whole old nodes ≡ some found → built part before ≡ some found.0.0 → built whole now ≡ some found.0.1 →
+    Apart Hashed Hashed →
+    ((x : List ℕ) → HashedBuilding part before x → Hashed x) →
+    ((x : List ℕ) → HashedBuilding whole now x → Hashed x) →
+    ((x : List ℕ) → HashedGrowing whole old nodes x → Hashed x) →
+    take old now ≡ before
+grown_same tip part old nodes before now Hashed above front sized settled given same made remade apart was is grows =
+    let parts = growing_whole_parts tip old nodes front.0 same in
+    let one = built_tip before (ap (λ t. built t before) (sym front.1) ∙ made) in
+    let other = built_tip now remade in
+    ap (λ n. take n now) front.0 ∙ ap (λ list. take 1 list) other ∙ ap (λ node. [ node ]) (sym parts.1) ∙ sym one
+grown_same (fork left right) part old nodes before now {found} Hashed above front sized settled given same made remade apart was is grows =
+    let k = leaf_count left in
+    elim front [
+      | inl (all_of, whole) ↦
+          let parts = growing_whole_parts (fork left right) old nodes all_of same in
+          let first_made : built (fork left right) before ≡ some found.0.1 =
+              ap (λ t. built t before) (sym whole) ∙ made ∙ ap some parts.1 in
+          let equal : now ≡ before =
+              built_same (fork left right) now before settled sized remade first_made
+                  (λ x y here there. apart x y (is x here) (was y (rw whole there))) in
+          let size : old ≡ length now = all_of ∙ sym (built_length (fork left right) now remade) in
+          ap (λ n. take n now) size ∙ take-length now ∙ equal
+      | inr (inl (early, inner)) ↦
+          let less : old < leaf_count (fork left right) = omega (early, some_leaves right) in
+          let parts = growing_front_parts left right old nodes less early same in
+          let l = parts.0 in
+          let r = parts.1 in
+          let fit = growing_sized left old nodes above early given parts.2 in
+          let fit_right = sized_first l.1 fit.2 parts.3 in
+          let a = built_parts left right now remade in
+          let pair = paired a.0 a.1 l.0.1 r.0
+              (built_sized left (take k now) (sized_front k now settled) a.2)
+              (built_sized right (drop k now) (sized_back k now settled) a.3)
+              fit.1 fit_right.0 a.4 parts.5
+              (apart (pair_bytes a.0 a.1) (pair_bytes l.0.1 r.0)
+                  (is _ (inr (inr (joins (built left (take k now)) (built right (drop k now)) a.2 a.3))))
+                  (grows _ (less, inl (early, inr (after (growing left old nodes) _ parts.2
+                      (after (first l.1) _ parts.3 refl)))))) in
+          let deeper = grown_same left part old nodes before (take k now) Hashed above inner sized (sized_front k now settled)
+              given parts.2 (made ∙ ap some (sym parts.4)) (a.2 ∙ ap some pair.0) apart was
+              (λ x here. is x (inl here)) (λ x here. grows x (less, inl (early, inl here))) in
+          sym (take_shorter old k now early) ∙ deeper
+      | inr (inr (late, less, rest, inner, whole)) ↦
+          let parts = growing_back_parts left right old nodes less late same in
+          let l = parts.0 in
+          let r = parts.1 in
+          let fit_left = sized_first nodes given parts.2 in
+          let fit = growing_sized right (old - k) l.1 (omega late) (omega less) fit_left.1 parts.3 in
+          let a = built_parts left right now remade in
+          let b = built_parts left rest before (ap (λ t. built t before) (sym whole) ∙ made) in
+          let now_left = sized_front k now settled in
+          let now_right = sized_back k now settled in
+          let before_left = sized_front k before sized in
+          let before_right = sized_back k before sized in
+          let pair_now = paired a.0 a.1 l.0 r.0.1
+              (built_sized left (take k now) now_left a.2) (built_sized right (drop k now) now_right a.3)
+              fit_left.0 fit.1 a.4 parts.5
+              (apart (pair_bytes a.0 a.1) (pair_bytes l.0 r.0.1)
+                  (is _ (inr (inr (joins (built left (take k now)) (built right (drop k now)) a.2 a.3))))
+                  (grows _ (less, inr (late, after (first nodes) _ parts.2
+                      (inr (after (growing right (old - k) l.1) _ parts.3 (inr refl))))))) in
+          let pair_before = paired b.0 b.1 l.0 r.0.0
+              (built_sized left (take k before) before_left b.2) (built_sized rest (drop k before) before_right b.3)
+              fit_left.0 fit.0 b.4 parts.4
+              (apart (pair_bytes b.0 b.1) (pair_bytes l.0 r.0.0)
+                  (was _ (rw whole (inr (inr (joins (built left (take k before)) (built rest (drop k before)) b.2 b.3)))))
+                  (grows _ (less, inr (late, after (first nodes) _ parts.2
+                      (inr (after (growing right (old - k) l.1) _ parts.3 (inl refl))))))) in
+          let front_same : take k now ≡ take k before =
+              built_same left (take k now) (take k before) now_left before_left (a.2 ∙ ap some pair_now.0)
+                  (b.2 ∙ ap some pair_before.0)
+                  (λ x y here there. apart x y (is x (inl here)) (was y (rw whole (inl there)))) in
+          let back_same : take (old - k) (drop k now) ≡ drop k before =
+              grown_same right rest (old - k) l.1 (drop k before) (drop k now) Hashed (omega late) inner before_right now_right
+                  fit_left.1 parts.3 (b.3 ∙ ap some pair_before.1) (a.3 ∙ ap some pair_now.1) apart
+                  (λ x here. was x (rw whole (inr (inl here)))) (λ x here. is x (inr (inl here)))
+                  (λ x here. grows x (less, inr (late, after (first nodes) _ parts.2 (inl here)))) in
+          let size : old ≡ k + (old - k) = omega late in
+          ap (λ n. take n now) size ∙ take-add k (old - k) now
+          ∙ ap (λ list. list ++ take (old - k) (drop k now)) front_same
+          ∙ ap (λ list. take k before ++ list) back_same ∙ take-append-drop k before
+    ]

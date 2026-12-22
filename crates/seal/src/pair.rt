@@ -1,0 +1,194 @@
+use std::collections::{BTreeMap, BTreeSet};
+use wire::{J, R, obj, s};
+use crate::check::Checked;
+use crate::face::{Kind, Side, Sums, Unshown};
+use crate::words::{count, hex};
+
+const TICK: u64 = 10_000;
+
+pub struct Terms {
+    pub within: u64,
+    pub names: Option<(String, String)>,
+}
+
+impl Terms {
+    pub fn new() -> Terms { Terms { within: TICK, names: None } }
+}
+
+struct Deal {
+    a: Vec<usize>,
+    b: Vec<usize>,
+    refs: BTreeSet<String>,
+}
+
+struct Pair {
+    a: Vec<Side>,
+    b: Vec<Side>,
+    names: (String, String),
+    within: u64,
+}
+
+pub fn pair(a: &Checked, b: &Checked, terms: &Terms) -> R<J> {
+    let (theirs, ours) = match &terms.names { Some(n) => n.clone(), None => (b.head.entity.clone(), a.head.entity.clone()) };
+    let (left, aside_a) = sides(a, &theirs)?;
+    let (right, aside_b) = sides(b, &ours)?;
+    let both = Pair { a: left, b: right, names: (a.head.entity.clone(), b.head.entity.clone()), within: terms.within };
+    let mut deals = both.by_reference();
+    both.by_likeness(&mut deals);
+    let mut rows = Vec::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for deal in &deals {
+        let (verdict, row) = both.compare(deal);
+        *counts.entry(verdict).or_insert(0) += 1;
+        rows.push(row);
+    }
+    let of = |verdict: &str| counts.get(verdict).copied().unwrap_or(0);
+    let party = |c: &Checked, calls: &str, aside: &[String]| obj(vec![("entity", s(&c.head.entity)), ("seal", s(&hex(&c.head.seal()))), ("callsTheOther", s(calls)),
+        ("otherEntries", J::Arr(aside.iter().map(|x| s(x)).collect())), ("closedEntries", count(c.head.entries - c.seen.len()))]);
+    let verdict = ["differs", "missing", "not-shown", "agrees"].into_iter().find(|v| of(v) > 0).unwrap_or("nothing-to-compare");
+    Ok(obj(vec![("format", s("gaiap-match/1")), ("a", party(a, &theirs, &aside_a)), ("b", party(b, &ours, &aside_b)), ("withinMs", count(terms.within as usize)),
+        ("verdict", s(verdict)), ("agrees", count(of("agrees"))), ("differs", count(of("differs"))), ("missing", count(of("missing"))),
+        ("notShown", count(of("not-shown"))), ("deals", J::Arr(rows))]))
+}
+
+fn sides(c: &Checked, party: &str) -> R<(Vec<Side>, Vec<String>)> {
+    let mut all: Vec<Side> = Vec::new();
+    for seen in c.seen.values() {
+        let side = seen.side(party)?;
+        match all.iter().position(|s| !side.corrects.is_empty() && s.ids.contains(&side.corrects)) {
+            Some(at) => all[at].join(side),
+            None => all.push(side),
+        }
+    }
+    let (mut out, mut aside) = (Vec::new(), Vec::new());
+    for side in all.into_iter().map(Side::settle) { if side.deal.is_empty() { aside.extend(side.ids); } else { out.push(side); } }
+    Ok((out, aside))
+}
+
+impl Pair {
+    fn by_reference(&self) -> Vec<Deal> {
+        let mut deals: Vec<Deal> = Vec::new();
+        for (list, first) in [(&self.a, true), (&self.b, false)] {
+            for (at, side) in list.iter().enumerate() {
+                let mut own = Deal { a: Vec::new(), b: Vec::new(), refs: side.refs.iter().cloned().collect() };
+                if first { own.a.push(at); } else { own.b.push(at); }
+                let mut rest = Vec::new();
+                for deal in deals {
+                    if deal.refs.is_disjoint(&own.refs) { rest.push(deal); continue; }
+                    own.a.extend(deal.a);
+                    own.b.extend(deal.b);
+                    own.refs.extend(deal.refs);
+                }
+                rest.push(own);
+                deals = rest;
+            }
+        }
+        for deal in &mut deals {
+            deal.a.sort();
+            deal.b.sort();
+        }
+        deals.sort_by_key(|d| (d.a.first().copied().unwrap_or(usize::MAX), d.b.first().copied().unwrap_or(usize::MAX)));
+        deals
+    }
+
+    fn by_likeness(&self, deals: &mut Vec<Deal>) {
+        let mut found = Vec::new();
+        for (x, left) in deals.iter().enumerate() {
+            if left.a.len() != 1 || !left.b.is_empty() { continue; }
+            for (y, right) in deals.iter().enumerate() {
+                if right.b.len() != 1 || !right.a.is_empty() { continue; }
+                if let Some(gap) = self.alike(&self.a[left.a[0]], &self.b[right.b[0]]) { found.push((gap, x, y)); }
+            }
+        }
+        found.sort();
+        let mut gone = BTreeSet::new();
+        for (_, x, y) in found {
+            if gone.contains(&x) || gone.contains(&y) { continue; }
+            gone.insert(x);
+            gone.insert(y);
+            let (b, refs) = (std::mem::take(&mut deals[y].b), std::mem::take(&mut deals[y].refs));
+            deals[x].b = b;
+            deals[x].refs.extend(refs);
+        }
+        deals.retain(|d| !d.a.is_empty() || !d.b.is_empty());
+    }
+
+    fn alike(&self, a: &Side, b: &Side) -> Option<u64> {
+        let gap = a.time?.abs_diff(b.time?);
+        if gap > self.within || (a.place != b.place && !a.place.is_empty() && !b.place.is_empty()) { return None; }
+        if things(a, 1) == things(b, -1) { Some(gap) } else { None }
+    }
+
+    fn compare(&self, deal: &Deal) -> (&'static str, J) {
+        let one = deal.a.is_empty() || deal.b.is_empty();
+        let gaps: Vec<(&str, &Unshown)> = [("a", &self.a, &deal.a), ("b", &self.b, &deal.b)].into_iter()
+            .flat_map(|(side, list, of)| of.iter().flat_map(|at| list[*at].deal.unshown.iter().map(|gap| (side, gap)).collect::<Vec<_>>()).collect::<Vec<_>>()).collect();
+        let (left, right) = (gross(&self.a, &deal.a), gross(&self.b, &deal.b));
+        let mut rows: BTreeSet<(Kind, String, bool)> = BTreeSet::new();
+        for ((kind, unit), inward) in left.keys() { rows.insert((*kind, unit.clone(), *inward)); }
+        for ((kind, unit), inward) in right.keys() { rows.insert((*kind, unit.clone(), !*inward)); }
+        let (mut fields, mut differs) = (Vec::new(), false);
+        for (kind, unit, to_a) in rows {
+            let x = left.get(&((kind, unit.clone()), to_a)).copied().unwrap_or(0);
+            let y = right.get(&((kind, unit.clone()), !to_a)).copied().unwrap_or(0);
+            let open = gaps.iter().any(|gap| gap.1.kinds.contains(&kind));
+            let there = |absent: bool, value: i128| if absent { J::Null } else { J::Str(value.to_string()) };
+            differs = differs || (!open && x != y);
+            fields.push(obj(vec![("field", s(kind.name())), ("unit", s(&unit)), ("to", s(if to_a { &self.names.0 } else { &self.names.1 })),
+                ("a", there(deal.a.is_empty(), x)), ("b", there(deal.b.is_empty(), y)), ("difference", there(one, x - y)),
+                ("agrees", if open || one { J::Null } else { J::Bool(x == y) })]));
+        }
+        if !one {
+            let single = deal.a.len() == 1 && deal.b.len() == 1;
+            for last in [false, true] {
+                if last && single { continue; }
+                let (x, y) = (edge(&self.a, &deal.a, last), edge(&self.b, &deal.b, last));
+                let clock = |t: Option<u64>| match t { None => J::Null, Some(t) => count(t as usize) };
+                let gap = match (x, y) { (Some(x), Some(y)) => Some(x.abs_diff(y)), _ => None };
+                let fits = matches!(gap, Some(g) if g <= self.within);
+                differs = differs || !fits;
+                fields.push(obj(vec![("field", s(if single { "time" } else if last { "last-time" } else { "first-time" })), ("unit", s("ms")), ("to", J::Null),
+                    ("a", clock(x)), ("b", clock(y)), ("difference", clock(gap)), ("agrees", J::Bool(fits))]));
+            }
+        }
+        let verdict = if one { "missing" } else if differs { "differs" } else if !gaps.is_empty() { "not-shown" } else { "agrees" };
+        let refs = |list: &[Side], of: &[usize]| -> BTreeSet<String> { of.iter().flat_map(|at| list[*at].refs.iter().cloned().collect::<Vec<_>>()).collect() };
+        let shared: BTreeSet<String> = refs(&self.a, &deal.a).intersection(&refs(&self.b, &deal.b)).cloned().collect();
+        let by = if one { J::Null } else { s(if shared.is_empty() { "likeness" } else { "reference" }) };
+        let named = if shared.is_empty() { &deal.refs } else { &shared };
+        let ids = |list: &[Side], of: &[usize]| J::Arr(of.iter().flat_map(|at| list[*at].ids.iter().map(|x| s(x)).collect::<Vec<J>>()).collect());
+        let pays = |list: &[Side], of: &[usize]| J::Bool(of.iter().any(|at| list[*at].pays));
+        let unshown = gaps.iter().map(|(side, gap)| {
+            let mut row = vec![("side", s(side))];
+            row.extend(gap.show());
+            obj(row)
+        }).collect();
+        (verdict, obj(vec![("verdict", s(verdict)), ("matchedBy", by), ("refs", J::Arr(named.iter().map(|x| s(x)).collect())), ("a", ids(&self.a, &deal.a)), ("b", ids(&self.b, &deal.b)),
+            ("fields", J::Arr(fields)), ("paysFee", obj(vec![("a", pays(&self.a, &deal.a)), ("b", pays(&self.b, &deal.b))])), ("notShown", J::Arr(unshown))]))
+    }
+}
+
+fn things(side: &Side, sign: i128) -> Sums {
+    let scaled = |only: bool| -> Sums {
+        side.deal.sums.iter().filter(|x| !only || matches!(x.0.0, Kind::Goods | Kind::Custody)).map(|x| (x.0.clone(), sign * *x.1)).collect()
+    };
+    let goods = scaled(true);
+    if goods.is_empty() { scaled(false) } else { goods }
+}
+
+fn gross(list: &[Side], of: &[usize]) -> BTreeMap<((Kind, String), bool), i128> {
+    let mut out = BTreeMap::new();
+    for at in of {
+        for (key, sum) in &list[*at].deal.sums { *out.entry((key.clone(), *sum > 0)).or_insert(0) += sum.abs(); }
+    }
+    out
+}
+
+fn edge(list: &[Side], of: &[usize], last: bool) -> Option<u64> {
+    let mut found = None;
+    for at in of {
+        let time = list[*at].time?;
+        found = Some(match found { None => time, Some(t) => if last { time.max(t) } else { time.min(t) } });
+    }
+    found
+}

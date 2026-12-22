@@ -1,0 +1,168 @@
+use digest::record::derived;
+use digest::sha256::sha256;
+use digest::shown::{Slot, leaf};
+use digest::tree::Node;
+use ledger::chart::{CHART, Class, Element};
+use ledger::model::{Dims, Entry, Journal, Move};
+use wire::R;
+
+pub const HEAD: usize = 13;
+pub const STEP: usize = 18;
+pub const FROM: u8 = 0;
+pub const TO: u8 = 1;
+pub const DIMS: [&str; 6] = ["place", "item", "lot", "purpose", "actor", "party"];
+const FIRST: [&str; 7] = ["id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision", "corrects"];
+const EACH: [&str; 4] = ["unit", "amount", "basis", "clears"];
+
+pub struct Canon {
+    pub moves: usize,
+    pub evidence: usize,
+    pub slots: Vec<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Before,
+    During,
+    Undated,
+    Later,
+}
+
+impl Stage {
+    pub fn name(self) -> &'static str {
+        match self { Stage::Before => "before", Stage::During => "during", Stage::Undated => "undated", Stage::Later => "later" }
+    }
+}
+
+pub fn stage(effective: Option<u64>, admitted: Option<u64>, from: u64, to: u64) -> Stage {
+    match (effective, admitted) {
+        (Some(t), _) if t > to => Stage::Later,
+        (Some(t), Some(_)) => if t <= from { Stage::Before } else { Stage::During },
+        _ => Stage::Undated,
+    }
+}
+
+pub fn known(e: &Entry) -> Option<u64> { e.admitted.or(e.observed).or(e.effective) }
+
+pub fn canon(j: &Journal, e: &Entry) -> Canon {
+    let clock = |time: Option<u64>| match time { None => String::new(), Some(t) => t.to_string() };
+    let mut slots = Vec::with_capacity(HEAD + STEP * e.moves.len() + e.evidence.len());
+    slots.extend([j.text(e.id).to_string(), j.text(e.kind).to_string(), clock(e.effective), clock(e.observed), clock(e.admitted),
+        e.revision.to_string(), j.text(e.corrects).to_string()]);
+    dims(j, e.at, &mut slots);
+    for m in &e.moves {
+        let (from, to) = (j.cells[m.from as usize], j.cells[m.to as usize]);
+        slots.extend([j.text(from.unit).to_string(), m.amount.to_string(), m.basis.name().to_string(), j.text(m.clears).to_string()]);
+        for cell in [from, to] {
+            slots.push(j.text(cell.account).to_string());
+            dims(j, cell.at, &mut slots);
+        }
+    }
+    let mut evidence: Vec<String> = e.evidence.iter().map(|sym| j.text(*sym).to_string()).collect();
+    evidence.sort();
+    let count = evidence.len();
+    slots.extend(evidence);
+    Canon { moves: e.moves.len(), evidence: count, slots }
+}
+
+fn dims(j: &Journal, at: Dims, slots: &mut Vec<String>) {
+    for sym in [at.place, at.item, at.lot, at.purpose, at.actor, at.party] { slots.push(j.text(sym).to_string()); }
+}
+
+impl Canon {
+    pub fn text(&self, j: &Journal) -> String {
+        let mut out = format!("gaiap-entry/1\n{}\n{}\n{}\n{}\n{}\n", j.entity, j.source, j.epoch, self.moves, self.evidence);
+        for slot in &self.slots {
+            out.push_str(slot);
+            out.push('\n');
+        }
+        out
+    }
+
+    pub fn open(&self, key: &[u8; 32]) -> Vec<Slot> {
+        let mut out = Vec::with_capacity(self.slots.len());
+        for (i, value) in self.slots.iter().enumerate() { out.push(Slot::Open(salt(key, i), value.as_bytes().to_vec())); }
+        out
+    }
+
+    pub fn leaf(&self, key: &[u8; 32]) -> Node { leaf(self.moves as u32, self.evidence as u32, &self.open(key)) }
+
+    pub fn posting(&self, step: usize, side: u8) -> usize { self.slots.len() + 2 * step + side as usize }
+}
+
+pub fn secret(text: &str) -> R<[u8; 32]> {
+    let own = text.trim();
+    if own.len() < 32 { return Err("The secret needs at least 32 characters".to_string()); }
+    Ok(sha256(own.as_bytes()))
+}
+
+pub fn key(secret: &[u8; 32], text: &str) -> [u8; 32] { derived(secret, &sha256(text.as_bytes())) }
+
+pub fn salt(key: &[u8; 32], index: usize) -> [u8; 32] { derived(key, &(index as u32).to_be_bytes()) }
+
+pub fn named(index: usize, moves: usize) -> String {
+    if index < FIRST.len() { return FIRST[index].to_string(); }
+    if index < HEAD { return format!("at/{}", DIMS[index - FIRST.len()]); }
+    let at = index - HEAD;
+    if at >= STEP * moves { return format!("evidence/{}", at - STEP * moves); }
+    let (step, part) = (at / STEP, at % STEP);
+    if part < EACH.len() { return format!("moves/{step}/{}", EACH[part]); }
+    let (side, dim) = ((part - EACH.len()) / 7, (part - EACH.len()) % 7);
+    format!("moves/{step}/{}/{}", if side == 0 { "from" } else { "to" }, if dim == 0 { "account" } else { DIMS[dim - 1] })
+}
+
+pub fn of_move(step: usize, part: usize) -> usize { HEAD + STEP * step + part }
+
+pub fn sums(stage: Stage, side: u8, amount: u64) -> [u128; 5] {
+    let size = amount as u128;
+    match (stage, side) {
+        (Stage::Later, _) => [1, 0, 0, 0, 0],
+        (Stage::Before, TO) => [1, size, 0, 0, 0],
+        (Stage::Before, _) => [1, 0, size, 0, 0],
+        (_, TO) => [1, 0, 0, size, 0],
+        _ => [1, 0, 0, 0, size],
+    }
+}
+
+pub fn line(class: &Class, stage: Stage) -> String {
+    match stage {
+        Stage::Undated | Stage::Later => stage.name().to_string(),
+        _ => format!("{}/{}", element(class.element), class.line),
+    }
+}
+
+pub fn cell(j: &Journal, at: u32) -> String {
+    let c = j.cells[at as usize];
+    let mut out = j.text(c.account).to_string();
+    for sym in [c.at.place, c.at.item, c.at.lot, c.at.purpose, c.at.actor, c.at.party] {
+        out.push('|');
+        out.push_str(j.text(sym));
+    }
+    out
+}
+
+pub fn end(m: &Move, side: u8) -> u32 { if side == TO { m.to } else { m.from } }
+
+pub fn element(e: Element) -> &'static str {
+    match e {
+        Element::Asset => "asset",
+        Element::Liability => "liability",
+        Element::Equity => "equity",
+        Element::Revenue => "revenue",
+        Element::Expense => "expense",
+        Element::Held => "held",
+        Element::In => "in",
+        Element::Out => "out",
+        Element::Custody => "custody",
+        Element::Time => "time",
+        Element::Operator => "operator",
+        Element::Outcome => "outcome",
+        Element::Register => "register",
+    }
+}
+
+pub fn chart() -> [u8; 32] {
+    let mut text = String::new();
+    for c in &CHART { text.push_str(&format!("{}|{}|{}|{}\n", c.code, element(c.element), c.line, c.takes)); }
+    sha256(text.as_bytes())
+}

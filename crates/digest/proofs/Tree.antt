@@ -1,0 +1,419 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Tree ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use log2, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Int use SomeIf
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Blocks use five_listed
+from Rattle.digest.crate.proofs.Readings use
+    failed, failed_one, gave, gave_one, growing_early, growing_late, growing_whole, leaving_after, leaving_mapped, leaving_moved,
+    reading_shut, reading_sized, reading_tip
+from Rattle.digest.crate.proofs.Shapes use half_bounds, leaves_of_shape, shape_fork, shape_tip
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Opened, all_fit, bind, built, first, first_at, fork, growing, half, hashed_pair, is_near, joined, leaf_count,
+    leaving, leaving_one, map_some, node_bytes, pair_bytes, plus_each, reading, root, shape, shape_within, sums_added, tip
+from native.Bits use log2_self-le, two-pow-lt-two-pow, two-pow-pos
+from native.Bool use eqb, leb, ltb
+from native.List use drop, get_elem?, length, length-drop, length-take_of_le, take
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+shifted : (count zeros : ℕ) → 0 < count → log2 count + 1 + zeros ≡ 64 →
+    (zeros ≤ 63) × (1 * 2 ^ (63 - zeros) % 2 ^ 64 ≡ 2 ^ log2 count)
+shifted count zeros above width =
+    let small : zeros ≤ 63 = omega in
+    let same : 63 - zeros ≡ log2 count = omega in
+    let fits : 2 ^ log2 count < 2 ^ 64 = two-pow-lt-two-pow (log2 count) 64 omega in
+    (small, ap (λ n. 1 * 2 ^ n % 2 ^ 64) same ∙ omega fits)
+
+pub tree-half-overflow_sub-result-2 {𝓁} : needs.tree-half-overflow_sub-result-2-goal {𝓁}
+tree-half-overflow_sub-result-2 known =
+    let above : 0 < known.args.count - 1 = omega known.requires in
+    (shifted (known.args.count - 1) known.leading_zeros.result above (known.leading_zeros.ensures.value.above_one above)).0
+
+pub tree-half-returns {𝓁} : needs.tree-half-returns-goal {𝓁}
+unfolding half
+tree-half-returns known =
+    let above : 0 < known.args.count - 1 = omega known.requires in
+    let width = known.leading_zeros.ensures.value.above_one above in
+    ap (λ space. 1 * 2 ^ (63 - known.leading_zeros.result) % space) known.wide_words.address_space
+    ∙ (shifted (known.args.count - 1) known.leading_zeros.result above width).1
+
+pub tree-half-returns-clause-within {𝓁} : needs.tree-half-returns-clause-within-goal {𝓁}
+tree-half-returns-clause-within known =
+    let value = tree-half-returns known in
+    let bounds = half_bounds known.args.count known.requires in
+    (omega (value, bounds.0), omega (value, bounds.1))
+
+refused : (left right : List ℕ) (i : ℕ) {x y : ℕ} → get_elem? left i ≡ some x → get_elem? right i ≡ some y →
+    2 ^ 128 ≤ x + y → all_fit (plus_each left right) ≡ false
+refused [] right i here other much = absurd grind_qf
+refused (_ ∷ _) [] i here other much = absurd grind_qf
+refused (a ∷ left) (b ∷ right) zero here other much =
+    let big : 2 ^ 128 ≤ a + b = grind_qf in
+    let test : ltb (a + b) (2 ^ 128) ≡ false = grind in
+    ap (λ is. is && all_fit (plus_each left right)) test
+refused (a ∷ left) (b ∷ right) (suc i) here other much =
+    let rest : all_fit (plus_each left right) ≡ false = refused left right i here other much in
+    grind_qf
+
+overflowed : (result : Option ℕ) (sum : ℕ) → SomeIf result (sum < 2 ^ 128) sum → result ≡ none → 2 ^ 128 ≤ sum
+overflowed none sum fails _ = grind
+overflowed (some _) sum _ same = absurd grind_qf
+
+kept_sum : (result : Option ℕ) (sum : ℕ) {given : ℕ} → SomeIf result (sum < 2 ^ 128) sum → result ≡ some given →
+    (sum < 2 ^ 128) × (given ≡ sum)
+kept_sum none sum _ same = absurd grind_qf
+kept_sum (some it) sum gives same = grind_qf
+
+too_much : (left right : List ℕ) (i : ℕ) {x y : ℕ} → get_elem? left i ≡ some x → get_elem? right i ≡ some y →
+    (result : Option ℕ) → SomeIf result (x + y < 2 ^ 128) (x + y) → result ≡ none → none ≡ sums_added left right
+unfolding sums_added
+too_much left right i {x} {y} here other result gives nothing =
+    let test = refused left right i here other (overflowed result (x + y) gives nothing) in
+    sym (ap (λ is. cond is (some (plus_each left right)) none) test)
+
+summed : (left right found : List ℕ) → plus_each left right ≡ found → all_fit found ≡ true →
+    some found ≡ sums_added left right
+unfolding sums_added
+summed left right found same fit =
+    sym (ap (λ list. cond (all_fit list) (some list) none) same ∙ ap (λ is. cond is (some found) none) fit)
+
+fits_next : (amount : ℕ) (rest : List ℕ) → amount < 2 ^ 128 → all_fit rest ≡ true → all_fit (amount ∷ rest) ≡ true
+fits_next amount rest small others =
+    let test : ltb amount (2 ^ 128) ≡ true = grind in
+    rw (test, others) refl
+
+five_fit : (a b c d e : ℕ) → a < 2 ^ 128 → b < 2 ^ 128 → c < 2 ^ 128 → d < 2 ^ 128 → e < 2 ^ 128 →
+    all_fit [ a, b, c, d, e ] ≡ true
+five_fit a b c d e first second third fourth fifth =
+    fits_next a [ b, c, d, e ] first (fits_next b [ c, d, e ] second (fits_next c [ d, e ] third
+        (fits_next d [ e ] fourth (fits_next e [] fifth refl))))
+
+pub tree-added-returns-in_err-checked_add {𝓁} : needs.tree-added-returns-in_err-checked_add-goal {𝓁}
+tree-added-returns-in_err-checked_add known =
+    too_much known.args.left.now known.args.right.now 0 known.element-left.is known.element-right.is
+        known.checked_add.result known.checked_add.ensures.value known.in_err-checked_add.is
+
+pub tree-added-returns-in_err-checked_add-2 {𝓁} : needs.tree-added-returns-in_err-checked_add-2-goal {𝓁}
+tree-added-returns-in_err-checked_add-2 known =
+    too_much known.args.left.now known.args.right.now 1 known.element-left-2.is known.element-right-2.is
+        known.checked_add-2.result known.checked_add-2.ensures.value known.in_err-checked_add-2.is
+
+pub tree-added-returns-in_err-checked_add-3 {𝓁} : needs.tree-added-returns-in_err-checked_add-3-goal {𝓁}
+tree-added-returns-in_err-checked_add-3 known =
+    too_much known.args.left.now known.args.right.now 2 known.element-left-3.is known.element-right-3.is
+        known.checked_add-3.result known.checked_add-3.ensures.value known.in_err-checked_add-3.is
+
+pub tree-added-returns-in_err-checked_add-4 {𝓁} : needs.tree-added-returns-in_err-checked_add-4-goal {𝓁}
+tree-added-returns-in_err-checked_add-4 known =
+    too_much known.args.left.now known.args.right.now 3 known.element-left-4.is known.element-right-4.is
+        known.checked_add-4.result known.checked_add-4.ensures.value known.in_err-checked_add-4.is
+
+pub tree-added-returns-in_err-checked_add-5 {𝓁} : needs.tree-added-returns-in_err-checked_add-5-goal {𝓁}
+tree-added-returns-in_err-checked_add-5 known =
+    too_much known.args.left.now known.args.right.now 4 known.element-left-5.is known.element-right-5.is
+        known.checked_add-5.result known.checked_add-5.ensures.value known.in_err-checked_add-5.is
+
+pub tree-added-returns {𝓁} : needs.tree-added-returns-goal {𝓁}
+unfolding sums_added
+tree-added-returns known =
+    let left_listed = five_listed known.args.left.now known.ranges.left-length known.element-left.is
+        known.element-left-2.is known.element-left-3.is known.element-left-4.is known.element-left-5.is in
+    let right_listed = five_listed known.args.right.now known.ranges.right-length known.element-right.is
+        known.element-right-2.is known.element-right-3.is known.element-right-4.is known.element-right-5.is in
+    let a = kept_sum known.checked_add.result _ known.checked_add.ensures.value known.in_ok-checked_add.is in
+    let b = kept_sum known.checked_add-2.result _ known.checked_add-2.ensures.value known.in_ok-checked_add-2.is in
+    let c = kept_sum known.checked_add-3.result _ known.checked_add-3.ensures.value known.in_ok-checked_add-3.is in
+    let d = kept_sum known.checked_add-4.result _ known.checked_add-4.ensures.value known.in_ok-checked_add-4.is in
+    let e = kept_sum known.checked_add-5.result _ known.checked_add-5.ensures.value known.in_ok-checked_add-5.is in
+    let found = [ known.in_ok-checked_add.field-0, known.in_ok-checked_add-2.field-0, known.in_ok-checked_add-3.field-0,
+        known.in_ok-checked_add-4.field-0, known.in_ok-checked_add-5.field-0 ] in
+    let same : plus_each known.args.left.now known.args.right.now ≡ found =
+        rw (left_listed, right_listed, ← a.1, ← b.1, ← c.1, ← d.1, ← e.1) refl in
+    summed known.args.left.now known.args.right.now found same
+        (five_fit _ _ _ _ _ known.ranges-value-field-0.value known.ranges-value-field-0-2.value
+            known.ranges-value-field-0-3.value known.ranges-value-field-0-4.value known.ranges-value-field-0-5.value)
+
+pub tree-join-returns-in_err-sums {𝓁} : needs.tree-join-returns-in_err-sums-goal {𝓁}
+unfolding joined
+tree-join-returns-in_err-sums known =
+    ap (λ found. map_some (hashed_pair known.args.left.now known.args.right.now) found)
+        (sym known.in_err-sums.is ∙ known.added-sums.ensures.value)
+
+pub tree-join-returns {𝓁} : needs.tree-join-returns-goal {𝓁}
+unfolding joined
+tree-join-returns known =
+    let left = known.args.left.now in
+    let right = known.args.right.now in
+    let input : known.deref.result.now ≡ pair_bytes left right =
+        known.deref.ensures.value ∙ known.write-2.ensures.value
+        ∙ ap (λ front. front ++ node_bytes right) (known.write.ensures.value
+            ∙ ap (λ front. front ++ node_bytes left)
+                (known.push.ensures.value ∙ ap (λ front. front ++ [ 1 ]) known.with_capacity-input.ensures.value)) in
+    let hash : known.sha256.result ≡ sha256 (pair_bytes left right) =
+        known.sha256.ensures.value ∙ ap sha256 input in
+    ap (λ found. some (record { hash = found; sums = known.in_ok-sums.field-0 })) hash
+    ∙ ap (λ found. map_some (hashed_pair left right) found) (sym known.in_ok-sums.is ∙ known.added-sums.ensures.value)
+
+root_none : root [] ≡ none
+unfolding built shape_within
+root_none = refl
+
+root_tip : (leaf : Node) → root [ leaf ] ≡ some leaf
+unfolding built shape_within
+root_tip leaf = refl
+
+root_fork : (leaves : List Node) → 2 ≤ length leaves →
+    root leaves ≡ bind (root (take (half (length leaves)) leaves)) λ left.
+        bind (root (drop (half (length leaves)) leaves)) λ right. joined left right
+unfolding built
+root_fork leaves large =
+    let count = length leaves in
+    let size = half count in
+    let bounds = half_bounds count large in
+    let front : size ≤ count = omega bounds in
+    ap (λ whole. built whole leaves) (shape_fork count large)
+    ∙ ap (λ n. bind (built (shape size) (take n leaves)) λ left.
+        bind (built (shape (count - size)) (drop n leaves)) λ right. joined left right) (leaves_of_shape size bounds.0)
+    ∙ ap (λ n. bind (built (shape n) (take size leaves)) λ left.
+        bind (built (shape (count - size)) (drop size leaves)) λ right. joined left right)
+        (sym (length-take_of_le size leaves front))
+    ∙ ap (λ n. bind (root (take size leaves)) λ left.
+        bind (built (shape n) (drop size leaves)) λ right. joined left right) (sym (length-drop size leaves))
+
+no_leaves : (leaves : List Node) → length leaves ≡ 0 → leaves ≡ []
+no_leaves [] _ = refl
+no_leaves (_ ∷ _) empty = absurd omega
+
+one_leaf : (leaves : List Node) {leaf : Node} → length leaves ≡ 1 → get_elem? leaves 0 ≡ some leaf → leaves ≡ [ leaf ]
+one_leaf [] size _ = absurd omega
+one_leaf (first ∷ []) _ here = grind_qf
+one_leaf (_ ∷ _ ∷ _) size _ = absurd omega
+
+pub tree-root-returns-then-len-eq0 {𝓁} : needs.tree-root-returns-then-len-eq0-goal {𝓁}
+tree-root-returns-then-len-eq0 known =
+    let empty : length known.args.leaves.now ≡ 0 = sym known.len.ensures.value ∙ known.if-len-eq0.is in
+    sym (ap (λ list. root list) (no_leaves known.args.leaves.now empty) ∙ root_none)
+
+pub tree-root-returns-then-len-eq1 {𝓁} : needs.tree-root-returns-then-len-eq1-goal {𝓁}
+tree-root-returns-then-len-eq1 known =
+    let single : length known.args.leaves.now ≡ 1 = sym known.len-2.ensures.value ∙ known.if-len-eq1.is in
+    sym (ap (λ list. root list) (one_leaf known.args.leaves.now single known.element-leaves.is)
+        ∙ root_tip known.element-leaves.value)
+
+pub tree-root-returns-in_err-left {𝓁} : needs.tree-root-returns-in_err-left-goal {𝓁}
+tree-root-returns-in_err-left known =
+    let leaves = known.args.leaves.now in
+    let large : 2 ≤ length leaves = grind_qf in
+    let size : known.half-size.result ≡ half (length leaves) =
+        known.half-size.ensures.value ∙ ap half known.len-3.ensures.value in
+    let left : root (take (half (length leaves)) leaves) ≡ none =
+        sym (known.root-left.ensures.value ∙ ap (λ list. root list) known.index.ensures.value
+            ∙ ap (λ n. root (take n leaves)) size) ∙ known.in_err-left.is in
+    sym (root_fork leaves large ∙ rw left refl)
+
+pub tree-root-returns-in_err-right {𝓁} : needs.tree-root-returns-in_err-right-goal {𝓁}
+tree-root-returns-in_err-right known =
+    let leaves = known.args.leaves.now in
+    let large : 2 ≤ length leaves = grind_qf in
+    let size : known.half-size.result ≡ half (length leaves) =
+        known.half-size.ensures.value ∙ ap half known.len-3.ensures.value in
+    let left : root (take (half (length leaves)) leaves) ≡ some known.in_ok-left.field-0 =
+        sym (known.root-left.ensures.value ∙ ap (λ list. root list) known.index.ensures.value
+            ∙ ap (λ n. root (take n leaves)) size) ∙ known.in_ok-left.is in
+    let right : root (drop (half (length leaves)) leaves) ≡ none =
+        sym (known.root-right.ensures.value ∙ ap (λ list. root list) known.index-2.ensures.value
+            ∙ ap (λ n. root (drop n leaves)) size) ∙ known.in_err-right.is in
+    sym (root_fork leaves large ∙ rw (left, right) refl)
+
+pub tree-root-returns {𝓁} : needs.tree-root-returns-goal {𝓁}
+tree-root-returns known =
+    let leaves = known.args.leaves.now in
+    let large : 2 ≤ length leaves = grind_qf in
+    let size : known.half-size.result ≡ half (length leaves) =
+        known.half-size.ensures.value ∙ ap half known.len-3.ensures.value in
+    let left : root (take (half (length leaves)) leaves) ≡ some known.in_ok-left.field-0 =
+        sym (known.root-left.ensures.value ∙ ap (λ list. root list) known.index.ensures.value
+            ∙ ap (λ n. root (take n leaves)) size) ∙ known.in_ok-left.is in
+    let right : root (drop (half (length leaves)) leaves) ≡ some known.in_ok-right.field-0 =
+        sym (known.root-right.ensures.value ∙ ap (λ list. root list) known.index-2.ensures.value
+            ∙ ap (λ n. root (drop n leaves)) size) ∙ known.in_ok-right.is in
+    known.join.ensures.value
+    ∙ sym (root_fork leaves large ∙ rw (left, right) refl)
+
+pub tree-read-returns-then-not-near {𝓁} : needs.tree-read-returns-then-not-near-goal {𝓁}
+tree-read-returns-then-not-near known =
+    let count = known.args.count in
+    let opened = known.args.opened.old.now in
+    let shut = known.args.shut.old.now in
+    let far : is_near (known.args.from + leaf_count (shape count)) opened ≡ false =
+        ap (λ n. is_near (known.args.from + n) opened) (leaves_of_shape count known.requires.0)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    ap (λ rest. leaving known.first.result rest known.args.shut.new.now) (ap (λ list. list.now) known.end-opened)
+    ∙ leaving_after known.first.result known.args.shut.new.now opened
+    ∙ ap (λ found. map_some (λ (found : Node × List Node). (found.0, opened, found.1)) found) known.first.ensures.value
+    ∙ sym (reading_shut (shape count) known.args.from opened shut far)
+
+pub tree-read-returns-then-count-eq1 {𝓁} : needs.tree-read-returns-then-count-eq1-goal {𝓁}
+tree-read-returns-then-count-eq1 known =
+    let from = known.args.from in
+    let opened = known.args.opened.old.now in
+    let shut = known.args.shut.old.now in
+    let near : is_near (from + 1) opened ≡ true =
+        ap (λ n. is_near (from + n) opened) (sym known.if-count-eq1.is)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    let whole : shape known.args.count ≡ tip = ap shape known.if-count-eq1.is ∙ shape_tip in
+    ap (λ rest. leaving known.seen.result known.args.opened.new.now rest) (ap (λ list. list.now) known.end-shut)
+    ∙ leaving_moved known.seen.result known.args.opened.new.now shut
+    ∙ ap (λ found. map_some (λ (found : Node × List Opened). (found.0, found.1, shut)) found) known.seen.ensures.value
+    ∙ sym (reading_tip from opened shut near)
+    ∙ ap (λ shape. reading shape from opened shut) (sym whole)
+
+pub tree-read-returns-in_err-left {𝓁} : needs.tree-read-returns-in_err-left-goal {𝓁}
+tree-read-returns-in_err-left known =
+    let opened = known.args.opened.old.now in
+    let shut = known.args.shut.old.now in
+    let large : 2 ≤ known.args.count = omega (known.requires, known.if-count-eq1.is) in
+    let near = sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (reading_sized known.args.count known.half-size.result known.args.from opened shut large
+            known.half-size.ensures.value near
+        ∙ rw (failed known.read-left.ensures.value known.in_err-left.is) refl)
+
+pub tree-read-returns-in_err-right {𝓁} : needs.tree-read-returns-in_err-right-goal {𝓁}
+tree-read-returns-in_err-right known =
+    let opened = known.args.opened.old.now in
+    let shut = known.args.shut.old.now in
+    let large : 2 ≤ known.args.count = omega (known.requires, known.if-count-eq1.is) in
+    let near = sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (reading_sized known.args.count known.half-size.result known.args.from opened shut large
+            known.half-size.ensures.value near
+        ∙ rw (gave known.read-left.ensures.value known.in_ok-left.is,
+            failed known.read-right.ensures.value known.in_err-right.is) refl)
+
+pub tree-read-returns {𝓁} : needs.tree-read-returns-goal {𝓁}
+tree-read-returns known =
+    let opened = known.args.opened.old.now in
+    let shut = known.args.shut.old.now in
+    let large : 2 ≤ known.args.count = omega (known.requires, known.if-count-eq1.is) in
+    let near = sym known.near.ensures.value ∙ known.if-not-near.is in
+    leaving_mapped known.join.result known.args.opened.new.now known.args.shut.new.now
+    ∙ ap (λ found. map_some (λ (node : Node). (node, known.args.opened.new.now, known.args.shut.new.now)) found)
+        known.join.ensures.value
+    ∙ sym (reading_sized known.args.count known.half-size.result known.args.from opened shut large
+            known.half-size.ensures.value near
+        ∙ rw (gave known.read-left.ensures.value known.in_ok-left.is,
+            gave known.read-right.ensures.value known.in_ok-right.is) refl)
+
+pub tree-lengthen-returns-in_err-node {𝓁} : needs.tree-lengthen-returns-in_err-node-goal {𝓁}
+tree-lengthen-returns-in_err-node known =
+    let nodes = known.args.nodes.old.now in
+    let size : known.args.old ≡ leaf_count (shape known.args.count) =
+        known.if-old-count.is ∙ sym (leaves_of_shape known.args.count (omega known.requires)) in
+    sym (growing_whole (shape known.args.count) known.args.old nodes size ∙ rw (failed_one known.first-node.ensures.value known.in_err-node.is) refl)
+
+pub tree-lengthen-returns-then-old-count {𝓁} : needs.tree-lengthen-returns-then-old-count-goal {𝓁}
+tree-lengthen-returns-then-old-count known =
+    let nodes = known.args.nodes.old.now in
+    let size : known.args.old ≡ leaf_count (shape known.args.count) =
+        known.if-old-count.is ∙ sym (leaves_of_shape known.args.count (omega known.requires)) in
+    sym (growing_whole (shape known.args.count) known.args.old nodes size ∙ rw (gave_one known.first-node.ensures.value known.in_ok-node.is) refl)
+
+pub tree-lengthen-returns-in_err-before {𝓁} : needs.tree-lengthen-returns-in_err-before-goal {𝓁}
+tree-lengthen-returns-in_err-before known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_early known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (failed_one known.lengthen-before.ensures.value known.in_err-before.is) refl)
+
+pub tree-lengthen-returns-in_err-right {𝓁} : needs.tree-lengthen-returns-in_err-right-goal {𝓁}
+tree-lengthen-returns-in_err-right known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_early known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.lengthen-before.ensures.value known.in_ok-before.is,
+            failed_one known.first-right.ensures.value known.in_err-right.is) refl)
+
+pub tree-lengthen-returns-in_err-whole {𝓁} : needs.tree-lengthen-returns-in_err-whole-goal {𝓁}
+tree-lengthen-returns-in_err-whole known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_early known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.lengthen-before.ensures.value known.in_ok-before.is,
+            gave_one known.first-right.ensures.value known.in_ok-right.is,
+            sym known.join-whole.ensures.value ∙ known.in_err-whole.is) refl)
+
+pub tree-lengthen-returns-then-old-size {𝓁} : needs.tree-lengthen-returns-then-old-size-goal {𝓁}
+tree-lengthen-returns-then-old-size known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_early known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.lengthen-before.ensures.value known.in_ok-before.is,
+            gave_one known.first-right.ensures.value known.in_ok-right.is,
+            sym known.join-whole.ensures.value ∙ known.in_ok-whole.is) refl)
+
+pub tree-lengthen-returns-in_err-left {𝓁} : needs.tree-lengthen-returns-in_err-left-goal {𝓁}
+tree-lengthen-returns-in_err-left known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_late known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (failed_one known.first-left.ensures.value known.in_err-left.is) refl)
+
+pub tree-lengthen-returns-in_err-before-2 {𝓁} : needs.tree-lengthen-returns-in_err-before-2-goal {𝓁}
+tree-lengthen-returns-in_err-before-2 known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_late known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.first-left.ensures.value known.in_ok-left.is,
+            failed_one known.lengthen-before-2.ensures.value known.in_err-before-2.is) refl)
+
+pub tree-lengthen-returns-in_err-kept {𝓁} : needs.tree-lengthen-returns-in_err-kept-goal {𝓁}
+tree-lengthen-returns-in_err-kept known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_late known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.first-left.ensures.value known.in_ok-left.is,
+            gave_one known.lengthen-before-2.ensures.value known.in_ok-before-2.is,
+            sym known.join-kept.ensures.value ∙ known.in_err-kept.is) refl)
+
+pub tree-lengthen-returns-in_err-whole-2 {𝓁} : needs.tree-lengthen-returns-in_err-whole-2-goal {𝓁}
+tree-lengthen-returns-in_err-whole-2 known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_late known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.first-left.ensures.value known.in_ok-left.is,
+            gave_one known.lengthen-before-2.ensures.value known.in_ok-before-2.is,
+            sym known.join-kept.ensures.value ∙ known.in_ok-kept.is,
+            sym known.join-whole-2.ensures.value ∙ known.in_err-whole-2.is) refl)
+
+pub tree-lengthen-returns {𝓁} : needs.tree-lengthen-returns-goal {𝓁}
+tree-lengthen-returns known =
+    let nodes = known.args.nodes.old.now in
+    let less : known.args.old < known.args.count = omega (known.requires, known.if-old-count.is) in
+    let large : 2 ≤ known.args.count = omega (known.requires, less) in
+    sym (growing_late known.args.count known.half-size.result known.args.old nodes large known.half-size.ensures.value
+            less known.if-old-size.is
+        ∙ rw (gave_one known.first-left.ensures.value known.in_ok-left.is,
+            gave_one known.lengthen-before-2.ensures.value known.in_ok-before-2.is,
+            sym known.join-kept.ensures.value ∙ known.in_ok-kept.is,
+            sym known.join-whole-2.ensures.value ∙ known.in_ok-whole-2.is) refl)

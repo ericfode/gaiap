@@ -1,0 +1,63 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.digest.specs.Claims use Sized
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use Node, all_fit, node_bytes, number_bytes
+from native.List use length
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub joined_up : List (List ℕ) → List ℕ
+joined_up [] = []
+joined_up (part ∷ parts) = part ++ joined_up parts
+
+abbrev pub field_bytes : (salt value : List ℕ) → List ℕ
+field_bytes salt value = 0 ∷ salt ++ value
+
+abbrev pub entry_bytes : (moves evidence : ℕ) → List (List ℕ) → List ℕ
+entry_bytes moves evidence slots = 2 ∷ big_endian 4 moves ++ (big_endian 4 evidence ++ joined_up slots)
+
+abbrev pub derived_bytes : (key part : List ℕ) → List ℕ
+derived_bytes key part = 3 ∷ key ++ part
+
+abbrev pub posting_bytes : List ℕ → (entry step side : ℕ) → List ℕ → List ℕ
+posting_bytes salt entry step side sums =
+    4 ∷ salt ++ (big_endian 8 entry ++ (big_endian 4 step ++ side ∷ number_bytes sums))
+
+abbrev pub group_bytes : (kind parts : ℕ) → Node → List ℕ → List ℕ
+group_bytes kind parts node name = kind ∷ big_endian 8 parts ++ (node_bytes node ++ name)
+
+abbrev pub Unmistaken : (one other : List ℕ) → Type 0
+Unmistaken one other = sha256 one ≡ sha256 other → one ≡ other
+
+abbrev pub HashSized : List (List ℕ) → Type 0
+HashSized [] = Unit {0}
+HashSized (slot ∷ slots) = (length slot ≡ 32) × HashSized slots
+
+abbrev pub OnlyField : (result salt value : List ℕ) → Type 0
+OnlyField result salt value =
+    (salted other : List ℕ) → length salted ≡ 32 → result ≡ sha256 (field_bytes salted other) →
+    Unmistaken (field_bytes salt value) (field_bytes salted other) → (salt ≡ salted) × (value ≡ other)
+
+abbrev pub OnlyEntry : List ℕ → (moves evidence : ℕ) → List (List ℕ) → Type 0
+OnlyEntry result moves evidence slots =
+    (steps notes : ℕ) (others : List (List ℕ)) → steps < 2 ^ 32 → notes < 2 ^ 32 → HashSized others →
+    result ≡ sha256 (entry_bytes steps notes others) →
+    Unmistaken (entry_bytes moves evidence slots) (entry_bytes steps notes others) →
+    (moves ≡ steps) × (evidence ≡ notes) × (slots ≡ others)
+
+abbrev pub OnlyPosting : (result salt : List ℕ) → (entry step side : ℕ) → List ℕ → Type 0
+OnlyPosting result salt entry step side sums =
+    (salted : List ℕ) (place move end : ℕ) (amounts : List ℕ) →
+    length salted ≡ 32 → place < 2 ^ 64 → move < 2 ^ 32 → length amounts ≡ 5 → all_fit amounts ≡ true →
+    result ≡ sha256 (posting_bytes salted place move end amounts) →
+    Unmistaken (posting_bytes salt entry step side sums) (posting_bytes salted place move end amounts) →
+    (salt ≡ salted) × (entry ≡ place) × (step ≡ move) × (side ≡ end) × (sums ≡ amounts)
+
+abbrev pub OnlyGroup : List ℕ → (kind parts : ℕ) → Node → List ℕ → Type 0
+OnlyGroup result kind parts node name =
+    (sort count : ℕ) (inner : Node) (label : List ℕ) → count < 2 ^ 64 → Sized inner →
+    result ≡ sha256 (group_bytes sort count inner label) →
+    Unmistaken (group_bytes kind parts node name) (group_bytes sort count inner label) →
+    (kind ≡ sort) × (parts ≡ count) × (node ≡ inner) × (name ≡ label)
