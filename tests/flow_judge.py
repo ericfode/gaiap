@@ -349,7 +349,8 @@ def ended(twin, end, job):
     return starts
 
 
-def walked(page):
+def walked(page, wrong):
+    wrong += empty(page)
     ends = lambda row: (row["unit"], *(row[name] for name in ("end", "name", "what", "item", "job", "place", "lot")))
     out = {"starts": Counter(), "ahead": Counter(), "back": Counter(), "ends": Counter()}
     for name, way in (("starts", lambda row: (row["key"], row["entry"])), ("ahead", lambda row: (row["entry"], row["unit"])), ("back", lambda row: (row["entry"], row["unit"])), ("ends", ends)):
@@ -367,24 +368,24 @@ def trails(ask, page, text, policy, pick):
     wrong, least = [], rounding(twin)
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     entry = pick(twin.entries).id
-    one, other = walked(ask("--trace", entry)), followed(Twin(text, policy, entry))
+    one, other = walked(ask("--trace", entry), wrong), followed(Twin(text, policy, entry))
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
     turns = Counter(way[0] for way in one["back"])
     earlier = pick([way for way in one["back"] if turns[way[0]] == 1 and way[0] != entry] or [None])
     if earlier and len([row for row in ask("--trace", earlier[0])["ahead"]["rows"] if row["entry"] == entry]) == 1 == len([row for row in ask("--trace", entry)["back"]["rows"] if row["entry"] == earlier[0]]):
-        there = next((size for way, size in walked(ask("--trace", earlier[0]))["ahead"].items() if way[0] == entry), 0)
+        there = next((size for way, size in walked(ask("--trace", earlier[0]), wrong)["ahead"].items() if way[0] == entry), 0)
         wrong += [((entry, "back"), earlier, one["back"][earlier], there)] if abs(there - one["back"][earlier]) > least else []
     rows = page["origins"]["rows"]
     if rows:
         row = pick(rows)
-        one = walked(ask("--origin", row["key"]))
+        one = walked(ask("--origin", row["key"]), wrong)
         unit = row["key"].split(",")[0]
         same((row["key"], "ends"), one["ends"], {(unit, *(end[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))): int(end["amount"]) for end in row["ends"]["rows"]})
         same((row["key"], "starts"), Counter({None: sum(one["starts"].values())}), {None: int(row["added"])})
         end = pick([end for row in rows for end in row["ends"]["rows"]] or [{"end": "sold", "job": None}])
         for job in {None, end["job"]}:
-            one = walked(ask("--end", end["end"], *(("--purpose", job) if job else ())))
+            one = walked(ask("--end", end["end"], *(("--purpose", job) if job else ())), wrong)
             sums = Counter()
             for row in rows:
                 for found in row["ends"]["rows"]:
@@ -395,11 +396,19 @@ def trails(ask, page, text, policy, pick):
     return wrong
 
 
+def empty(page):
+    lists = {name: page[name]["rows"] for name in ("went", "handed", "hours", "stock", "starts", "back", "ahead", "ends") if name in page}
+    for row in [*page.get("jobs", ()), *(page["lots"]["rows"] if "lots" in page else ())]:
+        lists |= {(row["id"], side): row[side] for side in ("received", "costs", "lost", "got", "sold", "took", "gave") if side in row}
+    lists |= {row["key"]: row["ends"]["rows"] for row in (page["origins"]["rows"] if "origins" in page else ())}
+    return [("empty", name, row) for name, rows in lists.items() for row in rows if not any(int(row.get(size) or 0) for size in ("amount", "ms", "units", "unpriced", "cost", "received"))]
+
+
 def against(page, twin, close=True):
     judge = Judge(page, twin)
     one, other = whole(flat(page)), whole(turned(judge.out))
     exact = [("total", way, one[way], other[way]) for way in {*one, *other} if abs(one[way] - other[way]) > .25]
-    return exact + ([*(("amount", *row) for row in apart(page, judge.out, judge.least)), *(("fact", *row) for row in judge.facts()), *(("finding", *row) for row in differ(page, judge))] if close else [])
+    return empty(page) + exact + ([*(("amount", *row) for row in apart(page, judge.out, judge.least)), *(("fact", *row) for row in judge.facts()), *(("finding", *row) for row in differ(page, judge))] if close else [])
 
 
 def whole(sums):
