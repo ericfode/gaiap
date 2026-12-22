@@ -231,13 +231,11 @@ class Scene(Losses, Jobs):
         units = int((fuel or (fact.units("quantity_filled", "quantity") if item else 0)) or 0)
         if units > 0:
             pilot, unit = self.pilot, "item:fuel" if fuel else f"item:{item}"
-            gap = self.single("found", unit, {f"tank:{pilot}"} if fuel else {f"hold:{pilot}", f"locker:{self.base}:{pilot}"}, units)
-            if gap:
-                goods, when = [line(unit, units, gap.where.hold, of=gap.id)], gap.at
-            else:
+            goods, when = self.spotted("found", unit, {f"tank:{pilot}"} if fuel else {f"hold:{pilot}", f"locker:{self.base}:{pilot}"}, units)
+            if not goods:
                 where = story.at(f"stock:ship_tank:{pilot}:fuel" if fuel else f"stock:pilot_storage:{pilot}:{self.base}:{item}", unit, fact, pilot)
                 story.early(where, unit, units)
-                goods, when = self.goods([(Pair(unit, units, None, where, None, None, None), where)], 1), None
+                goods = self.goods([(Pair(unit, units, None, where, None, None, None), where)], 1)
             self.put("buy", "buy", {"goods": goods, "by": self.money(paid, -1, when)}, when=when, party=party)
         else:
             now, _ = self.money([part for part in paid if not part[1].gap], -1), self.money([part for part in paid if part[1].gap], -1, fact.at + 1)
@@ -245,11 +243,17 @@ class Scene(Losses, Jobs):
                 to = {"as": "advance", "lot": f"purchase:{fact.id}", "party": party}
                 self.put("advance", "pay", {"from": now, "to": [{key: value for key, value in to.items() if value}]})
 
-    def single(self, how, unit, places, units):
-        gap = next((gap for gap in self.story.unsolved(self.fact, how, unit, places, units) if gap.left >= units), None)
-        if gap:
-            gap.left -= units
-        return gap
+    def spotted(self, how, unit, places, units):
+        for gap in self.story.unsolved(self.fact, how, unit, places, units):
+            seen = min(units, gap.left)
+            rest, lines = units - seen, [line(unit, seen, gap.where.hold, of=gap.id)]
+            gap.left -= seen
+            if rest:
+                lines.append(line(unit, rest, gap.where.hold))
+                self.story.shift(gap.where, unit, rest if how == "found" else -rest)
+                self.story.strange(self.fact, "missing" if how == "found" else "found", [(gap.where, unit, rest)], self.dims(), gap.at)
+            return lines, gap.at
+        return [], None
 
     def sold(self, goods, got, charge, party):
         fact, lines, when = self.fact, [], None
@@ -275,9 +279,9 @@ class Scene(Losses, Jobs):
 
     def unshown(self, unit, units, sale):
         story, item = self.story, unit[5:]
-        gap = self.single("missing", unit, {f"hold:{sale.pilot}"}, units)
-        if gap:
-            return [], [line(unit, units, gap.where.hold, of=gap.id)], gap.at
+        lines, when = self.spotted("missing", unit, {f"hold:{sale.pilot}"}, units)
+        if lines:
+            return [], lines, when
         for account in (f"stock:pilot_cargo:{sale.pilot}:{item}", f"stock:market_escrow:{sale.pilot}:{self.base}:{item}"):
             where = story.at(account, unit, self.fact, sale.pilot)
             has = story.lots[where.lot].holds[unit] if where.lot in story.lots else 0 if where.lot else story.free[where.place, unit]

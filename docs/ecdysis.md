@@ -116,6 +116,7 @@ flowchart LR
 | Two amounts fit | The one with the same amount, then the oldest |
 | 10.00 was missing before the command was sent | It stays open. This command did not take it |
 | The receipt names 15.00, and only 12.00 went | 12.00 explained. 3.00 paid and 3.00 found, unexplained |
+| The receipt names 4 steel, and only 3 came | 4 bought, and 1 is missing |
 | ecdysis cannot sort the receipt either | The amount stays open |
 
 ### A place that is counted for the first time

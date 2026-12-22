@@ -339,8 +339,8 @@ class Story:
         self.lots[lot].holds.update(dict(goods))
         self.put(fact, f"begin/{lot}", "begin", data, {**at, "lot": lot, "place": place, "party": party})
 
-    def strange(self, fact, how, parts, at):
-        data, left = {"how": how}, []
+    def strange(self, fact, how, parts, at, when=None):
+        data, left, when = {"how": how}, [], fact.at if when is None else when
         for where, unit, amount in parts:
             rest = abs(self.explained(where, unit, amount if how == "found" else -amount))
             if not rest:
@@ -349,11 +349,11 @@ class Story:
                 self.enter(fact, where, [], at)
             add(data, unit, line(unit, rest, where.hold))
             left.append((where, unit, rest))
-            self.doubted.setdefault(where.place, fact.at)
+            self.doubted.setdefault(where.place, when)
             self.shift(where, unit, rest if how == "found" else -rest)
         if left:
-            id = self.put(fact, how, "gap", data, at)
-            self.gaps += [Gap(id, fact.at, how, where, unit, rest) for where, unit, rest in left]
+            id = self.put(fact, how, "gap", data, at, effective=when)
+            self.gaps += [Gap(id, when, how, where, unit, rest) for where, unit, rest in left]
 
     def open(self):
         export, start = self.export, Fact("opening", self.export.start, self.export.start)
