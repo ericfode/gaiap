@@ -1630,6 +1630,7 @@ flowchart TD
 | Free cash at the close | 100 + 52 = 152 | 152 + 5 = 157 |
 | **Lowest cash on the way,** replacement paid before the next guests pay | 152 − 56 = 96 | 157 − 56 = 101 |
 | Against the cash floor of 100 | 96 − 100 = −4 | 101 − 100 = +1 |
+| Can be paid out once | 0 | 1 |
 | Verdict | `draws-on-capital` | `draws-on-capital`. The bonus helps the cash and is no collection |
 
 | The same station in other weeks | Surplus without support, cr | Why |
@@ -1809,7 +1810,7 @@ flowchart LR
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others. If nobody else offers it, the third answer is open.
-8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
+8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. Where the policy puts a name under another one, such as a pilot under a wing or a station under a system, the rows are added up there too, as it stood at the time of each entry. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
 
@@ -1833,6 +1834,8 @@ flowchart LR
 | Quarry | 0 | 20 | −20 |
 | No place recorded | 5 | 0 | 5 |
 | Together | 65 | 108 | 65 − 108 = −43 |
+
+Aurora and Borealis lie in one system, and its row shows 7 − 35 = −28 cr.
 
 | Another week | Result, cr | Ties up on average, cr | For 100 cr |
 |---|---:|---:|---:|

@@ -1984,6 +1984,7 @@ class Examples(Text):
         self.row("504", "Free cash at the close", f"{opening} + {sales} = {closing}", f"{closing} + {bonus} = {closing + bonus}")
         self.row("504", "Lowest cash on the way, replacement paid before the next guests pay", *[f"{cash} − {cost} = {cash - cost}" for cash in (closing, closing + bonus)])
         self.row("504", f"Against the cash floor of {floor}", *[f"{cash - cost} − {floor} = {up(cash - cost - floor)}" for cash in (closing, closing + bonus)])
+        self.row("504", "Can be paid out once", *[max(0, cash - cost - floor) for cash in (closing, closing + bonus)])
         plain = self.station(price)
         helped = self.station(price, cash=(opening, closing + bonus, floor), receipts=[Paid("customer", sales), Paid("support", bonus)])
         self.assertEqual(plain, ("draws-on-capital", surplus, surplus, closing - cost, surplus))
@@ -2266,6 +2267,17 @@ class Examples(Text):
         self.assertEqual(sales - water - loose - run - watch + bonus, sales + bonus - used)
         self.row("602", "Together", sales + bonus, used, f"{sales + bonus} − {used} = {up(sales + bonus - used)}")
         self.row("607", "Together", "", f"{water} + {run} + {watch} + {loose} = {used}", f"{sales} + {bonus} = {sales + bonus} cr", 19, "")
+
+    def test_602_rows_add_up_under_the_name_above(self):
+        aurora, borealis = 60 - 53, -35
+        self.has("602", "Where the policy puts a name under another one, such as a pilot under a wing or a station under a system, the rows are added up there too, as it stood at the time of each entry.",
+                 f"Aurora and Borealis lie in one system, and its row shows {aurora} − {-borealis} = {up(aurora + borealis)} cr.")
+        wings = {"pilot-1": [(0, "wing-a"), (4, "wing-b")], "pilot-2": [(0, "wing-b")]}
+        entries = [(2, "pilot-1", 30), (5, "pilot-1", 20), (6, "pilot-2", -10), (6, None, 5)]
+        above = collections.Counter()
+        for time, pilot, amount in entries:
+            above[max([(0, None), *(row for row in wings.get(pilot, []) if row[0] <= time)], key=lambda row: (row[0], bool(row[1])))[1]] += amount
+        self.assertEqual(above, {"wing-a": 30, "wing-b": 20 - 10, None: 5})
 
     def test_602_what_a_place_ties_up(self):
         week = {"Aurora": (40, 2000), "Borealis": (15, 300)}
