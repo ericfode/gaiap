@@ -58,7 +58,7 @@ fn gather(tale: &Tale, names: &Names, at: usize, cr: Sym, treasury: Sym, sides: 
             None => {
                 let named = tale.deals[flow.deal];
                 let who = if personal(names, own, names.text(pilot)) { pilot } else { treasury };
-                sides.push(Side { at, gift, deal: flow.deal, gets, who, named: if gift { named.or(tale.named[at]) } else { named }, goods: BTreeMap::new(), cash: 0 });
+                sides.push(Side { at, gift, deal: flow.deal, gets, who, named, goods: BTreeMap::new(), cash: 0 });
                 sides.len() - 1
             }
         };

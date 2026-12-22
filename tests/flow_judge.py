@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from flow_twin import DUST, WORK, Twin, apart, asset_of, asset_told, code, element, ending, flat, good, key, kind, kind_of, line, moves, rounding, serves, spot, tables, tail, turned, where
+from flow_twin import DUST, WORK, Twin, apart, asset_of, asset_told, code, element, ending, flat, good, key, kind, kind_of, line, moves, names, rounding, serves, spot, tables, tail, turned, where
 
 DAY, REST = 86_400_000, ("idle", "offline")
 HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:advance": "owed", "asset:lent": "owed"}
@@ -349,8 +349,34 @@ def ended(twin, end, job):
     return starts
 
 
-def walked(page, wrong):
-    wrong += empty(page)
+def shown(page, twin, asked):
+    ranks, sales = {entry.id: rank for rank, entry in enumerate(twin.entries)}, defaultdict(set)
+    side = lambda pot, name: (*names(pot.code, pot.tail, pot.item), pot.place, pot.lot) if pot else (name, None, None, None)
+    said = lambda cell: {name: getattr(cell, name) for name in ("account", "place", "item", "lot", "purpose", "party")}
+    entry = twin.entries[ranks[asked["trace"]]] if "trace" in asked else None
+    whole = entry and {"id": entry.id, "kind": entry.kind, "atMs": str(entry.time), "evidence": twin.rows[entry.id]["evidence"],
+        "moves": [{"unit": move.far.unit, "amount": str(move.amount), "from": said(move.near), "to": said(move.far)} for move in entry.moves if kind(move.far) != "paper"]}
+    wrong = [("shown", one, other) for one, other in ((page["asked"], asked), (page["entry"], whole)) if one != other]
+    for row in page["starts"]["rows"]:
+        entry = twin.entries[ranks[row["entry"]]]
+        wrong += [("shown", row)] if (row["atMs"], row["evidence"]) != (str(entry.time), twin.rows[entry.id]["evidence"]) else []
+    for row in page["back"]["rows"] + page["ahead"]["rows"]:
+        rank, ways = ranks[row["entry"]], [tuple(row[name][word] for word in ("name", "what", "place", "lot")) for name in ("from", "to")]
+        turns = [(index, turn) for index, turn in enumerate(twin.turns(rank)) if (turn.move.far.unit, str(turn.move.amount), turn.job, side(turn.near, twin.source(turn)), side(turn.far, turn.end)) == (row["unit"], row["of"], row["job"], *ways)]
+        wrong += [("shown", row)] if not turns or row["atMs"] != str(twin.entries[rank].time) or not 0 < abs(int(row["amount"])) <= int(row["of"]) else []
+        for index, turn in turns:
+            if turn.end == "sold":
+                sales[(row["unit"], *twin.way(turn.far, turn.job))].add((rank, index, turn.move.amount))
+    for row in page["ends"]["rows"]:
+        sale = sales.get((row["unit"], *(row[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))))
+        brought = sum(move.amount * (code(cell) == "revenue:goods" and good(cell) == (row["item"] or "")) * sign for rank in {rank for rank, _, _ in sale or ()} for move in twin.entries[rank].moves for cell, sign in ((move.near, 1), (move.far, -1)))
+        wrong += [("shown", row, brought)] if (row["of"], row["received"]) != ((str(sum(amount for _, _, amount in sale)), str(brought)) if sale else (None, None)) else []
+    return wrong
+
+
+def walked(ask, twin, wrong, *words):
+    page = ask(*words)
+    wrong += empty(page) + shown(page, twin, dict(zip((word[2:] for word in words[::2]), words[1::2])))
     ends = lambda row: (row["unit"], *(row[name] for name in ("end", "name", "what", "item", "job", "place", "lot")))
     out = {"starts": Counter(), "ahead": Counter(), "back": Counter(), "ends": Counter()}
     for name, way in (("starts", lambda row: (row["key"], row["entry"])), ("ahead", lambda row: (row["entry"], row["unit"])), ("back", lambda row: (row["entry"], row["unit"])), ("ends", ends)):
@@ -368,24 +394,24 @@ def trails(ask, page, text, policy, pick):
     wrong, least = [], rounding(twin)
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     entry = pick(twin.entries).id
-    one, other = walked(ask("--trace", entry), wrong), followed(Twin(text, policy, entry))
+    one, other = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry))
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
     turns = Counter(way[0] for way in one["back"])
     earlier = pick([way for way in one["back"] if turns[way[0]] == 1 and way[0] != entry] or [None])
     if earlier and len([row for row in ask("--trace", earlier[0])["ahead"]["rows"] if row["entry"] == entry]) == 1 == len([row for row in ask("--trace", entry)["back"]["rows"] if row["entry"] == earlier[0]]):
-        there = next((size for way, size in walked(ask("--trace", earlier[0]), wrong)["ahead"].items() if way[0] == entry), 0)
+        there = next((size for way, size in walked(ask, twin, wrong, "--trace", earlier[0])["ahead"].items() if way[0] == entry), 0)
         wrong += [((entry, "back"), earlier, one["back"][earlier], there)] if abs(there - one["back"][earlier]) > least else []
     rows = page["origins"]["rows"]
     if rows:
         row = pick(rows)
-        one = walked(ask("--origin", row["key"]), wrong)
+        one = walked(ask, twin, wrong, "--origin", row["key"])
         unit = row["key"].split(",")[0]
         same((row["key"], "ends"), one["ends"], {(unit, *(end[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))): int(end["amount"]) for end in row["ends"]["rows"]})
         same((row["key"], "starts"), Counter({None: sum(one["starts"].values())}), {None: int(row["added"])})
         end = pick([end for row in rows for end in row["ends"]["rows"]] or [{"end": "sold", "job": None}])
         for job in {None, end["job"]}:
-            one = walked(ask("--end", end["end"], *(("--purpose", job) if job else ())), wrong)
+            one = walked(ask, twin, wrong, "--end", end["end"], *(("--purpose", job) if job else ()))
             sums = Counter()
             for row in rows:
                 for found in row["ends"]["rows"]:

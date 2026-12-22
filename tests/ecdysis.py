@@ -122,6 +122,27 @@ POLICY = {
     "ways": [("carry:ore:borealis:aurora", "20 ore aurora", ["5 fuel borealis", "20 ore borealis"], "0", "hauler", "600000")],
 }
 
+LATE = """
+0 count cash(0 treasury)
+60 buy <vega> by(cash wallet:pilot-1 4000) goods(ore 20 hold:pilot-1)
+180 sell <vega> goods(ore 5 hold:pilot-1) by(cash wallet:pilot-1 1500) seen(postgres:6, postgres:7, 240)
+480 sell <kestrel> goods(ore 4 hold:pilot-1) by(cash wallet:pilot-1 1200) seen(postgres:11, postgres:12, 540)
+480 collect <reserve> from(support) to(cash wallet:pilot-1 100) seen(postgres:11, postgres:12, 540)
+660 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 9400) seen(postgres:14, postgres:15, 720)
+840 buy <vega> by(escrow bids:pilot-1 3760) goods(water 4 locker:aurora:pilot-1)
+1020 move cash(bids:pilot-1 5640) to(wallet:pilot-1) seen(postgres:20, postgres:21, 1080)
+1020 close bids:pilot-1 seen(postgres:20, postgres:21, 1080)
+1140 move goods(ore 2 hold:pilot-1) to(locker:aurora:pilot-1)
+1260 begin asks:aurora:pilot-1 as(ask) goods(ore 2 locker:aurora:pilot-1, ore 4 hold:pilot-1) seen(postgres:24, postgres:25, 1320)
+1560 move goods(ore 6 asks:aurora:pilot-1) to(locker:aurora:pilot-1) seen(postgres:29, postgres:30, 1620)
+1560 close asks:aurora:pilot-1 seen(postgres:29, postgres:30, 1620)
+1740 gap how(found) cash(wallet:pilot-1 800) seen(postgres:32, postgres:33, 1800)
+1740 gap how(missing) goods(ore 3 hold:pilot-1) seen(postgres:32, postgres:33, 1800)
+1740 count goods(fuel 50 tank:pilot-1, ore 2 hold:pilot-1) cash(95840 wallet:pilot-1)
+1860 count goods(ore 6 locker:aurora:pilot-1, water 4 locker:aurora:pilot-1)
+3599.999 work ship:pilot-1 time(work 1860000)
+"""
+
 REFUSED = (
     ("the last line is missing", lambda rows: rows[:-1], "has no end line, so it is cut short"),
     ("the first line is missing", lambda rows: rows[1:], "does not start with its export line"),
@@ -290,6 +311,11 @@ class Worlds(Case):
                 books, rows = self.world(name)
                 self.assertEqual(books.apart(rows), OPEN.get(files[0].split("/")[0], {}))
                 self.assertIn("WHAT TO DO NEXT" if "file" in name else "DO", ran("report", books.folder / "journal.ndjson", books.folder / "policy.json", "--brief"))
+
+    def test_late_answers_are_told_when_the_change_was_seen(self):
+        books, _ = self.world("late")
+        self.assertEqual(books.told(), LATE.strip().splitlines())
+        self.assertEqual(books.asked(), ["a message or a late answer names a sum that no reading shows: 900"])
 
     def test_the_same_rows_give_the_same_bytes(self):
         one, two = (self.world("every rule")[0].folder for _ in range(2))

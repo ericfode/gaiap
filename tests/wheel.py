@@ -69,9 +69,8 @@ class Wheel(unittest.TestCase):
     def test_every_case_gives_the_numbers_worked_out_by_hand(self):
         self.assertEqual(set(EXPECTED), set(self.pages))
         for name, table in EXPECTED.items():
-            columns, *rows = [row.split() for row in table.strip().splitlines()]
-            for number, (turn, row) in enumerate(zip(self.pages[name]["turns"], rows, strict=True), 1):
-                for column, text in zip(columns, row, strict=True):
+            for number, (turn, row) in enumerate(zip(self.pages[name]["turns"], table[1:], strict=True), 1):
+                for column, text in zip(table[0], row, strict=True):
                     with self.subTest(case=name, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), typed(column, text))
             self.adds_up(self.pages[name])
