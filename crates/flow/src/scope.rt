@@ -310,7 +310,10 @@ impl<'a> Scope<'a> {
 
     pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
 
-    pub fn middle(&self) -> u64 { self.policy.period.from + self.length() / 2 }
+    pub fn rested(&self) -> u64 {
+        let period = self.policy.period;
+        (period.from + self.length() / 2).min(period.to.saturating_sub(self.policy.limits.idle / 2))
+    }
 }
 
 pub fn item(unit: &str) -> Option<&str> { unit.strip_prefix("item:") }

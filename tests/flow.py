@@ -171,8 +171,8 @@ class Chain(Case):
         cuts = {cut["by"]: {row["id"]: int(row["result"]) for row in cut["rows"] if row["result"] != "0"} for cut in story("plates")["cuts"]}
         self.assertEqual(cuts, cr({"place": {"aurora": 1410}, "pilot": {"pilot-2": 1410}, "item": {"plates": 1500, None: -90}, "party": {"vega": 1910, None: -500}}))
 
-    def test_the_two_open_questions_are_asked(self):
-        self.assertEqual(self.found(story("plates"), "place", "item"), [("still-stock", None, "cr", cr("1000"), "aurora", "plates"), ("loss", "sell-plates", "cr", cr("500"), "aurora", "plates")])
+    def test_the_loss_is_asked_about_and_plates_that_wait_for_a_day_are_not(self):
+        self.assertEqual(self.found(story("plates"), "place", "item"), [("loss", "sell-plates", "cr", cr("500"), "aurora", "plates")])
 
 
 class Spending(Case):
@@ -751,6 +751,39 @@ class Standard(Case):
         for uses in ((), (("plate", "borealis", "supply"),), (("plate", "aurora", "sale"),)):
             self.assertEqual(self.shelved(3, *uses), [("300000", "1000", None, str(360 * HOURS))])
 
+    def raids(self, *losses):
+        books = Desk(100000)
+        for at, (name, place, amount) in enumerate(losses):
+            books.add(f"raid-{at + 1}", 10 + at, "lose", f"place={place} purpose={name}", f"cr {amount} asset:cash place=treasury > expense:loss:piracy")
+        page = self.flows(books, {**policy([purpose(name, None, "defend") for name in ("north", "south")]), "materiality": "1000"})
+        return [(row["amount"], row["cases"], row["purpose"], row["place"], row.get("rest", False), row["share"]["of"], row["entries"]) for row in page["findings"] if row["kind"] == "loss"]
+
+    def test_small_amounts_stand_together_and_keep_what_they_share(self):
+        large = ("5000", "1", "north", "quarry", False, "cost-of-the-purpose", ["raid-1"])
+        self.assertEqual(self.raids(("north", "quarry", 5000), ("south", "aurora", 300), ("north", "aurora", 200)),
+            [large, ("500", "2", None, "aurora", True, "everything-put-in", ["raid-2", "raid-3"])])
+        self.assertEqual(self.raids(("north", "quarry", 5000), ("south", "aurora", 300), ("south", "borealis", 200), ("south", "foundry", 999)),
+            [large, ("1499", "3", "south", None, True, "everything-put-in", ["raid-2", "raid-3", "raid-4"])])
+
+    def test_one_small_amount_alone_stays_what_it_is(self):
+        self.assertEqual(self.raids(("north", "quarry", 5000), ("south", "aurora", 300)),
+            [("5000", "1", "north", "quarry", False, "cost-of-the-purpose", ["raid-1"]), ("300", "1", "south", "aurora", False, "cost-of-the-purpose", ["raid-2"])])
+
+    def test_at_most_five_rows_of_a_kind_are_told_apart(self):
+        rows = self.raids(*(("south", place, 1000 + at) for at, place in enumerate(("aurora", "borealis", "foundry", "quarry", "treasury", "dock", "yard"))))
+        self.assertEqual([(row[0], row[1], row[4]) for row in rows], [("2001", "2", True), *((str(1006 - at), "1", False) for at in range(5))])
+
+    def test_a_short_period_calls_nothing_still_before_half_the_idle_limit(self):
+        def still(day, idle=None):
+            books = Desk()
+            books.buy("salt", 1, "salt", 10, 100)
+            rules = policy([purpose("store", None, "support")], start=24 * day - 24, stop=24 * day)
+            page = self.flows(books, {**rules, "limits": {"idleMs": str(24 * idle * HOURS)}} if idle else rules)
+            return [row["sinceMs"] for row in page["findings"] if row["kind"] == "still-stock"]
+
+        self.assertEqual([still(day) for day in (1, 2, 3, 4, 9)], [[], [], [], [str(HOURS)], [str(HOURS)]])
+        self.assertEqual([still(day, 2) for day in (1, 2, 3)], [[], [str(HOURS)], [str(HOURS)]])
+
     def test_a_sale_or_a_round_trip_is_no_use(self):
         kept = ("plate", "aurora", "supply")
         def sold(books):
@@ -867,6 +900,35 @@ class Standard(Case):
             books.add("sale", 4, "sell", "place=aurora purpose=store party=guest", "cr 1000 revenue:goods item=ore > asset:cash place=treasury\nitem:ore 10 held:free > out:sold")
         rules = [purpose("mine", None, "make"), purpose("store", None, "earn")]
         self.assertEqual([self.hired(least, sold, *rules) for least in (250, 300)], [[], [("store", 200, 1200, 4, 250, ["stand", "sale"])]])
+
+    def test_goods_that_can_be_shown_are_what_came_of_the_work(self):
+        books = Desk(20000)
+        books.buy("ore", 1, "ore", 40, 400, "quarry")
+        books.buy("fuel", 1, "fuel", 10, 100, "quarry")
+        books.add("carried", 10, "move", "purpose=haul", """
+            cr 100 asset:stock item=ore place=quarry > asset:stock item=ore place=foundry allocated
+            item:ore 10 held:free place=quarry > held:free place=foundry""")
+        books.add("dug", 20, "yield", "place=quarry purpose=mine", "item:gem 5 in:mined > held:free")
+        books.add("salt", 30, "buy", "place=aurora purpose=buyer party=vega", """
+            cr 50 asset:cash place=treasury > asset:stock item=salt
+            item:salt 5 in:bought > held:free""")
+        books.add("map", 30, "buy", "place=aurora purpose=scout party=vega", """
+            cr 70 asset:cash place=treasury > asset:stock item=map
+            item:map 1 in:bought > held:free""")
+        books.add("map-used", 31, "use", "place=aurora purpose=scout", """
+            cr 70 asset:stock item=map > expense:supplies item=map allocated
+            item:map 1 held:free > out:used""")
+        books.add("started", 40, "begin", "place=quarry purpose=smelt lot=job-1", "count 1 memo:contra > memo:open:job")
+        books.add("burned", 40, "use", "place=quarry purpose=smelt", """
+            cr 40 asset:stock item=fuel lot=- > asset:wip:fuel lot=job-1 allocated
+            item:fuel 4 held:free lot=- > out:used""")
+        for at, name in enumerate(("haul", "mine", "buyer", "scout", "smelt", "watch")):
+            books.add(f"{name}-hours", 50 + at, "work", f"purpose={name} actor=pilot-{at + 1}", f"ms {(at + 1) * HOURS} time:available > time:work")
+        rules = [purpose(name, None, aim) for name, aim in (("store", "support"), ("haul", "move"), ("mine", "make"), ("buyer", "support"), ("scout", "explore"), ("smelt", "make"), ("watch", "defend"))]
+        page = self.flows(books, policy(rules))
+        self.assertEqual({row["id"]: row["because"] for row in page["purposes"] if row["id"] not in ("store", "unassigned")},
+            {"haul": "goods-went-on", "mine": "no-goal-set", "buyer": "no-goal-set", "scout": "no-goal-set", "smelt": "no-goal-set", "watch": "no-goal-set"})
+        self.assertEqual({(row["purpose"], row["unit"], int(row["amount"])) for row in page["findings"] if row["kind"] == "no-result"}, {("scout", "cr", 70), ("watch", "ms", 6 * HOURS)})
 
     def lent(self, days, due=None, paid=(), more=(), interest=(), billed=()):
         books = Desk(20000)

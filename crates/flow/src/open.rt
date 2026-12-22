@@ -41,6 +41,7 @@ pub struct Opened {
 pub struct Jobs {
     pub now: BTreeSet<Sym>,
     pub before: BTreeSet<Sym>,
+    pub busy: BTreeSet<Sym>,
 }
 
 struct Mark {
@@ -283,7 +284,10 @@ fn marked(scope: &Scope, marks: &Marks, sums: &[Sums], due: &BTreeMap<(Sym, Sym)
     for (lot, mark) in marks {
         if mark.works && mark.early > 0 { jobs.before.insert(*lot); }
         if mark.count <= 0 { continue; }
-        if mark.works { jobs.now.insert(*lot); }
+        if mark.works {
+            jobs.now.insert(*lot);
+            jobs.busy.insert(mark.purpose);
+        }
         let Some((amount, refs)) = worth.remove(lot) else { continue };
         if amount == 0 { continue; }
         if !mark.works { *aside.entry(mark.purpose).or_insert(0) += amount; continue; }
@@ -335,6 +339,7 @@ fn guessed(scope: &Scope, marks: &Marks, rows: &mut Vec<Open>, lives: &mut Lives
     for (lot, job) in open {
         let Some(slot) = held.get(&lot) else { continue };
         jobs.now.insert(lot.0);
+        jobs.busy.insert(job.purpose);
         let mut row = Open { what: "work-in-progress", side: "ours", life: "work-in-progress", unit: scope.credits, item: NONE, place: job.place, lot: lot.0, party: NONE,
             purpose: job.purpose, amount: slot.0, since: job.since, seen: job.since, due: None, refs: job.refs };
         if slot.0 != 0 { rows.push(row.clone()); }

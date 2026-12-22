@@ -205,7 +205,7 @@ An event marked `uncertain` moves nothing and widens no range. It is a question 
 
 ## Where it leaks
 
-A finding is a question to the leader, never an instruction ([802](../STANDARD.md#802--reports-inform-they-do-not-decide)). It has an amount, a share of something named, and entries. A week with [everything in order](../examples/flow/clean.ndjson) gives none. The [same week with leaks](../examples/flow/leaks.flows.json) gives every kind in the table but `below-zero`, which needs books that are broken.
+A finding is a question to the leader, never an instruction ([802](../STANDARD.md#802--decision-rights)). It has an amount, a share of something named, and entries. A week with [everything in order](../examples/flow/clean.ndjson) gives none. The [same week with leaks](../examples/flow/leaks.flows.json) gives every kind in the table but `below-zero`, which needs books that are broken.
 
 | Leak of 607 | `kind` | Asks when |
 |---|---|---|
@@ -213,7 +213,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | Unexplained | `unexplained` | money or goods were found, or are missing |
 | | `below-zero` | more left than the books held |
 | No purpose | `no-purpose` | costs or hours name none |
-| No result | `no-result` | a purpose used something, and nobody recorded what came of it |
+| No result | `no-result` | a purpose used something, nobody recorded what came of it, and there are no goods and no open job to show for it |
 | | `goal-missed` | its time is over, and the goal is not reached |
 | | `unproven-result` | the goal is reached only with results that nobody showed |
 | Uses more than it brings | `route-loss` | an `earn` purpose sold something and has the verdict `costs`, and fuel and freight are at least the gap |
@@ -223,7 +223,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | Dear to make or fetch | `dear-make` `dear-fetch` | goods cost more when they reached a place than an independent ask there |
 | Against each other | `crossed-trades` | one purpose bought an item at a place for more than another sold it there |
 | Idle pilots | `idle-time` | a pilot was idle for a quarter or more of the recorded hours online |
-| Stock that never moves | `still-stock` | none of it left since the middle of the period. Of goods declared for use only what is above the use of three periods |
+| Stock that never moves | `still-stock` | none of it left since the middle of the period, and for at least half of `limits.idleMs`. Of goods declared for use only what is above the use of three periods |
 | Waits too long | `unfinished-job` `late-shipment` `old-claim` `overdue-debt` | it is past its due date. Without a date: it is open longer than every one of its kind that ended. If fewer than three ended: longer than half of `limits.idleMs` |
 | Too little per hour | `low-per-hour` | an `earn` purpose brought less for an hour of work than `limits.perHour` asks, even if every gap turns out well |
 | Past its authority | `over-budget` `over-allocated` | more was spent and promised than the ceiling, or more was handed down |
@@ -236,7 +236,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 |---|---|
 | It ends with the answer | Book the receipt, the count, the price, the purpose, the result or the revision that was missing, and the question is gone. Nothing has to be ticked off |
 | One loss is told once | What a child purpose told is taken off the parent. Goods in an open job are told with the job |
-| Small amounts stand together | At most 5 rows of a kind are shown, none below `materiality`. The others share one row marked `rest`, with their number and their sum |
+| Small amounts stand together | At most 5 rows of a kind are shown, none below `materiality`. The others share one row marked `rest`, with their number, their sum and what they have in common |
 | The largest share comes first | `weight` is the amount in millionths of all that was there or came in, in the same unit. Credits and hours come before goods |
 | Nothing fires on a guess | No entry, no finding. A finding about a price needs a quote not older than `limits.freshMs` |
 
@@ -282,7 +282,7 @@ What went wrong stands in `exceptions` and is asked about in `findings`. Two wor
 | Counts as charged | Does not |
 |---|---|
 | Money, or a debt, that becomes goods, a job, a ship, a right or a cost | Moving, making or selling what was already charged |
-| A cover that is paid out for others ([310](../STANDARD.md#310--insurance-and-refunds)) | A loss, a write-down, missing goods, a claim written off |
+| A cover that is paid out for others ([310](../STANDARD.md#310--loans-deposits-and-guarantees)) | A loss, a write-down, missing goods, a claim written off |
 | Cash that is missing in the name of the purpose | Money lent, paid back or moved |
 | Less: refunds | |
 

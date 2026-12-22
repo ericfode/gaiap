@@ -85,6 +85,7 @@ pub struct Whole {
     pub shelf: i128,
     pub jobs: i128,
     pub went: bool,
+    pub shows: bool,
     pub stirred: bool,
     pub begun: Option<u64>,
     pub woke: Option<u64>,
@@ -374,21 +375,28 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], 
     let mut wholes = vec![Whole::default(); count];
     let mut nets: Vec<Nets> = vec![Nets::new(); count];
     let above = |at: usize| if at + 1 == count { vec![at] } else { registry.path(at) };
+    let busy: BTreeSet<usize> = opened.jobs.busy.iter().map(|purpose| of(*purpose)).collect();
     for at in 0..count {
         owns[at].shelf = shelves.worth(&deeds[at].brought);
         for up in above(at) {
             wholes[up].join(&owns[at]);
             wholes[up].went |= deeds[at].sent;
+            wholes[up].shows |= !deeds[at].moved.is_empty() || busy.contains(&at);
             for (key, amount) in &deeds[at].brought { *nets[up].entry(*key).or_insert(0) += amount; }
         }
     }
     for at in 0..count { wholes[at].shelf = shelves.worth(&nets[at]); }
     for row in rows {
         let from = above(of(row.origin.purpose));
+        let fresh = row.added > 0 && row.origin.nature != Nature::Unexplained;
         for path in &row.paths {
-            if path.amount <= 0 || !matches!(path.way.end, End::Sold | End::Used | End::MadeInto | End::Given) { continue; }
+            if path.amount <= 0 { continue; }
             let to = above(of(path.way.purpose));
-            for up in &from { if !to.contains(up) { wholes[*up].went = true; } }
+            for up in &from {
+                let taken = matches!(path.way.end, End::Sold | End::Used | End::MadeInto | End::Given) && !to.contains(up);
+                wholes[*up].went |= taken;
+                wholes[*up].shows |= fresh && (taken || matches!(path.way.end, End::Held | End::Sold | End::Given));
+            }
         }
     }
     Purposes { carried: carried(tanks, shadows, opened), deeds, owns, wholes }

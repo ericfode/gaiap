@@ -267,7 +267,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `uncertain` | `purposes` |
 | `dear-make` `dear-fetch` | `native` `quote` |
 | `low-per-hour` | `timeMs` `perHour` `least` |
-| any, joined | `rest`, and none of the others |
+| any, joined | `rest`, and none of the others. `cases` says how many. `purpose`, `place` and so on are what all of them share |
 
 These keys are left out where they do not apply. The same holds for `merged`, the number of rows that a last row `rest` stands for. Every other key is always there. A `quote` is the best `ask` that was fresh: its `side`, `place`, `price`, `depth` in units and `atMs`.
 

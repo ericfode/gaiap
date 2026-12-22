@@ -143,7 +143,7 @@ impl Shelf {
     }
 
     fn leaves(&mut self, scope: &Scope, rank: usize, to: u32, units: i128, counts: bool) {
-        let (time, late) = (scope.time(rank), scope.time(rank) > scope.middle());
+        let (time, late) = (scope.time(rank), scope.time(rank) > scope.rested());
         if scope.spot(to) == Spot::Goods {
             let trip = self.trips.entry((scope.own(to, 'p'), scope.own(to, 'l'))).or_default();
             trip.net += units;
@@ -341,7 +341,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let known = past.is_some_and(|past| scope.order.len() > 0 && scope.time(0) <= past);
         let mut shelves: BTreeMap<(Sym, Sym), Shelf> = BTreeMap::new();
         for rank in 0..scope.order.len() {
-            let early = scope.time(rank) <= scope.middle();
+            let early = scope.time(rank) <= scope.rested();
             for m in &scope.entry(rank).moves {
                 for (cell, other, sign) in [(m.from, m.to, -1i128), (m.to, m.from, 1i128)] {
                     let Some(key) = shelf(cell) else { continue };
@@ -467,7 +467,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let whole = &self.all.wholes[at];
             let verdict = self.verdicts[at];
             let bare = whole.results.values().chain(whole.claims.values()).all(|told| told.1 == 0);
-            let silent = bare && matches!(verdict.because, "no-goal-set" | "goal-set-late" | "no-result-recorded");
+            let silent = bare && (verdict.because == "no-result-recorded" || !whole.shows && matches!(verdict.because, "no-goal-set" | "goal-set-late"));
             let missed = verdict.because == "goal-missed";
             if verdict.word != "costs" && !silent { continue; }
             let place = Dims { purpose: self.registry.rows[at].sym, ..NOWHERE };
@@ -770,25 +770,10 @@ impl<'a, 'b> Finder<'a, 'b> {
         for ((_, unit), mut group) in kinds {
             group.sort_by(|a, b| b.amount.cmp(&a.amount).then_with(|| self.words(a).cmp(&self.words(b))));
             let money = unit == scope.credits;
-            let mut rest: Option<Finding> = None;
-            let mut shown = 0;
-            for found in group {
-                if shown < EACH && (!money || found.amount >= floor) { shown += 1; rows.push((money, 0, found)); continue; }
-                match &mut rest {
-                    None => rest = Some(Finding { at: NOWHERE, more: vec![("rest", J::Bool(true))], whole: 0, of: "", ..found }),
-                    Some(sum) => {
-                        sum.amount += found.amount;
-                        sum.cases += found.cases;
-                        sum.since = match (sum.since, found.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
-                        sum.refs.join(&found.refs, scope.most);
-                    }
-                }
-            }
-            if let Some(mut sum) = rest {
-                sum.of = "everything-put-in";
-                sum.whole = self.totals.sum(unit, Side::Source);
-                rows.push((money, 0, sum));
-            }
+            let large = group.iter().take(EACH).filter(|found| !money || found.amount >= floor).count();
+            let small = group.split_off(large);
+            rows.extend(group.into_iter().map(|found| (money, 0, found)));
+            if let Some(found) = self.joined(small) { rows.push((money, 0, found)); }
         }
         for row in &mut rows {
             row.0 = row.0 || row.2.unit == scope.hours;
@@ -796,6 +781,24 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
         rows.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.kind.cmp(b.2.kind)).then_with(|| self.words(&a.2).cmp(&self.words(&b.2))));
         (J::Arr(rows.iter().take(most).map(|(_, weight, found)| self.row(found, *weight)).collect()), rows.len())
+    }
+
+    fn joined(&self, small: Vec<Finding>) -> Option<Finding> {
+        let alone = small.len() == 1;
+        let mut all = small.into_iter();
+        let mut sum = all.next()?;
+        if alone { return Some(sum); }
+        for found in all {
+            let (at, other) = (sum.at, found.at);
+            let same = |a: Sym, b: Sym| if a == b { a } else { NONE };
+            sum.at = Dims { place: same(at.place, other.place), item: same(at.item, other.item), lot: same(at.lot, other.lot), purpose: same(at.purpose, other.purpose),
+                party: same(at.party, other.party), ..NOWHERE };
+            sum.amount += found.amount;
+            sum.cases += found.cases;
+            sum.since = match (sum.since, found.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
+            sum.refs.join(&found.refs, self.scope.most);
+        }
+        Some(Finding { of: "everything-put-in", whole: self.totals.sum(sum.unit, Side::Source), more: vec![("rest", J::Bool(true))], ..sum })
     }
 
     fn words(&self, found: &Finding) -> [&'a str; 6] {
