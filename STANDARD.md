@@ -2159,7 +2159,7 @@ flowchart TD
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
-| Two entries with the same receipt | One event, booked twice | Two events |
+| Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
@@ -2194,6 +2194,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr. A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.
 
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
+
+> **Example, one receipt twice.** Lantern rents out a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
 
 > **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
 
@@ -3178,7 +3180,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of stock that nobody bids for, and of what friends sold too dear, owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
-| [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
+| [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
 | [1001] | Register of work | Standing services. Aim, goals and end date before the work, what was reached before beside the goal, relabeling with a date | Forward | A goal written after the result is always met |

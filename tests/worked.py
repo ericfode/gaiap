@@ -1381,6 +1381,17 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
 
+    def test_805_one_receipt_twice(self):
+        self.says(805, "The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.")
+        found = []
+        for time, name in ((DAY, "berths"), (DAY + 60_000, "berths"), (DAY, "guests")):
+            rents = [{**event(key, "earn", when, {"services": [{"as": "berth"}], "by": [line("receivable", 50, lot="claim-1")]}, place="aurora", party="vega", purpose=work), "evidence": ["receipt-a"]}
+                     for key, when, work in (("a", DAY, "berths"), ("b", time, name))]
+            self.close(begins(1000), *rents, count("c", 7 * DAY, 1000), purposes=[purpose(work, "standing", "earn") for work in ("berths", "guests")])
+            found.append([int(self.answer("earned")[end]) for end in ("low", "value", "high")])
+        self.assertEqual(found.pop(0), [cr(50), cr(100), cr(100)])
+        self.settles("D92", found, [[cr(50), cr(100), cr(100)]] * 2)
+
     def test_806_paid_after_the_end(self):
         self.says(806, "On day 15 Vega pays 150 cr. The report shows 200 cr owed and doubts 200 − 150 = 50 cr.")
         week = 7 * DAY
