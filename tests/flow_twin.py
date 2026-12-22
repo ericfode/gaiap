@@ -28,7 +28,7 @@ Entry = namedtuple("Entry", "id kind time at moves")
 Label = namedtuple("Label", "origin born owner load asked")
 Load = namedtuple("Load", "lot item place")
 Pot = namedtuple("Pot", "spot code unit tail item place lot job party")
-Turn = namedtuple("Turn", "rank move near far kind job lot place was end inside")
+Turn = namedtuple("Turn", "rank move near far kind job lot takes lands was end inside")
 Part = namedtuple("Part", "turn old new amount filled", defaults=(False,))
 NOBODY = Load(None, None, None)
 
@@ -208,13 +208,11 @@ class Twin:
         return Pot(where, "asset:plant" if where == "plant" else name, cell.unit, tail(cell), good(cell), cell.place, cell.lot, None, cell.party)
 
     def turns(self, rank):
-        entry = self.entries[rank]
-        near = lambda move, name: entry.at[name] or getattr(move.far, name) or getattr(move.near, name)
-        out = []
+        entry, out = self.entries[rank], []
         for move in entry.moves:
             one, other = self.pot(move.near), self.pot(move.far)
             end = ending(other.code) if other and other.spot == "end" else None if other else "unexplained" if code(move.far) == "equity:unidentified" else "returned"
-            out.append(Turn(rank, move, one, other, kind(move.far), self.job(entry, move), self.lot(entry, move), near(move, "place"), ending(one.code) if one and one.spot == "end" else None, end,
+            out.append(Turn(rank, move, one, other, kind(move.far), self.job(entry, move), self.lot(entry, move), where(entry, move.near), where(entry, move.far), ending(one.code) if one and one.spot == "end" else None, end,
                 rank >= self.start))
         return out
 
@@ -291,7 +289,7 @@ class Twin:
         own = entry.id == self.asked
         if turn.near is None:
             what = good(move.far) or names(code(move.far), tail(move.far), "")[0]
-            label = Label((move.far.unit, self.source(turn), what, turn.place, turn.job, entry.at["party"] or move.far.party or move.near.party), entry.id, turn.job, NOBODY, own)
+            label = Label((move.far.unit, self.source(turn), what, turn.lands, turn.job, entry.at["party"] or move.far.party or move.near.party), entry.id, turn.job, NOBODY, own)
             drawn = {label: move.amount}
             self.births.append((turn, label, move.amount, True))
         else:
@@ -325,10 +323,10 @@ class Twin:
             if goes:
                 return Load(goes, None, None)
             if turn.lot and (turn.near is None or comes == turn.lot):
-                return Load(turn.lot, gets or None, turn.place if gets else None)
+                return Load(turn.lot, gets or None, turn.lands if gets else None)
             return old.load if owner == old.owner else NOBODY
         if old.load != NOBODY and turn.end in ("sold", "returned", *LOSES):
-            return old.load if old.load.item or not gives else Load(old.load.lot, gives, turn.place)
+            return old.load if old.load.item or not gives else Load(old.load.lot, gives, turn.takes)
         return Load(turn.lot, None, None) if turn.lot else NOBODY
 
     def shelve(self, turn):
@@ -398,14 +396,14 @@ def tables(twin):
         if old.load != new.load:
             passed(twin, out, fates, turn, old, new, size)
         if old.owner != new.owner and turn.near and turn.inside:
-            out["handed", old.owner, new.owner, gives or None, turn.place, turn.kind] += size
+            out["handed", old.owner, new.owner, gives or None, turn.takes, turn.kind] += size
         if turn.end:
             fates[new.load][turn.end, turn.kind] += size
             if turn.end == "sold" and turn.kind == "units":
                 sales[turn.rank, gives].append((new.load, size))
             ended(turn, new, turn.far, size)
             if turn.end in ("lost", "wasted") and turn.kind == "cost" and new.load.lot:
-                out["lot", new.load.lot, "lost", *called(turn.move.far), turn.place] += size
+                out["lot", new.load.lot, "lost", *called(turn.move.far), turn.lands] += size
     for turn, label, size, new in twin.births:
         out.now = turn.rank
         if turn.inside and new:
@@ -454,6 +452,10 @@ def book(out, unit, job, name, what, size):
         arrow(out, unit, where == "Out", line(name), what if where == "Out" else None, job, size)
 
 
+def where(entry, cell):
+    return cell.place or entry.at["place"]
+
+
 def arrow(out, unit, leaves, name, what, job, size):
     out["went", unit, name, what, job, leaves] += size
 
@@ -461,8 +463,7 @@ def arrow(out, unit, leaves, name, what, job, size):
 def hole(twin, out, rank, move, job, size):
     missing, sign = gap(twin, move)
     if rank >= twin.start and sign:
-        entry = twin.entries[rank]
-        place = entry.at["place"] or move.far.place or move.near.place
+        place = where(twin.entries[rank], move.near if code(move.far) == "equity:unidentified" else move.far)
         out["hole", job, place, missing, good(move.near) or good(move.far) or None] += sign * size
         out["job", job, "missing" if missing else "found"] += sign * size
         out["gap", "goods", missing] += sign * size
@@ -479,9 +480,9 @@ def passed(twin, out, fates, turn, old, new, size):
         return
     item = good(turn.move.near) if turn.near else None if spot(turn.move.far) == "end" else good(turn.move.far)
     if not item and turn.kind == "cost":
-        out["lot", new.load.lot, "costs", *called(turn.move.far), turn.place] += size
+        out["lot", new.load.lot, "costs", *called(turn.move.far), turn.lands] += size
         return
-    out["lot", new.load.lot, "took", "stock" if turn.near else twin.source(turn), old.owner, item, turn.place, turn.kind] += size
+    out["lot", new.load.lot, "took", "stock" if turn.near else twin.source(turn), old.owner, item, turn.takes if turn.near else turn.lands, turn.kind] += size
 
 
 def raw(twin, out, fates, sales):
@@ -497,7 +498,7 @@ def raw(twin, out, fates, sales):
                 name, what = called(cell)
                 if inside:
                     book(out, cell.unit, job, code(cell), None if element(cell) == "In" else what, size)
-                place = entry.at["place"] or move.far.place or move.near.place
+                place = where(entry, cell)
                 if code(cell) == "revenue:goods" and sales[rank, good(cell)]:
                     prices[good(cell)] += size
                     places.setdefault(good(cell), place)

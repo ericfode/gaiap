@@ -147,7 +147,8 @@ struct Turn<'a> {
     kind: Kind,
     gives: &'a str,
     gets: &'a str,
-    place: Sym,
+    takes: Sym,
+    lands: Sym,
     inside: bool,
 }
 
@@ -288,7 +289,7 @@ impl<'a, 'b> Labels<'a, 'b> {
                 if class.element != Element::Revenue && class.element != Element::In { continue; }
                 let (amount, (name, what)) = (sign * m.amount as i128, scope.names(cell));
                 self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::In { "" } else { what } }, amount);
-                let (lot, place) = (scope.lot(entry, m), scope.near(entry, m, |at| at.place));
+                let (lot, place) = (scope.lot(entry, m), scope.place(entry, cell));
                 if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { prices.entry(item).or_insert((0, place)).0 += amount; }
                 else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
             }
@@ -333,7 +334,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let end = if step.to == NO && scope.class(m.to).code == "equity:unidentified" { Some(End::Unexplained) } else { self.tanks.end(step.to) };
         Turn { job: scope.job(entry, m), lot: scope.lot(entry, m), within: holds(step.to), leaves: holds(step.from),
             was: if step.from == NO { None } else { self.tanks.end(step.from) }, end, kind: scope.kind(m.to), gives: scope.item(m.from), gets: scope.item(m.to),
-            place: scope.near(entry, m, |at| at.place), inside: scope.inside(step.rank) }
+            takes: scope.place(entry, m.from), lands: scope.place(entry, m.to), inside: scope.inside(step.rank) }
     }
 
     fn birth(&mut self, step: &Step, turn: &Turn<'a>) -> u32 {
@@ -341,7 +342,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let entry = scope.entry(step.rank);
         let m = &entry.moves[step.index];
         let what = if turn.gets.is_empty() { scope.names(m.to).0 } else { turn.gets };
-        let origin = Origin { unit: scope.cell(m.to).unit, source: self.how(step), what, place: turn.place, job: turn.job, party: scope.near(entry, m, |at| at.party) };
+        let origin = Origin { unit: scope.cell(m.to).unit, source: self.how(step), what, place: turn.lands, job: turn.job, party: scope.near(entry, m, |at| at.party) };
         self.arise(step, origin, step.amount)
     }
 
@@ -378,12 +379,12 @@ impl<'a, 'b> Labels<'a, 'b> {
     fn batch(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, owner: Sym) -> u32 {
         let Some(end) = turn.end else {
             if !turn.within.is_none() { return self.lay(turn.within, "", NONE); }
-            if !turn.lot.is_none() && (step.from == NO || turn.leaves == turn.lot) { return self.lay(turn.lot, turn.gets, turn.place); }
+            if !turn.lot.is_none() && (step.from == NO || turn.leaves == turn.lot) { return self.lay(turn.lot, turn.gets, turn.lands); }
             return if owner == old.owner { old.batch } else { 0 };
         };
         if old.batch != 0 && (end == End::Sold || end == End::Returned || end.loses()) {
             let (lot, whole) = (self.batches[old.batch as usize].lot, !self.batches[old.batch as usize].item.is_empty());
-            return if whole || turn.gives.is_empty() { old.batch } else { self.lay(lot, turn.gives, turn.place) };
+            return if whole || turn.gives.is_empty() { old.batch } else { self.lay(lot, turn.gives, turn.takes) };
         }
         if turn.lot.is_none() { 0 } else { self.lay(turn.lot, "", NONE) }
     }
@@ -398,7 +399,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         }
         if old.batch != new.batch { self.pass(step, turn, old, new, size); }
         if old.owner != new.owner && step.from != NO && self.scope.inside(rank) {
-            self.handed.entry(Pass { from: old.owner, to: new.owner, item: turn.gives, place: turn.place }).or_default().add(rank, kind, size);
+            self.handed.entry(Pass { from: old.owner, to: new.owner, item: turn.gives, place: turn.takes }).or_default().add(rank, kind, size);
         }
         let Some(end) = turn.end else { return Ok(()) };
         self.batches[new.batch as usize].fate(end).add(kind, size);
@@ -407,7 +408,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let lot = self.batches[new.batch as usize].lot;
         if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
             let (name, what) = self.scope.names(m.to);
-            self.bill(rank, Bill { lot, side: Side::Lost, name, what, place: turn.place }, size);
+            self.bill(rank, Bill { lot, side: Side::Lost, name, what, place: turn.lands }, size);
         }
         Ok(())
     }
@@ -427,11 +428,11 @@ impl<'a, 'b> Labels<'a, 'b> {
         let item = if step.from != NO { turn.gives } else if self.scope.spot(to) == Spot::End { "" } else { turn.gets };
         if item.is_empty() && turn.kind == Kind::Money {
             let (name, what) = self.scope.names(to);
-            self.bill(step.rank, Bill { lot, side: Side::Costs, name, what, place: turn.place }, size);
+            self.bill(step.rank, Bill { lot, side: Side::Costs, name, what, place: turn.lands }, size);
             return;
         }
-        let how = if step.from == NO { self.how(step) } else { "stock" };
-        self.loads.entry(Took { lot, item, place: turn.place, how, from: old.owner }).or_default().add(step.rank, turn.kind, size);
+        let (how, place) = if step.from == NO { (self.how(step), turn.lands) } else { ("stock", turn.takes) };
+        self.loads.entry(Took { lot, item, place, how, from: old.owner }).or_default().add(step.rank, turn.kind, size);
     }
 
     fn tally(&mut self, rank: usize, label: &Label, way: Way<'a>, size: i128) {
@@ -450,7 +451,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         if !self.scope.inside(rank) { return Ok(()); }
         let item = if self.scope.item(m.from).is_empty() { self.scope.item(m.to) } else { self.scope.item(m.from) };
         let (missing, amount) = match self.scope.gap(m)? { Gap::New(missing) => (missing, size), Gap::Back(missing) => (missing, -size), Gap::Late => return Ok(()) };
-        let place = self.scope.near(self.scope.entry(rank), m, |at| at.place);
+        let place = self.scope.place(self.scope.entry(rank), if self.scope.unknown(m.to) { m.from } else { m.to });
         self.holes.entry(Hole { job, place, missing, item }).or_default().add(rank, amount);
         Ok(())
     }
