@@ -444,6 +444,8 @@ MUTANTS = (
     ("a ship that is back stands where it was last seen", "plant", "if now.shell == PLANT && ![NONE, now.at.place].contains(&place) {", "if now.shell == PLANT && place.is_none() {"),
     ("a ship that is found after its sale is nowhere", "plant", "missed: None, at: Dims { place: place.or(old.at.place), ..old.at }", "missed: None, at: Dims { place, ..old.at }"),
     ("a right that has ended is found again", "plant", "if !returned(b, id)? && old.shell == PLANT {", "if !returned(b, id)? {"),
+    ("a right without a cost never comes back", "plant", "if !line.is_empty() && line.iter().all(", "if line.iter().all("),
+    ("more life is used than there is", "plant", "e.deed.units.unwrap_or(0).min(b.has(left))", "e.deed.units.unwrap_or(0)"),
     ("a trip flies with a missing ship", "plant", "[b.at.lot, d.with].into_iter()", "[b.at.lot].into_iter()"),
     ("a missing ship is worn", "plant", "[b.at.lot, d.with].into_iter()", "[d.with].into_iter()"),
     ("a missing ship is repaired", "plant", ".chain(d.into.iter().map(|line| line.to));", ";"),

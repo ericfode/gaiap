@@ -2670,6 +2670,38 @@ class Things(Case):
         self.expect(self.book([START, anywhere, look("n", 5, 1, self.AURORA)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, held: 400})
         self.expect(self.book([START, anywhere, look("n", 5, 0, self.AURORA)]), {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr equity:unidentified berth-1": 400})
 
+    def test_a_right_that_costs_nothing_any_more_is_still_there_when_it_is_seen(self):
+        right = lambda **more: event("i", "begin", 1, {"as": "right", "life": {"in": "days", "units": "8"}, **more}, {**self.AURORA, "lot": "berth-1", "party": "empire"})
+        worn = lambda name, time, days, evidence=True: event(name, "wear", time, {"units": str(days), "into": [{"as": "upkeep"}]}, {"lot": "berth-1"}, evidence=evidence)
+        look = lambda name, time, units: event(name, "count", time, {"goods": [goods("berth", units, lot="berth-1")]}, self.AURORA)
+        longer = event("m", "amend", 9, {"life": {"in": "days", "units": "12"}}, {"lot": "berth-1"})
+        shut = lambda name, time: event(name, "close", time, {"into": [{"as": "other"}]}, {"lot": "berth-1"})
+        paid, free = [START, right(cash=[{"place": "treasury", "amount": "400"}]), worn("w", 3, 8)], [START, right()]
+        money = {"cr equity:opening": -100000, "cr asset:cash treasury": 99600, "cr expense:upkeep aurora berth-1 empire": 400}
+        for name, rows, cost, days in (
+                ("used up and gone", [*paid, look("n", 5, 0)], money, 0), ("used up, gone and seen", [*paid, look("n", 5, 0), look("m", 9, 1)], money, 0),
+                ("used up, gone and longer", [*paid, look("n", 5, 0), longer], money, 12), ("used up, gone, longer and used", [*paid, look("n", 5, 0), longer, worn("x", 10, 5)], money, 7),
+                ("used up, gone and over", [*paid, look("n", 5, 0), shut("m", 9)], money, 0),
+                ("free and gone", [*free, look("n", 5, 0)], None, 0), ("free, gone and seen", [*free, look("n", 5, 0), look("m", 9, 1)], None, 8),
+                ("free, gone and used", [*free, look("n", 5, 0), worn("x", 9, 3)], None, 5), ("free, gone and over", [*free, look("n", 5, 0), shut("m", 9)], None, 0)):
+            with self.subTest(right=name):
+                entries = self.book(rows)
+                self.expect(entries, cost or {"cr equity:opening": -100000, "cr asset:cash treasury": 100000})
+                self.expect(entries, {"life:days memo:life berth-1": days, "life:days memo:contra berth-1": -days} if days else {}, "life:days")
+                self.assertEqual(open_items(entries), {})
+        for name, rows in (("used up", paid), ("free", free)):
+            with self.subTest(over=name):
+                self.refuse([*rows, look("n", 5, 0), shut("m", 9), shut("x", 10)], "x: berth-1 is closed")
+                self.refuse([*rows, look("n", 5, 0), worn("x", 9, 1, evidence=False)], "x: berth-1 is missing since n. Only a record brings it back. Name a receipt in evidence")
+
+    def test_what_changes_nothing_has_no_entry(self):
+        right = event("i", "begin", 1, {"as": "right", "cash": [{"place": "treasury", "amount": "6000"}], "life": {"in": "days", "units": "30"}}, {**self.AURORA, "lot": "berth-1", "party": "empire"})
+        worn = lambda name, time, days: event(name, "wear", time, {"units": str(days), "into": [{"as": "upkeep"}]}, {"lot": "berth-1"})
+        entries = self.book([START, right, worn("w", 20, 10), worn("x", 41, 21), worn("y", 42, 1)])
+        self.assertEqual([entry["id"] for entry in entries], ["start", "i", "w", "x"])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 94000, "cr expense:upkeep aurora berth-1 empire": 6000})
+        self.assertEqual([sum(int(move["amount"]) for move in entry["moves"] if move["unit"] == "cr") for entry in entries[2:]], [2000, 4000])
+
     def test_nothing_is_left_in_what_has_ended(self):
         trip = [START, event("b", "buy", 1, {"goods": [goods("ore", 5, 50)], "by": [CASH]}, self.AURORA),
                 event("t", "begin", 2, {"as": "run", "goods": [goods("ore", 5)], "from": self.AURORA}, {**self.AURORA, "lot": "trip-1"}),

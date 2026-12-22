@@ -486,6 +486,8 @@ The ship will last 60 more jumps and then bring 60 cr.
 | Share of the cost, (300 − 60) × 5 ÷ 60 | `asset:wear`, `asset:right`, `asset:advance` | *cost* | 20.00 cr |
 | Life used up | `memo:life` | `memo:contra` | 5 jumps |
 
+It takes no more than what is left: day 31 of a permit for 30 days costs nothing ([307](../STANDARD.md)). If the thing lasts longer than you thought, say so with [`amend`](#amend) before its end.
+
 ### `collect`
 
 ```json
@@ -937,6 +939,7 @@ Goods of others and rights that are there at the moment when the books begin nee
 | Many small sales are alike, and nothing else touched those goods and that money in between | One event at the time of the last, with every receipt in `evidence` | [One entry. Its receipts say how many](../examples/book/cases/201-summed.ndjson) |
 | A machine leaves no record | A job by its recipe, `"basis":"estimated"`, between two counts | [The job, and what the recipe does not explain](../examples/book/cases/305-no-record.ndjson) |
 | The same line comes twice | Nothing | Nothing |
+| It changes nothing, like the use of a permit that has ended | The event | Nothing |
 | Nobody could count | `count` with `"units":null` | A mark in `memo:unknown`. Never zero |
 | A place that was yours all along is read for the first time | `open` with the time of the start: what is there, less what came in, plus what went out. Then the `count` | [The rest of the opening](../examples/book/cases/203-first-look.ndjson), unpriced. No income |
 | The same with money | `open` with what the log of the game shows for the start. Then the `count` | [All above it is found](../examples/book/cases/203-unknown-purse.ndjson), and an open line |

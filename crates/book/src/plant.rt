@@ -196,7 +196,7 @@ pub fn returned(b: &mut Books, id: Sym) -> R<bool> {
     let Some(missed) = old.missed.clone() else { return Ok(false) };
     let (costs, units): (Vec<&Step>, Vec<&Step>) = missed.steps.iter().filter(|step| b.loose(step.to)).partition(|step| b.j.cells[step.to as usize].unit == b.cr);
     let line = if costs.is_empty() { units } else { costs };
-    if line.iter().all(|step| b.lost(missed.gap, step.to) == 0) { return Ok(false); }
+    if !line.is_empty() && line.iter().all(|step| b.lost(missed.gap, step.to) == 0) { return Ok(false); }
     require(b.proven || b.late, "").map_err(|_| format!("{} is missing since {}. Only a record brings it back. Name a receipt in evidence", b.j.text(id), b.j.text(missed.gap)))?;
     b.put(id, Lot { open: true, missed: None, ..old });
     for step in missed.steps.iter().rev() {
