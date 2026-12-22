@@ -26,6 +26,8 @@ impl Folk {
         folk
     }
 
+    pub fn outsider(&self, party: Sym) -> bool { self.outside.contains(&party) }
+
     fn circle(&self, party: Sym) -> bool { self.inside.contains(&party) || self.related.contains(&party) }
 
     fn known(&self, j: &Journal, party: Sym) -> bool {
@@ -81,7 +83,7 @@ fn passed(b: &Books, deal: &Deal, party: Sym) -> R<()> {
 
 fn given(b: &Books, account: &str, party: Sym) -> R<()> {
     let (circle, known, name) = (b.folk.circle(party), b.folk.known(&b.j, party), b.j.text(party));
-    let outside = b.folk.outside.contains(&party);
+    let outside = b.folk.outsider(party);
     match code(account) {
         "revenue:support" | "revenue:grant" if circle => Err(friendly(name)),
         "expense:aid" if circle => Err(format!("{name} belongs to your own circle. What it gets is a distribution")),

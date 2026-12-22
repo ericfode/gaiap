@@ -76,6 +76,7 @@ pub struct Deal {
     pub right: bool,
     pub party: Sym,
     pub item: Sym,
+    pub place: Sym,
     pub when: When,
     pub turn: u64,
     pub event: Sym,
@@ -295,6 +296,8 @@ impl Pool {
     pub fn plain(cost: u32) -> Pool { Pool { units: cost, blank: cost, cost, written: cost, place: NONE, rests: NONE, gap: NONE } }
 
     pub fn near(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
+
+    pub fn spot(&self, at: Dims) -> Dims { Dims { place: self.rests.or(at.place).or(self.place), ..at } }
 }
 
 impl Lot {
@@ -610,17 +613,19 @@ impl Books {
         self.saved.push(Old::Lot(id, old));
     }
 
-    pub fn leave(&mut self, handed: bool, item: Sym, party: Sym, gone: Gone) {
-        let wanted = handed && self.named(party) || self.asked.contains(&self.id);
+    pub fn leave(&mut self, handed: bool, item: Sym, at: Dims, gone: Gone) {
+        let wanted = handed && self.named(at.party) || self.asked.contains(&self.id);
         let when = match self.times.get(&self.id) { Some(when) if wanted && gone.units > 0 => *when, _ => return };
         self.turns += 1;
-        let deal = Deal { handed, right: gone.out.is_none(), party, item, when, turn: self.turns, event: self.id };
+        let deal = Deal { handed, right: gone.out.is_none(), party: at.party, item, place: self.apart(at), when, turn: self.turns, event: self.id };
         self.gone.insert(deal, Gone { lot: gone.lot.or(self.id), ..gone });
         self.deals.entry((self.id, item)).or_insert_with(Vec::new).push(deal);
         self.saved.push(Old::Gone(deal, None));
     }
 
     pub fn named(&self, party: Sym) -> bool { !party.is_none() && self.j.text(party) != "unknown" }
+
+    fn apart(&self, at: Dims) -> Sym { if self.folk.outsider(at.party) { at.place } else { NONE } }
 
     pub fn past(&self, deal: &Deal) -> bool { self.now() > Some(deal.when.time) }
 
@@ -633,9 +638,9 @@ impl Books {
 
     pub fn deals(&self, event: Sym, item: Sym) -> Vec<Deal> { self.deals.get(&(event, item)).cloned().unwrap_or_default() }
 
-    pub fn recent(&mut self, party: Sym, item: Sym, right: bool, units: u64) -> Vec<(Deal, Gone)> {
-        let now = match self.now() { Some(now) if self.named(party) => now, _ => return Vec::new() };
-        let since = Deal { handed: true, right, party, item, when: self.since(now), turn: 0, event: NONE };
+    pub fn recent(&mut self, at: Dims, item: Sym, right: bool, units: u64) -> Vec<(Deal, Gone)> {
+        let now = match self.now() { Some(now) if self.named(at.party) => now, _ => return Vec::new() };
+        let since = Deal { handed: true, right, party: at.party, item, place: self.apart(at), when: self.since(now), turn: 0, event: NONE };
         let (mut deals, mut open) = (Vec::new(), 0u64);
         for (deal, gone) in self.gone.range(since..Deal { when: When { time: now, name: 0 }, ..since }) {
             if open >= units { break; }

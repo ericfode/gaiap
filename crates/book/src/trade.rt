@@ -21,7 +21,7 @@ struct Trade {
 struct Handed {
     taker: Taker,
     item: Sym,
-    party: Sym,
+    at: Dims,
     income: u32,
     gone: Gone,
 }
@@ -86,7 +86,7 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     for line in &d.charges { b.keeps(line.own, &costs)?; }
     for (i, (pool, g)) in homes.into_iter().enumerate() {
         let units = g.units.unwrap_or(0);
-        let (back, of) = returned(b, &g, g.price != Price::Unknown && trade.doubt.0 == 0)?;
+        let (back, of) = returned(b, &pool, &g, g.price != Price::Unknown && trade.doubt.0 == 0)?;
         let same = units_of(&back);
         let part = |amount: u64| share(amount, units, same);
         let both = part(parts[i].amount + added[i]);
@@ -132,7 +132,7 @@ fn give(b: &mut Books, e: &Event) -> R<Trade> {
         let gone = Gone { units: load.units, blank: load.blank, plain: cost, income: Vec::new(), expense: Vec::new(), out: Some(out), pot: pool.cost, lot: NONE, test: None };
         let mut taker = Taker::goods(g);
         taker.cost = Some(cost);
-        trade.things.push(Handed { taker, item: g.item, party: at.party, income: b.money("revenue:goods", at)?, gone });
+        trade.things.push(Handed { taker, item: g.item, at: pool.spot(at), income: b.money("revenue:goods", at)?, gone });
     }
     for p in &e.deed.traded {
         let at = known(b, p)?;
@@ -142,7 +142,7 @@ fn give(b: &mut Books, e: &Event) -> R<Trade> {
             trade.doubts(thing.blank, thing.units);
             trade.ends.push(End { cell: thing.pot, amount: thing.net, basis: Basis::Allocated, gap: NONE });
             let gone = Gone { units: thing.units, blank: thing.blank, plain: thing.net, income: Vec::new(), expense: Vec::new(), out: thing.out, pot: thing.pot, lot: p.lot, test: None };
-            trade.things.push(Handed { taker, item: thing.item, party: at.party, income, gone });
+            trade.things.push(Handed { taker, item: thing.item, at: thing.spot(at), income, gone });
         }
     }
     Ok(trade)
@@ -158,7 +158,7 @@ fn brought(b: &mut Books, things: Vec<Handed>, gift: &[Line], excess: u64) -> R<
     for (thing, part) in things.into_iter().zip(parts) {
         let cell = word.unwrap_or(thing.income);
         out.push(End { cell, amount: part.amount, basis: b.basis, gap: NONE });
-        b.leave(true, thing.item, thing.party, Gone { income: vec![(cell, part.amount)], ..thing.gone });
+        b.leave(true, thing.item, thing.at, Gone { income: vec![(cell, part.amount)], ..thing.gone });
     }
     Ok(out)
 }
@@ -271,7 +271,7 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
         let out = b.spend(&pool, load, expense, "out:sold", pool.near(b.fill(g.own)))?;
         let income = b.money("revenue:goods", b.fill(g.own))?;
         let gone = Gone { units: load.units, blank: load.blank, plain: 0, income: vec![(income, *price)], expense: vec![(expense, load.cost - load.written)], out: Some(out), pot: pool.cost, lot: NONE, test: None };
-        b.leave(true, g.item, b.fill(g.own).party, gone);
+        b.leave(true, g.item, pool.spot(b.fill(g.own)), gone);
     }
     lower(b, "memo:promised", gross)?;
     due(b, &d.by)

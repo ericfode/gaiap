@@ -50,7 +50,7 @@ fn rights(b: &mut Books, lines: &[Line], ends: Vec<End>) -> R<Vec<End>> {
     for (line, end) in lines.iter().zip(ends) {
         let own = b.fill(line.own);
         let fresh = b.code(end.cell) == "asset:right" && b.balance(end.cell) == 0;
-        let back = if fresh { b.recent(own.party, own.item, true, 1) } else { Vec::new() };
+        let back = if fresh { b.recent(Dims { place: NONE, ..own }, own.item, true, 1) } else { Vec::new() };
         if back.is_empty() { out.push(end); } else { out.extend(undo(b, &Pool::plain(end.cell), own, &back, end.amount)?); }
     }
     Ok(out)

@@ -3,13 +3,13 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Deal, Given, Gone, Loan, MOST, Pool, Way};
 use crate::money::End;
+use crate::plant::single;
 use crate::shape::{Goods, Price};
 
 type Back = Vec<(Deal, Gone)>;
 
-pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Back, Sym)> {
-    let (party, units) = (b.fill(g.own).party, g.units.unwrap_or(0));
-    let named = b.deals(g.of, g.item);
+pub fn returned(b: &mut Books, to: &Pool, g: &Goods, priced: bool) -> R<(Back, Sym)> {
+    let (at, units, named) = (b.fill(g.own), g.units.unwrap_or(0), b.deals(g.of, g.item));
     for deal in &named {
         let of = b.j.text(g.of);
         require(deal.handed, "").map_err(|_| format!("{of} lost these goods. Use gain as recovered"))?;
@@ -19,8 +19,8 @@ pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Back, Sym)> {
     }
     let mut back = b.back(&named, units);
     if !priced || named.is_empty() && !g.of.is_none() { return Ok((back, g.of)); }
-    let rest = units - units_of(&back);
-    back.extend(b.recent(party, g.item, false, rest));
+    let (rest, place) = (units - units_of(&back), if single(b, g) { NONE } else { to.spot(at).place });
+    back.extend(b.recent(Dims { place, ..at }, g.item, false, rest));
     Ok((back, NONE))
 }
 
@@ -63,7 +63,7 @@ fn keep(b: &mut Books, deal: &Deal, gone: &Gone, debt: u32) -> R<Pool> {
 
 pub fn regain(b: &mut Books, to: &Pool, giver: &str, g: &Goods) -> R<Goods> {
     let at = b.fill(g.own);
-    let (back, of) = returned(b, g, true)?;
+    let (back, of) = returned(b, to, g, true)?;
     if back.is_empty() { return Ok(g.clone()); }
     let units = g.units.unwrap_or(0) - units_of(&back);
     let paid = free(b, to, giver, at, &back)?;
