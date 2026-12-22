@@ -1862,7 +1862,7 @@ flowchart LR
 
 3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin, in the order in which they came in ([103.2](#1032--rounding)). What goes back where it came from takes its own origin first. Hours and tokens travel beside the cost in the same way, into what their job or trip gave. If they name only a purpose that is to `make`, `move` or `build`, they go into all that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost. All others stay with their purpose.
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
-5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. What ends as `lost` or `wasted` and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it. So does what comes back for it ([309]). Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
+5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. What ends as `lost` or `wasted` and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it. So does what comes back for it ([309]). If the entry names another purpose, the loss stands there, and sentence 10 tests the one that it came from. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
 6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict.
 
 ```mermaid
@@ -1908,6 +1908,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
 | A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
 | Goods that a related party sold below the independent price | The independent ask when they were bought | The cost has no limit |
+| Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
 > **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
 
@@ -1917,11 +1918,11 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 
 > **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.
 
-> **Example, bought too dear.** An order buys 10 crates for 100 cr. At the close bids would bring 40 cr, so 100 − 40 = 60 cr are written off, and that entry names no purpose. A week later the order sells the crates for 50 cr. That looks like 50 − 40 = +10 cr. The 60 cr came from the order too. With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`.
+> **Example, bought too dear.** An order buys 10 crates for 100 cr. At the close bids would bring 40 cr, so 100 − 40 = 60 cr are written off, and that entry names no purpose. A week later the order sells the crates for 50 cr. That looks like 50 − 40 = +10 cr. The 60 cr came from the order too. With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`. If the entry names the watch, the 60 cr stand there. The +10 cr of the order are "at most", and its verdict is `unknown`.
 
 > **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`.
 
-> **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good.
+> **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.
 
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
@@ -1934,7 +1935,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
-| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support and grants ([312]) are taken off | What would the margin be at an independent price, or without help? |
+| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off | What would the margin be at an independent price, or without help? |
 | Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
@@ -2916,7 +2917,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 |---|---|---|---|
 | The books begin with a count | `equity:opening → asset:cash`, and the same for every asset at its supported cost | `in:opening → held:free` | [604], Annex C |
 | A count is higher than the books | `equity:unidentified → asset:cash` | `in:found → held:free` | [203] |
-| A count is lower | `asset:cash → equity:unidentified`, `asset:stock → equity:unidentified` | `held:free → out:missing` | [203] |
+| A count is lower | `asset:cash → equity:unidentified`, `asset:stock → equity:unidentified`, and the same from the account of a ship, a facility or a right | `held:free → out:missing`, a ship from `held:service` | [203] |
 | The cause is found | The way back, naming the line it clears, and the real entry | | [203] |
 | Nobody finds the cause of a loss in time | `equity:unidentified → expense:shrinkage` | | [318] |
 | A count is taken | Only the difference, as above | `memo:contra → memo:counted` | [203], [206] |
@@ -3125,7 +3126,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [103.2](#1032--rounding) | Use a stated rule | One rule for all, first for the whole and then for its parts. No test uses a rounded number | Forward | Rounding each part of 1,005 over 6, 1, 1, 2 by itself gives 603 + 101 + 101 + 201 = 1,006 |
 | [104] | Separate the elements | The same. Nothing is set off, and nothing is booked in advance | Opening. Take back what was booked in advance | A claim of 90 and a debt of 90 shown as 90 − 90 = 0 hides that one side may not pay |
 | [105] | Say who funded a receipt | Questions in a fixed order. Gifts from friends are capital | Forward | 100 cr came in and only 52 cr were earned |
-| [106] | none | The move | Forward | "Where did it go" needs a "from" and a "to" on every amount |
+| [106] | none | The move | Forward | An amount without a "from" and a "to" cannot say where it went |
 | [107] | none | One chart | Opening. Map old accounts, no amounts change | Two reports with "supplies" and "consumables" cannot be compared |
 | [108] | Record party and site | Six dimensions, missing shown as missing | Forward | 27 of 108 cr without a purpose stay visible instead of being spread |
 
@@ -3192,9 +3193,9 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with the losses of what it bought | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
-| [609] | One log and two counts | A worked page | Shown only | A single pilot can copy it |
+| [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |

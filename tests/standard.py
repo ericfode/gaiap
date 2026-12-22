@@ -465,7 +465,7 @@ def undone(cost, sold, back=None):
 
 
 def traced(steps):
-    pool, sold, lost = {}, collections.Counter(), collections.Counter()
+    pool, sold, lost, own = {}, collections.Counter(), collections.Counter(), collections.Counter()
     for kind, purpose, amount in steps:
         if kind == "in":
             pool[purpose] = pool.get(purpose, 0) + amount
@@ -477,7 +477,8 @@ def traced(steps):
                 sold[purpose] += part
             else:
                 lost[purpose or origin] += part
-    return pool, sold, lost
+                own[origin] += part
+    return pool, sold, lost, own
 
 
 def with_loose_ends(margin, loose):
@@ -2082,11 +2083,15 @@ class Examples(Text):
     def test_607_a_loss_belongs_to_what_it_came_from(self):
         bought, brings, sold = 100, 40, 50
         off = bought - brings
-        pool, cost, lost = traced([("in", "order", bought), ("lost", None, off), ("sold", "order", brings)])
-        self.assertEqual((pool, sold - cost["order"], sold - cost["order"] - lost["order"]), ({"order": 0}, sold - brings, sold - bought))
+        for named, stands in ((None, "order"), ("watch", "watch")):
+            pool, cost, lost, own = traced([("in", "order", bought), ("lost", named, off), ("sold", "order", brings)])
+            self.assertEqual((pool, sold - cost["order"], sold - cost["order"] - own["order"], lost[stands]), ({"order": 0}, sold - brings, sold - bought, off))
         self.has("607", f"An order buys 10 crates for {bought} cr. At the close bids would bring {brings} cr, so {bought} − {brings} = {off} cr are written off, and that entry names no purpose. "
                  f"A week later the order sells the crates for {sold} cr. That looks like {sold} − {brings} = {up(sold - brings)} cr. The {off} cr came from the order too. "
-                 f"With them it is {sold} − {brings} − {off} = {up(sold - bought)} cr, and the verdict is costs.")
+                 f"With them it is {sold} − {brings} − {off} = {up(sold - bought)} cr, and the verdict is costs. If the entry names the watch, the {off} cr stand there. "
+                 f"The {up(sold - brings)} cr of the order are \"at most\", and its verdict is unknown.")
+        self.has("607", "If the entry names another purpose, the loss stands there, and sentence 10 tests the one that it came from.")
+        self.row("607", "Losses of its own goods and lots that stand under another purpose (5)", "These losses too", "The cost has no limit")
         self.has("607", "What ends as lost or wasted and names no purpose belongs to the purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it.")
         self.has("108", "Never spread it over the known purposes. Only a loss takes its purpose from the thing that is lost ([607] (5)).")
         self.row("805", "Unexplained payment, missing goods, or less counted than booked", "It was a cost of this period, and of the purpose that the goods came from ([607] (5))", "It comes back")
@@ -2100,7 +2105,8 @@ class Examples(Text):
                 held += amount if kind == "in" else -amount
                 brought[purpose] += amount * (kind == "in")
                 steps.append((kind, purpose, amount))
-            pool, sold, lost = traced(steps)
+            pool, sold, lost, own = traced(steps)
+            self.assertEqual(own, traced([(kind, purpose if kind != "lost" else None, amount) for kind, purpose, amount in steps])[2])
             self.assertEqual(sum(pool.values()), held)
             self.assertEqual(sum(brought.values()), held + sold.total() + lost.total())
             self.assertTrue(all(part >= 0 for part in pool.values()))
@@ -2127,8 +2133,11 @@ class Examples(Text):
         guests, water, patron = 30, 40, 15
         self.assertTrue(guests + patron >= water > guests)
         self.has("607", f"Guests pay a shop {guests} cr for water that cost {water} cr, and a patron adds {patron} cr. {guests} + {patron} − {water} = {up(guests + patron - water)} cr, so the shop pays. "
-                 f"Without the patron it is {guests} − {water} = {up(guests - water)} cr, so it stands among the leaks as one that looks good.")
-        self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support and grants ([312]) are taken off",
+                 f"Without the patron it is {guests} − {water} = {up(guests - water)} cr, so it stands among the leaks as one that looks good. "
+                 "An insurance payment for something that the shop never lost would look the same.")
+        without_help = lambda margin, support, recoveries, losses: margin - support - max(0, recoveries - losses)
+        self.assertEqual([without_help(guests + patron - water, patron, 0, 0), without_help(guests + patron - water, 0, patron, 0), without_help(guests + patron - water, 0, patron, 20)], [-10, -10, 5])
+        self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off",
                  "What would the margin be at an independent price, or without help?")
 
     def test_607_hours_in_goods(self):

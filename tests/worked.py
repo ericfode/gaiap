@@ -1180,7 +1180,7 @@ class Reports(Books):
         self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
-        self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose(name, kind, "earn") for name in names])
+        self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
         said = [self.answer(f"pays:purpose:{name}") for name in names]
         return [(self.verdict(name), *(int(row[end]) // 100 for end in ("low", "high"))) for name, row in zip(names, said)]
 
@@ -1188,7 +1188,7 @@ class Reports(Books):
         self.says(607, "With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`.")
         self.says(805, "It was a cost of this period, and of the purpose that the goods came from ([607] (5))")
         crates = lambda name, time, amount, order="order-1": buy(name, time, "crate", 10, amount, purpose=order)
-        off = lambda amount: event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 10, amount)]}, place="aurora")
+        off = lambda amount, **at: event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 10, amount)]}, place="aurora", **at)
         found = [self.judged(crates("b", DAY, 100), off(60), sell("s", 3 * DAY, "crate", 10, 50, purpose="order-1"), cashed=-50)]
         claim = {"goods": [goods("crate", 10, 150)], "by": [line("receivable", 150, lot="claim-1")]}
         found.append(self.judged(crates("b", DAY, 100), event("s", "sell", 2 * DAY, claim, place="aurora", party="vega", purpose="order-1"),
@@ -1200,7 +1200,9 @@ class Reports(Books):
         both = [sell(f"s{order}", 3 * DAY, "crate", 10, 80, purpose=f"order-{order}") for order in (1, 2)]
         half = event("w", "impair", 2 * DAY, {"cause": "price", "goods": [goods("crate", 20, 40)]}, place="aurora")
         found.append(self.judged(crates("b1", DAY, 100), crates("b2", DAY, 60, "order-2"), half, *both, cashed=0, names=("order-1", "order-2")))
-        self.settles("D94", found, [[("costs", -50, -50)], [("costs", -100, -100)], [("costs", -40, -40)], [("unknown", -40, 10)], [("costs", -5, -5), ("pays", 5, 5)]])
+        self.says(607, "The +10 cr of the order are \"at most\", and its verdict is `unknown`.")
+        found.append(self.judged(crates("b", DAY, 100), off(60, purpose="watch"), sell("s", 3 * DAY, "crate", 10, 50, purpose="order-1"), cashed=-50))
+        self.settles("D94", found, [[("costs", -50, -50)], [("costs", -100, -100)], [("costs", -40, -40)], [("unknown", -40, 10)], [("costs", -5, -5), ("pays", 5, 5)], [("unknown", -50, 10)]])
 
     def test_607_a_forgotten_purpose(self):
         self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`.")
@@ -1215,14 +1217,14 @@ class Reports(Books):
         self.settles("D95", found[2:], [("unknown", -5, 20)])
 
     def test_607_a_patron(self):
-        self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good.")
+        self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.")
         leaks = []
-        for word, price in (("support", 30), ("grant", 30), ("support", 45)):
+        for word, price in (("support", 30), ("grant", 30), ("recovery", 30), ("support", 45)):
             helped = event("g", "collect", 2 * DAY, {"from": [{"as": word}], "to": [cash(15)]}, party="reserve", purpose="shop")
             self.close(begins(1000, goods("water", 4, 40, place="aurora")), sell("s", DAY, "water", 4, price, purpose="shop"), helped, count("c", 7 * DAY, 1015 + price), purposes=[purpose("shop", "standing", "earn")])
             self.assertEqual([self.verdict("shop"), self.answer("pays:purpose:shop")["value"]], ["pays", str(cr(price + 15 - 40))])
             leaks.append(len([row for row in self.flows["findings"] if row["purpose"] == "shop"]))
-        self.settles("D96", leaks, [1, 1, 0])
+        self.settles("D96", leaks, [1, 1, 1, 0])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),

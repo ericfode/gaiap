@@ -16,10 +16,10 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 417 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 36 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 17 |
-| open | Nobody can settle it with what is known | 7 |
+| open | Nobody can settle it with what is known | 8 |
 
 ## Known from the start
 
@@ -352,6 +352,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T31 | An officer leaves the purpose off the fuel receipts, and the route `pays` | Leader, lender | An entry without a purpose counts at its worst and at its best for each purpose that its pilot worked for | [805], [607] | settled, needs code |
 | T32 | A ship was lost weeks ago and still stands in the books at 80 cr. Goods are counted, ships are not | Lender, leader | Ships, facilities and rights are counted one by one, by their number | [203], [805] | settled, needs code |
 | T33 | A ship that nobody can show stands in one opening entry with the debts. In doubt both vanish together | Lender | In doubt every debt of an opening was there, and of its assets only the money that was counted since | [805] | settled, needs code |
+| T34 | The write-down of an order names the watch, and nobody asks a watch for a profit. The order `pays`, and the watch `serves` | Leader, lender | The margin of a purpose is worked out again with every loss of its own goods, whatever purpose the loss names | [607] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -507,6 +508,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O05 | Do the public counters count what their names say? | Verifier | Each verdict names the premise. The counter of exchange sales rose by exactly the posted fills in 58 of 65 cases. For most others there is only the word of the makers | [1104] | open |
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
 | O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Used only when nothing has a price, or for what the known prices leave. Volume or time may be better | [403.1] | open |
+| O08 | Was a receipt for the purpose that it names? | Leader | Only the pilot knows. A loss follows the thing, a trip its lot, and what names nothing is tested. Another name on the receipt of a fee stays possible | [1001], [607] | open |
 
 ## Where the text and the programs differ
 
@@ -624,9 +626,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D91 | An entry without a record, `close` | It happened or it did not, as a whole | What was sold and what it cost are taken apart: a sale for 200 cr of goods that cost 80 cr stands between −80 and 200 cr and not between 0 and 120 cr | [805] | settled, needs code |
 | D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | Only if the two have the same time and purpose | [805] | settled, needs code |
 | D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | It agrees like a count that the game answered, and nothing is in doubt | [203], [805] | settled, needs code |
-| D94 | A loss, a write-down, missing goods or a claim given up without a purpose, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst | It stands under no purpose. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
+| D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose by a pilot who also worked for a purpose, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
-| D96 | A purpose that pays only with support or grants, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows the support | [607] | settled, needs code |
+| D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
 | D97 | A thing for use that an unknown party sold above the independent price, `close` | At worst worth that price. Without a price it keeps its cost | No doubt at all | [805], [403] | settled, needs code |
 | D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The entry goes as a whole. 100 cr, a ship of 500 cr and a loan of 300 cr leave 0 at worst, and not −200 cr | [805] | settled, needs code |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | Nothing is said. If somebody does count one, the row is there | [203], [805] | settled, needs code |
