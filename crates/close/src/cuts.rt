@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::claims::{OURS, THEIRS, kind};
+use crate::claims::{OURS, PAY, THEIRS, kind};
 use crate::frame::{Frame, Trail, earning, ends, natural};
 use crate::rows::{Fields, given, heaviest, pair};
 use crate::tree::{Axis, Tree};
@@ -48,11 +48,11 @@ impl<'a> Cut<'a> {
                 }
                 lines.entry(f.head(cell)).or_insert_with(|| vec![0; size])[node] += gained;
             }
-            if class.element == Element::Asset { add(Sum::Holds, now.closing(cell)); }
-            if class.code == "memo:committed" && f.unit(cell) == "cr" { add(Sum::Committed, now.closing(cell)); }
-            match kind(f, cell) {
-                Some(OURS) => add(Sum::ToUs, now.closing(cell)),
-                Some(THEIRS) => add(Sum::ByUs, natural(class.element, now.closing(cell))),
+            match (axis, kind(f, cell)) {
+                (Axis::Purpose, Some(PAY)) if f.unit(cell) == "cr" => add(Sum::Committed, now.closing(cell)),
+                (Axis::Place, _) if class.element == Element::Asset => add(Sum::Holds, now.closing(cell)),
+                (Axis::Party, Some(OURS)) => add(Sum::ToUs, now.closing(cell)),
+                (Axis::Party, Some(THEIRS)) => add(Sum::ByUs, natural(class.element, now.closing(cell))),
                 _ => {}
             }
         }

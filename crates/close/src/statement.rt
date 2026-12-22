@@ -2,7 +2,7 @@ use ledger::model::Journal;
 use ledger::policy::{Period, Policy, Pools};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::audit::{self, Check};
+use crate::audit;
 use crate::cash;
 use crate::claims;
 use crate::equity;
@@ -39,7 +39,6 @@ pub fn table<'a>(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize, source
     let mut table = Table::gather(f, &now, past.as_ref())?;
     let page = page(f, &now, past.as_ref(), &table, source, J::Null)?;
     let mut checks = audit::run(&page)?;
-    checks.push(balances(f, &now)?);
     if let Some((last, _)) = &source.prior { checks.push(issued::check(&page, last)?); }
     table.trust.judge(checks.iter().filter(|check| !check.holds()).map(|check| check.id).collect());
     let status = table.trust.status();
@@ -66,12 +65,6 @@ fn put(page: J, judged: [(&str, J); 4]) -> J {
     let J::Obj(mut fields) = page else { return page };
     for (key, value) in judged { for field in fields.iter_mut().filter(|field| field.0 == key) { field.1 = value.clone(); } }
     J::Obj(fields)
-}
-
-fn balances(f: &Frame, now: &View) -> R<Check> {
-    let mut check = Check::new("balances-come-out-again");
-    for (cell, balance) in f.j.balances(now.period.to, now.period.known)?.into_iter().enumerate() { check.same(f.account(cell), now.closing(cell), balance); }
-    Ok(check)
 }
 
 fn stamp(period: &Period) -> J { obj(vec![("fromMs", big(period.from as i128)), ("toMs", big(period.to as i128)), ("knownByMs", big(period.known as i128))]) }

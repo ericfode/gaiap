@@ -1,5 +1,6 @@
 use ledger::model::Move;
 use ledger::policy::Period;
+use tally::Dated;
 use wire::R;
 use crate::frame::{Frame, Stage, stage};
 
@@ -9,6 +10,7 @@ pub struct View {
     pub debits: Vec<i128>,
     pub credits: Vec<i128>,
     pub flows: Vec<Flow>,
+    closing: Vec<i128>,
     stages: Vec<Stage>,
 }
 
@@ -28,32 +30,25 @@ pub struct Past {
 
 impl View {
     pub fn new(f: &Frame, period: Period) -> R<View> {
-        let size = f.cells().len();
         let stages: Vec<Stage> = (0..f.len()).map(|at| stage(f.entry(at), &period)).collect();
-        let mut view = View { period, opening: vec![0; size], debits: vec![0; size], credits: vec![0; size], flows: Vec::new(), stages };
+        let mut dated = Vec::new();
+        for at in (0..f.len()).filter(|at| matches!(stages[*at], Stage::Before | Stage::During)) {
+            let time = f.entry(at).effective.unwrap_or(period.to);
+            dated.extend(f.entry(at).moves.iter().map(|m| Dated { at: time, moved: tally::Move { amount: m.amount, from: m.from, to: m.to } }));
+        }
+        let sums = tally::period(&dated, period.from, period.to, &vec![0; f.cells().len()]).ok_or("A balance needs more than 128 bits, or the period ends before it begins")?;
+        let whole = |sums: Vec<u128>| sums.into_iter().map(|sum| sum as i128).collect();
+        let mut view = View { period, opening: sums.opening, debits: whole(sums.into), credits: whole(sums.out), closing: sums.closing, flows: Vec::new(), stages };
         for at in 0..f.len() {
-            for m in &f.entry(at).moves {
-                let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
-                match view.stages[at] {
-                    Stage::Before => {
-                        view.opening[from] -= amount;
-                        view.opening[to] += amount;
-                    }
-                    Stage::During => {
-                        view.credits[from] += amount;
-                        view.debits[to] += amount;
-                        view.follow(f, at, m)?;
-                    }
-                    Stage::Hidden | Stage::Undated => {}
-                }
-            }
+            if !view.during(at) { continue; }
+            for m in &f.entry(at).moves { view.follow(f, at, m)?; }
         }
         Ok(view)
     }
 
     pub fn turnover(&self, cell: usize) -> i128 { self.debits[cell] - self.credits[cell] }
 
-    pub fn closing(&self, cell: usize) -> i128 { self.opening[cell] + self.turnover(cell) }
+    pub fn closing(&self, cell: usize) -> i128 { self.closing[cell] }
 
     pub fn stage(&self, at: usize) -> Stage { self.stages[at] }
 
