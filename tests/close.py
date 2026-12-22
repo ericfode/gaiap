@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,8 @@ PROGRAM = Path(sys.argv.pop(1)).resolve()
 SEEDS = range(*map(int, sys.argv.pop(1).split("-"))) if len(sys.argv) > 1 and sys.argv[1][0].isdigit() else range(240)
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER, WEEKS = ROOT / "examples" / "close", ROOT / "examples" / "plates"
+DAY = 86_400_000
+GOODS = ("fuel", "ore", "plate", "hauler", "smelter")
 SCHEMA = Draft202012Validator(json.loads((ROOT / "schema" / "statement-v1.schema.json").read_text()))
 FALSE = {
     "trial-balances": ("plates", "trial/asset:cash|cr/debits", 1),
@@ -157,6 +160,81 @@ def twice(seed):
     return [f"seed {seed}, {line}" for line in out]
 
 
+def cr(amount):
+    whole, rest = divmod(abs(int(amount)), 100)
+    return "−" * (int(amount) < 0) + f"{whole:,}" + (f".{rest:02}" if rest else "")
+
+
+def told(page):
+    trust, total = page["trust"], lambda key: sum(int(row[key]) for row in page["position"] if row["element"] == "asset")
+    parts = lambda *amounts, sign=", ": sign.join(map(cr, amounts))
+    share = lambda amount: f"{int(amount) / 100:.2f}%"
+    yield [parts(trust["gaps"], trust["gaps"]), parts(trust["received"], trust["paid"], sign=" + "), share(trust["share"]), share(trust["limit"]), f"`{page['status']}`"]
+    for element in ("asset", "equity"):
+        for row in page["position"]:
+            if row["element"] == element:
+                yield [f"`{row['line']}`", *(cr(row[key]) for key in ("opening", "in", "out", "closing"))]
+        owned = ["**Owned**" if element == "asset" else "**Owed 0 + net assets**"]
+        yield owned + [f"**{cr(total('opening'))}**", "", "", f"**{cr(total('closing'))}**"]
+    for row in page["performance"]:
+        sign = 1 if row["element"] == "revenue" else -1
+        yield [f"`{row['line']}`", *(cr(sign * int(amount)) for amount in (row["prior"]["then"], row["amount"]))]
+    yield ["**`net`**", *(f"**{cr(result['net'])}**" for result in (page["result"]["prior"]["then"], page["result"]))]
+    yield ["of it `once`", *(cr(result["once"]) for result in (page["result"]["prior"]["then"], page["result"]))]
+    named = {"fuel": ": fuel", "ore": ": ore", "plates-2": ": fees of the smelter", "hauler": ": the fourth hauler", "plate": ""}
+    purse = page["liquidity"]
+    for activity in ("operating", "investing"):
+        for row in sorted((row for row in page["cash"] if row["activity"] == activity), key=lambda row: int(row["amount"]) < 0):
+            merged = {named[part.get("item", part.get("lot"))]: part for part in row["detail"]}
+            for name in merged:
+                yield [f"`{row['line']}`{name}", *(cr(row[key] if len(merged) == 1 else merged[name][key]) for key in ("in", "out")), ""]
+        yield [f"**`{activity}`**", "", "", f"**{cr(purse[activity])}**"]
+    yield [f"**More in the purse: {cr(purse['closing'])} − {cr(purse['opening'])}**", "", "", f"**{cr(int(purse['closing']) - int(purse['opening']))}**"]
+    for row in page["equity"]:
+        if int(row["amount"]):
+            yield [f"`{row['line']}`", cr(row["amount"])]
+    ways = lambda units: ", ".join(f"{amount} `{way}`" for way, amount in units.items())
+    signed = lambda units: units.replace("-", "−")
+    for row in sorted(page["resources"], key=lambda row: (GOODS.index(row["item"]), row["cost"].get("moved", "0"), "place" in row)):
+        yield [row["item"], row.get("place", "in space"), row["opening"], ways(row["in"]), ways(row["out"]), signed(row["moved"]), row["closing"], cr(row["cost"]["closing"])]
+    for row in page["purposes"]:
+        yield [row["id"] + (f", for {row['parent']}" if "parent" in row else ""), *(cr(row[key]) for key in ("revenue", "cost", "net"))]
+    for row in page["hours"]:
+        yield [row["ship"].removeprefix("ship:"), " ".join(row["pilots"]), *(f"{int(row[key]) // 3_600_000} h" for key in ("working", "owned", "notRecorded"))]
+    for row in page["questions"]:
+        yield [f"`{row['kind']}`", row["purpose"], f"{row['amount']} {row['item']}", row["ask"]]
+
+
+def resolved(part):
+    while "$ref" in part:
+        part = SCHEMA.schema["$defs"][part["$ref"].rsplit("/", 1)[1]]
+    return part
+
+
+def names(part):
+    part = resolved(part)
+    for inner in (*part.get("anyOf", ()), *([part["items"]] if "items" in part else ())):
+        yield from names(inner)
+    for name, inner in part.get("properties", {}).items():
+        yield name
+        yield from names(inner)
+
+
+def choices(part):
+    part = resolved(part)
+    yield from part.get("enum", ())
+    for inner in (*part.get("anyOf", ()), *([part["items"]] if "items" in part else ()), *part.get("properties", {}).values()):
+        yield from choices(inner)
+
+
+def part_of(small, large):
+    if isinstance(small, dict):
+        return isinstance(large, dict) and all(key in large and part_of(value, large[key]) for key, value in small.items())
+    if isinstance(small, list):
+        return isinstance(large, list) and all(any(part_of(value, other) for other in large) for value in small)
+    return small == large
+
+
 class Examples(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -233,6 +311,52 @@ class Random(unittest.TestCase):
         with ProcessPoolExecutor(4) as pool:
             problems = [line for lines in pool.map(twice, SEEDS) for line in lines]
         self.assertEqual(problems[:5], [])
+
+
+class Guide(unittest.TestCase):
+    TEXT = (ROOT / "docs" / "statement.md").read_text()
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as room:
+            (Path(room) / "examples").symlink_to(ROOT / "examples")
+            commands = "\n".join(re.findall(r"```sh\n(.*?)```", cls.TEXT, re.S))
+            cls.done = subprocess.run(["bash", "-euc", commands], cwd=room, text=True, capture_output=True)
+            cls.page = json.loads((Path(room) / "week-2.json").read_text())
+
+    def rows(self, first, last):
+        tables = re.findall(r"(?:^\|.*\n)+", self.TEXT.split(f"## {first}\n")[1].split(f"\n## {last}\n")[0] + "\n", re.M)
+        return [[cell.strip() for cell in row.strip("|").split("|")] for table in tables for row in table.splitlines()[2:]]
+
+    def test_the_commands_run_and_the_tables_show_what_they_print(self):
+        self.assertEqual((self.done.returncode, self.done.stderr), (0, ""))
+        self.assertEqual(json.loads(self.done.stdout)["holds"], True)
+        self.assertEqual(self.rows("Week 2 of Lantern, from top to bottom", "Every line"), list(told(self.page)))
+
+    def test_every_line_is_explained(self):
+        words = lambda rows, width: set(re.findall(r"`([^`]+)`", " ".join(cell for row in rows for cell in row[:width])))
+        table, checks = self.rows("Every line", "What must hold"), self.rows("What must hold", "Good to know")
+        chart = (ROOT / "crates" / "ledger" / "src" / "chart.rt").read_text()
+        known = set(re.findall(r"(?:Asset|Liability|Equity|Revenue|Expense|Held|In|Out), \"([a-z-]+)\"", chart))
+        for name, part in resolved(SCHEMA.schema["oneOf"][0])["properties"].items():
+            known |= {name, *names(part), *choices(part)}
+        self.assertEqual(sorted(known - words(table, 3) - words(checks, 1)), [])
+        self.assertEqual(sorted((words(table, 2) | words(checks, 1)) - known), [])
+
+    def test_the_sample_of_the_formats_is_printed_like_that(self):
+        section = (ROOT / "docs" / "formats.md").read_text().split("## gaiap-statement/1\n")[1].split("\n## ")[0]
+        page, check = [json.loads(text) for text in re.findall(r"```json\n(.*?)```", section, re.S)]
+        self.assertEqual([part_of(page, self.page), part_of(check, json.loads(self.done.stdout))], [True, True])
+
+    def test_the_examples_are_listed_with_their_answers(self):
+        listed = re.findall(r"^\| \[([\w-]+)\]\(\1\) .*?\| ([^|]*) \|$", (FOLDER / "README.md").read_text(), re.M)
+        self.assertEqual(sorted(name for name, _ in listed), sorted(path.parent.name for path in FOLDER.glob("*/expect.json")))
+        for name, answer in listed:
+            values = set(re.findall(r"-?\d+", (FOLDER / name / "expect.json").read_text()))
+            shown = {form for value in map(int, values) for form in (str(value), cr(abs(value)), f"{abs(value) / 100:.2f}", str(value // 3_600_000), str(value // DAY))}
+            for number in re.findall(r"(?<![\w-])\d[\d,.]*\d|(?<![\w-])\d", answer):
+                with self.subTest(name, number=number):
+                    self.assertIn(number, shown)
 
 
 class Refusals(unittest.TestCase):
