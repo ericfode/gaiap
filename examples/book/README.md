@@ -138,7 +138,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 
 | What happened | Say | Moves | Ids |
 |---|---|---|---|
-| Queue a job | `begin` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved` | f41 |
+| Queue a job. `makes` says what it will give, `with` which machine does it | `begin` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved` | f41 |
 | A run starts | `use` + `spend` | `asset:stock → asset:wip`<br/>`asset:restricted → asset:wip`<br/>`liability:payable → asset:wip`<br/>`held:reserved → held:job` | f42 to f44 |
 | A run ends | `yield` | `asset:wip → asset:stock`<br/>`held:job → out:spent`<br/>`in:made → held:free` | f45 |
 | Cancel a job | `begin` + `spend` + `close` | `asset:cash → asset:restricted`<br/>`held:free → held:reserved`<br/>`asset:restricted → asset:wip`<br/>`asset:restricted → asset:cash`<br/>`asset:wip → expense:waste`<br/>`held:reserved → held:free` | f46 to f48 |

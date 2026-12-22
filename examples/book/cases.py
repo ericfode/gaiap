@@ -227,10 +227,10 @@ case("306", "306-a-job", "A job for 10 plates has cost 70 cr and still needs 5 c
      {"cr equity:opening": -170_00, "cr asset:cash place=treasury": 95_00, "cr asset:stock place=foundry item=plate": 60_00,
       "cr expense:impairment:price place=foundry lot=job-1 purpose=refining": 15_00},
      start(goods=[good("ore", 35, 70_00, **FOUNDRY)]),
-     ("begin", {"as": "job", "goods": [good("ore", 35)], "from": FOUNDRY}, {**FOUNDRY, "lot": "job-1", "purpose": "refining"}),
+     ("begin", {"as": "job", "goods": [good("ore", 35)], "from": FOUNDRY, "makes": [good("plate", 10)], "committed": str(5_00)}, {**FOUNDRY, "lot": "job-1", "purpose": "refining"}),
      ("use", {"goods": [good("ore", 35)], "from": {"lot": "job-1"}}, {"lot": "job-1"}),
      ("impair", {"plant": [asset("job-1", 15_00)], "cause": "price"}),
-     ("spend", {"by": [cash(5_00)], "into": [into("job-1", "fee")]}),
+     ("spend", {"by": [cash(5_00)], "into": [into("job-1", "fee")]}, {"lot": "job-1"}),
      ("yield", {"goods": [good("plate", 10)], "final": True}, {"lot": "job-1"}))
 
 case("307", "307-permit", "A permit for 30 days costs 60 cr. 10 days pass", "60 × 10 ÷ 30 = 20 used, 40 left",

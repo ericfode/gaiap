@@ -168,6 +168,7 @@ impl<'a> Moment<'a> {
         let ends = kind == "close" || kind == "yield" && d.last;
         if kind == "begin" { tie.opens(e.at.lot); } else if ends { tie.ends(e.at.lot); } else { tie.needs(e.at.lot); }
         if kind == "amend" { tie.amends(e.at.lot); }
+        tie.needs(d.with);
         if kind == "wear" || kind == "yield" { tie.draws.push(Well::Cost(e.at.lot)); }
         for line in d.by.iter().chain(&d.back) {
             if self.books.j.text(line.account) == "asset:restricted" { tie.needs(line.own.lot.or(e.at.lot)); }

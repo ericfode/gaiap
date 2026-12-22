@@ -84,12 +84,12 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | We finished a service | [`earn`](#earn) | **services by** charges total |
 | We got something without paying | [`gain`](#gain) | **how** goods plant to |
 | Own things changed their place | [`move`](#move) | goods plant cash from to |
-| Something starts that will take time | [`begin`](#begin) | **as** goods cash from committed promised claimed exposed dueMs life residual |
+| Something starts that will take time | [`begin`](#begin) | **as** goods cash from makes with committed promised claimed exposed dueMs life residual |
 | Goods were used up | [`use`](#use) | **goods** from into |
 | A cost was paid or is now owed | [`spend`](#spend) | **by** into back |
 | Work brought something | [`yield`](#yield) | how goods plant used into left final to |
 | It is over | [`close`](#close) | to cash into |
-| Its terms changed | [`amend`](#amend) | committed promised claimed exposed dueMs life residual |
+| Its terms changed | [`amend`](#amend) | makes committed promised claimed exposed dueMs life residual |
 | Part of its life is used up | [`wear`](#wear) | **units** into |
 | Money came in for something else than a sale | [`collect`](#collect) | **from to** |
 | Money went out for something else than a cost | [`pay`](#pay) | **from to** |
@@ -176,6 +176,14 @@ flowchart LR
 | `prepaid` | A policy or fee paid ahead | | | `asset:advance` | |
 
 Every open job, trip, order and shipment leaves a mark in `memo:open`, so that the [close](formats.md) can list it with its age. It goes when the lot ends.
+
+| `begin` can also say | Example | The mark | It goes |
+|---|---|---|---|
+| What a job gives if all goes well | `"makes":[{"item":"plate","units":"10"}]` | 10 plates in `memo:open:product` | With each `yield`, and at the end |
+| What it still costs | `"committed":"500"` | 5.00 cr in `memo:committed` | With each payment that names the lot in `at`, and at the end |
+| Which ship or machine does it | `"with":"ship-1"` | One for `ship-1` in `memo:open:busy` | When the job or trip ends, or the ship is lost |
+
+These marks are neither stock nor cost. They are there so that a report can test a job by what its products would bring ([306](../STANDARD.md)), and find ships that nobody flies ([607](../STANDARD.md)). `amend` states anew what is still to come.
 
 ## Each kind and its moves
 
@@ -319,7 +327,7 @@ A place, a hold, a wallet and a lot are all places to be.
 ### `begin`
 
 ```json
-{"id":"queue-1","kind":"begin","at":{"lot":"job-1","place":"foundry","purpose":"plates","actor":"pilot-2"},"data":{"as":"job","goods":[{"item":"ore","units":"30"}],"cash":[{"place":"treasury","amount":"900"}],"from":{"place":"foundry"}}}
+{"id":"queue-1","kind":"begin","at":{"lot":"job-1","place":"foundry","purpose":"plates","actor":"pilot-2"},"data":{"as":"job","goods":[{"item":"ore","units":"30"}],"cash":[{"place":"treasury","amount":"900"}],"from":{"place":"foundry"},"makes":[{"item":"plate","units":"10"}]}}
 ```
 
 | What | From | To | Here |
@@ -330,6 +338,8 @@ A place, a hold, a wallet and a lot are all places to be.
 | Price of a right or a policy | `asset:cash` | `asset:right`, `asset:advance` | |
 | Goods of others | `custody:owner` | `held:custody` | |
 | Mark of an open lot | `memo:contra` | `memo:open` | 1 lot |
+| Goods that a job will give, `makes` | `memo:contra` | `memo:open` | 10 plate |
+| Mark of the ship or machine, `with` | `memo:contra` | `memo:open` | |
 | Stated promises and exposures | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | |
 
 ### `use`
@@ -384,6 +394,7 @@ Say `final`, or say in `left` how much of the lot is still to come.
 | Own goods that landed, their cost | `asset:stock` | `asset:stock` | |
 | Those goods | *state* | *state* | |
 | An asset taken apart | `held:service` | `out:spent` | |
+| Marks of what has come and of a lot that ends | `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` | 10 plate, 1 lot |
 
 ### `close`
 
@@ -404,6 +415,7 @@ What still lies in the lot goes back. Cost that is left needs an `into`.
 | Goods of others go back | `held:custody` | `custody:owner` | |
 | An asset, right or policy ends, what is left of its cost | `asset:plant`, `asset:right`, `asset:advance` | *cost* | |
 | The asset | `held:service` | `out:used`, `out:given`, `out:lost`, `held:job`, `held:free` | |
+| Marks of the lot | `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` | 1 lot |
 
 ### `amend`
 
@@ -415,8 +427,8 @@ The ship will last 60 more jumps and then bring 60 cr.
 
 | What | From | To | Here |
 |---|---|---|---|
-| A figure rises | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life` | |
-| A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life` | `memo:contra` | 40 jumps |
+| A figure rises | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | |
+| A figure falls | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed`, `memo:due`, `memo:life`, `memo:open` | `memo:contra` | 40 jumps |
 
 ### `wear`
 

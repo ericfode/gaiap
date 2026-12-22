@@ -318,6 +318,44 @@ class Kinds(Case):
             "item:plate in:made foundry job-1 plates pilot-1": -4, "item:plate in:made foundry job-1 plates": -1,
             "item:slag held:free foundry": 1, "item:slag in:made foundry job-1 plates pilot-1": -1})
 
+    def test_a_job_says_what_it_will_give_and_still_costs(self):
+        job, foundry = {"lot": "job-1"}, {"place": "foundry"}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 30, 6000)], "by": [CASH]}, foundry),
+                event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 30)], "from": foundry, "makes": [goods("plate", 10), goods("scrap", 2)], "committed": "500"},
+                      {**job, **foundry, "purpose": "plates"}),
+                event("u", "use", 3, {"goods": [goods("ore", 30)], "from": job}, job),
+                event("y", "yield", 4, {"goods": [goods("plate", 4), goods("slag", 1)], "left": "8"}, job),
+                event("f", "spend", 5, {"by": [{**CASH, "amount": "200"}], "into": [{"to": "job-1", "as": "fee"}]}, job),
+                event("m", "amend", 6, {"makes": [goods("plate", 5)]}, job),
+                event("z", "yield", 7, {"goods": [goods("plate", 9)], "final": True}, job)]
+        plate, scrap, cost = (f"{unit} {account} job-1 plates" for unit, account in (("item:plate", "memo:open:product foundry"), ("item:scrap", "memo:open:product foundry"), ("cr", "memo:committed")))
+        marks = lambda rows: {key: value for key, value in balances(self.book(rows)).items() if key.split()[1] in ("memo:open:product", "memo:committed")}
+        self.assertEqual([marks(rows[:count]) for count in range(3, 9)], [
+            {plate: 10, scrap: 2, cost: 500}, {plate: 10, scrap: 2, cost: 500}, {plate: 6, scrap: 2, cost: 500}, {plate: 6, scrap: 2, cost: 300}, {plate: 5, cost: 300}, {}])
+        changed = self.book(rows)[6]["moves"]
+        self.assertEqual([(move["unit"], move["amount"], move["from"]["account"], move["to"]["account"]) for move in changed],
+                         [("item:plate", "1", "memo:open:product", "memo:contra"), ("item:scrap", "2", "memo:open:product", "memo:contra")])
+        self.assertEqual(marks([*rows[:4], event("c", "close", 5, {"into": [{"as": "waste"}]}, job)]), {})
+
+    def test_a_trip_names_the_ship_that_flies_it(self):
+        ship = event("z", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "30000"}], "by": [CASH]}, {"place": "aurora"})
+        trip = lambda name, lot, time: event(name, "begin", time, {"as": "run", "with": "ship-1"}, {"lot": lot, "place": "aurora", "purpose": "haul"})
+        over = lambda name, lot, time: event(name, "close", time, {}, {"lot": lot})
+        busy = lambda *rows: balances(self.book([START, ship, *rows]), {"count"}).get("count memo:open:busy aurora ship-1 haul", 0)
+        rows = [trip("a", "trip-1", 1), trip("b", "trip-2", 5), over("c", "trip-1", 6), over("d", "trip-2", 7)]
+        self.assertEqual([busy(*rows[:count]) for count in range(1, 5)], [1, 2, 1, 0])
+        lost = event("l", "lose", 5, {"cause": "raid", "plant": [{"lot": "ship-1"}]}, {"purpose": "haul"})
+        after = self.book([START, ship, rows[0], lost, rows[2]])
+        self.expect(after, {}, "count")
+        self.assertEqual([sum(move["from"]["account"] == "memo:open:busy" for move in entry["moves"]) for entry in after[-2:]], [1, 0])
+        aurora = {"place": "aurora"}
+        launched = self.book([START, event("x", "buy", 1, {"goods": [goods("drone", 1, 900)], "by": [CASH]}, aurora),
+                              event("a", "begin", 2, {"as": "run", "with": "drone-1"}, {"lot": "trip-1", **aurora}),
+                              event("y", "begin", 2, {"as": "plant", "goods": [goods("drone", 1)], "from": aurora}, {"lot": "drone-1", **aurora}),
+                              event("z", "spend", 2, {"by": [{**CASH, "amount": "100"}], "into": [{"as": "fee"}]}, aurora)])
+        self.assertEqual([entry["id"] for entry in launched[-3:]], ["y", "a", "z"])
+        self.assertEqual(balances(launched, {"count"})["count memo:open:busy aurora drone-1"], 1)
+
     def test_run_gives_its_fuel_wear_and_labour_to_what_it_lands(self):
         entries = self.book([
             START,
@@ -2071,7 +2109,16 @@ class Refused(Case):
             "guest goods overdrawn": (event("x", "move", 5, {"goods": [goods("glass", 6)], "from": {"lot": "crate-1"}, "to": {"place": "aurora"}}), "Nobody entrusted that many"),
             "same place": (event("x", "move", 5, {"goods": [goods("ore", 1)], "from": {"place": "foundry"}, "to": {"place": "foundry"}}), "two different holdings"),
             "several uses": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}, {"as": "aid"}]}, {"place": "foundry"}), "several uses need weights"),
-            "no stock to carry it": (self.spend(into={"as": "stock", "item": "gas", "place": "foundry"}), "No gas is left there to carry this cost")},
+            "no stock to carry it": (self.spend(into={"as": "stock", "item": "gas", "place": "foundry"}), "No gas is left there to carry this cost"),
+            "a trip that promises goods": (event("x", "begin", 5, {"as": "run", "makes": [goods("ore", 9)]}, {"lot": "run-2"}), "Only a job says what it makes"),
+            "a trip that promises goods later": (event("x", "amend", 5, {"makes": [goods("ore", 9)]}, {"lot": "run-1"}), "Only a job says what it makes"),
+            "goods to come that cost something": (event("x", "amend", 5, {"makes": [goods("plate", 1, 9)]}, at), "makes: Unexpected field amount"),
+            "goods to come without a number": (event("x", "amend", 5, {"makes": [goods("plate", None)]}, at), "Goods need at least one unit"),
+            "no goods to come": (event("x", "amend", 5, {"makes": [goods("plate", 0)]}, at), "Goods need at least one unit"),
+            "a ship nobody has": (event("x", "begin", 5, {"as": "run", "with": "ship-9"}, {"lot": "run-2"}), "ship-9 is no ship or machine of these books"),
+            "a job as a ship": (event("x", "begin", 5, {"as": "run", "with": "job-1"}, {"lot": "run-2"}), "job-1 is no ship or machine of these books"),
+            "an order with a ship": (event("x", "begin", 5, {"as": "bid", "with": "job-1"}, {"lot": "bid-2"}), "Only a job, a trip or a building site has a ship or a machine"),
+            "a ship named later": (event("x", "amend", 5, {"with": "ship-1", "committed": "1"}, at), "Unexpected field with")},
             [ore, job, bid, run, guest])
 
     def test_plant_used_against_its_nature(self):
@@ -3073,7 +3120,8 @@ class Bazaar:
     def __init__(self, pick):
         self.pick, self.rows, self.serial = pick, [event("start", "open", 0, {
             "balances": [{**CASH, "amount": "50000"}, {"as": "receivable", "lot": "old-1", "party": "vega", "amount": "70"}],
-            "goods": [goods(item, 600, 600 * price, place=place) for place in ("aurora", "foundry", "quarry") for item, price in (("ore", 9), ("fuel", 21), ("kit", 40))]})], 0
+            "goods": [goods(item, 600, 600 * price, place=place) for place in ("aurora", "foundry", "quarry") for item, price in (("ore", 9), ("fuel", 21), ("kit", 40))],
+            "plant": [{"lot": "tug-1", "item": "tug", "place": "quarry", "amount": "400"}]})], 0
 
     def add(self, kind, time, data, at=None, solid=False):
         self.serial += 1
@@ -3142,7 +3190,7 @@ class Bazaar:
 
     def trip(self, t):
         lot, at = self.name("run"), {"purpose": "mine", "actor": "pilot-2"}
-        self.add("begin", t(), {"as": "run"}, {"lot": lot, "place": "quarry", **at})
+        self.add("begin", t(), {"as": "run", "with": "tug-1"}, {"lot": lot, "place": "quarry", **at})
         self.add("use", t(), {"goods": [goods("fuel", self.pick.randint(1, 8))], "from": {"place": "aurora"}}, {"lot": lot, **at})
         self.add("spend", t(), {"by": [{"as": "payable:stipend", "lot": self.name("pay"), "party": "pilot-2", "amount": self.some(90)}],
                                 "into": [{"to": lot, "as": "labor"}]}, at)
@@ -3151,9 +3199,11 @@ class Bazaar:
 
     def job(self, t):
         lot = self.name("job")
-        self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}}, {"lot": lot, "place": "foundry", "purpose": "plates"})
+        self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}, "makes": [goods("plate", self.pick.randint(1, 5))], "committed": "40"},
+                 {"lot": lot, "place": "foundry", "purpose": "plates"})
         self.add("use", t(), {"goods": [goods("ore", 4)], "from": {"lot": lot}}, {"lot": lot}, solid=True)
         self.add("impair", t(), {"plant": [{"lot": lot, "amount": self.some(9)}], "cause": "price"})
+        self.add("amend", t(), {"makes": [goods("plate", 3), goods("slag", 2)]}, {"lot": lot})
         self.add("yield", t(), {"used": [goods("ore", 6), goods("fuel", 1)], "goods": [goods("plate", 2), goods("slag", 1)], "left": "6"}, {"lot": lot})
         if self.pick.random() < 0.7:
             self.add("close", t(), {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "1"}, {"as": "idle", "weight": "2"}]}, {"lot": lot})

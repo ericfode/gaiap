@@ -32,14 +32,14 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     priced(if known { "recover" } else { kind }, d.goods.iter().chain(d.plant.iter().map(|p| &p.goods)))?;
     priced("use", d.used.iter().chain(d.traded.iter().map(|p| &p.goods)))?;
     fitting(kind, e)?;
-    let some = d.goods.iter().chain(&d.used).all(|g| matches!(g.units, Some(units) if units > 0));
+    let some = d.goods.iter().chain(&d.used).chain(&d.makes).all(|g| matches!(g.units, Some(units) if units > 0));
     require(kind == "count" || some, "Goods need at least one unit")?;
     require(kind == "void" || says(e), "The event says nothing")
 }
 
 fn stated(d: &Deed) -> u128 {
     let assets = || d.plant.iter().chain(&d.traded);
-    let goods = d.goods.iter().chain(&d.used).chain(assets().map(|p| &p.goods));
+    let goods = d.goods.iter().chain(&d.used).chain(&d.makes).chain(assets().map(|p| &p.goods));
     let lines = d.services.iter().chain(&d.charges).chain(&d.balances).chain(&d.claims).chain(&d.by).chain(&d.back).chain(&d.into).chain(&d.cash);
     let goods: u128 = goods.map(|g| g.units.unwrap_or(0) as u128 + g.price.known() as u128).sum();
     let lines: u128 = lines.map(|l| l.price.known() as u128 + l.weight.unwrap_or(0) as u128).sum();
@@ -117,7 +117,7 @@ fn priced<'a>(kind: &str, lines: impl Iterator<Item = &'a Goods>) -> R<()> {
 fn says(e: &Event) -> bool {
     let (d, t) = (&e.deed, &e.deed.terms);
     let terms = [t.committed, t.promised, t.claimed, t.exposed, t.due, t.residual].iter().any(|v| v.is_some()) || t.life.is_some();
-    let lists = d.goods.len() + d.used.len() + d.plant.len() + d.traded.len() + d.services.len() + d.balances.len() + d.claims.len() + d.by.len()
+    let lists = d.goods.len() + d.used.len() + d.makes.len() + d.plant.len() + d.traded.len() + d.services.len() + d.balances.len() + d.claims.len() + d.by.len()
         + d.into.len() + d.cash.len() + d.raws.len();
     lists > 0 || terms || d.units.is_some() || ["begin", "close", "yield"].contains(&KINDS[e.kind].name)
 }

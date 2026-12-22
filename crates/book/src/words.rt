@@ -14,8 +14,8 @@ const fn kind(name: &'static str, about: bool, needs: &'static [&'static str], t
 
 pub static KINDS: [Kind; 24] = [
     kind("open", false, &[], &["balances", "goods", "plant", "into"]),
-    kind("begin", true, &["as"], &["goods", "cash", "from", "committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
-    kind("amend", true, &[], &["committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
+    kind("begin", true, &["as"], &["goods", "cash", "from", "makes", "with", "committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
+    kind("amend", true, &[], &["makes", "committed", "promised", "claimed", "exposed", "dueMs", "life", "residual"]),
     kind("gap", false, &["how"], &["goods", "cash"]),
     kind("buy", false, &[], &["goods", "plant", "give", "charges", "by", "back", "to", "total"]),
     kind("gain", false, &["how"], &["goods", "plant", "to"]),
@@ -64,10 +64,13 @@ pub static SHELLS: [Shell; 13] = [
     Shell { name: "prepaid", stores: false, held: "", used: "", cost: "asset:advance", made: "" },
 ];
 
+pub const JOB: usize = 0;
 pub const RUN: usize = 1;
 pub const PARCEL: usize = 3;
 pub const CUSTODY: usize = 9;
 pub const PLANT: usize = 10;
+pub const BUSY: &str = "memo:open:busy";
+pub const PRODUCT: &str = "memo:open:product";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Table {

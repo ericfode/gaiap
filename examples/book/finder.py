@@ -97,7 +97,9 @@ row("Receive goods as a gift", ["in:given → held:free"], ("gain", {"how": "giv
 
 SECTION = "Making"
 row("Queue a job", ["asset:cash → asset:restricted", "held:free → held:reserved"],
-    ("begin", {"as": "job", "goods": [good("ore", 30)], "cash": [till(900)], "from": FOUNDRY}, {**FOUNDRY, "lot": "job-1", "purpose": "refining", "actor": "pilot-2"}))
+    ("begin", {"as": "job", "goods": [good("ore", 30)], "cash": [till(900)], "from": FOUNDRY, "makes": [good("plate", 12)], "with": "mill-1"},
+     {**FOUNDRY, "lot": "job-1", "purpose": "refining", "actor": "pilot-2"}),
+    note="`makes` says what it will give, `with` which machine does it")
 row("A run starts", ["asset:stock → asset:wip", "asset:restricted → asset:wip", "liability:payable → asset:wip", "held:reserved → held:job"],
     ("use", {"goods": [good("ore", 20)], "from": {"lot": "job-1"}}, {"lot": "job-1"}),
     ("spend", {"by": [line("escrow", 600)], "into": [into("job-1", "fee")]}, {"lot": "job-1"}),

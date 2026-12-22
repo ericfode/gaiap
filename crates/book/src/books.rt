@@ -27,6 +27,7 @@ pub struct Lot {
     pub open: bool,
     pub fed: bool,
     pub at: Dims,
+    pub with: Sym,
     pub life: Sym,
     pub residual: u64,
     pub worn: Worn,
@@ -153,7 +154,7 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 } }
+        Lot { shell, open: true, fed: false, at, with: NONE, life: NONE, residual: 0, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 } }
     }
 }
 

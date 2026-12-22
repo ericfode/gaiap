@@ -52,7 +52,7 @@ class Lantern:
 
     def mine(self, number, day):
         lot, at = f"mine-{number}", "place=quarry purpose=mine-ore actor=pilot-2"
-        self.tell(f"{lot}-start", f"{day} 06:00", "begin", {"as": "run"}, f"{at} lot={lot}")
+        self.tell(f"{lot}-start", f"{day} 06:00", "begin", {"as": "run", "with": "ship:miner-1"}, f"{at} lot={lot}")
         self.fuel(lot, f"{day} 06:00", 20, "quarry", at)
         self.wear(lot, f"{day} 06:00", "ship:miner-1", 2, at)
         self.tell(f"{lot}-land", f"{day} 13:00", "yield", {"goods": [good("ore", 200)], "to": QUARRY, "final": True}, f"{at} lot={lot}", {"quarry ore": 200})
@@ -60,14 +60,14 @@ class Lantern:
 
     def haul(self, number, day, ship):
         lot, at = f"haul-{number}", "purpose=haul-ore actor=pilot-4"
-        self.tell(f"{lot}-start", f"{day} 06:00", "begin", {"as": "run", "goods": [good("ore", 200)], "from": QUARRY}, f"{at} lot={lot}", {"quarry ore": -200})
+        self.tell(f"{lot}-start", f"{day} 06:00", "begin", {"as": "run", "goods": [good("ore", 200)], "from": QUARRY, "with": ship}, f"{at} lot={lot}", {"quarry ore": -200})
         self.fuel(lot, f"{day} 06:00", 10, "quarry", at)
         self.wear(lot, f"{day} 06:00", ship, 2, at)
         self.tell(f"{lot}-land", f"{day} 12:00", "yield", {"how": "landed", "goods": [good("ore", 200)], "to": FOUNDRY, "final": True}, f"{at} lot={lot}", {"foundry ore": 200})
 
     def smelt(self, number, day):
         lot, at = f"plates-{number}", "place=foundry purpose=make-plates actor=pilot-3"
-        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("ore", 200), good("fuel", 10)], "from": FOUNDRY}, f"{at} lot={lot}",
+        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("ore", 200), good("fuel", 10)], "from": FOUNDRY, "makes": [good("plate", 40)], "with": "smelter-1"}, f"{at} lot={lot}",
                   {"foundry ore": -200, "foundry fuel": -10})
         self.wear(lot, f"{day} 08:00", "smelter-1", 1, at)
         self.tell(f"{lot}-done", f"{day} 16:00", "yield", {"used": [good("ore", 200), good("fuel", 10)], "goods": [good("plate", 40)], "to": FOUNDRY, "final": True},
@@ -76,7 +76,7 @@ class Lantern:
 
     def lamps(self, number, day):
         lot, at = f"lamps-{number}", "place=foundry purpose=lamps actor=pilot-3"
-        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)], "from": FOUNDRY}, f"{at} lot={lot}",
+        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)], "from": FOUNDRY, "makes": [good("lamp", 10)]}, f"{at} lot={lot}",
                   {"foundry plate": -10, "foundry crystal": -10})
         self.tell(f"{lot}-glass", f"{day} 08:00", "spend", {"by": [cash(10 * CR)], "into": [into(lot, "supplies")]}, f"{at} party=kestrel", {"treasury": -10 * CR})
         self.tell(f"{lot}-done", f"{day} 14:00", "yield", {"used": [good("plate", 10), good("crystal", 10)], "goods": [good("lamp", 10)], "to": FOUNDRY, "final": True},
@@ -88,7 +88,7 @@ class Lantern:
         self.tell(f"{lot}-buy", f"{day} 06:30", "buy", {"goods": [good("tea", 10, 50 * CR)], "by": [cash(place=purse)]}, f"{at} place=aurora party=kestrel",
                   {purse: -50 * CR, "aurora tea": 10})
         self.fill(f"{day} 06:30", "kestrel", "pilot-5", "tea", 10, 5, "aurora", "sell")
-        self.tell(f"{lot}-start", f"{day} 07:00", "begin", {"as": "run", "goods": [good("tea", 10)], "from": AURORA}, f"{at} lot={lot}", {"aurora tea": -10})
+        self.tell(f"{lot}-start", f"{day} 07:00", "begin", {"as": "run", "goods": [good("tea", 10)], "from": AURORA, "with": "ship:scout-1"}, f"{at} lot={lot}", {"aurora tea": -10})
         self.fuel(lot, f"{day} 07:00", 12, "aurora", at)
         self.wear(lot, f"{day} 07:00", "ship:scout-1", 2, at)
         self.tell(f"{lot}-land", f"{day} 13:00", "yield", {"how": "landed", "goods": [good("tea", 10)], "to": BOREALIS, "final": True}, f"{at} lot={lot}", {"borealis tea": 10})
@@ -106,7 +106,7 @@ class Lantern:
     def ship(self, number, depart, arrive, craft, plates, lamps=0):
         lot, at = f"trip-{number}", "purpose=sell-plates actor=pilot-4"
         load = [("plate", plates)] + ([("lamp", lamps)] if lamps else [])
-        self.tell(f"{lot}-start", depart, "begin", {"as": "run", "goods": [good(item, units) for item, units in load], "from": FOUNDRY}, f"{at} lot={lot}",
+        self.tell(f"{lot}-start", depart, "begin", {"as": "run", "goods": [good(item, units) for item, units in load], "from": FOUNDRY, "with": craft}, f"{at} lot={lot}",
                   {f"foundry {item}": -units for item, units in load})
         self.fuel(lot, depart, 5, "foundry", at)
         self.wear(lot, depart, craft, 1, at)
@@ -211,7 +211,7 @@ def fuel_stores(world):
 
 def unfinished_job(world):
     at = "place=foundry purpose=new-hauler actor=pilot-3 lot=hull-1"
-    world.tell("hull-start", "4 10:00", "begin", {"as": "job", "goods": [good("plate", 30)], "from": FOUNDRY}, at, {"foundry plate": -30})
+    world.tell("hull-start", "4 10:00", "begin", {"as": "job", "goods": [good("plate", 30)], "from": FOUNDRY, "makes": [good("hauler", 1)]}, at, {"foundry plate": -30})
     world.tell("hull-run", "4 10:00", "use", {"goods": [good("plate", 30)], "from": {"lot": "hull-1"}}, at)
     world.tell("hull-fee", "4 10:00", "spend", {"by": [cash(45 * CR)], "into": [into("hull-1", "fee")], "note": "It waits for an engine that nobody ordered"}, f"{at} party=yard", {"treasury": -45 * CR})
 
@@ -258,7 +258,7 @@ def newcomer(world):
     world.tell("joins-ship", "6 12:00", "gain", {"how": "contributed", "plant": [asset("ship:scout-2", 300 * CR, item="scout", life=life("trips", 100), **AURORA)]}, "party=pilot-6 purpose=fleet actor=pilot-6")
     world.tell("joins-money", "6 12:00", "collect", {"from": [line("contributed", 100 * CR)], "to": [cash()]}, "party=pilot-6 actor=pilot-6", {"treasury": 100 * CR})
     world.see("6 12:00", "join", by="pilot-6", faction="lantern", role="member")
-    world.tell("search-start", "7 07:00", "begin", {"as": "run"}, f"{at} place=aurora lot=search-1")
+    world.tell("search-start", "7 07:00", "begin", {"as": "run", "with": "ship:scout-2"}, f"{at} place=aurora lot=search-1")
     world.fuel("search-1", "7 07:00", 10, "aurora", at)
     world.wear("search-1", "7 07:00", "ship:scout-2", 2, at)
     world.tell("search-end", "7 13:00", "close", {"into": [line("kind")], "note": "Nothing found"}, f"{at} lot=search-1")

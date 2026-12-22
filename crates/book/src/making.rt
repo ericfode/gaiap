@@ -9,7 +9,7 @@ use crate::plant::{blank, install, last, level, scrap, stow, vacate};
 use crate::price::{Part, Taker, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{bring, carry, freight, pay, place, source, till};
-use crate::words::{CUSTODY, PARCEL, PLANT, RUN, SHELLS, YIELDS, shell};
+use crate::words::{BUSY, CUSTODY, JOB, PARCEL, PLANT, PRODUCT, RUN, SHELLS, YIELDS, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
@@ -17,12 +17,13 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let shell = shell(b.j.text(e.deed.word))?;
     if shell == PLANT { return launch(b, e); }
     let at = Dims { item: NONE, ..b.at };
-    b.put(id, Lot::new(shell, at));
-    if shell < PLANT {
-        let count = b.j.names.intern("count");
-        let mark = b.cell(count, &format!("memo:open:{}", SHELLS[shell].name), at)?;
-        let contra = b.cell(count, "memo:contra", at)?;
-        b.note(1, contra, mark);
+    b.put(id, Lot { with: e.deed.with, ..Lot::new(shell, at) });
+    if shell < PLANT { mark(b, &format!("memo:open:{}", SHELLS[shell].name), at, 1)?; }
+    if !e.deed.with.is_none() {
+        require(shell < PARCEL, "Only a job, a trip or a building site has a ship or a machine")?;
+        let known = b.lot(e.deed.with).map(|lot| lot.open && lot.shell == PLANT).unwrap_or(false);
+        require(known, "").map_err(|_| format!("{} is no ship or machine of these books", b.j.text(e.deed.with)))?;
+        mark(b, BUSY, Dims { lot: e.deed.with, ..at }, 1)?;
     }
     amend(b, e)?;
     let into = Some(Hold { place: NONE, lot: id });
@@ -35,6 +36,13 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
         let to = if shell > PLANT { feed(b, id, NONE)? } else { till(b, None, into)? };
         pay(b, from, to, line.price.known())?;
     }
+    Ok(())
+}
+
+fn mark(b: &mut Books, account: &str, at: Dims, more: u64) -> R<()> {
+    let count = b.j.names.intern("count");
+    let (cell, contra) = (b.cell(count, account, at)?, b.cell(count, "memo:contra", at)?);
+    if more > 0 { b.note(more, contra, cell); } else { b.note(b.has(cell).min(1), cell, contra); }
     Ok(())
 }
 
@@ -57,6 +65,7 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
             register(b, account, b.cr, lot, now)?;
         }
     }
+    if !e.deed.makes.is_empty() { plan(b, lot, &e.deed.makes)?; }
     if let Some(now) = terms.due {
         let clock = b.j.names.intern("clock");
         register(b, "memo:due", clock, lot, now)?;
@@ -70,6 +79,29 @@ pub fn amend(b: &mut Books, e: &Event) -> R<()> {
     if let Some(residual) = terms.residual {
         let old = b.live(id)?;
         b.put(id, Lot { residual, ..old });
+    }
+    Ok(())
+}
+
+fn plan(b: &mut Books, at: Dims, makes: &[Goods]) -> R<()> {
+    require(b.live(at.lot)?.shell == JOB, "Only a job says what it makes")?;
+    let mut wanted: Vec<(Sym, u64)> = awaited(b, at.lot).into_iter().map(|cell| (b.j.cells[cell as usize].unit, 0)).collect();
+    for g in makes {
+        let units = g.units.unwrap_or(0);
+        match wanted.iter_mut().find(|row| row.0 == g.unit) { Some(row) => row.1 += units, None => wanted.push((g.unit, units)) }
+    }
+    for (unit, units) in wanted { register(b, PRODUCT, unit, at, units)?; }
+    Ok(())
+}
+
+fn awaited(b: &Books, id: Sym) -> Vec<u32> {
+    b.cells(id).into_iter().filter(|cell| b.j.text(b.j.cells[*cell as usize].account) == PRODUCT && b.has(*cell) > 0).collect()
+}
+
+fn arrived(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
+    for cell in awaited(b, id) {
+        let c = b.j.cells[cell as usize];
+        if c.unit == g.unit { register(b, PRODUCT, c.unit, c.at, b.has(cell) - b.has(cell).min(g.units.unwrap_or(0)))?; }
     }
     Ok(())
 }
@@ -171,9 +203,11 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         let units = g.units.unwrap_or(0);
         let blank = if fed { unsure(g, parts[i].blank, doubt) } else { units };
         b.land(&stores[i], &format!("in:{}", ways[i]), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
+        arrived(b, id, g)?;
     }
     for (p, part) in d.plant.iter().zip(&parts[d.goods.len()..]) {
         if !fed || doubt.0 > 0 || part.blank > 0 { blank(b, p, &format!("in:{origin}"))?; }
+        arrived(b, id, &p.goods)?;
     }
     if lot.shell == PLANT { return vacate(b, id, "out:spent", Dims { lot: id, ..b.at }).map(|_| ()); }
     if d.last { end(b, id)?; }
@@ -310,6 +344,7 @@ fn end(b: &mut Books, id: Sym) -> R<()> {
             b.note(b.has(cell), cell, contra);
         }
     }
+    if !lot.with.is_none() { mark(b, BUSY, Dims { lot: lot.with, ..lot.at }, 0)?; }
     b.put(id, Lot { open: false, ..lot });
     Ok(())
 }
