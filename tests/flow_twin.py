@@ -2434,8 +2434,12 @@ class Astray:
             cell, sign = price(entry, move) or (None, 0)
             if cell and free(cell) and self.risky(entry.dim(cell, "party")):
                 risky, maybe = (0, max(0, sign) * move.amount) if self.testable(entry, cell) else (sign * move.amount, 0)
-            risky += move.amount if regained(move) and free(move.source) and self.risky(entry.dim(move.source, "party")) else 0
+            if regained(move) and free(move.source) and self.risky(entry.dim(move.source, "party")):
+                risky, maybe = (risky, maybe + move.amount) if self.credited(entry.dim(move.target, "lot")) else (risky + move.amount, maybe)
         return Heap(result, sales, risky, maybe, Counter(), results)
+
+    def credited(self, deal):
+        return deal in self.named and any(code(move.target) in CLAIMS for move in self.named[deal].moves)
 
     def testable(self, entry, cell):
         bids = any((row["item"], row["side"]) == (entry.dim(cell, "item"), "bid") for row in self.twin.policy["quotes"])

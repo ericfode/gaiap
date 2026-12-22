@@ -464,7 +464,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let scope = self.scope;
         for loss in &opened.lost {
             let at = self.of(loss.purpose);
-            self.due(&loss.debt).lost.push((at, loss.debt.amount as i128));
+            self.due(at, &loss.debt).lost.push((at, loss.debt.amount as i128));
         }
         let mut stuck = Vec::new();
         for (index, row) in opened.unsettled().enumerate() {
@@ -472,7 +472,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let (late, at) = (late(scope, row), self.of(row.purpose));
             let kind = self.kind(row.party);
             for debt in &row.unpaid {
-                let due = self.due(debt);
+                let due = self.due(at, debt);
                 if late { due.lost.push((at, debt.amount as i128)); } else if kind == "unknown" || tied(kind) { due.open += debt.amount as i128; }
             }
             let left = if row.claimed() { row.unpaid.iter().map(|debt| debt.amount as i128).sum() } else { row.amount };
@@ -481,8 +481,9 @@ impl<'a, 'b> Finder<'a, 'b> {
         stuck
     }
 
-    fn due(&mut self, debt: &Debt) -> &mut Due {
+    fn due(&mut self, at: usize, debt: &Debt) -> &mut Due {
         let due = self.dues.entry((debt.rank, debt.index)).or_default();
+        due.at = at;
         due.vias.push(debt.via);
         due
     }
@@ -711,16 +712,24 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
     }
 
-    fn worse(&self, sale: &Sale) -> Back { Back { sales: if sale.gained(self.scope) { 0 } else { -sale.above() }, all: -sale.above() } }
+    fn worse(&self, sale: &Sale) -> Back { self.short(sale, sale.above()) }
+
+    fn short(&self, sale: &Sale, above: i128) -> Back { Back { sales: if sale.gained(self.scope) { 0 } else { -above }, all: -above } }
+
+    fn beyond(&self, sale: &Sale, up: usize) -> i128 {
+        sale.above() + sale.covered.iter().filter(|part| !self.above(*part.0).contains(&up)).map(|part| *part.1).sum::<i128>()
+    }
 
     fn doubted(&self, cell: u32, entry: &Entry) -> bool { doubted(self.scope, &self.parties, self.scope.dim(cell, entry, 'w')).is_some() }
 
     fn dearer(&mut self, sale: &Sale) {
-        let (above, at, doubt) = (sale.above(), sale.key.at, sale.doubt);
+        let (above, at, doubt) = (self.beyond(sale, sale.key.at), sale.key.at, sale.doubt);
         if above == 0 { return; }
         let ranks: Vec<usize> = [sale.rank].into_iter().chain(sale.backs.iter().map(|back| back.rank)).chain(sale.vias.iter().copied().filter(|via| *via != sale.rank)).collect();
         for up in self.above(at) {
-            self.push(up, doubt, -above, 0, [self.worse(sale), Back::default()], &ranks);
+            let above = self.beyond(sale, up);
+            if above == 0 { continue; }
+            self.push(up, doubt, -above, 0, [self.short(sale, above), Back::default()], &ranks);
             if let Some(gap) = self.gap(up, doubt) { gap.unpaid += sale.open; }
         }
         for (other, amount) in &sale.lost {

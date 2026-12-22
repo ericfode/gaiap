@@ -46,6 +46,7 @@ struct Part {
     result: i128,
     back: Back,
     risky: i128,
+    covered: BTreeMap<usize, i128>,
     results: BTreeMap<Sym, i128>,
     burden: Burden,
 }
@@ -335,7 +336,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
         let entry = scope.entry(rank);
         let free = |cell: u32| self.of(scope.dim(cell, entry, 'q')).is_none();
         let loose: Vec<&Bare> = bare.iter().filter(|row| scope.class(row.cell).code != "out:missing" && free(row.cell)).collect();
-        let (trade, above) = (trade(scope, entry), self.above_bids(rank));
+        let (trade, [above, covered]) = (trade(scope, entry), self.doubtful(rank));
         let mut parts: BTreeMap<Sym, Part> = BTreeMap::new();
         for (index, m) in entry.moves.iter().enumerate() {
             let mut part = Part::default();
@@ -350,7 +351,8 @@ impl<'a, 'b> Sorter<'a, 'b> {
                 if let Some((cell, sign)) = trade.price(scope, m) {
                     if rank >= scope.order.len() && free(cell) && self.risky(scope.dim(cell, entry, 'w')) { part.risky += sign * m.amount as i128; }
                 }
-                part.risky += above.get(&index).copied().unwrap_or(0);
+                part.risky += above.iter().filter(|share| share.1 == index).map(|share| share.2).sum::<i128>();
+                for (from, _, amount) in covered.iter().filter(|share| share.1 == index) { *part.covered.entry(*from).or_insert(0) += *amount; }
             }
             for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
                 if scope.class(cell).code != "outcome:achieved" || !free(cell) || !proven(entry, m.basis) { continue; }
@@ -378,9 +380,14 @@ impl<'a, 'b> Sorter<'a, 'b> {
         for (at, part) in done { self.weigh(rank, at, part); }
     }
 
-    fn above_bids(&self, rank: usize) -> BTreeMap<usize, i128> {
+    fn doubtful(&self, rank: usize) -> [Vec<(usize, usize, i128)>; 2] {
         let none = self.span.registry.rows.len();
-        self.span.sales.of(rank).filter(|sale| sale.key.at == none).flat_map(|sale| sale.shares()).collect()
+        let mut out = [Vec::new(), Vec::new()];
+        for sale in self.span.sales.of(rank).filter(|sale| sale.key.at == none) {
+            out[0].extend(sale.shares(sale.above()).into_iter().map(|(index, part)| (none, index, part)));
+            for (from, amount) in &sale.covered { out[1].extend(sale.shares(*amount).into_iter().map(|(index, part)| (*from, index, part))); }
+        }
+        out
     }
 
     fn came(&self, at: usize, drawn: &[&Drawn], loose: &[&Bare], whole: &Part) -> Part {
@@ -393,7 +400,8 @@ impl<'a, 'b> Sorter<'a, 'b> {
             if owns(row.owner) { sum += row.amount; }
         }
         let share = |amount: i128| if total == 0 { 0 } else { near(amount.saturating_mul(sum) * total.signum(), total.abs()).unwrap_or(0) };
-        let mut out = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky), ..Part::default() };
+        let mut out = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky),
+            covered: whole.covered.iter().map(|(from, amount)| (*from, share(*amount))).collect(), ..Part::default() };
         for row in loose {
             let mark = &self.strays.marks[row.mark as usize];
             if owns(mark.purpose) { out.burden.add(mark, row.amount); }
@@ -406,7 +414,9 @@ impl<'a, 'b> Sorter<'a, 'b> {
         let known = goals(self.span.registry.rows[at].known);
         let wanted: Vec<(Sym, i128)> = part.results.iter().map(|(unit, amount)| (*unit, *amount))
             .filter(|(unit, amount)| *amount != 0 && known.iter().any(|goal| Some(goal.metric.as_str()) == metric(scope.text(*unit)))).collect();
-        let worst = part.result.min(part.result - part.risky);
+        let none = self.span.registry.rows.len();
+        let elsewhere: i128 = part.covered.iter().filter(|(from, _)| **from == none || !self.above(**from).contains(&at)).map(|(_, amount)| *amount).sum();
+        let worst = part.result.min(part.result - part.risky - elsewhere);
         let (low, high) = (self.bear(at, &part.burden).map(|cost| (worst - cost).min(0)), part.result.max(0));
         if low == Some(0) && high == 0 && part.back.sales == 0 && wanted.is_empty() { return; }
         if low != Some(0) { self.take(at, &part.burden); }
@@ -427,6 +437,7 @@ impl Part {
     fn join(&mut self, other: &Part) {
         (self.result, self.back, self.risky) = (self.result + other.result, self.back.plus(other.back), self.risky + other.risky);
         self.burden.cheap += other.burden.cheap;
+        for (from, amount) in &other.covered { *self.covered.entry(*from).or_insert(0) += amount; }
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.burden.units, &other.burden.units), (&mut self.burden.friendly, &other.burden.friendly)] {
             for (unit, amount) in theirs { *mine.entry(*unit).or_insert(0) += amount; }
         }

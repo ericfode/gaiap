@@ -2018,7 +2018,7 @@ class Store(Journal):
     def burn(self, name, hour, units, cost, at="place=aurora", **rest):
         self.add(name, hour, "use", at, f"cr {cost} asset:stock item=fuel > expense:fuel item=fuel allocated\nitem:fuel {units} held:free > out:used", **rest)
 
-    def back(self, name, hour, deal, item, units, cost, price, paid, at="", purse="asset:cash place=treasury", again="asset:cash place=treasury", gift=False, evidence=True):
+    def back(self, name, hour, deal, item, units, cost, price, paid, at="", purse="asset:cash place=treasury", again="asset:cash place=treasury", gift=False, evidence=True, more=()):
         told, basis = f"receipt-{name}" if evidence else name, "observed" if evidence else "asserted"
         near = f"place=aurora party=guest {at}"
         undone = f"cr {price} {purse} > revenue:goods item={item}\ncr {price} liability:borrowed lot={deal} > {purse}\n" if price else ""
@@ -2028,7 +2028,7 @@ class Store(Journal):
             cr {cost} asset:stock item={item} > asset:stock item={item} lot={deal} allocated
             item:{item} {units} held:free > held:away lot={deal}""", known=hour, corrects=deal if number == 2 else f"{deal}/r{number - 1}", receipt=told)
         self.rows[-1].update(evidence=list(dict.fromkeys([name, told])), at=self.row(deal)["at"])
-        lines = [f"cr {cost} asset:stock item={item} lot={deal} > asset:stock item={item} allocated", f"item:{item} {units} held:away lot={deal} > held:free {basis}"]
+        lines = [f"cr {cost} asset:stock item={item} lot={deal} > asset:stock item={item} allocated", f"item:{item} {units} held:away lot={deal} > held:free {basis}", *more]
         owed = min(price, paid)
         lines += [f"cr {owed} {again} > liability:borrowed lot={deal} {basis}"] * (owed > 0) + [f"cr {price - paid} revenue:gain item={item} > liability:borrowed lot={deal} {basis}"] * (paid < price)
         lines += [f"cr {paid - price} {again} > expense:other item={item} {basis}"] * (paid > price)
@@ -2675,6 +2675,38 @@ class Owners(Case):
         books = again(("r", 10, 100, 60))
         books.add("more", 90, "pay", "purpose=shop party=ally", "cr 20 liability:borrowed lot=s > revenue:gain item=crate\ncr 20 asset:cash place=treasury > liability:borrowed lot=s")
         self.assertEqual(self.friendly(books)[1], [("unknown", 10 - 30 + 70 - 60 - 20, 10 - 30 + 40 - 20)])
+
+    def test_a_claim_is_lost_where_it_began_and_a_gain_where_it_was_made(self):
+        cash, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"
+        works = [purpose("firm", None, "earn"), purpose("shop", "firm", "earn"), purpose("order-1", "firm", "earn", "order")]
+        def told(buyer, into, paid=30):
+            books = Store(1000, ("crate", 10, 80, "aurora"))
+            books.sell("s", 24, "crate", 10, 80, 100, "purpose=shop party=ally", into=into)
+            books.back("b", 72, "s", "crate", 5, 40, 50, paid, f"purpose={buyer} party=ally", purse=into)
+            quotes = [("crate", "aurora", side, 10, 100, hour) for side in ("bid", "ask") for hour in (24, 72)]
+            return [row[1:] for row in self.ends(self.flows(books, policy(works, quotes=quotes, parties=[("ally", "related")])), "shop", "order-1", "firm")]
+        self.assertEqual(told("order-1", claim), [(50 - 40 - 100, 50 - 40), (0, 50 - 30), (30 - 100, 30)])
+        self.assertEqual(told("order-1", cash), [(50 - 40, 50 - 40), (0, 50 - 30), (10, 30)])
+        self.assertEqual(told("shop", claim), [(30 - 100, 30), (0, 0), (30 - 100, 30)])
+        self.assertEqual(told("order-1", claim, 60), [(50 - 40 - 100, 50 - 40), (50 - 60, 50 - 60), (-100, 0)])
+
+    def test_a_gain_without_a_purpose_loses_what_its_claim_does_not_lose_already(self):
+        claim = "asset:receivable lot=claim-1"
+        works = [purpose("firm", None, "earn"), purpose("shop", "firm", "earn"), purpose("order-1", "firm", "earn", "order")]
+        def told(team, fuel, own=False, seller="purpose=shop"):
+            books = Store(1000, ("crate", 10, 80, "aurora"))
+            books.buy("tank", 1, "fuel", fuel, fuel, "purpose=order-1")
+            books.sell("s", 24, "crate", 10, 80, 100, f"{seller} party=ally", into=claim)
+            books.add("work", 48, "work", f"purpose={team} actor=pilot-{8 if own else 7}", f"ms {HOURS} time:available > time:work")
+            burnt = [f"cr {fuel} asset:stock item=fuel > expense:fuel item=fuel allocated", f"item:fuel {fuel} held:free > out:used"] if own else [f"cr {fuel} asset:cash place=treasury > expense:fuel"]
+            books.back("b", 72, "s", "crate", 5, 40, 50, 30, "party=ally actor=pilot-7", purse=claim, more=burnt)
+            quotes = [("crate", "aurora", side, 10, 100, hour) for side in ("bid", "ask") for hour in (24, 72)]
+            return [row[1:] for row in self.ends(self.flows(books, policy(works, quotes=quotes, parties=[("ally", "related")])), team, "firm")]
+        self.assertEqual(told("order-1", 15), [(-15, 20 - 15), (50 - 40 - 100, 50 - 40 + 20 - 15)])
+        self.assertEqual(told("shop", 15), [(50 - 40 - 100, 50 - 40 + 20 - 15), (50 - 40 - 100, 50 - 40 + 20 - 15)])
+        self.assertEqual(told("shop", 25), [(50 - 40 - 100 + 20 - 25, 50 - 40), (50 - 40 - 100 + 20 - 25, 50 - 40)])
+        self.assertEqual(told("order-1", 25, own=True), [(-25, 0), (50 - 40 - 100 + 20 - 25, 50 - 40)])
+        self.assertEqual(told("order-1", 15, seller="actor=pilot-7"), [((50 - 40 - 50) + (0 - 15), (50 - 40) + (20 - 15))] * 2)
 
     def test_a_friends_price_without_a_purpose_counts_as_far_as_others_bid(self):
         def shop(*bids, known=True):

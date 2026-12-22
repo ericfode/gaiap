@@ -56,16 +56,17 @@ impl Paid {
     }
 }
 
-pub fn covered(scope: &Scope, dues: &Dues) -> BTreeMap<Raised, i128> {
+pub fn covered(scope: &Scope, dues: &Dues) -> BTreeMap<Raised, BTreeMap<usize, i128>> {
     let raised = |rank: usize, index: usize| scope.class(scope.entry(rank).moves[index].from).element == Element::Liability;
     let paid = settled(scope, &dues.keys().copied().filter(|(rank, index)| raised(*rank, *index)).collect());
-    let mut out = BTreeMap::new();
+    let mut out: BTreeMap<Raised, BTreeMap<usize, i128>> = BTreeMap::new();
     for (claim, paid) in paid {
-        let mut left = dues.get(&claim).map(|due| due.open + due.lost.iter().map(|lost| lost.1).sum::<i128>()).unwrap_or(0);
+        let Some(due) = dues.get(&claim) else { continue };
+        let mut left = due.open + due.lost.iter().map(|lost| lost.1).sum::<i128>();
         for (gain, amount) in paid.gains {
             let part = amount.min(left);
             left -= part;
-            *out.entry(gain).or_insert(0) += part;
+            if part > 0 { *out.entry(gain).or_default().entry(due.at).or_insert(0) += part; }
         }
     }
     out

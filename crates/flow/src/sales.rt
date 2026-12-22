@@ -27,8 +27,8 @@ pub struct Sale {
     pub loose: bool,
     pub backs: Vec<Back>,
     pub vias: BTreeSet<usize>,
+    pub covered: BTreeMap<usize, i128>,
     unsure: bool,
-    covered: i128,
     amount: i128,
     units: i128,
     offer: Offer,
@@ -45,6 +45,7 @@ pub struct Back {
 
 #[derive(Default)]
 pub struct Due {
+    pub at: usize,
     pub open: i128,
     pub lost: Vec<(usize, i128)>,
     pub vias: Vec<usize>,
@@ -64,7 +65,7 @@ pub struct Sales {
 struct Line {
     moves: Vec<(usize, u64)>,
     vias: BTreeSet<usize>,
-    covered: i128,
+    covered: BTreeMap<usize, i128>,
     amount: i128,
     units: i128,
     open: i128,
@@ -79,7 +80,7 @@ pub struct Market<'a, 'b> {
     pub parties: &'b BTreeMap<&'a str, &'a str>,
     pub dues: &'b Dues,
     pub turns: &'b Turns<'a>,
-    pub covered: BTreeMap<(usize, usize), i128>,
+    pub covered: BTreeMap<(usize, usize), BTreeMap<usize, i128>>,
 }
 
 pub fn doubted(scope: &Scope, parties: &BTreeMap<&str, &str>, party: Sym) -> Option<Doubt> {
@@ -93,14 +94,14 @@ fn gain(scope: &Scope, m: &Move) -> Option<(u32, i128)> {
 
 impl Sale {
     fn new(rank: usize, key: Key, doubt: Doubt, unsure: bool) -> Sale {
-        Sale { rank, key, doubt, open: 0, lost: BTreeMap::new(), loose: false, backs: Vec::new(), vias: BTreeSet::new(), unsure, covered: 0, amount: 0, units: 0, offer: Offer::default(), moves: Vec::new() }
+        Sale { rank, key, doubt, open: 0, lost: BTreeMap::new(), loose: false, backs: Vec::new(), vias: BTreeSet::new(), covered: BTreeMap::new(), unsure, amount: 0, units: 0, offer: Offer::default(), moves: Vec::new() }
     }
 
     pub fn above(&self) -> i128 { self.over(self.amount, self.offer.price) }
 
-    pub fn shares(&self) -> Vec<(usize, i128)> {
+    pub fn shares(&self, whole: i128) -> Vec<(usize, i128)> {
         let weights: Vec<u64> = self.moves.iter().map(|part| part.1).collect();
-        let parts = tally::split((self.above() + self.covered).clamp(0, u64::MAX as i128) as u64, &weights).unwrap_or_default();
+        let parts = tally::split(whole.clamp(0, u64::MAX as i128) as u64, &weights).unwrap_or_default();
         self.moves.iter().zip(parts).map(|((index, _), part)| (*index, part as i128)).collect()
     }
 
@@ -153,7 +154,7 @@ impl<'a> Market<'a, '_> {
                 let unsure = loose.contains(rank) || line.loose;
                 let gone = if line.units > 0 { 0 } else { line.amount.min(0) };
                 if line.units < 0 || gone < 0 { self.back(&mut out.rows, queue, Back { rank: *rank, loose: unsure, amount: -gone, units: -line.units.min(0) }); }
-                if line.units <= 0 && line.amount + line.covered <= 0 { continue; }
+                if line.units <= 0 && line.amount + line.covered.values().sum::<i128>() <= 0 { continue; }
                 let Some(doubt) = doubted(self.scope, self.parties, key.party) else { continue };
                 queue.push_back(out.rows.len());
                 out.add(Sale { open: line.open, lost: line.lost, loose: line.loose, amount: line.amount, units: line.units.max(0), covered: line.covered, moves: line.moves, vias: line.vias, ..Sale::new(*rank, key, doubt, unsure) });
@@ -232,9 +233,11 @@ impl<'a> Market<'a, '_> {
             if doubted(scope, self.parties, key.party).is_none() { continue; }
             let line = out.entry(key).or_default();
             line.moves.push((index, m.amount));
-            let covered = rank.and_then(|rank| self.covered.get(&(rank, index))).copied().unwrap_or(0);
-            line.amount += sign * (m.amount as i128 - covered);
-            line.covered += sign * covered;
+            line.amount += sign * m.amount as i128;
+            for (at, part) in rank.and_then(|rank| self.covered.get(&(rank, index))).into_iter().flatten() {
+                line.amount -= sign * part;
+                *line.covered.entry(*at).or_insert(0) += sign * part;
+            }
             line.loose |= !proven(entry, m.basis);
             if claims(scope.class(if sign > 0 { m.to } else { m.from })) { line.billed += sign * m.amount as i128; }
             let Some(due) = rank.and_then(|rank| self.dues.get(&(rank, index))).filter(|_| sign > 0) else { continue };
