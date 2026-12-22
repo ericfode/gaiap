@@ -41,10 +41,6 @@ const fn row(code: &'static str, element: Element, line: &'static str, activity:
     Class { code, element, line, activity, contra: false, repeats: true, takes }
 }
 
-const fn contra(code: &'static str, line: &'static str, activity: Activity, takes: &'static str) -> Class {
-    Class { code, element: Element::Asset, line, activity, contra: true, repeats: true, takes }
-}
-
 const fn once(code: &'static str, element: Element, line: &'static str, activity: Activity) -> Class {
     Class { code, element, line, activity, contra: false, repeats: false, takes: "pilqaw" }
 }
@@ -52,18 +48,15 @@ const fn once(code: &'static str, element: Element, line: &'static str, activity
 use Activity::{Financing, Internal, Investing, Operating, Unidentified};
 use Element::{Asset, Custody, Equity, Expense, Held, In, Liability, Operator, Out, Outcome, Register, Revenue, Time};
 
-pub static CHART: [Class; 97] = [
+pub static CHART: [Class; 88] = [
     row("asset:cash", Asset, "cash", Internal, "p"),
     row("asset:restricted", Asset, "restricted", Internal, "plw"),
     row("asset:receivable", Asset, "receivables", Operating, "lw"),
-    contra("asset:allowance", "receivables", Operating, "lw"),
     row("asset:advance", Asset, "advances", Operating, "lw"),
     row("asset:lent", Asset, "loans", Investing, "lw"),
     row("asset:stock", Asset, "stock", Operating, "pil"),
-    contra("asset:writedown", "stock", Operating, "pil"),
     row("asset:wip", Asset, "work-in-progress", Operating, "pl"),
     row("asset:plant", Asset, "plant", Investing, "pil"),
-    contra("asset:wear", "plant", Investing, "pil"),
     row("asset:right", Asset, "rights", Investing, "lw"),
     row("liability:payable", Liability, "payables", Operating, "lw"),
     row("liability:deposit", Liability, "deposits", Financing, "lw"),
@@ -92,8 +85,6 @@ pub static CHART: [Class; 97] = [
     row("expense:fee", Expense, "fees", Operating, "pilqaw"),
     row("expense:freight", Expense, "freight", Operating, "pilqaw"),
     row("expense:premium", Expense, "insurance", Operating, "pilqaw"),
-    row("expense:wear", Expense, "depreciation", Operating, "pilqaw"),
-    row("expense:idle", Expense, "idle-capacity", Operating, "pilqaw"),
     row("expense:waste", Expense, "waste", Operating, "pilqaw"),
     once("expense:loss", Expense, "casualties", Operating),
     once("expense:shrinkage", Expense, "shrinkage", Operating),
@@ -107,7 +98,6 @@ pub static CHART: [Class; 97] = [
     row("held:free", Held, "free", Internal, "pl"),
     row("held:reserved", Held, "reserved", Internal, "pl"),
     row("held:transit", Held, "in-transit", Internal, "pl"),
-    row("held:job", Held, "in-job", Internal, "pl"),
     row("held:service", Held, "in-service", Internal, "pl"),
     row("held:away", Held, "with-others", Internal, "plw"),
     row("held:custody", Custody, "held-for-others", Internal, "plw"),
@@ -130,14 +120,12 @@ pub static CHART: [Class; 97] = [
     row("time:work", Time, "working", Internal, "plqa"),
     row("time:travel", Time, "travelling", Internal, "plqa"),
     row("time:wait", Time, "waiting", Internal, "plqa"),
-    row("time:idle", Time, "idle", Internal, "pqa"),
+    row("time:idle", Time, "idle", Internal, "plqa"),
     row("time:offline", Time, "offline", Internal, "qa"),
     row("operator:budget", Operator, "budget", Internal, "q"),
     row("operator:spent", Operator, "spent", Internal, "lqa"),
-    row("operator:imputed", Operator, "imputed", Internal, "lqa"),
     row("outcome:measured", Outcome, "measured", Internal, "w"),
     row("outcome:achieved", Outcome, "achieved", Internal, "plqaw"),
-    row("outcome:claimed", Outcome, "claimed", Internal, "plqaw"),
     row("holder:register", Register, "holders", Internal, "lw"),
     row("holder:outstanding", Register, "outstanding", Internal, "l"),
     row("memo:open", Register, "open-work", Internal, "plqw"),
@@ -146,11 +134,12 @@ pub static CHART: [Class; 97] = [
     row("memo:claimed", Register, "claimed", Internal, "lqw"),
     row("memo:exposed", Register, "exposed", Internal, "lqw"),
     row("memo:due", Register, "due", Internal, "lw"),
-    row("memo:life", Register, "service-left", Internal, "l"),
     row("memo:counted", Register, "counted", Internal, "pil"),
     row("memo:unknown", Register, "not-counted", Internal, "pil"),
     row("memo:contra", Register, "commitments", Internal, "l"),
 ];
+
+pub const UNEXPLAINED: [&str; 3] = ["equity:unidentified", "in:found", "out:missing"];
 
 pub fn code(account: &str) -> &str {
     let mut colons = 0;
@@ -179,6 +168,6 @@ pub fn fits(element: Element, unit: &str) -> bool {
         Element::Operator => unit == "tokens" || unit == "micro_usd" || unit == "ms" || unit == "cr",
         Element::Outcome => unit.starts_with("metric:"),
         Element::Register => ["cr", "count", "clock"].contains(&unit)
-            || ["share:", "debt:", "item:", "life:"].iter().any(|kind| unit.starts_with(kind)),
+            || ["share:", "debt:", "item:"].iter().any(|kind| unit.starts_with(kind)),
     }
 }

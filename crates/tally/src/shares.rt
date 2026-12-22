@@ -16,6 +16,23 @@ pub fn release(cost: u64, stock: u64, out: u64) -> Option<u64>
 }
 
 #[total]
+pub fn scale(cost: u64, stock: u64, more: u64) -> Option<u64>
+    ensures refused { (result ≡ None) ↔ ((stock ≡ 0) ⊎ (2 ^ 64 ≤ specs.released cost stock more)) }
+    ensures exact { specs.IfSome result λ part. part ≡ specs.released cost stock more }
+    ensures near { specs.IfSome result λ part. specs.IsNearest part stock (more * cost) }
+{
+    if stock == 0 {
+        return None;
+    }
+    let whole = stock as u128;
+    let part = (whole / 2 + more as u128 * cost as u128) / whole;
+    if part > u64::MAX as u128 {
+        return None;
+    }
+    Some(part as u64)
+}
+
+#[total]
 pub fn split(total: u64, weights: &[u64]) -> Option<Vec<u64>>
     ensures refused { (result ≡ None) ↔ (specs.sum weights.now ≡ 0) }
     ensures exact { specs.IfSome result λ parts. parts ≡ specs.shared total weights.now }

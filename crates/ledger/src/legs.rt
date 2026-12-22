@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use wire::{J, R};
+use crate::chart::UNEXPLAINED;
 use crate::model::{Basis, Entry, Journal, Move, NONE, NOWHERE, Sym, require};
 use crate::read::{name, optional};
 
@@ -57,7 +58,7 @@ pub fn measured(tag: &str) -> Basis {
     }
 }
 
-pub fn root<'a>(j: &'a Journal, key: Sym) -> R<((&'a Entry, u64), bool)> {
+pub fn root<'a>(j: &'a Journal, key: Sym) -> R<((&'a Entry, &'a Move), bool)> {
     let text = j.text(key);
     let (id, at) = text.rsplit_once(':').ok_or_else(|| "Malformed clearing reference".to_string())?;
     let sym = j.names.find(id).ok_or_else(|| format!("Missing entry {id}"))?;
@@ -66,8 +67,7 @@ pub fn root<'a>(j: &'a Journal, key: Sym) -> R<((&'a Entry, u64), bool)> {
     require(index < entry.moves.len(), "Missing clearing move")?;
     let m = &entry.moves[index];
     require(m.clears == NONE, "A clearing move cannot be a root")?;
-    let inward = j.text(j.cells[m.from as usize].account) == "equity:unidentified";
-    let outward = j.text(j.cells[m.to as usize].account) == "equity:unidentified";
-    require(inward != outward, "A clearing root touches the unidentified account once")?;
-    Ok(((entry, m.amount), outward))
+    let [inward, outward] = [m.from, m.to].map(|cell| UNEXPLAINED.contains(&j.class(cell).code));
+    require(inward != outward, "A clearing root touches an unexplained account once")?;
+    Ok(((entry, m), outward))
 }
