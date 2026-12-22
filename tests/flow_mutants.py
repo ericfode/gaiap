@@ -160,6 +160,8 @@ MUTANTS = (
     ("a trail tells what happened before the period", "trace", "for (at, turned) in labels.tape.iter().enumerate().filter(|row| facts.scope.inside(row.1.step.rank)) {", "for (at, turned) in labels.tape.iter().enumerate() {"),
     ("a sale brought the price of all goods in the entry", "trace", " && scope.item(side.0) == way.item", ""),
     ("a short list keeps the smallest", "report", "std::cmp::Reverse(size(&rows[*at]).map(|amount| amount.abs()))", "size(&rows[*at]).map(|amount| amount.abs())"),
+    ("a short list keeps a small gain before a large loss", "report", ".map(|amount| amount.abs())", ""),
+    ("a short list of what jobs handed on goes by units", "report", 'list(&table.handed, most, "cr", |row| Some(row.cost), handed)', 'list(&table.handed, most, "cr", |row| Some(row.units), handed)'),
     ("the rest is the sum of what is shown", "report", "order.iter().skip(most).filter_map", "order.iter().take(most).filter_map"),
     ("the smallest entries are named", "refs", "largest.sort_by_key(|row| Reverse(row.1));", "largest.sort_by_key(|row| row.1);"),
     ("an entry counts once for each move", "refs", ".filter(|last| last.0 == rank)", ".filter(|last| last.0 == rank && last.1 == 0)"),

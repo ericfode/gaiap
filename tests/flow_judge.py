@@ -99,7 +99,7 @@ class Judge:
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
             same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"]})
-            same((row["id"], "verdict"), row["verdict"], self.verdict(row))
+            same((row["id"], "verdict"), (row["verdict"], row["because"]), self.verdict(row))
         return wrong
 
     def now_in_force(self, job):
@@ -117,16 +117,20 @@ class Judge:
         page, family = self.page, self.family(job["id"])
         rows = [row for row in page["jobs"] if row["id"] in family]
         amounts = lambda *names: sum(int(one["amount"]) for row in rows for name in names for one in row[name])
-        got, used = amounts("received"), amounts("costs", "lost")
-        given = sum(int(row["cost"]) for row in page["handed"]["rows"] if row["from"] in family and row["to"] not in family)
-        still = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"]) or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0
+        got, used, held = amounts("received"), amounts("costs", "lost"), sum(int(row["equipment"]) for row in rows) > 0
+        gave = [int(row["cost"]) for row in page["handed"]["rows"] if row["from"] in family and row["to"] not in family]
+        runs = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"])
+        still, busy = runs or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0, runs or gave or any(row["got"] or row["sold"] for row in rows) or any(row["job"] in family for row in page["hours"]["rows"])
         state = self.now_in_force(job["id"])
         ends = job["level"] in ("order", "project") and not (state and state["status"] == "closed")
         goals = [row["achieved"] and int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
         blank = any(int(one["unpriced"]) > 0 for row in rows for one in row["sold"])
-        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or False in goals)),
-            ("costs", False in goals), ("feeds", given > 0 and given >= used), ("unknown", goals), ("costs", got > 0), ("unfinished", still), ("costs", used > 0),
-            ("serves", job["aim"] in ("build", "support") and sum(int(row["equipment"]) for row in rows) > 0), ("unknown", True)) if holds)
+        return next((word, because) for word, because, holds in (("unknown", "Nobody said what this was for", not job["id"]), ("unknown", "It sold goods, and nobody knows what they had cost", blank and got >= used),
+            ("serves", "It reached every goal", goals and all(goals)), ("earns", "It received no less than it used up", got >= used and got > 0), ("unfinished", "Its work or its goods are still open", ends and still),
+            ("unfinished", "It has not reached its goal yet", ends and False in goals), ("costs", "It did not reach its goal", False in goals), ("feeds", "Other jobs use what it brings", sum(gave) > 0 and sum(gave) >= used),
+            ("unknown", "Nobody recorded how far it came", goals), ("costs", "It used up more than it received", got > 0), ("unfinished", "What it has is not used or sold yet", still),
+            ("costs", "It used up credits and nothing came back", used > 0), ("serves", "What it built is there", held and job["aim"] in ("build", "support")), ("unknown", "It only holds equipment", held),
+            ("unknown", "It has hours or goods, and no goal says what they were for", busy), ("unknown", "Nothing happened", True)) if holds)
 
     def add(self, name, unit, amount, since, what=None, job=None, item=None, place=None, party=None, lots=(), loose=0):
         self.found.append(((name, unit, what, job, item, place, party, len(lots), tuple(sorted(lots)[:0 if len(lots) > 8 else 8])), amount, since, loose))
@@ -382,26 +386,56 @@ def walked(ask, twin, wrong, *words):
     for name, way in (("starts", lambda row: (row["key"], row["entry"])), ("ahead", lambda row: (row["entry"], row["unit"])), ("back", lambda row: (row["entry"], row["unit"])), ("ends", ends)):
         for row in page[name]["rows"]:
             out[name][way(row)] += int(row["amount"])
-    return out
+    return {**out, "times": {name: Counter(row["entry"] for row in page[name]["rows"]) for name in ("back", "ahead")}}
 
 
 def unlike(one, other, least):
     return [(way, one[way], other[way]) for way in {*one, *other} if abs(one[way] - other[way]) > least]
 
 
+def weight(name, row):
+    if name in ("handed", "stock", "assets"):
+        return row["cost"]
+    if name in ("lots", "hours"):
+        return row["result" if name == "lots" else "ms"]
+    return (int(row["opening"]) + int(row["added"]) if name == "origins" else row["amount"]) if row.get("unit") == "cr" or row.get("key", "").startswith("cr,") or not {"unit", "key"} & set(row) else None
+
+
+def cut(whole, short, most, unit="cr"):
+    wrong = []
+    for name, part in whole.items():
+        if not isinstance(part, dict) or "rows" not in part:
+            wrong += [("cut", name)] if short[name] != part else []
+            continue
+        rows, kept = part["rows"], short[name]["rows"]
+        if name == "origins":
+            keys = {row["key"]: row for row in rows}
+            wrong += [fault for row in kept for fault in cut({**keys[row["key"]]}, row, most, "amount")]
+            kept = [keys[row["key"]] for row in kept]
+        left, sizes = [row for row in rows if row not in kept], lambda some: [-1 if weight(name, row) is None else abs(int(weight(name, row))) for row in some]
+        rest = {"count": str(len(left)), "ms" if name == "hours" else unit: str(sum(int(weight(name, row) or 0) for row in left))} if left else None
+        if [row for row in rows if row in kept] != kept or len(kept) != min(most, len(rows)) or left and min(sizes(kept)) < max(sizes(left)) or short[name]["rest"] != rest:
+            wrong.append(("cut", name, most, short[name], rest))
+    return wrong
+
+
 def trails(ask, page, text, policy, pick):
     twin = Twin(text, policy)
-    wrong, least = [], rounding(twin)
+    wrong, least, ranks = [], rounding(twin), {entry.id: rank for rank, entry in enumerate(twin.entries)}
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     entry = pick(twin.entries).id
-    one, other = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry))
+    one, other, most = walked(ask, twin, wrong, "--trace", entry), followed(Twin(text, policy, entry)), pick(range(1, 9))
+    wrong += cut(page, ask(rows=most), most) + cut(ask("--trace", entry), ask("--trace", entry, rows=most), most)
     for name in ("starts", "ahead", "ends"):
         same((entry, name), one[name], other[name])
-    turns = Counter(way[0] for way in one["back"])
-    earlier = pick([way for way in one["back"] if turns[way[0]] == 1 and way[0] != entry] or [None])
-    if earlier and len([row for row in ask("--trace", earlier[0])["ahead"]["rows"] if row["entry"] == entry]) == 1 == len([row for row in ask("--trace", entry)["back"]["rows"] if row["entry"] == earlier[0]]):
-        there = next((size for way, size in walked(ask, twin, wrong, "--trace", earlier[0])["ahead"].items() if way[0] == entry), 0)
-        wrong += [((entry, "back"), earlier, one["back"][earlier], there)] if abs(there - one["back"][earlier]) > least else []
+
+    def alone(what, later, one, reach):
+        way = pick([way for way, size in one["back"].items() if size > 0 and one["times"]["back"][way[0]] == 1 and way[0] != later and ranks[way[0]] >= (0 if later else twin.start)] or [None])
+        trail = way and walked(ask, twin, wrong, "--trace", way[0])
+        if way and trail["times"]["ahead"][later or way[0]] == 1:
+            same((what, "back"), {way: one["back"][way]}, {way: reach(trail)})
+
+    alone(entry, entry, one, lambda trail: sum(size for way, size in trail["ahead"].items() if way[0] == entry))
     rows = page["origins"]["rows"]
     if rows:
         row = pick(rows)
@@ -409,6 +443,10 @@ def trails(ask, page, text, policy, pick):
         unit = row["key"].split(",")[0]
         same((row["key"], "ends"), one["ends"], {(unit, *(end[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))): int(end["amount"]) for end in row["ends"]["rows"]})
         same((row["key"], "starts"), Counter({None: sum(one["starts"].values())}), {None: int(row["added"])})
+        ahead = Counter()
+        for turn, old, _, size, filled in twin.parts:
+            ahead[twin.entries[turn.rank].id, unit] += size if turn.inside and not filled and key(old.origin) == row["key"] else 0
+        same((row["key"], "ahead"), one["ahead"], ahead)
         end = pick([end for row in rows for end in row["ends"]["rows"]] or [{"end": "sold", "job": None}])
         for job in {None, end["job"]}:
             one = walked(ask, twin, wrong, "--end", end["end"], *(("--purpose", job) if job else ()))
@@ -419,6 +457,7 @@ def trails(ask, page, text, policy, pick):
                         sums[(row["key"].split(",")[0], *(found[name] for name in ("end", "name", "what", "item", "job", "place", "lot")))] += int(found["amount"])
             same((end["end"], job, "ends"), one["ends"], sums)
             same((end["end"], job, "starts"), one["starts"], ended(twin, end["end"], job))
+            alone((end["end"], job), None, one, lambda trail: sum(size for way, size in trail["ends"].items() if way[1] == end["end"] and job in (None, way[5])))
     return wrong
 
 

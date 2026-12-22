@@ -44,7 +44,7 @@ def judged(journal, rules, close=True, pick=None):
         books, says = Path(home) / "journal.ndjson", Path(home) / "policy.json"
         books.write_text(journal)
         says.write_text(json.dumps(rules))
-        flows = lambda *words: json.loads(answer("flows", books, says, "--rows", "all", *words))
+        flows = lambda *words, rows="all": json.loads(answer("flows", books, says, "--rows", rows, *words))
         page = flows()
         wrong = against(page, Twin(journal, rules), close) + (trails(flows, page, journal, rules, pick) if pick else [])
         told = {row["kind"] for row in page["findings"]["rows"]} | {row["because"] for row in page["jobs"]} | {end["end"] for row in page["origins"]["rows"] for end in row["ends"]["rows"]}
@@ -109,9 +109,9 @@ class Case(unittest.TestCase):
 
     def flows(self, journal, rules, *words):
         books, says, text = self.files(journal, rules)
-        page = json.loads(answer("flows", books, says, "--rows", "all"))
-        self.assertEqual(against(page, Twin(text, rules)), [])
-        self.assertEqual(trails(lambda *words: json.loads(answer("flows", books, says, "--rows", "all", *words)), page, text, rules, random.Random(len(text)).choice), [])
+        told = lambda *words, rows="all": json.loads(answer("flows", books, says, "--rows", rows, *words))
+        self.assertEqual(against(told(), Twin(text, rules)), [])
+        self.assertEqual(trails(told, told(), text, rules, random.Random(len(text)).choice), [])
         page = json.loads(answer("flows", books, says, *words))
         FITS.validate(page)
         return page
