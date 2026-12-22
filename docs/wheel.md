@@ -74,7 +74,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 | Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something lost or used up is no part of it |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
-| `pushed` part | The rest. A loan, the owners or credits from before the first turn paid it. `unpaid` falls with every later surplus |
+| `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
 | Paid out | To the owners |
 | Kept | The change of credits and claims, less new debts and less what an empty shelf still needs |
 
@@ -181,6 +181,7 @@ flowchart LR
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
 | A gap that is explained later | No longer counts in the turn in which it was found |
 | Average cost and prices | To the nearest hundredth |
+| What a trip or a job took | Shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
 | Hours at the old pace | Toward zero. The rest stays in use, so the three parts always add up |
 | Payback | Up, to a full part of 10,000 |
 

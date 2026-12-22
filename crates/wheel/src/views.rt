@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::policy::{Goods, Period, Policy, Quote, Way};
+use tally::split;
 use value::prices::Prices;
+use wire::R;
 use crate::flows::{Deal, Flow, Line, Past, Spot};
 
 const PLENTY: u64 = 1_000_000_000_000;
@@ -42,11 +44,11 @@ impl<'a, 'p> View<'a, 'p> {
     }
 }
 
-pub fn books(policy: &Policy, past: &Past) -> Vec<Book> {
+pub fn books(policy: &Policy, past: &Past) -> R<Vec<Book>> {
     let (mut paid, mut runs, mut seen, mut out): (BTreeMap<Spot, Deal>, Runs, BTreeSet<&str>, Vec<Book>) = (BTreeMap::new(), Runs::new(), BTreeSet::new(), Vec::new());
     for flow in &past.flows {
         paid.extend(flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.real()).map(|(line, deal)| ((line.item, line.place), *deal)));
-        for lot in flow.done.iter().filter(|lot| seen.insert(**lot)) { learn(past, *lot, &mut runs); }
+        for lot in flow.done.iter().filter(|lot| seen.insert(**lot)) { learn(past, *lot, &mut runs)?; }
         let asks = quotes(policy, flow, &paid);
         let ways: Vec<Way> = policy.ways.iter().cloned().chain(own(policy, past, &asks, &runs)).collect();
         let now = dated(policy, (flow.from, flow.to), asks, ways.clone());
@@ -54,7 +56,7 @@ pub fn books(policy: &Policy, past: &Past) -> Vec<Book> {
         let same = dated(policy, (last.period.from, last.period.to), last.quotes.clone(), ways);
         out.push(Book { now, same });
     }
-    out
+    Ok(out)
 }
 
 pub fn fresh(policy: &Policy, quote: &Quote, at: u64) -> bool { quote.at <= at && at - quote.at <= policy.limits.fresh }
@@ -89,20 +91,25 @@ fn quotes(policy: &Policy, flow: &Flow, paid: &BTreeMap<Spot, Deal>) -> Vec<Quot
     out
 }
 
-fn learn<'a>(past: &Past<'a>, lot: &'a str, runs: &mut Runs<'a>) {
-    let Some(batch) = past.batches.get(lot) else { return };
+fn learn<'a>(past: &Past<'a>, lot: &'a str, runs: &mut Runs<'a>) -> R<()> {
+    let Some(batch) = past.batches.get(lot) else { return Ok(()) };
     let (outs, ins) = (more(&batch.outs, &batch.ins), more(&batch.ins, &batch.outs));
-    let all: i128 = outs.values().sum();
+    let from = |spot: &Spot<'a>| ins.keys().find(|need| need.0 == spot.0).map_or("", |need| need.1);
+    let fine = |amount: i128| u64::try_from(amount * FINE).map_err(|_| format!("{lot} takes or gives {amount}, which is too much to share"));
     for (spot, units) in &outs {
-        let part = |amount: i128, of: i128| (amount.max(0) * units * FINE + of - 1) / of;
-        let from = ins.keys().find(|need| need.0 == spot.0).map_or("", |need| need.1);
-        let run = runs.entry((*spot, from)).or_default();
-        (run.lot, run.gives, run.fees) = (lot, run.gives + units * FINE, run.fees + part(batch.fees, all));
-        for (need, count) in &ins {
-            let same = sum(&outs, need.0);
-            if same == 0 || need.0 == spot.0 { *run.needs.entry(*need).or_default() += part(*count, if same == 0 { all } else { same }); }
+        let run = runs.entry((*spot, from(spot))).or_default();
+        (run.lot, run.gives) = (lot, run.gives + units * FINE);
+    }
+    for (need, amount) in ins.iter().map(|(need, units)| (Some(*need), *units)).chain([(None, batch.fees.max(0))]) {
+        let cargo = need.filter(|need| sum(&outs, need.0) > 0);
+        let mut weights = Vec::new();
+        for (spot, units) in &outs { weights.push(if cargo.is_some_and(|need| need.0 != spot.0) { 0 } else { fine(*units)? }); }
+        for (spot, part) in outs.keys().zip(split(fine(amount)?, &weights).unwrap_or_default()).filter(|(_, part)| *part > 0) {
+            let run = runs.entry((*spot, from(spot))).or_default();
+            match need { Some(need) => *run.needs.entry(need).or_default() += part as i128, None => run.fees += part as i128 }
         }
     }
+    Ok(())
 }
 
 fn own(policy: &Policy, past: &Past, quotes: &[Quote], runs: &Runs) -> Vec<Way> {

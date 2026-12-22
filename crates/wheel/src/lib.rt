@@ -20,7 +20,7 @@ const USAGE: &str = "Usage: gaiap wheel JOURNAL.ndjson POLICY.json";
 
 pub fn turns(journal: &Journal, policy: &Policy, prices: &Prices) -> R<J> {
     let past = flows::read(journal, policy)?;
-    let books = books(policy, &past);
+    let books = books(policy, &past)?;
     let mut markets = Vec::new();
     for book in &books { markets.push((Prices::new(journal, &book.now)?, Prices::new(journal, &book.same)?)); }
     let views: Vec<View> = past.flows.iter().zip(&books).zip(&markets).map(|((flow, book), (prices, same))| View { flow, policy: &book.now, prices, same }).collect();
