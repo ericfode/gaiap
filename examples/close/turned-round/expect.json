@@ -20,7 +20,9 @@
   "verdicts/earned/atLow": "no",
   "verdicts/earned/firm": false,
   "verdicts/solvent/value": "140000",
-  "verdicts/solvent/low": "119000",
-  "verdicts/solvent/firm": true
+  "verdicts/solvent/low": "109000",
+  "verdicts/solvent/firm": true,
+  "things/t1/item": "lamp",
+  "things/t1/amount": "21000"
  }
 }

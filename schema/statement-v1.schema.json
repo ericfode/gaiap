@@ -608,8 +608,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "item", "units", "free", "cost", "reachable", "proceeds", "unmatched", "forSale", "forSaleCost", "covered", "charges", "travels", "brings", "pools", "forUse",
-        "forUseCost", "supply", "untested", "untestedCost", "impairment", "atMost", "bids", "asks"
+        "item", "units", "free", "cost", "reachable", "proceeds", "unmatched", "forSale", "forSaleCost", "offered", "offeredCost", "covered", "charges", "travels",
+        "brings", "pools", "forUse", "forUseCost", "supply", "untested", "untestedCost", "impairment", "atMost", "bids", "asks"
       ],
       "properties": {
         "item": {"$ref": "#/$defs/name"},
@@ -621,6 +621,8 @@
         "unmatched": {"$ref": "#/$defs/signed"},
         "forSale": {"$ref": "#/$defs/signed"},
         "forSaleCost": {"$ref": "#/$defs/signed"},
+        "offered": {"$ref": "#/$defs/signed"},
+        "offeredCost": {"$ref": "#/$defs/signed"},
         "covered": {"$ref": "#/$defs/count"},
         "charges": {"$ref": "#/$defs/count"},
         "travels": {"$ref": "#/$defs/count"},
@@ -687,8 +689,9 @@
     "pool": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["place", "lot", "units", "cost", "written", "pastAmount", "covered", "charges", "travels", "brings", "untested", "untestedCost", "impairment", "atMost"],
+      "required": ["line", "place", "lot", "units", "cost", "written", "pastAmount", "covered", "charges", "travels", "brings", "untested", "untestedCost", "impairment", "atMost"],
       "properties": {
+        "line": {"enum": ["stock", "plant"]},
         "place": {"$ref": "#/$defs/name-or-none"},
         "lot": {"$ref": "#/$defs/name-or-none"},
         "units": {"$ref": "#/$defs/signed"},
@@ -1245,7 +1248,8 @@
         "kind": {
           "enum": [
             "unidentified-receipt", "unidentified-payment", "missing-goods", "uncounted", "stale-count", "count-not-booked", "no-clock", "asserted", "no-evidence",
-            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "round-trip", "unpriced-cost", "impairment-indicated", "sits-still", "claimed-result"
+            "suspected-repeat", "unknown-party", "friend-owes", "friend-paid", "round-trip", "unpriced-cost", "impairment-indicated", "price-not-tested", "sits-still",
+            "claimed-result"
           ]
         },
         "unit": {"$ref": "#/$defs/name"},

@@ -29,7 +29,7 @@ impl Store {
     pub fn worth(&self, units: i128) -> i128 { share(self.cost, units, self.units) }
 }
 
-fn berth<'a>(f: &Frame<'a>, cell: usize) -> Home<'a> {
+pub fn berth<'a>(f: &Frame<'a>, cell: usize) -> Home<'a> {
     let c = f.cell(cell);
     let item = if f.class(cell).element == Element::Asset { f.text(c.at.item) } else { good(f.text(c.unit)).map(|found| found.0).unwrap_or("") };
     if c.at.lot.is_none() { [item, f.text(c.at.place), ""] } else { [item, "", f.text(c.at.lot)] }

@@ -209,7 +209,7 @@ class Judged(Lists, Trusting, Deals, Close):
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(),
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.stranger_doubts(), *self.friend_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
                *self.still_doubts(), *self.claim_doubts()]
         for d in out:
             for v, takes in d.takes.items():
@@ -268,11 +268,11 @@ class Judged(Lists, Trusting, Deals, Close):
             if d.about["party"]:
                 mine[f"party:{d.about['party']}"] = self.worth(d)
             mine.update({f"line:{CHART[at].line}": amount for at, amount in sorted(d.lines.items())})
-            shares.append({name: amount for name, amount in mine.items() if amount != 0})
+            shares.append({name: amount for name, amount in mine.items() if amount != 0 and d.kind != "price-not-tested"})
             for name, amount in shares[-1].items():
                 sums[name] = plus(sums.get(name, 0), amount)
         for d, mine in zip(doubts, shares):
-            d.large, d.over = above(self.worth(d)), [name for name in mine if above(sums[name])]
+            d.large, d.over = d.kind != "price-not-tested" and above(self.worth(d)), [name for name in mine if above(sums[name])]
         for name, v in self.board.items():
             d_all = [d for d in doubts if name in d.shifts]
             for d in d_all:
@@ -429,30 +429,36 @@ class Judged(Lists, Trusting, Deals, Close):
 
     def trip_doubts(self):
         groups = {}
-        again = lambda line, amount: amount if self.now.repeats(line_at(line)) else 0
         for t in self.trips():
             about = {"item": t["item"], "party": t["party"], "place": t["place"], "purpose": t["purpose"]}
             if t["early"] and not self.orders(t["purpose"]):
                 continue
-            d, sums = groups.setdefault((*about.values(), t["early"]), (Doubt("round-trip", f"item:{t['item']}", **about), collections.Counter()))
-            sold, cost = (t["sold"], t["cost"]) if t["here"] else (0, 0)
+            d, sums, stored, cells = groups.setdefault((*about.values(), t["early"]), (Doubt("round-trip", f"item:{t['item']}", **about), collections.Counter(), collections.Counter(), []))
             d.amount, d.earlier = d.amount + t["units"], t["early"]
             d.saw(*t["ends"])
-            for v in self.orders(t["purpose"]):
-                sums[v] += t["worth"]
-            if t["early"]:
-                continue
-            for line, amount in (("sales", sold), ("cost-of-sales", cost), ("stock", t["worth"] if t["done"] else t["cost"])):
-                d.touch(line_at(line), amount)
-            lost = max(t["paid"] - t["sold"], 0) if t["done"] else 0
-            sums["repeats"] += again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", lost)
-            sums["solvent"] += t["worth"]
-            for v in ["earned", *self.steady(t["purpose"], t["place"]), *([] if self.friendly(t["ends"][0]) else ["without-friends"])]:
-                sums[v] += t["change"]
-        for d, sums in groups.values():
+            cells += t.get("cells", [])
+            for v, change in self.undoing(d, t):
+                sums[v] += change
+                stored[v] -= change if t["done"] else 0
+        for d, sums, stored, cells in groups.values():
+            cells += sorted((c for c in self.book.cells if of(c).line == "stock" and c.item == d.about["item"]), key=sort_key)
             for v, change in sums.items():
-                d.push(v, min(change, 0), max(change, 0))
+                self.give(d, v, max(-change, 0), self.in_things(cells, min(-change, stored[v])))
+                d.push(v, 0, max(change, 0))
         return [groups[key][0] for key in sorted(groups)]
+
+    def undoing(self, d, t):
+        yield from ((v, t["worth"]) for v in self.orders(t["purpose"]))
+        if t["early"]:
+            return
+        again = lambda line, amount: amount if self.now.repeats(line_at(line)) else 0
+        sold, cost = (t["sold"], t["cost"]) if t["here"] else (0, 0)
+        for line, amount in (("sales", sold), ("cost-of-sales", cost), ("stock", t["worth"] if t["done"] else t["cost"])):
+            d.touch(line_at(line), amount)
+        yield "repeats", again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", max(t["paid"] - t["sold"], 0) if t["done"] else 0)
+        yield "solvent", t["worth"]
+        for v in ["earned", *self.steady(t["purpose"], t["place"]), *([] if self.friendly(t["ends"][0]) else ["without-friends"])]:
+            yield v, t["change"]
 
     def dearest(self, item, units):
         cost, asks = 0, self.worths().get(item, {"asks": []})["asks"]
@@ -501,10 +507,25 @@ class Judged(Lists, Trusting, Deals, Close):
                 out.append(d)
         for item, w in self.worths().items():
             for p in w["pools"]:
-                short("stock", p["loss"], item, p["place"], p["lot"])
+                short(p["line"], p["loss"], item, p["place"], p["lot"])
         for j in self.works():
             short("work-in-progress", j["loss"], j["products"][0]["item"] if len(j["products"]) == 1 else "", j["place"], j["lot"], j["purpose"])
         return out
+
+    def untested_doubts(self):
+        out = {}
+        for item, w in self.worths().items():
+            rows = [(p["line"], p["place"], p["lot"], p["blind"], {self.thing(p["line"], item, p["place"], p["lot"], ""): p["blind"]}) for p in w["pools"]]
+            for s in w["supply"]:
+                place, amount = s["place"] or "", int(s["untestedCost"])
+                cells = [c for c in sorted(self.book.cells, key=sort_key) if of(c).line == "stock" and self.scope(c.item, c.place) == (item, place)]
+                rows.append(("stock", place, "", amount, self.in_things(cells, amount)))
+            for line, place, lot, amount, takes in (row for row in rows if row[3] > 0):
+                d = out.setdefault((item, line, place, lot), Doubt("price-not-tested", "cr", 0, item=item, place=place, lot=lot))
+                d.amount += amount
+                d.touch(line_at(line), amount)
+                self.give(d, "solvent", amount, takes)
+        return list(out.values())
 
     def still_doubts(self):
         now, groups = self.now, {}

@@ -740,7 +740,7 @@ def turned_round():
         "result/net": 20000 - 10000, "position/stock/closing": 21000, "position/cash/closing": 119000, before + "sold": 20000, before + "cost": 10000, before + "paid": 21000, before + "change": 20000 - 21000,
         after + "sold": 20000, after + "cost": 10000, after + "paid": 21000, after + "change": 10000 - 20000, lamps + "amount": 10, crates + "amount": 10,
         "verdicts/earned/value": 10000, "verdicts/earned/low": 10000 - 1000 - 10000, "verdicts/earned/answer": "yes", "verdicts/earned/atLow": "no", "verdicts/earned/firm": False,
-        "verdicts/solvent/value": 140000, "verdicts/solvent/low": 140000 - 11000 - 10000, "verdicts/solvent/firm": True}
+        "verdicts/solvent/value": 140000, "verdicts/solvent/low": 140000 - 21000 - 10000, "verdicts/solvent/firm": True, "things/t1/item": "lamp", "things/t1/amount": 21000}
     return [("", books, rules, expect)]
 
 
@@ -948,7 +948,7 @@ def strangers():
         odd + "vega/amount": 2000, odd + "vega/worth": 2000, odd + "vega/why": "turns", odd + "vega/turns/0": "pays:place:aurora", odd + "-/amount": 300, odd + "-/why": None,
         trip + "amount": 2, trip + "worth": 700, trip + "why": "jointly", trip + "owner": "steward",
         "verdicts/earned/value": 1800, "verdicts/earned/low": 1800 - 700, "verdicts/earned/firm": True, "verdicts/without-friends/low": 1800 - (2000 - 500) - 300 - 700,
-        "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 700 - 2000 - 300, "verdicts/pays-debts/low": 11400 - 2000 - 300, "trust/vega/paidAbove": 2000, "trust/-/paidAbove": 300,
+        "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 900 - 2000 - 300, "doubts/price-not-tested|aurora|relic/amount": 900, "things/t1/line": "stock", "things/t1/item": "relic", "things/t1/amount": 900, "verdicts/pays-debts/low": 11400 - 2000 - 300, "trust/vega/paidAbove": 2000, "trust/-/paidAbove": 300,
         "notes/round-trip|sold-and-bought-back|-|vega/sold": 2 * 400, "notes/round-trip|sold-and-bought-back|-|vega/cost": 2 * 100,
         "notes/round-trip|sold-and-bought-back|-|vega/paid": 900, "notes/round-trip|sold-and-bought-back|-|vega/change": 2 * 100 - 900,
         "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
@@ -1219,7 +1219,8 @@ def friends():
                    uses=[{"item": "water", "place": "aurora", "designation": "supply"}])
     expect = {
         "status": "provisional", "trust/lantern-works/paidAbove": 2000, "trust/lantern-works/rest": 0, "doubts/friend-paid|-|-|-|lantern-works/amount": 2000,
-        "doubts/friend-paid|-|-|-|lantern-works/why": "amount", "verdicts/solvent/value": 11800 + 1400, "verdicts/solvent/low": 11800 + 1400 - 2000, "verdicts/pays-debts/low": 11800 - 2000,
+        "doubts/friend-paid|-|-|-|lantern-works/why": "amount", "verdicts/solvent/value": 11800 + 1400, "verdicts/solvent/low": 11800 + 1400 - 2000 - 1400, "verdicts/pays-debts/low": 11800 - 2000,
+        "doubts/price-not-tested|aurora|water/amount": 1400, "doubts/price-not-tested|aurora|water/why": None,
         "verdicts/earned/low": 2000 - 600 + 500 - 700, "result/net": 2000 - 600 + 500 - 700, "result/repeatable": 1200 - 500, "result/once": 500, "result/withoutFriends": 1200 - 2000 + 600,
         "result/paidBy/related": 2000, "result/paidBy/authority": 500, "result/paidBy/independent": 0, "performance/sales/related": 2000,
         "verdicts/earned/answer": "yes", "verdicts/repeats/answer": "yes", "verdicts/without-friends/value": -200, "verdicts/without-friends/answer": "no",

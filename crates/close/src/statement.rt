@@ -74,7 +74,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;
     let outcomes = Outcomes::gather(f, &now, before, &purposes.tree);
     let charged = rates::gather(f, &now);
-    let mut worths = values::gather(f, &now, &goods, &opens, &charged);
+    let mut worths = values::gather(f, &now, &goods, &stores, &opens, &charged);
     let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
     let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, trade: &trade };
     let mut board = Board::new(&scene);

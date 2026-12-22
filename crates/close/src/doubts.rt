@@ -13,7 +13,7 @@ use crate::open::{Open, OURS, TIED, errands};
 use crate::things::{Takes, Things};
 use crate::trips::Trip;
 use crate::trust::Trust;
-use crate::values::{Worth, dearest, share};
+use crate::values::{STOCK, Worth, dearest, share};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -33,11 +33,12 @@ pub enum Kind {
     Returned,
     Unpriced,
     Impaired,
+    Untested,
     Still,
     Claimed,
 }
 
-pub const KINDS: [(Kind, &str, &str); 18] = [
+pub const KINDS: [(Kind, &str, &str); 19] = [
     (Kind::Receipt, "unidentified-receipt", "the receipt, or who paid and why"),
     (Kind::Payment, "unidentified-payment", "the receipt, or who was paid and why"),
     (Kind::Gone, "missing-goods", "a record that shows where the goods went"),
@@ -54,6 +55,7 @@ pub const KINDS: [(Kind, &str, &str); 18] = [
     (Kind::Returned, "round-trip", "the purchase booked as the return of the sale"),
     (Kind::Unpriced, "unpriced-cost", "what the goods cost"),
     (Kind::Impaired, "impairment-indicated", "a write-down, or a better price that can be reached"),
+    (Kind::Untested, "price-not-tested", "an independent bid for what is for sale, or use within three periods"),
     (Kind::Still, "sits-still", "outside evidence that it will come back, or a write-down"),
     (Kind::Claimed, "claimed-result", "a record of the result"),
 ];
@@ -62,6 +64,8 @@ impl Kind {
     pub fn name(self) -> &'static str { KINDS[self as usize].1 }
 
     pub fn needs(self) -> &'static str { KINDS[self as usize].2 }
+
+    fn sized(self) -> bool { self != Kind::Untested }
 
     fn picks(self, m: &Move) -> bool {
         match self { Kind::Asserted => m.basis == Basis::Asserted, Kind::Unproven => m.basis != Basis::Asserted, _ => true }
@@ -280,6 +284,7 @@ pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth
     returned(scene, board, trips, &mut out);
     unpriced(scene, board, worths, &mut out);
     impaired(scene, board, worths, works, &mut out);
+    untested(scene, board, worths, &mut out);
     still(scene, board, opens, &mut out);
     claimed(scene, board, &mut out);
     for doubt in out.iter_mut() {
@@ -349,7 +354,7 @@ fn judge(scene: &Scene, board: &Board, doubts: &mut Vec<Doubt>) {
         let mut mine = vec![(format!("kind:{}", doubt.kind.name()), worth)];
         if !doubt.party.is_none() { mine.push((format!("party:{}", scene.f.text(doubt.party)), worth)); }
         for (line, amount) in &doubt.lines { mine.push((format!("line:{}", CHART[*line].line), *amount)); }
-        mine.retain(|share| share.1 != Some(0));
+        mine.retain(|share| doubt.kind.sized() && share.1 != Some(0));
         for (name, amount) in &mine {
             let sum = sums.entry(name.clone()).or_insert(Some(0));
             *sum = plus(*sum, *amount);
@@ -357,7 +362,7 @@ fn judge(scene: &Scene, board: &Board, doubts: &mut Vec<Doubt>) {
         shares.push(mine);
     }
     for (doubt, mine) in doubts.iter_mut().zip(shares) {
-        doubt.large = above(doubt.worth(board));
+        doubt.large = doubt.kind.sized() && above(doubt.worth(board));
         for (name, _) in mine { if above(sums.get(&name).copied().unwrap_or(Some(0))) { doubt.over.push(name); } }
     }
     let mut touching: Vec<Vec<(usize, usize)>> = board.verdicts.iter().map(|_| Vec::new()).collect();
@@ -660,33 +665,42 @@ fn friends(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>)
 fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) {
     let f = scene.f;
     let again = |name: &str, amount: i128| if scene.now.habits.repeats(line(name)) { amount } else { 0 };
-    let mut groups: BTreeMap<(&str, [u32; 3], bool), Doubt> = BTreeMap::new();
+    let mut groups: BTreeMap<(&str, [u32; 3], bool), (Doubt, Vec<usize>, BTreeMap<usize, i128>)> = BTreeMap::new();
     for trip in trips {
         let orders = board.orders(scene, f.text(trip.purpose));
         if trip.early && orders.is_empty() { continue; }
-        let doubt = groups.entry((trip.item, [f.rank(trip.party), f.rank(trip.place), f.rank(trip.purpose)], trip.early)).or_insert_with(|| {
+        let (doubt, cells, stored) = groups.entry((trip.item, [f.rank(trip.party), f.rank(trip.place), f.rank(trip.purpose)], trip.early)).or_insert_with(|| {
             let mut fresh = Doubt::new(Kind::Returned, &format!("item:{}", trip.item), 0);
             (fresh.item, fresh.party, fresh.place, fresh.purpose, fresh.early) = (trip.item.to_string(), trip.party, trip.place, f.text(trip.purpose).to_string(), trip.early);
-            fresh
+            (fresh, Vec::new(), BTreeMap::new())
         });
         let (sold, cost) = if trip.here { (trip.sold, trip.cost) } else { (0, 0) };
         let steady = again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", trip.lost());
         doubt.amount += trip.units;
         doubt.entries.extend(trip.entries);
-        for v in &orders { doubt.push(*v, Some(trip.worth()), Some(trip.worth())); }
+        cells.extend(&trip.cells);
+        let mut sway = |verdict: usize, amount: i128| {
+            doubt.push(verdict, Some(amount), Some(amount));
+            if trip.done { *stored.entry(verdict).or_insert(0) -= amount; }
+        };
+        for v in &orders { sway(*v, trip.worth()); }
         if trip.early { continue; }
-        doubt.touch(line("sales"), Some(sold));
-        doubt.touch(line("cost-of-sales"), Some(cost));
-        doubt.touch(line("stock"), Some(if trip.done { trip.worth() } else { trip.cost }));
-        let mut sway = |verdict: usize, amount: i128| doubt.push(verdict, Some(amount), Some(amount));
         sway(board.earned, trip.change());
         sway(board.repeats, steady);
         if !trip.friendly { sway(board.apart, trip.change()); }
         for v in board.cuts(scene, f.text(trip.purpose), f.text(trip.place)) { if !orders.contains(&v) { sway(v, trip.change()); } }
         sway(board.solvent, trip.worth());
+        doubt.touch(line("sales"), Some(sold));
+        doubt.touch(line("cost-of-sales"), Some(cost));
+        doubt.touch(line("stock"), Some(if trip.done { trip.worth() } else { trip.cost }));
     }
-    for mut doubt in groups.into_values() {
+    for ((item, _, _), (mut doubt, mut cells, stored)) in groups {
         doubt.either();
+        cells.extend(f.sorted((0..f.j.cells.len()).filter(|cell| f.class(*cell).line == STOCK && f.text(f.cell(*cell).at.item) == item).collect()));
+        for shift in doubt.shifts.iter_mut() {
+            let lost = shift.down.map(|down| -down).unwrap_or(0).min(stored.get(&shift.verdict).copied().unwrap_or(0));
+            shift.takes = board.things.spread(&cells, lost);
+        }
         out.push(doubt);
     }
 }
@@ -743,8 +757,36 @@ fn impaired(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: 
         for v in [vec![board.earned, again, board.apart, board.solvent], cuts].concat() { doubt.lose(v, amount, thing); }
         Some(doubt)
     };
-    for worth in worths { for pool in &worth.pools { out.extend(short(worth.item, "stock", pool.loss().unwrap_or(0), [pool.place, pool.lot, NONE])); } }
+    for worth in worths { for pool in &worth.pools { out.extend(short(worth.item, pool.line, pool.loss().unwrap_or(0), [pool.place, pool.lot, NONE])); } }
     for job in works { out.extend(short(job.item(), "work-in-progress", job.loss().unwrap_or(0), [job.place, job.lot, job.purpose])); }
+}
+
+fn untested(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>) {
+    let named = |name: &str| scene.f.j.names.find(name).unwrap_or(NONE);
+    for worth in worths {
+        let first = out.len();
+        let mut open = |at: usize, place: Sym, lot: Sym, amount: i128, takes: Takes| {
+            if amount <= 0 { return; }
+            let same = out[first..].iter().position(|doubt| doubt.place == place && doubt.lot == lot && doubt.lines.contains_key(&at));
+            let own = first + same.unwrap_or(out.len() - first);
+            if own == out.len() {
+                out.push(Doubt::new(Kind::Untested, "cr", 0));
+                (out[own].item, out[own].place, out[own].lot) = (worth.item.to_string(), place, lot);
+            }
+            out[own].amount += amount;
+            out[own].touch(at, Some(amount));
+            out[own].give(board.solvent, amount, &takes);
+        };
+        for pool in &worth.pools {
+            let (at, amount) = (line(pool.line), pool.untested_cost());
+            let thing = board.things.find(scene.f, at, Dims { item: named(worth.item), place: pool.place, lot: pool.lot, ..NO_DIMS });
+            open(at, pool.place, pool.lot, amount, thing.into_iter().map(|thing| (thing, amount)).collect());
+        }
+        for depot in &worth.depots {
+            let amount = depot.untested_cost();
+            open(line(STOCK), if depot.place.is_empty() { NONE } else { named(depot.place) }, NONE, amount, board.things.spread(&depot.cells, amount));
+        }
+    }
 }
 
 fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {

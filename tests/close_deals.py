@@ -4,7 +4,7 @@ import collections
 import functools
 import itertools
 
-from close_reference import CHART, LEAVES, big, earning, ends, followed, good, head, head_of, is_contract, of, real, share, word
+from close_reference import CHART, LEAVES, big, earning, ends, followed, good, head, head_of, is_contract, of, real, share, sort_key, word
 
 SALES = ("revenue:goods", "revenue:service", "revenue:interest")
 SERVED = tuple(f"expense:{name}" for name in "fuel supplies upkeep labor fee freight premium interest other".split())
@@ -283,7 +283,7 @@ class Deals:
 
     def traded(self, chain):
         sold, bought = collections.defaultdict(collections.Counter), collections.Counter()
-        spent, came = collections.Counter(), collections.Counter()
+        spent, came, filled = collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter)
         for m in (m for e in chain for m in e.moves):
             for (c, d), other in zip(ends(m), (m.b, m.a)):
                 code, goods = of(c).code, good(c.unit)[0] if real(c) else c.item
@@ -294,7 +294,9 @@ class Deals:
                     bought[(goods, c.party)] -= d if c.party else 0
                 if of(c).line == "stock" and of(other).code != "expense:goods" and not (of(other).line == "stock" and other.item == c.item):
                     spent[c.item] += d
-        return sold, {key: (units, share(spent[key[0]], units, came[key[0]])) for key, units in bought.items() if units > 0}
+                    filled[c.item][c] += d
+        shelves = lambda item: sorted((c for c, paid in filled[item].items() if paid > 0), key=sort_key)
+        return sold, {key: (units, share(spent[key[0]], units, came[key[0]]), shelves(key[0])) for key, units in bought.items() if units > 0}
 
     @functools.lru_cache(None)
     def trips(self):
@@ -313,8 +315,8 @@ class Deals:
                     lanes[item, party].append({"sale": first, "place": place, "purpose": purpose, "units": units, "left": units, "sold": paid, "cost": cost})
                 if units < 0:
                     out += self.met(lanes[item, party], item, party, first, -units, -paid, True)
-            for (item, party), (units, paid) in sorted(bought.items()):
-                out += self.met(lanes[item, party], item, party, first, units, paid, False)
+            for (item, party), (units, paid, cells) in sorted(bought.items(), key=lambda x: x[0]):
+                out += [{**trip, "cells": cells} for trip in self.met(lanes[item, party], item, party, first, units, paid, False)]
         return out
 
     def first_trade(self, chain, whole=False):

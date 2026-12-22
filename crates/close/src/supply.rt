@@ -3,7 +3,7 @@ use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
-use crate::goods::{Goods, JOB, SERVICE, blank, physical};
+use crate::goods::{Goods, JOB, SERVICE, blank, physical, stock};
 use crate::habit::stretch;
 use crate::values::share;
 use crate::view::View;
@@ -18,6 +18,7 @@ pub struct Depot<'a> {
     pub units: i128,
     pub cost: i128,
     pub used: i128,
+    pub cells: Vec<usize>,
 }
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>> {
@@ -28,12 +29,13 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
         let pile = &goods.piles[*at];
         let place = match f.supplied(pile.name, f.text(pile.place)) { Some(place) if !pile.name.is_empty() => place, _ => continue };
         let depot = *index.entry((pile.name, place)).or_insert(depots.len());
-        if depot == depots.len() { depots.push(Depot { item: pile.name, place, units: 0, cost: 0, used: 0 }); }
+        if depot == depots.len() { depots.push(Depot { item: pile.name, place, units: 0, cost: 0, used: 0, cells: Vec::new() }); }
         depots[depot].units += pile.stocked();
         depots[depot].cost += pile.cost.closing;
         of[*at] = depot;
     }
     if depots.is_empty() { return depots; }
+    for cell in f.sorted((0..goods.of.len()).filter(|cell| stock(f, *cell) && of[goods.of[*cell]] != usize::MAX).collect()) { depots[of[goods.of[cell]]].cells.push(cell); }
     let spots: Vec<usize> = (0..f.j.cells.len()).map(|cell| if physical(f, cell) && !blank(f, cell) { goods.of[cell] } else { usize::MAX }).collect();
     let stored = |cell: usize| spots[cell] != usize::MAX && f.class(cell).element == Element::Held && !matches!(f.class(cell).code, SERVICE | JOB);
     let start = now.period.to as i128 - SPANS * stretch(&now.period) as i128;

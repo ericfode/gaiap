@@ -529,7 +529,7 @@ class Story(Maker):
         paid, lot, place = min(r.randrange(0, 60), self.cash), r.choice(("ship:lamp", "ship", "hall", "shipyard")) + f"-{len(self.rows)}", r.choice(PLACES[:2])
         self.cash -= paid
         way, purse = r.choice(("in:bought", "in:made")), end("asset:cash", place="treasury")
-        asset = {"lot": lot, "place": place, "item": key, "paid": paid, "actor": r.choice(ACTORS)}
+        asset = {"lot": lot if r.random() < 0.85 else None, "place": place, "item": key, "paid": paid, "lost": 0, "actor": r.choice(ACTORS)}
         self.assets.append(asset)
         self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={k: asset[k] for k in ("lot", "place", "item", "actor")})
 
@@ -545,6 +545,21 @@ class Story(Maker):
         fate = r.choice(FATES)
         loss = end("expense:loss" + (f":{fate}" if fate else ""))
         self.put("lose", [move(1, f"item:{asset['item']}", kept, end("out:lost")), move(whole, "cr", end("asset:plant"), loss)], at=at)
+
+    def tends(self):
+        r = self.r
+        if not self.assets:
+            return self.equips()
+        asset = r.choice(self.assets)
+        at, worth, loss = {k: asset[k] for k in ("lot", "item", "actor")}, end("asset:plant", place=asset["place"]), end("expense:impairment", place=asset["place"])
+        if r.random() < 0.4:
+            old, asset["place"] = asset["place"], PLACES[1 - PLACES.index(asset["place"])]
+            return self.put("move", [move(asset["paid"], "cr", worth, end("asset:plant", place=asset["place"])), move(1, f"item:{asset['item']}", end("held:service", place=old), end("held:service", place=asset["place"]))], at=at)
+        back = asset["lost"] and r.random() < 0.3
+        amount = r.randrange(1, (asset["lost"] if back else asset["paid"]) + 1) if back or asset["paid"] else 0
+        asset["paid"], asset["lost"] = (asset["paid"] + amount, asset["lost"] - amount) if back else (asset["paid"] - amount, asset["lost"] + amount)
+        if amount:
+            self.put("write-down", [move(amount, "cr", *((loss, worth) if back else (worth, loss)), "estimated")], at=at)
 
     def clocks(self):
         r = self.r
@@ -661,7 +676,7 @@ class Story(Maker):
         if not behind:
             return self.borrows()
         debt = r.choice(behind[-2:])
-        own = [asset["lot"] for asset in self.assets] or [f"ship:lamp-{len(self.rows)}"]
+        own = [asset["lot"] for asset in self.assets if asset["lot"]] or [f"ship:lamp-{len(self.rows)}"]
         thing = r.choice(own) if word == "exposed" else r.choice(("skiff-1", "skiff-2"))
         account, at = f"memo:{word}:pledge:{debt['lot']}" if r.random() < 0.95 else f"memo:{word}:pledge", {"lot": thing, "party": debt["party"]}
         self.pledged.append((account, at))
@@ -818,7 +833,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.lists, self.clocks)
+                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.tends, self.tends, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()
@@ -836,6 +851,8 @@ class Story(Maker):
         policy["parties"] = [{"id": p, "kind": r.choice(kinds)} for p in PARTIES if p and r.random() < 0.8]
         policy["quotes"] = [{"item": r.choice(ITEMS), "place": r.choice(PLACES[:2]), "side": r.choice(("bid", "ask")), "price": str(r.randrange(1, 40)),
                              "depth": r.choice(("2", "5", "50", None)), "atMs": str(r.randrange(0, self.end + HALF))} for _ in range(r.randrange(5, 40))] + self.nearby() + self.last_bids()
+        offers = {(asset["item"], r.choice((asset["place"], None))) for asset in self.assets if r.random() < 0.6}
+        policy["uses"] = [{"item": item, "place": place, "designation": "sale"} for item, place in sorted(offers, key=str)] + [u for u in policy["uses"] if (u["item"], u["place"]) not in offers]
         return json.dumps(policy) + "\n"
 
     def last_bids(self):

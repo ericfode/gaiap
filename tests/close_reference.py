@@ -47,7 +47,8 @@ NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentifi
          "asserted": "a game record in place of the statement", "no-evidence": "a record for the entry", "suspected-repeat": "proof that these are two events and not one",
          "unknown-party": "the kind of this party, in the policy", "friend-owes": "the payment or the goods, by the cutoff",
          "friend-paid": "a record that it stays, or a close after the idle limit", "round-trip": "the purchase booked as the return of the sale", "unpriced-cost": "what the goods cost",
-         "impairment-indicated": "a write-down, or a better price that can be reached", "sits-still": "outside evidence that it will come back, or a write-down",
+         "impairment-indicated": "a write-down, or a better price that can be reached", "price-not-tested": "an independent bid for what is for sale, or use within three periods",
+         "sits-still": "outside evidence that it will come back, or a write-down",
          "claimed-result": "a record of the result"}
 
 
@@ -114,6 +115,19 @@ def good(unit):
 
 def real(cell):
     return good(cell.unit) is not None and not good(cell.unit)[1]
+
+
+def is_equipment(cell):
+    return of(cell).line == "plant" and not (cell.account + ":").startswith("asset:plant:building:")
+
+
+def is_write_off(cell):
+    return of(cell).code == "expense:impairment" and not (cell.account + ":").startswith("expense:impairment:disposal:")
+
+
+def berth(cell):
+    item = cell.item if of(cell).element == "asset" else good(cell.unit)[0]
+    return (item, "", cell.lot) if cell.lot else (item, cell.place, "")
 
 
 def on_shelf(cell):
@@ -845,15 +859,18 @@ class Close:
         return 0 if abs(self.now.end - int(q["atMs"])) > self.fresh else int(q.get("depth") or 0)
 
     @functools.lru_cache(None)
-    def depots(self):
+    def scope(self, item, place):
         named = {(u["item"], u.get("place") or "") for u in self.p.get("uses", [])}
-        scope = lambda item, place: None if not item or self.usage(item, place) != "supply" else (item, place if (item, place) in named else "")
+        return None if not item or self.usage(item, place) != "supply" else (item, place if (item, place) in named else "")
+
+    @functools.lru_cache(None)
+    def depots(self):
         shelved = lambda c: of(c).element == "held" and real(c) and of(c).code not in ("held:service", "held:job")
-        home = lambda c: scope(good(c.unit)[0], c.place)
+        home = lambda c: self.scope(good(c.unit)[0], c.place)
         out = {}
         for (item, place), cells in self.piles().items():
-            if scope(item, place):
-                d = out.setdefault(scope(item, place), collections.Counter())
+            if self.scope(item, place):
+                d = out.setdefault(self.scope(item, place), collections.Counter())
                 d["units"] += self.stocked(cells)
                 d["cost"] += sum(self.now.last[c] for c in cells if of(c).line == "stock")
         sent, eaten = collections.Counter(), collections.Counter()
@@ -899,6 +916,8 @@ class Close:
             w["units"] += self.stocked(cells)
             w["cost"] += sum(self.now.last[c] for c in cells if of(c).line == "stock")
             w["free"] += sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c))
+        for item in {p["item"] for p in self.offered()}:
+            items.setdefault(item, fresh())
         for side in ("bid", "ask"):
             for q in self.quotes(side):
                 items.setdefault(q["item"], fresh())[side + "s"].append(q)
@@ -910,7 +929,8 @@ class Close:
             w["pools"], w["left"] = self.pools(item, w["units"], w["cost"]), [[q, self.depth(q)] for q in w["bids"]]
             for p in w["pools"]:
                 self.test(p, w["left"])
-            w["sale"], w["sale_cost"] = (sum(p[k] for p in w["pools"]) for k in ("units", "cost"))
+            for line, name in (("stock", "sale"), ("plant", "offer")):
+                w[name], w[name + "_cost"] = (sum(p[k] for p in w["pools"] if p["line"] == line) for k in ("units", "cost"))
             w["sold"] = {k: sum(p["sold"][k] for p in w["pools"]) for k in ("units", "charges", "travels", "brings")}
             w["supply"] = self.supplies(item, w["cost"] - w["sale_cost"])
             w["most"] = w["loose"]["most"] or any(p["sold"]["most"] for p in w["pools"])
@@ -931,17 +951,55 @@ class Close:
             whole, lies = [c for _, cells in shelves for c in cells], {place: self.stocked(cells) for place, cells in sale}
             mine = sum(lies.values())
             part = lambda amount: amount if mine == units else share(amount, mine, units)
-            found = [{"place": "", "lot": "", "units": mine, "cost": part(cost), "written": part(lost(whole)), "late": max(0, min(part(waits(whole)), part(cost))), "lies": lies}] if sale else []
+            found = [{"line": "stock", "place": "", "lot": "", "units": mine, "cost": part(cost), "written": part(lost(whole)), "late": max(0, min(part(waits(whole)), part(cost))), "lies": lies}] if sale else []
         else:
             found = []
             for place, cells in sale:
                 stands = {c: self.pool_of(self.now, item, place, c.lot)[2] for c in cells}
                 for lot in sorted(set(stands.values())):
                     own = [c for c in cells if stands[c] == lot]
-                    found.append({"place": place, "lot": lot, "units": self.stocked(own), "cost": paid(own), "written": lost(own),
+                    found.append({"line": "stock", "place": place, "lot": lot, "units": self.stocked(own), "cost": paid(own), "written": lost(own),
                                   "late": waits(own), "lies": {place: self.stocked(own)}})
-        dear = lambda p: (p["units"] <= 0, -fractions.Fraction(p["cost"] + p["written"], p["units"]) if p["units"] > 0 else 0, p["place"], p["lot"])
+        found += [dict(p) for p in self.offered() if p["item"] == item]
+        dear = lambda p: (p["units"] <= 0, -fractions.Fraction(p["cost"] + p["written"], p["units"]) if p["units"] > 0 else 0, p["place"], p["lot"], p["line"] == "plant")
         return sorted((p for p in found if p["units"] or p["cost"]), key=dear)
+
+    @functools.lru_cache(None)
+    def plant_written(self):
+        holds, lost = collections.Counter(), collections.Counter()
+        for m in (m for e in self.now.all for m in e.moves):
+            a, b = (berth(c) if is_equipment(c) else None for c in (m.a, m.b))
+            gone = 0
+            if a == b:
+                continue
+            if a:
+                if is_write_off(m.b):
+                    lost[a] += m.amount
+                else:
+                    gone = lost[a] if m.amount >= holds[a] else share(lost[a], m.amount, holds[a])
+                    lost[a] -= gone
+                holds[a] -= m.amount
+            if b:
+                lost[b] = max(0, lost[b] - m.amount) if is_write_off(m.a) else lost[b] + gone
+                holds[b] += m.amount
+        return lost
+
+    @functools.lru_cache(None)
+    def offered(self):
+        out, told = {}, set()
+        for c in sorted((c for c in self.book.cells if is_equipment(c) or of(c).code == "held:service" and real(c)), key=sort_key):
+            home, amount = berth(c), self.now.last[c]
+            if not amount or self.usage(home[0], c.place) != "sale":
+                continue
+            p = out.setdefault((home[0], c.place, c.lot), {"line": "plant", "item": home[0], "place": c.place, "lot": c.lot, "units": 0, "cost": 0, "written": 0, "late": 0, "lies": {c.place: 0}})
+            if of(c).line == "plant":
+                p["cost"] += amount
+                p["written"] += self.plant_written()[home] if home not in told else 0
+                told.add(home)
+            else:
+                p["units"] += amount
+                p["lies"] = {c.place: p["units"]}
+        return list(out.values())
 
     def test(self, p, bids):
         p["sold"] = self.brings(self.fill(bids, max(p["units"], 0)), p["lies"])
@@ -1059,10 +1117,10 @@ class Close:
             more = {"net": str(self.left_of(q)), "used": str(used[0])} if used else {}
             return {"place": q["place"], "price": q["price"], "depth": q.get("depth"), **more, "atMs": q["atMs"], "ageMs": str(age), "stale": age > self.fresh}
         sold = lambda s: {"covered": str(s["units"]), **{k: str(s[k]) for k in ("charges", "travels", "brings")}}
-        pool = lambda p: {"place": word(p["place"]), "lot": word(p["lot"]), "units": str(p["units"]), "cost": str(p["cost"]), "written": str(p["written"]), "pastAmount": str(p["late"]), **sold(p["sold"]),
+        pool = lambda p: {"line": p["line"], "place": word(p["place"]), "lot": word(p["lot"]), "units": str(p["units"]), "cost": str(p["cost"]), "written": str(p["written"]), "pastAmount": str(p["late"]), **sold(p["sold"]),
                           "untested": str(p["bare"]), "untestedCost": str(p["blind"]), "impairment": big(p["loss"]), "atMost": p["sold"]["most"]}
         return [{"item": item, "units": str(w["units"]), "free": str(w["free"]), "cost": str(w["cost"]), "reachable": str(w["loose"]["units"]), "proceeds": str(w["loose"]["brings"]),
-                 "unmatched": str(w["free"] - w["loose"]["units"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), **sold(w["sold"]), "pools": [pool(p) for p in w["pools"]], "atMost": w["most"],
+                 "unmatched": str(w["free"] - w["loose"]["units"]), "forSale": str(w["sale"]), "forSaleCost": str(w["sale_cost"]), "offered": str(w["offer"]), "offeredCost": str(w["offer_cost"]), **sold(w["sold"]), "pools": [pool(p) for p in w["pools"]], "atMost": w["most"],
                  "forUse": str(w["units"] - w["sale"]), "forUseCost": str(w["cost"] - w["sale_cost"]), "supply": w["supply"],
                  "untested": str(w["untested"]), "untestedCost": str(w["blind"]), "impairment": big(w["impairment"]), "bids": [offer(q, u) for q, u in zip(w["bids"], w["used"])],
                  "asks": [offer(q) for q in w["asks"]]} for item, w in self.worths().items() if w["bids"] or w["asks"] or w["untested"]]
