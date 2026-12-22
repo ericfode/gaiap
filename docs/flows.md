@@ -57,10 +57,11 @@ This page counts in credits, the file in hundredths: 200 cr is `"20000"`. Read `
 | `ore-1-1-fuel` | Kestrel sells 40 fuel | `bought` | `stock` of fuel | 200 |
 | `ore-1-1-burn` | A hauler burns it on its way | `stock` of fuel | `fuel` of the trip | 200 |
 | `ore-1-1-land` | It lands 200 ore at Foundry | `fuel` of the trip | `stock` of ore | 200 |
-| `plates-1-done` | The ore becomes 100 plates | `stock` of ore | `stock` of plates | 200 |
-| `sale-1-2-start` | Another hauler loads them, and the fee of 100 with them | `stock` at Foundry | `stock` on board | 300 |
+| `plates-1-start` | The smelter gets the ore | `stock` of ore | `stock` of this craft | 200 |
+| `plates-1-done` | The ore becomes 100 plates | `stock` of this craft | `stock` of plates | 200 |
+| `sale-1-2-start` | Another hauler loads them. With the fee of the smelter they had cost 300 | `stock` at Foundry | `stock` on board | 300 |
 | `sale-1-2-land` | It lands them at Aurora | `stock` on board | `stock` at Aurora | 300 |
-| `sale-1-2-paid` | Vega buys them, and its own fuel of 200 is in the price | `stock` at Aurora | `cost-of-sales` | 500 |
+| `sale-1-2-paid` | Vega buys them. With the fuel of the hauler they had cost 500 | `stock` at Aurora | `cost-of-sales` | 500 |
 
 `ends` has the answer: the credits were `sold`, as 200 of the 500 that these plates had cost. Vega paid 1,200, or 2.40 for each credit in them.
 
@@ -122,7 +123,7 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 
 | `kind` | It is there when | `amount` | `asks` |
 |---|---|---|---|
-| `unexplained` | A count found something, or missed it | Credits, goods at cost | Which receipt or count explains this? |
+| `unexplained` | A count found something, or missed it. One row for each place and good | Credits, goods at cost, else units | Which receipt or count explains this? |
 | `loss` | Something was destroyed, stolen or wasted | Its cost | What happened, and can any of it still be recovered? |
 | `losing-route` | All trips of a job on one way together received something, but less than they cost. Accidents are left out | The difference | Is it the price, the load or the way that makes this route lose? |
 | `better-bid` | A sale was below a fresh bid at the same station, for as many units as the bid had | The difference | Why was it not sold to this bid? |
@@ -160,7 +161,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | | | `verdict` `because`. `result` = `received` − `costs` − `lost`, each with its lines: `name`, `what`, `amount` |
 | | | `found` `missing`: its gaps, in no result. `stock` `work` `equipment`: the cost of what is still there |
 | | | `got`: units that came in, and `how`. `sold`: units that went to buyers, their cost and what was `received` |
-| | | `reached`: for each `metric` the `goal`, what was `achieved` (`null`: no record) and what somebody only `claimed`. `pilots`: how many worked for it |
+| | | `reached`: for each `metric` the `goal` and what was `achieved` (`null`: no record). `pilots`: how many worked for it |
 | `handed` | Good that went `from` one job `to` another | `units` `unpriced` `cost`, and where |
 | `lots` | Trip, craft or building in the period | `id`, `kind` (`run` `job` `build` `parcel`), `ship`, `begunMs`, `endedMs`, `route` |
 | | | `took`: goods with their cost, `how` they came, and `from` which job. `costs` `lost` `received`: what had no goods, with its place |

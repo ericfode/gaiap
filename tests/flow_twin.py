@@ -13,10 +13,11 @@ OURS = ("stock", "job", "plant", "right")
 WORK = ("run", "job", "build", "parcel")
 LOSES = ("lost", "wasted", "unexplained")
 DUST = 1e-6
+BLANK = {"purposes": {"parent": None, "goals": [], "revisions": []}, "places": {"parent": None}, "quotes": {"depth": None}, "keep": {}}
 ENDS = {"expense:goods": "sold", "out:sold": "sold", "out:spent": "made-into", "expense:aid": "given", "out:given": "given", "expense:tax": "taxed", "expense:penalty": "taxed",
-    "expense:interest": "paid-out", "equity:distributed": "paid-out", "expense:idle": "wasted", "expense:waste": "wasted", "expense:loss": "lost", "expense:shrinkage": "lost",
+    "expense:interest": "paid-out", "equity:distributed": "paid-out", "expense:waste": "wasted", "expense:loss": "lost", "expense:shrinkage": "lost",
     "expense:impairment": "lost", "expense:credit": "lost", "out:lost": "lost", "out:missing": "unexplained", "equity:unidentified": "unexplained"}
-SPOTS = {"asset:stock": "stock", "asset:writedown": "stock", "asset:wip": "job", "asset:plant": "plant", "asset:wear": "plant", "asset:right": "right", "equity:distributed": "end"}
+SPOTS = {"asset:stock": "stock", "asset:wip": "job", "asset:plant": "plant", "asset:right": "right", "equity:distributed": "end", "equity:unidentified": "gap", "in:found": "gap", "out:missing": "gap"}
 SIDES = {"Asset": "purse", "Liability": "purse", "Equity": "outside", "Revenue": "outside", "In": "outside", "Expense": "end", "Out": "end", "Held": "goods"}
 KINDS = {"Time": "time", "Operator": "operator", "Outcome": "metric", "Custody": "paper", "Register": "paper"}
 SAME = {"unidentified": "unexplained", "unexplained-gain": "unexplained", "unexplained-loss": "unexplained", "plant": "equipment"}
@@ -27,8 +28,9 @@ Move = namedtuple("Move", "amount near far clears")
 Entry = namedtuple("Entry", "id kind time at moves")
 Label = namedtuple("Label", "origin born owner load asked")
 Load = namedtuple("Load", "lot item place")
-Pot = namedtuple("Pot", "spot code unit tail item place lot job party")
-Turn = namedtuple("Turn", "rank move near far kind job lot takes lands was end inside")
+Pot = namedtuple("Pot", "spot code unit tail item place lot job party pit", defaults=(None,))
+Gap = namedtuple("Gap", "rank move missing back")
+Turn = namedtuple("Turn", "rank move near far kind job lot takes lands was end inside gap")
 Part = namedtuple("Part", "turn old new amount filled", defaults=(False,))
 NOBODY = Load(None, None, None)
 
@@ -68,8 +70,6 @@ def spot(cell):
         return "beside"
     if cell.account.startswith("asset:plant:building"):
         return "job"
-    if code(cell) == "equity:unidentified" and cell.item:
-        return "end"
     return SPOTS.get(code(cell)) or SIDES[element(cell)]
 
 
@@ -117,14 +117,14 @@ class Sums(Counter):
 
 class Twin:
     def __init__(self, text, policy, asked=None):
-        self.policy, self.period, self.asked = {"purposes": [], "places": [], "quotes": [], "keep": [], **policy}, {name: int(ms) for name, ms in policy["period"].items()}, asked
+        self.policy = {**policy, **{name: [{**blank, **row} for row in policy.get(name) or []] for name, blank in BLANK.items()}}
+        self.period, self.asked = {name: int(ms) for name, ms in policy["period"].items()}, asked
         self.rows = {row["id"]: row for row in map(json.loads, text.splitlines())}
-        self.entries, self.undated = [], []
+        self.entries, self.undated, self.ranks = [], [], {}
         self.gather()
         self.start = sum(entry.time <= self.period["fromMs"] for entry in self.entries)
-        self.place = (lambda name: None) if policy.get("pools") == "entity" else (lambda name: name)
         cells = [cell for entry in self.rows.values() for move in moves(entry) for cell in (move.near, move.far)]
-        self.apart = {(self.place(cell.place), good(cell), cell.lot) for cell in cells if spot(cell) == "stock" and cell.lot}
+        self.apart = {(cell.place, good(cell), cell.lot) for cell in cells if spot(cell) == "stock" and cell.lot}
         self.works = {}
         for rank in range(len(self.entries)):
             self.follow(rank)
@@ -150,18 +150,50 @@ class Twin:
                 found.append((int(chain[0]["effectiveMs"]), order[name], sorted(chain, key=lambda row: row["revision"])))
         self.undated.sort()
         for time, _, chain in sorted(found, key=lambda row: row[:2]):
+            self.ranks[chain[0]["id"]] = len(self.entries)
             said = next((row for row in reversed(chain) if not re.search(r"/r\d+$", row["id"])), chain[0])
             kept = moves(chain[0]) if len(chain) == 1 else self.settled(chain)
             self.entries.append(Entry(said["id"], chain[-1]["kind"], time, {name: chain[-1]["at"].get(name) for name in DIMS}, kept))
 
     def settled(self, chain):
-        sums, ids = {}, {row["id"] for row in chain}
-        for move in [move for row in chain for move in moves(row)]:
-            clears = None if move.clears and move.clears.rpartition(":")[0] in ids else move.clears
-            key = (frozenset((move.near, move.far)), clears)
-            first, total = sums.get(key, (move._replace(clears=clears), 0))
-            sums[key] = first, total + (move.amount if move.near == first.near else -move.amount)
-        return [Move(abs(total), *((first.near, first.far) if total > 0 else (first.far, first.near)), first.clears) for first, total in sums.values() if total]
+        stands, turns = {}, {}
+        for turn, row in enumerate(chain):
+            for amount, near, far, clears in moves(row):
+                opened = clears and self.root(self.rows[clears.rpartition(":")[0]])["id"]
+                clears, opened = (None, None) if opened == chain[0]["id"] else (clears, opened)
+                for way in [way for way in reversed(stands) if way[:2] == (far, near) and (way[2] == opened or not opened and turns[way] < turn)]:
+                    part = min(amount, stands[way].amount)
+                    stands[way], amount = stands[way]._replace(amount=stands[way].amount - part), amount - part
+                if amount:
+                    way = near, far, opened
+                    turns.setdefault(way, turn)
+                    stands[way] = Move(amount + (stands[way].amount if way in stands else 0), near, far, stands[way].clears if way in stands else clears)
+        return [move for move in stands.values() if move.amount]
+
+    def gap(self, rank, move):
+        if (spot(move.near) == "gap") == (spot(move.far) == "gap"):
+            return None
+        own = Gap(rank, move, spot(move.far) == "gap", False)
+        if not move.clears:
+            return own
+        name, _, index = move.clears.rpartition(":")
+        raw, at = moves(self.rows[name])[int(index)], self.ranks.get(self.root(self.rows[name])["id"])
+        here = [one for one in self.entries[at].moves if not one.clears] if at is not None else []
+        old = next((one for way in ((raw.near, raw.far), (raw.far, raw.near)) for one in here if (one.near, one.far) == way), None)
+        first = old or raw
+        return own if (spot(first.far) == "gap") == own.missing else Gap(at if old else None, first, not own.missing, True)
+
+    def real(self, turn):
+        gap, move = turn.gap, turn.move
+        if not gap or not gap.back or gap.rank is None:
+            return move.near, move.far
+        return (gap.move.near, move.far) if gap.missing else (move.near, gap.move.far)
+
+    def pit(self, gap):
+        cell = gap.move.far
+        if gap.rank is None or self.pot(gap.move.near) is None and element(cell) != "Out":
+            return None
+        return Pot("end", "out:missing" if element(cell) == "In" else code(cell), cell.unit, tail(cell), good(cell), None, None, None, None, (gap.rank, gap.move.near, cell))
 
     def named_job(self, entry, move):
         for cell in (move.far, move.near):
@@ -197,23 +229,25 @@ class Twin:
 
     def pot(self, cell):
         where, name = spot(cell), code(cell)
-        if where in ("outside", "purse", "beside"):
+        if where in ("outside", "purse", "beside", "gap"):
             return None
         if where == "stock":
-            return Pot(where, "asset:stock", cell.unit, "", good(cell), self.place(cell.place), cell.lot, None, None)
-        if name == "held:reserved" and (self.place(cell.place), good(cell), cell.lot) not in self.apart:
+            return Pot(where, name, cell.unit, "", good(cell), cell.place, cell.lot, None, None)
+        if name == "held:reserved" and (cell.place, good(cell), cell.lot) not in self.apart:
             return Pot(where, "held:free", cell.unit, "", good(cell), cell.place, None, None, None)
         if where == "end":
             return Pot(where, name, cell.unit, tail(cell), good(cell), None, None, cell.purpose, None)
-        return Pot(where, "asset:plant" if where == "plant" else name, cell.unit, tail(cell), good(cell), cell.place, cell.lot, None, cell.party)
+        return Pot(where, name, cell.unit, tail(cell), good(cell), cell.place, cell.lot, None, cell.party)
 
     def turns(self, rank):
         entry, out = self.entries[rank], []
         for move in entry.moves:
-            one, other = self.pot(move.near), self.pot(move.far)
-            end = ending(other.code) if other and other.spot == "end" else None if other else "unexplained" if code(move.far) == "equity:unidentified" else "returned"
+            gap, one, other = self.gap(rank, move), self.pot(move.near), self.pot(move.far)
+            if gap and gap.missing:
+                one, other = (self.pit(gap), other) if gap.back else (one, self.pit(gap))
+            end = ending(other.code) if other and other.spot == "end" else None if other else "returned"
             out.append(Turn(rank, move, one, other, kind(move.far), self.job(entry, move), self.lot(entry, move), where(entry, move.near), where(entry, move.far), ending(one.code) if one and one.spot == "end" else None, end,
-                rank >= self.start))
+                rank >= self.start, gap))
         return out
 
     def play(self):
@@ -277,10 +311,10 @@ class Twin:
         return out, left if left > DUST else 0
 
     def source(self, turn):
-        name = code(turn.move.near)
-        if spot(turn.move.near) == "purse" or name == "equity:unidentified" and turn.move.clears:
-            return "bought" if spot(turn.move.far) in ("stock", "plant", "right") else "paid"
-        return line(name)
+        near, far = self.real(turn)
+        if spot(near) == "purse":
+            return "bought" if spot(far) in ("stock", "plant", "right") else "paid"
+        return line(code(near))
 
     def step(self, turn):
         if turn.near == turn.far:
@@ -352,19 +386,6 @@ def key(origin):
     return ",".join(word or "" for word in origin)
 
 
-def gap(twin, move):
-    if not move.clears:
-        return code(move.far) == "equity:unidentified", 1
-    name, _, index = move.clears.rpartition(":")
-    old = twin.rows[name]
-    first = moves(old)[int(index)]
-    return code(first.far) == "equity:unidentified", -1 if int(old["effectiveMs"] or 0) > twin.period["fromMs"] else 0
-
-
-def gaping(move):
-    return "equity:unidentified" in (code(move.near), code(move.far))
-
-
 def tables(twin):
     out, fates, sales = Sums(), defaultdict(Counter), defaultdict(list)
 
@@ -386,8 +407,8 @@ def tables(twin):
                     arrow(out, turn.far.unit, True, "overdrawn", None, new.owner, size)
             continue
         gives, gets = good(turn.move.near), good(turn.move.far)
-        if turn.kind == "cost" and gaping(turn.move):
-            hole(twin, out, turn.rank, turn.move, new.owner if turn.near is None else old.owner, size)
+        if "unexplained" in (turn.was, turn.end):
+            hole(twin, out, turn, old.owner, size)
         if turn.was:
             fates[old.load][turn.was, turn.kind] -= size
             if turn.was == "sold" and turn.kind == "units":
@@ -460,13 +481,15 @@ def arrow(out, unit, leaves, name, what, job, size):
     out["went", unit, name, what, job, leaves] += size
 
 
-def hole(twin, out, rank, move, job, size):
-    missing, sign = gap(twin, move)
-    if rank >= twin.start and sign:
-        place = where(twin.entries[rank], move.near if code(move.far) == "equity:unidentified" else move.far)
-        out["hole", job, place, missing, good(move.near) or good(move.far) or None] += sign * size
-        out["job", job, "missing" if missing else "found"] += sign * size
-        out["gap", "goods", missing] += sign * size
+def hole(twin, out, turn, job, size):
+    gap = turn.gap
+    if gap.rank is None or gap.rank < twin.start:
+        return
+    known, size = gap.move.near if gap.missing else gap.move.far, -size if gap.back else size
+    out["hole", gap.missing, where(twin.entries[gap.rank], known), good(gap.move.near) or good(gap.move.far) or None, job, known.lot, gap.rank, turn.kind] += size
+    if turn.kind == "cost":
+        out["job", job, "missing" if gap.missing else "found"] += size
+        out["gap", "goods" if spot(known) in ("stock", "job", "plant") else "credits", gap.missing] += size
 
 
 def passed(twin, out, fates, turn, old, new, size):
@@ -488,16 +511,17 @@ def passed(twin, out, fates, turn, old, new, size):
 def raw(twin, out, fates, sales):
     for rank, entry in enumerate(twin.entries):
         out.now, prices, places, inside = rank, Counter(), {}, rank >= twin.start
-        for move in entry.moves:
-            job, sides = twin.job(entry, move), {spot(move.near), spot(move.far)}
-            if gaping(move) and sides <= {"outside", "purse", "beside"}:
-                hole(twin, out, rank, move, job, move.amount)
-            for cell, size in ((move.near, move.amount), (move.far, -move.amount)):
-                if element(cell) not in ("Revenue", "In"):
+        for turn in twin.turns(rank):
+            move, gap, job = turn.move, turn.gap, turn.job
+            opener = twin.job(twin.entries[gap.rank], gap.move) if gap and gap.rank is not None else job
+            if gap and "unexplained" not in (turn.was, turn.end):
+                hole(twin, out, turn, opener, move.amount)
+            for cell, pot, size in ((move.near, turn.near, move.amount), (move.far, turn.far, -move.amount)):
+                if pot or element(cell) not in ("Revenue", "In", "Out"):
                     continue
                 name, what = called(cell)
                 if inside:
-                    book(out, cell.unit, job, code(cell), None if element(cell) == "In" else what, size)
+                    book(out, cell.unit, opener if spot(cell) == "gap" else job, code(cell), what if element(cell) == "Revenue" else None, -size if element(cell) == "Out" else size)
                 place = where(entry, cell)
                 if code(cell) == "revenue:goods" and sales[rank, good(cell)]:
                     prices[good(cell)] += size
@@ -507,7 +531,7 @@ def raw(twin, out, fates, sales):
             actor = entry.at["actor"] or move.far.actor or move.near.actor
             if inside and actor:
                 twin.actors[job].add(actor)
-            money(twin, out, rank, entry, move, job, inside)
+            money(twin, out, turn, entry, opener)
         for item, price in prices.items():
             rows = sales[rank, item]
             whole = sum(size for _, size in rows)
@@ -520,45 +544,37 @@ def raw(twin, out, fates, sales):
                     fates[load]["received"] += price * size / whole
 
 
-def money(twin, out, rank, entry, move, job, inside):
+def money(twin, out, turn, entry, opener):
     purse = lambda cell: code(cell) in ("asset:cash", "asset:restricted")
-    if kind(move.far) == "cost":
+    move, gap, job = turn.move, turn.gap, turn.job
+    if turn.kind == "cost":
         change = (purse(move.far) - purse(move.near)) * move.amount
         arrow(out, "cr", True, "kept", None, None, change)
-        if not inside:
+        if not turn.inside:
             arrow(out, "cr", False, "opening", None, None, change)
             return
-        cells = [cell for cell in (move.near, move.far) if not purse(cell)]
-        missing, sign = gap(twin, move) if gaping(move) else (False, 1)
-        if gaping(move) and move.clears and sign == -1:
-            old = moves(twin.rows[move.clears.rpartition(":")[0]])[int(move.clears.rpartition(":")[2])]
-            if purse(old.near) or purse(old.far) or change:
-                arrow(out, "cr", missing, "unexplained", None, job, -move.amount)
-                out["gap", "credits", missing] -= move.amount
-                out["gap", "goods", missing] += move.amount
-            if (purse(old.near) or purse(old.far)) and not change:
-                other = next(cell for cell in cells if code(cell) != "equity:unidentified")
-                arrow(out, "cr", missing, *aside(other), job, move.amount)
-            return
-        if change:
-            far = cells[0]
-            back = element(far) == "Revenue" if change < 0 else element(far) == "Expense" or spot(far) == "job"
-            arrow(out, "cr", (change < 0) != back, *aside(far), job, -move.amount if back else move.amount)
-            if code(far) == "equity:unidentified":
-                out["gap", "credits", change < 0] += move.amount
-                out["gap", "goods", change < 0] -= move.amount
+        near, far = twin.real(turn)
+        if gap and gap.back and gap.rank is not None and (purse(gap.move.near) or purse(gap.move.far)):
+            if gap.rank < twin.start:
+                near, far = move.near, move.far
+            else:
+                arrow(out, "cr", gap.missing, *called(gap.move.far if gap.missing else gap.move.near), opener, -move.amount)
+        if purse(near) != purse(far):
+            other = far if purse(near) else near
+            back = element(other) == "Revenue" if purse(near) else element(other) == "Expense" or spot(other) == "job"
+            arrow(out, "cr", purse(near) != back, *aside(other), job, -move.amount if back else move.amount)
     for cell, size in ((move.near, -move.amount), (move.far, move.amount)):
         what = kind(cell)
         if what == "time" and code(cell) != "time:available":
             lot = cell.lot or entry.at["lot"]
             ship, state = twin.works[lot]["ship"] if lot in twin.works else lot, code(cell).partition(":")[2]
             if size > 0 and state not in ("idle", "offline"):
-                twin.latest[ship] = rank
-            if inside:
+                twin.latest[ship] = turn.rank
+            if turn.inside:
                 out["hours", job, ship, state] += size
-        if inside and what == "metric" and code(cell) != "outcome:measured":
-            out["reached", job, cell.unit.removeprefix("metric:"), code(cell).partition(":")[2]] += size
-        if inside and code(cell) == "operator:spent" and cell.unit in ("tokens", "micro_usd"):
+        if turn.inside and code(cell) == "outcome:achieved":
+            out["reached", job, cell.unit.removeprefix("metric:"), "achieved"] += size
+        if turn.inside and code(cell) == "operator:spent" and cell.unit in ("tokens", "micro_usd"):
             arrow(out, cell.unit, True, "spent", None, job, size)
 
 
@@ -602,21 +618,18 @@ def asset_of(pot):
 
 
 def shelves(twin, out):
-    weights, served = Counter(), {asset_of(pot) for pot in twin.pots if serves(twin, pot)}
+    served = {asset_of(pot) for pot in twin.pots if serves(twin, pot)}
     for pot, labels in twin.pots.items():
         size = sum(amount for amount in labels.values() if amount > DUST)
         if pot.spot == "goods" and pot.code != "held:service" and size:
             out["stock", pot.item, pot.place, pot.lot, kind_of(pot)] += size
-            weights[pot.item, pot.place, pot.lot] += size if kind_of(pot) == "units" else -size
             if kind_of(pot) == "units":
                 out["stock", pot.item, pot.place, pot.lot, "used"] += sum(twin.takers[pot].values())
+    full = {way[1:4] for way in out if way[0] == "stock"}
     for pot, labels in twin.pots.items():
         size = sum(amount for amount in labels.values() if amount > DUST)
-        rows = {spot: max(weight, 0) for spot, weight in weights.items() if (spot[0], twin.place(spot[1]), spot[2]) == (pot.item, pot.place, pot.lot)}
-        if pot.spot == "stock" and size and rows:
-            whole = sum(rows.values())
-            for spot, weight in rows.items():
-                out["stock", *spot, "cost"] += size * weight / whole if whole else size / len(rows)
+        if pot.spot == "stock" and size and (pot.item, pot.place, pot.lot) in full:
+            out["stock", pot.item, pot.place, pot.lot, "cost"] += size
         if pot.spot == "plant" and size and asset_of(pot) in served:
             out["asset", *asset_of(pot), "cost"] += size
 
@@ -640,7 +653,7 @@ def flat(page):
         for one in row["sold"]:
             counts(out, ("job", row["id"], "sold", one["item"]), one, "units", "unpriced", "cost", "received")
         for one in row["reached"]:
-            counts(out, ("reached", row["id"], one["metric"]), one, "achieved", "claimed")
+            counts(out, ("reached", row["id"], one["metric"]), one, "achieved")
     for row in page["handed"]["rows"]:
         counts(out, ("handed", row["from"], row["to"], row["item"], row["place"]), row, "units", "unpriced", "cost")
     for row in page["hours"]["rows"]:

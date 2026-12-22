@@ -69,8 +69,8 @@
       }
     },
     "metric": {
-      "type": "object", "additionalProperties": false, "required": ["metric", "achieved", "claimed", "goal"],
-      "properties": {"metric": {"$ref": "#/$defs/name"}, "achieved": {"$ref": "#/$defs/sum"}, "claimed": {"$ref": "#/$defs/signed"}, "goal": {"$ref": "#/$defs/whole"}}
+      "type": "object", "additionalProperties": false, "required": ["metric", "achieved", "goal"],
+      "properties": {"metric": {"$ref": "#/$defs/name"}, "achieved": {"$ref": "#/$defs/sum"}, "goal": {"$ref": "#/$defs/whole"}}
     },
     "job": {
       "type": "object", "additionalProperties": false,

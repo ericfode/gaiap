@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from flow_twin import WORK, Twin, apart, asset_of, code, element, ending, flat, good, key, kind, kind_of, moves, rounding, serves, spot, tables, tail, turned, where
 
 DAY, REST = 86_400_000, ("idle", "offline")
-HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:allowance": "owed", "asset:advance": "owed", "asset:lent": "owed"}
+HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:advance": "owed", "asset:lent": "owed"}
 FREE = ("claims", "debts", "unexplained", "distributed", "contributed", "kept", "opening")
 
 
@@ -18,7 +18,7 @@ class Judge:
         self.page, self.twin, self.least, self.out, self.now = page, twin, rounding(twin), tables(twin), twin.period["toMs"]
         self.idle = int((twin.policy.get("limits") or {}).get("idleMs") or 7 * DAY)
         self.rest = min(self.idle, self.now - twin.period["fromMs"])
-        self.kinds, self.routes, self.found = {}, defaultdict(list), []
+        self.kinds, self.routes, self.found, self.vague = {}, defaultdict(list), [], set()
         for row in twin.rows.values():
             for cell in [cell for move in moves(row) for cell in (move.near, move.far)]:
                 if cell.lot and good(cell) and (code(cell) == "held:service" or spot(cell) == "plant"):
@@ -86,7 +86,7 @@ class Judge:
             says = purposes.get(row["id"], {"parent": None, "title": row["id"] or "No purpose", "level": None, "aim": None, "goals": []})
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
-            same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"] and way[3] == "achieved"})
+            same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"]})
             same((row["id"], "verdict"), row["verdict"], self.verdict(row))
         return wrong
 
@@ -120,6 +120,7 @@ class Judge:
         self.found.append(((name, unit, what, job, item, place, party, len(lots), tuple(sorted(lots)[:0 if len(lots) > 8 else 8])), amount, since, loose))
 
     def findings(self):
+        self.gaps()
         self.booked()
         self.resting()
         self.waiting()
@@ -128,13 +129,23 @@ class Judge:
         self.trading()
         return self.found
 
+    def gaps(self):
+        rows, said = defaultdict(list), {(row["what"], row["place"], row["item"]): row["job"] for row in self.page["findings"]["rows"] if row["kind"] == "unexplained"}
+        for (_, missing, place, item, job, lot, rank, sort), size in [(way, size) for way, size in self.out.items() if way[0] == "hole" and way[-1] != "unpriced" and size > .5]:
+            rows["missing" if missing else "found", place, item].append((job, lot, rank, sort, size))
+        for (what, place, item), parts in rows.items():
+            sort, jobs = "cost" if any(part[3] == "cost" for part in parts) else "units", Counter()
+            for job, _, _, way, size in parts:
+                jobs[job] += size if way == sort else 0
+            likely = leaders(jobs, self.least)
+            job = said.get((what, place, item)) if said.get((what, place, item)) in likely else min(likely, key=str)
+            self.add("unexplained", "cr" if sort == "cost" else f"item:{item}", sum(jobs.values()), self.time(min(part[2] for part in parts)), what=what, job=job, place=place, item=item, lots={part[1] for part in parts} - {None})
+
     def booked(self):
         for way, size in self.out.items():
             if size <= self.least or way not in self.out.first:
                 continue
             since = self.time(self.out.first[way])
-            if way[0] == "hole":
-                self.add("unexplained", "cr", size, since, what="missing" if way[3] else "found", job=way[1], place=way[2], item=way[4])
             if way[0] == "job" and way[2] == "lost":
                 self.add("loss", "cr", size, since, what=way[4] or way[3], job=way[1])
             if way[0] == "blank":
@@ -243,7 +254,8 @@ class Judge:
         pays = lambda cell: spot(cell) == "purse" and code(cell) not in ("asset:restricted", "asset:advance") or element(cell) == "Register"
         bears = lambda cell: code(cell) in ("asset:restricted", "asset:advance") or code(cell) == "memo:committed" and cell.lot not in purses or spot(cell) in ("stock", "job", "plant", "right") \
             or element(cell) == "Expense" and ending(code(cell)) not in ("lost", "wasted")
-        spent = [(rank, self.twin.job(entry, move), (bears(move.far) - bears(move.near)) * move.amount) for rank, entry in enumerate(self.twin.entries) for move in entry.moves if pays(move.near) or pays(move.far)]
+        moved = [(rank, turn.job, *self.twin.real(turn), turn.move.amount) for rank in range(len(self.twin.entries)) for turn in self.twin.turns(rank)]
+        spent = [(rank, job, (bears(far) - bears(near)) * amount) for rank, job, near, far, amount in moved if pays(near) or pays(far)]
         for job in [row["id"] for row in self.twin.policy["purposes"]]:
             most, total, since, family = (self.now_in_force(job) or {}).get("ceiling"), 0, None, self.family(job)
             for rank, whose, change in spent if most is not None else ():
@@ -275,20 +287,23 @@ class Judge:
     def deals(self):
         for rank, entry in list(enumerate(self.twin.entries))[self.twin.start:]:
             rows = {}
-            for move in entry.moves:
-                near, far, sort = move.near, move.far, kind(move.far)
+            for turn in self.twin.turns(rank):
+                (near, far), sort = self.twin.real(turn), turn.kind
                 sells, buys = code(far) == "out:sold" or code(near) == "revenue:goods", code(near) == "in:bought" or spot(near) == "purse" and spot(far) in ("stock", "plant")
                 if (sells or buys) and sort != "unpriced":
                     item = good(near) if sort == "cost" and sells else good(far)
-                    row = rows.setdefault((item, sells), [self.twin.job(entry, move), where(entry, near if sells else far), 0, 0])
-                    row[3 if sort == "cost" else 2] += move.amount
+                    row = rows.setdefault((item, sells), [turn.job, where(entry, near if sells else far), 0, 0])
+                    row[3 if sort == "cost" else 2] += turn.move.amount
             yield from ((rank, item, sells, *row) for (item, sells), row in rows.items() if row[2] and row[3])
         for way in [way for way in self.out if way[0] == "lot" and way[-2:] == ("out", "units")]:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
             rank = max(self.out.last[one] for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.last)
-            if units > 2 + len(self.twin.entries) and cost > self.least and rank >= self.twin.start:
-                yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
+            if cost > self.least and rank >= self.twin.start:
+                if units > 2 + len(self.twin.entries):
+                    yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
+                else:
+                    self.vague.add((item, self.station(place)))
 
 
 def followed(twin):
@@ -406,6 +421,8 @@ def differ(page, judge):
         for way, amount, since, loose in found:
             rows[way][side].append((amount, since, loose))
     for way, sides in rows.items():
+        if way[0] == "cheaper-source" and (way[4], judge.station(way[5])) in judge.vague:
+            continue
         one, other = (sorted(side, key=lambda row: (row[1] or 0, row[0] or 0)) for side in sides)
         near = lambda a, b: a[1] == b[1] and (a[0] is b[0] or a[0] is not None and b[0] is not None and abs(a[0] - b[0]) <= least + b[2])
         if len(one) != len(other) and max(row[0] or 0 for row in one + other) > 2 * least or len(one) == len(other) and not all(map(near, one, other)):

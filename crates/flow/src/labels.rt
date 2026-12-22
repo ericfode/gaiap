@@ -6,7 +6,7 @@ use crate::engine::{NO, Step, Tanks};
 use crate::pots::{Parts, Pot, plus, share};
 use crate::refs::{Refs, Sum};
 use crate::roles::{End, Spot, line, names};
-use crate::scope::{Gap, Kind, Scope};
+use crate::scope::{Kind, Scope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Label {
@@ -90,10 +90,13 @@ pub struct Line<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Hole<'a> {
+    pub at: usize,
     pub job: Sym,
     pub place: Sym,
-    pub missing: bool,
+    pub lot: Sym,
     pub item: &'a str,
+    pub goods: bool,
+    pub missing: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -166,7 +169,7 @@ pub struct Labels<'a, 'b> {
     pub origins: Vec<Source<'a>>,
     pub ends: BTreeMap<(u32, Way<'a>), Sum>,
     pub books: BTreeMap<Line<'a>, Sum>,
-    pub holes: BTreeMap<Hole<'a>, Sum>,
+    pub holes: BTreeMap<Hole<'a>, Load>,
     pub handed: BTreeMap<Pass<'a>, Load>,
     pub batches: Vec<Batch<'a>>,
     pub loads: BTreeMap<Took<'a>, Load>,
@@ -281,14 +284,16 @@ impl<'a, 'b> Labels<'a, 'b> {
         let entry = scope.entry(rank);
         let sales = std::mem::take(&mut self.sales);
         let mut prices: BTreeMap<&'a str, (i128, Sym)> = BTreeMap::new();
-        for m in &entry.moves {
-            let job = scope.job(entry, m);
-            if scope.loose(m) { self.gape(rank, m, job, m.amount as i128)?; }
-            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+        for (index, m) in entry.moves.iter().enumerate() {
+            let (from, to) = self.tanks.pair(scope, rank, index);
+            let gap = scope.gaps.get(&(rank, index));
+            if gap.is_some_and(|gap| !gap.missing || (if gap.back { from } else { to }) == NO) { self.gape(rank, index, None, m.amount as i128); }
+            for (cell, tank, sign) in [(m.from, from, 1i128), (m.to, to, -1i128)] {
                 let (class, item) = (scope.class(cell), scope.item(cell));
-                if class.element != Element::Revenue && class.element != Element::In { continue; }
-                let (amount, (name, what)) = (sign * m.amount as i128, scope.names(cell));
-                self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::In { "" } else { what } }, amount);
+                if tank != NO || !matches!(class.element, Element::Revenue | Element::In | Element::Out) { continue; }
+                let job = gap.filter(|_| scope.spot(cell) == Spot::Gap).and_then(|gap| gap.root.map(|root| scope.job(scope.entry(root.0), &gap.m))).unwrap_or(scope.job(entry, m));
+                let (amount, (name, what)) = (if class.element == Element::Out { -sign } else { sign } * m.amount as i128, scope.names(cell));
+                self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::Revenue { what } else { "" } }, amount);
                 let (lot, place) = (scope.lot(entry, m), scope.place(entry, cell));
                 if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { prices.entry(item).or_insert((0, place)).0 += amount; }
                 else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
@@ -331,9 +336,8 @@ impl<'a, 'b> Labels<'a, 'b> {
         let entry = scope.entry(step.rank);
         let m = &entry.moves[step.index];
         let holds = |tank: u32| if self.tanks.end(tank).is_some() { NONE } else { scope.work(self.tanks.key(tank).lot) };
-        let end = if step.to == NO && scope.class(m.to).code == "equity:unidentified" { Some(End::Unexplained) } else { self.tanks.end(step.to) };
         Turn { job: scope.job(entry, m), lot: scope.lot(entry, m), within: holds(step.to), leaves: holds(step.from),
-            was: if step.from == NO { None } else { self.tanks.end(step.from) }, end, kind: scope.kind(m.to), gives: scope.item(m.from), gets: scope.item(m.to),
+            was: if step.from == NO { None } else { self.tanks.end(step.from) }, end: self.tanks.end(step.to), kind: scope.kind(m.to), gives: scope.item(m.from), gets: scope.item(m.to),
             takes: scope.place(entry, m.from), lands: scope.place(entry, m.to), inside: scope.inside(step.rank) }
     }
 
@@ -347,11 +351,9 @@ impl<'a, 'b> Labels<'a, 'b> {
     }
 
     pub fn how(&self, step: &Step) -> &'a str {
-        let scope = self.scope;
-        let m = self.moved(step);
-        let explained = scope.class(m.from).code == "equity:unidentified" && !m.clears.is_none();
-        if scope.spot(m.from) != Spot::Purse && !explained { return line(scope.class(m.from)); }
-        if matches!(scope.spot(m.to), Spot::Stock | Spot::Plant | Spot::Right) { "bought" } else { "paid" }
+        let (from, to) = self.scope.real(step.rank, step.index);
+        if self.scope.spot(from) != Spot::Purse { return line(self.scope.class(from)); }
+        if matches!(self.scope.spot(to), Spot::Stock | Spot::Plant | Spot::Right) { "bought" } else { "paid" }
     }
 
     fn arise(&mut self, step: &Step, origin: Origin<'a>, amount: u64) -> u32 {
@@ -391,7 +393,7 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     fn tell(&mut self, step: &Step, turn: &Turn<'a>, old: &Label, new: &Label, amount: u64) -> R<()> {
         let (rank, kind, size, m) = (step.rank, turn.kind, amount as i128, self.moved(step));
-        if kind == Kind::Money && self.scope.gaping(&m) { self.gape(rank, &m, if step.from == NO { new.owner } else { old.owner }, size)?; }
+        if turn.end == Some(End::Unexplained) || turn.was == Some(End::Unexplained) { self.gape(rank, step.index, Some(old.owner), size); }
         if let Some(was) = turn.was {
             self.batches[old.batch as usize].fate(was).add(kind, -size);
             if was == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, old.batch, amount)); }
@@ -447,13 +449,14 @@ impl<'a, 'b> Labels<'a, 'b> {
         if self.scope.inside(rank) { self.books.entry(line).or_default().add(rank, size); }
     }
 
-    fn gape(&mut self, rank: usize, m: &Move, job: Sym, size: i128) -> R<()> {
-        if !self.scope.inside(rank) { return Ok(()); }
-        let item = if self.scope.item(m.from).is_empty() { self.scope.item(m.to) } else { self.scope.item(m.from) };
-        let (missing, amount) = match self.scope.gap(m)? { Gap::New(missing) => (missing, size), Gap::Back(missing) => (missing, -size), Gap::Late => return Ok(()) };
-        let place = self.scope.place(self.scope.entry(rank), if self.scope.unknown(m.to) { m.from } else { m.to });
-        self.holes.entry(Hole { job, place, missing, item }).or_default().add(rank, amount);
-        Ok(())
+    fn gape(&mut self, rank: usize, index: usize, owner: Option<Sym>, size: i128) {
+        let scope = self.scope;
+        let Some((gap, at)) = scope.gaps.get(&(rank, index)).and_then(|gap| gap.root.map(|root| (gap, root.0))).filter(|row| scope.inside(row.1)) else { return };
+        let (entry, known, kind) = (scope.entry(at), if gap.missing { gap.m.from } else { gap.m.to }, scope.kind(gap.m.to));
+        let item = if scope.item(gap.m.from).is_empty() { scope.item(gap.m.to) } else { scope.item(gap.m.from) };
+        let goods = kind != Kind::Money || matches!(scope.spot(known), Spot::Stock | Spot::Job | Spot::Plant);
+        let hole = Hole { at, job: owner.unwrap_or_else(|| scope.job(entry, &gap.m)), place: scope.place(entry, known), lot: scope.cell(known).at.lot, item, goods, missing: gap.missing };
+        self.holes.entry(hole).or_default().add(rank, kind, if gap.back { -size } else { size });
     }
 
     fn bill(&mut self, rank: usize, bill: Bill<'a>, size: i128) { self.bills.entry(bill).or_default().add(rank, size); }

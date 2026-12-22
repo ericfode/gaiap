@@ -182,7 +182,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
    "costs":[{"name":"cost-of-sales","what":"plate","amount":"50000","count":"1","entries":["sale-1-2-paid"]}],"lost":[],
    "result":"70000","found":"0","missing":"0","stock":"0","work":"0","equipment":"0","got":[{"how":"bought","item":"fuel","units":"40","unpriced":"0"}],
    "sold":[{"item":"plate","units":"100","unpriced":"0","cost":"50000","received":"120000"}],
-   "reached":[{"metric":"plates-sold","achieved":null,"claimed":"0","goal":"100"}],"pilots":"1"}],
+   "reached":[{"metric":"plates-sold","achieved":null,"goal":"100"}],"pilots":"1"}],
  "handed":{"rows":[{"from":"smelt","to":"sell-plates","item":"plate","place":"foundry","units":"100","unpriced":"0","cost":"30000","count":"1","entries":["sale-1-2-start"]}],"rest":null},
  "lots":{"rows":[
   {"id":"sale-1-2","kind":"run","job":"sell-plates","ship":"ship:hauler-2","begunMs":"1793833200000","endedMs":"1793977200000","route":["foundry","aurora"],
