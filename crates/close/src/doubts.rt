@@ -682,7 +682,7 @@ fn given(scene: &Scene, board: &Board, held: &mut Held) {
             let orders = board.orders(scene, f.text(deal.purpose));
             let sums = if whole { orders } else { board.cuts(scene, f.text(deal.purpose), f.text(deal.place)).into_iter().filter(|v| !orders.contains(v)).collect() };
             for bill in &deal.bills {
-                for v in &sums { held.note(bill.start, *v, bill.above, if board.pays(*v) { bill.above } else { 0 }); }
+                for v in &sums { held.note(bill.start, *v, bill.above, if board.pays(*v) && !deal.waived() { bill.above } else { 0 }); }
                 if !whole { held.mend(bill.start, bill.stays); }
             }
         }
@@ -839,8 +839,9 @@ fn strangers(scene: &Scene, board: &Board, found: &Findings, held: &mut Held) ->
             doubt.entries.extend(deal.entries());
             for v in if whole { orders } else { board.cuts(scene, f.text(deal.purpose), f.text(deal.place)).into_iter().filter(|v| !orders.contains(v)).collect() } {
                 doubt.push(v, Some(-above), Some(0));
-                if board.pays(v) { doubt.sell(v, above, 0); }
-                for bill in &deal.bills { held.note(bill.start, v, bill.above, if board.pays(v) { bill.above } else { 0 }); }
+                let sale = board.pays(v) && !deal.waived();
+                if sale { doubt.sell(v, above, 0); }
+                for bill in &deal.bills { held.note(bill.start, v, bill.above, if sale { bill.above } else { 0 }); }
             }
             if whole { continue; }
             doubt.touch(if CHART[deal.line].line == "plant" { line("disposal-gains") } else { deal.line }, Some(above));

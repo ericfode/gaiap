@@ -252,4 +252,4 @@ class Aiming:
         sums = self.whole_life(name, part["under"], part["own"]) if whole else part
         return Aim(happened=self.active(name), runs=self.runs(name), endsMs=began + MONTH if timed and began is not None else None,
                    feeds=all(int(goal["amount"]) == 0 for goal in known["goals"]) and self.went(name, whole), worked=hours or blank != 0, cost=sums["cost"], sales=price - total(*SELLS),
-                   goodsSales=price - total("revenue:goods"), goodsCost=worth + total("expense:goods"), holds=self.holdings(name), fromFriends=self.above("purpose", name, "related", whole))
+                   goodsSales=price - total("revenue:goods"), goodsCost=worth + total("expense:goods"), holds=self.holdings(name), fromFriends=self.above("purpose", name, "related", whole, sales=True))

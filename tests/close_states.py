@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_deals import THINGS, Deal
+from close_deals import THINGS, Deal, waiver
 from close_reference import CHART, earning, ends, of, share, sort_key
 
 FIRM = ("solvent", "pays-debts")
@@ -46,13 +46,14 @@ class States:
     def beside(self):
         weak, out, mends = set(self.doubted()), collections.defaultdict(Beside), collections.Counter()
         for deals, whole in ((self.trades(), False), (self.ever_sold(), True)):
-            for (_, _, party, _, place, purpose), deal in deals.items():
+            for key, deal in deals.items():
+                _, _, party, _, place, purpose = key
                 for start, _, above, stays in deal.bills:
                     if start not in weak:
                         continue
                     for v in self.orders(purpose) if whole else self.steady(purpose, place):
                         out[start, v].lost += above
-                        out[start, v].sold += above if self.pays(v) else 0
+                        out[start, v].sold += above if self.pays(v) and not waiver(key) else 0
                     if not whole and self.kind_of(party) == "related":
                         mends[start] += stays
         for (_, _, place, purpose, aside, early), row in self.favored(self.now).items():
@@ -186,12 +187,13 @@ class States:
         owed, back, soon = self.at_stake(links, kept, odds)
         price, open_ = sum(paid for _, paid, _ in odds), sum(amount for _, amount in owed)
         upto = told_ = 0
-        for (_, line, party, _, place, purpose), paid, above in odds:
+        for key, paid, above in odds:
+            _, line, party, _, place, purpose = key
             upto += paid
             part = (share(min(open_, price), upto, price) if min(open_, price) else 0) - told_
             told_ += part
             for v in self.paying(purpose, place) if during else self.orders(purpose):
-                lose(v, max(above, part), max(above, part) if self.pays(v) else 0)
+                lose(v, max(above, part), max(above, part) if self.pays(v) and not waiver(key) else 0)
             if part and during:
                 for v in ["earned", *(["repeats"] if self.now.repeats(line) else []), *(["without-friends"] if self.kind_of(party) == "unknown" and not self.friendly(first) else [])]:
                     lose(v, part, 0, self.drawn(owed, part))

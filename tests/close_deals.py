@@ -33,6 +33,10 @@ def both(steps):
     return followed((e, abs(money) + abs(units)) for e, (money, units) in sums.items())
 
 
+def waiver(key):
+    return CHART[key[1]].line == "disposal-gains"
+
+
 class Offers:
     def __init__(self, close, side, known):
         self.fresh, self.way = close.fresh, -1 if side == "bid" else 1
@@ -151,12 +155,15 @@ class Deals:
     def handed(self, c, other):
         return (of(other).code, of(c).code) == ("held:service", "out:sold") and real(c) and self.kind_of(c.party) in ("related", "unknown")
 
+    def waived(self, c, other):
+        return (of(c).code, of(other).code) == ("revenue:gain", "liability:borrowed") and self.dealing(c) in ("related", "unknown")
+
     def sales(self, out, entries, look=None):
         now = look or self.now
         bids, done = Offers(self, "bid", now.known), set()
         for e in entries:
             start = self.book.starts[e.id]
-            if start in done or not any(self.odd(c, SALES) or self.handed(c, other) for _, _, c, _, other in self.sides([e])):
+            if start in done or not any(self.odd(c, SALES) or self.handed(c, other) or self.waived(c, other) for _, _, c, _, other in self.sides([e])):
                 continue
             done.add(start)
             bids.whose = start
@@ -175,7 +182,7 @@ class Deals:
         parts, pieces, ships, steps = list(sides), {}, {}, []
         plant, goods = head_of("plant", "asset"), head_of("sales", "revenue")
         for x, _, c, d, other in parts:
-            if self.odd(c, SALES):
+            if self.odd(c, SALES) or self.waived(c, other):
                 key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
                 steps.append((key, (x, -d, 0)))
                 pieces.setdefault(key, [0, 0, 0])[0] -= d
@@ -284,9 +291,10 @@ class Deals:
         self.sales(out, look.during, look)
         return sum(deal.stays for key, deal in out.items() if self.kind_of(key[2]) == "related")
 
-    def above(self, axis, name, kind, ever=False):
+    def above(self, axis, name, kind, ever=False, sales=False):
         at = {"party": 2, "place": 4, "purpose": 5}[axis]
-        return sum(deal.above() for key, deal in (self.ever_sold() if ever else self.trades()).items() if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind))
+        return sum(deal.above() for key, deal in (self.ever_sold() if ever else self.trades()).items()
+                   if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind) and not (sales and waiver(key)))
 
     def prices(self, party):
         mine = [deal.prices() for key, deal in self.trades().items() if (key[2] or None) == party]

@@ -5,7 +5,7 @@ import functools
 import itertools
 
 from close_aims import SELLS
-from close_deals import THINGS
+from close_deals import THINGS, waiver
 from close_reference import BY_CODE, CHART, earning, ends, followed, good, head, line_at, of, real, share, sort_key, word
 
 Loss = collections.namedtuple("Loss", "start whole friendly line place purpose amount fair owed")
@@ -181,7 +181,7 @@ class Trusting:
 
     def what_they_bought(self, out, deals, whole):
         bills = collections.defaultdict(list)
-        for key in sorted(deals):
+        for key in sorted(key for key in deals if not waiver(key)):
             for start, paid, above, _ in deals[key].bills:
                 line = line_at("disposal-gains") if CHART[key[1]].line == "plant" else key[1]
                 bills[key[2], start].append(((line, key[4], key[5]), max(0, paid), max(0, above)))
@@ -228,12 +228,19 @@ class Trusting:
     def lent(self):
         return {m.a: self.book.starts[e.id] for e in self.now.all for m in e.moves if of(m.a).code == "liability:borrowed" and self.kind(m.b) == "owed-to-us"}
 
-    def what_came_back(self, out, whole):
-        settled = collections.Counter()
+    @functools.lru_cache(None)
+    def repaid(self):
+        settled, gave_up = collections.Counter(), collections.defaultdict(list)
         for e in self.now.all:
             for m in e.moves:
-                if of(m.b).code == "liability:borrowed" and of(m.a).element != "equity":
+                if of(m.b).code == "liability:borrowed" and of(m.a).code == "revenue:gain":
+                    gave_up[m.b].append((m.a, m.amount))
+                elif of(m.b).code == "liability:borrowed" and of(m.a).element != "equity":
                     settled[m.b] += m.amount
+        return settled, gave_up
+
+    def what_came_back(self, out, whole):
+        settled, gave_up = self.repaid()
         for party, row in out.items():
             for start in sorted(row.bills) if self.outside(party) else []:
                 left, raised, sums = row.owed(start) - row.failed[whole, start], collections.Counter(), collections.Counter()
@@ -246,9 +253,13 @@ class Trusting:
                             raised[m.a] += m.amount
                         if ours(m.a) and of(m.b).element == "revenue":
                             sums[line_at("uncollectible"), m.b.place, m.b.purpose] += m.amount
-                kept = sum(min(amount, settled[c]) for c, amount in raised.items())
-                if kept > 0:
-                    self.brings_nothing(row, start, whole, min(left, kept), [(key, amount, 0) for key, amount in sorted(sums.items())])
+                gains = [((head(gain), gain.place, gain.purpose), amount, amount) for c in sorted(raised, key=sort_key) for gain, amount in gave_up.get(c, ())]
+                unpaid = min(left, sum(amount for _, amount, _ in gains))
+                if unpaid:
+                    self.brings_nothing(row, start, whole, unpaid, gains)
+                kept = sum(max(0, min(settled[c], amount - sum(part for _, part in gave_up.get(c, ())))) for c, amount in raised.items())
+                if min(left - unpaid, kept) > 0:
+                    self.brings_nothing(row, start, whole, min(left - unpaid, kept), [(key, amount, 0) for key, amount in sorted(sums.items())])
 
     def arrived(self, party, start, price):
         links = self.deals(self.now)[start]

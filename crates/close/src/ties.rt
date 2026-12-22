@@ -980,9 +980,9 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         let prices = out.prices.entry(word(row, "party")?).or_insert([0; 2]);
         for (sum, part) in prices.iter_mut().zip([better, worse]) { *sum += part; }
         if !sold { continue; }
-        if line != "plant" { *told.entry((line, kind)).or_insert(0) += got; }
+        if !matches!(line, "plant" | "disposal-gains") { *told.entry((line, kind)).or_insert(0) += got; }
         for part in ["purpose", "place", "party"] { *out.more.entry((kind, part, word(row, part)?)).or_insert(0) += more; }
-        if kind == "related" { *out.sold.entry(word(row, "purpose")?).or_insert(0) += more; }
+        if kind == "related" && line != "disposal-gains" { *out.sold.entry(word(row, "purpose")?).or_insert(0) += more; }
         *out.more.entry((kind, "line", if line == "plant" { "disposal-gains" } else { line })).or_insert(0) += more;
     }
     for row in rows(doc, "performance")? {

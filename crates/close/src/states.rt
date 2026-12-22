@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use ledger::chart::Element;
+use ledger::chart::{CHART, Element};
 use ledger::model::{Move, Sym};
 use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
@@ -258,7 +258,7 @@ impl<'b> State<'b> {
             told += part;
             let less = odd.above.max(part);
             let sums = if during { board.cuts(scene, f.text(odd.purpose), f.text(odd.place)) } else { board.orders(scene, f.text(odd.purpose)) };
-            for v in sums { self.lose(v, less, if board.pays(v) { less } else { 0 }, &Takes::new()); }
+            for v in sums { self.lose(v, less, if board.pays(v) && CHART[odd.line].line != "disposal-gains" { less } else { 0 }, &Takes::new()); }
             if part == 0 || !during { continue; }
             let takes = draw(&board.things, &owed, part);
             self.lose(board.earned, part, 0, &takes);

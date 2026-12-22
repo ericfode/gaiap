@@ -521,7 +521,7 @@ flowchart LR
 | `elsewhere` | Units priced at another place. Then the independent price is at least that |
 | `compared` `independent` | What was paid for the priced units, and what others offer for them |
 | `gained` − `lost` | The difference, seen from the group |
-| `above` | Sales only: what the friend paid more than others would. All of it if nobody else bids |
+| `above` | Sales only: what the friend paid more than others would. All of it if nobody else bids. On line `disposal-gains`: what it gave up on goods that it sold back for less |
 | `cost` `stays` | Sales only: what the goods had cost, and how much of that is above the bids. That loss was there before the friend came, so it stays in the third answer |
 
 The independent price of a sale is what the bids at that place would have paid, highest first. That of a purchase is what the asks would have cost, those of the same place first. Bids and asks count that were seen nearest to the deal and within the age limit.
@@ -529,7 +529,7 @@ The independent price of a sale is what the bids at that place would have paid, 
 | `trust`: one row for each related or unknown party, and for whoever else paid in lately | Meaning |
 |---|---|
 | `owes` | What it owes and what it holds, by line. `came` is what arrived after the end and before the cutoff. `rest` adds up what is still open |
-| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for |
+| `unpaid` | The part of the period's result that rests on such a claim. `fair` is the part of it that is not above the independent price. On line `uncollectible`: what it still owes for goods that it brought back, and that the group paid for. On line `disposal-gains`: what it gave up on them |
 | `paidIn` | Paid in as capital within the last 7 days, or within the idle limit if that is longer. Anybody could ask it back: a pilot who joined, an owner, a friend |
 | `paidAbove` | What a related or unknown party paid or gave up beyond independent prices in the same days, whatever it is called: a price, support, a grant, insurance, a gain |
 | `paidInMoney` `paidAboveMoney` | The part of both that lies in free cash at the end |
@@ -563,6 +563,16 @@ A friend can also hide a loss. In the story [old-stock](../examples/close/old-st
 | Result | `plates/result/net` | 0 |
 | What the plates had lost before | `plates/result/friends/stays` | 70 |
 | Result without the friend | `plates/result/withoutFriends` | −70 |
+
+A friend can also sell goods back for less than it paid. In the story [sold-back](../examples/close/sold-back) a shop loses 20 cr on water. A friend buys ten crates from it for 100 cr and sells them back for 60 cr:
+
+| What | Where | cr |
+|---|---|---:|
+| Result of the shop: 40 − 20 | `a-friend/verdicts/pays:purpose:shop/value` | 20 |
+| What the friend gave up | `a-friend/friends/related\|pilot-5\|disposal-gains\|crate/above` | 40 |
+| At worst there is no gain | `a-friend/verdicts/pays:purpose:shop/low` | −20 |
+| and the friend asks its money back: 1,130 − 40 | `a-friend/verdicts/solvent/low` | 1,090 |
+| If somebody independent did the same, the gain is real | `somebody-independent/verdicts/pays:purpose:shop/low` | 20 |
 
 Money that came an hour before the end may leave an hour after it. In the story [one-night](../examples/close/one-night) the group has 100 cr and owes 300 cr:
 
@@ -1085,6 +1095,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Sale | The bids at the place of the sale, highest first |
 | Purchase | The asks at the place of the purchase, cheapest first, then those of other places |
 | Return | Goods that come back take back the same share of what was priced |
+| Goods sold back | They return to their pool at the old cost. What a friend or somebody unknown took less than it had paid is a gain, and all of it is `above`. It is no sale |
 | Where a favor goes | It stays with the units in the pool of their place, and leaves with them in proportion |
 | `withoutFriends` | `net` − `friends.deals` − `friends.stays` − `friends.favors`, over all rows that are not `toFriend` |
 | `stays` | For each sale: the cost of the units that others bid for, less those bids, never below 0. Without a bid the cost leaves with the deal |
@@ -1147,7 +1158,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | One deal, several rows | First, for each verdict, what the rows about its party and price take: paid too much, owes, may take back, waits past its limit, goods without a price. Then for each possible truth its effect, less what the party could still do in it. The row of the entry gets the difference to the worst truth, or nothing |
 | `without-friends` of an unknown party | The whole deal stands in the row of the party: the worse of a friend, and of an outsider whose doubted deals did not happen and who never pays |
 | What an undone entry gives back | If other rows doubt all of the thing, it is lost with the thing. `solvent` and `pays-debts` cannot lose more than there is |
-| Owed for goods that came back | Lost as far as the group paid for the return or booked a gain on it, not as far as the return was a gift. What a friend waived is no payment while its claim is open |
+| Owed for goods that came back | Lost as far as the group paid for the return or booked a gain on it, not as far as the return was a gift. What a friend waived is no payment while its claim is open. The gain is lost first, at the purpose that booked it, then what was paid, at the purpose of the sale |
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
 | `late-opening` | Money from `equity:opening` that was seen later after the first entry than evidence stays fresh. A count of that place within the same time, with a record and with nothing missing, clears it |
 | `suspected-repeat` | Same record, same kind, same moves. Another time or another purpose does not matter |

@@ -6,7 +6,7 @@ import itertools
 
 from close_aims import Aiming, Part
 from close_blanks import Bare, Ladder
-from close_deals import Deals
+from close_deals import Deals, waiver
 from close_dear import Dearly
 from close_late import Lately
 from close_listed import Listed
@@ -509,18 +509,20 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
                 about(party).saw(*(e for e, *_ in deal.trail))
         for party, worse in lost.items():
             about(party).push("without-friends", min(worse, 0), max(worse, 0))
-        for (_, at, party, _, place, purpose), deal in self.trades().items():
+        for key, deal in self.trades().items():
+            _, at, party, _, place, purpose = key
             if deal.above() and self.kind_of(party) == "unknown":
                 for v in self.steady(purpose, place):
                     about(party).push(v, -deal.above(), 0)
-                    about(party).sell(v, deal.above() if self.pays(v) else 0, 0)
+                    about(party).sell(v, deal.above() if self.pays(v) and not waiver(key) else 0, 0)
                 about(party).touch(line_at("disposal-gains") if CHART[at].line == "plant" else at, deal.above())
                 about(party).saw(*(e for e, *_ in deal.trail))
-        for (_, _, party, _, _, purpose), deal in self.ever_sold().items():
+        for key, deal in self.ever_sold().items():
+            _, _, party, _, _, purpose = key
             if deal.above() and self.kind_of(party) == "unknown":
                 for v in self.orders(purpose):
                     about(party).push(v, -deal.above(), 0)
-                    about(party).sell(v, deal.above(), 0)
+                    about(party).sell(v, 0 if waiver(key) else deal.above(), 0)
                     about(party).saw(*(e for e, *_ in deal.trail))
         for party, row in self.trusted().items():
             if self.kind_of(party) == "unknown":

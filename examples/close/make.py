@@ -1589,7 +1589,43 @@ def half_returned():
         ("as-a-gift", *week([sold(8000, claim), undone(10, 8000, claim), back(10, "gift", (8000, "equity:contributed"))], 100000, 10, numbers={
             pays + "value": 0, pays + "low": 0, pays + "answer": "quiet", "verdicts/earned/low": 0, owes + "amount": 8000, "trust/pilot-5/paidIn": 0, "trust/pilot-5/rest": 8000})),
         ("for-less", *week([sold(10000, claim), undone(10, 10000, claim), back(10, "buy", (6000, purse), (4000, "revenue:gain item=crate"))], 94000, 10, numbers={
-            "result/net": 4000, "verdicts/earned/low": 4000 - 10000, pays + "value": 4000, pays + "low": -6000, owes + "amount": 10000, "trust/pilot-5/paidAbove": 0}))]
+            "result/net": 4000, "verdicts/earned/low": 4000 - 10000, pays + "value": 4000, pays + "friendly": 4000, pays + "low": -6000, owes + "amount": 10000, "trust/pilot-5/paidAbove": 0,
+            "trust/pilot-5/unpaid/0/line": "disposal-gains", "trust/pilot-5/unpaid/0/amount": 4000, "trust/pilot-5/unpaid/0/fair": 0,
+            "trust/pilot-5/unpaid/1/line": "uncollectible", "trust/pilot-5/unpaid/1/amount": 6000, "trust/pilot-5/unpaid/1/fair": 6000}))]
+
+
+@case
+def sold_back():
+    purse, claim, goods, pays = "asset:cash place=treasury", "asset:receivable lot=claim-1", "asset:stock item=crate", "verdicts/pays:purpose:shop/"
+
+    def trip(party, spent, into=purse):
+        about = {"place": "aurora", "party": party, "purpose": "shop"}
+        return [entry("s", "sell", DAY, [mv(10000, "cr", "revenue:goods item=crate", into), mv(8000, "cr", goods, "expense:goods item=crate", "allocated"), mv(10, "item:crate", "held:free", "out:sold")], **about),
+                entry("s/r2", "sell", DAY, [mv(10000, "cr", into, "revenue:goods item=crate"), mv(8000, "cr", "expense:goods item=crate", goods, "allocated"), mv(10, "item:crate", "out:sold", "held:free"),
+                                            mv(10000, "cr", "liability:borrowed lot=s", into), mv(8000, "cr", goods, f"{goods} lot=s", "allocated"), mv(10, "item:crate", "held:free", "held:away lot=s")],
+                      known=3 * DAY, evidence=["b", "proof-b"], corrects="s", revision=2, **about),
+                entry("b", "buy", 3 * DAY, [mv(8000, "cr", f"{goods} lot=s", goods, "allocated"), mv(10, "item:crate", "held:away lot=s", "held:free"), mv(spent, "cr", purse, "liability:borrowed lot=s"),
+                                            *([mv(10000 - spent, "cr", "revenue:gain item=crate", "liability:borrowed lot=s")] if spent < 10000 else [])], **about)]
+
+    def week(party, spent, *more, into=purse, cutoff=7 * DAY, coins=101000, **expect):
+        books = [entry("open", "open", 0, cash(100000) + stock("crate", 10, 8000, "aurora") + stock("water", 10, 3000, "aurora")),
+                 entry("guest", "sell", 2 * DAY, [mv(1000, "cr", "revenue:goods item=water", purse), mv(3000, "cr", "asset:stock item=water", "expense:goods item=water", "allocated"), mv(10, "item:water", "held:free", "out:sold")],
+                       place="aurora", party="vega", purpose="shop"),
+                 *trip(party, spent, into), *more, count("count-cash", 7, coins + (10000 if into == purse else 0) - spent, "cr", "treasury"), count("count-crate", 7, 10, "item:crate", "aurora"), count("count-water", 7, 0, "item:water", "aurora")]
+        return books, policy(7 * DAY, known=cutoff, places=PLACES, parties=[*PARTIES, {"id": "pilot-5", "kind": "related"}], purposes=[purpose("shop", aim="earn")], quotes=[quote("crate", "aurora", "bid", 900, 10, 7)]), expect["numbers"]
+
+    paid = entry("paid", "collect", 8 * DAY, [mv(10000, "cr", claim, purse)], party="pilot-5", purpose="shop")
+    return [
+        ("a-friend", *week("pilot-5", 6000, numbers={
+            "result/net": 1000 - 3000 + 4000, "result/withoutFriends": -2000, pays + "value": 2000, pays + "friendly": 4000, pays + "low": -2000, pays + "answer": "yes", pays + "firm": False,
+            "friends/related|pilot-5|disposal-gains|crate/paid": 4000, "friends/related|pilot-5|disposal-gains|crate/above": 4000, "friends/related|pilot-5|disposal-gains|crate/units": None,
+            "doubts/friend-paid|-|-|-|pilot-5/amount": 4000, "trust/pilot-5/paidAbove": 4000, "trust/pilot-5/paidAboveMoney": 4000, "verdicts/solvent/value": 113000, "verdicts/solvent/low": 109000})),
+        ("same-price", *week("pilot-5", 10000, numbers={"result/net": -2000, pays + "value": -2000, pays + "low": -2000, pays + "high": -2000, "verdicts/solvent/value": 109000, "verdicts/solvent/low": 109000})),
+        ("a-stranger", *week("stranger-1", 6000, numbers={
+            pays + "value": 2000, pays + "friendly": 0, pays + "low": -2000, "doubts/unknown-party|-|-|-|stranger-1/shifts/pays:purpose:shop/low": -4000, "verdicts/solvent/low": 109000})),
+        ("somebody-independent", *week("vega", 6000, numbers={pays + "value": 2000, pays + "friendly": 0, pays + "low": 2000, "verdicts/without-friends/value": 2000, "verdicts/solvent/low": 113000})),
+        ("paid-after-the-end", *week("pilot-5", 6000, paid, into=claim, cutoff=9 * DAY, numbers={
+            pays + "low": -2000, "trust/pilot-5/rest": 0, "trust/pilot-5/paidAbove": 4000, "trust/pilot-5/paidAboveMoney": 0, "verdicts/solvent/value": 113000, "verdicts/solvent/low": 109000}))]
 
 
 @case

@@ -14,6 +14,7 @@ use crate::view::View;
 use crate::weak::Weak;
 
 const SALES: [&str; 3] = ["revenue:goods", "revenue:service", "revenue:interest"];
+const BACK: [&str; 2] = ["revenue:gain", "liability:borrowed"];
 const SERVICES: [&str; 9] = ["expense:fuel", "expense:supplies", "expense:upkeep", "expense:labor", "expense:fee", "expense:freight", "expense:premium", "expense:interest", "expense:other"];
 const KINDS: [&str; 4] = [RELATED, "member", "self", UNKNOWN];
 const WAYS: [&str; 3] = ["sold", "bought", "brought-in"];
@@ -109,7 +110,7 @@ pub fn left<'a, 'b>(deals: impl Iterator<Item = &'b Deal<'a>>) -> i128 where 'a:
 fn sales<'a>(f: &Frame<'a>, market: &mut Market<'a>, weak: Option<&Weak>, within: impl Fn(usize) -> bool, out: &mut Deals<'a>) {
     let mut read: BTreeMap<usize, bool> = BTreeMap::new();
     for at in 0..f.order.len() {
-        if !within(at) || !f.entry(at).moves.iter().any(|m| market.sold[m.from as usize] || market.sold[m.to as usize] || handed(f, m.from, m.to).is_some()) { continue; }
+        if !within(at) || !f.entry(at).moves.iter().any(|m| market.sold[m.from as usize] || market.sold[m.to as usize] || handed(f, m.from, m.to).is_some() || waived(f, m.from as usize, m.to as usize) || waived(f, m.to as usize, m.from as usize)) { continue; }
         if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
         let links: Vec<usize> = f.links(at).into_iter().filter(|x| within(*x)).collect();
         let moves: Vec<(usize, &Move)> = links.iter().flat_map(|link| f.entry(*link).moves.iter().map(move |m| (*link, m))).collect();
@@ -148,8 +149,8 @@ impl<'a> Market<'a> {
         let sales = line("sales");
         let mut out = Basket::new();
         for (at, m) in moves {
-            for (cell, delta) in ends(m) {
-                if !self.sold[cell] { continue; }
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                if !self.sold[cell] && !waived(f, cell, other) { continue; }
                 let own = f.cell(cell).at;
                 let row = out.entry(key(f, f.head(cell), cell, own.item)).or_insert_with(|| (Deal::new(f.dealing(cell), SOLD, f.head(cell), [own.party, own.item, own.place, own.purpose]), [0; 3]));
                 row.0.seen.push((*at, -delta, 0));
@@ -221,6 +222,8 @@ fn services<'a>(f: &Frame<'a>, now: &View, out: &mut Deals<'a>) {
     }
 }
 
+fn waived(f: &Frame, cell: usize, other: usize) -> bool { [f.class(cell).code, f.class(other).code] == BACK && [RELATED, UNKNOWN].contains(&f.dealing(cell)) }
+
 fn settles(f: &Frame, cell: usize) -> bool { f.money(cell) && !earning(f.class(cell)) && !THINGS.contains(&f.class(cell).line) }
 
 fn real(f: &Frame, cell: usize) -> Option<Sym> { match good(f.text(f.cell(cell).unit)) { Some((name, false)) => f.j.names.find(name), _ => None } }
@@ -277,6 +280,8 @@ impl<'a> Deal<'a> {
     }
 
     pub fn known(&self) -> bool { self.kind != UNKNOWN }
+
+    pub fn waived(&self) -> bool { CHART[self.line].line == "disposal-gains" }
 
     pub fn above(&self) -> i128 { if self.way != SOLD { 0 } else { self.above.max(self.paid - self.independent).min(self.paid).max(0) } }
 

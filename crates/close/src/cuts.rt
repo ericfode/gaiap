@@ -50,6 +50,7 @@ pub struct Part {
     pub theirs: i128,
     pub tied: i128,
     pub above: i128,
+    waived: i128,
     pub gained: i128,
     pub lost: i128,
     favors: i128,
@@ -79,7 +80,7 @@ impl Life {
 
 impl Part {
     fn new() -> Part {
-        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, inherited: 0, elsewhere: 0, then: 0, now: 0, holds: 0, direct_holds: 0, average: 0, direct_average: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, gained: 0, lost: 0, favors: 0, endless: false,
+        Part { lines: BTreeMap::new(), revenue: 0, cost: 0, direct: 0, inherited: 0, elsewhere: 0, then: 0, now: 0, holds: 0, direct_holds: 0, average: 0, direct_average: 0, direct_revenue: 0, ours: 0, theirs: 0, tied: 0, above: 0, waived: 0, gained: 0, lost: 0, favors: 0, endless: false,
             trail: Trail::new(), life: Life::new(), used: false, busy: false, active: false, committed: 0 }
     }
 
@@ -87,7 +88,7 @@ impl Part {
 
     pub fn friendly(&self) -> Option<i128> { if self.endless { None } else { Some(self.above + self.favors) } }
 
-    pub fn span(&self) -> Life { Life { revenue: self.revenue, cost: self.cost, direct: self.direct, elsewhere: self.elsewhere, above: self.above, friendly: self.above + self.favors, endless: self.endless } }
+    pub fn span(&self) -> Life { Life { revenue: self.revenue, cost: self.cost, direct: self.direct, elsewhere: self.elsewhere, above: self.above - self.waived, friendly: self.above + self.favors, endless: self.endless } }
 
     fn bear(&mut self, head: usize, revenue: bool, amount: i128, [during, direct]: [bool; 2]) {
         self.used |= during;
@@ -194,6 +195,7 @@ impl Cut {
             for node in tree.over(f.text(id)) {
                 let part = &mut parts[*node];
                 part.above += deal.above();
+                if deal.waived() { part.waived += deal.above(); }
                 part.gained += deal.gained();
                 part.lost += deal.lost();
             }
@@ -213,7 +215,7 @@ impl Cut {
             if axis != Axis::Purpose || !deal.known() { continue; }
             for node in tree.over(f.text(deal.purpose)) {
                 parts[*node].life.friendly += deal.above();
-                parts[*node].life.above += deal.above();
+                if !deal.waived() { parts[*node].life.above += deal.above(); }
             }
         }
         Ok(Cut { tree, parts })

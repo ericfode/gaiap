@@ -917,7 +917,10 @@
         "way": {"enum": ["sold", "bought", "brought-in"]},
         "party": {"$ref": "#/$defs/name-or-none"},
         "line": {
-          "enum": ["sales", "services", "finance-income", "stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "finance-cost", "other-costs"]
+          "enum": [
+            "sales", "services", "finance-income", "disposal-gains", "stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance",
+            "finance-cost", "other-costs"
+          ]
         },
         "item": {"$ref": "#/$defs/name-or-none"},
         "place": {"$ref": "#/$defs/name-or-none"},
@@ -937,7 +940,9 @@
         "entries": {"$ref": "#/$defs/entries"}
       },
       "if": {"properties": {"way": {"const": "sold"}}},
-      "then": {"properties": {"line": {"enum": ["sales", "services", "finance-income", "plant"]}, "above": {"$ref": "#/$defs/count"}, "elsewhere": {"type": "null"}}},
+      "then": {
+        "properties": {"line": {"enum": ["sales", "services", "finance-income", "disposal-gains", "plant"]}, "above": {"$ref": "#/$defs/count"}, "elsewhere": {"type": "null"}}
+      },
       "else": {
         "properties": {
           "line": {"enum": ["stock", "plant", "fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance", "finance-cost", "other-costs"]},
