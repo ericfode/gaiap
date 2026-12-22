@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 417 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 37 |
+| settled | The text decides, and nothing else is missing | 431 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 23 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 69 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -344,14 +344,14 @@ Every command of the public API description of 21 December 2026 was held against
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled |
 | T25 | Plates are "for use", but only 60 of them. On the last day of each period 1,000 dear ones lie in a job | Lender | The shelf and the jobs share one limit | [306] | settled |
-| T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled, needs code |
-| T27 | The receipt of a deal on credit stands under two entries, a minute apart or for two purposes | Lender, leader | At worst the later one did not happen, if the two differ in nothing but id, time or purpose | [805] | settled, needs code |
-| T28 | An officer takes money from the treasury and types the count that the books want | Leader, lender | A count without a record checks nothing | [203], [805] | settled, needs code |
+| T26 | A friend promises to pay for the dear ship, pays one day after the end, and gets the money back after the cutoff | Lender | What a friend pays up to the cutoff is tested like what it paid before the end | [805] | settled |
+| T27 | The receipt of a deal on credit stands under two entries, a minute apart or for two purposes | Lender, leader | At worst the later one did not happen, if the two differ in nothing but id, time or purpose | [805] | settled |
+| T28 | An officer takes money from the treasury and types the count that the books want | Leader, lender | A count without a record checks nothing | [203], [805] | settled |
 | T29 | A goal is written after the work and dated before it | Leader, lender | What says it was set before the last cutoff must stand in the policy under the last seal | [1107], [1001] | settled, needs a format |
 | T30 | A write-down, a raid or a bill that nobody pays names no purpose, and the order `pays` | Leader, lender | A loss belongs to the purpose that bought, made or began the thing | [607], [108] | settled, needs code |
 | T31 | An officer leaves the purpose off the fuel receipts, and the route `pays` | Leader, lender | An entry without a purpose counts at its worst and at its best for each purpose that its pilot worked for | [805], [607] | settled, needs code |
-| T32 | A ship was lost weeks ago and still stands in the books at 80 cr. Goods are counted, ships are not | Lender, leader | Ships, facilities and rights are counted one by one, by their number | [203], [805] | settled, needs code |
-| T33 | A ship that nobody can show stands in one opening entry with the debts. In doubt both vanish together | Lender | In doubt every debt of an opening was there, and of its assets only the money that was counted since | [805] | settled, needs code |
+| T32 | A ship was lost weeks ago and still stands in the books at 80 cr. Goods are counted, ships are not | Lender, leader | Ships, facilities and rights are counted one by one, by their number | [203], [805] | settled |
+| T33 | A ship that nobody can show stands in one opening entry with the debts. In doubt both vanish together | Lender | In doubt every debt of an opening was there, and of its assets only the money that was counted since | [805] | settled |
 | T34 | The write-down of an order names the watch, and nobody asks a watch for a profit. The order `pays`, and the watch `serves` | Leader, lender | The margin of a purpose is worked out again with every loss of its own goods, whatever purpose the loss names | [607] | settled, needs code |
 | T35 | A route buys the fuel, and somebody else burns it on an entry that names nothing. The route `pays` | Leader, lender | So does such an entry count for the purpose that its goods came from | [805], [607] | settled, needs code |
 | T36 | A report calls its plates "price not tested" and shows no loss, although others paid half of their cost that very day | Buyer of shares, lender | What others paid is public. A verifier prints the price that was left out, and the test with it | [1106], [403] | settled, needs a format |
@@ -431,7 +431,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P69 | How does a program know what a pilot holds? | Implementer, members | The policy lists lockers and ships below the pilot. None listed: unknown | [1009] | settled |
 | P70 | Which right, line, item, service or difference "matters"? A program cannot tell | Implementer | Each place names its test: what a purpose needs, what is not zero, a use or a floor, a baseline of its own, the limit of the policy, a tenth of the total | [313], [500], [600], [606], [806], [1007] | settled |
 | P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that count. Terms that divide it otherwise come first | [101], [902] | settled, needs a format |
-| P72 | A claim past its limit is paid two days after the end. Is it in doubt? | Implementer, lender | What was paid, came back or was finished by the cutoff is open no more. It stays on the list of the end | [806], [318], [805] | settled, needs code |
+| P72 | A claim past its limit is paid two days after the end. Is it in doubt? | Implementer, lender | What was paid, came back or was finished by the cutoff is open no more. It stays on the list of the end | [806], [318], [805] | settled |
 | P73 | A deal with a friend has no record either. Which row of the table counts? | Implementer | The worst and the best of all rows that fit. An entry happened or did not, as a whole | [805] | settled |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 
@@ -622,18 +622,18 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | The same, since c5c2d8b. Before, nothing was said about a job if its product was for use | [306], [805] | settled |
 | D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
 | D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | The same, since 5dd9dc5. Before, 0 | [1009] | settled |
-| D88 | What the books do not keep, in the lists of `close` | Named, so that a reader can tell empty from forgotten | Not named: who controls the group, private deals, the rules it departs from, the game version, how many pilots could empty the treasury | [606] | settled, needs code |
-| D89 | A claim that was paid after the end and before the cutoff, `close` | Only the rest is in doubt | All of it is, as if nobody had paid. `flow` follows since d5f3d98 | [806], [318], [805] | settled, needs code |
-| D90 | A friend who pays a dear price after the end, `close` | What is above the independent price could go back | No doubt at all | [805] | settled, needs code |
-| D91 | An entry without a record, `close` | It happened or it did not, as a whole | What was sold and what it cost are taken apart: a sale for 200 cr of goods that cost 80 cr stands between −80 and 200 cr and not between 0 and 120 cr | [805] | settled, needs code |
-| D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | Only if the two have the same time and purpose | [805] | settled, needs code |
-| D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | It agrees like a count that the game answered, and nothing is in doubt | [203], [805] | settled, needs code |
+| D88 | What the books do not keep, in the lists of `close` | Named, so that a reader can tell empty from forgotten | The same, since ced66e0. Before, five of them were not named: who controls the group, private deals, the rules it departs from, the game version, how many pilots could empty the treasury | [606] | settled |
+| D89 | A claim that was paid after the end and before the cutoff, `close` | Only the rest is in doubt | The same, `close` since 22cc97f and `flow` since d5f3d98. Before, all of it was, as if nobody had paid | [806], [318], [805] | settled |
+| D90 | A friend who pays a dear price after the end, `close` | What is above the independent price could go back | The same, since 22cc97f. Before, there was no doubt at all | [805] | settled |
+| D91 | An entry without a record, `close` | It happened or it did not, as a whole | The same, since ff44c26: a sale for 200 cr of goods that cost 80 cr stands between 0 and 120 cr. Before, it stood between −80 and 200 cr | [805] | settled |
+| D92 | One receipt under two entries, `close` and `flow` | The later one is in doubt, also with another time or purpose | The same, `close` since ff44c26 and `flow` since b05dea9. Before, only if the two had the same time and purpose | [805] | settled |
+| D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | The same, since aa780e7. `book` marks such a count since 0e8dd5b. Before, it agreed like one that the game had answered | [203], [805] | settled |
 | D94 | A loss, a write-down, missing goods or a claim given up, without a purpose or under another one, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst. If the entry names another purpose, the first one is tested with it | It stands under no purpose, or under the one that it names. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose, by a pilot who also worked for one or of goods that came from it, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
 | D96 | A purpose that pays only with support, grants or payments for what it never lost, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows why | [607] | settled, needs code |
-| D97 | A thing for use that an unknown party sold above the independent price, `close` | At worst worth that price. Without a price it keeps its cost, and the report lists it as not tested | No doubt at all, and no note | [805], [403] | settled, needs code |
-| D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The entry goes as a whole. 100 cr, a ship of 500 cr and a loan of 300 cr leave 0 at worst, and not −200 cr | [805] | settled, needs code |
-| D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | Nothing is said. If somebody does count one, the row is there | [203], [805] | settled, needs code |
+| D97 | A thing for use that an unknown party sold above the independent price, `close` | At worst worth that price. Without a price it keeps its cost, and the report lists it as not tested | The doubt is there since aa780e7. A thing without a price is not listed yet | [805], [403] | settled, needs code |
+| D98 | An opening without a record, `close` | At worst every debt was there, and of the assets only the money that was counted since | The same, since aa780e7. Before, the entry went as a whole: 100 cr, a ship of 500 cr and a loan of 300 cr left 0 at worst, and not −200 cr | [805] | settled |
+| D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
