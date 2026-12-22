@@ -191,6 +191,7 @@ class Kinds(Case):
             entries = self.book([START, event("b", "buy", 10, {"goods": lines, "charges": fees, "by": [CASH], **rest}, {"place": "aurora"})], quotes=list(quotes))
             return [balances(entries).get(f"cr asset:{name}", 0) for name in ("stock aurora ore", "stock aurora gas", "plant aurora hauler ship-1")]
         half = [goods("ore", 10, None), goods("gas", 5, 300)]
+        self.assertEqual(costs([goods("ore", 10, 600), goods("gas", 5, 900)]), [600 + 36, 900 + 54, 0])
         self.assertEqual(costs(half), [60, 330, 0])
         self.assertEqual(costs(half, quote("gas", 60, side="ask")), [0, 390, 0])
         self.assertEqual(costs(half, quote("gas", 60)), [60, 330, 0])
@@ -413,6 +414,26 @@ class Kinds(Case):
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 98800, "cr expense:wear aurora ship-1": 250,
             "cr expense:impairment:disposal aurora hauler ship-1": 150, "cr expense:loss:piracy aurora hauler ship-2 pilot-1": 800})
+
+    def test_new_terms_change_what_later_use_costs(self):
+        ship = {"lot": "ship-1", "item": "scout", "amount": "100", "life": {"in": "jumps", "units": "10"}}
+        wear = lambda name, time: event(name, "wear", time, {"units": "5", "into": [{"as": "wear"}]}, {"lot": "ship-1"})
+        fleet = lambda terms, *more: self.book([
+            START, event("b", "buy", 1, {"plant": [ship], "by": [CASH]}, {"place": "aurora"}), wear("w", 2),
+            event("t", "amend", 3, terms, {"lot": "ship-1"}), *more])
+        worn = lambda entries: balances(entries)["cr asset:wear aurora scout ship-1"]
+        self.assertEqual(worn(fleet({"residual": "20"}, wear("x", 4))), -(50 + 30))
+        self.assertEqual(worn(fleet({"life": {"in": "jumps", "units": "10"}}, wear("x", 4))), -(50 + 25))
+        self.expect(fleet({"life": {"in": "days", "units": "30"}}), {"life:days memo:life ship-1": 30, "life:days memo:contra ship-1": -30}, "life:days", "life:jumps")
+
+    def test_a_debt_is_agreed_a_payment_is_observed_and_the_earliest_due_date_counts(self):
+        bill = lambda name, time, due: event(name, "spend", time, {"by": [{"as": "payable", "lot": "bill-1", "amount": "40", "dueMs": str(due)}], "into": [{"as": "upkeep"}]}, {"party": "kestrel"})
+        paid = event("p", "pay", 4, {"from": [{**CASH, "amount": "50"}], "to": [{"as": "payable", "lot": "bill-1"}]}, {"party": "kestrel"})
+        entries = self.book([START, bill("a", 1, 900), bill("b", 2, 500), bill("c", 3, 700), paid])
+        self.assertEqual([[move["basis"] for move in entry["moves"] if move["unit"] == "cr"] for entry in entries[1:]], [["agreed"], ["agreed"], ["agreed"], ["observed"]])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr liability:payable bill-1 kestrel": -70, "cr expense:upkeep kestrel": 120,
+            "clock memo:due bill-1 kestrel": 500, "clock memo:contra bill-1": -500})
 
     def test_reserves_keep_cash_and_stock_apart(self):
         rows = [
@@ -670,6 +691,16 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 103000, "cr asset:stock aurora ore": 4000,
             "cr revenue:goods aurora ore trade vega": -12000, "cr expense:goods aurora ore trade vega": 6000, "cr revenue:gain aurora ore vega": -1000})
 
+    def test_goods_bought_back_are_as_unknown_as_before(self):
+        entries = self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 6, 60)], "by": [CASH]}, {"place": "aurora"}),
+            event("m", "gain", 1, {"how": "mined", "goods": [goods("ore", 4, None)]}, {"place": "aurora"}),
+            event("s", "sell", 2, {"goods": [goods("ore", 5, 50)], "by": [CASH]}, {"place": "aurora", "party": "vega"}),
+            event("r", "buy", 3, {"goods": [goods("ore", 5, 50, of="s")], "by": [CASH]}, {"place": "aurora", "party": "vega"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99940, "cr asset:stock aurora ore": 60, "item:ore in:bought aurora": -6,
+            "item:ore in:mined aurora": -4, "item:ore held:free aurora": 10, "unpriced:ore in:mined aurora": -4, "unpriced:ore held:free aurora": 4})
+
     def test_a_trip_that_brings_nothing_is_a_cost_by_kind(self):
         rows = [
             START, event("b", "buy", 1, {"goods": [goods("fuel", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
@@ -807,8 +838,9 @@ class Kinds(Case):
             event("b", "buy", 1, {"goods": [goods("plate", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
             event("l", "lose", 2, {"cause": "piracy", "goods": [goods("plate", 4)], "cash": [{"place": "treasury", "amount": "50"}]},
                   {"place": "aurora", "purpose": "haul"}),
-            event("k", "begin", 3, {"as": "claim", "claimed": "400"}, {"lot": "claim-1", "party": "insurer", "purpose": "haul"})]
+            event("k", "begin", 3, {"as": "claim", "claimed": "400", "dueMs": "90"}, {"lot": "claim-1", "party": "insurer", "purpose": "haul"})]
         entries = self.book(base)
+        self.expect(entries, {"clock memo:due claim-1 insurer": 90, "clock memo:contra claim-1": -90}, "clock")
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 98950, "cr asset:stock aurora plate": 600,
             "cr expense:loss:piracy aurora plate haul": 400, "cr expense:loss:piracy treasury haul": 50,
@@ -827,6 +859,7 @@ class Kinds(Case):
         self.expect(refused, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 98950, "cr asset:stock aurora plate": 600,
             "cr expense:loss:piracy aurora plate haul": 400, "cr expense:loss:piracy treasury haul": 50})
+        self.expect(refused, {}, "clock")
 
     def test_owners_lenders_and_the_tax_office(self):
         at = {"party": "pilot-9"}
@@ -1204,6 +1237,10 @@ class Prices(Case):
         self.assertEqual(bought(6000, badge, *prices, charges=[{"as": "fee", "amount": "80"}]), {"water": (3040, 0), "tea": (3040, 0), "badge": (0, 1)})
         ship = {"plant": [{"lot": "ship-1", "item": "hauler"}]}
         self.assertEqual(bought(9600, pair[:1], *prices, quote("hauler", 8000, 1, side="ask"), **ship), {"water": (3200, 0), "hauler ship-1": (6400, 0)})
+        ship["plant"][0]["weight"] = "0"
+        self.assertEqual(bought(3000, pair[:1], *prices, **ship), {"water": (3000, 0), "hauler ship-1": (0, 1)})
+        places = [quote("water", 1500, 9, side="ask", place="borealis"), quote("water", 1000, 2, side="ask"), quote("tea", 2000, side="ask")]
+        self.assertEqual(bought(9000, pair, *places), {"water": (2 * 1000 + 2 * 1500, 0), "tea": (4000, 0)})
         rows = [START, event("b", "buy", 1, {"goods": [goods("water", 4, 40), goods("tea", 2, 60)], "by": [CASH]}, {"place": "aurora"}),
                 event("s", "sell", 2, {"goods": pair, "by": [{**CASH, "amount": "9000"}]}, {"place": "aurora"})]
         sold = lambda *quotes: [amount for key, amount in sorted(balances(self.book(rows, quotes=list(quotes))).items()) if " revenue:goods " in key]
@@ -1278,11 +1315,50 @@ class Unknown(Case):
         self.expect(entries, {"unpriced:plate held:free foundry": 2, "unpriced:plate in:made foundry job-1": -2,
                               "unpriced:slag held:free foundry": 2, "unpriced:slag in:made foundry job-1": -2}, "unpriced:plate", "unpriced:slag")
 
+    def test_the_least_known_input_decides(self):
+        entries = self.book([
+            START, event("a", "buy", 1, {"goods": [goods("ore", 5, 500), goods("coal", 9, 90)], "by": [CASH]}, {"place": "foundry"}),
+            event("b", "gain", 1, {"how": "mined", "goods": [goods("ore", 5, None), goods("coal", 1, None)]}, {"place": "foundry"}),
+            event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 10), goods("coal", 10)], "from": {"place": "foundry"}}, {"lot": "job-1", "place": "foundry"}),
+            event("y", "yield", 3, {"used": [goods("ore", 10), goods("coal", 10)], "goods": [goods("plate", 10)], "final": True}, {"lot": "job-1"})])
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99410, "cr asset:stock foundry plate": 590,
+                              "unpriced:plate held:free foundry": 5, "unpriced:plate in:made foundry job-1": -5})
+
+    def test_units_without_a_price_are_shared_over_the_uses(self):
+        entries = self.book([
+            START, event("a", "buy", 1, {"goods": [goods("ore", 6, 60)], "by": [CASH]}, {"place": "aurora"}),
+            event("b", "gain", 1, {"how": "mined", "goods": [goods("ore", 4, None)]}, {"place": "aurora"}),
+            event("u", "use", 2, {"goods": [goods("ore", 10)], "into": [{"as": "fuel", "purpose": "haul", "weight": "1"}, {"as": "aid", "purpose": "rescue", "weight": "1"}]}, {"place": "aurora"})])
+        self.expect(entries, {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99940, "cr expense:fuel aurora ore haul": 30, "cr expense:aid aurora ore rescue": 30,
+            "unpriced:ore in:mined aurora": -4, "unpriced:ore out:used aurora haul": 2, "unpriced:ore out:given aurora rescue": 2})
+
+    def test_a_stated_price_is_observed_and_a_shared_one_is_worked_out(self):
+        stock = [START, event("b", "buy", 1, {"goods": [goods("ore", 1, 10), goods("gas", 1, 10)], "by": [CASH]}, {"place": "aurora"})]
+        sold = lambda lines, **rest: {move["basis"] for move in self.book([*stock, event("s", "sell", 2, {"goods": lines, "by": [CASH], **rest}, {"place": "aurora"})])[-1]["moves"]
+                                      if move["from"]["account"] == "revenue:goods"}
+        self.assertEqual(sold([goods("ore", 1, 60), goods("gas", 1, 40)]), {"observed"})
+        self.assertEqual(sold([goods("ore", 1), goods("gas", 1)], total="100"), {"allocated"})
+
     def test_a_run_that_cost_nothing_lands_unpriced_goods(self):
         entries = self.book([event("o", "begin", 1, {"as": "run"}, {"lot": "run-1"}),
                              event("y", "yield", 2, {"goods": [goods("ore", 9)], "final": True, "to": {"place": "foundry"}}, {"lot": "run-1"})])
         self.expect(entries, {"unpriced:ore held:free foundry": 9, "unpriced:ore in:mined foundry run-1": -9, "item:ore held:free foundry": 9,
                               "item:ore in:mined foundry run-1": -9})
+
+    def test_an_asset_is_as_unknown_as_what_it_came_from(self):
+        entries = self.book([event("o", "begin", 1, {"as": "run"}, {"lot": "run-1", "place": "quarry"}),
+                             event("y", "yield", 2, {"how": "looted", "plant": [{"lot": "ship-9", "item": "scout", "place": "aurora"}], "final": True}, {"lot": "run-1"})])
+        self.expect(entries, {"item:scout held:service aurora ship-9": 1, "item:scout in:looted aurora ship-9": -1,
+                              "unpriced:scout held:service aurora ship-9": 1, "unpriced:scout in:looted aurora ship-9": -1})
+        built = lambda blank: self.book([
+            START, event("b", "buy", 1, {"goods": [goods("ore", 5 - blank, 50)], "by": [CASH]}, {"place": "aurora"}),
+            *[event("g", "gain", 1, {"how": "mined", "goods": [goods("ore", blank, None)]}, {"place": "aurora"})][:blank],
+            event("o", "begin", 2, {"as": "build"}, {"lot": "yard-1", "place": "aurora"}), event("u", "use", 3, {"goods": [goods("ore", 5)], "from": {"place": "aurora"}}, {"lot": "yard-1"}),
+            event("y", "yield", 4, {"plant": [{"lot": "hut-1", "item": "hut"}], "final": True}, {"lot": "yard-1"})])
+        self.expect(built(0), {"cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr asset:plant aurora hut hut-1": 50}, "cr", "unpriced:hut")
+        self.expect(built(1), {"cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr asset:plant aurora hut hut-1": 50,
+                               "unpriced:hut held:service aurora hut-1": 1, "unpriced:hut in:made aurora hut-1": -1})
 
     def test_selling_more_than_is_held_books_the_shortage(self):
         entries = self.book([
@@ -1300,6 +1376,21 @@ class Unknown(Case):
             event("p", "pay", 1, {"from": [CASH], "to": [{"as": "payable", "lot": "bill-1", "amount": "150"}]})])
         self.expect(entries, {"cr equity:opening": -70, "cr equity:unidentified treasury": -50, "cr equity:unidentified bill-1": 120})
         self.assertEqual(sorted(open_items(entries).values()), [("found", 50), ("missing", 120)])
+
+    def test_an_empty_till_is_the_doing_of_the_last_who_drew(self):
+        few = event("o", "open", 0, {"balances": [{**CASH, "amount": "100"}]})
+        fee = lambda name, amount: event(name, "spend", 1, {"by": [{**CASH, "amount": str(amount)}], "into": [{"as": "fee"}]})
+        entries = self.book([few, fee("a", 105)])
+        self.expect(entries, {"cr equity:opening": -100, "cr equity:unidentified treasury": -5, "cr expense:fee": 105})
+        entries = self.book([few, fee("a", 60), fee("b", 60)])
+        self.expect(entries, {"cr equity:opening": -100, "cr equity:unidentified treasury": -20, "cr expense:fee": 120})
+        self.assertEqual(open_items(entries), {"b:1": ("found", 20)})
+
+    def test_more_cash_is_missing_than_the_till_held(self):
+        entries = self.book([event("o", "open", 0, {"balances": [{**CASH, "amount": "20"}]}),
+                             event("g", "gap", 1, {"how": "missing", "cash": [{"place": "treasury", "amount": "50"}]})])
+        self.expect(entries, {"cr equity:opening": -20, "cr equity:unidentified treasury": 20})
+        self.assertEqual(open_items(entries), {"g:0": ("missing", 50), "g:1": ("found", 30)})
 
     def test_counts_book_the_difference_and_remember_it(self):
         base = [START, event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
@@ -1420,6 +1511,7 @@ class Unknown(Case):
         self.expect(entries, {
             "item:ore in:bought aurora": -10, "item:ore held:free aurora": 6, "item:ore out:missing aurora": 1, "item:ore out:used aurora": 3,
             "item:gas held:free aurora": 6, "item:gas in:bought aurora vega": -6})
+        self.expect(entries, {}, "unpriced:gas")
         self.assertEqual(open_items(entries), {"m:0": ("missing", 100)})
 
     def test_an_impaired_pool_keeps_its_writedown_in_step(self):
@@ -1491,6 +1583,48 @@ class Time(Case):
                               "cr expense:goods aurora plate": 455, "cr revenue:goods aurora plate": -2000})
         self.expect(entries, {}, "count")
         self.assertEqual(open_items(entries), {})
+
+    def test_each_event_of_a_moment_waits_for_what_it_needs(self):
+        aurora, inside = {"place": "aurora"}, {"lot": "run-1"}
+        stock = lambda item, units, amount, name="s": event(name, "buy", 1, {"goods": [goods(item, units, amount)], "by": [CASH]}, aurora)
+        use = lambda name, item, units, **rest: event(name, "use", 5, {"goods": [goods(item, units)], "into": [{"as": "supplies"}], **rest}, aurora)
+        run = [event("r", "begin", 1, {"as": "run"}, {**inside, **aurora}), event("f", "spend", 2, {"by": [{**CASH, "amount": "100"}], "into": [{"to": "run-1"}]})]
+        ship = {"lot": "ship-1", "item": "scout", "amount": "100", "life": {"in": "jumps", "units": "10"}}
+        given = {"unit": "item:ore", "amount": "5", "from": {"account": "in:given"}, "to": {"account": "held:free"}}
+        worth = {"unit": "cr", "amount": "100", "from": {"account": "equity:contributed"}, "to": {"account": "asset:stock", "item": "ore"}}
+        for name, rows, wanted in (
+                ("a write-down waits for the sales", [
+                    stock("ore", 20, 400), event("a", "impair", 5, {"goods": [goods("ore", 10, 40)]}, aurora),
+                    event("b", "sell", 5, {"goods": [goods("ore", 10, 300)], "by": [CASH]}, aurora)],
+                 {"expense:goods aurora ore": 200, "asset:stock aurora ore": 200, "asset:writedown aurora ore": -40}),
+                ("an explanation waits for its gap", [
+                    stock("ore", 2, 5), use("c", "ore", 1), event("b", "gap", 5, {"how": "found", "cash": [{"place": "treasury", "amount": "10"}]}),
+                    event("a", "sell", 5, {"goods": [goods("ore", 1, 10)], "by": [{"as": "gap", "of": "b", "place": "treasury", "amount": "10"}]}, aurora)],
+                 {"expense:goods aurora ore": 3, "expense:supplies aurora ore": 2}),
+                ("a trip waits for its last cost", [
+                    *run, event("a", "yield", 5, {"goods": [goods("ore", 1)], "left": "1", "to": aurora}, inside),
+                    event("b", "spend", 5, {"by": [{**CASH, "amount": "50"}], "into": [{"to": "run-1"}]})],
+                 {"asset:stock aurora ore": 75, "asset:wip aurora run-1": 75}),
+                ("wear waits for the new terms", [
+                    event("s", "buy", 1, {"plant": [ship], "by": [CASH]}, aurora), event("a", "wear", 5, {"units": "5", "into": [{"as": "wear"}]}, {"lot": "ship-1"}),
+                    event("b", "amend", 5, {"life": {"in": "jumps", "units": "20"}}, {"lot": "ship-1"})],
+                 {"expense:wear aurora ship-1": 25}),
+                ("a sale waits for goods from a closed lot", [
+                    stock("ore", 5, 100), event("k", "begin", 2, {"as": "ask", "goods": [goods("ore", 5)], "from": aurora}, {"lot": "ask-1", **aurora}),
+                    {**stock("ore", 5, 50, "t"), "effectiveMs": "3", "observedMs": "3", "admittedMs": "3"},
+                    event("a", "sell", 5, {"goods": [goods("ore", 5, 90)], "by": [CASH]}, aurora), event("b", "close", 5, {"to": aurora}, {"lot": "ask-1"})],
+                 {"expense:goods aurora ore": 75, "asset:stock aurora ore": 75}),
+                ("a use waits for raw goods", [
+                    stock("ore", 5, 10), use("a", "ore", 5), event("b", "post", 5, {"moves": [given, worth]}, aurora)],
+                 {"expense:supplies aurora ore": 55, "asset:stock aurora ore": 55}),
+                ("a circle is cut where nothing else is needed", [
+                    stock("ore", 2, 5), event("a", "yield", 5, {"how": "landed", "goods": [goods("ore", 1)], "left": "1", "to": aurora}, inside),
+                    event("b", "begin", 5, {"as": "run", "goods": [goods("ore", 2)], "from": aurora}, {**inside, **aurora}),
+                    use("d", "ore", 1, **{"from": inside})],
+                 {"asset:stock aurora ore": 3, "expense:supplies aurora ore": 2})):
+            with self.subTest(case=name):
+                cells = balances(self.book([START, *rows]), {"cr"})
+                self.assertEqual({key: cells.get(f"cr {key}") for key in wanted}, wanted)
 
     def test_a_circle_goes_by_name_and_keeps_every_centicredit(self):
         rows = [
@@ -1622,6 +1756,34 @@ class Time(Case):
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 96900, "cr asset:stock aurora ore": 3000,
                               "cr expense:goods aurora ore": 1000, "cr revenue:goods aurora ore": -900})
 
+    def test_a_correction_names_the_late_event_that_caused_it(self):
+        aurora = {"place": "aurora"}
+        deal = lambda name, kind, time, item, units, amount, **rest: event(name, kind, time, {"goods": [goods(item, units, amount)], "by": [CASH]}, aurora, **rest)
+        entries = self.book([
+            START, deal("ore-in", "buy", 1, "ore", 10, 100), deal("gas-in", "buy", 1, "gas", 10, 100),
+            deal("ore-out", "sell", 5, "ore", 5, 90), deal("gas-out", "sell", 5, "gas", 5, 90),
+            deal("late-gas", "buy", 3, "gas", 10, 300, known=20), deal("late-ore", "buy", 3, "ore", 10, 500, known=20)])
+        self.assertEqual({entry["id"]: entry["evidence"] for entry in entries[-2:]}, {"gas-out/r2": ["late-gas"], "ore-out/r2": ["late-ore"]})
+
+    def test_an_event_whose_lot_was_taken_back_leaves_the_books_until_it_fits_again(self):
+        begin = lambda name, known: event(name, "begin", 1, {"as": "job"}, {"lot": "job-1", "place": "foundry"}, known=known)
+        rows = [START, begin("o", 1), event("x", "spend", 2, {"by": [{**CASH, "amount": "50"}], "into": [{"to": "job-1"}]}),
+                event("no", "void", 1, {}, known=3, revision=2, corrects="o"), begin("again", 4)]
+        entries = self.book(rows)
+        self.assertEqual([(entry["id"], entry["corrects"], entry["admittedMs"]) for entry in entries], [
+            ("start", None, "0"), ("o", None, "1"), ("x", None, "2"), ("no", "o", "3"), ("x/r2", "x", "3"), ("again", None, "4"), ("x/r3", "x/r2", "4")])
+        self.expect([entry for entry in entries if entry["admittedMs"] <= "3"], {"cr equity:opening": -100000, "cr asset:cash treasury": 100000}, "cr", "count")
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr asset:wip foundry job-1": 50})
+        self.refuse(rows[:-1], "x: job-1 has not begun")
+
+    def test_an_explanation_that_changes_leaves_the_rest_of_the_gap_open(self):
+        paid = lambda name, word, **rest: event(name, "earn", 1, {"services": [{"as": word}], "by": [{"as": "gap", "of": "up", "place": "treasury", "amount": "30"}]}, **rest)
+        entries = self.book([START, event("up", "gap", 1, {"how": "found", "cash": [{"place": "treasury", "amount": "50"}]}),
+                             paid("s", "berth", known=5), paid("s2", "repair", known=6, revision=2, corrects="s")])
+        self.assertEqual([entry["id"] for entry in entries], ["start", "up", "s", "s2/r2", "s2"])
+        self.assertEqual(sum(size for _, size in open_items(entries).values()), 20)
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100050, "cr equity:unidentified treasury": -20, "cr revenue:service:repair": -30})
+
     def test_late_evidence_explains_a_shortage_and_a_count(self):
         rows = [START, event("s", "sell", 5, {"goods": [goods("ore", 5, 900)], "by": [CASH]}, {"place": "aurora"}),
                 event("c", "count", 6, {"goods": [goods("ore", 5)], "cash": [{"place": "treasury", "amount": "99900"}]}, {"place": "aurora"}),
@@ -1649,7 +1811,8 @@ class Time(Case):
         backdated = rows[:3] + [event("x", "spend", 4, {"by": [{**CASH, "amount": "5"}], "into": [{"as": "fee"}]})]
         for events, prior, word in [(backdated, first, "tells another story at x"), (rows[:2], first, "do not lead to s"),
                                     (rows[:3], first.replace("900", "901"), "tells another story at s"),
-                                    (rows[:3], first.replace('"epoch":"s1"', '"epoch":"s0"'), "The prior journal has another scope")]:
+                                    (rows[:3], first.replace('"epoch":"s1"', '"epoch":"s0"'), "The prior journal has another scope"),
+                                    (rows[:3], first.replace('"entity":"lantern"', '"entity":"kestrel"'), "The prior journal has another scope")]:
             self.refused(self.run_book(events, prior), word)
 
     def test_revision_of_an_event_restates_it(self):
@@ -1968,6 +2131,28 @@ class Refused(Case):
                                           event("x", "buy", 5, {"goods": [goods("ore", 2, 9, of="some")], "by": [CASH]}, {"place": "aurora"})],
                                          "A later event cannot explain some. Give it the time of some"),
             "goods never found": (event("x", "buy", 1, {"goods": [goods("ore", 1, 9, of="up")], "by": [CASH]}, {"place": "aurora"}), "up found only 0 here")}, [up])
+
+    def test_a_raw_move_explains_no_more_than_is_open(self):
+        aurora, hole, shrunk = {"place": "aurora"}, {"account": "equity:unidentified", "place": "treasury"}, {"account": "expense:shrinkage"}
+        post = lambda time, gap, unit, amount, a, b: event("x", "post", time, {"moves": [{"unit": unit, "amount": str(amount), "from": a, "to": b, "of": gap}]}, known=9)
+        gone = [{"account": name, "place": "aurora"} for name in ("out:missing", "out:lost")]
+        self.refuses({
+            "more than was found": (post(1, "up", "cr", 51, {"account": "revenue:gain"}, hole), "up leaves 50 unexplained that way here"),
+            "more than was missing": (post(3, "down", "cr", 21, hole, shrunk), "down leaves 20 unexplained that way here"),
+            "wrong way": (post(1, "up", "cr", 5, hole, {"account": "expense:fee"}), "up leaves 0 unexplained that way here"),
+            "more goods than were missing": (post(3, "down", "item:ore", 3, *gone), "down leaves 2 unexplained that way here")}, [
+                event("b", "buy", 0, {"goods": [goods("ore", 9, 90)], "by": [CASH]}, aurora),
+                event("up", "gap", 1, {"how": "found", "cash": [{"place": "treasury", "amount": "50"}]}),
+                event("down", "gap", 2, {"how": "missing", "cash": [{"place": "treasury", "amount": "20"}], "goods": [goods("ore", 2)]}, aurora)])
+
+    def test_claims_are_given_up_once(self):
+        lent = {"as": "lent", "lot": "note-1"}
+        loan = event("l", "pay", 1, {"from": [{**CASH, "amount": "100"}], "to": [lent]}, {"party": "vega"})
+        doubt = lambda name, time, amount: event(name, "impair", time, {"claims": [{**lent, "amount": str(amount)}]}, {"party": "vega"})
+        self.refuses({
+            "twice": ([doubt("d", 2, 60), doubt("x", 3, 50)], "Only 40 is left to impair"),
+            "before the doubt": ([doubt("d", 2, 10), event("x", "apply", 3, {"from": [{**lent, "amount": "20"}], "to": [{"as": "allowance", "lot": "note-1"}]}, {"party": "vega"})],
+                                 "The allowance holds only 10. Impair the claim first")}, [loan])
 
     def test_corrections_that_do_not_fit(self):
         first = self.spend()

@@ -169,7 +169,7 @@ fn relieve(b: &mut Books, to: End, amount: u64) -> R<()> {
     Ok(())
 }
 
-fn vague(b: &Books, gap: Sym, open: u64) -> String { format!("{} leaves {open} unexplained that way here", b.j.text(gap)) }
+pub fn vague(b: &Books, gap: Sym, open: u64) -> String { format!("{} leaves {open} unexplained that way here", b.j.text(gap)) }
 
 pub fn aims(b: &Books, into: &[Line]) -> R<Vec<Line>> {
     if !into.is_empty() { return Ok(into.to_vec()); }

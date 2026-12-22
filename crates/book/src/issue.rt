@@ -8,7 +8,6 @@ use crate::words::KINDS;
 
 struct Piece {
     root: Sym,
-    entry: Sym,
     inward: bool,
     left: u64,
 }
@@ -85,7 +84,7 @@ impl Issue {
         let pieces = self.pieces.entry((step.gap, if inward { to } else { from }, step.found)).or_insert_with(Vec::new);
         let mut rest = step.amount;
         for piece in pieces.iter_mut() {
-            if piece.inward == inward || piece.entry == id || piece.left == 0 || rest == 0 { continue; }
+            if piece.inward == inward || piece.left == 0 || rest == 0 { continue; }
             let amount = rest.min(piece.left);
             out.push(Move { amount, from, to, basis, clears: piece.root });
             piece.left -= amount;
@@ -93,7 +92,7 @@ impl Issue {
         }
         if rest == 0 { return; }
         let root = format!("{}:{}", j.text(id), out.len());
-        pieces.push(Piece { root: j.names.intern(&root), entry: id, inward, left: rest });
+        pieces.push(Piece { root: j.names.intern(&root), inward, left: rest });
         out.push(Move { amount: rest, from, to, basis, clears: NONE });
     }
 

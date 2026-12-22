@@ -2,6 +2,7 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Pool};
 use crate::event::Event;
+use crate::money::vague;
 use crate::plant::{absent, same};
 use crate::shape::{Goods, Price};
 use crate::trade::{source, till};
@@ -65,6 +66,8 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         b.grow();
         require(b.loose(from) || b.loose(to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
         b.explains([raw.of, NONE], ["expense:shrinkage", "out:lost"].contains(&b.code(to)))?;
+        let open = b.lost(raw.of, from).max(b.found(raw.of, to));
+        require(raw.of.is_none() || open >= raw.amount, "").map_err(|_| vague(b, raw.of, open))?;
         b.step(raw.amount, from, to, basis, raw.of);
         for cell in [from, to] {
             let held = b.j.element(cell) == ledger::chart::Element::Held || b.code(cell) == "asset:cash";
