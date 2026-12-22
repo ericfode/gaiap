@@ -34,7 +34,7 @@ pub struct Job {
     pub hours: BTreeMap<String, u64>,
     pub adrift: u64,
     pub pilots: u64,
-    pub reached: BTreeMap<String, u64>,
+    pub reached: BTreeMap<String, i128>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -160,6 +160,7 @@ pub struct Facts<'a> {
 struct Notes<'a> {
     homes: &'a Homes,
     met: BTreeMap<&'a str, (u64, &'a str)>,
+    told: BTreeMap<(&'a str, &'a str, &'a str), i128>,
     flown: BTreeMap<&'a str, i128>,
     gone: BTreeSet<&'a str>,
     fed: BTreeMap<&'a str, &'a str>,
@@ -219,13 +220,14 @@ fn size(units: i128) -> u64 { units.unsigned_abs() as u64 }
 
 impl<'a> Notes<'a> {
     fn new(scope: &Scope<'a>, homes: &'a Homes) -> Notes<'a> {
-        let mut notes = Notes { homes, met: BTreeMap::new(), flown: BTreeMap::new(), gone: BTreeSet::new(), fed: BTreeMap::new() };
+        let mut notes = Notes { homes, met: BTreeMap::new(), told: BTreeMap::new(), flown: BTreeMap::new(), gone: BTreeSet::new(), fed: BTreeMap::new() };
         for rank in 0..scope.len() {
             let (id, entry) = (scope.id(rank), scope.entry(rank));
             notes.met.insert(id, (scope.time(rank), scope.text(entry.at.place)));
             for m in &entry.moves {
                 for (cell, sign) in [(m.from, -1), (m.to, 1)] {
                     if WORK.contains(&scope.class(cell).code) { *notes.flown.entry(scope.text(entry.at.lot)).or_default() += sign * m.amount as i128; }
+                    if scope.text(scope.cell(cell).unit) == "cr" { let (name, what) = scope.names(cell); *notes.told.entry((id, name, what)).or_default() += sign * m.amount as i128; }
                 }
                 if scope.class(m.from).code == EQUIPMENT && scope.class(m.to).code != EQUIPMENT { notes.gone.insert(id); }
                 let (from, to) = (scope.text(scope.cell(m.from).at.lot), scope.text(scope.cell(m.to).at.lot));
@@ -237,11 +239,19 @@ impl<'a> Notes<'a> {
 
     fn equipment(&self, seen: &Seen) -> bool { seen.entries.iter().any(|id| self.gone.contains(id.as_str())) }
 
-    fn home(&self, place: &Option<String>) -> String { place.as_ref().map_or(String::new(), |own| self.homes.get(own).unwrap_or(own).clone()) }
+    fn home(&self, place: &str) -> String { self.homes.get(place).cloned().unwrap_or_else(|| place.to_string()) }
 
-    fn scene(&self, place: &Option<String>, seen: &Seen) -> String {
-        let met = seen.entries.first().and_then(|id| self.met.get(id.as_str())).map_or("", |own| own.1);
-        if met.is_empty() || !place.as_ref().is_some_and(|own| self.homes.contains_key(own)) { self.home(place) } else { self.home(&Some(met.to_string())) }
+    fn steps(&self, line: &Line, how: &'static str, sign: i128, begun: u64) -> Vec<Step> {
+        let mut at: BTreeMap<&str, (u64, i128)> = BTreeMap::new();
+        for id in &line.seen.entries {
+            let Some((time, place)) = self.met.get(id.as_str()) else { continue };
+            at.entry(*place).or_insert((*time, 0)).1 += self.told.get(&(id.as_str(), line.name.as_str(), line.what.as_deref().unwrap_or(""))).copied().unwrap_or(0);
+        }
+        let (one, first) = (at.len() == 1, at.values().map(|row| row.0).min().unwrap_or(begun));
+        let fits = one || at.values().map(|row| row.1).sum::<i128>() == line.amount;
+        let spots: Vec<(String, u64, i128)> = if fits && !at.is_empty() && !at.contains_key("") { at.iter().map(|(place, (time, part))| (self.home(place), *time, if one { line.amount } else { *part })).collect() }
+            else { vec![(self.home(&text(&line.place)), first, line.amount)] };
+        spots.into_iter().map(|(place, time, part)| Step { place, what: line.what.as_ref().unwrap_or(&line.name).clone(), how, amount: sign * part, after: time.saturating_sub(begun) }).collect()
     }
 }
 
@@ -252,14 +262,14 @@ fn jobs(table: &Table) -> BTreeMap<String, Job> {
         out
     };
     table.jobs.iter().map(|row| (whose(&row.id), Job { received: words(&row.received), lost: words(&row.lost), books: row.result, pilots: row.pilots,
-        reached: row.reached.iter().filter(|own| own.achieved > 0).map(|own| (own.metric.clone(), size(own.achieved))).collect(), ..Job::default() })).collect()
+        reached: row.reached.iter().filter(|own| own.told).map(|own| (own.metric.clone(), own.achieved)).collect(), ..Job::default() })).collect()
 }
 
 fn hands(table: &Table, notes: &Notes) -> BTreeMap<Hand, Lump> {
     let mut out: BTreeMap<Hand, Lump> = BTreeMap::new();
     for row in table.handed.iter().filter(|row| row.units != 0 && !notes.equipment(&row.seen)) {
         let (from, to) = if row.units > 0 { (&row.from, &row.to) } else { (&row.to, &row.from) };
-        let lump = out.entry(Hand { from: whose(from), to: whose(to), item: text(&row.item), place: notes.home(&row.place) }).or_default();
+        let lump = out.entry(Hand { from: whose(from), to: whose(to), item: text(&row.item), place: notes.home(&text(&row.place)) }).or_default();
         lump.units += size(row.units);
         lump.cost += row.units.signum() * row.cost;
     }
@@ -307,17 +317,17 @@ fn trip(lot: &flows::Lot, works: &[&flows::Lot], notes: &Notes) -> Trip {
     let mut out = Trip { id: lot.id.clone(), job: whose(&lot.job), ship: text(&lot.ship), ms: if flown > 0 { flown } else { whole }, ended: lot.ended.is_some(), result: lot.result, ..Trip::default() };
     for part in std::iter::once(&lot).chain(works) {
         for (lines, how, sign) in [(&part.costs, "spent", -1), (&part.received, "received", 1), (&part.lost, "lost", -1)] {
-            for line in lines { out.steps.push(Step { place: notes.scene(&line.place, &line.seen), what: line.what.as_ref().unwrap_or(&line.name).clone(), how, amount: sign * line.amount, after: when(&line.seen) }); }
+            for line in lines { out.steps.extend(notes.steps(line, how, sign, lot.begun)); }
         }
         for row in part.took.iter().filter(|row| !notes.equipment(&row.seen)) {
-            let (from, place, after, stock) = (whose(&row.from), notes.home(&row.place), when(&row.seen), row.how == "stock");
-            if stock && from != out.job && row.units > 0 { out.took.push((Hand { from, to: out.job.clone(), item: row.item.clone(), place }, Lump { units: size(row.units), cost: row.cost }, after)); }
-            else if row.cost != 0 && part.id == lot.id && !(stock && made(row)) { out.steps.push(Step { place: notes.scene(&row.place, &row.seen), what: row.item.clone(), how: "spent", amount: -row.cost, after }); }
+            let (from, stock) = (whose(&row.from), row.how == "stock");
+            if stock && from != out.job && row.units > 0 { out.took.push((Hand { from, to: out.job.clone(), item: row.item.clone(), place: notes.home(&text(&row.place)) }, Lump { units: size(row.units), cost: row.cost }, when(&row.seen))); }
+            else if row.cost != 0 && part.id == lot.id && !(stock && made(row)) { out.steps.extend(notes.steps(&Line { name: "stock".to_string(), what: Some(row.item.clone()), place: row.place.clone(), amount: row.cost, seen: row.seen.clone() }, "spent", -1, lot.begun)); }
         }
     }
     for row in &lot.gave {
-        if row.received != 0 { out.steps.push(Step { place: notes.home(&row.place), what: row.item.clone(), how: "received", amount: row.received, after: whole }); }
-        if row.passed.units > 0 { out.gave.push(((row.item.clone(), notes.home(&row.place)), Lump { units: size(row.passed.units), cost: row.passed.cost })); }
+        if row.received != 0 { out.steps.push(Step { place: notes.home(&text(&row.place)), what: row.item.clone(), how: "received", amount: row.received, after: whole }); }
+        if row.passed.units > 0 { out.gave.push(((row.item.clone(), notes.home(&text(&row.place))), Lump { units: size(row.passed.units), cost: row.passed.cost })); }
     }
     out
 }
@@ -375,7 +385,7 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(
         for (row, part) in out.iter_mut().filter(|row| row.0.0 == item).zip(parts(cost, &weights)?) { row.1.0.cost = part; }
     }
     for row in &table.stock {
-        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && (row.place.is_none() || notes.home(&row.place) == own.0.1)) {
+        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && (row.place.is_none() || notes.home(&text(&row.place)) == own.0.1)) {
             shelf.moved = shelf.moved.max(row.since);
             shelf.used += size(row.used);
             if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }

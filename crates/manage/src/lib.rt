@@ -40,7 +40,7 @@ pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)>
     crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));
     let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts)?;
     let wheel = wheel::turns(seen, policy, &prices)?;
-    let questions = ask::read(&facts, &jobs, &idle, &levers, &brings);
+    let questions = ask::read(&facts, &jobs, &idle, &levers, &brings, &wheel);
     let shelves = worth::shelves(&facts, &brings);
     let period = policy.period;
     let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),

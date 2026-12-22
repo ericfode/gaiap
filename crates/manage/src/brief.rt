@@ -11,7 +11,7 @@ use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
 use crate::worth::Shelves;
-use crate::words::{a, at, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units};
+use crate::words::{a, at, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, whole};
 
 const LINES: usize = 80;
 const WIDTH: usize = 110;
@@ -148,9 +148,9 @@ impl Page {
             let gone: Vec<String> = facts.lost(&work.id).into_iter().map(|(what, count)| format!("{} lost {}", units(count), many(&what, count))).collect();
             if SERVING.contains(&work.aim.as_str()) {
                 for goal in &work.goals {
-                    if let (Some(reached), Some(each), Some(aim)) = (goal.reached, goal.each, goal.goal) { self.put(format!("{:hang$}{}: {}, at a cost of {} each. The goal was {}.", "", title(&goal.metric), units(reached), credits(each), units(aim)), hang); }
+                    if let (Some(reached), Some(each), Some(aim)) = (goal.reached, goal.each, goal.goal) { self.put(format!("{:hang$}{}: {}, at a cost of {} each. The goal was {}.", "", title(&goal.metric), whole(reached), credits(each), units(aim)), hang); }
                 }
-                let others: Vec<String> = work.goals.iter().filter(|goal| goal.goal.is_none()).filter_map(|goal| Some(format!("{} {}", thing(&goal.metric), units(goal.reached?)))).collect();
+                let others: Vec<String> = work.goals.iter().filter(|goal| goal.goal.is_none()).filter_map(|goal| Some(format!("{} {}", thing(&goal.metric), whole(goal.reached?)))).collect();
                 if !others.is_empty() { self.put(format!("{:hang$}Also recorded: {}.", "", listed(&others)), hang); }
             }
             if work.lost > 0 { self.put(format!("{:hang$}That counts {} for {}.", "", credits(work.lost), if gone.is_empty() { "losses".to_string() } else { listed(&gone) }), hang); }

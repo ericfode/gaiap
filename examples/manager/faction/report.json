@@ -1879,13 +1879,13 @@
     "more":null,
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","item":"plate","place":"aurora","units":"7200","each":"910","gets":"617","way":"exchange-round","ship":"hauler","idle":"26"},
+    "holdsBack":{"by":"ships","item":"plate","place":"aurora","units":"7200","each":"910","gets":"544","way":"exchange-99","ship":"hauler","idle":"26"},
     "leaks":[{"leak":"losses","amount":"8715000"},{"leak":"fees","amount":"5357465"},{"leak":"tolls","amount":"690000"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"121845"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"121845","share":"13","limit":"100"}
    }
   ],
-  "loops":[{"item":"ore","made":"3600","used":"38400","ratio":"938","before":null,"bought":"38400","each":"200","back":"10000"},{"item":"water","made":"2850","used":"2850","ratio":"10000","before":null,"bought":"0","each":null,"back":null}],
+  "loops":[{"item":"ore","made":"3600","used":"38400","ratio":"938","before":null,"bought":"38400","each":"200","back":null},{"item":"water","made":"2850","used":"2850","ratio":"10000","before":null,"bought":"0","each":null,"back":null}],
   "target":{"title":"Second Foundry","price":"48000000","saved":"12000000","refill":"0","missing":"36000000","turnsLeft":"100759","projection":true},
   "lots":[
    {"lot":"ship:freighter-289","item":"freighter","atMs":"1793690100000","price":"2490000","replaces":"2490000","hoursMs":"395880000","more":null},

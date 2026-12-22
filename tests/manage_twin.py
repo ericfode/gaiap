@@ -129,6 +129,18 @@ class Twin:
         self.pace = {kind: max(0, nearest(Fraction(row["result"], row["hours"]))) for kind, row in self.kinds.items()}
         self.above = {name: self.result[name] - self.usual[name] for name in world.jobs if world.jobs[name].hours}
 
+    def judged(self, name):
+        job, result, hours = self.world.jobs[name], self.result[name], sum(self.world.jobs[name].hours.values())
+        gave, took = (sum(row[2] for hand, row in self.hands.items() if hand[end] == name) for end in (0, 1))
+        received, spent, lost = (sum(getattr(job, word).values()) for word in ("received", "spent", "lost"))
+        done, cost = job.reached.get("trips"), spent + took + lost if job.aim == "build" else received + gave - result
+        goals = [("trips", job.goal, done, nearest(Fraction(cost, done)) if done else None)] if job.goal or done else []
+        if job.aim in SERVING and result <= 0 and (hours or received or gave or spent or took or done):
+            return goals, "serves", "as-planned" if not job.goal or (done or 0) >= job.goal else "goal-missed" if done else "no-record"
+        if result == 0 and not (hours or received or gave):
+            return goals, "quiet", "nothing-yet"
+        return goals, *(("costs", "more-than-it-earns") if result < 0 else ("earns", "no-ships" if not hours else "below-usual" if self.above[name] < 0 else "above-usual"))
+
     def order(self):
         return sorted(self.world.jobs, key=lambda name: (-self.result[name], name))
 
@@ -328,6 +340,7 @@ def differences(report, twin):
         same(f"{name} per hour", nearest(Fraction(twin.result[name], hours)) if hours else None, whole(row["perHour"]))
         same(f"{name} usual", nearest(Fraction(twin.usual[name], hours)) if hours else None, whole(row["usual"]))
         same(f"{name} above", twin.above.get(name), whole(row["above"]))
+        same(f"{name} goals and verdict", twin.judged(name), ([(goal["metric"], *(whole(goal[key]) for key in ("goal", "reached", "each"))) for goal in row["goals"]], row["verdict"], row["reason"]))
     same("shared", twin.result[SHARED], int(found[SHARED]["result"]) if SHARED in found else 0)
     hands = {(row["id"], own["to"], own["item"], own["place"]): (int(own["units"]), int(own["cost"]), int(own["price"]), own["source"]) for row in report["jobs"]["rows"] for own in row["gave"]["rows"]}
     same("hand-overs", twin.hands, hands)

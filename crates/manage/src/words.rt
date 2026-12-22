@@ -2,7 +2,7 @@ use crate::shape::HOUR;
 
 const DAY: u64 = 24 * HOUR;
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const UNCOUNTED: [&str; 14] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "gas", "steel", "glass", "energy", "coal", "wood"];
+const UNCOUNTED: [&str; 18] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "spice", "gas", "steel", "iron", "copper", "gold", "glass", "energy", "coal", "wood"];
 
 pub fn digits(value: u128) -> String {
     let text = value.to_string();
@@ -15,6 +15,8 @@ pub fn digits(value: u128) -> String {
 }
 
 pub fn units(value: u64) -> String { digits(value as u128) }
+
+pub fn whole(value: i128) -> String { format!("{}{}", if value < 0 { "-" } else { "" }, digits(value.unsigned_abs())) }
 
 pub fn credits(value: i128) -> String {
     let size = value.unsigned_abs();
@@ -39,7 +41,7 @@ pub fn thing(item: &str) -> String { item.replace('_', " ").replace('-', " ") }
 pub fn many(item: &str, count: u64) -> String {
     let word = thing(item);
     let last = word.rsplit(' ').next().unwrap_or("");
-    if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("ium") { word } else { format!("{word}s") }
+    if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("um") { word } else { format!("{word}s") }
 }
 
 pub fn a(item: &str) -> String {

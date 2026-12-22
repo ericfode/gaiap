@@ -24,19 +24,20 @@ WHAT EACH JOB EARNED
       90.00  Hall and berths of Aurora               no ships
              Open days: 10, at a cost of 12.00 each. The goal was 10.
       -1.82  Keep the fuel stores full               no ships
+     -14.13  A second water tank                     no ships
+             Tanks: 1, at a cost of 94.13 each. The goal was 1.
      -20.00  Guard Quarry                            1 miner    -0.57 an hour, 9.43 below the usual hour
              Days watched: 10, at a cost of 2.00 each. The goal was 10.
-     -40.00  Search the deep field for ore           1 scout    -6.67 an hour, 6.65 below the usual hour
-    -369.81  5 more jobs in between
-    -198.00  Haul ore to Foundry                     2 haulers  -4.40 an hour, 14.52 above the usual hour
+    -405.63  6 more jobs in between
+    -198.00  Haul ore to Foundry                     2 haulers  -4.40 an hour, 14.38 above the usual hour
     -240.00  Keep Borealis open                      no ships
              Open days: 10, at a cost of 24.00 each. The goal was 10.
-    -383.12  Smelt plates                            no ships
-  -1,031.74  Bring plates to Borealis and sell them  2 haulers  -51.59 an hour, 32.67 below the usual hour
+    -382.35  Smelt plates                            no ships
+  -1,022.56  Bring plates to Borealis and sell them  2 haulers  -51.13 an hour, 32.35 below the usual hour
              That counts 1,604.00 for 1 lost hauler and 20 lost plates.
   Goods that one job hands to the next count at what they would have cost outside, or as the full report says
   where nobody knows that.
-  What an hour usually earned: hauler -18.92, miner 8.86 and scout -0.01.
+  What an hour usually earned: hauler -18.78, miner 8.86 and scout -0.01.
   At work, of 240 hours: hauler 33, miner 70 and scout 36.
   Shared by all jobs: costs without a job, and goods from before that cost less than they do today.
 
@@ -55,18 +56,18 @@ WHAT TO DO NEXT
   Do 1 and 2. Together: +1,650.00 once.
 
 DOES IT GROW BY ITSELF?
-  Nobody can say: 1.24% of what moved in the turn before is unexplained. 15.83 was left over, 365.17 less than
-  the turn before: -23.09 from fewer ship hours, -302.08 from worse use of them and -40.00 from worse prices.
-  109.83 went into plates. Plates hold you back: nobody gives more of them at Foundry.
+  Nobody can say: 1.24% of what moved in the turn before is unexplained. Nothing was left over, and 52.00 was
+  missing, 419.00 less than the turn before: -22.24 from fewer ship hours, -356.76 from worse use of them and
+  -40.00 from worse prices.
+  Ships hold you back: a bid for 60 more plates at Borealis waits.
   A second smelter costs 3,000.00, and you have saved enough.
 
 WHAT TO FIND OUT FIRST
   Insurer owes 1,250.00, due on 9 December. Ask for it, or agree on a new day.
-  Nobody wrote down a price for a plate at Foundry. Between your jobs it counts at its cost of 692.50 until
+  Nobody wrote down a price for a plate at Foundry. Between your jobs it counts at its cost of 732.50 until
   then.
   Nobody wrote down a price for ore at Foundry. Between your jobs it counts at its cost of 670.00 until then.
   Nobody wrote down a price for fuel at Foundry. The 20 there cost 80.00. Between your jobs it counts at its
   cost of 320.00 until then.
-  Nobody wrote down a price for water at Borealis. The 6 there cost 60.00. Between your jobs it counts at its
-  cost of 300.00 until then.
+  Nobody wrote down a price for ore at Quarry. Between your jobs it counts at its cost of 320.00 until then.
   11 more questions are in the full report.

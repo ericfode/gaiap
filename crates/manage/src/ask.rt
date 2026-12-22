@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::write::clock;
 use wire::{J, obj, s};
 use crate::facts::{Facts, Question, SHARED, Spot};
+use crate::growth::blank;
 use crate::idle::Idle;
 use crate::jobs::Jobs;
 use crate::plan::Levers;
@@ -21,7 +22,7 @@ pub struct Ask {
 
 const NAMES: usize = 5;
 
-pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &BTreeMap<Spot, Brings>) -> Vec<Ask> {
+pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &BTreeMap<Spot, Brings>, wheel: &J) -> Vec<Ask> {
     let policy = facts.policy;
     let known = |id: &str| policy.purpose(id).map_or(title(id), |row| row.title.clone());
     let mut out: Vec<Ask> = facts.questions().iter().filter(|row| row.kind != "unfinished").map(|row| Ask { kind: row.kind, says: says(row, &known), worth: row.worth, place: row.place.to_string(),
@@ -32,18 +33,21 @@ pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &B
     for open in &idle.unfinished {
         ask("unfinished", format!("{} began on {} and never ended. Is it done, lost or still running?", open.called(), day(open.since)), Some(open.amount).filter(|amount| *amount != 0), &open.place, &open.lot, Some(open.since), &open.pilot);
     }
-    let mut blank: BTreeMap<(&str, &str), (i128, String)> = BTreeMap::new();
+    let mut unknown: BTreeMap<(&str, &str), (i128, String)> = BTreeMap::new();
     for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.cost != 0 && brings[*spot].amount.is_none()) {
-        blank.insert((&spot.0, &spot.1), (shelf.cost, format!(" The {} there cost {}.", units(shelf.units), credits(shelf.cost))));
+        unknown.insert((&spot.0, &spot.1), (shelf.cost, format!(" The {} there cost {}.", units(shelf.units), credits(shelf.cost))));
     }
     let mut handed: BTreeMap<(&str, &str), i128> = BTreeMap::new();
     for row in jobs.works.iter().flat_map(|work| &work.gave).filter(|row| ["cost", "mixed"].contains(&row.source)) { *handed.entry((&row.item, &row.place)).or_default() += row.cost; }
     for (spot, cost) in handed {
-        let row = blank.entry(spot).or_default();
+        let row = unknown.entry(spot).or_default();
         *row = (row.0 + cost, format!("{} Between your jobs it counts at its cost of {} until then.", row.1, credits(cost)));
     }
-    for ((item, place), (cost, rest)) in blank.into_iter().filter(|row| row.1.0 > policy.materiality as i128) {
+    for ((item, place), (cost, rest)) in unknown.into_iter().filter(|row| row.1.0 > policy.materiality as i128) {
         ask("no-price", format!("Nobody wrote down a price for {} {}.{rest}", one(item), at(place)), Some(cost), place, item, None, "");
+    }
+    for (what, worth, place, item) in blank(wheel, facts.turn()) {
+        ask("no-price", format!("Nobody wrote down {what}. Nobody can say if you grow until then."), Some(worth), &place, &item, None, "");
     }
     for work in jobs.works.iter().filter(|work| work.facts.adrift > 0 && !work.flights.is_empty()) {
         ask("no-ship", format!("{} of work for {} name no ship. An hour has a worth only with its ship.", long(work.facts.adrift), known(&work.id)), None, "", &work.id, None, "");
