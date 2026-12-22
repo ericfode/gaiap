@@ -195,6 +195,7 @@ pub struct Gaps {
     pub credits_missing: i128,
     pub goods_found: i128,
     pub goods_missing: i128,
+    pub older_explained: i128,
 }
 
 #[derive(Debug, Clone)]
@@ -496,7 +497,7 @@ impl<'a> Facts<'a, '_> {
     }
 
     fn gaps(&self) -> Gaps {
-        let mut out = Gaps::default();
+        let mut out = Gaps { older_explained: self.labels.older, ..Gaps::default() };
         for (hole, load) in &self.labels.holes {
             let sum = match (hole.goods, hole.missing) { (false, false) => &mut out.credits_found, (false, true) => &mut out.credits_missing, (true, false) => &mut out.goods_found, (true, true) => &mut out.goods_missing };
             *sum += load.part.cost;

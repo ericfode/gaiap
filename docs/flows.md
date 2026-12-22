@@ -155,7 +155,8 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 |---|---|---|
 | `format` `entity` `source` `epoch` `period` | | Whose books, who keeps them, and since which reset of the game. `fromMs`, `toMs`, and what was known by then, `knownByMs` |
 | `entries` `undated` | | Entries in the period. Entries without a time, by name: no number has them |
-| `gaps` | | `creditsFound` `creditsMissing` `goodsFound` `goodsMissing`, goods at cost |
+| `gaps` | | `creditsFound` `creditsMissing` `goodsFound` `goodsMissing`: what the period opened and nobody explained, goods at cost. Units without a cost are only in `findings` |
+| | | `olderExplained`: what the period explained of gaps from before it, missing less found |
 | `went` | Arrow | An `amount` of one `unit`, `from` one side `to` the other. One side is our own: `credits`, `stock` (all goods and ships) or `budget` (tokens). `what` says more, such as the good |
 | `jobs` | Purpose. `null`: what has none | From the policy: `id` `parent` `title` `level` `aim` |
 | | | `verdict` `because`. `result` = `received` − `costs` − `lost`, each with its lines: `name`, `what`, `amount` |
@@ -200,6 +201,7 @@ The program works out each side on its own way. If one sum does not hold, it nam
 | `credits-in-and-out` | Start + in − out = credits in the journal | 2,000 cr |
 | `goods-in-and-out` | The same for each good. Still here: three haulers and a smelter | 4 units |
 | `results-of-all-jobs` | All results = revenue − expense in the journal | 700 cr |
+| `gaps-of-all-jobs` | Found − missing of all jobs + `olderExplained` = the unexplained line in the journal | 0 cr |
 | `costs-still-held` | Stock, work and equipment of all jobs = the same in the journal | 4,100 cr |
 | `every-origin-has-its-ends` | There before + new = all ends | 4,600 cr |
 | `what-each-job-was-handed` | There before + new + handed in − handed on = used up + still here | 4,600 cr |

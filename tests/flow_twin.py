@@ -482,10 +482,11 @@ def arrow(out, unit, leaves, name, what, job, size):
 
 
 def hole(twin, out, turn, job, size):
-    gap = turn.gap
+    gap, size = turn.gap, -size if turn.gap.back else size
     if gap.rank is None or gap.rank < twin.start:
+        out["gap", "older", None] += (-size if gap.missing else size) if turn.inside and turn.kind == "cost" else 0
         return
-    known, size = gap.move.near if gap.missing else gap.move.far, -size if gap.back else size
+    known = gap.move.near if gap.missing else gap.move.far
     out["hole", gap.missing, where(twin.entries[gap.rank], known), good(gap.move.near) or good(gap.move.far) or None, job, known.lot, gap.rank, turn.kind] += size
     if turn.kind == "cost":
         out["job", job, "missing" if gap.missing else "found"] += size
@@ -639,6 +640,7 @@ def flat(page):
     for side in ("credits", "goods"):
         for word in ("Found", "Missing"):
             out["gap", side, word == "Missing"] += int(page["gaps"][side + word])
+    out["gap", "older", None] += int(page["gaps"]["olderExplained"])
     for row in page["went"]["rows"]:
         leaves = row["from"] == ("credits" if row["unit"] == "cr" else "stock" if row["unit"].startswith("item:") else "budget")
         out["went", row["unit"], row["to" if leaves else "from"], row["what"], row["job"], leaves] += int(row["amount"])

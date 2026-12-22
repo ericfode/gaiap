@@ -30,10 +30,11 @@
       "properties": {"units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}}
     },
     "gaps": {
-      "type": "object", "additionalProperties": false, "required": ["creditsFound", "creditsMissing", "goodsFound", "goodsMissing"],
+      "type": "object", "additionalProperties": false, "required": ["creditsFound", "creditsMissing", "goodsFound", "goodsMissing", "olderExplained"],
       "properties": {
         "creditsFound": {"$ref": "#/$defs/signed"}, "creditsMissing": {"$ref": "#/$defs/signed"}, "goodsFound": {"$ref": "#/$defs/signed"},
-        "goodsMissing": {"$ref": "#/$defs/signed"}
+        "goodsMissing": {"$ref": "#/$defs/signed"},
+        "olderExplained": {"$ref": "#/$defs/signed"}
       }
     },
     "went": {
@@ -197,8 +198,8 @@
       "properties": {
         "id": {
           "enum": [
-            "credits-in-and-out", "goods-in-and-out", "results-of-all-jobs", "costs-still-held", "every-origin-has-its-ends", "what-each-job-was-handed",
-            "what-each-trip-took-and-gave", "hours-of-all-ships"
+            "credits-in-and-out", "goods-in-and-out", "results-of-all-jobs", "gaps-of-all-jobs", "costs-still-held", "every-origin-has-its-ends",
+            "what-each-job-was-handed", "what-each-trip-took-and-gave", "hours-of-all-ships"
           ]
         },
         "holds": {"const": true}, "left": {"$ref": "#/$defs/signed"}, "right": {"$ref": "#/$defs/signed"}
@@ -246,7 +247,7 @@
           "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
           "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/finding"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
         },
-        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}, "minItems": 8, "maxItems": 8}
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}, "minItems": 9, "maxItems": 9}
       }
     },
     "asked": {

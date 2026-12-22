@@ -171,7 +171,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
 ```json
 {"format":"gaiap-flows/1","entity":"lantern","source":"books","epoch":"s1",
  "period":{"fromMs":"1793577600000","toMs":"1794182400000","knownByMs":"1794182400000"},"entries":"16","undated":[],
- "gaps":{"creditsFound":"0","creditsMissing":"0","goodsFound":"0","goodsMissing":"0"},
+ "gaps":{"creditsFound":"0","creditsMissing":"0","goodsFound":"0","goodsMissing":"0","olderExplained":"0"},
  "went":{"rows":[
   {"unit":"cr","from":"credits","to":"stock","what":"fuel","job":"bring-ore","amount":"20000","count":"1","entries":["ore-1-1-fuel"]},
   {"unit":"cr","from":"sales","to":"credits","what":"plate","job":"sell-plates","amount":"120000","count":"1","entries":["sale-1-2-paid"]},

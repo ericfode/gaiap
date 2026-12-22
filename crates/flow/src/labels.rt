@@ -170,6 +170,7 @@ pub struct Labels<'a, 'b> {
     pub ends: BTreeMap<(u32, Way<'a>), Sum>,
     pub books: BTreeMap<Line<'a>, Sum>,
     pub holes: BTreeMap<Hole<'a>, Load>,
+    pub older: i128,
     pub handed: BTreeMap<Pass<'a>, Load>,
     pub batches: Vec<Batch<'a>>,
     pub loads: BTreeMap<Took<'a>, Load>,
@@ -218,7 +219,7 @@ impl<'a> Batch<'a> {
 impl<'a, 'b> Labels<'a, 'b> {
     pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> Labels<'a, 'b> {
         Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
-            ends: BTreeMap::new(), books: BTreeMap::new(), holes: BTreeMap::new(), handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
+            ends: BTreeMap::new(), books: BTreeMap::new(), holes: BTreeMap::new(), older: 0, handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
             before: BTreeMap::new(), after: BTreeMap::new(), shelves: vec![Shelf::default(); tanks.keys.len()], takers: BTreeMap::new() }
     }
 
@@ -439,7 +440,7 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     fn tally(&mut self, rank: usize, label: &Label, way: Way<'a>, size: i128) {
         if self.scope.inside(rank) { self.ends.entry((label.origin, way)).or_default().add(rank, size); }
-        if way.end == End::Returned || CHART[way.class].element == Element::Equity && way.end == End::Unexplained { return; }
+        if way.end == End::Returned { return; }
         let class = &CHART[way.class];
         let what = names(class, way.detail, if class.element == Element::Out { "" } else { way.item }).1;
         self.book(rank, Line { unit: self.origins[label.origin as usize].origin.unit, job: label.owner, class: way.class, what }, size);
@@ -451,12 +452,17 @@ impl<'a, 'b> Labels<'a, 'b> {
 
     fn gape(&mut self, rank: usize, index: usize, owner: Option<Sym>, size: i128) {
         let scope = self.scope;
-        let Some((gap, at)) = scope.gaps.get(&(rank, index)).and_then(|gap| gap.root.map(|root| (gap, root.0))).filter(|row| scope.inside(row.1)) else { return };
-        let (entry, known, kind) = (scope.entry(at), if gap.missing { gap.m.from } else { gap.m.to }, scope.kind(gap.m.to));
+        let Some(gap) = scope.gaps.get(&(rank, index)) else { return };
+        let (kind, size) = (scope.kind(gap.m.to), if gap.back { -size } else { size });
+        let Some(at) = gap.root.map(|root| root.0).filter(|at| scope.inside(*at)) else {
+            if kind == Kind::Money && scope.inside(rank) { self.older += if gap.missing { -size } else { size }; }
+            return;
+        };
+        let (entry, known) = (scope.entry(at), if gap.missing { gap.m.from } else { gap.m.to });
         let item = if scope.item(gap.m.from).is_empty() { scope.item(gap.m.to) } else { scope.item(gap.m.from) };
         let goods = kind != Kind::Money || matches!(scope.spot(known), Spot::Stock | Spot::Job | Spot::Plant);
         let hole = Hole { at, job: owner.unwrap_or_else(|| scope.job(entry, &gap.m)), place: scope.place(entry, known), lot: scope.cell(known).at.lot, item, goods, missing: gap.missing };
-        self.holes.entry(hole).or_default().add(rank, kind, if gap.back { -size } else { size });
+        self.holes.entry(hole).or_default().add(rank, kind, size);
     }
 
     fn bill(&mut self, rank: usize, bill: Bill<'a>, size: i128) { self.bills.entry(bill).or_default().add(rank, size); }
