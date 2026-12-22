@@ -251,9 +251,11 @@ class Twin:
         return [row for row in rows if row[0]]
 
     def open(self, item, place, price, depth):
+        there, higher = sum(row[1] for row in self.world.shelf[item, place]), sum(row[4] for row in self.world.quotes if row[:3] == (item, place, "bid") and row[3] > price)
+        depth -= min(depth, max(0, there - higher))
         full = Market(self.world, self.pace)
         market = next((market for market in (full, self.free) if market.tiers(item, place) and market.tiers(item, place)[0][0] < price), None)
-        if market is None:
+        if market is None or not depth:
             return
         units = depth - market.fill(item, place, depth, price)[1]
         _, _, uses = market.fill(item, place, units)

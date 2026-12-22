@@ -1,8 +1,11 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
+use ledger::policy::{Policy, Quote};
 use value::crafts::Craft;
 use value::prices::{Prices, Use, offers};
+use wheel::views::dated;
 use wire::R;
-use crate::facts::{Facts, Open};
+use crate::facts::{Facts, Open, Spot};
 use crate::idle::{Idle, places};
 use crate::jobs::{Jobs, SERVING, Work, scaled};
 use crate::plan::{Crew, Key, Lever, Levers, Proof, share};
@@ -58,6 +61,22 @@ fn room(facts: &Facts, jobs: &Jobs, idle: &Idle, crafts: &[Craft]) -> BTreeMap<K
     for (ship, (_, job)) in homes { add(crew(job, &facts.ships[ship].kind), 1); }
     add(("credits", "in the purse".to_string()), (facts.credits.end - facts.aside).max(0) as u64);
     out
+}
+
+fn unserved(facts: &Facts) -> Policy {
+    let mut there: BTreeMap<&Spot, u64> = facts.shelves.iter().map(|(spot, shelf)| (spot, shelf.free())).collect();
+    let mut bids = offers(facts.policy, "bid");
+    bids.sort_by_key(|bid| Reverse(bid.price));
+    let mut quotes: Vec<Quote> = offers(facts.policy, "ask").into_iter().cloned().collect();
+    for bid in bids {
+        let (depth, mut none) = (bid.depth.unwrap_or(1), 0);
+        let free = there.get_mut(&(bid.item.clone(), bid.place.clone())).unwrap_or(&mut none);
+        let taken = depth.min(*free);
+        *free -= taken;
+        if taken < depth { quotes.push(Quote { depth: Some(depth - taken), ..bid.clone() }); }
+    }
+    let period = facts.policy.period;
+    dated(facts.policy, (period.from, period.to), quotes, facts.policy.ways.clone())
 }
 
 fn line(what: &str, amount: i128) -> Proof { Proof { what: what.to_string(), units: 0, amount, ..Proof::default() } }
@@ -160,7 +179,8 @@ impl Yard<'_, '_> {
     }
 
     fn open(&mut self) -> R<()> {
-        for row in self.prices.openings(&self.jobs.pace())? {
+        let left = unserved(self.facts);
+        for row in Prices::new(self.prices.journal, &left)?.openings(&self.jobs.pace())? {
             let price = credits(row.price as i128);
             let sells = Proof { what: "bid".to_string(), item: row.item.clone(), place: row.place.clone(), units: row.units, amount: row.price as i128 * row.units as i128, ..Proof::default() };
             let says = |count: u64| format!("sell {} more {} {} for {price} each", units(count), many(&row.item, count), at(&row.place));

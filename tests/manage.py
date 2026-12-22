@@ -308,11 +308,11 @@ class Small(unittest.TestCase):
                   event("go", 1, "begin", {"as": "run", "with": pilot.SHIP}, **at), event("fuel", 1, "spend", {"by": [cash(200 * CR)], "into": [into("trip-1", "fuel")]}, party="yard", **at),
                   event("ore", 41, "yield", {"how": "mined", "goods": [good("ore", 100)], "to": {"place": "foundry"}, "final": True}, **at), event("hours", 41, "work", {"time": [{"as": "work", "amount": str(40 * HOUR), "lot": pilot.SHIP}]}, purpose="dig", actor="pilot-1"),
                   event("feed", 50, "use", {"goods": [good("ore", 100)], "into": [line("supplies")]}, purpose="hall", actor="pilot-1", place="foundry")]
-        policy = pilot.policy(purposes=[purpose("dig", "Dig"), purpose("hall", "Hall", "support")], quotes=[quote("ore", "ask", "foundry", 1, 100), quote("fuel", "ask", "foundry", 5, 100), quote("lamp", "bid", "aurora", 10, 50)],
-                              ways=[way("carry-lamps", ("lamp", "aurora", 50), ("ore", "foundry", 100), ("fuel", "foundry", 40), ship="hauler", hours=40)])
+        policy = pilot.policy(purposes=[purpose("dig", "Dig"), purpose("hall", "Hall", "support")], quotes=[quote("ore", "ask", "foundry", 1, 100), quote("ore", "bid", "foundry", 9, 100), quote("fuel", "ask", "foundry", 5, 100),
+                              quote("lamp", "bid", "aurora", 10, 50)], ways=[way("carry-lamps", ("lamp", "aurora", 50), ("fuel", "foundry", 40), ship="hauler", hours=40)])
         own = page(booked("busy", events, policy))
-        self.assertEqual([(lever["name"], lever["adds"], lever["after"]) for lever in own["levers"]["rows"]], [("open lamp aurora at 10.00", "20000", ["stop dig"]), ("stop dig", "10000", [])])
-        self.assertEqual([(taken["lever"], taken["adds"]) for taken in own["levers"]["plan"]["rows"]], [("stop dig", "10000")])
+        self.assertEqual([(lever["name"], lever["adds"], lever["after"]) for lever in own["levers"]["rows"]], [("open ore foundry at 9.00", "80000", []), ("open lamp aurora at 10.00", "30000", ["stop dig"]), ("stop dig", "10000", [])])
+        self.assertEqual([(taken["lever"], taken["adds"]) for taken in own["levers"]["plan"]["rows"]], [("open ore foundry at 9.00", "80000")])
 
     def test_the_last_gap_is_the_one_that_hides_the_growth(self):
         count = lambda name, hour, amount: event(name, hour, "count", {"cash": [till(amount * CR)]}, actor="pilot-1")
@@ -348,7 +348,7 @@ class Small(unittest.TestCase):
             plant = [asset(f"ship:{number}", 700 * CR, item=kind, place="foundry") for number, kind in enumerate(("hauler", other))]
             events = [event("start", 0, "open", {"balances": [cash(3000 * CR)]}), event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
                       event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
-            self.assertIn(f"{says} Ore holds you back: a bid for 40 more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", " ".join(brief(booked("put-in", events, policy)).split()))
+            self.assertIn(f"{says} Ore holds you back: a bid for 30 more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", " ".join(brief(booked("put-in", events, policy)).split()))
 
     def test_a_page_about_many_things_still_fits(self):
         halls, letters = [f"hall-{number}" for number in range(14)], "abcdefghijklmnopqrstuvwxyz"
@@ -387,16 +387,17 @@ class Small(unittest.TestCase):
         events = [
             event("start", -40, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="aurora")]}),
             event("order", 30, "begin", {"as": "ask", "goods": [good("water", 5)]}, lot="ask-1", **at),
-            event("go", -20, "begin", {"as": "run", "with": pilot.SHIP, "goods": [good("water", 4)]}, lot="trip-1", **at)]
+            event("go", -20, "begin", {"as": "run", "with": pilot.SHIP, "goods": [good("water", 4)]}, lot="trip-1", **at),
+            event("give", -20, "begin", {"as": "parcel", "goods": [good("water", 2)]}, lot="parcel-1", **at)]
         policy = pilot.policy(purposes=[purpose("hall", "Hall of Aurora")], quotes=[quote("water", "bid", "aurora", 3, 100)])
         drink = event("drink", 50, "use", {"goods": [good("water", 1)], "into": [line("supplies")]}, **at)
-        for more, words, units in (([], {}, 11), ([], {"keep": [{**water, "units": "4"}]}, 7), ([], {"uses": [{**water, "designation": "supply"}]}, 0), ([drink], {}, 0)):
+        for more, words, units in (([], {}, 9), ([], {"keep": [{**water, "units": "4"}]}, 5), ([], {"uses": [{**water, "designation": "supply"}]}, 0), ([drink], {}, 0)):
             with self.subTest(units=units, words=words):
                 own, left = page(booked("aside", events + more, {**policy, **words})), 20 - len(more)
-                self.assertEqual([[row[name] for name in ("units", "setAside", "underWay", "cost", "brings")] for row in own["stock"]["rows"]], [[str(left), "5", "4", str(200 * left), str(300 * left)]])
+                self.assertEqual([[row[name] for name in ("units", "setAside", "underWay", "cost", "brings")] for row in own["stock"]["rows"]], [[str(left), "5", "6", str(200 * left), str(300 * left)]])
                 self.assertEqual(own["stuck"]["goods"]["rows"], [{**water, "units": str(units), "cost": str(200 * units), "brings": str(300 * units), "at": ["aurora"]}] if units else [])
                 self.assertEqual([(lever["name"], lever["units"], lever["adds"]) for lever in own["levers"]["rows"]], [("sell water aurora", str(units), str(300 * units))] if units else [])
-                self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1"])
+                self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1", "parcel-1"])
 
     def test_a_goal_that_nobody_recorded_is_not_a_missed_goal(self):
         for days, each, reason in ((None, None, "no-record"), (5, "1000", "goal-missed"), (10, "500", "as-planned")):

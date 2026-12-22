@@ -86,7 +86,7 @@ impl Levers {
         shared(&mut rows, &room);
         let mut plan = Vec::new();
         for order in orders(&rows) {
-            let found = fill(&rows, &room, order, least)?;
+            let found = fill(&rows, &room, &order, least)?;
             if gain(&found) > gain(&plan) { plan = found; }
         }
         plan.sort_by_key(|row| row.lever);
@@ -153,18 +153,25 @@ fn orders(rows: &[Lever]) -> Vec<Vec<usize>> {
     [&most, &each].into_iter().flat_map(|order| std::iter::once(order.clone()).chain(most.iter().take(LEADS).map(|first| led(order, *first))).collect::<Vec<_>>()).collect()
 }
 
-fn fill(rows: &[Lever], room: &BTreeMap<Key, u64>, mut order: Vec<usize>, least: u64) -> R<Vec<Taken>> {
-    let (mut left, mut out, mut at): (BTreeMap<Key, u64>, Vec<Taken>, usize) = (room.clone(), Vec::new(), 0);
-    while at < order.len() {
-        let row = &rows[order[at]];
-        if !row.after.iter().all(|name| out.iter().any(|own| rows[own.lever].name == *name)) { at += 1; continue; }
-        let lever = order.remove(at);
-        let units = if row.buys() == 0 { row.fits(&left) } else { 0 };
+fn steps(rows: &[Lever], order: &[usize]) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::new();
+    for lever in order {
+        let first = order.iter().filter(|other| rows[*lever].after.contains(&rows[**other].name));
+        for step in first.chain([lever]) { if !out.contains(step) { out.push(*step); } }
+    }
+    out
+}
+
+fn fill(rows: &[Lever], room: &BTreeMap<Key, u64>, order: &[usize], least: u64) -> R<Vec<Taken>> {
+    let (mut left, mut out): (BTreeMap<Key, u64>, Vec<Taken>) = (room.clone(), Vec::new());
+    for lever in steps(rows, order) {
+        let row = &rows[lever];
+        let ready = row.after.iter().all(|name| out.iter().any(|own| rows[own.lever].name == *name));
+        let units = if row.buys() == 0 && ready { row.fits(&left) } else { 0 };
         let adds = part(row.adds(), row.units, units)?;
         if adds <= least as i128 { continue; }
         for (key, count) in row.needs(units) { if let Some(free) = left.get_mut(&key) { *free -= count; } }
         out.push(Taken { lever, units, adds });
-        at = 0;
     }
     Ok(out)
 }

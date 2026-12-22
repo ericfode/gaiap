@@ -48,7 +48,7 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs) -> R<Idle> {
     let keep = |item: &str, place: &str| policy.keep.iter().filter(|row| row.item == item && row.place == place).map(|row| row.units).sum::<u64>();
     let mut goods = Vec::new();
     for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.still && !supply(&spot.0, &spot.1)) {
-        let units = shelf.units.saturating_sub(shelf.aside + shelf.away + keep(&spot.0, &spot.1));
+        let units = shelf.free().saturating_sub(keep(&spot.0, &spot.1));
         let best = prices.best(&spot.0, &spot.1, units)?;
         let sales: Vec<Use> = best.sales.into_iter().filter(|row| row.source != "gets").collect();
         let sum = |rows: &[Use]| rows.iter().map(|row| row.amount as i128).sum::<i128>();

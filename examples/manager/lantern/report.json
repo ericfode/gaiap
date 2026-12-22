@@ -1105,7 +1105,7 @@
     "more":null,
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"30","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"300"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
@@ -1367,14 +1367,14 @@
     "more":{"amount":"-41900","hours":"-2224","use":"-35676","prices":"-4000","spared":"0","growth":"-37900"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"50","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"3200"},{"leak":"tolls","amount":"400"},{"leak":"tax","amount":"4500"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"200","used":"200","ratio":"10000","before":"10000","bought":"0","each":null,"back":null}],
-  "target":{"title":"A second smelter","price":"300000","saved":"515200","refill":"0","missing":"0","turnsLeft":"0","projection":true},
+  "target":{"title":"A second smelter","price":"300000","saved":"465200","refill":"0","missing":"0","turnsLeft":"0","projection":true},
   "lots":[
    {"lot":"drone-1","item":"drone","atMs":"1796102100000","price":"10000","replaces":"0","hoursMs":"0","more":"-192532"},
    {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","replaces":"0","hoursMs":"180000000","more":"-192532"},

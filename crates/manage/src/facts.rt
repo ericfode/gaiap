@@ -115,6 +115,10 @@ pub struct Open {
     pub amount: i128,
 }
 
+impl Shelf {
+    pub fn free(&self) -> u64 { self.units.saturating_sub(self.aside + self.away) }
+}
+
 impl Open {
     pub fn called(&self) -> String {
         let name = title(&self.lot);
@@ -378,7 +382,7 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
             if kind == "unpriced" { shelf.unpriced += size(amount); continue; }
             *units += amount;
-            match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
+            match class.code { "held:transit" | "held:away" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
         }
     }
     for (item, cost) in apart {

@@ -130,6 +130,9 @@ class World:
             own.books -= cost + price + load
             own.kept += load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
+        elif sells and not price:
+            self.put(job, item, place, units, load + cost)
+            self.tell(f"{trip}-land", home, "yield", {"how": "landed", "goods": [good(item, units)], "to": {"place": place}, "final": True}, **{**at, "place": place})
         elif brings:
             item, units = brings
             self.put(job, item, "foundry", units, cost)
@@ -172,14 +175,12 @@ class World:
         return plates
 
     def build(self):
-        opening, plant = [], []
+        opening = []
         kinds = self.roll.sample(sorted(PRICES), self.few(1, 3))
         crew = lambda many, kind=None: [self.ship(kind or self.roll.choice(kinds)) for _ in range(many)]
         mines = {f"mine-{n}": (crew(self.few(1, 3)), self.few(4, 20), self.few(5, 30) * 2) for n in range(1, self.few(1, 3))}
         sellers = {f"sell-{n}": (crew(self.few(1, 2)), self.few(4, 24), self.roll.choice(["aurora", "borealis"]), self.few(700, 1_600)) for n in range(1, self.few(2, 3))}
-        fares = crew(self.few(1, 3)) if self.coin() else []
-        guards = crew(self.few(1, 2)) if self.coin() else []
-        outer = crew(self.few(1, 3)) if self.coin(0.6) else []
+        fares, guards, outer = (crew(self.few(1, most)) if self.coin(chance) else [] for most, chance in ((3, 0.5), (2, 0.5), (3, 0.6)))
         crew(self.few(0, 4))
         for name in mines:
             self.job(name, "make")
@@ -196,8 +197,7 @@ class World:
             self.put(SHARED, "relic", "borealis", old := self.few(5, 40), cost := old * self.few(100, 900))
             opening.append(good("relic", old, cost, place="borealis"))
         self.old = set(self.shelf)
-        plant = [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]
-        self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": plant}
+        self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]}
         if self.coin(0.4):
             self.claims.append(self.few(2, 40) * 1_000)
             self.opened["balances"].append({"as": "receivable", "lot": "claim-1", "party": "insurer", "amount": str(self.claims[0]), "dueMs": str(START + 24 * HOUR)})
@@ -234,6 +234,9 @@ class World:
                     if self.ships[ship]["here"]:
                         self.job(name, aim).reached["trips"] += 1
                         self.fly(name, ship, hour, hours := self.few(5, longest), hours, earns=earns and self.few(*earns), lost=self.coin(risk))
+        units, (name, (ships, _, place, _)) = min(self.few(1, 60), sum(row[1] for row in self.shelf["plate", "foundry"])), self.roll.choice(sorted(sellers.items()))
+        if units and self.ships[ships[0]]["here"] and self.coin():
+            self.fly(name, ships[0], 162, 3, 3, sells=("plate", place, units, 0))
         if self.coin(0.4):
             self.job("fleet", "build")
             for _ in range(self.few(1, 2)):
