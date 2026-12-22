@@ -257,8 +257,8 @@
 {"table":"rollup_revision_pilot_hourly","row":{"bucket_start_ms":1800000000000,"order_revision_id":"lantern-steel-r2","order_id":"lantern-steel","pilot_id":"pilot-1","assigned_berth_ms":120000,"active_socket_ms":120000,"tokens_total":0,"direct_cash_usd_micro":0}}
 {"table":"rollup_revision_pilot_hourly","row":{"bucket_start_ms":1800000000000,"order_revision_id":"mine-ore-r1","order_id":"mine-ore","pilot_id":"pilot-1","assigned_berth_ms":780000,"active_socket_ms":780000,"tokens_total":0,"direct_cash_usd_micro":0}}
 {"table":"rollup_revision_pilot_hourly","row":{"bucket_start_ms":1800000000000,"order_revision_id":"trade-water-r1","order_id":"trade-water","pilot_id":"pilot-2","assigned_berth_ms":3420000,"active_socket_ms":3420000,"tokens_total":0,"direct_cash_usd_micro":0}}
-{"table":"order_cycles","row":{"cycle_id":"postgres:24","order_id":"lantern-steel","pilot_id":"pilot-1","is_washout":true,"ended_at_ms":1800000900000}}
-{"table":"order_cycles","row":{"cycle_id":"postgres:45","order_id":"trade-water","pilot_id":"pilot-2","is_washout":true,"ended_at_ms":1800003420000}}
+{"table":"order_cycles","row":{"cycle_id":"postgres:24","order_id":"lantern-steel","pilot_id":"pilot-1","ended_at_ms":1800000900000}}
+{"table":"order_cycles","row":{"cycle_id":"postgres:45","order_id":"trade-water","pilot_id":"pilot-2","ended_at_ms":1800003420000}}
 {"table":"rollup_base_hourly","row":{"bucket_start_ms":1800000000000,"base_id":"aurora","rent_centi":10,"tourism_delta_centi":0}}
 {"table":"market_books","row":{"base_id":"aurora","observed_at_ms":1800000000000,"book_json":{"asks": [{"qty": "30", "itemId": "water", "priceCenti": "1500"}], "bids": [{"qty": "20", "itemId": "water", "priceCenti": "1400"}]}}}
 {"table":"market_books","row":{"base_id":"borealis","observed_at_ms":1800000000000,"book_json":{"asks": [{"qty": "100", "itemId": "water", "priceCenti": "1000"}], "bids": [{"qty": "50", "itemId": "water", "priceCenti": "900"}]}}}

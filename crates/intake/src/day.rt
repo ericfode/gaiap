@@ -26,7 +26,8 @@ const HOURS: u8 = 1;
 const CYCLE: u8 = 2;
 const FIGHT: u8 = 3;
 const LOOK: u8 = 4;
-const COUNTS: [(&str, &str); 4] = [("enemy-kills", "enemy_kills"), ("ships-lost", "friendly_losses"), ("ships-taken", "ships_captured"), ("ships-taken-from-us", "ships_lost_to_capture")];
+const FIGHTS: [(&str, &str); 3] = [("victory", "fights-won"), ("defeat", "fights-lost"), ("fled", "fights-escaped")];
+const COUNTS: [(&str, &str); 2] = [("ships-destroyed", "enemy_kills"), ("ships-taken", "ships_captured")];
 
 struct Look {
     at: i64,
@@ -63,13 +64,12 @@ impl Story<'_> {
         self.deals = std::mem::take(&mut tale.deals);
         self.books(rows)?;
         self.sales(&tale);
-        self.opening(rows, &mut tale, start)?;
-        let looks = self.looks(rows, &tale, treasury, end)?;
+        let looks = self.opening(rows, &mut tale, start, [treasury, end])?;
         let mut agenda: Vec<(i64, u8, usize)> = tale.facts.all.iter().enumerate().map(|(at, fact)| (fact.at, FACT, at)).collect();
         for (rank, table, key) in [(HOURS, "rollup_revision_pilot_hourly", "bucket_start_ms"), (CYCLE, "order_cycles", "ended_at_ms"), (FIGHT, "combat_conflicts", "last_event_at_ms")] {
             for (at, line) in rows.all(table).iter().enumerate() {
                 let when = moment(sheet.read(line)?, key);
-                agenda.push((if rank == HOURS { when + HOUR - 1 } else { when }.min(end), rank, at));
+                agenda.push((if rank == HOURS { when + HOUR - 1 } else { when }.min(end).max(from), rank, at));
             }
         }
         agenda.extend(looks.iter().enumerate().map(|(at, look)| (look.at, LOOK, at)));
@@ -81,7 +81,7 @@ impl Story<'_> {
             last = at;
             match rank {
                 FACT => self.fact(rows, &mut sheet, &mut tale, index)?,
-                HOURS => self.hours(sheet.read(rows.line("rollup_revision_pilot_hourly", index))?, at),
+                HOURS => self.hours(sheet.read(rows.line("rollup_revision_pilot_hourly", index))?, at, start),
                 CYCLE => self.cycle(sheet.read(rows.line("order_cycles", index))?, at),
                 FIGHT => self.fight(sheet.read(rows.line("combat_conflicts", index))?, at),
                 _ => self.look(&looks[index], &tale),
@@ -186,6 +186,7 @@ impl Story<'_> {
     }
 
     fn sales(&mut self, tale: &Tale) {
+        self.market.before = std::mem::take(&mut self.market.sold);
         for (at, flows) in tale.flows.iter().enumerate() {
             let deals: BTreeSet<(usize, &'static str)> = flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY).map(|flow| (flow.deal, flow.word)).collect();
             for (deal, word) in deals {
@@ -206,7 +207,7 @@ impl Story<'_> {
         match head { "locker" | "bunker" | "asks" => parts.next().unwrap_or(""), "treasury" | "prior-cash" | "elsewhere" | "drone-bays" | "drones-out" => "", _ => if parts.next().is_none() { head } else { "" } }
     }
 
-    fn opening(&mut self, rows: &Rows, tale: &mut Tale, start: i64) -> R<()> {
+    fn opening(&mut self, rows: &Rows, tale: &mut Tale, start: i64, [treasury, end]: [i64; 2]) -> R<Vec<Look>> {
         let (mut sheet, mut now, mut later, mut hidden) = (Sheet::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         for line in rows.all("balances") {
             let row = sheet.read(line)?;
@@ -232,7 +233,9 @@ impl Story<'_> {
                 self.gaps.push(Gap { now: self.now, proof: Vec::new(), flows: vec![flow] });
             }
         }
+        let looks = self.looks(rows, tale, treasury, end)?;
         let fresh = self.newcomers(tale, start, first, &sums);
+        self.first_seen(&looks, tale, &mut sums);
         for (at, flows) in tale.flows.iter_mut().enumerate() {
             if fresh.contains(&tale.facts.all[at].pilot) { continue; }
             for flow in pick(flows, |flow| flow.word == OPEN) { *sums.entry((flow.own(), flow.unit)).or_insert(0) += flow.signed(); }
@@ -240,7 +243,27 @@ impl Story<'_> {
         self.guests_at_start(&mut sums);
         self.ships_at_start(tale);
         self.stand(sums);
-        Ok(())
+        Ok(looks)
+    }
+
+    fn first_seen(&mut self, looks: &[Look], tale: &Tale, sums: &mut Sums) {
+        let mut first: BTreeMap<Sym, i64> = BTreeMap::new();
+        for look in looks.iter().filter(|look| look.actor.is_none()) {
+            for spot in &look.places { if self.counted.insert(spot.name) { first.insert(spot.name, look.at); } }
+        }
+        let mut moved: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
+        for fact in &tale.facts.all {
+            for leg in &fact.legs {
+                let place = self.register.find(self.names, leg.account, leg.unit != self.cr).name;
+                if first.get(&place).is_some_and(|at| fact.at <= *at) { *moved.entry((place, leg.unit)).or_insert(0) += leg.amount; }
+            }
+        }
+        for look in looks {
+            for (spot, unit, amount) in look.seen.iter().filter(|one| first.get(&one.0.name) == Some(&look.at)) {
+                let then = [sums.get(&(*spot, *unit)), self.held.get(&(spot.name, *unit)), moved.get(&(spot.name, *unit))].into_iter().flatten().sum::<i128>();
+                if *amount > then { *sums.entry((*spot, *unit)).or_insert(0) += amount - then; }
+            }
+        }
     }
 
     fn placed(&mut self, balances: BTreeMap<(Sym, Sym), i128>) -> Sums {
@@ -399,17 +422,18 @@ impl Story<'_> {
         self.guests.get(&hold).map(|lots| lots.iter().map(|lot| self.has(*lot, unit)).sum()).unwrap_or(0)
     }
 
-    fn hours(&mut self, row: wire::View, at: i64) {
-        let pilot = self.names.intern(word(row, "pilot_id"));
-        let id = format!("hour:{}:{}:{}", moment(row, "bucket_start_ms"), word(row, "order_revision_id"), word(row, "pilot_id"));
-        let (from, active) = (moment(row, "bucket_start_ms"), whole(row, "active_socket_ms"));
-        let offline = (whole(row, "assigned_berth_ms") - active).max(0);
+    fn hours(&mut self, row: wire::View, at: i64, start: i64) {
+        let (from, pilot, order) = (moment(row, "bucket_start_ms"), self.names.intern(word(row, "pilot_id")), self.names.intern(word(row, "order_id")));
+        let id = format!("hour:{from}:{}:{}", word(row, "order_revision_id"), word(row, "pilot_id"));
+        let (key, active) = (self.names.intern(&id), whole(row, "active_socket_ms"));
+        let all = [active, (whole(row, "assigned_berth_ms") - active).max(0), whole(row, "tokens_total"), whole(row, "direct_cash_usd_micro")];
+        let old = self.hourly.insert(key, all).unwrap_or([0; 4]);
+        if from < start && self.periods.is_empty() { return; }
+        let [active, offline, tokens, micro] = [0, 1, 2, 3].map(|at: usize| (all[at] - old[at]).max(0));
+        let slot = if from < start { format!("late-{}", start + 1) } else { "work".to_string() };
+        if from > start { *self.berths.entry(order).or_insert(0) += active + offline; }
         let mut spent = Vec::new();
-        for (unit, amount) in [("tokens", whole(row, "tokens_total")), ("micro_usd", whole(row, "direct_cash_usd_micro"))] {
-            if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); }
-        }
-        let order = self.names.intern(word(row, "order_id"));
-        *self.berths.entry(order).or_insert(0) += whole(row, "assigned_berth_ms");
+        for (unit, amount) in [("tokens", tokens), ("micro_usd", micro)] { if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); } }
         self.beside(&id, at, NONE, order, pilot);
         let log: Vec<(i64, Sym)> = [(0, NONE)].into_iter().chain(self.ships.flown.get(&pilot).into_iter().flatten().copied()).collect();
         let ends: Vec<i64> = log.iter().skip(1).map(|one| one.0).chain([i64::MAX]).collect();
@@ -420,22 +444,23 @@ impl Story<'_> {
             let time = [("work", active), ("offline", offline)].iter().filter(|one| one.1 > 0).map(|one| obj(vec![("as", s(one.0)), ("amount", txt(one.1 as i128))])).collect();
             let data = with(vec![("time", time), ("spent", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })]);
             self.now.at = at.min(*left);
-            if !data.is_empty() { self.put("work", "work", *ship, NONE, data); }
+            if !data.is_empty() { self.put(&slot, "work", *ship, NONE, data); }
         }
     }
 
     fn cycle(&mut self, row: wire::View, at: i64) {
-        let washout = matches!(row.get("is_washout").map(|v| v.tree()), Some(J::Bool(true)));
         let (order, pilot) = (self.names.intern(word(row, "order_id")), self.names.intern(word(row, "pilot_id")));
         self.beside(word(row, "cycle_id"), at, NONE, order, pilot);
-        self.put("cycle", "achieve", NONE, NONE, with(vec![("results", vec![metric(if washout { "washouts" } else { "cycles" }, 1)])]));
+        self.put("cycle", "achieve", NONE, NONE, with(vec![("results", vec![metric("cycles", 1)])]));
     }
 
     fn fight(&mut self, row: wire::View, at: i64) {
         if word(row, "status") != "ended" { return; }
         let id = word(row, "conflict_id");
         let pilot = id.split(':').filter_map(|part| self.names.find(part)).find(|part| self.pilots.contains_key(part)).unwrap_or(NONE);
-        let mut results = vec![metric(&format!("fight-{}", word(row, "outcome")), 1)];
+        let outcome = word(row, "outcome");
+        let ended = FIGHTS.iter().find(|one| one.0 == outcome).map(|one| one.1.to_string()).unwrap_or(format!("fights-{outcome}"));
+        let mut results = vec![metric(&ended, 1)];
         for (name, key) in COUNTS { if whole(row, key) > 0 { results.push(metric(name, whole(row, key))); } }
         let (place, order) = (self.names.intern(word(row, "system_id")), self.trips.order.get(&pilot).copied().unwrap_or(NONE));
         self.beside(id, at, place, order, pilot);

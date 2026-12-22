@@ -84,7 +84,9 @@ impl Story<'_> {
         }
         if !now.purpose.is_none() { self.trips.order.insert(pilot, now.purpose); }
         if kind == "released" { self.trips.order.remove(&pilot); }
-        if !now.place.is_none() { self.trips.base.insert(pilot, now.place); }
+        if now.place.is_none() || self.trips.base.insert(pilot, now.place).is_some() || self.trips.on.contains_key(&pilot) { return; }
+        let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
+        for (unit, _) in self.inside(hold) { self.trips.loaded.insert((hold, unit), now.place); }
     }
 
     pub fn fold(&mut self, pilot: Sym) {

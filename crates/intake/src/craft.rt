@@ -192,7 +192,7 @@ impl Story<'_> {
             let spot = Spot { kind: Kind::Build, name: lot };
             let held: Vec<Flow> = self.inside(lot).into_iter().map(|(unit, amount)| Flow::went(unit, amount, spot, PRODUCT)).collect();
             let (used, cash) = self.lines(&held, false);
-            if !cash.is_empty() { self.put("labor", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("labor"))])]))]); }
+            if !cash.is_empty() { self.put("fee", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("fee"))])]))]); }
             if !used.is_empty() { data.push(("used", J::Arr(used))); }
         }
         data.extend(self.shared(&goods, true));

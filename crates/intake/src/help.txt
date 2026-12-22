@@ -2,11 +2,13 @@ gaiap import ROWS... --entity NAME --out FOLDER [--policy OWN]
 
 Turns what ecdysis wrote down into events, a policy and a list of open questions.
 
-1. Take the rows out of the database of ecdysis. It only reads. Whole hours, in milliseconds:
-     export PGOPTIONS="-c gaiap.epoch= -c gaiap.books_ms=FROM -c gaiap.from_ms=FROM -c gaiap.until_ms=UNTIL"
+1. Take the rows out of the database of ecdysis. This only reads. FROM and UNTIL are whole hours in milliseconds.
+     export PGOPTIONS="-c gaiap.from_ms=FROM -c gaiap.until_ms=UNTIL"
      psql "$DATABASE_URL" -X -q -A -t -v ON_ERROR_STOP=1 -f examples/ecdysis/rows.sql > day-1.ndjson
-   books_ms is when your books begin. It stays the same for every file.
-2. Turn them into events. Give all files since the books began, in order:
+   Wait ten minutes after UNTIL, so that late answers are in the file.
+   The next file starts where this one ended: its FROM is this UNTIL.
+   ecdysis keeps each single row for seven days, so take a file at least every six days.
+2. Turn them into events. Give every file since the books began, oldest first:
      gaiap import day-1.ndjson day-2.ndjson --entity lantern --out books
 3. Book them, and read the report:
      gaiap book books/events.ndjson books/policy.json > books/journal.ndjson
@@ -14,5 +16,5 @@ Turns what ecdysis wrote down into events, a policy and a list of open questions
 
 FOLDER gets events.ndjson, policy.json and questions.json. The questions hold what nobody can see in the
 books: rows that name no goods, a job that nobody saw begin, a rent that is owed. Largest worth first.
-OWN is a policy with what only you know: limits, keep, reserve, turnMs, target. Its keys come before ours.
+OWN is a policy with what only you know: limits, keep, reserve, turnMs, target. Its keys replace ours.
 The rows hold real names. Keep them private.
