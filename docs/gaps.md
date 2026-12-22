@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 377 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
+| settled | The text decides, and nothing else is missing | 382 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 37 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -335,12 +335,12 @@ Every command of the public API description of 21 December 2026 was held against
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
 | T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled |
 | T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled, needs code |
-| T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled, needs code |
+| T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled |
 | T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled, needs code |
 | T19 | The policy calls every friend `independent`, and no test for friends applies | Lender | Nobody is independent without a record that shows it | [101] | settled, needs a format |
 | T20 | The good deals of a pilot are the group's. The bad ones are called private afterwards, or the other way round | Buyer of shares, members | Private is only what a record from before the deal says | [101], [1101] | settled, needs a format |
 | T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled, needs code |
-| T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled, needs code |
+| T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled |
 | T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
 | T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled, needs code |
 
@@ -584,11 +584,11 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The list of friends shows what it cost too much, and the answer stays a plain yes | [805], [601] | settled, needs code |
-| D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | It is as good as cash: "are the assets worth at least the debts" stays a plain yes | [805], [601] | settled, needs code |
-| D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [312] | settled, needs code |
+| D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | The same, since 82c0324 | [805], [601] | settled |
+| D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | The same, since 82c0324 | [805], [312] | settled |
 | D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | A contribution, and later a distribution. The close shows no debt | [312], [318] | settled, needs code |
 | D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
-| D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [403] | settled, needs code |
+| D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | The same, since 82c0324 | [805], [403] | settled |
 | D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
 | D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
 | D82 | Stock for sale whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | It counts at its full cost, and the answer stays a plain yes | [805], [306] | settled, needs code |
