@@ -488,6 +488,8 @@ impl<'a> Scope<'a> {
 
     pub fn station(&self, cell: u32, entry: &Entry) -> Sym { self.stations.of(self.dim(cell, entry, 'p')).or(self.stations.of(entry.at.place)) }
 
+    pub fn dealer(&self, cell: u32, entry: &Entry) -> Sym { if self.spot(cell) == Spot::Right { entry.at.party } else { self.dim(cell, entry, 'w') } }
+
     pub fn near(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
         pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))
     }

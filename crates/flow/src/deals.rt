@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use ledger::chart::{Class, Element};
 use ledger::model::{Entry, Move, Sym};
 use crate::roles::Spot;
@@ -20,6 +21,7 @@ fn gains(scope: &Scope, cell: u32, wares: &[Sym]) -> bool { scope.class(cell).co
 
 pub fn trade(scope: &Scope, entry: &Entry) -> Trade {
     let mut out = Trade::default();
+    out.rights(scope, entry);
     for m in &entry.moves {
         let (from, to) = (scope.class(m.from), scope.class(m.to));
         for cell in [m.from, m.to] { if scope.class(cell).code == "revenue:goods" { out.billed.push(scope.ware(scope.dim(cell, entry, 'i'))); } }
@@ -40,6 +42,16 @@ pub fn trade(scope: &Scope, entry: &Entry) -> Trade {
 }
 
 impl Trade {
+    fn rights(&mut self, scope: &Scope, entry: &Entry) {
+        let mut nets: BTreeMap<Sym, i128> = BTreeMap::new();
+        for m in &entry.moves {
+            let ends = [(m.from, m.to, 1i128), (m.to, m.from, -1i128)];
+            for (cell, other, sign) in ends { if scope.spot(cell) == Spot::Right && scope.spot(other) == Spot::Purse { *nets.entry(scope.own(cell, 'l')).or_insert(0) += sign * m.amount as i128; } }
+        }
+        let sale = scope.text(entry.kind) == "sell";
+        for (lot, net) in nets { if net > 0 { self.gone.push(lot); } else if net < 0 && sale { self.back.push(lot); } }
+    }
+
     pub fn price(&self, scope: &Scope, m: &Move) -> Option<(u32, i128)> {
         let (gives, takes) = (sells(scope.class(m.from).code), sells(scope.class(m.to).code));
         if gives && takes { return None; }
@@ -56,7 +68,10 @@ impl Trade {
 
     pub fn thing(&self, scope: &Scope, m: &Move) -> Option<(u32, i128)> {
         let to_and_fro = |cell: u32| gains(scope, cell, &self.returned) || gains(scope, cell, &self.resumed);
-        let part = |cell: u32, any: bool, lots: &[Sym]| any && scope.class(cell).code == "revenue:gain" && !to_and_fro(cell) || scope.spot(cell) == Spot::Plant && lots.contains(&scope.own(cell, 'l'));
+        let part = |cell: u32, any: bool, lots: &[Sym]| {
+            let ours = lots.contains(&scope.own(cell, 'l'));
+            scope.class(cell).code == "revenue:gain" && !to_and_fro(cell) && (any || ours) || matches!(scope.spot(cell), Spot::Plant | Spot::Right) && ours
+        };
         if scope.spot(m.to) == Spot::Purse && part(m.from, self.sells, &self.gone) { return Some((m.from, 1)); }
         if scope.spot(m.from) == Spot::Purse && part(m.to, self.undoes, &self.back) { return Some((m.to, -1)); }
         None
@@ -73,7 +88,7 @@ impl Trade {
 
     pub fn worth(&self, scope: &Scope, m: &Move) -> i128 {
         let ends = |cell: u32| scope.spot(cell) == Spot::Purse || scope.class(cell).element == Element::Expense && scope.class(cell).code != "expense:goods";
-        let plant = |cell: u32, lots: &[Sym]| scope.spot(cell) == Spot::Plant && lots.contains(&scope.own(cell, 'l'));
+        let plant = |cell: u32, lots: &[Sym]| matches!(scope.spot(cell), Spot::Plant | Spot::Right) && lots.contains(&scope.own(cell, 'l'));
         if plant(m.from, &self.gone) && ends(m.to) { m.amount as i128 } else if plant(m.to, &self.back) && ends(m.from) { -(m.amount as i128) } else { 0 }
     }
 }

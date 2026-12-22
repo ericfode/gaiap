@@ -35,7 +35,7 @@ class World:
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
         self.claims, self.lacking = {}, {}
-        self.bought, self.free, self.things, self.tours, self.aside, self.shared, self.deals = [], [], {}, {}, [], [], []
+        self.bought, self.free, self.things, self.tours, self.aside, self.shared, self.deals, self.berths = [], [], {}, {}, [], [], [], {}
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -362,6 +362,16 @@ class World:
                 money += self.paid(more, f"\ncr {more} asset:stock item={fitted[1]} place={fitted[0]} lot=- > asset:plant {near}") + f"\nitem:{fitted[1]} {units} held:free place={fitted[0]} lot=- > out:spent"
         return "buy", self.at(place, job, party=self.pick(PARTIES)), f"{money}\nitem:{thing} 1 {how} lot={lot} > held:service lot={lot}"
 
+    def berth(self):
+        if not self.berths or self.r.random() < 0.4:
+            lot, cost = f"berth-{self.r.randint(1, 99)}", self.r.randint(1, 400)
+            self.berths[lot] = self.berths.get(lot, 0) + cost
+            return "begin", self.at(party=self.pick(PARTIES)), f"cr {cost} asset:cash place=treasury > asset:right lot={lot}"
+        lot = self.pick(sorted(self.berths))
+        cost, purse, price = self.berths.pop(lot), self.pick(("asset:cash place=treasury", "asset:receivable lot=bill-1")), self.r.randint(1, 600)
+        parts = (min(cost, price), f"asset:right lot={lot} > {purse}"), (price - cost, f"revenue:gain lot={lot} > {purse}"), (cost - price, f"asset:right lot={lot} > expense:other lot={lot}")
+        return "sell", self.at(party=self.pick(PARTIES)), "\n".join(f"cr {amount} {line}" for amount, line in parts if amount > 0)
+
     def retire(self):
         if not self.things:
             return self.launch()
@@ -537,13 +547,13 @@ class World:
         return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
 
 
-ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "resell", "lose", "found", "refund", "refund", "swap", "swap", "reserve", "reserve", "earmark", "hand", "hand", "work", "work",
+ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "berth", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "resell", "lose", "found", "refund", "refund", "swap", "swap", "reserve", "reserve", "earmark", "hand", "hand", "work", "work",
     "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt", "lend", "lend", "lend", "rename")
 
 
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
-HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "resell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
-TRADES = ("buy", "sell", "sell", "sell", "resell", "burn", "work", "results")
+HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "resell", "feed", "burn", "make", "scrap", "launch", "retire", "berth", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
+TRADES = ("buy", "sell", "sell", "sell", "resell", "berth", "burn", "work", "results")
 SHARES = ("buy", "buy", "rent", "rent", "rent", "rebate", "allot", "hire", "hire", "shareout", "shareout", "make", "make", "feed", "burn", "carry", "sell", "sell", "sell", "lose", "scrap", "refund", "launch", "retire", "fly", "work", "results")
 SAID = ("receipt", "lacks")
 

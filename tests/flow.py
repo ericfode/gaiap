@@ -3009,6 +3009,53 @@ class Owners(Case):
             item:plate 10 held:free place=hold:pilot-1 > in:bought""")
         self.assertEqual(self.ends(self.docked(books, SHOPS), "shop"), [("pays", 90 - 60, 90 - 10)])
 
+    def test_a_right_that_is_sold_brings_its_whole_price(self):
+        def shop(price, party="vega", cost=80, evidence=True, kind="sell", quotes=()):
+            books, near = Store(1000), f"place=aurora purpose=shop party={party}"
+            books.add("b", 24, "begin", "purpose=shop party=kestrel", f"cr {cost} asset:cash place=treasury > asset:right lot=berth-1")
+            rest = f"cr {price - cost} revenue:gain lot=berth-1 > asset:cash place=treasury" if price > cost else f"cr {cost - price} asset:right lot=berth-1 > expense:other lot=berth-1"
+            books.add("s", 48, kind, near, f"cr {min(price, cost)} asset:right lot=berth-1 party=kestrel > asset:cash place=treasury\n{rest}", evidence=evidence)
+            return self.friendly(books, *quotes)[1]
+        self.assertEqual((shop(120), shop(60)), ([("pays", 120 - 80, 120 - 80)], [("costs", 60 - 80, 60 - 80)]))
+        self.assertEqual(shop(120, evidence=False), [("unknown", 0, 120 - 80)])
+        self.assertEqual(shop(120, "ally"), [("unknown", 0 - 80, 120 - 80)])
+
+    def test_who_buys_a_right_decides_and_not_who_gave_it(self):
+        right, cash = "asset:right lot=berth-1 party=kestrel", "asset:cash place=treasury"
+        def sold(at, issuer="kestrel", purse=cash, **how):
+            books = Store(1000)
+            books.add("b", 24, "begin", f"purpose=shop party={issuer}", f"cr 80 {cash} > asset:right lot=berth-1")
+            books.add("rent", 30, "pay", "purpose=shop actor=pilot-1", f"cr 10 {cash} > expense:upkeep")
+            books.add("s", how.pop("hour", 48), "sell", f"place=aurora {at}", f"cr 80 {right.replace('kestrel', issuer)} > {purse}\ncr 40 revenue:gain lot=berth-1 > {purse}", known=48, **how)
+            if purse != cash:
+                books.add("off", 60, "impair", "purpose=order-1 party=ally", f"cr 120 {purse} > expense:credit")
+            page, ends = self.friendly(books)
+            return ends, [(row["amount"], row["known"]) for row in page["attributed"] if row["what"] == "sales"]
+        friend = "party=ally actor=pilot-1"
+        self.assertEqual(sold(f"{friend} purpose=shop"), ([("unknown", 0 - 80 - 10, 120 - 80 - 10)], [("120", "120")]))
+        self.assertEqual(sold(friend), ([("unknown", 0 - 80 - 10, 120 - 80 - 10)], [("120", "120")]))
+        for at in (friend, f"{friend} purpose=shop"):
+            self.assertEqual(sold(at, hour=None)[0], [("unknown", 0 - 80 - 10, 120 - 80 - 10)])
+        self.assertEqual(sold(f"{friend} purpose=shop", purse="asset:receivable lot=claim-1")[0], [("unknown", 0 - 80 - 10, 120 - 80 - 10)])
+        self.assertEqual(sold("party=vega purpose=shop", issuer="nobody"), ([("pays", 120 - 80 - 10, 120 - 80 - 10)], [("120", "120")]))
+        self.assertEqual(sold("party=nobody purpose=shop"), ([("unknown", 0 - 80 - 10, 120 - 80 - 10)], [("120", "0")]))
+
+    def test_a_right_that_begins_or_is_used_is_no_sale(self):
+        right, cash = "asset:right lot=berth-1", "asset:cash place=treasury"
+        def order(price, ends=None, *moves):
+            books = Store(1000)
+            books.buy("b", 24, "crate", 10, 100, "purpose=order-1")
+            books.add("r", 30, "begin", "purpose=order-1 party=kestrel", f"cr 80 {cash} > {right}")
+            books.sell("s", 48, "crate", 2, 20, price, "purpose=order-1 party=vega")
+            if ends:
+                books.add("e", 60, ends, "purpose=order-1 party=vega", "\n".join(moves))
+            page = self.flows(books, policy(SHOPS))
+            row = self.purpose(page, "order-1")
+            return row["verdict"], row["because"], int(row["result"])
+        self.assertEqual(order(25), ("pays", "revenue-covers-cost", 25 - 20))
+        self.assertEqual(order(40, "use", f"cr 80 {right} > expense:freight"), ("unfinished", "value-still-held", 40 - 20 - 80))
+        self.assertEqual(order(22, "sell", f"cr 80 {right} > {cash}", f"cr 10 revenue:gain lot=berth-1 > {cash}", f"cr 30 {cash} > expense:tax"), ("costs", "cost-exceeds-revenue", 22 - 20 + 10 - 30))
+
     def test_a_gain_without_a_purpose_loses_what_its_claim_does_not_lose_already(self):
         claim = "asset:receivable lot=claim-1"
         works = [purpose("firm", None, "earn"), purpose("shop", "firm", "earn"), purpose("order-1", "firm", "earn", "order")]
@@ -3914,7 +3961,7 @@ class RandomOrders(Case):
         seen = Counter()
         sums = ("back", "used", "lost", "unexplained", "result", "ownMs", "idleMs", "operator", "unpriced")
         later = lambda row, keys: {key: str(int(value) + HOURS) if key in keys and value is not None else value for key, value in row.items()}
-        for seed in range(2000, 2360):
+        for seed in range(2000, 2440):
             journal, rules = book(seed, only=(None, TRADES)[seed % 2])
             if rules["period"]["fromMs"] == "0":
                 continue
@@ -3950,7 +3997,7 @@ class RandomOrders(Case):
 
     def test_random_bids_agree_with_the_second_calculation(self):
         seen = Counter()
-        for seed in range(3190, 3290):
+        for seed in range(3170, 3290):
             with self.subTest(seed):
                 journal, rules = book(seed, only=(None, HARMS)[seed % 2])
                 wanted(seed, rules)

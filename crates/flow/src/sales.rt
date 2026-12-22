@@ -256,6 +256,6 @@ impl<'a> Market<'a, '_> {
 
     fn key(&self, cell: u32, entry: &Entry, unit: Sym) -> Key {
         let mark = |mark: char| self.scope.dim(cell, entry, mark);
-        Key { at: self.registry.find(mark('q')).unwrap_or(self.registry.rows.len()), party: mark('w'), unit, place: self.scope.station(cell, entry) }
+        Key { at: self.registry.find(mark('q')).unwrap_or(self.registry.rows.len()), party: self.scope.dealer(cell, entry), unit, place: self.scope.station(cell, entry) }
     }
 }

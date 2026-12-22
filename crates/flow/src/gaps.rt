@@ -724,7 +724,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         sale.above() + sale.covered.iter().filter(|part| !self.above(*part.0).contains(&up)).map(|part| *part.1).sum::<i128>()
     }
 
-    fn doubted(&self, cell: u32, entry: &Entry) -> bool { doubted(self.scope, &self.parties, self.scope.dim(cell, entry, 'w')).is_some() }
+    fn doubted(&self, cell: u32, entry: &Entry) -> bool { doubted(self.scope, &self.parties, self.scope.dealer(cell, entry)).is_some() }
 
     fn dearer(&mut self, sale: &Sale) {
         let (above, at, doubt) = (self.beyond(sale, sale.key.at), sale.key.at, sale.doubt);

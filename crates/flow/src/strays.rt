@@ -309,7 +309,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
         let Some((rank, index)) = drawn.claim else { return false };
         if !self.inside(rank) { return false; }
         let entry = scope.entry(rank);
-        trade(scope, entry).price(scope, &entry.moves[index]).is_some_and(|(cell, _)| self.risky(scope.dim(cell, entry, 'w')))
+        trade(scope, entry).price(scope, &entry.moves[index]).is_some_and(|(cell, _)| self.risky(scope.dealer(cell, entry)))
     }
 
     fn risky(&self, party: Sym) -> bool {
@@ -349,7 +349,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
                 }
                 if let Some((cell, sign)) = trade.beside(scope, m) { if free(cell) { part.back.sales += sign * m.amount as i128; } }
                 if let Some((cell, sign)) = trade.price(scope, m) {
-                    if rank >= scope.order.len() && free(cell) && self.risky(scope.dim(cell, entry, 'w')) { part.risky += sign * m.amount as i128; }
+                    if rank >= scope.order.len() && free(cell) && self.risky(scope.dealer(cell, entry)) { part.risky += sign * m.amount as i128; }
                 }
                 part.risky += above.iter().filter(|share| share.1 == index).map(|share| share.2).sum::<i128>();
                 for (from, _, amount) in covered.iter().filter(|share| share.1 == index) { *part.covered.entry(*from).or_insert(0) += *amount; }

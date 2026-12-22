@@ -23,6 +23,7 @@ use crate::places::Places;
 use crate::purposes::{self, Purposes};
 use crate::refs::{Refs, name, words};
 use crate::repeats::Repeats;
+use crate::roles::Spot;
 use crate::scope::{Registry, Scope};
 use crate::spending;
 use crate::strays::Strays;
@@ -132,7 +133,8 @@ fn attributed(scope: &Scope, all: &Purposes, fleet: &Fleet) -> J {
             let Some((cell, sign)) = trade.price(scope, m) else { continue };
             if scope.class(cell).code == "revenue:interest" { continue; }
             sales += sign * m.amount as i128;
-            let known = parties.get(scope.text(scope.whose(m.from, m.to, entry, 'w'))).is_some_and(|kind| *kind != "unknown");
+            let dealer = if scope.spot(cell) == Spot::Right { scope.dealer(cell, entry) } else { scope.whose(m.from, m.to, entry, 'w') };
+            let known = parties.get(scope.text(dealer)).is_some_and(|kind| *kind != "unknown");
             if known { named += sign * m.amount as i128; }
         }
     }

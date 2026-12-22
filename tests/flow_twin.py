@@ -221,6 +221,9 @@ class Entry:
     def dim(self, cell, name):
         return getattr(cell, name) if MARKS[name] in about(cell).takes else self.at[name]
 
+    def dealer(self, cell):
+        return self.at["party"] if spot(cell) == "right" else self.dim(cell, "party")
+
     def whose(self, source, target, name):
         for cell in (target, source):
             if MARKS[name] in about(cell).takes:
@@ -2083,7 +2086,7 @@ class Again:
         ways = [summed(*({up: amount} for name, amount in way.items() for up in self.twin.path(name))) for way in ways]
         cells = [(entry, cell) for entry in entries for move in entry.moves for cell in (move.source, move.target)]
         sales = [(entry, *(price(entry, move) or ())) for entry in entries for move in entry.moves]
-        blurred = any(code(cell) in OWED_US for _, cell in cells) or any(row[1:] and row[0].dim(row[1], "party") not in self.trusted for row in sales)
+        blurred = any(code(cell) in OWED_US for _, cell in cells) or any(row[1:] and row[0].dealer(row[1]) not in self.trusted for row in sales)
         for up in {up for way in ways for up in way if counts(up)}:
             low, high = self.out[up, what]
             self.out[up, what] = low + min(0, *(way[up] for way in ways)), high + max(0, *(way[up] for way in ways))
@@ -2509,7 +2512,7 @@ class Astray:
     def tested(self, entry, at):
         event = self.named[entry]
         cell, _ = price(event, event.moves[at]) or (None, None)
-        return cell is not None and self.twin.inside(event) and self.risky(event.dim(cell, "party"))
+        return cell is not None and self.twin.inside(event) and self.risky(event.dealer(cell))
 
     def nameless(self, entry):
         free = lambda cell: entry.dim(cell, "purpose") is None
@@ -2542,7 +2545,7 @@ class Astray:
             sales += sign * move.amount if cell and free(cell) else 0
             sales += move.amount if regained(entry, move) and free(move.source) else 0
             cell, sign = price(entry, move) or (None, 0)
-            if cell and free(cell) and self.risky(entry.dim(cell, "party")):
+            if cell and free(cell) and self.risky(entry.dealer(cell)):
                 vague = code(move.target) in CLAIMS or self.credited(entry.dim(move.target, "lot")) if regained(entry, move) else self.testable(entry, cell)
                 risky, maybe = (0, max(0, sign) * move.amount) if vague else (sign * move.amount, 0)
         return Heap(result, sales, risky, maybe, Counter(), results)
@@ -2552,7 +2555,7 @@ class Astray:
 
     def testable(self, entry, cell):
         bids = any((row["item"], row["side"]) == (entry.dim(cell, "item"), "bid") for row in self.twin.policy["quotes"])
-        backs = lambda other, move: (price(other, move) or (None, 0))[1] < 0 and other.dim(price(other, move)[0], "party") == entry.dim(cell, "party")
+        backs = lambda other, move: (price(other, move) or (None, 0))[1] < 0 and other.dealer(price(other, move)[0]) == entry.dealer(cell)
         return entry.id in self.named and (bids or any(backs(other, move) for other in self.twin.entries for move in other.moves))
 
     def goods(self, name, used, rows, whole):
@@ -2588,9 +2591,14 @@ def thing(entry, move):
     back = [other.target.lot for other in entry.moves if code(other.source) == "out:sold" and code(other.target) == IN_SERVICE]
     sells = any(code(other.target) == "out:sold" and about(other.source).element == "Held" for other in entry.moves)
     undoes = any(code(other.source) == "out:sold" and about(other.target).element == "Held" for other in entry.moves)
-    if spot(move.target) == "purse" and (sells and code(move.source) == "revenue:gain" and not regained(entry, move) or spot(move.source) == "plant" and move.source.lot in out):
+    net = Counter()
+    for other in entry.moves:
+        net[other.source.lot] += other.amount * ((spot(other.source), spot(other.target)) == ("right", "purse"))
+        net[other.target.lot] -= other.amount * ((spot(other.source), spot(other.target)) == ("purse", "right"))
+    passed = lambda cell, way: net[cell.lot] * way > 0 and (spot(cell) == "right" or code(cell) == "revenue:gain")
+    if spot(move.target) == "purse" and (sells and code(move.source) == "revenue:gain" and not regained(entry, move) or spot(move.source) == "plant" and move.source.lot in out or passed(move.source, 1)):
         return move.source, 1
-    if spot(move.source) == "purse" and (undoes and code(move.target) == "revenue:gain" or spot(move.target) == "plant" and move.target.lot in back):
+    if spot(move.source) == "purse" and (undoes and code(move.target) == "revenue:gain" or spot(move.target) == "plant" and move.target.lot in back or entry.kind == "sell" and passed(move.target, -1)):
         return move.target, -1
     return None
 
