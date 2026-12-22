@@ -275,9 +275,10 @@ class Story:
             if amount < 0 and where.role != "claim":
                 self.strange(fact, "missing", [(where, unit, -amount)], {})
             elif amount and where.role == "claim":
+                need((amount < 0) == (where.row["as"] == "payable"), f"{where.account}: {amount} is no {where.row['as']}")
                 opens["balances"].append({"as": where.row["as"], "lot": where.lot, "party": where.row["party"], "amount": str(abs(amount))})
             elif amount and where.role == "plant":
-                opens["plant"].append({"lot": where.lot, "item": where.lot.split(":")[0], "place": where.place or where.lot.split(":")[1], "amount": str(amount)})
+                opens["plant"].append({"lot": where.lot, "item": where.lot.split(":")[0], "place": where.lot.split(":")[1], "amount": str(amount)})
                 self.lots[where.lot] = Lot("plant", where.place)
             elif amount:
                 place = where.place or ("treasury" if unit == "cr" else "elsewhere")
@@ -289,7 +290,7 @@ class Story:
         if pilot is None:
             asserted = all(where.row.get("basis") == "asserted" for where, _, _ in parts)
             basis = {"basis": "asserted"} if asserted else {}
-            if opens and look:
+            if look:
                 self.put(fact, f"open/{look.id}", "open", opens, rests=[self.shown(look)], effective=self.export.start, observed=look.at)
             elif opens:
                 self.put(fact, "open", "open", {**opens, **basis}, effective=self.export.start)
@@ -379,13 +380,21 @@ class Story:
                 parts.append((where, unit, amount))
         parts, custody = self.lent(self.merged(parts), guests)
         looks = collections.OrderedDict()
-        for part in self.roots(start, parts):
+        for part in self.roots(start, list(self.above(parts))):
             look = None if part[0].lot else export.vouched.get(part[0].place)
             looks.setdefault(look and look.id, (look, []))[1].append(part)
         for look, some in looks.values():
             self.stand(start, some, look=look)
         for place, unit, units in custody:
             self.entrust(start, f"custody:{place}:{unit[5:]}", place, None, [(unit, units)], {}, {})
+
+    def above(self, parts):
+        for where, unit, amount in parts:
+            if amount < 0 and where.role != "claim":
+                self.early(where, unit, -amount)
+                self.notes["ecdysis held less than nothing in a place when the books began, so it opens empty"] += 1
+            else:
+                yield where, unit, amount
 
     @staticmethod
     def merged(parts):

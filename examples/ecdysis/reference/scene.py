@@ -167,7 +167,7 @@ class Scene(Losses, Jobs):
             return
         pilot = self.pilot
         own = [(where, pair.unit, pair.amount) for pair, where in parts]
-        personal = pilot is not None and all(pilot in (where.place or where.lot).split(":") for where, _, _ in own)
+        personal = pilot is not None and all(pilot in (where.lot or where.place).split(":") for where, _, _ in own)
         joined = self.story.export.joined.get(pilot) if personal else None
         self.story.stand(self.fact, own, pilot if joined else None, joined)
 

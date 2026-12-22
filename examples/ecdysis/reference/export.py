@@ -189,8 +189,7 @@ class Export:
         self.facts, self.owner, self.before = {}, {}, {}
         self.tie()
         self.openings = self.opened()
-        self.old = last.old if last else {row["account_id"][len(WALLET):] for row in file["balances"]
-                                          if row["account_id"].startswith(WALLET) and int(row["opening_scaled"])}
+        self.old = {row["account_id"][len(WALLET):] for row in file["balances"] if row["account_id"].startswith(WALLET) and int(row["opening_scaled"])}
         self.begin = self.start if self.old else self.start + HOUR
         self.joined = self.joiners()
         self.vouched = last.vouched if last else {}

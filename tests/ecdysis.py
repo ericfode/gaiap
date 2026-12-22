@@ -929,6 +929,21 @@ class Counts(Books):
             self.assertEqual(told, [(f"postgres:{world.seq}/open", "open", str(START - 1), None)] if pilot == "pilot-1" else [(f"postgres:{world.seq}/gain", "gain", str(came), "pilot-2")])
         self.assertEqual(classes(self.booked(world.tables())[0]), {"asset:cash": 5700, "equity:opening": -5000, "equity:contributed": -700})
 
+    def test_an_offer_that_is_seen_late_was_there_when_its_pilot_came(self):
+        for pilot, later in ("pilot-1", 3), ("pilot-2", 2), ("pilot-2", 3):
+            world = World(["pilot-1", "pilot-2"])
+            world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
+            world.at = START + 2 * HOUR
+            world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
+            came = START - 1 if pilot == "pilot-1" else world.at
+            world.at = START + later * HOUR
+            seen = world.fact(pilot, "observed", {}, [
+                (f"asset:escrow:pilot:{pilot}", "equity:opening_balance", "cr", 300, "starter_capital"), (f"stock:market_escrow:{pilot}:aurora:water", "equity:opening_balance:water", "item:water", 5, "starter_capital")])
+            told = [event for event in convert([world.tables()], "lantern")[0] if event["id"].startswith(f"{seen}/") and event["kind"] != "count"]
+            self.assertEqual(sorted((event["kind"], event["effectiveMs"]) for event in told), sorted((kind, str(came)) for kind in (("open",) if pilot == "pilot-1" else ("gain", "collect")) + ("begin", "begin")))
+            sums = classes(self.booked(world.tables())[0])
+            self.assertEqual(sums, {"asset:cash": 5700, "asset:restricted": 300, **({"equity:opening": -5300, "equity:contributed": -700} if pilot == "pilot-1" else {"equity:opening": -5000, "equity:contributed": -1000})})
+
     def test_a_store_that_a_new_pilot_reads_first_was_ours_before(self):
         world = World(["pilot-1", "pilot-2"])
         world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
@@ -937,6 +952,23 @@ class Counts(Books):
         world.fact("pilot-2", "command", world.command("spacemolt_storage", "view_faction_storage"), [("stock:lockbox:aurora:water", "equity:opening_balance:water", "item:water", 7, "starter_capital")])
         told = [(event["kind"], event["effectiveMs"], event["at"].get("party")) for event in convert([world.tables()], "lantern")[0] if event["id"].startswith("postgres:3/") and event["kind"] != "count"]
         self.assertEqual(told, [("open", str(START - 1), None)])
+
+    def test_a_place_that_ecdysis_holds_below_nothing_opens_empty(self):
+        world, store, chest = World(["pilot-1"]), "stock:lockbox:aurora:water", "asset:transfer_control_in:treasury"
+        world.at = START - HOUR
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "withdraw", target="faction"), [(PAID, chest, "cr", 700, "internal_transfer"), (WATER, store, "item:water", 4, "internal_transfer")])
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "cancel_order"), [(PAID, "asset:escrow:pilot:pilot-1", "cr", 60, "internal_transfer")])
+        world.at = START + HOUR
+        world.fact("pilot-1", "command", world.command("spacemolt_faction", "info"), [
+            ("asset:transfer_control_out:treasury", "asset:faction_treasury", "cr", 700, "internal_transfer"), ("asset:faction_treasury", "equity:opening_balance", "cr", 2700, "starter_capital")])
+        world.audits.append((world.known, {"at_ms": str(world.at)}))
+        world.inspect("pilot-1", {"water": "9"})
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual((classes(journal), unexplained(journal), disagreed(journal)), ({"asset:cash": 2760, "equity:opening": -2760}, {}, {}))
+        self.assertEqual(held_by_gaiap(journal, {"booked_before_seen": []}), {
+            ("cr", "wallet:pilot-1"): 760, ("cr", "treasury"): 2000, ("item:water", "hold:pilot-1"): 4, ("item:water", "aurora"): 9})
+        self.assertEqual({(one["place"] or one["lot"], one["unit"]): one["amount"] for one in left_out["booked_before_seen"]}, {("aurora", "item:water"): "4", ("bids:pilot-1", "cr"): "60"})
+        self.assertEqual([one["times"] for one in left_out["notes"] if "less than nothing" in one["note"]], ["3"])
 
     def test_a_store_that_holds_less_than_the_books_is_a_difference(self):
         world = World(["pilot-1"], 5000)
@@ -1366,14 +1398,14 @@ class Rules(Small):
             self.assertEqual((counted, self.noted()), ([str(ours)], noted))
 
     def test_cargo_that_a_switch_of_ships_unloads_lies_in_the_locker(self):
-        world = World(["pilot-1"])
-        world.fact("pilot-1", "command", {}, [(ORE, "equity:opening_balance:ore", "item:ore", 5, "starter_capital")])
-        unloaded = [{"item_id": "ore", "quantity": 3}]
-        world.fact("pilot-1", "command", world.command("spacemolt_ship", "switch_ship", active_ship_id="ship-2", stored_ship_id="ship-1", cargo_to_storage=unloaded), [
-            ("expense:ship_fitting:ore", ORE, "item:ore", 5, "cash_realized")])
-        self.ends(world)
-        self.assertEqual(self.held(), {"ore locker:aurora": 3, "ore fitted": 2})
-        self.assertEqual(self.left_out["booked_before_seen"], [{"place": "locker:aurora:pilot-1", "lot": None, "unit": "item:ore", "amount": "3"}])
+        for named, parts, stored in (3, (5,), 3), (3, (2, 3), 3), (9, (2, 3), 5), (2, (2, 3), 2):
+            world = self.full(ore=5)
+            unloaded = [{"item_id": "ore", "quantity": named}]
+            world.fact("pilot-1", "command", world.command("spacemolt_ship", "switch_ship", active_ship_id="ship-2", stored_ship_id="ship-1", cargo_to_storage=unloaded), [
+                ("expense:ship_fitting:ore", ORE, "item:ore", part, "cash_realized") for part in parts])
+            self.ends(world)
+            self.assertEqual(self.held(), some({"ore locker:aurora": stored, "ore fitted": 5 - stored}), (named, parts))
+            self.assertEqual(self.left_out["booked_before_seen"], [{"place": "locker:aurora:pilot-1", "lot": None, "unit": "item:ore", "amount": str(stored)}])
 
     def test_two_goods_at_one_price_share_it_by_their_units(self):
         world = World(["pilot-1"], 5000)
@@ -1639,6 +1671,17 @@ class Rules(Small):
                 world.fact("pilot-1", "observed", {}, [(*((account, nobody) if change > 0 else (nobody, account)), "item:steel", abs(change), "audit_adjustment")], seen=False)
             self.ends(world)
             self.assertEqual((unexplained(self.journal).get(("item:steel", place), 0), self.early()), (gap, {(place, "item:steel"): left} if left else {}), (name, seen))
+
+    def test_a_first_sight_that_shows_less_than_a_receipt_put_there_leaves_the_rest_missing(self):
+        locker = "stock:pilot_storage:pilot-1:aurora:water"
+        for seen, opened, missing in (4, 6, 0), (3, 6, 1), (9, 11, 0):
+            world = self.full(water=6)
+            world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit", target="self"), [("stock:self_transfer:aurora:water", WATER, "item:water", 4, "internal_transfer")])
+            world.fact("pilot-1", "observed", {}, [(locker, "equity:opening_balance:water", "item:water", seen, "starter_capital")])
+            self.ends(world)
+            began = sum(int(move["amount"]) for entry in self.journal for move in entry["moves"] if move["from"]["account"] == "in:opening" and move["unit"] == "item:water")
+            self.assertEqual((began, self.held(), unexplained(self.journal), self.early()), (
+                opened, {"water hold:pilot-1": 2, "water locker:aurora": seen}, some({("item:water", "locker:aurora:pilot-1"): missing}), {}))
 
     def test_an_order_stays_open_when_it_is_empty(self):
         world = World(["pilot-1"], 5000)
@@ -2934,14 +2977,15 @@ class Continued(Books):
     def test_a_look_in_a_later_file_does_not_change_what_an_opening_rests_on(self):
         world = World(["pilot-1"])
         world.at = START - 60_000
-        world.fact("pilot-1", "command", {}, [("stock:pilot_storage:pilot-1:aurora:ore", "equity:opening_balance:ore", "item:ore", 7, "starter_capital")])
+        world.fact("pilot-1", "command", {}, [
+            ("stock:pilot_storage:pilot-1:aurora:ore", "equity:opening_balance:ore", "item:ore", 7, "starter_capital"), (PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
         world.at = START
-        world.drift("pilot-1", 1)
+        world.fact("pilot-1", "observed", {}, [])
         first = world.tables()
         world.at = START + HOUR
         world.inspect("pilot-1", {"ore": "7"}, "personal_storage", "pilot-1")
         told = [event["id"] for event in convert([first, world.tables()], "lantern")[0]]
-        self.assertEqual([id for id in told if id.startswith(("opening", "postgres:3"))], ["opening/open", "postgres:3/count", "postgres:3/count/2"])
+        self.assertEqual(told, ["opening/open", "opening/open/postgres:2", "postgres:2/count", "postgres:3/count", "postgres:3/count/2"])
 
     def test_a_clock_that_runs_ahead_or_behind_does_not_stop_the_books(self):
         world = World(["pilot-1"], 50_000)
@@ -2956,6 +3000,17 @@ class Continued(Books):
             events, period = read_lines(self.folder / "events.ndjson"), json.loads((self.folder / "policy.json").read_text())["period"]
             self.assertEqual([event["id"] for event in events if int(event["admittedMs"]) < int(event["observedMs"] or 0)], [])
             self.assertEqual(int(period["knownByMs"]), max(START + HOUR, world.at + late))
+
+    def test_a_posting_that_is_dated_after_the_next_file_stays_in_the_books(self):
+        world = World(["pilot-1"], 5000)
+        world.at = START + 10 * HOUR
+        world.drift("pilot-1", 40)
+        for row in world.facts[-1:] + world.events[-1:] + world.sights[-1:] + world.postings[-2:]:
+            row[1].update({"received_at_ms": str(START + HOUR)} if "received_at_ms" in row[1] else {})
+        early = [[(START + HOUR, row) if known > START + 9 * HOUR else (known, row) for known, row in rows] for rows in (world.facts, world.events, world.sights, world.postings)]
+        world.facts, world.events, world.sights, world.postings = early
+        files = [world.tables(until=START + 12 * HOUR, snapshot=START + 2 * HOUR), world.tables(until=START + 3 * HOUR, snapshot=START + 4 * HOUR)]
+        self.assertEqual([event["id"] for event in convert(files, "lantern")[0] if event["id"].startswith("late:")], [])
 
     def test_a_pilot_who_joins_later_was_a_stranger_before(self):
         world = World(["pilot-1", "pilot-2"])
@@ -3348,6 +3403,20 @@ class Mistakes(unittest.TestCase):
         def change(tables):
             tables["game_epochs"].clear()
         self.refused(change, "no epoch covers")
+
+    def test_a_claim_on_the_wrong_side_or_brought_by_a_new_pilot(self):
+        world = World(["pilot-1", "pilot-2"], 5000)
+        world.at = START + 2 * HOUR
+        world.fact("pilot-3", "command", {}, [("asset:pilot_wallet:pilot-3", "equity:opening_balance", "cr", 700, "starter_capital"), ("asset:tax_prepayment", "equity:opening_balance", "cr", 90, "starter_capital")])
+        world.postings[-1][1]["account_id"], world.postings[-2][1]["account_id"] = "equity:opening_balance", "asset:tax_prepayment"
+        with self.assertRaisesRegex(Refused, "postgres:3: a pilot brings more than cash and goods"):
+            convert([world.tables()], "lantern")
+        for account, amount, wrong in ("asset:tax_prepayment", -90, "asset:tax_prepayment: -90 is no advance"), ("liability:payable:tax_and_bounty", 90, "liability:payable:tax_and_bounty: 90 is no payable"):
+            world = World(["pilot-1"])
+            world.at = START - HOUR
+            world.fact("pilot-1", "command", {}, [(*(account, "equity:opening_balance")[::1 if amount > 0 else -1], "cr", 90, "starter_capital")])
+            with self.assertRaisesRegex(Refused, wrong):
+                convert([world.tables(until=START + HOUR)], "lantern")
 
     def test_a_name_that_must_stay_private(self):
         def change(tables):
