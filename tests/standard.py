@@ -2619,7 +2619,7 @@ class Examples(Text):
                  f"At best the shop made {guests} − {water} = {up(guests - water)} cr. At worst the fuel was for the shop, and it is {guests} − {water} − {fuel} = {up(guests - water - fuel)} cr. "
                  "The verdict is unknown ([805]). Fuel of a pilot who did nothing for the shop leaves it at pays, unless the shop had bought that fuel.")
         self.row("805", "Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it",
-                 "It was for that purpose, if that makes the answer worse", "It was for that purpose, if that makes the answer better")
+                 "It was for that purpose, with all that is open about it, if that makes the answer worse", "It was for that purpose, if that makes the answer better")
         draw = random.Random(805)
         for _ in range(300):
             margin, loose = draw.randrange(-30, 31), [draw.randrange(-20, 21) for _ in range(draw.randrange(5))]
