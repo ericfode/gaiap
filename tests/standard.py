@@ -427,6 +427,23 @@ def one_pool(steps, line):
     return made
 
 
+def counted_pool(steps, line, seen):
+    units, held, made, purse, gone, found = 0, 0, 0, 0, 0, 0
+    for at in line:
+        if at in seen:
+            goods, money = seen[at]
+            cost = round_alone(held * max(units - goods, 0), units) if units else 0
+            gone, found = gone + cost + max(purse - money, 0), found + max(money - purse, 0)
+            units, held, purse = goods, held - cost, money
+            continue
+        kind, amount, paid, counts = steps[at]
+        cost = paid if kind == "in" else round_alone(held * min(amount, units), units) if units else 0
+        units, held = (units + amount, held + paid) if kind == "in" else (max(units - amount, 0), held - cost)
+        purse += paid if kind == "out" else -paid
+        made += (paid - cost) * (kind == "out" and counts)
+    return made - gone, made + found
+
+
 def revised(versions):
     seen, possible = set(), [0]
     for amount, records in versions:
@@ -3305,7 +3322,7 @@ class Examples(Text):
         self.assertGreater(2 ** 20, 1_000_000)
 
     def test_805_up_to_five_open_entries_are_tried_completely(self):
-        self.has("805", "So up to five open entries are tried in every combination, where one without a time counts as two.")
+        self.has("805", "So up to five open entries are tried in every combination, where one without a time counts as two. Where more of them meet, the report says how many: the rounds can miss a case there, and whoever finds a worse one has shown that the answer is open.")
         for dated in (1, 4):
             for lost, loose in ((0, 5), (1, 3), (2, 1), (0, 6), (3, 0)):
                 books, asked = tuple(range(1 + lost + loose + dated)), set()
@@ -3332,6 +3349,32 @@ class Examples(Text):
                     missed[together], largest[together] = missed[together] + (miss > 0), max(largest[together], miss)
         self.assertIn(f"in random weeks with six or seven of them the rounds find {ends - missed[True]:,} of {ends:,} ends, and the largest miss is {exact(largest[True])} cr", GAPS.read_text())
         self.assertIn(f"of {ends:,} ends in weeks with six or seven open entries it misses {missed[False]}, by up to {exact(largest[False])} cr. With every two it misses {missed[True]}.", RATIONALE.read_text())
+
+    def test_805_rounds_with_counts_beyond_five_open_entries(self):
+        draw, ends, misses = random.Random(805), 0, []
+        for _ in range(1000):
+            lost, loose = draw.choice(((2, 2), (1, 4), (0, 6), (0, 7)))
+            rows = [(draw.choice(("in", "out", "out")), draw.randint(1, draw.choice((6, 40))), draw.randint(0, draw.choice((4_000, 40_000))), draw.random() < 0.6) for _ in range(lost + loose + draw.randint(1, 3))]
+            steps = [("in", sum(row[1] for row in rows if row[0] == "out") + draw.randint(0, 60), draw.randint(0, 60_000), False), *rows]
+            look = draw.randint(1, len(rows))
+            steps, seen, units, purse = [*steps[:look], None, *steps[look:], None], {}, 0, 0
+            for at, step in enumerate(steps):
+                if step is None:
+                    seen[at] = units, purse = max(units - draw.choice((0, 0, draw.randint(0, 9))), 0), purse - draw.choice((0, 0, draw.randint(0, 3_000)))
+                else:
+                    units, purse = units + step[1] * (1 if step[0] == "in" else -1), purse + step[2] * (1 if step[0] == "out" else -1)
+            marked = draw.sample([at for at in range(1, len(steps)) if at not in seen], lost + loose)
+            undated, typed = marked[:lost], sorted(marked[lost:])
+            books = (0, *undated, *(at for at in range(1, len(steps)) if at not in undated))
+            every = [counted_pool(steps, line, seen) for line in every_line(books, typed, undated)]
+            for end, sign in ((0, 1), (1, -1)):
+                answer = functools.cache(lambda line: sign * counted_pool(steps, line, seen)[end])
+                miss = in_rounds(answer, books, typed, undated) - min(sign * case[end] for case in every)
+                self.assertGreaterEqual(miss, 0)
+                ends, misses = ends + 1, [*misses, miss]
+        missed = sum(miss > 0 for miss in misses)
+        self.assertIn(f"With counts that stand in every case they find {ends - missed:,} of {ends:,}, and the largest miss is {exact(max(misses))} cr", GAPS.read_text())
+        self.assertIn(f"of {ends:,} ends in weeks with counts and six or seven open entries the rounds miss {missed}, one by {exact(max(misses))} cr", RATIONALE.read_text())
 
     def test_805_two_without_a_time(self):
         made, shelf, taken, bought, paid, brings = 10, 90, 80, 10, 110, 40

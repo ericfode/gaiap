@@ -2058,6 +2058,15 @@ class Reports(Books):
         self.close(first, paid, berth, count("c", 7 * DAY, 1200), purposes=[purpose("shop", "standing", "earn")])
         self.settles("E75", [*self.both_ways("shop")[1:], self.both_ends("earned")], [[50, 50]] * 3)
 
+    def test_805_more_than_five_that_meet(self):
+        self.says(805, "Where more of them meet, the report says how many: the rounds can miss a case there")
+        kinds = []
+        for many in (5, 7):
+            typed = [{**sell(f"s{number}", number * 12 * HOUR, "plate", 2, 10, purpose="shop"), "evidence": []} for number in range(1, many + 1)]
+            self.close(begins(1000, goods("plate", 20, 40, place="aurora")), *typed, count("c", 7 * DAY, 1000 + 10 * many), shelf(plate=20 - 2 * many), purposes=[purpose("shop", "standing", "earn")])
+            kinds.append({note["kind"] for note in self.statement["notes"]})
+        self.settles("E77", bool(kinds[1] - kinds[0]), True)
+
     def test_805_dear_both_ways(self):
         self.says(805, "At worst the smaller sum only went to and fro: 120 − 140 = −20 cr, and the hauler has cost 240 − 140 = 100 cr.", "Both were agreed apart")
         plates, sold = goods("plate", 10, 80, place="aurora"), sell("s", 2 * DAY, "plate", 10, 200, party="vega", purpose="shop")

@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 569 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 59 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -300,6 +300,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T94 | The shop buys ten plates from a partner for 210 cr and sells them back for 200. An officer types that the purchase never was, and names its own receipt. Now the shop has +100 cr and surely `pays` | Lender, buyer of shares | At worst the purchase stands, and the two deals undo each other again | [204], [805], [317] | settled, needs code |
 | T96 | Vega supports the shop with 60 cr. 50 cr of it go back by way of the mine, which buys water from Vega and returns it for nothing. An officer types a sale in between. Now the support stands, and the shop `pays` | Lender, buyer of shares | At worst that sale never was, and the 50 cr were a loan | [805], [312], [317] | settled, needs code |
 | T97 | A raid takes ten plates of the shop, and nobody says so. An officer types that they were sold, and a friend brings the money. Or the officer types that the watch used them. Every count fits, and the shop surely `pays`. With nothing typed at all the answer would be open | Leader, lender | Every count stands in every case. Without the typed entry it misses ten plates, so an entry that nobody can show makes no answer surer than silence | [805], [203] | settled, needs code |
+| T98 | An issuer types six entries, and only three of them together show the loss. The rounds try every two, so the shop surely `pays` | Lender, verifier | The report says how many open entries meet where there are more than five. Whoever finds a worse combination has shown that the answer is open | [805] | settled, needs code |
 
 <details><summary><b>146 more rows, all settled</b></summary>
 
@@ -658,7 +659,7 @@ Every command of the public API description of 21 December 2026 was held against
 | O06 | Are 7 days, one day and 1 % the right limits? | Everybody | They are judgment. Real books should tune them | [318], [206], [805] | open |
 | O07 | Sharing by units treats a crate of ore like a crate of gas | Reader of a margin | Used only when nothing has a price, or for what the known prices leave. Volume or time may be better | [403.1] | open |
 | O08 | Was a receipt for the purpose that it names? | Leader | Only the pilot knows. A loss follows the thing, a trip its lot, and what names nothing is tested. Another name on the receipt of a fee stays possible | [1001], [607] | open |
-| O09 | Do the rounds find every end? | Verifier | Up to five open entries are tried in every combination, where one without a time counts as two. Beyond that it is measured, not proven: in random weeks with six or seven of them the rounds find 2,996 of 3,000 ends, and the largest miss is 4.07 cr | [805] | open |
+| O09 | Do the rounds find every end? | Verifier | Up to five open entries are tried in every combination, where one without a time counts as two. Beyond that it is measured, not proven: in random weeks with six or seven of them the rounds find 2,996 of 3,000 ends, and the largest miss is 4.07 cr. With counts that stand in every case they find 1,994 of 2,000, and the largest miss is 13.64 cr. So the report says where more than five meet | [805] | open |
 
 ## Where the text and the programs differ
 
@@ -673,7 +674,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bd02096, `book` 67e30bd, `flow` 2d727c6, `close` d0ac1e2. `flow` ran with the statement (`--statement`), as [801] asks. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
+On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bd02096, `book` 643d16d, `flow` c6c598c, `close` d0ac1e2. `flow` ran with the statement (`--statement`), as [801] asks. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -713,9 +714,10 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E68 | Support that went back to its giver, or did not, because of an open entry, `close` and `flow` | It is worked out again, like the deals that the entry undoes | Both keep the support as the books show it. In the case of T96 both are sure that the shop has +25 cr and `pays`, although −25 cr is possible. The other way round, a typed purchase makes both sure of −25 cr, although +25 cr is possible | [805], [312] | settled, needs code |
 | E72 | What a count misses or finds without an entry that nobody can show, `close` and `flow` | Every count stands in every case, so what it misses there is lost at worst | Both put the goods back on the shelf and the money back into the purse. In the case of T97 both are sure that the shop `pays`, with +56 to +60 cr, although −20 cr is possible. If the watch is said to have used the plates, both are sure of +60 cr. An officer who takes 100 cr and types a purchase leaves the result of `close` sure too. In 334 random weeks with one such entry 233 of 2,672 ends of `close` were too sure | [805], [203] | settled, needs code |
 | E73 | A receipt without a time for what a count misses, `close` and `flow` | Where it explains the count, nothing is missing | `close` takes the goods away twice, so it looks for a moment before they came. In the case of P93 it finds no worst end, and the verdict is `unknown`. Right is +82 cr. `flow` adds up both and says +70 cr | [805], [203] | settled, needs code |
-| E74 | An order whose only entry was taken back, `close` and `flow` | It is `quiet`. If nobody can show the correction, it is `unknown` | `close` says `unfinished`, so `flow` refuses the statement. Without a record for the correction `close` is sure of `unfinished`, and `flow` of `quiet` | [204], [607], [805] | settled, needs code |
+| E74 | An order whose only entry was taken back, `close` | It is `quiet`. If nobody can show the correction, it is `unknown` | The same in `flow`, since c6c598c. `close` is sure of `unfinished` either way, so `flow` refuses the statement | [204], [607], [805] | settled, needs code |
 | E75 | What an independent party paid on an old bill of the opening, `close` | It counts as paid for sales: the account says what the bill was for | It counts only if the sale itself stands in the journal. Vega pays an old bill of 200 cr and then owes 50 cr for a berth. The berths have 50 cr for certain, and `close` says 0 to 50 cr. That is so in the first weeks of all new books | [805], [301] | settled, needs code |
 | E76 | A running job that a count does not find any more, `close` | It is missing with all that it has cost, and at worst that is a loss of the purpose that began it | It takes the inputs as goods without a price and adds what they cost at the ask. Ore for 40 cr and a fee of 3 cr went into a job that is gone. Without an ask the worst has no limit. With one of 5 cr for each of the ten ore it is −50 cr for the shop, and −43 cr is right | [203], [607], [805] | settled, needs code |
+| E77 | More than five open entries that meet, `close` | The report says how many they are, because the rounds can miss a case | It says nothing | [805] | settled, needs code |
 
 <details><summary><b>142 more rows, all settled</b></summary>
 
