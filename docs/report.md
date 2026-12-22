@@ -132,7 +132,7 @@ flowchart LR
   S -- "try again, with another<br/>lever in front" --> T
 ```
 
-The plan uses nothing twice, spends no more than the purse holds and buys no ship. It is the best that was tried. No proof says that there is no better one.
+The plan uses nothing twice, spends no more than the purse holds and buys no ship. It starts with what adds most in all, for each ship or for each credit. It is the best that was tried. No proof says that there is no better one.
 
 ## The fields
 
