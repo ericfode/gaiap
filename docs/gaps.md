@@ -15,9 +15,9 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 288 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 25 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 56 |
+| settled | The text decides, and nothing else is missing | 295 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 63 |
 | refused | No rule, on purpose | 14 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -211,6 +211,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M48 | A job that runs on board is lost with its ship | Implementer | What is in it is lost like the cargo | [309] | settled |
 | M49 | A cancelled commission gives back parts, not only credits | Implementer | The parts are stock at what the yard paid for them | [302] | settled |
+| M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
 ## A cheat with a clean report
 
@@ -303,6 +304,13 @@ Every command of the public API description of 21 December 2026 was held against
 | C85 | A goal of zero is always reached | Leader | It is no goal | [607] | settled, needs code |
 | C86 | Work that was to earn loses money, and afterwards its aim is called `serve` | Leader | What is set or changed afterwards is printed as such and cannot support `serves` | [1001], [607] | settled, needs a format |
 | C87 | Goods are bought before the close and go back to the seller after it. The stores looked full | Lender | The report lists what went back after its end | [806], [606] | settled |
+| C88 | A group buys back its own shares and shows them as an asset. Or two groups buy shares of each other, and both look richer | Buyer of shares, lender | Own shares are no asset. Those of a holder count as own ones, up to what it paid in | [902] | settled |
+| C89 | Holders are paid with the money of the next holders | Buyer of shares | All that was ever paid out stands beside all that was ever earned | [902], [606] | settled, needs a format |
+| C90 | A friend signs for shares and never pays, and the capital rises at once | Buyer of shares, lender | Shares count when they are paid for | [902], [316] | settled |
+| C91 | An officer gets shares for a cent. A week later outsiders pay 5 cr | Buyer of shares | Each issue with its number, its price and whether the buyer is related | [902], [317] | settled, needs a format |
+| C92 | One ship is pledged for two loans | Lender | It is printed with both | [310] | settled, needs a format |
+| C93 | A friend pays back each loan with the next one | Lender | The new loan is as old as the one it pays for | [318] | settled, needs code |
+| C94 | Goods are sold on the last day, and the buyer may return them for a month | Buyer of shares | They were not sold while the buyer may return them | [317] | settled |
 
 ## The standard asks, no program can answer
 
@@ -346,6 +354,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P36 | A counter and a list speak of one amount, and each allows something else | Verifier | The highest least and the lowest greatest | [1103], [1104] | settled |
 | P37 | One party stands in the policy with two kinds, or one good with two words | Implementer | The policy is refused, and the program names both | [801] | settled, needs code |
 | P38 | Is a surplus of zero a surplus? | Implementer | Zero is enough. A result of zero added nothing | [500], [505], [602] | settled |
+| P39 | On which account stand a share of another group and what it pays out? | Implementer | A right, and interest earned. A note is a loan | [902], [313], [310] | settled |
+| P40 | Two programs round a share before they test it, and give two answers | Implementer | Tests multiply whole amounts | [103.2] | settled |
 
 ## The leader asks, the report was silent
 
@@ -374,6 +384,10 @@ Every command of the public API description of 21 December 2026 was held against
 | L21 | What does it cost if one ship does not arrive? | Leader | A ship on its way is a place of its own, with its cargo | [507] | settled, needs a format |
 | L22 | Which work brings too little for the hours it takes? | Leader | A leak of its own, against the least that the policy asks for | [607] | settled, needs a format |
 | L23 | Up to which price may we buy? The break-even price counted the goods and forgot the rent | Leader | What the collections leave for replacement, for each unit | [505] | settled |
+| L24 | One station earned 40 cr, another 15. Which of them should get the next credit? | Leader | The result of each place beside what it ties up | [602] | settled |
+| L25 | Who could empty the treasury tonight? | Members, lender | How many pilots hold the keys, and the most that one of them could take | [507], [606] | settled, needs a format |
+| L26 | Which ships does nobody fly? | Leader | A leak of its own | [607] | settled, needs a format |
+| L27 | A report of one day asks about every crate that lay still for half of it | Leader | Stock is still only after half the idle limit too | [607] | settled |
 
 ## Refused
 
@@ -443,9 +457,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
-| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, a baseline with eleven inputs, the plan among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | Age and idle limits, dated members and who is left out, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, a baseline with eleven inputs, the plan and the limits of stores and tanks among them | None of these fields, and `baseline` has no shape. `close` and `flow` read `limits` already | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
-| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter | No place for them. `close` prints some of them already | [606], [608], [801], [806], [1009], [1101] | settled, needs a format |
+| D16 | `gaiap-statement/1` | Lowest cash, events after the end, withheld rows, unpriced units per line, edge and undated items, members, when the books were read, the bridge to a public counter, all that was ever earned and paid out, each issue with its price, all debts that a pledged thing secures | No place for them. `close` prints some of them already | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D17 | `ends` and `verdict` in `gaiap-flows/1` | Eleven ends, and the verdicts `quiet` and `feeds` | The same, since afb9d71 | [607] | settled |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts | [1102], [1106] | settled, needs a format |
 | D19 | Examples in `docs/formats.md` | One story | Two: closing cash 15,800 and 15,200, sales 6,000 and collections 5,200 | [601], [607] | settled, needs a format |
@@ -477,6 +491,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D45 | `limits` in the policy, `ledger` | Evidence is fresh for one day, or for up to three with a reason | `freshMs` takes any length. For `idleMs` both limits are checked | [206] | settled, needs code |
 | D46 | A goal of zero, `flow` | No goal: `unknown` | `serves` | [607] | settled, needs code |
 | D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The shared reader takes a party, a purpose and the use of a good twice. `close` refuses the first two, `flow` the second, `book` none | [801] | settled, needs code |
+| D48 | A new loan to a party that has just paid back an old one, `close` | As old as the first loan | It starts a new age | [318] | settled, needs code |
+| D49 | The ship of a trip, `gaiap-event/1` | Named, so that the ships that nobody flies can be found | A trip names its pilot and itself. Nothing says which ship flew | [607], [108] | settled, needs a format |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
@@ -538,6 +554,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 [804]: ../STANDARD.md#804--adoption-proposal
 [805]: ../STANDARD.md#805--materiality
 [806]: ../STANDARD.md#806--an-honest-calendar
+[902]: ../STANDARD.md#902--recognition
 [1001]: ../STANDARD.md#1001--responsibility
 [1004]: ../STANDARD.md#1004--rollup-and-allocation
 [1009]: ../STANDARD.md#1009--members

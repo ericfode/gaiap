@@ -570,6 +570,15 @@ class Reports(Books):
         self.assertTrue(past.pop(0))
         self.settles("D36", past, [True, True])
 
+    def test_318_a_loan_that_pays_a_loan(self):
+        self.says(318, "In fact 100 − 100 = 0 cr have come back, so the new claim is as old as the first loan.")
+        def lend(name, day, lot):
+            return event(name, "pay", day * DAY, {"from": [cash(100)], "to": [{"as": "lent"}]}, lot=lot, party="pilot-5")
+        back = event("back", "collect", 6 * DAY, {"from": [{"as": "lent", "lot": "loan-1"}], "to": [cash(100)]}, party="pilot-5")
+        self.close(begins(1000), lend("first", 1, "loan-1"), back, lend("again", 7, "loan-2"), days=12)
+        [row] = [row for row in self.statement["open"] if row["lot"] == "loan-2"]
+        self.settles("D48", row["past"], True)
+
     def test_310_the_owner_of_a_station_insures_its_freight(self):
         self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt: 200 + 100 | 300 |")
         posted = [begins(1000), earn("fee", DAY, 25), event("cover", "begin", DAY, {"as": "contract", "exposed": str(cr(200))}, lot="freight-1", party="vega")]
@@ -600,6 +609,13 @@ class Reports(Books):
         rows = [note for note in self.statement["notes"] if note["kind"] == "exposure"]
         self.assertEqual([(row["amount"], row["entries"]) for row in rows if row["amount"]], [(str(cr(500)), ["covered"])])
         self.settles("D33", any("open" in row["entries"] for row in rows), True)
+
+    def test_602_what_a_place_ties_up(self):
+        self.says(602, "| Aurora | 40 | 2,000 | 40 × 100 ÷ 2,000 = 2 |", "| Borealis | 15 | 300 | 15 × 100 ÷ 300 = 5 |")
+        self.close(begins(1000, goods("plate", 206, 2060, place="aurora"), goods("plate", 31, 310, place="borealis")),
+                   sell("a", DAY, "plate", 6, 100), sell("b", DAY, "plate", 1, 25, place="borealis"))
+        rows = {row["id"]: (row["net"], row["holds"]) for row in self.statement["places"]}
+        self.assertEqual([rows["aurora"], rows["borealis"]], [(str(cr(40)), str(cr(2000))), (str(cr(15)), str(cr(300)))])
 
     def test_602_a_cent_makes_nothing_repeat(self):
         self.says(602, "| Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |")
@@ -697,10 +713,11 @@ class Reports(Books):
         self.assertEqual(self.cut("place"), {"aurora": cr(7), "borealis": -cr(35), "quarry": -cr(20), None: cr(5)})
         self.assertEqual([sum(self.cut(name).values()) for name in ("place", "item", "purpose", "actor", "party")], [self.net()] * 5)
         cuts = {cut["by"]: cut["rows"] for cut in self.flows["cuts"]}
+        [table] = re.findall(r"^\| The week of \[607\], cut by place .*?\n\n", section(602), re.M | re.S)
         for name, title in (("aurora", "Aurora"), ("borealis", "Borealis"), ("quarry", "Quarry"), (None, "No place recorded")):
             [row] = [row for row in cuts["place"] if row["id"] == name]
             back, used, left = (int(row["back"]), int(row["used"]) + int(row["lost"]), int(row["result"]))
-            [cells] = re.findall(rf"^\| {title} \| (.*) \|$", section(602), re.M)
+            [cells] = re.findall(rf"^\| {title} \| (.*) \|$", table, re.M)
             self.assertEqual([cr(re.split(" = ", cell)[-1].replace("−", "-")) for cell in cells.split(" | ")], [back, used, left])
         self.assertEqual({by: sum(int(row["result"]) for row in rows) for by, rows in cuts.items()}, dict.fromkeys(("place", "pilot", "item", "party"), self.net()))
 

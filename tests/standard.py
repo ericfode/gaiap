@@ -196,7 +196,7 @@ def staffed(step, source, target, *crew):
     return step._replace(takes={**step.takes, **{(source, who): 1 for who in crew}}, gives={**step.gives, **{(target, who): 1 for who in crew}})
 
 
-def follow(stock, cash, steps, floors=None, deadline=math.inf):
+def follow(stock, cash, steps, floors=None, deadline=math.inf, room=None):
     left, lowest = collections.Counter(stock), cash
     waiting, running = sorted(steps, key=lambda s: (s.start, s.name)), []
     for moment in sorted({t for s in steps for t in (s.start, s.end)}):
@@ -217,6 +217,9 @@ def follow(stock, cash, steps, floors=None, deadline=math.inf):
                 left.update(ready.gives)
             else:
                 running.append(ready)
+        full = next((spot for spot, most in (room or {}).items() if left[spot] > most), None)
+        if full:
+            return Outcome(False, next(s.name for s in steps if s.end == moment and s.gives.get(full)), left, cash, lowest)
     late = [s.name for s in steps if s.end > deadline]
     short = [k for k, n in (floors or {}).items() if left[k] < n]
     return Outcome(not late and not short, (late or short or [None])[0], left, cash, lowest)
@@ -385,6 +388,38 @@ def runs_from(last, due=None):
 
 def last_word(began, payments):
     return max([began, *(day for day, paid, due in payments if paid >= due)])
+
+
+def loan_ages(dealings, limit=7):
+    claims, returned = [], []
+    for day, amount in sorted(dealings):
+        if amount > 0:
+            claims.append([day, day, amount])
+        rest = max(0, -amount)
+        for claim in sorted(claims, key=lambda c: c[1]):
+            took = min(claim[2], rest)
+            if took:
+                claim[2], rest = claim[2] - took, rest - took
+                returned.append([day, claim[1], took])
+        for paid in returned:
+            for claim in list(claims):
+                took = min(claim[2], paid[2]) if abs(paid[0] - claim[0]) <= limit and paid[1] < claim[1] else 0
+                if took:
+                    claim[2], paid[2] = claim[2] - took, paid[2] - took
+                    claims.append([claim[0], paid[1], took])
+    ages = collections.Counter()
+    for _, since, amount in claims:
+        ages[since] += amount
+    return dict(sorted((+ages).items()))
+
+
+def shares_of_a_holder(paid, paid_in):
+    distributed = min(paid, paid_in)
+    return paid - distributed, distributed
+
+
+def paid_from_capital(earned, distributed):
+    return max(0, distributed - max(0, earned))
 
 
 class Text(unittest.TestCase):
@@ -571,6 +606,14 @@ class Examples(Text):
         self.row("103.2", "Part", *parts, f"{amount:,}")
         first, second = share(5, [1, 1])
         self.has("103.2", f"Two units cost 5 centi-cr. The first to leave takes {first} and the second takes {second}. {first} + {second} = 5.")
+
+    def test_103_2_a_test_compares_whole_amounts(self):
+        part, whole = 33, 100
+        in_full = 3 * part >= whole
+        rounded = round_alone(100 * part, whole) >= round_alone(100, 3)
+        self.assertEqual((in_full, rounded), (False, True))
+        self.has("103.2", f"Is {part} cr at least a third of {whole} cr? 3 × {part} = {3 * part} and not {whole}, so no. "
+                 f"Rounded to {round_alone(100, 3)} % the two would look the same.", "multiplies whole amounts")
 
     def test_103_rounding_loses_nothing(self):
         draw = random.Random(103)
@@ -895,6 +938,12 @@ class Examples(Text):
         self.has("310", f"Lantern lends Vega {lent} cr for {days} days at {interest} cr of interest. After {passed} days Lantern has a claim of {lent} "
                  f"and interest of {interest} × {passed} ÷ {days} = {due}. Vega's books show the same {due} as a cost.")
 
+    def test_310_pledged_twice(self):
+        ship, loans = 80, [60, 50]
+        self.assertTrue(all(loan <= ship for loan in loans) and sum(loans) > ship)
+        self.has("310", f"A ship carried at {ship} cr secures one loan of {loans[0]} cr and another of {loans[1]} cr. Each looks covered. "
+                 f"Together {loans[0]} + {loans[1]} − {ship} = {sum(loans) - ship} cr are not.", "A thing pledged for two debts is printed with both.")
+
     def test_311_tax(self):
         result, before, rate = 110, 60, 10
         self.row("311", f"Taxable result {result} cr, loss from before {before} cr, rate {rate} %",
@@ -992,6 +1041,32 @@ class Examples(Text):
         instalments = [(when, 1000, 1000) for when in range(8, 60, 7)]
         self.assertEqual([last_word(1, cents), last_word(1, instalments)], [1, 57])
 
+    def test_318_a_loan_that_pays_a_loan(self):
+        lent, first, back, again = 100, 1, 30, 31
+        self.assertEqual(loan_ages([(first, lent), (back, -lent), (again, lent)]), {first: lent})
+        self.has("318", f"A friend pays back {lent} cr on day {back}. On day {again} Lantern lends the same friend {lent} cr. "
+                 f"In fact {lent} − {lent} = 0 cr have come back, so the new claim is as old as the first loan.")
+        self.assertEqual(loan_ages([(first, lent), (back - 1, lent), (back, -lent)]), {first: lent})
+        self.assertEqual(loan_ages([(first, lent), (back, -lent), (back + 7, lent)]), {first: lent})
+        self.assertEqual(loan_ages([(first, lent), (back, -lent), (back + 8, lent)]), {back + 8: lent})
+        self.assertEqual(loan_ages([(first, lent), (back, -60), (again, lent)]), {first: 40 + 60, again: 40})
+        weekly = [(when + shift, lent * sign) for when in range(8, 80, 8) for shift, sign in ((0, -1), (1, 1))]
+        self.assertEqual(loan_ages([(first, lent), *weekly]), {first: lent})
+
+    def test_318_new_loans_never_make_a_claim_younger(self):
+        draw = random.Random(318)
+        for _ in range(2000):
+            owed, dealings = 0, []
+            for when in sorted(draw.sample(range(1, 60), draw.randrange(1, 9))):
+                amount = draw.randrange(1, 50) if not owed or draw.random() < 0.5 else -draw.randrange(1, owed + 1)
+                owed += amount
+                dealings.append((when, amount))
+            strict, lax = loan_ages(dealings), loan_ages(dealings, -1)
+            self.assertEqual((sum(strict.values()), sum(lax.values())), (owed, owed))
+            for when in range(1, 60):
+                old = lambda ages: sum(amount for since, amount in ages.items() if since <= when)
+                self.assertGreaterEqual(old(strict), old(lax))
+
     def test_318_idle_job(self):
         cost, back = 70, 25
         self.has("318", f"A job took in {cost} cr nine days ago and has not run since. Cancelling it would return goods that cost {back} cr. Carry {back}. "
@@ -1088,7 +1163,7 @@ class Examples(Text):
                  "No schedule. The verdict is unknown. If only the length is missing, a cycle is the period")
         self.row("501", "What one service uses up", "Before the period", f"{used // used} water", "The use that was observed ([508])")
         self.row("501", "Floors for stock and cash", "Before the period", f"{opening} water, 100 cr", "The opening amounts are the floors")
-        self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
+        self.row("501", "Stock counted now, and the most a store or tank can hold where the game sets a limit", "At the close", f"{opening - used} water", "Unknown")
         self.row("501", "Sellers, prices, depth, time of quote", "At the close", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
         self.row("501", "Pilots, ships with the room in their holds, slots: where each stands and from when", "At the close", "pilot-1 and a hauler for 10 units at Aurora", "Unknown")
         self.row("501", "Other cash the operation needs in a period", "At the close", "0 cr", "The running costs of the period ([504] (9))")
@@ -1144,6 +1219,19 @@ class Examples(Text):
         eager = [Step("fly", 0, 2, {plate: 1}, {}), run("first", 0)]
         self.assertEqual(follow({ore: 6, slot: 1}, 0, eager, {}, 2)[:2], (False, "fly"))
         self.has("503", "What a step gives is there when the step ends.", "The plan fails at the first step that takes what is not there. Name that step.")
+
+    def test_503_a_full_tank(self):
+        tank, holds, brings, burns = ("aurora", "fuel"), 100, 30, 20
+        there = 90
+        tanker, trip = Step("tanker", 2, 3, {}, {tank: brings}), Step("trip", 0, 2, {tank: burns}, {})
+        self.assertEqual(follow({tank: there}, 0, [tanker], room={tank: holds})[:2], (False, "tanker"))
+        after = follow({tank: there}, 0, [tanker, trip], room={tank: holds})
+        self.assertEqual((after.works, after.stock[tank]), (True, there - burns + brings))
+        self.assertTrue(follow({tank: there}, 0, [tanker, trip._replace(start=3, end=5)], room={tank: holds}).works)
+        self.assertTrue(follow({tank: there}, 0, [tanker]).works)
+        self.has("503", "No store or tank ever holds more than the game lets it.",
+                 f"The tank at Aurora holds {holds} fuel, and {there} lie there. A tanker brings {brings}. That is {there} + {brings} − {holds} = {there + brings - holds} too much, "
+                 f"so the plan fails at that step. After a trip that burns {burns} it fits: {there} − {burns} + {brings} = {there - burns + brings}.")
 
     def test_503_one_pilot_flies_one_ship_from_where_it_stands(self):
         hours, home = 4, {("aurora", "pilot-1"): 1, ("aurora", "hauler"): 2}
@@ -1453,6 +1541,13 @@ class Examples(Text):
         self.has("507", "A ship on its way is a place of its own, with its cargo.",
                  f"A hauler of {hull} cr flies with goods of {cargo} cr. That is {hull} + {cargo} = {hull + cargo:,} cr in one place, nearly as much as all of Aurora.")
 
+    def test_507_an_open_till(self):
+        pilots, cash, goods = 3, 152, 120
+        words = {3: "Three"}
+        self.has("507", f"{words[pilots]} pilots may withdraw from the treasury and from the store at Aurora. "
+                 f"Each of them could leave with {cash} cr and with goods of {goods} cr: {cash} + {goods} = {cash + goods} cr.",
+                 "Without a list of these rights it is every pilot inside.")
+
     def test_508_cycles_left(self):
         for name, units, use in (("Water", 6, 4), ("Fuel", 90, 20)):
             self.row("508", name, units, use, units // use)
@@ -1507,6 +1602,14 @@ class Examples(Text):
         self.assertEqual(sales - water - loose - run - watch + bonus, sales + bonus - used)
         self.row("602", "Together", sales + bonus, used, f"{sales + bonus} − {used} = {up(sales + bonus - used)}")
         self.row("607", "Together", "", f"{water} + {run} + {watch} + {loose} = {used}", f"{sales} + {bonus} = {sales + bonus} cr", 19, "")
+
+    def test_602_what_a_place_ties_up(self):
+        week = {"Aurora": (40, 2000), "Borealis": (15, 300)}
+        for place, (result, held) in week.items():
+            self.assertEqual(result * 100 % held, 0)
+            self.row("602", place, result, f"{held:,}", f"{result} × 100 ÷ {held:,} = {result * 100 // held}")
+        most = lambda worth: max(week, key=lambda place: worth(*week[place]))
+        self.has("602", f"{most(lambda result, held: result)} earns more. A credit at {most(lambda result, held: Fraction(result, held))} earns more.")
 
     def test_604_nothing_left_out(self):
         opening, result, correction, gap = 200, 12, -3, -2
@@ -1756,6 +1859,29 @@ class Examples(Text):
         self.assertTrue(end < seen <= cutoff < booked)
         self.has("806", f"The report for days 1 to {end} let evidence in until day {cutoff}. A loss of {lost} cr was seen on day {seen} and booked on day {booked}. "
                  f"The next report prints it as a correction that had been seen {cutoff} − {seen} = {cutoff - seen} day before the cutoff.")
+
+    def test_902_own_shares_are_no_asset(self):
+        each = 500
+        right, distributed = shares_of_a_holder(each, each)
+        self.assertEqual((right, each - distributed), (0, 0))
+        self.row("902", f"It and Vega buy shares of each other for {each} cr. New net assets", each, f"{each} − {distributed} = {each - distributed}")
+        draw = random.Random(902)
+        for _ in range(1000):
+            paid, paid_in = draw.randrange(1000), draw.randrange(1000)
+            right, distributed = shares_of_a_holder(paid, paid_in)
+            self.assertEqual(paid_in - paid + right, paid_in - distributed)
+            self.assertTrue(right == 0 or distributed == paid_in)
+
+    def test_902_shares_count_when_paid(self):
+        signed, paid, price = 100, 20, 5
+        self.row("902", f"Vega signs for {signed} shares at {price} cr and has paid for {paid}. Capital", f"{signed} × {price} = {signed * price}", f"{paid} × {price} = {paid * price}")
+        self.has("902", "Shares count when they are paid for. A promise to pay for them is only a note ([316]).")
+
+    def test_902_paid_with_the_money_of_holders(self):
+        earned, distributed = 12, 40
+        self.row("902", f"It has earned {earned} cr since it began and paid out {distributed} cr. Out of what holders paid in", "not shown",
+                 f"{distributed} − {earned} = {paid_from_capital(earned, distributed)}")
+        self.assertEqual([paid_from_capital(40, 12), paid_from_capital(-5, 12), paid_from_capital(12, 12)], [0, 12, 0])
 
     def test_904_forgotten_debt(self):
         shows, principal, interest = 1200, 2000, 150
