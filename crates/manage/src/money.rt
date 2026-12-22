@@ -7,6 +7,12 @@ use crate::shape::{Row, count, list, maybe, name};
 const ARROWS: usize = 20;
 const LARGEST: usize = 5;
 
+pub fn trust(facts: &Facts) -> J {
+    let J::Obj(fields) = facts.trust().show() else { return J::Null };
+    let moved = big(facts.trust().received + facts.trust().paid);
+    J::Obj(fields.into_iter().filter(|field| field.0 != "paid").map(|field| if field.0 == "received" { ("moved".to_string(), moved.clone()) } else { field }).collect())
+}
+
 pub fn result(facts: &Facts, stock: i128, brings: i128) -> J {
     let trust = facts.trust();
     obj(vec![("status", s(trust.status())), ("result", big(facts.result)), ("repeats", big(facts.repeats)), ("once", big(facts.result - facts.repeats)), ("before", maybe(facts.before)), ("more", maybe(facts.before.map(|before| facts.result - before))),

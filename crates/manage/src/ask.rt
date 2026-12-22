@@ -4,8 +4,9 @@ use wire::{J, obj, s};
 use crate::facts::{Facts, Question, SHARED, Spot};
 use crate::idle::Idle;
 use crate::jobs::Jobs;
+use crate::plan::Levers;
 use crate::shape::{Row, list, maybe, name};
-use crate::words::{credits, day, listed, long, many, ship, some, thing, title, units};
+use crate::words::{a, credits, day, listed, long, many, one, ship, some, thing, title, units};
 
 pub struct Ask {
     pub kind: &'static str,
@@ -19,7 +20,7 @@ pub struct Ask {
 
 const NAMES: usize = 5;
 
-pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, brings: &BTreeMap<Spot, Option<i128>>) -> Vec<Ask> {
+pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &BTreeMap<Spot, Option<i128>>) -> Vec<Ask> {
     let policy = facts.policy;
     let known = |id: &str| policy.purpose(id).map_or(title(id), |row| row.title.clone());
     let mut out: Vec<Ask> = facts.questions().iter().filter(|row| row.kind != "unfinished").map(|row| Ask { kind: row.kind, says: says(row, &known), worth: row.worth, place: row.place.to_string(),
@@ -33,13 +34,16 @@ pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, brings: &BTreeMap<Spot, Opt
     for (spot, shelf) in facts.shelves.iter().filter(|(spot, shelf)| shelf.cost > policy.materiality as i128 && brings[*spot].is_none()) {
         ask("no-price", format!("Nobody knows what {} would bring at {}. The books say {}.", some(&spot.0, shelf.units), title(&spot.1), credits(shelf.cost)), Some(shelf.cost), &spot.1, &spot.0, None, "");
     }
-    for work in &jobs.works {
-        for row in work.gave.iter().filter(|row| row.source == "cost" || row.source == "mixed") {
-            ask("no-price", format!("Nobody knows what {} costs outside at {}. {} hands it on at its cost of {} until then.", many(&row.item, 2), title(&row.place), known(&work.id), credits(row.cost)), Some(row.cost), &row.place, &row.item, None, "");
-        }
-        if work.facts.adrift > 0 && !work.flights.is_empty() {
-            ask("no-ship", format!("{} of work for {} name no ship. An hour has a worth only with its ship.", long(work.facts.adrift), known(&work.id)), None, "", &work.id, None, "");
-        }
+    let mut handed: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    for row in jobs.works.iter().flat_map(|work| &work.gave).filter(|row| ["cost", "mixed"].contains(&row.source)) { *handed.entry((&row.item, &row.place)).or_default() += row.cost; }
+    for ((item, place), cost) in handed.into_iter().filter(|row| row.1 > policy.materiality as i128) {
+        ask("no-price", format!("Nobody knows what {} costs outside at {}. Between your jobs it counts at its cost of {} until then.", one(item), title(place), credits(cost)), Some(cost), place, item, None, "");
+    }
+    for work in jobs.works.iter().filter(|work| work.facts.adrift > 0 && !work.flights.is_empty()) {
+        ask("no-ship", format!("{} of work for {} name no ship. An hour has a worth only with its ship.", long(work.facts.adrift), known(&work.id)), None, "", &work.id, None, "");
+    }
+    for row in levers.rows.iter().filter(|row| row.once.is_none()) {
+        for own in row.crew.iter().filter(|own| own.buy > 0) { ask("no-price", format!("Nobody knows what {} costs. {} more would add {} a turn.", a(&own.kind), some(&own.kind, own.buy), credits(row.adds())), None, "", &own.kind, None, ""); }
     }
     out.sort_by(|a, b| b.worth.cmp(&a.worth).then_with(|| (a.kind, &a.place, &a.names).cmp(&(b.kind, &b.place, &b.names))));
     out

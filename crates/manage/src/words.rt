@@ -42,6 +42,13 @@ pub fn many(item: &str, count: u64) -> String {
     if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("ium") { word } else { format!("{word}s") }
 }
 
+pub fn a(item: &str) -> String {
+    let word = thing(item);
+    format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+pub fn one(item: &str) -> String { if many(item, 2) == thing(item) { thing(item) } else { a(item) } }
+
 pub fn some(item: &str, count: u64) -> String { format!("{} {}", units(count), many(item, count)) }
 
 pub fn hours(ms: u64) -> u64 { (ms + HOUR / 2) / HOUR }
@@ -54,8 +61,9 @@ pub fn long(ms: u64) -> String {
 pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
 
 pub fn line(word: &str) -> String {
-    const PLAIN: [(&str, &str); 12] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "shares"), ("distributions-due", "shares of the result"), ("distributed", "shares of the result"),
-        ("payables", "older bills"), ("receivables", "older claims"), ("advances", "goods still to come"), ("tax-due", "tax"), ("deposits", "deposits of others"), ("fee", "fees")];
+    const PLAIN: [(&str, &str); 24] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "shares of the owners"), ("distributions-due", "shares paid to members"), ("distributed", "shares paid to members"),
+        ("payables", "older bills"), ("receivables", "older claims"), ("advances", "goods still to come"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
+        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept")];
     PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
 }
 

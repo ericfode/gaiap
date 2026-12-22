@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, s};
+use crate::facts::Facts;
 use crate::shape::{Row, count, hourly, list, maybe, name, part};
 
 const OTHERS: usize = 5;
@@ -92,18 +93,23 @@ impl Levers {
 
     pub fn sum(&self, again: bool) -> i128 { self.plan.iter().filter(|row| self.rows[row.lever].again == again).map(|row| row.adds).sum() }
 
+    pub fn then(&self, facts: &Facts) -> Option<i128> {
+        let whole = facts.policy.period.to - facts.policy.period.from;
+        Some(facts.result + self.sum(true)).filter(|_| facts.policy.turn.is_none_or(|turn| turn == whole) && self.sum(true) != 0)
+    }
+
     pub fn twice(&self) -> u64 {
         let mut used: BTreeMap<Key, u64> = BTreeMap::new();
         for row in &self.plan { for (key, count) in self.rows[row.lever].needs(row.units) { *used.entry(key).or_default() += count; } }
         used.into_iter().map(|(key, count)| count.saturating_sub(self.room.get(&key).copied().unwrap_or(0))).sum()
     }
 
-    pub fn show(&self, status: &str, then: Option<i128>, most: usize) -> J {
+    pub fn show(&self, facts: &Facts, most: usize) -> J {
         let rows = self.rows.iter().map(|row| Row { weight: row.adds(), name: row.name.clone(), sums: vec![("adds", row.adds())], body: lever(row) }).collect();
         let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) }).collect();
         let J::Obj(fields) = list(rows, most) else { return J::Null };
-        let plan = obj(vec![("levers", J::Arr(plan)), ("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(then))]);
-        J::Obj([vec![("status".to_string(), s(status))], fields, vec![("plan".to_string(), plan)]].concat())
+        let plan = obj(vec![("levers", J::Arr(plan)), ("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(self.then(facts)))]);
+        J::Obj([vec![("status".to_string(), s(facts.trust().status()))], fields, vec![("plan".to_string(), plan)]].concat())
     }
 }
 

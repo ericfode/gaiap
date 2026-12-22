@@ -127,6 +127,8 @@ pub struct Facts<'a> {
     pub owns: Sums,
     pub owners: i128,
     pub unexplained: i128,
+    pub gaps: i128,
+    pub trail: i128,
     pub result: i128,
     pub repeats: i128,
     pub before: Option<i128>,
@@ -137,6 +139,7 @@ pub struct Facts<'a> {
     pub usually: BTreeMap<String, u64>,
     pub ships: BTreeMap<String, Ship>,
     pub shelves: BTreeMap<Spot, Shelf>,
+    pub service: BTreeMap<String, i128>,
     pub gone: BTreeMap<String, i128>,
     pub bought: BTreeMap<Spot, Lump>,
     pub open: Vec<Open>,
@@ -153,7 +156,7 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
     let books = close::table::read(journal, policy)?;
     let scope = Scope::new(journal, policy)?;
     let tanks = Tanks::new(&scope);
-    let followed = flows::facts(&scope, &tanks)?;
+    let followed = flows::facts(&scope, &tanks, false)?;
     let table = flows::table(&followed)?;
     let notes = Notes::new(&scope);
     let mut jobs = jobs(&table);
@@ -172,12 +175,14 @@ pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
         let job = jobs.entry(self::whose(&row.job)).or_default();
         match row.ship.as_ref().filter(|ship| ships.contains_key(*ship)) { Some(ship) => *job.hours.entry(ship.clone()).or_default() += row.ms, None => job.adrift += row.ms }
     }
+    let (shelves, service) = shelves(journal, policy, &table)?;
     let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
     Ok(Facts { journal, policy, credits: Sums { start: credits.opening, end: credits.free + credits.restricted }, aside: credits.restricted,
-        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, result: net.result, repeats: books.result.repeatable,
+        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, gaps: table.gaps.credits_found + table.gaps.credits_missing + table.gaps.goods_found + table.gaps.goods_missing,
+        trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
         hands: hands(&table, &notes), arrows: arrows(&table), trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, &notes)).collect(), usually: usually(&table), ships,
-        shelves: shelves(journal, policy, &table)?, gone: gone(&table, &notes), bought: bought_goods(&followed), open: open(&books), claims, jobs, books })
+        shelves, service, gone: gone(&table, &notes), bought: bought_goods(&followed), open: open(&books), claims, jobs, books })
 }
 
 impl<'a> Facts<'a> {
@@ -309,21 +314,22 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     out
 }
 
-fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<BTreeMap<Spot, Shelf>> {
+fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
     let mut out: BTreeMap<Spot, (Shelf, i128)> = BTreeMap::new();
-    let mut apart: BTreeMap<String, i128> = BTreeMap::new();
+    let (mut apart, mut service): (BTreeMap<String, i128>, BTreeMap<String, i128>) = (BTreeMap::new(), BTreeMap::new());
     for (at, amount) in journal.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
         let (cell, class) = (journal.cells[at], journal.class(at as u32));
         let place = journal.text(cell.at.place).to_string();
         if class.line == "stock" && class.element == Element::Asset {
             let item = journal.text(cell.at.item).to_string();
             if policy.pools == Pools::Entity { *apart.entry(item).or_default() += amount; } else { out.entry((item, place)).or_default().0.cost += amount; }
-        } else if class.element == Element::Held && class.code != EQUIPMENT {
+        } else if class.element == Element::Held {
             let (kind, item) = journal.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
+            if class.code == EQUIPMENT { *service.entry(item.to_string()).or_default() += amount; continue; }
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
             if kind == "unpriced" { shelf.unpriced += size(amount); }
             *units += amount;
-            match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" | "held:job" => shelf.aside += size(amount), _ => {} }
+            match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
         }
     }
     for (item, cost) in apart {
@@ -337,10 +343,11 @@ fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<BTreeMap<Spot
             if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
         }
     }
-    out.into_iter().map(|((item, place), (shelf, units))| {
+    let shelves = out.into_iter().map(|((item, place), (shelf, units))| {
         let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
         Ok(((item, place), Shelf { units, ..shelf }))
-    }).collect()
+    }).collect::<R<BTreeMap<Spot, Shelf>>>()?;
+    Ok((shelves, service))
 }
 
 fn open(books: &close::table::Table) -> Vec<Open> {

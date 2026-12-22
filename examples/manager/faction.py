@@ -29,7 +29,7 @@ JOBS = {
         ("fuel", "fuel", 0, -528_000), ("cutting", "fees", 1, -440_000, 0.4), ("fuel", "fuel", 1, -616_000),
         ("scrap", "sales", 2, 3_111_865, 1.35), ("yard", "fees", 2, -120_000), ("repairs", "repairs", 2, -360_000)]},
     "freight": {"title": "Freight", "aim": "move", "kind": "freighter", "ships": 52, "trips": 208, "seed": 21, "starts": 0, "hours": 41, "stops": ["kestrel", "borealis", "kestrel"], "lost": [], "steps": [
-        ("docking", "fees", 0, -208_000), ("fuel", "fuel", 0, -1_456_000), ("fare", "sales", 1, 6_121_130, 0.24), ("docking", "fees", 1, -208_000),
+        ("docking", "fees", 0, -208_000), ("fuel", "fuel", 0, -1_456_000), ("fares", "sales", 1, 6_121_130, 0.24), ("docking", "fees", 1, -208_000),
         ("late", "fees", 1, -246_515, 0.5, 14), ("fuel", "fuel", 1, -1_248_000), ("repairs", "repairs", 2, -624_000)]},
     "ice": {"title": "Deep ice", "aim": "make", "kind": "driller", "ships": 30, "trips": 114, "seed": 31, "starts": 0, "hours": 30, "stops": ["quarry", "ice-field", "quarry"], "lost": [], "steps": [
         ("fuel", "fuel", 0, -1_026_000), ("drills", "repairs", 1, -912_000), ("fuel", "fuel", 1, -1_482_000), ("refining", "fees", 2, -570_000),
@@ -44,8 +44,8 @@ JOBS = {
 }
 UNITS = {"ore": 120, "plate": 60, "food": 40, "scrap": 80, "ice": 100, "parcel": 100}
 IDLE = 26
-SERVICES = {"rooms", "bar", "fare", "charter"}
-PARTY = {"plate": "vega", "ore": "kestrel", "scrap": "yard", "ice": "yard", "parcel": "vega", "rooms": "travellers", "bar": "travellers", "fare": "travellers", "charter": "travellers"}
+SERVICES = {"rooms", "bar", "fares", "charter"}
+PARTY = {"plate": "vega", "ore": "kestrel", "scrap": "yard", "ice": "yard", "parcel": "vega", "rooms": "travellers", "bar": "travellers", "fares": "travellers", "charter": "travellers"}
 
 
 def signed(x):
@@ -140,7 +140,8 @@ class Week:
                 works = {"lot": f"{name}/works", "party": "yard"}
                 say("queue", leg, "begin", {"as": "job", "goods": [good("ore", UNITS["ore"])], "from": aboard, "makes": [good("plate", UNITS["plate"])], "recipe": "plate-from-ore"}, lot=works["lot"])
                 say(word, leg, "spend", {"by": [cash(-amount)], "into": [into(works["lot"], "fee")]}, **works)
-                say("plates", leg, "yield", {"used": [good("ore", UNITS["ore"])], "goods": [good("plate", UNITS["plate"])], "to": aboard, "final": True}, lot=works["lot"])
+                say("plates", leg, "yield", {"used": [good("ore", UNITS["ore"])], "goods": [good("plate", UNITS["plate"])], "to": spot(leg), "final": True}, lot=works["lot"])
+                say("plates-load", leg, "move", {"goods": [good("plate", UNITS["plate"])], "from": spot(leg), "to": aboard}, late=-MINUTE)
             elif sort == "sales" and amount:
                 if what in SERVICES:
                     if key == "guests" and not seen[2]:

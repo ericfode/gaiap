@@ -192,7 +192,7 @@ fn judge(facts: &Facts, work: &mut Work) {
         let quantity = base.filter(|(planned, _)| credits && *planned > 0).map(|(planned, done)| scaled(plan.amount, done - planned, planned));
         Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(plan), quantity }
     }).collect();
-    let cost = work.spent + work.took() + work.lost;
+    let cost = work.received + work.gave() - work.result;
     let reached = |metric: &String| work.facts.reached.get(metric).copied();
     let mut goals: Vec<Goal> = purpose.map_or(&[][..], |row| &row.goals).iter().map(|goal| Goal { reached: reached(&goal.metric), metric: goal.metric.clone(), goal: Some(goal.amount), each: None }).collect();
     for metric in work.facts.reached.keys() {
