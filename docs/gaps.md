@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 284 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
+| settled | The text decides, and nothing else is missing | 288 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 25 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 56 |
 | refused | No rule, on purpose | 14 |
 | open | Nobody can settle it with what is known | 7 |
@@ -238,7 +238,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C20 | An old report is quietly replaced | Lender | Seals name the one before | [1107] | settled |
 | C21 | The issuer picks the entries the auditor sees | Lender | Drawn from the seal and a later public value | [1107] | settled |
 | C22 | Two friends confirm each other | Lender | Agreement of related parties shows nothing | [1108] | settled |
-| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice. What the issuer thinks a thing is worth is no price | [403.1] | settled, needs code |
+| C23 | Weights chosen to move cost to a by-product | Buyer of shares | Independent prices first, what they leave by units. No free choice. What the issuer thinks a thing is worth is no price | [403.1] | settled |
 | C24 | The baseline is lowered until the verdict is good | Lender | Set before the period. Changes are printed and earn nothing | [501] | settled, needs a format |
 | C25 | A purpose looks good because its input was free | Leader | Unpriced input can support "costs", never "pays" | [607] | settled |
 | C26 | Normal capacity set low to push rent into goods | Reader | Dated, with a reason, and never below the runs done | [305] | settled, needs a format |
@@ -345,6 +345,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P35 | The buyer pays tax and fee on top, so purchases never equal the public list | Issuer | Both are rows of the bridge | [1101] | settled |
 | P36 | A counter and a list speak of one amount, and each allows something else | Verifier | The highest least and the lowest greatest | [1103], [1104] | settled |
 | P37 | One party stands in the policy with two kinds, or one good with two words | Implementer | The policy is refused, and the program names both | [801] | settled, needs code |
+| P38 | Is a surplus of zero a surplus? | Implementer | Zero is enough. A result of zero added nothing | [500], [505], [602] | settled |
 
 ## The leader asks, the report was silent
 
@@ -372,6 +373,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L20 | What can we sell, and what must we get? | Leader | Stock and agreed deliveries, less use until the deadline, less the floor | [508] | settled, needs a format |
 | L21 | What does it cost if one ship does not arrive? | Leader | A ship on its way is a place of its own, with its cargo | [507] | settled, needs a format |
 | L22 | Which work brings too little for the hours it takes? | Leader | A leak of its own, against the least that the policy asks for | [607] | settled, needs a format |
+| L23 | Up to which price may we buy? The break-even price counted the goods and forgot the rent | Leader | What the collections leave for replacement, for each unit | [505] | settled |
 
 ## Refused
 
@@ -470,7 +472,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
 | D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | The same, since cc4e3dd. The policy states the least for an hour as `perHour` in `limits` | [607] | settled |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
-| D43 | Goods without any price, `book` | Shared by units | By units too, unless the event states weights. Then these decide, and nobody can check them | [403.1] | settled, needs code |
+| D43 | Goods without any price, `book` | Shared by units, whatever the issuer thinks they are worth | The same, since ab3b879. An event that states a worth for goods is refused | [403.1] | settled |
 | D44 | Friends, `close` | What a friend took off the independent price lowers the answer without friends and the least that a purpose earned. The list of friends adds up what their prices gave the group and cost it, for sales and purchases | Only sales are compared, and only what was paid above the price. `flow` tests a purpose as the text says, since 1209302 | [317], [602], [607] | settled, needs code |
 | D45 | `limits` in the policy, `ledger` | Evidence is fresh for one day, or for up to three with a reason | `freshMs` takes any length. For `idleMs` both limits are checked | [206] | settled, needs code |
 | D46 | A goal of zero, `flow` | No goal: `unknown` | `serves` | [607] | settled, needs code |

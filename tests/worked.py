@@ -512,9 +512,9 @@ class Reports(Books):
         self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
         self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
 
-    def takes(self, **choices):
+    def takes(self, *rows, **choices):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (self.home / "events").write_text(json.dumps(begins(1000)) + "\n")
+        (self.home / "events").write_text("".join(json.dumps(row) + "\n" for row in (begins(1000), *rows)))
         (self.home / "policy").write_text(json.dumps(policy(**choices)))
         return self.gaiap("book", "events", "policy").returncode == 0
 
@@ -632,8 +632,9 @@ class Reports(Books):
 
     def test_403_what_the_issuer_thinks_is_no_price(self):
         self.says("403.1", "What the issuer thinks a thing is worth is no price.")
-        self.trip(goods("ore", 24, weight="1"), goods("gas", 16, weight="4"))
-        self.settles("D43", self.costs("ore", "gas"), [cr(30), cr(20)])
+        both = lambda **worth: event("b", "buy", HOUR, {"goods": [goods("ore", 24, **worth), goods("gas", 16, **worth)], "by": [cash(50)]}, place="aurora", party="vega")
+        self.assertTrue(self.takes(both()))
+        self.settles("D43", self.takes(both(weight="1")), False)
 
     def test_602_three_answers(self):
         self.says(602, "it is 12 − 5 = 7 cr", "it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no.")

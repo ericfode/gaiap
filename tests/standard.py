@@ -1389,8 +1389,10 @@ class Examples(Text):
         self.assertGreater(min(words[word] for word in ("draws-on-capital", "growth-funded")), 200)
 
     def test_505_break_even_and_the_rescue_service(self):
-        sales = 5200
-        self.has("505", f"four units break even at 52 ÷ 4 = {cr(sales // 4)} cr. Funding a fifth unit from the same receipts needs 52 ÷ 5 = {exact(sales // 5)} cr or less")
+        sales, rent = 5200, 800
+        self.has("505", f"four units break even at 52 ÷ 4 = {cr(sales // 4)} cr. With {cr(rent)} cr of rent it would be (52 − {cr(rent)}) ÷ 4 = {cr((sales - rent) // 4)} cr. "
+                        f"Funding a fifth unit from the same receipts needs 52 ÷ 5 = {exact(sales // 5)} cr or less")
+        self.assertEqual([self.station(price, running=(8,), cash=(100, 152 - 8, 100))[0] for price in (11, 12)], ["self-maintaining", "draws-on-capital"])
         support, spent = 100, 90
         self.has("505", f"It gets {support} cr of support again and again, earns nothing and spends {spent} cr to be ready again",
                  f"Fine: {support} − {spent} = {support - spent} cr are left", f"draws-on-capital: 0 − {spent} = {up(-spent)} cr without support",

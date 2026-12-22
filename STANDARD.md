@@ -101,7 +101,7 @@ Use the faction profile as soon as people share the result, outside money is rai
 | Move | One amount going from one cell to another ([106]) |
 | Pool | All units of one item that share one average cost ([303]) |
 | Lot | One numbered thing: a job, ship, facility, shipment, loan or claim |
-| Purpose | What something was done for: a programme or an order ([1001]) |
+| Purpose | What something was done for: an initiative, a project, an order or a standing service ([1001]) |
 | Carrying amount | What the books still hold of the cost of a thing |
 | Unpriced | Counted, but nobody knows what it cost |
 | Unexplained | A difference between a count and the books whose cause has no evidence |
@@ -1305,7 +1305,7 @@ flowchart TD
   A -- "no, or cannot tell" --> B{{"Could all known sources<br/>together keep them?"}}
   B -- no --> P["Physically short"]
   B -- "yes, or cannot tell" --> U["Unknown"]
-  A -- yes --> F{{"Is everything back,<br/>is there a surplus, and<br/>does the cash last? 504"}}
+  A -- yes --> F{{"Is everything back,<br/>is the surplus zero or more,<br/>and does the cash last? 504"}}
   F -- "cannot tell" --> U
   F -- no --> D["Draws on capital"]
   F -- yes --> M{{"Does it pass with<br/>one declared step<br/>of growth too? 505"}}
@@ -1463,18 +1463,18 @@ One trip brings water for the guests and fuel for the rescue ships. It costs 30 
 2. Test the added demand, inputs, start-up cost, later upkeep and the ability to restore the larger operation.
 3. If only one more cycle is supported, report one funded step and leave lasting growth open.
 4. A plan that works proves at least that much. Only a bound on all other plans proves a maximum.
-5. For a uniform price, the break-even price is collections ÷ units to replace. For an order book, compare the real cost of all units with the collections.
+5. For a uniform price, the break-even price is what the collections leave for replacement ÷ units to replace. For an order book, compare the real cost of all units with that amount.
 6. Report every limit that binds, even if one alone decides.
 7. A plan with missing market data is unknown, unless the known limits already prove a shortage.
 
-In the station example, four units break even at 52 ÷ 4 = **13 cr**. Funding a fifth unit from the same receipts needs 52 ÷ 5 = **10.40 cr** or less, plus delivery of all five.
+In the station example, four units break even at 52 ÷ 4 = **13 cr**. With 8 cr of rent it would be (52 − 8) ÷ 4 = 11 cr. Funding a fifth unit from the same receipts needs 52 ÷ 5 = **10.40 cr** or less, plus delivery of all five.
 
 | Result | Code | Required evidence |
 |---|---|---|
 | Unknown | `unknown` | A missing or stale cost, right, count, deadline or capacity could change the verdict, or the plan fails and another could work. Show it, with bounds |
 | Physically short | `physically-short` | All known sources together cannot keep a floor in time, whatever the cash. Name item, place, shortage and deadline |
 | Draws on capital | `draws-on-capital` | The floors hold, but only with opening cash or stock, support or new financing. Print the gap |
-| Self-maintaining | `self-maintaining` | Repeatable operations restore the baseline on time and keep the cash. Print the surplus |
+| Self-maintaining | `self-maintaining` | Repeatable operations restore the baseline on time and keep the cash. A surplus of zero is enough. Print it |
 | Growth funded | `growth-funded` | A named larger service passes both tests for the horizon. Print the tightest limit and what is left |
 | Growth achieved | `growth-achieved` | Later independent counts show the larger service delivered, with floors and capacity kept |
 
@@ -2619,7 +2619,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Buy a licence for a ship design | `asset:cash → asset:right`. No end date, no wear | | [313] |
 | Wear, by a rule others can check | `asset:wear → expense:wear` | `memo:life → memo:contra` | [307] |
 | Dismantle, or scrap a ship | Parts `asset:plant → asset:stock`, the rest `asset:plant → expense:impairment` | `held:service → out:spent`, `in:salvaged → held:free` | [307] |
-| Sell a ship, facility or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it, fees `asset:cash → expense:fee` | `held:service → out:sold` | [307] |
+| Sell a ship, facility or station | `asset:plant → asset:cash` up to the carrying amount, `revenue:gain → asset:cash` above it, fees `asset:cash → expense:fee`. What a lower price leaves uncovered goes to `expense:impairment` | `held:service → out:sold` | [307] |
 | Buy a station with everything in it | One price shared over what came with it | | [307] |
 | Deliver a captured ship | `asset:wip → asset:plant` | `in:looted → held:service` | [307] |
 | Launch a drone or set a beacon | `asset:stock → asset:plant`. Recalled, it goes back | `held:free → held:service`. Recalled, it goes back | [307] |
