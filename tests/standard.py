@@ -3110,7 +3110,7 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. "
+        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. "
                  "Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
                  "A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. "
                  "If a pool then holds too little, the rest came in without a price ([203] (7)). "
@@ -3166,6 +3166,18 @@ class Examples(Text):
                  f"The true end is {up(true // 100)} cr. So it names the {left} entries that it left out. It knows no end for them, and the verdict is unknown.",
                  "A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).")
 
+    def test_805_whose_plates_were_lost(self):
+        units, cost, earned = 30, 300, 200
+        own, beside = ("in", "shop", cost), ("in", "mine", cost)
+        both, alone = (traced([*bought, ("lost", None, cost)])[3] for bought in ([own, beside], [own]))
+        shown, worst = (earned - lost["shop"] for lost in (both, alone))
+        self.assertEqual([both["mine"], shown, worst], [cost // 2, 50, -100])
+        self.has("805", f"The shop buys {units} plates for {cost} cr and earns {earned} cr with water. A raid takes {units} plates. "
+                 f"Somebody types that the mine had bought {units} more for {cost} cr just before, so {2 * units} were there. "
+                 f"Then half of the loss is the mine's, {cost} ÷ 2 = {both['mine']} cr, and the shop shows {earned} − {both['shop']} = {up(shown)} cr. "
+                 f"Without that purchase all of them were the shop's: {earned} − {alone['shop']} = {up(worst)} cr. The verdict is unknown.")
+        self.row("805", "Whose plates were lost", up(shown), up(worst), "unknown", "The shop")
+
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         cost, real, back, typed = 80, 200, 250, 250
 
@@ -3189,6 +3201,22 @@ class Examples(Text):
         self.has("805", f"The shop sells Vega {units} plates that cost {cost} cr, for {real} cr. Somebody types that it had bought {units} from Vega the day before, for {typed} cr. "
                  f"Then these go back to Vega ([317] (6)), and {real} − {typed} = {up(shown)} cr. Without the typed purchase the shop sold plates of its own: {real} − {cost} = {up(without)} cr. The verdict is unknown.")
         self.row("805", "A typed purchase in front of a real sale", up(shown), up(without), "unknown", "The shop")
+
+    def test_805_support_that_went_back(self):
+        support, earned, used, paid, units = 60, 5, 40, 50, 10
+        def shop(*sold):
+            left = [units]
+            for some in sold:
+                left.append(left[-1] - some)
+            back = paid * min(units, left[-1]) // units
+            return earned + support - min(support, back) - used
+        shown, worst = shop(units), shop()
+        self.assertEqual([shown, worst], [25, -25])
+        self.has("805", f"Vega supports the shop with {support} cr. The shop earns {earned} cr and uses {used} cr. The mine buys {units} water from Vega for {paid} cr and gives them back for nothing. "
+                 f"So {paid} cr of the support went back and were a loan ([312] (4)): {earned} + {support} − {paid} − {used} = {up(worst)} cr. "
+                 f"Somebody types that the mine had sold {units} water to Vega for {paid} cr before that. Then the gift is the mine's own water, all of the support stands, "
+                 f"and the shop shows {earned} + {support} − {used} = {up(shown)} cr. The verdict is unknown.")
+        self.row("805", "Support that went back", up(shown), up(worst), "unknown", "The shop")
 
     def test_805_rounds_find_what_every_combination_finds(self):
         draw, ends, found, added, better = random.Random(805), 0, 0, 0, 0

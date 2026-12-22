@@ -2396,7 +2396,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools from that moment on ([303]), whose goods a loss took ([607] (5)), the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A correction that did not happen leaves the entry that it took back in the books ([204]), with all that follows from it. If a pool then holds too little, the rest came in without a price ([203] (7)). What had been matched with it is matched with the next deal that fits, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)), but never before the books began ([202]). The worst and the best answer of all these cases are its two ends. The answer changes only where something else does: at an entry in its pools or with its party, where a limit in days begins or ends ([318]), and where another price or another kind of party counts ([403], [101]). So it is enough to leave the entry out, and to try one moment between each two of these. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. In each round try every item alone and every two together. Then turn all that hurt the answer alone, or the two that hurt it most, whichever is worse, and look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes, except for items whose consequences never meet ((8)). The best end is found the same way. So up to five open entries are tried in every combination, where one without a time counts as two.
@@ -2476,6 +2476,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | The only purchase | +49 | −10 | `unknown` | The shop |
 | A purchase in two halves | +39.10 | −50 | `unknown` | The shop |
 | A search that stops early | +39.10 | below any number | `unknown` | The shop |
+| Whose plates were lost | +50 | −100 | `unknown` | The shop |
 | A purchase without a time | +40 | −5 | `unknown` | The shop |
 | A sale without a time | +10 | −2 | `unknown` | The shop |
 | Two without a time | +10 | −10 | `unknown` | The shop |
@@ -2484,6 +2485,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A return that nobody can show | −5 | +30 | `unknown` | The shop |
 | A typed sale in front of a real one | +120 | −50 | `unknown` | The shop |
 | A typed purchase in front of a real sale | +80 | −10 | `unknown` | The shop |
+| Support that went back | +25 | −25 | `unknown` | The shop |
 | An opening that nobody can show | +300 | −200 | open | Assets less debts |
 | Stock that nobody counted | +20 | −60 | `unknown` | The shop |
 | One receipt twice | +100 | +50 | yes, at both ends | The result |
@@ -2510,7 +2512,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 15 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 17 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
 
@@ -2519,6 +2521,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a purchase in two halves.** The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = 19 cr, and 50 − 19 = +31 cr. That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr. Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.
 
 > **Example, a search that stops early.** The 90 plates were typed one by one, for 0.10 cr each, and the shop shows +39.10 cr again. A program that turns only 60 of them keeps 40 plates for 100 + 30 × 0.10 = 103 cr. Ten cost 10 × 103 ÷ 40 = 25.75 cr, and 50 − 25.75 = +24.25 cr would look certain. The true end is −50 cr. So it names the 30 entries that it left out. It knows no end for them, and the verdict is `unknown`.
+
+> **Example, whose plates were lost.** The shop buys 30 plates for 300 cr and earns 200 cr with water. A raid takes 30 plates. Somebody types that the mine had bought 30 more for 300 cr just before, so 60 were there. Then half of the loss is the mine's, 300 ÷ 2 = 150 cr, and the shop shows 200 − 150 = +50 cr. Without that purchase all of them were the shop's: 200 − 300 = −100 cr. The verdict is `unknown`.
 
 > **Example, a purchase without a time.** The shop holds 10 plates that cost 10 cr, and sells ten for 50 cr: 50 − 10 = +40 cr. An undated receipt says that 10 more came for 100 cr. It is in no total ([202] (4)). If they were there before the sale, ten plates cost 10 × 110 ÷ 20 = 55 cr, and 50 − 55 = −5 cr. The verdict is `unknown` again. An order that sells five of them last week and five this week gets the same two answers, in the report of this week and in one over both weeks.
 
@@ -2535,6 +2539,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a typed sale in front of a real one.** Somebody types that the shop sold Kestrel 10 crates for 250 cr on day 1. On day 3 the shop really sells Kestrel 10 crates that cost 80 cr, for 200 cr. On day 5 it buys 10 back for 250 cr. That undoes the oldest sale, the typed one ([317] (6)), and the real one stands: 200 − 80 = +120 cr. Without the typed sale the real one is undone, and 200 − 250 = −50 cr. The verdict is `unknown`.
 
 > **Example, a typed purchase in front of a real sale.** The shop sells Vega 10 plates that cost 100 cr, for 90 cr. Somebody types that it had bought 10 from Vega the day before, for 10 cr. Then these go back to Vega ([317] (6)), and 90 − 10 = +80 cr. Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.
+
+> **Example, support that went back.** Vega supports the shop with 60 cr. The shop earns 5 cr and uses 40 cr. The mine buys 10 water from Vega for 50 cr and gives them back for nothing. So 50 cr of the support went back and were a loan ([312] (4)): 5 + 60 − 50 − 40 = −25 cr. Somebody types that the mine had sold 10 water to Vega for 50 cr before that. Then the gift is the mine's own water, all of the support stands, and the shop shows 5 + 60 − 40 = +25 cr. The verdict is `unknown`.
 
 > **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
 

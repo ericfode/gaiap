@@ -1642,7 +1642,7 @@ class Reports(Books):
         self.settles("E30", found, [[[-60, 20]] * 3, [[20, 20]] * 3])
 
     def test_805_a_payment_that_nobody_can_show(self):
-        self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays.")
+        self.says(805, "the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays.")
         sale = event("s", "sell", 2 * DAY, {"goods": [goods("plate", 10, 80)], "by": [line("receivable", 80, lot="claim-1")]}, party="pilot-5", place="aurora", purpose="shop")
         came = event("r", "collect", 4 * DAY, {"from": [{"as": "receivable", "lot": "claim-1"}], "to": [cash(80)]}, party="pilot-5", purpose="shop")
         owing = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 300, lot="loan-1", party="vega")]})
@@ -2495,7 +2495,7 @@ class Reports(Books):
         self.settles("E23", [flows for _, flows, _ in typed], [[-50, 120]] * 2)
 
     def test_805_a_typed_purchase_in_front_of_a_real_sale(self):
-        self.says(805, "Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.", "the deals that it undoes or that undo it ([317] (6))")
+        self.says(805, "Without the typed purchase the shop sold plates of its own: 90 − 100 = −10 cr. The verdict is `unknown`.", "the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4))")
         found = []
         for typed in ([], [{**buy("b", DAY, "plate", 10, 10, party="vega", purpose="shop"), "evidence": []}]):
             self.close(begins(1000, goods("plate", 10, 100, place="aurora")), *typed, sell("s", 2 * DAY, "plate", 10, 90, purpose="shop"),
@@ -2505,7 +2505,7 @@ class Reports(Books):
         self.settles("E47", found[1], ("unknown", [-10, 80], [-10, 80]))
 
     def test_805_a_purchase_without_a_time_that_goes_back(self):
-        self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
+        self.says(805, "the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
         found, bought = [], {**buy("b", DAY, "plate", 10, 10, party="vega", purpose="shop"), "effectiveMs": None}
         given = event("g", "use", 2 * DAY, {"goods": [goods("plate", 10)], "from": {"place": "aurora"}, "into": [{"as": "aid"}]}, place="aurora", party="vega", purpose="shop")
         for leaves, price in ((sell("s", 2 * DAY, "plate", 10, 90, purpose="shop"), 90), (given, 0)):
@@ -2541,8 +2541,39 @@ class Reports(Books):
         self.assertEqual([close, self.answer("pays:purpose:shop")["firm"]], [True, False])
         self.settles("E40", [verdict, flow], ["unknown", True])
 
+    def lost_with_others(self, stock, *rows, earned):
+        self.close(begins(1000, *stock), *rows, earn("e", 5 * DAY, earned, purpose="shop"), shelf(plate=30), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])
+        return [self.both_ways(name)[1:] for name in ("shop", "mine")]
+
+    def test_805_whose_plates_were_lost(self):
+        self.says(805, "whose goods a loss took ([607] (5))", "Without that purchase all of them were the shop's: 200 − 300 = −100 cr.")
+        theirs = {**buy("m", 2 * DAY, "plate", 30, 300, purpose="mine"), "evidence": []}
+        raid = event("x", "lose", 3 * DAY, {"cause": "raid", "goods": [goods("plate", 30)]}, place="aurora")
+        found = self.lost_with_others([], buy("b", DAY, "plate", 30, 300, purpose="shop"), theirs, raid, earned=200)
+        right = [[200 - 300, 200 - 300 // 2], [-300 // 2, 0]]
+        self.assertEqual([close for _, close in found], right)
+        self.settles("E66", [flow for flow, _ in found], right)
+
+    def test_805_a_loss_after_goods_went_back(self):
+        self.says(805, "whose goods a loss took ([607] (5))", "If the purchase did not happen, the sale stands")
+        bought, raid = {**buy("b", DAY, "plate", 30, 300, party="vega", purpose="shop"), "evidence": []}, event("x", "lose", 3 * DAY, {"cause": "raid", "goods": [goods("plate", 10)]}, place="aurora")
+        found = self.lost_with_others([goods("plate", 30, 300, place="aurora")], bought, sell("s", 2 * DAY, "plate", 20, 200, purpose="shop"), raid, earned=100)
+        self.settles("E67", found[0][1], [100 - 100 * 10 // 40, 100])
+
+    def test_805_support_that_went_back(self):
+        self.says(805, "So 50 cr of the support went back and were a loan ([312] (4)): 5 + 60 − 50 − 40 = −25 cr.", "all of the support stands, and the shop shows 5 + 60 − 40 = +25 cr.")
+        support = event("p", "collect", 3 * DAY, {"from": [line("support", 60)], "to": [cash(60)]}, party="vega", purpose="shop")
+        rows = [spend("k", DAY, "upkeep", 40, purpose="shop"), earn("e", DAY + HOUR, 5, party="kestrel", purpose="shop"), support, buy("b", 2 * DAY, "water", 10, 50, party="vega", purpose="mine"),
+                {**sell("s", 3 * DAY, "water", 10, 50, party="vega", purpose="mine"), "evidence": []}, use("g", 4 * DAY, "water", 10, "aid", party="vega", purpose="mine")]
+        ends = []
+        for told in (rows, [row for row in rows if row["id"] != "s"]):
+            self.close(begins(1000, goods("water", 10, 30, place="aurora")), *told, shelf(water=10 * (told is not rows)), purposes=[purpose(name, "standing", "earn") for name in ("shop", "mine")])
+            ends.append([[*self.both_ways(name)[1:]] for name in ("shop", "mine")])
+        self.assertEqual(ends[1], [[[-25, -25], [-25, -25]], [[0, 0], [0, 0]]])
+        self.settles("E68", ends[0], [[[-25, 25], [-25, 25]], [[-30, 0], [-30, 0]]])
+
     def test_805_an_undated_deal_that_comes_back(self):
-        self.says(805, "the deals that it undoes or that undo it ([317] (6)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
+        self.says(805, "the deals, gifts and support that it undoes or that undo it ([317] (6), [312] (4)), and the claims and debts that it pays. Work them out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing.")
         seen = lambda row, day: {**row, "effectiveMs": None, "observedMs": str(day * DAY), "admittedMs": str(day * DAY)}
         sale, gift = sell("s", DAY, "crate", 10, 200, party="kestrel", purpose="shop"), use("g", DAY, "crate", 10, "aid", party="kestrel", purpose="shop")
         back = lambda paid: buy("b", 3 * DAY, "crate", 10, paid, party="kestrel", purpose="shop")
