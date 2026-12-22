@@ -169,7 +169,7 @@ def cuts_agree(page):
 
 def still_open(found, waiting):
     left = {number(line["amount"]) - number(line["settled"]) for line in waiting if "what" in line and all(line[name] == found[name] for name in ("what", "lot", "party", "place", "unit"))}
-    return number(found["amount"]) in left or any("what" not in line for line in waiting)
+    return number(found["amount"]) + number(found.get("givenUp", "0")) in left or any("what" not in line for line in waiting)
 
 
 def findings_ask(page):

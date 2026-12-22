@@ -33,6 +33,7 @@ class World:
         self.stock = {(place, item): [0, 0] for place in PLACES for item in ITEMS}
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
+        self.claims, self.lacking = {}, {}
         self.bought, self.free, self.things, self.tours, self.aside = [], [], {}, {}, []
         self.odd = self.r.choice((0, 0.05, 0.4))
 
@@ -213,6 +214,64 @@ class World:
         way, word = self.pick((("out:lost", "expense:loss:raid"), ("out:missing", "expense:shrinkage"), ("out:used", "expense:supplies"), ("out:given", "expense:aid")))
         money = self.paid(cost, f"cr {cost} asset:stock item={item} > {word} item={item} allocated\n")
         return "lose", self.at(place), f"{money}item:{item} {units} held:free > {way}"
+
+    def nameless(self, place, lot=None, party=None):
+        purpose, *words = self.at(place, lot, party).split()
+        return " ".join(["purpose=-" if self.r.random() < 0.6 else purpose, *words])
+
+    def spoil(self):
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        way, word = self.pick((("out:lost", "expense:loss:raid"), ("out:lost", "expense:loss:raid"), ("out:lost", "expense:waste"), ("out:missing", "expense:shrinkage"), ("out:used", "expense:fuel")))
+        money = self.paid(cost, f"cr {cost} asset:stock item={item} > {word} item={item} allocated\n")
+        return "lose", self.nameless(place), f"{money}item:{item} {units} held:free > {way}"
+
+    def mark(self):
+        place, item = self.shelf()
+        cost = self.stock[place, item][1]
+        if not cost:
+            return self.buy()
+        less = self.r.randint(1, cost)
+        self.stock[place, item][1] -= less
+        return "mark", self.nameless(place), f"cr {less} asset:writedown item={item} > expense:impairment:price item={item} estimated"
+
+    def regain(self):
+        place, item, units, worth = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 20), self.r.randint(1, 200)
+        if self.r.random() < 0.4:
+            return "recover", self.nameless(place, party="vega"), f"cr {worth} revenue:recovery item={item} > asset:cash place=treasury"
+        self.put(place, item, units, worth)
+        return "recover", self.nameless(place), f"cr {worth} revenue:recovery item={item} > asset:stock item={item}\nitem:{item} {units} in:salvaged > held:free"
+
+    def trust(self):
+        lot, party, price = f"claim-{self.r.randint(1, 5)}", self.pick(PARTIES), self.r.randint(1, 400)
+        self.claims[lot, party] = self.claims.get((lot, party), 0) + price
+        return "sell", self.at(self.pick(PLACES), lot, party), f"cr {price} revenue:service lot=- > asset:receivable"
+
+    def forgive(self):
+        owed = [key for key, left in self.claims.items() if left]
+        if not owed:
+            return self.trust()
+        lot, party = self.pick(owed)
+        part = self.r.randint(1, self.claims[lot, party])
+        way = self.pick(("asset:receivable > expense:credit", "asset:receivable > expense:credit", "asset:allowance > expense:credit", "asset:receivable > asset:cash place=treasury lot=-"))
+        self.claims[lot, party] -= 0 if "allowance" in way else part
+        return "forgive", self.nameless(self.pick(PLACES), lot, party), f"cr {part} {way}"
+
+    def lacks(self, name):
+        known = [key for key, (left, *_) in self.lacking.items() if left]
+        if known and self.r.random() < 0.4:
+            key = self.pick(known)
+            left, place, item = self.lacking[key]
+            part = self.r.randint(1, left)
+            self.lacking[key][0] -= part
+            way = self.pick(("expense:loss:theft", "expense:goods", "expense:shrinkage"))
+            return "clear", self.nameless(place), f"cr {part} equity:unidentified item={item} > {way} item={item} clears={key}:0"
+        place, item = self.shelf()
+        units, cost = self.take(place, item)
+        if not cost:
+            return self.buy()
+        self.lacking[name] = [cost, place, item]
+        return "count", self.nameless(place), f"cr {cost} asset:stock item={item} > equity:unidentified item={item} unexplained\nitem:{item} {units} held:free > out:missing unexplained"
 
     def found(self):
         place, item, units = self.pick(PLACES), self.pick(ITEMS), self.r.randint(1, 9)
@@ -395,6 +454,8 @@ ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gai
 
 
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
+HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks")
+SAID = ("receipt", "lacks")
 
 
 def distinct(row):
@@ -507,10 +568,10 @@ def book(seed, size=60, only=None, weeks=True):
         hour += r.choice((0, 0, 0, 1, 2, 5))
         act = "strange" if r.random() < world.odd else r.choice(acts)
         name = f"{r.choice(('gift', 'loan')) if act == 'receipt' else act}-{r.randint(100, 999)}-{number}"
-        made = world.receipt(name) if act == "receipt" else getattr(world, act)()
+        made = getattr(world, act)(*[name] * (act in SAID))
         for part, (kind, at, moves) in enumerate(made if isinstance(made, list) else [made]):
-            undated = act != "receipt" and r.random() < 0.03
-            journal.add(f"{name}-{part}" if part else name, None if undated else hour, kind, at, moves, known=hour + r.choice((0, 0, 0, 3, 40)) if act != "receipt" else hour,
+            undated = act not in SAID and r.random() < 0.03
+            journal.add(f"{name}-{part}" if part else name, None if undated else hour, kind, at, moves, known=hour + r.choice((0, 0, 0, 3, 40)) if act not in SAID else hour,
                 evidence=r.random() < 0.9)
             if not distinct(journal.rows[-1]):
                 journal.rows.pop()

@@ -1017,12 +1017,25 @@
         {
           "required": ["what", "seenMs", "dueMs", "longestMs", "pastLimit"],
           "properties": {
-            "kind": {"enum": ["unfinished-job", "late-shipment", "old-claim", "overdue-debt", "overdue-promise"]},
+            "kind": {"enum": ["unfinished-job", "late-shipment", "overdue-debt", "overdue-promise"]},
             "what": {"$ref": "#/$defs/name"},
             "seenMs": {"$ref": "#/$defs/count"},
             "dueMs": {"$ref": "#/$defs/count-or-none"},
             "longestMs": {"$ref": "#/$defs/count-or-none"},
             "pastLimit": {"type": "boolean"},
+            "rest": false
+          }
+        },
+        {
+          "required": ["what", "seenMs", "dueMs", "longestMs", "pastLimit"],
+          "properties": {
+            "kind": {"enum": ["old-claim"]},
+            "what": {"$ref": "#/$defs/name"},
+            "seenMs": {"$ref": "#/$defs/count"},
+            "dueMs": {"$ref": "#/$defs/count-or-none"},
+            "longestMs": {"$ref": "#/$defs/count-or-none"},
+            "pastLimit": {"type": "boolean"},
+            "givenUp": {"$ref": "#/$defs/count"},
             "rest": false
           }
         },

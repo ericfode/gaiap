@@ -569,6 +569,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             found.more.push(("dueMs", time(row.due)));
             found.more.push(("longestMs", time(longest)));
             found.more.push(("pastLimit", J::Bool(late(scope, row))));
+            if row.told > 0 { found.more.push(("givenUp", big(row.told))); }
             out.push(found);
         }
     }
