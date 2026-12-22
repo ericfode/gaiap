@@ -1,29 +1,30 @@
 #![dialect(Rust)]
 
 mod accounts;
+mod claim;
 mod fact;
 mod flow;
 mod read;
 mod told;
 
 use ledger::model::Names;
-use wire::{R, Sheet, file};
+use wire::{R, file};
 
 pub fn cli(args: &[String]) -> R<String> {
     let rows = read::Rows::new(file(&args[0])?)?;
     let mut names = Names::new();
     let mut register = accounts::Register::new();
     let facts = fact::Facts::read(&rows, &mut names)?;
+    let pilots = claim::pilots(&rows, &mut names)?;
+    let tale = claim::Tale::read(&rows, facts, claim::Teller::new(&mut names, &mut register, &pilots))?;
     let mut out = String::new();
-    let mut sheet = Sheet::new();
-    for fact in &facts.all {
-        let told = match fact.line { Some(at) => told::Told::read(&mut sheet, rows.line("events", at))?, None => told::Told::silent() };
-        let flows = flow::Pairing { names: &mut names, register: &mut register, fact, told: &told }.flows();
-        out.push_str(&format!("{} {} {} {}\n", names.text(fact.id), names.text(fact.kind), told.did, names.text(fact.pilot)));
-        for flow in flows {
+    for (at, fact) in tale.facts.all.iter().enumerate() {
+        out.push_str(&format!("{} {} {} named={} rests={:?}\n", names.text(fact.id), names.text(fact.kind), names.text(fact.pilot), names.text(tale.named[at]), tale.rests[at]));
+        for flow in &tale.flows[at] {
             let side = |spot: flow::Spot| format!("{:?}/{}", spot.kind, names.text(spot.name));
-            out.push_str(&format!("    {} {} {} -> {} [{}] {}\n", names.text(flow.unit), flow.amount, side(flow.from), side(flow.to), flow.word, flow.root));
+            out.push_str(&format!("    {} {} {} -> {} [{}] {} {} {:?}\n", names.text(flow.unit), flow.amount, side(flow.from), side(flow.to), flow.word, flow.root, names.text(tale.deals[flow.deal]), flow.early));
         }
     }
+    for doubt in &tale.doubts { out.push_str(&format!("? {} {} {} {}\n", doubt.what, names.text(tale.facts.all[doubt.fact].id), names.text(doubt.unit), doubt.amount)); }
     Ok(out)
 }

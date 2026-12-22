@@ -19,7 +19,7 @@ pub struct Flow {
     pub word: &'static str,
     pub root: i64,
     pub deal: usize,
-    pub teller: Option<usize>,
+    pub early: [bool; 2],
 }
 
 struct Cell {
@@ -33,6 +33,8 @@ struct Cell {
 pub const FOUND: &str = "found";
 pub const MISSING: &str = "missing";
 pub const GUESSED: &str = "guessed";
+pub const BUY: &str = "buy";
+pub const SELL: &str = "sell";
 
 pub struct Pairing<'a> {
     pub names: &'a mut Names,
@@ -41,7 +43,44 @@ pub struct Pairing<'a> {
     pub told: &'a Told,
 }
 
+pub fn carve(flows: &mut Vec<Flow>, most: i128, wanted: impl Fn(&Flow) -> bool) -> Vec<Flow> {
+    let (mut left, mut out) = (most, Vec::new());
+    for flow in flows.iter_mut() {
+        if left <= 0 || !wanted(flow) { continue; }
+        let part = flow.amount.min(left);
+        flow.amount -= part;
+        left -= part;
+        out.push(Flow { amount: part, ..*flow });
+    }
+    flows.retain(|flow| flow.amount != 0);
+    out
+}
+
+pub fn pick(flows: &mut Vec<Flow>, wanted: impl Fn(&Flow) -> bool) -> Vec<Flow> { carve(flows, i128::MAX, wanted) }
+
+pub fn sum(flows: &[Flow], wanted: impl Fn(&Flow) -> bool) -> i128 {
+    let mut all = 0;
+    for flow in flows { if wanted(flow) { all += flow.amount; } }
+    all
+}
+
+impl Spot {
+    pub fn cause() -> Spot { Spot { kind: Kind::Cause, name: NONE } }
+}
+
 impl Flow {
+    pub fn came(unit: Sym, amount: i128, to: Spot, word: &'static str) -> Flow {
+        Flow { unit, amount, from: Spot::cause(), to, word, root: 0, deal: 0, early: [false; 2] }
+    }
+
+    pub fn went(unit: Sym, amount: i128, from: Spot, word: &'static str) -> Flow {
+        Flow { unit, amount, from, to: Spot::cause(), word, root: 0, deal: 0, early: [false; 2] }
+    }
+
+    pub fn moved(unit: Sym, amount: i128, from: Spot, to: Spot) -> Flow {
+        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, early: [false; 2] }
+    }
+
     pub fn comes(&self) -> bool { self.from.kind == Kind::Cause }
 
     pub fn goes(&self) -> bool { self.to.kind == Kind::Cause }
@@ -131,7 +170,7 @@ impl Pairing<'_> {
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
         let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
-        let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, root: 0, deal: 0, teller: None };
+        let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, root: 0, deal: 0, early: [false; 2] };
         if !flow.comes() || !flow.goes() {
             made.push(flow);
         } else if give.root + take.root != 0 && (give.came == FOUND || take.gone == MISSING) {

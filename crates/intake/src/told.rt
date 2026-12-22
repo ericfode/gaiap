@@ -38,7 +38,7 @@ impl Told {
         let mut told = Told {
             did: if tool.is_empty() { String::new() } else { format!("{tool}/{}", word(from, "action")) },
             done: matches!(word(from, "outcome"), "" | "ok" | "acknowledged"),
-            late, lost: signal == "command_uncertain",
+            late, lost: signal == "command_uncertain" || word(from, "outcome") == "ambiguous",
             request: word(from, "requestId").to_string(),
             since: from.get("decisionAtMs").and_then(|v| v.int().ok()).unwrap_or(0) as i64,
             room: word(from, "requestBaseId").to_string(),
@@ -107,6 +107,22 @@ impl Told {
         sum
     }
 
+    pub fn waiting(&self) -> (i128, i128) {
+        let (mut worth, mut tax) = (0, 0);
+        for one in self.results() {
+            let units = match (filled(&one, "quantity_listed"), filled(&one, "quantity"), filled(&one, "order_id")) {
+                (Some(listed), _, _) => units(listed),
+                (None, Some(asked), Some(_)) => units(asked) - units(&field(&one, "quantity_filled")),
+                _ => 0,
+            };
+            let price = filled(&one, "price_each").or_else(|| filled(&self.args, "price_each")).map(centi).unwrap_or(0);
+            let held = filled(&one, "remaining_escrowed").map(centi).unwrap_or(units * price);
+            worth += held.min(units * price);
+            tax += (held - units * price).max(0);
+        }
+        (worth, tax)
+    }
+
     pub fn wanted(&self, key: &str) -> i128 { filled(&self.args, key).map(centi).unwrap_or(0) }
 }
 
@@ -167,8 +183,10 @@ fn listing(one: &J) -> J {
 
 #[derive(Debug, Clone)]
 pub struct Fill {
+    pub said: bool,
     pub own: bool,
     pub buys: bool,
+    pub order: String,
     pub unit: String,
     pub units: i128,
     pub worth: i128,
@@ -197,21 +215,21 @@ impl Told {
             for fill in fills {
                 let units = units(&field(fill, "quantity"));
                 all.push(Fill {
-                    own, buys, unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
+                    said: false, own, buys, order: String::new(), unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
                     party: text(&field(fill, "counterparty")),
                 });
             }
             let worth = filled(one, "total_spent").or_else(|| filled(one, "total_earned"));
             if let Some(worth) = worth {
                 if fills.is_empty() && sold(one) > 0 && (several || !own) {
-                    all.push(Fill { own, buys, unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
+                    all.push(Fill { said: false, own, buys, order: String::new(), unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
                 }
             }
         }
         for one in self.messages("exchange_fill") {
             let units = units(&field(one, "quantity"));
             all.push(Fill {
-                own: !matches!(one.get("factionOrder"), Some(J::Bool(true))), buys: text(&field(one, "side")) == "buy",
+                said: true, order: text(&field(one, "orderId")), own: !matches!(one.get("factionOrder"), Some(J::Bool(true))), buys: text(&field(one, "side")) == "buy",
                 unit: format!("item:{}", text(&field(one, "itemId"))), units, worth: units * centi(&field(one, "priceEach")), bonus: 0,
                 party: text(&field(one, "counterpartyPilotId")),
             });
