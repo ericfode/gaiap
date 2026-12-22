@@ -66,7 +66,7 @@
 
   const openLive = async after => {
     if (!drawn()) return null
-    const { openFilm } = await import('../film/source/film.js')
+    const [{ openFilm }, { alike }] = await Promise.all([import('../film/source/film.js'), import('../film/source/likeness.js')])
     const canvas = document.createElement('canvas'), film = await openFilm(canvas, { width: 320, height: 180 })
     const gl = canvas.getContext('webgl2'), most = Math.round(Math.max(screen.width, screen.height) * devicePixelRatio)
     const live = {
@@ -79,7 +79,7 @@
       draw: (t, { samples = ways[live.way][1], ...look }) => film.draw(t, { samples, most: Math.max(6, samples), ...look }),
     }
     canvas.setAttribute('aria-hidden', 'true')
-    const able = await quickEnough(film, gl, 1)
+    const able = await quickEnough(film, gl, 1) && alike(film)
     for (; able && live.way < ways.length; live.way++) {
       live.fit()
       if (!await quickEnough(film, gl, ways[live.way][1])) continue

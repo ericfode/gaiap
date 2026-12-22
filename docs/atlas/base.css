@@ -24,7 +24,7 @@
 :root[data-theme="dark"] { color-scheme: dark }
 
 * { box-sizing: border-box; min-width: 0 }
-html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100% }
+html { scroll-padding-top: 76px; -webkit-text-size-adjust: 100%; touch-action: manipulation }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.5 Overpass, system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-x: clip }
 h1, h2, h3 { margin: 0; line-height: 1.06; letter-spacing: -0.012em; text-wrap: balance }
 h1 { font-size: clamp(2rem, 5.4vw, 3.75rem); font-weight: 800 }
@@ -36,12 +36,12 @@ code, pre { font-family: "Overpass Mono", ui-monospace, monospace; font-size: 0.
 button, input, select { font: inherit; color: inherit }
 button { cursor: pointer }
 svg { display: block }
-svg text { user-select: none }
+svg text { -webkit-user-select: none; user-select: none }
 :focus-visible { outline: 3px solid var(--trade); outline-offset: 3px; border-radius: 6px }
 
 .fig { container-type: inline-size }
 .fig-draw { width: 100% }
-.fig-draw svg { overflow: visible; max-width: 100%; overflow-anchor: none }
+.fig-draw svg { overflow: visible; max-width: 100%; overflow-anchor: none; -webkit-tap-highlight-color: transparent }
 .fig-draw [data-grab] { display: block; cursor: grab; touch-action: none }
 .fig-draw [data-grab]:active { cursor: grabbing }
 .fig-draw [data-grab][data-way="h"] { touch-action: pan-y }

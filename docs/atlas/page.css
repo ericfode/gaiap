@@ -53,7 +53,7 @@
 .film[data-on] :is(video, canvas) { object-fit: contain }
 .screen canvas { opacity: 0; transition: opacity 0.35s }
 .film[data-live] canvas { opacity: 1 }
-.film[data-on] .screen { cursor: pointer; touch-action: pan-y }
+.film[data-on] .screen { cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent }
 .film[data-live] .screen { cursor: grab }
 .film[data-live] .screen:active { cursor: grabbing }
 .film[data-on]:not([data-awake]) { cursor: none }

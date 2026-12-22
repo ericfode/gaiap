@@ -206,6 +206,22 @@ globalThis.G ??= {}
       go(Array.isArray(change) || 'set' in change ? change : { set: change, ms: 0 })
     })
 
+    let touch = null
+    const hold = event => {
+      if (!touch || !event.cancelable) return
+      const [{ clientX, clientY }] = event.touches
+      touch.ours ||= Math.abs(clientX - touch.x) > Math.abs(clientY - touch.y)
+      if (touch.ours) event.preventDefault()
+    }
+    if (spec.grab) {
+      svg.addEventListener('touchmove', hold, { passive: false })
+      svg.addEventListener('touchstart', ({ target, touches: [{ clientX, clientY }] }) => {
+        const knob = target.closest('[data-grab]')
+        touch = knob && { x: clientX, y: clientY, ours: knob.dataset.way !== 'h' }
+        if (knob) target.addEventListener('touchmove', hold, { passive: false })
+      }, { passive: true })
+    }
+
     svg.addEventListener('pointerdown', event => {
       const target = event.target.closest('[data-grab]')
       if (!target) return

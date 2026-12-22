@@ -72,7 +72,7 @@ const encoder = file => {
   const taken = ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-r', `${rate}`, '-i', '-']
   const quality = ['-c:v', 'libx264', '-preset', options.preset ?? 'medium', '-tune', 'grain', '-crf', options.crf ?? '14', '-pix_fmt', 'yuv420p', '-maxrate', '100M', '-bufsize', '100M', '-x264-params', 'chroma-qp-offset=-6']
   const dither = 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+area'
-  const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
+  const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv']
   const look = ['-vf', `vflip,format=gbrp16le,${dither},format=yuv420p`, ...quality, ...color, '-video_track_timescale', `${rate * beat}`]
   const child = spawn('ffmpeg', ['-y', '-loglevel', 'error', ...taken, ...look, file], { stdio: ['pipe', 'inherit', 'inherit'] })
   return {

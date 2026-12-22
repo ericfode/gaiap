@@ -66,7 +66,7 @@ float grain(vec2 p, float k) {
 }
 vec3 shoulder(vec3 x) {
   float peak = max(max(x.r, x.g), max(x.b, 1e-6));
-  float held = min(peak, 0.7) + 0.3 * tanh(max(peak - 0.7, 0.0) / 0.3);
+  float held = min(peak, 0.7) + 0.3 * tanh(clamp((peak - 0.7) / 0.3, 0.0, 9.0));
   vec3 tone = x * held / peak;
   return mix(tone, vec3(held), 0.92 * (1.0 - exp(-0.16 * max(peak - 0.9, 0.0))));
 }
