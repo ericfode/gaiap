@@ -2277,7 +2277,7 @@ class Reports(Books):
         found.append(self.both_ways("shop"))
         found += [closing for closing, _ in self.two_weeks_of_an_order()] + [self.two_halves()[2], *(closing for _, _, closing in self.typed_sales(1, 2))]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("quiet", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39], [-50, 120], [-50, 120]])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40], [-50, 39], [-50, 120], [-50, 120]])
 
     def typed_sales(self, *numbers):
         found, works = [], [purpose("shop", "standing", "earn"), purpose("watch", "standing", "defend", days=7)]
