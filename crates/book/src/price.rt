@@ -10,6 +10,7 @@ const UNSAID: &str = "Lines without an amount need weights";
 
 #[derive(Debug, Clone, Copy)]
 struct Offer {
+    place: Sym,
     time: u64,
     price: u64,
     depth: u64,
@@ -17,7 +18,7 @@ struct Offer {
 
 pub struct Prices {
     fresh: u64,
-    offers: BTreeMap<(Sym, bool, Sym), Vec<Offer>>,
+    offers: BTreeMap<(Sym, bool, String), Vec<Offer>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -78,8 +79,8 @@ impl Prices {
     pub fn new(names: &mut Names, quotes: &[Quote], fresh: u64) -> Prices {
         let mut offers = BTreeMap::new();
         for q in quotes {
-            let key = (names.intern(&q.item), q.side == "bid", names.intern(&q.place));
-            offers.entry(key).or_insert_with(Vec::new).push(Offer { time: q.at, price: q.price, depth: q.depth.unwrap_or(0) });
+            let key = (names.intern(&q.item), q.side == "bid", q.place.clone());
+            offers.entry(key).or_insert_with(Vec::new).push(Offer { place: names.intern(&q.place), time: q.at, price: q.price, depth: q.depth.unwrap_or(0) });
         }
         Prices { fresh, offers }
     }
@@ -87,20 +88,20 @@ impl Prices {
     pub fn fair(&self, takers: &[Taker], amount: u64, bid: bool, now: Option<u64>) -> R<Vec<Part>> {
         let mut open = open(takers);
         let alike = open.iter().all(|t| !t.solid && t.item == open[0].item);
-        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now)?; }
+        if let (false, Some(now)) = (alike, now) { self.look(&mut open, bid, now, &|_, _| 0)?; }
         fill(takers, amount, &open)
     }
 
-    pub fn test(&self, takers: &mut [Taker], now: Option<u64>) -> R<()> {
-        match now { None => Ok(()), Some(now) => self.look(takers, true, now) }
+    pub fn test(&self, takers: &mut [Taker], now: Option<u64>, toll: &impl Fn(Sym, u64) -> u64) -> R<()> {
+        match now { None => Ok(()), Some(now) => self.look(takers, true, now, toll) }
     }
 
-    fn look(&self, takers: &mut [Taker], bid: bool, now: u64) -> R<()> {
+    fn look(&self, takers: &mut [Taker], bid: bool, now: u64, toll: &impl Fn(Sym, u64) -> u64) -> R<()> {
         for first in 0..takers.len() {
             let item = takers[first].item;
             if item.is_none() || takers[first].units == 0 || takers[..first].iter().any(|t| t.item == item && t.units > 0) { continue; }
             let units: Vec<u64> = takers.iter().map(|t| if t.item == item { t.units } else { 0 }).collect();
-            let (seen, worth) = self.walk(item, bid, units.iter().sum(), now)?;
+            let (seen, worth) = self.walk(item, bid, units.iter().sum(), now, toll)?;
             let (seen, worth) = (split(seen, &units).unwrap_or_default(), split(worth, &units).unwrap_or_default());
             for (i, taker) in takers.iter_mut().enumerate() {
                 if taker.item != item { continue; }
@@ -111,21 +112,23 @@ impl Prices {
         Ok(())
     }
 
-    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64) -> R<(u64, u64)> {
-        let mut found: Vec<Offer> = Vec::new();
-        for (_, offers) in self.offers.range((item, bid, NONE)..=(item, bid, Sym(u32::MAX))) {
+    fn walk(&self, item: Sym, bid: bool, units: u64, now: u64, toll: &impl Fn(Sym, u64) -> u64) -> R<(u64, u64)> {
+        let mut found: Vec<(u64, usize, Offer)> = Vec::new();
+        let near = self.offers.range((item, bid, String::new())..).take_while(|(key, _)| (key.0, key.1) == (item, bid));
+        for (at, (_, offers)) in near.enumerate() {
             let last = offers.iter().map(|offer| offer.time).filter(|time| *time <= now).max();
-            found.extend(offers.iter().copied().filter(|offer| Some(offer.time) == last && now - offer.time <= self.fresh && offer.price > 0));
+            let fresh = offers.iter().filter(|offer| Some(offer.time) == last && now - offer.time <= self.fresh && offer.price > 0);
+            found.extend(fresh.map(|offer| (offer.price - toll(offer.place, offer.price), at, *offer)));
         }
-        found.sort_by_key(|offer| if bid { u64::MAX - offer.price } else { offer.price });
-        let (mut seen, mut worth) = (0u64, 0u128);
-        for offer in found {
+        found.sort_by_key(|(net, at, offer)| if bid { (u64::MAX - net, *at, u64::MAX - offer.price) } else { (*net, *at, offer.price) });
+        let (mut seen, mut sums) = (0u64, BTreeMap::new());
+        for (_, _, offer) in found {
             let some = offer.depth.min(units - seen);
             seen += some;
-            worth += some as u128 * offer.price as u128;
+            *sums.entry(offer.place).or_insert(0u128) += some as u128 * offer.price as u128;
         }
-        require(worth <= MOST, "These prices add up to more than the books can keep")?;
-        Ok((seen, worth as u64))
+        require(sums.values().sum::<u128>() <= MOST, "These prices add up to more than the books can keep")?;
+        Ok((seen, sums.into_iter().map(|(place, sum)| sum as u64 - toll(place, sum as u64)).sum()))
     }
 }
 

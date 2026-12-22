@@ -247,5 +247,7 @@ fn act(b: &mut Books, e: &Event) -> R<()> {
         "count" => facts::count(b, e)?,
         _ => return require(KINDS[e.kind].name == "void", "Unhandled kind of event"),
     }
-    money::settled(b)
+    money::settled(b)?;
+    b.learn();
+    Ok(())
 }

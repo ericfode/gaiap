@@ -172,8 +172,16 @@ A friend gets no more than the goods would still have brought. The rest is a los
 |---|---|---|
 | The bids take all 10 at 1.00 cr | 10.00 | 80.00 − 10.00 = 70.00 |
 | The bids take 4 at 1.00 cr. Nobody bids for the other 6 | 4.00 + 48.00 = 52.00 | 32.00 − 4.00 = 28.00 |
+| The bids take all 10 at 1.00 cr. The last sale there had paid 5 % of fee and tax | 10.00 − 0.50 = 9.50 | 80.00 − 9.50 = 70.50 |
 | Nobody bids | 80.00 | |
 | The bids take all 10 at 9.00 cr | 80.00 | |
+
+| What it would have brought | |
+|---|---|
+| Fee and tax | Come off at the rate that the last own sale at the place of the bid had paid ([306](../STANDARD.md)). A sale of the same moment does not count. No sale there yet: nothing comes off |
+| The way to the bid | Nothing comes off, because no record says what it costs. So the friend got this much at most |
+| What no bid covers | Its cost, marked `allocated`: nobody tested it. What a bid tested is `estimated` |
+| A claim on somebody else | All of it, marked `allocated`: nobody tested whether it would have been paid |
 
 ## Lots
 

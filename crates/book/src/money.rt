@@ -1,3 +1,4 @@
+use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::split;
 use wire::R;
@@ -175,8 +176,9 @@ fn pass(b: &mut Books, from: End, to: End, amount: u64) -> R<()> {
 
 fn strength(b: &Books, from: End, to: End) -> Basis {
     let paid = [from, to].iter().any(|end| ["asset:cash", "asset:restricted"].contains(&b.code(end.cell)));
+    let handed = b.code(to.cell) == "equity:distributed" && b.j.element(from.cell) == Element::Asset;
     let basis = from.basis.max(to.basis);
-    if paid && basis == Basis::Agreed { b.basis } else { basis }
+    if paid && basis == Basis::Agreed { b.basis } else if handed && !paid { basis.max(Basis::Allocated) } else { basis }
 }
 
 pub fn cover(b: &mut Books, from: End, amount: u64) -> R<()> {

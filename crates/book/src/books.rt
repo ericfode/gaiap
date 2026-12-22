@@ -105,6 +105,13 @@ pub struct Trip {
     pub turn: u64,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Toll {
+    time: u64,
+    sold: u64,
+    taken: u64,
+}
+
 #[derive(Debug, Clone)]
 pub enum Old {
     Lot(Sym, Option<Lot>),
@@ -112,6 +119,7 @@ pub enum Old {
     Trip(Trip, Option<(u64, u64)>),
     Gift(Gift, Option<Given>),
     Loan(Sym, Loan),
+    Toll(Sym),
     Moved(u32, u64),
 }
 
@@ -170,6 +178,7 @@ pub struct Books {
     deals: BTreeMap<(Sym, Sym), Vec<Deal>>,
     gifts: BTreeMap<Gift, Given>,
     loans: BTreeMap<Sym, Vec<Loan>>,
+    tolls: BTreeMap<Sym, Vec<Toll>>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     gaps: BTreeMap<(Sym, u32, bool), i128>,
@@ -229,7 +238,7 @@ impl Books {
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
             watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), full: None, idle, prices, times, asked, moved: BTreeMap::new(), trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(),
-            deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(),
+            deals: BTreeMap::new(), gifts: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), pledges: BTreeMap::new(),
         }
     }
@@ -377,6 +386,7 @@ impl Books {
                 Old::Gift(gift, None) => { self.gifts.remove(gift); }
                 Old::Gift(gift, Some(before)) => { self.gifts.insert(*gift, *before); }
                 Old::Loan(event, loan) => { self.lend(*event, *loan, false); }
+                Old::Toll(place) => { if let Some(tolls) = self.tolls.get_mut(place) { tolls.pop(); } }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
             }
         }
@@ -422,7 +432,32 @@ impl Books {
         self.prices.fair(takers, amount, bid, self.now())
     }
 
-    pub fn test(&self, takers: &mut [Taker]) -> R<()> { self.prices.test(takers, self.now()) }
+    pub fn test(&self, takers: &mut [Taker]) -> R<()> { self.prices.test(takers, self.now(), &|place, amount| self.toll(place, amount)) }
+
+    fn toll(&self, place: Sym, amount: u64) -> u64 {
+        let last = self.tolls.get(&place).and_then(|tolls| tolls.iter().rev().find(|toll| Some(toll.time) < self.now()));
+        last.map(|toll| share(amount, toll.sold, toll.taken)).unwrap_or(0)
+    }
+
+    pub fn learn(&mut self) {
+        let Some(time) = self.now() else { return };
+        let (mut sold, mut taken) = (BTreeMap::new(), 0);
+        for step in &self.steps {
+            for (cell, change) in [(step.from, -(step.amount as i128)), (step.to, step.amount as i128)] {
+                match self.code(cell) {
+                    "revenue:goods" => *sold.entry(self.j.cells[cell as usize].at.place).or_insert(0) -= change,
+                    "expense:fee" | "expense:tax" => taken += change,
+                    _ => {}
+                }
+            }
+        }
+        let all = whole(sold.values().sum());
+        for (place, amount) in sold {
+            if amount <= 0 || all == 0 { continue; }
+            self.tolls.entry(place).or_insert_with(Vec::new).push(Toll { time, sold: all, taken: whole(taken).min(all) });
+            self.saved.push(Old::Toll(place));
+        }
+    }
 
     fn now(&self) -> Option<u64> { self.times.get(&self.id).map(|when| when.time) }
 

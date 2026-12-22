@@ -1524,6 +1524,47 @@ class Friends(Case):
         self.assertEqual(self.left(self.SHIP, away, quotes=[quote("hauler", 500, 1)]), {
             "asset:cash treasury": 100000, "equity:distributed pilot-5": 500, "expense:impairment:price aurora hauler ship-1 pilot-5": 7500})
 
+    def test_a_gift_would_have_paid_what_the_last_sale_there_paid(self):
+        gas = [event(f"gas-{place}", "gain", 1, {"how": "mined", "goods": [goods("gas", 9, None)]}, {"place": place}) for place in ("aurora", "quarry")]
+
+        def sale(name, time, place="aurora", amount=2000, **taken):
+            charges = [{"as": word, "amount": str(sum_)} for word, sum_ in taken.items()]
+            return event(name, "sell", time, {"goods": [goods("gas", 1, amount)], "by": [CASH], **({"charges": charges} if charges else {})}, {"place": place, "party": "kestrel"})
+
+        def given(*rows, quotes=(quote("plate", 100, 10),)):
+            left = self.left(self.PLATES, *gas, *rows, self.gift("g", 5, 10), quotes=list(quotes))
+            return left.get("equity:distributed pilot-5", 0), left.get("expense:impairment:price aurora plate pilot-5", 0)
+
+        five, none = sale("a", 2, fee=100), sale("b", 3)
+        void = event("no", "void", 3, {}, known=9, revision=2, corrects="b")
+        for title, rows, wanted in (
+                ("nobody has sold there", [], 1000), ("a fee of 5 %", [five], 1000 - 50), ("a tax counts too", [sale("a", 2, fee=100, tax=100)], 1000 - 100),
+                ("a sale elsewhere", [sale("a", 2, "quarry", fee=100)], 1000), ("the last sale counts", [five, none], 1000), ("and not the first", [sale("a", 2), sale("b", 3, fee=100)], 1000 - 50),
+                ("a sale that never was", [five, none, void], 1000 - 50), ("a sale of the same moment", [sale("a", 5, fee=100)], 1000), ("a later sale", [sale("z", 6, fee=100)], 1000),
+                ("the sum is rounded and not each unit", [sale("a", 2, amount=200, fee=1)], 1000 - 5), ("a fee above the price", [sale("a", 2, fee=3000)], 0),
+                ("one sale at two places", [event("a", "sell", 2, {"goods": [goods("gas", 1, 1000), goods("gas", 1, 1000, place="quarry")], "by": [CASH], "charges": [{"as": "fee", "amount": "100"}]},
+                                                  {"place": "aurora", "party": "kestrel"})], 1000 - 50)):
+            with self.subTest(title):
+                self.assertEqual(given(*rows), (wanted, 8000 - wanted))
+        both = lambda depth: given(five, quotes=[quote("plate", 100, 10), quote("plate", 98, depth, place="borealis")])
+        self.assertEqual(both(10), (980, 8000 - 980))
+        self.assertEqual(both(5), (490 + 500 - 25, 8000 - 965))
+        self.assertEqual(given(sale("a", 2, amount=1000, fee=500), quotes=[quote("plate", 1500, 10)]), (7500, 500))
+        away = event("g", "close", 5, {"into": [{"as": "distributed"}]}, {"lot": "ship-1", "party": "pilot-5"})
+        left = self.left(self.SHIP, *gas, five, away, quotes=[quote("hauler", 500, 1)])
+        self.assertEqual([left["equity:distributed pilot-5"], left["expense:impairment:price aurora hauler ship-1 pilot-5"]], [475, 7525])
+        crates = event("crates", "gain", 1, {"how": "contributed", "goods": [goods("crate", 2, 40)]}, {"place": "aurora", "party": "pilot-6"})
+        swap = event("w", "buy", 3, {"goods": [goods("ore", 1)], "give": [goods("crate", 2)], "back": [{**CASH, "amount": "50"}]}, {"place": "aurora", "party": "vega"})
+        self.assertEqual(given(crates, five, swap), (1000, 7000))
+
+    def test_a_fee_does_not_change_how_one_amount_is_shared(self):
+        gas = event("own", "gain", 1, {"how": "mined", "goods": [goods("gas", 1, None)]}, {"place": "aurora"})
+        sold = event("a", "sell", 2, {"goods": [goods("gas", 1, 2000)], "by": [CASH], "charges": [{"as": "fee", "amount": "1000"}]}, {"place": "aurora"})
+        run = [event("r", "begin", 3, {"as": "run"}, {"lot": "run-1", "place": "aurora"}), event("f", "spend", 3, {"by": [{**CASH, "amount": "48"}], "into": [{"to": "run-1"}]}),
+               event("y", "yield", 4, {"goods": [goods("plate", 1, how="mined"), goods("scrap", 1, how="mined")], "to": {"place": "foundry"}, "final": True}, {"lot": "run-1"})]
+        left = self.left(gas, sold, *run, quotes=[quote("plate", 60, 1), quote("scrap", 4, 1, place="quarry")])
+        self.assertEqual([left["asset:stock foundry plate"], left["asset:stock foundry scrap"]], [45, 3])
+
     def test_money_for_one_night_was_a_loan(self):
         comes = lambda amount=50000, party="pilot-5", word="contributed", time=2, name="in": event(name, "collect", time, {"from": [{"as": word, "amount": str(amount)}], "to": [CASH]}, {"party": party})
         goes = lambda amount, time=5, party="pilot-5", word="distributed", name="out": event(name, "pay", time, {"from": [{**CASH, "amount": str(amount)}], "to": [{"as": word}]}, {"party": party})
@@ -2610,8 +2651,9 @@ class Refused(Case):
         self.expect(self.book([START, owed("pilot-5"), spend("credit", "pilot-5")], **ties), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000, "cr revenue:service:berth pilot-5": -90, "cr expense:credit pilot-5": 90})
         note = event("x", "apply", 5, {"from": [{"as": "receivable", "lot": "bill-1", "party": "vega", "amount": "90"}], "to": [{"as": "distributed", "party": "pilot-5"}]})
-        self.expect(self.book([START, owed("vega"), note], **ties), {
-            "cr equity:opening": -100000, "cr asset:cash treasury": 100000, "cr revenue:service:berth vega": -90, "cr equity:distributed pilot-5": 90})
+        entries = self.book([START, owed("vega"), note], **ties)
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 100000, "cr revenue:service:berth vega": -90, "cr equity:distributed pilot-5": 90})
+        self.assertEqual([move["basis"] for move in entries[-1]["moves"]], ["allocated"])
 
     def test_a_lot_says_who_gives(self):
         rules = {"parties": [{"id": "vega", "kind": "independent"}, {"id": "pilot-5", "kind": "related"}]}
@@ -3242,12 +3284,15 @@ class Page(Case):
 
     def test_the_table_of_gifts_to_friends_gives_its_numbers(self):
         rows, cents = self.table(self.text, ("10 plates that cost 80.00 cr go to a friend for nothing", "`distributed`", "`expense:impairment:price`")), self.cents
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 5)
         for told, friend, loss in rows:
             bids = [quote("plate", cents(price), int(units)) for units, price in re.findall(r"take (?:all )?(\d+) at ([\d.]+) cr", told)]
-            self.assertEqual(not bids, told == "Nobody bids")
+            percent = re.findall(r"(\d+) %", told)
+            last = [event("gas", "gain", 1, {"how": "mined", "goods": [goods("gas", 1, None)]}, {"place": "aurora"}), event("last", "sell", 1, {
+                "goods": [goods("gas", 1, 10000)], "by": [CASH], "charges": [{"as": "fee", "amount": f"{part}00"} for part in percent]}, {"place": "aurora"})]
+            self.assertEqual((not bids, not percent), (told == "Nobody bids", "fee" not in told))
             with self.subTest(row=told):
-                cells = balances(self.book([START, Friends.PLATES, Friends.gift(self, "g", 2, 10)], parties=Friends.TIES, quotes=bids))
+                cells = balances(self.book([START, Friends.PLATES, *(last if percent else []), Friends.gift(self, "g", 2, 10)], parties=Friends.TIES, quotes=bids))
                 self.assertEqual((cells["cr equity:distributed pilot-5"], cells.get("cr expense:impairment:price aurora plate pilot-5", 0)), (cents(friend), cents(loss)))
 
     def test_the_table_of_loans_gives_its_numbers(self):
@@ -3315,18 +3360,33 @@ def hopes(bid, quotes):
 class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
-        self.homes, self.fed, self.fares, self.trips, self.deals, self.lent, self.nights = {}, set(), defaultdict(int), [], [], [], []
+        self.homes, self.fed, self.fares, self.trips, self.deals, self.lent, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
-    def reach(self, item, units, side, now):
+    def reach(self, item, units, side, now, keeps=lambda place, amount: amount):
         offers = []
         for place in {quote["place"] for quote in self.quotes}:
             seen = [quote for quote in self.quotes if (quote["item"], quote["side"], quote["place"]) == (item, side, place) and int(quote["atMs"]) <= now]
             newest = max((int(quote["atMs"]) for quote in seen), default=0)
             if now - newest <= 24 * 3600 * 1000:
-                offers += [int(quote["price"]) for quote in seen if int(quote["atMs"]) == newest and quote["price"] != "0" for _ in range(int(quote["depth"] or 0))]
-        taken = sorted(offers, reverse=side == "bid")[:units]
-        return len(taken), sum(taken)
+                prices = [int(quote["price"]) for quote in seen if int(quote["atMs"]) == newest and quote["price"] != "0" for _ in range(int(quote["depth"] or 0))]
+                offers += [(-keeps(place, price), place, -price) if side == "bid" else (price, place, price) for price in prices]
+        taken = sorted(offers)[:units]
+        return len(taken), sum(keeps(spot, sum(abs(price) for _, place, price in taken if place == spot)) for spot in {place for _, place, _ in taken})
+
+    def keeps(self, now):
+        last = lambda place: [due for due in self.dues if due[1] == place and due[0] < now][-1:]
+        return lambda place, amount: amount - sum(near(amount, sold, paid) for _, _, sold, paid in last(place))
+
+    def learn(self, e, before):
+        grown = {key: amount - before.get(key, 0) for key, amount in self.cells.items()}
+        sold, paid = defaultdict(int), sum(amount for key, amount in grown.items() if key.startswith(("cr expense:fee", "cr expense:tax")))
+        for key, amount in grown.items():
+            if key.startswith("cr revenue:goods "):
+                sold[key.split(" ")[2]] -= amount
+        whole = sum(sold.values())
+        if whole > 0:
+            self.dues += [(int(e["effectiveMs"]), place, whole, min(max(paid, 0), whole)) for place, amount in sold.items() if amount > 0]
 
     def fair(self, e, rows, amount, side, costs):
         units, kinds = [int(row.get("units", 1)) for row in rows], [row.get("item") for row in rows]
@@ -3508,6 +3568,7 @@ class Oracle:
         kept, self.force = copy.deepcopy({name: value for name, value in vars(self).items() if name not in ("quotes", "entity", "force")}), force
         try:
             getattr(self, "do_" + e["kind"])(e, e["at"], e["data"])
+            self.learn(e, kept["cells"])
             return True
         except (Short, KeyError):
             vars(self).update(kept)
@@ -3618,7 +3679,8 @@ class Oracle:
         left, loan = units - same, near(cost, units, same)
         net, void = cost - loan, blank - near(blank, units, same)
         self.put("cr", "expense:other" if loan > owed else "revenue:gain", loan - owed, place, item, lot, party)
-        seen, worth = self.reach(item, left, "bid", int(e["effectiveMs"])) if word == "distributed" else (0, 0)
+        now = int(e["effectiveMs"])
+        seen, worth = self.reach(item, left, "bid", now, self.keeps(now)) if word == "distributed" else (0, 0)
         tested = near(net, left, seen)
         ends = {self.key("cr", "equity:distributed", party) if word == "distributed" else self.key("cr", "expense:aid", place, item, lot, party): net - max(tested - worth, 0),
                 self.key("cr", "expense:impairment:price", place, item, lot, party): max(tested - worth, 0)}
@@ -3662,6 +3724,9 @@ class Oracle:
         rows, party = [*d.get("goods", []), *d.get("plant", [])], at.get("party")
         total = int(d.get("total", rows[0].get("amount")))
         self.put("cr", "asset:cash", total, "treasury")
+        for line in d.get("charges", []):
+            self.pay("treasury", int(line["amount"]))
+            self.put("cr", "expense:" + line["as"], int(line["amount"]), at.get("place"), party)
         for ship in d.get("plant", []):
             place, item = self.homes[ship["lot"]]
             units, blank, cost = (self.cells.pop(key, 0) for key in self.home({"place": place}, {"item": item, "lot": ship["lot"]}))
@@ -3829,7 +3894,12 @@ def world(pick, size):
             rows.append(event(name + "v", "void" if void else kind, time, {} if void else json.loads(text), {} if void else at,
                               known=known + pick.randint(0, 50), revision=2, corrects=name))
     more = random.Random(json.dumps(rows))
-    return rows + relays(more) + favours(more)
+    return charged(more, rows + relays(more) + favours(more))
+
+
+def charged(pick, rows):
+    dues = lambda: {"charges": [{"as": word, "amount": str(pick.randint(1, 400))} for word in pick.sample(["fee", "tax"], pick.randint(1, 2))]}
+    return [{**row, "data": {**row["data"], **dues()}} if row["kind"] == "sell" and pick.random() < 0.5 else row for row in rows]
 
 
 PALS, KIN = [(f"pal-{index}a", f"pal-{index}b") for index in range(2)], ["kin-0", "kin-1", *(f"lender-{index}" for index in range(5))]
@@ -4170,6 +4240,23 @@ class Bazaar:
         return self.rows
 
 
+def presents(pick):
+    spots, rows = ["aurora", "quarry", "foundry"], [event("start", "open", 0, {"balances": [{**CASH, "amount": "20000"}]})]
+    for place in spots:
+        shelf = [goods("plate", 60, pick.randint(1, 20000)), goods("gas", 60, 600)]
+        rows.append(event(f"own-{place}", "gain", 1, {"how": "contributed", "goods": shelf}, {"place": place, "party": "kin-1"}))
+    for index in range(pick.randint(4, 14)):
+        time, place, name = pick.randint(1, 12), pick.choice(spots), f"{pick.choice('gsz')}{index:02}"
+        known = time + pick.choice([0, 0, 3, 30])
+        if pick.random() < 0.5:
+            rows.append(event(name, "sell", time, {"goods": [goods("gas", pick.randint(1, 5), pick.randint(1, 3000))], "by": [CASH]}, {"place": place, "party": "vega"}, known=known))
+        else:
+            rows.append(event(name, "use", time, {"goods": [goods("plate", pick.randint(1, 9))], "into": [{"as": "distributed"}]}, {"place": place, "party": "kin-0"}, known=known))
+        if pick.random() < 0.15:
+            rows.append(event(name + "v", "void", time, {}, known=known + pick.randint(0, 30), revision=2, corrects=name))
+    return charged(pick, rows), [quote("plate", pick.randint(1, 400), pick.randint(0, 9), pick.randint(0, 12), place=pick.choice(spots)) for _ in range(12)]
+
+
 def slower(rows, factor):
     clocks = ("effectiveMs", "observedMs", "admittedMs", "atMs")
     return [{**row, **{clock: row[clock] and str(int(row[clock]) * factor) for clock in clocks if clock in row}} for row in rows]
@@ -4202,23 +4289,31 @@ class Random(Case):
         entries = [entry for entry in dated(entries) if night is None or int(entry["effectiveMs"]) <= night]
         return {k: v for k, v in balances(entries).items() if k.startswith(("cr ", "item:", "unpriced:")) and " memo:" not in k}
 
+    def agree(self, seed, pools, rows, quotes, night):
+        with self.subTest(seed=seed, pools=pools):
+            text, books = self.raw(rows, pools=pools, quotes=quotes, parties=TIES), Oracle(pools == "entity", quotes)
+            self.assertEqual(self.money_and_goods(text), books.run(standing(rows)))
+            for night in (night, *(start for start, *_ in books.nights[:2])):
+                past = Oracle(pools == "entity", quotes)
+                past.run([row for row in standing(rows) if int(row["effectiveMs"]) <= night])
+                for start, end, giver, debt, amount in books.nights:
+                    if start <= night < end:
+                        past.cells[giver] += amount
+                        past.cells[debt] -= amount
+                self.assertEqual(self.money_and_goods(text, night), {key: amount for key, amount in past.cells.items() if amount})
+
     def test_random_worlds_agree_with_the_second_books(self):
         for seed in range(200):
             pick = random.Random(seed)
             pools = pick.choice(["place", "entity"])
             factor, size = pick.choice([1, WEEK // 9]), pick.randint(3, 40)
             rows, quotes = slower(world(pick, size), factor), slower(market(pick), factor)
-            with self.subTest(seed=seed, pools=pools):
-                text, books = self.raw(rows, pools=pools, quotes=quotes, parties=TIES), Oracle(pools == "entity", quotes)
-                self.assertEqual(self.money_and_goods(text), books.run(standing(rows)))
-                for night in (pick.randint(1, 40) * factor, *(start for start, *_ in books.nights[:2])):
-                    past = Oracle(pools == "entity", quotes)
-                    past.run([row for row in standing(rows) if int(row["effectiveMs"]) <= night])
-                    for start, end, giver, debt, amount in books.nights:
-                        if start <= night < end:
-                            past.cells[giver] += amount
-                            past.cells[debt] -= amount
-                    self.assertEqual(self.money_and_goods(text, night), {key: amount for key, amount in past.cells.items() if amount})
+            self.agree(seed, pools, rows, quotes, pick.randint(1, 40) * factor)
+
+    def test_random_gifts_agree_with_the_second_books(self):
+        for seed in range(150):
+            pick = random.Random(9000 + seed)
+            self.agree(seed, pick.choice(["place", "entity"]), *presents(pick), pick.randint(1, 12))
 
     def test_prior_plus_appended_equals_a_fresh_replay(self):
         for seed in range(200):
