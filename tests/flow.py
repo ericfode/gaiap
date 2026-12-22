@@ -217,7 +217,8 @@ class Rules(Case):
             (3, "purpose=b place=aurora lot=ask-1", *(line.replace("held:free", "held:reserved") for line in sold("fuel", 10, 10, 30))),
             (4, "purpose=a place=aurora lot=ask-2", *shift(20, aside, back)), (5, "purpose=a place=aurora lot=ask-2", *shift(20, back, aside)), (6, "purpose=a place=aurora", *used("fuel", 5, 5)),
             (7, "purpose=c place=aurora", "cr 4 asset:stock item=fuel > asset:stock item=fuel place=borealis", "item:fuel 4 held:free > held:free place=borealis"),
-            (8, "purpose=c place=aurora", "cr 2 asset:stock item=fuel > expense:loss", "item:fuel 2 held:free > out:lost"))
+            (8, "purpose=c place=aurora", "cr 2 asset:stock item=fuel > expense:loss", "item:fuel 2 held:free > out:lost"), (9, "purpose=a place=borealis", *used("fuel", 1, 1)),
+            (10, "purpose=a place=borealis", "cr 1 expense:supplies > asset:stock item=fuel", "item:fuel 1 out:used > held:free"))
         made.add("e6/r2", 6, "purpose=a place=aurora", "cr 3 expense:supplies > asset:stock item=fuel", "item:fuel 3 out:used > held:free", corrects="e6", known=9)
         self.assertEqual(self.shelves(self.flows(made, policy("a", "b", "c"))), {("fuel", "aurora", None): ("52", "0", "52", "a", "16", "b"), ("fuel", "aurora", "ask-1"): ("30", "0", "30", "b", "0", None),
             ("fuel", "borealis", None): ("4", "0", "4", "c", "0", None)})
