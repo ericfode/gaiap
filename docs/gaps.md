@@ -579,7 +579,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
 | L49 | Did we book all that the game wrote down? An officer takes 90 plates from the store, and a friend lends 90 for the hour of the count | Leader, lender | The logs are read from end to end. A record that moves something and stands in no entry is listed, and it is an open item until somebody books it | [201], [606], [805] | settled, needs a format |
 | L50 | An officer books a sale to a friend as one to a stranger, and names the true receipt. The purse agrees with its count, and the shop surely `pays` | Leader, lender | Each record is compared with the entries that name it: amount, item, place, other side and time. The record is right, and what differs is an open item | [201], [606], [805] | settled, needs a format |
-| L51 | Somebody says that the whole log was read. How can a program tell? | Lender, implementer | The records between two daily balances add up to their difference. Where they do not, a part of the log is missing, and the report names the days | [201] | settled, needs a format |
+| L51 | Somebody says that the whole log was read. How can a program tell? | Lender, implementer | The records between two counts add up to their difference, and for a wallet the log has a count each day. Where they do not, a part of the log is missing, and the report names the days | [201] | settled, needs a format |
 
 <details><summary><b>37 more rows, all settled</b></summary>
 

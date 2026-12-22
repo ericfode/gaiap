@@ -1199,7 +1199,7 @@ class Examples(Text):
                         f"The records in between add up to 75 + 30 − 25 − 7 = {up(moved)} cr, and {morning} + {moved} = {morning + moved}. "
                         f"So the log has a hole on day 3, and {morning + moved} − {next_morning} = {morning + moved - next_morning} cr went through it.")
         self.assertEqual(holes([morning, next_morning], [(at + 1, amount) for at, amount in enumerate(records)], 24), [0])
-        self.has("201", "The records between two daily balances ((7)) add up to their difference. Where they do not, a part of the log is missing, and the report names the days.")
+        self.has("201", "The records between two counts add up to their difference, and for a wallet the log has a count each day ((7)). Where they do not, a part of the log is missing, and the report names the days.")
 
     def test_201_records_beside_entries(self):
         chance, length = random.Random(201), 100

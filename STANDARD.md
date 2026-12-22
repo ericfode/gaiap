@@ -488,8 +488,20 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 5. Save the game's receipts before they expire. The action log keeps 30 days, the [public list of fills](https://game.spacemolt.com/api/market/fills) about 7. An entry whose receipt is gone and was never saved is `asserted`.
 6. Like events may be one entry when they share every cell, the pilot, the purpose and the price, fall inside one facility cycle (100 ticks) of the same period, and nothing else touched those cells in between. The entry takes the time of the last one. Give their number and keep the receipts.
 7. The action log also writes down the balance of every wallet at the start of each UTC day, [since version 0.551.0](https://spacemolt.com/changelog). That is a count ([203]), and it is free.
-8. The game writes down [every movement of credits](https://spacemolt.com/docs/economy), and [all that goes into and out of a faction's store](https://spacemolt.com/docs/storage). Read these logs from end to end, for the group and for each pilot inside, and say whose log was read and since when. The records between two daily balances ((7)) add up to their difference. Where they do not, a part of the log is missing, and the report names the days.
+8. The game writes down [every movement of credits](https://spacemolt.com/docs/economy), and [all that goes into and out of a faction's store](https://spacemolt.com/docs/storage). Read these logs from end to end, for the group and for each pilot inside, and say whose log was read and since when. The records between two counts add up to their difference, and for a wallet the log has a count each day ((7)). Where they do not, a part of the log is missing, and the report names the days.
 9. Put the records beside the entries that name them. Both sides have to agree: amount, item, place, other side and time. The record is right. List what differs, and each record that moved or counted something and stands in no entry and among no private deals ([101] (13)). It happened, so it is an open item until somebody books it ([805]). An entry that names a record which the log should hold, and does not, is `asserted`.
+
+```mermaid
+flowchart LR
+  L["Record in<br/>the game's log"] --> A{{"Does an entry<br/>name it?"}}
+  A -- no --> P{{"Among the<br/>private deals?"}}
+  P -- yes --> N["Nothing to do"]
+  P -- no --> O["Open item"]
+  A -- yes --> B{{"Do both<br/>sides agree?"}}
+  B -- yes --> T["The entry is<br/>supported"]
+  B -- no --> O
+  O -- "somebody books it,<br/>or corrects the entry" --> T
+```
 
 > **Example, borrowed for the count.** The store holds 100 plates. An officer takes 90 out and says nothing. An hour before the count a friend puts 90 in, and an hour after it takes them out again. The count finds 100 − 90 + 90 = 100 plates, just as the books say. The log of the store holds three records that stand in no entry, and the first one names the officer. At worst 100 − 90 = 10 plates are left.
 
