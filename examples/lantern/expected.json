@@ -10,43 +10,38 @@
   "cr asset:stock place=aurora item=filter": "1000",
   "cr asset:stock place=aurora item=fuel": "28800",
   "cr asset:stock place=borealis item=water": "6000",
-  "cr asset:stock place=borealis item=plate": "7667",
-  "cr asset:stock place=borealis item=relic": "48000",
-  "cr asset:stock place=foundry item=plate": "19500",
-  "cr asset:stock place=foundry item=fuel": "10000",
-  "cr asset:stock place=quarry item=ore": "10000",
+  "cr asset:stock place=borealis item=plate": "5383",
+  "cr asset:stock place=borealis item=relic": "40000",
+  "cr asset:stock place=foundry item=plate": "13750",
+  "cr asset:stock place=foundry item=fuel": "8000",
+  "cr asset:stock place=quarry item=ore": "4000",
+  "cr asset:stock place=quarry item=ore lot=offer-ore": "4000",
   "cr asset:stock place=quarry item=fuel": "12000",
   "cr asset:stock place=quarry item=ammo": "3000",
-  "cr asset:writedown place=borealis item=relic": "-8000",
-  "cr asset:plant:building place=foundry lot=hull-1": "18000",
+  "cr asset:plant:building place=foundry lot=hull-1": "12000",
   "cr asset:plant:building:fee place=foundry lot=hull-1": "4500",
   "cr asset:plant place=aurora item=hall lot=aurora-hall": "600000",
-  "cr asset:plant place=aurora item=tank lot=tank-2": "10000",
+  "cr asset:plant place=aurora item=tank lot=tank-2": "8000",
   "cr asset:plant place=aurora item=scout lot=ship:scout-1": "60000",
+  "cr asset:plant place=aurora item=scanner lot=ship:scout-1": "5000",
   "cr asset:plant place=aurora item=scout lot=ship:scout-2": "30000",
   "cr asset:plant place=foundry item=smelter lot=smelter-1": "300000",
   "cr asset:plant place=quarry item=miner lot=ship:miner-1": "120000",
   "cr asset:plant place=quarry item=hauler lot=ship:hauler-2": "180000",
   "cr asset:plant place=quarry item=drone lot=drone-1": "10000",
-  "cr asset:wear place=aurora item=hall lot=aurora-hall": "-10000",
-  "cr asset:wear place=aurora item=scout lot=ship:scout-1": "-6000",
-  "cr asset:wear place=aurora item=scout lot=ship:scout-2": "-600",
-  "cr asset:wear place=foundry item=smelter lot=smelter-1": "-15000",
-  "cr asset:wear place=quarry item=miner lot=ship:miner-1": "-10000",
-  "cr asset:wear place=quarry item=hauler lot=ship:hauler-2": "-6000",
-  "cr asset:wear place=quarry item=drone lot=drone-1": "-2000",
   "cr liability:borrowed lot=loan-1 party=bank": "-80000",
   "cr liability:interest lot=loan-1 party=bank": "-1500",
   "cr liability:payable lot=hauler-2-bill party=yard": "-100000",
   "cr liability:payable lot=upkeep-bill-2 party=yard": "-6000",
-  "cr equity:opening": "-1922500",
-  "cr equity:contributed party=pilot-6": "-38000",
+  "cr equity:opening": "-1917400",
+  "cr equity:contributed party=pilot-6": "-40000",
   "cr equity:distributed party=pilot-1": "2000",
   "cr equity:distributed party=pilot-2": "2000",
   "cr equity:distributed party=pilot-3": "2000",
   "cr equity:distributed party=pilot-4": "2000",
   "cr equity:distributed party=pilot-5": "2000",
-  "cr equity:unidentified place=treasury": "-3100",
+  "cr equity:distributed party=pilot-6": "2000",
+  "cr equity:unidentified:found place=treasury": "-3100",
   "cr revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=guests": "-180000",
   "cr revenue:service:water place=aurora purpose=guest-water actor=pilot-1 party=vega": "-6000",
   "cr revenue:service:repair place=aurora purpose=aurora-upkeep actor=pilot-1 party=vega": "-4000",
@@ -58,15 +53,15 @@
   "cr revenue:goods place=borealis item=plate lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": "-20000",
   "cr revenue:goods place=borealis item=lamp purpose=lamps actor=pilot-4 party=vega": "-40000",
   "cr revenue:goods place=borealis item=tea purpose=night-route actor=pilot-5 party=vega": "-32000",
-  "cr expense:goods place=borealis item=plate purpose=sell-plates actor=pilot-4 party=vega": "59500",
-  "cr expense:goods place=borealis item=plate lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": "15333",
-  "cr expense:goods place=borealis item=lamp purpose=lamps actor=pilot-4 party=vega": "17500",
-  "cr expense:goods place=borealis item=tea purpose=night-route actor=pilot-5 party=vega": "43200",
+  "cr expense:goods place=borealis item=plate purpose=sell-plates actor=pilot-4 party=vega": "43500",
+  "cr expense:goods place=borealis item=plate lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": "10767",
+  "cr expense:goods place=borealis item=lamp purpose=lamps actor=pilot-4 party=vega": "11600",
+  "cr expense:goods place=borealis item=tea purpose=night-route actor=pilot-5 party=vega": "39200",
   "cr expense:fee place=borealis purpose=sell-plates actor=pilot-4 party=vega": "900",
   "cr expense:fee place=borealis lot=ask-1 purpose=sell-plates actor=pilot-4 party=vega": "200",
   "cr expense:fee place=borealis purpose=lamps actor=pilot-4 party=vega": "400",
   "cr expense:fee place=borealis purpose=night-route actor=pilot-5 party=vega": "400",
-  "cr expense:fee:licence place=borealis lot=licence:borealis purpose=sell-plates actor=pilot-1 party=empire": "3000",
+  "cr expense:fee:licence place=borealis lot=licence:borealis purpose=sell-plates actor=pilot-1": "3000",
   "cr expense:fee:toll place=borealis actor=pilot-4 party=empire": "400",
   "cr expense:supplies place=aurora item=water purpose=guest-water actor=pilot-1": "129000",
   "cr expense:supplies place=aurora item=filter purpose=guest-water actor=pilot-1": "5000",
@@ -76,16 +71,12 @@
   "cr expense:upkeep place=aurora purpose=aurora-upkeep actor=pilot-1 party=yard": "12000",
   "cr expense:upkeep place=aurora purpose=fleet actor=pilot-5 party=yard": "2500",
   "cr expense:fuel item=fuel purpose=errands actor=pilot-5": "8000",
-  "cr expense:fuel place=aurora lot=search-1 purpose=deep-search actor=pilot-6": "4000",
-  "cr expense:wear place=aurora lot=search-1 purpose=deep-search actor=pilot-6": "600",
-  "cr expense:wear place=aurora lot=ship:scout-1 purpose=errands actor=pilot-5": "2000",
-  "cr expense:wear place=aurora lot=aurora-hall purpose=aurora-upkeep actor=pilot-1": "10000",
-  "cr expense:wear place=quarry lot=drone-1 purpose=quarry-watch actor=pilot-1": "2000",
-  "cr expense:premium lot=cover:hauler-1 purpose=fleet actor=pilot-1 party=insurer": "7000",
-  "cr expense:loss:pirates place=quarry item=hauler lot=ship:hauler-1 purpose=sell-plates actor=pilot-4": "139500",
-  "cr expense:loss:pirates item=plate lot=trip-3 purpose=sell-plates actor=pilot-4": "12000",
-  "cr expense:loss:pirates lot=trip-3 purpose=sell-plates actor=pilot-4": "3500",
-  "cr expense:impairment:price place=borealis item=relic": "8000",
+  "cr expense:fuel lot=search-1 purpose=deep-search actor=pilot-6": "4000",
+  "cr expense:premium lot=cover:hauler-1 purpose=fleet actor=pilot-1": "7000",
+  "cr expense:loss:pirates place=quarry item=hauler lot=ship:hauler-1 purpose=sell-plates actor=pilot-4": "150000",
+  "cr expense:loss:pirates item=plate lot=trip-3 purpose=sell-plates actor=pilot-4": "8000",
+  "cr expense:loss:pirates lot=trip-3 purpose=sell-plates actor=pilot-4": "2400",
+  "cr expense:impairment:price place=borealis item=relic actor=pilot-1": "8000",
   "cr expense:interest purpose=office party=bank": "1500",
   "cr expense:tax purpose=office actor=pilot-1 party=empire": "4500",
   "cr memo:claimed lot=claim-1 purpose=sell-plates party=insurer": "125000",
@@ -104,131 +95,34 @@
   "borealis plate": "10",
   "borealis relic": "40",
   "foundry plate": "30",
-  "foundry fuel": "25",
+  "foundry fuel": "20",
   "quarry ore": "200",
   "quarry fuel": "30",
   "quarry ammo": "60"
  },
  "results": {
   "guest-water": "47800",
-  "aurora-upkeep": "-1000",
-  "errands": "9500",
-  "sell-plates": "-129933",
-  "lamps": "22100",
-  "night-route": "-11600",
+  "aurora-upkeep": "9000",
+  "errands": "11500",
+  "sell-plates": "-114767",
+  "lamps": "28000",
+  "night-route": "-7600",
   "unassigned": "-8400",
   "borealis-upkeep": "-24000",
-  "quarry-watch": "-4000",
+  "quarry-watch": "-2000",
   "fleet": "-9500",
-  "deep-search": "-4600",
+  "deep-search": "-4000",
   "office": "-6000"
  },
- "net": "-119633",
- "verdicts": {
-  "aurora": "pays",
-  "guest-water": "pays",
-  "errands": "pays",
-  "aurora-tank": "serves",
-  "aurora-upkeep": "serves",
-  "borealis-upkeep": "serves",
-  "fleet": "serves",
-  "office": "serves",
-  "quarry-watch": "serves",
-  "mine-ore": "feeds",
-  "make-plates": "feeds",
-  "fuel-stores": "feeds",
-  "plates": "costs",
-  "sell-plates": "costs",
-  "night-route": "costs",
-  "new-hauler": "unfinished",
-  "deep-search": "unfinished",
-  "lamps": "unknown",
-  "haul-ore": "unknown",
-  "unassigned": "unknown"
- },
- "leaks": [
-  {
-   "story": 1,
-   "kind": "route-loss",
-   "amount": "11600",
-   "purpose": "night-route"
-  },
-  {
-   "story": 2,
-   "kind": "unfinished-job",
-   "amount": "22500",
-   "lot": "hull-1"
-  },
-  {
-   "story": 2,
-   "kind": "over-budget",
-   "amount": "500"
-  },
-  {
-   "story": 3,
-   "kind": "old-claim",
-   "amount": "125000",
-   "lot": "claim-1"
-  },
-  {
-   "story": 3,
-   "kind": "loss",
-   "amount": "139500",
-   "lot": "ship:hauler-1"
-  },
-  {
-   "story": 3,
-   "kind": "loss",
-   "amount": "12000",
-   "lot": "trip-3"
-  },
-  {
-   "story": 3,
-   "kind": "loss",
-   "amount": "3500"
-  },
-  {
-   "story": 4,
-   "kind": "unexplained",
-   "amount": "3100"
-  },
-  {
-   "story": 7,
-   "kind": "idle-time",
-   "amount": "115200000"
-  },
-  {
-   "story": 8,
-   "kind": "still-stock",
-   "amount": "40000",
-   "item": "relic"
-  },
-  {
-   "story": 8,
-   "kind": "loss",
-   "amount": "8000",
-   "item": "relic"
-  },
-  {
-   "story": 9,
-   "kind": "unpriced-input",
-   "amount": "22100",
-   "purpose": "lamps"
-  },
-  {
-   "story": null,
-   "kind": "no-purpose",
-   "amount": "400"
-  }
- ],
+ "net": "-79967",
  "dayThree": {
   "cash": {
    "then": "508600",
    "now": "505000"
   },
   "stock": {
-   "then": "253400",
-   "now": "256400"
+   "then": "233900",
+   "now": "236900"
   },
   "receivables": {
    "then": "9000",
@@ -243,8 +137,8 @@
    "now": "13100"
   },
   "result": {
-   "then": "2600",
-   "now": "2000"
+   "then": "3600",
+   "now": "3000"
   }
  }
 }
