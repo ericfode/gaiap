@@ -1751,7 +1751,11 @@ class Reports(Books):
         self.assertEqual(found[0][1], -80)
         sold, back = sell("s", DAY, "plate", 4, 40, party="pilot-5", purpose="shop"), {**event("v", "void", DAY, {}, known=2 * DAY, corrects="s", revision=2), "evidence": []}
         self.close(begins(1000, goods("plate", 10, 50, place="aurora")), sold, back, count("c", 7 * DAY, 1000), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "bid", 4, 10, DAY)])
-        self.settles("E04", [found[1][1], found[2][1], *self.both_ways("shop")[1:]], [-80, -80, [4 * 4 - 20, 40 - 20], [4 * 4 - 20, 40 - 20]])
+        found += self.both_ways("shop")[1:]
+        self.close(begins(1000), buy("a", HOUR, "water", 10, 40, purpose="shop"), buy("b", 2 * HOUR, "water", 10, 40, purpose="order-1"), sell("s", DAY, "water", 20, 120, party="pilot-5"),
+                   count("c", 7 * DAY, 1040), shelf(water=0), purposes=[purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")])
+        found += self.both_ways("shop")[1:]
+        self.settles("E04", [found[1][1], found[2][1], *found[3:]], [-80, -80, [4 * 4 - 20, 40 - 20], [4 * 4 - 20, 40 - 20], [-40, 60 - 40], [-40, 60 - 40]])
 
     def test_317_half_of_it_comes_back(self):
         self.says(317, "The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr.")
@@ -1765,7 +1769,23 @@ class Reports(Books):
         self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, gives, purposes=[purpose("shop", "standing", "earn")], quotes=[quote("crate", "bid", 3, 10, 0)])
         self.assertEqual([self.net(), self.holds("stock"), self.verdict("shop")], [0, cr(80), "quiet"])
         found.append([low for low, _ in self.both_ways("shop")[1:]])
-        self.settles("E05", found, [[15 - 40] * 2, [-80] * 2, [0] * 2])
+        self.says(805, "At worst the friend never pays. Then the group gave 60 cr for its own crates, and 40 − 100 = −60 cr.")
+        owed = event("s", "sell", DAY, {"goods": [goods("crate", 10, 100)], "by": [line("receivable", 100, lot="claim-1")]}, place="aurora", party="pilot-5", purpose="shop")
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), owed, buy("b", 3 * DAY, "crate", 10, 60, party="pilot-5", purpose="shop"), count("c", 7 * DAY, 940), shelf(crate=10),
+                   purposes=[purpose("shop", "standing", "earn")])
+        self.assertEqual(self.net(), cr(100 - 60))
+        found += [[low for low, _ in self.both_ways("shop")[1:]], int(self.answer("earned")["low"]) // 100]
+        self.settles("E05", found, [[15 - 40] * 2, [-80] * 2, [0] * 2, [40 - 100] * 2, 40 - 100])
+
+    def test_805_a_friend_s_price_without_a_purpose(self):
+        bought, works, found = buy("b", HOUR, "water", 20, 80, purpose="shop"), [purpose("shop", "standing", "earn"), purpose("order-1", "order", "earn")], []
+        for bids in ([], [quote("water", "bid", 9, 10, 2 * DAY)]):
+            self.close(begins(1000), bought, spend("u", DAY, "upkeep", 10, purpose="shop"), sell("s", 2 * DAY, "water", 10, 60, party="pilot-5"), count("c", 7 * DAY, 970), shelf(water=10), purposes=works, quotes=bids)
+            found.append(self.both_ways("shop")[1:])
+        self.assertEqual(found.pop(0), ([-40 - 10, 60 - 40 - 10],) * 2)
+        flows, closing = found[0]
+        self.assertEqual(closing, [-10, 60 - 40 - 10])
+        self.settles("E19", flows, closing)
 
     def test_403_one_offer_for_two_deals(self):
         self.says(403, "For the second ten nobody else had any, so what the friend gave with them is unknown.")
@@ -1856,9 +1876,12 @@ class Reports(Books):
             self.close(begins(1000), first, gone, back, count("c", 7 * DAY, cashed), shelf(water=15), purposes=works)
             found.append(self.both_ways("shop"))
         self.assertEqual(found.pop(0), ("pays", [39, 39], [39, 39]))
+        sold = {**sell("s", DAY, "crate", 10, 100, purpose="shop"), "evidence": []}
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 10, 60, purpose="shop"), count("c", 7 * DAY, 1040), shelf(crate=10), purposes=works)
+        found.append(self.both_ways("shop"))
         found += [closing for closing, _ in self.two_weeks_of_an_order()]
         self.settles("E10", found, [("unknown", [-50, 39], [-50, 39]), ("unknown", [-25, 20], [-25, 20]), ("unknown", [-5, 40], [-5, 40]), ("unknown", [-5, 10], [-5, 10]),
-                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), [-5, 40], [-5, 40]])
+                                    ("unknown", [-5, 30], [-5, 30]), ("costs", [-25, -20], [-25, -20]), ("unknown", [0, 40], [0, 40]), [-5, 40], [-5, 40]])
 
     def two_weeks_of_an_order(self):
         week, works, found = 7 * DAY, [purpose("order-1", "order", "earn"), purpose("mine", "standing", "make", plate=10)], []

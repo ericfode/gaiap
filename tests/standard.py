@@ -712,6 +712,16 @@ class Examples(Text):
                  "What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back",
                  "It paid with money of its own")
 
+    def test_805_a_friend_owes_for_what_is_back(self):
+        cost, price, back = 80, 100, 60
+        shown, worst, given = undone(cost, price, back)["result"], undone(cost, 0, back)["result"], undone(cost, 0)["result"]
+        self.assertEqual([shown - price, given], [worst, 0])
+        self.has("805", f"A friend takes 10 crates that cost {cost} cr for {price} cr, payable later. Two days later the group buys them back for {back} cr. "
+                 f"The sale is undone ([317] (6)), and the difference is a gain: {price} − {back} = {up(shown)} cr. "
+                 f"At worst the friend never pays. Then the group gave {back} cr for its own crates, and {shown} − {price} = {up(worst)} cr.")
+        self.row("805", "What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff",
+                 "It never comes. If it is the price of a sale of this period, that sale brought nothing, even if the goods are back", "All of it comes")
+
     def test_101_a_tie_has_two_ends(self):
         self.row("101", "related", "Outside, but with a tie: shares an operator, an officer or the public roster with the group, has a right to part of what is left in it, or passes goods on to someone who does. "
                  "The same if the group has a right to part of what is left in them", "Count, on their own line. Never set a price ([403])")
@@ -2542,7 +2552,7 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). "
+        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). "
                  "Work both out again: without the entry if at its worst it did not happen, and with it from the start if its time is missing. "
                  "The start is that of the time judged: for an order its beginning, not that of the period ([607] (8)). "
                  "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
