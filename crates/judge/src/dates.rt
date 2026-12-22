@@ -1,4 +1,4 @@
-use crate::{Evidence, Files, Look, Looks, Period, Post, Posted, Row, Sight};
+use crate::{Files, Look, Looks, Period, Row, Sight};
 
 impl Period {
     fn date(self, high: bool, first: u64, last: u64) -> u64
@@ -56,16 +56,6 @@ fn has_stretch(pilots: &[Looks]) -> bool
     false
 }
 
-fn copied(posts: &[Post]) -> Vec<Post>
-    ensures { result ≡ posts.now }
-{
-    let mut out = Vec::new();
-    for &post in posts {
-        out.push(post);
-    }
-    out
-}
-
 impl Files {
     pub(crate) fn period(&self) -> Period
         ensures { result ≡ specs.period_of self.now }
@@ -84,15 +74,5 @@ impl Files {
             out.push(Row { who: pilot.who, sights: pilot.dates(period, high) });
         }
         out
-    }
-
-    pub fn dated(&self, high: bool) -> Evidence
-        ensures { result ≡ specs.dated self.now high }
-    {
-        let mut lists = Vec::new();
-        for list in &self.lists {
-            lists.push(Posted { metric: list.metric, trust: list.trust, posts: copied(&list.posts) });
-        }
-        Evidence { metric: self.metric, period: self.period(), trust: self.trust, rows: self.rows(high), lists }
     }
 }

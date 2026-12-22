@@ -100,8 +100,10 @@ flowchart LR
 | The page says | When |
 |---|---|
 | `agrees` | The difference is at most the limit in the policy, `limits.unexplained`. Usually 1 % of the larger number |
-| `differs` | It is larger, and nothing that happened in those minutes can explain it. A [proven](../crates/judge) rule decides this |
+| `differs` | It is larger, and nothing that happened in those minutes can explain it |
 | `cannot say` | Everything else |
+
+The rule behind `differs` is in [crates/judge](../crates/judge). It takes every history that could have shown these readings, and gives the least and the most that the counter can have risen in between. Both are proven to be exact for all input.
 
 Only pilots who are in both files are compared.
 

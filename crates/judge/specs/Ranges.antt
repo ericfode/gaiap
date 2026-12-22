@@ -35,9 +35,6 @@ Spans range low high = (range.low ≡ Some (pos low)) × (range.high ≡ lifted 
 abbrev pub nothing : Range
 nothing = record { low = Some (pos 0); high = Some (pos 0) }
 
-abbrev pub anything : Range
-anything = record { low = None; high = None }
-
 abbrev pub Adds : Range → Range → ℤ → Type 0
 Adds one other amount = (first second : ℤ) × Holds one first × Holds other second × (amount ≡ first +ℤ second)
 

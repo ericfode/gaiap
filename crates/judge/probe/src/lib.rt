@@ -1,20 +1,9 @@
 #![dialect(Rust)]
 
-use judge::{
-    Act, Claim, Cover, Evidence, Files, Flaw, Item, Kind, Look, Looks, Outcome, Part, Period, Post, Posted, Premise, Presence, Range, Row,
-    Secret, Sight, Spot, Story, Support, Trouble, Trust, Verdict,
-};
-use wire::{J, R, file, n, obj, parse, s};
+use judge::{Claim, Files, Kind, Look, Looks, Outcome, Part, Period, Post, Posted, Range, Spot, Trust, Verdict};
+use wire::{J, R, file, n, parse, s};
 
 const KINDS: [Kind; 7] = [Kind::Profit, Kind::Cash, Kind::Debt, Kind::Custody, Kind::Gaps, Kind::Control, Kind::Unexplained];
-const PREMISES: [Premise; 14] = [
-    Premise::FilesAuthentic, Premise::ShortLag, Premise::JoinedDates, Premise::OnlyGrows, Premise::CounterDated,
-    Premise::CountsOnlyThis, Premise::CountsAllOfThis, Premise::RosterComplete, Premise::ListDated, Premise::SameAmount,
-    Premise::ListOnlyOurs, Premise::ListComplete, Premise::PrivateWithin, Premise::AmountPossible,
-];
-const VERDICTS: [Verdict; 5] = [Verdict::Verified, Verdict::Contradicted, Verdict::Bounded, Verdict::Undetermined, Verdict::Conflict];
-const PRESENCES: [Presence; 3] = [Presence::Always, Presence::Sometimes, Presence::Never];
-const FLAWS: [Flaw; 6] = [Flaw::Disorder, Flaw::TooLarge, Flaw::Backwards, Flaw::JoinedLater, Flaw::JoinedUnseen, Flaw::Disagree];
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() != 1 { return Err("Usage: gaiap judge CALLS".to_string()); }
@@ -27,101 +16,36 @@ pub fn cli(args: &[String]) -> R<String> {
 }
 
 fn answer(call: &[J]) -> R<J> {
-    if call.is_empty() { return Err("A call needs a name".to_string()); }
-    let args = &call[1..];
-    match (call[0].text()?, args.len()) {
-        ("ranges", 1) => ranges(files(&args[0])?),
-        ("judge", 4) => {
-            let it = files(&args[0])?;
-            let outcome = it.judge(claim(&args[1])?);
-            ruled(&it, &outcome, &[], args)
-        }
-        ("rule", 4) => {
-            let mut it = files(&args[0])?;
-            let ruling = it.rule(claim(&args[1])?);
-            ruled(&it, &ruling.outcome, &ruling.rests, args)
-        }
-        ("merged", 3) => match judge::merged(word(&args[0])?, &looks(&args[1])?, &looks(&args[2])?) {
-            Ok(all) => Ok(row(&all)),
-            Err(it) => Ok(trouble(it)),
-        },
-        ("narrowed", 1) => match judge::narrowed(&pilots(&args[0])?) {
-            Ok(all) => Ok(J::Arr(all.iter().map(|it| J::Arr(vec![n(it.who as i128), row(&it.looks)])).collect())),
-            Err(it) => Ok(trouble(it)),
-        },
-        ("rosters", 3) => match Evidence::rosters(period(&args[0])?, args[1].flag()?, &pilots(&args[2])?) {
-            Ok(it) => Ok(J::Arr(vec![n(it.metric as i128), clocks(it.period), trusted(it.trust), rows(&it), J::Arr(Vec::new())])),
-            Err(it) => Ok(trouble(it)),
-        },
-        ("members", 2) => match evidence(&args[0])?.members(&posts(&args[1])?) {
-            Ok(all) => Ok(J::Arr(all.iter().map(|it| s(it.name())).collect())),
-            Err(it) => Ok(trouble(it)),
-        },
-        ("roster_premises", 1) => Ok(J::Arr(evidence(&args[0])?.roster_premises().iter().map(|it| s(it.name())).collect())),
-        ("by_members", 3) => match evidence(&args[0])?.by_members(&posts(&args[1])?, args[2].flag()?) {
-            Ok(all) => Ok(J::Arr(all.iter().map(listed).collect())),
-            Err(it) => Ok(trouble(it)),
-        },
-        ("cover", 2) => covered(args[0].int()?, &args[1]),
-        ("sale", 3) => match Post::sale(7, 9, word(&args[0])?, word(&args[1])?, perhaps(&args[2])?) {
-            Ok(it) => Ok(J::Arr(vec![n(it.who as i128), n(it.at as i128), n(it.amount as i128)])),
-            Err(flaw) => Ok(s(flaw.name())),
-        },
-        ("per", 2) => Ok(shown(range(&args[0])?.per(word(&args[1])?))),
-        ("times", 2) => Ok(shown(range(&args[0])?.times(word(&args[1])?))),
-        ("names", 0) => Ok(names()),
-        (name, _) => Err(format!("No call {name} with {} arguments", args.len())),
-    }
-}
-
-fn ranges(mut it: Files) -> R<J> {
+    let mut it = files(&call[0])?;
+    if call.len() == 2 { return Ok(told(&it.judge(claim(&call[1])?))); }
     let mut all = Vec::new();
     for code in 0..8 {
         it.trust = Trust { only_this: code & 1 > 0, all_of_this: code & 2 > 0, roster_complete: code & 4 > 0 };
-        all.push(match it.judge(Claim::plain(Range::natural())) {
-            Outcome::Judged(found) => shown(Some(found.range)),
-            Outcome::Clash(it) | Outcome::Refused(it) => J::Arr(vec![s(it.flaw.name()), spot(it.spot)]),
-        });
+        all.push(told(&it.judge(Claim::plain(Range::natural()))));
     }
     Ok(J::Arr(all))
 }
 
-fn ruled(it: &Files, outcome: &Outcome, rests: &[Premise], args: &[J]) -> R<J> {
-    let rests = J::Arr(rests.iter().map(|premise| s(premise.name())).collect());
-    let mut fields = match outcome {
-        Outcome::Judged(found) => vec![
-            ("verdict", s(found.verdict.name())), ("range", shown(Some(found.range))),
-            ("agrees", told(it, &found.agrees, args)?), ("differs", told(it, &found.differs, args)?),
-        ],
-        Outcome::Clash(it) => vec![("verdict", s(Verdict::Conflict.name())), ("flaw", s(it.flaw.name())), ("spot", spot(it.spot))],
-        Outcome::Refused(it) => vec![("verdict", J::Null), ("flaw", s(it.flaw.name())), ("spot", spot(it.spot))],
-    };
-    fields.push(("rests", rests));
-    fields.push(("support", match outcome.support() { Support::Within(range) => shown(Some(range)), Support::Disputed => s("disputed"), Support::Missing => s("missing") }));
-    let mut trusts = vec![trusted(it.trust)];
-    for list in &it.lists { trusts.push(trusted(list.trust)); }
-    fields.push(("trust", J::Arr(trusts)));
-    Ok(obj(fields))
+fn told(outcome: &Outcome) -> J {
+    match outcome {
+        Outcome::Judged(found) => J::Arr(vec![s(name(found.verdict)), end(found.range.low), end(found.range.high),
+            end(found.agrees.as_ref().map(|it| it.amount)), end(found.differs.as_ref().map(|it| it.amount))]),
+        Outcome::Clash(it) => J::Arr(vec![s("conflict"), s(it.flaw.name()), spot(it.spot)]),
+        Outcome::Refused(it) => J::Arr(vec![s("refused"), s(it.flaw.name()), spot(it.spot)]),
+    }
 }
 
-fn clocks(it: Period) -> J {
-    J::Arr(vec![n(it.after as i128), n(it.until as i128), n(it.slack as i128)])
+fn name(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Verified => "verified",
+        Verdict::Contradicted => "contradicted",
+        Verdict::Bounded => "bounded",
+        Verdict::Undetermined => "undetermined",
+    }
 }
 
-fn rows(it: &Evidence) -> J {
-    J::Arr(it.rows.iter().map(|row| J::Arr(vec![n(row.who as i128), seen(&row.sights)])).collect())
-}
-
-fn row(looks: &[Look]) -> J {
-    J::Arr(looks.iter().map(|it| J::Arr(vec![n(it.sure as i128), n(it.last as i128), maybe(it.count), maybe(it.since)])).collect())
-}
-
-fn seen(sights: &[Sight]) -> J {
-    J::Arr(sights.iter().map(|it| J::Arr(vec![n(it.at as i128), maybe(it.count), maybe(it.since)])).collect())
-}
-
-fn trouble(it: Trouble) -> J {
-    obj(vec![("flaw", s(it.flaw.name())), ("spot", spot(it.spot))])
+fn end(value: Option<i128>) -> J {
+    match value { None => J::Null, Some(value) => n(value) }
 }
 
 fn spot(it: Spot) -> J {
@@ -133,130 +57,31 @@ fn spot(it: Spot) -> J {
     })
 }
 
-fn listed(it: &Posted) -> J {
-    let entry = |it: &Post| J::Arr(vec![n(it.who as i128), n(it.at as i128), n(it.amount as i128)]);
-    J::Arr(vec![n(it.metric as i128), trusted(it.trust), J::Arr(it.posts.iter().map(entry).collect())])
-}
-
-fn trusted(trust: Trust) -> J {
-    J::Arr(vec![J::Bool(trust.only_this), J::Bool(trust.all_of_this), J::Bool(trust.roster_complete)])
-}
-
-fn told(files: &Files, story: &Option<Story>, args: &[J]) -> R<J> {
-    let Some(story) = story else { return Ok(J::Null) };
-    let secret = match story.secret { None => J::Null, Some(it) => J::Arr(vec![s(it.kind.name()), s(it.fact()), J::Bool(it.adds), n(it.amount as i128)]) };
-    let it = files.dated(story.high);
-    let mut seats = Vec::new();
-    for who in args[2].list()? {
-        let who = word(who)?;
-        let mut stays = Vec::new();
-        for at in 0..word(&args[3])? { stays.push(maybe(it.since(who, at as u128))); }
-        seats.push(J::Arr(vec![n(who as i128), J::Arr(stays)]));
-    }
-    Ok(obj(vec![
-        ("amount", n(story.amount)), ("acts", J::Arr(story.acts.iter().map(act).collect())), ("secret", secret),
-        ("period", clocks(it.period)), ("rows", rows(&it)), ("seats", J::Arr(seats)),
-    ]))
-}
-
-fn act(it: &Act) -> J {
-    J::Arr(vec![n(it.metric as i128), n(it.who as i128), n(it.at as i128), n(it.booked as i128), n(it.counted as i128), n(it.claimed as i128)])
-}
-
-fn covered(line: i128, items: &J) -> R<J> {
-    let mut all = Vec::new();
-    for item in items.list()? {
-        let item = item.list()?;
-        let support = match &item[1] {
-            J::Str(name) if name.as_str() == "disputed" => Support::Disputed,
-            J::Str(_) => Support::Missing,
-            ends => Support::Within(range(ends)?),
-        };
-        all.push(Item { stated: item[0].int()?, support });
-    }
-    let Some(it) = Cover::of(line, &all) else { return Ok(J::Null) };
-    Ok(obj(vec![
-        ("verified", n(it.verified as i128)), ("contradicted", n(it.contradicted as i128)), ("bounded", n(it.bounded as i128)),
-        ("undetermined", n(it.undetermined as i128)), ("conflict", n(it.conflict as i128)), ("unavailable", n(it.unavailable as i128)),
-        ("leftOut", n(it.left_out as i128)),
-    ]))
-}
-
-fn names() -> J {
-    let secret = |kind: Kind, adds: bool| s(Secret { kind, adds, amount: 1 }.fact());
-    obj(vec![
-        ("verdicts", J::Arr(VERDICTS.iter().map(|it| s(it.name())).collect())),
-        ("premises", J::Arr(PREMISES.iter().map(|it| J::Arr(vec![s(it.name()), s(it.meaning())])).collect())),
-        ("flaws", J::Arr(FLAWS.iter().map(|it| s(it.name())).collect())),
-        ("presences", J::Arr(PRESENCES.iter().map(|it| s(it.name())).collect())),
-        ("kinds", J::Arr(KINDS.iter().map(|it| J::Arr(vec![s(it.name()), secret(*it, true), secret(*it, false)])).collect())),
-    ])
-}
-
 fn files(value: &J) -> R<Files> {
     let it = value.list()?;
-    Ok(Files { metric: word(&it[0])?, period: period(&it[1])?, trust: trust(&it[2])?, pilots: pilots(&it[3])?, lists: lists(&it[4])? })
-}
-
-fn evidence(value: &J) -> R<Evidence> {
-    let it = value.list()?;
-    let mut rows = Vec::new();
-    for row in it[3].list()? {
-        let row = row.list()?;
-        rows.push(Row { who: word(&row[0])?, sights: sights(&row[1])? });
-    }
-    Ok(Evidence { metric: word(&it[0])?, period: period(&it[1])?, trust: trust(&it[2])?, rows, lists: lists(&it[4])? })
-}
-
-fn lists(value: &J) -> R<Vec<Posted>> {
-    let mut all = Vec::new();
-    for list in value.list()? {
-        let list = list.list()?;
-        all.push(Posted { metric: word(&list[0])?, trust: trust(&list[1])?, posts: posts(&list[2])? });
-    }
-    Ok(all)
-}
-
-fn period(value: &J) -> R<Period> {
-    let it = value.list()?;
-    Ok(Period { after: word(&it[0])?, until: word(&it[1])?, slack: word(&it[2])? })
-}
-
-fn pilots(value: &J) -> R<Vec<Looks>> {
-    let mut all = Vec::new();
-    for pilot in value.list()? {
+    let clock = it[1].list()?;
+    let period = Period { after: word(&clock[0])?, until: word(&clock[1])?, slack: word(&clock[2])? };
+    let mut pilots = Vec::new();
+    for pilot in it[3].list()? {
         let pilot = pilot.list()?;
-        all.push(Looks { who: word(&pilot[0])?, looks: looks(&pilot[1])? });
+        let mut looks = Vec::new();
+        for look in pilot[1].list()? {
+            let look = look.list()?;
+            looks.push(Look { sure: word(&look[0])?, last: word(&look[1])?, count: perhaps(&look[2])?, since: perhaps(&look[3])? });
+        }
+        pilots.push(Looks { who: word(&pilot[0])?, looks });
     }
-    Ok(all)
-}
-
-fn looks(value: &J) -> R<Vec<Look>> {
-    let mut all = Vec::new();
-    for look in value.list()? {
-        let look = look.list()?;
-        let last = look.len() - 3;
-        all.push(Look { sure: word(&look[0])?, last: word(&look[last])?, count: perhaps(&look[last + 1])?, since: perhaps(&look[last + 2])? });
+    let mut lists = Vec::new();
+    for list in it[4].list()? {
+        let list = list.list()?;
+        let mut posts = Vec::new();
+        for post in list[2].list()? {
+            let post = post.list()?;
+            posts.push(Post { who: word(&post[0])?, at: word(&post[1])?, amount: word(&post[2])? });
+        }
+        lists.push(Posted { metric: word(&list[0])?, trust: trust(&list[1])?, posts });
     }
-    Ok(all)
-}
-
-fn posts(value: &J) -> R<Vec<Post>> {
-    let mut all = Vec::new();
-    for post in value.list()? {
-        let post = post.list()?;
-        all.push(Post { who: word(&post[0])?, at: word(&post[1])?, amount: word(&post[2])? });
-    }
-    Ok(all)
-}
-
-fn sights(value: &J) -> R<Vec<Sight>> {
-    let mut all = Vec::new();
-    for sight in value.list()? {
-        let sight = sight.list()?;
-        all.push(Sight { at: word(&sight[0])?, count: perhaps(&sight[1])?, since: perhaps(&sight[2])? });
-    }
-    Ok(all)
+    Ok(Files { metric: word(&it[0])?, period, trust: trust(&it[2])?, pilots, lists })
 }
 
 fn trust(value: &J) -> R<Trust> {
@@ -266,37 +91,14 @@ fn trust(value: &J) -> R<Trust> {
 
 fn claim(value: &J) -> R<Claim> {
     let it = value.list()?;
-    match (it[0].text()?, it.len()) {
-        ("plain", 2) => Ok(Claim::plain(range(&it[1])?)),
-        ("hidden", 3) => Ok(Claim::hidden(kind(&it[1])?, range(&it[2])?)),
-        ("net", 3) => Ok(Claim::net(range(&it[1])?, range(&it[2])?)),
-        ("part", 5) => Ok(Claim { private: Some(Part { kind: kind(&it[1])?, within: range(&it[2])? }), before: range(&it[3])?, says: range(&it[4])? }),
-        ("whole", 3) => Ok(Claim { private: None, before: range(&it[1])?, says: range(&it[2])? }),
-        (name, _) => Err(format!("No claim {name}")),
-    }
-}
-
-fn kind(value: &J) -> R<Kind> {
-    let name = value.text()?;
-    for kind in KINDS {
-        if kind.name() == name { return Ok(kind); }
-    }
-    Err(format!("No kind {name}"))
+    let private = if it[0].is_null() { None } else { Some(Part { kind: KINDS[word(&it[0])? as usize], within: range(&it[1])? }) };
+    Ok(Claim { private, before: range(&it[2])?, says: range(&it[3])? })
 }
 
 fn range(value: &J) -> R<Range> {
     let it = value.list()?;
     let end = |value: &J| -> R<Option<i128>> { if value.is_null() { Ok(None) } else { Ok(Some(value.int()?)) } };
     Range::between(end(&it[0])?, end(&it[1])?).ok_or_else(|| "No such range".to_string())
-}
-
-fn shown(range: Option<Range>) -> J {
-    let end = |value: Option<i128>| match value { None => J::Null, Some(value) => n(value) };
-    match range { None => J::Null, Some(range) => J::Arr(vec![end(range.low), end(range.high)]) }
-}
-
-fn maybe(value: Option<u64>) -> J {
-    match value { None => J::Null, Some(value) => n(value as i128) }
 }
 
 fn perhaps(value: &J) -> R<Option<u64>> {

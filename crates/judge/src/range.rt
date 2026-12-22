@@ -63,12 +63,6 @@ impl Range {
         Range { low: Some(0), high: Some(0) }
     }
 
-    pub fn anything() -> Range
-        ensures { result ≡ specs.anything }
-    {
-        Range { low: None, high: None }
-    }
-
     pub fn plus(self, other: Range) -> Option<Range>
         ensures exact { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
         ensures none { result ≡ None → ¬ (specs.Small (specs.joined self.low other.low) × specs.Small (specs.joined self.high other.high)) }
@@ -92,14 +86,6 @@ impl Range {
                 (None, None) => 0,
             },
         }
-    }
-
-    pub fn holds(self, amount: i128) -> bool
-        ensures { result ≡ true ↔ specs.Holds self amount }
-    {
-        let above = match self.low { None => true, Some(low) => low <= amount };
-        let below = match self.high { None => true, Some(high) => amount <= high };
-        above && below
     }
 
     pub fn meet(self, other: Range) -> Option<Range>
