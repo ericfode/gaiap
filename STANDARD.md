@@ -562,10 +562,13 @@ flowchart LR
 1. Keep each issued report as it was. Computed again from what was known then, it must come out the same.
 2. The same evidence and the same policy always give the same books. What was booked before plus the corrections equals a fresh start with all evidence.
 3. If only an amount was wrong, book the difference. If the time, or who, where or what for was wrong, take the whole entry back and book it again.
+4. A correction needs a record too ([805]). A changed entry may name the old record again. An entry that is only taken back needs another one, because the old one shows that it happened.
 
 > **Example.** A closed week reported a profit of 12 cr. A fuel receipt of 3 cr for that week arrives. This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.
 
 > **Example, two mistakes.** A fee was booked with 3 cr and was in fact 2 cr. The difference comes back, 3 − 2 = 1 cr. Another fee of 3 cr was for a different purpose. Its 3 cr come back, and 3 cr are booked there.
+
+> **Example, a bill typed away.** The shop earns 20 cr. Vega repairs it for 50 cr, payable later, so the result is 20 − 50 = −30 cr. Somebody takes the bill back and shows nothing for it. The books say +20 cr. At worst the bill stands, and the result is −30 cr. The receipt of the bill does not help: it shows that the bill is there.
 
 ### 205 · Events in one tick
 
@@ -2199,7 +2202,7 @@ flowchart TD
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in, and of the purpose that it came from ([607] (5)) | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
-| Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
+| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
 | Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
@@ -3173,7 +3176,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [201] | One identity per event | Also uncertain results, conflicts, expiring logs and lists, summed events | Forward | A log entry from 31 days ago is gone, and with it the proof of a sale |
 | [202] | Effective, observed, admitted time | The exact edges of a period. Entries without time are listed with their cost and do not stop the close | Forward | One undated entry of 3 cr blocks a whole report |
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A time for each kind of explanation. A first count completes the opening, for money only if it is fresh. Ships are counted like goods, and a count without a record checks nothing | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
-| [204] | Reverse and correct | A table of six cases, when to issue again, and when the whole entry goes back | Forward | A late receipt of 3 cr reads like a new cost of this week |
+| [204] | Reverse and correct | A table of six cases, when to issue again, when the whole entry goes back, and a record for each correction | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first, a write-down later, a count last | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
 | [206] | State the age | One day before or after, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
 | [207] | none | Reset, rollback of an event or of one side of it, new version, swap. One set of books for each epoch | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |

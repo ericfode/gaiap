@@ -357,6 +357,15 @@ def at_worst(sales, inputs):
     return sum(itertools.starmap(tied, sales)) - sum(itertools.starmap(dear, inputs))
 
 
+def revised(versions):
+    seen, possible = set(), [0]
+    for amount, records in versions:
+        shown = records if amount else records - seen
+        possible = [amount] if shown else [*possible, amount]
+        seen |= records
+    return min(possible), possible[-1], max(possible)
+
+
 def for_use(ask, independent=0, related=0, unknown=0, own=0, brought=0, opening=0):
     gave = independent + related + unknown + own
     cost = gave + brought + opening
@@ -907,6 +916,26 @@ class Examples(Text):
         booked, true = 3, 2
         self.has("204", f"A fee was booked with {booked} cr and was in fact {true} cr. The difference comes back, {booked} − {true} = {booked - true} cr. "
                  f"Another fee of {booked} cr was for a different purpose. Its {booked} cr come back, and {booked} cr are booked there.")
+
+    def test_204_a_bill_typed_away(self):
+        earned, bill, right = 20, 50, 5
+        self.has("204", "A correction needs a record too ([805]). A changed entry may name the old record again. "
+                 "An entry that is only taken back needs another one, because the old one shows that it happened.",
+                 f"The shop earns {earned} cr. Vega repairs it for {bill} cr, payable later, so the result is {earned} − {bill} = −{bill - earned} cr.",
+                 f"The books say +{earned} cr. At worst the bill stands, and the result is −{bill - earned} cr.")
+        first = (-bill, {"bill"})
+        self.assertEqual(revised([first]), (-bill, -bill, -bill))
+        self.assertEqual([revised([first, (0, shown)]) for shown in ({"note"}, set(), {"bill"})], [(0, 0, 0), (-bill, 0, 0), (-bill, 0, 0)])
+        self.assertEqual([revised([first, (-right, shown)]) for shown in ({"bill"}, set())], [(-right, -right, -right), (-bill, -right, -right)])
+        draw = random.Random(204)
+        for _ in range(300):
+            versions = [(draw.randint(-3, 3), set(draw.sample("abc", draw.randint(0, 2)))) for _ in range(draw.randint(1, 5))]
+            low, value, high = revised(versions)
+            self.assertTrue(low <= value <= high)
+            self.assertEqual(value, versions[-1][0])
+            self.assertLessEqual({low, high}, {amount for amount, _ in versions} | {0})
+            for amount in (0, 3):
+                self.assertEqual(revised([*versions, (amount, {"d"})]), (amount, amount, amount))
 
     def test_204_a_late_receipt(self):
         profit, fuel = 12, 3
@@ -2403,7 +2432,7 @@ class Examples(Text):
         cash, ship, loan = 100, 500, 300
         worst = lambda counted: (cash if counted else 0) - loan
         self.assertEqual([worst(True), worst(False)], [-200, -300])
-        self.row("805", "Entry or result without a record, or that somebody only asserts",
+        self.row("805", "Entry, correction ([204]) or result without a record, or that somebody only asserts",
                  "It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
         self.has("805", f"The first entry of the books names {cash} cr, a hauler of {ship} cr and a loan of {loan} cr. No record stands behind it, and later somebody counts the {cash} cr. "
                  f"The books show {cash} + {ship} − {loan} = {cash + ship - loan} cr. At worst there was no hauler, and the loan is real: {cash} − {loan} = {up(worst(True))} cr.")

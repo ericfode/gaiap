@@ -687,6 +687,18 @@ class Reports(Books):
         self.assertEqual([store["opening"], store["closing"], store["unpriced"]], ["30", "40", "30"])
         self.assertEqual([self.net(), self.change("unidentified")], [0, 0])
 
+    def test_204_a_bill_typed_away(self):
+        self.says(204, "At worst the bill stands, and the result is −30 cr. The receipt of the bill does not help: it shows that the bill is there.")
+        repair = lambda amount: {"by": [line("payable", amount, lot="bill-1")], "into": [{"as": "upkeep"}]}
+        bill = event("bill", "spend", 2 * DAY, repair(50), place="aurora", party="vega", purpose="shop")
+        again = lambda kind, data, *shown: {**event("again", kind, 2 * DAY, data, known=5 * DAY, corrects="bill", revision=2, place="aurora", party="vega", purpose="shop"), "evidence": list(shown)}
+        found = []
+        for more in ([], [again("void", {}, "note")], [again("spend", repair(5), "receipt-bill")], [again("void", {})], [again("void", {}, "receipt-bill")], [again("spend", repair(5))]):
+            self.close(begins(1000), earn("s", DAY, 20, purpose="shop"), bill, *more, count("c", 7 * DAY, 1020), purposes=[purpose("shop", "standing", "earn")])
+            found.append([[int(self.answer(name)[end]) // 100 for end in ("low", "value", "high")] for name in ("earned", "pays:purpose:shop")])
+        self.assertEqual(found[:3], [[[-30] * 3] * 2, [[20] * 3] * 2, [[15] * 3] * 2])
+        self.settles("E01", found[3:], [[[-30, 20, 20]] * 2] * 2 + [[[-30, 15, 15]] * 2])
+
     def test_204_a_receipt_for_a_closed_week(self):
         self.says(204, "This week shows −3 cr as a correction. The old week now reads 12 as known then and 12 − 3 = 9 as known now.")
         periods = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 8) * DAY)} for first in (0, 7)]
@@ -1515,7 +1527,7 @@ class Reports(Books):
         self.settles("D90", [int(self.answer("solvent")[key]) for key in ("value", "low")], [cr(300), cr(300 - 410)])
 
     def test_805_an_entry_without_a_record(self):
-        self.says(805, "| Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
+        self.says(805, "| Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |")
         told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])

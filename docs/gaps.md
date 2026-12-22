@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 428 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 43 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 72 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -371,6 +371,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T50 | The policy sets the idle limit to one hour. That looks strict, and every round trip is a sale again. Or a price lasts one minute, and no bid can show a loss | Lender, buyer of shares | Where a rule looks for what comes back, the limit is never less than 7 days. Evidence is fresh for a day at least | [318], [206], [805] | settled, needs code |
 | T51 | A friend promises 900 cr if Aurora falls, and the exposure shrinks from 980 cr to 80 | Lender | Insurance counts only from somebody without a tie | [507] | settled, needs a format |
 | T52 | An officer leaves the pilot off the fuel receipt too, and nobody seems to have burned it | Leader, lender | An entry without a pilot belongs to the pilot whose wallet, locker or ship it took from | [108], [1009], [805] | settled, needs code |
+| T53 | An officer types one line that takes back a bill of 50 cr. The bill has a receipt, so the pair looks proven, and the shop `pays` | Lender, leader | A correction needs a record too, and one that only takes back needs another one than the bill. Without it the bill stands at worst | [204], [805] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -652,6 +653,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D97 | A thing for use above the independent price, `close` | At worst worth that price, except for credits that an independent party took for it. Without a price, what a friend took or anybody brought in is worth nothing, and a list names the rest. What the group gave above that was a cost of the period in which it came in. The price nearest to the arrival counts, or the one at the end | The assets have the doubt for goods and ships that were bought, since fa8b990 and aa780e7, if there was a price on that day. Not yet for a right, nor for what was brought in, made, swapped, fetched by a friend or there at the opening. The result has no doubt, and no list names the rest | [805], [403] | settled, needs code |
 | D98 | An opening that nobody can show, `close` | Without a record every debt was there at worst, and of the assets only the money that was counted since. Money that somebody saw only days after the start was found | The first, since aa780e7. Not yet the second: money in an opening of day 3, or in one that was first seen on day 3, raises no doubt | [203], [805] | settled, needs code |
 | D99 | Ships and facilities that nobody counted, `close` | Not checked, like goods. A count names them by `item` and `lot` | The same, since aa780e7. Before, nothing was said about a ship that nobody counted | [203], [805] | settled |
+| E01 | A correction without a record, or an entry taken back on its own old one, `close` and `flow` | At worst it did not happen, and the entry that it takes back stands | The record of the old entry covers it. A bill of 50 cr that somebody types away turns a sure "no" into a sure "yes" | [204], [805] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights
