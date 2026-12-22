@@ -61,13 +61,8 @@ impl Rows {
         let ends = wire::parse(self.first("end"))?;
         if let J::Obj(counts) = &ends {
             for (table, count) in counts {
-                let (count, held) = (count.text()?, self.count(table));
-                if table.as_str() == "postings_in_other_epochs" && count != "0" {
-                    return Err("the export leaves out postings of other epochs. Export every epoch".to_string());
-                }
-                if !table.ends_with("_in_other_epochs") && count != held.to_string() {
-                    return Err(format!("{table}: {held} rows, but the end line says {count}. Export the file again"));
-                }
+                let (count, held) = (count.int()?, self.count(table) as i128);
+                if count != held { return Err(format!("{table}: {held} rows, but the end line says {count}. Export the file again")); }
             }
         }
         Ok(())
@@ -122,7 +117,7 @@ fn quoted(line: &str) -> Option<String> {
 
 pub fn word<'a>(row: View<'a>, key: &str) -> &'a str { row.get(key).and_then(|v| v.text().ok()).unwrap_or("") }
 
-pub fn whole(row: View, key: &str) -> i128 { word(row, key).parse::<i128>().unwrap_or(0) }
+pub fn whole(row: View, key: &str) -> i128 { row.get(key).and_then(|v| v.int().ok()).unwrap_or(word(row, key).parse::<i128>().unwrap_or(0)) }
 
 pub fn moment(row: View, key: &str) -> i64 { whole(row, key) as i64 }
 

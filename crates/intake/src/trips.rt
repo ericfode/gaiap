@@ -116,7 +116,7 @@ impl Story<'_> {
         self.now.at = now.at;
         for (unit, _, _) in &aboard { self.trips.loaded.insert((hold, *unit), now.place); }
         if aboard.len() > 1 || now.place.is_none() { return; }
-        let ship = self.ships.class(self.ships.of(pilot));
+        let ship = self.ships.kind(self.ships.of(pilot));
         let (item, units, from) = aboard[0];
         let new = Way { item, from, to: now.place, ship, trips: 0, units: 0, fuel: 0, fees: 0, time: 0 };
         let way = self.trips.ways.entry((item, from, now.place)).or_insert(new);

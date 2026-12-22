@@ -63,7 +63,7 @@ books.arrive(next())
 
 export const world: World = {
   name: "late",
-  slices: [{ name: "rows", booksMs: START, fromMs: START, untilMs: START + HOUR, takenAtMs: at(1), epoch: "" }],
+  slices: [{ name: "rows", fromMs: START, untilMs: START + HOUR, takenAtMs: at(1) }],
   nowMs: at(1),
   windowHours: 1,
   openedAtMs: OPENED,

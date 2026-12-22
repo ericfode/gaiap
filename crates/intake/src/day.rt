@@ -14,6 +14,7 @@ use crate::worth::Deal;
 pub const HOUR: i64 = 3_600_000;
 pub const OPEN: &str = "open";
 const APART: &str = "the balances of ecdysis changed between two files";
+const HIDDEN: &str = "the balances of ecdysis changed, and the rows that say why have left the database";
 const BELOW: &str = "ecdysis opens this place below zero";
 const RENT: &str = "rent that ecdysis reckons here, and no record says who paid it";
 const GUESTS: &str = "credits of guests that ecdysis reckons here, and no record says where they went";
@@ -126,6 +127,7 @@ impl Story<'_> {
         self.kind = fact.kind;
         self.named = tale.named[at];
         self.flows = std::mem::take(&mut tale.flows[at]);
+        self.ships.class = [tale.class(fact.pilot, at), tale.class(fact.pilot, at + 1)];
         let mut proof = BTreeSet::new();
         for one in tale.rests[at].iter().chain(&[at]) {
             let fact = &tale.facts.all[*one];
@@ -205,32 +207,27 @@ impl Story<'_> {
     }
 
     fn opening(&mut self, rows: &Rows, tale: &mut Tale, start: i64) -> R<()> {
-        let (mut sheet, mut now, mut later) = (Sheet::new(), BTreeMap::new(), BTreeMap::new());
+        let (mut sheet, mut now, mut later, mut hidden) = (Sheet::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         for line in rows.all("balances") {
             let row = sheet.read(line)?;
             if NO_BOOKS.contains(&word(row, "basis")) { continue; }
             let key = (self.names.intern(word(row, "account_id")), self.names.intern(word(row, "unit")));
-            let before = whole(row, "opening_scaled") + whole(row, "before_scaled");
-            *now.entry(key).or_insert(0) += before;
-            *later.entry(key).or_insert(0) += before + whole(row, "within_scaled");
+            let (before, within) = (whole(row, "before_scaled"), whole(row, "within_scaled"));
+            for (sums, amount) in [(&mut now, before), (&mut hidden, within), (&mut later, before + within)] { *sums.entry(key).or_insert(0) += amount; }
         }
+        for leg in tale.facts.all.iter().flat_map(|fact| fact.legs.iter()) { *hidden.entry((leg.account, leg.unit)).or_insert(0) -= leg.amount; }
         let first = self.periods.is_empty();
         let old = std::mem::replace(&mut self.closing, later);
         for (key, amount) in &old { *now.entry(*key).or_insert(0) -= amount; }
-        let mut sums: Sums = BTreeMap::new();
-        for ((account, unit), amount) in now {
-            let found = self.register.find(self.names, account, unit != self.cr);
-            if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
-            let name = if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
-            *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;
-        }
+        let (mut sums, hidden) = (self.placed(now), self.placed(hidden));
         let id = self.names.intern(&if first { "opening".to_string() } else { format!("opening:{start}") });
         self.slots.clear();
         self.proof.clear();
         self.now = Now { id, at: start, seen: start, place: NONE, purpose: NONE, actor: NONE };
-        if !first {
-            for ((to, unit), amount) in std::mem::take(&mut sums) {
-                self.ask(APART, to.name, unit, amount);
+        for (what, all) in [(APART, if first { Sums::new() } else { std::mem::take(&mut sums) }), (HIDDEN, hidden)] {
+            for ((to, unit), amount) in all {
+                self.ask(what, to.name, unit, amount);
+                if first { *sums.entry((to, unit)).or_insert(0) += amount; continue; }
                 let flow = if amount > 0 { Flow::came(unit, amount, to, FOUND) } else { Flow::went(unit, -amount, to, MISSING) };
                 self.gaps.push(Gap { now: self.now, proof: Vec::new(), flows: vec![flow] });
             }
@@ -241,9 +238,20 @@ impl Story<'_> {
             for flow in pick(flows, |flow| flow.word == OPEN) { *sums.entry((flow.own(), flow.unit)).or_insert(0) += flow.signed(); }
         }
         self.guests_at_start(&mut sums);
-        self.ships_at_start(rows)?;
+        self.ships_at_start(tale);
         self.stand(sums);
         Ok(())
+    }
+
+    fn placed(&mut self, balances: BTreeMap<(Sym, Sym), i128>) -> Sums {
+        let mut sums = Sums::new();
+        for ((account, unit), amount) in balances {
+            let found = self.register.find(self.names, account, unit != self.cr);
+            if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
+            let name = if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
+            *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;
+        }
+        sums
     }
 
     fn at_base(&mut self, plant: Sym) -> Sym {

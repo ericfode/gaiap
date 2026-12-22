@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
-use wire::{J, R, Sheet, obj, s};
+use wire::{J, obj, s};
 use crate::accounts::Kind;
-use crate::claim::{CASUALTY, PAYOUT};
+use crate::claim::{CASUALTY, PAYOUT, Tale};
 use crate::day::OPEN;
 use crate::flow::{FOUND, Flow, Spot, pick, sum};
 use crate::pass::LENT;
-use crate::read::{Rows, word};
 use crate::story::{Lot, Now, Story, txt};
 use crate::told::{bag, field, list, text};
 
@@ -30,6 +29,7 @@ pub struct Ships {
     pub flown: BTreeMap<Sym, Vec<(i64, Sym)>>,
     pub waiting: BTreeSet<Sym>,
     known: BTreeMap<String, Sym>,
+    pub class: [Sym; 2],
     classes: BTreeMap<Sym, String>,
     lost: BTreeMap<Sym, Loss>,
     covers: BTreeMap<Sym, (Sym, i64)>,
@@ -40,14 +40,14 @@ pub struct Ships {
 impl Ships {
     pub fn new() -> Ships {
         Ships {
-            flown: BTreeMap::new(), waiting: BTreeSet::new(), known: BTreeMap::new(), classes: BTreeMap::new(), lost: BTreeMap::new(), covers: BTreeMap::new(),
+            flown: BTreeMap::new(), waiting: BTreeSet::new(), known: BTreeMap::new(), class: [NONE; 2], classes: BTreeMap::new(), lost: BTreeMap::new(), covers: BTreeMap::new(),
             gone: BTreeSet::new(), given: BTreeMap::new(),
         }
     }
 
     pub fn of(&self, pilot: Sym) -> Sym { self.flown.get(&pilot).and_then(|log| log.last()).map(|one| one.1).unwrap_or(NONE) }
 
-    pub fn class(&self, ship: Sym) -> String { self.classes.get(&ship).cloned().unwrap_or("ship".to_string()) }
+    pub fn kind(&self, ship: Sym) -> String { self.classes.get(&ship).cloned().unwrap_or("ship".to_string()) }
 }
 
 impl Story<'_> {
@@ -66,23 +66,15 @@ impl Story<'_> {
         J::Obj(line)
     }
 
-    pub fn ships_at_start(&mut self, rows: &Rows) -> R<()> {
-        let mut sheet = Sheet::new();
-        let mut classes = BTreeMap::new();
-        for line in rows.all("sights") {
-            let row = sheet.read(line)?;
-            classes.entry(self.names.intern(word(row, "pilot_id"))).or_insert(word(row, "ship_class").to_string());
-        }
+    pub fn ships_at_start(&mut self, tale: &Tale) {
         let mut plant = Vec::new();
         for pilot in std::mem::take(&mut self.ships.waiting) {
             let lot = self.names.intern(&format!("ship:{}", self.names.text(pilot)));
-            let class = classes.get(&pilot).cloned().unwrap_or_default();
+            let class = self.text(tale.class(pilot, 0)).to_string();
             plant.push(self.priceless(lot, &class));
             self.flies(pilot, lot);
         }
         if !plant.is_empty() { self.put("ships", "open", NONE, NONE, vec![("plant", J::Arr(plant))]); }
-        for (pilot, class) in classes { if !self.ships.flown.contains_key(&pilot) { self.ships.classes.insert(pilot, class); } }
-        Ok(())
     }
 
     fn arrive(&mut self) {
@@ -90,7 +82,7 @@ impl Story<'_> {
         let mut mine = pick(&mut self.flows, |flow| flow.word == OPEN);
         if !self.ships.flown.contains_key(&pilot) {
             let lot = self.names.intern(&format!("ship:{}", self.names.text(pilot)));
-            let class = self.ships.class(pilot);
+            let class = self.text(self.ships.class[0]).to_string();
             let line = self.priceless(lot, &class);
             self.flies(pilot, lot);
             self.put("joined/ship", "gain", NONE, pilot, vec![("how", s("contributed")), ("plant", J::Arr(vec![line]))]);
@@ -116,6 +108,7 @@ impl Story<'_> {
             let (stored, id, item) = (self.told.named(&["stored_ship_id", "old_ship_id"]), self.told.named(&["active_ship_id", "ship_id", "id"]), self.told.named(&["class_id"]));
             if !stored.is_empty() { self.ships.known.insert(stored, old); }
             let id = if id.is_empty() { self.text(self.now.id).to_string() } else { id };
+            let item = if item.is_empty() { self.text(self.ships.class[0]).to_string() } else { item };
             lot = if buys { self.bought(&id, &item) } else { self.unknown(&id, &item) };
             self.flies(pilot, lot);
         }
@@ -220,7 +213,8 @@ impl Story<'_> {
         let number = self.ships.given.entry(pilot).or_insert(1);
         *number += 1;
         let lot = self.names.intern(&format!("ship:{}:{number}", self.names.text(pilot).to_string()));
-        let line = if kind == "open" { self.priceless(lot, "") } else { self.vessel(lot, "") };
+        let class = self.text(self.ships.class[1]).to_string();
+        let line = if kind == "open" { self.priceless(lot, &class) } else { self.vessel(lot, &class) };
         self.lots.insert(lot, Lot { kind: "plant", place: self.now.place, party: NONE });
         let party = if kind == "open" { NONE } else { self.names.intern("reserve") };
         let mut data = vec![("plant", J::Arr(vec![line]))];

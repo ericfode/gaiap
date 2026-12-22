@@ -21,7 +21,6 @@ pub struct Fact {
     pub id: Sym,
     pub seq: i64,
     pub at: i64,
-    pub received: i64,
     pub witness: Sym,
     pub also: Sym,
     pub kind: Sym,
@@ -29,6 +28,7 @@ pub struct Fact {
     pub order: Sym,
     pub base: Sym,
     pub place: Sym,
+    pub class: Sym,
     pub line: Option<usize>,
     pub legs: Vec<Leg>,
 }
@@ -36,8 +36,6 @@ pub struct Fact {
 pub struct Facts {
     pub all: Vec<Fact>,
     pub number: BTreeMap<Sym, usize>,
-    pub received: BTreeMap<i64, i64>,
-    pub snapshot: i64,
     pub bases: BTreeSet<Sym>,
     pub systems: BTreeMap<Sym, Sym>,
 }
@@ -56,11 +54,7 @@ pub fn seq(id: &str) -> i64 {
 impl Facts {
     pub fn read(rows: &Rows, names: &mut Names) -> R<Facts> {
         let mut sheet = Sheet::new();
-        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), received: BTreeMap::new(), snapshot: moment(sheet.read(rows.first("export"))?, "snapshot_ms"), bases: BTreeSet::new(), systems: BTreeMap::new() };
-        for line in rows.all("game_facts") {
-            let row = sheet.read(line)?;
-            facts.received.insert(moment(row, "seq"), moment(row, "received_at_ms"));
-        }
+        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), bases: BTreeSet::new(), systems: BTreeMap::new() };
         for (at, line) in rows.all("events").iter().enumerate() {
             let row = sheet.read(line)?;
             let id = names.intern(word(row, "event_id"));
@@ -73,6 +67,7 @@ impl Facts {
             fact.order = names.intern(word(row, "order_id"));
             fact.base = names.intern(word(row, "base_id"));
             fact.place = names.intern(place);
+            fact.class = names.intern(word(row, "ship_class"));
             let (base, system) = (fact.base, names.intern(word(row, "system_id")));
             if !base.is_none() { facts.bases.insert(base); }
             if !base.is_none() && !system.is_none() { facts.systems.insert(base, system); }
@@ -132,14 +127,11 @@ impl Facts {
 
     fn open(&mut self, names: &Names, id: Sym, witness: Sym, at: i64) -> usize {
         if let Some(own) = self.number.get(&id) { return *own; }
-        let received = if witness.is_none() { self.snapshot } else { self.heard(names, witness) };
         self.all.push(Fact {
-            id, seq: seq(names.text(id)), at, received: received.max(at), witness, also: NONE, kind: NONE, pilot: NONE, order: NONE, base: NONE, place: NONE,
+            id, seq: seq(names.text(id)), at, witness, also: NONE, kind: NONE, pilot: NONE, order: NONE, base: NONE, place: NONE, class: NONE,
             line: None, legs: Vec::new(),
         });
         self.number.insert(id, self.all.len() - 1);
         self.all.len() - 1
     }
-
-    pub fn heard(&self, names: &Names, id: Sym) -> i64 { self.received.get(&seq(names.text(id))).copied().unwrap_or(self.snapshot) }
 }

@@ -99,6 +99,11 @@ impl Tale {
         Ok(tale)
     }
 
+    pub fn class(&self, pilot: Sym, from: usize) -> Sym {
+        let own = self.by.get(&pilot).map(|all| all.as_slice()).unwrap_or(&[]);
+        own[own.partition_point(|at| *at < from)..].iter().map(|at| self.facts.all[*at].class).find(|class| !class.is_none()).unwrap_or(NONE)
+    }
+
     fn hold(&mut self, names: &Names, claim: Claim) {
         if self.settle(names, &claim) || claim.reach == Reach::Hour && self.retell(&claim) { return; }
         if claim.reach == Reach::Near && claim.flows.len() > 1 {
