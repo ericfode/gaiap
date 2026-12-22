@@ -73,14 +73,14 @@ A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. L
 
 ### Can I rely on it? · `trust`
 
-**805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ (credits received + credits paid). Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark. Gaps show only where somebody counts, so the page also says what was counted, and when.
+**805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ all credits that came in or went out, the unexplained ones too. Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark. Gaps show only where somebody counts, so the page also says what was counted, and when.
 
 Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would count like this:
 
 | Missing, found | Gaps | Share | Books |
 |---|---:|---:|---|
-| 10 cr, 6 cr | 16 | 16 ÷ 2,400 = 0.67% | `sound` |
-| 20 cr, 10 cr | 30 | 30 ÷ 2,400 = 1.25% | `unsure` |
+| 12 cr, 8 cr | 20 | 20 ÷ 2,420 = 0.83% | `sound` |
+| 20 cr, 12 cr | 32 | 32 ÷ 2,432 = 1.32% | `unsure` |
 
 **Do:** If the books are `unsure`, answer `ask` before you act on a small difference.
 

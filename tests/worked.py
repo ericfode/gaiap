@@ -524,11 +524,13 @@ def earned_and_kept():
             "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Paid for one more hauler": [total("cash", "investing")], "More in the purse": purse()["Change of the purse"]}
 
 
+def went(side, item, job=None):
+    return Fraction(sum(int(row["amount"]) for row in REPORT["went"]["credits"][side]["rows"] if row["item"] == item and job in (None, row["job"])), 100)
+
+
 @drawn("| Section | You ask |")
 def ten_answers():
-    out = {use["use"]: money(use, "amount") for use in REPORT["went"]["credits"]["out"]["rows"] if use["use"] != "fuel"}
-    fuel = sum(money(use, "amount")[0] for use in REPORT["went"]["credits"]["out"]["rows"] if use["use"] == "fuel")
-    return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [*money(REPORT["went"]["credits"]["in"]["rows"][0], "amount"), *out["hauler"], fuel, *out["fee"]],
+    return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [went("in", "plate"), went("out", "hauler"), went("out", "fuel"), went("out", None)],
             "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [], "`stock`": [],
             "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": [], "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
 
@@ -606,8 +608,8 @@ def make_or_buy(units, bought, made):
 
 @told('  V["Vega"]')
 def arrows(sold, *paid):
-    rows = {(row["job"], row["use"]): money(row, "amount")[0] for row in REPORT["went"]["credits"]["out"]["rows"]}
-    same([*money(REPORT["went"]["credits"]["in"]["rows"][0], "amount"), *(rows.pop(use) for use in (("sell-plates", "fuel"), ("bring-ore", "fuel"), ("smelt", "fee"))), *rows.values()], [sold, *paid])
+    uses = [("fuel", "sell-plates"), ("fuel", "bring-ore"), (None, "smelt"), ("hauler", None)]
+    same([went("in", "plate", "sell-plates"), *(went("out", *use) for use in uses)], [sold, *paid])
 
 
 def station(price):
