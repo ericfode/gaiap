@@ -141,7 +141,7 @@ The parts always stand in the same order, and none is ever missing:
 
 | In a list | |
 |---|---|
-| Too long for `--rows` | The heaviest rows stay in their order. The last row is `{"merged":"12"}` with the sums of the rest. Only `trial` is always whole |
+| Too long for `--rows` | The heaviest rows stay in their order. The last row is `{"merged":"12"}` with the sums of the rest. Lines of the books, `trial`, `notes` and `checks` are never cut, only their `detail` |
 | `prior` | `{"then":"0","now":"2500"}`, or `null` if the policy names no prior period |
 | A name such as `place` or `party` | Is left out where it does not apply |
 
