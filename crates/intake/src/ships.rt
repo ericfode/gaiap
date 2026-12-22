@@ -213,7 +213,8 @@ impl Story<'_> {
         let number = self.ships.given.entry(pilot).or_insert(1);
         *number += 1;
         let lot = self.names.intern(&format!("ship:{}:{number}", self.names.text(pilot).to_string()));
-        let class = self.text(self.ships.class[1]).to_string();
+        let [now, then] = self.ships.class;
+        let class = self.text(if self.text(now) == self.ships.kind(self.ships.of(pilot)) { then } else { now }).to_string();
         let line = if kind == "open" { self.priceless(lot, &class) } else { self.vessel(lot, &class) };
         self.lots.insert(lot, Lot { kind: "plant", place: self.now.place, party: NONE });
         let party = if kind == "open" { NONE } else { self.names.intern("reserve") };

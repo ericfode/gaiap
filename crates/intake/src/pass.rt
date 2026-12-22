@@ -151,6 +151,7 @@ impl Story<'_> {
             let part = pick(&mut flows, |flow| flow.to == first.to);
             for flow in &part { self.ensure(flow.from); }
             if !first.to.kind.lot().is_empty() && !self.lots.contains_key(&first.to.name) {
+                let party = if first.to.kind == Kind::Parcel { self.outsider(self.named) } else { party };
                 self.begin(first.to.name, first.to.kind.lot(), party, &part, Vec::new());
                 continue;
             }

@@ -454,7 +454,9 @@ impl Story<'_> {
         self.beside(&id, at, NONE, order, pilot);
         let log: Vec<(i64, Sym)> = [(0, NONE)].into_iter().chain(self.ships.flown.get(&pilot).into_iter().flatten().copied()).collect();
         let ends: Vec<i64> = log.iter().skip(1).map(|one| one.0).chain([i64::MAX]).collect();
-        let parts: Vec<(Sym, i64, u64)> = log.iter().zip(ends).map(|(one, until)| (one.1, until - 1, (until.min(from + HOUR) - one.0.max(from)).max(0) as u64)).filter(|part| part.2 > 0).collect();
+        let whole = self.trips.served(pilot, order, from, from + HOUR) == 0;
+        let spans: Vec<(Sym, i64, i64, i64)> = log.iter().zip(ends).map(|(one, until)| (one.1, until - 1, one.0.max(from), until.min(from + HOUR))).filter(|one| one.2 < one.3).collect();
+        let parts: Vec<(Sym, i64, u64)> = spans.iter().map(|one| (one.0, one.1, if whole { one.3 - one.2 } else { self.trips.served(pilot, order, one.2, one.3) } as u64)).filter(|part| part.2 > 0).collect();
         let weights: Vec<u64> = parts.iter().map(|part| part.2).collect();
         let shares = |sum: i128| tally::split(sum as u64, &weights).unwrap_or(vec![0; parts.len()]);
         for ((ship, left, _), (active, offline)) in parts.iter().zip(shares(active).into_iter().zip(shares(offline))) {
@@ -479,7 +481,7 @@ impl Story<'_> {
         let ended = FIGHTS.iter().find(|one| one.0 == outcome).map(|one| one.1.to_string()).unwrap_or(format!("fights-{outcome}"));
         let mut results = vec![metric(&ended, 1)];
         for (name, key) in COUNTS { if whole(row, key) > 0 { results.push(metric(name, whole(row, key))); } }
-        let (place, order) = (self.names.intern(word(row, "system_id")), self.trips.order.get(&pilot).copied().unwrap_or(NONE));
+        let (place, order) = (self.names.intern(word(row, "system_id")), self.trips.duty(pilot));
         self.beside(id, at, place, order, pilot);
         self.put("fight", "achieve", NONE, NONE, with(vec![("results", results)]));
     }
