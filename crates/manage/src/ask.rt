@@ -8,7 +8,7 @@ use crate::jobs::Jobs;
 use crate::plan::Levers;
 use crate::shape::{Row, list, maybe, name};
 use crate::worth::Brings;
-use crate::words::{a, at, credits, day, listed, long, many, one, ship, some, thing, title, units};
+use crate::words::{a, at, capital, credits, day, listed, long, many, one, ship, some, thing, title, units, who};
 
 pub struct Ask {
     pub kind: &'static str,
@@ -25,7 +25,7 @@ const NAMES: usize = 5;
 pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &BTreeMap<Spot, Brings>, wheel: &J) -> Vec<Ask> {
     let policy = facts.policy;
     let known = |id: &str| policy.purpose(id).map_or(title(id), |row| row.title.clone());
-    let mut out: Vec<Ask> = facts.questions().iter().filter(|row| row.kind != "unfinished").map(|row| Ask { kind: row.kind, says: says(row, &known), worth: row.worth, place: row.place.to_string(),
+    let mut out: Vec<Ask> = facts.questions().iter().filter(|row| row.kind != "unfinished").map(|row| Ask { kind: row.kind, says: says(facts, row, &known), worth: row.worth, place: row.place.to_string(),
         names: if row.names.is_empty() { vec![row.lot, row.purpose].into_iter().filter(|name| !name.is_empty()).take(1).map(|name| name.to_string()).collect() } else { row.names.iter().take(NAMES).map(|name| name.to_string()).collect() },
         since: row.since, whom: row.whom.iter().map(|name| name.to_string()).collect() }).collect();
     let mut ask = |kind: &'static str, says: String, worth: Option<i128>, place: &str, name: &str, since: Option<u64>, whom: &str| out.push(Ask { kind, says, worth, place: place.to_string(),
@@ -58,7 +58,7 @@ pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &B
     out
 }
 
-fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
+fn says(facts: &Facts, row: &Question, known: &dyn Fn(&str) -> String) -> String {
     let (worth, amount) = (credits(row.worth.unwrap_or(0)), row.amount.unwrap_or(0));
     let goods = || some(row.item, amount.unsigned_abs() as u64);
     let what = if row.unit == "cr" { credits(amount) } else { row.worth.map_or(goods(), |_| format!("{} worth {worth}", goods())) };
@@ -70,11 +70,11 @@ fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
     match row.kind {
         "found" => format!("{what} {are} {place} that nobody booked{seen}. {last}. Who brought {}?", if are == "is" { "it" } else { "them" }),
         "missing" => format!("{what} {are} missing {place}{seen}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
-        "uncounted" => format!("Nobody counted {} {place}. The books say {worth}.", few(&row.names)),
+        "uncounted" => format!("Nobody counted {} {place}. The books say {worth}.", few(facts, &row.names)),
         "unpriced" => format!("Nobody knows what {} cost. Give an estimate and the reason.", goods()),
-        "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", title(row.party)),
-        "overdue" => format!("You owe {} {what}{due}. Settle it, or agree on a new day.", title(row.party)),
-        "unresolved" => format!("The answer to a command over {worth} was lost{}. Did it happen?", row.since.map_or(String::new(), |since| format!(" on {}", day(since)))),
+        "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", capital(&who(row.party))),
+        "overdue" => format!("You owe {} {what}{due}. Settle it, or agree on a new day.", who(row.party)),
+        "unresolved" => format!("The answer to a command{} was lost{}. Did it happen?", if row.worth.unwrap_or(0) == 0 { String::new() } else { format!(" over {worth}") }, row.since.map_or(String::new(), |since| format!(" on {}", day(since)))),
         "unseen" => format!("Nobody has heard of {} for long: the last word was on {}. Is it still there?", ship(row.lot), row.since.map_or("no day".to_string(), day)),
         "no-purpose" => format!("{worth} was booked without a job, in {entries}. What was it for?"),
         "no-time" => format!("Nobody said when {entries} happened. {} nowhere until then.", if row.count == 1 { "It counts" } else { "They count" }),
@@ -82,8 +82,9 @@ fn says(row: &Question, known: &dyn Fn(&str) -> String) -> String {
     }
 }
 
-fn few(items: &[&str]) -> String {
-    let mut names: Vec<String> = items.iter().take(NAMES).map(|item| if *item == "credits" { "the credits".to_string() } else { many(ship(item), 2) }).collect();
+fn few(facts: &Facts, items: &[&str]) -> String {
+    let single = |item: &str| facts.ships.contains_key(item) || item.ends_with(|last: char| last.is_ascii_digit());
+    let mut names: Vec<String> = items.iter().take(NAMES).map(|item| if *item == "credits" { "the credits".to_string() } else if single(item) { ship(item).to_string() } else { many(ship(item), 2) }).collect();
     if items.len() > NAMES { names.push(format!("{} more", items.len() - NAMES)); }
     listed(&names)
 }

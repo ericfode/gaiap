@@ -11,7 +11,7 @@ use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
 use crate::worth::Shelves;
-use crate::words::{a, at, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, whole};
+use crate::words::{a, at, capital, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, who, whole};
 
 const LINES: usize = 80;
 const WIDTH: usize = 110;
@@ -80,13 +80,13 @@ impl Page {
     fn opening(&mut self, facts: &Facts, shelves: &Shelves) {
         let (period, trust) = (facts.policy.period, facts.trust());
         let ms = period.to - period.from;
-        let whole = if ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
+        let whole = if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
         let earlier = span(ms).unwrap_or(whole.strip_prefix("1 ").unwrap_or(&whole));
         let one = !earlier.starts_with(|first: char| first.is_ascii_digit());
         let time = span(ms).map_or(whole.strip_prefix("1 ").map_or(format!("in these {whole}"), |word| format!("in this {word}")), |word| format!("this {word}"));
         let once = facts.result - facts.repeats;
         let mut text = match facts.result { 0 => format!("Nothing was earned and nothing was lost {time}."), result if result < 0 => format!("{} lost {time}.", size(result)), result => format!("{} earned {time}.", credits(result)) };
-        if once != 0 { text += &format!(" Without {} that {} come again it would be {}.", size(once), if once < 0 { "need not" } else { "will not" }, credits(facts.repeats)); } else if facts.result > 0 { text += " All of it can come again."; }
+        if once != 0 { text += &format!(" Without {} that {} come again, {} would have been {}.", size(once), if once < 0 { "need not" } else { "will not" }, if facts.repeats == 0 { "nothing".to_string() } else { size(facts.repeats) }, if facts.repeats.min(facts.result) < 0 && facts.repeats <= 0 { "lost" } else { "earned" }); } else if facts.result > 0 { text += " All of it can come again."; }
         text += &match facts.before {
             None => format!(" The {earlier} before {} not in the books.", if one { "is" } else { "are" }),
             Some(before) if before == facts.result => format!(" The {earlier} before {} the same.", if one { "was" } else { "were" }),
@@ -195,10 +195,11 @@ impl Page {
         for (rank, row) in crafts.iter().take(self.most.min(3)).enumerate() {
             let goods = format!("{} {}", some(&row.item, row.units), at(&row.place));
             let (bring, them) = if row.units == 1 { ("it brings", "it") } else { ("they bring", "them") };
-            let parts = |known: bool| listed(&row.parts.iter().filter(|part| part.brings.is_some() == known && part.units > 0).map(|part| many(&part.item, 2)).collect::<Vec<_>>());
+            let parts = |known: bool| listed(&row.parts.iter().filter(|part| part.brings.is_some() == known && part.units > 0 && !part.item.starts_with("unpriced:")).map(|part| many(&part.item, 2)).collect::<Vec<_>>());
             let said = match (row.adds, row.brings) {
-                (Some(adds), Some(brings)) => format!("{goods} {} {}: {bring} {}, the {} in {them} would have brought {}, and the fees were {}.{}{}", if adds < 0 { "lost" } else { "added" }, size(adds), credits(brings as i128), parts(true),
-                    credits(row.parts.iter().map(|part| part.brings.unwrap_or(0) as i128).sum()), credits(row.fees), carried(row), row.saves.map_or(String::new(), |saves| format!(" Buying {them} would have cost {} {}.", size(saves), if saves < 0 { "less" } else { "more" }))),
+                (Some(adds), Some(brings)) => format!("{goods} {} {}: {bring} {}, {}and the fees were {}.{}{}", if adds < 0 { "lost" } else { "added" }, size(adds), credits(brings as i128),
+                    if row.parts.is_empty() { String::new() } else { format!("the {} in {them} would have brought {}, ", parts(true), credits(row.parts.iter().map(|part| part.brings.unwrap_or(0) as i128).sum())) }, credits(row.fees), carried(row),
+                    row.saves.map_or(String::new(), |saves| format!(" Buying {them} would have cost {}.", if saves == 0 { "the same".to_string() } else { than(saves) }))),
                 (_, brings) => format!("Nobody knows what {}the {goods} would bring.", if brings.is_none() { String::new() } else { format!("the {} in ", parts(false)) }),
             };
             self.say(if rank == 0 { format!("{answer} {said}") } else { said });
@@ -221,9 +222,9 @@ impl Page {
             format!("{} {} that nobody uses. {brings}", some(&row.item, row.units), at(&row.place))
         }).collect(), " good");
         self.few(idle.orders.iter().map(|open| format!("{} set aside for a bid {} that nobody has filled for {}.", credits(open.amount), at(&open.place), long(to - open.last))).collect(), " bid");
-        self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), title(&open.party))).collect(), " claim");
+        self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), who(&open.party))).collect(), " claim");
         self.few(idle.unfinished.iter().map(|open| format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))).collect(), " unfinished job");
-        self.few(idle.unresolved.iter().map(|open| format!("{} held for a command whose answer was lost {} ago.", credits(open.amount), long(to - open.since))).collect(), " lost answer");
+        self.few(idle.unresolved.iter().map(|open| format!("{} whose answer was lost {} ago.", if open.amount == 0 { "A command".to_string() } else { format!("{} held for a command", credits(open.amount)) }, long(to - open.since))).collect(), " lost answer");
         if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had work." }.to_string()); }
     }
 
@@ -267,8 +268,6 @@ impl Page {
     }
 }
 
-fn capital(text: &str) -> String { let mut letters = text.chars(); letters.next().map_or(String::new(), |first| format!("{}{}", first.to_ascii_uppercase(), letters.as_str())) }
-
 fn carried(row: &Craft) -> String {
     let shops: Vec<String> = places(&row.best.sales).into_iter().filter(|place| *place != row.place).map(title).collect();
     row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
@@ -287,7 +286,7 @@ fn relies(trust: &Trust, fresh: u64) -> String {
     let left = trust.counted.iter().filter(|row| row.counted != row.books).map(|row| format!("{} of {} in {}", credits(row.counted), credits(row.books), row.what)).collect::<Vec<_>>();
     let never = trust.counted.iter().all(|row| row.counted == 0);
     let mut text = if !trust.sound { "Do not rely on this page yet." } else if never { "This page is only as good as your records." } else { "You can rely on this page." }.to_string();
-    if !trust.failing.is_empty() { text += &format!(" The books contradict themselves: {}.", listed(&trust.failing.iter().map(|name| thing(name)).collect::<Vec<_>>())); }
+    if !trust.failing.is_empty() { text += &format!(" The books break {}: {}.", if trust.failing.len() == 1 { "this rule" } else { "these rules" }, listed(&trust.failing.iter().map(|name| thing(name)).collect::<Vec<_>>())); }
     if !gaps.is_empty() { text += &format!(" {}, and nobody knows why. {}", listed(&gaps), trust.share.map_or("Nothing else moved.".to_string(), |part| format!("That is {} of all that moved, and up to {} is fine.", share(part), share(trust.limit)))); }
     if trust.unknown > 0 { text += &format!(" Nobody knows the worth of {} more.", some("gap", trust.unknown as u64)); }
     let whole = trust.gaps == 0 && trust.unknown == 0;

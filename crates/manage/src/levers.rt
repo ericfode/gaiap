@@ -170,7 +170,7 @@ impl Yard<'_, '_> {
             let (some, credits) = (|item: &str, units: u64| some(item, self.pace(units as i128) as u64), |amount: i128| credits(self.pace(amount)));
             let them = |units: u64| if self.pace(units as i128) == 1 { "it" } else { "them" };
             let mut says = if away > 0 { format!("buy {} {at} for {} instead of making {}.", some(&row.item, away), credits(buys.amount as i128), them(away)) } else { format!("stop making {} {at}.", many(&row.item, 2)) };
-            if stays > 0 { says += &format!(" {} would bring only {}{}.", if away > 0 { format!("The other {}", units(self.pace(stays as i128) as u64)) } else { some(&row.item, stays) }, credits(sells.amount as i128), if sells.chain.is_empty() { " there" } else { ", wherever you sell them" }); }
+            if stays > 0 { says += &format!(" {} would bring {}{}.", if away > 0 { format!("The other {}", units(self.pace(stays as i128) as u64)) } else { some(&row.item, stays) }, if sells.amount == 0 { "nothing".to_string() } else { format!("only {}", credits(sells.amount as i128)) }, if sells.chain.is_empty() { " there" } else { ", wherever you sell them" }); }
             says += &if sold > cost { format!(" The {} in {} would have brought {}, and the fees were {}.", listed(&row.parts.iter().map(|part| some(&part.item, part.units)).collect::<Vec<_>>()), them(row.units), credits(sold), credits(row.fees)) } else { format!(" Making {} took {}.", some(&row.item, row.units), credits(row.cost)) };
             let (kind, word) = if away > 0 { ("buy", "buy") } else { ("stop", "stop making") };
             self.push(Lever { kind, name: format!("{word} {}", key.1), says, job: row.job.clone().unwrap_or_default(), item: row.item.clone(), place: row.place.clone(), units: 1, again: true, once: Some(0), uses: [vec![(key, 1)], self.drains(&proof)].concat(), proof, ..Lever::default() });
@@ -340,7 +340,7 @@ impl Yard<'_, '_> {
         }
         let to = self.facts.policy.period.to;
         let single = |kind: &'static str, open: &Open, says: String| Lever { kind, name: format!("{kind} {}", if open.lot.is_empty() { &open.party } else { &open.lot }), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
-        for open in &self.idle.claims { self.push(single("collect", open, format!("ask {} for it{}.", title(&open.party), open.due.map_or(String::new(), |due| format!(". It was due on {}", day(due)))))); }
+        for open in &self.idle.claims { self.push(single("collect", open, format!("{}{}.", if open.party.is_empty() { "find out who owes it".to_string() } else { format!("ask {} for it", title(&open.party)) }, open.due.map_or(String::new(), |due| format!(". It was due on {}", day(due)))))); }
         for open in &self.idle.orders { self.push(single("free", open, format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
         Ok(())
     }

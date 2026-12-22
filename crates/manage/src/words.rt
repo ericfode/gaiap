@@ -27,12 +27,11 @@ pub fn signed(value: i128) -> String { if value < 0 { credits(value) } else { fo
 
 pub fn size(value: i128) -> String { credits(value.abs()) }
 
-pub fn title(id: &str) -> String {
-    let plain = id.rsplit(':').next().unwrap_or(id).replace('_', " ");
-    let plain = plain.replace('-', " ");
-    let mut letters = plain.chars();
-    letters.next().map_or(String::new(), |first| format!("{}{}", first.to_ascii_uppercase(), letters.as_str()))
-}
+pub fn capital(text: &str) -> String { let mut letters = text.chars(); letters.next().map_or(String::new(), |first| format!("{}{}", first.to_ascii_uppercase(), letters.as_str())) }
+
+pub fn title(id: &str) -> String { capital(&thing(ship(id))) }
+
+pub fn who(party: &str) -> String { if party.is_empty() { "somebody".to_string() } else { title(party) } }
 
 pub fn ship(id: &str) -> &str { id.rsplit(':').next().unwrap_or(id) }
 
@@ -80,9 +79,9 @@ pub fn long(ms: u64) -> String {
 pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
 
 pub fn line(word: &str) -> String {
-    const PLAIN: [(&str, &str); 28] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
+    const PLAIN: [(&str, &str); 29] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
         ("payables", "older bills"), ("receivables", "older claims"), ("advances", "things paid ahead"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
-        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept"), ("mission", "missions"), ("bounty", "bounties"), ("fare", "fares"), ("arena", "arena prizes")];
+        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept"), ("mission", "missions"), ("bounty", "bounties"), ("fare", "fares"), ("guest", "guests"), ("arena", "arena prizes")];
     PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
 }
 

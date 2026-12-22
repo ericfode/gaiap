@@ -4,6 +4,7 @@ use value::prices::Prices;
 use wire::R;
 use crate::facts::{Facts, Hand, Job, Lump, SHARED, Spot, Step, Trip};
 use crate::shape::{HOUR, hourly, part, parts, per};
+use crate::words::title;
 use crate::worth::handed;
 
 pub const SERVING: [&str; 5] = ["build", "defend", "serve", "explore", "support"];
@@ -151,7 +152,7 @@ fn open(facts: &Facts, id: &str, purpose: Option<&Purpose>) -> Work {
         *row = (row.0 + 1, row.1 + ms);
     }
     let sum = |rows: &BTreeMap<String, i128>| rows.values().sum::<i128>();
-    Work { id: id.to_string(), title: purpose.map_or(if id == SHARED { "Shared by all jobs" } else { id }, |row| row.title.as_str()).to_string(), parent: purpose.and_then(|row| row.parent.clone()),
+    Work { id: id.to_string(), title: purpose.map_or(if id == SHARED { "Shared by all jobs".to_string() } else { title(id) }, |row| row.title.clone()), parent: purpose.and_then(|row| row.parent.clone()),
         aim: purpose.map_or(String::new(), |row| row.aim.clone()), ms: ships.values().map(|row| row.1).sum(), ships, received: sum(&job.received), spent: sum(&job.spent), lost: sum(&job.lost),
         gave: Vec::new(), took: Vec::new(), result: job.books, usual: None, goals: Vec::new(), plan: Vec::new(), flights: Vec::new(), verdict: "quiet", reason: "nothing-yet", facts: job }
 }

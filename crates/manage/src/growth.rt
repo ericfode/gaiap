@@ -1,5 +1,5 @@
 use wire::J;
-use crate::words::{a, at, credits, listed, many, signed, some, title, units};
+use crate::words::{at, credits, listed, many, one, signed, some, title, units};
 
 const WHOLE: i128 = 10_000;
 const TURNS: usize = 8;
@@ -57,7 +57,7 @@ fn added(now: &J) -> Option<String> {
     let count = |ship: &str| rows.iter().filter(|row| !word(row, "lot").is_empty() && word(row, "item") == ship).count() as u64;
     let mut named: Vec<String> = Vec::new();
     for row in &rows {
-        let name = match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) if count(ship) == 1 => a(ship), (_, ship) => some(ship, count(ship)) };
+        let name = match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) if count(ship) == 1 => one(ship), (_, ship) => some(ship, count(ship)) };
         if !named.contains(&name) { named.push(name); }
     }
     if named.len() <= 3 && !named.is_empty() { return Some(format!("{} went into {}.", credits(whole), listed(&named))); }

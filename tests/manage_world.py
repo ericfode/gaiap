@@ -1,6 +1,5 @@
 """Invent one week of a small faction at random, and keep beside it what really happened."""
 
-import json
 import random
 import sys
 from collections import defaultdict
@@ -305,12 +304,6 @@ class World:
             "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": end} for item, place, side, price, depth in self.quotes],
             "ways": [{"id": way["id"], "gives": spot(way["gives"]), "needs": [spot(row) for row in way["needs"]], "fees": str(way["fees"]), "ship": way["ship"], "hoursMs": ms(way["hours"]),
                       "most": None if way["most"] is None else str(way["most"])} for way in self.ways]}
-
-    def write(self, folder):
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = sorted(enumerate(self.events), key=lambda row: (int(row[1]["effectiveMs"]), row[0]))
-        (folder / "events.ndjson").write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for _, row in rows))
-        (folder / "policy.json").write_text(json.dumps(self.policy()))
 
 
 def half_up(up, down):

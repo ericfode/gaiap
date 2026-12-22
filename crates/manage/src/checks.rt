@@ -7,17 +7,16 @@ use crate::money::sum;
 use crate::plan::Levers;
 
 pub fn read(facts: &Facts, jobs: &Jobs, levers: &Levers) -> R<J> {
-    let (trust, works) = (facts.trust(), &jobs.works);
-    let gap = trust.credits[0] - trust.credits[1];
+    let works = &jobs.works;
     let rows = [
         ("The jobs together earned what you earned", works.iter().map(|work| work.result).sum(), facts.result),
         ("What one job gives, another takes at the same price", works.iter().map(|work| work.gave()).sum(), works.iter().map(|work| work.took()).sum()),
         ("Above and below the usual hour cancel out", works.iter().filter_map(|work| work.above()).sum(), 0),
-        ("Credits at the start, in, out and unexplained make the credits at the end", facts.credits.start + sum(facts, true) - sum(facts, false) + gap, facts.credits.end),
-        ("What you owned, earned, shared out and cannot explain makes what you own", facts.owns.start + facts.result + facts.owners + facts.unexplained, facts.owns.end),
+        ("Credits at the start, in, out and unexplained make the credits at the end", facts.credits.start + sum(facts, true) - sum(facts, false) + facts.credits.unexplained, facts.credits.end),
+        ("What you owned, earned, shared out and cannot explain makes what you own", facts.owns.start + facts.result + facts.owners + facts.owns.unexplained, facts.owns.end),
         ("Goods at the start, in and out make the goods on the shelves and in service", astray(facts), 0),
         ("The shelves cost what their trail says", facts.shelves.values().map(|shelf| shelf.cost).sum(), facts.trail),
-        ("What nobody can explain is the same in the trail", facts.unexplained, facts.gaps),
+        ("What nobody can explain is the same in the trail", facts.owns.unexplained, facts.gaps),
         ("The plan uses nothing twice", levers.twice() as i128, 0),
     ];
     if let Some((says, left, right)) = rows.iter().find(|row| row.1 != row.2) { return Err(format!("This page does not add up. {says}: {left} is not {right}")); }

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+import book_events
 from manage_twin import Twin, differences
 from manage_world import HOUR, World
 
@@ -18,6 +19,7 @@ EXAMPLES, GUIDE = ROOT / "examples", ROOT / "docs" / "report.md"
 sys.path.insert(0, str(EXAMPLES / "manager"))
 
 import faction
+import make
 from pages import Desk, finished, loaded
 import pilot
 from pilot import event, purpose, quote, way
@@ -27,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b"
+NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -451,6 +453,7 @@ class Pages(unittest.TestCase):
         for first, last in itertools.combinations(range(0, 11, 2), 2):
             ends = {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}
             cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": ends})
+        cls.books |= {f"story-{seed}": (book_events.World(seed, 45).events, make.policy()) for seed in range(9)}
         folder = Path(HOME.name, "wheel")
         folder.mkdir()
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
