@@ -22,6 +22,7 @@ MUTANTS = (
     ("a ship bought during the turn rests", "flows", "*begin <= flow.from", "*begin <= flow.to"),
     ("a lost ship rests", "flows", "self.ended.get(lot).is_none_or(|end| *end > flow.to)", "self.ended.len() < usize::MAX"),
     ("what was there does not count for the average cost", "flows", "pools.entry(spot).or_insert(*held)", "pools.entry(spot).or_default()"),
+    ("a building that is given up was free", "flows", "matches!(b, Side::Cost | Side::Harm) {", "matches!(b, Side::Gap) {"),
     ("a toll is a fee", "flows", "(_, \"fee\") => if detail == \"toll\" { \"toll\" } else { \"fee\" },", "(_, \"fee\") => \"fee\","),
     ("goods at a building site are lost", "flows", "_ if site => flow.thing(Change::Built, to.lot, spot, x),", ""),
     ("parts of a scrapped ship were made", "flows", "_ if apart => Change::Apart,", ""),
@@ -35,6 +36,7 @@ MUTANTS = (
     ("the last purchase is forgotten", "views", "(now || near.is_empty())", "now"),
     ("our own trips and jobs give nothing again", "views", ".chain(own.values())", ".chain(own.values().take(0))"),
     ("only the last trip counts", "views", "let run = runs.entry(*spot).or_default();", "let run = runs.entry(*spot).or_default();\n            if run.lot != lot { *run = Run::default(); }"),
+    ("the fee of a job is no part of what it makes", "views", "run.fees + part(batch.fees, all)", "run.fees"),
     ("each cargo of a trip pays for the others", "views", "if same == 0 || need.0 == spot.0 {", "if same >= 0 {"),
     ("a better trip is a better price", "views", "last.quotes.clone(), ways)", "last.quotes.clone(), last.ways.clone())"),
     ("a quote of tomorrow is known today", "views", "quote.at <= at && at - quote.at <= policy.limits.fresh", "quote.at.abs_diff(at) <= policy.limits.fresh.max(604_800_000)"),
@@ -45,7 +47,7 @@ MUTANTS = (
     ("what was paid out is still saved", "turns", "(rest - flow.out.max(0)).max(0)", "rest"),
     ("what others paid need not be earned back", "turns", "(rest - flow.out.max(0)).max(0) } else { rest }", "(rest - flow.out.max(0)).max(0) } else { 0 }"),
     ("a ship that works at once is paid", "turns", "savings >= 0 && savings + turn.left.max(0) as i128 >= early", "savings >= 0"),
-    ("half an idle addition is an idle one", "turns", "2 * part(false) > ready", "2 * part(false) >= ready"),
+    ("half an idle addition is an idle one", "turns", "2 * part(false) > ready", "2 * part(false) >= ready.max(1)"),
     ("a site counts only its last part", "turns", ".chain(old).map(", ".chain(old.take(0)).map("),
     ("a loss slows every hour", "turns", "(before.left as i128 + before.lines.lost)", "(before.left as i128)"),
     ("a week of losses has a pace below zero", "turns", "(before.left as i128 + before.lines.lost).max(0)", "(before.left as i128 + before.lines.lost)"),
@@ -96,7 +98,7 @@ def refused(folder, words, module, old, new):
     tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap", "20")
     proven = module != "laws" or run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
     path.write_text(text)
-    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted(set(re.findall(r"case='([^']+)'", tested.stderr))))
+    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)}))
 
 
 if __name__ == "__main__":

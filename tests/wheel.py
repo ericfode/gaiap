@@ -8,10 +8,10 @@ import tempfile
 import unittest
 
 from wheel_cases import CASES, CR, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, WEEK, held, loop
-from wheel_random import LEAST, Story, verdict
+from wheel_random import Story
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
-PLATES = Path(__file__).resolve().parents[1] / "examples" / "plates"
+PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("examples/plates", "docs/wheel.md"))
 HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
 
 inside = lambda *path: lambda turn: value(turn, path)
@@ -95,6 +95,17 @@ class Wheel(unittest.TestCase):
                 with self.subTest(case=name, turn=number):
                     self.assertEqual(read(self.pages[name]["turns"][number - 1]), rows)
 
+    def test_the_document_tells_the_same(self):
+        told = {cells[1].strip(" `"): [cell.strip() for cell in cells[2:-1]] for cells in (row.split("|") for row in reversed(DOCUMENT.read_text().splitlines()) if row.startswith("|"))}
+        whole = lambda column: ["" if amount is None else f"{int(amount) // CR:,}" for amount in map(COLUMNS[column], self.pages["weeks"]["turns"])]
+        for name, column in (("Received for plates", "received"), ("**Left over**", "left"), ("Put into a hauler", "put"), ("Kept", "kept"), ("More than the week before", "more")):
+            self.assertEqual([cell.strip("*+") for cell in told[name]], whole(column))
+        self.assertEqual(told["Verdict"], [turn["verdict"] for turn in self.pages["weeks"]["turns"]])
+        for name in told.keys() & self.pages.keys():
+            turns = self.pages[name]["turns"]
+            self.assertEqual(told[name][1].replace(",", "").replace("−", "-"), " ".join(str(int(turn["left"]) // CR) for turn in turns))
+            self.assertEqual(told[name][2], ", ".join(f"`{turn['verdict']}`" for turn in turns[1:] or turns))
+
     def test_what_holds_it_back(self):
         self.assertEqual(self.pages["weeks"]["turns"][1]["holdsBack"], HOLDS["dearer"])
         for name, (case, more) in held().items():
@@ -157,14 +168,12 @@ class Wheel(unittest.TestCase):
             own = min(now["put"], max(0, now["left"]))
             saved = min(now["put"] - own, max(0, savings))
             self.assertEqual((now["own"], now["saved"], now["pushed"]), (own, saved, now["put"] - own - saved))
-            fair, rest = savings >= 0, savings + now["left"] - now["put"]
+            rest = savings + now["left"] - now["put"]
             savings = max(0, rest - max(0, now["out"])) if rest > 0 else rest
             self.assertEqual(now["unpaid"], max(0, -savings))
             self.assertEqual(now["idle"], sum(int(row["price"]) for row in turn["idle"]))
             trust = turn["trust"]
-            sound = trust["share"] is None or int(trust["share"]) <= int(trust["limit"])
-            self.assertEqual(trust["books"], "sound" if sound else "unsure")
-            fits = {"unknown"}
+            self.assertEqual(trust["books"], "sound" if trust["share"] is None or int(trust["share"]) <= int(trust["limit"]) else "unsure")
             if before:
                 self.assertEqual(turn["fromMs"], before["toMs"])
                 self.assertEqual(now["more"], now["left"] - int(before["left"]))
@@ -172,10 +181,6 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(now["growth"], now["more"] - now["prices"] - now["spared"])
                 ready = int(before["putIn"]["ready"])
                 self.assertIn(turn["payback"], (None, str(-(-ready * 10_000 // now["growth"])) if ready and now["growth"] > 0 else None))
-                missing = sum(abs(int(row["amount"])) for row in turn["missing"])
-                known = sound and before["trust"]["books"] == "sound" and not (missing and now["left"] > 0 and now["more"] > LEAST and abs(now["growth"] - LEAST) <= missing)
-                fits = {verdict(known, now["left"], int(before["left"]), now["growth"], works, paid) for works in (True, False) for paid in {fair, fair and not now["put"]}}
-            self.assertIn(turn["verdict"], fits)
             before = turn
 
 

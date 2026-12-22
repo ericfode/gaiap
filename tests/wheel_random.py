@@ -6,7 +6,6 @@ import random
 from wheel_cases import CR, FREE, START, TRADE, WEEK, Case, asset, cash, good, line, taken
 
 BASE = {"fuel": 500, "plate": 600, "steel": 400}
-GOODS = tuple(BASE)
 LEAST, LIMIT = 10 * CR, 100
 
 
@@ -56,7 +55,7 @@ class Story(Case):
         plates, repair = 100 if self.calm else rng.choice((50, 80, 100)), rng.choice((0, 0, 5, 20)) * rich
         ships = sorted(rng.sample(sorted(self.fleet), len(self.fleet) if self.calm else rng.randint(0, len(self.fleet))))[:max(0, self.cash - 2000 * CR) // (1100 * CR)]
         needs = {"fuel": 40 * len(ships), "plate": plates * len(ships), "steel": repair}
-        for item in GOODS:
+        for item in BASE:
             units, each = max(0, needs[item] - self.shelf[item]) + rng.choice((0, 0, 20, 60)) * rich, self.near(BASE[item])
             if units:
                 self.moved(-units * each)
@@ -148,7 +147,7 @@ class Story(Case):
             self.moved(gap)
             facts.once += gap
             facts.gaps = abs(gap)
-        facts.asks = {item: self.near(BASE[item]) for item in GOODS} | {"hauler": self.near(700) * CR}
+        facts.asks = {item: self.near(BASE[item]) for item in BASE} | {"hauler": self.near(700) * CR}
         facts.bid = self.near(1500) if self.bids else None
         self.close(bids=[("plate", "aurora", facts.bid, 100)] if self.bids else (), **facts.asks)
         self.weeks.append(facts)
@@ -159,10 +158,6 @@ class Story(Case):
 
     def told(self):
         return worked_out(self.weeks, self.way == 4 or any(facts.worked for facts in self.weeks))
-
-
-def part(amount, units, of):
-    return (amount * of + units // 2) // units
 
 
 def cover(rows, owed):
@@ -182,7 +177,7 @@ def grown(facts, asks, item):
 
 
 def left(now, asks, old, lamps):
-    stock = sum(grown(now, asks, item) for item in GOODS) - lamps
+    stock = sum(grown(now, asks, item) for item in BASE) - lamps
     lost = len(now.lost) * asks["hauler"]
     return stock, lost, sum(amount for _, amount in old.received.values()) - sum(amount for _, amount in old.paid.values()) - now.costs + stock - lost
 
@@ -195,7 +190,7 @@ def repriced(now, before):
             quote = before.asks[key[0]] if name == "paid" else before.bid if key[0] == "plate" else None
             known = own if own[0] and own[1] else [1, quote] if quote else None
             if units and known:
-                amount = part(known[1], known[0], units)
+                amount = (known[1] * units + known[0] // 2) // known[0]
             missing += amount if units and not known else 0
             getattr(old, name)[key] = [units, amount]
     return old, missing
@@ -215,7 +210,7 @@ def worked_out(weeks, watched):
         asks = again(now)
         stock, lost, over = left(now, asks, now, brought(now))
         rows, back = [], 0
-        for item in ("hauler", *GOODS):
+        for item in ("hauler", *BASE):
             added = [(ship, price) for ship, price in now.ships] if item == "hauler" else [(None, max(0, grown(now, asks, item)))]
             gone = lost if item == "hauler" else max(0, -grown(now, asks, item))
             covers, rest = cover([price for _, price in added], owed[item] + gone)

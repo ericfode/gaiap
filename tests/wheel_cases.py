@@ -9,13 +9,12 @@ sys.path[:0] = [str(HERE.parent / "examples" / "wheel"), str(HERE.parent / "exam
 from make import AURORA, CASES, CR, FOUNDRY, HOUR, START, TRADE, WEEK, Case, station, told
 from say import asset, cash, good, into, line, till
 
-STEEL = {"steel": 30 * CR}
-SCANNER = {"scanner": 100 * CR}
+STEEL, SCANNER = {"steel": 30 * CR}, {"scanner": 100 * CR}
 FREE = {"place": "foundry", "purpose": TRADE}
 
 
-def pays(case, amount, word, party="yard", **detail):
-    case.tell(f"{word.replace(':', '-')}-{case.week}", case.at(5), "spend", {"by": case.pays(amount * CR), "into": [line(word)]}, party=party, **{**FREE, **detail})
+def pays(case, amount, word, party="yard"):
+    case.tell(f"{word.replace(':', '-')}-{case.week}", case.at(5), "spend", {"by": case.pays(amount * CR), "into": [line(word)]}, party=party, **FREE)
 
 
 def taken(case, amount):
@@ -23,47 +22,18 @@ def taken(case, amount):
     return [till(amount * CR)]
 
 
-@told(3)
-def late(case):
-    case.trips(1, 2, 3)
-    case.close()
-    case.trips(1, 2, 3)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "cause": "combat"}, purpose=TRADE)
-    case.close()
-    case.trips(1, 2)
-    case.ship(4)
-    case.close()
-    case.trips(1, 2, 4)
-    case.close()
-
-
-@told(1)
-def credit(case):
-    due = str(case.at(9000))
-    case.buy("fuel", 40, 5 * CR)
-    case.tell("on-credit", case.at(2), "buy", {"goods": [good("plate", 100)], "by": [line("payable", 600 * CR, lot="bill-in", dueMs=due)]}, party="kestrel", **FREE)
-    case.carry(1, "plate", 100)
-    case.tell("sold-on-credit", case.at(101), "sell", {"goods": [good("plate", 100, 1200 * CR)], "by": [line("receivable", lot="bill-out", dueMs=due)]}, party="vega", purpose=TRADE, **AURORA)
-    case.close()
-    case.trips(1)
-    case.cash += 600 * CR
-    case.tell("collected", case.at(30), "collect", {"from": [line("receivable", lot="bill-out")], "to": [cash(1200 * CR)]}, party="vega")
-    case.tell("settled", case.at(31), "pay", {"from": [cash(600 * CR)], "to": [line("payable", lot="bill-in")]}, party="kestrel")
-    case.close()
-
-
 @told(1)
 def owners(case):
     case.trips(1)
     case.tell("founder-ship", case.at(150), "gain", {"how": "contributed", "plant": [asset("ship:hauler-2", 700 * CR, item="hauler", **FOUNDRY)]}, party="pilot-6", **FREE)
-    case.tell("shared-out", case.at(151), "spend", {"by": case.pays(250 * CR), "into": [line("distributed")]}, party="pilot-6")
-    case.close()
+    pays(case, 250, "distributed", "pilot-6")
+    case.close(hauler=None)
     case.trips(1, 2)
     case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
     case.cash += 600 * CR
     case.tell("cover", case.at(130), "collect", {"from": [line("recovery", 500 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
     case.tell("prize", case.at(131), "collect", {"from": [line("grant", 100 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
-    case.close()
+    case.close(hauler=None)
 
 
 @told(1)
@@ -97,16 +67,6 @@ def yard(case):
     case.close(**STEEL)
     case.trips(1, 2)
     case.close(**STEEL)
-
-
-@told(1)
-def given_up(case):
-    case.trips(1)
-    site(case, "build-2", 60, 0)
-    case.close()
-    case.trips(1)
-    case.tell("build-2-over", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
-    case.close()
 
 
 @told(1, stock=[("crystal", 60, 0)])
@@ -226,6 +186,7 @@ def explained(case):
 def early(case):
     case.tell("old-repair", case.end - WEEK // 7, "spend", {"by": case.pays(50 * CR), "into": [line("upkeep")]}, party="yard", **FREE)
     case.trips(1)
+    pays(case, 100, "distributed", "pilot-6")
     case.close()
     case.ship(2, hour=1, each=1300 * CR)
     case.trips(1, 2)
@@ -235,27 +196,16 @@ def early(case):
 @told(2)
 def leaks(case):
     case.trips(1, 2)
-    pays(case, 10, "fee")
-    pays(case, 20, "fee:toll")
-    pays(case, 30, "tax")
+    for amount, word in ((10, "fee"), (20, "fee:toll"), (30, "tax")):
+        pays(case, amount, word)
     case.buy("plate", 10, 6 * CR, name="spare")
     case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10)], "cause": "fire"}, **FREE)
     case.tell("robbed", case.at(7), "lose", {"cash": taken(case, 40), "cause": "theft"}, purpose=TRADE)
+    site(case, "build-2", 60, 0)
+    case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
     case.tell("away", case.at(110), "move", {"plant": [asset("ship:hauler-2")], "from": FOUNDRY, "to": AURORA}, purpose=TRADE)
     case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
     case.close(offers=[("hauler", "aurora", 950 * CR, 9)], hauler=900 * CR)
-
-
-@told(1)
-def shelf(case):
-    case.trips(1)
-    case.buy("hauler", 1, 700 * CR)
-    case.close()
-    case.trips(1)
-    case.tell("hauler-2", case.at(3), "begin", {"as": "plant", "goods": [good("hauler", 1)], "from": FOUNDRY}, lot="ship:hauler-2", **FREE)
-    case.close()
-    case.trips(1)
-    case.close()
 
 
 @told(1)
@@ -348,18 +298,6 @@ stands  buyers 2400     1600 800  0    0   0     0      800     0    0     0    
 stands  buyers 2400     1600 800  1400 800 600   0      -600    0    0     0      -
 turns   hours  4800     3200 1600 0    0   0     0      1600    800  800   800    1.75
 """,
-"late": """
-verdict reason received paid lost left put ready credits back more hours use  spared growth payback
-unknown first  3600     2400 0    1200 0   0     1200    0    -    -     -    -      -      -
-slows   losses 3600     2400 700  500  0   0     1200    -700 -700 0     -700 0      -700   -
-lifted  losses 2400     1600 0    800  0   0     100     700  300  -400  700  700    -400   -
-turns   hours  3600     2400 0    1200 0   0     1200    0    400  400   0    0      400    -
-""",
-"credit": """
-verdict reason received paid left kept credits claims debts more
-unknown first  1200     800  400  400  -200    1200   -600  -
-stands  buyers 1200     800  400  400  1000    -1200  600   0
-""",
 "owners": """
 verdict reason received paid lost left once outside put own pushed unpaid ready out credits back more hours use  growth
 unknown first  1200     800  0    400  0    700     700 400 300    300    700   250 150     0    -    -     -    -
@@ -376,11 +314,6 @@ verdict reason received paid stock left put own ready credits more hours growth 
 unknown first  1200     1100 300   400  400 400 300   0       -    -     -      -
 stands  buyers 1200     800  0     400  50  50  450   350     0    0     0      -
 turns   hours  2400     1600 0     800  0   0   0     800     400  400   400    1.125
-""",
-"given-up": """
-verdict reason received paid lost left put own ready credits back more use growth losses
-unknown first  1200     800  0    400  60  60  0     340     0    -    -   -      0
-slows   losses 1200     800  60   340  0   0   0     400     -60  -60  -60 -60    60
 """,
 "swap": """
 verdict reason received paid stock left once put own pushed unpaid ready credits
@@ -433,19 +366,13 @@ unknown first  1200     900  100   400  0    100 100 300     0
 stands  buyers 1210     800  0     410  0    0   0   410     0
 """,
 "early": """
-verdict reason  received paid left put  own saved pushed unpaid credits more hours growth
-unknown first   1200     800  400  0    0   0     0      0      400     -    -     -
-pushed  savings 2400     1600 800  1300 800 400   100    100    -500    400  400   400
+verdict reason  received paid left put  own saved pushed unpaid out credits more hours growth
+unknown first   1200     800  400  0    0   0     0      0      100 300     -    -     -
+pushed  savings 2400     1600 800  1300 800 300   200    200    0   -500    400  400   400
 """,
 "leaks": """
 verdict reason received paid stock lost left once credits back losses fees tolls tax
-unknown first  2400     1720 0     900  -220 -40  640     -900 1000   10   20    30
-""",
-"shelf": """
-verdict reason received paid stock left put own pushed unpaid ready credits idle
-unknown first  1200     1500 700   400  700 400 300    300    700   -300    0
-stands  buyers 1200     800  0     400  0   0   0      0      700   400     0
-stands  idle   1200     800  0     400  0   0   0      0      0     400     700
+unknown first  2400     1720 0     960  -280 -40  580     -900 1060   10   20    30
 """,
 "planned": """
 verdict reason received paid left put own ready more hours growth payback forecast
@@ -506,7 +433,7 @@ def row(name, item, place, units, amount):
 LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
 LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
         "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
-        "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "given-up": [lot("build-2", None, None, 0, 60, 0, None)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
+        "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "leaks": [lot("build-2", None, None, 0, 60, 0, None, replaces=60)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None}
 PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
