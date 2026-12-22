@@ -25,27 +25,21 @@ pub struct Counts<'a> {
 
 impl<'a> Counts<'a> {
     pub fn gather(f: &Frame<'a>, now: &View, costs: &[i128], gaps: &[Gap<'a>]) -> Counts<'a> {
-        let mut counts = Counts { spots: BTreeMap::new(), things: f.cells().filter(|cell| f.class(*cell).code == "held:service").map(|cell| f.at(cell).lot).collect() };
+        let mut counts = Counts { spots: BTreeMap::new(), things: f.cells().filter(|cell| serves(f, *cell)).map(|cell| f.at(cell).lot).collect() };
         for (pile, mut times, counted) in told(f, now) {
             let spot = counts.spot(pile);
             if spot.times.last() <= times.last() { spot.counted = Some(counted); }
             spot.times.append(&mut times);
             spot.times.sort();
         }
-        for cell in f.cells() {
-            let (at, code) = (f.at(cell), f.class(cell).code);
-            let item = match good(f.unit(cell)) {
-                Some(item) if f.class(cell).element == Element::Held => Some(item),
-                None if f.own(cell) => None,
-                _ => continue,
-            };
-            let pile = Pile { item, place: at.place, lot: at.lot };
-            let must = matches!(code, "asset:cash" | "held:free");
-            if !must && counts.find(pile).is_none() { continue; }
-            let spot = counts.spot(pile);
-            if now.closing(cell) != 0 { spot.pile.place = at.place; }
-            spot.books += now.closing(cell);
-            spot.cost += if f.own(cell) { now.closing(cell) } else { costs[cell] };
+        let shelf: Vec<(usize, Pile)> = f.sorted(f.cells()).into_iter().filter_map(|cell| Some((cell, pile(f, cell)?))).collect();
+        for (_, pile) in shelf.iter().filter(|own| matches!(f.class(own.0).code, "asset:cash" | "held:free")) { counts.spot(*pile); }
+        for (cell, pile) in shelf {
+            let (key, closing) = (counts.key(pile), now.closing(cell));
+            let Some(spot) = counts.spots.get_mut(&key) else { continue };
+            if closing != 0 { spot.pile.place = pile.place; }
+            spot.books += closing;
+            spot.cost += if pile.item.is_none() { closing } else { costs[cell] };
         }
         for gap in gaps {
             let (time, key) = (f.entry(gap.at).effective, counts.key(gap.pile));
@@ -76,6 +70,14 @@ impl<'a> Counts<'a> {
         }
         heaviest(rows, f.rows, &["cost"])
     }
+}
+
+pub fn serves(f: &Frame, cell: usize) -> bool { f.class(cell).code == "held:service" && !f.at(cell).lot.is_empty() }
+
+pub fn pile<'a>(f: &Frame<'a>, cell: usize) -> Option<Pile<'a>> {
+    let held = f.class(cell).element == Element::Held;
+    if !held && !f.own(cell) { return None; }
+    Some(Pile { item: if held { Some(good(f.unit(cell))?) } else { None }, place: f.at(cell).place, lot: f.at(cell).lot })
 }
 
 fn told<'a>(f: &Frame<'a>, now: &View) -> Vec<(Pile<'a>, Vec<u64>, i128)> {

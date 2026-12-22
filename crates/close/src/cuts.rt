@@ -34,13 +34,9 @@ impl<'a> Cut<'a> {
             let mut add = |sum: Sum, amount: i128| direct[sum as usize][node] += amount;
             if earning(class.element) {
                 let (gained, ever) = (-now.turnover(cell), -now.closing(cell));
-                if class.element == Element::Revenue {
-                    add(Sum::Revenue, gained);
-                    add(Sum::RevenueToDate, ever);
-                } else {
-                    add(Sum::Cost, -gained);
-                    add(Sum::CostToDate, -ever);
-                }
+                let revenue = class.element == Element::Revenue;
+                if revenue { add(Sum::Revenue, gained); } else { add(Sum::Cost, -gained); }
+                if axis == Axis::Purpose { if revenue { add(Sum::RevenueToDate, ever); } else { add(Sum::CostToDate, -ever); } }
                 add(Sum::Direct, gained);
                 if let Some(past) = past {
                     add(Sum::Then, -past.then.turnover(cell));
@@ -84,7 +80,7 @@ impl<'a> Cut<'a> {
     pub fn show(&self, f: &Frame, past: Option<&Past>) -> J {
         let mut rows = Vec::new();
         for (at, node) in self.tree.nodes.iter().enumerate() {
-            let weight: u128 = self.sums.iter().map(|sum| sum[at].unsigned_abs()).sum();
+            let weight: u128 = self.sums.iter().chain([&self.direct, &self.direct_holds]).map(|sum| sum[at].unsigned_abs()).sum();
             let named = node.listed.is_some() && self.axis == Axis::Purpose;
             if weight == 0 && !named { continue; }
             let sum = |sum: Sum| big(self.sum(sum, at));

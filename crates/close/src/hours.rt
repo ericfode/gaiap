@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::write::{big, clock};
 use wire::{J, obj};
+use crate::counts::serves;
 use crate::frame::{Frame, Trail, ends, good};
 use crate::rows::{given, heaviest, list};
 use crate::view::View;
@@ -32,7 +33,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
         for (cell, delta) in entry.moves.iter().flat_map(ends) {
             let (lot, time) = (f.at(cell).lot, f.class(cell).element == Element::Time);
             if time { flown.insert(lot); }
-            if let Some(kind) = good(f.unit(cell)).filter(|_| f.class(cell).code == "held:service") {
+            if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
                 let own = things.entry(lot).or_insert_with(|| Hours::new(lot, kind));
                 if own.kind == kind { own.owned += delta * left; }
                 if own.kind == kind && delta > 0 { own.place = f.at(cell).place; }
@@ -43,7 +44,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
             if !f.actor(at).is_empty() { own.flown_by = f.actor(at); }
         }
     }
-    for cell in f.cells().filter(|cell| f.class(*cell).code == "held:service") { if let Some(own) = things.get_mut(f.at(cell).lot) { own.cost += costs[cell]; } }
+    for cell in f.cells().filter(|cell| serves(f, *cell)) { if let Some(own) = things.get_mut(f.at(cell).lot) { own.cost += costs[cell]; } }
     let kinds: BTreeSet<&str> = flown.iter().filter_map(|lot| things.get(lot)).map(|own| own.kind).collect();
     let mut others: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
     for at in (0..f.len()).filter(|at| now.during(*at)) {
