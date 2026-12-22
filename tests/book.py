@@ -1723,12 +1723,13 @@ class Prices(Case):
         self.assertEqual([lands(asks(9000), at=1 + later + day, time=1 + later + day) for later in (0, 1)], [bare, priced])
 
     def test_a_policy_says_how_long_a_price_is_good(self):
-        both, crystals = [goods("crystal", 10), goods("gravel", 40)], quote("crystal", 1000, 10, 4)
-        trial = self.run_book([START], limits={"freshMs": "9"})
-        if "limits" in trial.stderr:
+        both, crystals, day = [goods("crystal", 10), goods("gravel", 40)], quote("crystal", 1000, 10, 4), 86400000
+        priced, bare = {"crystal": (5000, 0), "gravel": (0, 40)}, {"crystal": (1000, 0), "gravel": (4000, 0)}
+        limits = {"freshMs": str(2 * day), "reason": "The way to Borealis is long"}
+        if "limits" in self.run_book([START], limits=limits).stderr:
             self.skipTest("this policy has no limits yet")
-        self.assertEqual(self.lands(5000, both, crystals, time=13, limits={"freshMs": "9"}), {"crystal": (5000, 0), "gravel": (0, 40)})
-        self.assertEqual(self.lands(5000, both, crystals, time=14, limits={"freshMs": "9"}), {"crystal": (1000, 0), "gravel": (4000, 0)})
+        self.assertEqual([self.lands(5000, both, crystals, time=4 + 2 * day + later, limits=limits) for later in (0, 1)], [priced, bare])
+        self.assertEqual([self.lands(5000, both, crystals, time=4 + day + later) for later in (0, 1)], [priced, bare])
 
     def test_what_is_bought_is_shared_by_asks_and_what_is_sold_by_bids(self):
         prices = [quote("water", 1000, side="ask"), quote("tea", 2000, side="ask"), quote("water", 1000), quote("tea", 2500)]
