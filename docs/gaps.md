@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 210 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 53 |
+| settled | The text decides, and nothing else is missing | 230 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 33 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 47 |
 | refused | No rule, on purpose | 13 |
 | open | Nobody can settle it with what is known | 7 |
@@ -120,15 +120,15 @@ flowchart LR
 | R62 | How many entries of a short journal must a verifier see? | Verifier | Drawn without repeats: 19 of 20, 45 of 100, never more than 59 | [1107] | settled |
 | R63 | Summing like events can hide their order | Implementer | Only if nothing else touched those cells in between | [201] | settled, needs code |
 | R64 | A trip brings credits, and goods of which some have no price | Implementer | The goods without a price take no cost and are unpriced | [304] | settled |
-| R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled, needs code |
+| R65 | Is a sale to somebody unknown worse than one to a known friend? | Everybody who trades on an exchange | At its worst an unknown party is a friend, never less. At the independent price its deals count | [101], [607], [805] | settled |
 | R66 | A group ends, or two become one | Members, lender | A last report. What people take over is a distribution, what nobody takes over is a loss, and what the leader was handed for the others stays a debt. Joining works as for one pilot | [101] | settled |
-| R67 | A shop spent 50 cr to take in 20 cr. Its goods have no price, so one reader calls the loss open | Leader | Without a limit on one side, take the answer that holds beyond every number. A sure "no" stays "no" | [805] | settled, needs code |
-| R68 | A lamp is made of wire at a known cost and a crystal without a price. At worst, does it cost the ask of the crystal, or of a lamp? | Reader of a margin | The ask of the input that had no price. The known part of the cost stays | [805], [305] | settled, needs code |
+| R67 | A shop spent 50 cr to take in 20 cr. Its goods have no price, so one reader calls the loss open | Leader | Without a limit on one side, take the answer that holds beyond every number. A sure "no" stays "no" | [805] | settled |
+| R68 | A lamp is made of wire at a known cost and a crystal without a price. At worst, does it cost the ask of the crystal, or of a lamp? | Reader of a margin | The ask of the input that had no price. The known part of the cost stays | [805], [305] | settled |
 | R69 | A rule needs an input that nobody has, and does not say what then | Implementer | One table for every rule: shown, left open or refused, never zero | Front page, [606] | settled |
 | R70 | A loan without written terms | Lender | No interest and no due date. Its age runs from the last outside evidence | [310], [318] | settled |
 | R71 | Nobody can show who may end a right | Reader | A test that nobody can show is failed | [313] | settled |
 | R72 | A facility may have been paused, and nobody wrote it down | Lender | A pause that no record shows did not happen. The rent is owed | [314] | settled |
-| R73 | Nobody stated what a promise could cost at worst | Lender | Say so beside the sum | [316] | settled, needs code |
+| R73 | Nobody stated what a promise could cost at worst | Lender | Say so beside the sum | [316] | settled |
 | R74 | What does one raid cost where a thing has neither a price nor a cost? | Leader | It is named beside the sum | [507] | settled |
 | R75 | Two programs find two plans for one station and give two verdicts | Lender, implementer | The plan stands in the report. A program follows and prices it. Without one: buy at the place itself | [503], [501] | settled, needs a format |
 | R76 | A plan fails. Is the group physically short? | Lender | Only if all known sources together cannot keep the floors in time. Else unknown | [503], [505] | settled |
@@ -166,7 +166,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M18 | A yard pays one price for a wreck and its cargo, the modules stay | Reader | The trip's cost is shared over what was sold and kept | [304] | settled |
 | M19 | Recycling gives back about a third | Implementer | A job. What comes back takes the cost | [305] | settled |
 | M20 | A fuel cell becomes fuel and a container | Implementer | A job without fees | [305] | settled |
-| M21 | The server says "uncertain" | Implementer | Book nothing, list it | [201] | settled, needs code |
+| M21 | The server says "uncertain" | Implementer | Book nothing, list it | [201] | settled |
 | M22 | A restart undoes events | Everybody | Reverse them. Time and tokens stay spent | [207] | settled |
 | M23 | A version changes a recipe in the middle of a job | Implementer | Book what the server really takes and gives | [207], [305] | settled |
 | M24 | A version swaps buildings for credits and goods | Reader | The new things take over the old cost | [207] | settled |
@@ -208,7 +208,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C06 | Costs moved to another purpose afterwards | Leader | A dated entry with a reason, first purpose kept, amount printed | [1001] | settled, needs a format |
 | C07 | A goal written after the result | Leader | Printed as such. It cannot support `serves` | [1001], [607] | settled, needs a format |
 | C08 | Changing the cost pool when it helps | Reader | Once per epoch | [303], [803] | settled |
-| C09 | Ending the period on a good day | Lender | Fixed length, periods touch | [806] | settled, needs code |
+| C09 | Ending the period on a good day | Lender | Fixed length, periods touch | [806] | settled |
 | C10 | A sale on the last day, undone on the next | Buyer of shares | Taken out if undone before the cutoff, listed anyway | [806], [317] | settled, needs a format |
 | C11 | Many gaps, each below the limit | Lender | Sums per line, party and kind, and all gaps at once | [805] | settled |
 | C12 | Losses every week called one-time, help called sales | Buyer of shares | "Repeats" is computed from three periods. Support has a line | [602], [312] | settled |
@@ -236,14 +236,14 @@ Every command of the public API description of 21 December 2026 was held against
 | C34 | An old entry is changed in place | Lender | The last report must come out again from what was known then. The new seal must hold every old entry | [204], [801], [1107] | settled |
 | C35 | A loss is called "unfinished" for ever | Leader | Only while what is held could close the gap. Standing work never | [607] | settled |
 | C36 | A purpose without a goal says that it serves | Leader | `unknown`, with its results | [607] | settled |
-| C37 | Many small leaks are left out | Leader | One row with their number and sum | [607] | settled, needs code |
-| C38 | A declared friend pays far too much, and the purpose "pays" | Buyer of shares | "At most", so `unknown`. The report also says what is left without friends | [607], [602] | settled, needs code |
+| C37 | Many small leaks are left out | Leader | One row with their number and sum | [607] | settled |
+| C38 | A declared friend pays far too much, and the purpose "pays" | Buyer of shares | "At most", so `unknown`. The report also says what is left without friends | [607], [602] | settled |
 | C39 | A goal is reached by results that nobody can show | Leader | A gap. If the goal needs them, the verdict is `unknown` | [607], [805] | settled |
-| C40 | A list is missing from the notes, and nobody notices | Reader | Sixteen lists, each with its rule. An empty one says "none" | [606] | settled, needs code |
+| C40 | A list is missing from the notes, and nobody notices | Reader | Sixteen lists, each with its rule. An empty one says "none" | [606] | settled |
 | C41 | The other side shows the deal and hides the amount | Partners | "Not shown" is an answer of its own. It never counts as agreed | [1108] | settled |
 | C42 | The report leaves out sales that the public files show | Buyer of shares | The least that was left out is printed | [1106] | settled, needs a format |
-| C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled, needs code |
-| C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled, needs code |
+| C43 | Forty hours of work and no sale are called "quiet" | Leader | Whatever used hours is not quiet. It is a leak | [607] | settled |
+| C44 | The exchange is named as the buyer, so nobody looks unknown | Reader | An exchange is a place. Without a name the other side is unknown | [317] | settled |
 | C45 | A friend sells the inputs cheaply, so the purpose pays | Buyer of shares | Cost stays what was paid. The independent price stands beside it | [317], [303] | settled |
 | C46 | One false sale of 5,000 cr hides among 1,000 honest entries | Lender | Draw credits as well as entries. Then it is found as often as it is large | [1107] | settled |
 | C47 | Two readers get two different seals for the same week | Lender | One place for the seal that everybody can see | [1107] | settled |
@@ -293,7 +293,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P18 | Was a file read before or after the end of a period? | Verifier | Within the slack around its stated time it is neither. Take the next one | [1105] | settled |
 | P19 | How much of a line counts as checked? | Implementer | Split each amount at the limits. Six parts sum to the line | [1106] | settled, needs a format |
 | P20 | When did a pilot leave? No file says | Verifier | Between the last roster with them and the first without | [1105] | settled |
-| P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled, needs code |
+| P21 | What does an order still hold? | Implementer | The cost of everything in its open lots | [607] | settled |
 | P22 | A corrected entry never equals the entry of the other side | Partners | An entry and its corrections are one deal | [1108] | settled |
 | P23 | Public counters also count sales between members, sales bought back and what pilots sell for themselves. They leave out the faction's own orders. An honest report looks false | Everybody | The report prints the number that the counter must show, and the bridge to it | [1101], [1106] | settled, needs code |
 | P24 | What did one member pay another? The transfer has no price | Verifier | The price is kept with the transfer | [317] | settled, needs a format |
@@ -380,14 +380,14 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 |---|---|---|---|---|---|
 | D01 | A party nobody classified, `ledger` | `unknown` | The shared policy reader answers `independent`. `close` and `flow` ask their own table and say `unknown` | [101] | settled, needs code |
 | D02 | An entry without a time, `flow` | Listed and left out of the totals | The same, since 1209302 | [202] | settled |
-| D03 | A failing sum, `close` | Do not issue the report | `provisional`, with the reason | [801] | settled, needs code |
-| D04 | A round trip nobody named, `close` | No sale. The difference in price is another cost | A note, and the sale stays with its profit. Right only if the repurchase names the sale | [317] | settled, needs code |
+| D03 | A failing sum, `close` | Do not issue the report | The same, since c1294c1 | [801] | settled |
+| D04 | A round trip nobody named, `close` | No sale. The difference in price is another cost | The sale stays in the lines. Since c1294c1 an open item with both answers keeps the report provisional. Right in the lines only if the repurchase names the sale | [317] | settled, needs code |
 | D05 | The result without friends, `close` | Three answers | All three, since 87d3d5a | [602] | settled |
-| D06 | A hole between two periods, or another length, `close` | A change of a choice, shown | Nothing is said | [806], [803] | settled, needs code |
+| D06 | A hole between two periods, or another length, `close` | A change of a choice, shown | The same, since c1294c1 | [806], [803] | settled |
 | D07 | A running order without a goal, `flow` | `unknown` | The same, since d3f7932 | [607] | settled |
 | D08 | What a purpose holds, `flow` | The cost of everything in its open lots | The same, since 1209302. Goods set aside for a purpose count too | [607] | settled |
 | D09 | A supplier that wastes part of its cost, `flow` | Not `feeds`: some of its cost did not go on with its goods | The same, since d3f7932 | [607] | settled |
-| D10 | A margin on a friend's price, `close` | "At most", so `unknown` | `flow` says so, since 950cc97. `close` asks the same question again and answers a firm "yes" | [607], [403] | settled, needs code |
+| D10 | A margin on a friend's price, `close` | "At most", so `unknown` | The same, since c1294c1 | [607], [403] | settled |
 | D11 | Hours of work and no sale, `flow` | `costs`, and a leak | The same, since 1209302 | [607] | settled |
 | D12 | Small leaks, `flow` | One row with their number and sum | The same, since d3f7932 | [607] | settled |
 | D13 | The lists of the notes, `close` | Sixteen | All sixteen, since 58804d1. Each also names what the books do not keep | [606] | settled |
@@ -400,17 +400,17 @@ On 21 December 2026 the work copies were joined in a trial copy and run: `tally`
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
 | D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
-| D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | Out of every answer. So naming nobody is worse than naming a friend. `flow` follows the text, since 950cc97 | [805], [602] | settled, needs code |
+| D23 | A buyer nobody classified, `close` | At worst a friend: only out of the third answer of [602] | The same, since c1294c1 | [805], [602] | settled |
 | D24 | The exchange in `examples/ecdysis/reference/policy.py` | A place. The other side is unknown until a record names it | The same, since ee532bb | [317], [101] | settled |
 | D25 | `examples/book`: its event finder and its example of three packages | 125 rows. A lost package costs its cover and at least 100 cr more | The same, since 3b92d92. Its tests compare every title with Annex A | Annex A, [316] | settled |
 | D26 | `public` in `close` | The number that the counter must show, with the bridge. None if something was never recorded | The line of the report under the counter's name. A sale that was bought back is missing in `exchange_credits_earned`. What a facility made is in `items_crafted`. A ship that was taken and not destroyed is in `ships_lost`, and a lost ship whose name does not start with `ship:` is not | [1101] | settled, needs code |
-| D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | Where the cost has no limit it answers `unknown`, so the loss is not firm. `flow` says `costs`, as the text does | [805] | settled, needs code |
+| D27 | A sure loss with unpriced goods, `close` | "No" stays "no", whatever the goods cost | The same, since c1294c1 | [805] | settled |
 | D28 | An insurance claim past its due date, `flow` | A leak: it waits too long | The same, since ad9e0f0 | [607] | settled |
-| D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The known part and the ask of the whole product, so the known part counts twice. `flow` follows the text | [805] | settled, needs code |
+| D29 | The worst cost of a product with an unpriced input, `close` | The known part and the ask of the input | The same, since c1294c1 | [805] | settled |
 | D30 | A purpose with nothing but a sale without a time, `flow` | A gap could change the answer: `unknown` | The same, since 487ee58 | [607], [805] | settled |
-| D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | A firm `quiet`, as if nothing had happened. `flow` follows the text | [607] | settled, needs code |
+| D31 | An order that has begun and sold nothing yet, `close` | `unfinished`: something happened, and it can still earn | The same, since c1294c1 | [607] | settled |
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
-| D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The sum leaves it out without a word. Only the list of goods held for others shows the package | [316] | settled, needs code |
+| D33 | A package of others whose worst cost nobody stated, `close` | Named beside the sum of exposures | The same, since c1294c1 | [316] | settled |
 | D34 | Goods that come back to a place, `book` | At most what they cost when they left. The rest is freight | They keep the cost of both ways: 20.20 cr instead of 12 in the example | [308] | settled, needs code |
 | D35 | What repeats, `close` | At least a tenth of the amount in two of three earlier periods | Anything above zero. After one cent in two weeks, 100 cr of insurance repeat | [602] | settled, needs code |
 | D36 | The age of a claim, `close` | A far date counts for 30 days, and a cent is no evidence | A loan due on day 300 never ages. A cent a week keeps a claim of 100 cr fresh | [318] | settled, needs code |
