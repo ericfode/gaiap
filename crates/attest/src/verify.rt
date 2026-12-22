@@ -61,6 +61,7 @@ pub fn compare(j: &Journal, p: &Policy, before: &Build, after: &Build) -> R<Tabl
     let mut told = facts(j, p, u64::MAX);
     let mut names: BTreeSet<String> = p.parties.iter().filter(|party| p.inside(&party.id)).map(|party| party.id.clone()).collect();
     names.extend(told.iter().filter(|fact| !fact.pilot.is_none()).map(|fact| j.text(fact.pilot).to_string()));
+    if names.is_empty() { return Err("The books name no pilot, and the policy lists no member. Nobody can be looked up in the public files".to_string()); }
     let home = home(&names, after);
     let (mut pairs, mut apart) = (Vec::new(), Vec::new());
     for name in &names { match pair(name, before, after, &home) { Ok(pair) => pairs.push(pair), Err(why) => apart.push((name.clone(), why)) } }

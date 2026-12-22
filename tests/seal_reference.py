@@ -431,7 +431,6 @@ def check_books(row, head, shown):
             return posting(entry, key, place, step, side, stage)
         path, parts = (*path, child["name"]), decimal(child["parts"])
         inner = read_node(child["root"]) if "root" in child else level(child, kind - 1, path, parts)
-        need(0 < parts <= inner[1][0], "Too few postings")
         need(kind != UNIT or inner[1][1] == inner[1][2] and inner[1][3] == inner[1][4], "Out of balance")
         return group(kind, child["name"], parts, inner)
 

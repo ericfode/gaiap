@@ -239,7 +239,8 @@ class Sealing(Case):
         self.assertEqual([(row["line"], row["in"], row["out"]) for row in lines], [("undated", "5", "5")])
 
     def test_print_other_totals_in_the_statement(self):
-        book = ref.Book(small_rows(self.rng), SECRET, (300, 700, 1000))
+        rows = small_rows(self.rng)
+        book = ref.Book(rows, SECRET, (300, 700, 1000))
         good = statement_of(book)
         trial = good["trial"]
         variants = [({"period": {**good["period"], "toMs": "701"}}, "differ in toMs"), ({"epoch": "s2"}, "differ in epoch"),
@@ -252,7 +253,9 @@ class Sealing(Case):
             variants += [(put(**{key: up(key), "closing": up("closing", turn)}), "the statement says opening") for key, turn in (("opening", 1), ("debits", 1), ("credits", -1))]
         for change, why in variants:
             told = raw({**good, **change})
-            self.wrong(why, book.document(told), "--statement", self.save("statement.json", told))
+            saved = self.save("statement.json", told)
+            self.wrong(why, book.document(told), "--statement", saved)
+            self.refuse(why, *self.books(rows, book.period), "--statement", saved)
         told, saved = raw(good), self.save("statement.json", good)
         self.assertIn("statement", self.right(book.document(told), "--statement", saved)["checked"])
         self.wrong("does not name this statement", book.document(told), "--statement", self.save("spaced.json", json.dumps(good)))
@@ -276,8 +279,9 @@ class Weeks(Case):
         self.right(honest, "--prior", path)
         for at in range(len(honest["growth"])):
             self.wrong(why, {**honest, "growth": honest["growth"][:at] + honest["growth"][at + 1:]}, "--prior", path)
-        self.wrong("carries growth nodes", {**honest, "growth": None})
         later = ref.Book(rows, SECRET, week).document()
+        for seal, growth in ((honest, None), (later, honest["growth"])):
+            self.wrong("carries growth nodes", {**seal, "growth": growth})
         self.refuse("holds more entries", *self.books(rows, (0, 500, 500)), "--prior", self.save("later.json", later))
         self.wrong("knew more", ref.Book(rows, SECRET, (0, 850, 850)).document(prior=later), "--prior", self.folder / "later.json")
         self.refuse("about other books", *self.books([{**row, "epoch": "s2"} for row in rows], week), "--prior", path)
@@ -421,10 +425,21 @@ class Lies(Case):
         cell.append({**cell[0], "at": str(int(cell[0]["at"]) + 1)})
         self.wrong("is booked twice", twice)
 
+    def test_a_name_or_word_that_does_not_fit(self):
+        for path, why in ((("cr", "asset/treasure", "asset:cash||||||"), "cr: the chart has no line asset/treasure"), (("cr", "undated", "held:free||||||"), "the account cannot hold cr"),
+                          (("cr", "revenue/sales", "expense:goods||||||"), "the chart puts this account in another line than revenue/sales")):
+            forged = Forged(self.rows, self.period, path=lambda *spot: path if spot == (4, 0, 1) else self.book.path(*spot))
+            self.wrong(why, forged.showing(forged.head(), [], list(forged.cells)))
+        row = sale("sale", 5, 1, at={"party": "vega"})
+        honest = ref.Entry(row).slots()
+        for slots, why in ((honest[:15] + ["guessed"] + honest[16:], "moves/0/basis cannot be guessed"), ([*honest, "more"], "slots do not fit 1 moves and 0 references")):
+            with patch.object(ref.Entry, "slots", lambda entry: slots):
+                forged = ref.Book([row], SECRET, (0, 9, 9))
+                self.wrong(why, forged.disclose(forged.head(), [0], face="vega"))
+
     def test_hide_an_amount_as_a_negative_one(self):
         plain, rows = ref.posting_sums, [sale(f"e{at}", 1000 + at, at + 1) for at in range(8)]
-        def wrapped(left, right):
-            return ref.sha(b"\x01" + ref.node_bytes(left) + ref.node_bytes(right)), tuple((a + b) % ref.LIMIT for a, b in zip(left[1], right[1]))
+        wrapped = lambda left, right: (ref.sha(b"\x01" + ref.node_bytes(left) + ref.node_bytes(right)), tuple((a + b) % ref.LIMIT for a, b in zip(left[1], right[1])))
         for hidden in range(8):
             forged = lambda stage, side, amount: (1, 0, 0, ref.LIMIT - 500, 0) if side and amount == 1000 + hidden else plain(stage, side, amount)
             with patch.object(ref, "join", wrapped), patch.object(ref, "posting_sums", forged):
@@ -504,18 +519,16 @@ class Lies(Case):
 
 class Drawing(Case):
     def test_sizes(self):
-        plain, spare = ref.Book([sale("one", 5, 1)], SECRET, (0, 9, 9)).document(), 0
+        plain, spare = ref.Book([sale("one", 5, 1)], SECRET, (0, 9, 9)).document(), Counter()
         for _ in range(150):
             entries = self.rng.choice([self.rng.randint(1, 30), self.rng.randint(1, 3000), self.rng.randint(1, 10 ** 7)])
             share, sure = (sorted(self.rng.sample(range(1, most), 2)) for most in (60, 200))
             seal = ref.numbered({**plain, "entries": str(entries)})
             draw = json.loads(self.ask("--draw", self.save("seal.json", seal), "--beacon", BEACON, "--share", "{}/{}".format(*share), "--confidence", "{}/{}".format(*sure)))
-            least = ref.smallest_sample(entries, share, sure)
-            spare += int(draw["size"]) - least
-            self.assertIn(int(draw["size"]), (least, least + 1))
+            spare[int(draw["size"]) - ref.smallest_sample(entries, share, sure)] += 1
             self.assertEqual((draw["by"], draw["among"], draw["atLeastFalse"]), ("entries", str(entries), str(-(-entries * share[0] // share[1]))))
             self.assertEqual(draw["drawn"], [str(at) for at in ref.draw(seal["seal"], BEACON, entries, int(draw["size"]))])
-        self.assertLess(spare, 5)
+        self.assertTrue(set(spare) <= {0, 1} and spare[1] < 5, spare)
         many = self.save("many.json", ref.numbered({**plain, "entries": "30001"}))
         for beacon, share, confidence, why in ((BEACON, "1/30001", "3/4", "22501 draws are needed, more than 20000: ask for the whole journal"), ("today", "1/5", "1/2", "--beacon: Expected 64"),
                                                *((BEACON, bad, "1/2", "expected a fraction") for bad in ("0/5", "5/5", "6/5", "1/0", "01/20", "1", "a/b", "-1/5", "1/99999999999"))):

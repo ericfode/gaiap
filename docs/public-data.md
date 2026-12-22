@@ -111,7 +111,7 @@ flowchart LR
 
 The rule behind `differs` is in [crates/judge](../crates/judge). It takes every history that could have shown these readings, and gives the least and the most that the counter can have risen in between. Both are proven to be exact for all input.
 
-Only pilots who are in both files are compared.
+Only pilots who are in both files are compared. Ours are all whom the books name, and every `member` among the `parties` of the policy. If the books do not say who did what, list the members there. Then only the totals are compared, and the page cannot say where a difference lies.
 
 | Left out on both sides | Because |
 |---|---|

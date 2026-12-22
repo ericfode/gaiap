@@ -241,7 +241,7 @@ def row(pilot, stats, created=START - 30 * DAY, tag="LANT"):
 
 
 def save(folder, built, pilots, packed=None, **changes):
-    packed = packed or gzip.compress("".join(json.dumps(row) + "\n" for row in pilots).encode(), mtime=0)
+    packed = gzip.compress("".join(json.dumps(row) + "\n" for row in pilots).encode(), mtime=0) if packed is None else packed
     told = {"name": "players", "rows": len(pilots), "bytes": len(packed), "sha256": hashlib.sha256(packed).hexdigest(), **changes}
     folder.mkdir(exist_ok=True)
     (folder / "players.ndjson.gz").write_bytes(packed)
@@ -443,6 +443,18 @@ class Pilots(Case):
         folders = [save(self.folder / str(at), START + (1 + 4 * at) * DAY, [*usual.values(), row("Zoë 7", stats), row("vega", stats, tag="ELSE")]) for at in (0, 1)]
         self.assertEqual(self.page(*books, *folders)["strangers"], ["Zo.C3.AB.207"])
 
+    def test_books_that_name_no_pilot(self):
+        week = Week(random.Random(1), changes=0)
+        for at, kind in enumerate(("sold", "bought", "made", "mined", "dealt", "worked", "wrecked")):
+            week.happen(kind, kind, PILOTS[at % 4], START + 3 * DAY, size=10)
+        journal, policy = week.files(self.folder, START, START + DAY, START + DAY)
+        folders = [save(self.folder / str(built), built, [row(*pilot) for pilot in week.public(lambda _, built=built: built).items()]) for built in (START + DAY, START + 5 * DAY)]
+        usual = self.page(journal, policy, *folders)
+        journal.write_text(re.sub(r'"pilot-[1-4]"', "null", re.sub(r"wallet:pilot-[1-4]", "wallets", journal.read_text())))
+        self.assertEqual((self.page(journal, policy, *folders), {line["verdict"] for line in usual["rows"]}), (usual, {"agrees"}))
+        policy.write_text(json.dumps({**json.loads(policy.read_text()), "parties": []}))
+        self.assertIn("The books name no pilot, and the policy lists no member", self.refused(journal, policy, *folders))
+
 
 class PublicFiles(Case):
     def setUp(self):
@@ -521,8 +533,24 @@ class PublicFiles(Case):
         self.assertEqual(pages["level 6"]["rows"][4]["difference"], "10")
         for name, page in pages.items():
             self.assertEqual(page, pages["level 6"], name)
-        broken = ways["every field"].replace(b"a note", b"a joke")
-        self.assertIn("players.ndjson.gz: ", self.refused(*self.books, self.before, save(self.folder / "after", self.built, rows, broken)))
+
+    def test_a_damaged_file_is_refused(self):
+        plain, dice = "".join(json.dumps(row) + "\n" for row in self.rows).encode(), random.Random(3)
+        packed = gzip.compress(plain, mtime=0)
+        noted = b"\x1f\x8b\x08\x12" + bytes(6) + b"a note\0"
+        noted += (zlib.crc32(noted) & 0xFFFF).to_bytes(2, "little") + packed[10:]
+        flips = [packed[:at // 8] + bytes([packed[at // 8] ^ 1 << at % 8]) + packed[at // 8 + 1:] for at in dice.sample(range(8 * len(packed)), 150)]
+        cuts = [packed[:size] for size in range(0, len(packed), 9)]
+        said = {}
+        for spoiled in [packed, noted, *flips, *cuts, noted.replace(b"a note", b"a joke"), packed[:3] + b"\x20" + packed[4:], packed[:2] + b"\x07" + packed[3:]]:
+            try:
+                whole = spoiled[3:4] < b"\x20" and b"a joke" not in spoiled and gzip.decompress(spoiled) == plain
+            except (EOFError, OSError, zlib.error):
+                whole = False
+            after = save(self.folder / "after", self.built, self.rows, spoiled)
+            said.setdefault(whole, []).append(self.page(*self.books, self.before, after)["rows"] if whole else f"{after}/players.ndjson.gz: " in self.refused(*self.books, self.before, after))
+        self.assertGreater(len(said[True]), 2)
+        self.assertEqual((said[True], said[False]), (said[True][:1] * len(said[True]), [True] * len(said[False])))
 
 
 class Worked(Case):
