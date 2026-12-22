@@ -624,7 +624,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D19 | Examples in `docs/formats.md` | One story | One since `close` 4a06a1f, except for the verdict: it speaks of a closing cash of 15,200, and the books say 15,800 | [601], [607] | settled, needs a format |
 | D20 | `access` in `docs/activities.md` | A right that the other side can end is a cost | It records the condition and still makes an asset | [313] | settled, needs code |
 | D21 | The ship in `docs/fleet.md` | No wear without a rule others can check | It wears over an estimated number of jumps | [307] | settled, needs code |
-| D22 | `docs/reporting.md`, `MODEL.md` | Seven statements | Six schedules | [600] | settled, needs code |
+| D22 | `docs/reporting.md`, `MODEL.md`, `docs/public-evidence.md`, `README.md` | Seven statements, in draft 0.3 | Six schedules. `README.md` still names draft 0.2, also in its license line | [600] | settled, needs code |
 | D32 | `gaiap-event/1` and `gaiap-seal/1` in `docs/formats.md` | A reader finds every format where the standard points | Both stand in its first diagram and are described nowhere in it. `docs/events.md` and `docs/seal.md` of the work copies describe them | Annex A, [1107] | settled, needs a format |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 | D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
