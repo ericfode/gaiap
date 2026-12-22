@@ -59,10 +59,6 @@ def weeks():
     return [json.loads(line) for line in (PLATES / "events.ndjson").read_text().splitlines()], {**policies[3], "quotes": [quote for policy in policies for quote in policy["quotes"]]}
 
 
-def rounded(text):
-    return {name: value if name not in ("price", "replaces", "more") or value is None else round(int(value) / CR, 2) for name, value in text.items()}
-
-
 class Wheel(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -115,6 +111,13 @@ class Wheel(unittest.TestCase):
                     self.assertEqual(len(page["turns"]), min(60, max(1, (case.end - first) // (hours * HOUR))))
                     self.assertEqual({int(turn["toMs"]) - int(turn["fromMs"]) for turn in page["turns"]}, {hours * HOUR})
                     self.adds_up(page)
+                    if hours > 168 and len(self.pages[name]["turns"]) == 1:
+                        self.assertEqual(*[[read(turn) for read in COLUMNS.values()] for turn in (page["turns"][0], self.pages[name]["turns"][0])])
+
+    def test_a_policy_of_today_gives_the_same_turns(self):
+        turns = self.page("today", weeks()[0], json.loads((PLATES / "week-4.policy.json").read_text()))["turns"]
+        for name in COLUMNS.keys() - {"holds"}:
+            self.assertEqual([COLUMNS[name](turn) for turn in turns], [COLUMNS[name](turn) for turn in self.pages["weeks"]["turns"]])
 
     def test_random_weeks_agree_with_a_second_calculation(self):
         verdicts = set()

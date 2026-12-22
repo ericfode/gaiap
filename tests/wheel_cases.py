@@ -1,6 +1,5 @@
 """Small weeks for gaiap wheel with every number worked out by hand, in credits."""
 
-import json
 from pathlib import Path
 import sys
 
@@ -167,8 +166,41 @@ def across():
     case = Case(1)
     case.buy("plate", 100, 6 * CR)
     case.buy("fuel", 40, 5 * CR)
-    case.carry(1, "plate", 100, 12 * CR, start=150)
-    case.close(bids=[("plate", "aurora", 12 * CR, 100)], counted=False)
+    case.ship(2, hour=1)
+    case.carry(2, "plate", 100, 12 * CR, start=150, hours=208)
+    for counted in (False, False, True):
+        case.close(bids=[("plate", "aurora", 12 * CR, 100)], counted=counted)
+    return case
+
+
+def made():
+    case = Case(1)
+    case.trips(1)
+    case.buy("steel", 10, 30 * CR)
+    case.make("beam", 5, 50 * CR, ("steel", 10))
+    case.close(bids=[("beam", "foundry", 100 * CR, 10)], **STEEL)
+    case.trips(1)
+    case.sell("beam", 2, 100 * CR, "beams", place="foundry")
+    case.close(**STEEL)
+    return case
+
+
+def unquoted():
+    case = Case(1)
+    case.trips(1, bought=120)
+    case.close(fuel=None, plate=None)
+    case.buy("plate", 100, 6 * CR)
+    case.carry(1, "plate", 100, 12 * CR)
+    case.close(fuel=10 * CR)
+    return case
+
+
+def half():
+    case = Case(3)
+    case.trips(1, 2, 3)
+    case.ship(4, 5, each=600 * CR)
+    case.close()
+    case.trips(1, 2, 3, 4)
     case.close()
     return case
 
@@ -249,7 +281,7 @@ def planned():
 
 
 CASES = {**CASES, "late": late, "credit": credit, "owners": owners, "fitted": fitted, "yard": yard, "given-up": given_up, "swap": swap, "apart": apart, "licence": licence, "loot": loot,
-         "across": across, "corrected": corrected, "explained": explained, "early": early, "leaks": leaks, "shelf": shelf, "planned": planned}
+         "across": across, "made": made, "unquoted": unquoted, "half": half, "corrected": corrected, "explained": explained, "early": early, "leaks": leaks, "shelf": shelf, "planned": planned}
 
 EXPECTED = {
 "weeks": """
@@ -378,9 +410,25 @@ turns   use    1235     800  0     435  0    435     40   35   0     35   35
 slows   use    1500     1000 -100  400  100  500     80   -35  435   -470 -35
 """,
 "across": """
-verdict reason  received paid stock left put own pushed unpaid ready credits back work more hours use growth payback
-unknown first   0        800  800   0    800 0   800    800    800   -800    0    0    -    -     -   -      -
-pushed  savings 1200     0    -800  400  0   0   0      400    0     1200    -800 40   400  0     400 400    2
+verdict   reason  received paid stock left put  own pushed unpaid ready credits back work idle more hours use growth payback
+unknown   first   0        800  800   0    1500 0   1500   1500   1500  -1500   0    0    0    -    -     -   -      -
+runs-down costs   0        0    0     0    0    0   0      1500   0     0       0    0    0    0    0     0   0      -
+pushed    savings 1200     0    -800  400  0    0   0      1100   0     1200    -800 208  0    400  0     400 400    -
+""",
+"made": """
+verdict reason received paid stock left put own ready credits back more use prices growth payback
+unknown first  1200     1150 350   400  350 350 350   50      0    -    -   -      -      -
+turns   use    1400     800  -140  460  0   0   0     600     -140 60   60  0      60     5.8334
+""",
+"unquoted": """
+verdict reason received paid stock left put own credits back more hours use prices growth
+unknown first  1200     1200 400   400  400 400 0       0    -    -     -   -      -
+slows   prices 1200     600  -400  200  0   0   600     -400 -200 0     0   -200   0
+""",
+"half": """
+verdict reason received paid left put  own ready credits more hours growth payback idle
+unknown first  3600     2400 1200 1200 1200 1200 0       -    -     -      -       0
+turns   hours  4800     3200 1600 0    0    0    1600    400  400   400    3       600
 """,
 "corrected": """
 verdict reason received paid left once put own pushed unpaid ready credits more

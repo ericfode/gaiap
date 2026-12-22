@@ -48,17 +48,17 @@ class Case:
         for ship in ships:
             self.carry(ship, "plate", plates, each)
 
-    def carry(self, ship, item, units, each=None, start=60):
+    def carry(self, ship, item, units, each=None, start=60, hours=40):
         trip, load, at = f"sale-{self.week}-{ship}", [good(item, units)], {"purpose": TRADE, "actor": f"pilot-{ship}"}
         self.tell(f"{trip}-start", self.at(start), "begin", {"as": "run", "with": f"ship:hauler-{ship}", "goods": load, "from": FOUNDRY}, lot=trip, place="foundry", **at)
         self.tell(f"{trip}-burn", self.at(start), "use", {"goods": [good("fuel", 40)], "from": FOUNDRY, "into": [into(trip, "fuel")]}, place="foundry", **at)
-        self.tell(f"{trip}-land", self.at(start + 40), "yield", {"how": "landed", "goods": load, "to": AURORA, "final": True}, lot=trip, **at)
-        self.work(ship, trip, start + 40)
+        self.tell(f"{trip}-land", self.at(start + hours), "yield", {"how": "landed", "goods": load, "to": AURORA, "final": True}, lot=trip, **at)
+        self.work(ship, trip, start + hours, hours)
         if each:
-            self.sell(item, units, each, trip, f"pilot-{ship}", hour=start + 41)
+            self.sell(item, units, each, trip, f"pilot-{ship}", hour=start + hours + 1)
 
-    def work(self, ship, name, hour):
-        self.tell(f"{name}-hours", self.at(hour), "work", {"time": [{"as": "work", "amount": str(40 * HOUR), "lot": f"ship:hauler-{ship}"}]}, purpose=TRADE, actor=f"pilot-{ship}")
+    def work(self, ship, name, end, hours=40):
+        self.tell(f"{name}-hours", self.at(end), "work", {"time": [{"as": "work", "amount": str(hours * HOUR), "lot": f"ship:hauler-{ship}"}]}, purpose=TRADE, actor=f"pilot-{ship}")
 
     def sell(self, item, units, each, name, pilot="pilot-1", place="aurora", hour=101):
         self.cash += units * each
