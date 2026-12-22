@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Trail, ends};
+use crate::frame::{Frame, ends};
 use crate::lines::element;
 use crate::rows::sums;
+use crate::trail::Trail;
 use crate::view::View;
 
 struct Control {

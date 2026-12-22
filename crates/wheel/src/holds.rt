@@ -46,8 +46,7 @@ pub fn holds(past: &Past, policy: &Policy, view: &View, at: usize, credits: i128
     for (line, deal) in flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.real()) {
         let one = view.prices.gets(line.item, line.place, 1)?;
         let saves = deal.amount - deal.units * one.amount as i128;
-        let own = policy.ways.iter().any(|way| one.steps.iter().any(|step| step.source == way.id));
-        if !own || saves <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= saves) { continue; }
+        if one.steps.iter().all(|step| step.source == "ask") || saves <= least || best.as_ref().is_some_and(|(most, _, _)| *most >= saves) { continue; }
         best = Some((saves, Hold { by: "goods", item: line.item.to_string(), place: line.place.to_string(), units: deal.units, each: Some(deal.amount / deal.units), gets: Some(one.amount as i128), ..Hold::default() }, one));
     }
     if let Some((_, mut hold, one)) = best {
@@ -75,9 +74,9 @@ fn idle(past: &Past, policy: &Policy, at: usize, kind: &str) -> i128 {
 fn full(policy: &Policy, view: &View, flow: &Flow, hold: &Hold, one: &Sum) -> R<Option<String>> {
     let most = |way: &Way| policy.ways.iter().filter(|other| (&other.gives.item, &other.gives.place) == (&way.gives.item, &way.gives.place)).try_fold(0, |sum, other| Some(sum + other.most? as i128));
     let done = |way: &Way| flow.came.get(&(way.gives.item.as_str(), way.gives.place.as_str())).copied().unwrap_or(0);
-    let mut rest = dated(policy, flow);
-    rest.ways.retain(|way| most(way).is_none_or(|most| done(way) < most));
-    let Some(way) = policy.ways.iter().find(|way| one.chain.iter().any(|step| step.source == way.id) && !rest.ways.iter().any(|other| other.id == way.id)) else { return Ok(None) };
+    let ways = policy.ways.iter().filter(|way| most(way).is_none_or(|most| done(way) < most)).cloned().collect();
+    let rest = dated(policy, (flow.from, flow.to), view.policy.quotes.clone(), ways);
+    let Some(way) = policy.ways.iter().find(|way| one.chain.iter().any(|step| (&step.item, &step.place) == (&way.gives.item, &way.gives.place)) && !rest.ways.iter().any(|other| other.id == way.id)) else { return Ok(None) };
     let other = Prices::new(view.prices.journal, &rest)?.gets(&hold.item, &hold.place, 1)?;
     Ok(if other.short > 0 || hold.each.is_some_and(|each| each <= other.amount as i128) { Some(way.id.clone()) } else { None })
 }

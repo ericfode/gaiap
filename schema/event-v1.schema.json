@@ -114,7 +114,7 @@
    "unevaluatedProperties": false
   },
   "product": {"type": "object", "additionalProperties": false, "required": ["item", "units"], "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}}},
-  "given": {"$ref": "#/$defs/dims", "properties": {"units": {"$ref": "#/$defs/positive"}}, "unevaluatedProperties": false},
+  "given": {"if": {"required": ["units"]}, "then": {"$ref": "#/$defs/goods"}, "else": {"$ref": "#/$defs/asset"}},
   "asset": {"$ref": "#/$defs/dims", "unevaluatedProperties": false},
   "part": {"$ref": "#/$defs/dims", "properties": {"weight": {"$ref": "#/$defs/natural"}}, "unevaluatedProperties": false},
   "oldAsset": {"$ref": "#/$defs/dims", "properties": {"amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}}, "unevaluatedProperties": false},

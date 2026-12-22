@@ -82,6 +82,7 @@ pub struct Metric {
     pub achieved: i128,
     pub claimed: i128,
     pub goal: Option<i128>,
+    pub told: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -293,7 +294,7 @@ impl<'a> Facts<'a, '_> {
             reached: Vec::new(), pilots: 0, verdict: String::new(), because: String::new() };
         let mut goals: BTreeMap<&str, Metric> = BTreeMap::new();
         for goal in purpose.map(|purpose| purpose.goals.as_slice()).unwrap_or(&[]) {
-            goals.insert(&goal.metric, Metric { metric: goal.metric.clone(), achieved: 0, claimed: 0, goal: Some(goal.amount as i128) });
+            goals.insert(&goal.metric, Metric { metric: goal.metric.clone(), achieved: 0, claimed: 0, goal: Some(goal.amount as i128), told: false });
         }
         let Some(at) = at else { job.reached = goals.into_values().collect(); return job };
         let (mut got, mut sold): (BTreeMap<(&str, &str), Part>, BTreeMap<&str, (Part, i128)>) = (BTreeMap::new(), BTreeMap::new());
@@ -320,9 +321,9 @@ impl<'a> Facts<'a, '_> {
         for ((_, spot), amount) in labels.after.iter().filter(|row| row.0.0 == at) {
             match spot { Spot::Stock => job.stock += amount, Spot::Job => job.work += amount, _ => job.equipment += amount }
         }
-        for ((_, metric), (achieved, claimed)) in self.went.metrics.iter().filter(|row| row.0.0 == at) {
-            let row = goals.entry(metric).or_insert_with(|| Metric { metric: metric.to_string(), achieved: 0, claimed: 0, goal: None });
-            (row.achieved, row.claimed) = (*achieved, *claimed);
+        for ((_, metric), sum) in self.went.metrics.iter().filter(|row| row.0.0 == at) {
+            let row = goals.entry(metric).or_insert_with(|| Metric { metric: metric.to_string(), achieved: 0, claimed: 0, goal: None, told: false });
+            (row.achieved, row.claimed, row.told) = (sum.achieved, sum.claimed, sum.told);
         }
         job.reached = goals.into_values().collect();
         job.pilots = self.went.actors.range((at, NONE)..).take_while(|row| row.0 == at).count() as u64;

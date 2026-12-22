@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::frame::{Frame, Trail, ends, good};
+use crate::frame::{Frame, ends, good};
 use crate::rows::{given, heaviest, known, names, shared, sums};
+use crate::trail::Trail;
 use crate::view::View;
 
 const OUTSTANDING: &str = "holder:outstanding";

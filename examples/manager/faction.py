@@ -24,7 +24,7 @@ JOBS = {
         ("plate", "sales", 2, 21_484_275), ("listing", "fees", 2, -215_040), ("repairs", "repairs", 2, -352_000), ("fuel", "fuel", 2, -832_000)]},
     "guests": {"title": "Guests", "aim": "earn", "kind": "liner", "ships": 38, "trips": 190, "seed": 5, "starts": 17, "hours": 30, "stops": ["borealis", "quarry", "aurora"], "lost": [], "steps": [
         ("food", "goods", 0, -3_040_000), ("fuel", "fuel", 0, -760_000), ("water", "given", 1, 0), ("fuel", "fuel", 1, -600_000),
-        ("rooms", "sales", 2, 6_129_680, 0.28), ("bar", "sales", 2, 3_680_000, 0.4), ("power", "fees", 2, -1_748_020)]},
+        ("rooms", "sales", 2, 6_129_680, 0.28), ("drinks", "sales", 2, 3_680_000, 0.4), ("power", "fees", 2, -1_748_020)]},
     "salvage": {"title": "Salvage", "aim": "earn", "kind": "cutter", "ships": 22, "trips": 44, "seed": 9, "starts": 0, "hours": 80, "stops": ["aurora", "wrecks", "foundry"], "lost": [], "steps": [
         ("fuel", "fuel", 0, -528_000), ("cutting", "fees", 1, -440_000, 0.4), ("fuel", "fuel", 1, -616_000),
         ("scrap", "sales", 2, 3_111_865, 1.35), ("yard", "fees", 2, -120_000), ("repairs", "repairs", 2, -360_000)]},
@@ -44,8 +44,8 @@ JOBS = {
 }
 UNITS = {"ore": 120, "plate": 60, "food": 40, "scrap": 80, "ice": 100, "parcel": 100}
 IDLE = 26
-SERVICES = {"rooms", "bar", "fares", "charter"}
-PARTY = {"plate": "vega", "ore": "kestrel", "scrap": "yard", "ice": "yard", "parcel": "vega", "rooms": "travellers", "bar": "travellers", "fares": "travellers", "charter": "travellers"}
+SERVICES = {"rooms", "drinks", "fares", "charter"}
+PARTY = {"plate": "vega", "ore": "kestrel", "scrap": "yard", "ice": "yard", "parcel": "vega", "rooms": "travellers", "drinks": "travellers", "fares": "travellers", "charter": "travellers"}
 
 
 def signed(x):

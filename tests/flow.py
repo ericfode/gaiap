@@ -161,8 +161,15 @@ class Plates(Case):
         self.assertEqual(self.lines(self.job(page, "sell-plates")["costs"]), {"cost-of-sales plate": 50000})
         self.assertEqual([(row["id"], row["ship"], int(row["result"]), int(row["holds"])) for row in page["lots"]["rows"]],
             [("ore-1-1", "ship:hauler-1", 0, 0), ("plates-1", "smelter-1", 0, 0), ("sale-1-2", "ship:hauler-2", 70000, 0)])
+        cargo = lambda name, way: {(row["item"], row["place"]): (int(row["units"]), int(row["cost"])) for row in self.lot(page, name)[way]}
+        self.assertEqual((cargo("ore-1-1", "took"), cargo("ore-1-1", "gave")), ({("fuel", "foundry"): (40, 20000), ("ore", "foundry"): (200, 0)}, {("ore", "foundry"): (200, 20000)}))
+        self.assertEqual((cargo("sale-1-2", "took"), cargo("sale-1-2", "gave")), ({("fuel", "foundry"): (40, 20000), ("plate", "foundry"): (100, 30000)}, {("plate", "aurora"): (100, 50000)}))
         self.assertEqual({row["id"]: int(row["cost"]) for row in page["assets"]["rows"]}, {"ship:hauler-1": 70000, "ship:hauler-2": 70000, "ship:hauler-3": 70000, "smelter-1": 200000})
         self.assertEqual({(row["job"], row["ship"], row["state"]): int(row["ms"]) for row in page["hours"]["rows"]}, {("bring-ore", "ship:hauler-1", "work"): 40 * HOUR, ("sell-plates", "ship:hauler-2", "work"): 40 * HOUR})
+
+    def test_every_sum_of_the_first_week_holds(self):
+        self.assertEqual([(row["id"], int(row["left"]), int(row["right"])) for row in self.week(1)["checks"]], [(name, sum, sum) for name, sum in (("credits-in-and-out", 200000), ("goods-in-and-out", 4),
+            ("results-of-all-jobs", 70000), ("costs-still-held", 410000), ("every-origin-has-its-ends", 460000), ("what-each-job-was-handed", 460000), ("what-each-trip-took-and-gave", 100000), ("hours-of-all-ships", 80 * HOUR))])
 
     def test_each_week_leaves_what_the_example_says_and_no_ship_rests(self):
         for week, result, kept, given in ((1, 70000, 200000, 50000), (2, 120000, 250000, 100000), (3, 140000, 390000, 100000), (4, 140000, 530000, 100000)):
@@ -201,10 +208,13 @@ class Rules(Case):
 
     def test_a_trip_sells_its_own_cargo_first(self):
         trip = lambda hour, lot: (hour, f"purpose=a lot={lot} place=aurora", f"cr 100 {CASH} > asset:wip:fuel", "cr 100 asset:wip:fuel > asset:stock item=ore lot=-", "item:ore 10 in:mined > held:free lot=-")
-        page = self.flows(books(trip(1, "run-1"), trip(2, "run-2"), (3, "purpose=a lot=run-2 place=aurora", *(line.replace(" > expense", " lot=- > expense").replace("held:free", "held:free lot=-") for line in sold("ore", 10, 100, 500)))), policy("a"))
-        self.assertEqual({row["id"]: (int(row["result"]), int(row["holds"])) for row in page["lots"]["rows"]}, {"run-1": (0, 100), "run-2": (400, 0)})
-        [ore] = self.lot(page, "run-2")["gave"]
-        self.assertEqual((ore["units"], ore["cost"], ore["received"], ore["sold"]["units"]), ("10", "100", "500", "10"))
+        rows = trip(1, "run-1"), trip(2, "run-2"), (3, "purpose=a lot=run-2 place=aurora", *(line.replace(" > expense", " lot=- > expense").replace("held:free", "held:free lot=-") for line in sold("ore", 10, 100, 500)))
+        back = 4, "purpose=a lot=run-2 place=aurora", f"cr 200 {CASH} > revenue:goods item=ore", "cr 40 expense:goods item=ore > asset:stock item=ore lot=-", "item:ore 4 out:sold > held:free lot=-"
+        for more, result, holds, received, units in (((), 400, 0, "500", "10"), ((back,), 240, 40, "300", "6")):
+            page = self.flows(books(*rows, *more), policy("a"))
+            self.assertEqual({row["id"]: (int(row["result"]), int(row["holds"])) for row in page["lots"]["rows"]}, {"run-1": (0, 100), "run-2": (result, holds)})
+            [ore] = self.lot(page, "run-2")["gave"]
+            self.assertEqual((ore["units"], ore["cost"], ore["received"], ore["sold"]["units"]), ("10", "100", received, units))
 
     def test_more_leaves_than_was_there_and_the_next_delivery_fills_the_hole(self):
         page = self.flows(books((1, "purpose=a place=aurora", "item:ore 10 held:free > out:used"), (2, "purpose=b place=aurora", *bought("ore", 15, 150))), policy("a", "b"))
@@ -218,12 +228,23 @@ class Rules(Case):
         self.assertEqual([(row["item"], row["units"], row["cost"], row["job"]) for row in page["stock"]["rows"]], [("plates", "5", "120", "smelt")])
         self.assertEqual([(row["how"], row["item"], row["units"]) for row in self.job(page, "smelt")["got"]], [("made", "plates", "5")])
 
+    def test_goods_that_make_more_of_themselves_are_used_before_the_new_ones_are_there(self):
+        page = self.flows(books((1, "purpose=mine place=foundry", *bought("fuel", 10, 100)), (2, "purpose=refine place=foundry", "item:fuel 12 in:made > held:free", "item:fuel 10 held:free > out:spent")), policy("mine", "refine"))
+        self.assertEqual(self.handed(page), {("mine", "refine", "fuel"): (10, 0)})
+        self.assertEqual([(row["job"], row["units"]) for row in page["stock"]["rows"]], [("refine", "12")])
+
+    def test_goods_that_arrive_and_leave_in_one_entry_arrive_first(self):
+        page = self.flows(books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (2, "purpose=b place=aurora", *used("ore", 4, 40), *bought("ore", 10, 100))), policy("a", "b"))
+        self.assertEqual((self.handed(page), int(self.job(page, "a")["stock"]), int(self.job(page, "b")["stock"])), ({}, 100, 60))
+
     def test_what_is_found_never_makes_up_for_what_is_missing(self):
         rows = [(0, "", OPEN), (1, "purpose=a", f"cr 50 {CASH} > equity:unidentified"), (2, "purpose=a", f"cr 30 equity:unidentified > {CASH}"), (3, "purpose=a place=aurora", *bought("ore", 10, 100)),
             (4, "purpose=a place=aurora", "cr 40 asset:stock item=ore > equity:unidentified item=ore", "item:ore 4 held:free > out:missing")]
         page = self.flows(books(*rows), policy("a"))
         self.assertEqual(page["gaps"], {"creditsFound": "30", "creditsMissing": "50", "goodsFound": "0", "goodsMissing": "40"})
         self.assertEqual([self.job(page, "a")[name] for name in ("found", "missing", "result")], ["30", "90", "0"])
+        part = self.flows(books(*rows, (5, "purpose=a", "cr 20 equity:unidentified > expense:fee clears=e2:0")), policy("a"))
+        self.assertEqual((part["gaps"]["creditsFound"], part["gaps"]["creditsMissing"]), ("30", "30"))
         again = self.flows(books(*rows, (5, "purpose=a", "cr 20 equity:unidentified > expense:fee clears=e2:0"), (6, "purpose=a", f"cr 30 equity:unidentified > {CASH} clears=e2:0")), policy("a"))
         self.assertEqual(again["gaps"], {"creditsFound": "30", "creditsMissing": "0", "goodsFound": "0", "goodsMissing": "40"})
         self.assertEqual(self.lines(self.job(again, "a")["costs"]), {"fees": 20})
@@ -263,10 +284,11 @@ class Rules(Case):
         self.assertEqual((int(self.job(page, "a")["result"]), int(self.job(page, "b")["result"])), (-50, -50))
 
     def test_a_refund_is_less_cost_and_a_bill_without_a_job_stays_apart(self):
-        page = self.flows(books((0, "", OPEN), (1, "purpose=a", paid(50, "fee")), (2, "purpose=a", f"cr 20 expense:fee > {CASH}"), (3, "", paid(90, "upkeep")), (4, "", paid(30, "tax purpose=a"), paid(60, "tax purpose=b"))), policy("a", "b"))
+        page = self.flows(books((0, "", OPEN), (1, "purpose=a", paid(20, "fee"), paid(30, "fee")), (2, "purpose=a", f"cr 20 expense:fee > {CASH}"), (3, "", paid(90, "upkeep")), (4, "", paid(30, "tax purpose=a"), paid(60, "tax purpose=b"))), policy("a", "b"))
         self.assertEqual(self.went(page), {("opening", "credits", None, None): 100000, ("credits", "fees", None, "a"): 30, ("credits", "upkeep", None, None): 90, ("credits", "tax", None, "a"): 30, ("credits", "tax", None, "b"): 60,
             ("credits", "kept", None, None): 99790})
         self.assertEqual((self.job(page, None)["title"], self.job(page, None)["verdict"]), ("No purpose", "unknown"))
+        self.assertEqual([(row["amount"], row["count"], row["entries"]) for row in self.job(page, "a")["costs"]], [("30", "2", ["e2", "e3"]), ("30", "1", ["e5"])])
 
     def test_debts_claims_and_owners_are_not_results(self):
         page = self.flows(books((1, "party=vega", f"cr 500 liability:borrowed lot=loan-1 > {CASH}"), (2, "party=vega", f"cr 900 equity:contributed > {CASH}"), (3, "party=vega", f"cr 200 {CASH} > liability:borrowed lot=loan-1"),
@@ -314,24 +336,28 @@ class Rules(Case):
 
     def test_hours_tokens_and_goals_stand_beside_the_money(self):
         page = self.flows(books((1, "purpose=a actor=pilot-1", f"ms {2 * HOUR} time:available > time:work lot=run-1", f"count 1 memo:contra lot=run-1 > memo:open:run lot=run-1"),
-            (2, "purpose=a actor=pilot-2", "tokens 700 operator:budget > operator:spent", "metric:bars 4 outcome:measured > outcome:achieved", "metric:bars 9 outcome:measured > outcome:claimed")), policy(purpose("a", goals=[("bars", 5)])))
+            (2, "purpose=a actor=pilot-2", "tokens 700 operator:budget > operator:spent", "metric:bars 4 outcome:measured > outcome:achieved", "metric:bars 9 outcome:measured > outcome:claimed", "metric:rods 2 outcome:measured > outcome:claimed")), policy(purpose("a", goals=[("bars", 5), ("rods", 3)])))
         self.assertEqual(self.went(page, "tokens"), {("budget", "spent", None, "a"): 700})
-        self.assertEqual((self.job(page, "a")["reached"], self.job(page, "a")["pilots"]), ([{"metric": "bars", "achieved": "4", "claimed": "9", "goal": "5"}], "2"))
+        self.assertEqual((self.job(page, "a")["reached"], self.job(page, "a")["pilots"]), ([{"metric": "bars", "achieved": "4", "claimed": "9", "goal": "5"}, {"metric": "rods", "achieved": None, "claimed": "2", "goal": "3"}], "2"))
         self.assertEqual([(row["job"], row["state"], row["ms"]) for row in page["hours"]["rows"]], [("a", "work", str(2 * HOUR))])
 
 
 class Verdicts(Case):
-    SHELF, BARS = (1, "purpose=a place=aurora", *bought("ore", 10, 100)), lambda count: (2, "purpose=a", f"metric:bars {count} outcome:measured > outcome:achieved")
+    SHELF, BARS = (1, "purpose=a place=aurora", *bought("ore", 10, 100)), lambda count, word="achieved", metric="bars": (2, "purpose=a", f"metric:{metric} {count} outcome:measured > outcome:{word}")
     BLANK = "unpriced:ore 5 in:mined > held:free", "unpriced:ore 5 held:free > out:sold"
     PLANT, EARNED = (1, "purpose=a place=aurora", *ship("ship:1", 500)), lambda price: (3, "purpose=a", f"cr {price} revenue:service > {CASH}")
 
     def test_every_reason_has_its_small_book(self):
-        order, bars = {"level": "order"}, {"goals": [("bars", 5)]}
+        order, bars, both = {"level": "order"}, {"goals": [("bars", 5)]}, {"goals": [("bars", 5), ("rods", 3)]}
         for (verdict, because), words, *rows in (
             (("unknown", "It sold goods, and nobody knows what they had cost"), {}, (1, "purpose=a place=aurora", "item:ore 5 in:mined > held:free", self.BLANK[0]),
                 (2, "purpose=a place=aurora", f"cr 50 revenue:goods item=ore > {CASH}", "item:ore 5 held:free > out:sold", self.BLANK[1])),
             (("serves", "It reached every goal"), bars, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(5)),
             (("costs", "It did not reach its goal"), bars, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(4), Verdicts.EARNED(20)),
+            (("costs", "It did not reach its goal"), both, Verdicts.BARS(5), Verdicts.BARS(2, metric="rods")),
+            (("unknown", "Nobody recorded how far it came"), both, Verdicts.BARS(5)),
+            (("unknown", "Nobody recorded how far it came"), {**order, **bars}, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(9, "claimed"), Verdicts.EARNED(20)),
+            (("feeds", "Other jobs use what it brings"), bars, self.SHELF, (2, "purpose=b place=aurora", *used("ore", 10, 100))),
             (("earns", "It received no less than it used up"), bars, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(4), Verdicts.EARNED(50)),
             (("earns", "It received no less than it used up"), {"aim": "earn", **bars}, (1, "purpose=a", paid(50, "fee")), Verdicts.EARNED(50)),
             (("costs", "It used up more than it received"), {"aim": "earn", **bars}, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(5), Verdicts.EARNED(49)),
@@ -392,6 +418,7 @@ class Findings(Case):
         self.assertEqual([row[5] for row in self.found(*fleet, flown, back, stop=103, idle=24)], [["ship:2"]])
         self.assertEqual([row[5] for row in self.found(*fleet, flown, back, stop=104, idle=24)], [["ship:1", "ship:2"]])
         self.assertEqual([row[5] for row in self.found(*fleet, (80, "purpose=b", f"ms {HOUR} time:available > time:work lot=ship:2"), stop=103, idle=24)], [["ship:1"]])
+        self.assertEqual([row[5] for row in self.found(*fleet, (80, "purpose=b lot=ship:2", f"ms {HOUR} time:available > time:idle"), stop=103, idle=24) if row[0] == "idle-ship"], [["ship:1", "ship:2"]])
 
     def test_stock_rests_above_what_is_to_be_kept(self):
         shelf = (1, "purpose=a place=aurora", *bought("ore", 10, 100))
@@ -406,6 +433,8 @@ class Findings(Case):
         aside = lambda kind: (1, "purpose=a party=vega", f"count 1 memo:contra lot=bid-1 > memo:open:{kind} lot=bid-1", f"cr 70 {CASH} > asset:restricted place=aurora lot=bid-1")
         self.assertEqual(self.found(aside("bid"), stop=25, idle=24), [("still-credits", 70, "cr", 1, "what=bid job=a party=vega", ["bid-1"], ["e1"])])
         self.assertEqual(self.found(aside("bid"), stop=24, idle=24), [])
+        back = (20, "party=vega", f"cr 30 asset:restricted place=aurora lot=bid-1 > {CASH}")
+        self.assertEqual([[row[:4] for row in self.found(aside("bid"), back, stop=stop, idle=24)] for stop in (43, 44)], [[], [("still-credits", 40, "cr", 20)]])
         self.assertEqual(self.found(aside("unresolved")), [("unresolved", 70, "cr", 1, "what=unresolved job=a party=vega", ["bid-1"], ["e1"])])
         bill = (1, "purpose=a party=vega", "cr 80 revenue:service > asset:receivable lot=bill-1")
         self.assertEqual(self.found(bill, stop=25, idle=24), [("old-claim", 80, "cr", 1, "job=a party=vega", ["bill-1"], ["e1"])])
@@ -419,6 +448,7 @@ class Findings(Case):
         self.assertEqual(self.found(trip("run-9", 1), stop=24, idle=24), [])
         before = [row for at in range(3) for row in (trip(f"run-{at}", at), (at + 2, f"purpose=a lot=run-{at}", "cr 10 asset:wip:fuel place=aurora > expense:fuel", *done(f"run-{at}")))]
         self.assertEqual([[row[5] for row in self.found(*sorted(before), trip("run-9", 10), stop=stop)] for stop in (16, 14)], [[["run-9"]], []])
+        self.assertEqual(self.found(*sorted(before[:4]), trip("run-9", 10), stop=99), [])
 
     def test_a_route_loses_without_its_accidents(self):
         def trip(name, price, *more):
@@ -427,6 +457,8 @@ class Findings(Case):
                 (6, at, f"cr 50 {ore} place=quarry > {ore} place=aurora", "item:ore 10 held:free lot=- place=quarry > held:free lot=- place=aurora"),
                 (7, f"{at} place=aurora", f"cr {price} revenue:goods item=ore > {CASH}", f"cr 50 {ore} > expense:goods item=ore", "item:ore 10 held:free lot=- > out:sold", *more, *done(name)))
         self.assertEqual(self.found(*trip("run-1", 30), *trip("run-2", 45)), [("losing-route", 25, "cr", 5, "what=quarry > aurora job=a", ["run-1", "run-2"], ["e1", "e4"])])
+        used = (7, "purpose=a lot=run-1 place=aurora", "cr 50 asset:stock item=ore lot=- > expense:supplies", "item:ore 10 held:free lot=- > out:used", *done("run-1"))
+        self.assertEqual(self.found(*trip("run-1", 30)[:2], used), [])
         self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=pirates job=a", [], ["e3"])])
 
     def test_only_what_is_spent_needs_a_purpose(self):
@@ -446,6 +478,7 @@ class Findings(Case):
         told = lambda *quotes, **words: [row[:5] for row in self.found(*deal, quotes=quotes, **words)]
         self.assertEqual(told(("ore", "aurora", "ask", 7, 4, 40), ("ore", "aurora", "bid", 8, 4, 40)), [("better-bid", 12, "cr", 31, "job=b item=ore place=aurora"), ("cheaper-source", 12, "cr", 30, "job=a item=ore place=aurora")])
         self.assertEqual(told(("ore", "aurora", "ask", 7, 4, 6), ("ore", "aurora", "bid", 8, 4, 6)), [("cheaper-source", 12, "cr", 30, "job=a item=ore place=aurora")])
+        self.assertEqual([row[:4] for row in self.found(*deal, (31, "purpose=a place=aurora", *sold("ore", 10, 100, 50)), quotes=[("ore", "aurora", "bid", 8, 15, 40)])], [("better-bid", 30, "cr", 31), ("better-bid", 15, "cr", 31)])
         self.assertEqual(told(("ore", "borealis", "ask", 7, 4, 30), ("ore", "aurora", "bid", 5, 4, 30), ("ore", "aurora", "ask", 10, 4, 30)), [])
         self.assertEqual(told(("ore", "desk", "bid", 8, 40, 30), places=[("desk", "counter", "aurora")]), [("better-bid", 30, "cr", 31, "job=b item=ore place=aurora")])
         self.assertEqual(told(("ore", "aurora", "bid", 9, 2, 30), ("ore", "aurora", "bid", 7, 3, 30)), [("better-bid", 14, "cr", 31, "job=b item=ore place=aurora")])
@@ -478,6 +511,11 @@ class Trails(Case):
         self.assertEqual(self.trail("--end", "held", "--purpose", "a")[1], {("cr", "a", "e1"): 50, ("item:ore", "a", "e1"): 5})
         self.assertEqual(self.trail("--purpose", "a", "--end", "sold")[1:], ({}, {}))
 
+    def test_each_kind_of_goods_brought_its_own_price(self):
+        rows = (*self.ROWS[:2], (3, "purpose=b place=aurora", *bought("tea", 1, 7)), (4, "purpose=b place=aurora", *sold("ore", 40, 600, 900), *sold("tea", 1, 7, 50)))
+        page = self.trail("--trace", "e1", rows=rows)[0]
+        self.assertEqual([(row["amount"], row["of"], row["received"]) for row in page["ends"]["rows"]], [("100", "600", "900"), ("10", "40", "900")])
+
     def test_what_came_back_after_the_period_began_is_taken_off(self):
         back = (5, "purpose=b place=aurora", f"cr 45 {CASH} > revenue:goods item=ore", "cr 30 expense:goods item=ore > asset:stock item=ore", "item:ore 2 out:sold > held:free")
         self.assertEqual(self.trail("--end", "sold", rows=(*self.ROWS, back))[1:], ({("cr", "b", "e2"): 30, ("item:ore", "b", "e2"): 2}, {"cr": {("sold", "b"): 30}, "item:ore": {("sold", "b"): 2}}))
@@ -507,6 +545,10 @@ class Words(Case):
         self.assertEqual((page["went"]["rows"][0]["amount"], page["hours"]["rows"][0]["state"], page["origins"]["rows"][0]["added"]), ("2100", "wait", "600"))
         self.assertEqual(self.flows(rows, policy("a"), "--rows", "all"), self.flows(rows, policy("a")))
 
+    def test_a_line_names_its_eight_largest_entries(self):
+        [line] = self.job(self.flows(books(*((at, "purpose=a", paid(10 * at, "fee")) for at in (2, 5, 1, 9, 3, 8, 4, 7, 6, 10))), policy("a")), "a")["costs"]
+        self.assertEqual((line["amount"], line["count"], line["entries"]), ("550", "10", ["e5", "e7", "e2", "e9", "e8", "e6", "e4", "e10"]))
+
     def test_the_same_books_print_the_same_bytes(self):
         made, rules = world(7)
         first = self.files(made.book, rules)[:2]
@@ -515,6 +557,61 @@ class Words(Case):
         again = self.files(made.book, rules)[:2]
         self.assertEqual(len({answer("flows", *files) for files in (first, first, again)}), 1)
         self.assertEqual(len({answer("flows", *files, "--end", "used") for files in (first, first, again)}), 1)
+
+
+class Page(Case):
+    TEXT, FORMATS = ((ROOT / "docs" / name).read_text() for name in ("flows.md", "formats.md"))
+    CODE = {name: (ROOT / "crates" / "flow" / "src" / f"{name}.rt").read_text() for name in ("verdict", "findings", "roles")}
+
+    def table(self, head):
+        rows = self.TEXT.split(f"\n| {head}")[1].split("\n\n")[0].splitlines()[2:]
+        return [[cell.strip().strip("`*") for cell in row.strip("|").split("|")] for row in rows]
+
+    def printed(self):
+        home, pages = Path(self.enterContext(tempfile.TemporaryDirectory())), []
+        for line in (*re.findall("^gaiap (.*)$", self.TEXT, re.M), "flows lantern.ndjson examples/plates/week-1.policy.json --trace ore-1-1-fuel"):
+            words, _, name = line.partition(" > ")
+            pages.append(answer(*(home / word if word == "lantern.ndjson" else ROOT / word if "/" in word else word for word in words.split())))
+            if name:
+                (home / name).write_text(pages.pop())
+        return [json.loads(page) for page in pages]
+
+    def test_the_picture_and_the_two_walks_are_what_the_program_prints(self):
+        page, plate, credit = self.printed()
+        went, amount = self.went(page), lambda text: round(float(text.replace(",", "")) * 100)
+        start, sales, kept, hauler, fuel, carry, fee = (went[way] for way in (("opening", "credits", None, None), ("sales", "credits", "plate", "sell-plates"), ("credits", "kept", None, None),
+            ("credits", "equipment", "hauler", "plates"), ("credits", "stock", "fuel", "bring-ore"), ("credits", "stock", "fuel", "sell-plates"), ("credits", "fees", None, "smelt")))
+        widths = {int(at): int(width) for ats, width in re.findall(r"linkStyle ([\d,]+) .*stroke-width:(\d+)px", self.TEXT) for at in ats.split(",")}
+        self.assertEqual([widths[at] * 5000 for at in sorted(widths)], [start, sales, kept, hauler, fuel, fee, carry, fuel, fuel + fee])
+        self.assertEqual([amount(text) for text in re.findall(r'<br/>(?:<b>)?([\d,]+)(?:</b>)?"', self.TEXT)], [start, start + sales, sales, kept, hauler, fuel, fuel + fee, fuel + fee + carry])
+        self.assertEqual([amount(text) for text in re.findall(r'-- "[a-z]+ (\d+)" ---', self.TEXT)], [fuel, fee, carry])
+        self.assertEqual({row[0]: amount(row[4]) for row in self.table("Entry | What happens")}, {row["entry"]: int(row["of"]) for row in credit["ahead"]["rows"] if row["unit"] == "cr"})
+        parts = self.table("| Entry | 100 plates")
+        self.assertEqual({row[1]: amount(row[2]) for row in parts[:3]}, {row["entry"]: int(row["amount"]) for row in plate["starts"]["rows"] if row["key"].startswith("cr,")})
+        [sale] = [row for row in plate["ends"]["rows"] if row["unit"] == "cr"]
+        self.assertEqual([amount(row[2]) for row in parts[3:]], [int(sale["amount"]), int(sale["received"])])
+        self.assertEqual([amount(row[2]) for row in parts], [100 * amount(row[3]) for row in parts])
+        size = {"cr": 100, "units": 1, "hours": HOUR}
+        self.assertEqual([(row[0], int(row[2].split()[0].replace(",", "")) * size[row[2].split()[1]]) for row in self.table("`checks` | Both sides")], [(row["id"], int(row["left"])) for row in page["checks"]])
+
+    def test_every_word_and_every_field_is_explained(self):
+        said = lambda file, words: re.findall(words, self.CODE[file])
+        self.assertEqual([tuple(row[:2]) for row in self.table("`verdict` | `because`")], said("verdict", r'\("([a-z]+)", "([^"]+)"\)'))
+        self.assertEqual({row[0]: row[3] for row in self.table("`kind` | It is there when")}, dict(said("findings", r'\n    \("([a-z-]+)", "([^"]+)"\)')))
+        self.assertEqual({name for row in self.table("`end`") for name in row[::2]}, set(said("roles", r'\(End::\w+, "([a-z-]+)"\)')))
+        fields = {name for kind, shape in FITS.schema["$defs"].items() if not kind.startswith("rest") for name in shape.get("properties", {})}
+        told = set(re.findall("`([^`]+)`", self.TEXT.split("## Every field")[1].split("## Sums")[0]))
+        self.assertEqual((fields - told, told - set(re.findall('"([^"]+)"', json.dumps(FITS.schema)))), (set(), {"credits", "budget", "--trace"}))
+
+    def test_the_formats_show_what_the_program_prints(self):
+        def within(part, whole):
+            if isinstance(part, dict):
+                return all(name in whole and within(own, whole[name]) for name, own in part.items())
+            return all(any(within(own, other) for other in whole) for own in part) if isinstance(part, list) else part == whole
+        page, _, credit = self.printed()
+        for name, whole in (("## gaiap-flows/1", page), ("### gaiap-trace/1", credit)):
+            shown = json.loads(self.FORMATS.split(f"\n{name}\n")[1].split("```json\n")[1].split("```")[0])
+            self.assertTrue(within(shown, whole), name)
 
 
 class Second(unittest.TestCase):
@@ -535,7 +632,7 @@ class Second(unittest.TestCase):
     def test_random_books_are_told_the_same_way_twice_and_reach_every_word(self):
         named = lambda file, words: set(re.findall(words, (ROOT / "crates" / "flow" / "src" / file).read_text()))
         words = [named("findings.rt", r'\n    \("([a-z-]+)", "'), named("verdict.rt", r'\("[a-z]+", "([^"]+)"\)'), named("roles.rt", r'\(End::\w+, "([a-z-]+)"\)')]
-        self.assertEqual([len(group) for group in words], [15, 15, 12])
+        self.assertEqual([len(group) for group in words], [15, 16, 12])
         self.assertEqual(set().union(*words) - self.told(drawn, range(480)), set())
 
 

@@ -23,8 +23,10 @@ struct Pair {
 impl Pair {
     fn new(id: &'static str) -> Pair { Pair { id, holds: true, left: 0, right: 0 } }
 
+    fn same(&mut self, left: i128, right: i128) { self.holds &= left == right; }
+
     fn add(&mut self, left: i128, right: i128) {
-        self.holds &= left == right;
+        self.same(left, right);
         (self.left, self.right) = (self.left + left, self.right + right);
     }
 
@@ -72,7 +74,7 @@ fn credits(raw: &Raw, table: &Table) -> Check {
     let kept: i128 = table.went.iter().filter(|row| row.unit == "cr" && row.to == "kept").map(|row| row.amount).sum();
     let owed: i128 = table.went.iter().filter(|row| row.unit == "cr" && row.from == "kept").map(|row| row.amount).sum();
     pair.add(side(true, "credits") - side(false, "credits") + kept - owed, level.before + level.change);
-    pair.add(kept - owed, level.before + level.change);
+    pair.same(kept - owed, level.before + level.change);
     pair.done()
 }
 
@@ -94,7 +96,7 @@ fn goods(facts: &Facts, raw: &Raw, table: &Table) -> Check {
         let unit = facts.scope.text(key.unit);
         if key.spot == Spot::Goods && unit.starts_with("item:") { *kept.entry(unit).or_insert(0) += facts.pots[tank].hole as i128; }
     }
-    for (unit, (left, held)) in &rows { pair.add(*left, 0); pair.add(*held, kept.get(unit).copied().unwrap_or(0)); }
+    for (unit, (left, held)) in &rows { pair.same(*left, 0); pair.add(*held, kept.get(unit).copied().unwrap_or(0)); }
     pair.done()
 }
 
@@ -116,7 +118,10 @@ fn origins(facts: &Facts) -> Check {
     let mut pair = Pair::new("every-origin-has-its-ends");
     let mut ended = vec![0i128; facts.labels.origins.len()];
     for ((origin, _), sum) in &facts.labels.ends { ended[*origin as usize] += sum.amount; }
-    for (source, ended) in facts.labels.origins.iter().zip(ended) { pair.add(source.opening + source.added.amount, ended); }
+    for (source, ended) in facts.labels.origins.iter().zip(ended) {
+        let started = source.opening + source.added.amount;
+        if facts.scope.text(source.origin.unit) == "cr" { pair.add(started, ended); } else { pair.same(started, ended); }
+    }
     pair.done()
 }
 
@@ -151,7 +156,7 @@ fn trips(facts: &Facts) -> Check {
             (row[3], row[4], row[5]) = (row[3] + part.cost, row[4] + part.units, row[5] + part.unpriced);
         }
     }
-    for row in lots.values() { for at in 0..3 { pair.add(row[at], row[at + 3]); } }
+    for row in lots.values() { pair.add(row[0], row[3]); pair.same(row[1], row[4]); pair.same(row[2], row[5]); }
     pair.done()
 }
 

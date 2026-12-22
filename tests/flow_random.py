@@ -86,7 +86,7 @@ class World:
     def sell(self):
         place, item = self.shelf()
         lines = []
-        for item in {item, self.pick(ITEMS)} if self.often(.2) else {item}:
+        for item in sorted({item, self.pick(ITEMS)}) if self.often(.2) else [item]:
             units, cost = self.lift(place, item)
             blank = max(self.has(f"unpriced:{item}", "held:free", place), 0) * units // max(self.has(f"item:{item}", "held:free", place), 1)
             lines += [f"cr {self.size(900)} revenue:goods item={item} > {self.pick((CASH, 'asset:receivable lot=bill-1'))}", f"cr {cost} asset:stock item={item} > expense:goods item={item}",
@@ -269,8 +269,9 @@ class World:
         self.say("work", self.at(self.pick(PLACES)), *(f"ms {self.r.randint(1, 90) * HOUR // 10} time:available > time:{state}{f' lot={lot}' if state not in ('idle', 'offline') else ''}" for state in self.r.sample(STATES, 2)))
 
     def think(self):
-        unit, metric, ways = self.pick(("tokens", "micro_usd")), self.pick(("bars", "visits")), self.pick(("achieved", "claimed"))
-        self.say("think", self.at(), f"{unit} {self.size(9)} operator:budget > operator:spent", self.often(.5) and f"metric:{metric} {self.r.randint(1, 9)} outcome:measured > outcome:{ways}")
+        reached = f"metric:{self.pick(('bars', 'visits'))} {self.r.randint(1, 9)} outcome:measured > outcome:{self.pick(('achieved', 'achieved', 'claimed'))}"
+        self.say("think", self.at(), f"{self.pick(('tokens', 'micro_usd'))} {self.size(9)} operator:budget > operator:spent", self.often(.5) and reached)
+        self.say("guard", self.at(purpose="guarding"), self.often(.5) and f"cr {self.size(9)} {CASH} > expense:upkeep", reached)
 
     def nonsense(self):
         units = {"cost": "cr", "units": f"item:{self.pick(ITEMS)}"}
@@ -316,9 +317,9 @@ class World:
         start, stop = (0, last) if self.often(.3) else sorted((r.randint(0, last // 2), r.randint(last // 2, last)))
         state = lambda: [(0, "active", r.choice((None, self.size(900)))), *([(last // 2 + 1, r.choice(("closed", "active", "paused")), self.size(400))] if self.often(.4) else [])]
         rows = [purpose("fleet", aim="earn", revisions=state())]
-        for name in JOBS[:-1]:
+        for name in (*JOBS[:-1], "guarding"):
             goals = [(metric, r.randint(1, 9)) for metric in r.sample(("bars", "visits"), r.choice((0, 0, 1, 2)))]
-            rows.append(purpose(name, r.choice((None, rows[-1]["id"], "fleet")), r.choice(("earn", "make", "move", "build", "support")), r.choice(("standing", "order", "project", "initiative")), goals, state()))
+            rows.append(purpose(name, r.choice((None, rows[-1]["id"], "fleet")), r.choice(("earn", "make", "move", "build", "defend", "support")), r.choice(("standing", "order", "project", "initiative")), goals, state()))
         quotes = [(item, r.choice(PLACES), side, r.randint(1, 40), self.size(30), r.randint(0, last)) for item in ITEMS for side in [r.choice(("bid", "ask"))] for _ in range(r.randint(0, 4))]
         return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)),
             pools=r.choice(("place", "place", "entity")))

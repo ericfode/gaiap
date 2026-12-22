@@ -10,7 +10,7 @@ moved, and up to 1.00% is fine.
 
 WHERE THE CREDITS WENT
   493,545.85 came in: 214,842.75 for plates, 61,296.80 for rooms, 61,211.30 for fares, 40,020.00 for parcels,
-  36,800.00 for bar and 79,375.00 for other things.
+  36,800.00 for drinks and 79,375.00 for other things.
   457,817.00 went out: 146,012.35 for fuel, 76,800.00 for ore, 60,474.65 for fees, 49,800.00 for freighters,
   32,140.00 for upkeep and 92,590.00 for other things.
 
@@ -23,7 +23,7 @@ WHAT EACH JOB EARNED
    10,227.35  Deep ice   30 drillers    2.99 an hour
    -3,000.00  Vega       6 haulers      -3.03 an hour, 10.06 below the usual hour
   -24,900.00  Guard      29 corvettes   -5.44 an hour
-              212 trips escorted for 117.45 each, the goal was 200.
+              Trips escorted: 212, at a cost of 117.45 each. The goal was 200.
               That counts 24,900.00 for 1 lost corvette.
   -75,142.25  Outer run  48 freighters  -9.97 an hour, 6.61 below the usual hour
               That counts 49,800.00 for 2 lost freighters.

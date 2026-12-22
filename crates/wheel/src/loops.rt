@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::policy::WHOLE;
 use crate::flows::{Batch, Deal, Flow, Past, Spot};
+use crate::views::sum;
 use crate::worth::part;
 
 const FINE: i128 = 1_000_000_000;
@@ -32,8 +33,6 @@ pub fn loops<'a>(past: &Past<'a>) -> Vec<Loop<'a>> {
     out.sort_by_key(|row| (row.ratio, row.item));
     out
 }
-
-fn sum(rows: &BTreeMap<Spot, i128>, item: &str) -> i128 { rows.iter().filter(|(spot, _)| spot.0 == item).map(|(_, units)| *units).sum() }
 
 fn back<'a>(past: &Past<'a>, flow: &Flow<'a>, item: &'a str) -> Option<i128> {
     let (mut known, mut made, mut spent) = (BTreeMap::new(), 0, 0);

@@ -3,8 +3,9 @@ use ledger::chart::{CHART, Element};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::claims::{OURS, PAY, THEIRS, kind};
-use crate::frame::{Frame, Trail, earning, ends, natural};
+use crate::frame::{Frame, earning, ends, natural};
 use crate::rows::{Fields, given, heaviest, pair, sums};
+use crate::trail::Trail;
 use crate::tree::{Axis, Tree};
 use crate::view::{Past, View};
 

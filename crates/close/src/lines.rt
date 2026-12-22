@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use ledger::chart::{CHART, Class, Element};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Trail, earning, ends, money, natural};
+use crate::frame::{Frame, earning, ends, money, natural};
 use crate::rows::{Fields, heaviest, names, pair, sums};
+use crate::trail::Trail;
 use crate::view::{Past, View};
 
 pub const GROUPS: [&str; 10] = [

@@ -40,7 +40,8 @@ class Market:
         for way in self.ways:
             if way["gives"][:2] != (item, place):
                 continue
-            gives, chains = way["gives"][2], [(Fraction(way["fees"]), way["most"] or math.inf, [])]
+            gives = way["gives"][2]
+            chains = [(Fraction(way["fees"]), Fraction(way["most"], gives) if way["most"] else math.inf, [])]
             for what, where, count in way["needs"]:
                 chains = [(cost + each * count, min(runs, Fraction(units, count) if units != math.inf else units), uses + [(*use[:3], use[3] * count, use[4] * count, use[5], use[6] * count) for use in chain])
                           for cost, runs, uses in chains for each, units, chain in self.tiers(what, where)]
@@ -127,6 +128,18 @@ class Twin:
             self.kinds[kind] = {"ships": len(worked), "hours": sum(worked), "of": sum(int(ship["until"] * HOUR) - ship["since"] * HOUR for ship in fleet.values() if ship["kind"] == kind), "result": sums[kind], "each": worked[len(worked) // 2]}
         self.pace = {kind: max(0, nearest(Fraction(row["result"], row["hours"]))) for kind, row in self.kinds.items()}
         self.above = {name: self.result[name] - self.usual[name] for name in world.jobs if world.jobs[name].hours}
+
+    def judged(self, name):
+        job, result, hours = self.world.jobs[name], self.result[name], sum(self.world.jobs[name].hours.values())
+        gave, took = (sum(row[2] for hand, row in self.hands.items() if hand[end] == name) for end in (0, 1))
+        received, spent, lost = (sum(getattr(job, word).values()) for word in ("received", "spent", "lost"))
+        done, cost = job.reached.get("trips"), spent + took + lost if job.aim == "build" else received + gave - result
+        goals = [("trips", job.goal, done, nearest(Fraction(cost, done)) if done else None)] if job.goal or done else []
+        if job.aim in SERVING and result <= 0 and (hours or received or gave or spent or took or done):
+            return goals, "serves", "as-planned" if not job.goal or (done or 0) >= job.goal else "goal-missed" if done else "no-record"
+        if result == 0 and not (hours or received or gave):
+            return goals, "quiet", "nothing-yet"
+        return goals, *(("costs", "more-than-it-earns") if result < 0 else ("earns", "no-ships" if not hours else "below-usual" if self.above[name] < 0 else "above-usual"))
 
     def order(self):
         return sorted(self.world.jobs, key=lambda name: (-self.result[name], name))
@@ -317,9 +330,9 @@ def differences(report, twin):
         row, hours = found.pop(name), sum(job.hours.values())
         for word in ("received", "spent", "lost"):
             same(f"{name} {word}", sum(getattr(job, word).values()), int(row[word]))
-        same(f"{name} spent on", dict(job.spent), {part["what"]: int(part["amount"]) for part in row["spentOn"]})
-        same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]})
-        same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]})
+        same(f"{name} spent on", dict(job.spent), {part["what"]: int(part["amount"]) for part in row["spentOn"]["rows"]})
+        same(f"{name} received for", dict(job.received), {part["what"]: int(part["amount"]) for part in row["receivedFor"]["rows"]})
+        same(f"{name} lost goods", dict(job.lost_goods), {part["item"]: int(part["units"]) for part in row["lostGoods"]["rows"]})
         same(f"{name} books", job.books, int(row["books"]))
         same(f"{name} result", twin.result[name], int(row["result"]))
         same(f"{name} pilots", len(job.pilots), int(row["pilots"]))
@@ -327,6 +340,7 @@ def differences(report, twin):
         same(f"{name} per hour", nearest(Fraction(twin.result[name], hours)) if hours else None, whole(row["perHour"]))
         same(f"{name} usual", nearest(Fraction(twin.usual[name], hours)) if hours else None, whole(row["usual"]))
         same(f"{name} above", twin.above.get(name), whole(row["above"]))
+        same(f"{name} goals and verdict", twin.judged(name), ([(goal["metric"], *(whole(goal[key]) for key in ("goal", "reached", "each"))) for goal in row["goals"]], row["verdict"], row["reason"]))
     same("shared", twin.result[SHARED], int(found[SHARED]["result"]) if SHARED in found else 0)
     hands = {(row["id"], own["to"], own["item"], own["place"]): (int(own["units"]), int(own["cost"]), int(own["price"]), own["source"]) for row in report["jobs"]["rows"] for own in row["gave"]["rows"]}
     same("hand-overs", twin.hands, hands)
@@ -360,7 +374,7 @@ def differences(report, twin):
             same(f"{name} after", row["after"], theirs["after"])
             if row["again"]:
                 same(f"{name} once", row.get("once", 0), whole(theirs["once"]))
-    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["levers"]}
+    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["rows"]}
     if plan.keys() <= twin.rows.keys():
         same("levers that the plan cannot have yet", [], [name for name in plan if twin.rows[name]["buy"] or not set(twin.rows[name]["after"]) <= plan.keys()])
         used = {key: sum(Fraction(twin.rows[name]["uses"].get(key, 0) * units, twin.rows[name]["units"]) for name, units in plan.items()) for key in twin.room}

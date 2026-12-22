@@ -54,17 +54,19 @@ fn verdict(job: &Job, whole: &Whole, closed: bool) -> (&'static str, &'static st
     if job.id.is_none() { return ("unknown", "Nobody said what this was for"); }
     let result = whole.received - whole.used;
     let goals = job.reached.iter().filter(|row| row.goal.is_some());
-    let reached = goals.clone().all(|row| row.goal.is_some_and(|goal| row.achieved >= goal));
+    let reached = goals.clone().all(|row| row.told && row.goal.is_some_and(|goal| row.achieved >= goal));
+    let missed = goals.clone().any(|row| row.told && row.goal.is_some_and(|goal| row.achieved < goal));
     let ends = !closed && ["order", "project"].contains(&job.level.as_str());
     let aimed = job.aim != "earn" && goals.count() > 0;
     if whole.unpriced && result >= 0 { return ("unknown", "It sold goods, and nobody knows what they had cost"); }
     if aimed && reached { return ("serves", "It reached every goal"); }
     if whole.received > 0 && result >= 0 { return ("earns", "It received no less than it used up"); }
     if ends && (whole.open || whole.stock > 0) { return ("unfinished", "Its work or its goods are still open"); }
-    if aimed && ends { return ("unfinished", "It has not reached its goal yet"); }
-    if aimed { return ("costs", "It did not reach its goal"); }
-    if whole.received > 0 { return ("costs", "It used up more than it received"); }
+    if aimed && missed && ends { return ("unfinished", "It has not reached its goal yet"); }
+    if aimed && missed { return ("costs", "It did not reach its goal"); }
     if whole.given > 0 && whole.given >= whole.used { return ("feeds", "Other jobs use what it brings"); }
+    if aimed { return ("unknown", "Nobody recorded how far it came"); }
+    if whole.received > 0 { return ("costs", "It used up more than it received"); }
     if whole.open || whole.stock > 0 { return ("unfinished", "What it has is not used or sold yet"); }
     if whole.used > 0 { return ("costs", "It used up credits and nothing came back"); }
     if whole.equipment > 0 && ["build", "support"].contains(&job.aim.as_str()) { return ("serves", "What it built is there"); }

@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from flow_twin import WORK, Twin, apart, asset_of, code, element, ending, flat, good, key, kind, kind_of, moves, rounding, serves, spot, tables, tail, turned
+from flow_twin import WORK, Twin, apart, asset_of, code, element, ending, flat, good, key, kind, kind_of, moves, rounding, serves, spot, tables, tail, turned, where
 
 DAY, REST = 86_400_000, ("idle", "offline")
 HELD = {"asset:restricted": "aside", "memo:claimed": "noted", "memo:due": "due", "asset:receivable": "owed", "asset:allowance": "owed", "asset:advance": "owed", "asset:lent": "owed"}
@@ -71,8 +71,9 @@ class Judge:
         same("kinds", {(row["job"], row["ship"], row["state"]): row["kind"] for row in page["hours"]["rows"]}, {way: self.kinds.get(way[1]) for way in self.hours})
         same("pilots", {row["id"]: int(row["pilots"]) for row in page["jobs"]}, {row["id"]: len(self.twin.actors[row["id"]]) for row in page["jobs"]})
         stock = {(row["item"], row["place"], row["lot"]): row for row in page["stock"]["rows"]}
-        for way, (last, jobs, takers) in self.shelves.items():
-            row = stock[way]
+        same("shelves", set(self.shelves) - set(stock), set())
+        for way in set(stock) & set(self.shelves):
+            row, (last, jobs, takers) = stock[way], self.shelves[way]
             same(way, (int(row["sinceMs"]), row["last"], row["job"] in jobs, row["by"] in takers), (self.time(last), self.twin.entries[last].id, True, True))
         ships = {asset_of_row(row): row for row in page["assets"]["rows"]}
         same("ships", set(ships), set(self.ships))
@@ -85,6 +86,7 @@ class Judge:
             says = purposes.get(row["id"], {"parent": None, "title": row["id"] or "No purpose", "level": None, "aim": None, "goals": []})
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
+            same((row["id"], "told"), {one["metric"] for one in row["reached"] if one["achieved"] is not None}, {way[2] for way in self.out if way[0] == "reached" and way[1] == row["id"] and way[3] == "achieved"})
             same((row["id"], "verdict"), row["verdict"], self.verdict(row))
         return wrong
 
@@ -108,10 +110,10 @@ class Judge:
         still = any(row["endedMs"] is None and row["job"] in family for row in page["lots"]["rows"]) or sum(int(row["stock"]) + int(row["work"]) for row in rows) > 0
         state = self.now_in_force(job["id"])
         ends = job["level"] in ("order", "project") and not (state and state["status"] == "closed")
-        goals = [int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
+        goals = [row["achieved"] and int(row["achieved"]) >= int(row["goal"]) for row in job["reached"] if row["goal"]] if job["aim"] != "earn" else []
         blank = any(int(one["unpriced"]) > 0 for row in rows for one in row["sold"])
-        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or goals)),
-            ("costs", goals or got > 0), ("feeds", given > 0 and given >= used), ("unfinished", still), ("costs", used > 0),
+        return next(word for word, holds in (("unknown", not job["id"] or blank and got >= used), ("serves", goals and all(goals)), ("earns", got >= used and got > 0), ("unfinished", ends and (still or False in goals)),
+            ("costs", False in goals), ("feeds", given > 0 and given >= used), ("unknown", goals), ("costs", got > 0), ("unfinished", still), ("costs", used > 0),
             ("serves", job["aim"] in ("build", "support") and sum(int(row["equipment"]) for row in rows) > 0), ("unknown", True)) if holds)
 
     def add(self, name, unit, amount, since, what=None, job=None, item=None, place=None, party=None, lots=(), loose=0):
@@ -255,7 +257,7 @@ class Judge:
         fresh, sums, first = int((self.twin.policy.get("limits") or {}).get("freshMs") or DAY), Counter(), {}
         offers = [[row["side"] == "bid", row["item"], self.station(row["place"]), int(row["price"]), int(row["atMs"]), int(row["depth"] or 0)] for row in self.twin.policy["quotes"] if row["side"] != "sold"]
         offers.sort(key=lambda row: (row[1], row[2], -row[3] if row[0] else row[3], row[4]))
-        for rank, item, bid, job, place, units, amount in sorted(self.deals(), key=lambda row: (row[0], row[1] or "", row[2])):
+        for rank, item, bid, job, place, units, amount in sorted(self.deals(), key=lambda row: (*row[:1], *(str(word or "") for word in row[1:5]), *row[5:])):
             wants = units
             for offer in offers:
                 if offer[:3] == [bid, item, self.station(place)] and abs(offer[4] - self.time(rank)) <= fresh:
@@ -278,14 +280,14 @@ class Judge:
                 sells, buys = code(far) == "out:sold" or code(near) == "revenue:goods", code(near) == "in:bought" or spot(near) == "purse" and spot(far) in ("stock", "plant")
                 if (sells or buys) and sort != "unpriced":
                     item = good(near) if sort == "cost" and sells else good(far)
-                    row = rows.setdefault((item, sells), [self.twin.job(entry, move), entry.at["place"] or far.place or near.place, 0, 0])
+                    row = rows.setdefault((item, sells), [self.twin.job(entry, move), where(entry, near if sells else far), 0, 0])
                     row[3 if sort == "cost" else 2] += move.amount
             yield from ((rank, item, sells, *row) for (item, sells), row in rows.items() if row[2] and row[3])
         for way in [way for way in self.out if way[0] == "lot" and way[-2:] == ("out", "units")]:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
             rank = max(self.out.last[one] for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.last)
-            if units > self.least and cost > self.least and rank >= self.twin.start:
+            if units > 2 + len(self.twin.entries) and cost > self.least and rank >= self.twin.start:
                 yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
 
 

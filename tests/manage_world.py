@@ -20,7 +20,7 @@ PRICES = {"hauler": 70_000, "miner": 40_000, "freighter": 120_000}
 
 class Job:
     def __init__(self, aim):
-        self.aim, self.lost_goods, self.pilots, self.books = aim, defaultdict(int), set(), 0
+        self.aim, self.goal, self.lost_goods, self.pilots, self.books = aim, None, defaultdict(int), set(), 0
         self.received, self.spent, self.lost, self.hours, self.reached = (defaultdict(int) for _ in range(5))
 
     @property
@@ -236,6 +236,10 @@ class World:
             for _ in range(self.few(1, 2)):
                 self.ship(self.roll.choice(kinds), since=self.few(100, 160), job="fleet")
         for name, job in self.jobs.items():
+            if job.reached and self.coin(0.6):
+                job.goal = self.few(1, 2 * job.reached["trips"])
+            if job.reached and self.coin(0.2):
+                job.reached.clear()
             if job.reached:
                 self.tell(f"{name}-reached", 166, "achieve", {"results": [{"metric": metric, "amount": str(count)} for metric, count in job.reached.items()]}, purpose=name, actor=f"clerk-{name}")
                 job.pilots.add(f"clerk-{name}")
@@ -268,7 +272,7 @@ class World:
         way = lambda name, gives, needs, fees, ship, hours, most=None: self.ways.append({"id": name, "gives": gives, "needs": needs, "fees": fees, "ship": ship, "hours": hours, "most": most})
         if self.coin(0.8):
             hours = few(4, 20)
-            way("mine-ore", ("ore", "foundry", 2 * few(4, 20)), [("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours, few(1, 20) if self.coin(0.3) else None)
+            way("mine-ore", ("ore", "foundry", 2 * few(4, 20)), [("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours, 2 * few(5, 200) if self.coin(0.3) else None)
         if self.coin(0.8):
             way("make-plate", ("plate", "foundry", 1), [("ore", "foundry", 2)], few(20, 150), None, 0)
         for place in ("aurora", "borealis"):
@@ -285,7 +289,7 @@ class World:
         return {
             "format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(START), "toMs": end, "knownByMs": end}, "pools": "place", "materiality": str(self.materiality),
             "turnMs": ms(self.turn), "reserve": str(self.reserve),
-            "purposes": [{"id": name, "parent": None, "title": name.replace("-", " ").capitalize(), "level": "standing", "aim": job.aim, "goals": [], "revisions": []} for name, job in self.jobs.items()],
+            "purposes": [{"id": name, "parent": None, "title": name.replace("-", " ").capitalize(), "level": "standing", "aim": job.aim, "goals": [{"metric": "trips", "amount": str(job.goal)}] if job.goal else [], "revisions": []} for name, job in self.jobs.items()],
             "places": [{"id": name, "parent": None, "kind": kind} for name, kind in (("aurora", "station"), ("borealis", "station"), ("foundry", "refinery"), ("treasury", "account"))],
             "parties": [{"id": name, "kind": "member"} for name in sorted({event["at"]["actor"] for event in self.events if "actor" in event["at"]})]
             + [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "travellers", "insurer")] + [{"id": "yard", "kind": "autonomous"}], "uses": [],

@@ -17,7 +17,7 @@ One turn is one closed stretch of time, `turnMs` of the policy. `gaiap wheel JOU
 | What a turn looks like | [Four weeks of plates](#four-weeks-of-plates) |
 | Whether the faction grows by its own work | [The seven verdicts](#the-seven-verdicts) |
 | What to change first | [What holds it back](#what-holds-it-back) |
-| How a rule works | [Twelve cases to check by hand](#twelve-cases-to-check-by-hand) |
+| How a rule works | [Cases to check by hand](#cases-to-check-by-hand) |
 
 ## Four weeks of plates
 
@@ -54,14 +54,13 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 |---|---|---|
 | Received | Goods and services that outsiders took, also those they will pay later | Their price |
 | − Paid | Fuel, fees, tolls, taxes, repairs, goods bought, also those we will pay later | What it cost |
-| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs | What it takes to get it again |
+| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs | The least it takes to get it again |
 | − Lost | Ships, modules and stations that are gone | What it takes to replace them, else what they had cost |
 
-| A unit of stock that | Counts at |
+| A unit of stock counts at | So |
 |---|---|
-| Somebody offers or an own way gives | The cheapest chain of both: `gets` |
-| Only our own work gives | What the units had cost on average |
-| Nobody can give again | What it brought when it was sold or used up. So selling it adds nothing |
+| The cheapest of: a fresh offer, what we paid in this turn, an own way, our own last trip or job for it. Ways, trips and jobs count with what they use at the prices of this turn | Digging, making and carrying earn nothing until somebody buys |
+| What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
 What does not repeat stands apart: old stock that nobody can give again, grants, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
 
@@ -82,11 +81,11 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | Part of the difference | Is |
 |---|---|
-| More ship hours | Hours more × what the turn before left for each hour, before its losses |
+| More ship hours | Hours more × what the turn before left for each hour, before its losses and never below zero |
 | Other prices | Left over − the same goods at the prices of the turn before |
 | Better or worse use | The rest. `spared` in it is no growth: a loss that did not come again, or a promised service that was not given |
 
-**Growth** = difference − other prices − spared. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
+**Growth** = difference − other prices − spared. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
 
 The prices of the turn before are, in this order: what it paid or got itself for the same goods at the same place, the quotes that were fresh at its end, the nearest quotes. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
 
@@ -116,19 +115,20 @@ flowchart LR
 | `slows` | The largest of `losses`, `prices`, `hours`, `use` |
 | `stands` | An addition is `idle`, the surplus is old `stock`, worse `prices` or `use` ate it, else what holds it back, or `same` without fresh quotes |
 | `lifted` | `prices`, `losses` that did not come again, a `service` not given, an addition stands `idle` |
-| `pushed` | `outside` money or `savings` |
+| `pushed` | The larger of `outside` money and money that came `once`, like a prize. Without both `savings` |
 | `turns` | More `hours` or better `use` |
 
-## Twelve cases to check by hand
+## Cases to check by hand
 
 One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 200 and sells for 1,200. So a trip leaves 400, or 10.00 for each hour. A hauler costs 700.
 
 | Case | What happens | Left over | Verdict | The sum |
 |---|---|---:|---|---|
-| `old-stock` | One trip a week. Beside it 100, 200, then 300 lamps are made for a fee of 1.00 each from crystals that nobody can give again, and sold at 12.00 | 400, 400, 400 | `stands` | Received grows from 2,400 to 4,800. The 11.00 a lamp brings above its fee belong to the crystals and stand apart |
+| `old-stock` | One trip a week. Beside it 100, 200, then 300 lamps are made for a fee of 1.00 each from crystals that nobody can give again, and sold at 12.00 | 400, 400, 400 | `stands`, `stands` | Received grows from 2,400 to 4,800. The 11.00 a lamp brings above its fee belong to the crystals and stand apart |
 | `loan` | One hauler flies. A loan of 2,100 buys three more. Later a fifth comes from what is left over | 400, 1,600, 1,600, 2,000 | `pushed`, `stands`, `turns` | Week 1: put in 2,100 = 400 own + 1,700 pushed. Unpaid after week 2: 1,700 − 1,600 = 100, after week 3: 0. Payback 2,100 ÷ 1,200 = 1.75 |
 | `saved-up` | Two haulers fly. Savings help to buy two more | 800, 800, 800, 1,600 | `stands`, `stands`, `turns` | Week 3: put in 1,400 = 800 own + 600 saved |
 | `dear` | Every price doubles | 400, 800 | `lifted` | +400, all of it other prices |
+| `carried` | 200 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 2.00 = 4.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
 | `replaced` | Three haulers fly. One is shot down and replaced, then three fly again | 1,200, 500, 1,200 | `slows`, `lifted` | Lost 700, put in 700 − 700 = 0. Then +700, all of it spared |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
@@ -159,7 +159,7 @@ flowchart LR
   W -- yes --> S{"Does it<br/>need a ship?"}
   S -- yes --> H["<b>ships</b>"]
   S -- no --> G["<b>goods</b>"]
-  B -- no --> M{"Do we buy what an<br/>own way gives for less?"}
+  B -- no --> M{"Do we buy what our<br/>own work gives for less?"}
   M -- yes --> G
   M -- no --> Y["<b>buyers</b>"]
 ```
