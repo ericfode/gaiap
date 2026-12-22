@@ -24,9 +24,10 @@ pub fn run(doc: &J) -> R<Check> {
     for row in rows(doc, "dear")? {
         let (party, line) = (word(row, "party")?, word(row, "line")?);
         let own = [line, word(row, "item")?, word(row, "place")?, word(row, "lot")?];
-        check.same(&format!("{party}:{}", own.join(":")), yes(kinds.get(party) == Some(&"related") && num(row, "above")? > 0), 1);
+        let kind = word(row, "kind")?;
+        check.same(&format!("{party}:{}", own.join(":")), yes(kinds.get(party).copied().unwrap_or("unknown") == kind && matches!(kind, "related" | "unknown") && num(row, "above")? > 0), 1);
         things.entry(own).or_insert_with(Vec::new).push(row);
-        if num(row, "open")? != 0 { *open.entry(party).or_insert_with(BTreeMap::new).entry(line).or_insert(0) += num(row, "open")?; }
+        if num(row, "open")? != 0 && kind == "related" { *open.entry(party).or_insert_with(BTreeMap::new).entry(line).or_insert(0) += num(row, "open")?; }
     }
     let books = books(doc)?;
     for (own, mut rows) in things {

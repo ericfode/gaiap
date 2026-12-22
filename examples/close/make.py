@@ -23,6 +23,11 @@ def stock(item, units, cost, place):
             mv(units, f"item:{item}", f"in:opening place={place}", f"held:free place={place}")]
 
 
+def ship(number, cost, item="hauler", place="aurora"):
+    return [mv(cost, "cr", "equity:opening", f"asset:plant item={item} lot=ship-{number} place={place}"),
+            mv(1, f"item:{item}", f"in:opening lot=ship-{number} place={place}", f"held:service lot=ship-{number} place={place}")]
+
+
 def cash(amount, place="treasury"):
     return [mv(amount, "cr", "equity:opening", f"asset:cash place={place}")]
 
@@ -1352,7 +1357,7 @@ def members():
                                          mv(600, "cr", "liability:payable party=pilot-2", "expense:labor party=pilot-2", "agreed")], actor="pilot-2", purpose="escort"),
         entry("leave", "move", 3 * DAY, [mv(20, "item:plate", "held:free", "held:away party=pilot-5")], place="borealis"),
         act("work-1", 40, "pilot-1", "guard"), act("work-2", 6, "pilot-2", "escort"),
-        count("count-treasury", 7, 1300, "cr", "treasury"), count("count-wallet", 7, 6000, "cr", "pilot-2")]
+        count("count-treasury", 7, 1300, "cr", "treasury"), count("count-wallet", 7, 6000, "cr", "pilot-2"), count("count-lamp", 7, 1, "item:lamp", "hold:lamp", lot="ship:lamp-1")]
     places = [*PLACES, {"id": "pilot-1", "parent": None, "kind": "wallet"}, {"id": "hold:lamp", "parent": "pilot-1", "kind": "ship"}, {"id": "pilot-2", "parent": None, "kind": "wallet"}]
     parties = [*PARTIES, {"id": "pilot-1", "kind": "member"}, {"id": "pilot-2", "kind": "member"}, {"id": "pilot-5", "kind": "related"}]
     rules = policy(7 * DAY, materiality="200", places=places, parties=parties, purposes=[purpose("guard", aim="earn"), purpose("escort", aim="earn")])
@@ -1440,6 +1445,66 @@ def paid_by_the_cutoff():
                 "doubts/friend-paid|-|-|-|pilot-5/amount": 41000, "doubts/friend-owes|-|-|-|pilot-5": None, "result/withoutFriends": 42000 - 42000, "verdicts/pays:place:aurora/low": 42000 - 41000,
                 "verdicts/earned/value": 42000, "verdicts/earned/low": 42000, "verdicts/solvent/value": 10000 + 50000 - 30000, "verdicts/solvent/low": 30000 - 41000,
                 "verdicts/pays-debts/value": -20000, "verdicts/pays-debts/low": -20000})]
+
+
+@case
+def fleet_list():
+    first = entry("open", "open", 0, cash(10000) + ship(1, 8000) + ship(2, 8000) + ship(3, 8000))
+    named = [count(f"list-{n}", 7, 1, "item:hauler", "aurora", lot=f"ship-{n}") for n in (1, 2)]
+    gone = entry("list-3", "count", 7 * DAY, [mv(1, "count", "memo:contra", "memo:counted"), mv(1, "item:hauler", "held:service", "out:missing", "unexplained"),
+                                              mv(8000, "cr", "asset:plant", "equity:unidentified", "unexplained")], place="aurora", item="hauler", lot="ship-3")
+    purse, rules = count("count-cash", 7, 10000, "cr", "treasury"), policy(7 * DAY, places=PLACES, parties=PARTIES)
+    seen = lambda number, **fields: {f"counts/item:hauler|aurora|ship-{number}|in-service/{key}": value for key, value in fields.items()}
+    return [("nobody-looked", [first, purse], rules, {
+                "position/plant/closing": 24000, "notes/count|missing/amount": 24000, "notes/count|missing/count": 3, **seen(1, books=1, counted=None, state="missing"),
+                "doubts/uncounted|aurora|hauler|-|-|ship-1/amount": 1, "doubts/uncounted|aurora|hauler|-|-|ship-1/worth": 8000, "doubts/uncounted|aurora|hauler|-|-|ship-1/lines/0/line": "plant",
+                "verdicts/solvent/value": 34000, "verdicts/solvent/low": 10000, "verdicts/solvent/high": 34000, "verdicts/earned/low": -24000, "verdicts/earned/high": 0}),
+            ("one-is-gone", [first, *named, gone, purse], rules, {
+                "position/plant/closing": 16000, "equity/unidentified/amount": -8000, **seen(1, books=1, counted=1, difference=0, state="agrees"),
+                **seen(3, books=0, counted=0, difference=-1, state="differs"), "notes/count|missing": None, "verdicts/solvent/value": 26000, "verdicts/solvent/low": 26000,
+                "verdicts/solvent/high": 34000, "verdicts/earned/value": 0, "verdicts/earned/low": -8000})]
+
+
+@case
+def typed_count():
+    first, rules = entry("open", "open", 0, cash(10000)), policy(7 * DAY, places=PLACES, parties=PARTIES)
+    typed = count("typed", 7, 10000, "cr", "treasury", evidence=[])
+    unsure = {"verdicts/solvent/value": 10000, "verdicts/solvent/low": 0, "verdicts/solvent/high": 10000, "verdicts/pays-debts/low": 0, "status": "provisional"}
+    return [("alone", [first, typed], rules, {**unsure, "counts/cr|treasury/state": "missing", "counts/cr|treasury/counted": None, "counts/cr|treasury/entries/0": "typed",
+                                              "doubts/uncounted|treasury/amount": 10000}),
+            ("after-a-real-one", [first, count("early", 1, 10000, "cr", "treasury"), count("typed", 7, 10000, "cr", "treasury", before=10000, evidence=[])], rules, {
+                **unsure, "counts/cr|treasury/state": "stale", "counts/cr|treasury/counted": 10000, "counts/cr|treasury/ageMs": 6 * DAY, "counts/cr|treasury/entries/0": "early",
+                "doubts/stale-count|treasury/amount": 10000})]
+
+
+@case
+def first_entry():
+    first = lambda **more: entry("open", "open", 0, [*cash(10000), *ship(1, 50000), mv(30000, "cr", "liability:borrowed lot=loan-1 party=vega", "equity:opening")], **more)
+    purse, fleet = count("count-cash", 7, 10000, "cr", "treasury"), count("list-1", 7, 1, "item:hauler", "aurora", lot="ship-1")
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES)
+    solvent = lambda low: {"verdicts/solvent/value": 30000, "verdicts/solvent/low": low, "verdicts/solvent/high": 30000}
+    return [("shown", [first(), purse, fleet], rules, {**solvent(30000), "doubts/no-evidence": None}),
+            ("not-shown", [first(evidence=[]), purse, fleet], rules, {**solvent(10000 - 30000), "doubts/no-evidence/amount": 50000, "doubts/no-evidence/shifts/solvent/low": -50000,
+                                                                      "doubts/no-evidence/shifts/pays-debts": None}),
+            ("not-counted", [first(evidence=[]), fleet], rules, {**solvent(-30000), "doubts/no-evidence/shifts/solvent/low": -60000, "doubts/no-evidence/shifts/pays-debts/low": -10000,
+                                                                 "doubts/uncounted|treasury/shifts/solvent/low": -10000, "verdicts/pays-debts/low": -30000})]
+
+
+@case
+def dear_stranger():
+    purse = "asset:cash place=treasury"
+    bought = lambda party: [entry("open", "open", 0, cash(60000)),
+                            entry("buy", "buy", DAY, [mv(50000, "cr", purse, "asset:plant item=hauler"), mv(1, "item:hauler", "in:bought", "held:service")], place="aurora", lot="ship-1", party=party),
+                            count("count-cash", 7, 10000, "cr", "treasury"), count("list-1", 7, 1, "item:hauler", "aurora", lot="ship-1")]
+    asked, rules = [quote("hauler", "aurora", "ask", 9000, 1, 1)], lambda quotes: policy(7 * DAY, places=PLACES, parties=[*PARTIES, {"id": "pilot-5", "kind": "related"}], quotes=quotes)
+    row, doubt = "dear/{}|plant|hauler|-|ship-1", "doubts/{}|-|-|-|{}/amount"
+    solvent = lambda low: {"verdicts/solvent/value": 60000, "verdicts/solvent/low": low, "verdicts/solvent/high": 60000}
+    return [("asked-for-less", bought("stranger-1"), rules(asked), {
+                **solvent(60000 - 41000), row.format("stranger-1") + "/kind": "unknown", row.format("stranger-1") + "/above": 50000 - 9000, row.format("stranger-1") + "/open": 41000,
+                doubt.format("unknown-party", "stranger-1"): 41000}),
+            ("nobody-asks", bought("stranger-1"), rules([]), {**solvent(60000), row.format("stranger-1"): None}),
+            ("from-a-friend", bought("pilot-5"), rules([]), {**solvent(60000 - 50000), row.format("pilot-5") + "/kind": "related", row.format("pilot-5") + "/open": 50000,
+                                                             doubt.format("dear-from-friend", "pilot-5"): 50000})]
 
 
 def files():

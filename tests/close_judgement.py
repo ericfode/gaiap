@@ -9,7 +9,7 @@ from close_dear import Dearly
 from close_late import Lately
 from close_lists import Lists, about
 from close_trust import Trusting
-from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
+from close_reference import (ACTS, ASIDE, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, SERVES, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
 BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
@@ -313,13 +313,17 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                 d.push("pays-debts", *claim)
         return [groups[k] for k in sorted(groups)]
 
+    def worth_of(self, key, units):
+        (unit, place, lot, kept), item = key, key[0][5:]
+        return share(self.held(self.thing("plant", item, place, lot, "")), units, self.count_of(key)[3]) if kept == SERVES else self.cost_of(item, place, lot, units)
+
     def count_doubts(self):
         out = []
         for key in self.reported():
             unit, place, lot, tied = key
             last, _, _, closing, gained = self.count_of(key)
             state = self.state(key)
-            if tied or state not in ("open", "missing", "late", "stale"):
+            if tied == ASIDE or state not in ("open", "missing", "late", "stale"):
                 continue
             if state == "open":
                 gap = last.seen - last.after
@@ -337,12 +341,14 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                 touched.append("pays-debts")
             else:
                 item = d.about["item"] = unit[5:]
-                d.push(self.shelf(item, place), low, high)
-                low, high = -self.cost_of(item, place, lot, -low), 0
-                d.touch(line_at("stock"), low)
+                if tied != SERVES:
+                    d.push(self.shelf(item, place), low, high)
+                low, high = -self.worth_of(key, -low), 0
+                d.touch(line_at("plant" if tied == SERVES else "stock"), low)
             for v in touched:
                 d.push(v, low, high)
-                d.take(v, self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("stock", *self.stands(item, place, lot), ""), -low)
+                d.take(v, self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("plant", item, place, lot, "") if tied == SERVES
+                       else self.thing("stock", *self.stands(item, place, lot), ""), -low)
             out.append(d)
         return out
 
@@ -373,17 +379,25 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
     def changes(self, posts):
         return any(self.effects(posts, 1))
 
+    def certain(self, e, m):
+        own = lambda c: of(c).code in ("equity:opening", "in:opening")
+        if not own(m.a) and not own(m.b):
+            return False
+        other = m.b if own(m.a) else m.a
+        return of(other).element == "liability" or self.counted_since(other, e.effective)
+
     def weak_doubts(self):
         groups, twins = {}, {e.id for e in self.twins()}
         for start, chain in self.chains.items():
             loose = [e for e in chain if e in self.now.loose]
             clear = [e for e in chain if e in self.now.all]
-            posts = lambda entries, wanted: [(c, d, e in self.now.loose or e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves if wanted(m) for c, d in ends(m)]
-            whole, told = (lambda m: True), (lambda m: m.basis == "asserted")
+            posts = lambda entries, wanted: [(c, d, e in self.now.loose or e.effective > self.now.start, self.friendly(e)) for e in entries for m in e.moves if wanted(e, m) for c, d in ends(m)]
+            whole, told = (lambda e, m: True), (lambda m: m.basis == "asserted")
+            weak, partly = (lambda e, m: not self.certain(e, m)), (lambda e, m: told(m) and not self.certain(e, m))
             said = [e for e in clear if any(map(told, e.moves))]
             shown = any(e.proven for e in clear)
-            for kind, entries, wanted, sign in (("no-clock", loose, whole, 1), ("asserted", said if shown else clear if said else [], told if shown else whole, -1),
-                                                ("no-evidence", [] if shown or said else clear, whole, -1), ("suspected-repeat", clear if start in twins else [], whole, -1)):
+            for kind, entries, wanted, sign in (("no-clock", loose, whole, 1), ("asserted", said if shown else clear if said else [], partly if shown else weak, -1),
+                                                ("no-evidence", [] if shown or said else clear, weak, -1), ("suspected-repeat", clear if start in twins else [], whole, -1)):
                 if self.changes(posts(entries, wanted)):
                     purpose = max(entries, key=lambda e: e.revision).at["purpose"]
                     d = groups.setdefault((ORDER.index(kind), purpose), Doubt(kind, purpose=purpose))
@@ -420,6 +434,9 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
                     d.shifts["without-friends"] = min(low, -unpaid), high
                 self.may_never_come(d, row)
                 self.may_go_back(d, row)
+        for row in self.dears():
+            if row["open"] and self.kind_of(row["party"]) == "unknown":
+                self.dearly(about(row["party"]), row)
         for d in groups.values():
             d.earlier = all(e.effective <= self.now.start for e in d.entries) and not {"solvent", "pays-debts"} & set(d.shifts)
             d.amount = max([abs(x) for v, s in d.shifts.items() if v in self.board for x in s] + [*d.lines.values()], default=0)
@@ -445,13 +462,17 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
 
     def dear_doubts(self):
         out = {}
-        for row in (row for row in self.dears() if row["open"]):
-            d = out.setdefault(row["party"], Doubt("dear-from-friend", "cr", 0, party=row["party"]))
-            d.amount += row["open"]
-            d.touch(line_at(row["thing"][0]), row["open"])
-            self.give(d, "solvent", row["open"], self.in_things(row["cells"], row["open"]))
-            d.saw(*(e for e, _ in row["trail"]))
+        for row in self.dears():
+            if row["open"] and self.kind_of(row["party"]) == "related":
+                d = out.setdefault(row["party"], Doubt("dear-from-friend", "cr", 0, party=row["party"]))
+                d.amount += row["open"]
+                self.dearly(d, row)
         return list(out.values())
+
+    def dearly(self, d, row):
+        d.touch(line_at(row["thing"][0]), row["open"])
+        self.give(d, "solvent", row["open"], self.in_things(row["cells"], row["open"]))
+        d.saw(*(e for e, _ in row["trail"]))
 
     def trip_doubts(self):
         groups = {}
@@ -686,7 +707,7 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
         for state, needs in (("missing", "a first count"), ("late", "a count that was known by the cutoff"), ("stale", "a count younger than the age limit"),
                              ("open", "an entry for the difference"), ("differs", "the cause of the difference")):
             keys = [key for key in self.reported() if self.state(key) == state]
-            worth = lambda key: abs(self.count_of(key)[3]) if key[0] == "cr" else self.cost_of(good(key[0])[0], key[1], key[2], self.count_of(key)[3])
+            worth = lambda key: abs(self.count_of(key)[3]) if key[0] == "cr" else self.worth_of(key, self.count_of(key)[3])
             told = [self.count_of(key)[0].entry if self.count_of(key)[0] else self.count_of(key)[1] for key in keys]
             told = [e for e in told if e]
             if keys:

@@ -987,6 +987,7 @@ fn unpaid<'a>(doc: &'a J, ties: &mut Ties<'a>) -> R<()> {
         more("line", "contributed", num(row, "paidIn")?);
         more("line", "borrowings", num(row, "paidIn")? + num(row, "paidAbove")?);
     }
+    for row in rows(doc, "dear")? { if word(row, "kind")? == "unknown" { *ties.more.entry(("unknown", "line", word(row, "line")?)).or_insert(0) += num(row, "open")?; } }
     Ok(())
 }
 

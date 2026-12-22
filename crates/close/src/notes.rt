@@ -330,7 +330,7 @@ fn counted(scene: &Scene, counts: &Counts) -> Vec<Note> {
         let mut note = Note::new("count").side(state).amount(0).needs(needs);
         for spot in &counts.spots {
             if !spot.told() || spot.state() != state { continue; }
-            let cost = if spot.money() { spot.closing } else {
+            let cost = if spot.money() { spot.closing } else if spot.serves() { spot.worth(spot.closing) } else {
                 match scene.goods.find(good(&spot.unit).map(|g| g.0).unwrap_or(""), f.text(spot.place)) { Some(at) => scene.goods.cost(f, at, spot.lot, spot.closing), None => 0 }
             };
             note.amount = Some(note.amount.unwrap_or(0) + cost.abs());

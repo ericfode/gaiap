@@ -40,7 +40,10 @@ pub fn run<'a>(doc: &'a J) -> R<Check> {
         }
     }
     if books.full { for ((party, line), amount) in &books.owed { check.same(&format!("{party}:{line}"), 0, *amount); } }
-    let loose = strangers.0.rest > 0 && books.wrong.keys().any(|party| kinds.get(party).copied().unwrap_or("unknown") == "unknown");
+    let mut dear = 0;
+    for row in rows(doc, "dear")? { if word(row, "kind")? == "unknown" { dear += num(row, "open")?; } }
+    *strangers.1.lows.entry("solvent".to_string()).or_insert(0) += dear;
+    let loose = strangers.0.rest > 0 && dear > 0 || strangers.0.rest > 0 && books.wrong.keys().any(|party| kinds.get(party).copied().unwrap_or("unknown") == "unknown");
     doubts(doc, &mut check, &books, friends, strangers, loose)?;
     Ok(check)
 }

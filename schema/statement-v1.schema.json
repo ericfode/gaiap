@@ -937,9 +937,10 @@
     "dear": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["party", "line", "item", "place", "lot", "above", "written", "open", "count", "entries"],
+      "required": ["party", "kind", "line", "item", "place", "lot", "above", "written", "open", "count", "entries"],
       "properties": {
-        "party": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name-or-none"},
+        "kind": {"enum": ["related", "unknown"]},
         "line": {"enum": ["stock", "work-in-progress", "plant"]},
         "item": {"$ref": "#/$defs/name-or-none"},
         "place": {"$ref": "#/$defs/name-or-none"},
@@ -1199,7 +1200,7 @@
         "unit": {"$ref": "#/$defs/name"},
         "place": {"$ref": "#/$defs/name-or-none"},
         "lot": {"$ref": "#/$defs/name-or-none"},
-        "kept": {"enum": ["free", "set-aside"]},
+        "kept": {"enum": ["free", "set-aside", "in-service"]},
         "books": {"$ref": "#/$defs/signed"},
         "counted": {"$ref": "#/$defs/signed-or-none"},
         "countedMs": {"$ref": "#/$defs/count-or-none"},

@@ -1,0 +1,21 @@
+{
+ "journal": "one-is-gone.journal.ndjson",
+ "values": {
+  "position/plant/closing": "16000",
+  "equity/unidentified/amount": "-8000",
+  "counts/item:hauler|aurora|ship-1|in-service/books": "1",
+  "counts/item:hauler|aurora|ship-1|in-service/counted": "1",
+  "counts/item:hauler|aurora|ship-1|in-service/difference": "0",
+  "counts/item:hauler|aurora|ship-1|in-service/state": "agrees",
+  "counts/item:hauler|aurora|ship-3|in-service/books": "0",
+  "counts/item:hauler|aurora|ship-3|in-service/counted": "0",
+  "counts/item:hauler|aurora|ship-3|in-service/difference": "-1",
+  "counts/item:hauler|aurora|ship-3|in-service/state": "differs",
+  "notes/count|missing": null,
+  "verdicts/solvent/value": "26000",
+  "verdicts/solvent/low": "26000",
+  "verdicts/solvent/high": "34000",
+  "verdicts/earned/value": "0",
+  "verdicts/earned/low": "-8000"
+ }
+}

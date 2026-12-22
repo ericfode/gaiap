@@ -212,7 +212,7 @@ class Deals:
                 told[item] += units
                 price = upto(paid[item], told[item], whole[item]) - before
                 kind, here = self.kind_of(party), e.effective > look.start
-                if kind not in KINDS or kind == "unknown" and not here:
+                if kind not in KINDS:
                     continue
                 priced, fair, far = pools[kind in TIED].take(item, e.effective, units, place, True) if units > 0 and price > 0 else (0, 0, 0)
                 out.append(Purchase(kind, item in plant, item, party, place, purpose, units, price, priced, fair, far, here, arrivals[item], trails[item]))

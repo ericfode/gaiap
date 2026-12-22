@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
-use ledger::chart::CHART;
+use ledger::chart::{CHART, Element};
 use ledger::model::{Basis, Dims, Move, NONE, NOWHERE as NO_DIMS, Sym};
 use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::board::{Board, NOWHERE, Scene, plus};
-use crate::counts::Counts;
+use crate::counts::{Counts, Kept};
 use crate::dear::Dear;
 use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::inputs;
@@ -199,6 +199,12 @@ impl Doubt {
         if let Some(shift) = self.shifts.iter_mut().find(|shift| shift.verdict == verdict) { *shift.takes.entry(thing).or_insert(0) += amount; }
     }
 
+    fn hold(&mut self, board: &Board, row: &Dear) {
+        self.touch(row.line, Some(row.open));
+        self.give(board.solvent, row.open, &board.things.spread(&row.cells, row.open));
+        self.entries.extend(&row.entries);
+    }
+
     fn least(&mut self, verdict: usize, down: i128) {
         match self.shifts.iter_mut().find(|shift| shift.verdict == verdict) {
             Some(shift) => shift.down = shift.down.map(|old| old.min(down)),
@@ -291,8 +297,8 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> 
     let mut out = Vec::new();
     unidentified(scene, board, &mut out);
     uncounted(scene, board, found.counts, &mut out);
-    unsupported(scene, board, &mut out);
-    strangers(scene, board, found.trusts, &mut out);
+    unsupported(scene, board, found.counts, &mut out);
+    strangers(scene, board, found.trusts, found.dears, &mut out);
     friends(scene, board, found.trusts, &mut out);
     dear(board, found.dears, &mut out);
     returned(scene, board, found.trips, &mut out);
@@ -471,7 +477,7 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
 fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>) {
     let f = scene.f;
     for spot in &counts.spots {
-        if spot.tied || !spot.told() { continue; }
+        if spot.kept == Kept::Aside || !spot.told() { continue; }
         let state = spot.state();
         let gap = if state == "open" { spot.gap() } else { None };
         if gap.is_none() && !matches!(state, "missing" | "late" | "stale") { continue; }
@@ -481,17 +487,19 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
         let mut doubt = Doubt::new(kind, &spot.unit, match gap { Some(d) => d.abs(), None => spot.closing.abs() });
         (doubt.place, doubt.lot) = (spot.place, spot.lot);
         let mut worth = (low, high);
-        if spot.money() { doubt.touch(line("cash"), Some(low.abs().max(high))); } else {
+        let head = line(if spot.money() { "cash" } else if spot.serves() { "plant" } else { "stock" });
+        if !spot.money() {
             let place = f.text(spot.place);
             doubt.item = good(&spot.unit).map(|g| g.0).unwrap_or("").to_string();
-            worth = (scene.goods.find(&doubt.item, place).map(|at| -scene.goods.cost(f, at, spot.lot, -low)).unwrap_or(0), 0);
-            doubt.touch(line("stock"), Some(worth.0));
-            doubt.push(board.shelf(&doubt.item, place), Some(low), Some(high));
+            let cost = if spot.serves() { spot.worth(-low) } else { scene.goods.find(&doubt.item, place).map(|at| scene.goods.cost(f, at, spot.lot, -low)).unwrap_or(0) };
+            worth = (-cost, 0);
+            if !spot.serves() { doubt.push(board.shelf(&doubt.item, place), Some(low), Some(high)); }
         }
+        doubt.touch(head, Some(worth.0.abs().max(worth.1)));
         let (down, up) = worth;
         if let Some(c) = &spot.last { doubt.seen(c.entry); }
-        let own = Dims { item: f.j.names.find(&doubt.item).unwrap_or(NONE), place: spot.place, lot: if scene.goods.pooled.alone(&doubt.item, f.text(spot.lot)) { spot.lot } else { NONE }, ..NO_DIMS };
-        let thing = board.things.find(f, line(if spot.money() { "cash" } else { "stock" }), own);
+        let own = Dims { item: f.j.names.find(&doubt.item).unwrap_or(NONE), place: spot.place, lot: if spot.serves() || scene.goods.pooled.alone(&doubt.item, f.text(spot.lot)) { spot.lot } else { NONE }, ..NO_DIMS };
+        let thing = board.things.find(f, head, own);
         let mut touched = [board.named(scene, "", f.text(spot.place)), vec![board.solvent]].concat();
         if spot.money() { touched.push(board.debts); }
         let down = if thing.is_some() { down } else { 0 };
@@ -503,7 +511,14 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
     }
 }
 
-fn unsupported(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
+fn certain(f: &Frame, counts: &Counts, at: usize, m: &Move) -> bool {
+    let code = |cell: u32| f.class(cell as usize).code;
+    let own = |cell: u32| matches!(code(cell), "equity:opening" | "in:opening");
+    let other = if own(m.from) { m.to } else if own(m.to) { m.from } else { return false } as usize;
+    f.class(other).element == Element::Liability || f.entry(at).effective.is_some_and(|time| counts.since(f, other, time))
+}
+
+fn unsupported(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>) {
     let (f, now) = (scene.f, scene.now);
     let mut chains: BTreeMap<(Kind, usize), Effect> = BTreeMap::new();
     let mut groups: BTreeMap<(Kind, u32), Doubt> = BTreeMap::new();
@@ -520,10 +535,10 @@ fn unsupported(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
             if again.contains_key(&f.chain(at)) { kinds.push(Kind::Twice); }
         }
         for kind in kinds {
-            let part = kind == Kind::Asserted && !bare;
+            let (part, weak) = (kind == Kind::Asserted && !bare, matches!(kind, Kind::Asserted | Kind::Unproven));
             let mut fresh = Effect::new();
             let effect = if f.alone(at) { &mut fresh } else { chains.entry((kind, f.chain(at))).or_insert_with(Effect::new) };
-            effect.add(scene, board, at, loose || now.during(at), if loose { 1 } else { -1 }, |m| !part || m.basis == Basis::Asserted, false);
+            effect.add(scene, board, at, loose || now.during(at), if loose { 1 } else { -1 }, |m| (!part || m.basis == Basis::Asserted) && !(weak && certain(f, counts, at, m)), false);
             if f.alone(at) { fresh.join(f, board, kind, &mut groups); }
         }
     }
@@ -609,7 +624,7 @@ fn print(f: &Frame, at: usize) -> Print {
     ([e.kind, e.corrects, own.place, own.item, own.lot, own.actor, own.party], e.moves.iter().map(|m| (m.amount, end(m.from), end(m.to), m.basis, m.clears)).collect())
 }
 
-fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt>) {
+fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], dears: &[Dear], out: &mut Vec<Doubt>) {
     let (f, now) = (scene.f, scene.now);
     let mut sums: BTreeMap<u32, Doubt> = BTreeMap::new();
     let fresh = |party: Sym| {
@@ -655,6 +670,9 @@ fn strangers(scene: &Scene, board: &Board, trusts: &[Trust], out: &mut Vec<Doubt
         doubt.owe(scene, board, trust);
         doubt.pay(board, trust);
     }
+    for row in dears {
+        if row.kind == UNKNOWN && row.open > 0 { sums.entry(f.rank(row.party)).or_insert_with(|| fresh(row.party)).hold(board, row); }
+    }
     for mut doubt in sums.into_values() {
         doubt.either();
         if doubt.shifts.is_empty() && doubt.lines.is_empty() { continue; }
@@ -694,16 +712,14 @@ fn late(board: &Board, lates: &Lates, out: &mut Vec<Doubt>) {
 fn dear(board: &Board, dears: &[Dear], out: &mut Vec<Doubt>) {
     let first = out.len();
     for row in dears {
-        if row.open <= 0 { continue; }
+        if row.open <= 0 || row.kind == UNKNOWN { continue; }
         let own = first + out[first..].iter().position(|doubt| doubt.party == row.party).unwrap_or(out.len() - first);
         if own == out.len() {
             out.push(Doubt::new(Kind::Dear, "cr", 0));
             out[own].party = row.party;
         }
         out[own].amount += row.open;
-        out[own].touch(row.line, Some(row.open));
-        out[own].give(board.solvent, row.open, &board.things.spread(&row.cells, row.open));
-        out[own].entries.extend(&row.entries);
+        out[own].hold(board, row);
     }
 }
 

@@ -1,0 +1,15 @@
+{
+ "journal": "after-a-real-one.journal.ndjson",
+ "values": {
+  "verdicts/solvent/value": "10000",
+  "verdicts/solvent/low": "0",
+  "verdicts/solvent/high": "10000",
+  "verdicts/pays-debts/low": "0",
+  "status": "provisional",
+  "counts/cr|treasury/state": "stale",
+  "counts/cr|treasury/counted": "10000",
+  "counts/cr|treasury/ageMs": "518400000",
+  "counts/cr|treasury/entries/0": "early",
+  "doubts/stale-count|treasury/amount": "10000"
+ }
+}

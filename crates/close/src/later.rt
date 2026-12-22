@@ -17,7 +17,7 @@ pub fn after(f: &Frame, now: &View, at: usize) -> bool {
     now.stages[at] == Stage::Hidden && e.effective.is_some_and(|time| time > now.period.to) && e.admitted.is_some_and(|told| told <= now.period.known)
 }
 
-fn recorded(f: &Frame, now: &View, at: usize) -> bool { f.links(at).into_iter().any(|link| f.shown(link) && (now.stages[link] != Stage::Hidden || after(f, now, link))) }
+pub fn recorded(f: &Frame, now: &View, at: usize) -> bool { f.links(at).into_iter().any(|link| f.shown(link) && (now.stages[link] != Stage::Hidden || after(f, now, link))) }
 
 fn settles(f: &Frame, cell: usize, other: usize) -> bool {
     match kind(f, cell) {

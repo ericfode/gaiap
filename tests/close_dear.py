@@ -21,9 +21,9 @@ class Dearly:
     def dears(self):
         gifts, sellers = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
         for b in self.purchases(self.now):
-            if b.kind == "related" and b.units > 0 and b.paid > 0:
+            if b.kind in ("related", "unknown") and b.units > 0 and b.paid > 0:
                 compared = share(b.paid, b.priced, b.units)
-                above = max(0, compared - b.fair) + b.paid - compared
+                above = max(0, compared - b.fair) + (b.paid - compared if b.kind == "related" else 0)
                 for (e, i, units), part in zip(b.arrivals, in_parts(above, [units for _, _, units in b.arrivals])):
                     if above:
                         gifts[e.id, i][b.party, b.item] += part
@@ -84,5 +84,5 @@ class Dearly:
         return cells, written, sum(share(part, needed(uses[scope]), uses[scope]["units"]) for scope, part in scopes.items() if scope)
 
     def dear(self):
-        return [{"party": row["party"], **{k: word(v) for k, v in zip(("line", "item", "place", "lot"), row["thing"])}, **{k: str(row[k]) for k in ("above", "written", "open")}, **followed(row["trail"])}
+        return [{"party": word(row["party"]), "kind": self.kind_of(row["party"]), **{k: word(v) for k, v in zip(("line", "item", "place", "lot"), row["thing"])}, **{k: str(row[k]) for k in ("above", "written", "open")}, **followed(row["trail"])}
                 for row in self.dears()]

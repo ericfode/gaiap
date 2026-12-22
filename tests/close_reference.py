@@ -38,6 +38,7 @@ KINDS = {"asset:receivable": "owed-to-us", "asset:advance": "owed-to-us", "asset
          "asset:wip": "tied-up", "held:reserved": "tied-up", "held:transit": "tied-up", "held:job": "tied-up", "held:away": "tied-up", "held:custody": "held-for-others",
          "in:found": "found", "out:missing": "missing", "memo:committed": "promised-to-pay", "memo:promised": "promised-to-deliver", "memo:claimed": "claimed",
          "memo:exposed": "exposed"}
+FREE, ASIDE, SERVES = range(3)
 RESTING = ("owed-to-us", "tied-up", "claimed", "work", "found", "missing")
 LEAVES = ("out:sold", "out:used", "out:lost", "out:given")
 ACTS = ("working", "travelling", "waiting", "idle", "offline")
@@ -633,24 +634,41 @@ class Close:
         return out
 
     @functools.lru_cache(None)
+    def on_record(self, anytime):
+        known = self.book.entries if anytime else [*self.now.loose, *self.now.all, *self.now.later]
+        return {self.book.starts[e.id] for e in known if any(proof not in self.book.by_id for proof in e.evidence)}
+
+    def recorded(self, e, anytime=False):
+        return self.book.starts[e.id] in self.on_record(anytime)
+
+    def tells(self, e, marks, anytime=False):
+        read = any(c in marks and of(c).code == "memo:counted" for m in e.moves if m.basis != "asserted" for c in (m.a, m.b))
+        return read and self.recorded(e, anytime)
+
+    def fails(self, e, marks):
+        counted = any(c in marks and of(c).code == "memo:counted" for m in e.moves for c in (m.a, m.b))
+        said = counted and not self.recorded(e) or any(c in marks and of(c).code == "memo:counted" for m in e.moves if m.basis == "asserted" for c in (m.a, m.b))
+        return said or any(m.b in marks and of(m.b).code == "memo:unknown" for m in e.moves)
+
+    @functools.lru_cache(None)
     def spots(self):
         kept = collections.defaultdict(lambda: ([], []))
         for c in self.book.cells:
             if is_cash(c) or of(c).element == "held" and real(c):
-                kept[(c.unit, c.place, c.lot, of(c).code not in ("asset:cash", "held:free"))][0].append(c)
+                kept[c.unit, c.place, c.lot, {"asset:cash": FREE, "held:free": FREE, "held:service": SERVES}.get(of(c).code, ASIDE)][0].append(c)
         plain = set(kept)
         for c in self.book.cells:
             if of(c).code in ("memo:counted", "memo:unknown"):
                 unit = c.unit if c.unit != "count" else f"item:{c.item}" if c.item else "cr"
-                loose = (unit, c.place, c.lot, False)
-                kept[loose if not c.lot or loose in plain else (unit, c.place, c.lot, True)][1].append(c)
+                homes = [(unit, c.place, c.lot, state) for state in (FREE, SERVES)]
+                kept[next((home for home in homes if home in plain), (unit, c.place, c.lot, ASIDE if c.lot else FREE))][1].append(c)
         return dict(sorted(kept.items()))
 
     @functools.lru_cache(None)
     def looked(self, key):
         now, (cells, marks) = self.now, self.spots()[key]
         line = sorted(now.all + now.later, key=Entry.key)
-        tells = lambda e: e.touches(lambda c: c in marks and of(c).code == "memo:counted")
+        tells = lambda e: self.tells(e, marks)
         level = lambda upto, wanted: sum(d for e in line if e.effective <= upto for m in e.moves for c, d in ends(m) if c in wanted)
         strange = lambda c: of(c).code in ("in:found", "out:missing", "equity:unidentified")
         said = [c for c in marks if of(c).code == "memo:counted" and c.unit != "count"]
@@ -665,14 +683,12 @@ class Close:
     @functools.lru_cache(None)
     def count_of(self, key):
         now, (cells, marks) = self.now, self.spots()[key]
-        tells = lambda e: e.touches(lambda c: c in marks and of(c).code == "memo:counted")
-        fails = lambda e: any(m.b in marks and of(m.b).code == "memo:unknown" for m in e.moves)
         counts = [count for count, _ in self.looked(key)]
         before = next((c for c in reversed(counts) if c.time <= now.end), None)
         after = next((c for c in counts if c.time > now.end), None)
         last = min((c for c in (before, after) if c), key=lambda c: abs(c.time - now.end), default=None)
-        late = next((e for e in reversed(now.hidden) if e.effective is not None and e.effective <= now.end and tells(e)), None)
-        failed = next((e for e in reversed(now.all) if fails(e)), None)
+        late = next((e for e in reversed(now.hidden) if e.effective is not None and e.effective <= now.end and self.tells(e, marks, True)), None)
+        failed = next((e for e in reversed(now.all) if self.fails(e, marks)), None)
         turned = lambda entries: [d for e in entries for m in e.moves for c, d in ends(m) if c in cells]
         if last and last.time > now.end:
             more = -sum(min(d, 0) for d in turned(e for e in now.later if e.effective <= last.time))
@@ -695,7 +711,13 @@ class Close:
         return "agrees" if last.seen == last.before else "differs"
 
     def reported(self):
-        return [key for key in self.spots() if any(self.count_of(key)[:3]) or not key[3] and self.count_of(key)[3]]
+        return [key for key in self.spots() if any(self.count_of(key)[:3]) or key[3] != ASIDE and self.count_of(key)[3]]
+
+    def counted_since(self, c, time):
+        if not (is_cash(c) or of(c).element == "held" and real(c)):
+            return False
+        last = next((self.count_of(key)[0] for key, (cells, _) in self.spots().items() if c in cells), None)
+        return last is not None and last.time >= time
 
     def brief(self, key):
         last = self.count_of(key)[0] if key in self.spots() else None
@@ -709,7 +731,7 @@ class Close:
             unit, place, lot, tied = key
             last, late, failed, closing, _ = self.count_of(key)
             told = last.entry if last else late or failed
-            out.append({"unit": unit, "place": word(place), "lot": word(lot), "kept": "set-aside" if tied else "free", "books": str(closing), **self.brief(key),
+            out.append({"unit": unit, "place": word(place), "lot": word(lot), "kept": ("free", "set-aside", "in-service")[tied], "books": str(closing), **self.brief(key),
                         "ageMs": str(abs(self.now.end - last.time)) if last else None, "unbooked": str(last.seen - last.after) if last else None,
                         "since": str(closing - last.after) if last else None, "state": self.state(key), "entries": [told.id] if told else []})
         return out
@@ -1388,10 +1410,8 @@ class Close:
     def afterwards(self):
         fell, again, back = (collections.Counter() for _ in range(3))
         for e in self.now.later:
-            known = [x for x in [*self.now.loose, *self.now.all, *self.now.later] if self.book.starts[x.id] == self.book.starts[e.id]]
-            recorded = any(proof not in self.book.by_id for x in known for proof in x.evidence)
             for m in e.moves:
-                sure = recorded and m.basis != "asserted"
+                sure = self.recorded(e) and m.basis != "asserted"
                 if sure and m.clears and (is_open(m.b) or self.solid(m.b)):
                     back[m.clears] += m.amount
                 for (c, delta), other in zip(ends(m), (m.b, m.a)):

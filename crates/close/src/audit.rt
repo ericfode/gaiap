@@ -643,9 +643,11 @@ fn hours(doc: &J) -> R<Check> {
 fn counts(doc: &J) -> R<Check> {
     let mut check = Check::new("counts-face-the-books");
     let mut books: BTreeMap<String, (i128, i128)> = BTreeMap::new();
-    for row in rows(doc, "counts")? { if word(row, "kept")? == "free" { books.entry(word(row, "unit")?.to_string()).or_insert((0, 0)).0 += num(row, "books")?; } }
-    for row in rows(doc, "resources")? { books.entry(format!("item:{}", word(row, "item")?)).or_insert((0, 0)).1 += num(row.at("states")?, "free")?; }
-    books.entry("cr".to_string()).or_insert((0, 0)).1 += num(doc.at("liquidity")?, "free")?;
+    for row in rows(doc, "counts")? { if word(row, "kept")? != "set-aside" { books.entry(format!("{}:{}", word(row, "unit")?, word(row, "kept")?)).or_insert((0, 0)).0 += num(row, "books")?; } }
+    for row in rows(doc, "resources")? {
+        for (state, kept) in [("free", "free"), ("service", "in-service")] { books.entry(format!("item:{}:{kept}", word(row, "item")?)).or_insert((0, 0)).1 += num(row.at("states")?, state)?; }
+    }
+    books.entry("cr:free".to_string()).or_insert((0, 0)).1 += num(doc.at("liquidity")?, "free")?;
     for (unit, (left, right)) in books { check.same(&unit, left, right); }
     let fresh = num(doc.at("rules")?.at("limits")?, "freshMs")?;
     let mut told: BTreeMap<(String, &str, &str, bool), &J> = BTreeMap::new();

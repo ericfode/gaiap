@@ -4,7 +4,7 @@ use ledger::model::{NONE, Sym};
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::favors::spread;
-use crate::frame::{Frame, RELATED, Trail};
+use crate::frame::{Frame, RELATED, Trail, UNKNOWN};
 use crate::goods::{Goods, SERVICE};
 use crate::inputs::{self, Gifts, put};
 use crate::jobs::Job;
@@ -16,6 +16,7 @@ use crate::values::{PLANT, SALE, STOCK, WORK, Worth, part};
 use crate::view::View;
 
 pub struct Dear<'a> {
+    pub kind: &'a str,
     pub party: Sym,
     pub line: usize,
     pub cells: Vec<usize>,
@@ -44,7 +45,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, shelves: &Shelves<'a, '_>, purchase
     let mut names: BTreeMap<(u32, &'a str), &'a str> = BTreeMap::new();
     let mut sellers: BTreeMap<&'a str, Seller> = BTreeMap::new();
     for bill in purchases {
-        if bill.kind != RELATED || bill.units <= 0 || bill.paid <= 0 || bill.above() == 0 { continue; }
+        if ![RELATED, UNKNOWN].contains(&bill.kind) || bill.units <= 0 || bill.paid <= 0 || bill.above() == 0 { continue; }
         let Some((first, _, _)) = bill.arrivals.first() else { continue };
         let name = *names.entry((f.rank(bill.party), bill.item)).or_insert(f.text(f.entry(*first).id));
         let seller = sellers.entry(name).or_insert_with(|| Seller { party: bill.party, steps: BTreeMap::new() });
@@ -92,7 +93,7 @@ impl<'a> Shelves<'a, '_> {
             for seller in &found { for (at, units) in &seller.steps { *steps.entry(*at).or_insert(0) += *units; } }
             let mut trail = Trail::new();
             for (at, units) in &steps { trail.add(*at, *units, f.refs); }
-            out.push(Dear { party: found[0].party, line, cells: cells.clone(), open: own, entries: steps.keys().copied().collect(), home, above, written, trail });
+            out.push(Dear { kind: f.party(found[0].party), party: found[0].party, line, cells: cells.clone(), open: own, entries: steps.keys().copied().collect(), home, above, written, trail });
         }
     }
 
@@ -118,7 +119,7 @@ fn sale(f: &Frame, now: &View, store: &Store) -> bool { store.cells.iter().chain
 impl Dear<'_> {
     fn show(&self, f: &Frame) -> J {
         let word = |name: &str| maybe(f.j, f.j.names.find(name).unwrap_or(NONE));
-        let mut row = vec![("party", maybe(f.j, self.party)), ("line", s(CHART[self.line].line)), ("item", word(self.home[0])), ("place", word(self.home[1])), ("lot", word(self.home[2])),
+        let mut row = vec![("party", maybe(f.j, self.party)), ("kind", s(self.kind)), ("line", s(CHART[self.line].line)), ("item", word(self.home[0])), ("place", word(self.home[1])), ("lot", word(self.home[2])),
             ("above", big(self.above)), ("written", big(self.written)), ("open", big(self.open))];
         row.extend(self.trail.show(f));
         obj(row)
