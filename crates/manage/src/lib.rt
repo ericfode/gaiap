@@ -8,12 +8,12 @@ mod jobs;
 mod money;
 mod page;
 mod shape;
-mod shelves;
 mod words;
 mod worth;
 
 use ledger::model::Journal;
 use ledger::policy::Policy;
+use value::prices::Prices;
 use wire::{J, R, file, obj, s};
 use crate::shape::count;
 
@@ -21,20 +21,19 @@ const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [-
 const ROWS: usize = 25;
 
 pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)> {
-    let prices = value::prices::Prices::new(journal, policy)?;
+    let prices = Prices::new(journal, policy)?;
     let facts = facts::read(journal, policy)?;
     let jobs = jobs::read(&facts, &prices)?;
-    let trust = money::trust(&facts);
-    let brings = money::brings(&facts, &prices)?;
+    let brings = worth::brings(&facts, &prices)?;
     let idle = idle::read(&facts, &brings);
-    let questions = ask::read(&facts, &jobs, &idle, &[]);
-    let worth = brings.values().map(|row| row.0).sum();
+    let questions = ask::read(&facts, &jobs, &idle, &brings);
+    let (stock, sells) = (facts.shelves.values().map(|shelf| shelf.cost).sum(), brings.values().flatten().sum());
     let period = policy.period;
     let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
         ("period", obj(vec![("fromMs", count(period.from)), ("toMs", count(period.to)), ("knownByMs", count(period.known))])), ("turnMs", count(policy.turn.unwrap_or(period.to - period.from))),
-        ("trust", trust.show()), ("result", money::result(&facts, &trust, worth)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
-        ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts)), ("wheel", wheel::turns(journal, policy, &prices)?), ("ask", ask::show(&questions, rows))]);
-    Ok((whole, brief::write(&facts, &trust, &jobs, &idle, &questions, worth)))
+        ("trust", facts.trust().show()), ("result", money::result(&facts, stock, sells)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
+        ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts, rows)), ("wheel", wheel::turns(journal, policy, &prices).unwrap_or(J::Null)), ("ask", ask::show(&questions, rows))]);
+    Ok((whole, brief::write(&facts, &jobs, &idle, &questions, stock, sells)))
 }
 
 pub fn cli(args: &[String]) -> R<String> {

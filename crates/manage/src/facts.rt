@@ -1,33 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
+use flow::engine::Tanks;
+use flow::refs::Seen;
+use flow::roles::End;
+use flow::scope::Scope;
+use flow::table::{self as flows, Line, Table};
 use ledger::chart::Element;
-use ledger::model::{Dims, Journal, Move, NONE, Sym};
-use ledger::policy::{Period, Policy, Pools};
+use ledger::model::Journal;
+use ledger::policy::{Policy, Pools};
 use wire::R;
-use crate::shelves::{Key, Part, Shelves};
+use crate::shape::parts;
+pub use close::table::{Question, Trust};
 
 pub const SHARED: &str = "shared";
-const LOST: [&str; 5] = ["expense:loss", "expense:shrinkage", "expense:impairment", "expense:waste", "expense:credit"];
+const WORK: [&str; 3] = ["time:work", "time:travel", "time:wait"];
+const EQUIPMENT: &str = "held:service";
 
 pub type Spot = (String, String);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side { Purse, Claim, Stock, Wip, Plant, Income, Cost, Loss, Owners, Gap, Shelf, Aside, Service, Source, Sink, Hours, Goal, Note, Other }
-
-struct Act {
-    time: u64,
-    order: usize,
-    id: Sym,
-    kind: Sym,
-    at: Dims,
-    revised: bool,
-    moves: Vec<Move>,
-}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Lump {
     pub units: u64,
     pub cost: i128,
-    pub count: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -37,7 +30,8 @@ pub struct Job {
     pub lost: BTreeMap<String, i128>,
     pub books: i128,
     pub hours: BTreeMap<String, u64>,
-    pub pilots: BTreeSet<String>,
+    pub adrift: u64,
+    pub pilots: u64,
     pub reached: BTreeMap<String, u64>,
 }
 
@@ -49,39 +43,64 @@ pub struct Hand {
     pub place: String,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone)]
+pub struct Arrow {
+    pub unit: String,
+    pub inward: bool,
+    pub word: String,
+    pub item: String,
+    pub job: String,
+    pub amount: i128,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone)]
 pub struct Step {
+    pub place: String,
+    pub what: String,
+    pub how: &'static str,
     pub amount: i128,
     pub after: u64,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Trip {
+    pub id: String,
     pub job: String,
     pub ship: String,
-    pub begin: u64,
-    pub end: Option<u64>,
     pub ms: u64,
-    pub steps: BTreeMap<(String, String, &'static str), Step>,
-    pub took: BTreeMap<Hand, (Lump, u64)>,
-    pub landed: BTreeMap<Spot, Lump>,
-    pub sold: BTreeMap<Spot, u64>,
-    pub wrecked: i128,
+    pub ended: bool,
+    pub result: i128,
+    pub steps: Vec<Step>,
+    pub took: Vec<(Hand, Lump, u64)>,
+    pub gave: Vec<(Spot, Lump)>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Ship {
     pub kind: String,
     pub place: String,
-    pub since: u64,
-    pub gone: Option<u64>,
-    pub loser: Option<String>,
-    pub runs: u64,
-    pub hours: BTreeMap<String, u64>,
+    pub owned: u64,
+    pub worked: u64,
+    pub here: bool,
+    pub busy: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Shelf {
+    pub units: u64,
+    pub aside: u64,
+    pub away: u64,
+    pub unpriced: u64,
+    pub cost: i128,
+    pub moved: u64,
+    pub used: u64,
+    pub by: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Open {
+    pub lot: String,
     pub kind: String,
     pub job: String,
     pub party: String,
@@ -94,623 +113,253 @@ pub struct Open {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Counted {
-    pub last: Option<u64>,
-    pub prior: Option<u64>,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct Shelf {
-    pub units: u64,
-    pub aside: u64,
-    pub away: u64,
-    pub unpriced: u64,
-    pub cost: i128,
-    pub moved: u64,
-    pub counted: Counted,
-    pub users: BTreeMap<String, u64>,
-}
-
-#[derive(Debug, Clone)]
-pub struct Gap {
-    pub item: Option<String>,
-    pub place: String,
-    pub since: Option<u64>,
-    pub seen: u64,
-    pub amount: i128,
-    pub entry: String,
-    pub pilot: String,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
 pub struct Sums {
-    pub credits: i128,
-    pub aside: i128,
-    pub stock: i128,
-    pub held: i128,
-    pub owns: i128,
+    pub start: i128,
+    pub end: i128,
 }
 
 pub struct Facts<'a> {
     pub journal: &'a Journal,
     pub policy: &'a Policy,
-    pub start: Sums,
-    pub end: Sums,
+    books: close::table::Table<'a>,
+    pub credits: Sums,
+    pub aside: i128,
+    pub owns: Sums,
+    pub owners: i128,
+    pub unexplained: i128,
     pub result: i128,
     pub repeats: i128,
     pub before: Option<i128>,
-    pub owners: i128,
-    pub opened: i128,
-    pub unexplained: i128,
     pub jobs: BTreeMap<String, Job>,
-    pub arrows: BTreeMap<(bool, String, String, String), (i128, u64)>,
-    pub ins: BTreeMap<(String, String, String), Lump>,
-    pub outs: BTreeMap<(String, String, String), Lump>,
     pub hands: BTreeMap<Hand, Lump>,
-    pub loose: BTreeMap<(String, String, String), Lump>,
-    pub opening: BTreeMap<String, u64>,
-    pub trips: BTreeMap<String, Trip>,
+    pub arrows: Vec<Arrow>,
+    pub trips: Vec<Trip>,
+    pub usually: BTreeMap<String, u64>,
     pub ships: BTreeMap<String, Ship>,
     pub shelves: BTreeMap<Spot, Shelf>,
-    pub open: BTreeMap<String, Open>,
-    pub gaps: Vec<Gap>,
-    pub tills: BTreeMap<String, (i128, Counted)>,
-    pub undated: Vec<String>,
+    pub gone: BTreeMap<String, i128>,
+    pub bought: BTreeMap<Spot, Lump>,
+    pub open: Vec<Open>,
+    pub claims: Vec<Open>,
 }
 
-struct Reader<'a> {
-    facts: Facts<'a>,
-    sides: Vec<Side>,
-    pools: Shelves,
-    aside: BTreeMap<u32, Key>,
-    lots: BTreeMap<Sym, Sym>,
-    within: BTreeMap<Sym, Sym>,
-    roots: BTreeMap<(usize, u32), usize>,
-    slots: BTreeMap<Sym, usize>,
-    flown: BTreeSet<String>,
-    inside: bool,
-}
-
-struct Leg {
-    from: Option<Key>,
-    to: Option<Key>,
-    word: String,
-    units: u64,
-    item: String,
-    place: String,
-    job: Sym,
-    trip: Option<String>,
+struct Notes<'a> {
+    times: BTreeMap<&'a str, u64>,
+    flown: BTreeMap<&'a str, i128>,
+    gone: BTreeSet<&'a str>,
 }
 
 pub fn read<'a>(journal: &'a Journal, policy: &'a Policy) -> R<Facts<'a>> {
-    if journal.entity != policy.entity { return Err(format!("The journal is about {}, the policy about {}", journal.entity, policy.entity)); }
-    let (acts, slots, undated) = acts(journal, policy)?;
-    let before = policy.prior.unwrap_or(turn_before(policy));
-    let sides: Vec<Side> = (0..journal.cells.len()).map(|cell| side(journal, cell as u32)).collect();
-    let facts = Facts { journal, policy, start: Sums::default(), end: Sums::default(), result: 0, repeats: 0, before: None, owners: 0, opened: 0, unexplained: 0, jobs: BTreeMap::new(),
-        arrows: BTreeMap::new(), ins: BTreeMap::new(), outs: BTreeMap::new(), hands: BTreeMap::new(), loose: BTreeMap::new(), opening: BTreeMap::new(), trips: BTreeMap::new(),
-        ships: BTreeMap::new(), shelves: BTreeMap::new(), open: BTreeMap::new(), gaps: Vec::new(), tills: BTreeMap::new(), undated };
-    let mut reader = Reader { facts, sides, pools: Shelves::new(), aside: BTreeMap::new(), lots: BTreeMap::new(), within: BTreeMap::new(), roots: BTreeMap::new(), slots,
-        flown: BTreeSet::new(), inside: false };
-    let mut held = vec![0i128; journal.cells.len()];
-    let mut earlier = None;
-    for (at, act) in acts.iter().enumerate() {
-        if !reader.inside && act.time > policy.period.from {
-            reader.inside = true;
-            reader.facts.start = reader.sums(&held);
-            reader.stand(&held)?;
-        }
-        if act.time > before.from && act.time <= before.to {
-            for m in &act.moves { if let Some(earned) = reader.earned(m) { earlier = Some(earlier.unwrap_or(0) + earned); } }
-        }
-        for m in &act.moves {
-            held[m.from as usize] -= m.amount as i128;
-            held[m.to as usize] += m.amount as i128;
-        }
-        reader.act(at, act).map_err(|e| format!("{}: {}", journal.text(act.id), e))?;
+    let books = close::table::read(journal, policy)?;
+    let scope = Scope::new(journal, policy)?;
+    let tanks = Tanks::new(&scope);
+    let followed = flows::facts(&scope, &tanks)?;
+    let table = flows::table(&followed)?;
+    let notes = Notes::new(&scope);
+    let mut jobs = jobs(&table);
+    let whose = |sym| whose(&followed.named(sym));
+    let bought = |at: u32| Some(followed.labels.origins[at as usize].origin).filter(|origin| scope.text(origin.unit) == "cr" && ["bought", "paid"].contains(&origin.source));
+    for at in 0..followed.labels.origins.len() {
+        let Some(origin) = bought(at as u32) else { continue };
+        *jobs.entry(whose(origin.job)).or_default().spent.entry(origin.what.to_string()).or_default() += followed.labels.origins[at].added.amount;
     }
-    if !reader.inside { reader.facts.start = reader.sums(&held); reader.stand(&held)?; }
-    reader.facts.before = earlier;
-    reader.finish(&held)
+    for ((at, way), sum) in followed.labels.ends.iter().filter(|row| row.0.1.end == End::Returned) {
+        let Some(origin) = bought(*at) else { continue };
+        *jobs.entry(whose(way.job)).or_default().spent.entry(origin.what.to_string()).or_default() -= sum.amount;
+    }
+    let ships = ships(policy, &books, &table);
+    for row in table.hours.iter().filter(|row| WORK.iter().any(|code| code.ends_with(&row.state))) {
+        let job = jobs.entry(self::whose(&row.job)).or_default();
+        match row.ship.as_ref().filter(|ship| ships.contains_key(*ship)) { Some(ship) => *job.hours.entry(ship.clone()).or_default() += row.ms, None => job.adrift += row.ms }
+    }
+    let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
+    Ok(Facts { journal, policy, credits: Sums { start: credits.opening, end: credits.free + credits.restricted }, aside: credits.restricted,
+        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, result: net.result, repeats: books.result.repeatable,
+        before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
+        hands: hands(&table, &notes), arrows: arrows(&table), trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, &notes)).collect(), usually: usually(&table), ships,
+        shelves: shelves(journal, policy, &table)?, gone: gone(&table, &notes), bought: bought_goods(&followed), open: open(&books), claims, jobs, books })
 }
 
-fn turn_before(policy: &Policy) -> Period {
-    let period = policy.period;
-    let turn = policy.turn.unwrap_or(period.to - period.from);
-    Period { from: period.from.saturating_sub(turn), to: period.from, known: period.known }
+impl<'a> Facts<'a> {
+    pub fn trust(&self) -> &Trust { &self.books.trust }
+    pub fn questions(&self) -> &[Question<'a>] { &self.books.questions }
+    pub fn free(&self) -> i128 { self.credits.end - self.aside - self.policy.reserve as i128 }
 }
 
-fn acts(journal: &Journal, policy: &Policy) -> R<(Vec<Act>, BTreeMap<Sym, usize>, Vec<String>)> {
-    let (mut out, mut slots, mut undated): (Vec<Act>, BTreeMap<Sym, usize>, Vec<String>) = (Vec::new(), BTreeMap::new(), Vec::new());
-    for entry in &journal.entries {
-        let (Some(time), Some(known)) = (entry.effective, entry.admitted) else { undated.push(journal.text(entry.id).to_string()); continue };
-        if time > policy.period.to || known > policy.period.known { continue; }
-        let first = if entry.corrects.is_none() { None } else { slots.get(&entry.corrects).copied() };
-        match first {
-            Some(at) => {
-                slots.insert(entry.id, at);
-                let old: &mut Act = &mut out[at];
-                old.moves.extend(entry.moves.iter().copied());
-                old.at = entry.at;
-                old.revised = true;
-            }
-            None => {
-                slots.insert(entry.id, out.len());
-                out.push(Act { time, order: out.len(), id: entry.id, kind: entry.kind, at: entry.at, revised: false, moves: entry.moves.clone() });
-            }
-        }
-    }
-    for act in &mut out { if act.revised { act.moves = settled(&act.moves)?; } }
-    let mut order: Vec<(u64, usize)> = out.iter().map(|act| (act.time, act.order)).collect();
-    order.sort();
-    let place: BTreeMap<usize, usize> = order.iter().enumerate().map(|(at, row)| (row.1, at)).collect();
-    for slot in slots.values_mut() { *slot = place[slot]; }
-    out.sort_by_key(|act| (act.time, act.order));
-    Ok((out, slots, undated))
-}
+fn whose(id: &Option<String>) -> String { id.clone().unwrap_or(SHARED.to_string()) }
 
-fn settled(moves: &[Move]) -> R<Vec<Move>> {
-    let mut at: BTreeMap<(u32, u32, Sym), usize> = BTreeMap::new();
-    let mut sums: Vec<(Move, i128)> = Vec::new();
-    for m in moves {
-        let sign = if m.from < m.to { 1 } else { -1 };
-        let key = (m.from.min(m.to), m.from.max(m.to), m.clears);
-        let next = sums.len();
-        let row = *at.entry(key).or_insert(next);
-        if row == next { sums.push((Move { from: key.0, to: key.1, ..*m }, 0)); }
-        sums[row].1 += sign * m.amount as i128;
-    }
-    let mut out = Vec::new();
-    for (m, sum) in sums {
-        if sum == 0 { continue; }
-        let amount = u64::try_from(sum.unsigned_abs()).map_err(|_| "Corrections exceed 64 bits".to_string())?;
-        out.push(if sum > 0 { Move { amount, ..m } } else { Move { amount, from: m.to, to: m.from, ..m } });
-    }
-    Ok(out)
-}
+fn text(name: &Option<String>) -> String { name.clone().unwrap_or_default() }
 
-fn side(journal: &Journal, cell: u32) -> Side {
-    let class = journal.class(cell);
-    match class.code {
-        "asset:cash" | "asset:restricted" => Side::Purse,
-        "asset:stock" | "asset:writedown" => Side::Stock,
-        "asset:wip" => Side::Wip,
-        "asset:plant" | "asset:wear" | "asset:right" => Side::Plant,
-        "equity:unidentified" => Side::Gap,
-        "held:reserved" | "held:job" => Side::Aside,
-        "held:service" => Side::Service,
-        code => match class.element {
-            Element::Asset | Element::Liability => Side::Claim,
-            Element::Equity => Side::Owners,
-            Element::Revenue => Side::Income,
-            Element::Expense => if LOST.contains(&code) { Side::Loss } else { Side::Cost },
-            Element::Held => Side::Shelf,
-            Element::In => Side::Source,
-            Element::Out => Side::Sink,
-            Element::Time => Side::Hours,
-            Element::Outcome => Side::Goal,
-            Element::Register => if code == "memo:open" || code == "memo:due" || code == "memo:counted" { Side::Note } else { Side::Other },
-            _ => Side::Other,
-        },
-    }
-}
+fn size(units: i128) -> u64 { units.unsigned_abs() as u64 }
 
-fn tail(account: &str) -> &str {
-    let (whole, word) = account.split_once(':').unwrap_or(("", account));
-    if whole == "expense" { word } else { word.split_once(':').map_or(word, |cut| cut.1) }
-}
-
-fn head(word: &str) -> &str { word.split_once(':').map_or(word, |cut| cut.0) }
-
-fn bare(unit: &str) -> &str { unit.split_once(':').map_or(unit, |cut| cut.1) }
-
-impl<'a> Reader<'a> {
-    fn name(&self, sym: Sym) -> String { self.facts.journal.text(sym).to_string() }
-
-    fn job(&self, sym: Sym) -> String { if sym.is_none() { SHARED.to_string() } else { self.name(sym) } }
-
-    fn side(&self, cell: u32) -> Side { self.sides[cell as usize] }
-
-    fn at(&self, cell: u32) -> Dims { self.facts.journal.cells[cell as usize].at }
-
-    fn account(&self, cell: u32) -> &'a str { self.facts.journal.text(self.facts.journal.cells[cell as usize].account) }
-
-    fn earned(&self, m: &Move) -> Option<i128> {
-        let result = |cell: u32| matches!(self.side(cell), Side::Income | Side::Cost | Side::Loss) as i128;
-        if result(m.from) + result(m.to) == 0 { None } else { Some((result(m.from) - result(m.to)) * m.amount as i128) }
-    }
-
-    fn sums(&self, held: &[i128]) -> Sums {
-        let mut out = Sums::default();
-        for (cell, amount) in held.iter().enumerate() {
-            match self.sides[cell] {
-                Side::Purse => {
-                    out.credits += amount;
-                    if self.facts.journal.class(cell as u32).code == "asset:restricted" { out.aside += amount; }
+impl<'a> Notes<'a> {
+    fn new(scope: &Scope<'a>) -> Notes<'a> {
+        let mut notes = Notes { times: BTreeMap::new(), flown: BTreeMap::new(), gone: BTreeSet::new() };
+        for rank in 0..scope.len() {
+            let (id, entry) = (scope.id(rank), scope.entry(rank));
+            notes.times.insert(id, scope.time(rank));
+            for m in &entry.moves {
+                for (cell, sign) in [(m.from, -1), (m.to, 1)] {
+                    if WORK.contains(&scope.class(cell).code) { *notes.flown.entry(scope.text(entry.at.lot)).or_default() += sign * m.amount as i128; }
                 }
-                Side::Stock => { out.stock += amount; out.held += amount; }
-                Side::Wip | Side::Plant => out.held += amount,
-                Side::Claim => {}
-                _ => continue,
+                if scope.class(m.from).code == EQUIPMENT && scope.class(m.to).code != EQUIPMENT { notes.gone.insert(id); }
             }
-            out.owns += amount;
         }
+        notes
+    }
+
+    fn equipment(&self, seen: &Seen) -> bool { seen.entries.iter().any(|id| self.gone.contains(id.as_str())) }
+}
+
+fn jobs(table: &Table) -> BTreeMap<String, Job> {
+    let words = |lines: &[Line]| {
+        let mut out: BTreeMap<String, i128> = BTreeMap::new();
+        for line in lines { *out.entry(line.what.as_ref().unwrap_or(&line.name).clone()).or_default() += line.amount; }
         out
-    }
-
-    fn stand(&mut self, held: &[i128]) -> R<()> {
-        for (cell, amount) in held.iter().enumerate() {
-            if !matches!(self.sides[cell], Side::Shelf | Side::Aside) { continue; }
-            let item = bare(self.facts.journal.text(self.facts.journal.cells[cell].unit)).to_string();
-            *self.facts.opening.entry(item).or_default() += u64::try_from(*amount).map_err(|_| "A shelf holds less than nothing".to_string())?;
-        }
-        Ok(())
-    }
-
-    fn purpose(&self, cell: u32, act: &Act) -> Sym {
-        let at = self.at(cell);
-        let named = if self.facts.journal.class(cell).takes.contains('q') { at.purpose } else { act.at.purpose };
-        let known = |lot: Sym| self.lots.get(&lot).copied().unwrap_or(NONE);
-        named.or(known(at.lot)).or(known(act.at.lot))
-    }
-
-    fn trip(&self, lot: Sym) -> Option<String> {
-        if lot.is_none() { return None; }
-        let name = self.name(self.within.get(&lot).copied().unwrap_or(lot));
-        if self.facts.trips.contains_key(&name) { Some(name) } else { None }
-    }
-
-    fn act(&mut self, at: usize, act: &Act) -> R<()> {
-        if !act.at.lot.is_none() && !act.at.purpose.is_none() { self.lots.entry(act.at.lot).or_insert(act.at.purpose); }
-        for m in &act.moves {
-            if self.side(m.from) == Side::Note || self.side(m.to) == Side::Note { self.note(act, m); }
-        }
-        self.goods(act)?;
-        for m in &act.moves { self.money(at, act, m); }
-        if self.inside {
-            let job = self.job(act.at.purpose);
-            if !act.at.actor.is_none() && !act.at.purpose.is_none() {
-                let pilot = self.name(act.at.actor);
-                self.facts.jobs.entry(job).or_default().pilots.insert(pilot);
-            }
-        }
-        let lot = self.name(act.at.lot);
-        if act.moves.iter().any(|m| self.side(m.to) != Side::Note && self.side(m.from) != Side::Note) {
-            if let Some(open) = self.facts.open.get_mut(&lot) { open.last = act.time; }
-        }
-        Ok(())
-    }
-
-    fn note(&mut self, act: &Act, m: &Move) {
-        let journal = self.facts.journal;
-        let opens = self.side(m.to) == Side::Note;
-        let cell = if opens { m.to } else { m.from };
-        let (code, unit, at) = (journal.class(cell).code, journal.text(journal.cells[cell as usize].unit), self.at(cell));
-        let (lot, place, word) = (self.name(at.lot), self.name(at.place), tail(self.account(cell)));
-        if code == "memo:due" {
-            if let Some(open) = self.facts.open.get_mut(&lot) { open.due = if opens { Some(m.amount) } else { None }; }
-        } else if unit != "count" {
-        } else if code == "memo:counted" {
-            if at.item.is_none() {
-                let till = if at.lot.is_none() { place } else { lot };
-                self.facts.tills.entry(till).or_default().1.add(act.time);
-            } else {
-                self.facts.shelves.entry((self.name(at.item), place)).or_default().counted.add(act.time);
-            }
-        } else if word == "busy" {
-            let trip = self.name(act.at.lot);
-            let Some(trip) = self.facts.trips.get_mut(&trip) else { return };
-            if self.inside { self.facts.ships.entry(lot.clone()).or_default().runs += 1; }
-            self.flown.insert(lot.clone());
-            trip.ship = lot;
-        } else if opens {
-            let job = self.job(self.purpose(cell, act));
-            if word == "run" { self.facts.trips.insert(lot.clone(), Trip { job: job.clone(), begin: act.time, ..Trip::default() }); }
-            let party = self.name(at.party);
-            self.facts.open.insert(lot, Open { kind: word.to_string(), job, party, place, pilot: self.name(act.at.actor), since: act.time, last: act.time, due: None, amount: 0 });
-        } else {
-            self.facts.open.remove(&lot);
-            if word == "run" { if let Some(trip) = self.facts.trips.get_mut(&lot) { trip.end = Some(act.time); } }
-        }
-    }
-
-    fn key(&self, cell: u32) -> Key {
-        let (at, unit) = (self.at(cell), self.facts.journal.cells[cell as usize].unit);
-        Key { unit, place: if self.facts.policy.pools == Pools::Entity { NONE } else { at.place }, lot: at.lot }
-    }
-
-    fn pool(&self, cell: u32) -> Key { self.aside.get(&cell).copied().unwrap_or(self.key(cell)) }
-
-    fn leg(&mut self, act: &Act, m: &Move) -> Option<Leg> {
-        let (a, b) = (self.side(m.from), self.side(m.to));
-        let (from, to, cell) = match (a, b) {
-            (Side::Shelf | Side::Aside, Side::Aside) => {
-                let pool = self.pool(m.from);
-                self.aside.insert(m.to, pool);
-                let lot = self.at(m.to).lot;
-                if self.trip(pool.lot).is_some() && lot != pool.lot { self.within.insert(lot, self.within.get(&pool.lot).copied().unwrap_or(pool.lot)); }
-                return None;
-            }
-            (Side::Shelf | Side::Aside, Side::Shelf) => (Some(self.pool(m.from)), Some(self.key(m.to)), m.to),
-            (Side::Shelf | Side::Aside, Side::Sink | Side::Service) => (Some(self.pool(m.from)), None, m.to),
-            (Side::Source | Side::Service, Side::Shelf | Side::Aside) => (None, Some(self.key(m.to)), m.from),
-            (Side::Source, Side::Sink) => (None, None, m.to),
-            _ => return None,
-        };
-        if from.is_some() && from == to { return None; }
-        let place = if from.is_some() { self.at(m.from).place } else { self.at(m.to).place };
-        let job = self.purpose(cell, act);
-        let trip = self.trip(self.at(m.to).lot).or(self.trip(self.at(m.from).lot)).or(self.trip(act.at.lot));
-        let item = bare(self.facts.journal.text(self.facts.journal.cells[m.from as usize].unit)).to_string();
-        Some(Leg { from, to, word: tail(self.account(cell)).to_string(), units: m.amount, item, place: self.name(place), job, trip })
-    }
-
-    fn goods(&mut self, act: &Act) -> R<()> {
-        let (mut costs, mut legs): (BTreeMap<Key, (u64, u64)>, Vec<Leg>) = (BTreeMap::new(), Vec::new());
-        for m in &act.moves {
-            for (cell, inward) in [(m.to, true), (m.from, false)] {
-                if self.side(cell) != Side::Stock { continue; }
-                let item = format!("item:{}", self.name(self.at(cell).item));
-                let key = Key { unit: self.facts.journal.names.find(&item).unwrap_or(NONE), ..self.key(cell) };
-                let sums = costs.entry(key).or_default();
-                if inward { sums.0 += m.amount; } else { sums.1 += m.amount; }
-            }
-            if [self.side(m.from), self.side(m.to)].contains(&Side::Service) { self.fleet(act, m); }
-            if let Some(leg) = self.leg(act, m) { legs.push(leg); }
-        }
-        for leg in &legs {
-            for spot in [leg.from.map(|_| leg.place.clone()), leg.to.map(|key| self.name(key.place))] {
-                if let Some(place) = spot { self.facts.shelves.entry((leg.item.clone(), place)).or_default().moved = act.time; }
-            }
-        }
-        let mut puts: Vec<(Key, Vec<Part>, usize)> = Vec::new();
-        for (key, (_, out)) in &costs {
-            let picked: Vec<usize> = (0..legs.len()).filter(|at| legs[*at].from == Some(*key)).collect();
-            if picked.is_empty() { self.pools.adjust(*key, 0, *out)?; }
-        }
-        for at in 0..legs.len() {
-            let leg = &legs[at];
-            let Some(key) = leg.from else {
-                if let Some(to) = leg.to { puts.push((to, vec![Part { owner: leg.job, units: leg.units, cost: 0 }], at)); }
-                self.count(leg, true, 0);
-                if leg.to.is_none() { self.count(leg, false, 0); }
-                continue;
-            };
-            let mates: Vec<u64> = legs.iter().filter(|other| other.from == leg.from).map(|other| other.units).collect();
-            let place = legs[..at].iter().filter(|other| other.from == leg.from).count();
-            let cost = crate::shelves::share(costs.get(&key).map_or(0, |sums| sums.1), &mates)?[place];
-            let parts = self.pools.take(key, leg.units, cost)?;
-            let plain = leg.word == "missing" || leg.to.is_some() && leg.job.is_none();
-            if !plain { for part in &parts { self.hand(act, leg, key, part); } }
-            if leg.to.is_none() { self.count(leg, false, cost); }
-            if let Some(to) = leg.to { puts.push((to, if plain { parts } else { vec![Part { owner: leg.job, units: leg.units, cost: 0 }] }, at)); }
-        }
-        for (key, (more, _)) in &costs {
-            let units: Vec<u64> = puts.iter().filter(|put| put.0 == *key).map(|put| legs[put.2].units).collect();
-            if units.is_empty() { self.pools.adjust(*key, *more, 0)?; }
-        }
-        for at in 0..puts.len() {
-            let (key, parts, leg) = (puts[at].0, puts[at].1.clone(), &legs[puts[at].2]);
-            let mates: Vec<u64> = puts.iter().filter(|put| put.0 == key).map(|put| legs[put.2].units).collect();
-            let place = puts[..at].iter().filter(|put| put.0 == key).count();
-            let cost = crate::shelves::share(costs.get(&key).map_or(0, |sums| sums.0), &mates)?[place];
-            let weights: Vec<u64> = parts.iter().map(|part| part.units).collect();
-            for (part, cost) in parts.iter().zip(crate::shelves::share(cost, &weights)?) { self.pools.put(key, Part { cost, ..*part })?; }
-            self.land(leg, key, cost);
-        }
-        Ok(())
-    }
-
-    fn count(&mut self, leg: &Leg, inward: bool, cost: u64) {
-        if !self.inside { return; }
-        let job = self.job(leg.job);
-        let table = if inward { &mut self.facts.ins } else { &mut self.facts.outs };
-        table.entry((leg.item.clone(), leg.word.clone(), job)).or_default().add(leg.units, cost);
-    }
-
-    fn hand(&mut self, act: &Act, leg: &Leg, key: Key, part: &Part) {
-        let (from, to) = (self.job(part.owner), self.job(leg.job));
-        let aboard = self.trip(key.lot);
-        if aboard.is_none() && self.inside {
-            let spot = (leg.item.clone(), leg.place.clone());
-            *self.facts.shelves.entry(spot).or_default().users.entry(to.clone()).or_default() += part.units;
-            if leg.word == "sold" && leg.trip.is_none() { self.facts.loose.entry((to.clone(), leg.item.clone(), leg.place.clone())).or_default().units += part.units; }
-        }
-        if from != to {
-            let hand = Hand { from, to, item: leg.item.clone(), place: leg.place.clone() };
-            if self.inside { self.facts.hands.entry(hand.clone()).or_default().add(part.units, part.cost); }
-            if let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) {
-                let row = trip.took.entry(hand).or_insert((Lump::default(), act.time - trip.begin));
-                row.0.add(part.units, part.cost);
-            }
-        } else if leg.trip != aboard {
-            let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) else { return };
-            let spot = (leg.item.clone(), leg.place.clone());
-            let brought = trip.landed.get(&spot).map_or(0, |row| row.units).saturating_sub(trip.sold.get(&spot).copied().unwrap_or(0)).min(part.units);
-            *trip.sold.entry(spot).or_default() += brought;
-            let cost = tally::release(part.cost, part.units, part.units - brought).unwrap_or(0);
-            if cost > 0 { self.step(act, leg.trip.as_ref(), &leg.item, "spent", -(cost as i128)); }
-        }
-    }
-
-    fn land(&mut self, leg: &Leg, key: Key, cost: u64) {
-        let place = self.name(key.place);
-        if self.inside { self.facts.shelves.entry((leg.item.clone(), place.clone())).or_default(); }
-        if leg.trip.is_none() || self.trip(key.lot) == leg.trip { return; }
-        if let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) { trip.landed.entry((leg.item.clone(), place)).or_default().add(leg.units, cost); }
-    }
-
-    fn step(&mut self, act: &Act, trip: Option<&String>, what: &str, how: &'static str, amount: i128) {
-        let (place, what) = (self.name(act.at.place), what.rsplit(':').next().unwrap_or(what).to_string());
-        let Some(trip) = trip.and_then(|name| self.facts.trips.get_mut(name)) else { return };
-        let after = act.time - trip.begin;
-        trip.steps.entry((place, what, how)).or_insert(Step { amount: 0, after }).amount += amount;
-    }
-
-    fn money(&mut self, at: usize, act: &Act, m: &Move) {
-        let (a, b, amount) = (self.side(m.from), self.side(m.to), m.amount as i128);
-        if self.inside {
-            for (cell, side, sum) in [(m.from, a, amount), (m.to, b, -amount)] {
-                match side {
-                    Side::Income | Side::Cost | Side::Loss => {
-                        self.facts.result += sum;
-                        if self.facts.journal.class(cell).repeats { self.facts.repeats += sum; }
-                    }
-                    Side::Owners => if self.account(cell) == "equity:opening" { self.facts.opened += sum; } else { self.facts.owners += sum; },
-                    Side::Gap => self.facts.unexplained += sum,
-                    _ => {}
-                }
-            }
-        }
-        if a == Side::Gap || b == Side::Gap { return self.gap(at, act, m); }
-        if a == Side::Hours && b == Side::Hours { return self.hours(act, m); }
-        if b == Side::Goal && self.inside {
-            let (job, metric) = (self.job(self.purpose(m.to, act)), bare(self.facts.journal.text(self.facts.journal.cells[m.to as usize].unit)).to_string());
-            if tail(self.account(m.to)) == "achieved" { *self.facts.jobs.entry(job).or_default().reached.entry(metric).or_default() += m.amount; }
-            return;
-        }
-        if (a == Side::Purse) != (b == Side::Purse) && self.inside {
-            let cell = if a == Side::Purse { m.to } else { m.from };
-            let item = if self.side(cell) == Side::Income { self.what(cell) } else { self.name(self.at(cell).item) };
-            let key = (b == Side::Purse, self.word(cell), item, self.job(self.purpose(cell, act)));
-            let arrow = self.facts.arrows.entry(key).or_default();
-            arrow.0 += amount;
-            arrow.1 += 1;
-        }
-        let trip = self.trip(self.at(m.to).lot).or(self.trip(self.at(m.from).lot)).or(self.trip(act.at.lot));
-        for (cell, other, sign) in [(m.from, b, 1), (m.to, a, -1)] {
-            let (side, paid) = (self.side(cell), matches!(other, Side::Purse | Side::Claim));
-            let job = self.job(self.purpose(cell, act));
-            let what = self.what(if side == Side::Loss && matches!(other, Side::Plant | Side::Stock) { if sign > 0 { m.to } else { m.from } } else { cell });
-            let how = match side {
-                Side::Income => "received",
-                Side::Loss => "lost",
-                Side::Cost | Side::Stock | Side::Wip if paid => "spent",
-                Side::Plant if paid && sign < 0 => "spent",
-                Side::Cost => "used",
-                _ => continue,
-            };
-            if how != "used" { self.step(act, trip.as_ref(), &what, how, sign * amount); }
-            if how == "lost" && other != Side::Plant { if let Some(trip) = trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) { trip.wrecked -= sign * amount; } }
-            if !self.inside { continue; }
-            if how == "received" && trip.is_none() {
-                let place = self.name(if self.at(cell).place.is_none() { act.at.place } else { self.at(cell).place });
-                self.facts.loose.entry((job.clone(), what.clone(), place)).or_default().cost += sign * amount;
-            }
-            let row = self.facts.jobs.entry(job).or_default();
-            if matches!(side, Side::Income | Side::Cost | Side::Loss) { row.books += sign * amount; }
-            match how {
-                "received" => *row.received.entry(what).or_default() += sign * amount,
-                "lost" => *row.lost.entry(head(&what).to_string()).or_default() -= sign * amount,
-                "spent" => *row.spent.entry(head(&what).to_string()).or_default() -= sign * amount,
-                _ => {}
-            }
-        }
-    }
-
-    fn word(&self, cell: u32) -> String {
-        let class = self.facts.journal.class(cell);
-        match self.side(cell) {
-            Side::Income | Side::Claim | Side::Owners => class.line.to_string(),
-            _ => head(&self.what(cell)).to_string(),
-        }
-    }
-
-    fn what(&self, cell: u32) -> String {
-        let item = self.at(cell).item;
-        let word = tail(self.account(cell));
-        if item.is_none() || word.contains(':') { word.to_string() } else { self.name(item) }
-    }
-
-    fn gap(&mut self, at: usize, act: &Act, m: &Move) {
-        let cell = if self.side(m.from) == Side::Gap { m.from } else { m.to };
-        let amount = if cell == m.from { m.amount as i128 } else { -(m.amount as i128) };
-        let journal = self.facts.journal;
-        let root = if m.clears.is_none() { Some(at) } else { journal.text(m.clears).rsplit_once(':').and_then(|cut| journal.names.find(cut.0)).and_then(|id| self.slots.get(&id).copied()) };
-        let Some(root) = root else { return };
-        if let Some(row) = self.roots.get(&(root, cell)) { self.facts.gaps[*row].amount += amount; return; }
-        if !m.clears.is_none() || !self.inside { return; }
-        self.roots.insert((root, cell), self.facts.gaps.len());
-        let (item, place) = (self.at(cell).item, self.name(self.at(cell).place));
-        let counted = if item.is_none() { self.facts.tills.get(&place).map(|row| row.1) } else { self.facts.shelves.get(&(self.name(item), place.clone())).map(|shelf| shelf.counted) }.unwrap_or_default();
-        self.facts.gaps.push(Gap { item: if item.is_none() { None } else { Some(self.name(item)) }, place, since: if counted.last == Some(act.time) { counted.prior } else { counted.last }, seen: act.time, amount,
-            entry: self.name(act.id), pilot: self.name(act.at.actor) });
-    }
-
-    fn hours(&mut self, act: &Act, m: &Move) {
-        let state = tail(self.account(m.to));
-        if !["work", "travel", "wait"].contains(&state) { return; }
-        let at = self.at(m.to);
-        let ship = match self.trip(at.lot) { Some(trip) => self.facts.trips[&trip].ship.clone(), None => self.name(at.lot) };
-        if let Some(trip) = self.trip(act.at.lot).and_then(|name| self.facts.trips.get_mut(&name)) { trip.ms += m.amount; }
-        if !self.inside { return; }
-        let job = self.job(self.purpose(m.to, act));
-        if !ship.is_empty() { self.flown.insert(ship.clone()); *self.facts.ships.entry(ship.clone()).or_default().hours.entry(job.clone()).or_default() += m.amount; }
-        let row = self.facts.jobs.entry(job).or_default();
-        *row.hours.entry(ship).or_default() += m.amount;
-        if !at.actor.is_none() { let pilot = self.facts.journal.text(at.actor).to_string(); row.pilots.insert(pilot); }
-    }
-
-    fn fleet(&mut self, act: &Act, m: &Move) {
-        let journal = self.facts.journal;
-        let kind = bare(journal.text(journal.cells[m.from as usize].unit)).to_string();
-        let (left, came) = (self.side(m.from) == Side::Service, self.side(m.to) == Side::Service);
-        let (lot, place) = (self.name(self.at(if came { m.to } else { m.from }).lot), self.name(self.at(m.to).place));
-        let loser = if left && tail(self.account(m.to)) == "lost" { Some(self.job(self.purpose(m.to, act))) } else { None };
-        let ship = self.facts.ships.entry(lot).or_insert(Ship { kind, since: act.time, ..Ship::default() });
-        ship.loser = loser;
-        if came { ship.place = place; ship.gone = None; } else if left { ship.gone = Some(act.time); }
-    }
-
-    fn finish(mut self, held: &[i128]) -> R<Facts<'a>> {
-        self.facts.end = self.sums(held);
-        let journal = self.facts.journal;
-        for (at, amount) in held.iter().enumerate() {
-            let cell = at as u32;
-            if *amount == 0 { continue; }
-            let (at, side) = (self.at(cell), self.sides[at]);
-            let (lot, place, unit) = (self.name(at.lot), self.name(at.place), journal.text(journal.cells[cell as usize].unit));
-            match side {
-                Side::Shelf | Side::Aside => {
-                    let units = u64::try_from(*amount).map_err(|_| format!("{} at {}: less than nothing is there", bare(unit), place))?;
-                    let away = ["transit", "away"].contains(&tail(self.account(cell)));
-                    let shelf = self.facts.shelves.entry((bare(unit).to_string(), place)).or_default();
-                    shelf.units += units;
-                    if side == Side::Aside { shelf.aside += units; }
-                    if away { shelf.away += units; }
-                    if unit.starts_with("unpriced:") { shelf.unpriced += units; }
-                }
-                Side::Stock => self.facts.shelves.entry((self.name(at.item), place)).or_default().cost += amount,
-                Side::Purse => self.facts.tills.entry(if at.lot.is_none() { place } else { lot.clone() }).or_default().0 += amount,
-                _ => {}
-            }
-            let class = journal.class(cell).code;
-            if ["asset:restricted", "asset:receivable", "memo:claimed"].contains(&class) {
-                if let Some(open) = self.facts.open.get_mut(&lot) { open.amount = open.amount.max(*amount); }
-            }
-        }
-        let kinds: BTreeSet<String> = self.facts.ships.iter().filter(|(lot, _)| lot.starts_with("ship:") || self.flown.contains(*lot)).map(|(_, ship)| ship.kind.clone())
-            .chain(self.facts.policy.ways.iter().filter_map(|way| way.ship.clone())).collect();
-        self.facts.ships.retain(|_, ship| kinds.contains(&ship.kind));
-        let (from, end) = (self.facts.policy.period.from, self.facts.policy.period.to);
-        self.facts.ships.retain(|_, ship| ship.gone.unwrap_or(end) > from);
-        self.facts.shelves.retain(|_, shelf| shelf.units > 0 || shelf.cost != 0 || !shelf.users.is_empty());
-        self.facts.gaps.retain(|gap| gap.amount != 0);
-        Ok(self.facts)
-    }
+    };
+    table.jobs.iter().map(|row| (whose(&row.id), Job { received: words(&row.received), lost: words(&row.lost), books: row.result, pilots: row.pilots,
+        reached: row.reached.iter().filter(|own| own.achieved > 0).map(|own| (own.metric.clone(), size(own.achieved))).collect(), ..Job::default() })).collect()
 }
 
-impl Counted {
-    fn add(&mut self, time: u64) {
-        if self.last != Some(time) { self.prior = self.last; }
-        self.last = Some(time);
+fn hands(table: &Table, notes: &Notes) -> BTreeMap<Hand, Lump> {
+    let mut out: BTreeMap<Hand, Lump> = BTreeMap::new();
+    for row in table.handed.iter().filter(|row| row.units != 0 && !notes.equipment(&row.seen)) {
+        let (from, to) = if row.units > 0 { (&row.from, &row.to) } else { (&row.to, &row.from) };
+        let lump = out.entry(Hand { from: whose(from), to: whose(to), item: text(&row.item), place: text(&row.place) }).or_default();
+        lump.units += size(row.units);
+        lump.cost += row.units.signum() * row.cost;
     }
+    out
 }
 
-impl Lump {
-    pub fn add(&mut self, units: u64, cost: u64) {
-        self.units += units;
-        self.cost += cost as i128;
-        self.count += 1;
+fn gone(table: &Table, notes: &Notes) -> BTreeMap<String, i128> {
+    let sold = table.jobs.iter().flat_map(|job| &job.sold).map(|row| (&row.item, row.cost));
+    let used = table.lots.iter().flat_map(|lot| &lot.took).filter(|row| row.how == "stock" && !notes.equipment(&row.seen)).map(|row| (&row.item, row.cost));
+    let mut out: BTreeMap<String, i128> = BTreeMap::new();
+    for (item, cost) in sold.chain(used) { *out.entry(item.clone()).or_default() += cost; }
+    out
+}
+
+fn bought_goods(followed: &flows::Facts) -> BTreeMap<Spot, Lump> {
+    let mut out: BTreeMap<Spot, Lump> = BTreeMap::new();
+    for own in followed.labels.origins.iter().filter(|own| own.origin.source == "bought" && own.added.amount > 0) {
+        let lump = out.entry((own.origin.what.to_string(), text(&followed.named(own.origin.place)))).or_default();
+        match followed.scope.text(own.origin.unit) { "cr" => lump.cost += own.added.amount, unit if unit.starts_with("item:") => lump.units += size(own.added.amount), _ => {} }
     }
+    out
+}
+
+fn arrows(table: &Table) -> Vec<Arrow> {
+    let ends = ["credits", "stock"];
+    table.went.iter().filter(|row| ends.contains(&row.from.as_str()) != ends.contains(&row.to.as_str())).map(|row| {
+        let inward = ends.contains(&row.to.as_str());
+        Arrow { unit: row.unit.clone(), inward, word: if inward { &row.from } else { &row.to }.clone(), item: text(&row.what), job: whose(&row.job), amount: row.amount, count: row.seen.count }
+    }).collect()
+}
+
+fn trip(lot: &flows::Lot, notes: &Notes) -> Trip {
+    let flown = notes.flown.get(lot.id.as_str()).map_or(0, |ms| size(*ms));
+    let whole = lot.ended.map_or(0, |ended| ended - lot.begun);
+    let when = |seen: &Seen| seen.entries.first().and_then(|id| notes.times.get(id.as_str())).map_or(0, |time| time.saturating_sub(lot.begun));
+    let mut out = Trip { id: lot.id.clone(), job: whose(&lot.job), ship: text(&lot.ship), ms: if flown > 0 { flown } else { whole }, ended: lot.ended.is_some(), result: lot.result, ..Trip::default() };
+    for (lines, how, sign) in [(&lot.costs, "spent", -1), (&lot.received, "received", 1), (&lot.lost, "lost", -1)] {
+        for line in lines { out.steps.push(Step { place: text(&line.place), what: line.what.as_ref().unwrap_or(&line.name).clone(), how, amount: sign * line.amount, after: when(&line.seen) }); }
+    }
+    for row in lot.took.iter().filter(|row| !notes.equipment(&row.seen)) {
+        let (from, place, after) = (whose(&row.from), text(&row.place), when(&row.seen));
+        if row.how == "stock" && from != out.job && row.units > 0 { out.took.push((Hand { from, to: out.job.clone(), item: row.item.clone(), place }, Lump { units: size(row.units), cost: row.cost }, after)); }
+        else if row.cost != 0 { out.steps.push(Step { place, what: row.item.clone(), how: "spent", amount: -row.cost, after }); }
+    }
+    for row in &lot.gave {
+        if row.received != 0 { out.steps.push(Step { place: text(&row.place), what: row.item.clone(), how: "received", amount: row.received, after: whole }); }
+        if row.passed.units > 0 { out.gave.push(((row.item.clone(), text(&row.place)), Lump { units: size(row.passed.units), cost: row.passed.cost })); }
+    }
+    out
+}
+
+fn usually(table: &Table) -> BTreeMap<String, u64> {
+    let mut sums: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    for lot in table.lots.iter().filter(|lot| ["run", "job"].contains(&lot.kind.as_str())) {
+        let Some(ended) = lot.ended else { continue };
+        let row = sums.entry(whose(&lot.job)).or_default();
+        *row = (row.0 + ended - lot.begun, row.1 + 1);
+    }
+    sums.into_iter().map(|(job, (ms, count))| (job, ms / count)).collect()
+}
+
+fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMap<String, Ship> {
+    let mut out: BTreeMap<String, Ship> = BTreeMap::new();
+    for own in books.hours.iter().filter(|own| !own.ship.is_empty()) {
+        out.insert(own.ship.to_string(), Ship { kind: own.kind.to_string(), place: own.place.to_string(), owned: size(own.owned), ..Ship::default() });
+    }
+    for row in &table.assets {
+        let flies = row.id.starts_with("ship:") || policy.ways.iter().any(|way| way.ship.as_ref() == Some(&row.kind));
+        if !flies && !out.contains_key(&row.id) { continue; }
+        let ship = out.entry(row.id.clone()).or_insert_with(|| Ship { kind: row.kind.clone(), owned: policy.period.to - row.since.max(policy.period.from), ..Ship::default() });
+        ship.here = true;
+        ship.place = text(&row.place);
+        ship.busy |= row.trip.is_some();
+    }
+    for row in table.hours.iter().filter(|row| WORK.iter().any(|code| code.ends_with(&row.state))) {
+        if let Some(ship) = row.ship.as_ref().and_then(|name| out.get_mut(name)) { ship.worked += row.ms; }
+    }
+    for lot in &table.lots { if let Some(ship) = lot.ship.as_ref().and_then(|name| out.get_mut(name)) { ship.busy = true; } }
+    out
+}
+
+fn shelves(journal: &Journal, policy: &Policy, table: &Table) -> R<BTreeMap<Spot, Shelf>> {
+    let mut out: BTreeMap<Spot, (Shelf, i128)> = BTreeMap::new();
+    let mut apart: BTreeMap<String, i128> = BTreeMap::new();
+    for (at, amount) in journal.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
+        let (cell, class) = (journal.cells[at], journal.class(at as u32));
+        let place = journal.text(cell.at.place).to_string();
+        if class.line == "stock" && class.element == Element::Asset {
+            let item = journal.text(cell.at.item).to_string();
+            if policy.pools == Pools::Entity { *apart.entry(item).or_default() += amount; } else { out.entry((item, place)).or_default().0.cost += amount; }
+        } else if class.element == Element::Held && class.code != EQUIPMENT {
+            let (kind, item) = journal.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
+            let (shelf, units) = out.entry((item.to_string(), place)).or_default();
+            if kind == "unpriced" { shelf.unpriced += size(amount); }
+            *units += amount;
+            match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" | "held:job" => shelf.aside += size(amount), _ => {} }
+        }
+    }
+    for (item, cost) in apart {
+        let weights: Vec<u64> = out.iter().filter(|row| row.0.0 == item).map(|row| size(row.1.1)).collect();
+        for (row, part) in out.iter_mut().filter(|row| row.0.0 == item).zip(parts(cost, &weights)?) { row.1.0.cost = part; }
+    }
+    for row in &table.stock {
+        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && row.place.as_ref().is_none_or(|place| *place == own.0.1)) {
+            shelf.moved = shelf.moved.max(row.since);
+            shelf.used += size(row.used);
+            if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
+        }
+    }
+    out.into_iter().map(|((item, place), (shelf, units))| {
+        let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
+        Ok(((item, place), Shelf { units, ..shelf }))
+    }).collect()
+}
+
+fn open(books: &close::table::Table) -> Vec<Open> {
+    books.jobs.iter().map(|own| Open { lot: own.lot.to_string(), kind: if own.state == "unresolved" { own.state } else { own.kind }.to_string(), job: whose(&Some(own.purpose.to_string()).filter(|id| !id.is_empty())),
+        party: own.party.to_string(), place: own.place.to_string(), pilot: own.actor.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0), due: None, amount: own.stake() }).collect()
+}
+
+fn claims(books: &close::table::Table) -> Vec<Open> {
+    books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0).map(|own| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(),
+        job: whose(&Some(own.at.purpose.to_string()).filter(|id| !id.is_empty())), party: own.at.party.to_string(), place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0),
+        due: own.due, amount: own.late, ..Open::default() }).collect()
+}
+
+fn before(journal: &Journal, policy: &Policy) -> R<Option<i128>> {
+    let (from, known) = (policy.period.from, policy.period.known);
+    let turn = policy.turn.unwrap_or(policy.period.to - from);
+    let earned = |until: u64| -> R<Vec<i128>> {
+        let balances = journal.balances(until, known)?;
+        Ok(balances.into_iter().enumerate().filter(|row| matches!(journal.element(row.0 as u32), Element::Revenue | Element::Expense)).map(|row| -row.1).collect())
+    };
+    let (then, now) = (earned(from.saturating_sub(turn))?, earned(from)?);
+    if now.iter().all(|amount| *amount == 0) { return Ok(None); }
+    Ok(Some(now.iter().sum::<i128>() - then.iter().sum::<i128>()))
 }

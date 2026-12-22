@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 use ledger::policy::{Plan, Purpose};
 use value::prices::Prices;
 use wire::R;
-use crate::facts::{Facts, Hand, Job, Lump, SHARED, Spot, Trip};
+use crate::facts::{Facts, Hand, Job, Lump, SHARED, Step, Trip};
 use crate::shape::{HOUR, hourly, part, parts, per};
-use crate::worth::{Price, handed};
+use crate::worth::handed;
 
 const SERVING: [&str; 5] = ["build", "defend", "serve", "explore", "support"];
+const GAINED: [&str; 7] = ["mined", "made", "salvaged", "looted", "given", "received", "bought"];
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Given {
     pub other: String,
     pub item: String,
@@ -33,27 +34,13 @@ pub struct Aimed {
     pub quantity: Option<i128>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Flight {
     pub id: String,
     pub ship: String,
     pub ms: u64,
-    pub received: i128,
-    pub spent: i128,
-    pub lost: i128,
-    pub gave: i128,
-    pub took: i128,
-    pub kept: i128,
-    pub steps: Vec<Leg>,
-}
-
-#[derive(Clone)]
-pub struct Leg {
-    pub place: String,
-    pub what: String,
-    pub how: &'static str,
-    pub amount: i128,
-    pub after: u64,
+    pub result: i128,
+    pub steps: Vec<Step>,
 }
 
 pub struct Work {
@@ -64,7 +51,6 @@ pub struct Work {
     pub facts: Job,
     pub ships: BTreeMap<String, (u64, u64)>,
     pub ms: u64,
-    pub adrift: u64,
     pub received: i128,
     pub spent: i128,
     pub lost: i128,
@@ -84,6 +70,7 @@ pub struct Kind {
     pub ships: u64,
     pub ms: u64,
     pub of: u64,
+    pub each: u64,
     pub result: i128,
 }
 
@@ -92,8 +79,10 @@ pub struct Jobs {
     pub kinds: Vec<Kind>,
 }
 
+type Rows = BTreeMap<Hand, (Lump, i128, &'static str)>;
+
 impl Flight {
-    pub fn result(&self) -> i128 { self.received + self.gave - self.took - self.spent - self.lost + self.kept }
+    pub fn sum(&self, how: &str) -> i128 { self.steps.iter().filter(|step| step.how == how).map(|step| step.amount).sum() }
 }
 
 impl Work {
@@ -102,35 +91,45 @@ impl Work {
     pub fn kept(&self) -> i128 { self.result - self.received - self.gave() + self.took() + self.spent + self.lost }
     pub fn above(&self) -> Option<i128> { self.usual.map(|usual| self.result - usual) }
     pub fn hourly(&self) -> Option<i128> { hourly(self.result, self.ms) }
+    pub fn active(&self) -> bool { self.verdict != "quiet" }
+}
+
+impl Jobs {
+    pub fn pace(&self) -> BTreeMap<String, u64> {
+        self.kinds.iter().map(|kind| (kind.kind.clone(), hourly(kind.result, kind.ms).unwrap_or(0).max(0) as u64)).collect()
+    }
+
+    pub fn kind(&self, kind: &str) -> Option<&Kind> { self.kinds.iter().find(|row| row.kind == kind) }
 }
 
 pub fn read(facts: &Facts, prices: &Prices) -> R<Jobs> {
-    let priced = handed(facts, prices)?;
-    let mut rows = shares(facts, &priced)?;
-    let mut works: BTreeMap<String, Work> = BTreeMap::new();
-    for purpose in &facts.policy.purposes { works.insert(purpose.id.clone(), open(facts, &purpose.id, Some(purpose))); }
-    let named = facts.jobs.keys().cloned().chain(rows.keys().flat_map(|hand| [hand.from.clone(), hand.to.clone()])).chain(facts.trips.values().map(|trip| trip.job.clone()));
-    for id in named { if !works.contains_key(&id) { works.insert(id.clone(), open(facts, &id, None)); } }
+    let rows = shares(facts, prices)?;
+    let mut works: BTreeMap<String, Work> = facts.policy.purposes.iter().map(|purpose| (purpose.id.clone(), open(facts, &purpose.id, Some(purpose)))).collect();
+    for id in facts.jobs.keys().chain(rows.keys().flat_map(|hand| [&hand.from, &hand.to])).chain(facts.trips.iter().map(|trip| &trip.job)) {
+        if !works.contains_key(id) { works.insert(id.clone(), open(facts, id, None)); }
+    }
     for (hand, (lump, price, source)) in &rows {
         let given = |other: &String| Given { other: other.clone(), item: hand.item.clone(), place: hand.place.clone(), units: lump.units, cost: lump.cost, price: *price, source: *source };
         let gain = *price - lump.cost;
         if let Some(work) = works.get_mut(&hand.from) { work.gave.push(given(&hand.to)); work.result += gain; }
         if let Some(work) = works.get_mut(&hand.to) { work.took.push(given(&hand.from)); work.result -= gain; }
     }
-    for (id, work) in works.iter_mut() { work.flights = flights(facts, id, &mut rows)?; }
     let mut works: Vec<Work> = works.into_values().collect();
+    for work in &mut works {
+        work.gave.sort_by_key(|row| -row.price);
+        work.took.sort_by_key(|row| -row.price);
+        work.flights = flights(facts, &work.id, &rows)?;
+    }
     let kinds = usual(facts, &mut works)?;
     for work in &mut works { judge(facts, work); }
-    works.retain(|work| work.id != SHARED || work.reason != "nothing-yet");
+    works.retain(|work| work.id != SHARED || work.active());
     works.sort_by(|a, b| b.result.cmp(&a.result).then_with(|| a.id.cmp(&b.id)));
     Ok(Jobs { works, kinds })
 }
 
-type Rows = BTreeMap<Hand, (Lump, i128, &'static str)>;
-
-fn shares(facts: &Facts, priced: &BTreeMap<Spot, Price>) -> R<Rows> {
-    let mut out = BTreeMap::new();
-    for (spot, price) in priced {
+fn shares(facts: &Facts, prices: &Prices) -> R<Rows> {
+    let mut out = Rows::new();
+    for (spot, (_, price)) in handed(facts, prices)? {
         let picked: Vec<(&Hand, &Lump)> = facts.hands.iter().filter(|(hand, _)| hand.item == spot.0 && hand.place == spot.1).collect();
         let weights: Vec<u64> = picked.iter().map(|row| row.1.units).collect();
         for ((hand, lump), amount) in picked.into_iter().zip(parts(price.amount, &weights)?) { out.insert(hand.clone(), (*lump, amount, price.source)); }
@@ -141,25 +140,21 @@ fn shares(facts: &Facts, priced: &BTreeMap<Spot, Price>) -> R<Rows> {
 fn open(facts: &Facts, id: &str, purpose: Option<&Purpose>) -> Work {
     let job = facts.jobs.get(id).cloned().unwrap_or_default();
     let mut ships: BTreeMap<String, (u64, u64)> = BTreeMap::new();
-    let mut adrift = 0;
     for (ship, ms) in &job.hours {
-        let Some(ship) = facts.ships.get(ship) else { adrift += ms; continue };
-        let row = ships.entry(ship.kind.clone()).or_default();
-        row.0 += 1;
-        row.1 += ms;
+        let row = ships.entry(facts.ships[ship].kind.clone()).or_default();
+        *row = (row.0 + 1, row.1 + ms);
     }
     let sum = |rows: &BTreeMap<String, i128>| rows.values().sum::<i128>();
     Work { id: id.to_string(), title: purpose.map_or(if id == SHARED { "Shared by all jobs" } else { id }, |row| row.title.as_str()).to_string(), parent: purpose.and_then(|row| row.parent.clone()),
-        aim: purpose.map_or(String::new(), |row| row.aim.clone()), ms: ships.values().map(|row| row.1).sum(), ships, adrift, received: sum(&job.received), spent: sum(&job.spent), lost: sum(&job.lost),
+        aim: purpose.map_or(String::new(), |row| row.aim.clone()), ms: ships.values().map(|row| row.1).sum(), ships, received: sum(&job.received), spent: sum(&job.spent), lost: sum(&job.lost),
         gave: Vec::new(), took: Vec::new(), result: job.books, usual: None, goals: Vec::new(), plan: Vec::new(), flights: Vec::new(), verdict: "quiet", reason: "nothing-yet", facts: job }
 }
 
-fn usual(facts: &Facts, works: &mut Vec<Work>) -> R<Vec<Kind>> {
+fn usual(facts: &Facts, works: &mut [Work]) -> R<Vec<Kind>> {
     let mut sums: BTreeMap<String, (i128, Vec<(usize, u64)>)> = BTreeMap::new();
-    for at in 0..works.len() {
-        let ms: Vec<u64> = works[at].ships.values().map(|row| row.1).collect();
-        if works[at].ms == 0 { continue; }
-        for ((kind, row), share) in works[at].ships.iter().zip(parts(works[at].result, &ms)?) {
+    for (at, work) in works.iter().enumerate().filter(|row| row.1.ms > 0) {
+        let ms: Vec<u64> = work.ships.values().map(|row| row.1).collect();
+        for ((kind, row), share) in work.ships.iter().zip(parts(work.result, &ms)?) {
             let sum = sums.entry(kind.clone()).or_default();
             sum.0 += share;
             sum.1.push((at, row.1));
@@ -169,22 +164,22 @@ fn usual(facts: &Facts, works: &mut Vec<Work>) -> R<Vec<Kind>> {
     for (kind, (result, rows)) in sums {
         let weights: Vec<u64> = rows.iter().map(|row| row.1).collect();
         for ((at, _), share) in rows.iter().zip(parts(result, &weights)?) { works[*at].usual = Some(works[*at].usual.unwrap_or(0) + share); }
-        let fleet: Vec<_> = facts.ships.values().filter(|ship| ship.kind == kind).collect();
-        let (from, to) = (facts.policy.period.from, facts.policy.period.to);
-        let of = fleet.iter().map(|ship| ship.gone.unwrap_or(to) - ship.since.max(from)).sum();
-        out.push(Kind { ships: fleet.iter().filter(|ship| !ship.hours.is_empty()).count() as u64, ms: weights.iter().sum(), of, result, kind });
+        let fleet = || facts.ships.values().filter(|ship| ship.kind == kind);
+        let mut worked: Vec<u64> = fleet().map(|ship| ship.worked).filter(|ms| *ms > 0).collect();
+        worked.sort();
+        out.push(Kind { ships: worked.len() as u64, ms: weights.iter().sum(), of: fleet().map(|ship| ship.owned).sum(), each: worked[worked.len() / 2], result, kind });
     }
     Ok(out)
 }
 
 fn judge(facts: &Facts, work: &mut Work) {
     let units = |item: &str| {
-        let sum = |table: &BTreeMap<(String, String, String), Lump>, words: &[&str]| table.iter().filter(|((what, word, job), _)| what == item && *job == work.id && words.contains(&word.as_str())).map(|row| row.1.units).sum::<u64>();
-        let sold = sum(&facts.outs, &["sold", "given"]);
-        if sold > 0 { sold } else { sum(&facts.ins, &["mined", "made", "salvaged", "looted", "given", "bought"]) }
+        let sum = |inward: bool, words: &[&str]| facts.arrows.iter().filter(|row| row.unit.strip_prefix("item:") == Some(item) && row.job == work.id && row.inward == inward && words.contains(&row.word.as_str())).map(|row| row.amount).sum::<i128>();
+        let sold = sum(false, &["sold", "given"]);
+        if sold > 0 { sold } else { sum(true, &GAINED) }
     };
     let actual = |plan: &Plan| match plan.measure.split_once(':') {
-        Some(("units", item)) => units(item) as i128,
+        Some(("units", item)) => units(item),
         Some((_, metric)) => work.facts.reached.get(metric).copied().unwrap_or(0) as i128,
         None => match plan.measure.as_str() { "result" => work.result, "received" => work.received, "spent" => work.spent, _ => per(work.ms as i128, HOUR, 1).unwrap_or(0) },
     };
@@ -192,90 +187,77 @@ fn judge(facts: &Facts, work: &mut Work) {
     let plans: &[Plan] = purpose.map_or(&[], |row| &row.plan);
     let measures = |kind: &str| plans.iter().filter(|plan| plan.measure.starts_with(kind)).collect::<Vec<_>>();
     let base = [measures("units:"), measures("hours"), measures("metric:")].into_iter().find(|rows| rows.len() == 1).map(|rows| (rows[0].amount, actual(rows[0])));
-    let mut aimed = Vec::new();
-    for plan in plans {
+    let aimed = plans.iter().map(|plan| {
         let credits = ["result", "received", "spent"].contains(&plan.measure.as_str());
-        let quantity = match base { Some((planned, done)) if credits && planned > 0 => per(plan.amount, planned as u64, 1).and(ratio(plan.amount, done - planned, planned)), _ => None };
-        aimed.push(Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(plan), quantity });
-    }
+        let quantity = base.filter(|(planned, _)| credits && *planned > 0).map(|(planned, done)| scaled(plan.amount, done - planned, planned));
+        Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(plan), quantity }
+    }).collect();
     let cost = work.spent + work.took() + work.lost;
-    let mut goals: Vec<Goal> = purpose.map_or(Vec::new(), |row| row.goals.iter().map(|goal| (goal.metric.clone(), Some(goal.amount))).collect::<Vec<_>>())
-        .into_iter().map(|(metric, goal)| Goal { reached: work.facts.reached.get(&metric).copied(), metric, goal, each: None }).collect();
-    for (metric, reached) in &work.facts.reached {
-        if !goals.iter().any(|goal| goal.metric == *metric) { goals.push(Goal { metric: metric.clone(), goal: None, reached: Some(*reached), each: None }); }
+    let reached = |metric: &String| work.facts.reached.get(metric).copied();
+    let mut goals: Vec<Goal> = purpose.map_or(&[][..], |row| &row.goals).iter().map(|goal| Goal { reached: reached(&goal.metric), metric: goal.metric.clone(), goal: Some(goal.amount), each: None }).collect();
+    for metric in work.facts.reached.keys() {
+        if !goals.iter().any(|goal| goal.metric == *metric) { goals.push(Goal { metric: metric.clone(), goal: None, reached: reached(metric), each: None }); }
     }
     for goal in &mut goals { goal.each = goal.reached.and_then(|reached| per(cost, reached, 1)); }
-    let quiet = work.received == 0 && cost == 0 && work.gave.is_empty() && work.ms == 0;
-    let running = facts.open.values().any(|open| open.job == work.id && ["run", "job"].contains(&open.kind.as_str()));
-    let above = work.above();
-    let (verdict, reason) = if quiet || work.result == 0 && !running { ("quiet", "nothing-yet") }
-        else if work.result == 0 { ("unfinished", "still-running") }
-        else if SERVING.contains(&work.aim.as_str()) { if work.result > 0 { ("earns", "more-than-it-costs") } else { ("serves", if goals.iter().any(|goal| goal.goal.unwrap_or(0) > goal.reached.unwrap_or(0)) { "goal-missed" } else { "as-planned" }) } }
-        else if work.result < 0 { ("costs", "more-than-it-earns") }
-        else { ("earns", match above { None => "no-ships", Some(above) => if above < 0 { "below-usual" } else { "above-usual" } }) };
-    work.plan = aimed;
-    work.goals = goals;
-    work.verdict = verdict;
-    work.reason = reason;
+    let running = facts.open.iter().any(|open| open.job == work.id && ["run", "job", "build"].contains(&open.kind.as_str()));
+    let missed = goals.iter().any(|goal| goal.goal.unwrap_or(0) > goal.reached.unwrap_or(0));
+    let (verdict, reason) = match work.result {
+        0 if running => ("unfinished", "still-running"),
+        0 if work.ms == 0 && work.received == 0 && work.gave.is_empty() => ("quiet", "nothing-yet"),
+        result if result > 0 && work.above().is_none() => ("earns", "no-ships"),
+        result if result >= 0 => ("earns", if work.above() < Some(0) { "below-usual" } else { "above-usual" }),
+        _ if SERVING.contains(&work.aim.as_str()) => ("serves", if missed { "goal-missed" } else { "as-planned" }),
+        _ => ("costs", "more-than-it-earns"),
+    };
+    (work.plan, work.goals, work.verdict, work.reason) = (aimed, goals, verdict, reason);
 }
 
-fn ratio(amount: i128, over: i128, under: i128) -> Option<i128> {
-    let size = (amount.unsigned_abs() * over.unsigned_abs() * 2 + under as u128) / (under as u128 * 2);
-    Some(if (amount < 0) != (over < 0) { -(size as i128) } else { size as i128 })
+pub fn scaled(amount: i128, up: i128, down: i128) -> i128 {
+    let size = (amount.unsigned_abs() * up.unsigned_abs() * 2 + down as u128) / (down as u128 * 2);
+    if (amount < 0) != (up < 0) { -(size as i128) } else { size as i128 }
 }
 
-fn flights(facts: &Facts, id: &str, rows: &mut Rows) -> R<Vec<Flight>> {
-    let from = facts.policy.period.from;
-    let trips: Vec<(&String, &Trip)> = facts.trips.iter().filter(|(_, trip)| trip.job == id && trip.end.is_some_and(|end| end > from)).collect();
-    let mut out: Vec<Flight> = Vec::new();
-    for (name, trip) in &trips {
-        let mut flight = Flight { id: name.to_string(), ship: trip.ship.clone(), ms: if trip.ms > 0 { trip.ms } else { trip.end.unwrap_or(trip.begin) - trip.begin }, kept: trip.wrecked, ..Flight::default() };
-        for ((place, what, how), step) in &trip.steps { flight.add(place, what, *how, step.amount, step.after); }
-        out.push(flight);
+fn flights(facts: &Facts, id: &str, rows: &Rows) -> R<Vec<Flight>> {
+    let trips: Vec<&Trip> = facts.trips.iter().filter(|trip| trip.job == id && trip.ended).collect();
+    let mut out: Vec<Flight> = trips.iter().map(|trip| Flight { id: trip.id.clone(), ship: trip.ship.clone(), ms: trip.ms, result: trip.result, steps: trip.steps.clone() }).collect();
+    for (at, trip) in trips.iter().enumerate() {
+        for (hand, own, after) in trip.took.iter().filter(|row| !rows.contains_key(&row.0)) { out[at].add(&hand.place, &hand.item, "took", -own.cost, *after); }
     }
     for (hand, (lump, price, _)) in rows.iter().filter(|(hand, _)| hand.to == id) {
-        let mut units: Vec<u64> = trips.iter().map(|(_, trip)| trip.took.get(hand).map_or(0, |took| took.0.units)).collect();
-        units.push(lump.units.saturating_sub(units.iter().sum()));
-        for (at, amount) in parts(*price, &units)?.into_iter().enumerate().take(trips.len()) {
-            if let Some((_, after)) = trips[at].1.took.get(hand) { out[at].add(&hand.place, &hand.item, "took", -amount, *after); }
+        let took: Vec<Option<&(Hand, Lump, u64)>> = trips.iter().map(|trip| trip.took.iter().find(|row| row.0 == *hand)).collect();
+        let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |row| row.1.units)).collect();
+        let all: u64 = units.iter().sum();
+        let price = if all > lump.units { scaled(*price, all as i128, lump.units as i128) } else { *price };
+        units.push(lump.units.saturating_sub(all));
+        for ((at, amount), row) in parts(price, &units)?.into_iter().enumerate().zip(took) {
+            let Some((_, own, after)) = row else { continue };
+            out[at].result += own.cost - amount;
+            out[at].add(&hand.place, &hand.item, "took", -amount, *after);
         }
     }
-    let mut spots: Vec<&Spot> = trips.iter().flat_map(|(_, trip)| trip.landed.keys()).collect();
-    spots.sort();
-    spots.dedup();
-    for spot in spots {
-        let left: Vec<u64> = trips.iter().map(|(_, trip)| trip.landed.get(spot).map_or(0, |row| row.units).saturating_sub(trip.sold.get(spot).copied().unwrap_or(0))).collect();
-        let there: u64 = left.iter().sum();
-        if there == 0 { continue; }
-        let sold = facts.loose.get(&(id.to_string(), spot.0.clone(), spot.1.clone())).copied().unwrap_or_default();
-        let given: Vec<(&Lump, i128)> = rows.iter().filter(|(hand, _)| hand.from == id && hand.item == spot.0 && hand.place == spot.1).map(|(_, row)| (&row.0, row.1)).collect();
-        let gone = sold.units + given.iter().map(|row| row.0.units).sum::<u64>();
-        let ours = gone.min(there);
-        let price = given.iter().map(|row| row.1).sum::<i128>();
-        let (received, gave) = (parts(part(sold.cost, gone, ours)?, &left)?, parts(part(price, gone, ours)?, &left)?);
-        let kept = parts((there - ours) as i128, &left)?;
-        for at in 0..trips.len() {
-            if left[at] == 0 { continue; }
-            let (landed, after) = (trips[at].1.landed[spot], out[at].ms);
-            out[at].add(&spot.1, &spot.0, "received", received[at], after);
-            out[at].add(&spot.1, &spot.0, "gave", gave[at], after);
-            out[at].add(&spot.1, &spot.0, "kept", part(landed.cost, landed.units, kept[at] as u64)?, after);
+    let mut spots: BTreeMap<&(String, String), Vec<(usize, Lump)>> = BTreeMap::new();
+    for (at, trip) in trips.iter().enumerate() { for (spot, lump) in &trip.gave { spots.entry(spot).or_default().push((at, *lump)); } }
+    for (spot, left) in spots {
+        let given = || rows.iter().filter(|(hand, _)| hand.from == id && hand.item == spot.0 && hand.place == spot.1).map(|row| row.1);
+        let (units, price) = (given().map(|row| row.0.units).sum::<u64>(), given().map(|row| row.1).sum::<i128>());
+        let weights: Vec<u64> = left.iter().map(|row| row.1.units).collect();
+        let ours = units.min(weights.iter().sum());
+        let (went, prices) = (parts(ours as i128, &weights)?, parts(part(price, units, ours)?, &weights)?);
+        for ((at, lump), (units, price)) in left.into_iter().zip(went.into_iter().zip(prices)) {
+            let after = out[at].ms;
+            out[at].result += price - part(lump.cost, lump.units, units as u64)?;
+            out[at].add(&spot.1, &spot.0, "gave", price, after);
         }
+    }
+    for flight in &mut out {
+        let (kept, after) = (flight.result - flight.steps.iter().map(|step| step.amount).sum::<i128>(), flight.ms);
+        flight.add("", "goods", "kept", kept, after);
     }
     Ok(out)
 }
 
 impl Flight {
     fn add(&mut self, place: &str, what: &str, how: &'static str, amount: i128, after: u64) {
-        if amount == 0 { return; }
-        match how {
-            "received" => self.received += amount,
-            "gave" => self.gave += amount,
-            "kept" => self.kept += amount,
-            "took" => self.took -= amount,
-            "lost" => self.lost -= amount,
-            _ => self.spent -= amount,
-        }
-        self.steps.push(Leg { place: place.to_string(), what: what.to_string(), how, amount, after });
+        if amount != 0 { self.steps.push(Step { place: place.to_string(), what: what.to_string(), how, amount, after }); }
     }
 }

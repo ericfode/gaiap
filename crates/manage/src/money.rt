@@ -1,117 +1,57 @@
 use std::collections::BTreeMap;
-use ledger::policy::WHOLE;
-use ledger::write::{big, clock};
-use value::prices::Prices;
-use wire::{J, R, obj, s};
-use crate::facts::{Facts, Lump, Spot};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::facts::{Arrow, Facts, Lump};
 use crate::shape::{Row, count, list, maybe, name};
 
 const ARROWS: usize = 20;
 const LARGEST: usize = 5;
 
-pub struct Counted {
-    pub what: &'static str,
-    pub books: i128,
-    pub counted: i128,
-    pub last: Option<u64>,
+pub fn result(facts: &Facts, stock: i128, brings: i128) -> J {
+    let trust = facts.trust();
+    obj(vec![("status", s(trust.status())), ("result", big(facts.result)), ("repeats", big(facts.repeats)), ("once", big(facts.result - facts.repeats)), ("before", maybe(facts.before)), ("more", maybe(facts.before.map(|before| facts.result - before))),
+        ("credits", obj(vec![("start", big(facts.credits.start)), ("received", big(sum(facts, true))), ("paid", big(sum(facts, false))), ("unexplained", big(trust.credits[0] - trust.credits[1])), ("end", big(facts.credits.end)),
+            ("setAside", big(facts.aside)), ("reserve", count(facts.policy.reserve)), ("free", big(facts.free()))])),
+        ("owns", obj(vec![("start", big(facts.owns.start)), ("result", big(facts.result)), ("owners", big(facts.owners)), ("unexplained", big(facts.unexplained)), ("end", big(facts.owns.end))])),
+        ("stock", obj(vec![("cost", big(stock)), ("brings", big(brings))]))])
 }
 
-pub struct Trust {
-    pub sound: bool,
-    pub share: Option<i128>,
-    pub limit: i128,
-    pub gaps: i128,
-    pub credits: [i128; 2],
-    pub goods: [i128; 2],
-    pub received: i128,
-    pub paid: i128,
-    pub counted: Vec<Counted>,
+pub fn arrows<'a>(facts: &'a Facts, unit: &str, inward: bool) -> Vec<&'a Arrow> {
+    let apart = |word: &str| ["opening", "kept"].contains(&word) || unit == "cr" && word == "unexplained";
+    facts.arrows.iter().filter(|row| row.unit == unit && row.inward == inward && !apart(&row.word)).collect()
 }
 
-pub fn trust(facts: &Facts) -> Trust {
-    let (mut credits, mut goods) = ([0i128; 2], [0i128; 2]);
-    for gap in &facts.gaps { (if gap.item.is_none() { &mut credits } else { &mut goods })[usize::from(gap.amount < 0)] += gap.amount.abs(); }
-    let sum = |inward: bool| facts.arrows.iter().filter(|(key, _)| key.0 == inward).map(|(_, row)| row.0).sum::<i128>();
-    let (received, paid, gaps) = (sum(true), sum(false), credits.iter().chain(&goods).sum::<i128>());
-    let share = if gaps == 0 { Some(0) } else if received + paid > 0 { Some((gaps * WHOLE as i128 + received + paid - 1) / (received + paid)) } else { None };
-    let from = facts.policy.period.from;
-    let mut counted = Vec::new();
-    let tills = facts.tills.values().map(|(amount, counted)| (*amount, counted.last)).collect::<Vec<_>>();
-    let shelves = facts.shelves.values().map(|shelf| (shelf.cost, shelf.counted.last)).collect::<Vec<_>>();
-    for (what, rows) in [("credits", tills), ("goods", shelves)] {
-        let last = rows.iter().filter_map(|row| row.1).max();
-        let books: i128 = rows.iter().map(|row| row.0).sum();
-        let sure = rows.iter().filter(|row| row.1.is_some_and(|last| last > from)).map(|row| row.0).sum();
-        if books != 0 || last.is_some() { counted.push(Counted { what, books, counted: sure, last }); }
-    }
-    let limit = facts.policy.limits.unexplained as i128;
-    Trust { sound: share.is_some_and(|share| share <= limit), share, limit, gaps, credits, goods, received, paid, counted }
-}
-
-impl Trust {
-    pub fn show(&self) -> J {
-        let sides = |sums: [i128; 2]| obj(vec![("found", big(sums[0])), ("missing", big(sums[1]))]);
-        let counted = self.counted.iter().map(|row| obj(vec![("what", s(row.what)), ("books", big(row.books)), ("counted", big(row.counted)), ("lastMs", clock(row.last))])).collect();
-        obj(vec![("status", s(if self.sound { "sound" } else { "unsure" })), ("share", maybe(self.share)), ("limit", big(self.limit)), ("gaps", big(self.gaps)), ("credits", sides(self.credits)),
-            ("goods", sides(self.goods)), ("received", big(self.received)), ("paid", big(self.paid)), ("counted", J::Arr(counted))])
-    }
-}
-
-pub fn result(facts: &Facts, trust: &Trust, brings: i128) -> J {
-    let (start, end) = (facts.start, facts.end);
-    obj(vec![("result", big(facts.result)), ("repeats", big(facts.repeats)), ("once", big(facts.result - facts.repeats)), ("before", maybe(facts.before)), ("more", maybe(facts.before.map(|before| facts.result - before))),
-        ("credits", obj(vec![("start", big(start.credits)), ("received", big(trust.received)), ("paid", big(trust.paid)), ("unexplained", big(trust.credits[0] - trust.credits[1])), ("end", big(end.credits)),
-            ("setAside", big(end.aside)), ("reserve", count(facts.policy.reserve)), ("free", big(free(facts)))])),
-        ("owns", obj(vec![("start", big(start.owns + facts.opened)), ("result", big(facts.result)), ("owners", big(facts.owners)), ("unexplained", big(facts.unexplained)), ("end", big(end.owns))])),
-        ("stock", obj(vec![("cost", big(end.stock)), ("brings", big(brings))]))])
-}
-
-pub fn free(facts: &Facts) -> i128 { facts.end.credits - facts.end.aside - facts.policy.reserve as i128 }
+pub fn sum(facts: &Facts, inward: bool) -> i128 { arrows(facts, "cr", inward).iter().map(|row| row.amount).sum() }
 
 pub fn went(facts: &Facts) -> J {
-    let mut sides = Vec::new();
-    for inward in [true, false] {
-        let rows = facts.arrows.iter().filter(|(key, _)| key.0 == inward).map(|((_, word, item, job), (amount, times))| {
-            let ends = if inward { vec![("source", s(word)), ("item", name(item)), ("job", s(job))] } else { vec![("job", s(job)), ("use", s(word)), ("item", name(item))] };
-            Row { weight: *amount, name: format!("{job} {word} {item}"), sums: vec![("amount", *amount)], body: obj([ends, vec![("amount", big(*amount)), ("count", count(*times))]].concat()) }
-        }).collect();
-        sides.push((if inward { "in" } else { "out" }, list(rows, ARROWS)));
-    }
-    obj(vec![("credits", obj(sides)), ("goods", J::Arr(largest(facts).iter().map(|item| good(facts, item)).collect()))])
+    let side = |inward: bool| list(arrows(facts, "cr", inward).into_iter().map(|row| {
+        let ends = if inward { [("source", s(&row.word)), ("item", name(&row.item)), ("job", s(&row.job))] } else { [("job", s(&row.job)), ("use", s(&row.word)), ("item", name(&row.item))] };
+        Row { weight: row.amount, name: format!("{} {} {}", row.job, row.word, row.item), sums: vec![("amount", row.amount)], body: obj([ends.to_vec(), vec![("amount", big(row.amount)), ("count", count(row.count))]].concat()) }
+    }).collect(), ARROWS);
+    obj(vec![("credits", obj(vec![("in", side(true)), ("out", side(false))])), ("goods", J::Arr(largest(facts).iter().map(|item| good(facts, item)).collect()))])
 }
 
-pub fn largest(facts: &Facts) -> Vec<String> {
-    let mut sums: BTreeMap<&String, (i128, u64)> = BTreeMap::new();
-    for ((item, _, _), lump) in &facts.outs { let sum = sums.entry(item).or_default(); sum.0 += lump.cost; sum.1 += lump.units; }
-    for ((item, _), shelf) in &facts.shelves { let sum = sums.entry(item).or_default(); sum.0 += shelf.cost; sum.1 += shelf.units; }
-    let mut rows: Vec<(&String, (i128, u64))> = sums.into_iter().filter(|row| row.1.1 > 0).collect();
+fn largest(facts: &Facts) -> Vec<String> {
+    let mut sums: BTreeMap<&String, i128> = BTreeMap::new();
+    for (hand, lump) in &facts.hands { *sums.entry(&hand.item).or_default() += lump.cost; }
+    for (spot, shelf) in &facts.shelves { *sums.entry(&spot.0).or_default() += shelf.cost; }
+    for (item, cost) in &facts.gone { *sums.entry(item).or_default() += cost; }
+    let mut rows: Vec<(&String, i128)> = sums.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     rows.into_iter().take(LARGEST).map(|row| row.0.clone()).collect()
 }
 
 fn good(facts: &Facts, item: &str) -> J {
-    let ends = |table: &BTreeMap<(String, String, String), Lump>, word: &'static str| {
-        let rows = table.iter().filter(|(key, _)| key.0 == item).map(|((_, how, job), lump)| Row { weight: lump.units as i128, name: format!("{job} {how}"), sums: vec![("units", lump.units as i128)],
-            body: obj(vec![(word, s(how)), ("job", s(job)), ("units", count(lump.units)), ("cost", big(lump.cost))]) }).collect();
-        list(rows, ARROWS)
-    };
+    let unit = format!("item:{item}");
+    let side = |inward: bool, word: &'static str| list(arrows(facts, &unit, inward).into_iter().map(|row| Row { weight: row.amount, name: format!("{} {}", row.job, row.word), sums: vec![("units", row.amount)],
+        body: obj(vec![(word, s(&row.word)), ("job", s(&row.job)), ("units", big(row.amount))]) }).collect(), ARROWS);
+    let end = |word: &str| big(facts.arrows.iter().filter(|row| row.unit == unit && row.word == word).map(|row| if row.inward == (word == "opening") { row.amount } else { -row.amount }).sum());
     let mut hands: BTreeMap<(&String, &String), Lump> = BTreeMap::new();
     for (hand, lump) in facts.hands.iter().filter(|(hand, _)| hand.item == item) {
         let row = hands.entry((&hand.from, &hand.to)).or_default();
-        row.units += lump.units;
-        row.cost += lump.cost;
+        *row = Lump { units: row.units + lump.units, cost: row.cost + lump.cost };
     }
-    let between = hands.into_iter().map(|((from, to), lump)| Row { weight: lump.units as i128, name: format!("{from} {to}"), sums: vec![("units", lump.units as i128)],
+    let between = hands.into_iter().map(|((from, to), lump)| Row { weight: lump.units as i128, name: format!("{from} {to}"), sums: vec![("units", lump.units as i128), ("cost", lump.cost)],
         body: obj(vec![("from", s(from)), ("to", s(to)), ("units", count(lump.units)), ("cost", big(lump.cost))]) }).collect();
-    let end = facts.shelves.iter().filter(|(spot, _)| spot.0 == item).map(|(_, shelf)| shelf.units).sum();
-    obj(vec![("item", s(item)), ("start", count(facts.opening.get(item).copied().unwrap_or(0))), ("in", ends(&facts.ins, "source")), ("between", list(between, ARROWS)), ("out", ends(&facts.outs, "use")), ("end", count(end))])
-}
-
-pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, (i128, u64)>> {
-    let mut out = BTreeMap::new();
-    for (spot, shelf) in &facts.shelves {
-        let sum = prices.brings(&spot.0, &spot.1, shelf.units)?;
-        out.insert(spot.clone(), (sum.amount as i128, sum.short));
-    }
-    Ok(out)
+    obj(vec![("item", s(item)), ("start", end("opening")), ("in", side(true, "source")), ("between", list(between, ARROWS)), ("out", side(false, "use")), ("end", end("kept"))])
 }

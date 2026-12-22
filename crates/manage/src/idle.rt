@@ -12,74 +12,62 @@ pub struct Good {
     pub place: String,
     pub units: u64,
     pub cost: i128,
-    pub brings: Option<i128>,
+    pub brings: i128,
 }
 
 pub struct Idle {
     pub ships: BTreeMap<String, (Vec<String>, u64)>,
     pub goods: Vec<Good>,
-    pub orders: Vec<(String, Open)>,
-    pub claims: Vec<(String, Open)>,
-    pub unfinished: Vec<(String, Open)>,
-    pub unresolved: Vec<(String, Open)>,
+    pub orders: Vec<Open>,
+    pub claims: Vec<Open>,
+    pub unfinished: Vec<Open>,
+    pub unresolved: Vec<Open>,
 }
 
-pub fn read(facts: &Facts, brings: &BTreeMap<Spot, (i128, u64)>) -> Idle {
-    let (from, to, limits) = (facts.policy.period.from, facts.policy.period.to, &facts.policy.limits);
+pub fn read(facts: &Facts, brings: &BTreeMap<Spot, Option<i128>>) -> Idle {
+    let (policy, to, limits) = (facts.policy, facts.policy.period.to, &facts.policy.limits);
     let mut ships: BTreeMap<String, (Vec<String>, u64)> = BTreeMap::new();
-    for (lot, ship) in facts.ships.iter().filter(|(_, ship)| ship.gone.is_none() && ship.hours.is_empty() && ship.runs == 0) {
+    for (lot, ship) in facts.ships.iter().filter(|(_, ship)| ship.here && ship.worked == 0 && !ship.busy) {
         let row = ships.entry(ship.kind.clone()).or_default();
         row.0.push(lot.clone());
-        row.1 += to - ship.since.max(from);
+        row.1 += ship.owned;
     }
-    let supply = |item: &str, place: &str| facts.policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply")
-        || facts.policy.keep.iter().any(|row| row.item == item && row.place == place);
-    let still = |spot: &Spot, shelf: &Shelf| shelf.units > shelf.away && shelf.users.is_empty() && !supply(&spot.0, &spot.1);
+    let supply = |item: &str, place: &str| policy.uses.iter().any(|row| row.item == item && row.place.as_deref().unwrap_or(place) == place && row.designation == "supply")
+        || policy.keep.iter().any(|row| row.item == item && row.place == place);
+    let still = |spot: &Spot, shelf: &Shelf| shelf.units > shelf.away + shelf.aside && shelf.used == 0 && !supply(&spot.0, &spot.1);
     let goods = facts.shelves.iter().filter(|(spot, shelf)| still(spot, shelf)).filter_map(|(spot, shelf)| {
-        let brings = brings.get(spot).copied().unwrap_or((0, shelf.units));
-        if brings.1 >= shelf.units { return None; }
-        Some(Good { item: spot.0.clone(), place: spot.1.clone(), units: shelf.units, cost: shelf.cost, brings: Some(brings.0) })
+        let brings = brings[spot].filter(|amount| *amount > 0)?;
+        Some(Good { item: spot.0.clone(), place: spot.1.clone(), units: shelf.units, cost: shelf.cost, brings })
     }).collect();
-    let mut mean: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
-    for trip in facts.trips.values() {
-        let Some(end) = trip.end else { continue };
-        let row = mean.entry(&trip.job).or_default();
-        row.0 += end - trip.begin;
-        row.1 += 1;
-    }
-    let long = |open: &Open| mean.get(open.job.as_str()).map_or(limits.idle, |row| (2 * row.0 / row.1).min(limits.idle));
-    let pick = |test: &dyn Fn(&Open) -> bool| facts.open.iter().filter(|(_, open)| test(open)).map(|(lot, open)| (lot.clone(), open.clone())).collect::<Vec<_>>();
-    Idle { ships, goods,
+    let long = |open: &Open| facts.usually.get(&open.job).map_or(limits.idle, |ms| (2 * ms).min(limits.idle));
+    let pick = |test: &dyn Fn(&Open) -> bool| facts.open.iter().filter(|open| test(open)).cloned().collect::<Vec<Open>>();
+    Idle { ships, goods, claims: facts.claims.clone(),
         orders: pick(&|open| open.kind == "bid" && open.amount > 0 && to - open.last > limits.fresh),
-        claims: pick(&|open| open.kind == "claim" && (open.due.is_some_and(|due| due < to) || to - open.last > limits.idle)),
         unfinished: pick(&|open| ["run", "job", "build", "parcel"].contains(&open.kind.as_str()) && to - open.since > long(open)),
         unresolved: pick(&|open| open.kind == "unresolved") }
 }
 
 impl Idle {
-    pub fn show(&self, facts: &Facts) -> J {
+    pub fn show(&self, facts: &Facts, most: usize) -> J {
         let to = facts.policy.period.to;
         let ships = self.ships.iter().map(|(kind, (names, ms))| obj(vec![("kind", s(kind)), ("ships", count(names.len() as u64)), ("hoursMs", count(*ms)), ("names", J::Arr(names.iter().take(NAMES).map(|name| s(name)).collect()))])).collect();
-        let goods = self.goods.iter().map(|row| obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", maybe(row.brings))])).collect();
-        let open = |rows: &[(String, Open)]| J::Arr(rows.iter().map(|(lot, open)| obj(vec![("lot", s(lot)), ("kind", s(&open.kind)), ("job", name(&open.job)), ("party", name(&open.party)), ("place", name(&open.place)),
-            ("amount", big(open.amount)), ("ageMs", count(to - open.since)), ("quietMs", count(to - open.last)), ("dueMs", clock(open.due))])).collect());
-        obj(vec![("ships", J::Arr(ships)), ("goods", J::Arr(goods)), ("orders", open(&self.orders)), ("claims", open(&self.claims)), ("unfinished", open(&self.unfinished)), ("unresolved", open(&self.unresolved))])
+        let goods = self.goods.iter().map(|row| Row { weight: row.brings, name: format!("{} {}", row.item, row.place), sums: vec![("cost", row.cost), ("brings", row.brings)],
+            body: obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", big(row.brings))]) }).collect();
+        let open = |rows: &[Open]| list(rows.iter().map(|open| Row { weight: open.amount, name: open.lot.clone(), sums: vec![("amount", open.amount)],
+            body: obj(vec![("lot", s(&open.lot)), ("kind", s(&open.kind)), ("job", name(&open.job)), ("party", name(&open.party)), ("place", name(&open.place)), ("amount", big(open.amount)),
+                ("ageMs", count(to - open.since)), ("quietMs", count(to - open.last)), ("dueMs", clock(open.due))]) }).collect(), most);
+        obj(vec![("ships", J::Arr(ships)), ("goods", list(goods, most)), ("orders", open(&self.orders)), ("claims", open(&self.claims)), ("unfinished", open(&self.unfinished)), ("unresolved", open(&self.unresolved))])
     }
 }
 
-pub fn stock(facts: &Facts, prices: &Prices, brings: &BTreeMap<Spot, (i128, u64)>, most: usize) -> R<J> {
-    let mut rows = Vec::new();
-    let span = facts.policy.period.to - facts.policy.period.from;
-    for (spot, shelf) in facts.shelves.iter().filter(|(_, shelf)| shelf.units > 0 || shelf.cost != 0) {
+pub fn stock(facts: &Facts, prices: &Prices, brings: &BTreeMap<Spot, Option<i128>>, most: usize) -> R<J> {
+    let (mut rows, period) = (Vec::new(), facts.policy.period);
+    for (spot, shelf) in &facts.shelves {
         let gets = prices.gets(&spot.0, &spot.1, shelf.units)?;
-        let sold = brings.get(spot).copied().unwrap_or((0, shelf.units));
-        let known = |amount: i128, short: u64| if short >= shelf.units && shelf.units > 0 { None } else { Some(amount) };
-        let used: u64 = shelf.users.values().sum();
-        let user = shelf.users.iter().max_by_key(|(_, units)| **units).map_or("", |row| row.0.as_str());
-        let body = obj(vec![("item", s(&spot.0)), ("place", s(&spot.1)), ("units", count(shelf.units)), ("setAside", count(shelf.aside)), ("underWay", count(shelf.away)), ("cost", big(shelf.cost)),
-            ("gets", maybe(known(gets.amount as i128, gets.short))), ("brings", maybe(known(sold.0, sold.1))), ("stillMs", count(facts.policy.period.to - shelf.moved)),
-            ("lastsMs", maybe(per(shelf.units as i128, used, span))), ("usedBy", name(user))]);
-        rows.push(Row { weight: shelf.cost.max(sold.0), name: format!("{} {}", spot.0, spot.1), sums: vec![("cost", shelf.cost), ("brings", sold.0)], body });
+        let (known, sold) = (Some(gets.amount as i128).filter(|_| gets.short == 0), brings[spot]);
+        let body = obj(vec![("item", s(&spot.0)), ("place", name(&spot.1)), ("units", count(shelf.units)), ("setAside", count(shelf.aside)), ("underWay", count(shelf.away)), ("cost", big(shelf.cost)), ("gets", maybe(known)), ("brings", maybe(sold)),
+            ("stillMs", count(period.to - shelf.moved)), ("lastsMs", maybe(per(shelf.units as i128, shelf.used, period.to - period.from))), ("usedBy", name(&shelf.by))]);
+        rows.push(Row { weight: shelf.cost.max(sold.unwrap_or(0)), name: format!("{} {}", spot.0, spot.1), sums: vec![("cost", shelf.cost), ("brings", sold.unwrap_or(0))], body });
     }
     Ok(list(rows, most))
 }
