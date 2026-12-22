@@ -53,7 +53,7 @@ PARTIES = [("vega", "independent"), ("kestrel", "independent"), ("guests", "inde
 USES = [("water", "supply"), ("filter", "supply"), ("fuel", "supply"), ("ammo", "supply"), ("ore", "supply"), ("crystal", "supply"),
         ("plate", "sale"), ("lamp", "sale"), ("tea", "sale"), ("relic", "sale")]
 
-DAYS_SEEN = [1, 2, 4, 6, 8, 10]
+SEEN = sorted([(moment(f"{day} 20:00"), "") for day in (1, 2, 4, 6, 8, 10)] + [(moment(f"{day} 19:00"), "borealis") for day in (4, 8)])
 QUOTES = [
     ("water", "aurora", "ask", 10, 60), ("water", "aurora", "ask", 11, 200), ("fuel", "aurora", "ask", 4, 500), ("tea", "aurora", "ask", 5, 40),
     ("fuel", "quarry", "ask", 4, 200), ("ore", "quarry", "ask", 2, 400), ("plate", "foundry", "bid", 9, 40),
@@ -79,8 +79,8 @@ def policy(span, known, prior=None):
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in PLACES],
         "parties": [{"id": name, "kind": "member"} for name in members] + [{"id": name, "kind": kind} for name, kind in PARTIES],
         "uses": [{"item": item, "place": None, "designation": what} for item, what in USES],
-        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(moment(f"{day} 20:00"))}
-                   for day in DAYS_SEEN for item, place, side, price, depth in QUOTES],
+        "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(time)}
+                   for time, station in SEEN for item, place, side, price, depth in QUOTES if station in ("", place)],
         "baseline": BASELINE,
         "public": {"subjects": [{"id": "faction:lantern", "actor": None, "place": None}] + [{"id": f"player:{name}", "actor": name, "place": None} for name in members]}}
 

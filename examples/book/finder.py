@@ -84,7 +84,7 @@ row("Sell a wreck to a yard, keep its modules",
     ["asset:stock → asset:wip", "held:free → out:used", "asset:wip → asset:stock", "in:salvaged → held:free", "revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold"],
     ("begin", {"as": "run"}, {"place": "aurora", "lot": "tow-1", "purpose": "search", "actor": "pilot-2"}),
     ("use", {"goods": [good("fuel", 6)], "from": AURORA}, {"lot": "tow-1"}),
-    ("yield", {"how": "salvaged", "goods": [good("wreck", 1, weight="4"), good("module", 1, weight="2")], "to": AURORA, "final": True}, {"lot": "tow-1"}),
+    ("yield", {"how": "salvaged", "goods": [good("wreck", 1), good("module", 1)], "to": AURORA, "final": True}, {"lot": "tow-1"}),
     ("sell", {"goods": [good("wreck", 1, 5000)], "by": [cash()]}, {**AURORA, "party": "yard", "purpose": "search"}),
     note="The wreck is stock for a moment, so its cost passes through the shelf")
 row("A trip brings nothing", ["asset:stock → asset:wip", "held:free → out:used", "asset:cash → asset:wip", "asset:wip → expense:fuel", "asset:wip → expense:supplies"],
@@ -102,7 +102,7 @@ row("A run starts", ["asset:stock → asset:wip", "asset:restricted → asset:wi
     ("spend", {"by": [line("escrow", 600)], "into": [into("job-1", "fee")]}, {"lot": "job-1"}),
     ("spend", {"by": [line("payable", 500, lot="rent-1")], "into": [into("job-1", "upkeep")]}, {"lot": "job-1", "party": "yard"}))
 row("A run ends", ["asset:wip → asset:stock", "held:job → out:spent", "in:made → held:free"],
-    ("yield", {"goods": [good("plate", 8, weight="1")], "left": "1", "to": FOUNDRY}, {"lot": "job-1"}))
+    ("yield", {"goods": [good("plate", 8)], "left": "8", "to": FOUNDRY}, {"lot": "job-1"}))
 row("Cancel a job",
     ["asset:cash → asset:restricted", "held:free → held:reserved", "asset:restricted → asset:wip", "asset:restricted → asset:cash", "asset:wip → expense:waste", "held:reserved → held:free"],
     ("begin", {"as": "job", "goods": [good("ore", 6)], "cash": [till(400)], "from": FOUNDRY}, {**FOUNDRY, "lot": "job-2", "purpose": "refining"}),
@@ -121,12 +121,12 @@ row("A machine converts goods without a record",
 row("A farm or herd cycle",
     ["held:free → held:reserved", "asset:stock → asset:wip", "held:reserved → held:job", "asset:wip → asset:stock", "held:job → out:spent", "in:made → held:free"],
     ("begin", {"as": "job", "goods": [good("water", 8)], "from": AURORA}, {**AURORA, "lot": "herd-1", "purpose": "guest-water"}),
-    ("yield", {"used": [good("water", 8)], "goods": [good("milk", 6, weight="3"), good("egg", 12, weight="1")], "final": True, "to": AURORA}, {"lot": "herd-1"}))
+    ("yield", {"used": [good("water", 8)], "goods": [good("milk", 6), good("egg", 12)], "final": True, "to": AURORA}, {"lot": "herd-1"}))
 row("Unpack a fuel cell",
     ["held:free → held:reserved", "asset:stock → asset:wip", "held:reserved → held:job", "asset:wip → asset:stock", "held:job → out:spent", "in:made → held:free", "asset:cash → asset:stock", "in:bought → held:free"],
     ("buy", {"goods": [good("cell", 1, 5000)], "by": [cash()]}, {**AURORA, "party": "vega"}),
     ("begin", {"as": "job", "goods": [good("cell", 1)], "from": AURORA}, {**AURORA, "lot": "cell-1", "purpose": "haul"}),
-    ("yield", {"used": [good("cell", 1)], "goods": [good("fuel", 9, weight="4500"), good("can", 1, weight="500")], "final": True, "to": AURORA}, {"lot": "cell-1"}))
+    ("yield", {"used": [good("cell", 1)], "goods": [good("fuel", 9), good("can", 1)], "final": True, "to": AURORA}, {"lot": "cell-1"}))
 
 SECTION = "Moving and carrying"
 row("Move goods between own places",
@@ -242,7 +242,7 @@ row("Sell a ship, facility or station", ["asset:plant → asset:cash", "revenue:
 row("Buy a station with everything in it", ["asset:cash → asset:plant", "asset:cash → asset:stock", "in:bought → held:service", "in:bought → held:free"],
     ("buy", {"total": "840000", "plant": [asset("farm-1", item="farm", weight="500000"), asset("ship-4", item="scout", weight="100000")],
              "goods": [good("water", 100)], "by": [cash()]}, {"place": "borealis", "party": "vega", "purpose": "fleet"}),
-    note="One price for all of it. The water takes part with its ask, the others with the worth in `weight`")
+    note="One price for all of it. The water takes part with its ask, the others with the cost of their materials in `weight`")
 row("Deliver a captured ship", ["asset:stock → asset:wip", "held:free → out:used", "asset:wip → asset:plant", "in:looted → held:service"],
     ("begin", {"as": "run"}, {**AURORA, "lot": "raid-1", "purpose": "fleet", "actor": "pilot-3"}),
     ("use", {"goods": [good("fuel", 20), good("charge", 10)], "from": AURORA}, {"lot": "raid-1"}),
@@ -300,7 +300,7 @@ row("Complete a mission",
     ("use", {"goods": [good("fuel", 8)], "from": AURORA, "into": [into("mission-trip-1", "fuel")]}, {"purpose": "search"}),
     ("close", {}, {"lot": "mission-1"}),
     ("earn", {"services": [line("mission")], "by": [cash(20000)]}, {"lot": "mission-trip-1", "party": "empire"}),
-    ("yield", {"how": "given", "goods": [good("module", 1, weight="5000")], "into": [line("kind", weight="20000")], "final": True, "to": AURORA}, {"lot": "mission-trip-1"}))
+    ("yield", {"how": "given", "goods": [good("module", 1)], "into": [line("kind", weight="20000")], "final": True, "to": AURORA}, {"lot": "mission-trip-1"}))
 row("Lose what was handed out", ["custody:owner → held:custody", "held:custody → custody:owner", "liability:payable → expense:penalty", "asset:cash → expense:penalty"],
     ("begin", {"as": "custody", "goods": [good("sample", 2)]}, {"place": "hold:pilot-2", "lot": "mission-2", "party": "empire", "purpose": "search"}),
     ("lose", {"cause": "raid", "goods": [good("sample", 2)], "from": {"lot": "mission-2"}}, {"lot": "mission-2"}),

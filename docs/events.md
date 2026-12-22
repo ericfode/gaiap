@@ -118,10 +118,12 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | You write | It means |
 |---|---|
 | `"amount":"9600"` | 96.00 cr |
-| No `amount` | The rest. Several such lines share it by [price](#how-a-cost-is-found), `weight` or units |
+| No `amount` | The rest. Several such lines [share it](#how-a-cost-is-found) |
 | `"amount":null` | Nobody knows. The units are unpriced |
-| `"weight":"8000"` | This is worth 80.00 cr. If nothing has a price in the policy, only the ratio of the weights counts |
-| `"weight":"0"` | This takes no share of the cost. Its units are unpriced |
+| `"weight":"8"` on a cost | Its part of what is shared: 8 runs, 8 hours |
+| `"weight":"8000"` on an asset, a service or `kind` | 80.00 cr: what its materials cost, its posted price, or what the trip earned |
+| `"weight":"0"` on an asset | Nobody can say what it is worth. It takes no share and is unpriced |
+| `weight` on goods | Refused. What you think goods are worth is no price |
 | `"of":"count-1"` | This explains part of what `count-1` could not |
 
 ### Money words
@@ -333,7 +335,13 @@ Without `into`, the lot in `at` takes the cost.
 
 ### `yield`
 
-Say `final`, or say in `left` how much of the lot is still to come: in units, or in weights if the lines have weights.
+Say `final`, or say in `left` how much of the lot is still to come.
+
+| This event brings | `left` counts |
+|---|---|
+| Goods, or one asset | Units |
+| Several assets, each with a `weight` | The same weights |
+| Goods and other things together | Not possible. Give each an event of its own |
 
 ```json
 {"id":"plates-1","kind":"yield","at":{"lot":"job-1","actor":"pilot-2"},"data":{"goods":[{"item":"plate","units":"10"}],"final":true}}
@@ -561,8 +569,8 @@ flowchart TD
   A -- yes --> B["Moving average of that item there:<br/>cost × units ÷ all units"]
   A -- "no, one amount belongs<br/>to several things" --> C{{"More than one<br/>kind of thing?"}}
   C -- no --> D["All of it, by units"]
-  C -- yes --> E{{"Has any of them<br/>a price in the policy?"}}
-  E -- no --> F["By the weights of the event,<br/>else by units"]
+  C -- yes --> E{{"Has any of them<br/>a price that counts?"}}
+  E -- no --> F["All of it, by units"]
   E -- yes --> G{{"Is there more to share<br/>than those are worth?"}}
   G -- no --> H["They share it by worth,<br/>price × units. The others<br/>get nothing and are unpriced"]
   G -- yes --> I["Each gets what it is worth.<br/>The others share the rest by units"]
@@ -572,15 +580,18 @@ flowchart TD
 |---|---|---|---|
 | [Trip, 50 cr](../examples/book/cases/304-mining.ndjson) | | 24 ore, 16 gas | 50 × 24 ÷ 40 = 30, and 20 |
 | [Trip, 50 cr](../examples/book/cases/403-gravel.ndjson) | 10 crystals at 10 cr | 40 gravel | 50, and nothing. The gravel is unpriced |
-| [Trip, 50 cr](../examples/book/cases/403-depth.ndjson) | 4 of 10 pearls at 10 cr | 6 pearls, 40 gravel | 40 + 10 × 6 ÷ 46 = 41.30, and 8.70 |
+| [Trip, 50 cr](../examples/book/cases/403-depth.ndjson) | 4 of 10 pearls at 10 cr | 6 pearls, 44 gravel | 40 + 10 × 6 ÷ 50 = 41.20, and 8.80 |
 | [Job, 48 cr](../examples/book/cases/305-by-product.ndjson) | 8 plates at 7.50 cr, 2 scrap at 2 cr | | 48 × 60 ÷ 64 = 45, and 3 |
 | [Job, 48 cr](../examples/book/cases/403-no-bid.ndjson) | 2 scrap at 2 cr | 10 beams | 4, and 48 − 4 = 44 |
 | [Purchase, 96 cr](../examples/book/cases/403-one-price.ndjson) | 4 water at 10 cr, 2 tea at 20 cr | | 96 × 40 ÷ 80 = 48, and 48 |
 | [Trip with own goods, 12 cr](../examples/book/cases/403-own-goods.ndjson) | 10 lamps at 8 cr | 20 crates that cost 40 cr | 12 × 80 ÷ 120 = 8, and 4 |
+| [Mission trip, 46 cr](../examples/book/cases/304-mission-and-ore.ndjson) | 200 cr of reward, 5 silver ore at 6 cr | | 46 × 200 ÷ 230 = 40, and 6 |
+| [Station, 840 cr](../examples/book/cases/307-station-bought.ndjson) | Farm and ship whose materials cost 500 and 100 cr, 10 water at 10 cr | | 840 × 5 ÷ 7 = 600, 120 and 120 |
 
 | A price counts | |
 |---|---|
-| Which | `quotes` of the policy. Bids for what you make, bring home or sell, asks for what you buy |
+| Goods | `quotes` of the policy. Bids for what you make, bring home or sell, asks for what you buy |
+| Anything else | Its quote, else its `weight` |
 | Where | Any place. The best first, each for as many units as its `depth` |
 | When | Seen at most a day before the event, or as long as `limits.freshMs` says. Of each place only the newest |
 | Never | A price seen later, a price of zero, a price without a `depth`, any price for an event without a time |
@@ -590,6 +601,7 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 | Rule | Example |
 |---|---|
 | Parts always sum to the whole | 10.05 cr over the weights 6, 1, 1, 2 are 6.03 + 1.01 + 1.00 + 2.01 |
+| Fees and freight of a purchase follow what each thing took of the price. If nobody knows one of the prices, they are shared like a price | 0.90 cr over ore for 6.00 cr and gas for 3.00 cr are 0.60 + 0.30 |
 | A pool is one item at one place. With `"pools":"entity"` it is one item everywhere | [303](../examples/book/cases/303-unpriced-pool.ndjson) |
 | Unpriced units leave a pool in proportion. What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
 | Goods that come back to a place cost no more than when they left it. What the trips added is freight. The policy says in `limits.idleMs` how long this holds, else a week | [308](../examples/book/cases/308-coming-back.ndjson) |
@@ -698,7 +710,8 @@ Nothing is guessed. The message names the line or the event.
 | A field or word that does not exist | `Unknown word wallet` |
 | Two stories under one id | `Line 5: s: the same identity tells two stories` |
 | Lines that do not add up | `The lines add up to 90, not to 100` |
-| Some lines with a weight and some without | `Lines without an amount need weights` |
+| Goods with a weight | `Goods share by price or by units. Leave the weight out` |
+| Some assets or costs with a weight and some without | `Lines without an amount need weights` |
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |

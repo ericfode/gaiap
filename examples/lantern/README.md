@@ -176,7 +176,7 @@ The rules are in [Public data](../../docs/public-data.md). `public/` holds the f
 | `count-5-quarry` | Nobody could count: unknown, never zero |
 | `count-5-money` | 36.00 short on day 5. The late receipt of story 6 explains it, and the books close the gap themselves |
 | `water-day-6` | Freight inside the price: 60 water cost 600 + 30, so 10.50 each |
-| `trip-2-land`, `trip-4-land` | One trip, two goods. The 35.00 are shared by price: 20 × 10 against 10 × 20, so 17.50 each |
+| `trip-2-land`, `trip-4-land` | One trip, two goods. The bids seen on landing share the 35.00: 20 × 10 against 10 × 20, so 17.50 each |
 | `parcel-1` | Kestrel carries 200 ore for 110.00. It costs 1.05 each instead of 0.85, and the plates 7.00 instead of 6.00 |
 | `bid-1`, `ask-1` | Orders that fill in part. The rest comes back |
 | `package` | One price for three services, shared by the posted prices |

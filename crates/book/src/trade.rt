@@ -46,7 +46,7 @@ pub fn open(b: &mut Books, e: &Event) -> R<()> {
 pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let mut lines: Vec<Taker> = d.goods.iter().map(Taker::goods).collect();
-    lines.extend(d.plant.iter().map(|p| Taker::asset(&p.goods)));
+    lines.extend(d.plant.iter().map(Taker::asset));
     let extras: u64 = amounts(&d.charges, None)?.iter().sum();
     let trade = give(b, e)?;
     let given: u64 = trade.ends.iter().map(|end| end.amount).sum();
@@ -62,7 +62,7 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
         Some(more.saturating_sub(less))
     };
     let parts = b.fair(&lines, rest(&lines, total, false)?, false)?;
-    let added = spread(e, &parts, extras)?;
+    let added = spread(b, &lines, &parts, extras)?;
     let mut to = Vec::new();
     for (i, g) in d.goods.iter().enumerate() {
         let pool = place(b, g, d.to)?;
@@ -148,18 +148,14 @@ fn bill(by: &[Line], back: &[Line], extras: u64) -> Option<u64> {
     sum(by)?.checked_sub(returned)?.checked_sub(extras)
 }
 
-fn spread(e: &Event, parts: &[Part], extra: u64) -> R<Vec<u64>> {
-    let lines: Vec<&Goods> = e.deed.goods.iter().chain(e.deed.plant.iter().map(|p| &p.goods)).collect();
+fn spread(b: &Books, lines: &[Taker], parts: &[Part], extra: u64) -> R<Vec<u64>> {
     if extra == 0 { return Ok(vec![0; lines.len()]); }
     require(!lines.is_empty(), "Charges need the goods they were paid for")?;
-    if lines.len() == 1 { return Ok(vec![extra]); }
-    let known = lines.iter().all(|g| g.price != Price::Unknown);
-    let shared = known && lines.iter().any(|g| g.price == Price::Silent) && parts.iter().any(|part| part.amount > 0);
-    let weighed = !shared && lines.iter().all(|g| g.weight.is_some());
-    require(weighed || known, "Charges on goods without a price need weights")?;
-    let mut weights = Vec::new();
-    for (g, part) in lines.iter().zip(parts) { weights.push(if weighed { g.weight.unwrap_or(0) } else { part.amount }); }
-    split(extra, &weights).ok_or_else(|| "The weights add up to zero".to_string())
+    let known = lines.iter().all(|line| line.price != Price::Unknown);
+    let paid: Vec<u64> = parts.iter().map(|part| part.amount).collect();
+    if let (true, Some(shares)) = (known, split(extra, &paid)) { return Ok(shares); }
+    let open: Vec<Taker> = lines.iter().map(|line| line.silent()).collect();
+    Ok(b.fair(&open, extra, false)?.iter().map(|part| part.amount).collect())
 }
 
 pub fn gain(b: &mut Books, e: &Event) -> R<()> {
@@ -216,7 +212,7 @@ pub fn arrive(b: &mut Books, to: &Pool, g: &Goods, source: &str, blank: u64) -> 
 pub fn sell(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let mut asks: Vec<Taker> = d.goods.iter().map(Taker::goods).collect();
-    asks.extend(d.plant.iter().map(|p| Taker::asset(&p.goods)));
+    asks.extend(d.plant.iter().map(Taker::asset));
     asks.extend(d.services.iter().map(Taker::line));
     let prices: Vec<u64> = b.fair(&asks, rest(&asks, d.total.or(sum(&d.by)), false)?, true)?.iter().map(|part| part.amount).collect();
     let gross: u64 = prices.iter().sum();

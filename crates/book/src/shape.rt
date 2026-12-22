@@ -43,7 +43,6 @@ pub struct Goods {
     pub blank: Sym,
     pub units: Option<u64>,
     pub price: Price,
-    pub weight: Option<u64>,
     pub hold: Option<Hold>,
     pub how: Sym,
     pub of: Sym,
@@ -54,6 +53,7 @@ pub struct Goods {
 pub struct Plant {
     pub lot: Sym,
     pub goods: Goods,
+    pub weight: Option<u64>,
     pub wear: u64,
     pub life: Option<Life>,
     pub residual: u64,
@@ -105,7 +105,7 @@ impl Scope {
 impl Goods {
     pub fn named(j: &mut Journal, item: &str, units: Option<u64>, own: Dims) -> Goods {
         let (unit, blank) = (j.names.intern(&format!("item:{item}")), j.names.intern(&format!("unpriced:{item}")));
-        Goods { item: j.names.intern(item), unit, blank, units, price: Price::Silent, weight: None, hold: None, how: NONE, of: NONE, own }
+        Goods { item: j.names.intern(item), unit, blank, units, price: Price::Silent, hold: None, how: NONE, of: NONE, own }
     }
 }
 
@@ -125,6 +125,7 @@ pub fn amount(row: &J, key: &str) -> R<Option<u64>> {
 }
 
 const DIMS: [&str; 6] = ["place", "item", "lot", "purpose", "actor", "party"];
+const BOTH: &str = "Say an amount or a weight, not both";
 
 fn only(row: &J, own: &[&str], with: &[&str]) -> R<()> {
     let mut keys: Vec<&str> = own.to_vec();
@@ -160,7 +161,8 @@ impl Desk<'_> {
     }
 
     pub fn goods(&mut self, row: &J) -> R<Goods> {
-        only(row, &DIMS, &["units", "amount", "weight", "how", "of"])?;
+        require(row.get("weight").is_none(), "Goods share by price or by units. Leave the weight out")?;
+        only(row, &DIMS, &["units", "amount", "how", "of"])?;
         let units = match row.at("units")? { J::Null => None, v => Some(natural(v)?) };
         self.stuff(row, units)
     }
@@ -171,8 +173,8 @@ impl Desk<'_> {
         require(named.len() <= 180, "The name of an item is too long")?;
         let hold = if own.place.is_none() && own.lot.is_none() { None } else { Some(Hold { place: own.place, lot: own.lot }) };
         Ok(Goods {
-            price: Price::read(row, "amount")?, weight: amount(row, "weight")?, hold, how: self.sym(row, "how")?,
-            of: self.sym(row, "of")?, ..Goods::named(self.j, &named, units, own)
+            price: Price::read(row, "amount")?, hold, how: self.sym(row, "how")?, of: self.sym(row, "of")?,
+            ..Goods::named(self.j, &named, units, own)
         })
     }
 
@@ -181,12 +183,13 @@ impl Desk<'_> {
         let own = self.dims(row)?;
         let mut goods = if own.item.is_none() { Goods::named(self.j, "", Some(1), own) } else { self.stuff(row, Some(1))? };
         goods.price = Price::read(row, "amount")?;
-        goods.weight = amount(row, "weight")?;
+        require(goods.price == Price::Silent || row.get("weight").is_none(), BOTH)?;
         let lot = goods.own.or(self.at).lot;
         require(!lot.is_none(), "A plant asset needs its own lot")?;
         goods.hold = None;
         let life = match row.get("life") { None => None, Some(v) => self.life(v)? };
-        Ok(Plant { lot, goods, wear: amount(row, "wear")?.unwrap_or(0), life, residual: amount(row, "residual")?.unwrap_or(0) })
+        let (weight, wear, residual) = (amount(row, "weight")?, amount(row, "wear")?.unwrap_or(0), amount(row, "residual")?.unwrap_or(0));
+        Ok(Plant { lot, goods, weight, wear, life, residual })
     }
 
     pub fn life(&mut self, row: &J) -> R<Option<Life>> {
@@ -215,7 +218,7 @@ impl Desk<'_> {
         let due = amount(row, "dueMs")?;
         require(due != Some(0), "A due time is after zero")?;
         require(due.is_none() || table == Table::Money, "Only a claim or a debt falls due")?;
-        require(price == Price::Silent || row.get("weight").is_none(), "Say an amount or a weight, not both")?;
+        require(price == Price::Silent || row.get("weight").is_none(), BOTH)?;
         require(row.get("of").is_none() || table == Table::Money, "Only a gap names another event")?;
         Ok(Line { sort, account, word, to, price, weight: amount(row, "weight")?, own, due, of: self.sym(row, "of")? })
     }

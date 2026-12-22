@@ -9,6 +9,7 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
     let d = &e.deed;
     let kind = KINDS[e.kind].name;
     require(stated(d) <= MOST, "These numbers add up to more than the books can keep")?;
+    require(d.total != Some(0), "A total is a positive amount")?;
     explained(e)?;
     require(e.effective.is_some() || !TIMED.contains(&kind), "").map_err(|_| format!("A {kind} event needs the time it happened"))?;
     match kind {
@@ -37,20 +38,21 @@ pub fn sound(j: &Journal, scope: &Scope, e: &Event) -> R<()> {
 }
 
 fn stated(d: &Deed) -> u128 {
-    let goods = d.goods.iter().chain(&d.used).chain(d.plant.iter().chain(&d.traded).map(|p| &p.goods));
+    let assets = || d.plant.iter().chain(&d.traded);
+    let goods = d.goods.iter().chain(&d.used).chain(assets().map(|p| &p.goods));
     let lines = d.services.iter().chain(&d.charges).chain(&d.balances).chain(&d.claims).chain(&d.by).chain(&d.back).chain(&d.into).chain(&d.cash);
-    let goods: u128 = goods.map(|g| g.units.unwrap_or(0) as u128 + g.price.known() as u128 + g.weight.unwrap_or(0) as u128).sum();
+    let goods: u128 = goods.map(|g| g.units.unwrap_or(0) as u128 + g.price.known() as u128).sum();
     let lines: u128 = lines.map(|l| l.price.known() as u128 + l.weight.unwrap_or(0) as u128).sum();
     let raws: u128 = d.raws.iter().map(|r| r.amount as u128).sum();
-    goods + lines + raws + d.total.unwrap_or(0) as u128 + d.left.unwrap_or(0) as u128
+    let weights: u128 = assets().map(|p| p.weight.unwrap_or(0) as u128).sum();
+    goods + lines + raws + weights + d.total.unwrap_or(0) as u128 + d.left.unwrap_or(0) as u128
 }
 
 fn fitting(kind: &str, e: &Event) -> R<()> {
     let d = &e.deed;
     let shares = ["buy", "sell", "yield"].contains(&kind);
-    let goods = d.goods.iter().filter(|_| !shares).chain(&d.used);
-    let known = d.plant.iter().filter(|_| kind == "move" || kind == "lose" || kind == "impair").chain(&d.traded);
-    require(goods.chain(known.map(|p| &p.goods)).all(|g| g.weight.is_none()), "Only what shares an amount has a weight")?;
+    let alone = d.plant.iter().filter(|_| !shares).chain(&d.traded);
+    require(alone.into_iter().all(|p| p.weight.is_none()), "Only what shares an amount has a weight")?;
     require(kind == "yield" || d.goods.iter().all(|g| g.how.is_none()), "Only what a lot yields says how it came")?;
     require(d.used.iter().all(|g| g.how.is_none()), "Only what a lot yields says how it came")?;
     require(kind == "open" || d.plant.iter().chain(&d.traded).all(|p| p.wear == 0), "Only an opening balance has wear behind it")?;

@@ -169,14 +169,14 @@ case("304", "304-mining", "A trip that cost 50 cr lands 24 ore and 16 gas, witho
      ("use", {"goods": [good("fuel", 10)], "from": AURORA, "into": [into("trip-1", "fuel")]}),
      ("yield", {"goods": [good("ore", 24), good("gas", 16)], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
 
-case("304", "304-mission-and-ore", "A mission trip cost 46 cr, pays 200 cr and finds ore worth 30 cr", "46 × 200 ÷ 230 = 40 to the mission, 6 to the ore",
-     {"cr equity:opening": -146_00, "cr asset:cash place=treasury": 300_00, "cr asset:stock place=aurora item=ore": 6_00,
+case("304", "304-mission-and-ore", "A mission trip cost 46 cr, pays 200 cr and finds 5 silver ore with a bid of 6 cr", "Worth 200 and 30. 46 × 200 ÷ 230 = 40 to the mission, 6 to the ore",
+     {"cr equity:opening": -146_00, "cr asset:cash place=treasury": 300_00, "cr asset:stock place=aurora item=silver-ore": 6_00,
       "cr expense:fuel place=aurora lot=trip-1 purpose=search": 40_00, "cr revenue:service:mission place=aurora lot=trip-1 purpose=search party=empire": -200_00},
      start(goods=[good("fuel", 10, 46_00, **AURORA)]),
      ("begin", {"as": "run"}, {**AURORA, "lot": "trip-1", "purpose": "search"}),
      ("use", {"goods": [good("fuel", 10)], "from": AURORA, "into": [into("trip-1", "fuel")]}),
      ("earn", {"services": [line("mission")], "by": [cash(200_00)]}, {"lot": "trip-1", "party": "empire"}),
-     ("yield", {"goods": [good("ore", 5, weight="3000")], "into": [line("kind", weight="20000")], "to": AURORA, "final": True}, {"lot": "trip-1"}))
+     ("yield", {"goods": [good("silver-ore", 5)], "into": [line("kind", weight="20000")], "to": AURORA, "final": True}, {"lot": "trip-1"}))
 
 case("304", "304-empty-trip", "A search burns 9 cr of fuel and 3 cr of supplies and finds nothing", "12 cr of cost: fuel 9, supplies 3",
      {"cr equity:opening": -112_00, "cr asset:cash place=treasury": 100_00, "cr expense:fuel place=aurora lot=trip-1 purpose=search": 9_00,
@@ -404,12 +404,12 @@ case("403.1", "403-gravel", "A trip of 50 cr brings 10 crystals and 40 gravel. T
      ("use", {"goods": [good("fuel", 10)], "from": AURORA, "into": [into("trip-1", "fuel")]}),
      ("yield", {"goods": [good("crystal", 10), good("gravel", 40)], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
 
-case("403.1", "403-depth", "A trip of 50 cr brings 10 pearls and 40 gravel. The only bid, 10 cr, is for 4 pearls", "4 pearls take 40. The other 10 go to 6 pearls and 40 gravel: 10 × 6 ÷ 46 = 1.30 and 8.70",
-     {"cr equity:opening": -150_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=foundry item=pearl": 41_30, "cr asset:stock place=foundry item=gravel": 8_70},
+case("403.1", "403-depth", "A trip of 50 cr brings 10 pearls and 44 gravel. The only bid, 10 cr, is for 4 pearls", "4 pearls take 40. The other 10 go to 6 pearls and 44 gravel: 10 × 6 ÷ 50 = 1.20 and 8.80",
+     {"cr equity:opening": -150_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=foundry item=pearl": 41_20, "cr asset:stock place=foundry item=gravel": 8_80},
      start(goods=[good("fuel", 10, 50_00, **AURORA)]),
      ("begin", {"as": "run"}, {**QUARRY, "lot": "trip-1", "purpose": "mining"}),
      ("use", {"goods": [good("fuel", 10)], "from": AURORA, "into": [into("trip-1", "fuel")]}),
-     ("yield", {"goods": [good("pearl", 10), good("gravel", 40)], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
+     ("yield", {"goods": [good("pearl", 10), good("gravel", 44)], "to": FOUNDRY, "final": True}, {"lot": "trip-1"}))
 
 case("403.1", "403-no-bid", "A job of 48 cr makes 2 scrap with a bid of 2 cr and 10 beams that nobody bids for", "Scrap 2 × 2 = 4, beams 48 − 4 = 44",
      {"cr equity:opening": -148_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=foundry item=beam": 44_00, "cr asset:stock place=foundry item=scrap": 4_00},

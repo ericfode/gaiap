@@ -135,7 +135,6 @@
         "item": {"$ref": "#/$defs/name"},
         "units": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]},
         "amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]},
-        "weight": {"$ref": "#/$defs/natural"},
         "how": {"enum": ["made", "mined", "salvaged", "looted", "given", "landed"]},
         "of": {"$ref": "#/$defs/name"},
         "place": {"$ref": "#/$defs/maybe"},

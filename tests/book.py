@@ -51,6 +51,10 @@ def goods(item, units, amount=False, **rest):
     return {**line, **rest}
 
 
+def quote(item, price, depth=1000, at=1, side="bid", place="aurora"):
+    return {"item": item, "place": place, "side": side, "price": str(price), "depth": None if depth is None else str(depth), "atMs": str(at)}
+
+
 def lines(rows):
     return "".join(json.dumps(row) + "\n" for row in rows)
 
@@ -179,17 +183,22 @@ class Kinds(Case):
             "cr liability:payable:retained bill-1 vega": -90, "cr asset:stock aurora ore": 660, "cr asset:stock aurora gas": 330})
         self.expect(entries, {"item:ore held:free aurora": 10, "item:ore in:bought aurora vega": -10,
                               "item:gas held:free aurora": 5, "item:gas in:bought aurora vega": -5})
-        heavy = {**data, "goods": [goods("ore", 10, 600, weight="1"), goods("gas", 5, 300, weight="2")]}
-        entries = self.book([START, event("b", "buy", 10, heavy, {"place": "aurora", "party": "vega"})])
-        self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 630)
-        self.assertEqual(balances(entries)["cr asset:stock aurora gas"], 360)
-        some = {**data, "goods": [goods("ore", 10, None, weight="1"), goods("gas", 5, weight="2")], "total": "300", "by": [CASH]}
-        entries = self.book([START, event("b", "buy", 10, some, {"place": "aurora", "party": "vega"})])
-        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99610, "cr asset:stock aurora ore": 30, "cr asset:stock aurora gas": 360})
 
-    def test_buy_a_bundle_split_on_stated_weights(self):
-        entries = self.book([START, event("b", "buy", 10, {
-            "goods": [goods("ore", 1, weight="1"), goods("gas", 1, weight="1")], "total": "101", "by": [CASH]}, {"place": "aurora"})])
+    def test_charges_on_goods_without_a_price_are_shared_like_a_price(self):
+        fees = [{"as": "fee", "amount": "30"}, {"as": "freight", "amount": "60"}]
+
+        def costs(lines, *quotes, **rest):
+            entries = self.book([START, event("b", "buy", 10, {"goods": lines, "charges": fees, "by": [CASH], **rest}, {"place": "aurora"})], quotes=list(quotes))
+            return [balances(entries).get(f"cr asset:{name}", 0) for name in ("stock aurora ore", "stock aurora gas", "plant aurora hauler ship-1")]
+        half = [goods("ore", 10, None), goods("gas", 5, 300)]
+        self.assertEqual(costs(half), [60, 330, 0])
+        self.assertEqual(costs(half, quote("gas", 60, side="ask")), [0, 390, 0])
+        self.assertEqual(costs(half, quote("gas", 60)), [60, 330, 0])
+        self.assertEqual(costs([goods("ore", 10, 0), goods("gas", 5, 0)]), [60, 30, 0])
+        self.assertEqual(costs([goods("ore", 10, None)], plant=[{"lot": "ship-1", "item": "hauler", "amount": "50"}]), [40, 0, 100])
+
+    def test_buy_a_bundle_for_one_price(self):
+        entries = self.book([START, event("b", "buy", 10, {"goods": [goods("ore", 1), goods("gas", 1)], "total": "101", "by": [CASH]}, {"place": "aurora"})])
         self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 51)
         self.assertEqual(balances(entries)["cr asset:stock aurora gas"], 50)
 
@@ -231,13 +240,13 @@ class Kinds(Case):
         entries = self.book([
             START,
             event("b", "buy", 1, {"goods": [goods("water", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
-            event("s", "sell", 2, {"goods": [goods("water", 2, weight="1")],
-                                   "services": [{"as": "berth", "weight": "2"}, {"as": "unearned", "lot": "stay-1", "weight": "1"}],
+            event("s", "sell", 2, {"goods": [goods("water", 2)],
+                                   "services": [{"as": "berth", "weight": "400"}, {"as": "unearned", "lot": "stay-1", "weight": "200"}],
                                    "total": "802", "by": [{"as": "receivable", "lot": "inv-1", "dueMs": "99"}]},
                   {"place": "aurora", "party": "guest-1"}),
             event("e", "earn", 3, {"services": [{"as": "berth"}], "by": [{"as": "unearned", "lot": "stay-1", "amount": "200"}]},
                   {"place": "aurora", "party": "guest-1"}),
-            event("c", "collect", 4, {"from": [{"as": "receivable", "lot": "inv-1"}], "to": [{**CASH, "amount": "802"}]}, {"party": "guest-1"})])
+            event("c", "collect", 4, {"from": [{"as": "receivable", "lot": "inv-1"}], "to": [{**CASH, "amount": "802"}]}, {"party": "guest-1"})], quotes=[quote("water", 100)])
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 99802, "cr asset:stock aurora water": 800,
             "cr expense:goods aurora water guest-1": 200, "cr revenue:goods aurora water guest-1": -201,
@@ -286,7 +295,7 @@ class Kinds(Case):
                             "cr equity:contributed": -1000})
         self.expect(ended, {}, "count")
 
-    def test_job_takes_inputs_and_shares_cost_by_weights(self):
+    def test_job_takes_inputs_and_shares_its_cost(self):
         entries = self.book([
             START,
             event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "foundry"}),
@@ -294,16 +303,14 @@ class Kinds(Case):
                   {"lot": "job-1", "place": "foundry", "purpose": "plates", "actor": "pilot-1"}),
             event("w", "spend", 3, {"by": [{"as": "payable:stipend", "lot": "pay-1", "party": "pilot-1", "amount": "200"}],
                                     "into": [{"to": "job-1", "as": "labor"}]}),
-            event("y", "yield", 4, {"used": [goods("ore", 5)], "goods": [goods("plate", 4, weight="9"), goods("slag", 1, weight="1")],
-                                    "left": "4"}, {"lot": "job-1", "actor": "pilot-1"}),
-            event("z", "yield", 5, {"used": [goods("ore", 2)], "goods": [goods("plate", 1, weight="3")],
-                                    "into": [{"as": "waste", "weight": "1"}], "left": "1"}, {"lot": "job-1"}),
-            event("c", "close", 6, {"to": {"place": "foundry"}, "into": [{"as": "idle"}]}, {"lot": "job-1"}),
-        ])
+            event("y", "yield", 4, {"used": [goods("ore", 5)], "goods": [goods("plate", 4), goods("slag", 1)], "left": "2"}, {"lot": "job-1", "actor": "pilot-1"}),
+            event("z", "yield", 5, {"used": [goods("ore", 2)], "goods": [goods("plate", 1)], "left": "1"}, {"lot": "job-1"}),
+            event("c", "close", 6, {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "3"}, {"as": "idle", "weight": "1"}]}, {"lot": "job-1"}),
+        ], quotes=[quote("plate", 900), quote("slag", 400)])
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 99000, "cr liability:payable:stipend pay-1 pilot-1": -200,
-            "cr asset:stock foundry ore": 300, "cr asset:stock foundry plate": 450 + 240, "cr asset:stock foundry slag": 50,
-            "cr expense:waste foundry job-1 plates": 80, "cr expense:idle foundry job-1 plates": 80})
+            "cr asset:stock foundry ore": 300, "cr asset:stock foundry plate": 450 + 200, "cr asset:stock foundry slag": 50,
+            "cr expense:waste foundry job-1 plates": 150, "cr expense:idle foundry job-1 plates": 50})
         self.expect(entries, {
             "item:ore held:free foundry": 3, "item:ore in:bought foundry": -10, "item:ore out:spent foundry job-1 plates": 2,
             "item:ore out:spent foundry job-1 plates pilot-1": 5, "item:plate held:free foundry": 5,
@@ -569,8 +576,8 @@ class Kinds(Case):
             "item:core in:bought borealis": -1, "item:core out:spent borealis station-build": 1, "item:core in:salvaged borealis station-1": -1,
             "item:core held:free borealis": 1, "item:station in:made borealis station-1": -1, "item:station out:spent borealis station-1": 1},
             "item:core", "item:station")
-        shared = {"goods": [goods("core", 1, weight="3"), goods("plate", 5, weight="1")], "final": True}
-        entries = self.book(station + [event("t", "yield", 9, shared, {"lot": "station-1"})])
+        shared = {"goods": [goods("core", 1), goods("plate", 5)], "final": True}
+        entries = self.book(station + [event("t", "yield", 9, shared, {"lot": "station-1"})], quotes=[quote("core", 30000), quote("plate", 2000)])
         self.assertEqual({key: value for key, value in balances(entries, ["cr"]).items() if "stock" in key},
                          {"cr asset:stock borealis core": 12000, "cr asset:stock borealis plate": 4000})
 
@@ -578,8 +585,8 @@ class Kinds(Case):
         entries = self.book([
             START, event("r", "begin", 1, {"as": "run"}, {"lot": "raid-1", "place": "aurora", "purpose": "war"}),
             event("s", "spend", 2, {"by": [{**CASH, "amount": "80"}], "into": [{"to": "raid-1", "as": "supplies"}]}),
-            event("y", "yield", 3, {"how": "looted", "plant": [{"lot": "ship-9", "item": "scout", "weight": "3"}],
-                                    "goods": [goods("ore", 5, weight="1")], "final": True, "to": {"place": "aurora"}}, {"lot": "raid-1", "party": "vega"})])
+            event("y", "yield", 3, {"how": "looted", "plant": [{"lot": "ship-9", "item": "scout", "weight": "300"}],
+                                    "goods": [goods("ore", 5)], "final": True, "to": {"place": "aurora"}}, {"lot": "raid-1", "party": "vega"})], quotes=[quote("ore", 20)])
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99920, "cr asset:plant aurora scout ship-9": 60,
                               "cr asset:stock aurora ore": 20})
         self.expect(entries, {"item:scout in:looted aurora ship-9 war vega": -1, "item:scout held:service aurora ship-9": 1,
@@ -594,12 +601,12 @@ class Kinds(Case):
                               "cr asset:stock foundry plate": 5000})
         self.expect(entries, {"item:ore in:bought foundry": -20, "item:ore out:sold foundry vega": 10, "item:ore held:free foundry": 10,
                               "item:plate in:bought foundry vega": -8, "item:plate held:free foundry": 8})
-        rich = event("x", "buy", 2, {"goods": [goods("plate", 3, weight="2"), goods("gas", 3, weight="1")], "give": [goods("ore", 10)],
+        rich = event("x", "buy", 2, {"goods": [goods("plate", 3), goods("gas", 3)], "give": [goods("ore", 10)],
                                      "back": [{**CASH, "amount": "4500"}]}, {"place": "foundry", "party": "vega"})
         self.expect(self.book(stock + [rich]), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 96500, "cr asset:stock foundry ore": 4000, "cr revenue:goods foundry ore vega": -500})
         poor = {**rich, "data": {**rich["data"], "back": [{**CASH, "amount": "1000"}]}}
-        self.expect(self.book(stock + [poor]), {
+        self.expect(self.book(stock + [poor], quotes=[quote("plate", 200, side="ask"), quote("gas", 100, side="ask")]), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:stock foundry ore": 4000, "cr asset:stock foundry plate": 2000,
             "cr asset:stock foundry gas": 1000})
 
@@ -631,17 +638,18 @@ class Kinds(Case):
         self.expect(self.book(rows), {"cr equity:opening": -100000, "cr asset:cash treasury": 105000, "cr revenue:grant aurora game": -5000})
 
     def test_a_swap_says_where_the_excess_goes_even_when_money_is_added(self):
-        rows = lambda back: [
+        swapped = lambda back: self.book([
             START, event("b", "buy", 1, {"goods": [goods("ore", 10, 6000)], "by": [CASH]}, {"place": "aurora"}),
-            event("x", "buy", 2, {"goods": [goods("plate", 3, weight="2"), goods("gas", 3, weight="1")], "give": [goods("ore", 5)], "charges": [{"as": "fee", "amount": "50"}],
-                                  "by": [{**CASH, "amount": "1000"}, {"as": "grant"}], "back": [{**CASH, "place": "aurora", "amount": str(back)}]}, {"place": "aurora"})]
-        self.expect(self.book(rows(3950)), {
+            event("x", "buy", 2, {"goods": [goods("plate", 3), goods("gas", 3)], "give": [goods("ore", 5)], "charges": [{"as": "fee", "amount": "50"}],
+                                  "by": [{**CASH, "amount": "1000"}, {"as": "grant"}], "back": [{**CASH, "place": "aurora", "amount": str(back)}]}, {"place": "aurora"})],
+            quotes=[quote("plate", 200, side="ask"), quote("gas", 100, side="ask")])
+        self.expect(swapped(3950), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 3950, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 33,
             "cr asset:stock aurora gas": 17})
-        self.expect(self.book(rows(3500)), {
+        self.expect(swapped(3500), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 3500, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 300 + 33,
             "cr asset:stock aurora gas": 150 + 17})
-        self.expect(self.book(rows(4100)), {
+        self.expect(swapped(4100), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 93000, "cr asset:cash aurora": 4100, "cr asset:stock aurora ore": 3000, "cr asset:stock aurora plate": 33,
             "cr asset:stock aurora gas": 17, "cr revenue:grant aurora": -150})
 
@@ -673,9 +681,9 @@ class Kinds(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 98700, "cr asset:stock aurora fuel": 100,
             "cr expense:fuel aurora trip-1 search": 900, "cr expense:supplies aurora trip-1 search": 300})
         paid = event("e", "earn", 4, {"services": [{"as": "mission"}], "by": [{**CASH, "amount": "20000"}]}, {"lot": "trip-1"})
-        found = event("y", "yield", 4, {"goods": [goods("ore", 6, weight="3000")], "into": [{"as": "kind", "weight": "20000"}], "final": True,
+        found = event("y", "yield", 4, {"goods": [goods("ore", 6)], "into": [{"as": "kind", "weight": "20000"}], "final": True,
                                         "to": {"place": "aurora"}}, {"lot": "trip-1"})
-        entries = self.book(rows + [paid, found])
+        entries = self.book(rows + [paid, found], quotes=[quote("ore", 500)])
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 118700, "cr asset:stock aurora fuel": 100, "cr asset:stock aurora ore": 157,
             "cr expense:fuel aurora trip-1 search": 782, "cr expense:supplies aurora trip-1 search": 261,
@@ -738,7 +746,7 @@ class Kinds(Case):
             event("r", "use", 3, {"goods": [goods("ore", 20)], "from": {"lot": "job-1"}}, {"lot": "job-1"})]
         ore = lambda extra: {key: value for key, value in balances(self.book(rows + extra), ["item:ore"]).items() if "bought" not in key}
         self.assertEqual(ore([]), {"item:ore held:reserved foundry job-1": 10, "item:ore held:job foundry job-1": 20})
-        half = event("y", "yield", 4, {"goods": [goods("plate", 1, weight="1")], "left": "3"}, {"lot": "job-1"})
+        half = event("y", "yield", 4, {"goods": [goods("plate", 1)], "left": "3"}, {"lot": "job-1"})
         self.assertEqual(ore([half]), {"item:ore held:reserved foundry job-1": 10, "item:ore held:job foundry job-1": 15, "item:ore out:spent foundry job-1": 5})
         self.assertEqual(balances(self.book(rows + [half]), ["cr"]), {
             "cr equity:opening": -100000, "cr asset:cash treasury": 97000, "cr asset:stock foundry ore job-1": 1000, "cr asset:wip foundry job-1": 1500,
@@ -1034,7 +1042,7 @@ class Back(Case):
         around = [*self.trip(1, 2, "aurora", "borealis", 10, 800), *self.trip(2, 5, "borealis", "quarry", 10, 500), *self.trip(3, 9, "quarry", "aurora", 10, 400)]
         self.assertEqual(self.costs([self.OWN, *around]), {"aurora": 3000, "freight": 800 + 500 + 400})
         self.assertEqual(self.costs([self.OWN, *self.trip(1, 2, "aurora", "aurora", 10, 500)]), {"aurora": 3000, "freight": 500})
-        lands = {"how": "landed", "goods": [goods("crate", 6, place="borealis", weight="6"), goods("crate", 4, place="aurora", weight="4")], "final": True}
+        lands = {"how": "landed", "goods": [goods("crate", 6, place="borealis"), goods("crate", 4, place="aurora")], "final": True}
         self.assertEqual(self.costs([self.OWN, *self.trip(1, 2, "aurora", "aurora", 10, 1000)[:2], event("y", "yield", 5, lands, {"lot": "haul-1"})]),
                          {"borealis": 1800 + 600, "aurora": 1200, "freight": 400})
 
@@ -1107,9 +1115,6 @@ class Back(Case):
 class Prices(Case):
     AURORA = {"to": {"place": "aurora"}, "final": True}
 
-    def quote(self, item, price, depth=1000, at=1, side="bid", place="aurora"):
-        return {"item": item, "place": place, "side": side, "price": str(price), "depth": None if depth is None else str(depth), "atMs": str(at)}
-
     def trip(self, cost, data, *quotes, time=4, goods_aboard=(), **policy):
         aboard = {"goods": list(goods_aboard), "from": {"place": "quarry"}} if goods_aboard else {}
         rows = [START, event("r", "begin", 2, {"as": "run", **aboard}, {"lot": "trip-1", "place": "quarry"}),
@@ -1134,48 +1139,44 @@ class Prices(Case):
 
     def test_the_rows_of_the_standard(self):
         self.assertEqual(self.lands(5000, [goods("ore", 24), goods("gas", 16)]), {"ore": (3000, 0), "gas": (2000, 0)})
-        crystals = self.quote("crystal", 1000, 10)
-        for weights in ({}, {"weight": "7"}):
-            self.assertEqual(self.lands(5000, [goods("crystal", 10, **weights), goods("gravel", 40, **weights)], crystals), {"crystal": (5000, 0), "gravel": (0, 40)})
-        self.assertEqual(self.lands(4800, [goods("scrap", 2), goods("plate", 10)], self.quote("scrap", 200)), {"scrap": (400, 0), "plate": (4400, 0)})
+        self.assertEqual(self.lands(5000, [goods("crystal", 10), goods("gravel", 40)], quote("crystal", 1000, 10)), {"crystal": (5000, 0), "gravel": (0, 40)})
+        self.assertEqual(self.lands(5000, [goods("pearl", 10), goods("gravel", 44)], quote("pearl", 1000, 4)), {"pearl": (4120, 0), "gravel": (880, 0)})
+        self.assertEqual(self.lands(4800, [goods("scrap", 2), goods("plate", 10)], quote("scrap", 200)), {"scrap": (400, 0), "plate": (4400, 0)})
         entries = self.book([START, event("e", "earn", 1, {"services": [{"as": "meal", "amount": "2000"}, {"as": "trip", "amount": "8000"}, {"as": "advice"}],
                                                           "by": [{**CASH, "amount": "15000"}]}, {"party": "guests"})])
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 115000, "cr revenue:service:meal guests": -2000,
                               "cr revenue:service:trip guests": -8000, "cr revenue:service:advice guests": -5000})
 
     def test_credits_of_the_same_trip_take_part_with_their_amount(self):
-        ore = lambda credits, **weight: {"goods": [goods("ore", 5, **weight)], "into": [{"as": "kind", "weight": str(credits)}], **self.AURORA}
-        price = self.quote("ore", 600)
-        self.assertEqual(self.trip(4600, ore(20000), price), {"ore": (600, 0), "expense": (4000, 0)})
-        self.assertEqual(self.trip(4600, ore(20000, weight="9"), price), {"ore": (600, 0), "expense": (4000, 0)})
-        self.assertEqual(self.trip(4600, ore(20000, weight="3000")), {"ore": (600, 0), "expense": (4000, 0)})
+        ore = lambda credits: {"goods": [goods("ore", 5)], "into": [{"as": "kind", "weight": str(credits)}], **self.AURORA}
+        self.assertEqual(self.trip(4600, ore(20000), quote("ore", 600)), {"ore": (600, 0), "expense": (4000, 0)})
         self.assertEqual(self.trip(4600, ore(20000)), {"ore": (0, 5), "expense": (4600, 0)})
         self.assertEqual(self.trip(4600, ore(2000)), {"ore": (2600, 0), "expense": (2000, 0)})
 
     def test_a_price_reaches_as_far_as_its_depth(self):
-        both, four = [goods("crystal", 10), goods("gravel", 40)], self.quote("crystal", 1000, 4)
+        both, four = [goods("crystal", 10), goods("gravel", 40)], quote("crystal", 1000, 4)
         self.assertEqual(self.lands(5000, both, four), {"crystal": (4000 + 130, 0), "gravel": (870, 0)})
         self.assertEqual(self.lands(3000, both, four), {"crystal": (3000, 6), "gravel": (0, 40)})
         self.assertEqual(self.lands(4000, both, four), {"crystal": (4000, 6), "gravel": (0, 40)})
-        prices = [self.quote("crystal", 1000, 100), self.quote("crystal", 1200, 3, place="borealis"), self.quote("ore", 500, 90)]
+        prices = [quote("crystal", 1000, 100), quote("crystal", 1200, 3, place="borealis"), quote("ore", 500, 90)]
         self.assertEqual(self.lands(7800, [goods("crystal", 10), goods("ore", 10)], *prices), {"crystal": (5300, 0), "ore": (2500, 0)})
-        for nothing in (self.quote("crystal", 1000, None), self.quote("crystal", 1000, 0), self.quote("crystal", 0, 9), self.quote("crystal", 1000, side="ask")):
+        for nothing in (quote("crystal", 1000, None), quote("crystal", 1000, 0), quote("crystal", 0, 9), quote("crystal", 1000, side="ask")):
             self.assertEqual(self.lands(5000, both, nothing), {"crystal": (1000, 0), "gravel": (4000, 0)})
 
     def test_a_kind_on_two_lines_shares_its_price(self):
         brings = [goods("crystal", 6), goods("crystal", 4, place="borealis"), goods("gravel", 10)]
-        self.assertEqual(self.lands(6000, brings, self.quote("crystal", 1000, 5)), {"crystal": (3000 + 200, 0), "borealis crystal": (2000 + 133, 0), "gravel": (667, 0)})
-        self.assertEqual(self.lands(3000, brings, self.quote("crystal", 1000, 5)), {"crystal": (1800, 3), "borealis crystal": (1200, 2), "gravel": (0, 10)})
+        self.assertEqual(self.lands(6000, brings, quote("crystal", 1000, 5)), {"crystal": (3000 + 200, 0), "borealis crystal": (2000 + 133, 0), "gravel": (667, 0)})
+        self.assertEqual(self.lands(3000, brings, quote("crystal", 1000, 5)), {"crystal": (1800, 3), "borealis crystal": (1200, 2), "gravel": (0, 10)})
 
     def test_one_kind_needs_no_price(self):
-        few = self.quote("crystal", 1000, 4)
+        few = quote("crystal", 1000, 4)
         self.assertEqual(self.lands(3000, [goods("crystal", 10)], few), {"crystal": (3000, 0)})
         self.assertEqual(self.lands(3000, [goods("crystal", 6), goods("crystal", 4, place="borealis")], few), {"crystal": (1800, 0), "borealis crystal": (1200, 0)})
 
     def test_a_price_is_good_for_a_day(self):
         both, day = [goods("crystal", 10), goods("gravel", 40)], 86400000
         priced, bare = {"crystal": (5000, 0), "gravel": (0, 40)}, {"crystal": (1000, 0), "gravel": (4000, 0)}
-        crystals = lambda at, depth=10, **rest: self.quote("crystal", 1000, depth, at, **rest)
+        crystals = lambda at, depth=10, **rest: quote("crystal", 1000, depth, at, **rest)
         self.assertEqual(self.lands(5000, both, crystals(10), time=10), priced)
         self.assertEqual(self.lands(5000, both, crystals(10), time=10 + day), priced)
         self.assertEqual(self.lands(5000, both, crystals(10), time=11 + day), bare)
@@ -1185,7 +1186,7 @@ class Prices(Case):
         self.assertEqual(self.lands(5000, both, crystals(5), crystals(9, None, place="borealis"), time=10), priced)
 
     def test_a_policy_says_how_long_a_price_is_good(self):
-        both, crystals = [goods("crystal", 10), goods("gravel", 40)], self.quote("crystal", 1000, 10, 4)
+        both, crystals = [goods("crystal", 10), goods("gravel", 40)], quote("crystal", 1000, 10, 4)
         trial = self.run_book([START], limits={"freshMs": "9"})
         if "limits" in trial.stderr:
             self.skipTest("this policy has no limits yet")
@@ -1193,7 +1194,7 @@ class Prices(Case):
         self.assertEqual(self.lands(5000, both, crystals, time=14, limits={"freshMs": "9"}), {"crystal": (1000, 0), "gravel": (4000, 0)})
 
     def test_what_is_bought_is_shared_by_asks_and_what_is_sold_by_bids(self):
-        prices = [self.quote("water", 1000, side="ask"), self.quote("tea", 2000, side="ask"), self.quote("water", 1000), self.quote("tea", 2500)]
+        prices = [quote("water", 1000, side="ask"), quote("tea", 2000, side="ask"), quote("water", 1000), quote("tea", 2500)]
         pair = [goods("water", 4), goods("tea", 2)]
         bought = lambda total, lines, *quotes, **rest: self.piles([START, event("b", "buy", 2, {"goods": lines, "total": str(total), "by": [CASH], **rest}, {"place": "aurora"})], quotes)
         self.assertEqual(bought(9600, pair, *prices), {"water": (4800, 0), "tea": (4800, 0)})
@@ -1201,10 +1202,8 @@ class Prices(Case):
         badge = [*pair, goods("badge", 1)]
         self.assertEqual(bought(9600, badge, *prices), {"water": (4000, 0), "tea": (4000, 0), "badge": (1600, 0)})
         self.assertEqual(bought(6000, badge, *prices, charges=[{"as": "fee", "amount": "80"}]), {"water": (3040, 0), "tea": (3040, 0), "badge": (0, 1)})
-        self.assertEqual(bought(6000, [goods("water", 4, weight="1"), goods("tea", 2, weight="1"), goods("badge", 1, weight="8")], *prices, charges=[{"as": "fee", "amount": "80"}]),
-                         {"water": (3040, 0), "tea": (3040, 0), "badge": (0, 1)})
         ship = {"plant": [{"lot": "ship-1", "item": "hauler"}]}
-        self.assertEqual(bought(9600, pair[:1], *prices, self.quote("hauler", 8000, 1, side="ask"), **ship), {"water": (3200, 0), "hauler ship-1": (6400, 0)})
+        self.assertEqual(bought(9600, pair[:1], *prices, quote("hauler", 8000, 1, side="ask"), **ship), {"water": (3200, 0), "hauler ship-1": (6400, 0)})
         rows = [START, event("b", "buy", 1, {"goods": [goods("water", 4, 40), goods("tea", 2, 60)], "by": [CASH]}, {"place": "aurora"}),
                 event("s", "sell", 2, {"goods": pair, "by": [{**CASH, "amount": "9000"}]}, {"place": "aurora"})]
         sold = lambda *quotes: [amount for key, amount in sorted(balances(self.book(rows, quotes=list(quotes))).items()) if " revenue:goods " in key]
@@ -1212,19 +1211,16 @@ class Prices(Case):
 
     def test_what_is_still_to_come_waits_for_its_part(self):
         parts = {"goods": [goods("plate", 8), goods("scrap", 2)], "to": {"place": "aurora"}, "left": "10"}
-        self.assertEqual(self.trip(9600, parts, self.quote("plate", 750), self.quote("scrap", 200)), {"plate": (4500, 0), "scrap": (300, 0), "asset": (4800, 0)})
+        self.assertEqual(self.trip(9600, parts, quote("plate", 750), quote("scrap", 200)), {"plate": (4500, 0), "scrap": (300, 0), "asset": (4800, 0)})
         self.assertEqual(self.trip(9600, parts), {"plate": (3840, 0), "scrap": (960, 0), "asset": (4800, 0)})
-        done = {**parts, "goods": [goods("plate", 8, weight="3"), goods("scrap", 2, weight="1")], "left": "8"}
-        self.assertEqual(self.trip(9600, done, self.quote("plate", 750), self.quote("scrap", 200)), {"plate": (3000, 0), "scrap": (200, 0), "asset": (6400, 0)})
-
-    def test_what_takes_no_share_has_no_price(self):
-        weighed = [goods("crystal", 10, weight="5"), goods("gravel", 40, weight="0")]
-        self.assertEqual(self.lands(5000, weighed), {"crystal": (5000, 0), "gravel": (0, 40)})
-        self.assertEqual(self.lands(5000, weighed, self.quote("crystal", 1000), self.quote("gravel", 250)), {"crystal": (2500, 0), "gravel": (2500, 0)})
+        ship = lambda name, **weight: {"lot": name, "item": "hauler", "place": "aurora", **weight}
+        self.assertEqual(self.trip(9600, {"how": "looted", "plant": [ship("ship-1", weight="6000"), ship("ship-2", weight="3000")], "left": "3000"}),
+                         {"hauler ship-1": (4800, 0), "hauler ship-2": (2400, 0), "asset": (2400, 0)})
+        self.assertEqual(self.trip(9600, {"how": "looted", "plant": [ship("ship-1")], "left": "2"}), {"hauler ship-1": (3200, 0), "asset": (6400, 0)})
 
     def test_a_ship_takes_part_with_its_price_or_what_its_parts_cost(self):
         prize = lambda **line: {"goods": [goods("scrap", 4)], "plant": [{"lot": "ship-9", "item": "hauler", **line}], "how": "looted", **self.AURORA}
-        scrap, hauler = self.quote("scrap", 500), self.quote("hauler", 8000, 1)
+        scrap, hauler = quote("scrap", 500), quote("hauler", 8000, 1)
         shared = {"scrap": (1000, 0), "hauler ship-9": (4000, 0)}
         self.assertEqual(self.trip(5000, prize(place="aurora"), scrap, hauler), shared)
         self.assertEqual(self.trip(5000, prize(place="aurora", weight="8000"), scrap), shared)
@@ -1233,29 +1229,28 @@ class Prices(Case):
 
     def test_own_goods_on_board_take_part_with_what_they_cost(self):
         own = event("own", "gain", 1, {"how": "contributed", "goods": [goods("plate", 10, 4800), goods("crate", 20, 4000), goods("shell", 6, None)]}, {"place": "quarry"})
-        def landed(*quotes, load=(("plate", 10), ("crate", 20)), **weights):
+        def landed(*quotes, load=(("plate", 10), ("crate", 20))):
             rows = [START, own, event("r", "begin", 2, {"as": "run", "goods": [goods(*one) for one in load], "from": {"place": "quarry"}}, {"lot": "trip-1", "place": "quarry"}),
                     event("s", "spend", 3, {"by": [{**CASH, "amount": "1200"}], "into": [{"to": "trip-1", "as": "fuel"}]}),
-                    event("y", "yield", 4, {"how": "landed", "goods": [goods(item, units, **({"weight": weights[item]} if weights else {})) for item, units in load], **self.AURORA}, {"lot": "trip-1"})]
+                    event("y", "yield", 4, {"how": "landed", "goods": [goods(*one) for one in load], **self.AURORA}, {"lot": "trip-1"})]
             return self.piles(rows, quotes)
-        self.assertEqual(landed(self.quote("plate", 800)), {"plate": (4800 + 800, 0), "crate": (4000 + 400, 0)})
-        self.assertEqual(landed(self.quote("plate", 800, 5)), {"plate": (4800 + 738, 0), "crate": (4000 + 462, 0)})
+        self.assertEqual(landed(quote("plate", 800)), {"plate": (4800 + 800, 0), "crate": (4000 + 400, 0)})
+        self.assertEqual(landed(quote("plate", 800, 5)), {"plate": (4800 + 738, 0), "crate": (4000 + 462, 0)})
         self.assertEqual(landed(), {"plate": (4800 + 400, 0), "crate": (4000 + 800, 0)})
-        self.assertEqual(landed(plate="1", crate="3"), {"plate": (4800 + 300, 0), "crate": (4000 + 900, 0)})
-        self.assertEqual(landed(self.quote("plate", 800), load=(("plate", 10), ("shell", 6))), {"plate": (4800 + 1200, 0), "shell": (0, 6)})
+        self.assertEqual(landed(quote("plate", 800), load=(("plate", 10), ("shell", 6))), {"plate": (4800 + 1200, 0), "shell": (0, 6)})
 
     def test_unpriced_inputs_add_to_what_took_nothing(self):
         rows = [START, event("a", "buy", 1, {"goods": [goods("ore", 20, 4000)], "by": [CASH]}, {"place": "foundry"}),
                 event("b", "gain", 1, {"how": "mined", "goods": [goods("ore", 10, None)]}, {"place": "foundry"}),
                 event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 30)], "from": {"place": "foundry"}}, {"lot": "job-1", "place": "foundry"}),
                 event("y", "yield", 3, {"used": [goods("ore", 30)], "goods": [goods("crystal", 10), goods("gravel", 5)], **self.AURORA}, {"lot": "job-1"})]
-        self.assertEqual(self.piles(rows, [self.quote("crystal", 10000, 4)]), {"crystal": (4000, 6 + 2), "gravel": (0, 5)})
-        self.assertEqual(self.piles(rows, [self.quote("crystal", 500, 4)]), {"crystal": (2000 + 1091, 4), "gravel": (909, 2)})
+        self.assertEqual(self.piles(rows, [quote("crystal", 10000, 4)]), {"crystal": (4000, 6 + 2), "gravel": (0, 5)})
+        self.assertEqual(self.piles(rows, [quote("crystal", 500, 4)]), {"crystal": (2000 + 1091, 4), "gravel": (909, 2)})
 
     def test_an_event_without_a_time_knows_no_price(self):
         lines = {"goods": [goods("water", 4), goods("tea", 2)], "total": "9600", "by": [CASH]}
         blind = {**event("b", "buy", None, lines, {"place": "aurora"}), "observedMs": "9", "admittedMs": "9"}
-        entries = self.book([START, blind], quotes=[self.quote("water", 1000, side="ask"), self.quote("tea", 2000, side="ask")])
+        entries = self.book([START, blind], quotes=[quote("water", 1000, side="ask"), quote("tea", 2000, side="ask")])
         self.assertEqual([move["amount"] for move in entries[1]["moves"]], ["6400", "3200", "4", "2"])
 
 
@@ -1277,8 +1272,8 @@ class Unknown(Case):
             START, event("a", "buy", 1, {"goods": [goods("ore", 6, 600), goods("coal", 5, 50)], "by": [CASH]}, {"place": "foundry"}),
             event("b", "gain", 2, {"how": "mined", "goods": [goods("ore", 4, None)]}, {"place": "foundry"}),
             event("o", "begin", 3, {"as": "job", "goods": [goods("ore", 10), goods("coal", 5)], "from": {"place": "foundry"}}, {"lot": "job-1", "place": "foundry"}),
-            event("y", "yield", 4, {"used": [goods("ore", 10), goods("coal", 5)], "goods": [goods("plate", 3, weight="1"), goods("slag", 2, weight="0")],
-                                    "final": True}, {"lot": "job-1"})])
+            event("y", "yield", 4, {"used": [goods("ore", 10), goods("coal", 5)], "goods": [goods("plate", 3), goods("slag", 2)], "final": True}, {"lot": "job-1"})],
+            quotes=[quote("plate", 1000)])
         self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99350, "cr asset:stock foundry plate": 650})
         self.expect(entries, {"unpriced:plate held:free foundry": 2, "unpriced:plate in:made foundry job-1": -2,
                               "unpriced:slag held:free foundry": 2, "unpriced:slag in:made foundry job-1": -2}, "unpriced:plate", "unpriced:slag")
@@ -1728,6 +1723,7 @@ class Refused(Case):
             "null units": (event("x", "buy", 5, {"goods": [goods("ore", None, 5)], "by": [CASH]}), "Goods need at least one unit"),
             "sums": (event("x", "sell", 5, sale, {"place": "aurora"}), "The lines add up to 9, not to 10"),
             "total": (event("x", "sell", 5, {**sale, "total": "11"}, {"place": "aurora"}), "The lines add up to 9, not to 11"),
+            "zero total": (event("x", "buy", 5, {"goods": [goods("ore", 2)], "total": "0", "by": [CASH]}, {"place": "aurora"}), "A total is a positive amount"),
             "silent": (event("x", "spend", 5, {"by": [CASH], "into": [{"as": "fee"}]}), "Neither side says how much"),
             "two silent": (event("x", "spend", 5, {"by": [{**CASH, "amount": "9"}], "into": [{"as": "fee"}, {"as": "fuel"}]}), "need weights"),
             "zero weights": (self.spend(into={"as": "fee", "weight": "0"}), "The weights add up to zero"),
@@ -1813,7 +1809,7 @@ class Refused(Case):
         feed = event("f", "spend", 3, {"by": [{**CASH, "amount": "9"}]}, {"lot": "job-1"})
         shut = event("c", "close", 3, {"to": {"place": "foundry"}}, {"lot": "job-1"})
         at = {"lot": "job-1"}
-        plates = {"goods": [goods("plate", 1)]}
+        plates, hull = {"goods": [goods("plate", 1)]}, {"lot": "ship-1", "item": "hauler"}
         self.refuses({
             "no lot": (event("x", "yield", 5, {**plates, "final": True}, {"place": "foundry"}), "A yield event names its lot in at"),
             "never begun": (event("x", "yield", 5, {**plates, "final": True}, {"lot": "job-9"}), "job-9 has not begun"),
@@ -1822,9 +1818,13 @@ class Refused(Case):
             "final and left": (event("x", "yield", 5, {**plates, "final": True, "left": "2"}, at), "Say either final or how much is left"),
             "neither final nor left": (event("x", "yield", 5, plates, at), "Say either final or how much is left"),
             "nothing left": (event("x", "yield", 5, {**plates, "left": "0"}, at), "Nothing left to come means final"),
-            "one weight": (event("x", "yield", 5, {"goods": [goods("plate", 1, weight="4"), goods("slag", 1)], "left": "2"}, at), "Lines without an amount need weights"),
-            "one weight and nothing left": (event("x", "yield", 5, {"goods": [goods("plate", 1, weight="4"), goods("slag", 1)], "final": True}, at), "Lines without an amount need weights"),
-            "a ship without weight": (event("x", "yield", 5, {"goods": [goods("plate", 1)], "plant": [{"lot": "ship-1", "item": "hauler"}], "left": "2"}, at), "Lines without an amount need weights"),
+            "a weight for goods": (event("x", "yield", 5, {"goods": [goods("plate", 1, weight="4"), goods("slag", 1)], "final": True}, at),
+                                   "goods: Goods share by price or by units. Leave the weight out"),
+            "one weight": (event("x", "yield", 5, {"plant": [{**hull, "weight": "4"}, {**hull, "lot": "ship-2"}], "left": "2"}, at), "Lines without an amount need weights"),
+            "one weight and nothing left": (event("x", "yield", 5, {"plant": [{**hull, "weight": "4"}, {**hull, "lot": "ship-2"}], "final": True}, at), "Lines without an amount need weights"),
+            "a ship without weight": (event("x", "yield", 5, {**plates, "plant": [hull], "final": True}, at), "Lines without an amount need weights"),
+            "goods and a ship with more to come": (event("x", "yield", 5, {**plates, "plant": [{**hull, "weight": "4"}], "left": "2"}, at),
+                                                   "While more is to come, goods and other things need events of their own"),
             "final with goods inside": (event("x", "yield", 5, {**plates, "final": True}, at), "job-1 still holds 5 of item:ore"),
             "outcome": (event("x", "yield", 5, {"how": "wished", **plates, "left": "2"}, at), "Goods cannot be wished"),
             "vague source": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}]}, at), "Say in from whether the ore comes out of job-1"),
@@ -1895,7 +1895,7 @@ class Refused(Case):
         self.refuses({
             "with a price": (swap(goods("ore", 2), amount=30), "What you give decides this cost. Leave the amount out"),
             "given at a price": (swap(goods("ore", 2, 30)), "The books work out this cost"),
-            "given with a weight": (swap(goods("ore", 2, weight="1")), "Only what shares an amount has a weight"),
+            "given with a weight": (swap({"lot": "ship-1", "weight": "1"}), "Only what shares an amount has a weight"),
             "an unknown price on top": (event("x", "buy", 5, {"goods": [goods("gas", 3)], "give": [goods("ore", 2)], "by": [CASH]}, at),
                                         "Neither side says how much")}, [ore])
 
@@ -1914,11 +1914,12 @@ class Refused(Case):
             "stock of nothing": (self.spend(into={"as": "stock"}, at=at), "Stock needs an item"),
             "two sums": (event("x", "pay", 5, {"from": [cash], "to": [{"as": "payable", "lot": "bill-1", "amount": "8"}]}), "The lines add up to 8, not to 9"),
             "opening without an amount": (event("x", "open", 5, {"into": [{"as": "fee"}, {"as": "fuel", "amount": "9"}]}, at), "An amount is missing"),
-            "weight that shares nothing": (event("x", "move", 5, {"goods": [goods("ore", 1, weight="1")], "to": {"place": "quarry"}}, at),
+            "asset with an amount and a weight": (event("x", "buy", 5, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "9", "weight": "1"}], "by": [cash]}, at),
+                                                  "plant: Say an amount or a weight, not both"),
+            "weight that shares nothing": (event("x", "move", 5, {"plant": [{"lot": "ship-1", "weight": "1"}], "to": {"place": "quarry"}}, at),
                                            "Only what shares an amount has a weight"),
             "way it came": (buy([goods("ore", 1, how="made")]), "Only what a lot yields says how it came"),
             "charges on nothing": (event("x", "buy", 5, {"charges": [{"as": "fee", "amount": "9"}], "by": [cash]}, at), "Charges need the goods they were paid for"),
-            "charges without a price": (buy([goods("ore", 1, None), goods("gas", 1, 8)], charges=[{"as": "fee", "amount": "1"}]), "Charges on goods without a price need weights"),
             "new asset with wear": (event("x", "buy", 5, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": "9", "wear": "1"}], "by": [cash]}, at),
                                     "Only an opening balance has wear behind it"),
             "old asset with a life": (event("x", "sell", 5, {"plant": [{"lot": "ship-1", "amount": "9", "residual": "1"}], "by": [cash]}, at),
@@ -2429,8 +2430,7 @@ class Oracle:
             seen = [old + new for old, new in zip(seen, rounded(reached, mine))]
             worth = [old + new for old, new in zip(worth, rounded(value, mine))]
         if not any(seen):
-            weights = [int(row["weight"]) for row in rows] if "weight" in rows[0] else units
-            return [(part, 0) for part in rounded(amount, weights)]
+            return [(part, 0) for part in rounded(amount, units)]
         free = [0 if cost is not None else count - known for count, known, cost in zip(units, seen, costs)]
         worth = [value + near(cost or 0, count, count - known) for value, cost, count, known in zip(worth, costs, units, seen)]
         if amount <= sum(worth) or not any(free):
@@ -2729,8 +2729,7 @@ def world(pick, size):
         name, place, item, units = f"e{index:03}", pick.choice(places), pick.choice(items), pick.randint(1, 12)
         kind = pick.choice(["buy", "buy", "buy", "gain", "sell", "sell", "move", "use", "lose", "spend", "count", "gap", "job", "haul", "haul"])
         at, amount = {"place": place}, pick.randint(1, 3000)
-        weighed = lambda *lines: [{**line, "weight": str(pick.randint(1, 9))} for line in lines] if pick.random() < 0.3 else list(lines)
-        bundle = {"goods": weighed(goods(item, units), goods(pick.choice(["gem", "gas", "ore"]), pick.randint(1, 5))), "total": str(amount), "by": [CASH]}
+        bundle = {"goods": [goods(item, units), goods(pick.choice(["gem", "gas", "ore"]), pick.randint(1, 5))], "total": str(amount), "by": [CASH]}
         if kind in ("buy", "sell") and pick.random() < 0.3:
             data = bundle
         elif kind == "buy":
@@ -2762,8 +2761,8 @@ def world(pick, size):
             found = pick.choice([0, 0, pick.randint(1, 5)])
             parts = [units] if units == 1 or pick.random() < 0.6 else [units // 3 + 1, units - units // 3 - 1]
             landed = [goods(item, part, how="landed", **({} if len(parts) == 1 else {"place": pick.choice(places)})) for part in parts if part]
-            landed = weighed(*landed, *[goods("gem", found, how="mined")] * bool(found))
-            made = weighed(goods("plate", pick.randint(1, 5)), *[goods("slag", found)] * bool(found))
+            landed += [goods("gem", found, how="mined")] * bool(found)
+            made = [goods("plate", pick.randint(1, 5)), *[goods("slag", found)] * bool(found)]
             done = {"used": [goods(item, units)], "goods": made} if kind == "job" else {"goods": landed, "to": {"place": pick.choice(places)}}
             rows.append(event(name + "c", "yield", end, {**done, "final": True}, {"lot": lot}, known=end + pick.randint(0, 40)))
             data = {"as": "job" if kind == "job" else "run", "goods": [goods(item, units)], "from": {"place": place}}
@@ -2857,7 +2856,7 @@ class Bazaar:
         self.add("use", t(), {"goods": [goods("fuel", self.pick.randint(1, 8))], "from": {"place": "aurora"}}, {"lot": lot, **at})
         self.add("spend", t(), {"by": [{"as": "payable:stipend", "lot": self.name("pay"), "party": "pilot-2", "amount": self.some(90)}],
                                 "into": [{"to": lot, "as": "labor"}]}, at)
-        self.add("yield", t(), {"goods": [goods("ore", 7, weight="7"), goods("gas", 3, weight="1")], "left": "4", "to": {"place": "quarry"}}, {"lot": lot, **at})
+        self.add("yield", t(), {"goods": [goods("ore", 7), goods("gas", 3)], "left": "4", "to": {"place": "quarry"}}, {"lot": lot, **at})
         self.add("yield", t(), {"goods": [goods("ore", 5)], "final": True, "to": {"place": "quarry"}}, {"lot": lot, **at})
 
     def job(self, t):
@@ -2865,8 +2864,7 @@ class Bazaar:
         self.add("begin", t(), {"as": "job", "goods": [goods("ore", 16), goods("fuel", 2)], "from": {"place": "foundry"}}, {"lot": lot, "place": "foundry", "purpose": "plates"})
         self.add("use", t(), {"goods": [goods("ore", 4)], "from": {"lot": lot}}, {"lot": lot}, solid=True)
         self.add("impair", t(), {"plant": [{"lot": lot, "amount": self.some(9)}], "cause": "price"})
-        self.add("yield", t(), {"used": [goods("ore", 6), goods("fuel", 1)], "goods": [goods("plate", 2, weight="5"), goods("slag", 1, weight="0")],
-                                "into": [{"as": "waste", "weight": "1"}], "left": "6"}, {"lot": lot})
+        self.add("yield", t(), {"used": [goods("ore", 6), goods("fuel", 1)], "goods": [goods("plate", 2), goods("slag", 1)], "left": "6"}, {"lot": lot})
         if self.pick.random() < 0.7:
             self.add("close", t(), {"to": {"place": "foundry"}, "into": [{"as": "waste", "weight": "1"}, {"as": "idle", "weight": "2"}]}, {"lot": lot})
 
@@ -2921,7 +2919,7 @@ class Bazaar:
         place, at = self.place(), {"party": "vega", "purpose": "trade"}
         self.add("gain", t(), {"how": self.pick.choice(["given", "mined"]), "goods": [goods("ore", 40, None)]}, {"place": place}, solid=True)
         self.add("gain", t(), {"how": "contributed", "goods": [goods("ore", 3, 100)]}, {"place": place, "party": "pilot-9"})
-        self.add("buy", t(), {"goods": [goods("plate", 7, weight="2"), goods("gas", 3, weight="1")], "give": [goods("ore", 11), goods("kit", 1)],
+        self.add("buy", t(), {"goods": [goods("plate", 7), goods("gas", 3)], "give": [goods("ore", 11), goods("kit", 1)],
                               self.pick.choice(["by", "back"]): [CASH | {"amount": self.some(200)}]}, {"place": place, **at})
         sale = self.add("sell", t(), {"goods": [goods("ore", 9, 700)], "by": [CASH]}, {"place": place, **at}, solid=True)
         self.add("buy", t(), {"goods": [goods("ore", self.pick.randint(1, 5), self.pick.randint(1, 900), of=sale)], "by": [CASH]}, {"place": "borealis", **at})
@@ -2943,7 +2941,7 @@ class Bazaar:
             lambda: self.add("lose", t(1), {"cause": "raid", "plant": [{"lot": lot}]}),
             lambda: self.add("close", t(1), {"to": {"place": place}}, {"lot": lot}),
             lambda: self.add("close", t(1), {"into": [{"as": "disposal", "weight": "2"}, {"as": "distributed", "weight": "1"}]}, {"lot": lot}),
-            lambda: self.add("yield", t(1), {"goods": [goods("steel", 5, weight="3")], "into": [{"as": "disposal", "weight": "1"}], "final": True}, {"lot": lot}),
+            lambda: self.add("yield", t(1), {"goods": [goods("steel", 5)], "into": [{"as": "disposal", "weight": self.some(500)}], "final": True}, {"lot": lot}),
             lambda: self.add("buy", t(1), {"goods": [goods("gas", 5)], "give": [{"lot": lot}], "back": [CASH | {"amount": self.some(900)}]}, {"place": place}),
             lambda: None])()
 
@@ -2959,9 +2957,12 @@ class Bazaar:
         self.add("begin", t(), {"as": "run"}, {"lot": lot, "place": "aurora", "purpose": "search"})
         self.add("use", t(), {"goods": [goods("fuel", 3)], "from": {"place": "aurora"}, "into": [{"to": lot, "as": "fuel"}]}, solid=True)
         self.add("spend", t(), {"by": [CASH | {"amount": self.some(99)}], "into": [{"to": lot, "as": "supplies"}]})
-        found = self.pick.choice([goods("glass", 2, weight="3"), goods("glass", 2, None)])
-        self.add("yield", t(), {"how": "given", "goods": [found], "into": [{"as": "kind", "weight": "9"}], "left": "4", "to": {"place": "aurora"}}, {"lot": lot})
-        self.add("close", t(), {"into": [{"as": "kind"}]}, {"lot": lot})
+        found = {"how": "given", "goods": [self.pick.choice([goods("glass", 2), goods("glass", 2, None)])], "to": {"place": "aurora"}}
+        if self.pick.random() < 0.5:
+            self.add("yield", t(), {**found, "into": [{"as": "kind", "weight": self.some(300)}], "final": True}, {"lot": lot})
+        else:
+            self.add("yield", t(), {**found, "left": "4"}, {"lot": lot})
+            self.add("close", t(), {"into": [{"as": "kind"}]}, {"lot": lot})
 
     def lease(self, t):
         lot, at = self.name("permit"), {"place": self.place(), "party": "guild", "purpose": "water"}
@@ -3074,21 +3075,21 @@ class Random(Case):
         seen, tried = set(), 0
         for seed in range(150):
             pick = random.Random(7000 + seed)
-            pools = pick.choice(["place", "entity"])
+            rules = {"pools": pick.choice(["place", "entity"]), "quotes": market(pick)}
             rows = Bazaar(pick).tell(pick.randint(1, 9))
-            with self.subTest(seed=seed, pools=pools):
-                full = self.book(rows, pools=pools)
+            with self.subTest(seed=seed, pools=rules["pools"]):
+                full = self.book(rows, **rules)
                 text = lines(full).replace(" ", "")
                 seen |= {row["kind"] for row in rows}
                 moments = sorted({int(row["admittedMs"]) for row in rows})
                 for until in pick.sample(moments, min(3, len(moments))):
-                    first = self.run_book(self.known(rows, until), pools=pools)
+                    first = self.run_book(self.known(rows, until), **rules)
                     if first.returncode == 0:
-                        self.assertEqual(first.stdout + self.raw(rows, prior=first.stdout, pools=pools), text)
+                        self.assertEqual(first.stdout + self.raw(rows, prior=first.stdout, **rules), text)
                         tried += 1
                 at_once = [{**row, "admittedMs": str(moments[-1])} for row in rows]
                 pick.shuffle(at_once)
-                fresh = self.book(at_once, pools=pools)
+                fresh = self.book(at_once, **rules)
                 self.assertEqual(balances(fresh), balances(full))
                 self.assertEqual(gross(fresh), gross(full))
         self.assertGreater(tried, 200)

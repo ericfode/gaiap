@@ -4,7 +4,7 @@ use ledger::policy::Quote;
 use tally::split;
 use wire::R;
 use crate::books::{MOST, share};
-use crate::shape::{Goods, Line, Price};
+use crate::shape::{Goods, Line, Plant, Price};
 
 const UNSAID: &str = "Lines without an amount need weights";
 
@@ -40,13 +40,18 @@ pub struct Part {
 
 impl Taker {
     pub fn goods(g: &Goods) -> Taker {
-        Taker { price: g.price, cost: None, item: g.item, units: g.units.unwrap_or(0), weight: g.weight, solid: false, seen: 0, worth: 0 }
+        Taker { price: g.price, cost: None, item: g.item, units: g.units.unwrap_or(0), weight: None, solid: false, seen: 0, worth: 0 }
     }
 
-    pub fn asset(g: &Goods) -> Taker { Taker { solid: true, ..Taker::goods(g) } }
+    pub fn asset(p: &Plant) -> Taker { Taker { weight: p.weight, solid: true, ..Taker::goods(&p.goods) } }
 
     pub fn line(line: &Line) -> Taker {
         Taker { price: line.price, cost: None, item: NONE, units: 1, weight: line.weight, solid: true, seen: 0, worth: 0 }
+    }
+
+    pub fn silent(self) -> Taker {
+        let paid = Some(self.price.known()).filter(|paid| self.solid && *paid > 0);
+        Taker { price: Price::Silent, weight: self.weight.or(paid), ..self }
     }
 
     fn value(&self, alone: bool) -> R<u64> {
@@ -128,7 +133,9 @@ pub fn rest(takers: &[Taker], total: Option<u64>, more: bool) -> R<u64> {
 }
 
 pub fn weigh(open: &[Taker]) -> R<u64> {
-    let bare = open.iter().all(|t| t.weight.is_none()) && (open.len() == 1 || open.iter().all(|t| !t.solid));
+    let solid = open.iter().filter(|t| t.solid).count();
+    require([0, open.len()].contains(&solid), "While more is to come, goods and other things need events of their own")?;
+    let bare = solid == 0 || open.len() == 1 && open[0].weight.is_none();
     require(bare || open.iter().all(|t| t.weight.is_some()), UNSAID)?;
     Ok(open.iter().map(|t| t.weight.unwrap_or(t.units)).sum())
 }
@@ -146,10 +153,7 @@ pub fn fill(takers: &[Taker], amount: u64, open: &[Taker]) -> R<Vec<Part>> {
 
 fn portions(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
     if takers.is_empty() { return Ok(Vec::new()); }
-    let priced = takers.iter().any(|t| t.seen > 0);
-    if !priced && takers.iter().all(|t| t.weight.is_some()) { return stated(takers, amount); }
-    require(priced || takers.iter().all(|t| t.solid || t.weight.is_none()), UNSAID)?;
-    let known = priced || takers.iter().any(|t| t.solid);
+    let known = takers.iter().any(|t| t.solid || t.seen > 0);
     let (mut worths, mut free) = (Vec::new(), Vec::new());
     for taker in takers {
         worths.push(if known { taker.value(takers.len() == 1)? } else { 0 });
@@ -163,12 +167,6 @@ fn portions(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
     }
     let more = divided((amount as u128 - sum) as u64, &free)?;
     Ok(more.into_iter().zip(worths).map(|(more, worth)| Part { amount: more + worth, blank: 0 }).collect())
-}
-
-fn stated(takers: &[Taker], amount: u64) -> R<Vec<Part>> {
-    let weights: Vec<u64> = takers.iter().map(|t| t.weight.unwrap_or(0)).collect();
-    let blank = |t: &Taker| if t.weight == Some(0) && amount > 0 { t.units } else { 0 };
-    Ok(takers.iter().zip(divided(amount, &weights)?).map(|(t, amount)| Part { amount, blank: blank(t) }).collect())
 }
 
 fn divided(amount: u64, weights: &[u64]) -> R<Vec<u64>> { split(amount, weights).ok_or_else(|| "The weights add up to zero".to_string()) }

@@ -196,7 +196,7 @@ fn takers(b: &mut Books, d: &Deed, ways: &[String], inside: Hold) -> R<Vec<Taker
         }
         out.push(taker);
     }
-    out.extend(d.plant.iter().map(|p| Taker::asset(&p.goods)));
+    out.extend(d.plant.iter().map(Taker::asset));
     out.extend(d.into.iter().map(Taker::line));
     Ok(out)
 }

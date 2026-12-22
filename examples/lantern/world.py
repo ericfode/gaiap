@@ -105,15 +105,14 @@ class Lantern:
 
     def ship(self, number, depart, arrive, craft, plates, lamps=0):
         lot, at = f"trip-{number}", "purpose=sell-plates actor=pilot-4"
-        load = [("plate", plates, 10)] + ([("lamp", lamps, 20)] if lamps else [])
-        self.tell(f"{lot}-start", depart, "begin", {"as": "run", "goods": [good(item, units) for item, units, _ in load], "from": FOUNDRY}, f"{at} lot={lot}",
-                  {f"foundry {item}": -units for item, units, _ in load})
+        load = [("plate", plates)] + ([("lamp", lamps)] if lamps else [])
+        self.tell(f"{lot}-start", depart, "begin", {"as": "run", "goods": [good(item, units) for item, units in load], "from": FOUNDRY}, f"{at} lot={lot}",
+                  {f"foundry {item}": -units for item, units in load})
         self.fuel(lot, depart, 5, "foundry", at)
         self.wear(lot, depart, craft, 1, at)
         if arrive:
-            landed = [good(item, units, weight=str(units * price)) for item, units, price in load] if lamps else [good("plate", plates)]
-            self.tell(f"{lot}-land", arrive, "yield", {"how": "landed", "goods": landed, "to": BOREALIS, "final": True}, f"{at} lot={lot}",
-                      {f"borealis {item}": units for item, units, _ in load})
+            self.tell(f"{lot}-land", arrive, "yield", {"how": "landed", "goods": [good(item, units) for item, units in load], "to": BOREALIS, "final": True}, f"{at} lot={lot}",
+                      {f"borealis {item}": units for item, units in load})
 
     def sell(self, name, when, item, units, price, fee, purpose, posted=None):
         at, purse, paid = f"place=borealis purpose={purpose} actor=pilot-4 party=vega", "wallet:pilot-4", posted or (price, fee)

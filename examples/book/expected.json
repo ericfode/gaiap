@@ -169,7 +169,7 @@
  },
  "304-mission-and-ore": {
   "cr asset:cash place=treasury": "30000",
-  "cr asset:stock place=aurora item=ore": "600",
+  "cr asset:stock place=aurora item=silver-ore": "600",
   "cr equity:opening": "-14600",
   "cr expense:fuel place=aurora lot=trip-1 purpose=search": "4000",
   "cr revenue:service:mission place=aurora lot=trip-1 purpose=search party=empire": "-20000"
@@ -385,8 +385,8 @@
  },
  "403-depth": {
   "cr asset:cash place=treasury": "10000",
-  "cr asset:stock place=foundry item=gravel": "870",
-  "cr asset:stock place=foundry item=pearl": "4130",
+  "cr asset:stock place=foundry item=gravel": "880",
+  "cr asset:stock place=foundry item=pearl": "4120",
   "cr equity:opening": "-15000"
  },
  "403-no-bid": {

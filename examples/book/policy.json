@@ -238,6 +238,30 @@
    "atMs": "0"
   },
   {
+   "item": "silver-ore",
+   "place": "aurora",
+   "side": "bid",
+   "price": "600",
+   "depth": "100",
+   "atMs": "0"
+  },
+  {
+   "item": "wreck",
+   "place": "aurora",
+   "side": "bid",
+   "price": "5000",
+   "depth": "5",
+   "atMs": "0"
+  },
+  {
+   "item": "module",
+   "place": "aurora",
+   "side": "bid",
+   "price": "5000",
+   "depth": "20",
+   "atMs": "0"
+  },
+  {
    "item": "water",
    "place": "aurora",
    "side": "ask",

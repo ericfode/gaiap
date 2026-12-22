@@ -50,7 +50,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 303 | A pool of 10 cost 60 cr and 4 of its units have no price. 5 are sold for 50 cr | Known cost 30, 2 of the 5 sold are unpriced, 2 stay | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |
 | 303 | 10 ore that cost 40 cr and 10 cr go for 8 plates | The plates cost 40 + 10 = 50 | [303-barter](cases/303-barter.ndjson) |
 | 304 | A trip that cost 50 cr lands 24 ore and 16 gas, without prices | Ore 50 × 24 ÷ 40 = 30, gas 20 | [304-mining](cases/304-mining.ndjson) |
-| 304 | A mission trip cost 46 cr, pays 200 cr and finds ore worth 30 cr | 46 × 200 ÷ 230 = 40 to the mission, 6 to the ore | [304-mission-and-ore](cases/304-mission-and-ore.ndjson) |
+| 304 | A mission trip cost 46 cr, pays 200 cr and finds 5 silver ore with a bid of 6 cr | Worth 200 and 30. 46 × 200 ÷ 230 = 40 to the mission, 6 to the ore | [304-mission-and-ore](cases/304-mission-and-ore.ndjson) |
 | 304 | A search burns 9 cr of fuel and 3 cr of supplies and finds nothing | 12 cr of cost: fuel 9, supplies 3 | [304-empty-trip](cases/304-empty-trip.ndjson) |
 | 305 | A job of 48 cr makes 8 plates and 2 scrap. The bids are 7.50 and 2 cr | Worth 60 and 4. Plates 48 × 60 ÷ 64 = 45, scrap 3 | [305-by-product](cases/305-by-product.ndjson) |
 | 305 | A facility costs 60 cr a day for 12 normal runs and does 8 | 60 × 8 ÷ 12 = 40 into goods, 20 idle | [305-idle-capacity](cases/305-idle-capacity.ndjson) |
@@ -81,7 +81,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 317 | 10 plates that cost 80 cr go to a friend for 100 cr. Ten days later they come back for 101 cr, as agreed | Not sold. Stock stays 80, the 100 are a loan, 101 − 100 = 1 is interest | [317-sold-for-ten-days](cases/317-sold-for-ten-days.ndjson) |
 | 318 | A job took in 70 cr nine days ago. Cancelling would return goods of 25 cr | Carry 25, waste 70 − 25 = 45 | [318-stuck-job](cases/318-stuck-job.ndjson) |
 | 403.1 | A trip of 50 cr brings 10 crystals and 40 gravel. The bid for a crystal is 10 cr, nobody bids for gravel | The crystals are worth 100, so they take all 50. The gravel is unpriced | [403-gravel](cases/403-gravel.ndjson) |
-| 403.1 | A trip of 50 cr brings 10 pearls and 40 gravel. The only bid, 10 cr, is for 4 pearls | 4 pearls take 40. The other 10 go to 6 pearls and 40 gravel: 10 × 6 ÷ 46 = 1.30 and 8.70 | [403-depth](cases/403-depth.ndjson) |
+| 403.1 | A trip of 50 cr brings 10 pearls and 44 gravel. The only bid, 10 cr, is for 4 pearls | 4 pearls take 40. The other 10 go to 6 pearls and 44 gravel: 10 × 6 ÷ 50 = 1.20 and 8.80 | [403-depth](cases/403-depth.ndjson) |
 | 403.1 | A job of 48 cr makes 2 scrap with a bid of 2 cr and 10 beams that nobody bids for | Scrap 2 × 2 = 4, beams 48 − 4 = 44 | [403-no-bid](cases/403-no-bid.ndjson) |
 | 403.1 | A meal of 20 cr, a trip of 80 cr and advice without a price are sold together for 150 cr | 20, 80 and 150 − 20 − 80 = 50 | [403-advice](cases/403-advice.ndjson) |
 | 403.1 | 4 water and 2 tea cost 96 cr together. The asks are 10 and 20 cr | Worth 40 and 40, so 96 × 40 ÷ 80 = 48 each | [403-one-price](cases/403-one-price.ndjson) |
@@ -188,7 +188,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 | Wear, by a rule others can check | `wear` | `asset:wear → expense:wear`<br/>`memo:life → memo:contra` | f127 |
 | Dismantle, or scrap a ship | `buy` + `yield` | `asset:cash → asset:plant`<br/>`in:bought → held:service`<br/>`asset:plant → asset:stock`<br/>`asset:plant → expense:impairment`<br/>`held:service → out:spent`<br/>`in:salvaged → held:free` | f128 to f129 |
 | Sell a ship, facility or station | `sell` | `asset:plant → asset:cash`<br/>`revenue:gain → asset:cash`<br/>`asset:cash → expense:fee`<br/>`held:service → out:sold` | f130 |
-| Buy a station with everything in it. One price for all of it. The water takes part with its ask, the others with the worth in `weight` | `buy` | `asset:cash → asset:plant`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:service`<br/>`in:bought → held:free` | f131 |
+| Buy a station with everything in it. One price for all of it. The water takes part with its ask, the others with the cost of their materials in `weight` | `buy` | `asset:cash → asset:plant`<br/>`asset:cash → asset:stock`<br/>`in:bought → held:service`<br/>`in:bought → held:free` | f131 |
 | Deliver a captured ship | `begin` + `use` + `yield` | `asset:stock → asset:wip`<br/>`held:free → out:used`<br/>`asset:wip → asset:plant`<br/>`in:looted → held:service` | f132 to f134 |
 | Launch a drone or set a beacon. Recalled, it goes back | `begin` + `close` | `asset:stock → asset:plant`<br/>`held:free → held:service`<br/>`asset:plant → asset:stock`<br/>`held:service → held:free` | f135 to f136 |
 | Lay a mine, fire ammunition | `use` | `asset:stock → expense:supplies`<br/>`held:free → out:used` | f137 |
