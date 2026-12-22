@@ -7,10 +7,10 @@ use judge::{
 use wire::{J, R, file, n, obj, parse, s};
 
 const KINDS: [Kind; 7] = [Kind::Profit, Kind::Cash, Kind::Debt, Kind::Custody, Kind::Gaps, Kind::Control, Kind::Unexplained];
-const PREMISES: [Premise; 13] = [
-    Premise::FilesAuthentic, Premise::OnlyGrows, Premise::JoinedDates, Premise::ShortLag, Premise::CountsOnlyThis,
-    Premise::CountsAllOfThis, Premise::RosterComplete, Premise::ListDated, Premise::SameAmount, Premise::ListOnlyOurs,
-    Premise::ListComplete, Premise::PrivateWithin, Premise::AmountPossible,
+const PREMISES: [Premise; 14] = [
+    Premise::FilesAuthentic, Premise::ShortLag, Premise::JoinedDates, Premise::OnlyGrows, Premise::CounterDated,
+    Premise::CountsOnlyThis, Premise::CountsAllOfThis, Premise::RosterComplete, Premise::ListDated, Premise::SameAmount,
+    Premise::ListOnlyOurs, Premise::ListComplete, Premise::PrivateWithin, Premise::AmountPossible,
 ];
 const VERDICTS: [Verdict; 5] = [Verdict::Verified, Verdict::Contradicted, Verdict::Bounded, Verdict::Undetermined, Verdict::Conflict];
 const PRESENCES: [Presence; 3] = [Presence::Always, Presence::Sometimes, Presence::Never];

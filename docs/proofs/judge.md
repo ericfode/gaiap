@@ -280,7 +280,7 @@ The first file does not show `pilot-2`, who joined at 9. So it was made at 8, be
 - Without it the range can be too wide, never too narrow.
 - Files that leave no moment get a `conflict`.
 - In a period of one or two moments, two pilots of one file could need different moments. So the judge raises a slack of 0 to 1 there.
-- That the counters and the roster of a file show the same moment is a premise of the program that reads the files. Print it as `one-moment`.
+- That all counters and the roster of a file show one moment is a premise: `short-lag`.
 
 ### Rosters
 
@@ -396,10 +396,11 @@ A premise is what the reader must believe. `rule` prints the names next to each 
 
 | Name | It says | Needed for |
 |---|---|---|
-| `files-authentic` | The public files show, unchanged, what was true at the times they give. | Every file |
-| `counter-only-grows` | The counter never falls and is never reset. | Every counter |
+| `files-authentic` | The public files show, unchanged, what was true when they were made. | Every file |
+| `short-lag` | Each file shows one moment, no earlier than the first and no later than the last stated for it. | Every counter and every roster |
 | `joined-dates-true` | A roster's joined date is the start of an unbroken stay. | Every roster |
-| `short-lag` | The books and the counter date the same activity within the stated slack. | Every counter |
+| `counter-only-grows` | The counter never falls and is never reset. | Every counter |
+| `counter-dated-right` | The books and the counter date the same activity within the stated slack. | Every counter |
 | `counter-counts-only-this` | Everything the counter counts belongs to the claim. | The lower end of a counter |
 | `counter-counts-all-of-this` | Everything that belongs to the claim is counted by the counter. | The upper end of a counter |
 | `roster-complete` | Every stay of every member shows on some roster that was read. | The upper end of a counter, and `never` |
@@ -410,7 +411,8 @@ A premise is what the reader must believe. `rule` prints the names next to each 
 | `private-part-within` | The private part lies in the stated range. | Limits for private costs |
 | `amount-possible` | The amount lies in the range that was possible before any file was read. | A claim whose amount was limited before |
 
-- Each is a hypothesis of the model: `Premises.named`.
+- Nothing else is assumed. The fitting histories are exactly those that keep the premises in use: `Premises.named`.
+- The answers about members need only those that `roster_premises` returns: `Premises.roster-named`.
 - The caller grants `counter-counts-only-this`, `counter-counts-all-of-this` and `roster-complete` for the counter, and `list-names-only-ours` and `list-complete` for each list, or leaves them out. The others come with the file or the limit that is used.
 - A program that turns files into readings has premises of its own. Examples: a name is the right pilot, a page was kept as it was. The judge does not know them. Print them too.
 

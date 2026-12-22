@@ -1,20 +1,22 @@
 from Rattle.judge.specs.Evidence use Meets, stated
 from Rattle.judge.specs.Files use Possible, dated_as, stated_in
 from Rattle.judge.specs.History use Asked, Every, History, claimed, counter, grown, is_some, observe
-from Rattle.judge.specs.Looks use Dated
+from Rattle.judge.specs.Looks use Dated, all_apart, roll_rows, rosters_from
+from Rattle.judge.specs.Members use Rosters
 from Rattle.judge.specs.Posts use Lists, listed, solid
-from Rattle.judge.specs.Premises use Under, any, chosen, free, premises, some, sure, used, when
+from Rattle.judge.specs.Premises use Under, any, chosen, free, premises, roster_premises, roster_used, some, sure, used, when
 from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds
 from Rattle.judge.specs.Secrets use part_of, within
 from Rattle.judge.specs.Theorems.Cases use dated-some
 from Rattle.judge.specs.Theorems.Ranges use leb-yes
+from Rattle.judge.specs.Theorems.Rolls use attests
 from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-le
 from Rattle.judge.specs.Verdicts use Means
-from Rattle.judge.types use Claim, Evidence, Files, FilesAuthentic, Part, Posted, Premise, Row, Undetermined
+from Rattle.judge.types use Claim, Evidence, Files, FilesAuthentic, Looks, Part, Period, Posted, Premise, Row, ShortLag, Undetermined
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers
-from std.Path use subst
+from std.Path use subst, sym, ◌∙◌
 
 pub every-split : {A : Type 0} {Holds : A → Type 0} (xs ys : List A) → Every Holds (xs ++ ys) → Every Holds xs × Every Holds ys
 every-split [] _ rest = (tt, rest)
@@ -93,20 +95,23 @@ each-chosen ((test, premise) ∷ rest) all_hold =
 abbrev pub needs : Evidence → Claim → List (Bool × Premise)
 needs evidence claim = used (some evidence.rows) evidence.trust evidence.lists claim
 
-abbrev pub Said : Evidence → Claim → History → Type 0
-Said evidence claim history = Every (λ premise. Under premise evidence claim history) (chosen (needs evidence claim))
+abbrev pub Said : List Looks → Evidence → Claim → History → Type 0
+Said pilots evidence claim history = Every (λ premise. Under premise pilots evidence claim history) (chosen (needs evidence claim))
 
-abbrev pub Needed : Evidence → Claim → History → Type 0
-Needed evidence claim history = Every (λ pair. pair.0 ≡ true → Under pair.1 evidence claim history) (needs evidence claim)
+abbrev pub Needed : List Looks → Evidence → Claim → History → Type 0
+Needed pilots evidence claim history =
+    Every (λ pair. pair.0 ≡ true → Under pair.1 pilots evidence claim history) (needs evidence claim)
 
-pub meets-needed : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Needed evidence claim history
-meets-needed evidence claim history meets =
+pub meets-needed : (pilots : List Looks) (evidence : Evidence) (claim : Claim) (history : History)
+    → Dated pilots evidence.rows → Meets evidence claim history → Needed pilots evidence claim history
+meets-needed _ evidence claim history dated meets =
   let counter = meets.fits.counter in
   let lists = meets.fits.lists in
   let rows = evidence.rows in
   ((λ _. (counter.shown, every-map evidence.lists lists (λ _ one. one.shown))),
-  ((λ _. counter-grows evidence.metric history),
+  ((λ _. dated),
   ((λ is. counter.stays (asked rows is)),
+  ((λ _. counter-grows evidence.metric history),
   ((λ is. counter.clocks (asked rows is)),
   ((λ is. counter.only_this (asked rows (grind is)) (grind is)),
   ((λ is. counter.all_of_this (asked rows (grind is)) (grind is)),
@@ -117,10 +122,12 @@ meets-needed evidence claim history meets =
   ((λ _. every-map evidence.lists lists (λ _ one. one.all_of_this)),
   ((λ _. meets.private),
   ((λ _. meets.before),
-  tt)))))))))))))
+  tt))))))))))))))
 
-pub meets-said : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Said evidence claim history
-meets-said evidence claim history meets = chosen-each (needs evidence claim) (meets-needed evidence claim history meets)
+pub meets-said : (pilots : List Looks) (evidence : Evidence) (claim : Claim) (history : History)
+    → Dated pilots evidence.rows → Meets evidence claim history → Said pilots evidence claim history
+meets-said pilots evidence claim history dated meets =
+    chosen-each (needs evidence claim) (meets-needed pilots evidence claim history dated meets)
 
 pub lists-from : (evidence : Evidence) (history : History) (lists : List Posted)
     → Every (λ list. (listed list.metric history.acts ≡ solid list.posts) × Every (λ act. act.metric ≡ list.metric → 0 < act.counted → act.booked ≡ act.at) history.acts) lists
@@ -135,9 +142,10 @@ pub everyday : {Holds : Posted → Type 0} (lists : List Posted) → (some lists
 everyday [] _ = tt
 everyday (_ ∷ _) holds = holds refl
 
-pub needed-meets : (evidence : Evidence) (claim : Claim) (history : History) → Needed evidence claim history → Meets evidence claim history
-needed-meets evidence claim history
-    (authentic, (_, (joined, (lag, (only, (all, (roster, (dated, (same, (only_lists, (all_lists, (private, (before, _))))))))))))) =
+pub needed-meets : (pilots : List Looks) (evidence : Evidence) (claim : Claim) (history : History)
+    → Needed pilots evidence claim history → Meets evidence claim history
+needed-meets _ evidence claim history
+    (authentic, (_, (joined, (_, (lag, (only, (all, (roster, (dated, (same, (only_lists, (all_lists, (private, (before, _)))))))))))))) =
   let rows = evidence.rows in
   let shown_lists = everyday evidence.lists (λ is. (authentic (grind is)).1) in
   record {
@@ -167,22 +175,75 @@ needed-meets evidence claim history
     either true is _ = is refl
     either false _ isnt = isnt refl
 
-pub said-meets : (evidence : Evidence) (claim : Claim) (history : History) → Said evidence claim history → Meets evidence claim history
-said-meets evidence claim history all_said = needed-meets evidence claim history (each-chosen (needs evidence claim) all_said)
+pub said-meets : (pilots : List Looks) (evidence : Evidence) (claim : Claim) (history : History)
+    → Said pilots evidence claim history → Meets evidence claim history
+said-meets pilots evidence claim history all_said =
+    needed-meets pilots evidence claim history (each-chosen (needs evidence claim) all_said)
 
-pub named : (files : Files) (claim : Claim) (rows : List Row) (history : History) → Dated files.pilots rows
-    → Meets (dated_as files rows) claim history ↔ Every (λ premise. Under premise (dated_as files rows) claim history) (premises files claim)
-named files claim rows history dated =
-  let evidence = dated_as files rows in
-  subst (λ read. Meets evidence claim history
-            ↔ Every (λ premise. Under premise evidence claim history) (chosen (used read files.trust files.lists claim)))
-      (dated-some files.pilots rows dated) (meets-said evidence claim history, said-meets evidence claim history)
+pub undated : (pilots : List Looks) (rows : List Row) → some pilots ≡ false → (some pilots ≡ false → rows ≡ []) → Dated pilots rows
+undated [] [] _ _ = tt
+undated [] (_ ∷ _) _ bare = absurd (grind (bare refl))
+undated (_ ∷ _) _ isnt _ = absurd (grind isnt)
+
+pub said-dated : (files : Files) (claim : Claim) (rows : List Row) (history : History) → (some files.pilots ≡ false → rows ≡ [])
+    → Every (λ premise. Under premise files.pilots (dated_as files rows) claim history) (premises files claim) → Dated files.pilots rows
+said-dated files claim rows history bare all_said = go (some files.pilots) refl
+  where
+    go : (read : Bool) → some files.pilots ≡ read → Dated files.pilots rows
+    go true is =
+        let (_, (short, _)) = each-chosen (used (some files.pilots) files.trust files.lists claim) all_said in
+        short is
+    go false isnt = undated files.pilots rows isnt bare
+
+pub named : (files : Files) (claim : Claim) (rows : List Row) (history : History) → (some files.pilots ≡ false → rows ≡ [])
+    → Possible files claim (rows, history)
+      ↔ Every (λ premise. Under premise files.pilots (dated_as files rows) claim history) (premises files claim)
+named files claim rows history bare = (forth, back)
+  where
+    evidence : Evidence
+    evidence = dated_as files rows
+    Listing : Bool → Type 0
+    Listing read = Every (λ premise. Under premise files.pilots evidence claim history) (chosen (used read files.trust files.lists claim))
+    forth : Possible files claim (rows, history) → Listing (some files.pilots)
+    forth (dated, meets) = subst Listing (dated-some files.pilots rows dated) (meets-said files.pilots evidence claim history dated meets)
+    back : Listing (some files.pilots) → Possible files claim (rows, history)
+    back all_said =
+        let dated = said-dated files claim rows history bare all_said in
+        (dated, said-meets files.pilots evidence claim history (subst Listing (sym (dated-some files.pilots rows dated)) all_said))
+
+pub rolled-some : (complete : Bool) (pilots : List Looks) → some (roll_rows complete pilots) ≡ some pilots
+rolled-some _ [] = refl
+rolled-some _ (_ ∷ _) = refl
+
+pub roster-named : (p : Period) (pilots : List Looks) (evidence : Evidence) (claim : Claim) (history : History) → all_apart 0 pilots ≡ true
+    → (some pilots ≡ false → evidence.rows ≡ [])
+    → Every (λ premise. Under premise pilots evidence claim history) (roster_premises (rosters_from p evidence.trust.roster_complete pilots))
+    → Rosters (rosters_from p evidence.trust.roster_complete pilots) history
+roster-named p pilots evidence claim history order bare all_said = go (some pilots) refl
+  where
+    complete : Bool
+    complete = evidence.trust.roster_complete
+    known : Dated pilots evidence.rows → Rosters evidence history → Rosters (rosters_from p complete pilots) history
+    known = attests p complete pilots order evidence.metric evidence.period evidence.trust evidence.rows evidence.lists history refl
+    go : (read : Bool) → some pilots ≡ read → Rosters (rosters_from p complete pilots) history
+    go true is =
+        let (authentic, (short, (joined, (roster, _)))) = each-chosen (roster_used (rosters_from p complete pilots)) all_said in
+        let read = rolled-some complete pilots ∙ is in
+        known (short read) (record { shown = (authentic read).0; stays = λ _. joined read; roster_complete = roster })
+    go false isnt =
+        let (_, (_, (_, (roster, _)))) = each-chosen (roster_used (rosters_from p complete pilots)) all_said in
+        known (undated pilots evidence.rows isnt bare) (record {
+          shown = subst (λ rows. observe evidence.metric history rows ≡ rows) (sym (bare isnt)) refl;
+          stays = λ has_rows. absurd (subst Asked (bare isnt) has_rows);
+          roster_complete = roster
+        })
 
 pub open-bare : (files : Files) (claim : Claim)
     → Means (Possible files claim) (stated_in files claim) claim.before claim.says Undetermined
     → (amount : ℤ) → Holds claim.before amount
-    → (rows : List Row) × (history : History) × Dated files.pilots rows × Under FilesAuthentic (dated_as files rows) claim history
-      × (stated_in files claim (rows, history) ≡ amount)
+    → (rows : List Row) × (history : History)
+      × Under FilesAuthentic files.pilots (dated_as files rows) claim history
+      × Under ShortLag files.pilots (dated_as files rows) claim history × (stated_in files claim (rows, history) ≡ amount)
 open-bare files claim (_, _, silent) amount possible =
   let ((rows, history), (dated, meets), same) = silent amount possible in
-  (rows, history, dated, (meets.fits.counter.shown, every-map files.lists meets.fits.lists (λ _ one. one.shown)), same)
+  (rows, history, (meets.fits.counter.shown, every-map files.lists meets.fits.lists (λ _ one. one.shown)), dated, same)

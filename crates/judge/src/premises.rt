@@ -64,6 +64,7 @@ impl Evidence {
         let mut out = Vec::new();
         let rows = 0 < self.rows.len();
         keep(&mut out, rows, Premise::FilesAuthentic);
+        keep(&mut out, rows, Premise::ShortLag);
         keep(&mut out, rows, Premise::JoinedDates);
         keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);
         out
@@ -78,9 +79,10 @@ impl Files {
         let rows = 0 < self.pilots.len();
         let lists = 0 < self.lists.len();
         keep(&mut out, rows || lists, Premise::FilesAuthentic);
-        keep(&mut out, rows, Premise::OnlyGrows);
-        keep(&mut out, rows, Premise::JoinedDates);
         keep(&mut out, rows, Premise::ShortLag);
+        keep(&mut out, rows, Premise::JoinedDates);
+        keep(&mut out, rows, Premise::OnlyGrows);
+        keep(&mut out, rows, Premise::CounterDated);
         keep(&mut out, rows && self.trust.only_this, Premise::CountsOnlyThis);
         keep(&mut out, rows && self.trust.all_of_this, Premise::CountsAllOfThis);
         keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);

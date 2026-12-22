@@ -94,8 +94,8 @@ pub struct Act { pub metric: u64, pub who: u64, pub at: u128, pub booked: u128, 
 
 #[derive(Clone, Copy)]
 pub enum Premise {
-    FilesAuthentic, OnlyGrows, JoinedDates, ShortLag, CountsOnlyThis, CountsAllOfThis, RosterComplete, ListDated,
-    SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
+    FilesAuthentic, ShortLag, JoinedDates, OnlyGrows, CounterDated, CountsOnlyThis, CountsAllOfThis, RosterComplete,
+    ListDated, SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
 }
 
 #[derive(Clone, Copy)]

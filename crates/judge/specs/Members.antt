@@ -1,8 +1,6 @@
 from Rattle.judge.specs.History use Asked, Coherent, Explains, History, Listed, in_period, is_some, observe, total
-from Rattle.judge.specs.Premises use chosen, some
 from Rattle.judge.types use
-    Always, Evidence, FilesAuthentic, JoinedDates, Never, Period, Post, Posted, Premise, Presence, RosterComplete,
-    Row, Sight, Sometimes
+    Always, Evidence, Never, Period, Post, Posted, Presence, Row, Sight, Sometimes
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, not, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
 
@@ -49,13 +47,6 @@ pub record Rosters (evidence : Evidence) (history : History) : Type 0 where
   pub stays : Asked evidence.rows → (who : ℕ) → Coherent (history.member who)
   pub roster_complete : evidence.trust.roster_complete ≡ true
     → (who at since : ℕ) → history.member who at ≡ Some since → Listed who since evidence.rows
-
-abbrev pub roster_used : Evidence → List (Bool × Premise)
-roster_used evidence =
-    (some evidence.rows, FilesAuthentic) ∷ (some evidence.rows, JoinedDates) ∷ (evidence.trust.roster_complete, RosterComplete) ∷ []
-
-abbrev pub roster_premises : Evidence → List Premise
-roster_premises evidence = chosen (roster_used evidence)
 
 abbrev pub member_at : (who at : ℕ) → History → Bool
 member_at who at history = is_some (history.member who at)

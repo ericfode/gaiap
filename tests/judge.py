@@ -259,9 +259,10 @@ def premises(evidence, claim, name):
     any_amount = before[1] is None and (before[0] is None if private else (before[0] or 0) <= 0)
     used = {
         "files-authentic": rows or lists,
-        "counter-only-grows": rows,
-        "joined-dates-true": rows,
         "short-lag": rows,
+        "joined-dates-true": rows,
+        "counter-only-grows": rows,
+        "counter-dated-right": rows,
         "counter-counts-only-this": rows and trust[0],
         "counter-counts-all-of-this": rows and trust[1],
         "roster-complete": trust[2],
@@ -610,7 +611,7 @@ class Verdicts(unittest.TestCase):
         words = [name for name, _ in names["premises"]] + names["flaws"]
         for group in (words, [meaning for _, meaning in names["premises"]], [fact for _, *facts in names["kinds"] for fact in facts]):
             self.assertEqual(len(group), len(set(group)))
-        self.assertEqual((len(names["premises"]), len(names["flaws"])), (13, 6))
+        self.assertEqual((len(names["premises"]), len(names["flaws"])), (14, 6))
         self.assertTrue(all(re.fullmatch("[a-z]+(-[a-z]+)+", word) for word in words))
 
 
@@ -796,7 +797,7 @@ class Members(unittest.TestCase):
         for number, (evidence, posts, complete) in enumerate(cases):
             present, lists, rests, judged = said[4 * number:4 * number + 4]
             _, period, trust, rows, _ = evidence
-            self.assertEqual(rests, ["files-authentic", "joined-dates-true"] * bool(rows) + ["roster-complete"] * trust[2])
+            self.assertEqual(rests, ["files-authentic", "short-lag", "joined-dates-true"] * bool(rows) + ["roster-complete"] * trust[2])
             stays = {who: fitting(dict(rows).get(who, []), trust[2]) for who in (*(who for who, _ in rows), *(who for who, _, _ in posts))}
             with self.subTest(evidence=evidence, posts=posts):
                 if not all(stays.values()):
@@ -1168,8 +1169,7 @@ class Page(unittest.TestCase):
         self.assertEqual([cell(row[0]) for row in self.rows("Printed", "It says", "Then")], names["flaws"])
         self.assertEqual([cell(row[0]) for row in self.rows("Answer", "When", "Proven")], ["always", "never", "sometimes"])
         known = {name for name, _ in names["premises"]} | set(names["flaws"]) | {"pilot-1", "pilot-2", "pilot-3"}
-        asked_of_the_reader = {"one-moment"}
-        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, asked_of_the_reader)
+        self.assertEqual(set(re.findall("`([a-z]+(?:-[a-z0-9]+)+)`", self.text)) - known, set())
 
     def test_every_proof_named_exists(self):
         theorems = set(re.findall(r"`([A-Z]\w+)\.([\w-]+)`", self.text))

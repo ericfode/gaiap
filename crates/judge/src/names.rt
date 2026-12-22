@@ -16,9 +16,10 @@ impl Premise {
     pub fn name(self) -> &'static str {
         match self {
             Premise::FilesAuthentic => "files-authentic",
-            Premise::OnlyGrows => "counter-only-grows",
-            Premise::JoinedDates => "joined-dates-true",
             Premise::ShortLag => "short-lag",
+            Premise::JoinedDates => "joined-dates-true",
+            Premise::OnlyGrows => "counter-only-grows",
+            Premise::CounterDated => "counter-dated-right",
             Premise::CountsOnlyThis => "counter-counts-only-this",
             Premise::CountsAllOfThis => "counter-counts-all-of-this",
             Premise::RosterComplete => "roster-complete",
@@ -33,10 +34,11 @@ impl Premise {
 
     pub fn meaning(self) -> &'static str {
         match self {
-            Premise::FilesAuthentic => "The public files show, unchanged, what was true at the times they give.",
-            Premise::OnlyGrows => "The counter never falls and is never reset.",
+            Premise::FilesAuthentic => "The public files show, unchanged, what was true when they were made.",
+            Premise::ShortLag => "Each file shows one moment, no earlier than the first and no later than the last stated for it.",
             Premise::JoinedDates => "A roster's joined date is the start of an unbroken stay.",
-            Premise::ShortLag => "The books and the counter date the same activity within the stated slack.",
+            Premise::OnlyGrows => "The counter never falls and is never reset.",
+            Premise::CounterDated => "The books and the counter date the same activity within the stated slack.",
             Premise::CountsOnlyThis => "Everything the counter counts belongs to the claim.",
             Premise::CountsAllOfThis => "Everything that belongs to the claim is counted by the counter.",
             Premise::RosterComplete => "Every stay of every member shows on some roster that was read.",
