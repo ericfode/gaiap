@@ -311,7 +311,7 @@ class Story(Maker):
     def __init__(self, seed):
         super().__init__(seed)
         self.stock, self.cash, self.clock = {(item, place): [0, 0, 0] for item in ITEMS for place in PLACES[:2]}, 0, 0
-        self.jobs, self.sales, self.loans, self.assets, self.asks, self.debts, self.pledged, self.bills, self.parcels, self.pots, self.gifts = ([] for _ in range(11))
+        self.jobs, self.sales, self.loans, self.assets, self.asks, self.debts, self.pledged, self.bills, self.parcels, self.pots, self.gifts, self.parted = ([] for _ in range(12))
         if self.r.random() < 0.3:
             self.span = self.r.choice((20, 40)) * HALF
             self.start = self.r.choice((0, 1, 3)) * self.span
@@ -523,29 +523,33 @@ class Story(Maker):
         self.cash += paid
         self.put("serve", [move(paid, "cr", end(self.r.choice(SERVICES)), end("asset:cash", place="treasury"))], at=at)
 
-    def equips(self):
-        r, key = self.r, self.r.choice(ITEMS)
-        if self.assets and r.random() < 0.6:
+    def equips(self, key=None, party=None):
+        r, key = self.r, key or self.r.choice(ITEMS)
+        if self.assets and party is None and r.random() < 0.6:
             return self.parts_with(self.assets.pop(r.randrange(len(self.assets))))
         paid, lot, place = min(r.randrange(0, 60), self.cash), r.choice(("ship:lamp", "ship", "hall", "shipyard")) + f"-{len(self.rows)}", r.choice(PLACES[:2])
         self.cash -= paid
-        way, purse = r.choice(("in:bought", "in:made")), end("asset:cash", place="treasury")
+        way, purse = "in:bought" if party else r.choice(("in:bought", "in:made")), end("asset:cash", place="treasury")
         asset = {"lot": lot if r.random() < 0.85 else None, "place": place, "item": key, "paid": paid, "lost": 0, "actor": r.choice(ACTORS)}
         self.assets.append(asset)
-        self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={**{k: asset[k] for k in ("lot", "place", "item", "actor")}, "party": r.choice(self.crowd) if way == "in:bought" else None})
+        self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={**{k: asset[k] for k in ("lot", "place", "item", "actor")}, "party": party or r.choice(self.crowd) if way == "in:bought" else None})
 
     def parts_with(self, asset):
         r, at, whole = self.r, {k: asset[k] for k in ("lot", "place", "item", "actor")}, asset["paid"]
         kept, purse = end("held:service"), end("asset:cash", place="treasury")
         if r.random() < 0.4:
-            price = r.randrange(0, 80)
+            price, party = r.randrange(0, 80), r.choice(self.crowd)
             self.cash += price
+            self.parted.append((asset["item"], party))
             covered = min(price, whole)
             return self.put("sell", [move(1, f"item:{asset['item']}", kept, end("out:sold")), move(covered, "cr", end("asset:plant"), purse), move(price - covered, "cr", end("revenue:gain"), purse),
-                                     move(whole - covered, "cr", end("asset:plant"), end("expense:impairment"))], at={**at, "party": r.choice(self.crowd)})
+                                     move(whole - covered, "cr", end("asset:plant"), end("expense:impairment"))], at={**at, "party": party})
         fate = r.choice(FATES)
         loss = end("expense:loss" + (f":{fate}" if fate else ""))
         self.put("lose", [move(1, f"item:{asset['item']}", kept, end("out:lost")), move(whole, "cr", end("asset:plant"), loss)], at=at)
+
+    def comes_home(self):
+        return self.equips(*self.parted.pop()) if self.parted else self.equips()
 
     def tends(self):
         r = self.r
@@ -834,7 +838,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.tends, self.tends, self.lists, self.clocks)
+                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.sells_on_credit, self.sells_on_credit, self.collects, self.collects, self.lodges, self.escrows, self.pays_in, self.equips, self.equips, self.comes_home, self.tends, self.tends, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()

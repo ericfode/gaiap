@@ -1141,18 +1141,19 @@ fn told(doc: &J) -> R<Check> {
         *past.entry(("tied-up", "stock", "cr")).or_insert(0) += maybe(row, "pastCost")?.unwrap_or(0);
         if less { *wrong.entry(word(row, "unit")?).or_insert(0) += num(row, "amount")?; }
     }
-    let mut trips: BTreeMap<(&str, &str), [i128; 5]> = BTreeMap::new();
+    let mut trips: BTreeMap<(&str, bool, &str), [i128; 5]> = BTreeMap::new();
     for row in rows(doc, "doubts")? {
         if word(row, "kind")? != "round-trip" || row.at("earlier")?.flag()? { continue; }
-        let sums = trips.entry((word(row, "unit")?, word(row, "party")?)).or_insert([0; 5]);
+        let plant = rows(row, "lines")?.iter().any(|part| word(part, "line").is_ok_and(|line| line == "plant"));
+        let sums = trips.entry((word(row, "unit")?, plant, word(row, "party")?)).or_insert([0; 5]);
         sums[0] += num(row, "amount")?;
         for shift in rows(row, "shifts")? {
             let i = match word(shift, "verdict")? { "earned" => 1, "solvent" => 2, _ => continue };
             sums[i] += num(shift, "low")? + num(shift, "high")?;
         }
         for part in rows(row, "lines")? {
-            let i = match word(part, "line")? { "sales" => 3, "cost-of-sales" => 4, _ => continue };
-            sums[i] += num(part, "amount")?;
+            let (i, sign) = match word(part, "line")? { "sales" | "disposal-gains" => (3, 1), "cost-of-sales" => (4, 1), "impairment" => (3, -1), _ => continue };
+            sums[i] += sign * num(part, "amount")?;
         }
     }
     let sales = sold(doc)?;
@@ -1197,9 +1198,11 @@ fn told(doc: &J) -> R<Check> {
             "falls-due" => due -= amount,
             "round-trip" => {
                 let (sold, cost, paid) = (num(row, "sold")?, num(row, "cost")?, num(row, "paid")?);
-                let told = match side { "sold-and-bought-back" => [cost - paid, cost - paid, sold, cost], "sold-before" => [sold - paid, cost - paid, 0, 0], _ => [cost - sold, cost - sold, sold, cost] };
+                let plant = word(row, "line")? == "plant";
+                let ways = if plant { [sold - cost, 0] } else { [sold, cost] };
+                let told = match side { "sold-and-bought-back" => [cost - paid, cost - paid, ways[0], ways[1]], "sold-before" => [sold - paid, cost - paid, 0, 0], _ => [cost - sold, cost - sold, ways[0], ways[1]] };
                 check.same(&format!("{own}:change"), num(row, "change")?, told[0]);
-                let sums = trips.entry((word(row, "unit")?, subject)).or_insert([0; 5]);
+                let sums = trips.entry((word(row, "unit")?, plant, subject)).or_insert([0; 5]);
                 sums[0] -= amount;
                 for (sum, part) in sums[1..].iter_mut().zip(told) { *sum -= part; }
             }
@@ -1264,7 +1267,7 @@ fn told(doc: &J) -> R<Check> {
     for (unit, rest) in wrong { check.same(&format!("wrong-side:{unit}"), rest, 0); }
     check.same("price-not-tested", blind, 0);
     check.same("falls-due", due, 0);
-    for ((unit, party), sums) in trips { for (rest, part) in sums.into_iter().zip(["units", "result", "assets", "sales", "cost-of-sales"]) { check.same(&format!("round-trip:{unit}:{party}:{part}"), rest, 0); } }
+    for ((unit, _, party), sums) in trips { for (rest, part) in sums.into_iter().zip(["units", "result", "assets", "sales", "cost-of-sales"]) { check.same(&format!("round-trip:{unit}:{party}:{part}"), rest, 0); } }
     Ok(check)
 }
 

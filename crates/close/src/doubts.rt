@@ -15,7 +15,7 @@ use crate::open::{Open, OURS, TIED, errands};
 use crate::things::{Takes, Things};
 use crate::trips::Trip;
 use crate::trust::Trust;
-use crate::values::{STOCK, WORK, Worth, dearest, share};
+use crate::values::{PLANT, STOCK, WORK, Worth, dearest, share};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -710,17 +710,19 @@ fn dear(board: &Board, dears: &[Dear], out: &mut Vec<Doubt>) {
 fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) {
     let f = scene.f;
     let again = |name: &str, amount: i128| if scene.now.habits.repeats(line(name)) { amount } else { 0 };
-    let mut groups: BTreeMap<(&str, [u32; 3], bool), (Doubt, Vec<usize>, BTreeMap<usize, i128>)> = BTreeMap::new();
+    let mut groups: BTreeMap<(&str, [u32; 3], bool, bool), (Doubt, Vec<usize>, BTreeMap<usize, i128>)> = BTreeMap::new();
     for trip in trips {
         let orders = board.orders(scene, f.text(trip.purpose));
         if trip.early && orders.is_empty() { continue; }
-        let (doubt, cells, stored) = groups.entry((trip.item, [f.rank(trip.party), f.rank(trip.place), f.rank(trip.purpose)], trip.early)).or_insert_with(|| {
+        let (doubt, cells, stored) = groups.entry((trip.item, [f.rank(trip.party), f.rank(trip.place), f.rank(trip.purpose)], trip.early, trip.plant)).or_insert_with(|| {
             let mut fresh = Doubt::new(Kind::Returned, &format!("item:{}", trip.item), 0);
             (fresh.item, fresh.party, fresh.place, fresh.purpose, fresh.early) = (trip.item.to_string(), trip.party, trip.place, f.text(trip.purpose).to_string(), trip.early);
             (fresh, Vec::new(), BTreeMap::new())
         });
         let (sold, cost) = if trip.here { (trip.sold, trip.cost) } else { (0, 0) };
-        let steady = again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", trip.lost());
+        let (gain, short) = ((sold - cost).max(0), (cost - sold).max(0));
+        let lines = if trip.plant { [("disposal-gains", gain), ("impairment", short), ("plant", trip.stands())] } else { [("sales", sold), ("cost-of-sales", cost), ("stock", trip.stands())] };
+        let steady = again(lines[1].0, lines[1].1) - again(lines[0].0, lines[0].1) - again("other-costs", trip.lost());
         doubt.amount += trip.units;
         doubt.entries.extend(trip.entries);
         cells.extend(&trip.cells);
@@ -735,13 +737,11 @@ fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) 
         if !trip.friendly { sway(board.apart, trip.change()); }
         for v in board.cuts(scene, f.text(trip.purpose), f.text(trip.place)) { if !orders.contains(&v) { sway(v, trip.change()); } }
         sway(board.solvent, trip.worth());
-        doubt.touch(line("sales"), Some(sold));
-        doubt.touch(line("cost-of-sales"), Some(cost));
-        doubt.touch(line("stock"), Some(if trip.done { trip.worth() } else { trip.cost }));
+        for (name, amount) in lines { doubt.touch(line(name), Some(amount)); }
     }
-    for ((item, _, _), (mut doubt, mut cells, stored)) in groups {
+    for ((item, _, _, plant), (mut doubt, mut cells, stored)) in groups {
         doubt.either();
-        cells.extend(f.sorted((0..f.j.cells.len()).filter(|cell| f.class(*cell).line == STOCK && f.text(f.cell(*cell).at.item) == item).collect()));
+        cells.extend(f.sorted((0..f.j.cells.len()).filter(|cell| f.class(*cell).line == (if plant { PLANT } else { STOCK }) && f.text(f.cell(*cell).at.item) == item).collect()));
         for shift in doubt.shifts.iter_mut() {
             let lost = shift.down.map(|down| -down).unwrap_or(0).min(stored.get(&shift.verdict).copied().unwrap_or(0));
             shift.takes = board.things.spread(&cells, lost);

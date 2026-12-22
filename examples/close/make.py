@@ -735,7 +735,7 @@ def turned_round():
              count("count-cash", 14, 119000, "cr", "treasury"), count("count-lamp", 14, 10, "item:lamp", "aurora")]
     rules = policy(14 * DAY, start=7 * DAY, known=17 * DAY, places=PLACES, parties=PARTIES)
     lamps, crates = "doubts/round-trip|aurora|lamp|-|vega/", "doubts/round-trip|aurora|crate|-|vega/"
-    before, after = "notes/round-trip|sold-before|-|vega/", "notes/round-trip|undone-after-the-end|-|vega/"
+    before, after = "notes/round-trip|sold-before|stock|vega/", "notes/round-trip|undone-after-the-end|stock|vega/"
     expect = {
         "result/net": 20000 - 10000, "position/stock/closing": 21000, "position/cash/closing": 119000, before + "sold": 20000, before + "cost": 10000, before + "paid": 21000, before + "change": 20000 - 21000,
         after + "sold": 20000, after + "cost": 10000, after + "paid": 21000, after + "change": 10000 - 20000, lamps + "amount": 10, crates + "amount": 10,
@@ -949,10 +949,10 @@ def strangers():
         trip + "amount": 2, trip + "worth": 700, trip + "why": "jointly", trip + "owner": "steward",
         "verdicts/earned/value": 1800, "verdicts/earned/low": 1800 - 700, "verdicts/earned/firm": True, "verdicts/without-friends/low": 1800 - (2000 - 500) - 300 - 700,
         "verdicts/pays:place:aurora/low": 1800 - 2000 - 300 - 700, "verdicts/pays:place:aurora/firm": False, "verdicts/solvent/low": 11400 + 900 - 900 - 2000 - 300, "doubts/price-not-tested|aurora|relic/amount": 900, "things/t1/line": "stock", "things/t1/item": "relic", "things/t1/amount": 900, "verdicts/pays-debts/low": 11400 - 2000 - 300, "trust/vega/paidAbove": 2000, "trust/-/paidAbove": 300,
-        "notes/round-trip|sold-and-bought-back|-|vega/sold": 2 * 400, "notes/round-trip|sold-and-bought-back|-|vega/cost": 2 * 100,
-        "notes/round-trip|sold-and-bought-back|-|vega/paid": 900, "notes/round-trip|sold-and-bought-back|-|vega/change": 2 * 100 - 900,
-        "notes/round-trip|sold-and-bought-back|-|vega/amount": 2, "notes/round-trip|sold-and-bought-back|-|vega/unit": "item:relic",
-        "notes/round-trip|sold-and-bought-back|-|vega/count": 2, "notes/round-trip|sold-and-bought-back|-|vega/oldestMs": DAY,
+        "notes/round-trip|sold-and-bought-back|stock|vega/sold": 2 * 400, "notes/round-trip|sold-and-bought-back|stock|vega/cost": 2 * 100,
+        "notes/round-trip|sold-and-bought-back|stock|vega/paid": 900, "notes/round-trip|sold-and-bought-back|stock|vega/change": 2 * 100 - 900,
+        "notes/round-trip|sold-and-bought-back|stock|vega/amount": 2, "notes/round-trip|sold-and-bought-back|stock|vega/unit": "item:relic",
+        "notes/round-trip|sold-and-bought-back|stock|vega/count": 2, "notes/round-trip|sold-and-bought-back|stock|vega/oldestMs": DAY,
         "notes/related-party|unknown/revenue": 2300, "notes/related-party|unknown/cost": 500, "notes/related-party|unknown/parties": 1,
         "notes/related-party|unknown/goods/0/sold": 5, "notes/related-party|unknown/goods/0/bought": 2,
         "notes/attribution|revenue-with-a-known-party/amount": 0, "notes/attribution|revenue-with-a-known-party/of": 2300,
@@ -1331,7 +1331,7 @@ def after_the_end():
         "result/net": 2000 - 1000, "position/cash/closing": 50000 + 3000 + 2000 - 1500, "position/borrowings/closing": 3000,
         "notes/after-the-period|asset-lost|-|-/amount": 8000, "notes/after-the-period|loan-repaid|-|-/amount": 2000 + 3000, "notes/after-the-period|loan-repaid|-|-/count": 2, "notes/after-the-period|came-back|-|-/amount": 2100,
         "notes/after-the-period|went-back|-|-/amount": 1500 + 1500, "notes/after-the-period|other|-|-/amount": 50, "notes/after-the-period|other|-|-/count": 1,
-        "notes/known-later|-|-|-/amount": 70, "notes/round-trip|undone-after-the-end|-|vega/amount": 4, "notes/round-trip|undone-after-the-end|-|vega/change": 1000 - 2000}
+        "notes/known-later|-|-|-/amount": 70, "notes/round-trip|undone-after-the-end|stock|vega/amount": 4, "notes/round-trip|undone-after-the-end|stock|vega/change": 1000 - 2000}
     return [("", books, rules, expect)]
 
 

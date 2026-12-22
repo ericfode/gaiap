@@ -453,15 +453,15 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             about = {"item": t["item"], "party": t["party"], "place": t["place"], "purpose": t["purpose"]}
             if t["early"] and not self.orders(t["purpose"]):
                 continue
-            d, sums, stored, cells = groups.setdefault((*about.values(), t["early"]), (Doubt("round-trip", f"item:{t['item']}", **about), collections.Counter(), collections.Counter(), []))
+            d, sums, stored, cells = groups.setdefault((*about.values(), t["early"], t["plant"]), (Doubt("round-trip", f"item:{t['item']}", **about), collections.Counter(), collections.Counter(), []))
             d.amount, d.earlier = d.amount + t["units"], t["early"]
             d.saw(*t["ends"])
             cells += t.get("cells", [])
             for v, change in self.undoing(d, t):
                 sums[v] += change
                 stored[v] -= change if t["done"] else 0
-        for d, sums, stored, cells in groups.values():
-            cells += sorted((c for c in self.book.cells if of(c).line == "stock" and c.item == d.about["item"]), key=sort_key)
+        for (*_, plant), (d, sums, stored, cells) in groups.items():
+            cells += sorted((c for c in self.book.cells if of(c).line == ("plant" if plant else "stock") and c.item == d.about["item"]), key=sort_key)
             for v, change in sums.items():
                 self.give(d, v, max(-change, 0), self.in_things(cells, min(-change, stored[v])))
                 d.push(v, 0, max(change, 0))
@@ -473,9 +473,10 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             return
         again = lambda line, amount: amount if self.now.repeats(line_at(line)) else 0
         sold, cost = (t["sold"], t["cost"]) if t["here"] else (0, 0)
-        for line, amount in (("sales", sold), ("cost-of-sales", cost), ("stock", t["worth"] if t["done"] else t["cost"])):
+        won, lost = (("disposal-gains", max(sold - cost, 0)), ("impairment", max(cost - sold, 0))) if t["plant"] else (("sales", sold), ("cost-of-sales", cost))
+        for line, amount in (won, lost, ("plant" if t["plant"] else "stock", t["worth"] if t["done"] else t["cost"])):
             d.touch(line_at(line), amount)
-        yield "repeats", again("cost-of-sales", cost) - again("sales", sold) - again("other-costs", max(t["paid"] - t["sold"], 0) if t["done"] else 0)
+        yield "repeats", again(*lost) - again(*won) - again("other-costs", max(t["paid"] - t["sold"], 0) if t["done"] else 0)
         yield "solvent", t["worth"]
         for v in ["earned", *self.steady(t["purpose"], t["place"]), *([] if self.friendly(t["ends"][0]) else ["without-friends"])]:
             yield v, t["change"]
@@ -826,11 +827,11 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
     def trip_notes(self):
         groups, out = collections.defaultdict(list), []
         for t in (t for t in self.trips() if not t["early"]):
-            groups[((0 if t["done"] else 2) if t["here"] else 1, t["item"], t["party"])].append(t)
-        for (when, item, party), trips in sorted(groups.items()):
+            groups[((0 if t["done"] else 2) if t["here"] else 1, t["item"], t["plant"], t["party"])].append(t)
+        for (when, item, plant, party), trips in sorted(groups.items()):
             total = lambda key: sum(t[key] for t in trips)
             seen = {e.id: e for t in trips for e in t["ends"]}
-            out.append(self.note("round-trip", ("sold-and-bought-back", "sold-before", "undone-after-the-end")[when], None, party, f"item:{item}", total("units"), None, len(seen),
+            out.append(self.note("round-trip", ("sold-and-bought-back", "sold-before", "undone-after-the-end")[when], "plant" if plant else "stock", party, f"item:{item}", total("units"), None, len(seen),
                                  min(t["ends"][0].effective for t in trips), "the two trades as one, without a sale", seen.values(),
                                  **{key: str(total(key)) for key in ("sold", "cost", "paid", "change")}))
         return out

@@ -284,19 +284,30 @@ class Deals:
     def traded(self, chain):
         sold, bought = collections.defaultdict(collections.Counter), collections.Counter()
         spent, came, filled = collections.Counter(), collections.Counter(), collections.defaultdict(collections.Counter)
-        for m in (m for e in chain for m in e.moves):
-            for (c, d), other in zip(ends(m), (m.b, m.a)):
-                code, goods = of(c).code, good(c.unit)[0] if real(c) else c.item
-                if c.party and (code == "out:sold" and real(c) or code in ("revenue:goods", "expense:goods")):
-                    sold[(goods, c.party, c.place, c.purpose)][code] += d
-                if code == "in:bought" and real(c):
-                    came[goods] -= d
-                    bought[(goods, c.party)] -= d if c.party else 0
-                if of(c).line == "stock" and of(other).code != "expense:goods" and not (of(other).line == "stock" and other.item == c.item):
-                    spent[c.item] += d
-                    filled[c.item][c] += d
-        shelves = lambda item: sorted((c for c, paid in filled[item].items() if paid > 0), key=sort_key)
-        return sold, {key: (units, share(spent[key[0]], units, came[key[0]]), shelves(key[0])) for key, units in bought.items() if units > 0}
+        posts = [(c, d, other) for e in chain for m in e.moves for (c, d), other in zip(ends(m), (m.b, m.a))]
+        ships = {(good(c.unit)[0], c.lot): (good(c.unit)[0], True, c.party, c.place, c.purpose) for c, d, other in posts if of(c).code == "out:sold" and real(c) and c.party and of(other).code == "held:service"}
+        for c, d, other in posts:
+            code, goods, plant = of(c).code, good(c.unit)[0] if real(c) else c.item, of(other).code == "held:service"
+            if c.party and (code == "out:sold" and real(c) or code in ("revenue:goods", "expense:goods")):
+                sold[(goods, plant, c.party, c.place, c.purpose)][{"out:sold": "units", "revenue:goods": "price"}.get(code, "cost")] += -d if code == "revenue:goods" else d
+            if code == "in:bought" and real(c):
+                came[goods, plant] -= d
+                bought[(goods, plant, c.party)] -= d if c.party else 0
+            filling = None
+            if of(c).line == "stock" and of(other).code != "expense:goods" and not (of(other).line == "stock" and other.item == c.item):
+                filling = c.item, False
+            if (of(c).line == "plant" or code == "revenue:gain") and of(other).line != "plant":
+                left = ships.get((c.item, c.lot))
+                if left:
+                    sold[left]["price"] -= 0 if earning(other) else d
+                    sold[left]["cost"] -= d if of(c).line == "plant" else 0
+                elif of(c).line == "plant" and not earning(other):
+                    filling = c.item, True
+            if filling:
+                spent[filling] += d
+                filled[filling][c] += d
+        shelves = lambda kind: sorted((c for c, paid in filled[kind].items() if paid > 0), key=sort_key)
+        return sold, {key: (units, share(spent[key[:2]], units, came[key[:2]]), shelves(key[:2])) for key, units in bought.items() if units > 0}
 
     @functools.lru_cache(None)
     def trips(self):
@@ -309,14 +320,14 @@ class Deals:
             if first is None:
                 continue
             sold, bought = self.traded(chain)
-            for (item, party, place, purpose), sums in sorted(sold.items()):
-                units, paid, cost = sums["out:sold"], -sums["revenue:goods"], sums["expense:goods"]
-                if units > 0 and first.effective <= self.now.end:
-                    lanes[item, party].append({"sale": first, "place": place, "purpose": purpose, "units": units, "left": units, "sold": paid, "cost": cost})
-                if units < 0:
-                    out += self.met(lanes[item, party], item, party, first, -units, -paid, True)
-            for (item, party), (units, paid, cells) in sorted(bought.items(), key=lambda x: x[0]):
-                out += [{**trip, "cells": cells} for trip in self.met(lanes[item, party], item, party, first, units, paid, False)]
+            for (*kind, party, place, purpose), sums in sorted(sold.items()):
+                lane = lanes[(*kind, party)]
+                if sums["units"] > 0 and first.effective <= self.now.end:
+                    lane.append({"sale": first, "place": place, "purpose": purpose, "units": sums["units"], "left": sums["units"], "sold": sums["price"], "cost": sums["cost"]})
+                if sums["units"] < 0:
+                    out += self.met(lane, *kind, party, first, -sums["units"], -sums["price"], True)
+            for (*kind, party), (units, paid, cells) in sorted(bought.items(), key=lambda x: x[0]):
+                out += [{**trip, "cells": cells} for trip in self.met(lanes[(*kind, party)], *kind, party, first, units, paid, False)]
         return out
 
     def first_trade(self, chain, whole=False):
@@ -324,7 +335,7 @@ class Deals:
         first = min(trades, key=lambda e: e.key(), default=None)
         return first if whole else (float("inf"),) if first is None else first.key()
 
-    def met(self, lane, item, party, back, units, paid, named):
+    def met(self, lane, item, plant, party, back, units, paid, named):
         now, done = self.now, 0
         for sale in lane:
             step = 0 if not named and back.effective - sale["sale"].effective > self.idle else min(sale["left"], units - done)
@@ -337,7 +348,7 @@ class Deals:
             done += step
             here, inside = sale["sale"].effective > now.start, back.effective <= now.end
             if not (named and inside):
-                yield {"early": not here and not (inside and back.effective > now.start), "item": item, "party": party, "place": sale["place"], "purpose": sale["purpose"], "here": here, "done": inside, "units": step, "sold": p, "cost": c, "paid": q,
+                yield {"early": not here and not (inside and back.effective > now.start), "item": item, "plant": plant, "party": party, "place": sale["place"], "purpose": sale["purpose"], "here": here, "done": inside, "units": step, "sold": p, "cost": c, "paid": q,
                        "worth": c - q if inside else c - p, "change": here * (c - p) + inside * (p - q), "ends": (sale["sale"], back)}
 
     @functools.lru_cache(None)

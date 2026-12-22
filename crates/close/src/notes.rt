@@ -16,7 +16,7 @@ use crate::jobs::Job;
 use crate::open::{self, BUILDING, CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, OURS, Open, PAY, PLEDGED, THEIRS, WORK, under};
 use crate::statement::STANDARD;
 use crate::trips::Trip;
-use crate::values::{Offer, Worth};
+use crate::values::{Offer, PLANT, STOCK, Worth};
 use crate::view::View;
 
 pub struct Note {
@@ -623,11 +623,11 @@ impl<'a> Tie<'a> {
 }
 
 fn returned(f: &Frame, trips: &[Trip]) -> Vec<Note> {
-    let mut sums: BTreeMap<(usize, &str, u32), (Note, [i128; 4])> = BTreeMap::new();
+    let mut sums: BTreeMap<(usize, &str, bool, u32), (Note, [i128; 4])> = BTreeMap::new();
     for trip in trips.iter().filter(|trip| !trip.early) {
         let (rank, side) = match (trip.here, trip.done) { (true, true) => (0, "sold-and-bought-back"), (false, _) => (1, "sold-before"), _ => (2, "undone-after-the-end") };
-        let (note, parts) = sums.entry((rank, trip.item, f.rank(trip.party))).or_insert_with(|| (Note::new("round-trip")
-            .side(side).about(f.text(trip.party)).unit(&format!("item:{}", trip.item)).amount(0).needs("the two trades as one, without a sale"), [0; 4]));
+        let (note, parts) = sums.entry((rank, trip.item, trip.plant, f.rank(trip.party))).or_insert_with(|| (Note::new("round-trip")
+            .side(side).line(if trip.plant { PLANT } else { STOCK }).about(f.text(trip.party)).unit(&format!("item:{}", trip.item)).amount(0).needs("the two trades as one, without a sale"), [0; 4]));
         note.amount = Some(note.amount.unwrap_or(0) + trip.units);
         note.entries.extend(trip.entries);
         note.older(Some(trip.since));

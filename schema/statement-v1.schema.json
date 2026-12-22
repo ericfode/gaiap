@@ -1717,7 +1717,7 @@
             "kind": {"const": "round-trip"},
             "side": {"enum": ["sold-and-bought-back", "sold-before", "undone-after-the-end"]},
             "about": {"const": "friends"},
-            "line": {"type": "null"},
+            "line": {"enum": ["stock", "plant"]},
             "subject": {"$ref": "#/$defs/name-or-none"},
             "unit": {"$ref": "#/$defs/name-or-none"},
             "amount": {"$ref": "#/$defs/signed-or-none"},

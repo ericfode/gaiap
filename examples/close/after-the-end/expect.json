@@ -12,7 +12,7 @@
   "notes/after-the-period|other|-|-/amount": "50",
   "notes/after-the-period|other|-|-/count": "1",
   "notes/known-later|-|-|-/amount": "70",
-  "notes/round-trip|undone-after-the-end|-|vega/amount": "4",
-  "notes/round-trip|undone-after-the-end|-|vega/change": "-1000"
+  "notes/round-trip|undone-after-the-end|stock|vega/amount": "4",
+  "notes/round-trip|undone-after-the-end|stock|vega/change": "-1000"
  }
 }
