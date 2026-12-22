@@ -70,7 +70,7 @@ globalThis.G ??= {}
     return svg ? box.content.firstChild : box.content
   }
 
-  const same = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && a.getAttribute?.('data-k') === b.getAttribute?.('data-k')
+  const keyOf = node => node.getAttribute?.('data-k') ?? node.getAttribute?.('data-grab') ?? node.getAttribute?.('data-tap') ?? null
 
   const morph = (a, b) => {
     if (a.nodeType !== 1) {
@@ -82,15 +82,35 @@ globalThis.G ??= {}
     children(a, b)
   }
 
-  const children = (a, b) => {
-    const wanted = [...b.childNodes]
-    wanted.forEach((node, i) => {
-      const old = a.childNodes[i]
-      if (!old) a.append(node)
-      else if (same(old, node)) morph(old, node)
-      else old.replaceWith(node)
+  const pairs = (olds, wanted) => {
+    const keyed = new Map(), loose = []
+    for (const old of olds) {
+      const key = keyOf(old)
+      if (key == null) loose.push(old)
+      else if (!keyed.has(key)) keyed.set(key, old)
+    }
+    let next = 0
+    return wanted.map(node => {
+      const key = keyOf(node)
+      if (key == null) return loose[next]?.nodeName === node.nodeName ? loose[next++] : (next++, null)
+      const old = keyed.get(key)
+      keyed.delete(key)
+      return old?.nodeName === node.nodeName ? old : null
     })
-    while (a.childNodes.length > wanted.length) a.lastChild.remove()
+  }
+
+  const children = (a, b) => {
+    const wanted = [...b.childNodes], olds = [...a.childNodes]
+    const kept = pairs(olds, wanted), staying = new Set(kept)
+    for (const old of olds) if (!staying.has(old)) old.remove()
+    let at = a.firstChild
+    wanted.forEach((node, i) => {
+      const old = kept[i]
+      if (!old) return a.insertBefore(node, at)
+      if (old === at) at = at.nextSibling
+      else a.insertBefore(old, at)
+      morph(old, node)
+    })
   }
 
   G.paint = (node, markup) => children(node, parse(markup, node instanceof SVGElement))

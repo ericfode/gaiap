@@ -19,7 +19,7 @@
     { name: 'An odd coin', tank: single, quote: 1800, note: `${cr(pair.basis)} paid, less ${cr(single.used)} used.`, say: `Two units cost ${cr(pair.basis)} together, and 0.01 cr is the smallest coin. The first to leave takes ${cr(single.used)}, so the last keeps the ${cr(single.basis)} that remains.` },
   ]
   const asked = s => {
-    const { tank } = steps[s.at], quote = cr(s.quote)
+    const { tank } = steps[Math.round(s.at)], quote = cr(s.quote)
     return s.quote > each(tank) ? `Today’s price is ${quote}. The tank only knows what was paid, so its water stays at ${cr(tank.basis)}.`
       : s.quote < each(tank) ? `Even at ${quote} today, water kept for guests stays at what it cost while it is fit to use. Only stock kept for sale is marked down when prices fall.`
       : `Today’s price is ${quote}, which happens to be what this water cost on average. The tank still holds ${cr(tank.basis)}.`
@@ -178,8 +178,8 @@
     nudge: { quote: (now, { by }) => price(now.quote + by * 100) },
     pick: { at: (now, to) => to > now.at ? [{ set: stand(to - 1), ms: to - now.at > 1 ? 420 : 0 }, ...onward(to)] : stand(to) },
     enter: () => [{ set: stand(1), ms: 0 }, { set: { at: 1 }, ms: 700 }, ...onward(2)],
-    say: s => s.asked ? asked(s) : steps[s.at].say,
-    sign: s => ({ state: 'holds', word: 'The tank holds', figure: cr(steps[s.at].tank.basis), note: s.asked ? 'The same as before the price moved.' : steps[s.at].note }),
+    say: s => s.asked ? asked(s) : steps[Math.round(s.at)].say,
+    sign: s => ({ state: 'holds', word: 'The tank holds', figure: cr(steps[Math.round(s.at)].tank.basis), note: s.asked ? 'The same as before the price moved.' : steps[Math.round(s.at)].note }),
     controls: [{ kind: 'steps', key: 'at', label: 'Events', names: steps.map(step => step.name) }],
     table: () => ({
       head: ['', 'Units left', 'Paid', 'In the tank', 'Used'],

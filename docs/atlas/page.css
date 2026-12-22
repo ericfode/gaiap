@@ -8,6 +8,11 @@
 .bar nav a { padding: 18px 2px 15px }
 .bar nav a:hover { box-shadow: inset 0 -5px 0 var(--sign-ink) }
 
+.lead { padding: clamp(20px, 2.4vw, 32px) var(--side) clamp(36px, 5vw, 72px) }
+.lead h1 { font-size: clamp(31px, 3.75vw, 52px) }
+.lead > p { font-size: 18px; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
+.how { padding: clamp(36px, 5vw, 72px) var(--side) clamp(20px, 3vw, 40px) }
+
 .film { position: relative; background: #0d1015 }
 .film video { display: block; width: 100%; height: min(56.25vw, calc(100svh - 60px)); object-fit: cover; background: #0d1015 }
 .film video[controls] { object-fit: contain }
@@ -18,9 +23,9 @@
 .play strong { font-size: clamp(25px, 4vw, 50px); font-weight: 800; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance }
 .play span { font-size: 17px; font-weight: 600 }
 
-.rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding: clamp(32px, 4vw, 60px) var(--side) clamp(20px, 3vw, 40px) }
+.rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px) }
 .rail { break-inside: avoid; padding-bottom: clamp(28px, 3.4vw, 48px) }
-.rail h2 { font-size: 27px; margin-bottom: 14px }
+.rail h3 { font-size: 24px; margin-bottom: 12px }
 .rail ol, .strip ol { list-style: none; margin: 0; padding: 0 }
 .rail, .strip { --tone: var(--ink); --edge: var(--tone) }
 [data-tone="goods"] { --tone: var(--goods); --edge: var(--goods-edge) }

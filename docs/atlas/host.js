@@ -43,9 +43,9 @@ globalThis.G ??= {}
     const part = name => el.querySelector(`.${name}`)
     const svg = el.querySelector('svg')
     let now = { ...structuredClone(spec.state), ...G.states[id] }
-    let seen = now, frame = 0, width = 0
+    let seen = now, told = now, frame = 0, width = 0
 
-    const view = () => ({ w: width, narrow: width < 560, wide: width >= 900, now, id })
+    const view = () => ({ w: width, narrow: width < 560, wide: width >= 900, now: told, id })
 
     const draw = () => {
       if (!width) return
@@ -59,22 +59,24 @@ globalThis.G ??= {}
 
     const words = () => {
       const v = view()
-      const said = spec.say?.(now, v) ?? ''
+      const said = spec.say?.(told, v) ?? ''
       svg.setAttribute('aria-label', plain(said))
       G.paint(part('say'), h`${said}`)
-      const sign = spec.sign?.(now, v)
+      const sign = spec.sign?.(told, v)
       G.paint(part('fig-sign'), sign ? G.sign(sign) : '')
-      const list = [typeof spec.controls === 'function' ? spec.controls(now, v) : spec.controls].flat().filter(Boolean)
-      G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, now, id))}`)
-      for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== now[input.dataset.key]) input.value = now[input.dataset.key]
-      G.paint(part('tries'), h`${(spec.tries ?? []).map((t, i) => h`<button type="button" data-try="${i}" aria-pressed="${String(matches(t.set, now))}">${t.name}</button>`)}`)
-      if (spec.table) G.paint(part('fig-table'), G.grid(spec.table(now, v)))
+      const list = [typeof spec.controls === 'function' ? spec.controls(told, v) : spec.controls].flat().filter(Boolean)
+      G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, told, id))}`)
+      for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== told[input.dataset.key]) input.value = told[input.dataset.key]
+      G.paint(part('tries'), h`${(spec.tries ?? []).map((t, i) => h`<button type="button" data-try="${i}" aria-pressed="${String(matches(t.set, told))}">${t.name}</button>`)}`)
+      if (spec.table) G.paint(part('fig-table'), G.grid(spec.table(told, v)))
     }
 
     const travel = stages => {
       cancelAnimationFrame(frame)
       const [stage, ...rest] = stages
       if (!stage) return
+      told = stage.state
+      words()
       const arrive = () => {
         seen = stage.state
         draw()
@@ -102,7 +104,6 @@ globalThis.G ??= {}
       const path = stages(change)
       now = path.at(-1).state
       G.states[id] = now
-      words()
       travel(path)
     }
 

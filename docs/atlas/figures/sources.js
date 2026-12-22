@@ -170,7 +170,7 @@
     say(now) {
       const at = Math.round(now.t)
       const { income, fresh, moved } = totals(now.source, at)
-      if (!at) return sources[now.source].say
+      if (!(at > 0)) return sources[now.source].say
       if (at === 4) return `${payments[3].say} ${fresh ? `The four earned ${cr(income)} between them, and none of it is left.` : `The players together now hold ${money} less.`}`
       return `${payments[at - 1].say} A report for the whole galaxy counts ${fresh ? `${cr(fresh)} as new money and ${cr(moved)} as turnover, credits that changed hands.` : `this ${cr(income)} of income as turnover, credits that changed hands, and none of it as new money.`}`
     },
