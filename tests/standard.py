@@ -2598,6 +2598,7 @@ class Examples(Text):
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
         self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). "
                  "Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. "
+                 "If a pool then holds too little, the rest came in without a price ([203] (7)). "
                  "A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
@@ -2608,6 +2609,14 @@ class Examples(Text):
         self.assertEqual([sum(cost(steps)) for steps in ([cheap[0], *halves], [cheap[0], dear, *halves], late)], [*costs, 500 + 3500])
         dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
         self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
+
+    def test_805_the_only_purchase(self):
+        units, typed, brings, ask = 10, 1, 50, 6
+        found = {"shown": brings - typed, "without it, for nothing": brings, "without it, at the ask": brings - units * ask}
+        self.assertEqual((min(found.values()), max(found.values())), (-10, 50))
+        self.has("805", f"Somebody types that the shop bought {units} water for {typed} cr, and the shop sells them for {brings} cr: {brings} − {typed} = {up(found['shown'])} cr. "
+                 f"Without that purchase nobody knows what the water cost. Others ask {ask} cr each, so at worst it is {brings} − {units} × {ask} = {up(min(found.values()))} cr. The verdict is unknown.")
+        self.has("203", "If more leaves than the books hold, the shortage was there all along: book it as found, unpriced, at that moment, and go on.")
 
     def test_805_a_purchase_in_two_halves(self):
         old, half, sold = ("in", 10, 10000, False), ("in", 45, 450, False), ("out", 10, 5000, True)

@@ -2289,7 +2289,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes or that undo it ([317] (6)). Work both out again: without the entry if at its worst it did not happen, and in each case of (10) if its time is missing. If a pool then holds too little, the rest came in without a price ([203] (7)). A purchase that had undone it then undoes the next sale, if there is one. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
@@ -2354,6 +2354,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Case | Shown, cr | The other end, cr | Answer | What is judged |
 |---|---:|---:|---|---|
 | A purchase that nobody can show | +39.10 | −50 | `unknown` | The shop |
+| The only purchase | +49 | −10 | `unknown` | The shop |
 | A purchase in two halves | +39.10 | −50 | `unknown` | The shop |
 | A purchase without a time | +40 | −5 | `unknown` | The shop |
 | A sale without a time | +10 | −2 | `unknown` | The shop |
@@ -2381,9 +2382,11 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | Many small gaps | 0.80 each | 2.40 together | material | Three gaps, with a limit of 2 cr |
 | Lost only once | 100 | nothing | 100 less, and not 140 | 10 crates |
 
-<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 10 cases</summary>
+<details><summary><b>Nobody can show it, date it or count it, or it stands twice</b>: 11 cases</summary>
 
 > **Example, a purchase that nobody can show.** The shop holds 10 plates that cost 100 cr. Somebody books 90 more for 9 cr, without a record. Now ten plates cost 10 × 109 ÷ 100 = 10.90 cr, and the shop sells ten for 50 cr: 50 − 10.90 = +39.10 cr. At worst that purchase did not happen, and they cost 100 cr: 50 − 100 = −50 cr. The verdict of the shop is `unknown`.
+
+> **Example, the only purchase.** The shelf is empty. Somebody types that the shop bought 10 water for 1 cr, and the shop sells them for 50 cr: 50 − 1 = +49 cr. Without that purchase nobody knows what the water cost. Others ask 6 cr each, so at worst it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`.
 
 > **Example, a purchase in two halves.** The 90 plates were typed as two purchases of 45 for 4.50 cr each. Without one of them ten plates cost 10 × 104.50 ÷ 55 = 19 cr, and 50 − 19 = +31 cr. That is less than 39.10, so the first round leaves both out, and 50 − 100 = −50 cr. Whoever adds up what each half changes gets 39.10 − 2 × 8.10 = +22.90 cr, and calls it certain.
 
