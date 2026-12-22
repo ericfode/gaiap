@@ -674,7 +674,8 @@ def repeated(seed, journal):
 def wanted(seed, rules):
     r, stop = random.Random(f"wanted {seed}"), int(rules["period"]["toMs"]) // 3_600_000
     bids = [(item, place, "bid", r.randint(5, 90), r.randint(1, 60), hour) for item in ITEMS for place in PLACES for hour in range(r.randint(0, 20), stop, r.choice((15, 30)))]
-    rules["quotes"] += policy([], quotes=bids)["quotes"]
+    asks = [(item, place, "ask", r.randint(5, 90), r.randint(1, 60), hour) for item in ITEMS for place in PLACES for hour in range(r.randint(0, 40), stop, 40)] if r.random() < 0.3 else []
+    rules["quotes"] += policy([], quotes=bids + asks)["quotes"]
 
 
 def lockers(seed, rules):
@@ -685,6 +686,25 @@ def lockers(seed, rules):
         rules["places"].append({"id": r.choice(PILOTS[:3]), "parent": "aurora", "kind": "ship"})
     if r.random() < 0.3:
         rules["parties"].append({"id": "pilot-9", "kind": "member"})
+
+
+def docked(seed, journal, rules):
+    r = random.Random(f"docked {seed}")
+    if r.random() < 0.5:
+        return
+    (ship, store, *ports), events, harbour = r.sample(PLACES, 4), {}, {}
+    for row in rules["places"]:
+        row.update({ship: {"kind": "ship", "parent": None}, store: {"kind": "storage", "parent": r.choice((*ports, None))}}.get(row["id"], {}))
+    for row in journal.rows:
+        events[row["id"]] = events.get(row["corrects"], row["id"])
+        if row["at"].get("place") != ship:
+            continue
+        kept = lambda account: account.startswith(("asset:", "held:", "in:", "out:", *["expense:"] * (r.random() < 0.3)))
+        for move in row["moves"]:
+            for side in (move["from"], move["to"]):
+                if "place" not in side and kept(side["account"]):
+                    side["place"] = ship
+        row["at"] = {**row["at"], "place": harbour.setdefault(events[row["id"]], r.choice((*ports, *ports, ship, None)))}
 
 
 def book(seed, size=60, only=None, weeks=True):
@@ -726,4 +746,5 @@ def book(seed, size=60, only=None, weeks=True):
         slower(seed, journal, rules)
     repeated(seed, journal)
     lockers(seed, rules)
+    docked(seed, journal, rules)
     return journal, rules

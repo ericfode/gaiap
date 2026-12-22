@@ -5,6 +5,7 @@ use wire::{R, file};
 use scope::Scope;
 
 pub mod roles;
+pub mod stations;
 pub mod scope;
 pub mod pots;
 pub mod engine;
@@ -25,6 +26,7 @@ pub mod covers;
 pub mod open;
 pub mod moments;
 pub mod lives;
+pub mod trips;
 pub mod purposes;
 pub mod prices;
 pub mod bids;

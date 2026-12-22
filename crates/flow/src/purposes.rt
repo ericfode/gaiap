@@ -15,6 +15,7 @@ use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end, toil};
 use crate::scope::{Kind, Registry, Scope};
 use crate::shadows::{Balance, Carry, Landed, Shadows, Shop};
+use crate::trips::Trips;
 
 #[derive(Debug, Clone)]
 pub struct Line {
@@ -116,11 +117,6 @@ struct Shelves<'a, 'b> {
     rack: Rack<'a, 'b>,
     units: Nets,
     average: Average<'a, 'b>,
-}
-
-#[derive(Default)]
-pub struct Trips {
-    left: BTreeMap<(Sym, Sym), BTreeSet<Sym>>,
 }
 
 pub struct Purposes {
@@ -277,23 +273,6 @@ impl Whole {
                 slot.1 += amount.1;
             }
         }
-    }
-}
-
-fn rides(scope: &Scope, cell: u32) -> bool { matches!(scope.class(cell).code, "held:transit" | "held:away") }
-
-impl Trips {
-    pub fn leaves(&mut self, scope: &Scope, m: &Move) {
-        let place = scope.own(m.from, 'p');
-        if place.is_none() || scope.spot(m.from) != Spot::Goods || rides(scope, m.from) || !rides(scope, m.to) { return; }
-        self.left.entry((scope.unit(m.to), scope.own(m.to, 'l'))).or_default().insert(place);
-    }
-
-    pub fn arrives(&self, scope: &Scope, m: &Move) -> bool {
-        let to = scope.own(m.to, 'p');
-        if to.is_none() || scope.spot(m.from) != Spot::Goods || scope.spot(m.to) != Spot::Goods || rides(scope, m.to) { return false; }
-        let left = if rides(scope, m.from) { self.left.get(&(scope.unit(m.from), scope.own(m.from, 'l'))) } else { None };
-        match left { Some(places) => places.iter().any(|place| *place != to), None => scope.own(m.from, 'p') != to }
     }
 }
 
@@ -479,10 +458,10 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
     for rank in 0..scope.order.len() {
         let entry = scope.entry(rank);
         let (inside, lived) = (scope.inside(rank), lived(entry));
-        for m in &entry.moves { trips.leaves(scope, m); }
+        trips.follow(scope, entry);
         let (native, trade) = if inside || lived { (natives(scope, entry), trade(scope, entry)) } else { (Vec::new(), Trade::default()) };
         for index in 0..entry.moves.len() {
-            let arrives = (inside || lived) && scope.kind(entry.moves[index].to) == Kind::Goods && trips.arrives(scope, &entry.moves[index]);
+            let arrives = (inside || lived) && scope.kind(entry.moves[index].to) == Kind::Goods && trips.arrives(scope, entry, &entry.moves[index]);
             teller.book(&mut now, rank, index, &native, &trade, arrives);
             if lived { teller.book(&mut ever, rank, index, &native, &trade, arrives); }
         }

@@ -565,11 +565,9 @@ class Twin:
 
     def divide(self):
         keepers = {None} | {row["id"] for row in self.policy["purposes"] if row["aim"] not in PRODUCERS}
-        worked, outputs, origin = defaultdict(int), defaultdict(list), defaultdict(set)
+        worked, outputs, origin, holds, gone = defaultdict(int), defaultdict(list), defaultdict(set), {}, []
         for entry in self.entries:
-            for move in entry.moves:
-                if spot(move.source) == "goods" and code(move.source) not in UNDERWAY and code(move.target) in UNDERWAY and move.source.place:
-                    origin[unit(move.target), move.target.lot].add(move.source.place)
+            self.boards(entry, origin, holds, gone)
             for at, move in enumerate(entry.moves):
                 for cell, sign in ((move.target, 1), (move.source, -1)):
                     mark, shop = self.toiled(cell) or (None, None)
@@ -580,7 +578,7 @@ class Twin:
                 purpose = None
                 if code(move.source) in WON and spot(move.target) == "goods" or (spot(move.source), spot(move.target)) == ("job", "plant"):
                     purpose = entry.whose(move.source, move.target, "purpose")
-                elif self.brought(move, origin):
+                elif self.brought(entry, move, origin, holds):
                     purpose = entry.dim(move.source, "purpose")
                 if purpose:
                     goods = kind(move.target) == "goods"
@@ -595,11 +593,55 @@ class Twin:
                     if part:
                         self.presents[row[:2]][mark] = part
 
-    def brought(self, move, origin):
-        if (spot(move.source), spot(move.target)) != ("goods", "goods") or code(move.target) in UNDERWAY or not move.target.place:
+    def berth(self, place):
+        rows, members = {row["id"]: row for row in self.policy["places"]}, {row["id"] for row in self.policy["parties"] if row["kind"] == "member"}
+        row = rows.get(place)
+        for _ in rows if row else ():
+            if row["kind"] == "station":
+                return row["id"]
+            if row["kind"] == "ship" or row["parent"] in members:
+                return None
+            if row["parent"] not in rows:
+                break
+            row = rows[row["parent"]]
+        return place
+
+    def station(self, entry, cell):
+        return self.berth(entry.dim(cell, "place")) or self.berth(entry.at["place"])
+
+    def hold(self, cell):
+        return (unit(cell), cell.place) if spot(cell) == "goods" and cell.place and self.berth(cell.place) is None else None
+
+    def boards(self, entry, origin, holds, gone):
+        while gone:
+            hold, units = gone.pop()
+            if hold in holds:
+                holds[hold][0] -= units
+                if holds[hold][0] <= 0:
+                    del holds[hold]
+        for move in (move for move in entry.moves if kind(move.target) == "goods"):
+            source, target = self.hold(move.source), self.hold(move.target)
+            if spot(move.source) == "goods" and code(move.source) not in UNDERWAY and code(move.target) in UNDERWAY:
+                origin[unit(move.target), move.target.lot] |= self.came(entry, move.source, origin, holds) - {None}
+            if target and source != target:
+                here = self.station(entry, move.target)
+                places = self.came(entry, move.source, origin, holds) if here is None and spot(move.source) == "goods" else {here}
+                units, known = holds.get(target, (0, set()))
+                holds[target] = [units + move.amount, known | places]
+            if source and source != target:
+                gone.append((source, move.amount))
+
+    def came(self, entry, cell, origin, holds):
+        if code(cell) in UNDERWAY:
+            return origin.get((unit(cell), cell.lot)) or {self.berth(cell.place)}
+        return holds.get(self.hold(cell), (0, {None}))[1] if self.hold(cell) else {self.station(entry, cell)}
+
+    def brought(self, entry, move, origin, holds):
+        if (spot(move.source), spot(move.target)) != ("goods", "goods") or code(move.target) in UNDERWAY or self.station(entry, move.target) is None:
             return False
-        known = origin.get((unit(move.source), move.source.lot)) if code(move.source) in UNDERWAY else None
-        return any(place != move.target.place for place in known or {move.source.place})
+        if self.hold(move.source) and self.hold(move.source) == self.hold(move.target):
+            return False
+        return any(place != self.station(entry, move.target) for place in self.came(entry, move.source, origin, holds))
 
     def change(self, entry):
         out = defaultdict(int)
@@ -814,7 +856,7 @@ class Twin:
         for move in entry.moves:
             for cell, sign in ((move.source, 1), (move.target, -1)):
                 if code(cell) == "revenue:goods":
-                    sold[entry.dim(cell, "place")] += sign * move.amount
+                    sold[self.station(entry, cell)] += sign * move.amount
                 if code(cell) in ("expense:fee", "expense:tax"):
                     taken -= sign * move.amount
                 if kind(cell) in ("money", "goods") and self.pool(cell) and self.pool(move.source) != self.pool(move.target):
@@ -841,14 +883,15 @@ class Twin:
 
     def forgo(self, entry, at, parts):
         move, shelves = entry.moves[at], ("held:free", "held:reserved")
-        carried = code(move.target) in shelves and move.target.place and move.target.place != move.source.place
-        if code(move.source) not in shelves or not move.source.place or not carried and code(move.target) not in ("held:job", "held:transit", "out:used", "out:spent"):
+        place, to = self.station(entry, move.source), self.station(entry, move.target)
+        carried = code(move.target) in shelves and to and to != place
+        if code(move.source) not in shelves or not place or not carried and code(move.target) not in ("held:job", "held:transit", "out:used", "out:spent"):
             return {}
-        looks = self.bids.get((item_of(unit(move.source)), move.source.place), {})
+        looks = self.bids.get((item_of(unit(move.source)), place), {})
         look = min(looks, key=lambda time: (abs(time - entry.time), time), default=None)
         if look is None or abs(look - entry.time) > int(self.policy.get("limits", {}).get("freshMs", DAY)):
             return {}
-        _, sold, taken = next((row for row in reversed(self.taken[move.source.place]) if row[0] < entry.time), (0, 1, 0))
+        _, sold, taken = next((row for row in reversed(self.taken[place]) if row[0] < entry.time), (0, 1, 0))
         less = lambda amount: amount - nearest(amount, taken, sold)
         stands = self.stands(entry, at) + sum(amount for mark, amount in parts.items() if mark.carry == "forgone")
         brings, rest = 0, move.amount

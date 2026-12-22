@@ -2695,6 +2695,104 @@ class Owners(Case):
         self.assertEqual(told("shop", claim), [(30 - 100, 30), (0, 0), (30 - 100, 30)])
         self.assertEqual(told("order-1", claim, 60), [(50 - 40 - 100, 50 - 40), (50 - 60, 50 - 60), (-100, 0)])
 
+    def docked(self, books, works, **more):
+        rules = policy(works, parties=[("ally", "related"), ("pilot-3", "member")], **more)
+        rules["places"] = [{"id": name, "parent": parent, "kind": kind} for name, parent, kind in (("system-1", None, "space"), ("aurora", "system-1", "station"), ("borealis", "system-1", "station"), ("quarry", "system-1", "space"),
+            ("hold:pilot-1", None, "ship"), ("hold:pilot-2", None, "ship"), ("hold:pilot-3", "pilot-3", "account"), ("locker", "aurora", "storage"), ("drawer", "locker", "storage"))]
+        return self.flows(books, rules)
+
+    def test_what_others_bid_at_a_station_counts_for_its_lockers_and_its_docked_ships(self):
+        def sold(out, station, *bids):
+            books = Store(1000, ("plate", 10, 100, out))
+            books.add("s", 24, "sell", f"place={station} party=ally purpose=shop", f"""cr 200 revenue:goods item=plate > asset:cash place=treasury
+                cr 100 asset:stock item=plate place={out} > expense:goods item=plate allocated
+                item:plate 10 held:free place={out} > out:sold place={out}""")
+            return self.ends(self.docked(books, SHOPS, quotes=[("plate", place, "bid", price, 10, 24) for place, price in bids]), "shop")
+        for out in ("hold:pilot-1", "hold:pilot-3", "locker", "drawer", "aurora"):
+            for station in ("aurora", "locker"):
+                self.assertEqual(sold(out, station, ("aurora", 9), ("borealis", 15)), [("unknown", 90 - 100, 200 - 100)], (out, station))
+        self.assertEqual(sold("hold:pilot-1", "borealis", ("aurora", 9), ("borealis", 15)), [("pays", 150 - 100, 200 - 100)])
+        for out, station in (("hold:pilot-1", "hold:pilot-1"), ("hold:pilot-1", "-"), ("hold:pilot-3", "hold:pilot-1"), ("quarry", "aurora")):
+            self.assertEqual(sold(out, station, ("aurora", 9), ("borealis", 15)), [("unknown", -100, 200 - 100)], (out, station))
+
+    def test_goods_reach_a_place_when_they_leave_the_ship_there(self):
+        def moved(*steps):
+            books = Store(1000, ("ore", 40, 400, "aurora"), ("ore", 9, 90, "borealis"))
+            for number, (station, units, out, into) in enumerate(steps):
+                cost = f"cr {10 * units} asset:stock item=ore place={out} > asset:stock item=ore place={into} allocated\n" if out not in ("mined", into) else ""
+                goods = f"item:ore {units} {'in:mined' if out == 'mined' else f'held:free place={out}'} > held:{'reserved' if out == into else 'free'} place={into}"
+                books.add(f"step-{number}", 24 + number, "move", f"place={station} purpose=haul", cost + goods)
+            row = self.purpose(self.docked(books, [purpose("haul", None, "move")]), "haul")
+            return [(int(line["amount"]), sorted(line["entries"])) for line in row["moved"]]
+        hold, other = "hold:pilot-1", "hold:pilot-2"
+        load, unload = ("aurora", 20, "aurora", hold), ("borealis", 20, hold, "borealis")
+        self.assertEqual(moved(load), [])
+        self.assertEqual(moved(load, unload), [(20, ["step-1"])])
+        self.assertEqual(moved(load, ("aurora", 20, hold, "aurora")), [])
+        self.assertEqual(moved(load, ("aurora", 20, hold, "locker")), [])
+        self.assertEqual(moved(load, ("borealis", 5, hold, "borealis"), ("aurora", 15, hold, "locker")), [(5, ["step-1"])])
+        self.assertEqual(moved(load, unload, ("borealis", 9, "borealis", hold), ("borealis", 9, hold, "borealis")), [(20, ["step-1"])])
+        self.assertEqual(moved(load, ("borealis", 8, "borealis", hold), ("borealis", 28, hold, "borealis")), [(28, ["step-2"])])
+        self.assertEqual(moved(load, ("-", 20, hold, other), ("borealis", 20, other, "borealis")), [(20, ["step-2"])])
+        self.assertEqual(moved(load, ("-", 20, hold, other), ("aurora", 20, other, "aurora")), [])
+        self.assertEqual(moved(load, ("borealis", 20, hold, hold), ("aurora", 20, hold, "aurora")), [])
+        self.assertEqual(moved(("aurora", 20, hold, "aurora")), [(20, ["step-0"])])
+        for station, wanted in (("aurora", []), ("borealis", [(20, ["last"])])):
+            books = Store(1000, ("ore", 40, 400, "aurora"))
+            for name, at, out, into in (("load", "aurora", "held:free place=aurora lot=-", f"held:free place={hold} lot=-"), ("start", "aurora", f"held:free place={hold} lot=-", f"held:transit place={hold}"),
+                    ("land", "borealis", f"held:transit place={hold}", f"held:free place={hold} lot=-"), ("last", station, f"held:free place={hold} lot=-", f"held:free place={station} lot=-")):
+                books.add(name, 24 + len(books.rows), "move", f"place={at} purpose=haul lot=trip-1", f"item:ore 20 {out} > {into}")
+            row = self.purpose(self.docked(books, [purpose("haul", None, "move")]), "haul")
+            self.assertEqual([(int(line["amount"]), sorted(line["entries"])) for line in row["moved"]], wanted, station)
+        self.assertEqual(moved(("quarry", 7, "mined", hold), ("aurora", 7, hold, "aurora")), [(7, ["step-1"])])
+        self.assertEqual(moved(("-", 7, "mined", hold), ("aurora", 7, hold, "aurora")), [(7, ["step-1"])])
+
+    def test_goods_from_no_known_place_reach_another_one_only_if_their_trip_says_so(self):
+        for trip, wanted in (("aurora", []), ("quarry", [(5, ["land"])])):
+            books = Store(1000)
+            books.add("found", 5, "open", "", "item:ore 5 in:opening place=- > held:free place=-")
+            books.add("start", 24, "begin", "purpose=haul lot=trip-1", f"item:ore 5 held:free place=- lot=- > held:transit place={trip}")
+            books.add("land", 30, "yield", "purpose=haul lot=trip-1", f"item:ore 5 held:transit place={trip} > held:free place=aurora lot=-")
+            row = self.purpose(self.docked(books, [purpose("haul", None, "move")]), "haul")
+            self.assertEqual([(int(line["amount"]), sorted(line["entries"])) for line in row["moved"]], wanted, trip)
+
+    def test_goods_leave_a_station_when_a_job_or_another_station_takes_them(self):
+        def forgone(out, into, station="aurora", bid="aurora", fee=0):
+            books = Store(1000, ("ore", 40, 320, out))
+            if fee:
+                books.add("a-sale", 10, "sell", "place=locker party=guest purpose=order-1", f"cr 100 revenue:goods item=water > asset:cash place=treasury\ncr {fee} asset:cash place=treasury > expense:fee")
+            books.add("use", 24, "use", f"place={station} purpose=shop", f"cr 320 asset:stock item=ore place={out} > {'asset:stock item=ore' if into.startswith('held') else 'expense:supplies item=ore'}{into.removeprefix('held:free').removeprefix('out:used')} allocated\nitem:ore 40 held:free place={out} > {into}")
+            if into.startswith("held"):
+                near = into.removeprefix("held:free ")
+                books.add("sold", 72, "sell", f"purpose=shop party=vega place=borealis", f"cr 600 revenue:goods item=ore > asset:cash place=treasury\ncr 320 asset:stock item=ore {near} > expense:goods item=ore allocated\nitem:ore 40 held:free {near} > out:sold")
+            page = self.docked(books, SHOPS, quotes=[("ore", bid, "bid", 20, 40, 24)])
+            return [int(row["amount"]) for row in self.purpose(page, "shop")["forgone"]]
+        for out in ("aurora", "locker", "hold:pilot-1"):
+            self.assertEqual(forgone(out, "out:used"), [800 - 320], out)
+        self.assertEqual(forgone("aurora", "out:used", fee=10), [800 - 80 - 320])
+        self.assertEqual(forgone("hold:pilot-1", "out:used", station="-"), [])
+        self.assertEqual(forgone("locker", "held:free place=borealis"), [800 - 320])
+        self.assertEqual(forgone("locker", "held:free place=hold:pilot-1"), [])
+        self.assertEqual(forgone("locker", "held:free place=aurora"), [])
+
+    def test_asks_and_trades_count_for_the_whole_station(self):
+        books = Store(1000)
+        books.add("make", 24, "make", "place=foundry purpose=shop", "cr 300 asset:cash place=treasury > asset:stock item=plate place=locker\nitem:plate 10 in:made > held:free place=locker")
+        [row] = of(self.docked(books, SHOPS, quotes=[("plate", "aurora", "ask", 20, 10, 24)])["findings"], kind="dear-make")
+        self.assertEqual((row["place"], row["amount"]), ("aurora", str(300 - 200)))
+        def crossed(station):
+            books = Store(1000, ("plate", 8, 40, "hold:pilot-2"))
+            books.add("buy", 24, "buy", "place=aurora purpose=shop party=vega actor=pilot-1", "cr 100 asset:cash place=treasury > asset:stock item=plate place=hold:pilot-1\nitem:plate 10 in:bought > held:free place=hold:pilot-1")
+            books.add("sell", 25, "sell", f"place={station} purpose=shop party=guest actor=pilot-2", "cr 56 revenue:goods item=plate > asset:cash place=treasury\ncr 40 asset:stock item=plate place=hold:pilot-2 > expense:goods item=plate allocated\nitem:plate 8 held:free place=hold:pilot-2 > out:sold place=hold:pilot-2")
+            return [(row["place"], int(row["amount"])) for row in of(self.docked(books, SHOPS)["findings"], kind="crossed-trades")]
+        self.assertEqual((crossed("aurora"), crossed("borealis")), ([("aurora", 8 * (10 - 7))], []))
+        for station, fair in (("aurora", 200), ("locker", 200), ("borealis", 140)):
+            books = Store(1000)
+            books.add("buy", 24, "buy", f"place={station} purpose=shop party=ally", "cr 100 asset:cash place=treasury > asset:stock item=plate place=hold:pilot-1\nitem:plate 10 in:bought > held:free place=hold:pilot-1")
+            books.add("sell", 72, "sell", "place=borealis purpose=shop party=guest", "cr 150 revenue:goods item=plate > asset:cash place=treasury\ncr 100 asset:stock item=plate place=hold:pilot-1 > expense:goods item=plate allocated\nitem:plate 10 held:free place=hold:pilot-1 > out:sold")
+            page = self.docked(books, SHOPS, quotes=[("plate", "aurora", "ask", 20, 10, 24), ("plate", "borealis", "ask", 14, 10, 24)])
+            self.assertEqual(self.ends(page, "shop")[0][1:], (150 - fair, 150 - 100))
+
     def test_a_gain_on_what_went_to_and_fro_is_a_sale_of_its_purpose(self):
         def shop(party, *more, price=120, into="asset:cash place=treasury", rent=5, evidence=None):
             books = Store(1000)

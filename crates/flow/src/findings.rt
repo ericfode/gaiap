@@ -17,7 +17,8 @@ use crate::fleet::{Craft, Fleet};
 use crate::pilots::Pilot;
 use crate::places::Places;
 use crate::prices::{Level, Prices, Side as Way};
-use crate::purposes::{Purposes, Trips, Whole};
+use crate::purposes::{Purposes, Whole};
+use crate::trips::Trips;
 use crate::refs::{Refs, name, time};
 use crate::roles::{End, Nature, Spot, end, spoils, toil};
 use crate::scope::{Kind, Registry, Scope};
@@ -996,17 +997,17 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut all: BTreeMap<(&'static str, usize, Sym, Sym), Dear> = BTreeMap::new();
         for rank in 0..scope.order.len() {
             let entry = scope.entry(rank);
+            trips.follow(scope, entry);
             for index in 0..entry.moves.len() {
                 let m = &entry.moves[index];
-                trips.leaves(scope, m);
                 let to = scope.class(m.to).code;
                 if rank < scope.start || !matches!(to, "held:free" | "held:reserved" | "held:service") { continue; }
                 let kind = match scope.class(m.from).code {
                     "in:made" => "dear-make",
                     "in:mined" | "in:salvaged" | "in:looted" => "dear-fetch",
-                    _ => if to != "held:service" && trips.arrives(scope, m) { "dear-fetch" } else { continue },
+                    _ => if to != "held:service" && trips.arrives(scope, entry, m) { "dear-fetch" } else { continue },
                 };
-                let (place, unit) = (scope.own(m.to, 'p'), scope.unit(m.to));
+                let (place, unit) = (scope.station(m.to, entry), scope.unit(m.to));
                 let forgone = self.raised.get(&(rank, index)).copied().unwrap_or(0);
                 let stands = paid(scope, entry, index).saturating_add(forgone);
                 let row = all.entry((kind, self.sum(scope.whose(m.from, m.to, entry, 'q')), place, unit))
@@ -1091,7 +1092,7 @@ impl<'a, 'b> Finder<'a, 'b> {
                 if unit.is_none() { continue; }
                 let actor = self.places.who(scope, rank, m, scope.whose(m.from, m.to, entry, 'a'));
                 let member = (actor, if actor.is_none() { scope.whose(m.from, m.to, entry, 'q') } else { NONE });
-                let trade = trades.entry((scope.dim(cell, entry, 'p'), unit)).or_default();
+                let trade = trades.entry((scope.station(cell, entry), unit)).or_default();
                 *trade.members.entry(member).or_insert(0) += units as i128;
                 trade.refs.get_or_insert_with(Refs::new).note(rank, m.amount, scope.most);
                 let (amount, sum) = if sells { (&mut trade.sold, &mut trade.earned) } else { (&mut trade.bought, &mut trade.paid) };

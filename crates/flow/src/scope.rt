@@ -5,6 +5,7 @@ use ledger::policy::{Policy, Pools, Purpose};
 use wire::R;
 use crate::purposes::proven;
 use crate::roles::{Spot, falls, spot};
+use crate::stations::{Stations, stations};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -42,6 +43,7 @@ pub struct Scope<'a> {
     pub undated: Vec<Entry>,
     pub after: Vec<Entry>,
     pub news: Vec<u32>,
+    pub stations: Stations,
     folded: Vec<Entry>,
     chains: BTreeMap<u32, Vec<u32>>,
     undone: BTreeMap<u32, Vec<Entry>>,
@@ -105,6 +107,7 @@ pub fn prepare(journal: &mut Journal, policy: &Policy) {
     for (_, own) in SHARED { journal.names.intern(own); }
     journal.names.intern("count");
     for purpose in &policy.purposes { journal.names.intern(&purpose.id); }
+    for (_, station) in stations(policy) { if let Some(station) = station { journal.names.intern(station); } }
     for party in &policy.parties { if party.kind == "member" { journal.names.intern(&party.id); } }
     let units: BTreeSet<Sym> = journal.cells.iter().map(|cell| cell.unit).collect();
     for unit in units {
@@ -264,7 +267,7 @@ impl<'a> Scope<'a> {
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
         let mut scope = Scope { journal, policy, cells: journal.cells.clone(), classes: journal.classes.clone(), order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"),
-            counted: false, corrections, undated, after, news, folded, chains, undone: doubted, dealt: Vec::new(), gifts: BTreeMap::new(), groups: Vec::new(), spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(), opened: BTreeSet::new(),
+            counted: false, corrections, undated, after, news, stations: Stations::new(journal, policy), folded, chains, undone: doubted, dealt: Vec::new(), gifts: BTreeMap::new(), groups: Vec::new(), spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(), opened: BTreeSet::new(),
             kept: journal.entries.iter().filter_map(|entry| entry.admitted).min() };
         for cell in 0..scope.cells.len() { scope.settle(cell as u32); }
         let opens = |entry: &Entry| entry.moves.iter().any(|m| [m.from, m.to].iter().any(|cell| matches!(scope.class(*cell).code, "equity:opening" | "in:opening")));
@@ -482,6 +485,8 @@ impl<'a> Scope<'a> {
     }
 
     pub fn own(&self, cell: u32, mark: char) -> Sym { pick(self.cells[cell as usize].at, mark) }
+
+    pub fn station(&self, cell: u32, entry: &Entry) -> Sym { self.stations.of(self.dim(cell, entry, 'p')).or(self.stations.of(entry.at.place)) }
 
     pub fn near(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
         pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))

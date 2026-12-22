@@ -47,7 +47,7 @@ fn billed(scope: &Scope, friends: &BTreeSet<Sym>, rank: usize) -> Vec<Bill> {
     for (index, m) in entry.moves.iter().enumerate() {
         let code = scope.class(m.from).code;
         if !matches!(code, "in:bought" | "in:given") || scope.kind(m.to) != Kind::Goods || scope.class(m.to).element == Element::In || !friends.contains(&whose(m, 'w')) || free(scope.unit(m.to)) { continue; }
-        out.entry((scope.unit(m.to), code, whose(m, 'w'), whose(m, 'q'), scope.near(m.from, m.to, entry, 'p'))).or_default().push(index);
+        out.entry((scope.unit(m.to), code, whose(m, 'w'), whose(m, 'q'), scope.stations.of(entry.at.place).or(scope.station(m.to, entry)))).or_default().push(index);
     }
     let mut out: Vec<Bill> = out.into_iter().map(|((unit, _, _, _, place), moves)| Bill { rank, unit, place, moves }).collect();
     out.sort_by_key(|bill| bill.moves[0]);
