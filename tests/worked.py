@@ -2808,8 +2808,19 @@ class Reports(Books):
             found.append([self.holds("work-in-progress"), self.holds("unidentified"), self.answer("earned")["low"], self.answer("earned")["high"]])
         self.settles("E80", found, [[cr(43) - 2580, -2580, "-2580", "0"], [cr(800), -cr(200), str(-cr(200)), "0"]])
 
+    def test_203_what_is_fitted_to_a_ship(self):
+        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship,")
+        ship = event("b", "buy", HOUR, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(300))}], "by": [CASH]}, place="aurora", party="kestrel")
+        fitted = event("f", "move", 3 * HOUR, {"goods": [goods("laser", 4)], "to": {"lot": "ship-1"}}, place="aurora")
+        found = []
+        for lasers in ([goods("laser", 4, lot="ship-1")], [goods("laser", 1, lot="ship-1")], []):
+            looks = event("fleet", "count", 7 * DAY, {"goods": [goods("hauler", 1, lot="ship-1"), *lasers]}, place="aurora")
+            self.close(begins(1000), ship, buy("l", 2 * HOUR, "laser", 4, 400), fitted, looks, count("c", 7 * DAY, 300), shelf(laser=0))
+            found.append(self.both_ends("solvent"))
+        self.assertEqual(found, [[1000, 1000], [1000 - 400 * 3 // 4, 1000], [1000 - 400, 1000]])
+
     def test_203_gone_on_the_way(self):
-        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)).",
+        self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, in a job, on their way or with others ([302] (8)).",
                   "So 100 × 8 ÷ 10 = 80 cr were not checked, and at worst 100 − 80 = 20 cr are left ([805]).")
         seen, unseen = [], []
         for kind, more in (("run", {}), ("parcel", {"party": "kestrel"}), ("ask", {}), ("job", {})):

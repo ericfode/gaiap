@@ -1123,6 +1123,20 @@ class Examples(Text):
         self.has("203", f"On day 3 an officer reads {read} cr in a wallet that the books never named, and says that they were there all along. The log of the game shows {logged} cr for the first day. "
                  f"{logged} cr complete the opening, and {read} − {logged} = {read - logged} cr are an open line.")
 
+    def test_201_borrowed_for_the_count(self):
+        store, taken = 100, 90
+        log = [("own", -taken), ("lent", taken), ("lent", -taken)]
+        lies = lambda records, whose=("own", "lent"): store * ("own" in whose) + sum(units for owner, units in records if owner in whose)
+        self.assertEqual((lies([]), lies(log[:2]), lies(log[:2], ["own"]), lies(log)), (store, store, store - taken, store - taken))
+        worst = min(lies(some, ["own"]) for size in range(len(log) + 1) for some in itertools.combinations(log, size))
+        self.assertEqual(worst, 10)
+        self.has("201", f"The store holds {store} plates. An officer takes {taken} out and says nothing. An hour before the count a friend puts {taken} in, and an hour after it takes them out again. "
+                 f"The count finds {store} − {taken} + {taken} = {lies(log[:2])} plates, just as the books say. The log of the store holds three records that stand in no entry, and the first one names the officer. "
+                 f"At worst {store} − {taken} = {worst} plates are left.")
+        self.has("201", "A record that moves something, and stands in no entry and among no private deals ([101] (13)), is listed. It happened, so it is an open item until somebody books it ([805]).")
+        self.has("201", "A log that nobody read, or only a part of it: the report says whose")
+        self.has("1107", "To look for a missing one, draw records from the game's log and ask for the entry of each ([201] (8)).")
+
     def test_203_a_count_without_a_record(self):
         def worst(books, counts):
             read = [amount for amount, record in counts if record]
@@ -1138,7 +1152,7 @@ class Examples(Text):
 
     def test_203_a_lost_ship(self):
         haulers, cost, named = 3, 80, 2
-        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction.")
+        self.has("203", "Count money and goods by amount, wherever they are: on a shelf, in a hold, fitted to a ship, set aside, in a job, on their way or with others ([302] (8)). Count ships, facilities and rights one by one, by their number, also those under construction.")
         self.has("203", f"The books hold three haulers of {cost} cr, {haulers} × {cost} = {haulers * cost} cr. The game's list names two of them. "
                  f"{haulers * cost} − {named} × {cost} = {haulers * cost - named * cost} cr are missing, and stay open until the notice of the loss turns up. "
                  f"Had nobody looked, the report would say that {haulers * cost} cr were not checked.")
@@ -3641,8 +3655,8 @@ class Examples(Text):
         self.has("801", f"The books show a profit of {profit} cr. Four days of a loan have cost {interest} cr of interest ([310]), and ten days of a berth have earned {berth} cr ([302]). Nobody booked either. "
                  f"Until then the profit is {profit} − {interest} = {profit - interest} cr at worst and {profit} + {berth} = {profit + berth} cr at best. "
                  f"Booked with the time of the end, it is {profit} − {interest} + {berth} = {profit - interest + berth} cr.")
-        self.row("805", "What the close finds by itself and nobody booked ([801] (7)): a write-down, or what has built up with time, such as interest, rent or a berth",
-                 "It is booked in full, if that makes the answer worse", "It is booked in full, if that makes the answer better")
+        self.row("805", "What nobody booked: what the close finds by itself ([801] (7)), such as a write-down, or interest, rent or a berth that has built up with time. "
+                 "A record of the game that stands in no entry, or a result that the server calls uncertain ([201])", "It is booked in full, if that makes the answer worse", "It is booked in full, if that makes the answer better")
         self.has("801", f"The books show a profit of {profit} cr. The close finds plates that would bring {found} cr less than they cost. Until that write-down is booked, "
                  f"the profit is {profit} cr at best and {profit} − {found} = {profit - found} cr at worst. Booked with the time of the end, it is {profit - found} cr.")
         self.row("306", "Covered by bids", 6, 48, 48 - found)
