@@ -126,7 +126,7 @@
   const lift = (now, k) => now.held === k ? home : { held: k, dx: -14, dy: 0, tried: '', onto: '' }
 
   G.figure('siding', {
-    claim: 'Two mysteries do not cancel out',
+    claim: 'Two unexplained amounts do not cancel each other',
     rule: ['203'],
     state: { net: false, merge: 0, held: '', dx: 0, dy: 0, tried: '', onto: '', done: 0 },
     draw(s, v) {

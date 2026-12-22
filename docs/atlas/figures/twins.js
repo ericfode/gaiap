@@ -160,7 +160,7 @@
   }
 
   G.figure('twins', {
-    claim: 'Two different stories can show the same lights',
+    claim: 'Two different stories can look the same from outside',
     rule: ['904'],
     state: { pair: 0, hidden: pairs.map(({ hidden }) => hidden.or) },
     draw(s, v) {

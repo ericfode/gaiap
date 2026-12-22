@@ -249,7 +249,7 @@
   }
 
   G.figure('participants', {
-    claim: 'Every trade has its own way to fool itself',
+    claim: 'What each trade likes to show, and what it can count on',
     rule: ['700'],
     state: { open: 'operator', zoom: 0, ...shown },
     enter: () => [{ set: fair, ms: 450 }, { set: fair, ms: 450 }, { set: shown, ms: 1600 }],

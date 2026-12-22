@@ -108,7 +108,7 @@
   }
 
   G.figure('closing', {
-    claim: 'The sums add up, and that proves only the sums',
+    claim: 'Sums that add up do not prove the books',
     rule: ['801', '804'],
     state: { open: [1, 0, 1, 1], checked: false, late: 0 },
     draw(s, v) {

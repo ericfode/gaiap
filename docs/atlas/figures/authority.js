@@ -63,7 +63,7 @@
   ]
 
   G.figure('authority', {
-    claim: 'A report cannot press the button',
+    claim: 'A report can advise, but it cannot spend',
     rule: ['802', '803'],
     state: { paper: 0, at: only(0), push: 0, trip: 0 },
     draw(s, v) {

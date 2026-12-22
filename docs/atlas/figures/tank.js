@@ -153,7 +153,7 @@
   const stand = at => ({ at, quote: steps[at].quote, asked: false })
 
   G.figure('tank', {
-    claim: 'A tank remembers what its water cost',
+    claim: 'Water in the tank is worth what it cost',
     rule: ['300', '400', '103'],
     state: stand(2),
     draw(s, v) {

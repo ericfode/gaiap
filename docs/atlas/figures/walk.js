@@ -79,7 +79,7 @@
   ]
 
   G.figure('walk', {
-    claim: 'Profit of 12 and a gap of 4 are both true',
+    claim: 'A station can earn 12 and still be 4 short',
     rule: ['504'],
     state: { water: 'once', ...ways.once },
     draw(s, v) {

@@ -188,7 +188,7 @@
   }
 
   G.figure('treatments', {
-    claim: 'Ten kinds of event, ten short journeys',
+    claim: 'How ten kinds of event are written down',
     rule: ['300'],
     state: { kind: 5, was: 5, open: 1, ride: 3 },
     draw,

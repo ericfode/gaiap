@@ -232,7 +232,7 @@
   const printing = (set, ms) => [{ set: { ...set, print: 0 }, ms: 0 }, { set: { print: 1 }, ms, ease: t => t }]
 
   G.figure('statements', {
-    claim: 'Six statements are six views of one map',
+    claim: 'Six reports show the same money from six sides',
     rule: ['600', '101'],
     state: { view: 2, was: 2, print: 1, guests: 4, look: '' },
     draw(s, v) {

@@ -150,7 +150,7 @@
   }
 
   G.figure('verdicts', {
-    claim: 'Six answers, and unknown is one of them',
+    claim: 'Can the station go on? Six answers, and one is unknown',
     rule: ['505'],
     state: settle({ step: 0, ...fine }),
     draw(s, v) {

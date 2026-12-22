@@ -84,7 +84,7 @@
   const lap = adding => answers.flatMap((_, i) => hop(i, (i + 1) % answers.length, adding * (i + 1), 540))
 
   G.figure('worth', {
-    claim: 'Ten units of water have five true answers',
+    claim: 'The same water has five prices, one for each question',
     rule: ['400'],
     state: { ask: 0, from: 0, go: 1, sum: 0 },
     enter: () => lap(0),

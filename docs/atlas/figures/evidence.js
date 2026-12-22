@@ -85,7 +85,7 @@
   })
 
   G.figure('evidence', {
-    claim: 'Asking is not getting',
+    claim: 'An order counts only for what has arrived',
     rule: ['201', '300'],
     state: { at: 1, gate: 1, moved: 0, again: 0 },
     draw(s, v) {

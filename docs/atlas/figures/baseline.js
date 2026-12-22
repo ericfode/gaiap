@@ -84,7 +84,7 @@
   }
 
   G.figure('baseline', {
-    claim: 'Moving the goalposts is not scoring',
+    claim: 'Lowering the target is not growth',
     rule: ['501', '502'],
     layout: 'split',
     state: start,

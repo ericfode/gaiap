@@ -168,7 +168,7 @@
   }
 
   G.figure('timetable', {
-    claim: 'One pilot cannot ride two trains',
+    claim: 'One pilot cannot fly two trips at once',
     rule: ['501', '503', '505'],
     layout: 'split',
     state: { first: 0, second: 240, from: quarry, ours: true },

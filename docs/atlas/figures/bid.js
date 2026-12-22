@@ -31,7 +31,7 @@
   }
 
   G.figure('bid', {
-    claim: 'One buyer cannot save two warehouses',
+    claim: 'Count each buyer only once',
     rule: ['401'],
     state: { at: 5, aurora: 1, borealis: 1 },
     draw(s, v) {

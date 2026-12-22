@@ -116,7 +116,7 @@
   ]
 
   G.figure('surface', {
-    claim: 'Part of every report runs underground',
+    claim: 'What can others check without your word?',
     rule: ['904'],
     state: { you: 0, dug: 3, evidence: 0, look: '' },
     draw(s, v) {

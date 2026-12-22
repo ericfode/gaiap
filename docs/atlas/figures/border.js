@@ -177,7 +177,7 @@
   }
 
   G.figure('border', {
-    claim: 'Move the border and the profit moves',
+    claim: 'Which stations you count changes the profit',
     rule: ['101', '600'],
     state: view('lantern', 2),
     enter: ({ at }) => [{ set: view('aurora', at), ms: 0 }, { set: view('aurora', at), ms: 900 }, { set: view('lantern', at), ms: 1100 }],

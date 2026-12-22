@@ -143,7 +143,7 @@
   const send = extra => [{ set: { extra, trip: 0 }, ms: 0 }, { set: { trip: 1 }, ms: extra === 'back' ? 1400 : 700 }]
 
   G.figure('recipe', {
-    claim: 'Three ore become one plate, and the cost rides along',
+    claim: 'A plate costs its ore, its power and its labor',
     rule: ['103.1', '300'],
     state: { ...stop(2), extra: 'none', trip: 1 },
     draw(s, v) {
