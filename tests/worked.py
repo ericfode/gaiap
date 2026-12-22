@@ -1553,8 +1553,14 @@ class Reports(Books):
             self.close(begins(1000, plates), given, sold, *more, count("c", 7 * DAY, 1000 + 500 - (0 if more else much)), purposes=[purpose("shop", "standing", "earn")])
             self.assertEqual(self.net(), cr(500 - 80))
             found.append([*self.both_ways("shop")[1:], *([int(self.answer(name)[end]) // 100 for end in ("low", "high")] for name in ("earned", "solvent"))])
-        self.assertEqual(found[4], [[420, 420]] * 3 + [[1500, 1500]])
-        self.settles("E17", found[:4], [[[-80, 420]] * 3 + [[1000, 1500]]] * 3 + [[[320, 420]] * 3 + [[1400, 1500]]])
+        self.assertEqual(found.pop(), [[420, 420]] * 3 + [[1500, 1500]])
+        self.says(805, "At worst it was the group's own money that came back: 420 − 500 = −80 cr for the shop, and no cost for recruiting. The group gave plates away for 80 cr either way.")
+        for day in (DAY, 5 * DAY):
+            aid = event("a", "spend", day, {"by": [CASH], "into": [line("aid", 500)]}, party="vega", purpose="recruiting")
+            self.close(begins(1000, plates), aid, sold, count("c", 7 * DAY, 1000), purposes=[purpose("shop", "standing", "earn"), purpose("recruiting", "standing", "serve", newcomers=1)])
+            self.assertEqual([int(self.answer("earned")[end]) // 100 for end in ("low", "value", "high")], [420 - 500] * 3)
+            found.append(list(self.both_ways("shop")[1:]))
+        self.settles("E17", found, [[[-80, 420]] * 3 + [[1000, 1500]]] * 3 + [[[320, 420]] * 3 + [[1400, 1500]]] + [[[-80, 420]] * 2] * 2)
 
     def test_805_plates_with_a_friend(self):
         self.says(805, "| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes.")
