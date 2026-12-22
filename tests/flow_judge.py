@@ -266,21 +266,24 @@ class Judge:
                 self.add("over-budget", "cr", total - int(most), self.time(since), job=job)
 
     def trading(self):
-        fresh, sums, first = int((self.twin.policy.get("limits") or {}).get("freshMs") or DAY), Counter(), {}
-        offers = [[row["side"] == "bid", row["item"], self.station(row["place"]), int(row["price"]), int(row["atMs"]), int(row["depth"] or 0)] for row in self.twin.policy["quotes"] if row["side"] != "sold"]
-        offers.sort(key=lambda row: (row[1], row[2], -row[3] if row[0] else row[3], row[4]))
+        fresh, sums, first, books = int((self.twin.policy.get("limits") or {}).get("freshMs") or DAY), Counter(), {}, defaultdict(dict)
+        for row in self.twin.policy["quotes"]:
+            if row["side"] != "sold":
+                books[row["side"] == "bid", row["item"], self.station(row["place"])].setdefault(int(row["atMs"]), []).append((int(row["price"]), int(row["depth"] or 0)))
         for rank, item, bid, job, place, units, amount in sorted(self.deals(), key=lambda row: (*row[:1], *(str(word or "") for word in row[1:5]), *row[5:])):
-            wants = units
-            for offer in offers:
-                if offer[:3] == [bid, item, self.station(place)] and abs(offer[4] - self.time(rank)) <= fresh:
-                    worth = offer[3] * units - amount if bid else amount - offer[3] * units
-                    if wants < .5 or worth <= 0:
-                        break
-                    part = min(wants, offer[5])
-                    wants, offer[5] = wants - part, offer[5] - part
-                    if part * worth / units >= 1:
-                        sums[bid, job, item, place] += part * worth / units
-                        first.setdefault((bid, job, item, place), rank)
+            time, book = self.time(rank), books[bid, item, self.station(place)]
+            near = sorted((abs(time - at), at) for at in book if abs(time - at) <= fresh)
+            if not near:
+                continue
+            offers, wants, gain = sorted(book[near[0][1]], reverse=bid), units, 0
+            for at, (price, depth) in enumerate(offers):
+                part = min(wants, depth)
+                wants, gain, offers[at] = wants - part, gain + part * (price - amount / units) * (1 if bid else -1), (price, depth - part)
+            if gain >= -.5:
+                book[near[0][1]] = offers
+            if gain >= 1:
+                sums[bid, job, item, place] += gain
+                first.setdefault((bid, job, item, place), rank)
         for (bid, job, item, place), size in sums.items():
             self.add("better-bid" if bid else "cheaper-source", "cr", size, self.time(first[bid, job, item, place]), job=job, item=item, place=place)
 

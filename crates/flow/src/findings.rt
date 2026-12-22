@@ -31,16 +31,6 @@ const FEW: usize = 3;
 const QUARTER: i128 = 4;
 
 #[derive(Debug, Clone, Copy)]
-struct Offer<'a> {
-    bid: bool,
-    item: &'a str,
-    station: &'a str,
-    price: u64,
-    at: u64,
-    left: u64,
-}
-
-#[derive(Debug, Clone, Copy)]
 struct Deal<'a> {
     bid: bool,
     time: u64,
@@ -279,21 +269,24 @@ impl<'a> Finder<'_, 'a, '_> {
 
     fn prices(&mut self) {
         let policy = self.facts.scope.policy;
-        let mut offers: Vec<Offer> = policy.quotes.iter().filter(|quote| quote.side != "sold")
-            .map(|quote| Offer { bid: quote.side == "bid", item: &quote.item, station: station(policy, &quote.place), price: quote.price, at: quote.at, left: quote.depth.unwrap_or(0) }).collect();
-        offers.sort_by_key(|offer| (offer.item, offer.station, offer.bid, if offer.bid { u64::MAX - offer.price } else { offer.price }, offer.at));
+        let mut looks: BTreeMap<(bool, &str, &str), BTreeMap<u64, Vec<(u64, u64)>>> = BTreeMap::new();
+        for quote in policy.quotes.iter().filter(|quote| quote.side != "sold") {
+            let look = looks.entry((quote.side == "bid", &quote.item, station(policy, &quote.place))).or_default().entry(quote.at).or_default();
+            look.push((quote.price, quote.depth.unwrap_or(0)));
+            look.sort_by_key(|offer| if quote.side == "bid" { u64::MAX - offer.0 } else { offer.0 });
+        }
         let mut better: BTreeMap<(bool, Sym, &str, Sym), Sum> = BTreeMap::new();
         for deal in self.deals() {
-            let place = station(policy, self.facts.scope.text(deal.place));
-            let mut open = deal.units;
-            for offer in offers.iter_mut().filter(|offer| offer.bid == deal.bid && offer.item == deal.item && offer.station == place && offer.at.abs_diff(deal.time) <= policy.limits.fresh) {
-                let price = offer.price as i128;
-                if open == 0 || (if deal.bid { price * deal.units <= deal.amount } else { price * deal.units >= deal.amount }) { break; }
-                let units = open.min(offer.left as i128);
-                let gain = (deal.amount * units / deal.units - price * units).abs();
-                (open, offer.left) = (open - units, offer.left - units as u64);
-                if gain > 0 { better.entry((deal.bid, deal.job, deal.item, deal.place)).or_default().add(deal.rank, gain); }
+            let Some(seen) = looks.get_mut(&(deal.bid, deal.item, station(policy, self.facts.scope.text(deal.place)))) else { continue };
+            let Some((_, look)) = seen.iter_mut().filter(|look| look.0.abs_diff(deal.time) <= policy.limits.fresh).min_by_key(|look| look.0.abs_diff(deal.time)) else { continue };
+            let (mut left, mut units, mut worth) = (look.clone(), 0, 0);
+            for (price, depth) in &mut left {
+                let part = (deal.units - units).min(*depth as i128);
+                (*depth, units, worth) = (*depth - part as u64, units + part, worth + *price as i128 * part);
             }
+            let gain = (worth - deal.amount * units / deal.units) * if deal.bid { 1 } else { -1 };
+            if gain >= 0 { *look = left; }
+            if gain > 0 { better.entry((deal.bid, deal.job, deal.item, deal.place)).or_default().add(deal.rank, gain); }
         }
         for ((bid, job, item, place), sum) in better {
             let (job, place) = (self.named(job), self.named(place));
