@@ -2451,6 +2451,14 @@ class Examples(Text):
                  f"If the friend's price is worth nothing, it made 0 − {cost} = {up(-cost)} cr. If there was no sale, it made 0 cr. At worst it is {up(min(histories))} cr. "
                  f"To add both would count the same {price} cr twice: {shown} − {price} − {shown} = {up(added)} cr.")
 
+    def test_805_a_return_that_nobody_can_show(self):
+        cost, price, back = 20, 50, 55
+        left = undone(cost, price, back)["result"]
+        self.assertEqual([left, price - cost], [-5, 30])
+        self.has("805", f"The shop sells Vega 5 water that cost {cost} cr for {price} cr: {price} − {cost} = {up(price - cost)} cr. "
+                 f"Somebody books that the shop bought 5 water from Vega for {back} cr, without a record. That undoes the sale, and {price} − {back} = {up(left)} cr is left. "
+                 f"If the purchase did not happen, the sale stands, and so do the {price - cost} cr. The verdict is unknown.")
+
     def test_805_stock_that_nobody_counted(self):
         units, paid, sold, price = 20, 160, 10, 100
         cost = round_alone(paid * sold, units)
@@ -2479,8 +2487,9 @@ class Examples(Text):
         self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
                  f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
                  f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown.")
-        self.has("805", "An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if at its worst it did not happen, and with it from the start of the period if its time is missing. "
-                 "The difference concerns the purpose that used the units, whatever purpose the entry names.")
+        self.has("805", "What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). "
+                 "Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing. "
+                 "The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.")
         cheap, dear = [("in", 10, 1000), ("out", 10, 0)], ("in", 10, 10000)
         costs = [cost(steps)[0] for steps in (cheap, [cheap[0], dear, cheap[1]])]
         self.has("805", f"The shop holds 10 plates that cost 10 cr, and sells ten for {price} cr: {price} − {costs[0] // 100} = {up(price - costs[0] // 100)} cr. An undated receipt says that 10 more came for 100 cr. "

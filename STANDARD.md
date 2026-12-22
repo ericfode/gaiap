@@ -2203,7 +2203,7 @@ flowchart TD
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
-8. An entry moves the cost of all that leaves its pools after it ([303]). If it is open, work these costs out again: without it if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units, whatever purpose the entry names.
+8. What follows from an open entry is open with it: the cost of all that leaves its pools later ([303]), and the deals that it undoes ([317] (6)). Work both out again, without the entry if at its worst it did not happen, and with it from the start of the period if its time is missing. The difference concerns the purpose that used the units or made the deal, whatever purpose the entry names.
 9. What an open item loses at its worst belongs to the purpose that the thing came from, like any other loss ([607] (5)). Whoever does not look must not stand better than whoever looks.
 
 | Open item | At its worst | At its best |
@@ -2268,6 +2268,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, a pilot for one night.** Lantern has 100 cr and owes 300 cr. On day 7 `pilot-7` joins with 500 cr, and the assets are 100 + 500 = 600 cr. At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr. The same goes for 500 cr that a friend pays as insurance.
 
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
+
+> **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
 
 > **Example, stock that nobody counted.** The shop buys 20 plates for 160 cr and sells 10 of them for 100 cr: 100 − 80 = +20 cr. Nobody counts the other 10, which cost 80 cr. At worst they are gone, and the shop had bought them: 20 − 80 = −60 cr. The verdict is `unknown` until somebody counts.
 
