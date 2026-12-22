@@ -3,7 +3,7 @@
 from say import asset, cash, good, into, life, line, till
 
 CASES = []
-AURORA, FOUNDRY, QUARRY = {"place": "aurora"}, {"place": "foundry"}, {"place": "quarry"}
+AURORA, FOUNDRY, QUARRY, HOLD = {"place": "aurora"}, {"place": "foundry"}, {"place": "quarry"}, {"place": "hold:pilot-1"}
 
 
 def case(rule, file, story, shows, cells, *events, then=None):
@@ -280,6 +280,18 @@ case("304", "304-empty-trip", "A search burns 9 cr of fuel and 3 cr of supplies 
      ("use", {"goods": [good("meal", 1)], "from": AURORA, "into": [into("trip-1", "supplies")]}),
      ("close", {"into": [line("kind")]}, {"lot": "trip-1"}))
 
+case("304", "304-sold-on-the-way", "Fuel for 10 cr brings 5 ore into the hold. The pilot sells 2 of them at Borealis. The way home burns fuel for 4 cr more", "The two cost 10 × 2 ÷ 5 = 4. The other 3 come home for 6 + 4 = 10",
+     {"cr equity:opening": -114_00, "cr asset:cash place=treasury": 109_00, "cr asset:stock place=aurora item=ore": 10_00,
+      "cr revenue:goods place=borealis item=ore party=vega": -9_00, "cr expense:goods place=borealis item=ore party=vega": 4_00},
+     start(goods=[good("fuel", 10, 10_00, **QUARRY), good("fuel", 4, 4_00, place="borealis")]),
+     ("begin", {"as": "run"}, {**QUARRY, "lot": "trip-1"}),
+     ("use", {"goods": [good("fuel", 10)], "from": QUARRY}, {"lot": "trip-1"}),
+     ("yield", {"goods": [good("ore", 5)], "to": HOLD, "final": True}, {"lot": "trip-1"}),
+     ("sell", {"goods": [good("ore", 2, 9_00)], "from": HOLD, "by": [cash()]}, {"place": "borealis", "party": "vega"}),
+     ("begin", {"as": "run", "goods": [good("ore", 3)], "from": HOLD}, {"place": "borealis", "lot": "trip-2"}),
+     ("use", {"goods": [good("fuel", 4)], "from": {"place": "borealis"}}, {"lot": "trip-2"}),
+     ("yield", {"how": "landed", "goods": [good("ore", 3)], "to": AURORA, "final": True}, {"lot": "trip-2"}))
+
 case("305", "305-by-product", "A job of 48 cr makes 8 plates and 2 scrap. The bids are 7.50 and 2 cr", "Worth 60 and 4. Plates 48 × 60 ÷ 64 = 45, scrap 3",
      {"cr equity:opening": -148_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=foundry item=plate": 45_00, "cr asset:stock place=foundry item=scrap": 3_00},
      start(goods=[good("ore", 24, 48_00, **FOUNDRY)]),
@@ -396,6 +408,26 @@ case("308", "308-dearer-shelf", "10 crates that cost 30 cr come to Borealis for 
      ("use", {"goods": [good("fuel", 2)], "from": {"place": "borealis"}}, {"lot": "haul-2"}),
      ("yield", {"how": "landed", "goods": [good("crate", 4)], "to": AURORA, "final": True}, {"lot": "haul-2"}))
 
+case("308", "308-same-ship-twice", "10 water that cost 100 cr go to Borealis in the hold of `pilot-1`. 10 more that cost 100 cr come there on a trip for 8 cr. Then `pilot-1` loads 10 of the 20", "They cost 208 × 10 ÷ 20 = 104. The hold is no place to come back to, so none of it is freight",
+     {"cr equity:opening": -308_00, "cr asset:cash place=treasury": 100_00, "cr asset:stock place=borealis item=water": 104_00, "cr asset:stock place=hold:pilot-1 item=water": 104_00},
+     start(goods=[good("water", 10, 100_00, **AURORA), good("water", 10, 100_00, **QUARRY), good("fuel", 8, 8_00, **QUARRY)]),
+     ("move", {"goods": [good("water", 10)], "from": AURORA, "to": HOLD}),
+     ("move", {"goods": [good("water", 10)], "from": HOLD, "to": {"place": "borealis"}}),
+     ("begin", {"as": "run", "goods": [good("water", 10)], "from": QUARRY}, {**QUARRY, "lot": "haul-1", "purpose": "haul"}),
+     ("use", {"goods": [good("fuel", 8)], "from": QUARRY}, {"lot": "haul-1"}),
+     ("yield", {"how": "landed", "goods": [good("water", 10)], "to": {"place": "borealis"}, "final": True}, {"lot": "haul-1"}),
+     ("move", {"goods": [good("water", 10)], "from": {"place": "borealis"}, "to": HOLD}))
+
+case("308", "308-sold-from-the-hold", "`pilot-1` buys 10 crates into the hold at Aurora for 100 cr. A trip to Borealis burns fuel for 8 cr. Then Vega buys them out of the hold at Aurora for 200 cr", "They have come back to Aurora, so they cost 100 again, and the trip was freight, 8",
+     {"cr equity:opening": -308_00, "cr asset:cash place=treasury": 400_00, "cr revenue:goods place=aurora item=crate party=vega": -200_00,
+      "cr expense:goods place=aurora item=crate party=vega": 100_00, "cr expense:freight place=aurora item=crate party=vega": 8_00},
+     start(300_00, goods=[good("fuel", 8, 8_00, **AURORA)]),
+     ("buy", {"goods": [good("crate", 10, 100_00)], "by": [cash()], "to": HOLD}, {**AURORA, "party": "kestrel"}),
+     ("begin", {"as": "run", "goods": [good("crate", 10)], "from": HOLD}, {**AURORA, "lot": "haul-1"}),
+     ("use", {"goods": [good("fuel", 8)], "from": AURORA}, {"lot": "haul-1"}),
+     ("yield", {"how": "landed", "goods": [good("crate", 10)], "to": HOLD, "final": True}, {"place": "borealis", "lot": "haul-1"}),
+     ("sell", {"goods": [good("crate", 10, 200_00)], "from": HOLD, "by": [cash()]}, {**AURORA, "party": "vega"}))
+
 case("308", "308-back-after-insurance", "10 crates that cost 30 cr are lost. The insurer pays 25 cr. Then the crates turn up at Borealis", "Loss 30, recovered 30. The 25 are a debt until they are paid back",
      {"cr equity:opening": -130_00, "cr asset:cash place=treasury": 125_00, "cr asset:stock place=borealis item=crate": 30_00,
       "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": 30_00, "cr revenue:recovery place=borealis item=crate purpose=haul actor=pilot-1": -30_00,
@@ -421,6 +453,13 @@ case("309", "309-robbed", "`pilot-2` says that raiders took 4 of 10 crates that 
      start(goods=[good("crate", 10, 30_00, **AURORA)]),
      ("gap", {"how": "missing", "goods": [good("crate", 4)], "note": "pilot-2 speaks of raiders"}, AURORA, {"id": "hole", "t": 86_400_000}),
      ("lose", {"cause": "raid", "goods": [good("crate", 4, of="hole")]}, {**AURORA, "purpose": "haul", "actor": "pilot-2"}, {"id": "raid", "with": "hole", "known": 259_200_000}))
+
+case("309", "309-a-new-policy", "14 cr of a premium are left when a policy for 21 cr takes the place of the old one, and the insurer gives 13 cr back", "21 − 13 = 8 are paid. The new advance is 21, and 14 − 13 = 1 is used up",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 78_00, "cr asset:advance lot=policy-2 party=insurer": 21_00, "cr expense:premium lot=policy-1 party=insurer": 1_00},
+     start(), ("begin", {"as": "prepaid", "cash": [till(14_00)], "life": life("days", 7)}, {"lot": "policy-1", "party": "insurer"}),
+     ("collect", {"from": [line("advance", 13_00, lot="policy-1")], "to": [cash(13_00)]}, {"party": "insurer"}),
+     ("close", {"into": [line("premium")]}, {"lot": "policy-1"}),
+     ("begin", {"as": "prepaid", "cash": [till(21_00)], "life": life("days", 7)}, {"lot": "policy-2", "party": "insurer"}))
 
 case("310", "310-loan", "Lantern lends Vega 100 cr for 10 days at 10 cr of interest. 4 days pass", "Claim 100, interest 10 × 4 ÷ 10 = 4",
      {"cr equity:opening": -100_00, "cr asset:lent lot=note-1 party=vega": 100_00, "cr asset:receivable lot=note-1 party=vega": 4_00, "cr revenue:interest party=vega": -4_00},
@@ -548,6 +587,12 @@ case("317", "317-bought-first", "10 units that cost 100 cr are on the shelf. Veg
      start(300_00, goods=[good("water", 10, 100_00, **AURORA)]),
      ("buy", {"goods": [good("water", 10, 210_00)], "by": [cash()]}, {**AURORA, "party": "vega"}),
      ("sell", {"goods": [good("water", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}, {"t": 172_820_000}))
+
+case("317", "317-through-a-hold", "The store at Aurora sells Vega 10 plates that cost 100 cr for 200 cr. Two days later a ship that is docked there buys them back for 210 cr", "Store and ship are at one station, so the plates came back: other cost 210 − 200 = 10, and they cost 100 as before",
+     {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 90_00, "cr asset:stock place=hold:pilot-1 item=plate": 100_00, "cr expense:other place=aurora item=plate party=vega": 10_00},
+     start(goods=[good("plate", 10, 100_00, **AURORA)]),
+     ("sell", {"goods": [good("plate", 10, 200_00)], "by": [cash()]}, {**AURORA, "party": "vega"}),
+     ("buy", {"goods": [good("plate", 10, 210_00)], "by": [cash()], "to": HOLD}, {**AURORA, "party": "vega"}, {"t": 172_820_000}))
 
 case("317", "317-another-ship", "A hauler cost 500 cr. `pilot-5` sells Lantern a second one for 80 cr, and two days later buys the first one for 80 cr", "One hauler came and one went back, so nothing was bought. The one that stays has the old cost, 500 cr",
      {"cr equity:opening": -600_00, "cr asset:cash place=treasury": 100_00, "cr asset:plant place=aurora item=hauler lot=ship-2": 500_00},

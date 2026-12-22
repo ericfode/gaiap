@@ -141,6 +141,47 @@ A line may name its own place, item, lot, purpose, actor and party, as far as it
 | A debt has parts that fall due on two days | Two lots. One lot has one `dueMs`, and [`amend`](#amend) changes it |
 | Where something comes from or goes to | `from` and `to`, for all lines without a place of their own. If nothing leaves or reaches there, the event is refused |
 
+### Where things are
+
+A store, a locker and the hold of a ship each have a pool of their own. What comes back, and which deals belong together, is asked for the whole station, with its lockers and its docked ships ([108](../STANDARD.md)).
+
+```mermaid
+flowchart LR
+  subgraph A["Aurora"]
+    S["the store<br/>aurora"]
+    L["a locker<br/>locker-1"]
+    H["a docked ship<br/>hold:pilot-1"]
+  end
+  A <== "a trip" ==> B["Borealis"]
+  S <-- "a move" --> H
+  L <-- "a move" --> H
+```
+
+| A place in the policy | Its station |
+|---|---|
+| `kind` is `station` | It is one |
+| It lies below a station: a store, a locker, a bunker | That station |
+| `kind` is `ship`, or it lies below a ship or a pilot: a hold, a tank, a bag | The one in `at.place` of the event. If no station stands there, nobody knows |
+| Anything else | The place itself |
+
+So write the station in `at.place`, and the hold in `from` or `to`:
+
+```text
+"at":{"place":"aurora","party":"vega"},"data":{"goods":[{"item":"water","units":"10","amount":"9600"}],"to":{"place":"hold:pilot-1"},…
+```
+
+| An event at a station | Then |
+|---|---|
+| Puts goods into a hold: loaded, bought, dug, landed | They leave the station with the ship, for what they cost now |
+| Takes goods out of a hold: unloaded, sold, used, lost | They have [come back](#how-a-cost-is-found) to this station |
+| Names no station, only the hold | Nothing has left or come back |
+
+| [10 crates cost 100.00 cr](../examples/book/cases/308-sold-from-the-hold.ndjson) at Aurora and go into a hold. A trip to Borealis costs 8.00 cr. Then they are sold out of the hold | Cost of sales | Freight |
+|---|---|---|
+| At `aurora` | 100.00 | 8.00 |
+| At `borealis` | 100.00 + 8.00 = 108.00 | 0.00 |
+| At a place that nobody names | 108.00 | 0.00 |
+
 ### Money words
 
 | Assets | Debts | Owners | Income | Unknown |
@@ -684,7 +725,7 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | The same on the other side | *money* | `equity:unidentified` |
 | Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
 | A worn asset leaves | `asset:plant` | `asset:wear` |
-| Goods come back to a place they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
+| Goods come back to a station they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
 | A [missing](#count) ship, facility or right is used after all: its old cost | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance` |
 | The asset | `out:missing` | `held:service` |
 | A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
@@ -764,7 +805,7 @@ What stays away was sold or given alone: of 10 crates that a friend bought for 8
 |---|---|
 | It left longer ago | `of` on the goods names the event, which then comes back before all others |
 | [Another friend](../examples/book/cases/317-go-between.ndjson) brings it | The same, if the policy calls both `related` |
-| They come in at another place, and the policy calls the party `independent`, `autonomous` or `authority` | They are other goods, or another ship or facility, and both deals stand. From a friend or a party without a kind they come back anywhere. A right has no place in this |
+| They come in at another [station](#where-things-are), and the policy calls the party `independent`, `autonomous` or `authority` | They are other goods, or another ship or facility, and both deals stand. From a friend or a party without a kind they come back anywhere. The same if [nobody named the station](#where-things-are). A right has no place in this |
 | Nobody saved the name of the buyer, or it is `unknown` | It stays a sale. `gaiap close` lists both |
 | Nobody knows the price, or the goods were found before | The same |
 | It leaves and comes in the same moment | [What comes in counts first](#one-moment). So it was bought, and [goes back to its seller](#it-goes-back-to-its-seller) |
@@ -801,7 +842,7 @@ flowchart LR
 | A ship, a facility or a module with a number of its own | It goes back for its own purchase first, then for the oldest one of its kind |
 | [Another ship](../examples/book/cases/317-another-ship.ndjson) of the kind goes back | The one that stays takes over the old cost |
 | The party gave it to you, and you sell it back | An ordinary sale. It had cost nothing, or it was paid in |
-| The purchase had no price, was longer ago or at another place of an outsider, or nobody saved the name | An ordinary sale, as with what [comes back](#it-comes-back) |
+| The purchase had no price, was longer ago or from an outsider at another [station](#where-things-are), or nobody saved the name | An ordinary sale, as with what [comes back](#it-comes-back) |
 
 | What goes back to its seller or giver | From | To |
 |---|---|---|
@@ -883,7 +924,7 @@ Keep old quotes in the policy. The books work out the past again and need the pr
 | A pool is one item at one place, [with what is set aside there](../examples/book/cases/303-set-aside.ndjson). With `"pools":"entity"` it is one item everywhere | 10 plates of 50 cr wait for a contract, 10 more cost 150 cr. Any 10 of them cost 200 × 10 ÷ 20 = 100 |
 | What is on the way, with others, or on the shelf under a lot of its own is a pool by itself | [308](../examples/book/cases/308-freight-inside.ndjson) |
 | Unpriced units leave a pool [in proportion](../examples/book/cases/303-unpriced-pool.ndjson). What a lot makes is as unpriced as its worst input, rounded up | [305](../examples/book/cases/305-input-without-a-cost.ndjson) |
-| Goods that come back to a place cost no more than when they left it. What the trips added is freight. This holds for a week, or for longer if `limits.idleMs` of the policy says so | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson) |
+| Goods that come back to a [station](#where-things-are) cost no more than when they left it. What the trips added is freight. This holds for a week, or for longer if `limits.idleMs` of the policy says so | [They come back](../examples/book/cases/308-coming-back.ndjson), also from [a dearer shelf](../examples/book/cases/308-dearer-shelf.ndjson). [The hold of a ship](../examples/book/cases/308-same-ship-twice.ndjson) is no station |
 | For that, a cost of moving belongs to the trip or shipment. Put on the shelf with `stock` when the goods are back, it stays there | |
 
 ## One moment
@@ -1085,7 +1126,7 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 
 | Field of the policy | What `book` does with it |
 |---|---|
-| `places`, `purposes` | If the list is not empty, every name must be in it |
+| `places`, `purposes` | If the list is not empty, every name must be in it. `kind` and `parent` of a place say [which station](#where-things-are) it belongs to |
 | `parties` | Refuses a trade with `self` or a `member`, and a [gift](#gifts) under the wrong word |
 | `pools` | One pool for each place, or one for all |
 | `quotes` | [Shares](#how-a-cost-is-found) one amount over several things, and tests what a [gift to a friend](#gifts) would have brought |

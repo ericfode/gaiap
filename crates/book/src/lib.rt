@@ -14,6 +14,7 @@ mod making;
 mod money;
 mod order;
 mod plant;
+mod port;
 mod price;
 mod proof;
 mod shape;
@@ -60,7 +61,7 @@ fn replay(text: &str, rules: &str, prior: Option<&Journal>) -> R<Journal> {
     let (fresh, idle) = (limit(rules, "freshMs", DAY)?, limit(rules, "idleMs", WEEK)?.max(WEEK));
     require(fresh >= DAY, "Evidence stays fresh for a day at least")?;
     let prices = price::Prices::new(&mut j.names, &policy.quotes, fresh);
-    let rules = books::Rules { scope: policy.pools, idle, prices, folk: folk::Folk::new(&mut j, policy) };
+    let rules = books::Rules { scope: policy.pools, idle, prices, folk: folk::Folk::new(&mut j, policy), ports: port::Ports::new(&mut j, policy) };
     let j = fold::run(books::Books::new(j, rules, times, asked), &events)?.j;
     require(!j.entries.is_empty(), "These events change nothing")?;
     ledger::read::links(&j)?;

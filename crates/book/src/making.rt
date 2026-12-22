@@ -196,7 +196,7 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
         let (pool, units, rest) = (&pools[i], &free[i], free[i].iter().sum::<u64>());
         if rest == 0 { continue; }
         let weights = if Some(rest) == g.units { &weights } else { units };
-        let load = b.lift(pool, rest)?;
+        let load = b.take(pool, rest, b.fill(g.own))?;
         let (nets, written) = (divide(load.net(), weights)?, divide(load.written, weights)?);
         let (mut left, mut unknown) = (load.units, load.blank);
         for (k, line) in into.iter().enumerate() {
@@ -219,7 +219,7 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &
     let expense = give(b, pool.cost, pool.gap, (cost, at), load.net(), brings(test, load.units, load.net()))?;
     let gone = b.exits(pool, out, near)?;
     b.release(pool, load, gone);
-    b.leave(true, item, pool.spot(at), Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
+    b.leave(true, item, b.port(at, pool.rests, pool.place), Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense, out: Some(gone), pot: pool.cost, lot: NONE, test: Some(test.to_vec()) });
     Ok(())
 }
 
@@ -237,7 +237,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let mut eaten = BTreeMap::new();
     for g in &d.used {
         let pool = source(b, g, Some(inside))?;
-        let load = b.lift(&pool, g.units.unwrap_or(0))?;
+        let load = b.take(&pool, g.units.unwrap_or(0), b.fill(g.own))?;
         let cost = feed(b, id, NONE)?;
         let at = if shell.used == "held:job" { Dims { lot: id, ..lot.at } } else { pool.near(Dims { lot: id, ..b.fill(g.own) }) };
         let (units, blank) = b.spend(&pool, load, cost, shell.used, at)?;
@@ -284,6 +284,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         let units = g.units.unwrap_or(0);
         let blank = if fed { unsure(g, parts[i].blank, doubt) } else { units };
         b.land(&stores[i], &format!("in:{}", ways[i]), Dims { lot: id, ..b.fill(g.own) }, units, blank)?;
+        b.board(&stores[i], units, parts[i].amount);
         arrived(b, id, g)?;
     }
     for ((pool, g), part) in ships.iter().zip(&parts[d.goods.len()..]) {

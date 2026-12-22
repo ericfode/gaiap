@@ -19,7 +19,7 @@ pub fn returned(b: &mut Books, to: &Pool, g: &Goods, priced: bool) -> R<(Back, S
     }
     let mut back = b.back(&named, units);
     if !priced || named.is_empty() && !g.of.is_none() { return Ok((back, g.of)); }
-    let (spot, lot) = if single(b, g) { (to.berth(at), g.own.lot) } else { (to.spot(at), NONE) };
+    let (spot, lot) = if single(b, g) { (b.port(at, to.place, NONE), g.own.lot) } else { (b.port(at, to.rests, to.place), NONE) };
     back.extend(b.recent(spot, g.item, lot, false, units - units_of(&back)));
     Ok((back, NONE))
 }
@@ -40,6 +40,7 @@ pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[(Deal, Gone)], price: u6
         if gone.out.is_none() { continue; }
         b.step(gone.units, away.units, to.units, b.basis, NONE);
         b.step(gone.blank, away.blank, to.blank, Basis::Allocated, NONE);
+        b.board(to, gone.units, gone.cost());
     }
     ends.push(End { cell: b.money("expense:other", at)?, amount: rest, basis: b.basis, gap: NONE });
     Ok(ends)

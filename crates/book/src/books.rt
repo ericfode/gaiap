@@ -5,6 +5,7 @@ use ledger::policy::Pools;
 use tally::{release, split};
 use wire::R;
 use crate::folk::Folk;
+use crate::port::Ports;
 use crate::price::{Bid, Fee, Part, Prices, Taker, View, best, brings};
 use crate::shape::{Goods, Hold};
 use crate::words::{ASIDE, CUSTODY, SHELLS};
@@ -251,6 +252,7 @@ pub struct Rules {
     pub idle: u64,
     pub prices: Prices,
     pub folk: Folk,
+    pub ports: Ports,
 }
 
 pub struct Books {
@@ -270,9 +272,11 @@ pub struct Books {
     pub cr: Sym,
     pub watched: BTreeSet<u32>,
     pub folk: Folk,
+    pub ports: Ports,
     pub stirred: BTreeSet<Sym>,
     pub wishes: Vec<Wish>,
     full: Option<u32>,
+    here: Sym,
     idle: u64,
     prices: Prices,
     times: BTreeMap<Sym, When>,
@@ -304,6 +308,25 @@ type Basin = (Sym, Sym, Sym);
 pub type Spot = (Sym, Sym);
 
 const LONGEST: usize = 192;
+
+fn sites<T>(deals: &BTreeMap<Deal, T>, since: Deal) -> Vec<Deal> {
+    if !since.place.is_none() { return vec![Deal { place: NONE, ..since }, since]; }
+    let kind = |deal: &Deal| (deal.handed, deal.right, deal.party, deal.item);
+    let (mut sites, mut from) = (Vec::new(), Deal { when: When { time: 0, name: 0 }, ..since });
+    while let Some((next, _)) = deals.range(from..).next() {
+        if kind(next) != kind(&since) { break; }
+        sites.push(Deal { place: next.place, ..since });
+        from = Deal { place: Sym(next.place.0 + 1), ..from };
+    }
+    sites
+}
+
+fn oldest<'a, T>(deals: &'a BTreeMap<Deal, T>, marks: &mut [Deal], until: When) -> Option<(Deal, &'a T)> {
+    let heads = marks.iter().enumerate().filter_map(|(site, mark)| deals.range(*mark..Deal { when: until, turn: 0, event: NONE, ..*mark }).next().map(|(deal, all)| (site, *deal, all)));
+    let (site, deal, all) = heads.min_by_key(|(_, deal, _)| (deal.when, deal.turn))?;
+    marks[site] = Deal { turn: deal.turn + 1, event: NONE, ..deal };
+    Some((deal, all))
+}
 
 impl Gone {
     pub fn price(&self) -> u64 { self.plain + sum(&self.income) }
@@ -370,10 +393,6 @@ impl Pool {
     pub fn plain(cost: u32) -> Pool { Pool { units: cost, blank: cost, cost, written: cost, place: NONE, rests: NONE, gap: NONE } }
 
     pub fn near(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
-
-    pub fn spot(&self, at: Dims) -> Dims { Dims { place: self.rests.or(at.place).or(self.place), ..at } }
-
-    pub fn berth(&self, at: Dims) -> Dims { Dims { place: self.place.or(at.place), ..at } }
 }
 
 impl Lot {
@@ -385,10 +404,10 @@ impl Lot {
 impl Books {
     pub fn new(mut j: Journal, rules: Rules, times: BTreeMap<Sym, When>, asked: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
-        let Rules { scope, idle, prices, folk } = rules;
+        let Rules { scope, idle, prices, folk, ports } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, dawn: None, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), folk, stirred: BTreeSet::new(), wishes: Vec::new(), full: None, idle, prices, times, asked, lifted: Vec::new(), still: BTreeMap::new(), waits: BTreeMap::new(), moved: BTreeMap::new(), leaving: BTreeMap::new(),
+            watched: BTreeSet::new(), folk, ports, stirred: BTreeSet::new(), wishes: Vec::new(), full: None, here: NONE, idle, prices, times, asked, lifted: Vec::new(), still: BTreeMap::new(), waits: BTreeMap::new(), moved: BTreeMap::new(), leaving: BTreeMap::new(),
             trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(), came: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), shelves: BTreeMap::new(), pledges: BTreeMap::new(),
         }
@@ -415,6 +434,8 @@ impl Books {
     }
 
     pub fn fill(&self, own: Dims) -> Dims { own.or(self.at) }
+
+    pub fn port(&self, at: Dims, first: Sym, last: Sym) -> Dims { Dims { place: self.ports.first(&[first, at.place, self.at.place, last]), ..at } }
 
     pub fn keeps(&self, said: Dims, cells: &[u32]) -> R<()> {
         let kept: Vec<Dims> = cells.iter().map(|cell| self.j.cells[*cell as usize].at).chain([self.at]).collect();
@@ -461,6 +482,7 @@ impl Books {
 
     pub fn start(&mut self, id: Sym, at: Dims, basis: Basis, strict: bool) {
         self.id = id;
+        self.here = self.ports.of(at.place);
         self.at = match self.lots.get(&at.lot) {
             None => at,
             Some(Lot { at: own, .. }) => Dims { place: at.place.or(own.place), purpose: at.purpose.or(own.purpose), party: at.party.or(own.party), ..at },
@@ -690,6 +712,7 @@ impl Books {
         let all = whole(sold.values().sum());
         for (place, amount) in sold {
             if amount <= 0 || all == 0 { continue; }
+            let place = self.ports.first(&[place, self.at.place]);
             self.tolls.entry(place).or_insert_with(Vec::new).push(Toll { time, fee: Fee { sold: all, paid: whole(taken).min(all) } });
             self.saved.push(Old::Toll(place));
         }
@@ -749,11 +772,12 @@ impl Books {
         let (mut deals, mut open) = (Vec::new(), 0u64);
         for own in [true, false] {
             if own && lot.is_none() { continue; }
-            for (deal, gone) in self.gone.range(since..Deal { when: When { time: now, name: 0 }, ..since }) {
+            let mut marks = sites(&self.gone, since);
+            while let Some((deal, gone)) = oldest(&self.gone, &mut marks, When { time: now, name: 0 }) {
                 if open >= units { break; }
                 if (gone.lot == lot) != own { continue; }
                 open += gone.units;
-                deals.push(*deal);
+                deals.push(deal);
             }
         }
         self.back(&deals, units)
@@ -783,7 +807,7 @@ impl Books {
 
     pub fn recalls(&self, want: &Want) -> bool {
         let first = Deal { handed: false, right: want.right, party: want.at.party, item: want.item, place: self.apart(want.at), when: When { time: 0, name: 0 }, turn: 0, event: NONE };
-        self.came.range(first..Deal { when: When { time: u64::MAX, name: 0 }, ..first }).next().is_some()
+        oldest(&self.came, &mut sites(&self.came, first), When { time: u64::MAX, name: 0 }).is_some()
     }
 
     pub fn paid(&mut self, giver: u32, into: u32, amount: u64) {
@@ -812,14 +836,15 @@ impl Books {
         let since = Deal { handed: false, right: want.right, party: want.at.party, item: want.item, place: self.apart(want.at), when: self.since(now), turn: 0, event: NONE };
         let (mut rest, mut parts) = (want.units, Vec::new());
         for own in [true, false] {
-            for (deal, came) in self.came.range(since..Deal { when: When { time: now, name: usize::MAX }, ..since }) {
+            let mut marks = sites(&self.came, since);
+            while let Some((deal, came)) = oldest(&self.came, &mut marks, When { time: now, name: usize::MAX }) {
                 if rest == 0 { break; }
-                let before = left.get(deal).copied().unwrap_or(*came);
+                let before = left.get(&deal).copied().unwrap_or(*came);
                 let units = before.units.min(rest);
                 if units == 0 || (before.lot == want.lot) != own || before.giver.is_some() && !want.gift { continue; }
                 let amount = share(before.amount, before.units, units);
-                left.insert(*deal, Came { units: before.units - units, amount: before.amount - amount, ..before });
-                parts.push((*deal, Came { units, amount, ..before }));
+                left.insert(deal, Came { units: before.units - units, amount: before.amount - amount, ..before });
+                parts.push((deal, Came { units, amount, ..before }));
                 rest -= units;
             }
         }
@@ -956,8 +981,14 @@ impl Books {
         Ok(rest.average(units))
     }
 
-    pub fn send(&mut self, pool: &Pool, sent: &Sent) -> R<Load> {
+    pub fn take(&mut self, pool: &Pool, units: u64, at: Dims) -> R<Load> {
+        let load = self.lift(pool, units)?;
+        self.ashore(pool, load, at)
+    }
+
+    pub fn send(&mut self, pool: &Pool, sent: &Sent, at: Dims) -> R<Load> {
         let load = self.reach(pool, sent.units, true)?.back(sent.units, sent.price);
+        let load = self.ashore(pool, load, at)?;
         self.stay(pool.cost, load.net());
         self.hold(pool, load);
         Ok(load)
@@ -1031,20 +1062,49 @@ impl Books {
         Ok(())
     }
 
-    pub fn travel(&mut self, from: &Pool, to: &Pool, load: Load, fare: u64) -> u64 {
-        let when = match self.times.get(&self.id) { Some(when) if from.rests != to.rests => *when, _ => return 0 };
-        let unit = self.j.cells[from.units as usize].unit;
-        let cost = load.cost - load.written;
-        if !from.rests.is_none() {
-            self.turns += 1;
-            let trip = Trip { place: from.rests, unit, when, turn: self.turns };
-            self.trips.insert(trip, (load.units, cost));
-            self.saved.push(Old::Trip(trip, None));
+    pub fn travel(&mut self, from: &Pool, to: &Pool, load: Load, fare: u64) -> [u64; 2] {
+        let (start, end) = (self.dock(from, to.rests), self.dock(to, from.rests));
+        let (stays, ship) = (start == end, self.ports.afloat(to.rests));
+        let mut ride = Load { cost: load.net(), written: 0, ..load };
+        let own = if self.ports.afloat(from.rests) { self.lands(start, from, ride) } else { 0 };
+        ride = Load { cost: ride.cost - own, moved: ride.moved - own, ..ride };
+        if !stays || ship { self.sails(start, from, ride.units, ride.cost); }
+        if stays { return [own, 0]; }
+        ride = Load { cost: ride.cost + fare, moved: ride.moved + fare, ..ride };
+        let over = self.lands(end, from, ride);
+        if ship { self.sails(end, from, ride.units, ride.cost - over); }
+        let paid = over.min(fare);
+        [own + over - paid, paid]
+    }
+
+    pub fn board(&mut self, to: &Pool, units: u64, cost: u64) {
+        if self.ports.afloat(to.rests) { self.sails(self.dock(to, NONE), to, units, cost); }
+    }
+
+    fn ashore(&mut self, from: &Pool, load: Load, at: Dims) -> R<Load> {
+        if !self.ports.afloat(from.rests) { return Ok(load); }
+        let own = self.lands(self.dock(from, NONE), from, Load { cost: load.net(), written: 0, ..load });
+        if own > 0 {
+            let cost = self.money("expense:freight", at)?;
+            self.shed(own, from.cost, cost);
         }
-        if to.rests.is_none() { return 0; }
-        let (back, before) = self.returned(to.rests, unit, load.units, when.time);
-        let over = share(cost + fare, load.units, back).saturating_sub(before);
-        over.min(share(load.moved + fare, load.units, back))
+        Ok(Load { cost: load.cost - own, moved: load.moved - own, ..load })
+    }
+
+    fn dock(&self, pool: &Pool, other: Sym) -> Sym { if pool.rests.is_none() { NONE } else { self.ports.first(&[pool.rests, other, self.here]) } }
+
+    fn sails(&mut self, place: Sym, pool: &Pool, units: u64, cost: u64) {
+        let when = match self.times.get(&self.id) { Some(when) if !place.is_none() && units > 0 => *when, _ => return };
+        self.turns += 1;
+        let trip = Trip { place, unit: self.j.cells[pool.units as usize].unit, when, turn: self.turns };
+        self.trips.insert(trip, (units, cost));
+        self.saved.push(Old::Trip(trip, None));
+    }
+
+    fn lands(&mut self, place: Sym, pool: &Pool, load: Load) -> u64 {
+        let now = match self.now() { Some(now) if !place.is_none() => now, _ => return 0 };
+        let (back, before) = self.returned(place, self.j.cells[pool.units as usize].unit, load.units, now);
+        share(load.cost, load.units, back).saturating_sub(before).min(share(load.moved, load.units, back))
     }
 
     fn since(&self, now: u64) -> When { When { time: now.saturating_sub(self.idle), name: 0 } }

@@ -279,6 +279,13 @@
   "cr expense:fuel place=aurora lot=trip-1 purpose=search": "900",
   "cr expense:supplies place=aurora lot=trip-1 purpose=search": "300"
  },
+ "304-sold-on-the-way": {
+  "cr asset:cash place=treasury": "10900",
+  "cr asset:stock place=aurora item=ore": "1000",
+  "cr equity:opening": "-11400",
+  "cr expense:goods place=borealis item=ore party=vega": "400",
+  "cr revenue:goods place=borealis item=ore party=vega": "-900"
+ },
  "305-by-product": {
   "cr asset:cash place=treasury": "10000",
   "cr asset:stock place=foundry item=plate": "4500",
@@ -382,6 +389,19 @@
   "cr equity:opening": "-22200",
   "cr expense:freight place=aurora item=crate lot=haul-2 purpose=haul": "400"
  },
+ "308-same-ship-twice": {
+  "cr asset:cash place=treasury": "10000",
+  "cr asset:stock place=borealis item=water": "10400",
+  "cr asset:stock place=hold:pilot-1 item=water": "10400",
+  "cr equity:opening": "-30800"
+ },
+ "308-sold-from-the-hold": {
+  "cr asset:cash place=treasury": "40000",
+  "cr equity:opening": "-30800",
+  "cr expense:freight place=aurora item=crate party=vega": "800",
+  "cr expense:goods place=aurora item=crate party=vega": "10000",
+  "cr revenue:goods place=aurora item=crate party=vega": "-20000"
+ },
  "308-back-after-insurance": {
   "cr asset:cash place=treasury": "12500",
   "cr asset:stock place=borealis item=crate": "3000",
@@ -404,6 +424,12 @@
   "cr asset:stock place=aurora item=crate": "1800",
   "cr equity:opening": "-13000",
   "cr expense:loss:raid place=aurora item=crate purpose=haul actor=pilot-2": "1200"
+ },
+ "309-a-new-policy": {
+  "cr asset:advance lot=policy-2 party=insurer": "2100",
+  "cr asset:cash place=treasury": "7800",
+  "cr equity:opening": "-10000",
+  "cr expense:premium lot=policy-1 party=insurer": "100"
  },
  "310-loan": {
   "cr asset:lent lot=note-1 party=vega": "10000",
@@ -531,6 +557,12 @@
   "cr asset:stock place=aurora item=water": "10000",
   "cr equity:opening": "-40000",
   "cr expense:other place=aurora item=water party=vega": "1000"
+ },
+ "317-through-a-hold": {
+  "cr asset:cash place=treasury": "9000",
+  "cr asset:stock place=hold:pilot-1 item=plate": "10000",
+  "cr equity:opening": "-20000",
+  "cr expense:other place=aurora item=plate party=vega": "1000"
  },
  "317-another-ship": {
   "cr asset:cash place=treasury": "10000",
