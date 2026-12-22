@@ -19,18 +19,15 @@ impl Story<'_> {
     pub fn absorb(&mut self) {
         let mut flows = std::mem::take(&mut self.flows);
         let aboard = self.aboard(self.now.actor);
-        let seen = flows.iter().any(|flow| flow.word != OPEN && aboard.iter().any(|spot| flow.from == *spot || flow.to == *spot));
-        for flow in flows.iter_mut() {
-            if flow.early != [false; 2] || flow.word == OPEN { continue; }
+        let seen = flows.iter().any(|flow| aboard.contains(&flow.from) || aboard.contains(&flow.to));
+        for flow in flows.iter_mut().filter(|flow| flow.early == [false; 2]) {
             let (came, gone) = (!flow.goes(), !flow.comes());
             let told = |spot: Spot| self.ahead.get(&(spot.name, flow.unit)).copied().unwrap_or(0);
             let part = flow.amount.min(if came { told(flow.to) } else { flow.amount }).min(if gone { -told(flow.from) } else { flow.amount }).max(0);
-            if part == 0 { continue; }
             if came { self.early(flow.to, flow.unit, -part); }
             if gone { self.early(flow.from, flow.unit, part); }
             flow.amount -= part;
         }
-        flows.retain(|flow| flow.amount != 0);
         self.flows = flows;
         if seen { self.reborn(); }
     }
@@ -43,21 +40,17 @@ impl Story<'_> {
             let mut room = self.has(flow.from.name, flow.unit) - taken.get(&(flow.from.name, flow.unit)).copied().unwrap_or(0);
             if room < flow.amount && !flow.from.kind.offered() {
                 let head = format!("{}:", self.text(flow.from.name).split(':').next().unwrap_or(""));
-                let mut best = (true, 0, NONE);
-                for lot in self.lots.keys() {
-                    let has = self.has(*lot, flow.unit);
-                    if has >= flow.amount && self.text(*lot).starts_with(&head) && (best.2.is_none() || (has != flow.amount, -has) < (best.0, best.1)) { best = (has != flow.amount, -has, *lot); }
-                }
-                if !best.2.is_none() { (flow.from.name, room) = (best.2, -best.1); }
+                let others = self.lots.keys().filter(|lot| self.text(**lot).starts_with(&head)).map(|lot| (self.has(*lot, flow.unit), *lot)).filter(|row| row.0 >= flow.amount);
+                if let Some((has, lot)) = others.min_by_key(|row| (row.0 != flow.amount, -row.0)) { (flow.from.name, room) = (lot, has); }
             }
             let part = room.clamp(0, flow.amount);
             *taken.entry((flow.from.name, flow.unit)).or_insert(0) += part;
             let rest = Flow { amount: flow.amount - part, ..flow };
-            if part > 0 { self.flows.push(Flow { amount: part, ..flow }); }
-            if rest.amount == 0 { continue; }
-            let new = if flow.to.kind.ours() { Flow { from: Spot::cause(), word: FOUND, ..rest } } else { Flow { from: self.home(flow.from, flow.unit == self.cr), ..rest } };
-            self.flows.push(new);
+            self.flows.push(Flow { amount: part, ..flow });
+            let home = if flow.to.kind.ours() { Flow { from: Spot::cause(), word: FOUND, ..rest } } else { Flow { from: self.home(flow.from, flow.unit == self.cr), ..rest } };
+            self.flows.push(home);
         }
+        self.flows.retain(|flow| flow.amount != 0);
     }
 
     pub fn custody(&mut self) {
@@ -130,7 +123,7 @@ impl Story<'_> {
             self.flows.push(new);
         }
         for flow in pick(&mut self.flows, |flow| flow.from.kind == Kind::Between) {
-            let waits = self.lots.iter().find(|row| row.1.kind == "parcel" && self.text(*row.0).starts_with("gift:") && self.has(*row.0, flow.unit) == flow.amount).map(|row| *row.0);
+            let waits = self.lots.iter().find(|row| self.text(*row.0).starts_with("gift:") && self.has(*row.0, flow.unit) == flow.amount).map(|row| *row.0);
             let giver = self.outsider(self.deals[flow.deal]);
             let word = if giver.is_none() { FOUND } else if flow.unit == self.cr { SUPPORT } else { "gain:given" };
             self.flows.push(match waits { Some(lot) => Flow { from: Spot { kind: Kind::Parcel, name: lot }, word: "", ..flow }, None => Flow { from: Spot::cause(), word, ..flow } });
@@ -143,20 +136,20 @@ impl Story<'_> {
         if !built.is_empty() { self.building(built); }
         let owed = |kind: Kind| matches!(kind, Kind::Advance | Kind::Payable);
         for flow in pick(&mut flows, |flow| owed(flow.from.kind) || owed(flow.to.kind)) {
-            let kind = if owed(flow.from.kind) && owed(flow.to.kind) { "apply" } else if owed(flow.to.kind) { "pay" } else { "collect" };
+            let kind = if owed(flow.to.kind) { "pay" } else { "collect" };
             let data = vec![("from", J::Arr(self.lines(&[flow], false).1)), ("to", J::Arr(self.lines(&[flow], true).1))];
             self.put(kind, kind, NONE, NONE, data);
         }
-        self.enter(flows, NONE);
+        self.enter(flows);
     }
 
-    pub fn enter(&mut self, flows: Vec<Flow>, party: Sym) {
+    pub fn enter(&mut self, flows: Vec<Flow>) {
         let mut flows = flows;
         while let Some(first) = flows.first().copied() {
             let part = pick(&mut flows, |flow| flow.to == first.to);
             for flow in &part { self.ensure(flow.from); }
             if !first.to.kind.lot().is_empty() && !self.lots.contains_key(&first.to.name) {
-                let party = if first.to.kind == Kind::Parcel { self.outsider(self.named) } else { party };
+                let party = if first.to.kind == Kind::Parcel { self.outsider(self.named) } else { NONE };
                 self.begin(first.to.name, first.to.kind.lot(), party, &part, Vec::new());
                 continue;
             }
@@ -201,7 +194,10 @@ impl Story<'_> {
         let (goods, cash) = self.lines(&flows, true);
         if !goods.is_empty() { self.put("gain", "gain", NONE, NONE, vec![("how", s("salvaged")), ("goods", J::Arr(goods))]); }
         let plant = J::Arr(vec![obj(vec![("lot", s(self.text(lot)))])]);
-        if !cash.is_empty() && known { self.put("sell", "sell", NONE, NONE, vec![("plant", plant), ("by", J::Arr(cash))]); } else if !cash.is_empty() {
+        if !cash.is_empty() && known {
+            self.put("sell", "sell", NONE, NONE, vec![("plant", plant), ("by", J::Arr(cash))]);
+            self.forget(lot);
+        } else if !cash.is_empty() {
             self.put("collect", "collect", NONE, NONE, vec![("from", J::Arr(vec![obj(vec![("as", s("gain:disposal"))])])), ("to", J::Arr(cash))]);
         } else if known && self.told.did.contains("dismantle") { self.scrap(lot); }
     }
@@ -228,13 +224,13 @@ impl Story<'_> {
         };
         let total: i128 = flows.iter().map(|flow| flow.amount).sum();
         let as_word = |word: &str| J::Arr(vec![obj(vec![("as", s(word))])]);
-        if word.starts_with("lose:") && !into {
+        if word.starts_with("lose:") {
             let mut data = vec![("cause", s(&tail))];
             data.extend(self.takes(flows));
             return self.put(word, "lose", NONE, party, data);
         }
         if word.starts_with("earn:") { self.served_others(); }
-        let trip = if into { NONE } else { self.bears(word, total) };
+        let trip = self.bears(word, total);
         let lines = self.lines(flows, into);
         let lines = J::Arr(if cash { lines.1 } else { lines.0 });
         match (cash, into) {

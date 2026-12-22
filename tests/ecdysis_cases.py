@@ -1235,6 +1235,142 @@ had 1000 cr wallet
   400 cr asset:transfer_control_in:fleet > wallet
 apart gift cr 400
 = 60 collect <vega> from(support) to(cash wallet:pilot-1 400)
+== two late purchases that went into the locker before anybody looked there
+had 5000 cr wallet
+60 lost spacemolt/buy req=r1
+90 read
+  1200 cr wallet > nobody
+100 late spacemolt/buy req=r1 {"item_id":"module","quantity":1,"total_cost":12,"delivered_to_storage":1}
+160 lost spacemolt/buy req=r2
+190 read
+  1300 cr wallet > nobody
+200 late spacemolt/buy req=r2 {"item_id":"module","quantity":1,"total_cost":13,"delivered_to_storage":1}
+= 90 buy by(cash wallet:pilot-1 1200) goods(module 1 locker:aurora:pilot-1) seen(postgres:2, postgres:3, 100)
+= 190 buy by(cash wallet:pilot-1 1300) goods(module 1 locker:aurora:pilot-1) seen(postgres:5, postgres:6, 200)
+== parcels come back, with a name and without
+had 9 ore hold
+60 spacemolt_shipping/post {"shipment_id":"s1"}
+  5 ore hold > stock:shipping_transit:aurora
+90 spacemolt_shipping/post {"shipment_id":"s2"}
+  3 ore hold > stock:shipping_transit:aurora
+600 spacemolt_shipping/cancel {"shipment_id":"s1"}
+  3 ore stock:shipping_transit:aurora > locker
+900 spacemolt_shipping/cancel
+  2 ore stock:shipping_transit:aurora > locker
+950 spacemolt_shipping/cancel
+  4 ore stock:shipping_transit:aurora > locker
+apart shipment ore 4
+= 60 begin shipment:s1 as(parcel) goods(ore 5 hold:pilot-1)
+= 90 begin shipment:s2 as(parcel) goods(ore 3 hold:pilot-1)
+= 600 move goods(ore 3 shipment:s1) to(locker:aurora:pilot-1)
+= 900 move goods(ore 2 shipment:s1) to(locker:aurora:pilot-1)
+= 900 close shipment:s1
+= 950 gap how(found) goods(ore 4 locker:aurora:pilot-1)
+== an offer that gives back more than it holds takes nothing from the offer of another pilot
+had 9 ore hold
+had 9 ore hold:pilot-2
+60 spacemolt_market/create_sell_order {"item_id":"ore","quantity_listed":5,"price_each":3}
+  5 ore hold > expense:cogs_volume
+  5 ore expense:cogs_volume > asks
+90 pilot-2 spacemolt_market/create_sell_order {"item_id":"ore","quantity_listed":9,"price_each":3}
+  9 ore hold > expense:cogs_volume
+  9 ore expense:cogs_volume > asks
+600 spacemolt_market/cancel_order
+  4 ore asks > locker
+  3 ore asks > hold
+apart asks:aurora:pilot-1 ore 2
+= 60 begin asks:aurora:pilot-1 as(ask) goods(ore 5 hold:pilot-1)
+= 90 pilot-2 begin asks:aurora:pilot-2 as(ask) goods(ore 9 hold:pilot-2)
+= 600 move goods(ore 4 asks:aurora:pilot-1) to(locker:aurora:pilot-1)
+= 600 move goods(ore 1 asks:aurora:pilot-1) to(hold:pilot-1)
+= 600 gap how(found) goods(ore 2 hold:pilot-1)
+= 600 close asks:aurora:pilot-1
+== a plant that is taken apart for credits is sold, and one that nobody knows only pays
+had 100000 cr wallet
+60 spacemolt_facility/build {"facility_id":"f1","facility_type":"smelter"}
+  25000 cr wallet > asset:ppe:facilities:aurora
+120 spacemolt_facility/upgrade {"facility_id":"f1"}
+  3 steel asset:ppe_materials:aurora > shelf
+600 spacemolt_facility/dismantle {"facility_id":"f1"}
+  9000 cr asset:ppe:facilities:aurora > wallet
+660 spacemolt_facility/dismantle {"facility_id":"f2"}
+  700 cr asset:ppe:facilities:aurora > wallet
+720 spacemolt_facility/dismantle {"facility_id":"f3"}
+  2 steel asset:ppe_materials:aurora > shelf
+900 observed
+  hears base_destroyed {"baseId":"aurora","attackerName":"vega"}
+= 60 buy plant(facility:f1 smelter) by(cash wallet:pilot-1 25000)
+= 120 gain how(salvaged) goods(steel 3 aurora)
+= 600 sell plant(facility:f1) by(cash wallet:pilot-1 9000)
+= 660 collect from(gain:disposal) to(cash wallet:pilot-1 700)
+= 720 gain how(salvaged) goods(steel 2 aurora)
+= 900 lose <vega> cause(combat) goods(steel 5 aurora)
+== one mission is taken twice, and all of it is handed in while the ship is in space
+60 spacemolt/accept_mission {"id":"m1"}
+  5 plate stock:carried_freight:pilot-1 > hold
+90 spacemolt/accept_mission {"id":"m1"}
+  4 plate stock:carried_freight:pilot-1 > hold
+600 spacemolt/complete_mission @- {"id":"m1","credits_earned":5}
+  9 plate hold > stock:carried_freight:pilot-1
+  500 cr revenue:mission_or_bounty > wallet
+= 60 begin carried:m1 as(custody) goods(plate 5)
+= 90 begin carried:postgres:2 as(custody) goods(plate 4)
+= 600 @hold:pilot-1 move goods(plate 5 carried:m1, plate 4 carried:postgres:2)
+= 600 @- earn services(mission) by(cash wallet:pilot-1 500)
+= 600 @- close carried:m1
+= 600 @- close carried:postgres:2
+== a mission that is named gives back its own goods, and any other what the same ship holds
+60 pilot-2 spacemolt/accept_mission {"mission_id":"m2"}
+  3 plate stock:carried_freight:pilot-2 > hold
+90 spacemolt/accept_mission {"mission_id":"m1"}
+  3 plate stock:carried_freight:pilot-1 > hold
+120 spacemolt/accept_mission {"mission_id":"m3"}
+  3 plate stock:carried_freight:pilot-1 > hold
+600 spacemolt/complete_mission {"mission_id":"m3"}
+  3 plate hold > stock:carried_freight:pilot-1
+900 spacemolt/complete_mission {"mission_id":"m9"}
+  3 plate hold > stock:carried_freight:pilot-1
+= 60 pilot-2 begin carried:m2 as(custody) goods(plate 3)
+= 90 begin carried:m1 as(custody) goods(plate 3)
+= 120 begin carried:m3 as(custody) goods(plate 3)
+= 600 move goods(plate 3 carried:m3)
+= 600 close carried:m3
+= 900 move goods(plate 3 carried:m1)
+= 900 close carried:m1
+== credits that we send to a stranger are help
+had 1000 cr wallet
+60 spacemolt_storage/deposit
+  args {"target":"vega"}
+  400 cr wallet > asset:transfer_control_out:fleet
+apart gift cr -400
+= 60 spend <vega> by(cash wallet:pilot-1 400) into(aid)
+== of a parcel and two gifts that wait from an earlier file the gift that fits arrives
+cut 1 2
+had 20 ore hold
+had 1 ore hold:pilot-2
+30 spacemolt_shipping/post {"shipment_id":"s1"}
+  5 ore hold > stock:shipping_transit:aurora
+60 spacemolt_storage/deposit
+  args {"target":"pilot-2"}
+  3 ore hold > stock:gift_transit:aurora
+90 spacemolt_storage/deposit
+  args {"target":"pilot-2"}
+  5 ore hold > stock:gift_transit:aurora
+3700 pilot-2 observed
+  5 ore stock:gift_transit:aurora > locker
+= 30 begin shipment:s1 as(parcel) goods(ore 5 hold:pilot-1)
+= 60 begin gift:postgres:2 as(parcel) goods(ore 3 hold:pilot-1)
+= 90 begin gift:postgres:3 as(parcel) goods(ore 5 hold:pilot-1)
+= 3700 pilot-2 move goods(ore 5 gift:postgres:3) to(locker:aurora:pilot-2)
+= 3700 pilot-2 close gift:postgres:3
+== two strangers give fuel in one moment
+had 10 fuel tank
+60 observed
+  hears refueled_by {"sourceUsername":"vega","fuel":4}
+  hears refueled_by {"sourceUsername":"kestrel","fuel":5}
+  9 fuel nobody > tank
+= 60 gain <vega> how(given) goods(fuel 4 tank:pilot-1)
+= 60 gain <kestrel> how(given) goods(fuel 5 tank:pilot-1)
 == a command whose answer came late is told once, at its own moment
 had 5000 cr wallet
 60 lost spacemolt/buy req=r1
@@ -1752,6 +1888,31 @@ apart tank:pilot-1 fuel -20
 = 600 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
 = 600.001 @- #- gain <reserve> how(given) goods(fuel 20 tank:pilot-1)
 = 900 @- #- count goods(fuel 20 tank:pilot-1, ore 2 hold:pilot-1) cash(0 wallet:pilot-1)
+== a loss that only a message tells, and a new ship with more fuel
+had 4 fuel tank
+600 observed
+  hears player_died {"cause":"self_destruct","wreckId":"w1"}
+700 observed
+  5 cr nobody > wallet
+900 read
+  16 fuel nobody > tank
+= 600 lose cause(self_destruct) plant(ship:pilot-1) goods(fuel 4 tank:pilot-1)
+= 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
+= 700 gap how(found) cash(wallet:pilot-1 5)
+= 600.001 gain <reserve> how(given) goods(fuel 20 tank:pilot-1)
+== what goes down later has the cause of the loss, for an hour
+until 2
+had 5 scrap locker
+600 ship_lost
+  hears player_died {"cause":"pirate","wreckId":"w1"}
+900 observed
+  2 scrap locker > expense:casualty_or_disposal
+4300 observed
+  1 scrap locker > expense:casualty_or_disposal
+= 600 lose <pirates> cause(pirate) plant(ship:pilot-1)
+= 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
+= 900 lose cause(pirate) goods(scrap 2 locker:aurora:pilot-1)
+= 4300 lose cause(casualty) goods(scrap 1 locker:aurora:pilot-1)
 == a pilot whom a loss leaves with exactly 100 credits was helped
 had 3000 cr wallet
 600 ship_lost

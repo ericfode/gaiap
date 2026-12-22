@@ -290,7 +290,7 @@ impl<'a> Story<'a> {
             back.push(Flow { to: home, ..*flow });
             flow.from = home;
         }
-        self.enter(back, NONE);
+        self.enter(back);
         let (now, proof) = (self.now, self.proof.clone());
         let found = self.answered(found);
         let missing = self.unanswered(missing);

@@ -332,21 +332,22 @@ impl Story<'_> {
     }
 
     pub fn reborn(&mut self) {
-        let pilot = self.now.actor;
+        let (now, fuel, aboard) = (self.now, self.fuel, self.aboard(self.now.actor));
         let Some(at) = self.unseen() else { return };
-        if let Some(loss) = self.ships.lost.get_mut(&pilot) { loss.seen = true; }
-        for spot in self.aboard(pilot) {
+        if let Some(loss) = self.ships.lost.get_mut(&now.actor) { loss.seen = true; }
+        for spot in &aboard {
             let kept: Vec<(Sym, i128)> = self.ahead.range((spot.name, NONE)..=(spot.name, Sym(u32::MAX))).filter(|row| *row.1 < 0).map(|row| (row.0.1, -*row.1)).collect();
             for (unit, amount) in kept {
                 self.ahead.remove(&(spot.name, unit));
-                if unit != self.fuel { self.flows.push(Flow::came(unit, amount, spot, FOUND)); continue; }
-                let (now, party) = (self.now, self.names.intern("reserve"));
-                self.now.at = at + 1;
-                let goods = J::Arr(self.lines(&[Flow::came(unit, amount, spot, "")], true).0);
-                self.put("ship/fuel", "gain", NONE, party, vec![("how", s("given")), ("goods", goods)]);
-                self.now = now;
+                self.flows.push(Flow::came(unit, amount, *spot, FOUND));
             }
         }
+        let given = pick(&mut self.flows, |flow| flow.unit == fuel && flow.word == FOUND && aboard.contains(&flow.to));
+        if given.is_empty() { return; }
+        self.now.at = at + 1;
+        let (goods, party) = (J::Arr(self.lines(&given, true).0), self.names.intern("reserve"));
+        self.put("ship/fuel", "gain", NONE, party, vec![("how", s("given")), ("goods", goods)]);
+        self.now = now;
     }
 
     fn helped(&mut self, ship: Sym, cause: &str) {
