@@ -114,7 +114,7 @@ fn pair(scope: &Scope, entry: &Entry, unit: Sym, pile: &Pile, out: &mut [Native]
                 if part(scope, entry, *money) != side { continue; }
                 let fits = if side == Part::Price { matches!(act, Act::Out(End::Sold) | Act::Direct(End::Sold)) }
                     else { agrees(self::act(scope, entry, *money), act) };
-                if !fits { continue; }
+                if !fits || strange(scope, entry, *money, *goods) { continue; }
                 let score = close(scope, entry, *money, *goods);
                 let amount = entry.moves[*money].amount;
                 if best.is_none_or(|b| (score, amount) > (b.0, b.1)) { best = Some((score, amount, *money)); }
@@ -127,7 +127,12 @@ fn pair(scope: &Scope, entry: &Entry, unit: Sym, pile: &Pile, out: &mut [Native]
         if !found { lone.push(*goods); }
     }
     let spare: Vec<usize> = pile.money.iter().copied().filter(|at| out[*at].is_none() && part(scope, entry, *at) == Part::Cost).collect();
-    if lone.len() == 1 && spare.len() == 1 { attach(out, spare[0], unit, entry.moves[lone[0]].amount); }
+    if lone.len() == 1 && spare.len() == 1 && !strange(scope, entry, spare[0], lone[0]) { attach(out, spare[0], unit, entry.moves[lone[0]].amount); }
+}
+
+fn strange(scope: &Scope, entry: &Entry, money: usize, goods: usize) -> bool {
+    let whose = |at: usize| scope.whose(entry.moves[at].from, entry.moves[at].to, entry, 'q');
+    !whose(money).is_none() && !whose(goods).is_none() && whose(money) != whose(goods)
 }
 
 fn attach(out: &mut [Native], at: usize, unit: Sym, amount: u64) {

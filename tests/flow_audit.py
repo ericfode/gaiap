@@ -186,6 +186,11 @@ def findings_ask(page):
         need(number(row["amount"]) <= number(row["share"]["amount"]), "a finding larger than what it is a share of:", row)
         need(row["asks"].endswith("?"), "a finding that does not ask:", row)
         need("what" not in row or still_open(row, rows[row["purpose"] or "unassigned"]["waiting"]), "a question about something that is not open to that amount:", row)
+        for part in ("parties", "help", "purposes"):
+            shares = [share for share in row.get(part) or () if "amount" in share]
+            need(not shares or sum(number(share["amount"]) for share in shares) == number(row["amount"]), "parts that do not add up to what is asked about:", row)
+        for after in ("withoutIt", "withIt"):
+            need(row.get(after) is None or number(row["result"]) - number(row["amount"]) == number(row[after]), "a result that does not follow from the amount:", row)
         cited(row)
 
 

@@ -2053,6 +2053,8 @@ class Owners(Case):
         [loss] = of(page["findings"], kind="loss")
         self.assertEqual((loss["purpose"], loss["amount"], loss["purposes"], loss["share"]), (None, "40",
             [{"purpose": "order-1", "amount": "25"}, {"purpose": "order-2", "amount": "15"}], {"of": "cost-of-these-purposes", "amount": str(2 * 60 + 40)}))
+        traced = self.trace(books, policy(ORDERS), "--trace", "off")["forward"]["ends"]
+        self.assertEqual([(row["purpose"], row["line"], row["amount"]) for row in traced], [("order-1", "impairment", "25"), ("order-2", "impairment", "15")])
 
     def test_what_is_lost_in_a_job_or_with_a_ship_belongs_to_who_began_or_bought_it(self):
         for at in ("place=aurora lot=job-1", "lot=job-1"):
@@ -2263,6 +2265,17 @@ class Owners(Case):
             books.add(f"dig-{name}", 10, "work", f"place=aurora purpose={name} lot=dig-{name} actor=pilot-1", "ms 3 time:available > time:work\nitem:ore 2 in:mined > held:free lot=-")
         books.add("smelt", 20, "use", "place=aurora purpose=shop", "item:ore 2 held:free > out:used")
         self.assertEqual(sorted(int(row["amount"]) for row in self.purpose(self.flows(books, policy(SHOPS)), "shop")["full"] if row["unit"] == "ms"), [1, 2])
+
+    def test_units_stand_only_beside_the_money_of_their_own_purpose(self):
+        books = Store(1000, ("water", 8, 40, "aurora"))
+        books.add("both", 20, "sell", "place=aurora party=guest", """
+            cr 50 revenue:goods item=water purpose=shop > asset:cash place=treasury
+            cr 25 asset:stock item=water > expense:goods item=water purpose=shop allocated
+            item:water 5 held:free > out:sold purpose=shop
+            item:water 3 held:free > out:sold purpose=mine""")
+        row = self.purpose(self.flows(books, policy(SHOPS)), "shop")
+        five = {"unit": "item:water", "amount": "5"}
+        self.assertEqual([(line["nature"], line["amount"], line["native"]) for line in row["in"] + row["back"] if line["unit"] == "cr"], [("cost-of-sales", "25", five), ("sales", "50", five)])
 
     def test_one_ask_is_held_against_no_more_bought_units_than_it_has(self):
         def bought(depth, *shown):
