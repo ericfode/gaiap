@@ -1,5 +1,5 @@
 use wire::J;
-use crate::words::{at, credits, listed, many, one, signed, some, title, units};
+use crate::words::{at, credits, listed, many, one, signed, some, title, uncounted, units};
 
 const WHOLE: i128 = 10_000;
 const TURNS: usize = 8;
@@ -98,7 +98,7 @@ fn holds(hold: &J) -> Option<String> {
         }),
         "goods" => {
             let goods = many(item, 2);
-            let (holds, it) = if goods == many(item, 1) { ("holds", "it") } else { ("hold", "them") };
+            let (holds, it) = if uncounted(item) { ("holds", "it") } else { ("hold", "them") };
             let because = match (number(hold, "each"), number(hold, "gets")) {
                 (Some(each), Some(gets)) if word(hold, "side") == "bid" => format!("{}. It pays {} each, and you can get {it} for {}", waits(), credits(each), credits(gets)),
                 (Some(each), Some(gets)) => format!("you paid {} each {place} and can get {it} for {}", credits(each), credits(gets)),

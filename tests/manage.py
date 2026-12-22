@@ -385,15 +385,15 @@ class Small(unittest.TestCase):
                 self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1", "parcel-1"])
 
     def test_goods_that_a_job_uses_up_are_told_before_they_run_out(self):
-        at, goods = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"water": 100, "filter": 12, "ice": 100, "fuel": 10, "lamp": 10}
+        at, goods = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"water": 100, "spare-parts": 12, "ice": 100, "fuel": 10, "lamp": 10}
         use = lambda item, units, hour=50: event(f"{item}-{hour}", hour, "use", {"goods": [good(item, units)], "into": [line("supplies")]}, **at)
-        events = [event("start", 0, "open", {"balances": [cash(900 * CR)], "goods": [good(item, units, units * CR, place="aurora") for item, units in goods.items()]}), use("water", 60), use("filter", 11), use("ice", 5),
+        events = [event("start", 0, "open", {"balances": [cash(900 * CR)], "goods": [good(item, units, units * CR, place="aurora") for item, units in goods.items()]}), use("water", 60), use("spare-parts", 10), use("ice", 5),
                   event("raid", 60, "lose", {"cause": "raid", "goods": [good("ice", 80)]}, **at), event("fuel", 40, "buy", {"by": [cash()], "goods": [good("fuel", 500, 500 * CR)]}, party="yard", **at), use("fuel", 505),
                   event("sale", 60, "sell", {"by": [cash()], "goods": [good("lamp", 10, 90 * CR)]}, party="vega", **at)]
         rows = page(booked("low", events, pilot.policy(purposes=[purpose("hall", "Hall of Aurora")], keep=[pilot.spot("tea", "aurora", 5), pilot.spot("ice", "aurora", 16)])))["stock"]["runsOut"]["rows"]
         self.assertEqual([(row["emptyMs"] and int(row["emptyMs"]) // HOUR, row["says"]) for row in rows], [
             (None, "No tea is left at Aurora. You want to keep 5."), (504, "15 of 100 ice is left at Aurora, enough for 21 days at this pace. You want to keep 16. Hall of Aurora needs it."),
-            (15, "1 of 12 filters is left at Aurora, enough for 15 hours at this pace. Hall of Aurora needs it."), (112, "40 of 100 water is left at Aurora, enough for 4 days at this pace. Hall of Aurora needs it.")])
+            (33, "2 of 12 spare parts are left at Aurora, enough for 34 hours at this pace. Hall of Aurora needs them."), (112, "40 of 100 water is left at Aurora, enough for 4 days at this pace. Hall of Aurora needs it.")])
 
     def test_a_goal_that_nobody_recorded_is_not_a_missed_goal(self):
         for days, each, reason in ((None, None, "no-record"), (5, "1000", "goal-missed"), (10, "500", "as-planned")):
