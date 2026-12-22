@@ -1,16 +1,14 @@
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
-use ledger::write::big;
 use wire::R;
-use crate::rows::{Fields, list};
 
 pub const ALL: usize = usize::MAX;
 const CIRCLE: [&str; 3] = ["self", "member", "related"];
 
+#[derive(Clone)]
 pub struct Frame<'a> {
     pub j: &'a Journal,
     pub p: &'a Policy,
@@ -55,10 +53,16 @@ impl<'a> Frame<'a> {
     pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> R<Frame<'a>> {
         apart(j)?;
         let mut order: Vec<u32> = (0..j.entries.len() as u32).collect();
-        order.sort_by(|a, b| in_time(j, &j.entries[*a as usize], &j.entries[*b as usize]));
+        order.sort_by_key(|at| in_time(j, &j.entries[*at as usize]));
         let heads = CHART.iter().map(head).collect();
         let kinds = p.parties.iter().map(|party| (party.id.as_str(), party.kind.as_str())).collect();
         Ok(Frame { j, p, refs, rows, order, rank: ranks(j), heads, kinds })
+    }
+
+    pub fn unmerged(&self) -> Frame<'a> {
+        let mut whole = self.clone();
+        whole.rows = ALL;
+        whole
     }
 
     pub fn len(&self) -> usize { self.order.len() }
@@ -74,7 +78,8 @@ impl<'a> Frame<'a> {
     pub fn at(&self, cell: usize) -> At<'a> { self.names(self.j.cells[cell].at) }
 
     pub fn names(&self, at: Dims) -> At<'a> {
-        let [place, item, lot, purpose, actor, party] = [at.place, at.item, at.lot, at.purpose, at.actor, at.party].map(|name| self.text(name));
+        let [place, item, lot] = [at.place, at.item, at.lot].map(|name| self.text(name));
+        let [purpose, actor, party] = [at.purpose, at.actor, at.party].map(|name| self.text(name));
         At { place, item, lot, purpose, actor, party }
     }
 
@@ -170,14 +175,8 @@ fn apart(j: &Journal) -> R<()> {
     Ok(())
 }
 
-fn in_time(j: &Journal, a: &Entry, b: &Entry) -> Ordering {
-    clocks(a).cmp(&clocks(b)).then_with(|| j.text(a.id).cmp(j.text(b.id)))
-}
-
-fn clocks(entry: &Entry) -> [u64; 2] {
-    let happened = entry.effective.or(entry.observed).or(entry.admitted);
-    let told = entry.admitted.or(entry.observed).or(entry.effective);
-    [happened, told].map(|time| time.unwrap_or(u64::MAX))
+fn in_time<'a>(j: &'a Journal, entry: &Entry) -> ([Option<u64>; 2], &'a str) {
+    ([entry.effective, entry.admitted], j.text(entry.id))
 }
 
 fn ranks(j: &Journal) -> Vec<u32> {
@@ -192,49 +191,4 @@ fn ranks(j: &Journal) -> Vec<u32> {
     used.sort_by(|a, b| j.text(*a).cmp(j.text(*b)));
     for (rank, name) in used.iter().enumerate() { out[name.0 as usize] = rank as u32; }
     out
-}
-
-#[derive(Clone)]
-pub struct Trail {
-    count: u64,
-    at: u32,
-    moved: i128,
-    kept: Vec<(u128, u32)>,
-}
-
-impl Trail {
-    pub fn new() -> Trail { Trail { count: 0, at: u32::MAX, moved: 0, kept: Vec::new() } }
-
-    pub fn add(&mut self, at: usize, amount: i128, limit: usize) {
-        if self.at != at as u32 {
-            self.settle(limit);
-            self.at = at as u32;
-        }
-        self.moved += amount;
-    }
-
-    pub fn show(&self, f: &Frame) -> Fields {
-        let mut done = self.clone();
-        done.settle(f.refs);
-        vec![("count", big(done.count as i128)), ("entries", list(done.names(f).into_iter()))]
-    }
-
-    pub fn names<'a>(&self, f: &Frame<'a>) -> Vec<&'a str> {
-        let mut done = self.clone();
-        done.settle(f.refs);
-        done.kept.sort_by_key(|entry| entry.1);
-        done.kept.iter().map(|entry| f.id(entry.1 as usize)).collect()
-    }
-
-    fn settle(&mut self, limit: usize) {
-        let size = self.moved.unsigned_abs();
-        self.moved = 0;
-        if size == 0 { return; }
-        self.count += 1;
-        if self.kept.len() < limit {
-            self.kept.push((size, self.at));
-        } else if let Some(least) = self.kept.iter_mut().min_by_key(|entry| (entry.0, u32::MAX - entry.1)) {
-            if least.0 < size { *least = (size, self.at); }
-        }
-    }
 }

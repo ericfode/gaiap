@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
-use ledger::write::{big, clock};
+use ledger::write::clock;
 use wire::{J, obj};
 use crate::counts::serves;
-use crate::frame::{Frame, Trail, ends, good};
-use crate::rows::{given, heaviest, list};
+use crate::frame::{Frame, ends, good};
+use crate::rows::{given, heaviest, list, sums};
+use crate::trail::Trail;
 use crate::view::View;
 
 const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
 
+#[derive(Default)]
 pub struct Hours<'a> {
     pub ship: &'a str,
     pub kind: &'a str,
@@ -17,68 +19,82 @@ pub struct Hours<'a> {
     pub owned: i128,
     pub acts: [i128; ACTS.len()],
     pub last: Option<u64>,
-    pub flown_by: &'a str,
+    pub actor: &'a str,
     pub here: bool,
     pub cost: i128,
     trail: Trail,
 }
 
 pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
-    let mut things: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
-    let mut flown: BTreeSet<&str> = BTreeSet::new();
-    let whole = (now.period.to - now.period.from) as i128;
-    for at in (0..f.len()).filter(|at| now.visible(*at)) {
-        let entry = f.entry(at);
-        let left = if now.during(at) { (now.period.to - entry.effective.unwrap_or(now.period.to)) as i128 } else { whole };
-        for (cell, delta) in entry.moves.iter().flat_map(ends) {
-            let (lot, time) = (f.at(cell).lot, f.class(cell).element == Element::Time);
-            if time { flown.insert(lot); }
-            if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
-                let own = things.entry(lot).or_insert_with(|| Hours::new(lot, kind));
-                if own.kind == kind { own.owned += delta * left; }
-                if own.kind == kind && delta > 0 { own.place = f.at(cell).place; }
-                if own.kind == kind { own.here = delta > 0; }
-            } else if !time && f.account(cell) != "memo:open:busy" { continue; }
-            let Some(own) = things.get_mut(lot) else { continue };
-            own.last = entry.effective;
-            if !f.actor(at).is_empty() { own.flown_by = f.actor(at); }
-        }
-    }
-    for cell in f.cells().filter(|cell| serves(f, *cell)) { if let Some(own) = things.get_mut(f.at(cell).lot) { own.cost += costs[cell]; } }
-    let kinds: BTreeSet<&str> = flown.iter().filter_map(|lot| things.get(lot)).map(|own| own.kind).collect();
+    let mut ships = ships(f, now, costs);
     let mut others: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
     for at in (0..f.len()).filter(|at| now.during(*at)) {
         for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| f.class(end.0).element == Element::Time) {
             let Some(act) = ACTS.iter().position(|act| *act == f.class(cell).line) else { continue };
-            let (lot, pilot) = (f.at(cell).lot, f.at(cell).actor);
-            let own = if things.contains_key(lot) { things.get_mut(lot) } else { Some(others.entry(pilot).or_insert_with(|| Hours::new("", ""))) };
-            let Some(own) = own else { continue };
+            let pilot = f.at(cell).actor;
+            let own = match ships.get_mut(f.at(cell).lot) {
+                Some(ship) => ship,
+                None => others.entry(pilot).or_default(),
+            };
             if !pilot.is_empty() { own.pilots.insert(pilot); }
             own.acts[act] += delta;
             own.trail.add(at, delta, f.refs);
         }
     }
-    let ships = things.into_values().filter(|own| kinds.contains(own.kind) && (own.owned != 0 || own.recorded() != 0));
-    ships.chain(others.into_values()).collect()
+    let owned = ships.into_values().filter(|own| own.owned != 0 || own.recorded() != 0);
+    owned.chain(others.into_values()).collect()
+}
+
+fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> BTreeMap<&'a str, Hours<'a>> {
+    let mut ships: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
+    let mut flown: BTreeSet<&str> = BTreeSet::new();
+    for at in (0..f.len()).filter(|at| now.visible(*at)) {
+        let entry = f.entry(at);
+        let left = now.period.to - entry.effective.unwrap_or(now.period.to).max(now.period.from);
+        for (cell, delta) in entry.moves.iter().flat_map(ends) {
+            let lot = f.at(cell).lot;
+            if f.class(cell).element == Element::Time { flown.insert(lot); }
+            if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
+                let own = ships.entry(lot).or_insert_with(|| Hours { ship: lot, kind, ..Hours::default() });
+                if own.kind == kind { own.stand(f.at(cell).place, delta, left as i128); }
+            }
+            let Some(own) = ships.get_mut(lot) else { continue };
+            own.last = entry.effective;
+            if !f.actor(at).is_empty() { own.actor = f.actor(at); }
+        }
+    }
+    for cell in f.cells().filter(|cell| serves(f, *cell)) {
+        if let Some(own) = ships.get_mut(f.at(cell).lot) { own.cost += costs[cell]; }
+    }
+    let kinds: BTreeSet<&str> = flown.iter().filter_map(|lot| ships.get(lot)).map(|own| own.kind).collect();
+    ships.retain(|_, own| kinds.contains(own.kind));
+    ships
 }
 
 pub fn rows(f: &Frame, hours: &[Hours]) -> J {
-    let rows = hours.iter().map(|own| {
-        let mut row = given(&[("ship", own.ship), ("kind", own.kind), ("place", own.place)]);
-        row.push(("pilots", list(own.pilots.iter().copied())));
-        row.extend(ACTS.iter().zip(own.acts).map(|(act, time)| (*act, big(time))));
-        row.push(("recorded", big(own.recorded())));
-        if !own.ship.is_empty() { row.extend([("owned", big(own.owned)), ("notRecorded", big(own.owned - own.recorded())), ("lastMs", clock(own.last))]); }
-        row.extend(own.trail.show(f));
-        (own.recorded().unsigned_abs(), obj(row))
-    });
+    let rows = hours.iter().map(|own| (own.recorded().unsigned_abs(), own.show(f)));
     heaviest(rows.collect(), f.rows, &["working", "travelling", "waiting", "idle", "offline", "recorded", "owned", "notRecorded"])
 }
 
 impl<'a> Hours<'a> {
-    fn new(ship: &'a str, kind: &'a str) -> Hours<'a> {
-        Hours { ship, kind, place: "", pilots: BTreeSet::new(), owned: 0, acts: [0; ACTS.len()], last: None, flown_by: "", here: false, cost: 0, trail: Trail::new() }
+    pub fn recorded(&self) -> i128 { self.acts.iter().sum() }
+
+    fn stand(&mut self, place: &'a str, delta: i128, left: i128) {
+        self.owned += delta * left;
+        self.here = delta > 0;
+        if self.here { self.place = place; }
     }
 
-    pub fn recorded(&self) -> i128 { self.acts.iter().sum() }
+    fn show(&self, f: &Frame) -> J {
+        let mut row = given(&[("ship", self.ship), ("kind", self.kind), ("place", self.place)]);
+        row.push(("pilots", list(self.pilots.iter().copied())));
+        for (act, time) in ACTS.iter().zip(self.acts) { row.extend(sums(&[(act, time)])); }
+        row.extend(sums(&[("recorded", self.recorded())]));
+        if !self.ship.is_empty() {
+            row.extend(sums(&[("owned", self.owned), ("notRecorded", self.owned - self.recorded())]));
+            row.push(("lastMs", clock(self.last)));
+        }
+        row.extend(self.trail.show(f));
+        obj(row)
+    }
 }

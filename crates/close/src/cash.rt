@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use ledger::chart::{Activity, CHART};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Stage, Trail};
+use crate::frame::{Frame, Stage};
 use crate::lines::element;
-use crate::rows::{Fields, heaviest, names, pair};
+use crate::rows::{Fields, heaviest, names, pair, sums};
+use crate::trail::Trail;
 use crate::view::{Flow, Past, View};
 
 const ACTIVITIES: [(Activity, &str); 5] = [
@@ -20,6 +21,7 @@ pub struct Credits {
     pub lowest: (i128, u64),
 }
 
+#[derive(Default)]
 struct Sum {
     into: i128,
     out: i128,
@@ -29,17 +31,17 @@ struct Sum {
 fn key(f: &Frame, flow: &Flow) -> (Activity, usize) { (f.class(flow.other).activity, f.head(flow.other)) }
 
 pub fn lines(f: &Frame, now: &View, past: Option<&Past>) -> J {
-    let mut sums: BTreeMap<(Activity, usize), (Sum, BTreeMap<usize, Sum>)> = BTreeMap::new();
+    let mut lines: BTreeMap<(Activity, usize), (Sum, BTreeMap<usize, Sum>)> = BTreeMap::new();
     for flow in &now.flows {
-        let (sum, parts) = sums.entry(key(f, flow)).or_insert_with(|| (Sum::new(), BTreeMap::new()));
+        let (sum, parts) = lines.entry(key(f, flow)).or_default();
         sum.add(flow, f.refs);
-        parts.entry(flow.other).or_insert_with(Sum::new).add(flow, f.refs);
+        parts.entry(flow.other).or_default().add(flow, f.refs);
     }
     let before = past.map(|past| [&past.then, &past.now].map(|view| totals(f, view)));
-    for key in before.iter().flatten().flat_map(|sums| sums.keys()) { sums.entry(*key).or_insert_with(|| (Sum::new(), BTreeMap::new())); }
+    for key in before.iter().flatten().flat_map(|sums| sums.keys()) { lines.entry(*key).or_default(); }
     let mut rows = Vec::new();
-    for (key, (sum, parts)) in &sums {
-        let prior = before.as_ref().map(|sums| [&sums[0], &sums[1]].map(|sums| sums.get(key).copied().unwrap_or(0)));
+    for (key, (sum, parts)) in &lines {
+        let prior = before.as_ref().map(|[then, now]| [then, now].map(|sums| sums.get(key).copied().unwrap_or(0)));
         if [sum.into, sum.out].iter().chain(prior.iter().flatten()).all(|sum| *sum == 0) { continue; }
         let class = &CHART[key.1];
         let mut row = vec![("activity", s(activity(key.0))), ("line", s(class.line)), ("element", s(element(class.element)))];
@@ -66,9 +68,13 @@ fn detail(f: &Frame, parts: &BTreeMap<usize, Sum>) -> J {
 
 pub fn credits(f: &Frame, view: &View) -> Credits {
     let sums = totals(f, view);
-    let held = |line: &str| f.cells().filter(|cell| f.class(*cell).line == line).map(|cell| view.closing(cell)).sum::<i128>();
-    Credits { opening: f.cells().filter(|cell| f.own(*cell)).map(|cell| view.opening[cell]).sum(), free: held("cash"), restricted: held("restricted"), lowest: lowest(f, view),
-        flows: ACTIVITIES.map(|kind| sums.iter().filter(|sum| sum.0.0 == kind.0).map(|sum| *sum.1).sum()) }
+    let mut out = Credits { opening: 0, flows: [0; ACTIVITIES.len()], free: 0, restricted: 0, lowest: lowest(f, view) };
+    for cell in f.cells().filter(|cell| f.own(*cell)) {
+        out.opening += view.opening[cell];
+        if f.class(cell).line == "cash" { out.free += view.closing(cell); } else { out.restricted += view.closing(cell); }
+    }
+    for ((activity, _), sum) in sums { out.flows[ACTIVITIES.iter().position(|kind| kind.0 == activity).unwrap_or(0)] += sum; }
+    out
 }
 
 pub fn summary(f: &Frame, credits: &Credits, past: Option<&Past>) -> J {
@@ -109,23 +115,21 @@ impl Credits {
     pub fn closing(&self) -> i128 { self.free + self.restricted }
 
     fn show(&self) -> Fields {
-        let mut row = vec![("opening", big(self.opening))];
+        let mut row = sums(&[("opening", self.opening)]);
         row.extend(ACTIVITIES.iter().zip(self.flows).map(|(kind, sum)| (kind.1, big(sum))));
-        row.extend([("closing", big(self.closing())), ("free", big(self.free)), ("restricted", big(self.restricted))]);
+        row.extend(sums(&[("closing", self.closing()), ("free", self.free), ("restricted", self.restricted)]));
         row
     }
 }
 
 impl Sum {
-    fn new() -> Sum { Sum { into: 0, out: 0, trail: Trail::new() } }
-
     fn add(&mut self, flow: &Flow, refs: usize) {
         if flow.inward { self.into += flow.amount; } else { self.out += flow.amount; }
         self.trail.add(flow.at, flow.signed(), refs);
     }
 
     fn show(&self, f: &Frame) -> Fields {
-        let mut row = vec![("in", big(self.into)), ("out", big(self.out)), ("amount", big(self.into - self.out))];
+        let mut row = sums(&[("in", self.into), ("out", self.out), ("amount", self.into - self.out)]);
         row.extend(self.trail.show(f));
         row
     }

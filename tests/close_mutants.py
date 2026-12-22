@@ -1,144 +1,170 @@
-"""Plant one mistake at a time in gaiap close and see it caught: python3 tests/close_mutants.py --build COMMAND --run COMMAND [--folder DIR] [--only WORDS]"""
+"""Plant one mistake at a time in gaiap close and see tests/close.py fail: tc check --only close_mutants --with [--only PATTERN] [--part K/N]"""
 
 import argparse
-import json
-import pathlib
-import shlex
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
-from close import CASES, ROOT, find, holds, policy_of, told
+ROOT = Path(__file__).resolve().parents[1]
+NOT_NOTICED, REFUSED = "is not noticed", "is refused by the compiler"
+MISTAKES = (
+    ("frame", "the first moment of the period belongs to it", "if time <= period.from {", "if time < period.from {"),
+    ("frame", "what came after the cutoff counts", "if past(entry.admitted, period.known) || past(", "if past("),
+    ("frame", "what happened after the period counts", " || past(entry.effective, period.to) {", " {"),
+    ("frame", "what nobody admitted counts", "(Some(time), Some(_)) =>", "(Some(time), _) =>"),
+    ("frame", "members are not close to the faction", '["self", "member", "related"]', '["self", "related", "related"]'),
+    ("frame", "a wallet has no keeper", "self.kinds.get_key_value(name).map(|own| *own.0)", "self.kinds.get_key_value(place).map(|own| *own.0)"),
+    ("frame", "separate books may mix", "if book(j.element(m.from)) == book(j.element(m.to)) { continue; }", "if book(j.element(m.from)) == book(j.element(m.from)) { continue; }"),
+    ("trail", "the oldest of two equal entries is dropped first", "(entry.0, u32::MAX - entry.1)", "(entry.0, entry.1)"),
+    ("trail", "entries that cancel out are named", "if size == 0 { return; }", ""),
+    ("frame", "entries of one moment stand by name, not by when they were booked", "[entry.effective, entry.admitted]", "[entry.effective, None]"),
+    ("view", "credits moved between our tills are received and paid", "if gives && takes { return Ok(()); }", ""),
+    ("view", "an explained gap stays in the cash flow", "if m.clears.is_none() { return Ok(None); }", "if m.clears.is_none() || m.amount > 0 { return Ok(None); }"),
+    ("view", "explaining an old gap takes back a flow of this period", "stage(entry, &self.period) != Stage::During || ", ""),
+    ("view", "an explained gap is forgotten, not moved", "if !gives && !takes { self.flows.push(Flow { amount, other: if gap.inward { from } else { to }, ..undo }); }", ""),
+    ("lines", "moves inside a line are in and out", "now.during(at) && of[m.from as usize].0 != of[m.to as usize].0", "now.during(at)"),
+    ("lines", "old moves are in and out of this period", "now.during(at) && of[", "of["),
+    ("lines", "rows that came and went crowd out the others", "f.rows.min(lasting)", "f.rows"),
+    ("lines", "losses are called costs of running", '"casualties" | "shrinkage" => "loss"', '"casualties" => "loss"'),
+    ("lines", "what does not repeat is said to repeat", "J::Bool(line.class.repeats)", "J::Bool(true)"),
+    ("lines", "the gaps found and missing are swapped", '("in", gross[0]), ("out", gross[1])', '("in", gross[1]), ("out", gross[0])'),
+    ("cash", "restricted credits are free", 'if f.class(cell).line == "cash" { out.free', "if f.own(cell) { out.free"),
+    ("cash", "the lowest purse is taken in the middle of a moment", "if time != last && sum < low.0", "if sum < low.0"),
+    ("cash", "the lowest purse forgets the opening", "if sum < low.0 { (sum, last) } else { low }", "(sum, last)"),
+    ("cash", "a flow that comes back is a new one", "if flow.inward { self.into += flow.amount; } else { self.out += flow.amount; }",
+     "if flow.inward == (flow.amount > 0) { self.into += flow.amount.abs(); } else { self.out += flow.amount.abs(); }"),
+    ("equity", "corrections hide in the opening", "opening: net.opening - corrections", "opening: net.opening"),
+    ("equity", "corrections are told without the last statement", "past.then.period.to == now.period.from", "past.then.period.to <= now.period.from"),
+    ("equity", "gaps are paid in", '(Element::Equity, "opening") => "brought-in"', '(Element::Equity, "opening" | "unidentified") => "brought-in"'),
+    ("equity", "all of the result repeats", "if class.repeats { out.repeatable += gained; }", "if class.repeats || true { out.repeatable += gained; }"),
+    ("goods", "goods carried to another place are sold there", "if takes && same { cost.moved -= amount; }", "if false { cost.moved -= amount; }"),
+    ("goods", "carried goods vanish on the way", "self.piles[to].moved += amount;", ""),
+    ("goods", "found goods make the others cheaper", 'Element::In if CHART[class].code != "in:found" => came', "Element::In => came"),
+    ("goods", "goods without a price have one", "Element::Held => self.unpriced += closing,", "Element::Held => {}"),
+    ("goods", "fitted modules carry the cost of the stock", '(line == "in-service", [item', "(false, [item"),
+    ("goods", "goods that cost nothing have an unknown cost", "if units > 0 && cost >= 0", "if units > 0 && cost > 0"),
+    ("goods", "units without a cost make the others cheaper", "if priced { known } else { -known }", "if priced { known } else { 0 }"),
+    ("gaps", "an explained gap stays open", "name.and_then(|name| explained.get(&name)).copied().unwrap_or(0)", "name.and_then(|name| explained.get(&name)).copied().unwrap_or(0) * 0"),
+    ("gaps", "a found good is worth less than its part", "(whole + units - 1) / units", "whole / units"),
+    ("gaps", "the cost of missing goods is missing credits", '!matches!(f.class(other).line, "stock" | "plant" | "work-in-progress")', '!matches!(f.class(other).line, "plant" | "work-in-progress")'),
+    ("trust", "gaps of earlier periods count again", ".filter(|gap| now.during(gap.at))", ""),
+    ("trust", "found and missing cancel out", "out.gaps += worth;", "out.gaps += if gap.found { worth } else { -worth };"),
+    ("trust", "the share is rounded down", "Some((part + moved - 1) / moved)", "Some(part / moved)"),
+    ("trust", "the share looks only at what was received", "let moved = out.received + out.paid;", "let moved = out.received;"),
+    ("trust", "gaps are fine if nothing else moved", "if moved > 0 { Some((part + moved - 1) / moved) } else { None }", "if moved > 0 { Some((part + moved - 1) / moved) } else { Some(0) }"),
+    ("trust", "books above the limit are sound", "share <= self.limit", "share <= 2 * self.limit"),
+    ("trust", "a failing check changes nothing", "failing.is_empty() && ", ""),
+    ("trust", "goods without a cost are not told", "out.unknown += 1;", ""),
+    ("trust", "what was not counted counts", "if spot.sure() { sum.counted += spot.cost; }", "sum.counted += spot.cost;"),
+    ("counts", "an old count is good enough", "time.saturating_add(f.p.limits.fresh)", "time.saturating_add(f.p.limits.idle)"),
+    ("counts", "a ship is another one at each place", "if self.things.contains(shelf.lot) { Shelf { place: \"\", ..shelf } } else { shelf }", "shelf"),
+    ("counts", "a gap from before the last count is still a difference", "time.is_some() && time == spot.times.last().copied()", "time.is_some()"),
+    ("counts", "the last count is not the one that counts", "if spot.times.last() <= own.times.last() { spot.counted", "if spot.counted.is_none() { spot.counted"),
+    ("counts", "goods set aside need a count of their own", 'matches!(f.class(*cell).code, "asset:cash" | "held:free")', 'matches!(f.class(*cell).code, "asset:cash" | "held:free" | "held:reserved")'),
+    ("claims", "the newest debt is paid first", "out.since = Some(out.since.unwrap_or(*time).min(*time));", "out.since = Some(out.since.unwrap_or(*time).max(*time));"),
+    ("claims", "an old debt is late before its day", "due.map_or(age > f.p.limits.idle, |due| due < now.period.to)", "age > f.p.limits.idle"),
+    ("claims", "a debt is late on its day", "|due| due < now.period.to)", "|due| due <= now.period.to)"),
+    ("claims", "who was paid too much still owes nothing", "OURS => THEIRS, THEIRS => OURS, _ => normal", "_ => normal"),
+    ("claims", "a pledge can be late", "if late && WAITS.contains(&out.kind)", "if late"),
+    ("claims", "a debt of one day is older than a day", "position(|step| age <= step.1", "position(|step| age < step.1"),
+    ("claims", "a pledge is a promise", 'Some(if pledged { "pledged-by-us" } else { "at-risk" })', 'Some("at-risk")'),
+    ("jobs", "goods of others are not in the hold", ' || class.code == "held:custody" { add(&mut self.inside', " { add(&mut self.inside"),
+    ("jobs", "a silent job goes on running", "last.saturating_add(f.p.limits.idle) < f.p.period.to", "last.saturating_add(9 * f.p.limits.idle) < f.p.period.to"),
+    ("jobs", "a lost answer is only an old one", 'if self.kind == "unresolved" { "unresolved" } else if idle', "if idle"),
+    ("jobs", "a hall that is being built costs nothing", ' || account.starts_with("asset:plant:building")', ""),
+    ("jobs", "the ship of a trip is not named", "if let Some(cell) = busy { self.with = f.at(cell).lot; }", ""),
+    ("jobs", "a job began when it was last heard of", "if delta > 0 && kind(f, cell).is_some() { started = Some(*job); }", "started = Some(*job);"),
+    ("hours", "a new ship was ours the whole period", "entry.effective.unwrap_or(now.period.to).max(now.period.from)", "now.period.from"),
+    ("hours", "a sold ship is still ours", "self.here = delta > 0;", "self.here = true;"),
+    ("hours", "machines that nobody flies are ships", "ships.retain(|_, own| kinds.contains(own.kind));", ""),
+    ("hours", "a ship without a pilot is silent from the start", "own.last = entry.effective;", "own.last = own.last.or(entry.effective);"),
+    ("tree", "a place that the policy does not list is lost", "others.extend(listed.iter().filter_map(|own| own.1));", ""),
+    ("cuts", "a cost stays at the lowest level", "for sum in &direct { sums.push(tree.rolled(sum)?); }", "for sum in &direct { sums.push(sum.clone()); }"),
+    ("cuts", "promises do not use up a ceiling", " - self.sum(Sum::Committed, at);", ";"),
+    ("cuts", "a ceiling is for one period", "ceiling - self.sum(Sum::CostToDate, at)", "ceiling - self.sum(Sum::Cost, at)"),
+    ("cuts", "a rule is in force before anybody knew it", "f.p.in_force(node.name, f.p.period.to, f.p.period.known) else", "f.p.in_force(node.name, f.p.period.to, u64::MAX) else"),
+    ("outcomes", "a project starts again every period", 'matches!(f.p.purposes[at].level.as_str(), "project" | "order")', 'matches!(f.p.purposes[at].level.as_str(), "order")'),
+    ("outcomes", "a goal without a record is missed", '(_, None) => "unknown"', '(_, None) => "short"'),
+    ("outcomes", "more than the goal is less than nothing missing", "(goal - achieved).max(0)", "goal - achieved"),
+    ("members", "what a member took out is paid in", "TAKEN_OUT | FOR_WORK => turnover", "FOR_WORK => turnover"),
+    ("members", "what we owe a member is what it owes us", "OWED => -now.closing(cell)", "OWED => now.closing(cell)"),
+    ("members", "waiting is working", '"working" | "travelling") { own.worked', '"working" | "travelling" | "waiting") { own.worked'),
+    ("shares", "a close party is an insider", '"self" | "member") { issue.outside', '"self" | "member" | "related") { issue.outside'),
+    ("shares", "shares handed on are new shares", "else { &mut issue.transferred }", "else { &mut issue.issued }"),
+    ("shares", "a bond is a share", 'own.0.0.starts_with("share:") && ', ""),
+    ("shares", "credits set aside are received", "if f.own(other) { sums[2] += delta; } else if delta > 0", "if delta > 0"),
+    ("questions", "small questions come first", "(Reverse(own.worth), own.kind", "(own.worth, own.kind"),
+    ("questions", "the count is asked about, not the time before it", "filter(|count| Some(*count) < time)", "filter(|count| Some(*count) <= time)"),
+    ("questions", "nobody asks the keeper first", "keeper.into_iter().chain(others.into_iter().map(|own| own.1))", "others.into_iter().map(|own| own.1).chain(keeper)"),
+    ("questions", "whoever moved goods after the gap is asked", "time > row.since && time <= row.seen", "time > row.since"),
+    ("questions", "a ship that was sold is looked for", "if !own.here || !silent", "if !silent"),
+    ("questions", "a paused goal is asked for", '|rule| rule.status == "active")', "|_| true)"),
+    ("questions", "a debt is late since it began", "since: own.due.or(own.since)", "since: own.since"),
+    ("questions", "nobody plans, and everything lacks a purpose", "now.during(*at) && !f.p.purposes.is_empty()", "now.during(*at)"),
+    ("questions", "an entry without a time is worth its largest unit", 'filter(|m| f.unit(m.from as usize) == "cr").map', "filter(|m| m.amount > 0).map"),
+    ("notes", "half is more than half", "if 2 * *amount > buyers", "if 2 * *amount >= buyers"),
+    ("notes", "late records are not told", "now.stage(at) == Stage::Hidden && happened(at)", "false && happened(at)"),
+    ("notes", "every late record is a correction", "now.stage(at) == Stage::Before && !past.then.visible(at)", "now.stage(at) == Stage::Before"),
+    ("rows", "the merged row forgets one row", "rest.iter().filter_map(|row| row.get(key))", "rest.iter().skip(1).filter_map(|row| row.get(key))"),
+    ("rows", "the lightest rows are shown", "(Reverse(rows[*at].0), *at)", "(rows[*at].0, *at)"),
+    ("statement", "the checks read only the rows that are shown", "page(&f.unmerged(), ", "page(f, "),
+    ("statement", "the prior period may reach into this one", "if !same && last.to > now.from", "if !same && last.to > now.to"),
+    ("issued", "a statement of another epoch is the last one", ' || word(last, "epoch") != f.j.epoch', ""),
+    ("issued", "a line that is gone was never told", 'for (own, amount) in told { check.same(&own.join(":"), amount, 0); }', ""),
+    ("audit", "a changed status is not noticed", "J::Bool(holds && says == [status; 3])", "J::Bool(holds)"),
+    ("audit", "a printed failure is not noticed", 'holds = holds && row.at("holds")?.flag()?;', 'holds = holds && (row.at("holds")?.flag()? || true);'),
+    ("audit", "a share may be larger than it is", "if share > 0 { check.most(", "if share < 0 { check.most("),
+    ("audit", "a missing row of the trial balance is not noticed", 'for (own, [_, last]) in sums { check.same(&own.join(":"), 0, last); }', ""),
+    ("audit", "an amount may be written in two ways", ".filter(|amount| amount.to_string() == text)", ""),
+)
 
-HAND = "a number worked out by hand"
-MUTANTS = (
-    ("a contra account with the wrong sign", "lines", "if f.class(*cell).contra { sum += view.closing(*cell); }", "if f.class(*cell).contra { sum -= view.closing(*cell); }",
-     "losses", "contra-reduces-its-line"),
-    ("a cell dropped from the detail", "lines", "if live { cells.push(*cell); }", "if live && cell % 3 != 0 { cells.push(*cell); }", "station", "position-equals-detail"),
-    ("a cell dropped from its line", "lines", "if !elements.contains(&class.element) { continue; }", "if !elements.contains(&class.element) || cell == 1 { continue; }", "station", "lines-equal-trial"),
-    ("a move counted twice", "view", "view.credits[from] += amount;\n                        view.debits[to] += amount;",
-     "view.credits[from] += 2 * amount;\n                        view.debits[to] += 2 * amount;", "station", "every-move-counted-once"),
-    ("an entry nobody knew yet", "frame", "if past(e.admitted, p.known) || past(e.effective, p.to) { return Stage::Hidden; }", "if past(e.effective, p.to) { return Stage::Hidden; }",
-     "late-receipt", "every-move-counted-once"),
-    ("the opening moment counted in the period", "frame", "if t <= p.from { Stage::Before }", "if t < p.from { Stage::Before }", "station", "every-move-counted-once"),
-    ("cash between own places called a receipt", "view", "bump(&mut self.moved, to, amount);",
-     "self.book(f, at, Leg { own: to, other: from, signed: amount, undo: false, basis: m.basis });", "promises", "own-transfers-cancel"),
-    ("unexplained cash called earnings", "equity", "(Element::Equity, _) => Some(7),", "(Element::Equity, _) => Some(RESULT),", "late-receipt", "result-explains-net-assets"),
-    ("receipts and payments nobody can explain netted", "notes", "sums[if f.open(first.from as usize) { 0 } else { 1 }];\n            let amount = m.amount as i128;",
-     "sums[0];\n            let amount = if f.open(first.from as usize) { m.amount as i128 } else { -(m.amount as i128) };", "rise-and-fall", "open-items-equal-unidentified"),
-    ("a cost sent to no purpose", "cuts", "for at in all {", "for at in all.iter().take(1) {", "faction", "parts-add-up-to-their-parents"),
-    ("a friend counted among the independent", "frame", "self.parties.get(self.text(id)).copied().unwrap_or(UNKNOWN) }",
-     "self.parties.get(self.text(id)).copied().map(|kind| if kind == RELATED { \"independent\" } else { kind }).unwrap_or(UNKNOWN) }", "friends", "payers-equal-detail"),
-    ("doubts judged one by one only", "doubts", "while at < rest.len() && verdict.turned(total.low(), total.high()) {", "while at > rest.len() && verdict.turned(total.low(), total.high()) {",
-     "strangers", "doubts-explain-verdicts"),
-    ("an amount equal to the limit called large", "doubts", "Some(a) => a > limit, None => true", "Some(a) => a >= limit, None => true", "rise-and-fall", "doubts-explain-verdicts"),
-    ("a stale price used", "values", "if self.stale { 0 } else { self.quote.depth.unwrap_or(0) as i128 }", "self.quote.depth.unwrap_or(0) as i128", "losses", "prices-face-the-stock"),
-    ("a transfer of shares called an issue", "holders", "{ issues[i].transferred += amount; }", "{ issues[i].issued += amount; }", "capital", "registers-agree"),
-    ("the prior report read with later knowledge", "statement", "let mut then = View::new(f, last)?;", "let mut then = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;",
-     "better-week", HAND),
-    ("goods held for others called returned twice", "goods", "(\"returned\", big(view.credits[cell]))", "(\"returned\", big(2 * view.credits[cell]))", "freight", "custody-rolls-forward"),
-    ("goods moved between own places called used", "goods", "self.piles[a].roll(blank(f, from)).moved -= amount;", "", "faction", "own-transfers-cancel"),
-    ("a sale counted again when its buyer is corrected", "public", "tell(Sales, -delta);", "tell(Sales, (-delta).max(0));", "friends", "public-totals-equal-lines"),
-    ("goods bought back missing on the counter", "public", "told(Returned, net(Role::Goods).map(|rest| (-rest).max(0)).sum());", "", "public-bridge", HAND),
-    ("a ship that was seized called destroyed", "public", "(\"seizure\", Fate::Taken)", "(\"seizure\", Fate::Wrecked)", "public-bridge", HAND),
-    ("a hall counted as a ship", "public", "if !wreck.ship {", "if !wreck.ship && wreck.units == 0 {", "public-bridge", HAND),
-    ("a resting order counted as a trade", "public", "told(Resting, (trade && rests) as i128);", "", "public-bridge", HAND),
-    ("a counter shown though something was never recorded", "public", "let sure = subject.known && open.is_empty();", "let sure = subject.known;", "public-bridge", "public-totals-equal-lines"),
-    ("a row of the bridge that nobody adds", "public", "amount += part;", "amount += if stated { 0 } else { part };", "public-bridge", "public-totals-equal-lines"),
-    ("a guest's payment taken for a mission", "public", "Some(word) if COUNTED.contains(&word) => Named, _ => Others", "Some(_) => Named", "public-bridge", HAND),
-    ("a deal read without its correction", "view", "f.links(at).into_iter().filter(|x| self.visible(*x)).collect()", "vec![at]", "friends", HAND),
-    ("the largest entries left out of the list", "frame", "[(\"count\", big(self.total())), (\"entries\", J::Arr(ids))]", "[(\"count\", big(self.total() + 1)), (\"entries\", J::Arr(ids))]",
-     "station", "listed-entries-match-counts"),
-    ("a count taken from the books", "counts", "row.last = Some(Count { time: now.time, seen,", "row.last = Some(Count { time: now.time, seen: after,", "stocktake", HAND),
-    ("one earlier time taken for a habit", "habit", ".count() > 1", ".count() > 0", "habits", HAND),
-    ("a cent that makes support repeat", "habit", "this == 0 || **amount * 10 >= this", "this == 0 || **amount > 0", "habits", HAND),
-    ("a word that covers all stock for use", "supply", "(self.units - self.used.max(0)).max(0)", "(self.units - self.units.max(self.used)).max(0)", "stock-for-use", HAND),
-    ("use of long ago that covers stock", "supply", "pub const SPANS: i128 = 3;", "pub const SPANS: i128 = 4;", "stock-for-use", HAND),
-    ("goods that came back still counted as sent", "supply", "for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128), (m.to as usize, m.from as usize, -(m.amount as i128))] {",
-     "for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128)] {", "stock-for-use", HAND),
-    ("a purchase on credit left out of what a party sold", "both", " || f.class(cell).element == Element::Liability", "", "both-ways", HAND),
-    ("what was seen after the period taken as new", "notes", "Some(time) if time <= cutoff => time", "Some(time) if time <= p.then.period.to => time", "seen-and-not-said", HAND),
-    ("an identified receipt that keeps its old basis", "lines", "line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));", "", "late-receipt", HAND),
-    ("a payment taken off the newest part", "open", "match parts.iter().next()", "match parts.iter().next_back()", "long-loans", HAND),
-    ("a far date that keeps a loan young", "open", "Some(due) => due.min(from + FAR), None => from };", "Some(due) => due, None => from };", "long-loans", HAND),
-    ("a cent a week taken as evidence", "open", "if !raised && !(paid && short) {", "if !raised {", "long-loans", HAND),
-    ("lending more taken as evidence", "open", "if !raised && !(paid && short) {", "if !(paid && short) {", "long-loans", HAND),
-    ("a friend believed where nobody else bids", "friends", "self.above.max(self.paid - self.independent).min(self.paid).max(0)",
-     "if self.priced == 0 { 0 } else { self.above.max(self.paid - self.independent).min(self.paid).max(0) }", "independent-price", HAND),
-    ("small gaps never added up", "doubts", "if above(sums.get(&name).copied().unwrap_or(Some(0))) { doubt.over.push(name); }", "if above(Some(0)) { doubt.over.push(name); }", "small-gaps", HAND),
-    ("one bid that buys everything", "offers", "let part = level.left.min(rest);", "let part = rest;", "independent-price", HAND),
-    ("one ask that backs every purchase", "offers", "level.left -= part;", "", "favors", HAND),
-    ("a price of last month taken for today's", "offers", "if at.abs_diff(time) > self.fresh { return Vec::new(); }", "", "favors", HAND),
-    ("a friend's low price lost on the way into a product", "inputs", "push(Gone { at, cell: to, units, inputs: bag });", "push(Gone { at, cell: to, units, inputs: Bag::new() });", "favors", HAND),
-    ("goods from a friend without a price called fairly bought", "favors", "spread(&mut gifts, bill, bill.item, bill.units - bill.priced);", "", "favors", HAND),
-    ("what a friend gave below the price left in the answer without friends", "board", "sums.total() - view.aided - view.favors", "sums.total() - view.aided", "favors", HAND),
-    ("a debt paid after the end called something else", "notes", " || f.cash(from) && b.line == \"borrowings\"", "", "after-the-end", HAND),
-    ("goods bought back after the end called something else", "notes", " || a.code == \"in:bought\" && known(from, sold)", "", "after-the-end", HAND),
-    ("a product priced on top of its input", "doubts", "for (name, units) in &doubt.inputs { cost = plus(cost, dearest(worths, name, *units)); }", "cost = dearest(worths, &doubt.item, doubt.amount);",
-     "independent-price", HAND),
-    ("a sale undone after the end called done", "trips", "here, done: inside, units,", "here, done: true, units,", "turned-round", HAND),
-    ("an order that has begun called quiet", "board", "&& (!part.active || f.p.purposes[i].level == \"standing\")", "", "quiet-and-unsaid", HAND),
-    ("hours alone called quiet", "board", "!part.used && !part.busy &&", "!part.used &&", "quiet-and-unsaid", HAND),
-    ("a promise without a stated exposure forgotten", "notes", "if matches!(o.kind, PAY | DELIVER | EXPOSED) { told.insert(key(o), true); }", "told.insert(key(o), true);", "quiet-and-unsaid", HAND),
-    ("a new name that makes a loan young", "open", "self.settle(other, part.amount, own, part.seen.max(told));", "self.settle(other, part.amount, key, seen);", "long-loans", HAND))
+
+def chosen():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", default="", help="plant only the mistakes that this pattern finds")
+    parser.add_argument("--part", default="1/1", help="K/N plants every Nth mistake from the Kth")
+    parser.add_argument("--seeds", default="0-120", help="random journals for each mistake")
+    args = parser.parse_args()
+    part, parts = map(int, args.part.split("/"))
+    return [row for row in MISTAKES if re.search(args.only, f"{row[0]}: {row[1]}")][part - 1::parts], args.seeds
 
 
-def arrange(folder):
-    if folder.exists():
-        shutil.rmtree(folder)
-    shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build"))
-    subprocess.run(["git", "init", "-q", folder], check=True)
-
-
-def statements(run, folder, example):
-    for path, expect in told(False):
-        if path.parent.name == example:
-            inside = folder / path.parent.relative_to(ROOT)
-            done = subprocess.run([*run, "close", inside / expect["journal"], inside / policy_of(path).name], capture_output=True, text=True, cwd=folder)
-            assert done.returncode == 0, done.stderr
-            yield json.loads(done.stdout), expect["values"]
-
-
-def caught(run, folder, example, by):
-    for doc, values in statements(run, folder, example):
-        if by == HAND and any(find(doc, key) != value for key, value in values.items()):
-            return True
-        if by != HAND and not holds(doc)[by] and doc["status"] is None:
-            return True
-    return False
+def tried(copy, seeds):
+    built = subprocess.run(["tc", "build"], cwd=copy, capture_output=True, text=True)
+    if built.returncode:
+        return REFUSED, built.stdout + built.stderr
+    program = copy / "build" / "inside" / "gaiap"
+    done = subprocess.run([sys.executable, "-B", copy / "tests" / "close.py", program, seeds, "--failfast"], cwd=copy, capture_output=True, text=True)
+    found = re.search(r"^(?:FAIL|ERROR): (\w+)", done.stderr, re.M)
+    return found[1] if found else done.stderr[-500:] if done.returncode else NOT_NOTICED, done.stderr
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", required=True)
-    parser.add_argument("--run", required=True)
-    parser.add_argument("--folder", type=pathlib.Path, default=ROOT / "build" / "close-mutants")
-    parser.add_argument("--only", default="")
-    args = parser.parse_args()
-    folder, run = args.folder.resolve(), shlex.split(args.run)
-    arrange(folder)
-    build = lambda: subprocess.run(shlex.split(args.build), cwd=folder, capture_output=True, text=True)
-    done = build()
-    assert done.returncode == 0, done.stderr
+    rows, seeds = chosen()
     missed = []
-    for name, module, old, new, example, by in MUTANTS:
-        if args.only not in name:
-            continue
-        path = folder / "crates" / "close" / "src" / f"{module}.rt"
-        text = path.read_text()
-        assert text.count(old) == 1, f"{name}: {module}.rt holds the text {text.count(old)} times"
-        path.write_text(text.replace(old, new))
-        done = build()
-        assert done.returncode == 0, f"{name}: {(done.stdout + done.stderr)[-1500:]}"
-        found = caught(run, folder, example, by)
-        print(f"{'caught' if found else 'MISSED'}: {name}, by {by} in {example}", flush=True)
-        path.write_text(text)
-        missed += [] if found else [name]
-    done = build()
-    assert done.returncode == 0, done.stderr
-    clean = [name for name, _, _, _, example, by in MUTANTS if args.only in name and caught(run, folder, example, by)]
-    assert not clean, f"caught without a mistake: {clean}"
-    sys.exit(f"{len(missed)} mistakes were missed" if missed else 0)
+    with tempfile.TemporaryDirectory() as home:
+        copy = Path(home) / "gaiap"
+        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns("build", ".git", "__pycache__"))
+        subprocess.run(["git", "init", "--quiet", copy], check=True)
+        clean, wrong = tried(copy, seeds)
+        if clean != NOT_NOTICED:
+            sys.exit(f"The tests fail without a mistake: {clean}\n{wrong}")
+        for module, name, right, wrong in rows:
+            file = copy / "crates" / "close" / "src" / f"{module}.rt"
+            text = file.read_text()
+            if text.count(right) != 1:
+                sys.exit(f"{module} holds {right!r} {text.count(right)} times")
+            file.write_text(text.replace(right, wrong))
+            found, told = tried(copy, seeds)
+            file.write_text(text)
+            print(f"{module}: {name}: {found}", flush=True)
+            if found in (NOT_NOTICED, REFUSED):
+                missed.append(f"{module}: {name}: {found}\n{told[:1500]}")
+    print(f"{len(rows)} mistakes planted, {len(missed)} not found", *missed, sep="\n")
+    sys.exit(bool(missed))
 
 
 if __name__ == "__main__":

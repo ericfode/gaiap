@@ -22,6 +22,7 @@ mod rows;
 mod shares;
 mod statement;
 pub mod table;
+mod trail;
 mod tree;
 mod trial;
 mod trust;
@@ -31,7 +32,10 @@ use crate::digest::sha256;
 use crate::frame::ALL;
 use crate::statement::Source;
 
-const USAGE: &str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], or close --check STATEMENT.json";
+const USAGE: &str = concat!(
+    "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], ",
+    "or close --check STATEMENT.json",
+);
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err(USAGE.to_string()); }

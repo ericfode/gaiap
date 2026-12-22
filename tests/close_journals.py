@@ -11,8 +11,8 @@ note = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(note)
 credits, move, units, DAY, HOUR = note.credits, note.move, note.units, note.DAY, note.HOUR
 
-ITEMS, PLACES = ("ore", "plate", "fuel", "lamp"), ("foundry", "aurora", "borealis", "quarry")
-TILLS, SHIPS = ("treasury", "treasury", "aurora-till", "wallet:pilot-1"), ("ship:hauler-1", "ship:hauler-2", "smelter-1", "ship:scout-1")
+ITEMS, PLACES, TILLS = ("ore", "plate", "fuel", "lamp"), ("foundry", "aurora", "borealis", "quarry"), ("treasury", "treasury", "aurora-till", "wallet:pilot-1")
+SHIPS = {"ship:hauler-1": "hauler", "ship:hauler-2": "hauler", "smelter-1": "smelter", "ship:scout-1": "scout"}
 PILOTS, PARTIES = ("pilot-1", "pilot-2", "pilot-3", None), ("vega", "kestrel", "pilot-1", "pilot-2", "lantern-works", "stranger", None)
 PURPOSES, METRICS = ("sell-plates", "bring-ore", "smelt", "forgotten", None), ("plates-sold", "sites")
 KINDS = {"pilot-1": "member", "pilot-2": "member", "pilot-3": "member", "lantern": "self", "vega": "independent", "kestrel": "autonomous", "lantern-works": "related"}
@@ -64,8 +64,8 @@ class World:
         moves = [credits(r.randrange(1, 90_000), "equity:opening", self.till()) for _ in range(3)]
         for item in ITEMS:
             moves += note.goods(item, r.randrange(1, 90), r.randrange(1, 40_000), r.choice(PLACES), basis=self.pick("observed", "estimated"))
-        for ship in SHIPS:
-            moves += note.asset("smelter" if ship == "smelter-1" else "scout" if ship == "ship:scout-1" else "hauler", ship, r.randrange(1, 90_000), r.choice(PLACES))
+        for ship, kind in SHIPS.items():
+            moves += note.asset(kind, ship, r.randrange(1, 90_000), r.choice(PLACES))
         self.say("open", *moves, day=0, late=0)
 
     def buy(self):
@@ -84,7 +84,7 @@ class World:
             self.say("pay", {**credits(self.r.randrange(1, 9_000), "asset:receivable", self.till()), "from": bill}, **self.names("party"))
 
     def trip(self):
-        lot, ship, place = self.lot("trip"), self.r.choice(SHIPS), self.r.choice(PLACES)
+        lot, ship, place = self.lot("trip"), self.pick(*SHIPS), self.r.choice(PLACES)
         fuel, cost, day = self.r.randrange(1, 9), self.r.randrange(1, 4_000), self.r.randrange(2 * self.last) / 2
         pilot, wip = self.r.choice(PILOTS), f"asset:wip:fuel place={place} lot={lot}"
         self.say("begin", note.opens("run", lot), move(1, "count", f"memo:contra lot={ship}", f"memo:open:busy lot={ship}"),
@@ -125,7 +125,7 @@ class World:
 
     def count(self):
         r, day = self.r, self.r.randrange(2 * self.last) / 2
-        moves, item, place, till = [], r.choice(ITEMS), r.choice(PLACES), r.choice(TILLS)
+        moves, item, place, till = [], r.choice((*ITEMS, "relic")), r.choice(PLACES), r.choice(TILLS)
         name = f"e{len(self.rows):03}"
         if r.random() < 0.7:
             amount, found = r.randrange(1, 700), r.random() < 0.5
@@ -138,7 +138,8 @@ class World:
             self.gaps.append([f"{name}:{len(moves)}", units(item, amount, *(("in:found", "held:free") if found else ("held:free", "out:missing"))), amount, day])
             moves += [units(item, amount, f"in:found place={place}", f"held:free place={place}") if found else units(item, amount, f"held:free place={place}", f"out:missing place={place}")]
             self.gaps[-1][1] = moves[-1]
-            moves += [credits(cost, f"asset:stock {at}", f"equity:unidentified:missing {at}")] if not found else [credits(cost, f"equity:unidentified:found {at}", f"asset:stock {at}")] if r.random() < 0.3 else []
+            ends = (f"equity:unidentified:found {at}", f"asset:stock {at}") if found else (f"asset:stock {at}", f"equity:unidentified:missing {at}")
+            moves += [credits(cost, *ends)] if item != "relic" and r.random() < 0.6 else []
             moves += note.seen(r.randrange(0, 90), place, item)
         self.say("count", *(moves or note.seen(r.randrange(0, 90), place, item)), day=day, late=0, **self.pick({}, {}, {"actor": "pilot-3"}))
 
@@ -172,7 +173,7 @@ class World:
         owner = lambda: f"holder:register lot={lot} party={self.r.choice(PARTIES) or '-'}"
         ends = self.pick((f"holder:outstanding lot={lot}", owner()), (f"holder:outstanding lot={lot}", owner()), (owner(), owner()), (owner(), f"holder:outstanding lot={lot}"))
         if ends[0] != ends[1]:
-            self.say("post", move(self.r.randrange(1, 900), "share:lantern-a", *ends))
+            self.say("post", move(self.r.randrange(1, 900), self.pick("share:lantern-a", "share:lantern-a", "share:lantern-a", "debt:lantern-b"), *ends))
 
     def reach(self):
         self.say("measure", move(self.r.randrange(1, 90), f"metric:{self.r.choice(METRICS)}", "outcome:measured", "outcome:achieved"))
@@ -181,16 +182,15 @@ class World:
         self.say("work", move(self.r.randrange(1, 9_000), self.pick("tokens", "micro_usd"), "operator:budget", "operator:spent"))
 
     def fly(self):
-        ship = self.r.choice((*SHIPS, None, "ship:unknown"))
+        ship = self.pick(*SHIPS, None, "ship:unknown")
         acts = {act: self.r.randrange(1, 30) for act in ("work", "travel", "wait", "idle", "offline") if self.r.random() < 0.4} or {"work": 1}
         lot = lambda act: f" lot={ship}" if ship and act != "offline" else ""
         self.say("work", *(move(hours * HOUR, "ms", "time:available", f"time:{act}{lot(act)}") for act, hours in acts.items()))
 
     def transfer(self):
         r, (here, there) = self.r, self.r.sample(PLACES, 2)
-        ship, item = r.choice(SHIPS), r.choice(ITEMS)
-        kind = "smelter" if ship == "smelter-1" else "scout" if ship == "ship:scout-1" else "hauler"
-        cost = r.randrange(1, 9_000)
+        ship, item, cost = self.pick(*SHIPS), r.choice(ITEMS), r.randrange(1, 9_000)
+        kind = SHIPS[ship]
         choices = ([credits(cost, f"asset:plant place={here} lot={ship} item={kind}", f"asset:plant place={there} lot={ship} item={kind}"),
                     units(kind, 1, f"held:service place={here} lot={ship}", f"held:service place={there} lot={ship}")],
                    [credits(cost, f"asset:stock place={here} item={item}", f"asset:stock place={there} item={item}"), units(item, 3, f"held:free place={here}", f"held:free place={there}")],
@@ -198,8 +198,15 @@ class World:
                    [credits(cost, f"asset:plant place={here} lot={ship} item={kind}", self.till()), units(kind, 1, f"held:service place={here} lot={ship}", "out:sold")])
         self.say("move", *r.choice(choices))
 
+    def look(self):
+        ship = self.pick(*SHIPS)
+        self.say("count", *note.seen(self.r.randrange(3), self.r.choice(PLACES), SHIPS[ship], lot=ship))
+
+    def loot(self):
+        self.say("gain", units("relic", self.r.randrange(1, 40), "in:looted", f"held:free place={self.r.choice(PLACES)}"))
+
     def blank(self):
-        item, amount, place = self.r.choice(ITEMS), self.r.randrange(1, 9), self.r.choice(PLACES)
+        item, amount, place = self.r.choice((*ITEMS, "relic")), self.r.randrange(1, 9), self.r.choice(PLACES)
         ends = self.pick(("in:looted", f"held:free place={place}"), (f"held:free place={place}", "out:sold"))
         self.say("gain", units(item, amount, *ends), move(amount, f"unpriced:{item}", *ends))
 
@@ -213,10 +220,10 @@ class World:
         self.say("post", *moves, **self.names("place", "item", "party"))
 
     def policy(self):
-        r, start, end = self.r, self.first, self.last
+        r, start, end, told = self.r, self.first, self.last, self.pick(1, 1, 12)
         prior = self.pick(None, (max(0, start - 7), start, start), (max(0, start - 7), start, start), (start, end, end) if self.known > end else None, (0, max(0, start - 2), start) if start else None)
         prior = prior if prior and prior[0] < prior[1] else None
-        rule = lambda number, status: {"revision": number, "effectiveMs": str(number * DAY), "admittedMs": str((number + 1) * DAY), "status": status, "officer": "pilot-2",
+        rule = lambda number, status: {"revision": number, "effectiveMs": str(number * DAY), "admittedMs": str((number + told) * DAY), "status": status, "officer": "pilot-2",
                                        "authority": "vote-1", "ceiling": r.choice((None, "5000"))}
         level = lambda: self.pick("initiative", "project", "order", "standing")
         make = lambda key, parent, *goals: {"id": key, "parent": parent, "title": key.title(), "level": level(), "aim": "earn", "goals": [{"metric": metric, "amount": str(r.randrange(0, 60))} for metric in goals],
@@ -228,7 +235,7 @@ class World:
         return {**note.policy(end, known=self.known, first=start, prior=prior, parties=KINDS), "materiality": "1000", "places": places, "purposes": purposes, "limits": limits}
 
 
-ACTS = ["buy", "sell", "settle", "trip", "begin", "custody", "owe", "promise", "count", "count", "explain", "explain", "member", "fund", "share", "reach", "think", "fly", "transfer", "blank", "wild"]
+ACTS = ("buy sell settle trip begin custody owe promise count count explain explain member fund share reach think fly transfer look loot blank wild").split()
 
 
 def pair(seed):

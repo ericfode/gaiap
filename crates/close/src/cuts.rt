@@ -3,8 +3,9 @@ use ledger::chart::{CHART, Element};
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::claims::{OURS, PAY, THEIRS, kind};
-use crate::frame::{Frame, Trail, earning, ends, natural};
-use crate::rows::{Fields, given, heaviest, pair};
+use crate::frame::{Frame, earning, ends, natural};
+use crate::rows::{Fields, given, heaviest, pair, sums};
+use crate::trail::Trail;
 use crate::tree::{Axis, Tree};
 use crate::view::{Past, View};
 
@@ -23,6 +24,26 @@ pub struct Cut<'a> {
     trails: Vec<Trail>,
 }
 
+fn figures(f: &Frame, now: &View, past: Option<&Past>, axis: Axis, cell: usize) -> Vec<(Sum, i128)> {
+    let (element, turnover, closing) = (f.class(cell).element, now.turnover(cell), now.closing(cell));
+    let mut out = Vec::new();
+    if earning(element) {
+        let revenue = element == Element::Revenue;
+        let (period, ever) = if revenue { (Sum::Revenue, Sum::RevenueToDate) } else { (Sum::Cost, Sum::CostToDate) };
+        out.extend([(period, natural(element, turnover)), (Sum::Direct, -turnover)]);
+        if axis == Axis::Purpose { out.push((ever, natural(element, closing))); }
+        if let Some(past) = past { out.extend([(Sum::Then, -past.then.turnover(cell)), (Sum::Now, -past.now.turnover(cell))]); }
+    }
+    match (axis, kind(f, cell)) {
+        (Axis::Purpose, Some(PAY)) if f.unit(cell) == "cr" => out.push((Sum::Committed, closing)),
+        (Axis::Place, _) if element == Element::Asset => out.push((Sum::Holds, closing)),
+        (Axis::Party, Some(OURS)) => out.push((Sum::ToUs, closing)),
+        (Axis::Party, Some(THEIRS)) => out.push((Sum::ByUs, natural(element, closing))),
+        _ => {}
+    }
+    out
+}
+
 impl<'a> Cut<'a> {
     pub fn new(f: &Frame<'a>, now: &View, past: Option<&Past>, axis: Axis) -> R<Cut<'a>> {
         let tree = Tree::new(f, axis)?;
@@ -30,32 +51,15 @@ impl<'a> Cut<'a> {
         let mut direct = vec![vec![0i128; size]; WIDTH];
         let mut lines: BTreeMap<usize, Vec<i128>> = BTreeMap::new();
         for cell in f.cells() {
-            let (class, node) = (f.class(cell), tree.of(cell));
-            let mut add = |sum: Sum, amount: i128| direct[sum as usize][node] += amount;
-            if earning(class.element) {
-                let (gained, ever) = (-now.turnover(cell), -now.closing(cell));
-                let revenue = class.element == Element::Revenue;
-                if revenue { add(Sum::Revenue, gained); } else { add(Sum::Cost, -gained); }
-                if axis == Axis::Purpose { if revenue { add(Sum::RevenueToDate, ever); } else { add(Sum::CostToDate, -ever); } }
-                add(Sum::Direct, gained);
-                if let Some(past) = past {
-                    add(Sum::Then, -past.then.turnover(cell));
-                    add(Sum::Now, -past.now.turnover(cell));
-                }
-                lines.entry(f.head(cell)).or_insert_with(|| vec![0; size])[node] += gained;
-            }
-            match (axis, kind(f, cell)) {
-                (Axis::Purpose, Some(PAY)) if f.unit(cell) == "cr" => add(Sum::Committed, now.closing(cell)),
-                (Axis::Place, _) if class.element == Element::Asset => add(Sum::Holds, now.closing(cell)),
-                (Axis::Party, Some(OURS)) => add(Sum::ToUs, now.closing(cell)),
-                (Axis::Party, Some(THEIRS)) => add(Sum::ByUs, natural(class.element, now.closing(cell))),
-                _ => {}
-            }
+            let node = tree.of(cell);
+            for (sum, amount) in figures(f, now, past, axis, cell) { direct[sum as usize][node] += amount; }
+            if !earning(f.class(cell).element) { continue; }
+            lines.entry(f.head(cell)).or_insert_with(|| vec![0; size])[node] -= now.turnover(cell);
         }
         let mut sums = Vec::new();
         for sum in &direct { sums.push(tree.rolled(sum)?); }
         for sum in lines.values_mut() { *sum = tree.rolled(sum)?; }
-        let mut trails = vec![Trail::new(); size];
+        let mut trails = vec![Trail::default(); size];
         for at in (0..f.len()).filter(|at| now.during(*at)) {
             for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| earning(f.class(end.0).element)) {
                 for node in tree.up(tree.of(cell)) { trails[node].add(at, delta, f.refs); }
@@ -80,25 +84,15 @@ impl<'a> Cut<'a> {
     pub fn show(&self, f: &Frame, past: Option<&Past>) -> J {
         let mut rows = Vec::new();
         for (at, node) in self.tree.nodes.iter().enumerate() {
-            let weight: u128 = self.sums.iter().chain([&self.direct, &self.direct_holds]).map(|sum| sum[at].unsigned_abs()).sum();
+            let all = self.sums.iter().chain([&self.direct, &self.direct_holds]);
+            let weight: u128 = all.map(|sum| sum[at].unsigned_abs()).sum();
             let named = node.listed.is_some() && self.axis == Axis::Purpose;
             if weight == 0 && !named { continue; }
-            let sum = |sum: Sum| big(self.sum(sum, at));
             let parent = node.parent.map_or("", |up| self.tree.nodes[up].name);
             let mut row = given(&[("id", node.name), ("parent", parent)]);
-            row.extend(self.about(f, node.name, node.listed));
-            let lines = self.lines.iter().filter(|line| line.1[at] != 0).map(|line| obj(vec![("line", s(CHART[*line.0].line)), ("amount", big(line.1[at]))]));
-            row.extend([("lines", J::Arr(lines.collect())), ("revenue", sum(Sum::Revenue)), ("cost", sum(Sum::Cost)),
-                ("net", big(self.sum(Sum::Revenue, at) - self.sum(Sum::Cost, at))), ("direct", big(self.direct[at]))]);
-            match self.axis {
-                Axis::Purpose => {
-                    let (revenue, cost) = (self.sum(Sum::RevenueToDate, at), self.sum(Sum::CostToDate, at));
-                    row.push(("toDate", obj(vec![("revenue", big(revenue)), ("cost", big(cost)), ("net", big(revenue - cost))])));
-                    row.push(("committed", sum(Sum::Committed)));
-                }
-                Axis::Place => row.extend([("holds", sum(Sum::Holds)), ("directHolds", big(self.direct_holds[at]))]),
-                Axis::Party => row.extend([("owedToUs", sum(Sum::ToUs)), ("owedByUs", sum(Sum::ByUs))]),
-            }
+            row.extend(self.about(f, at));
+            row.extend(self.earned(at));
+            row.extend(self.owned(at));
             row.push(("prior", past.map_or(J::Null, |_| pair(self.sum(Sum::Then, at), self.sum(Sum::Now, at)))));
             row.extend(self.trails[at].show(f));
             rows.push((weight, obj(row)));
@@ -106,17 +100,41 @@ impl<'a> Cut<'a> {
         heaviest(rows, f.rows, &["direct", "directHolds", "owedToUs", "owedByUs"])
     }
 
-    fn about(&self, f: &Frame, name: &str, listed: Option<usize>) -> Fields {
-        let Some(at) = listed else { return Vec::new() };
+    fn earned(&self, at: usize) -> Fields {
+        let own = self.lines.iter().map(|(class, sums)| (CHART[*class].line, sums[at])).filter(|own| own.1 != 0);
+        let lines = own.map(|(line, amount)| obj(vec![("line", s(line)), ("amount", big(amount))]));
+        let (revenue, cost) = (self.sum(Sum::Revenue, at), self.sum(Sum::Cost, at));
+        let mut row = vec![("lines", J::Arr(lines.collect()))];
+        row.extend(sums(&[("revenue", revenue), ("cost", cost), ("net", revenue - cost), ("direct", self.direct[at])]));
+        row
+    }
+
+    fn owned(&self, at: usize) -> Fields {
         match self.axis {
-            Axis::Place => given(&[("kind", &f.p.places[at].kind)]),
-            Axis::Party => given(&[("kind", &f.p.parties[at].kind)]),
             Axis::Purpose => {
-                let purpose = &f.p.purposes[at];
+                let (revenue, cost) = (self.sum(Sum::RevenueToDate, at), self.sum(Sum::CostToDate, at));
+                let ever = obj(sums(&[("revenue", revenue), ("cost", cost), ("net", revenue - cost)]));
+                vec![("toDate", ever), ("committed", big(self.sum(Sum::Committed, at)))]
+            }
+            Axis::Place => sums(&[("holds", self.sum(Sum::Holds, at)), ("directHolds", self.direct_holds[at])]),
+            Axis::Party => sums(&[("owedToUs", self.sum(Sum::ToUs, at)), ("owedByUs", self.sum(Sum::ByUs, at))]),
+        }
+    }
+
+    fn about(&self, f: &Frame, at: usize) -> Fields {
+        let node = &self.tree.nodes[at];
+        let Some(listed) = node.listed else { return Vec::new() };
+        match self.axis {
+            Axis::Place => given(&[("kind", &f.p.places[listed].kind)]),
+            Axis::Party => given(&[("kind", &f.p.parties[listed].kind)]),
+            Axis::Purpose => {
+                let purpose = &f.p.purposes[listed];
                 let mut row = given(&[("title", &purpose.title), ("level", &purpose.level), ("aim", &purpose.aim)]);
-                if let Some(rule) = f.p.in_force(name, f.p.period.to, f.p.period.known) {
-                    row.extend(given(&[("status", &rule.status), ("officer", &rule.officer)]));
-                    if let Some(ceiling) = rule.ceiling { row.push(("ceiling", big(ceiling as i128))); }
+                let Some(rule) = f.p.in_force(node.name, f.p.period.to, f.p.period.known) else { return row };
+                row.extend(given(&[("status", &rule.status), ("officer", &rule.officer)]));
+                if let Some(ceiling) = rule.ceiling.map(|ceiling| ceiling as i128) {
+                    let left = ceiling - self.sum(Sum::CostToDate, at) - self.sum(Sum::Committed, at);
+                    row.extend(sums(&[("ceiling", ceiling), ("left", left)]));
                 }
                 row
             }

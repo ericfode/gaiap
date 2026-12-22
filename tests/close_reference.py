@@ -143,8 +143,7 @@ class Entry:
         return Cell(at, unit, end["account"], *(name if mark in CHART[at].takes else "" for mark, name in zip("pilqaw", names)))
 
     def order(self):
-        first = lambda *times: next((time for time in times if time is not None), float("inf"))
-        return first(self.effective, self.observed, self.admitted), first(self.admitted, self.observed, self.effective), self.id
+        return *(-1 if time is None else time for time in (self.effective, self.admitted)), self.id
 
 
 class View:
@@ -414,9 +413,10 @@ class Statement:
         mine = lambda cell: carries(cell) and cell.item == item
         cost = sum(self.now.opening[cell] for cell in self.cells if mine(cell))
         cost += sum(m.amount for entry in self.now.now for m in entry.moves if mine(m.target) and not mine(m.source))
-        known = sum(self.now.opening[cell] for cell in self.cells if shelved(cell) and good(cell.unit) == item)
-        known -= sum(self.now.turnover[cell] for cell in self.cells if kind(cell).element == "in" and kind(cell).code != "in:found" and cell.unit == f"item:{item}")
-        return -(-units * cost // known) if known > 0 and cost > 0 else None
+        came = lambda unit: sum(self.now.opening[cell] if kind(cell).element == "held" else -self.now.turnover[cell] for cell in self.cells
+                                if cell.unit == unit and (kind(cell).element == "held" or kind(cell).element == "in" and kind(cell).code != "in:found"))
+        known = came(f"item:{item}") - came(f"unpriced:{item}")
+        return -(-units * cost // known) if known > 0 and cost >= 0 else None
 
     def find_counts(self):
         things, spots, marks = {cell.lot for cell in self.cells if kind(cell).code == "held:service"} - {""}, {}, collections.defaultdict(collections.Counter)
@@ -505,13 +505,12 @@ class Statement:
         ships, seen, timed = {}, [entry for entry in self.entries if entry in self.now.seen], lambda cell: kind(cell).element == "time"
         flown = {cell.lot for _, cell, _ in posts(seen) if timed(cell)}
         for entry, cell, delta in posts(seen):
-            service = kind(cell).code == "held:service" and cell.unit.startswith("item:") and cell.lot
-            if service:
+            if kind(cell).code == "held:service" and cell.unit.startswith("item:") and cell.lot:
                 ship = ships.setdefault(cell.lot, {"ship": cell.lot, "kind": good(cell.unit), "place": "", "owned": 0, "here": False, "last": None, "pilot": ""})
                 if ship["kind"] == good(cell.unit):
                     ship["owned"] += delta * (self.now.end - max(entry.effective, self.now.start))
                     ship["here"], ship["place"] = delta > 0, cell.place if delta > 0 else ship["place"]
-            if (service or timed(cell) or cell.account == "memo:open:busy") and cell.lot in ships:
+            if cell.lot in ships:
                 ships[cell.lot].update(last=entry.effective, pilot=entry.at["actor"] or ships[cell.lot]["pilot"])
         kinds = {ships[lot]["kind"] for lot in flown if lot in ships}
         acts = [(entry, cell, delta) for entry, cell, delta in posts(self.now.now) if kind(cell).line in ACTS]
@@ -556,8 +555,11 @@ class Statement:
 
     def purposes(self):
         def about(node):
-            rule = self.in_force(node.row) if node.row else None
-            ceiling = {"ceiling": int(rule["ceiling"])} if rule and rule.get("ceiling") is not None else {}
+            rule, ceiling = self.in_force(node.row) if node.row else None, {}
+            if rule and rule.get("ceiling") is not None:
+                cells = [cell for cell in self.cells if cell.purpose in self.trees["purpose"].under(node.name)]
+                used = sum(self.now.closing[cell] for cell in cells if kind(cell).element == "expense" or kind(cell).code == "memo:committed" and cell.unit == "cr")
+                ceiling = {"ceiling": int(rule["ceiling"]), "left": int(rule["ceiling"]) - used}
             return {**(given(title=node.row["title"], level=node.row["level"], aim=node.row["aim"]) if node.row else {}), **(given(status=rule["status"], officer=rule["officer"]) if rule else {}), **ceiling}
 
         def extra(cells, mine):
@@ -650,7 +652,7 @@ class Statement:
             moved = sum(delta for other, delta in turns if own(other))
             row = {"opening": self.now.opening[cell], "received": received, "paid": paid, "moved": moved, "closing": self.now.closing[cell]}
             if any(row.values()):
-                rows.append({**named(cell), **row, **(self.of(self.now.now, {cell}) if turns else {})})
+                rows.append({**named(cell), **row, **self.of(self.now.now, {cell})})
         return rows
 
     def claims(self):

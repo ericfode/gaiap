@@ -108,7 +108,7 @@
     "rules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "materiality", "limits"],
+      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "limits"],
       "properties": {
         "standard": {"const": "0.3"},
         "policy": {"$ref": "#/$defs/hash"},
@@ -129,7 +129,6 @@
         "repeats": {"$ref": "#/$defs/count"},
         "refs": {"$ref": "#/$defs/limit"},
         "rows": {"$ref": "#/$defs/limit"},
-        "materiality": {"$ref": "#/$defs/count"},
         "limits": {
           "type": "object",
           "additionalProperties": false,
@@ -582,7 +581,8 @@
         "aim": {"$ref": "#/$defs/name"},
         "status": {"$ref": "#/$defs/name"},
         "officer": {"$ref": "#/$defs/name"},
-        "ceiling": {"$ref": "#/$defs/count"}
+        "ceiling": {"$ref": "#/$defs/count"},
+        "left": {"$ref": "#/$defs/amount"}
       }
     },
     "place": {
@@ -701,21 +701,21 @@
     "fund": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["opening", "received", "paid", "moved", "closing"],
+      "required": ["opening", "received", "paid", "moved", "closing", "count", "entries"],
       "properties": {
         "opening": {"$ref": "#/$defs/amount"},
         "received": {"$ref": "#/$defs/amount"},
         "paid": {"$ref": "#/$defs/amount"},
         "moved": {"$ref": "#/$defs/amount"},
         "closing": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
         "place": {"$ref": "#/$defs/name"},
         "item": {"$ref": "#/$defs/name"},
         "lot": {"$ref": "#/$defs/name"},
         "purpose": {"$ref": "#/$defs/name"},
         "actor": {"$ref": "#/$defs/name"},
-        "party": {"$ref": "#/$defs/name"},
-        "count": {"$ref": "#/$defs/count"},
-        "entries": {"$ref": "#/$defs/names"}
+        "party": {"$ref": "#/$defs/name"}
       }
     },
     "open": {

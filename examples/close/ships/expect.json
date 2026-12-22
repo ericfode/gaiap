@@ -35,6 +35,7 @@
     "lastMs": 86400000
    },
    "hours/ship:hauler-3": {
+    "place": "aurora",
     "owned": 86400000
    },
    "hours/ship:hauler-4": {
@@ -44,15 +45,24 @@
     "idle": 18000000
    },
    "resources/hauler|foundry": {
-    "closing": 2,
+    "closing": 1,
     "out": {
      "sold": 1
     },
-    "moved": -1
+    "moved": -2
    },
    "resources/hauler|aurora": {
-    "closing": 1,
-    "moved": 1
+    "closing": 2,
+    "moved": 2
+   },
+   "counts/equipment|hauler|aurora|ship:hauler-3": {
+    "books": 1,
+    "counted": 1,
+    "state": "agrees"
+   },
+   "trust/counted/equipment": {
+    "books": 70000,
+    "counted": 70000
    },
    "questions/0": {
     "kind": "unseen",
