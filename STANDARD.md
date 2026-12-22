@@ -766,7 +766,7 @@ After the meal and before the trip: revenue 18, unearned 72, together 18 + 72 = 
 5. What the station or the builder keeps after a cancellation is a cost.
 6. An advance you received is a debt (unearned) until the work is finished. An advance you paid is a claim.
 7. An order that outlives its assignment stays restricted, with a responsible officer, until it is cancelled, filled or handed over in writing.
-8. A receipt shows that an order or a job set something aside, not that it still does. So count that like a purse or a shelf, by the game's lists of [open orders](https://spacemolt.com/docs/markets) and [queued jobs](https://spacemolt.com/docs/crafting) ([203] (8)).
+8. A receipt shows that something was set aside, not that it still is. [Orders](https://spacemolt.com/docs/markets), [queued jobs](https://spacemolt.com/docs/crafting) and [posted missions](https://spacemolt.com/docs/factions) can be cancelled, and then it comes back. So count what they hold like a purse or a shelf, by the game's lists of what is open ([203] (8)).
 
 | Buy order: 4 water at 10 cr, fee 1 % | cr |
 |---|---:|
@@ -3483,7 +3483,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
-| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and what an order or a queued job holds is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
+| [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income, and what an order, a queued job or a posted mission holds is counted like a purse | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
