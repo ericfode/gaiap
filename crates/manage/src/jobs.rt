@@ -226,14 +226,16 @@ fn flights(facts: &Facts, id: &str, rows: &mut Rows) -> R<Vec<Flight>> {
     let trips: Vec<(&String, &Trip)> = facts.trips.iter().filter(|(_, trip)| trip.job == id && trip.end.is_some_and(|end| end > from)).collect();
     let mut out: Vec<Flight> = Vec::new();
     for (name, trip) in &trips {
-        let mut flight = Flight { id: name.to_string(), ship: trip.ship.clone(), ms: trip.end.unwrap_or(trip.begin) - trip.begin, kept: trip.wrecked, ..Flight::default() };
+        let mut flight = Flight { id: name.to_string(), ship: trip.ship.clone(), ms: if trip.ms > 0 { trip.ms } else { trip.end.unwrap_or(trip.begin) - trip.begin }, kept: trip.wrecked, ..Flight::default() };
         for ((place, what, how), step) in &trip.steps { flight.add(place, what, *how, step.amount, step.after); }
         out.push(flight);
     }
     for (hand, (lump, price, _)) in rows.iter().filter(|(hand, _)| hand.to == id) {
-        let mut units: Vec<u64> = trips.iter().map(|(_, trip)| trip.took.get(hand).map_or(0, |took| took.units)).collect();
+        let mut units: Vec<u64> = trips.iter().map(|(_, trip)| trip.took.get(hand).map_or(0, |took| took.0.units)).collect();
         units.push(lump.units.saturating_sub(units.iter().sum()));
-        for (at, amount) in parts(*price, &units)?.into_iter().enumerate().take(trips.len()) { if units[at] > 0 { out[at].add(&hand.place, &hand.item, "took", -amount, 0); } }
+        for (at, amount) in parts(*price, &units)?.into_iter().enumerate().take(trips.len()) {
+            if let Some((_, after)) = trips[at].1.took.get(hand) { out[at].add(&hand.place, &hand.item, "took", -amount, *after); }
+        }
     }
     let mut spots: Vec<&Spot> = trips.iter().flat_map(|(_, trip)| trip.landed.keys()).collect();
     spots.sort();

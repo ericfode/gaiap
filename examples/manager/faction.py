@@ -163,7 +163,7 @@ class Week:
             self.tell(f"{name}-lost", end, "lose", {"cause": "raid", "plant": [asset(f"ship:{kind}-{ship}")]}, **{**base, "place": job["stops"][loss[0]]})
         if key in ("guests", "freight", "guard"):
             self.tell(f"{name}-end", end + MINUTE // 2, "close", {"into": [line("kind")]}, place=job["stops"][2], **base)
-        self.tell(f"{name}-hours", end + MINUTE // 2, "work", {"time": [{"as": "work", "amount": str(end - begin), "lot": f"ship:{kind}-{ship}"}]}, purpose=key, actor=base["actor"])
+        self.tell(f"{name}-hours", end + MINUTE // 2, "work", {"time": [{"as": "work", "amount": str(end - begin), "lot": f"ship:{kind}-{ship}"}]}, lot=name, purpose=key, actor=base["actor"])
         return end
 
     def fly(self, key, job):

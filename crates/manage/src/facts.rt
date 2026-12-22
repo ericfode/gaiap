@@ -61,8 +61,9 @@ pub struct Trip {
     pub ship: String,
     pub begin: u64,
     pub end: Option<u64>,
+    pub ms: u64,
     pub steps: BTreeMap<(String, String, &'static str), Step>,
-    pub took: BTreeMap<Hand, Lump>,
+    pub took: BTreeMap<Hand, (Lump, u64)>,
     pub landed: BTreeMap<Spot, Lump>,
     pub sold: BTreeMap<Spot, u64>,
     pub wrecked: i128,
@@ -284,11 +285,11 @@ fn side(journal: &Journal, cell: u32) -> Side {
 }
 
 fn tail(account: &str) -> &str {
-    let mut parts = account.splitn(3, ':');
-    parts.next();
-    let word = parts.next().unwrap_or("");
-    parts.next().unwrap_or(word)
+    let (whole, word) = account.split_once(':').unwrap_or(("", account));
+    if whole == "expense" { word } else { word.split_once(':').map_or(word, |cut| cut.1) }
 }
+
+fn head(word: &str) -> &str { word.split_once(':').map_or(word, |cut| cut.0) }
 
 fn bare(unit: &str) -> &str { unit.split_once(':').map_or(unit, |cut| cut.1) }
 
@@ -505,12 +506,17 @@ impl<'a> Reader<'a> {
         if from != to {
             let hand = Hand { from, to, item: leg.item.clone(), place: leg.place.clone() };
             if self.inside { self.facts.hands.entry(hand.clone()).or_default().add(part.units, part.cost); }
-            if let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) { trip.took.entry(hand).or_default().add(part.units, part.cost); }
+            if let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) {
+                let row = trip.took.entry(hand).or_insert((Lump::default(), act.time - trip.begin));
+                row.0.add(part.units, part.cost);
+            }
         } else if leg.trip != aboard {
-            self.step(act, leg.trip.as_ref(), NONE, &leg.item, "spent", -(part.cost as i128));
-        }
-        if leg.word == "sold" {
-            if let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) { *trip.sold.entry((leg.item.clone(), leg.place.clone())).or_default() += part.units; }
+            let Some(trip) = leg.trip.as_ref().and_then(|name| self.facts.trips.get_mut(name)) else { return };
+            let spot = (leg.item.clone(), leg.place.clone());
+            let brought = trip.landed.get(&spot).map_or(0, |row| row.units).saturating_sub(trip.sold.get(&spot).copied().unwrap_or(0)).min(part.units);
+            *trip.sold.entry(spot).or_default() += brought;
+            let cost = tally::release(part.cost, part.units, part.units - brought).unwrap_or(0);
+            if cost > 0 { self.step(act, leg.trip.as_ref(), NONE, &leg.item, "spent", -(cost as i128)); }
         }
     }
 
@@ -522,7 +528,7 @@ impl<'a> Reader<'a> {
     }
 
     fn step(&mut self, act: &Act, trip: Option<&String>, thing: Sym, what: &str, how: &'static str, amount: i128) {
-        let (place, what) = (self.name(act.at.place), if thing.is_none() { what.to_string() } else { self.name(thing) });
+        let (place, what) = (self.name(act.at.place), if thing.is_none() { what.rsplit(':').next().unwrap_or(what).to_string() } else { self.name(thing) });
         let Some(trip) = trip.and_then(|name| self.facts.trips.get_mut(name)) else { return };
         let after = act.time - trip.begin;
         trip.steps.entry((place, what, how)).or_insert(Step { amount: 0, after }).amount += amount;
@@ -567,8 +573,8 @@ impl<'a> Reader<'a> {
             if matches!(side, Side::Income | Side::Cost | Side::Loss) { row.books += sign * amount; }
             match how {
                 "received" => *row.received.entry(what).or_default() += sign * amount,
-                "lost" => *row.lost.entry(what).or_default() -= sign * amount,
-                "spent" => *row.spent.entry(what).or_default() -= sign * amount,
+                "lost" => *row.lost.entry(head(&what).to_string()).or_default() -= sign * amount,
+                "spent" => *row.spent.entry(head(&what).to_string()).or_default() -= sign * amount,
                 _ => {}
             }
         }
@@ -578,7 +584,7 @@ impl<'a> Reader<'a> {
         let class = self.facts.journal.class(cell);
         match self.side(cell) {
             Side::Income | Side::Claim | Side::Owners => class.line.to_string(),
-            _ => self.what(cell),
+            _ => head(&self.what(cell)).to_string(),
         }
     }
 
@@ -603,9 +609,11 @@ impl<'a> Reader<'a> {
 
     fn hours(&mut self, act: &Act, m: &Move) {
         let state = tail(self.account(m.to));
-        if !self.inside || !["work", "travel", "wait"].contains(&state) { return; }
+        if !["work", "travel", "wait"].contains(&state) { return; }
         let at = self.at(m.to);
         let ship = match self.trip(at.lot) { Some(trip) => self.facts.trips[&trip].ship.clone(), None => self.name(at.lot) };
+        if let Some(trip) = self.trip(act.at.lot).and_then(|name| self.facts.trips.get_mut(&name)) { trip.ms += m.amount; }
+        if !self.inside { return; }
         let job = self.job(self.purpose(m.to, act));
         if !ship.is_empty() { self.flown.insert(ship.clone()); *self.facts.ships.entry(ship.clone()).or_default().hours.entry(job.clone()).or_default() += m.amount; }
         let row = self.facts.jobs.entry(job).or_default();
