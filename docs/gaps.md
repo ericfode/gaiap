@@ -419,7 +419,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P68 | A job builds a ship for the group itself. Is that ship for sale, like all that nobody declared? | Implementer | No. What is built to keep is under construction and no job | [306], [307] | settled |
 | P69 | How does a program know what a pilot holds? | Implementer, members | The policy lists lockers and ships below the pilot. None listed: unknown | [1009] | settled |
 | P70 | Which right, line, item, service or difference "matters"? A program cannot tell | Implementer | Each place names its test: what a purpose needs, what is not zero, a use or a floor, a baseline of its own, the limit of the policy, a tenth of the total | [313], [500], [600], [606], [806], [1007] | settled |
-| P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that are paid for. Terms that divide it otherwise come first | [101], [902] | settled, needs a format |
+| P71 | How much of the net assets belongs to outsiders? Draft 0.2 asked, and did not say how to find out | Implementer, buyer of shares | Net assets × their shares ÷ all shares that count. Terms that divide it otherwise come first | [101], [902] | settled, needs a format |
 
 ## The leader asks, the report was silent
 

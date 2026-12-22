@@ -449,6 +449,12 @@ class Reports(Books):
         row = next(row for row in self.statement["hours"] if row["pilot"] == "pilot-1")
         self.assertEqual([int(row[key]) // HOUR for key in ("working", "travelling", "waiting", "idle", "notRecorded", "span")], [150, 40, 20, 10, 20, 240])
 
+    def test_108_costs_with_a_purpose(self):
+        self.says(108, "Of 108 cr of cost, 81 cr have a purpose. 81 ÷ 108 = 75 %. The report prints the 27 cr that have none: 81 + 27 = 108.")
+        self.close(begins(1000), spend("a", DAY, "upkeep", 81, purpose="watch"), spend("b", DAY, "upkeep", 27), purposes=[purpose("watch", "standing", "defend", days=7)])
+        [note] = self.notes("attribution", side="cost-with-a-purpose")
+        self.assertEqual((note["amount"], note["of"]), (str(cr(81)), str(cr(108))))
+
     def test_201_two_records_disagree(self):
         self.says(201, "When two records of the same event disagree, book what both support. The rest is unexplained")
         rest = event("rest", "collect", DAY, {"from": [line("receivable", 10)], "to": [CASH], "basis": "uncertain"}, party="vega")
