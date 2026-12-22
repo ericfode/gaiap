@@ -920,7 +920,7 @@ class Reports(Books):
         self.settles("D48", row["past"], True)
 
     def test_310_the_owner_of_a_station_insures_its_freight(self):
-        self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt: 200 + 100 | 300 |")
+        self.says(310, "| Result: 25 + 6 − 200 | −169 |", "| Later Kestrel pays its debt ([316] (5)): 200 + 100 | 300 |")
         posted = [begins(1000), earn("fee", DAY, 25), event("cover", "begin", DAY, {"as": "contract", "exposed": str(cr(200))}, lot="freight-1", party="vega")]
         lost = [event("done", "close", 3 * DAY, {}, lot="freight-1"), earn("premium", 3 * DAY, 6), spend("paid", 3 * DAY, "credit", 200, party="vega")]
         back = event("debt", "collect", 5 * DAY, {"from": [{"as": "recovery"}], "to": [cash(300)]}, party="kestrel")
@@ -1209,6 +1209,16 @@ class Reports(Books):
             found.append((self.verdict("shop"), *(int(said[end]) // 100 for end in ("low", "high"))))
         self.assertEqual(found[:2], [("costs", -5, -5), ("pays", 20, 20)])
         self.settles("D95", found[2:], [("unknown", -5, 20)])
+
+    def test_607_a_patron(self):
+        self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good.")
+        leaks = []
+        for word, price in (("support", 30), ("grant", 30), ("support", 45)):
+            helped = event("g", "collect", 2 * DAY, {"from": [{"as": word}], "to": [cash(15)]}, party="reserve", purpose="shop")
+            self.close(begins(1000, goods("water", 4, 40, place="aurora")), sell("s", DAY, "water", 4, price, purpose="shop"), helped, count("c", 7 * DAY, 1015 + price), purposes=[purpose("shop", "standing", "earn")])
+            self.assertEqual([self.verdict("shop"), self.answer("pays:purpose:shop")["value"]], ["pays", str(cr(price + 15 - 40))])
+            leaks.append(len([row for row in self.flows["findings"] if row["purpose"] == "shop"]))
+        self.settles("D96", leaks, [1, 1, 0])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),

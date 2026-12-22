@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 417 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 29 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 7 |
@@ -469,6 +469,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L34 | An order lost 40 cr in its first week and wins 30 cr in its second. Did it pay? | Leader | Not by its last week alone. An order or project counts from its first entry on | [607] | settled |
 | L35 | A shelf is sold empty on the last day, or filled on it. What did the place tie up? | Leader | The average over the period, not what lies there at the end | [602] | settled |
 | L36 | We sell to an ally for what strangers paid this morning. Why is the verdict `unknown`? | Leader | It no longer is. What others paid counts like a bid | [403], [607] | settled |
+| L37 | The shop `pays`, but only because a patron gave 15 cr. Who tells me? | Leader | It stands among the leaks as one that looks good | [607], [312] | settled, needs code |
 
 ## Refused
 
@@ -622,6 +623,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D93 | A count without a record, `close` | The amount stays unchecked, as if nobody had counted | It agrees like a count that the game answered, and nothing is in doubt | [203], [805] | settled, needs code |
 | D94 | A loss, a write-down, missing goods or a claim given up without a purpose, `book`, `flow` and `close` | It belongs to the purpose that bought, made or began the thing. Missing goods are its loss at worst | It stands under no purpose. An order that nobody ever paid `pays`, and so does one whose goods were written down | [607], [805] | settled, needs code |
 | D95 | An entry without a purpose by a pilot who also worked for a purpose, `flow` and `close` | It can open the verdict of that purpose | It is only in the list of leaks | [805], [607] | settled, needs code |
+| D96 | A purpose that pays only with support or grants, `flow` | It stands among the leaks | It `pays`, and only the table of what came back shows the support | [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

@@ -1245,7 +1245,7 @@ class Examples(Text):
         debt = self.debt(cover)
         for row in (("Vega posts a package at Aurora, covered for 200 cr", "Books of Aurora's owner, cr"), ("Posted: the fee", fee), ("On its way: the most it could cost, shown and not booked", cover),
                     ("Lost by Kestrel: the premium is earned", premium), ("The cover is paid to Vega", up(-cover)), (f"Result: {fee} + {premium} − {cover}", up(fee + premium - cover)),
-                    (f"Later Kestrel pays its debt: {cover} + {debt - cover}", debt)):
+                    (f"Later Kestrel pays its debt ([316] (5)): {cover} + {debt - cover}", debt)):
             self.row("310", *row)
 
     def debt(self, cover):
@@ -2114,6 +2114,14 @@ class Examples(Text):
             margin, loose = draw.randrange(-30, 31), [draw.randrange(-20, 21) for _ in range(draw.randrange(5))]
             histories = {"pays" if margin + sum(chosen) >= 0 else "costs" for size in range(len(loose) + 1) for chosen in itertools.combinations(loose, size)}
             self.assertEqual(with_loose_ends(margin, loose), histories.pop() if len(histories) == 1 else "unknown")
+
+    def test_607_a_patron(self):
+        guests, water, patron = 30, 40, 15
+        self.assertTrue(guests + patron >= water > guests)
+        self.has("607", f"Guests pay a shop {guests} cr for water that cost {water} cr, and a patron adds {patron} cr. {guests} + {patron} − {water} = {up(guests + patron - water)} cr, so the shop pays. "
+                 f"Without the patron it is {guests} − {water} = {up(guests - water)} cr, so it stands among the leaks as one that looks good.")
+        self.row("607", "Looks good", "A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support and grants ([312]) are taken off",
+                 "What would the margin be at an independent price, or without help?")
 
     def test_607_hours_in_goods(self):
         mine, refinery, shop, made, sold, margin = 4, 2, 1, 10, 5, 40

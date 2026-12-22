@@ -1008,7 +1008,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 | Lost by Kestrel: the premium is earned | 6 |
 | The cover is paid to Vega | −200 |
 | Result: 25 + 6 − 200 | −169 |
-| Later Kestrel pays its debt: 200 + 100 | 300 |
+| Later Kestrel pays its debt ([316] (5)): 200 + 100 | 300 |
 
 ### 311 · Tax
 
@@ -1894,7 +1894,7 @@ flowchart TD
 | No purpose recorded | n/a | 11 | 5 cr of support | 0 | unknown |
 | Together | | 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |
 
-The 11 cr are ore that decayed. It was there when the books began, so it came from no purpose.
+The 20 crates belong to an ally, so the cost of their trip does not go on with goods of the group ([308] (2)). The 11 cr are ore that decayed. It was there when the books began, so it came from no purpose.
 
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
 8. An order or a project is judged by all it used, brought back and reached since its first entry, with its hours and its gaps. Print these sums beside those of the period. An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`. A purpose that missed its aim and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
@@ -1919,6 +1919,8 @@ The 11 cr are ore that decayed. It was there when the books began, so it came fr
 
 > **Example, a forgotten purpose.** Guests pay the shop 60 cr for water that cost 40 cr. `pilot-1`, who runs the shop, burns fuel for 25 cr and names no purpose. At best the shop made 60 − 40 = +20 cr. At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`.
 
+> **Example, a patron.** Guests pay a shop 30 cr for water that cost 40 cr, and a patron adds 15 cr. 30 + 15 − 40 = +5 cr, so the shop `pays`. Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good.
+
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
 11. List the leaks below with amount and entries. For a purpose take the sums of sentence 8. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
@@ -1930,7 +1932,7 @@ The 11 cr are ore that decayed. It was there when the books began, so it came fr
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
 | Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
-| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10) | What would the margin be at an independent price? |
+| Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentence 10), or once support and grants ([312]) are taken off | What would the margin be at an independent price, or without help? |
 | Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
 | Idle pilots | A quarter or more of the recorded hours online are idle ([108]) | What are they waiting for? |
