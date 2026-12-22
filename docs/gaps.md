@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 494 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
+| settled | The text decides, and nothing else is missing | 496 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 64 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 20 |
 | open | Nobody can settle it with what is known | 9 |
@@ -183,7 +183,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M47 | Whoever owns a station insures the freight posted there, and nobody told the treasury | Leader, lender | The cover is a guarantee: shown while the package is on its way, a cost when paid, a recovery when the carrier pays back | [310], [316] | settled, needs code |
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 
-<details><summary><b>49 more rows, all settled</b></summary>
+<details><summary><b>51 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -236,6 +236,8 @@ Every command of the public API description of 21 December 2026 was held against
 | M51 | An officer cuts one order into ten, each below the ceiling | Members | The ceilings of the parts use up the ceiling above them | [1003] | settled |
 | M52 | After a restart the credits of a purchase are back, and the goods are still there | Implementer, leader | The other side stays. What came back is a one-time grant, what went is a loss, if log and count show it | [207], [203] | settled |
 | M53 | Most bids only hope for a bargain. On 21 December 2026 the best bid for 447 of 702 goods was below half of the lowest ask. The game's own [market page](https://spacemolt.com/market) leaves out what it calls predatory lowball orders | Everybody | Such a bid is no price | [403], [306] | settled |
+| M54 | A pilot sells part of the ore on the way home. Has the trip landed? If not, the sales count now, and the fuel stays an asset | Lender, implementer | It lands when the first goods leave the ship, when the round ends or when another order begins. The way home is the next trip | [304] | settled |
+| M55 | A policy pays, its ship is captured, or a new policy takes its place. What becomes of the premium for the days that are left? | Lender, implementer | What comes back is own money. The rest is used up that day | [309] | settled |
 
 </details>
 
@@ -290,6 +292,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T74 | Somebody types that the group has paid 100 cr of its debt. The debt is gone from the books, and the money from the till | Lender | At worst the debt is still there, and the money is gone | [805], [310] | settled, needs code |
 | T75 | A round trip in the other order: first ten units are bought from Vega for 210 cr, then ten are sold to Vega for 200 cr, or both in one tick. The average with old stock turns the loss of 10 cr into a gain of 45 | Lender, buyer of shares | Nothing was bought or sold. What goes back leaves at the price it came for | [317], [303], [205] | settled, needs code |
 | T76 | Somebody types a cheap purchase in 1,490 parts. No program tries every mix of so many, so it stops early, and the shop is sure to `pay` | Lender, implementer | What a program did not try is named. It has no limit, unless an end holds in any case | [805] | settled, needs code |
+| T77 | The store sells Vega ten plates for 200 cr. Two days later a ship that is docked there buys them back for 210 cr. In the books its hold is another place, so both deals stand, and the shop is sure to `pay` | Lender, buyer of shares | Where a rule compares places, the place is the station, with every locker and every docked ship | [108], [317], [308] | settled, needs code |
 
 <details><summary><b>128 more rows, all settled</b></summary>
 
@@ -442,7 +445,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 and E41 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 
@@ -641,7 +644,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
-| D14 | `gaiap-policy/1` | The game version, who controls the group, members and ties with dates and who is left out, under which wing a pilot stands and since when, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. The limits stand there since `close` 4a06a1f | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
+| D14 | `gaiap-policy/1` | The game version, who controls the group, members and ties with dates and who is left out, under which wing a pilot stands and since when, the record that shows a party to be independent or run by the game, what is private and since when, since when an item is for use, at which station a locker is, normal runs, who posted a quote, which record shows it, how many units its pairs traded, when aim and goals were set, the item and place that a goal counts, the end date of an order and what it still costs to finish it, how late evidence is let in, what a pilot may keep, refund rules, the least result for an hour of work, how many pilots may withdraw what, the rules it departs from and why, the whole that a part belongs to, who checked what, a baseline with eleven inputs, the plan and the limits of stores and tanks, and what a way costs among them | None of these fields, and `baseline` has no shape. The limits stand there since `close` 4a06a1f | [101], [206], [305], [318], [403], [501], [507], [1001] | settled, needs a format |
 | D15 | `replacement` in `gaiap-statement/1` | A row for each operation and one for the group. Surplus with and without support, lowest cash and what it lacks to the floor, exposure, cycles left, what is spare or short, the two lowest prices, what came of the last plan, for how many periods the cash lasts | One surplus | [404], [500], [504], [507], [508] | settled, needs a format |
 | D16 | `gaiap-statement/1` | Withheld rows and how many things stand behind aliases, items at the edge, since when the books run, all that was ever earned and paid out, each issue with its price, what a member disputes | No place for them. The rest that the text asks for stands there since `close` 4a06a1f | [310], [606], [608], [801], [806], [902], [1009], [1101] | settled, needs a format |
 | D18 | `gaiap-verdict/1` | Four verdicts, and the words `unavailable` and `conflict` where there is none. Coverage has six parts and shows what was left out, prices too | `unavailable` is a fifth verdict, `conflict` is missing, coverage has five parts. The crate `judge` already has six, and both words | [1102], [1106] | settled, needs a format |
@@ -676,6 +679,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E39 | A ship or a facility of an independent party at another place, `book` | Like goods: both deals stand | It is matched whatever the place. Lantern sells Kestrel a workshop at Aurora that cost 700 cr, for 840 cr. Two days later it buys one from Kestrel at Borealis for 900 cr. That is a gain of 840 − 700 = 140 cr and a workshop of 900 cr. `book` says that nothing was sold: a cost of 900 − 840 = 60 cr, and a workshop of 700 cr | [317], [102] | settled, needs code |
 | E40 | More open entries than a program tries, `close` and `flow` | It names those that it left out, and takes an end that holds in any case, or none | The shop holds 10 plates that cost 100 cr and sells ten for 50 cr. Somebody types 1,490 purchases of one plate for 0.10 cr each. Now ten plates cost 10 × 249 ÷ 1,500 = 1.66 cr, and it shows +48.34 cr. At worst none of them happened, and it has −50 cr. `close` leaves most of them out and is sure of at least +42.81 cr. `flow` adds up what each one changes and is sure of +47.86 cr. Neither says that it stopped | [805] | settled, needs code |
 | E41 | A deal without a time that comes back, or that undoes another one, `close` and `flow` | It is matched like any other deal, at each moment that it may have had | `flow` matches nothing. `close` lets an undated purchase undo a sale, since d76a8e8, but an undated sale that comes back still pays for its goods. The shop holds crates that cost 8 cr each. A receipt seen on day 1 says that Kestrel took 10 for 200 cr, but not when. On day 3 the shop buys 10 back for 150 cr. If that sale was of this week, nothing was sold, and 200 − 150 = +50 cr is left. `close` says 50 − 80 = −30 cr at worst and 0 at best. `flow` says 0 and 200 − 80 = +120 cr | [805], [317] | settled, needs code |
+| E42 | The hold of a ship when goods come back, and for a price at its place, `book`, `close` and `flow` | The place is the station where the ship is docked | The hold is another place. The store at Aurora sells Vega 10 plates that cost 100 cr for 200 cr, and a ship docked there buys them back for 210 cr. That is a loss of 10 cr, and `flow` is sure of +100 cr. Water that the same ship carries twice leaves 4 cr of freight, with two ships it leaves none. Beside a sale out of a hold to a friend stands no bid, although Vega bids at that station | [108], [308], [317], [403] | settled, needs code |
+| E43 | The share that a part of an order or of a job takes, the reader of ecdysis | To the nearest whole, by running totals | It rounds down. 0.05 cr of tax wait with an offer for 10 water, and 3 arrive: 0.05 × 3 ÷ 10 = 0.015 cr. To the nearest that is 0.02 cr, and it takes 0.01 cr. The goods inside a job are split the same way | [103.2], [302], [305] | settled, needs code |
 
 <details><summary><b>105 more rows, all settled</b></summary>
 

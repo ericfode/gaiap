@@ -446,6 +446,7 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
 4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
 5. Who counts something, writes down its value or gives up looking for it is not the one who lost it. The actor of such an entry is the pilot whose own place it is, or nobody.
+6. In the books a store, a locker and the hold of a ship are places of their own, each with its own pool ([303]). An entry about one of them names the station too. Where a rule asks what comes back to a place, or what others bid there ([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no place.
 
 | One pilot, ten days | Means | Hours |
 |---|---|---:|
@@ -823,7 +824,7 @@ The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all.
 
 1. Collect the cost of the trip in one lot: fuel, supplies, ammunition, wear ([307]), paid labor, the used part of insurance, fees, tolls and tows. Until it lands, the trip is work in progress.
 2. Pilot time is a cost only if someone is paid or owed for it. Show the hours beside the cost.
-3. When the trip lands, share its cost over what it brought by [403.1].
+3. When the trip lands, share its cost over what it brought by [403.1]. It lands when the first of its goods are stored, sold or used, when the pilot ends the round or when another order begins, whichever comes first. What is spent after that belongs to the next trip.
 4. Credits earned on the same trip take part in the sharing with their own amount.
 5. A trip that brings nothing is a cost of its purpose, by kind of cost.
 6. If nobody recorded what the trip cost, its goods are unpriced.
@@ -836,6 +837,8 @@ The sale has a known cost of 30 cr, and 2 of its 5 units rest on no cost at all.
 | Mining, a price for one kind only | 50 | 10 crystals worth 100 cr, 40 gravel | 50 to the crystals. The gravel is unpriced |
 | Mission that also finds ore | 46 | 200 cr reward, ore worth 30 cr | 46 × 200 ÷ 230 = 40 and 46 × 30 ÷ 230 = 6 |
 | Search that finds nothing | 12 | nothing | 12 to fuel and supplies |
+
+> **Example, sold on the way.** Fuel for 10 cr brings 5 ore. The pilot sells 2 of them at Borealis. So the trip has landed, and the two cost 10 × 2 ÷ 5 = 4 cr. The way home burns fuel for 4 cr more. That is the next trip. It brings home the other 3, which now cost 6 + 4 = 10 cr ([308] (2)).
 
 | Needs | Gives | If missing |
 |---|---|---|
@@ -991,7 +994,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 1. Goods moved between own places stay own goods, on the way, at the same cost.
 2. Moving goods **to one of your own places** adds the cost of the move to the goods. Moving them **to a buyer** is freight, a cost of the period.
-3. Goods that come back to a place within the idle limit ([318]) cost at most what as many units cost when they left it, the oldest departure first. What trips have added above that is freight. A dearer price is not, nor are the fees and the freight of a purchase, because they belong to its price ([303]). So no circle makes them dearer by more than rounding, however many places it has.
+3. Goods that come back to a place ([108] (6)) within the idle limit ([318]) cost at most what as many units cost when they left it, the oldest departure first. What trips have added above that is freight. A dearer price is not, nor are the fees and the freight of a purchase, because they belong to its price ([303]). So no circle makes them dearer by more than rounding, however many places it has.
 4. The service fee is never refunded. It waits with the shipment as work in progress, like the fuel of an own trip, until the shipment ends. Then sentences 2 and 3 decide. If the move fails, it is a cost of the period. A reward set aside is restricted money until delivery, cancellation or failure.
 5. The carrier never owns the goods. It shows the package as held for others and what it would owe if the package were lost ([316]).
 6. When a delivery fails, book apart: the loss of the goods, the debt of the carrier, and what is recovered. Handing the package to someone else does not free the carrier who accepted it.
@@ -1012,6 +1015,8 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 > **Example, a dearer shelf.** 10 crates that cost 30 cr come to Borealis for 10 cr. There lie 10 more, bought for 80 cr. So 20 crates cost 30 + 10 + 80 = 120 cr, and 10 cr of it are from a trip. 4 of them go back for 2 cr. They arrive with 4 × 6 + 2 = 26 cr. As many had left with 4 × 3 = 12 cr. That is 26 − 12 = 14 cr less, but only 10 × 4 ÷ 20 + 2 = 4 cr came from trips. So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.
 
+> **Example, the same ship twice.** 10 water that cost 100 cr go to Borealis in the hold of `pilot-1`. 10 more, bought for 100 cr, come there on a trip for 8 cr. Then `pilot-1` loads 10 of the 20. They cost 208 × 10 ÷ 20 = 104 cr, and none of it is freight. If the hold were a place, water would have come back to it, and 104 − 100 = 4 cr would be a cost of the period.
+
 | Needs | Gives | If missing |
 |---|---|---|
 | Both places, the cost of each trip, what left each place within the idle limit, how much of the cost of a pool came from trips. That part leaves with the units like their cost | Cost on arrival, freight of the period, goods on the way | No record that the goods arrived: still on the way, with their age ([318]). No record that they left before: sentence 2 alone |
@@ -1024,7 +1029,7 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 
 1. Book the carrying amount of everything lost: ship, modules, cargo, crew cost, what is in the jobs on board. Name the cause: fight, robbery, accident, seizure, decay, theft by a member.
 2. A payout is a recovery. Never set it off against the loss. It counts when it is paid, or when a policy in force makes it certain. The game pays by itself, the lower of cover and value.
-3. A premium is an advance that is used up day by day over the days of the policy. An unused part that is refunded is your own money.
+3. A premium is an advance that is used up day by day over the days of the policy. If the policy ends early, because it paid, the ship is gone or a new one takes its place, what the insurer gives back is your own money. The rest is used up that day.
 4. What drifts in your own wreck is lost, because [anyone may loot it](https://spacemolt.com/docs/wrecks). What you get back is a recovery, at the cost at which it was lost. The trip that fetched it is a cost.
 5. Loot from others is goods won by work ([304]).
 6. A ship that was captured pays no insurance and leaves no wreck. The whole carrying amount is lost.
@@ -1037,6 +1042,8 @@ If one group controls seller and buyer and hires the carrier from outside, the s
 | `pilot-1` picks up 4 of the 10 crates: 30 × 4 ÷ 10 | 12 |
 | Recoveries: 60 + 12 | 72 |
 | Net, shown beside and never instead: 110 − 72 | 38 |
+
+> **Example, a new policy.** 14 cr of a premium are left when a policy for 21 cr takes the place of the old one, and the insurer gives 13 cr back. So 21 − 13 = 8 cr are paid. The new advance is 21 cr, and 14 − 13 = 1 cr is used up. Had the ship been captured, all 14 cr would be used up that day.
 
 ### 310 · Loans, deposits and guarantees
 
@@ -1221,7 +1228,7 @@ flowchart TD
 | With a fee | Price and fee are one amount ([103.2](#1032--rounding)). The fee is part of the difference |
 | At the same moment | What comes in counts first ([205]). So it was bought and goes back, before anything else leaves |
 | In part | What stays away is a sale of its own, at its share of the price. The independent price tests those units alone ([403]) |
-| At another place | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101]): what lies at another place is another thing, also a ship or a facility. From anybody else they are matched |
+| At another place ([108] (6)) | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101]): what lies at another station is another thing, also a ship or a facility. From anybody else, or if nobody wrote the station down, they are matched |
 | And a price or a name is missing | Listed, not matched. A party without a name already stands among the unknown ones |
 | From another friend | Matched if the entry names the sale |
 | For nothing, or because the buyer joins the group | Matched at the price of the sale. That price is what the buyer gave or paid in ([312], [101]) |
@@ -1240,9 +1247,11 @@ Ten units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 c
 
 > **Example, bought first.** Ten units that cost 100 cr are on the shelf. Vega sells Lantern ten more for 210 cr and buys ten for 200 cr, a day later or in the same tick. At the average they would cost 10 × 310 ÷ 20 = 155 cr, and two trades that change nothing would earn 200 − 155 = 45 cr. They leave at the price they came for: 200 − 210 = −10 cr. The shelf holds 100 + 210 − 210 = 100 cr as before.
 
-<details><summary><b>6 more cases</b>: one partner at two stations, half of it comes back, a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
+<details><summary><b>7 more cases</b>: one partner at two stations, through a hold, half of it comes back, a buyer who joins, sold for ten days, two good deals, a ship for one credit</summary>
 
 > **Example, one partner at two stations.** Three times in a week the shop buys 10 plates from Kestrel at Aurora for 80 cr, brings them to Borealis and sells them to Kestrel for 120 cr. Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`. Matched, the same week would show no sale, and 120 cr of one-time gains.
+
+> **Example, through a hold.** The store at Aurora sells Vega 10 plates that cost 100 cr for 200 cr. Two days later a ship that is docked there buys them back for 210 cr. Store and ship are at one station, so the plates came back: 200 − 210 = −10 cr. If the hold were another place, both deals would stand, and the shop would show 200 − 100 = +100 cr.
 
 > **Example, half of it comes back.** A friend pays 80 cr for 10 crates that cost 80 cr. Others bid 3 cr each for ten of them. Two days later 5 crates come back for 40 cr. The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr. What came back is no part of that.
 
@@ -3414,7 +3423,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [105] | Say who funded a receipt | Questions in a fixed order. Gifts from friends are capital | Forward | 100 cr came in and only 52 cr were earned |
 | [106] | none | The move | Forward | An amount without a "from" and a "to" cannot say where it went |
 | [107] | none | One chart | Opening. Map old accounts, no amounts change | Two reports with "supplies" and "consumables" cannot be compared |
-| [108] | Record party and site | Six dimensions, missing shown as missing. Who counts did not do it | Forward | 27 of 108 cr without a purpose stay visible instead of being spread |
+| [108] | Record party and site | Six dimensions, missing shown as missing. Who counts did not do it. What a docked ship holds is at that station | Forward | 27 of 108 cr without a purpose stay visible instead of being spread |
 
 ### Section 200
 
@@ -3435,12 +3444,12 @@ A group without earlier books starts the same way. Its first report has no compa
 | [301] | Allocate a bundle on a documented basis | One way to share a price ([403.1]). Bonus when fixed. Reserve money apart | Forward | A meal today and a trip next week for 90 cr: all 90 count today instead of 18 |
 | [302] | Escrow is restricted | Fee and tax in escrow, what comes back is no income | Forward | 2.02 cr of returned escrow look like a gain |
 | [303] | Moving average, missing costs disclosed | Pool per place, with what is set aside there, fixed for an epoch. Unpriced units travel with the pool, and what came for nothing is unpriced. One fee for several goods follows their prices | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
-| [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
+| [304] | Cost of fuel and labor to output | A trip lot until the first goods leave the ship, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, the least that may be called normal, and what to do without it | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
 | [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up and never written off twice for the same bids. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product, and jobs count toward the limit of what is for use | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works. What is offered for sale is tested | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
-| [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
+| [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss. The premium ends with the policy | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |
 | [310] | Principal and interest | Interest by time passed, bad claims by the idle test, claims that are given up as a cost, cover for freight as a guarantee, things pledged twice | Forward | After 4 of 10 days nobody has booked the 4 of 10 cr that are earned |
 | [311] | Accrue what is assessed or estimable | The game's estimate at each close, days for property tax | Opening. Book tax earned but not assessed | A good week looks 5 cr better until the tax bill comes |
 | [312] | By terms | Friends give capital, also by forgiving a debt, others give support. What goes back soon was a loan. A gift to a friend hides no loss | Forward. Reclassify gifts in the comparison if known | 50 cr from a friend make a loss look like a profit |

@@ -407,9 +407,9 @@ def continued(week):
 
 
 class Shelves:
-    def __init__(self, held, idle=7):
+    def __init__(self, held, idle=7, holds=()):
         self.held, self.idle = {place: [*goods, 0] for place, goods in held.items()}, idle
-        self.left, self.freight = [], 0
+        self.left, self.freight, self.holds = [], 0, holds
 
     def buy(self, place, units, cost):
         stock, worth, added = self.held[place]
@@ -420,7 +420,8 @@ class Shelves:
         moved, rest = share(worth, [units, stock - units])
         came, stays = share(added, [units, stock - units])
         self.held[source] = [stock - units, rest, stays]
-        self.left.append([day, source, units, moved])
+        if source not in self.holds:
+            self.left.append([day, source, units, moved])
         back, before = 0, 0
         for lot in self.left:
             took = min(lot[2], units - back) if lot[1] == target and day - lot[0] <= self.idle else 0
@@ -506,11 +507,11 @@ def undone(cost, sold, back=None):
 
 def to_and_fro(stock, deals, outsider=True, limit=7):
     shelf, waiting, sold, result = {place: list(held) for place, held in stock.items()}, [], 0, 0
-    for day, way, units, price, place in sorted(deals, key=lambda deal: (deal[0], deal[1] == "out")):
-        held = shelf.setdefault(place, [0, 0])
+    for day, way, units, price, place, *docked in sorted(deals, key=lambda deal: (deal[0], deal[1] == "out")):
+        held, station = shelf.setdefault(place, [0, 0]), docked[0] if docked else place
         for old in waiting:
             part = min(units, old["units"])
-            if old["way"] == way or not part or day - old["day"] > limit or outsider and old["place"] != place:
+            if old["way"] == way or not part or day - old["day"] > limit or outsider and None not in (old["station"], station) and old["station"] != station:
                 continue
             (first, old["price"]), (cost, old["cost"]) = share(old["price"], [part, old["units"] - part]), share(old["cost"], [part, old["units"] - part])
             second, price = share(price, [part, units - part])
@@ -527,7 +528,7 @@ def to_and_fro(stock, deals, outsider=True, limit=7):
         cost = price if way == "in" else share(held[1], [units, held[0] - units])[0]
         held[0], held[1] = (held[0] + units, held[1] + cost) if way == "in" else (held[0] - units, held[1] - cost)
         sold, result = (sold, result) if way == "in" else (sold + price, result + price - cost)
-        waiting.append({"day": day, "way": way, "units": units, "price": price, "cost": cost, "place": place})
+        waiting.append({"day": day, "way": way, "units": units, "price": price, "cost": cost, "station": station})
     return {"sold": sold, "result": result, "shelf": {place: tuple(held) for place, held in shelf.items()}}
 
 
@@ -1238,6 +1239,13 @@ class Examples(Text):
         self.row("304", "Mission that also finds ore", cost, f"{pay} cr reward, ore worth {worth} cr", both)
         self.row("304", "Search that finds nothing", 12, "nothing", "12 to fuel and supplies")
 
+    def test_304_sold_on_the_way(self):
+        burnt, ore, sold, home = 1000, 5, 2, 400
+        gone, left = share(burnt, [sold, ore - sold])
+        self.has("304", "It lands when the first of its goods are stored, sold or used, when the pilot ends the round or when another order begins, whichever comes first. What is spent after that belongs to the next trip.",
+                 f"Fuel for {cr(burnt)} cr brings {ore} ore. The pilot sells {sold} of them at Borealis. So the trip has landed, and the two cost {cr(burnt)} × {sold} ÷ {ore} = {cr(gone)} cr. "
+                 f"The way home burns fuel for {cr(home)} cr more. That is the next trip. It brings home the other {ore - sold}, which now cost {cr(left)} + {cr(home)} = {cr(left + home)} cr ([308] (2)).")
+
     def test_305_jobs(self):
         cost, plates, scrap = 48, 60, 4
         first, second = (p // 100 for p in share(cost * 100, [plates, scrap]))
@@ -1369,6 +1377,39 @@ class Examples(Text):
                  f"That is {cr(came)} − {cr(left)} = {cr(came - left)} cr less, but only {cr(added)} × {back} ÷ {units} + {cr(again)} = {cr(limit)} cr came from trips.",
                  f"So {cr(limit)} cr are freight, and the crates cost {cr(came)} − {cr(limit)} = {cr(came - limit)} cr.")
 
+    def test_308_the_same_ship_twice(self):
+        units, cost, fare, ship = 10, 10000, 800, "hold:pilot-1"
+        freight = []
+        for holds in ((ship,), ()):
+            shelves = Shelves({"Aurora": [units, cost], "Quarry": [units, cost], "Borealis": [0, 0], ship: [0, 0]}, holds=holds)
+            shelves.trip(1, "Aurora", ship, units, 0)
+            shelves.trip(1, ship, "Borealis", units, 0)
+            shelves.trip(2, "Quarry", "Borealis", units, fare)
+            held, worth, _ = shelves.held["Borealis"]
+            shelves.trip(3, "Borealis", ship, units, 0)
+            freight.append((shelves.freight, shelves.held[ship][1]))
+        loaded = worth * units // held
+        self.assertEqual(freight, [(0, loaded), (loaded - cost, cost)])
+        self.has("308", f"{units} water that cost {cr(cost)} cr go to Borealis in the hold of pilot-1. {units} more, bought for {cr(cost)} cr, come there on a trip for {cr(fare)} cr. "
+                 f"Then pilot-1 loads {units} of the {held}. They cost {cr(worth)} × {units} ÷ {held} = {cr(loaded)} cr, and none of it is freight. "
+                 f"If the hold were a place, water would have come back to it, and {cr(loaded)} − {cr(cost)} = {cr(loaded - cost)} cr would be a cost of the period.",
+                 "Goods that come back to a place ([108] (6)) within the idle limit ([318]) cost at most what as many units cost when they left it")
+
+    def test_308_a_hold_on_the_way_changes_nothing(self):
+        chance = random.Random(3083)
+        for _ in range(300):
+            stations, ships = ["a", "b", "c"], ["hold-1", "hold-2"]
+            goods = {place: [chance.randint(5, 30), chance.randint(0, 9000)] for place in stations}
+            straight, loaded = Shelves(goods), Shelves({**goods, **{ship: [0, 0] for ship in ships}}, holds=ships)
+            for day in range(1, chance.randint(2, 12)):
+                source, target = chance.sample(stations, 2)
+                units, fare, ship = chance.randint(1, max(1, straight.held[source][0])), chance.randint(0, 900), chance.choice(ships)
+                if straight.held[source][0] >= units:
+                    straight.trip(day, source, target, units, fare)
+                    loaded.trip(day, source, ship, units, 0)
+                    loaded.trip(day, ship, target, units, fare)
+            self.assertEqual((loaded.freight, [loaded.held[place] for place in stations]), (straight.freight, [straight.held[place] for place in stations]))
+
     def test_308_no_circle_makes_goods_dearer(self):
         chance = random.Random(308)
         for _ in range(400):
@@ -1406,6 +1447,14 @@ class Examples(Text):
         self.row("309", f"pilot-1 picks up {back} of the {crates} crates: {each} × {back} ÷ {crates}", found)
         self.row("309", f"Recoveries: {paid} + {found}", paid + found)
         self.row("309", f"Net, shown beside and never instead: {lost} − {paid + found}", lost - paid - found)
+
+    def test_309_a_policy_that_ends_early(self):
+        left, new, returned = 14, 21, 13
+        self.has("309", "If the policy ends early, because it paid, the ship is gone or a new one takes its place, what the insurer gives back is your own money. The rest is used up that day.",
+                 f"{left} cr of a premium are left when a policy for {new} cr takes the place of the old one, and the insurer gives {returned} cr back. So {new} − {returned} = {new - returned} cr are paid. "
+                 f"The new advance is {new} cr, and {left} − {returned} = {left - returned} cr is used up. Had the ship been captured, all {left} cr would be used up that day.")
+        advance, cash = new - left, returned - new
+        self.assertEqual(advance + cash, returned - left)
 
     def test_310_interest(self):
         lent, days, interest, passed = 100, 10, 10, 4
@@ -1539,7 +1588,20 @@ class Examples(Text):
         self.has("317", f"Three times in a week the shop buys {units} plates from Kestrel at Aurora for {paid} cr, brings them to Borealis and sells them to Kestrel for {brought} cr. "
                  f"Each trip earns {brought} − {paid} = {brought - paid} cr, all three {trips} × {brought - paid} = {trips * (brought - paid)} cr, and the shop pays. "
                  f"Matched, the same week would show no sale, and {trips * (brought - paid)} cr of one-time gains.")
-        self.row("317", "At another place", "Both deals stand if the party is independent, autonomous or authority ([101]): what lies at another place is another thing, also a ship or a facility. From anybody else they are matched")
+        self.row("317", "At another place ([108] (6))", "Both deals stand if the party is independent, autonomous or authority ([101]): what lies at another station is another thing, also a ship or a facility. "
+                 "From anybody else, or if nobody wrote the station down, they are matched")
+
+    def test_317_through_a_hold(self):
+        units, cost, sold, back = 10, 100, 200, 210
+        store = {"aurora": (units, cost)}
+        bought = lambda *station: to_and_fro(store, [(1, "out", units, sold, "aurora"), (3, "in", units, back, "hold:ship-1", *station)])
+        self.assertEqual([bought("aurora"), bought(None)], [{"sold": 0, "result": sold - back, "shelf": {"aurora": (0, 0), "hold:ship-1": (units, cost)}}] * 2)
+        self.assertEqual([bought()["result"], bought("borealis")["result"]], [sold - cost] * 2)
+        self.has("108", "In the books a store, a locker and the hold of a ship are places of their own, each with its own pool ([303]). An entry about one of them names the station too. Where a rule asks what comes back to a place, or what others bid there "
+                 "([308] (3), [317] (6), [403] (8)), the place is the station, with every locker and every docked ship. A ship on its way is at no place.")
+        self.has("317", f"The store at Aurora sells Vega {units} plates that cost {cost} cr for {sold} cr. Two days later a ship that is docked there buys them back for {back} cr. "
+                 f"Store and ship are at one station, so the plates came back: {sold} − {back} = {up(sold - back)} cr. "
+                 f"If the hold were another place, both deals would stand, and the shop would show {sold} − {cost} = {up(sold - cost)} cr.")
 
     def test_317_the_order_changes_nothing(self):
         draw = random.Random(3170)

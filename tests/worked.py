@@ -570,7 +570,7 @@ class Reports(Books):
         self.settles("E33", found, [whole, whole, whole, part, [0, cr(80)]])
 
     def test_317_one_partner_at_two_stations(self):
-        self.says(317, "Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`.", "what lies at another place is another thing, also a ship or a facility. From anybody else they are matched |")
+        self.says(317, "Each trip earns 120 − 80 = 40 cr, all three 3 × 40 = 120 cr, and the shop `pays`.", "what lies at another station is another thing, also a ship or a facility. From anybody else, or if nobody wrote the station down, they are matched |")
         found, places = [], [place("treasury"), place("aurora"), place("borealis")]
         for sold in (3, 2):
             rows = []
@@ -585,7 +585,7 @@ class Reports(Books):
         self.settles("E34", found, [[cr(120), cr(360), 0, "pays", [120, 120], [120, 120]], [cr(80), cr(240), 0, "pays", [80, 80], [80, 80]]])
 
     def test_317_a_workshop_at_another_place(self):
-        self.says(317, "what lies at another place is another thing, also a ship or a facility.")
+        self.says(317, "what lies at another station is another thing, also a ship or a facility.")
         found, places = [], [place("treasury"), place("aurora"), place("borealis")]
         workshop = lambda lot, amount: {"plant": [{"lot": lot, "item": "workshop", "amount": str(cr(amount))}], "by": [CASH]}
         first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "shop-1", "item": "workshop", "place": "aurora", "amount": str(cr(700))}]})
@@ -865,6 +865,47 @@ class Reports(Books):
         back = event("restart", "collect", DAY, {"from": [{"as": "grant"}], "to": [cash(40)]}, party="game")
         self.close(begins(100), buy("b", HOUR, "ore", 10, 40), back, count("c", DAY + HOUR, 100))
         self.assertEqual([self.holds("cash"), self.holds("stock"), self.earned("grants"), self.net()], [cr(100), cr(40), cr(40), cr(40)])
+
+    def test_304_sold_on_the_way(self):
+        self.says(304, "The way home burns fuel for 4 cr more. That is the next trip. It brings home the other 3, which now cost 6 + 4 = 10 cr ([308] (2)).")
+        hold = {"place": "hold:pilot-1"}
+        out = [event("leaves", "begin", DAY, {"as": "run"}, lot="trip-1", place="quarry"), fuel("burns", DAY, 10, "trip-1"),
+               event("lands", "yield", DAY + HOUR, {"goods": [goods("ore", 5)], "final": True, "to": hold}, lot="trip-1"),
+               event("sold", "sell", DAY + 2 * HOUR, {"goods": [goods("ore", 2, 9)], "from": hold, "by": [CASH]}, place="borealis", party="vega")]
+        home = [event("flies", "begin", 2 * DAY, {"as": "run", "goods": [goods("ore", 3)], "from": hold}, lot="trip-2", place="borealis"), fuel("burns-again", 2 * DAY, 4, "trip-2"),
+                event("unloads", "yield", 2 * DAY + HOUR, {"how": "landed", "goods": [goods("ore", 3)], "to": {"place": "aurora"}, "final": True}, lot="trip-2")]
+        self.close(begins(1000, goods("fuel", 20, 20, place="aurora")), *out, *home)
+        self.assertEqual([self.earned("cost-of-sales"), self.costs("ore", place="aurora"), self.earned("freight"), self.earned("fuel")], [cr(4), [cr(10)], 0, 0])
+
+    def test_309_a_new_policy(self):
+        self.says(309, "So 21 − 13 = 8 cr are paid. The new advance is 21 cr, and 14 − 13 = 1 cr is used up. Had the ship been captured, all 14 cr would be used up that day.")
+        cover = lambda name, time, lot, amount: event(name, "begin", time, {"as": "prepaid", "cash": [{"place": "treasury", "amount": str(cr(amount))}], "life": {"in": "days", "units": "7"}}, lot=lot, party="insurer")
+        refund = event("refund", "collect", 2 * HOUR, {"from": [line("advance", 13, lot="policy-1")], "to": [cash(13)]}, party="insurer")
+        ends = event("ends", "close", 3 * HOUR, {"into": [{"as": "premium"}]}, lot="policy-1")
+        for rows, left in (([refund, ends, cover("new", 3 * HOUR, "policy-2", 21)], (100 - 14 - 8, 21, 1)), ([ends], (100 - 14, 0, 14))):
+            self.close(begins(100), cover("old", HOUR, "policy-1", 14), *rows)
+            self.assertEqual((self.holds("cash"), self.holds("advances"), self.earned("insurance")), tuple(cr(amount) for amount in left))
+
+    def test_317_through_a_hold(self):
+        self.says(317, "Store and ship are at one station, so the plates came back: 200 − 210 = −10 cr.")
+        self.says(308, "They cost 208 × 10 ÷ 20 = 104 cr, and none of it is freight.")
+        hold = "hold:pilot-1"
+        carry = lambda name, time, item, source, target: event(name, "move", time, {"goods": [goods(item, 10)], "from": {"place": source}, "to": {"place": target}})
+        rest = {"places": [*map(place, ("treasury", "aurora", "borealis", "quarry")), {**place(hold), "kind": "ship"}], "purposes": [purpose("shop", "standing", "earn")],
+                "quotes": [quote("plate", side, price, 100, day * DAY) for day in (1, 3, 7) for side, price in (("bid", 9), ("ask", 11))]}
+        self.close(begins(1000, *(goods("water", 10, 100, place=there) for there in ("aurora", "quarry")), goods("fuel", 8, 8, place="aurora")),
+                   carry("loads", DAY, "water", "aurora", hold), carry("unloads", DAY + HOUR, "water", hold, "borealis"),
+                   begin("leaves", 2 * DAY, "run", "haul-1", "quarry", goods("water", 10)), fuel("burns", 2 * DAY, 8, "haul-1"),
+                   event("lands", "yield", 2 * DAY + HOUR, {"how": "landed", "goods": [goods("water", 10)], "to": {"place": "borealis"}, "final": True}, lot="haul-1"),
+                   carry("loads-again", 3 * DAY, "water", "borealis", hold), **rest)
+        found = [self.earned("freight"), self.costs("water", place=hold)]
+        first = begins(1000, goods("plate", 10, 100, place="aurora"))
+        back = event("b", "buy", 3 * DAY, {"goods": [goods("plate", 10, 210)], "by": [CASH], "to": {"place": hold}}, place="aurora", party="vega", purpose="shop")
+        self.close(first, sell("s", DAY, "plate", 10, 200, purpose="shop"), back, **rest)
+        found += [self.earned("sales"), self.both_ways("shop")]
+        friendly = event("f", "sell", DAY, {"goods": [goods("plate", 10, 200)], "from": {"place": hold}, "by": [CASH]}, place="aurora", party="pilot-5", purpose="shop")
+        self.close(first, carry("loads", HOUR, "plate", "aurora", hold), friendly, **rest)
+        self.settles("E42", [*found, self.both_ways("shop")], [0, [cr(104)], 0, ("costs", [-10, -10], [-10, -10]), ("unknown", [-10, 100], [-10, 100])])
 
     def test_308_a_dearer_shelf(self):
         self.says(308, "So 4 cr are freight, and the crates cost 26 − 4 = 22 cr.")
