@@ -66,7 +66,7 @@ MUTANTS = (
     ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
     ("what lies there already is still missing", "holds", "(depth - taken, bid.price", "(depth, bid.price"),
     ("goods to keep serve a bid", "holds", "-= goods.units as i128", "-= 0 * goods.units as i128"),
-    ("an open bid looks like what we paid", "holds", "side: \"bid\"", "side: \"ask\""),
+    ("an open bid looks like what we paid", "holds", "by: \"goods\", side: \"bid\"", "by: \"goods\", side: \"ask\""),
     ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
     ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),
     ("a loop is as good as before", "loops", "ratio(&past.flows[now - 1], item)", "ratio(flow, item)"),
@@ -93,8 +93,6 @@ run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, captur
 def tried(folder, words, module, old, new):
     path = folder / f"crates/wheel/src/{module}.rt"
     text = path.read_text()
-    if text.count(old) != 1:
-        sys.exit(f"{words}: {old} is not there once")
     path.write_text(text.replace(old, new))
     built = run(folder, "tc", "build")
     if built.returncode:
@@ -107,6 +105,8 @@ def tried(folder, words, module, old, new):
 
 if __name__ == "__main__":
     part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
+    lost = [words for words, module, old, _ in MUTANTS if (ROOT / f"crates/wheel/src/{module}.rt").read_text().count(old) != 1]
+    assert not lost, f"The code has no single place for {lost}"
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "gaiap"
         for name in ("crates", "toolchain", "tests", "examples", "docs"):
