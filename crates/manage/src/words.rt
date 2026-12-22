@@ -1,6 +1,6 @@
 use crate::shape::HOUR;
 
-const DAY: u64 = 24 * HOUR;
+pub const DAY: u64 = 24 * HOUR;
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const UNCOUNTED: [&str; 18] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "spice", "gas", "steel", "iron", "copper", "gold", "glass", "energy", "coal", "wood"];
 

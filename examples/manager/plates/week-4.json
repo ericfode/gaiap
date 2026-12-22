@@ -237,7 +237,7 @@
   ],
   "rest":null
  },
- "stock":{"rows":[],"rest":null},
+ "stock":{"rows":[],"rest":null,"runsOut":{"rows":[],"rest":null}},
  "stuck":{"ships":{"rows":[],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{"status":"sound","rows":[],"rest":null,"plan":{"rows":[],"rest":null,"adds":"0","once":"0","result":null}},
  "wheel":{

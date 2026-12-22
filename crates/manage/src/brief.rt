@@ -21,6 +21,7 @@ pub struct Told<'a, 'b> {
     pub jobs: &'b Jobs,
     pub crafts: &'b [Craft],
     pub from: &'b [BTreeSet<String>],
+    pub low: &'b [J],
     pub idle: &'b Idle,
     pub levers: &'b Levers,
     pub wheel: &'b J,
@@ -72,6 +73,7 @@ impl Page {
         self.went(it.facts);
         self.jobs(it.facts, it.jobs);
         self.crafts(it.crafts, it.from, &it.shelves.from, it.facts.policy.haircut);
+        if !it.low.is_empty() { self.head("WHAT RUNS OUT FIRST"); self.few(it.low.iter().map(|row| word(row, "says").to_string()).collect(), " good"); }
         self.idle(it.facts, it.jobs, it.idle);
         self.levers(it.facts, it.levers, it.wheel);
         self.wheel(it.facts, it.wheel);

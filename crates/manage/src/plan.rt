@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::facts::Facts;
-use crate::shape::{Row, count, hourly, list, maybe, name, part};
+use crate::shape::{Row, count, hourly, join, list, maybe, name, part};
 
 const OTHERS: usize = 5;
 const SHARED: [&str; 5] = ["bid", "ships", "way", "craft", "ask"];
@@ -22,13 +22,7 @@ pub struct Proof {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Crew {
-    pub kind: String,
-    pub ships: u64,
-    pub idle: u64,
-    pub from: Vec<(String, u64)>,
-    pub buy: u64,
-}
+pub struct Crew { pub kind: String, pub ships: u64, pub idle: u64, pub from: Vec<(String, u64)>, pub buy: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Lever {
@@ -51,11 +45,7 @@ pub struct Lever {
 }
 
 #[derive(Debug, Clone)]
-pub struct Taken {
-    pub lever: usize,
-    pub units: u64,
-    pub adds: i128,
-}
+pub struct Taken { pub lever: usize, pub units: u64, pub adds: i128 }
 
 pub struct Levers {
     pub rows: Vec<Lever>,
@@ -110,9 +100,8 @@ impl Levers {
         let rows = self.rows.iter().map(|row| Row { weight: row.adds(), name: row.name.clone(), sums: vec![("adds", row.adds())], body: lever(row) }).collect();
         let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; Row { weight: own.adds, name: row.name.clone(), sums: vec![("adds", own.adds)],
             body: obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) } }).collect();
-        let (J::Obj(rows), J::Obj(plan)) = (list(rows, most), list(plan, most)) else { return J::Null };
-        let sums = vec![("adds".to_string(), big(self.sum(true))), ("once".to_string(), big(self.sum(false))), ("result".to_string(), maybe(self.then(facts)))];
-        J::Obj([vec![("status".to_string(), s(facts.trust().status()))], rows, vec![("plan".to_string(), J::Obj([plan, sums].concat()))]].concat())
+        let sums = obj(vec![("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(self.then(facts)))]);
+        join(vec![obj(vec![("status", s(facts.trust().status()))]), list(rows, most), obj(vec![("plan", join(vec![list(plan, most), sums]))])])
     }
 }
 

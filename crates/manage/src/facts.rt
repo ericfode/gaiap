@@ -4,7 +4,7 @@ use flow::refs::Seen;
 use flow::roles::End;
 use flow::scope::Scope;
 use flow::table::{self as flows, Line, Table};
-use ledger::chart::Element;
+use ledger::chart::{Element, UNEXPLAINED};
 use ledger::model::Journal;
 use ledger::policy::Policy;
 use wire::R;
@@ -17,13 +17,9 @@ const WORK: [&str; 3] = ["time:work", "time:travel", "time:wait"];
 const EQUIPMENT: &str = "held:service";
 
 pub type Spot = (String, String);
-type Used = BTreeMap<Spot, BTreeMap<String, i128>>;
 
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Lump {
-    pub units: u64,
-    pub cost: i128,
-}
+pub struct Lump { pub units: u64, pub cost: i128 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Job {
@@ -38,12 +34,7 @@ pub struct Job {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Hand {
-    pub from: String,
-    pub to: String,
-    pub item: String,
-    pub place: String,
-}
+pub struct Hand { pub from: String, pub to: String, pub item: String, pub place: String }
 
 #[derive(Debug, Clone)]
 pub struct Arrow {
@@ -102,6 +93,12 @@ pub struct Shelf {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct Need { pub start: u64, pub fell: u64, pub used: u64, pub by: String }
+
+#[derive(Default)]
+struct Traffic { used: BTreeMap<String, i128>, eaten: BTreeMap<String, i128>, net: i128, lost: i128, came: i128, left: bool }
+
+#[derive(Debug, Clone, Default)]
 pub struct Open {
     pub lot: String,
     pub kind: String,
@@ -124,11 +121,7 @@ impl Open {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Sums {
-    pub start: i128,
-    pub unexplained: i128,
-    pub end: i128,
-}
+pub struct Sums { pub start: i128, pub unexplained: i128, pub end: i128 }
 
 pub struct Facts<'a> {
     pub journal: &'a Journal,
@@ -150,6 +143,7 @@ pub struct Facts<'a> {
     pub usually: BTreeMap<String, u64>,
     pub ships: BTreeMap<String, Ship>,
     pub shelves: BTreeMap<Spot, Shelf>,
+    pub needs: BTreeMap<Spot, Need>,
     pub service: BTreeMap<String, i128>,
     pub gone: BTreeMap<String, i128>,
     pub sold: BTreeMap<Spot, u64>,
@@ -190,8 +184,8 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
         let job = jobs.entry(self::whose(&row.job)).or_default();
         match row.ship.as_ref().filter(|ship| ships.contains_key(*ship)) { Some(ship) => *job.hours.entry(ship.clone()).or_default() += row.ms, None => job.adrift += row.ms }
     }
-    let (sold, bought, used) = deals(seen, policy)?;
-    let (shelves, service) = shelves(seen, policy, &table, &notes, used)?;
+    let (sold, bought) = deals(seen, policy)?;
+    let (shelves, service, needs) = shelves(seen, policy, &table, &notes)?;
     let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
     let [_, _, _, _, brought] = credits.flows;
     let arrows = arrows(&table);
@@ -203,7 +197,7 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
         trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
         hands: hands(&table, &notes), arrows, trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, aboard.get(&(lot.id.as_str(), &lot.job)).map_or(&[], Vec::as_slice), &notes)).collect(), usually: usually(&table), ships,
-        shelves, service, gone: gone(&table, &notes), sold, bought, open: open(&books), claims, jobs, books })
+        shelves, needs, service, gone: gone(&table, &notes), sold, bought, open: open(&books), claims, jobs, books })
 }
 
 impl<'a> Facts<'a> {
@@ -214,10 +208,8 @@ impl<'a> Facts<'a> {
     }
     pub fn turn(&self) -> &'static str { span(self.policy.turn.unwrap_or(self.policy.period.to - self.policy.period.from)).unwrap_or("turn") }
     pub fn free(&self) -> i128 { self.credits.end - self.aside - self.policy.reserve as i128 }
-    pub fn spare(&self, spot: &Spot) -> u64 {
-        let keep: u64 = self.policy.keep.iter().filter(|row| (&row.item, &row.place) == (&spot.0, &spot.1)).map(|row| row.units).sum();
-        self.shelves.get(spot).map_or(0, |shelf| shelf.units.saturating_sub(shelf.aside + shelf.away + keep))
-    }
+    pub fn keep(&self, spot: &Spot) -> u64 { self.policy.keep.iter().filter(|row| (&row.item, &row.place) == (&spot.0, &spot.1)).map(|row| row.units).sum() }
+    pub fn spare(&self, spot: &Spot) -> u64 { self.shelves.get(spot).map_or(0, |shelf| shelf.units.saturating_sub(shelf.aside + shelf.away + self.keep(spot))) }
 }
 
 fn owner(id: &str) -> String { if id.is_empty() { SHARED } else { id }.to_string() }
@@ -300,9 +292,8 @@ fn lies(seen: &Journal, cell: u32, apart: &[&str]) -> Option<Spot> {
     Some((item.to_string(), seen.text(own.at.place).to_string()))
 }
 
-fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Spot, Lump>, Used)> {
-    let (mut sold, mut bought, mut used): (BTreeMap<Spot, i128>, BTreeMap<Spot, (i128, i128)>, Used) = (BTreeMap::new(), BTreeMap::new(), Used::new());
-    let gone = |cell: u32| { let class = seen.class(cell); class.code == EQUIPMENT || class.element == Element::Out && !["out:lost", "out:missing"].contains(&class.code) };
+fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Spot, Lump>)> {
+    let (mut sold, mut bought): (BTreeMap<Spot, i128>, BTreeMap<Spot, (i128, i128)>) = (BTreeMap::new(), BTreeMap::new());
     for entry in &seen.entries {
         if !seen.visible(entry, policy.period.to, policy.period.known)? || entry.effective <= Some(policy.period.from) { continue; }
         let ends = || entry.moves.iter().flat_map(|m| [(m.from, -(m.amount as i128)), (m.to, m.amount as i128)]).map(|(cell, amount)| (seen.cells[cell as usize], seen.class(cell), amount));
@@ -315,17 +306,8 @@ fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Sp
         for (cell, class, amount) in ends() {
             if class.line == "stock" && class.element == Element::Asset { if let Some(spot) = spots.get(seen.text(cell.at.item)) { bought.entry(spot.clone()).or_default().1 += amount; } }
         }
-        for m in &entry.moves {
-            let (spot, units) = match (lies(seen, m.from, &[EQUIPMENT]), lies(seen, m.to, &[EQUIPMENT])) {
-                (Some(from), to) if to.as_ref() != Some(&from) && (to.is_some() || gone(m.to)) => (from, m.amount as i128),
-                (None, Some(to)) if gone(m.from) => (to, -(m.amount as i128)),
-                _ => continue,
-            };
-            let job = [m.to, m.from].map(|cell| seen.cells[cell as usize].at.purpose).into_iter().find(|job| !job.is_none()).unwrap_or(entry.at.purpose);
-            *used.entry(spot).or_default().entry(owner(seen.text(job))).or_default() += units;
-        }
     }
-    Ok((sold.into_iter().map(|(spot, units)| (spot, size(units.max(0)))).collect(), bought.into_iter().filter(|row| row.1.0 > 0).map(|(spot, (units, cost))| (spot, Lump { units: size(units), cost })).collect(), used))
+    Ok((sold.into_iter().map(|(spot, units)| (spot, size(units.max(0)))).collect(), bought.into_iter().filter(|row| row.1.0 > 0).map(|(spot, (units, cost))| (spot, Lump { units: size(units), cost })).collect()))
 }
 
 fn arrows(table: &Table) -> Vec<Arrow> {
@@ -388,7 +370,7 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     out
 }
 
-fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes, used: Used) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
+fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>, BTreeMap<Spot, Need>)> {
     let mut out: BTreeMap<Spot, (Shelf, i128)> = BTreeMap::new();
     let mut service: BTreeMap<String, i128> = BTreeMap::new();
     for (at, amount) in seen.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
@@ -410,24 +392,42 @@ fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes, used: 
         }
     }
     for row in &table.stock { if let Some((shelf, _)) = out.get_mut(&(row.item.clone(), notes.home(&text(&row.place)))) { shelf.moved = shelf.moved.max(row.since); } }
-    for (spot, jobs) in used {
-        let Some((shelf, _)) = out.get_mut(&spot) else { continue };
-        shelf.used = size(jobs.values().sum::<i128>().max(0));
-        shelf.by = jobs.into_iter().filter(|row| row.1 > 0).min_by_key(|row| -row.1).map_or(String::new(), |row| row.0);
+    let mut out: BTreeMap<Spot, Shelf> = out.into_iter().map(|(spot, (shelf, units))| (spot, Shelf { units: size(units), still: size(units) > shelf.away, ..shelf })).collect();
+    let sum = |jobs: &BTreeMap<String, i128>| size(jobs.values().sum::<i128>().max(0));
+    let most = |jobs: BTreeMap<String, i128>| jobs.into_iter().filter(|row| row.1 > 0).min_by_key(|row| -row.1).map_or(String::new(), |row| row.0);
+    let mut needs = BTreeMap::new();
+    for (spot, own) in traffic(seen, policy)? {
+        let there = out.get(&spot).map_or(0, |shelf| (shelf.units - shelf.away) as i128);
+        needs.insert(spot.clone(), Need { start: size((there - own.net).max(0)), fell: size((own.lost - own.net).max(0)), used: sum(&own.eaten), by: most(own.eaten) });
+        if let Some(shelf) = out.get_mut(&spot) { (shelf.still, shelf.used, shelf.by) = (!own.left && there > own.came, sum(&own.used), most(own.used)); }
     }
-    let old = still(seen, policy)?;
-    Ok((out.into_iter().map(|(spot, (shelf, units))| { let still = old.contains(&spot); (spot, Shelf { units: size(units), still, ..shelf }) }).collect(), service))
+    Ok((out, service, needs))
 }
 
-fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
-    let (to, known) = (policy.period.to, policy.period.known);
-    let since = policy.period.from.min(to.saturating_sub(policy.limits.idle));
-    let spot = |cell: u32| lies(seen, cell, &[EQUIPMENT, "held:transit", "held:away"]);
-    let mut out: BTreeSet<Spot> = seen.balances(since, known)?.into_iter().enumerate().filter(|row| row.1 > 0).filter_map(|row| spot(row.0 as u32)).collect();
+fn traffic(seen: &Journal, policy: &Policy) -> R<BTreeMap<Spot, Traffic>> {
+    let since = policy.period.from.min(policy.period.to.saturating_sub(policy.limits.idle));
+    let gone = |cell: u32| { let class = seen.class(cell); class.code == EQUIPMENT || class.element == Element::Out && !["out:lost", "out:missing"].contains(&class.code) };
+    let mut out: BTreeMap<Spot, Traffic> = BTreeMap::new();
     for entry in &seen.entries {
-        if !seen.visible(entry, to, known)? || entry.effective <= Some(since) { continue; }
+        if !seen.visible(entry, policy.period.to, policy.period.known)? || entry.effective <= Some(since) { continue; }
+        let inside = entry.effective > Some(policy.period.from);
         for m in &entry.moves {
-            if let Some(from) = spot(m.from).filter(|from| spot(m.to).as_ref() != Some(from)) { out.remove(&from); }
+            let (units, ends) = (m.amount as i128, [m.from, m.to].map(|cell| lies(seen, cell, &[EQUIPMENT, "held:transit", "held:away"])));
+            let lost = [m.from, m.to].iter().any(|cell| UNEXPLAINED.contains(&seen.class(*cell).code) || seen.class(*cell).code == "out:lost");
+            for (spot, amount) in if ends[0] == ends[1] { [None, None] } else { ends }.into_iter().zip([-units, units]).filter_map(|(spot, amount)| Some((spot?, amount))) {
+                let own = out.entry(spot).or_default();
+                if amount < 0 { own.left = true; } else { own.came += amount; }
+                if inside && seen.text(entry.kind) != "open" { own.net += amount; if lost { own.lost += amount; } }
+            }
+            let (spot, units, way) = match (lies(seen, m.from, &[EQUIPMENT]), lies(seen, m.to, &[EQUIPMENT])) {
+                (Some(from), to) if inside && to.as_ref() != Some(&from) && (to.is_some() || gone(m.to)) => (from, units, m.to),
+                (None, Some(to)) if inside && gone(m.from) => (to, -units, m.from),
+                _ => continue,
+            };
+            let job = [m.to, m.from].map(|cell| seen.cells[cell as usize].at.purpose).into_iter().find(|job| !job.is_none()).unwrap_or(entry.at.purpose);
+            let own = out.entry(spot).or_default();
+            *own.used.entry(owner(seen.text(job))).or_default() += units;
+            if ["out:used", "out:spent"].contains(&seen.class(way).code) { *own.eaten.entry(owner(seen.text(job))).or_default() += units; }
         }
     }
     Ok(out)

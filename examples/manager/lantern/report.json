@@ -985,7 +985,14 @@
    {"item":"ammo","place":"quarry","units":"60","setAside":"0","underWay":"0","unpriced":"0","cost":"3000","gets":null,"brings":null,"from":[],"stillMs":"241980000","lastsMs":"1296000000","usedBy":"quarry-watch"},
    {"item":"filter","place":"aurora","units":"2","setAside":"0","underWay":"0","unpriced":"0","cost":"1000","gets":null,"brings":null,"from":[],"stillMs":"58380000","lastsMs":"172800000","usedBy":"guest-water"}
   ],
-  "rest":null
+  "rest":null,
+  "runsOut":{
+   "rows":[
+    {"item":"ore","place":"foundry","units":"0","start":"200","keep":null,"emptyMs":"0","usedBy":"make-plates","says":"No ore is left at Foundry. Smelt plates needs it."},
+    {"item":"filter","place":"aurora","units":"2","start":"12","keep":"2","emptyMs":"172800000","usedBy":"guest-water","says":"2 of 12 filters are left at Aurora, enough for 2 days at this pace. Water for guests needs them."}
+   ],
+   "rest":null
+  }
  },
  "stuck":{
   "ships":{"rows":[],"rest":null},

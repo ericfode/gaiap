@@ -1664,7 +1664,7 @@
   ],
   "rest":null
  },
- "stock":{"rows":[],"rest":null},
+ "stock":{"rows":[],"rest":null,"runsOut":{"rows":[],"rest":null}},
  "stuck":{
   "ships":{
    "rows":[

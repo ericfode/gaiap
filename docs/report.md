@@ -104,6 +104,7 @@ flowchart LR
 | Which ship is idle? | It is there at the end, had no hour at work and no run. Its `worth`: the hours it was there, at most as many as such a ship usually works, at the usual hour |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
 | Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them, there or where our own ways reach. The costs of the way come off |
+| What runs out first? | Goods that a job of ours uses up there, if the shelf is empty within a turn at this pace: units ÷ (what left − what came), losses apart. If more than nine tenths of what was used up came back, it is not told. And all goods below the stock to `keep` |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |
@@ -168,6 +169,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way or with a carrier, and of unknown cost |
 | | `gets` `brings` `from` | What it takes to get them again, what they would bring, and the sources of that price |
 | | `stillMs` `lastsMs` `usedBy` | Since the last move. How long they last if as much leaves the place as in this period, losses apart. Who takes most |
+| | `runsOut` | Goods that will be missed first: `units` there, how many at the `start`, how many to `keep`, and when the shelf is empty (`emptyMs`) |
 | `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best and the sources of these prices, `from` |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |

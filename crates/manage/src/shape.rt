@@ -24,6 +24,8 @@ pub fn largest(mut rows: Vec<Row>, most: usize, order: &dyn Fn(&Row, &Row) -> Or
     obj(vec![("rows", J::Arr(rows.into_iter().map(|row| row.body).collect())), ("rest", if left.is_empty() { J::Null } else { obj(rest) })])
 }
 
+pub fn join(parts: Vec<J>) -> J { J::Obj(parts.into_iter().flat_map(|part| if let J::Obj(fields) = part { fields } else { Vec::new() }).collect()) }
+
 pub fn count(value: u64) -> J { big(value as i128) }
 
 pub fn maybe(value: Option<i128>) -> J { value.map_or(J::Null, big) }
