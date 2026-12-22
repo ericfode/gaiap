@@ -610,7 +610,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 
 | Rule | |
 |---|---|
-| One receipt, several entries | The first one stands, whatever purpose it names, and at worst the others did not happen. Entries that are linked through several receipts are one event. A cost that was only worked out may differ, because it follows from the pool. An entry that books nothing else, such as a day of wear or of a premium, is a repeat only if time, purpose and amounts are the same too |
+| One receipt, several entries | The first one stands, whatever purpose it names, and at worst the others did not happen. If they name the same time, the one that was known first counts as the first. Entries that are linked through several receipts are one event. A cost that was only worked out may differ, because it follows from the pool. An entry that books nothing else, such as a day of wear or of a premium, is a repeat only if time, purpose and amounts are the same too |
 | Receipts that keep coming | Looks at the three periods of `lookBackMs` before the report. An entry came late if the report of its own time could not know it: it came after `prior.knownByMs`, or longer after the end than this report waits. If at least two of the three changed the result the same way, each by at least a tenth of the last one, this report may still change by as much as the last one. If it is shorter than those periods, by the same part of it. Nothing is expected of a purpose that did nothing in the period, and nothing counts from before the books were kept. Results in native units follow the same rule |
 
 </details>

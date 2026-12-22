@@ -32,7 +32,8 @@ impl Repeats {
             }
             start = stop;
         }
-        for group in &mut out.groups { group.sort_by_key(|rank| (*rank < dated, *rank)); }
+        let known = |rank: usize| if rank < dated { Some((scope.time(rank), scope.entry(rank).admitted)) } else { None };
+        for group in &mut out.groups { group.sort_by_key(|rank| (known(*rank), *rank)); }
         out
     }
 

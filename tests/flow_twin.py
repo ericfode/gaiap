@@ -2309,7 +2309,8 @@ class Again:
             shown = {receipt for receipt in entry.evidence if told[receipt] > 1}
             near = [group for group in groups if any(shown & set(rows[other].evidence) and self.twin.look(rows[other]) == self.twin.look(entry) for other in group)] if shown else []
             groups = [group for group in groups if group not in near] + [[at, *(other for group in near for other in group)]] if shown else groups
-        return [[rows[at] for at in sorted(group)] for group in groups if len(group) > 1]
+        known = lambda at: (at >= len(before), rows[at].time, rows[at].known) if at >= len(before) else (False,)
+        return [[rows[at] for at in sorted(group, key=lambda at: (known(at), at))] for group in groups if len(group) > 1]
 
     def versions(self, chain, entry):
         return [self.dealt(chain[start:], entry) for start in stops(chain)]
