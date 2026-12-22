@@ -698,7 +698,7 @@ class Examples(Text):
     def test_101_a_word_is_no_record(self):
         self.assertEqual([kind_of(None), kind_of("independent"), kind_of("independent", "roster-1"), kind_of("related"), kind_of("autonomous")],
                          ["unknown", "unknown", "independent", "related", "autonomous"])
-        self.has("101", "So is one that is called independent without a record that shows it", "its own faction on a public roster, or its trades with others")
+        self.has("101", "So is one that is called independent, autonomous or authority without a record that shows it", "its own faction on a public roster, or its trades with others")
 
     def test_101_private_after_the_fact(self):
         paid, bad, good = 60, 45, 75
@@ -2290,21 +2290,22 @@ class Examples(Text):
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
-        self.row("805", "Thing still held for use that a related or unknown party sold above the independent price ([403])",
-                 "It is worth that price. Without one, what a related party sold is worth nothing. What an unknown one sold keeps its cost, printed as \"price not tested\"", "It is worth what was paid")
+        self.row("805", "Thing still held for use that a related or unknown party sold or brought in above the independent price ([403])",
+                 "It is worth that price. Without one it is worth nothing. Only what an unknown party sold keeps its cost, printed as \"price not tested\"", "It is worth what was paid")
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 
     def test_805_a_ship_from_a_stranger(self):
-        def worst(paid, ask, seller):
-            if seller == "independent":
+        def worst(paid, ask, party, sold=True):
+            if party == "independent":
                 return paid
-            return min(paid, ask) if ask else {"related": 0, "unknown": paid}[seller]
+            return min(paid, ask) if ask else paid * (sold and party == "unknown")
 
         paid, ask = 500, 90
-        self.assertEqual([[worst(paid, price, seller) for price in (ask, None)] for seller in ("independent", "unknown", "related")], [[500, 500], [90, 500], [90, 0]])
+        self.assertEqual([[worst(paid, price, party) for price in (ask, None)] for party in ("independent", "unknown", "related")], [[500, 500], [90, 500], [90, 0]])
+        self.assertEqual([[worst(paid, price, party, sold=False) for price in (ask, None)] for party in ("unknown", "related")], [[90, 0], [90, 0]])
         self.has("805", f"An unknown seller takes {paid} cr for a hauler, and Vega offers one for {ask} cr. At worst it is worth those {ask} cr, and the assets are {paid} − {ask} = {paid - ask} cr lower. "
-                 "Without Vega's offer the hauler keeps its cost, at worst too.")
+                 f"Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at {paid} cr is worth {ask} cr at worst as well, and nothing without the offer.")
 
     def test_805_an_opening_that_nobody_can_show(self):
         cash, ship, loan = 100, 500, 300
@@ -3063,7 +3064,7 @@ class Shape(Text):
         words = {
             "Time": {"202": "is not in the totals. List it"},
             "Record": {"201": "No record: asserted, and it clears nothing"},
-            "Name or kind of the other side": {"101": "No kind, or no record for independent: unknown", "805": "| Unknown party | It is a friend."},
+            "Name or kind of the other side": {"101": "No kind, or no record for one of these three: unknown", "805": "| Unknown party | It is a friend."},
             "Purpose, pilot or place": {"108": "Show what is missing as missing. Never spread it", "805": "| Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged"},
             "Cost of goods": {"303": "Unknown cost is never zero cost.", "607": 'Not priced: "at most"'},
             "Independent price": {"403": "Use something else only where a rule names it"},

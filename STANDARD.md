@@ -158,7 +158,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 1. Name the reporting entity, its purpose, the period, the opening position and who controls it. To decide means to have the power over the work and to be able to use it.
 2. Record from when until when each pilot, ship and station is inside, and on what evidence. Nothing is inside two groups at one time.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
-4. Give every party one kind from the table, with a date if it changes. An event is judged by the kind of its own day. A party that nobody has classified is `unknown`. So is one that is called `independent` without a record that shows it, and everybody in the 7 days before a tie begins and after it ends. In doubt it is a friend ([805]).
+4. Give every party one kind from the table, with a date if it changes. An event is judged by the kind of its own day. A party that nobody has classified is `unknown`. So is one that is called `independent`, `autonomous` or `authority` without a record that shows it, and everybody in the 7 days before a tie begins and after it ends. In doubt it is a friend ([805]).
 5. List who is left out although the group directs them, shares their results or has them on its public roster: name or alias, reason, and what passed between you in the period. So everybody on the roster is inside or on this list.
 6. When a pilot joins, what they bring is a contribution at its supported cost: what a record shows was paid for it to somebody without a tie to them or to the group. Without such a record it is unpriced. What they had bought from the group comes back as in [317] (6). When they leave, what they may keep is a distribution at its carrying amount. Neither is a gain or a loss. What they take without a right to it is a loss ([309]).
 7. When someone outside pays a bill of the group, the group owes them if repayment was agreed before. If not, it is a contribution or support ([312]).
@@ -174,8 +174,8 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 | `self` | The entity's own treasuries and accounts | Cancel ([317]) |
 | `member` | Pilots, ships and units inside | Cancel ([317]) |
 | `related` | Outside, but shares an operator, an officer or the public roster with the group, has a right to part of what is left, or passes goods on to someone who does | Count, on their own line. Never set a price ([403]) |
-| `authority` | Empires and others who tax, fine or license | Count |
-| `autonomous` | Stations, buyers and sellers run by the game | Count. Can set a price |
+| `authority` | Empires and others who tax, fine or license, as the game's own lists show | Count |
+| `autonomous` | Stations, buyers and sellers run by the game, as its own lists show | Count. Can set a price |
 | `independent` | A player or organization with none of the ties above, as a record shows: its own faction on a public roster, or its trades with others | Count. Can set a price |
 | `unknown` | Everybody else | Count, on their own line. Set a price only as three separate pairs ([403]) |
 
@@ -199,7 +199,7 @@ Whoever stands on the faction's public roster is `member` or `related`, never `i
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`; what is private, since when; the public roster; who holds its shares | Inside or outside for every entry. What belongs to outsiders | No date: outside until the first evidence of both tests. No kind, or no record for `independent`: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's. Shares without a register of holders: what belongs to outsiders is unknown |
+| Who is directed and whose results are kept, with dates; the kind of each party, with dates and with the record for `independent`, `autonomous` and `authority`; what is private, since when; the public roster; who holds its shares | Inside or outside for every entry. What belongs to outsiders | No date: outside until the first evidence of both tests. No kind, or no record for one of these three: `unknown`. A tie without a date: it was always there. A deal that no earlier record calls private: the group's. Shares without a register of holders: what belongs to outsiders is unknown |
 
 ### 102 · Rights
 
@@ -2189,7 +2189,7 @@ flowchart TD
 | No count, a stale one or one without a record | 0 units are there | The last count that has a record, and all that came in since, are there |
 | Stock, a ship for sale or a job whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
-| Thing still held for use that a related or unknown party sold above the independent price ([403]) | It is worth that price. Without one, what a related party sold is worth nothing. What an unknown one sold keeps its cost, printed as "price not tested" | It is worth what was paid |
+| Thing still held for use that a related or unknown party sold or brought in above the independent price ([403]) | It is worth that price. Without one it is worth nothing. Only what an unknown party sold keeps its cost, printed as "price not tested" | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What a related or unknown party paid within the idle limit ([318]) before the end, or after it up to the cutoff for what it owed: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
@@ -2224,7 +2224,7 @@ The verdict changes, so 5 cr are material here.
 
 > **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
-> **Example, a ship from a stranger.** An unknown seller takes 500 cr for a hauler, and Vega offers one for 90 cr. At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too.
+> **Example, a ship from a stranger.** An unknown seller takes 500 cr for a hauler, and Vega offers one for 90 cr. At worst it is worth those 90 cr, and the assets are 500 − 90 = 410 cr lower. Without Vega's offer the hauler keeps its cost, at worst too. A hauler that a friend brings in at 500 cr is worth 90 cr at worst as well, and nothing without the offer.
 
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
@@ -3142,7 +3142,7 @@ A group without earlier books starts the same way. Its first report has no compa
 
 | Rule | Draft 0.2 | Draft 0.3 | Switch | Without it |
 |---|---|---|---|---|
-| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole. `independent` needs a record, and so does a private deal | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
+| [101] | Name who controls. A roster does not decide | Two tests with dates, seven kinds of party with dates, `unknown` by default and for 7 days around each tie. Everybody on the public roster is inside or listed. How pilots join, with goods of the group too, and how they leave, how a group ends, and which group came before. A report about a part shows the whole. Whoever counts as an outsider needs a record, and so does a private deal | Forward. Classify old parties once | A friend buys for 90 cr and it reads like any other sale. Now it stands on the line of related parties |
 | [102] | Keep roles apart | Book by who gains. Goods with others or out of reach have their own line. Ships, facilities and rights are goods too | Shown only | 30 cr of plates in a friend's locker look sold or lost. They are still 30 cr of stock |
 | [103] | Tokens and time in schedules of their own | The same, with one table per purpose and actual apart from modeled | Shown only | A result of 18 cr for 4 guests hides 2 h of pilot time |
 | [103.1](#1031--double-entry) | Debits equal credits | Each amount moves from one cell to one other cell | Forward | Four debits against three credits do not say what paid for what. Moves do |
