@@ -46,6 +46,10 @@ def event(identity, kind, time, data, at=None, seen=None, known=None, evidence=T
             "corrects": corrects, "evidence": proof, "at": at or {}, "data": data}
 
 
+def behind(*names):
+    return [name for one in names for name in (one, f"receipt-{one}")]
+
+
 def goods(item, units, amount=False, **rest):
     line = {"item": item, "units": None if units is None else str(units)}
     if amount is not False:
@@ -2044,7 +2048,7 @@ class Unknown(Case):
                 self.expect(entries, {key: value for key, value in {**base, **wanted}.items() if value is not None})
                 self.assertEqual(list(open_items(entries).values()), left)
                 joined = entries[-1]
-                self.assertEqual((joined["id"], joined["evidence"], [int(move["amount"]) for move in joined["moves"]]), ("no/r3", ["u"], [amount, amount]))
+                self.assertEqual((joined["id"], joined["evidence"], [int(move["amount"]) for move in joined["moves"]]), ("no/r3", behind("u"), [amount, amount]))
                 before = self.raw(rows[:-1])
                 self.assertEqual(before + self.raw(rows, prior=before), lines(entries).replace(" ", ""))
                 at_once = self.book([*rows[:4], {**taken_back, "admittedMs": "11"}, cause])
@@ -2564,7 +2568,7 @@ class Time(Case):
         entries = self.book(self.late())
         self.assertEqual([e["id"] for e in entries], ["start", "b", "s", "late", "s/r2"])
         fix = entries[-1]
-        self.assertEqual((fix["effectiveMs"], fix["admittedMs"], fix["revision"], fix["corrects"], fix["evidence"]), ("5", "20", 2, "s", ["late"]))
+        self.assertEqual((fix["effectiveMs"], fix["admittedMs"], fix["revision"], fix["corrects"], fix["evidence"]), ("5", "20", 2, "s", behind("late")))
         self.assertEqual([(m["amount"], cell(fix, m["from"]), cell(fix, m["to"])) for m in fix["moves"]],
                          [("500", "asset:stock aurora ore", "expense:goods aurora ore")])
         self.expect(entries[:3], {"cr equity:opening": -100000, "cr asset:cash treasury": 99900, "cr asset:stock aurora ore": 500,
@@ -2579,7 +2583,7 @@ class Time(Case):
             START, deal("ore-in", "buy", 1, "ore", 10, 100), deal("gas-in", "buy", 1, "gas", 10, 100),
             deal("ore-out", "sell", 5, "ore", 5, 90), deal("gas-out", "sell", 5, "gas", 5, 90),
             deal("late-gas", "buy", 3, "gas", 10, 300, known=20), deal("late-ore", "buy", 3, "ore", 10, 500, known=20)])
-        self.assertEqual({entry["id"]: entry["evidence"] for entry in entries[-2:]}, {"gas-out/r2": ["late-gas"], "ore-out/r2": ["late-ore"]})
+        self.assertEqual({entry["id"]: entry["evidence"] for entry in entries[-2:]}, {"gas-out/r2": behind("late-gas"), "ore-out/r2": behind("late-ore")})
 
     def causes(self, rows, late, **policy):
         other = event("other", "spend", 1, {"by": [{**CASH, "amount": "30"}], "into": [{"as": "other"}]})
@@ -2591,44 +2595,46 @@ class Time(Case):
         deal = lambda name, kind, time, units, amount, place="aurora", item="ore": event(name, kind, time, {"goods": [goods(item, units, amount)], "by": [CASH]}, {"place": place})
         moved = event("moved", "move", 4, {"goods": [goods("ore", 5)], "from": aurora, "to": {"place": "borealis"}})
         self.assertEqual(self.causes([deal("ore", "buy", 2, 10, 100), moved, deal("sale", "sell", 6, 5, 90, "borealis")], [deal("gas", "buy", 3, 10, 700, item="gas"), deal("late", "buy", 3, 10, 300)]),
-                         {"moved/r2": (["late"], [50]), "sale/r2": (["late"], [50])})
+                         {"moved/r2": (behind("late"), [50]), "sale/r2": (behind("late"), [50])})
         self.assertEqual(self.causes([deal("ore", "buy", 2, 10, 100), deal("sale", "sell", 6, 5, 90)], [event("free", "buy", 3, {"goods": [goods("ore", 10, 0)]}, aurora)]),
-                         {"sale/r2": (["free"], [100 * 5 // 10 - 100 * 5 // 20])})
+                         {"sale/r2": (behind("free"), [100 * 5 // 10 - 100 * 5 // 20])})
         ship = event("ship", "buy", 1, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": "1000", "life": {"in": "jumps", "units": "10"}}], "by": [CASH]}, aurora)
         worn = event("worn", "wear", 5, {"units": "5", "into": [{"as": "wear"}]}, {"lot": "ship-1"})
         rest = lambda **more: event("rest", "amend", 3, {"residual": "200"}, {"lot": "ship-1"}, **more)
-        self.assertEqual([self.causes([ship, worn], [late]) for late in (rest(), rest(evidence=False))], [{"worn/r2": (["receipt-rest"], [100])}, {"worn/r2": ([], [100])}])
+        for shown in (["receipt-rest"], ["note-1", "note-2"], []):
+            self.assertEqual(self.causes([ship, worn], [rest(evidence=shown)]), {"worn/r2": (shown, [100])})
         given = event("own", "gain", 2, {"how": "contributed", "goods": [goods("plate", 10, 8000)]}, {"place": "aurora", "party": "pilot-5"})
-        self.assertEqual(self.causes([given], [Friends.gift(self, "back", 6, 4)], **kin), {"own/r2": (["back"], [3200, 3200])})
+        self.assertEqual(self.causes([given], [Friends.gift(self, "back", 6, 4)], **kin), {"own/r2": (behind("back"), [3200, 3200])})
         tea = event("tea", "gain", 1, {"how": "mined", "goods": [goods("tea", 1, None)]}, aurora)
         sold = event("sold", "sell", 5, {"goods": [goods("tea", 1, 100)], "by": [CASH], "charges": [{"as": "fee", "amount": "30"}]}, aurora)
         gift = Friends.gift(self, "gift", 10, 2)
         paid = event("paid", "pay", 4, {"from": [{**CASH, "amount": "10"}], "to": [{"as": "distributed"}]}, {"party": "pilot-5"})
-        self.assertEqual(self.causes([Friends.PLATES, tea, gift], [paid, sold], quotes=[quote("plate", 1000, 4, 9)], **kin), {"gift/r2": (["sold"], [200, 200])})
+        self.assertEqual(self.causes([Friends.PLATES, tea, gift], [paid, sold], quotes=[quote("plate", 1000, 4, 9)], **kin), {"gift/r2": (behind("sold"), [200, 200])})
         lent = lambda name, time: event(name, "gain", time, {"how": "contributed", "goods": [goods("plate", 4, 3200)]}, {"place": "aurora", "party": "pilot-5"})
-        self.assertEqual(self.causes([lent("own", 2), Friends.gift(self, "back", 6, 4)], [lent("first", 1)], **kin), {"own/r2": (["back"], [3200, 3200]), "own/r3": (["first"], [3200, 3200])})
+        self.assertEqual(self.causes([lent("own", 2), Friends.gift(self, "back", 6, 4)], [lent("first", 1)], **kin), {"own/r2": (behind("back"), [3200, 3200]), "own/r3": (behind("first"), [3200, 3200])})
         lost = event("lost", "lose", 5, {"cause": "raid", "goods": [goods("ore", 4)]}, aurora)
         found = event("found", "gain", 5, {"how": "recovered", "goods": [goods("ore", 2, of="lost")]}, aurora)
-        self.assertEqual({name: cause for name, (cause, _) in self.causes([deal("ore", "buy", 2, 10, 100), lost], [found]).items()}, {"lost/r2": ["found"]})
+        self.assertEqual({name: cause for name, (cause, _) in self.causes([deal("ore", "buy", 2, 10, 100), lost], [found]).items()}, {"lost/r2": behind("found")})
         begun = event("begun", "begin", 1, {"as": "job"}, {"lot": "job-1", "place": "foundry", "purpose": "haul"})
         spent = event("spent", "spend", 2, {"by": [{**CASH, "amount": "50"}], "into": [{"to": "job-1"}]})
         fee = event("fee", "spend", 3, {"by": [{**CASH, "amount": "20"}], "into": [{"as": "fee"}]}, {"lot": "job-1"})
         again = event("again", "begin", 1, {"as": "job"}, {"lot": "job-1", "place": "foundry", "purpose": "water"}, revision=2, corrects="begun")
-        self.assertEqual(self.causes([begun, fee], [again])["fee/r2"], (["again"], [20]))
+        self.assertEqual(self.causes([begun, fee], [again])["fee/r2"], (behind("again"), [20]))
         idle = event("idle", "work", 3, {"time": [{"as": "idle", "amount": "5"}]}, {"lot": "job-1", "actor": "pilot-1"})
-        self.assertEqual(self.causes([begun, idle], [again])["idle/r2"], (["again"], [5]))
+        self.assertEqual(self.causes([begun, idle], [again])["idle/r2"], (behind("again"), [5]))
         seen = event("seen", "count", 5, {"goods": [goods("hauler", 1, lot="ship-1")]})
         moved = event("moved", "move", 3, {"plant": [{"lot": "ship-1"}], "to": {"place": "borealis"}})
-        self.assertEqual(self.causes([ship, seen], [moved])["seen/r2"][0], ["moved"])
+        self.assertEqual(self.causes([ship, seen], [moved])["seen/r2"][0], behind("moved"))
         gone = [begun, spent, event("never", "void", 1, {}, known=50, revision=2, corrects="begun"), {**begun, "id": "anew", "admittedMs": "60"}]
-        self.assertEqual({name: cause for name, (cause, _) in self.causes(gone[:2], gone[2:]).items() if name == "spent/r2"}, {"spent/r2": ["never"]})
+        self.assertEqual({name: cause for name, (cause, _) in self.causes(gone[:2], gone[2:]).items() if name == "spent/r2"}, {"spent/r2": behind("never")})
 
     def test_a_correction_names_eight_events_and_one_without_a_record(self):
         deal = lambda name, kind, time, units, amount, **rest: event(name, kind, time, {"goods": [goods("ore", units, amount)], "by": [CASH]}, {"place": "aurora"}, **rest)
         late = lambda bare: [deal(f"p{n:02}", "buy", 3 + n, 1, 50, evidence=n != bare) for n in range(10)]
         some, rows = [f"p{n:02}" for n in range(8)], [deal("ore", "buy", 2, 10, 100), deal("sale", "sell", 40, 5, 900)]
+        self.assertEqual(self.causes(rows, [deal("late", "buy", 3, 10, 500, evidence=["fill-1", "fill-2"])]), {"sale/r2": (["late", "fill-1"], [600 * 5 // 20 - 100 * 5 // 10])})
         said = [{**row, "data": {**row["data"], "basis": "asserted"}} if row["id"] == "p09" else row for row in late(None)]
-        for story, names in ((late(None), some), (late(9), [*some, "p09"]), (said, [*some, "p09"]), (late(3), some)):
+        for story, names in ((late(None), behind(*some)), (late(9), [*some, "p09"]), (said, [*some, "p09"]), (late(3), some)):
             self.assertEqual(self.causes(rows, story), {"sale/r2": (names, [600 * 5 // 20 - 100 * 5 // 10])})
 
     def test_an_event_whose_lot_was_taken_back_leaves_the_books_until_it_fits_again(self):
