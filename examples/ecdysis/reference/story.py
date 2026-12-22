@@ -8,6 +8,7 @@ from pairs import HELD, NOBODY, Gap, Lot, add, cell, line, met, pairs
 from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
+from trips import Trips
 
 FUELED = "fuel from another ship"
 FACTION = "treasury"
@@ -36,10 +37,12 @@ class Story(Hearing, Recall):
         self.crossed()
         self.between()
         self.one_sided()
+        self.trips = Trips(self)
         looks = collections.deque(export.looks)
         for fact in self.facts:
             while looks and looks[0].at < fact.at:
                 self.count(looks.popleft())
+            self.trips.land(fact, False)
             for where, unit, amount, received, payer, deal in self.gifts[fact.id]:
                 self.hears = received
                 if tax := self.taxed(payer, where, -amount, deal):
@@ -50,6 +53,7 @@ class Story(Hearing, Recall):
             self.hears = max(one.received for one in (fact, *self.rests[fact.id]))
             with about(fact.id):
                 self.tell(fact)
+            self.trips.land(fact, True)
         for look in looks:
             self.count(look)
         self.fleet.expire(export.end)
@@ -133,8 +137,7 @@ class Story(Hearing, Recall):
         if fact.id.startswith("late:"):
             told = [pair for pair in told if self.touches(pair)]
         told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
-        orders = list(dict.fromkeys(pair.order for pair in told if pair.order))
-        only, scenes = orders[0] if len(orders) == 1 else None, collections.OrderedDict()
+        only, scenes = self.only(told), collections.OrderedDict()
         for pair in told:
             scenes.setdefault((pair.order or only, pair.deal), []).append(pair)
         worked = ((pair.order or only, pair.deal) for pair in told if self.market(fact, pair)[1] == "job")
@@ -143,6 +146,11 @@ class Story(Hearing, Recall):
             scenes.setdefault(main, [])
         for key, part in scenes.items():
             Scene(self, fact, *key, part, key == main).tell()
+
+    @staticmethod
+    def only(told):
+        orders = {pair.order for pair in told if pair.order}
+        return orders.pop() if len(orders) == 1 else None
 
     def dealt(self, fact, made):
         made = self.helped(fact, list(self.listed(fact, made)))
@@ -288,7 +296,7 @@ class Story(Hearing, Recall):
         return Fact(look.id, look.at, self.export.received.get(look.id, self.export.snapshot), look.id)
 
     def count(self, look):
-        data, rest = {}, collections.defaultdict(lambda: collections.defaultdict(list))
+        shown, data, rest = self.shown(look), {}, collections.defaultdict(lambda: collections.defaultdict(list))
         for place, seen in look.places.items():
             first, owner = place not in self.counted, place.split(":")[-1]
             self.counted.add(place)
@@ -305,15 +313,16 @@ class Story(Hearing, Recall):
                 if first and units > self.free[place, unit]:
                     self.held(rest[owner if owner in self.export.joined else None], place, unit, units - self.free[place, unit])
                     self.free[place, unit] = units
+                    self.heard[place] = max(self.heard[place], shown.received)
                 if units != self.free[place, unit]:
                     self.doubted.setdefault(place, look.at)
         for pilot, held in rest.items():
             if pilot is None:
-                self.put(self.shown(look), "open", "open", held, effective=self.export.start)
+                self.put(shown, "open", "open", held, effective=self.export.start)
             else:
-                self.brought(self.shown(look), held, pilot, self.export.joined[pilot])
+                self.brought(shown, held, pilot, self.export.joined[pilot])
         if data:
-            self.put(self.shown(look), "count", "count", data, known=max(self.heard[place] for place in look.places))
+            self.put(shown, "count", "count", data, known=max(self.heard[place] for place in look.places))
 
     def vouched(self):
         first = {}
@@ -457,6 +466,7 @@ class Story(Hearing, Recall):
             look = None if part[0].lot else export.vouched.get(part[0].place)
             looks.setdefault(look and look.id, (look, []))[1].append(part)
         for look, some in looks.values():
+            self.hears = self.shown(look).received if look else 0
             self.stand(start, some, look=look)
         for place, unit, units in custody:
             self.entrust(start, f"custody:{place}:{unit[5:]}", place, None, [(unit, units)], {}, {})

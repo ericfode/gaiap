@@ -43,6 +43,7 @@ def units(listed):
 class Hearing:
     def hear(self):
         self.spoken, self.named, self.fares, beside = collections.defaultdict(collections.Counter), collections.Counter(), {}, collections.defaultdict(list)
+        self.answered = {fact.request for fact in self.facts if fact.late}
         for fact in self.facts:
             beside[fact.pilot].append(fact)
         for fact in self.facts:
@@ -53,7 +54,7 @@ class Hearing:
     def place(self, fact, said, row):
         at, deal = operator.attrgetter("at"), said[0].deal if said else None
         near = row[bisect.bisect_left(row, fact.at - TICK, key=at):bisect.bisect_right(row, fact.at + TICK, key=at)]
-        for other in sorted(near, key=lambda other: (other is not fact, abs(other.at - fact.at), other.order())):
+        for other in sorted(near, key=lambda other: (other is not fact, other.request in self.answered, abs(other.at - fact.at), other.order())):
             said = said and self.meet(fact, other, said)
         if deal and deal[2]:
             self.join(deal, [other for other in near if any(pair.deal == deal for pair in self.pairs[other.id])], [fact, self.export.offers[deal[2]].fact])

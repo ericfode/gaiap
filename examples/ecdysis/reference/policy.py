@@ -133,6 +133,7 @@ def left_out(export, entity, story):
         "held_back": held,
         "renamed": [{"unit": unit, "from": old, "to": new, "amount": str(amount)} for (unit, old, new), amount in sorted(story.renamed.items())],
         "price_levels": [{"standing": standing, "levels": str(count)} for standing, count in sorted(standings.items())],
+        "on_trips": story.trips.waiting(),
         "unfinished_jobs": [{"lot": id, "cash": str(job.holds["cr"]), "goods": {unit: str(amount) for unit, amount in sorted(job.holds.items()) if unit != "cr"}}
                             for id, job in story.jobs.items()],
         "versions": [row["epoch_id"] for row in export.tables["game_epochs"]],

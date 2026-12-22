@@ -48,6 +48,7 @@
    "levels": "8"
   }
  ],
+ "on_trips": [],
  "unfinished_jobs": [],
  "versions": [
   "epoch:1.0.0:1799996400000",

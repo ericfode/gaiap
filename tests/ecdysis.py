@@ -159,6 +159,8 @@ def held_by_gaiap(journal, left_out):
                     cells[move["unit"], folded(None if lot else place, lot)] += sign * int(move["amount"])
     for row in left_out["booked_before_seen"]:
         cells[row["unit"], folded(None if row["lot"] else row["place"], row["lot"])] -= int(row["amount"])
+    for row in left_out.get("on_trips", ()):
+        cells[row["unit"], folded(row["place"], None)] += int(row["amount"])
     return some(cells)
 
 
@@ -496,7 +498,7 @@ class Importer(Books):
                     self.assertEqual(sums.get(code, 0), amount, code)
                 if seed % 2 == 0:
                     self.assertGreaterEqual(len(counted(journal)), len(world.pilots))
-                    costs = sum(sums.get(code, 0) for code in ("asset:stock", "expense:goods", "expense:fuel", "expense:loss"))
+                    costs = sum(sums.get(code, 0) for code in ("asset:stock", "asset:wip", "expense:goods", "expense:fuel", "expense:loss"))
                     self.assertEqual(costs - world.spent, -sums.get("equity:unidentified", 0) - world.found)
                 for id, gap in explained(journal):
                     matched += 1
@@ -898,6 +900,25 @@ class Counts(Books):
             self.assertEqual(found["opening/open/postgres:48"], (["postgres:48"], resting))
             self.assertEqual({id: how for id, how in found.items() if not id.startswith("opening/")}, more)
             self.assertEqual(disagreed(self.booked(tables)[0]), wrong)
+
+    def test_a_count_waits_for_the_look_that_proves_what_was_there(self):
+        for more in 0, 1:
+            tables = read(LATER)
+            clocks = {row["seq"]: row for row in tables["game_facts"]}
+            clocks["48"]["received_at_ms"] = str(int(clocks["79"]["received_at_ms"]) + 1000)
+            for row in tables["sights"]:
+                row["credits_centi"] = str(int(row["credits_centi"]) + more * (row["pilot_id"] == "pilot-1"))
+            journal, _ = self.booked(tables)
+            counts = [entry["id"] for entry in journal if "wallet:pilot-1" in json.dumps(entry) and entry["kind"] == "count"]
+            self.assertEqual((disagreed(journal), counts), ({}, ["postgres:48/count", "postgres:79/count"]), more)
+        world = World([], 0)
+        for known in world.at + 60_000, None:
+            world.fact("pilot-1", "observed", {}, [], known=known)
+        tables = world.tables()
+        for row in tables["sights"]:
+            row["cargo_json"] = {"water": "12"}
+        journal, _ = self.booked(tables)
+        self.assertEqual((disagreed(journal), [entry["id"] for entry in journal if entry["kind"] == "count"]), ({}, ["postgres:1/count", "postgres:2/count"]))
 
     def test_the_first_count_of_a_store_completes_the_opening(self):
         store = "stock:lockbox:aurora:water"
@@ -2635,6 +2656,28 @@ class Said(Small):
             self.assertEqual(self.noted(), {} if named else {self.SILENT: 1})
             self.assertEqual([event["evidence"] for event in self.events("earn")], [facts] * named)
 
+    def test_a_message_leaves_what_was_seen_with_a_command_to_the_answer_of_that_command(self):
+        world = self.stocked()
+        self.offers(world, "pilot-1", "vega", offer_items=self.items(water=2), request_credits=28)
+        first = self.hears(world, "pilot-1", None, water=-2)
+        world.at += 1000
+        self.hears(world, "pilot-1", "trade_complete", 2800, detail={"tradeId": "trade-1"})
+        asked = world.ask("spacemolt/sell")
+        sale = world.unclear("pilot-1", asked, *self.loose("pilot-1", 900, water=-2))
+        self.assertEqual((self.ends(world)["equity:unidentified"], self.events("sell")[0]["evidence"][-1]), (-900 + 400 * 2, sale))
+        world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": {"item_id": "water", "quantity_sold": 2, "total_earned": 9}}}, [], seen=False)
+        self.assertEqual((self.ends(world), self.noted(), self.early(), disagreed(self.journal)), (
+            {"asset:cash": 11_700, "asset:stock": 400, "revenue:goods": -3700, "expense:goods": 1600, "equity:opening": -10_000}, {}, {}, {}))
+        self.assertEqual([event["evidence"] for event in self.events("sell")], [["postgres:3", first, "postgres:5"], [sale, "postgres:7"]])
+        world = World(["pilot-1"], 10_000)
+        self.hears(world, "pilot-1", None, 2500)
+        world.at += 1000
+        self.hears(world, "pilot-1", "pirate_destroyed", detail={"creditsEarned": 25})
+        asked = world.ask("spacemolt/attack")
+        world.unclear("pilot-1", asked, *self.loose("pilot-1", 2500))
+        world.answer("pilot-1", asked, {}, "revenue:mission_or_bounty", "income", 2500)
+        self.assertEqual((self.ends(world), self.noted(), unexplained(self.journal)), ({"asset:cash": 15_000, "revenue:service": -5000, "equity:opening": -10_000}, {}, {}))
+
     def test_a_bounty_that_ecdysis_knew_already_is_not_told_twice(self):
         for beside in False, True:
             world = World(["pilot-1"], 10_000)
@@ -2646,7 +2689,7 @@ class Said(Small):
             self.assertEqual([event["evidence"] for event in self.events("earn")], [[paid]])
 
     def test_a_receipt_that_repeats_a_message_is_booked_once(self):
-        for told, came, more in (25, 2500, 0), (25, 2500, 400), (10, 2500, 0), (10, 1000, 0):
+        for told, came, more in (25, 2500, 0), (25, 2500, 400), (25, 2500, 2500), (10, 2500, 0), (10, 1000, 0):
             for sent_first in True, False:
                 world = World(["pilot-1"], 10_000)
                 asked = world.ask("spacemolt/attack") if sent_first else None
@@ -2655,9 +2698,9 @@ class Said(Small):
                 world.at += 1
                 asked = asked or world.ask("spacemolt/attack")
                 world.answer("pilot-1", asked, {}, "revenue:mission_or_bounty", "income", came)
-                if more:
-                    world.fact("pilot-1", "observed", {}, self.loose("pilot-1", more))
-                sums, twice = self.ends(world), 0 if sent_first else came
+                last = world.fact("pilot-1", "observed", {}, self.loose("pilot-1", more))
+                sums = self.ends(world)
+                self.assertNotIn(last, [id for event in self.events("earn") for id in event["evidence"]])
                 self.assertEqual(sums["revenue:service"], -(came if sent_first else 100 * told + came), (told, came, more, sent_first))
                 self.assertEqual(sums.get("equity:unidentified", 0), -more if sent_first else 100 * told - more, (told, came, more, sent_first))
                 self.assertEqual(self.noted(), {} if sent_first else {"a receipt names more money than was seen to move since its command": 1})
@@ -4101,6 +4144,345 @@ class Late(Small):
         self.assertEqual({entry["at"]["party"]: sum(int(move["amount"]) for move in entry["moves"] if move["unit"] == "item:ore") for entry in self.journal if entry["kind"] == "sell"}, {"vega": 2, "kestrel": 3})
 
 
+class Trips(Small):
+    TANK = "stock:ship_tank:{}:fuel".format
+
+    def crew(self, *pilots, order="mine-ore"):
+        world = World(pilots or ["pilot-1"], 50_000)
+        for pilot in world.pilots:
+            world.fact(pilot, "command", world.command("spacemolt", "refuel", fuel=100), [
+                ("expense:fuel_purchase", f"asset:pilot_wallet:{pilot}", "cr", 10_000, "cash_realized"),
+                (self.TANK(pilot), "revenue:purchase_volume:fuel", "item:fuel", 100, "cash_realized")])
+            if order:
+                world.assign(pilot, order)
+        return world
+
+    def flies(self, world, units, pilot="pilot-1"):
+        return world.fact(pilot, "command", world.command("spacemolt", "travel"), [("expense:fuel_burn:fuel", self.TANK(pilot), "item:fuel", units, "cash_realized")])
+
+    @staticmethod
+    def wins(world, by="extraction_volume", pilot="pilot-1", more=(), **goods):
+        return world.fact(pilot, "command", world.command("spacemolt", "mine"), [
+            *((f"stock:pilot_cargo:{pilot}:{item}", f"revenue:{by}:{item}", f"item:{item}", units, "cash_realized") for item, units in goods.items()), *more])
+
+    @staticmethod
+    def stores(pilot="pilot-1", **goods):
+        return [(f"stock:lockbox:aurora:{item}", f"stock:pilot_cargo:{pilot}:{item}", f"item:{item}", units, "internal_transfer") for item, units in goods.items()]
+
+    def unloads(self, world, pilot="pilot-1", **goods):
+        return world.fact(pilot, "command", world.command("spacemolt_storage", "faction_deposit"), self.stores(pilot, **goods))
+
+    @staticmethod
+    def earns(world, amount):
+        return world.fact("pilot-1", "command", world.command("spacemolt", "complete_mission"), [(PAID, "revenue:mission_or_bounty", "cr", amount, "cash_realized")])
+
+    def told(self, *kinds):
+        return [event for event in read_lines(self.folder / "events.ndjson") if event["kind"] in kinds]
+
+    def costs(self, world, bids=()):
+        tables = world.tables()
+        if bids:
+            book = {"bids": [{"qty": str(units), "itemId": item, "priceCenti": str(price)} for item, units, price in bids]}
+            tables["market_books"] = [{"base_id": "borealis", "observed_at_ms": str(START), "book_json": book}]
+        self.journal, self.left_out = self.booked(tables)
+        self.assertEqual(disagreed(self.journal), {})
+        self.assertEqual(held_by_gaiap(self.journal, self.left_out), some(world.held))
+        sums = classes(self.journal)
+        self.assertEqual(sums.pop("equity:opening"), -50_000 * len(world.pilots))
+        cash, stores = sums.pop("asset:cash"), stock(self.journal)
+        self.assertEqual(sums.pop("asset:stock", 0), sum(stores.values()))
+        self.assertEqual(cash + sum(stores.values()) + sum(sums.values()), 50_000 * len(world.pilots))
+        return stores, sums
+
+    def test_goods_share_what_their_trip_cost(self):
+        world = self.crew()
+        self.flies(world, 30)
+        self.wins(world, ore=24)
+        self.wins(world, gas=16)
+        self.flies(world, 20)
+        self.unloads(world, ore=24, gas=16)
+        self.assertEqual(self.costs(world), ({"fuel": 5000, "ore": 3000, "gas": 2000}, {}))
+        self.assertEqual(self.held(), {"fuel tank:pilot-1": 50, "ore aurora": 24, "gas aurora": 16})
+        begin, landing = self.told("begin", "yield")
+        self.assertEqual((begin["id"], begin["at"]["purpose"], begin["data"]), ("postgres:4/trip", "mine-ore", {"as": "run"}))
+        self.assertEqual((landing["id"], landing["at"]["lot"], landing["at"]["actor"], landing["evidence"]), ("postgres:8/land", "trip:postgres:4", "pilot-1", ["postgres:5", "postgres:6", "postgres:8"]))
+
+    def test_goods_without_a_price_take_no_cost_beside_goods_with_one(self):
+        world = self.crew()
+        self.flies(world, 50)
+        self.wins(world, crystal=10, gravel=40)
+        self.unloads(world, crystal=10, gravel=40)
+        self.assertEqual(self.costs(world, [("crystal", 10, 1000)]), ({"fuel": 5000, "crystal": 5000}, {}))
+
+    def test_what_a_trip_earns_takes_part_in_the_sharing(self):
+        world = self.crew()
+        self.flies(world, 46)
+        self.earns(world, 20_000)
+        self.wins(world, ore=5)
+        self.unloads(world, ore=5)
+        self.assertEqual(self.costs(world, [("ore", 5, 600)]), ({"fuel": 5400, "ore": 600}, {"revenue:service": -20_000, "expense:fuel": 4000}))
+        self.assertEqual([event["at"].get("lot") for event in self.told("earn")], ["trip:postgres:4"])
+
+    def test_every_way_to_win_goods_and_every_cost_of_a_trip_count(self):
+        world = self.crew()
+        for item, units in ("round", 10), ("kit", 10):
+            self.bought(world, item, units, 100)
+        world.fact("pilot-1", "command", world.command("spacemolt", "use_item"), [("expense:consumables:kit", "stock:pilot_cargo:pilot-1:kit", "item:kit", 4, "cash_realized")])
+        self.flies(world, 10)
+        self.wins(world, "combat_salvage", scrap=3, more=[("expense:combat_ammo:round", "stock:pilot_cargo:pilot-1:round", "item:round", 5, "cash_realized")])
+        self.wins(world, "salvage_scrap", steel=2)
+        self.wins(world, ore=1)
+        world.fact("pilot-1", "command", world.command("spacemolt", "pay_crew"), [("expense:crew_payroll", PAID, "cr", 100, "cash_realized")])
+        world.fact("pilot-1", "observed", {"events": [{"name": "trade_offer_received", "detail": {"tradeId": "pass-1", "offererId": "vega", "offerSafePassage": True}}]}, [])
+        world.fact("pilot-1", "command", {**world.command("spacemolt_transfer", "trade_accept", paid_credits=2, pass_until_tick=9), "args": {"trade_id": "pass-1"}}, [("expense:player_trade", PAID, "cr", 200, "cash_realized")])
+        world.fact("pilot-1", "command", world.command("spacemolt", "repair"), [("expense:hull_repair", PAID, "cr", 700, "cash_realized")])
+        self.unloads(world, scrap=3)
+        self.assertEqual(self.costs(world), ({"fuel": 9000, "round": 500, "kit": 600, "scrap": 1100, "steel": 733, "ore": 367}, {"expense:upkeep": 700}))
+        ways = Counter({(move["from"]["account"], move["unit"]): int(move["amount"]) for entry in self.journal for move in entry["moves"] if move["from"]["account"].startswith("in:") and entry["kind"] == "yield"})
+        self.assertEqual(ways, {("in:looted", "item:scrap"): 3, ("in:salvaged", "item:steel"): 2, ("in:mined", "item:ore"): 1})
+
+    def test_a_second_landing_takes_what_was_spent_since_the_first(self):
+        world = self.crew()
+        for fuel, ore in (10, 10), (5, 3):
+            self.flies(world, fuel)
+            self.wins(world, ore=ore)
+            self.unloads(world, ore=ore)
+        self.flies(world, 3)
+        self.assertEqual(self.costs(world), ({"fuel": 8200, "ore": 1500}, {"asset:wip": 300}))
+        world.round("pilot-1")
+        self.assertEqual(self.costs(world), ({"fuel": 8200, "ore": 1500}, {"expense:fuel": 300}))
+        self.assertEqual([event["at"]["lot"] for event in self.told("yield", "close")], ["trip:postgres:4", "trip:postgres:7", "trip:postgres:10"])
+
+    def test_what_a_fact_holds_for_another_order_is_on_no_trip(self):
+        other = "sell-water"
+        for parts, stores, rest, on in (
+            ({10: other}, {"fuel": 7000, "ore": 2000}, {"expense:fuel": 1000}, ["11"]), ({10: None}, {"fuel": 7000, "ore": 3000}, {}, ["11"]),
+            ({20: None}, {"fuel": 7000, "ore": 1000}, {"expense:fuel": 2000}, ["11"]), ({20: other, 10: other}, {"fuel": 7000}, {"expense:fuel": 3000}, []),
+            ({8: other}, {"fuel": 7000, "ore": 3000}, {}, ["3"]), ({8: None}, {"fuel": 7000, "ore": 3000}, {}, ["11"]),
+            ({8: other, 3: other}, {"fuel": 7000}, {"expense:fuel": 3000}, []), ({8: None, 3: None}, {"fuel": 7000, "ore": 3000}, {}, ["11"]),
+            ({8: other, 10: None}, {"fuel": 7000, "ore": 2000}, {"expense:fuel": 1000}, ["3"]), ({8: None, 3: None, 10: other}, {"fuel": 7000}, {"expense:fuel": 3000}, []),
+        ):
+            world = self.crew()
+            self.flies(world, 20)
+            self.wins(world, ore=8, more=[("expense:fuel_burn:fuel", self.TANK("pilot-1"), "item:fuel", 10, "cash_realized"), (ORE, "revenue:extraction_volume:ore", "item:ore", 3, "cash_realized")])
+            for _, row in world.postings:
+                row["order_id"] = parts.get(abs(int(row["delta_scaled"])), row["order_id"])
+            self.unloads(world, ore=11)
+            self.assertEqual(self.costs(world), (stores, rest), parts)
+            self.assertEqual([event["data"]["goods"][0]["units"] for event in self.told("yield")], on, parts)
+            self.assertEqual(len(self.told("begin")), len(on), parts)
+
+    def test_what_no_pilot_did_is_on_no_trip(self):
+        world = self.crew()
+        world.orders[None] = "mine-ore"
+        for kind, moves in ("assigned", []), ("command", [
+            ("expense:fuel_burn:fuel", self.TANK("pilot-1"), "item:fuel", 10, "cash_realized"), ("stock:lockbox:aurora:ore", "revenue:extraction_volume:ore", "item:ore", 5, "cash_realized")]), ("cycle_marked", []):
+            world.fact(None, kind, {}, moves, seen=False)
+        self.assertEqual((self.costs(world), self.told("yield")), (({"fuel": 9000}, {"expense:fuel": 1000}), []))
+
+    def test_a_cost_that_nobody_could_explain_at_first_is_on_no_trip(self):
+        for fuel in 10, 0:
+            world, asked = self.crew(), None
+            if fuel:
+                self.flies(world, fuel)
+            asked = world.ask("spacemolt/pay_crew")
+            world.unclear("pilot-1", asked, ("equity:unattributed", PAID, "cr", 300, "audit_adjustment"))
+            self.wins(world, ore=5)
+            world.answer("pilot-1", asked, {}, "expense:crew_payroll", "expense", 300)
+            self.unloads(world, ore=5)
+            self.assertEqual(self.costs(world), ({"fuel": 10_000 - 100 * fuel, **({"ore": 1000} if fuel else {})}, {"expense:labor": 300}))
+
+    def test_a_reward_that_nobody_could_explain_at_first_is_on_no_trip(self):
+        world = self.crew()
+        self.flies(world, 15)
+        asked = world.ask("spacemolt/complete_mission")
+        world.unclear("pilot-1", asked, (PAID, "equity:unattributed", "cr", 300, "audit_adjustment"))
+        self.wins(world, ore=5)
+        world.answer("pilot-1", asked, {}, "revenue:mission_or_bounty", "income", 300, (PAID, "revenue:mission_or_bounty", "cr", 500, "cash_realized"))
+        self.unloads(world, ore=5)
+        self.assertEqual(self.costs(world, [("ore", 5, 200)]), ({"fuel": 8500, "ore": 1000}, {"revenue:service": -800, "expense:fuel": 500}))
+        self.assertEqual([(event["effectiveMs"], event["at"].get("lot")) for event in self.told("earn")], [(str(START + 5000), None), (str(START + 7000), "trip:postgres:4")])
+
+    def test_other_goods_of_the_same_kind_do_not_end_the_trip(self):
+        world = self.crew("pilot-1", "pilot-2")
+        world.fact("pilot-1", "command", world.command("spacemolt_ship", "install_mod"), [("expense:ship_fitting:scanner", "equity:opening_balance:scanner", "item:scanner", 1, "starter_capital")])
+        world.fact("pilot-2", "command", {}, [("stock:pilot_cargo:pilot-2:scanner", "equity:opening_balance:scanner", "item:scanner", 1, "starter_capital")])
+        self.flies(world, 10)
+        self.wins(world, "combat_salvage", scanner=1)
+        world.fact("pilot-1", "command", world.command("spacemolt_ship", "uninstall_mod"), [("stock:pilot_cargo:pilot-1:scanner", "expense:ship_fitting:scanner", "item:scanner", 1, "internal_transfer")])
+        world.fact("pilot-1", "command", world.command("spacemolt_transfer", "trade_accept", partner_id="pilot-2"), [
+            ("expense:player_trade", PAID, "cr", 300, "cash_realized"), ("stock:pilot_cargo:pilot-1:scanner", "revenue:player_trade_volume:scanner", "item:scanner", 1, "cash_realized")])
+        world.fact("pilot-2", "command", world.command("spacemolt_transfer", "trade_accept", partner_id="pilot-1"), [
+            ("asset:pilot_wallet:pilot-2", "revenue:player_trade", "cr", 300, "cash_realized"), ("expense:player_trade_volume:scanner", "stock:pilot_cargo:pilot-2:scanner", "item:scanner", 1, "cash_realized")])
+        self.flies(world, 5)
+        world.round("pilot-1")
+        self.booked(world.tables())
+        self.assertEqual([(event["id"], event["data"]["goods"]) for event in self.told("yield")], [
+            ("postgres:15/land", [{"item": "scanner", "units": "1", "place": "hold:pilot-1", "how": "looted"}])])
+
+    def test_what_is_seen_with_the_mark_belongs_to_the_round_that_it_ends(self):
+        for goods, rest in ({"ore": 5}, {}), ({}, {"expense:fuel": 1000}):
+            world = self.crew()
+            self.flies(world, 4)
+            self.wins(world, **goods or {"gas": 1})
+            if not goods:
+                self.unloads(world, gas=1)
+            self.flies(world, 5)
+            world.fact("pilot-1", "cycle_marked", {}, [
+                ("expense:fuel_burn:fuel", self.TANK("pilot-1"), "item:fuel", 5, "cash_realized"),
+                *([(ORE, "revenue:extraction_volume:ore", "item:ore", 2, "cash_realized")] if goods else [])])
+            self.assertEqual(self.costs(world), ({"fuel": 8600, **({"ore": 1400} if goods else {"gas": 400})}, rest))
+            seen = {move["unit"] for entry in counted(self.journal).values() for move in entry["moves"]}
+            self.assertEqual("item:ore" in seen, bool(goods))
+            self.assertEqual(self.held("hold"), {"ore hold:pilot-1": 7} if goods else {})
+
+    def test_a_pilot_who_is_first_seen_after_a_landing_did_not_have_the_goods_before(self):
+        world = World([], 0)
+        world.orders["pilot-1"] = "mine-ore"
+        world.fact("pilot-1", "assigned", {}, [], seen=False)
+        for moves in [(self.TANK("pilot-1"), "equity:opening_balance:fuel", "item:fuel", 20, "starter_capital")], [
+            ("expense:fuel_burn:fuel", self.TANK("pilot-1"), "item:fuel", 10, "cash_realized"), (ORE, "revenue:extraction_volume:ore", "item:ore", 5, "cash_realized")]:
+            world.fact("pilot-1", "command", world.command("spacemolt", "mine"), moves, seen=False)
+        world.round("pilot-1")
+        journal, left_out = self.booked(world.tables())
+        self.assertEqual((held_by_gaiap(journal, left_out), disagreed(journal)), (some(world.held), {}))
+        self.assertEqual([entry["kind"] for entry in journal if "item:ore" in json.dumps(entry)], ["yield", "count"])
+
+    def test_a_count_waits_until_it_is_known_what_landed(self):
+        world = self.crew()
+        self.flies(world, 10)
+        world.fact("pilot-1", "command", world.command("spacemolt", "mine"), [(ORE, "revenue:extraction_volume:ore", "item:ore", 5, "cash_realized")], known=world.at + 60_000)
+        world.round("pilot-1")
+        self.flies(world, 1)
+        self.assertEqual(self.costs(world)[0], {"fuel": 8900, "ore": 1000})
+        self.assertEqual([entry["id"] for entry in self.journal if entry["kind"] == "count" and "r2" in entry["id"]], [])
+
+    def test_a_trip_that_brings_nothing_is_a_cost(self):
+        world = self.crew()
+        self.flies(world, 12)
+        self.assertEqual((self.costs(world), self.told("begin")), (({"fuel": 8800}, {"expense:fuel": 1200}), []))
+        world.round("pilot-1")
+        self.flies(world, 8)
+        self.wins(world, ore=2)
+        self.unloads(world, ore=2)
+        world.round("pilot-1")
+        for units, state in ((5, "asset:wip"), (6, "expense:fuel")):
+            self.flies(world, units)
+            self.assertEqual(self.costs(world), ({"fuel": 8000 - (500 if units == 5 else 1100), "ore": 800}, {"expense:fuel": 1200 + (0 if units == 5 else 500 + 600)} | ({"asset:wip": 500} if units == 5 else {})), state)
+            world.round("pilot-1")
+
+    def test_goods_that_go_down_with_their_ship_cost_what_the_trip_cost(self):
+        world = self.crew()
+        self.flies(world, 10)
+        self.wins(world, ore=5)
+        world.fact("pilot-1", "ship_lost", {}, [("expense:casualty_or_disposal:ore", ORE, "item:ore", 5, "casualty_writeoff")])
+        self.assertEqual(self.costs(world), ({"fuel": 9000}, {"expense:loss": 1000}))
+
+    def test_another_order_ends_the_trip(self):
+        for turn in lambda world: world.assign("pilot-1", "haul-water"), lambda world: world.release("pilot-1"):
+            world = self.crew()
+            self.flies(world, 10)
+            self.wins(world, ore=5)
+            turn(world)
+            self.flies(world, 7)
+            self.assertEqual(self.costs(world), ({"fuel": 8300, "ore": 1000}, {"expense:fuel": 700}))
+            self.assertEqual([(event["kind"], event["effectiveMs"]) for event in self.told("yield")], [("yield", str(START + 6000))])
+
+    def test_a_store_that_is_read_for_another_order_does_not_end_the_trip(self):
+        world = self.crew()
+        self.flies(world, 10)
+        then = world.at + 1
+        self.flies(world, 20)
+        self.wins(world, ore=5)
+        self.unloads(world, ore=5)
+        world.assign("pilot-1", "count-stores")
+        reading = world.inspect("pilot-1")
+        world.post(f"station-storage:aurora:{reading}", None, then, None, [
+            ("expense:station_mro_volume:aurora:ore", "stock:lockbox:aurora:ore", "item:ore", 1, "station_mro_accrual"),
+            ("stock:lockbox:aurora:ore", "expense:station_mro_volume:aurora:ore", "item:ore", 1, "station_mro_accrual")])
+        self.assertEqual(self.costs(world), ({"fuel": 7000, "ore": 3000}, {}))
+
+    def test_the_same_order_given_again_or_a_fact_without_one_does_not_end_the_trip(self):
+        world = self.crew()
+        self.flies(world, 10)
+        world.assign("pilot-1", "mine-ore")
+        world.mark(world.drift("pilot-1", 1), order_id=None)
+        self.wins(world, ore=5)
+        self.unloads(world, ore=5)
+        self.assertEqual(self.costs(world), ({"fuel": 9000, "ore": 1000}, {"equity:unidentified": -1}))
+
+    def test_a_trip_that_may_have_begun_before_the_books_gives_no_cost(self):
+        world = self.crew(order=None)
+        world.orders["pilot-1"] = "mine-ore"
+        for fuel in 10, 20:
+            self.flies(world, fuel)
+            self.wins(world, ore=5)
+            self.unloads(world, ore=5)
+            world.round("pilot-1")
+        self.assertEqual(self.costs(world), ({"fuel": 7000, "ore": 2000}, {"expense:fuel": 1000}))
+        self.assertEqual([event["at"]["lot"] for event in self.told("yield")], ["trip:postgres:7"])
+
+    def test_the_first_trip_of_a_pilot_who_joined_later_has_all_its_costs(self):
+        world = World(["pilot-1"], 50_000)
+        world.at += 2 * HOUR
+        world.orders["pilot-2"] = "mine-ore"
+        world.fact("pilot-2", "observed", {}, [(self.TANK("pilot-2"), "equity:unattributed:fuel", "item:fuel", 50, "starter_capital")])
+        self.flies(world, 10, "pilot-2")
+        self.wins(world, pilot="pilot-2", ore=5)
+        self.unloads(world, "pilot-2", ore=5)
+        journal, _ = self.booked(world.tables())
+        self.assertEqual([event["at"]["lot"] for event in self.told("yield")], ["trip:postgres:3"])
+        self.assertEqual(disagreed(journal), {})
+
+    def test_goods_that_come_and_go_in_one_moment_are_on_no_trip(self):
+        world = self.crew()
+        self.flies(world, 10)
+        self.wins(world, ore=5, more=self.stores(ore=5))
+        self.assertEqual((self.costs(world), self.told("yield")), (({"fuel": 9000}, {"expense:fuel": 1000}), []))
+        self.wins(world, ore=5)
+        self.wins(world, ore=3, more=self.stores(ore=8))
+        self.assertEqual(self.costs(world), ({"fuel": 9000, "ore": 1000}, {}))
+        self.assertEqual({event["id"]: event["data"]["goods"][0]["units"] for event in self.told("yield", "gain")}, {"postgres:5/gain": "5", "postgres:7/land": "5", "postgres:7/gain": "3"})
+
+    def test_goods_on_a_trip_that_still_runs_are_named_and_not_missed(self):
+        world = self.crew()
+        self.flies(world, 10)
+        self.wins(world, ore=5)
+        self.assertEqual(self.costs(world), ({"fuel": 9000}, {"asset:wip": 1000}))
+        self.assertEqual(self.left_out["on_trips"], [{"lot": "trip:postgres:4", "place": "hold:pilot-1", "unit": "item:ore", "amount": "5"}])
+        self.assertEqual({move["unit"] for entry in counted(self.journal).values() for move in entry["moves"]} & {"item:ore"}, set())
+
+    def test_goods_that_another_pilot_takes_first_have_landed(self):
+        world = self.crew("pilot-1", "pilot-2")
+        self.flies(world, 10)
+        self.wins(world, ore=5)
+        world.fact("pilot-2", "command", {**world.command("spacemolt_transfer", "trade_accept", partner_id="pilot-1")}, [
+            ("expense:player_trade", "asset:pilot_wallet:pilot-2", "cr", 300, "cash_realized"),
+            ("stock:pilot_cargo:pilot-2:ore", "revenue:player_trade_volume:ore", "item:ore", 5, "cash_realized")])
+        world.fact("pilot-1", "command", world.command("spacemolt_transfer", "trade_accept", partner_id="pilot-2"), [
+            (PAID, "revenue:player_trade", "cr", 300, "cash_realized"), ("expense:player_trade_volume:ore", ORE, "item:ore", 5, "cash_realized")])
+        self.assertEqual(self.costs(world), ({"fuel": 19_000, "ore": 1000}, {}))
+        self.assertEqual((self.held("hold"), [event["id"] for event in self.told("yield", "move")]), ({"ore hold:pilot-2": 5}, ["postgres:9/land", "postgres:10/give/postgres:9"]))
+
+    def test_what_a_scrapped_ship_leaves_was_not_won_on_a_trip(self):
+        world = self.crew()
+        self.flies(world, 10)
+        world.fact("pilot-1", "command", world.command("spacemolt_ship", "scrap_ship", ship_id="ship-9"), [("stock:pilot_cargo:pilot-1:steel", "revenue:salvage_scrap:steel", "item:steel", 4, "cash_realized")])
+        self.assertEqual((self.costs(world), self.told("yield", "begin")), (({"fuel": 9000}, {"expense:fuel": 1000}), []))
+
+    def test_random_crews_book_what_an_independent_count_says(self):
+        landed = Counter()
+        for seed in range(100):
+            crew = Crew(seed)
+            with self.subTest(seed=seed):
+                stores, sums = self.costs(crew)
+                want = crew.expected()
+                self.assertEqual((stores.get("ore", 0), stores.get("fuel", 0), sums), want)
+                self.assertEqual(sum(int(one["amount"]) for one in self.left_out["on_trips"]), crew.aloft())
+                landed.update(event["kind"] for event in self.told("yield", "close"))
+        self.assertGreater(min(landed["yield"], landed["close"]), 40)
+
+
 class Handed(Small):
     GIVE, TAKE, CHEST = "spacemolt_storage/deposit", "spacemolt_storage/withdraw", "asset:faction_treasury"
     STORE, LOCKER = "stock:lockbox:aurora:ore", "stock:pilot_storage:pilot-1:aurora:ore"
@@ -4387,6 +4769,29 @@ class Continued(Books):
         self.assertEqual(second["result"]["prior"]["then"], second["result"]["prior"]["now"])
         self.assertEqual(classes(journal), GAIAP)
         self.assertEqual(held_by_gaiap(journal, left_out), held_by_ecdysis(read(STORY), GIVEN_AWAY))
+
+    def test_a_trip_that_runs_at_the_end_of_a_file_lands_in_the_next_one(self):
+        fly, dig, home = Trips.flies, Trips.wins, Trips.stores
+        for rounds, first, then in (1, {"asset:wip": 500, "asset:stock": 9500}, 0), (0, {"expense:fuel": 500, "asset:stock": 9500}, -500):
+            world = World(["pilot-1"], 50_000)
+            world.fact("pilot-1", "command", world.command("spacemolt", "refuel", fuel=100), [
+                ("expense:fuel_purchase", PAID, "cr", 10_000, "cash_realized"), ("stock:ship_tank:pilot-1:fuel", "revenue:purchase_volume:fuel", "item:fuel", 100, "cash_realized")])
+            world.assign("pilot-1", "mine-ore")
+            for _ in range(rounds):
+                fly(Trips(), world, 10)
+                dig(world, ore=5)
+                world.fact("pilot-1", "command", world.command("spacemolt_storage", "faction_deposit"), home(ore=5))
+                world.round("pilot-1")
+            fly(Trips(), world, 5)
+            early = world.tables(until=START + HOUR, snapshot=START + HOUR)
+            world.at = START + HOUR + 1000
+            dig(world, ore=4)
+            world.fact("pilot-1", "command", world.command("spacemolt_storage", "faction_deposit"), home(ore=4))
+            (journal, _, one), (later, left_out, two) = self.grown([early, world.tables(START + HOUR, START + 2 * HOUR)])
+            self.assertEqual(classes(journal), {"asset:cash": 40_000, "equity:opening": -50_000, **first})
+            self.assertEqual((classes(later), left_out["on_trips"]), ({"asset:cash": 40_000, "equity:opening": -50_000, "asset:stock": 10_000}, []))
+            self.assertEqual((one["result"]["net"], two["result"]["net"]), (str(then), "0"))
+            self.assertEqual([two["result"]["prior"][when]["net"] for when in ("then", "now")], [str(then), "0"])
 
     def test_the_order_of_the_files_does_not_matter(self):
         self.assertEqual(convert([read(STORY), read(FIRST)], "lantern"), convert([read(FIRST), read(STORY)], "lantern"))
@@ -4967,7 +5372,7 @@ class World:
     def __init__(self, pilots, cash=None):
         self.at, self.seq, self.asked, self.pilots = START, 0, 0, pilots
         self.postings, self.events, self.facts, self.reread, self.stores, self.sights, self.audits = [], [], [], [], [], [], []
-        self.roots, self.sent = {}, {}
+        self.roots, self.sent, self.orders = {}, {}, {}
         self.held, self.sums = Counter(), Counter()
         for pilot in pilots if cash is not None else ():
             self.fact(pilot, "command", {}, [(f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", cash, "starter_capital")])
@@ -4982,12 +5387,23 @@ class World:
         id, self.known = f"postgres:{self.seq}", known or self.at + delay
         self.facts.append((self.known, {"seq": str(self.seq), "received_at_ms": str(self.known)}))
         self.events.append((self.known, {
-            "event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": None, "order_revision_id": None,
+            "event_id": id, "at_ms": str(self.at), "epoch_id": "epoch:1", "source": "holder_journal", "kind": kind, "order_id": self.orders.get(pilot), "order_revision_id": None,
             "procedure_key": None, "pilot_id": pilot, "base_id": "aurora", "system_id": "system-1", "poi_id": None, "payload_json": payload}))
         self.post(id, id, self.at, pilot, moves)
         if seen:
             self.sights.append((self.known, self.sight(id, pilot)))
         return id
+
+    def assign(self, pilot, order):
+        self.orders[pilot] = order
+        return self.fact(pilot, "assigned", {}, [])
+
+    def release(self, pilot):
+        self.orders.pop(pilot, None)
+        return self.fact(pilot, "released", {"reason": "done"}, [])
+
+    def round(self, pilot):
+        return self.fact(pilot, "cycle_marked", {}, [])
 
     def mark(self, id, **columns):
         for _, row in (*self.events, *self.postings):
@@ -5022,7 +5438,7 @@ class World:
             for account, delta in ((sink, amount), (source, -amount)):
                 self.postings.append((known or self.known, {
                     "posting_id": str(len(self.postings) + 1), "group_id": group, "at_ms": str(at), "epoch_id": "epoch:1", "unit": unit,
-                    "line_no": str(lines[unit]), "account_id": account, "delta_scaled": str(delta), "order_id": None, "order_revision_id": None,
+                    "line_no": str(lines[unit]), "account_id": account, "delta_scaled": str(delta), "order_id": self.orders.get(pilot), "order_revision_id": None,
                     "base_id": "aurora", "pilot_id": pilot, "procedure_key": None, "basis": basis, "event_id": event,
                     "interpretation_version": "2" if corrects else "1", "correction_of_group_id": corrects, "suspense_root_id": root}))
                 if (account, unit, basis, root) == ("equity:unattributed", "cr", "audit_adjustment", None):
@@ -5164,7 +5580,7 @@ class Random(World):
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn, self.slip)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn, self.slip, self.order, self.lap, self.lap)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
@@ -5172,6 +5588,14 @@ class Random(World):
 
     def step(self):
         return self.dice.randint(1, self.soon or 40_000 * self.pace), self.dice.randint(0, 5000 * self.pace)
+
+    def order(self, pilot):
+        order = self.dice.choice(("order-1", "order-1", "order-2", None))
+        self.assign(pilot, order) if order else self.release(pilot)
+
+    def lap(self, pilot):
+        if pilot in self.orders:
+            self.round(pilot)
 
     def counts(self, amount):
         return amount if self.at >= START else 0
@@ -5295,7 +5719,8 @@ class Random(World):
             self.receive(*self.away.pop(self.dice.randrange(len(self.away))), seen=self.dice.random() < 0.5)
 
     def bounty(self, pilot):
-        came, told = self.dice.randint(1, 500), self.dice.randint(1, 500)
+        came = self.dice.randint(1, 500)
+        told = self.dice.choice((self.dice.randint(1, came), 100_000 + self.seq))
         self.fact(pilot, "observed", {"events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": told / 100}}]}, Said.loose(pilot, came))
         self.results["revenue:service"] -= self.counts(min(came, told))
         self.found += max(came - told, 0)
@@ -5392,6 +5817,109 @@ class Random(World):
             ("revenue:faction_treasury_unattributed", extra + self.hidden.pop(("cr", "treasury"), 0), "audit_adjustment")) if amount]
         self.fact(pilot, "command", self.command("spacemolt_faction", "info"), moves)
         self.audits.append((self.known, {"at_ms": str(self.at)}))
+
+
+class Crew(World):
+    def __init__(self, seed):
+        super().__init__(["pilot-1", "pilot-2", "pilot-3"], 50_000)
+        self.dice, self.legs, self.good, self.whole = random.Random(seed), {}, set(), set()
+        self.stowed, self.sums_wanted = Counter(), Counter()
+        for pilot in self.pilots:
+            self.fact(pilot, "command", self.command("spacemolt", "refuel", fuel=300), [
+                ("expense:fuel_purchase", f"asset:pilot_wallet:{pilot}", "cr", 30_000, "cash_realized"),
+                (f"stock:ship_tank:{pilot}:fuel", "revenue:purchase_volume:fuel", "item:fuel", 300, "cash_realized")])
+        for pilot in self.pilots[:2]:
+            self.turn(pilot, "mine-ore")
+        self.orders["pilot-3"] = "mine-ore"
+        self.legs["pilot-3"] = Leg("mine-ore", False)
+        self.burn("pilot-3")
+        for _ in range(self.dice.randint(10, 60)):
+            self.dice.choice((self.burn, self.burn, self.burn, self.dig, self.dig, self.store, self.sink, self.earn, self.finish, self.finish, self.change))(self.dice.choice(self.pilots))
+
+    def turn(self, pilot, order):
+        if pilot in self.legs and self.legs[pilot].order == order:
+            self.assign(pilot, order)
+            return
+        self.ended(pilot, True)
+        if order:
+            self.assign(pilot, order)
+            self.legs[pilot] = Leg(order, True)
+        else:
+            self.legs.pop(pilot, None)
+            self.release(pilot)
+
+    def change(self, pilot):
+        self.turn(pilot, self.dice.choice(("mine-ore", "guard-lanes", "guard-lanes", None)))
+
+    def finish(self, pilot):
+        if pilot in self.legs:
+            self.round(pilot)
+            self.ended(pilot, True)
+
+    def burn(self, pilot):
+        units = self.dice.randint(1, 9)
+        if self.held["item:fuel", f"tank:{pilot}"] >= units:
+            self.fact(pilot, "command", self.command("spacemolt", "travel"), [("expense:fuel_burn:fuel", f"stock:ship_tank:{pilot}:fuel", "item:fuel", units, "cash_realized")])
+            if pilot in self.legs:
+                self.legs[pilot].cost += 100 * units
+            else:
+                self.sums_wanted["expense:fuel"] += 100 * units
+
+    def dig(self, pilot):
+        units = self.dice.randint(1, 30)
+        self.fact(pilot, "command", self.command("spacemolt", "mine"), [
+            (f"stock:pilot_cargo:{pilot}:ore", "revenue:extraction_volume:ore", "item:ore", units, "cash_realized")])
+        if pilot in self.legs:
+            self.legs[pilot].units += units
+
+    def empty(self, pilot, kind, sink, basis):
+        units = self.held["item:ore", f"hold:{pilot}"]
+        if units:
+            if pilot in self.legs and self.legs[pilot].units:
+                self.ended(pilot, False)
+            self.fact(pilot, kind, self.command("spacemolt_storage", "faction_deposit") if kind == "command" else {}, [
+                (sink, f"stock:pilot_cargo:{pilot}:ore", "item:ore", units, basis)])
+        return self.stowed.pop(pilot, 0) if units else 0
+
+    def store(self, pilot):
+        self.stowed["aurora"] += self.empty(pilot, "command", "stock:lockbox:aurora:ore", "internal_transfer")
+
+    def sink(self, pilot):
+        self.sums_wanted["expense:loss"] += self.empty(pilot, "ship_lost", "expense:casualty_or_disposal:ore", "casualty_writeoff")
+
+    def earn(self, pilot):
+        amount = self.dice.randint(1, 5000)
+        self.fact(pilot, "command", self.command("spacemolt", "complete_mission"), [(f"asset:pilot_wallet:{pilot}", "revenue:mission_or_bounty", "cr", amount, "cash_realized")])
+        self.sums_wanted["revenue:service"] -= amount
+        if pilot in self.legs:
+            self.legs[pilot].earned += amount
+
+    def ended(self, pilot, over):
+        leg = self.legs.get(pilot)
+        if leg:
+            bore = max(leg.cost - leg.earned, 0) if leg.whole and leg.units else 0
+            self.stowed[pilot] += bore
+            self.sums_wanted["expense:fuel"] += leg.cost - bore
+            won = leg.won or leg.units > 0
+            (self.good.add if won else self.good.discard)((pilot, leg.order))
+            self.legs[pilot] = Leg(leg.order, True, won and not over)
+
+    def runs(self, pilot, leg):
+        return leg.whole and leg.cost and (leg.units or (pilot, leg.order) in self.good)
+
+    def aloft(self):
+        return sum(leg.units for pilot, leg in self.legs.items() if self.runs(pilot, leg))
+
+    def expected(self):
+        sums = Counter(self.sums_wanted)
+        for pilot, leg in self.legs.items():
+            sums["asset:wip" if self.runs(pilot, leg) else "expense:fuel"] += leg.cost
+        return sum(self.stowed.values()), 100 * sum(self.held["item:fuel", f"tank:{pilot}"] for pilot in self.pilots), some(sums)
+
+
+class Leg:
+    def __init__(self, order, whole, won=False):
+        self.order, self.whole, self.won, self.cost, self.units, self.earned = order, whole, won, 0, 0, 0
 
 
 class Shop(World):

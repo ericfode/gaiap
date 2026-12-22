@@ -490,6 +490,7 @@ class Scene(Losses, Jobs):
         story.lots.pop(lot, None)
 
     def plain(self):
+        trips = self.story.trips
         for word in sorted(word for word in self.words if ":" in word):
             party = self.payer(self.words[word])
             goods, cash = self.split(word)
@@ -497,14 +498,17 @@ class Scene(Losses, Jobs):
             basis = next(({"basis": pair.sink.row["basis"]} for pair, _ in goods if pair.sink.row.get("basis")), {})
             if head == "spend" and cash:
                 for when, part in self.timed(cash):
-                    self.put(f"spend/{tail}", "spend", {"by": self.money(part, -1, when), "into": [{"as": tail}]}, when=when, party=party)
+                    into = {**trips.bears(self, word, when), "as": tail}
+                    self.put(f"spend/{tail}", "spend", {"by": self.money(part, -1, when), "into": [into]}, when=when, party=party)
             elif head == "use" and goods:
-                self.put(f"use/{tail}", "use", {"goods": self.goods(goods, -1), "into": [{"as": tail}], **basis})
+                into = {**trips.bears(self, word), "as": tail}
+                self.put(f"use/{tail}", "use", {"goods": self.goods(goods, -1), "into": [into], **basis})
             elif head == "earn" and cash:
                 for when, part in self.timed(cash):
-                    self.put(f"earn/{tail}", "earn", {"services": [{"as": tail}], "by": self.money(part, 1, when)}, when=when, party=party)
+                    lot = trips.earns(self, sum(pair.amount for pair, _ in part), when)
+                    self.put(f"earn/{tail}", "earn", {"services": [{"as": tail}], "by": self.money(part, 1, when)}, when=when, party=party, lot=lot)
             elif head == "gain" and goods:
-                rest = self.recovered(goods)
+                rest = trips.brings(self, self.recovered(goods), tail)
                 if rest:
                     self.put("gain", "gain", {"how": tail, "goods": self.goods(rest, 1, amount=None)})
             elif head == "lose":

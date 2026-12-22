@@ -18,6 +18,7 @@ FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
 GIVES, TAKES = "spacemolt_storage/deposit", "spacemolt_storage/withdraw"
 SALE, BID, ASK, CANCEL = "spacemolt/sell", "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
+TURNS = {"assigned", "released", "cycle_marked"}
 RECEIPTS = {"command_uncertain", "command_resolved", "cancel_reconciled"}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
@@ -236,6 +237,7 @@ class Export:
             with about(id):
                 facts.append(Fact(id, int(row["at_ms"]), self.received.get(id, self.snapshot), id, row))
         self.asked, self.offers, self.owed = self.requests(facts), offers(facts), self.rents(facts)
+        self.turns = [fact for fact in facts if fact.event["kind"] in TURNS]
         self.versions = collections.defaultdict(list)
         for row in self.tables["fact_interpretations"]:
             self.versions[row["source_group_id"]].append((int(row["interpretation_version"]), int(row["updated_at_ms"])))

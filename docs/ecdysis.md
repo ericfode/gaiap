@@ -62,9 +62,9 @@ Give the importer all files, old and new, in any order. It tells the old events 
 
 ```mermaid
 flowchart LR
-  A["first file<br/>57 events"] --> I{{"importer"}}
+  A["first file<br/>56 events"] --> I{{"importer"}}
   B["second file"] --> I
-  I --> E["133 events<br/>the first 57 unchanged"]
+  I --> E["133 events<br/>the first 56 unchanged"]
   E --> K{{"gaiap book<br/>--prior"}}
   O["old journal"] --> K
   K --> N["new entries only"]
@@ -276,6 +276,26 @@ flowchart LR
 | The ship was ours before the books began | Its cost is unknown, so all that a buyer pays is a gain |
 | The ship goes, and its insurance still runs | The rest of the premium is used up that day |
 
+### A trip
+
+ecdysis books what a pilot mines without a cost, and the fuel as a cost of the day. In GAIAP the goods cost what the trip cost.
+
+```mermaid
+flowchart LR
+  F["burned and shot<br/>50.00"] --> T(["the trip"])
+  T -- "lands with 24 ore<br/>and 16 gas" --> G["ore 30.00<br/>gas 20.00"]
+  T -- "lands with nothing" --> C["a cost of 50.00"]
+```
+
+| Case | In the books |
+|---|---|
+| The goods leave the hold, the ship is lost, the pilot ends the round or gets another order | The trip has landed |
+| Something it brought has a price, or it earned money | They share its cost by what they are worth. The rest of the goods take what is left, or have no price |
+| A round brings nothing, and the one before it on that order did | A cost when it ends |
+| The trip still runs at the end of the window | Its cost is open work, and `on_trips` lists its goods |
+| It may have begun before the books, or nobody saw a cost | The goods have no price |
+| Repairs, fees and insurance on the way | A cost of the period |
+
 ## The mapping in short
 
 The importer walks through the rows once for every moment at which something new became known.
@@ -317,18 +337,18 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `expense:market_purchase`<br>`expense:fuel_purchase`<br>`expense:player_trade`<br>`revenue:purchase_volume`<br>`revenue:player_trade_volume` | `buy` | `asset:stock`. A ship goes to `asset:plant` |
 | `revenue:market_sale`<br>`revenue:player_trade`<br>`expense:cogs_volume`<br>`expense:player_trade_volume` | `sell` | `revenue:goods`, and the cost to `expense:goods` |
 | `expense:exchange_or_service_fee` | `spend` | `expense:fee` |
-| `expense:fuel_burn` | `use` | `expense:fuel` |
-| `expense:combat_ammo`<br>`expense:consumables` | `use` | `expense:supplies` |
+| `expense:fuel_burn` | `use` | `expense:fuel`. On a trip `asset:wip`, then what it brings |
+| `expense:combat_ammo`<br>`expense:consumables` | `use` | `expense:supplies`. On a trip the same as fuel |
 | `expense:hull_repair`<br>`expense:prize_service`<br>`expense:crew_medical` | `spend` for money<br>`use` for goods | `expense:upkeep` |
 | `expense:station_mro_volume` | `use`, estimated | `expense:upkeep:station` |
 | `expense:facility_labor`<br>`expense:craft_input`<br>`revenue:crafting_output`<br>`revenue:consumable_yield` | `begin`, `spend`, `yield` | `asset:wip` while the job runs, then `asset:stock` |
-| `revenue:extraction_volume`<br>`revenue:combat_salvage` | `gain` | Stock without a price. From our own wreck: `revenue:recovery` |
-| `revenue:mission_or_bounty`<br>`revenue:mission_reward`<br>`revenue:passenger_fare`<br>`revenue:salvage_scrap`<br>`revenue:exploration`<br>`revenue:arena_prize` | `earn` for money<br>`gain` for goods | `revenue:service`. Goods come in without a price |
+| `revenue:extraction_volume`<br>`revenue:combat_salvage` | `yield` when a trip lands<br>`gain` without a trip | Stock at the cost of the trip, else without a price. From our own wreck: `revenue:recovery` |
+| `revenue:mission_or_bounty`<br>`revenue:mission_reward`<br>`revenue:passenger_fare`<br>`revenue:salvage_scrap`<br>`revenue:exploration`<br>`revenue:arena_prize` | `earn` for money<br>`gain` for goods | `revenue:service`. Goods come in without a price. Salvaged ones come from a trip |
 | `revenue:insurance_payout` | `collect` | `revenue:recovery`. What lifts a wallet to 100 cr is `revenue:grant` |
 | `expense:insurance_premium` | `begin`, then `wear` | `asset:advance`, then `expense:premium` day by day |
 | `expense:casualty_or_disposal`<br>`expense:mission_forfeit` | `lose` | `expense:loss` |
 | `expense:tax_and_bounty`<br>`expense:mission_penalty`<br>`expense:shipping_debt`<br>`expense:passenger_refund` | `spend` | `expense:penalty` |
-| `expense:crew_payroll` | `spend` | `expense:labor` |
+| `expense:crew_payroll` | `spend` | `expense:labor`. On a trip the same as fuel |
 | `expense:ship_license`<br>`expense:faction_creation_fee` | `spend` | `expense:fee` |
 | `expense:combat`<br>`expense:espionage`<br>`expense:personal_quarters` | `spend` | `expense:other` |
 | `expense:citizenship_fee` | `begin` | `asset:restricted` until the empire decides |
@@ -406,6 +426,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
 | `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | No money and no goods moved, and no row says which entry it was |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
+| `on_trips` | Goods that a pilot has won, on a trip that still runs | They get their cost when it lands |
 | `unfinished_jobs` | Jobs that go on after the window | Their goods and money are still tied up |
 | `versions`, `books_begin_ms` | The epochs in the file, and where the opening ends | |
 | `notes` | What the importer had to decide, and how often | |
@@ -414,7 +435,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 
 | The books need | The postings say | The receipt says | Else |
 |---|---|---|---|
-| What goods cost | Money and goods in one group, each balanced alone | | Goods that were mined, looted or there at the start have no price |
+| What goods cost | Money and goods in one group, each balanced alone | | Goods that were there at the start have no price. What a trip brings costs what [the trip](#a-trip) cost |
 | Who was on the other side | Nothing | `fills` with `counterparty`, `counterpartyPilotId`, `seller` and others | Nobody. The statement counts the deal among those with strangers |
 | What a job took | What somebody saw move. For the faction the labor, but not the fee | `escrowed` with `labor`, `fee`, `inputs` | What somebody saw move |
 | What a job made, and from what | Goods in and goods out, no link. A job of the faction delivers twice: at the message, and when the queue is read | `job_id`, `produces`, `runs`, and the message `crafting_update` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
@@ -435,7 +456,7 @@ A name stands for every account that begins with it. The longer name wins. [acco
 |---:|---|---|
 | 1 | Open from the sums before the books. Check that the sums before, within and after the window add up to the balance | A week of rows looks like the whole life of the faction |
 | 2 | A group is `(at_ms, group_id)`, and later legs can come from another receipt. Each run of legs that adds up to zero is one deal | Money of one deal pays for the goods of another |
-| 3 | Goods and fuel are stock when they are bought. Selling and burning are the cost | A full shelf looks like a loss |
+| 3 | Goods and fuel are stock when they are bought. Selling and burning are the cost. What a trip burns is the cost of what it brings | A full shelf looks like a loss, and mined goods look free |
 | 4 | An offer that is placed, changed or cancelled is no trade. Its fee is | Sales and costs that never happened |
 | 5 | Four treasury accounts are one chest. Two receipts of one gift or trade between our pilots are one move | Cash counted twice, and a profit from ourselves |
 | 6 | A quoted price is never a cost or an income. Our own offers are no price at all | We get rich by asking more |
@@ -543,8 +564,8 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | Books that go on without all the old files | Every import tells the story from its beginning |
 | Jobs whose answer names no product: many in one command, or things broken down | The job stays open, and its goods come in without a price. The game says which job delivered. ecdysis does not keep it |
 | Packages that go into a job or come out of one | Not followed |
-| The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
-| A price for the goods at the start | The same |
+| What it costs to bring our own goods from one of our places to another | The fuel is a cost of its day |
+| A price for the goods at the start | They stand in the books without one, and the statement says how many |
 | Ships that are given away, sold through a listing or put into a garage | Their cost stays in the books. Post the change yourself |
 | Goals in numbers | ecdysis has none. Write them into the policy |
 | Rent and guest income | Only listed in `left-out.json` |
