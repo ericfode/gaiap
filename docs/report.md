@@ -102,7 +102,7 @@ flowchart LR
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run. Its `worth`: the hours it was there, at most as many as such a ship usually works, at the usual hour |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened |
-| Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them |
+| Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them, there or where our own ways reach. The costs of the way come off |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
 | How is it rounded? | A share goes to the nearest hundredth, and the shares of an amount always make the whole. The share of the gaps goes up |
@@ -114,9 +114,9 @@ flowchart LR
 | `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
-| `stop`, `buy` | Goods that we make bring less than their parts and fees. Where another job needs them, they cost less to buy | The difference |
+| `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |
 | `make` | We bought what a way of our own gives for less | The difference |
-| `sell` `collect` `free` | Stuck goods, a late claim, credits in an order that does not fill | What it brings, once |
+| `sell` `collect` `free` | Stuck goods, a late claim, credits in an order that does not fill | What it brings after the costs of the way, once |
 
 - A job that serves is never told to stop or to give up ships: `build`, `defend`, `serve`, `explore`, `support`.
 - `adds` is for one turn. The amounts in `evidence` make it up. A lever that adds no more than `materiality` is left out.
@@ -163,10 +163,11 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `crafts` | `recipe` `item` `place` `job` `count` | What was made where, for whom, how often |
 | | `parts` `fees` `cost` `brings` | What went in, and what `parts` and product would bring |
 | | `adds` `raises` `saves` `loses` | `brings` − parts − `fees`. The same as a ratio in parts of 10,000. What buying would have cost more. `true` at a loss |
+| | `best` | The same if our own ways carry the goods to where they bring most: `amount` = `sales` − `chain`, the costs of the way. `short`: units that nobody takes |
 | `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way, and of unknown cost |
 | | `gets` `brings` `from` | What it takes to get them again, what they would bring, and the sources of that price |
 | | `stillMs` `lastsMs` `usedBy` | Since the last move, how long they last at the present use, and who uses most |
-| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses |
+| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |

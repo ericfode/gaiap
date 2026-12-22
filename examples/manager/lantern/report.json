@@ -939,14 +939,15 @@
     "job":"lamps",
     "count":"2",
     "units":"20",
-    "parts":[{"item":"crystal","place":"foundry","units":"20","brings":null},{"item":"plate","place":"foundry","units":"20","brings":"18000"},{"item":"unpriced:crystal","place":"foundry","units":"20","brings":null}],
+    "parts":[{"item":"crystal","place":"foundry","units":"20","brings":null,"best":null},{"item":"plate","place":"foundry","units":"20","brings":"18000","best":"18000"},{"item":"unpriced:crystal","place":"foundry","units":"20","brings":null,"best":null}],
     "fees":"2000",
     "cost":"10000",
     "brings":null,
     "adds":null,
     "raises":null,
     "saves":null,
-    "loses":false
+    "loses":false,
+    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]}
    },
    {
     "recipe":"plate-from-ore",
@@ -955,14 +956,15 @@
     "job":"make-plates",
     "count":"5",
     "units":"200",
-    "parts":[{"item":"fuel","place":"foundry","units":"50","brings":null},{"item":"ore","place":"foundry","units":"1000","brings":"60000"}],
+    "parts":[{"item":"fuel","place":"foundry","units":"50","brings":null,"best":null},{"item":"ore","place":"foundry","units":"1000","brings":"60000","best":"60000"}],
     "fees":"0",
     "cost":"87000",
     "brings":null,
     "adds":null,
     "raises":null,
     "saves":null,
-    "loses":false
+    "loses":false,
+    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]}
    }
   ],
   "rest":null
@@ -985,7 +987,7 @@
  },
  "stuck":{
   "ships":{"rows":[],"rest":null},
-  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000"}],"rest":null},
+  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"]}],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[{"lot":"claim-1","kind":"claimed","job":"sell-plates","party":"insurer","place":null,"amount":"125000","ageMs":"396780000","quietMs":"321180000","dueMs":"1796817600000"}],"rest":null},
   "unfinished":{"rows":[],"rest":null},

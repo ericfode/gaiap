@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = ("Plates", "Small", "Aboard", "Pages", "Large", "Factions")
+NOTHING = ("nothing", "lib", "const ROWS: usize = 25;", "const ROWS: usize = 25;")
 MUTANTS = (
     ("a store is a station of its own", "dock", 'const INSIDE: [&str; 2] = ["ship", "storage"];', 'const INSIDE: [&str; 2] = ["ship", "hold"];'),
     ("a deal aboard counts where the ship lies now", "dock", "Some(_) if passes && ", "Some(_) if !passes && "),
@@ -29,6 +30,7 @@ MUTANTS = (
     ("a price is what we paid for all of it", "facts", 'if class.line == "stock" && class.element == Element::Asset { if let Some(spot)', 'if class.line == "stock" && class.element == Element::Asset && amount < 0 { if let Some(spot)'),
     ("the week before is all that came before", "facts", "earned(from)? - earned(since)?", "earned(from)? - 0 * earned(since)?"),
     ("half a week before is a week", "facts", "time <= since)", "time <= from)"),
+    ("a gap of last week that is given up is forgotten", "facts", " + table.gaps.older_explained", ""),
     ("a hand-over counts at its cost", "worth", "bought.amount as i128), (", "part(sum.cost, sum.units, sum.units - bought.short)?), ("),
     ("a hand-over counts at what it brings, if somebody sells it", "worth", "let bought = prices.outside(&spot.0, &spot.1, sum.units)?;", "let bought = prices.brings(&spot.0, &spot.1, sum.units)?;"),
     ("one offer serves two units", "worth", "if rest == 0 || bought.chain.is_empty()", "if rest == 0 || rest > 0"),
@@ -54,6 +56,8 @@ MUTANTS = (
     ("supplies lie still", "idle", "shelf.still && !supply(&spot.0, &spot.1)", "shelf.still"),
     ("what must be kept lies still", "idle", "shelf.aside + shelf.away + keep(", "shelf.aside + shelf.away + 0 * keep("),
     ("an idle ship would have worked day and night", "idle", "ship.owned.min(jobs.kind(&ship.kind).map_or(0, |own| own.each))", "ship.owned"),
+    ("nobody carries what lies still", "idle", 'filter(|row| row.source != "gets")', 'filter(|row| row.source != "gets" && row.place == spot.1)'),
+    ("the way to a buyer costs nothing", "idle", "sum(&sales) - sum(&best.chain)", "sum(&sales)"),
     ("goods in use lie still", "facts", "out.remove(&from);", "out.contains(&from);"),
     ("goods that just came lie still", "facts", "seen.balances(since, known)?", "seen.balances(to, known)?"),
     ("an order takes goods away", "facts", '["held:free", "held:reserved"].contains', '["held:free"].contains'),
@@ -65,6 +69,7 @@ MUTANTS = (
     ("who stops a job saves what others paid for", "levers", 'line("unsold", -unsold)', 'line("unsold", 0)'),
     ("a loss adds what it was in the whole period", "levers", "fn pace(&self, amount: i128) -> i128 { scaled(amount, self.turn as i128, self.whole as i128) }", "fn pace(&self, amount: i128) -> i128 { amount }"),
     ("plates that are needed are not made", "levers", "if buys.short + brings.short > 0 { continue; }", "if buys.short + brings.short > row.units { continue; }"),
+    ("what sells elsewhere brings what it brings here", "levers", "self.prices.best(&row.item, &row.place, stays)?", "self.prices.brings(&row.item, &row.place, stays)?"),
     ("ore that nobody bought back is saved", "levers", "let mut proof = if sold > cost {", "let mut proof = if sold > 0 {"),
     ("new ships are bought for less than the usual hour", "levers", "if fits < it.units && better {", "if fits < it.units {"),
     ("one ship does the work of all", "levers", "scaled(ms as i128, self.whole as i128, each as i128 * self.turn as i128).max(1) as u64", "scaled(ms as i128, self.whole as i128, each as i128 * self.turn as i128).min(1) as u64"),
@@ -79,6 +84,8 @@ MUTANTS = (
     ("a moved ship still spends what it did there", "levers", "-part((work.spent - work.kept()).max(0))", "-part(0 * work.spent)"),
     ("goods for a new sale cost nothing at first", "levers", "if bought == 0 { lever.first += costs; }", "if bought != 0 { lever.first += costs; }"),
     ("what we bought cost nothing", "levers", 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: cost, ', 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: 2 * cost, '),
+    ("old stock is sold every week", "levers", 'Lever { kind: "sell", ', 'Lever { kind: "sell", again: true, '),
+    ("a stop is named twice", "levers", 'if !lever.after.contains(&format!("stop {job}")) {', 'if !job.is_empty() {'),
     ("a claim comes again", "levers", "says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0),", "says, job: open.job.clone(), place: open.place.clone(), units: 1, again: true, once: Some(0),"),
     ("the plan buys ships", "plan", "let units = if row.buys() == 0 { row.fits(&left) } else { 0 };", "let units = row.fits(&left);"),
     ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),
@@ -93,6 +100,7 @@ MUTANTS = (
     ("a price that nobody knows is not asked for", "ask", 'ask("no-price", format!("Nobody wrote down a price for', 'if cost < 0 { continue; } ask("no-prices", format!("Nobody wrote down a price for'),
     ("a hand-over without a price is not asked for", "ask", "for (spot, (lump, all)) in &jobs.blind {", "for (spot, (lump, all)) in jobs.blind.iter().take(0) {"),
     ("the text names the wrong price", "brief", '["cost"] => "cost, because', '["cost"] | ["brings"] | ["gets"] => "cost, because'),
+    ("a craft that pays elsewhere is a loss", "brief", "row.loses && *adds >= 0 && ", "row.loses && *adds > i128::MAX - 1 && "),
     ("questions come as they were found", "ask", "b.worth.cmp(&a.worth)", "a.worth.cmp(&b.worth)"),
     ("a wheel on loans turns", "growth", '("turns", _) => "Yes."', '("turns" | "pushed", _) => "Yes."'),
     ("an open bid is a purchase that was too dear", "growth", 'word(hold, "side") == "bid"', 'word(hold, "side") == "none"'),
@@ -129,11 +137,9 @@ def refused(folder, program, before, name, module, old, new):
 
 def main():
     asks = argparse.ArgumentParser(description=__doc__)
-    asks.add_argument("--part", default="1/1", help="K/N: every Nth mistake, from the Kth on")
-    asks.add_argument("--only", default="", help="words of the names, with | between them")
-    asks.add_argument("--folder", help="where the copy goes")
-    asks.add_argument("--program", default="build/inside/gaiap", help="what tc build makes")
-    asks.add_argument("--run", default="", help="a command to run the tests in")
+    for name, usual, says in (("part", "1/1", "K/N: every Nth mistake, from the Kth on"), ("only", "", "words of the names, with | between them"), ("folder", None, "where the copy goes"),
+                              ("program", "build/inside/gaiap", "what tc build makes"), ("run", "", "a command to run the tests in")):
+        asks.add_argument(f"--{name}", default=usual, help=says)
     told = asks.parse_args()
     first, parts = map(int, told.part.split("/"))
     rows, missed = [row for row in MUTANTS if any(word in row[0] for word in told.only.split("|"))][first - 1::parts], 0
@@ -142,8 +148,11 @@ def main():
         shutil.rmtree(folder, ignore_errors=True)
         shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "docs"))
         run(folder, "git", "init", "-q")
+        plant = lambda row: refused(folder, told.program.format(part=first), told.run.split(), *row)
+        if by := plant(NOTHING):
+            sys.exit(f"The tests fail without a mistake: {by}")
         for row in rows:
-            by = refused(folder, told.program.format(part=first), told.run.split(), *row)
+            by = plant(row)
             missed += not by
             print(f"caught  {row[0]}: {by}" if by else f"MISSED  {row[0]}", flush=True)
         shutil.rmtree(folder)

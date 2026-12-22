@@ -267,8 +267,9 @@ class World:
         for place in ("aurora", "borealis"):
             for _ in range(few(0, 2)):
                 self.quotes.append(("plate", place, "bid", few(600, 1_800), few(5, 150) * 2))
-        if self.coin():
-            self.quotes.append(("relic", "borealis", "bid", few(100, 900), few(1, 60)))
+        for place in ("aurora", "borealis"):
+            if self.coin():
+                self.quotes.append(("relic", place, "bid", few(100, 900), few(1, 60)))
         for item, low, high in (("ore", 80, 300), ("plate", 300, 900)):
             if self.coin():
                 self.quotes.append((item, "foundry", "sold", few(low, high), few(5, 200) * 2))
@@ -283,6 +284,8 @@ class World:
                 hours = few(4, 24)
                 units = 2 * few(3, 20)
                 way(f"carry-to-{place}", ("plate", place, units), [("plate", "foundry", units), ("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours)
+        if self.coin():
+            way("carry-relics", ("relic", "aurora", units := few(5, 40)), [("relic", "borealis", units), ("fuel", "foundry", hours := few(4, 24))], 0, roll.choice(sorted(PRICES)), hours)
         self.reserve, self.materiality = few(0, 2_000) * 100, roll.choice([0, 1_000, 5_000])
         self.turn = roll.choice([168, 168, 84, 24])
 

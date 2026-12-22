@@ -1650,14 +1650,15 @@
     "job":"exchange",
     "count":"320",
     "units":"19200",
-    "parts":[{"item":"ore","place":"foundry","units":"38400","brings":"7680000"}],
+    "parts":[{"item":"ore","place":"foundry","units":"38400","brings":"7680000","best":"7680000"}],
     "fees":"1280000",
     "cost":"8960000",
     "brings":"12288000",
     "adds":"3328000",
     "raises":"13714",
     "saves":null,
-    "loses":false
+    "loses":false,
+    "best":{"adds":"3328000","amount":"12288000","short":"0","sales":[{"source":"sold","place":"foundry","units":"19200","amount":"12288000"}],"chain":[]}
    }
   ],
   "rest":null

@@ -5,7 +5,7 @@ use wire::J;
 use crate::ask::Ask;
 use crate::facts::{Facts, SHARED, Trust};
 use crate::growth::{last, told, word};
-use crate::idle::Idle;
+use crate::idle::{Idle, places};
 use crate::jobs::{Jobs, Kind, SERVING, Work};
 use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
@@ -190,15 +190,15 @@ impl Page {
     fn crafts(&mut self, crafts: &[Craft]) {
         if crafts.is_empty() { return; }
         self.head("DO WE CRAFT AT A LOSS?");
-        let (losing, unknown) = (crafts.iter().filter(|row| row.loses).count(), crafts.iter().filter(|row| row.adds.is_none()).count());
-        let answer = if losing > 0 { "Yes." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." };
+        let (losing, unknown): (Vec<&Craft>, usize) = (crafts.iter().filter(|row| row.loses).collect(), crafts.iter().filter(|row| row.adds.is_none()).count());
+        let answer = if losing.iter().any(|row| carried(row).is_empty()) { "Yes." } else if !losing.is_empty() { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." };
         for (rank, row) in crafts.iter().take(self.most.min(3)).enumerate() {
             let goods = format!("{} {}", some(&row.item, row.units), at(&row.place));
             let (bring, them) = if row.units == 1 { ("it brings", "it") } else { ("they bring", "them") };
             let parts = |known: bool| listed(&row.parts.iter().filter(|part| part.brings.is_some() == known && part.units > 0).map(|part| many(&part.item, 2)).collect::<Vec<_>>());
             let said = match (row.adds, row.brings) {
-                (Some(adds), Some(brings)) => format!("{goods} {} {}: {bring} {}, the {} in {them} would have brought {}, and the fees were {}.{}", if adds < 0 { "lost" } else { "added" }, size(adds), credits(brings as i128), parts(true),
-                    credits(row.parts.iter().map(|part| part.brings.unwrap_or(0) as i128).sum()), credits(row.fees), row.saves.map_or(String::new(), |saves| format!(" Buying {them} would have cost {} {}.", size(saves), if saves < 0 { "less" } else { "more" }))),
+                (Some(adds), Some(brings)) => format!("{goods} {} {}: {bring} {}, the {} in {them} would have brought {}, and the fees were {}.{}{}", if adds < 0 { "lost" } else { "added" }, size(adds), credits(brings as i128), parts(true),
+                    credits(row.parts.iter().map(|part| part.brings.unwrap_or(0) as i128).sum()), credits(row.fees), carried(row), row.saves.map_or(String::new(), |saves| format!(" Buying {them} would have cost {} {}.", size(saves), if saves < 0 { "less" } else { "more" }))),
                 (_, brings) => format!("Nobody knows what {}the {goods} would bring.", if brings.is_none() { String::new() } else { format!("the {} in ", parts(false)) }),
             };
             self.say(if rank == 0 { format!("{answer} {said}") } else { said });
@@ -214,7 +214,12 @@ impl Page {
             let worth = row.worth.filter(|worth| *worth > 0).map_or(String::new(), |worth| format!(" Usually {} would have earned {}.", if row.names.len() > 1 { "they" } else { "it" }, credits(worth)));
             format!("{} without work{few}, for {}{}.{worth}", some(&row.kind, row.names.len() as u64), long(row.ms / row.names.len() as u64), if row.names.len() > 1 { " each" } else { "" })
         }).collect(), " kind");
-        self.few(idle.goods.iter().map(|row| format!("{} {} that nobody uses. {} would bring {}.", some(&row.item, row.units), at(&row.place), if row.units == 1 { "It" } else { "They" }, credits(row.brings))).collect(), " good");
+        self.few(idle.goods.iter().map(|row| {
+            let sold: u64 = row.sales.iter().map(|sale| sale.units).sum();
+            let them = if sold < row.units { format!("{} of them", units(sold)) } else if sold == 1 { "it".to_string() } else { "they".to_string() };
+            let brings = if row.chain.is_empty() { format!("{} would bring {}.", capital(&them), credits(row.brings)) } else { format!("{} {them} would bring {} after the costs of the way.", capital(&listed(&places(&row.sales).into_iter().map(at).collect::<Vec<_>>())), credits(row.brings)) };
+            format!("{} {} that nobody uses. {brings}", some(&row.item, row.units), at(&row.place))
+        }).collect(), " good");
         self.few(idle.orders.iter().map(|open| format!("{} set aside for a bid {} that nobody has filled for {}.", credits(open.amount), at(&open.place), long(to - open.last))).collect(), " bid");
         self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), title(&open.party))).collect(), " claim");
         self.few(idle.unfinished.iter().map(|open| format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))).collect(), " unfinished job");
@@ -234,8 +239,8 @@ impl Page {
         for (at, row) in levers.rows.iter().take(self.most).enumerate() {
             let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
             for (name, what) in row.shares.iter().filter(|share| number(&share.0) <= self.most) { same.entry(what).or_default().push(number(name).to_string()); }
-            let same: String = same.iter().map(|(what, others)| format!(" It needs the same {} as {}.", match *what { "ask" => "goods", "way" => "place", "craft" => "work", what => what }, listed(others))).collect();
-            self.put(format!("  {}. {} {}: {}{same}", at + 1, signed(row.adds()), often(row), row.says), 5);
+            let same: Vec<String> = same.iter().map(|(what, others)| format!("the same {} as {}", match *what { "ask" => "goods", "way" => "place", "craft" => "work", what => what }, listed(others))).collect();
+            self.put(format!("  {}. {} {}: {}{}", at + 1, signed(row.adds()), often(row), row.says, if same.is_empty() { String::new() } else { format!(" It needs {}.", listed(&same)) }), 5);
         }
         if levers.rows.len() > self.most { self.say(more(levers.rows.len() - self.most, "")); }
         let (each, once) = (levers.sum(true), levers.sum(false));
@@ -263,6 +268,11 @@ impl Page {
 }
 
 fn capital(text: &str) -> String { let mut letters = text.chars(); letters.next().map_or(String::new(), |first| format!("{}{}", first.to_ascii_uppercase(), letters.as_str())) }
+
+fn carried(row: &Craft) -> String {
+    let shops: Vec<String> = places(&row.best.sales).into_iter().filter(|place| *place != row.place).map(title).collect();
+    row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
+}
 
 fn towards(what: &str) -> String { if ["from ", "to "].iter().any(|word| what.starts_with(word)) { what.to_string() } else { format!("for {what}") } }
 

@@ -218,7 +218,31 @@
   "adds":"28000",
   "saves":"40000",
   "unknown":"0",
-  "rows":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"200","parts":[{"item":"ore","place":"foundry","units":"400","brings":"64000"}],"fees":"20000","cost":"80000","brings":"112000","adds":"28000","raises":"13333","saves":"40000","loses":false}],
+  "rows":[
+   {
+    "recipe":"plate-from-ore",
+    "item":"plate",
+    "place":"foundry",
+    "job":"smelt",
+    "count":"1",
+    "units":"200",
+    "parts":[{"item":"ore","place":"foundry","units":"400","brings":"64000","best":"64000"}],
+    "fees":"20000",
+    "cost":"80000",
+    "brings":"112000",
+    "adds":"28000",
+    "raises":"13333",
+    "saves":"40000",
+    "loses":false,
+    "best":{
+     "adds":"68000",
+     "amount":"152000",
+     "short":"0",
+     "sales":[{"source":"sold","place":"aurora","units":"200","amount":"192000"}],
+     "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"80","amount":"40000","ship":null,"hoursMs":"0"},{"source":"carry-plates","item":"plate","place":"aurora","units":"200","amount":"0","ship":"hauler","hoursMs":"288000000"}]
+    }
+   }
+  ],
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
@@ -229,7 +253,7 @@
    {
     "kind":"make",
     "name":"make ore foundry",
-    "says":"get 200 ore at Foundry yourself instead of buying. Send hauler-4. It costs 200.00 instead of 400.00 and ends when you need no more of it.",
+    "says":"get 200 ore at Foundry yourself instead of buying. Send hauler-4. It costs 200.00 instead of 400.00, and ends when you need no more of it.",
     "job":null,
     "item":"ore",
     "place":"foundry",

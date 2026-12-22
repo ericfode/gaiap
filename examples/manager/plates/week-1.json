@@ -203,7 +203,31 @@
   "adds":"14000",
   "saves":"30000",
   "unknown":"0",
-  "rows":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"100","parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000"}],"fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false}],
+  "rows":[
+   {
+    "recipe":"plate-from-ore",
+    "item":"plate",
+    "place":"foundry",
+    "job":"smelt",
+    "count":"1",
+    "units":"100",
+    "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000","best":"32000"}],
+    "fees":"10000",
+    "cost":"30000",
+    "brings":"56000",
+    "adds":"14000",
+    "raises":"13333",
+    "saves":"30000",
+    "loses":false,
+    "best":{
+     "adds":"58000",
+     "amount":"100000",
+     "short":"0",
+     "sales":[{"source":"bid","place":"aurora","units":"100","amount":"120000"}],
+     "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"40","amount":"20000","ship":null,"hoursMs":"0"},{"source":"carry-plates","item":"plate","place":"aurora","units":"100","amount":"0","ship":"hauler","hoursMs":"144000000"}]
+    }
+   }
+  ],
   "rest":null
  },
  "stock":{"rows":[],"rest":null},
