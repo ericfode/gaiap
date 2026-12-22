@@ -224,6 +224,10 @@ class Fact:
     def revoked(self):
         return {self.ticket(one) for one in self.results()} - {None} if self.did(CANCEL) else set()
 
+    @property
+    def touched(self):
+        return self.revoked | {name for name, _, _ in self.repriced()}
+
     def before(self, fill):
         prices = {name: old for name, old, _ in self.repriced()}
         return fill.order in self.revoked or fill.order in prices and fill.worth == fill.units * prices[fill.order]

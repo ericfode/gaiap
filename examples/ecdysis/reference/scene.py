@@ -205,7 +205,7 @@ class Scene(Losses, Jobs):
         for pair, where in self.words.pop("unset", []):
             lot = waiting(pair)
             gone = sum(one.amount for one in self.passes if (one.source.key, one.unit) == (lot.key, pair.unit))
-            has = story.lots[lot.lot].holds[pair.unit] - gone if lot.lot in story.lots and where.key != lot.key else 0
+            has = story.spare(fact, lot, pair.unit) - gone if where.key != lot.key else 0
             part = self.within(ends, lot, pair, where, max(has, 0))
             if part:
                 self.passes.append(pair._replace(amount=part, source=lot))

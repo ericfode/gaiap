@@ -1,5 +1,6 @@
 """Check the ecdysis export, the register of its accounts, the oracle's books and the reference importer."""
 
+import ast
 import copy
 import itertools
 import json
@@ -4163,6 +4164,7 @@ class Orders(Books):
 
 class Offers(Small):
     POT, TILL, SPENT = "asset:escrow:faction", "asset:treasury_clearing", "expense:market_purchase"
+    UNSPLIT = "an offer was placed or raised, and nothing says which part of the money is tax, so all of it counts as price"
 
     def bid(self, world, shown=True, pilot="pilot-1", units=9, tax=400, **more):
         worth, purse = 1000 * units, f"asset:pilot_wallet:{pilot}"
@@ -4372,7 +4374,6 @@ class Offers(Small):
                 self.assertEqual((self.ends(world)["asset:stock"]), 4000 + share)
 
     def test_the_two_prices_of_a_changed_offer_must_explain_the_money(self):
-        note = "an offer was placed or raised, and nothing says which part of the money is tax, so all of it counts as price"
         for moved, shown, prices, left in (
             (2089, False, True, 0), (2488, False, True, 0), (2489, False, True, 495), (2089, False, False, 90), (2089, True, False, 0), (2489, True, True, 0)):
             world = World(["pilot-1"], 50_000)
@@ -4380,7 +4381,7 @@ class Offers(Small):
             self.change(world, moved, 2000, 0, shown, **({"old_price": 10, "new_price": 30} if prices else {}))
             self.taken(world, 1, price=30)
             self.assertEqual(self.ends(world), some({"asset:cash": 48_956 - moved, "asset:restricted": left, "asset:stock": 1044 + moved - left, "equity:opening": -50_000}), (moved, shown))
-            self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): left} if left else {}, {note: 1} if left else {}))
+            self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): left} if left else {}, {self.UNSPLIT: 1} if left else {}))
 
     def test_an_offer_from_before_the_books_that_is_raised_says_so(self):
         for shown in True, False:
@@ -4510,11 +4511,14 @@ class Endings(Small):
             self.stands(world, 40_600 + came, 0, 4178, 0, **{"equity:unidentified": missing})
 
     def test_calling_off_all_offers_names_none_of_them(self):
-        for name, (came, worth, cash, waits, hidden) in itertools.product(("all", "*"), ((18_600, 18_000, 50_000, 0, 0), (9400, 9000, 40_800, 9200, 200))):
+        for name, (came, worth, cash, waits, hidden, tax) in itertools.product(("all", "*"), ((18_600, 18_000, 50_000, 0, 0, 44), (9400, 9000, 40_800, 9200, 200, 89))):
             world = self.two()
             world.fact("pilot-1", "command", {**world.command("spacemolt_market", "cancel_order", returned_credits=came / 100), "args": {"order_id": name}}, [
                 (PAID, self.SALE, "cr", came, "cash_realized"), (self.SALE, Fills.BID, "cr", worth, "cash_realized")])
             self.stands(world, cash, waits, 0, hidden)
+            self.bid(world, tax=100, order_id="order-3")
+            self.taken(world, 4)
+            self.stands(world, cash - 9100, waits + 5100 - tax, 4000 + tax, hidden + 100 - tax)
 
     def test_the_faction_settles_the_tax_of_an_offer_at_its_end_too(self):
         for (came, fee, missing), told, others in itertools.product(((5222, 0, 0), (5200, 22, 0), (5122, 100, 0), (5300, -78, 0), (5323, 0, -101)), ("before", "with", "after", "never"), (0, 1)):
@@ -4593,6 +4597,15 @@ class Endings(Small):
                 self.assertEqual(self.ends(world), {"asset:cash": 52_200 - 1800 * others, "asset:stock": 1000 + 1800 * others, "equity:opening": -50_000, **traded})
                 self.assertEqual((self.held(), self.early(), sum(self.noted().values())), (some({"ore locker:aurora": 5, "ore asks:aurora:pilot-1": 9 * others}), {}, notes))
 
+    def test_goods_sold_through_an_offer_leave_the_offer_and_not_the_hold(self):
+        world = World(["pilot-1"], 50_000)
+        self.bought(world, "ore", 13, 200)
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "create_sell_order", order_id="order-1", item_id="ore", quantity_listed=9, price_each=10), [
+            *self.move(ORE, self.GONE, 9, "item:ore"), *self.move(self.GONE, self.ASK, 9, "item:ore")])
+        world.fact("pilot-1", "observed", {"events": Fills.told(("sell", "ore", 4, 10, "vega"), orderId="order-1")}, self.move(self.SALE, PAID, 4000))
+        self.assertEqual(self.ends(world), {"asset:cash": 51_400, "asset:stock": 1800, "revenue:goods": -4000, "expense:goods": 800, "equity:opening": -50_000})
+        self.assertEqual((self.held(), self.early()), ({"ore hold:pilot-1": 4, "ore asks:aurora:pilot-1": 5}, {("aurora", "item:ore"): -4}))
+
     def test_a_purchase_from_before_a_change_of_price_is_paid_at_the_old_price(self):
         for (price, paid, waits, hidden), (name, way), others in itertools.product(((11, 522, 5744, 244), (9, -522, 4700, 200)), self.WAYS.items(), (0, 1)):
             world, late = self.two(others), name.startswith("later")
@@ -4605,6 +4618,47 @@ class Endings(Small):
             self.stands(world, 40_600 - paid - 9200 * others, waits + 9200 * others, 4178, hidden + 200 * others)
             self.taken(world, 5, price=price, orderId="order-1")
             self.stands(world, 40_600 - paid - 9200 * others, 9200 * others, 4178 + waits, 200 * others)
+
+    def test_a_purchase_that_nobody_tells_before_a_change_of_price_leaves_its_money_missing(self):
+        world = self.two(0)
+        self.told(world, "modify_order", {"order_id": "order-1", "old_price": 10, "new_price": 40}, [
+            ((), [*self.move(PAID, self.SPENT, 15_600), *self.move(self.SPENT, Fills.BID, 27_000)]), ((), [(self.NOBODY, Fills.BID, "cr", 16_000, "audit_adjustment")])])
+        self.stands(world, 25_000, 20_822, 0, 822, **{"equity:unidentified": 4178})
+        self.taken(world, 5, price=40, orderId="order-1")
+        self.stands(world, 25_000, 0, 20_822, 0, **{"equity:unidentified": 4178})
+
+    def test_a_change_of_price_whose_sums_fit_no_number_of_units_hides_no_purchase(self):
+        for paid, shown in itertools.product((1200, -100), (0, 900)):
+            world = self.two(0)
+            self.told(world, "modify_order", {"order_id": "order-1", "old_price": 10, "new_price": 11}, [((), [*self.move(PAID, self.SPENT, paid), *self.move(self.SPENT, Fills.BID, shown)])])
+            self.assertEqual(self.ends(world), {"asset:cash": 40_600 - paid, "asset:restricted": 9400 + paid, "equity:opening": -50_000})
+            self.assertEqual((self.early(), self.noted()), ({("bids:pilot-1", "cr"): 400 + paid - shown}, {Offers.UNSPLIT: 1} if paid > 0 and not shown else {}))
+
+    def test_a_missing_purchase_is_paid_once_though_the_old_price_comes_back(self):
+        world, fill = self.two(0), Fills.told(("buy", "ore", 4, 10, "vega"), orderId="order-1")
+        self.told(world, "modify_order", {"order_id": "order-1", "old_price": 10, "new_price": 11}, [
+            ((), [*self.move(PAID, self.SPENT, 522), *self.move(self.SPENT, Fills.BID, 900)]), (fill, [*self.move(self.MADE, self.STORE, 4, "item:ore"), *self.move(Fills.BID, self.SPENT, 4400)])])
+        self.told(world, "modify_order", {"order_id": "order-1", "old_price": 11, "new_price": 10}, [((), [*self.move(self.SPENT, PAID, 522), *self.move(Fills.BID, self.SPENT, 500)])])
+        self.stands(world, 40_600, 5222, 4178, 222)
+        self.taken(world, 2, orderId="order-1")
+        self.stands(world, 40_600, 3133, 6267, 133)
+
+    def test_an_offer_that_the_books_do_not_know_takes_nothing_from_one_that_they_know(self):
+        rose, back = {"order_id": "order-9", "old_price": 10, "new_price": 11}, {"order_id": "order-9", "old_price": 11, "new_price": 10}
+        fill, goods = Fills.told(("buy", "ore", 4, 10, "vega"), orderId="order-9"), self.move(self.MADE, self.STORE, 4, "item:ore")
+        for (action, details, cash, paid), told in itertools.product((
+            ("cancel_order", {"order_id": "order-9", "returned_credits": 52.22}, self.move(self.SALE, PAID, 5222), 0),
+            ("modify_order", back, self.move(self.SPENT, PAID, 522), 0),
+            ("modify_order", rose, self.move(PAID, self.SPENT, 522), 522),
+        ), ("never", "with", "after")):
+            world, came = self.two(0), sum(amount if sink == PAID else -amount for sink, _, _, amount, _ in cash)
+            self.told(world, action, details, [(fill, [*cash, *goods])] if told == "with" else [((), cash), *([(fill, goods)] if told == "after" else [])])
+            cost, waits, notes = paid * (told == "after"), paid * (told != "after"), {Offers.UNSPLIT: 1} if paid else {}
+            for left in 9400, 0:
+                self.assertEqual(self.ends(world), some({
+                    "asset:cash": 50_000 - left + came, "asset:restricted": left + waits, "asset:stock": cost, "equity:unidentified": -came * (not paid), "equity:opening": -50_000}))
+                self.assertEqual((self.early(), self.noted(), self.held()), (some({("bids:pilot-1", "cr"): waits + 400 * (left > 0)}), notes, {"ore locker:aurora": 4} if told != "never" else {}))
+                self.back(world, 9400, 9000, order_id="order-1")
 
     def test_a_change_of_price_takes_no_more_tax_than_was_seen_to_come_back(self):
         world = self.two(0)
@@ -4637,6 +4691,35 @@ class Endings(Small):
             else:
                 ended.fact("pilot-1", "observed", {"events": fill}, [*goods, *self.move(Fills.BID, self.SPENT, 13_000)])
                 self.stands(ended, 40_600, 5222, 4178, 222)
+
+    def test_a_fill_at_the_new_price_told_with_the_change_is_paid_at_the_new_price(self):
+        for (price, paid, cost, waits, hidden), others in itertools.product(((11, 940, 4596, 5744, 244), (9, -940, 3760, 4700, 200), (40, 28_200, 16_711, 20_889, 889)), (0, 1)):
+            world = self.two(others)
+            self.told(world, "modify_order", {"order_id": "order-1", "old_price": 10, "new_price": price}, [(Fills.told(("buy", "ore", 4, price, "vega"), orderId="order-1"), [
+                *self.move(PAID, self.SPENT, paid), *self.move(self.MADE, self.STORE, 4, "item:ore"), *self.move(self.SPENT, Fills.BID, 900 * (price - 10) - 400 * price)])])
+            self.stands(world, 40_600 - paid - 9200 * others, waits + 9200 * others, cost, hidden + 200 * others)
+
+    def test_what_comes_in_with_a_change_pays_its_fills_though_the_change_before_did_not_show(self):
+        world = self.two(0)
+        world.fact("pilot-1", "command", world.command("spacemolt_market", "modify_order", order_id="order-1", old_price=10, new_price=5), self.move(self.SPENT, PAID, 4700))
+        self.told(world, "modify_order", {"order_id": "order-1", "old_price": 5, "new_price": 10}, [(Fills.told(("buy", "ore", 5, 10, "vega"), orderId="order-1"), [
+            *self.move(PAID, self.SPENT, 4700), *self.move(self.MADE, self.STORE, 5, "item:ore"), *self.move(Fills.BID, self.SPENT, 5000)])])
+        self.stands(world, 40_600, 4178, 5222, 178)
+
+    def test_a_fill_after_a_price_came_back_says_nothing_about_the_first_change(self):
+        world = self.two(0)
+        for old, new in (10, 11), (11, 10):
+            rose = 900 * (new - old)
+            world.fact("pilot-1", "command", world.command("spacemolt_market", "modify_order", order_id="order-1", old_price=old, new_price=new), [*self.move(PAID, self.SPENT, rose), *self.move(self.SPENT, Fills.BID, rose)])
+        self.taken(world, 1, orderId="order-1")
+        self.stands(world, 40_600, 8356, 1044, 356)
+        self.assertNotIn("gap", {event["kind"] for event in read_lines(self.folder / "events.ndjson")})
+
+    def test_money_that_is_missing_did_not_go_to_an_offer_that_shows_with_it(self):
+        world = World(["pilot-1"], 50_000)
+        self.bid(world, False, order_id="order-1")
+        world.fact("pilot-1", "observed", {}, [(self.NOBODY, PAID, "cr", 500, "audit_adjustment"), (Fills.BID, self.NOBODY, "cr", 9000, "audit_adjustment")])
+        self.stands(world, 40_100, 9400, 0, 400, **{"equity:unidentified": 500})
 
     def test_goods_of_another_order_that_show_with_a_sale_are_not_sold(self):
         world = World(["pilot-1"], 50_000)
@@ -4674,6 +4757,13 @@ class Parts(unittest.TestCase):
         for whole in Story, Scene:
             names = Counter(name for one in whole.__mro__[:-1] for name in vars(one) if not name.startswith("__"))
             self.assertEqual([name for name, times in names.items() if times > 1], [])
+
+    def test_no_name_is_given_twice_in_one_place(self):
+        for file in Path(__file__), *HERE.glob("**/*.py"):
+            for place in ast.walk(ast.parse(file.read_text())):
+                if isinstance(place, (ast.Module, ast.ClassDef)):
+                    names = Counter(one.name for one in place.body if isinstance(one, (ast.FunctionDef, ast.ClassDef)))
+                    self.assertEqual([(file.name, name) for name, times in names.items() if times > 1], [])
 
 
 class Late(Small):
@@ -7090,15 +7180,19 @@ class Shop(World):
         paid = rose + levied - kept
         money = self.moves(PAID, self.SPENT, paid + fee) if paid > 0 else [*self.moves(self.SPENT, PAID, -paid - fee), *self.moves(self.SPENT, self.FEE, fee)]
         details = {"order_id": offer.name, "old_price": offer.price, "new_price": price, **({"listing_fee": fee / 100} if fee else {})}
-        if units:
-            self.after(offer, "modify_order", {"order_id": offer.name, "new_price": price}, details, self.SPENT, money, rose - worth, 100 * before * (price - offer.price), units, worth, told, how)
-        else:
-            shown = self.dice.random() < 0.7
-            self.answer("modify_order", {"order_id": offer.name, "new_price": price}, details, [*money, *(self.moves(self.SPENT, self.BID, rose) + self.moves(self.SPENT, self.FEE, fee * (paid > 0))) * shown])
-            if not shown:
-                self.hide(self.BID, rose)
+        believed = 100 * before * (price - offer.price)
         offer.tax, offer.levied, offer.units, offer.gone, offer.price = self.estimate(offer) + levied - kept, levied, left, 0, price
         self.cash_left, self.fees = self.cash_left - paid - fee, self.fees + fee
+        if units:
+            self.after(offer, "modify_order", {"order_id": offer.name, "new_price": price}, details, self.SPENT, money, rose - worth, believed, units, worth, told, how)
+        else:
+            shown, more = self.dice.random() < 0.7, self.dice.randint(0, left - 1) if self.dice.random() < 0.4 else 0
+            told, rose = self.bought(offer, more) if more else (), rose - 100 * more * price
+            self.answer("modify_order", {"order_id": offer.name, "new_price": price}, details, [
+                *money, *self.moves("revenue:purchase_volume:ore", self.LOCKER.format("ore"), more, "item:ore"),
+                *(self.moves(self.SPENT, self.BID, rose) + self.moves(self.SPENT, self.FEE, fee * (paid > 0))) * shown], told)
+            if not shown:
+                self.hide(self.BID, rose)
 
     def undo(self, offer):
         before = offer.units - offer.gone

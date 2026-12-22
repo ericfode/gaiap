@@ -29,7 +29,7 @@ class Story(Hearing, Recall):
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs, self.deaths = {}, deaths(self.facts)
         for fact in self.facts:
-            for order in {fill.order for fill in fact.fills} | {order for order, _, _ in fact.repriced()} | fact.revoked:
+            for order in fact.touched | {fill.order for fill in fact.fills}:
                 self.news[order].append(fact)
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
@@ -135,9 +135,8 @@ class Story(Hearing, Recall):
         if len(rows) == 1:
             order, old, new, offer = rows[0]
             worth, tax = offer.waits
-            units, left = worth // old, nearest(abs(put) * worth, 1, abs(new - old) * (worth + tax) or 1)
-            guesses = [units - one for one in (left, left - 1, left + 1) if (put > 0) == (new > old)]
-            yield from (gone for gone in (self.later(fact, order, old), 0, *guesses) if gone == 0 or 0 < gone < units)
+            left = nearest(abs(put) * worth, 1, abs(new - old) * (worth + tax) or 1)
+            yield from (self.later(fact, order, old), 0, max(worth // old - left, 0) if (put > 0) == (new > old) else 0)
         elif rows:
             yield 0
 
@@ -146,7 +145,7 @@ class Story(Hearing, Recall):
         for one in self.news[order]:
             if one.order() > fact.order():
                 units += sum(fill.units for fill in one.fills if fill.order == order and price in (None, fill.worth // (fill.units or 1)))
-                if order in one.revoked or order in {name for name, _, _ in one.repriced()}:
+                if order in one.touched:
                     break
         return units
 
@@ -239,16 +238,16 @@ class Story(Hearing, Recall):
             Scene(self, fact, *key, part, key == main).tell()
 
     def foreseen(self, fact, told):
-        due, shown = self.drained(fact, {pair.deal for pair in told}), collections.Counter()
+        due, came = self.drained(fact, {pair.deal for pair in told}), self.entering(fact, told)
         for pair in told:
             for where, other, way in (pair.sink, pair.source, 1), (pair.source, pair.sink, -1):
                 own = min(due[where.lot, pair.unit, pair.deal], pair.amount) if way < 0 and not other.held else 0
                 due[where.lot, pair.unit, pair.deal] -= own
                 if (where.open or where.offered) and not where.early and not other.held and self.market(fact, pair)[1] in MARKET:
                     pair = pair._replace(amount=own + abs(self.explained(where, pair.unit, way * (pair.amount - own))))
-            shown[pair.source.lot, pair.unit] += pair.amount
-            has = self.lots[pair.source.lot].holds[pair.unit] - shown[pair.source.lot, pair.unit] if pair.source.lot in self.lots else 0
-            if pair.amount and (has >= 0 or not (pair.source.offered and pair.source.early)):
+            came[pair.source.lot, pair.unit] -= pair.amount
+            unseen = pair.source.offered and pair.source.early
+            if pair.amount and (not unseen or self.spare(fact, pair.source, pair.unit) + came[pair.source.lot, pair.unit] >= 0):
                 yield pair
         for (_, unit, deal), left in due.items():
             where, cause = self.pledged(fact, unit), self.at("expense:market_purchase" if unit == "cr" else f"expense:cogs_volume:{unit[5:]}", unit, fact, fact.pilot)
@@ -259,15 +258,26 @@ class Story(Hearing, Recall):
     def pledged(self, fact, unit):
         return self.at(f"asset:escrow:pilot:{fact.pilot}" if unit == "cr" else f"stock:market_escrow:{fact.pilot}:{fact.place}:{unit[5:]}", unit, fact, fact.pilot)
 
+    def spare(self, fact, where, unit):
+        offers = {name: offer for name, offer in self.bids[where.lot].items() if name}
+        others = [] if not fact.touched or fact.touched & set(offers) else offers.values()
+        return (self.lots[where.lot].holds[unit] if where.lot in self.lots else 0) - sum(sum(offer.waits) for offer in others)
+
+    def entering(self, fact, told):
+        came = collections.Counter()
+        for pair in told:
+            aside = pair.source.open and self.market(fact, pair)[1] in ("set", "levy")
+            if aside or pair.source.held:
+                came[self.pledged(fact, pair.unit).lot if aside else pair.sink.lot, pair.unit] += pair.amount
+        return came
+
     def drained(self, fact, deals):
-        due, gone = collections.Counter(), collections.Counter()
+        due = collections.Counter()
         for fill in fact.fills:
             if fill.own and fill.order and not self.owing(fill) and (fill.side == "buy" or fact.before(fill) or fill.order not in self.revoked):
                 unit, amount = ("cr", fill.worth) if fill.side == "buy" else (fill.unit, fill.units)
-                lot, deal = self.pledged(fact, unit).lot, self.deal(fact, fill)
-                part = min(amount, self.lots[lot].holds[unit] - gone[lot, unit]) if lot in self.lots else 0
-                gone[lot, unit] += part
-                due[lot, unit, deal if deal in deals else None] += part
+                deal = self.deal(fact, fill)
+                due[self.pledged(fact, unit).lot, unit, deal if deal in deals else None] += amount
         return due
 
     @staticmethod
@@ -296,7 +306,7 @@ class Story(Hearing, Recall):
         return +more
 
     def filled(self, fact, made):
-        told = [fill for fill in fact.fills if fill.own and fact.before(fill)]
+        told = [fill for fill in fact.fills if fill.own and fill.order in fact.touched]
         for unit in sorted({"cr", *(fill.unit for fill in told)}) if told else ():
             made = self.recut(fact, unit, told, made)
         return made
@@ -315,7 +325,6 @@ class Story(Hearing, Recall):
                 lot = self.pledged(fact, unit)
                 lot.early = True
                 rest.append(Pair(unit, want[0], lot, cause, None, None, fact.pilot, word=fill.side))
-        rest += [one._replace(amount=amount, sink=other.sink) for amount, (_, one), (_, other) in met(outs, ins)]
         return rest + [pair._replace(amount=amount) for amount, pair in outs + ins if amount]
 
     @staticmethod
@@ -333,7 +342,7 @@ class Story(Hearing, Recall):
         for pair, our in zip(made, ours):
             over = max(pair.amount - room, 0) if our else 0
             room -= pair.amount - over if our else 0
-            for amount, more in (pair.amount - over, {}), (over, {"sink": cause}), (over, {"source": cause, "word": "unset"}):
+            for amount, more in (pair.amount - over, {}), (over, {"sink": cause}), (over, {"source": cause}):
                 if amount:
                     yield pair._replace(amount=amount, **more)
 

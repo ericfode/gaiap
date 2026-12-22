@@ -149,7 +149,7 @@ def pairs(register, fact, legs, marks):
             books.append((leg, cell(register, fact, leg)))
     again = any(re.search(r"^late:|\|v\d+$", leg["group_id"]) for leg, _ in books)
     made = [pair for run in (netted(books) if again else runs(fact, books)) for pair in matched(run)]
-    return linked(made, fact.listed or None in fact.causes or any("order" in cause for cause in fact.causes))
+    return linked(made, None in fact.causes or any("order" in cause for cause in fact.causes))
 
 
 def runs(fact, books):
@@ -193,9 +193,8 @@ def linked(made, offered):
     ways = {(pair.unit, pair.sink.key) for pair in made if not pair.sink.held}
     ways &= {(pair.unit, pair.source.key) for pair in made}
     for unit, key in sorted(ways):
-        free = offered or key[1].startswith(NOBODY)
-        ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key) and (free or not pair.source.offered)]
-        outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key) and (free or not pair.sink.offered)]
+        ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key) and (offered or not pair.source.offered)]
+        outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key) and (offered or not pair.sink.offered)]
         rest = [pair for pair in made if all(pair is not one for _, one in ins + outs)]
         for amount, (_, a), (_, b) in met(ins, outs):
             word = GUESSED if key[1].startswith(NOBODY) else None
