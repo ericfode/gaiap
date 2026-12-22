@@ -86,7 +86,7 @@
 .desk .dot:is([data-near], :focus-visible) { width: 14px; height: 14px }
 .dot:is([data-near], :focus-visible) span { opacity: 1 }
 .film:fullscreen { align-content: center; --bar: 0px }
-.doors { grid-area: 1 / 1; z-index: 1; align-self: end; height: calc(0.36 * var(--high)); display: flex; flex-wrap: wrap; place-content: center; gap: 8px; padding: 0 12px; background: linear-gradient(transparent, var(--night) calc(0.03 * var(--high))) }
+.doors { grid-area: 1 / 1; z-index: 1; align-self: end; height: calc(0.405 * var(--high)); display: flex; flex-wrap: wrap; place-content: center; gap: 8px; padding: 0 12px; background: linear-gradient(transparent, var(--night) calc(0.02 * var(--high))) }
 .doors[hidden], .doors [hidden] { display: none }
 .doors > * { display: grid; align-content: center; min-height: 44px; padding: 17px 16px 10px; border: 0; border-radius: 4px; background: var(--sign); color: var(--sign-ink); box-shadow: inset 0 5px 0 var(--sign), inset 0 7px 0 var(--sign-ink); font-size: clamp(1rem, 1.7vw, 1.375rem); font-weight: 700; line-height: 1.15; text-align: start; text-decoration: none }
 .doors > :hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
@@ -247,7 +247,7 @@
   .said { position: static; grid-area: 1 / 1 / 2 / -1; white-space: normal; text-wrap: balance }
   .way { grid-area: 2 / 1 / 3 / -1 }
   .now { max-width: none; padding-left: 4px }
-  .doors { height: calc(0.36 * var(--high) + var(--words) + 20px); margin-bottom: calc(-20px - var(--words)) }
+  .doors { height: calc(0.405 * var(--high) + var(--words) + 20px); margin-bottom: calc(-20px - var(--words)) }
   .doors > * { flex: 1 1 auto }
   .doors [href="#yours"] { flex-basis: 100% }
 }
