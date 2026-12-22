@@ -1,7 +1,7 @@
 Lantern, 2 to 9 November 2026.
 
-35,728.85 earned this week. Without 87,150.00 that need not come again it would be 122,878.85. The week before
-is not in the books.
+35,728.85 earned this week. Without 87,150.00 that need not come again, 122,878.85 would have been earned. The
+week before is not in the books.
 240,000.00 in the purse, 34,510.40 more than at the start. 120,000.00 is free above your reserve of
 120,000.00.
 5,904,600.00 is what you own at cost, 34,510.40 more than at the start.
@@ -33,8 +33,9 @@ WHAT EACH JOB EARNED
   At work, of 168 hours: corvette 158, cutter 160, driller 114, freighter 161, hauler 163 and liner 150.
 
 DO WE CRAFT AT A LOSS?
-  No. 19,200 plates at Foundry added 33,280.00: they bring 122,880.00, the ore in them would have brought
-  76,800.00, and the fees were 12,800.00.
+  No. 19,200 plates at Foundry added 33,280.00: they would bring 122,880.00, the ore in them would have
+  brought 76,800.00, and the fees were 12,800.00.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   26 haulers without work, for 7 days each. Usually they would have earned 30,132.05.
@@ -53,8 +54,9 @@ WHAT TO DO NEXT
 DOES IT GROW BY ITSELF?
   Nobody can say yet: this is the first week. 35,728.85 was left over.
   Ships without work hold you back: 26 haulers stand idle while a bid for 7,200 more plates at Aurora waits.
-  Second Foundry costs 480,000.00, and 120,000.00 of it is saved. The rest takes 11 more weeks like this one,
-  if nothing else is bought.
+  480,000.00 is the price of Second Foundry, and 120,000.00 of it is saved. The rest takes 11 more weeks like
+  this one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
-  1,218.45 is missing at Treasury. Nobody had counted there before. Who took it, or which record is missing?
+  1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or
+  which record is missing?

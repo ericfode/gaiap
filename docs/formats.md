@@ -191,7 +191,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
    "gave":[{"item":"plate","place":"aurora","units":"100","unpriced":"0","cost":"50000","received":"120000","sold":{"units":"100","unpriced":"0","cost":"50000"}}]}],"rest":null},
  "hours":{"rows":[{"job":"sell-plates","ship":"ship:hauler-2","kind":"hauler","state":"work","ms":"144000000"}],"rest":null},
  "stock":{"rows":[],"rest":null},
- "assets":{"rows":[{"id":"ship:hauler-2","kind":"hauler","place":"foundry","cost":"70000","job":null,"trip":null,"sinceMs":"1793977200000","last":"sale-1-2-land","workedMs":"144000000"}],"rest":null},
+ "assets":{"rows":[{"id":"ship:hauler-2","kind":"hauler","place":"foundry","units":"1","cost":"70000","job":null,"trip":null,"sinceMs":"1793977200000","last":"sale-1-2-land","workedMs":"144000000"}],"rest":null},
  "origins":{"rows":[
   {"key":"cr,paid,fees,foundry,smelt,yard","opening":"0","added":"10000",
    "ends":{"rows":[{"end":"sold","name":"cost-of-sales","what":"plate","item":"plate","job":"sell-plates","place":null,"lot":null,"amount":"10000","count":"1","entries":["sale-1-2-paid"]}],"rest":null},
@@ -257,14 +257,14 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 |---|---|
 | `verdict` `reason` | `turns` `pushed` `lifted` `stands` `slows` `runs down` `unknown`, and why in one word |
 | `missing` | Prices of the turn before that nobody knows: `item`, `place`, the `side`, `bid` or `ask`, and the `amount` that counts at the price of today |
-| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount` |
+| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount`. Ships and goods that are gone stand only in `lost` |
 | `left` | `received` − `paid` + `stock` − `lost` |
 | `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
-| `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |
+| `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in or fell short so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |
 | `paidOut` | To the owners |
 | `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Credits in orders are still ours. Debts that grow and stock that has to be put back count below zero |
 | `hoursMs` | Ship hours at work |
-| `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
+| `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is no growth: a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
 | `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected. `null` if less than half of it was seen at work, or without growth |
 | `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units` (of a bid only what does not lie there already), the price of `each` and its `side` (an open `bid`, `ask` if we paid it, `sold` if we got it), what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
 | `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |

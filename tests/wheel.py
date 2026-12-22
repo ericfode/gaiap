@@ -1,5 +1,6 @@
 """gaiap wheel gives the turns that were worked out by hand, and the same as a second calculation."""
 
+from functools import reduce
 import json
 from pathlib import Path
 import subprocess
@@ -15,7 +16,7 @@ PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("exa
 HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
 
 books = lambda case, **more: (case.events, case.policy(**more))
-inside = lambda *path: lambda turn: value(turn, path)
+inside = lambda *path: lambda turn: reduce(lambda node, name: node and node[name], path, turn)
 leak = lambda name: lambda turn: next(row["amount"] for row in turn["leaks"] if row["leak"] == name)
 LISTS, LEAKS = ("received", "paid", "stock", "lost", "once", "outside"), ("losses", "fees", "tolls", "tax", "idle")
 KEPT = {"credits": "credits", "claims": "claims", "debts": "debts", "goods": "goods", "back": "toPutBack"}
@@ -28,12 +29,6 @@ COLUMNS = {
 SCALE = {"payback": 10_000, "forecast": 10_000, "work": HOUR}
 
 
-def value(node, path):
-    for name in path:
-        node = node and node[name]
-    return node
-
-
 def typed(column, text):
     if column in ("verdict", "reason", "holds"):
         return text.replace("-", " ")
@@ -42,8 +37,7 @@ def typed(column, text):
 
 def run(*words):
     done = subprocess.run([PROGRAM, *map(str, words)], text=True, capture_output=True)
-    if done.returncode:
-        raise AssertionError(f"{words}: {done.stderr}")
+    assert not done.returncode, f"{words}: {done.stderr}"
     return done.stdout
 
 
@@ -75,9 +69,8 @@ class Wheel(unittest.TestCase):
     def test_every_case_gives_the_numbers_worked_out_by_hand(self):
         self.assertEqual(set(EXPECTED), set(self.pages))
         for name, table in EXPECTED.items():
-            columns, *rows = [row.split() for row in table.strip().splitlines()]
-            for number, (turn, row) in enumerate(zip(self.pages[name]["turns"], rows, strict=True), 1):
-                for column, text in zip(columns, row, strict=True):
+            for number, (turn, row) in enumerate(zip(self.pages[name]["turns"], table[1:], strict=True), 1):
+                for column, text in zip(table[0], row, strict=True):
                     with self.subTest(case=name, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), typed(column, text))
             self.adds_up(self.pages[name])
@@ -144,10 +137,9 @@ class Wheel(unittest.TestCase):
         self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
-        folder = Path(self.home.name) / "weeks"
-        self.assertEqual(run("wheel", folder / "journal", folder / "policy"), run("wheel", folder / "journal", folder / "policy"))
-        done = subprocess.run([PROGRAM, "wheel", folder / "journal"], text=True, capture_output=True)
-        self.assertEqual((done.returncode != 0, "Usage: gaiap wheel JOURNAL.ndjson POLICY.json" in done.stderr), (True, True))
+        words = [Path(self.home.name) / "weeks" / name for name in ("journal", "policy")]
+        self.assertEqual(run("wheel", *words), run("wheel", *words))
+        self.assertRaisesRegex(AssertionError, "Usage: gaiap wheel JOURNAL.ndjson POLICY.json", run, "wheel", words[0])
 
     def adds_up(self, page):
         before, savings = None, 0
@@ -168,8 +160,7 @@ class Wheel(unittest.TestCase):
             savings = max(0, rest - max(0, now["out"])) if rest > 0 else rest
             self.assertEqual(now["unpaid"], max(0, -savings))
             self.assertEqual(now["idle"], sum(int(row["price"]) for row in turn["idle"]))
-            trust = turn["trust"]
-            self.assertEqual(trust["books"], "sound" if trust["share"] is None or int(trust["share"]) <= int(trust["limit"]) else "unsure")
+            self.assertEqual(turn["trust"]["books"], "sound" if int(turn["trust"]["share"] or 0) <= int(turn["trust"]["limit"]) else "unsure")
             if before:
                 self.assertEqual(turn["fromMs"], before["toMs"])
                 self.assertEqual(now["more"], now["left"] - int(before["left"]))

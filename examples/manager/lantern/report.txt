@@ -1,11 +1,11 @@
-Lantern, 1 to 11 December 2026.
+Lantern, 1 to 11 December 2026. A turn is 2 days.
 
-799.67 lost in these 10 days. Without 1,634.00 that need not come again it would be 834.33. The 10 days before
-are not in the books.
+799.67 lost in these 10 days. Without 1,634.00 that need not come again, 834.33 would have been earned. The 10
+days before are not in the books.
 5,652.00 in the purse, 142.00 more than at the start. 500.00 of it is set aside. 4,652.00 is free above your
 reserve of 500.00.
 18,685.33 is what you own at cost, 488.67 less than at the start. Your stock cost 1,553.33 and would bring
-1,538.00. For 180.00 of it nobody knows a price.
+1,538.00, going by open bids and what it takes to get the goods. For 180.00 of it nobody knows a price.
 You can rely on this page. 31.00 in credits is too much, and nobody knows why. That is 0.34% of all that
 moved, and up to 1.00% is fine. Only 5,573.00 of 5,652.00 in credits was counted in the last 24 hours.
 
@@ -59,8 +59,8 @@ DOES IT GROW BY ITSELF?
   Nobody can say: 1.24% of what moved in the turn before is unexplained. Nothing was left over, and 52.00 was
   missing, 419.00 less than the turn before: -22.24 from fewer ship hours, -356.76 from worse use of them and
   -40.00 from worse prices.
-  Ships hold you back: a bid for 60 more plates at Borealis waits.
-  A second smelter costs 3,000.00, and you have saved enough.
+  Ships hold you back: a bid for 50 more plates at Borealis waits.
+  3,000.00 is the price of A second smelter, and you have saved enough.
 
 WHAT TO FIND OUT FIRST
   Insurer owes 1,250.00, due on 9 December. Ask for it, or agree on a new day.

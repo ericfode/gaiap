@@ -20,6 +20,10 @@ def taken(case, amount):
     return [till(amount * CR)]
 
 
+def raid(case, ship, hour=1):
+    case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
+
+
 @told(1)
 def owners(case):
     case.trips(1)
@@ -27,7 +31,7 @@ def owners(case):
     pays(case, 250, "distributed", "pilot-6")
     case.close(hauler=None)
     case.trips(1, 2)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.cash += 600 * CR
     case.tell("cover", case.at(130), "collect", {"from": [line("recovery", 500 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
     case.tell("prize", case.at(131), "collect", {"from": [line("grant", 100 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
@@ -160,13 +164,12 @@ def half(case):
 @told(1)
 def corrected(case):
     case.trips(1)
-    when = case.at(160)
     case.ship(2)
+    first = {event["id"]: event for event in case.events}
     case.close(counted=False)
     case.trips(1)
-    case.cash += 50 * CR
-    case.tell("hauler-2-right", when, "buy", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)], "by": [cash(650 * CR)]}, place="foundry", purpose=TRADE, actor="pilot-5", party="yard")
-    case.events[-1].update(revision=2, corrects="hauler-2", observedMs=str(case.at(1)), admittedMs=str(case.at(1)))
+    for name, what in (("hauler-2", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)]}), ("buy-plate-1", {"goods": [good("plate", 100, 650 * CR)]})):
+        case.events.append({**first[name], "id": f"{name}-right", "revision": 2, "corrects": name, "observedMs": str(case.at(1)), "admittedMs": str(case.at(1)), "data": {**what, "by": [cash(650 * CR)]}})
     case.close()
 
 
@@ -193,18 +196,18 @@ def early(case):
     case.close()
 
 
-@told(2)
+@told(2, stock=[("crystal", 5, 10 * CR)])
 def leaks(case):
     case.trips(1, 2)
     for amount, word in ((10, "fee"), (20, "fee:toll"), (30, "tax")):
         pays(case, amount, word)
     case.buy("plate", 10, 6 * CR, name="spare")
-    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10)], "cause": "fire"}, **FREE)
+    case.tell("spoiled", case.at(6), "lose", {"goods": [good("plate", 10), good("crystal", 5)], "cause": "fire"}, **FREE)
     case.tell("robbed", case.at(7), "lose", {"cash": taken(case, 40), "cause": "theft"}, purpose=TRADE)
     site(case, "build-2", 60, 0)
     case.tell("given-up", case.at(9), "close", {"into": [line("waste")]}, lot="build-2", purpose=TRADE)
     case.tell("away", case.at(110), "move", {"plant": [asset("ship:hauler-2")], "from": FOUNDRY, "to": AURORA}, purpose=TRADE)
-    case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-2")], "cause": "combat"}, purpose=TRADE)
+    raid(case, 2, 120)
     case.close(offers=[("hauler", "aurora", 950 * CR, 9)], hauler=900 * CR)
 
 
@@ -220,171 +223,153 @@ def planned(case):
     case.close()
 
 
-EXPECTED = {
-"weeks": """
-verdict reason received paid left put own ready credits work more hours use growth payback holds
-unknown first  1200     500  700  700 700 700   0       80   -    -     -   -      -       ships
-turns   hours  2400     1200 1200 700 700 700   500     120  500  350   150 500    1.4     goods
-turns   hours  2400     1000 1400 0   0   0     1400    160  200  400  -200 200    3.5     buyers
-stands  buyers 2400     1000 1400 0   0   0     1400    160  0    0     0   0      -       buyers
-""",
-"old-stock": """
-verdict reason received paid stock left once credits more use
-unknown first  2400     900  -1100 400  1100 1500    -    -
-stands  stock  3600     1000 -2200 400  2200 2600    0    0
-stands  stock  4800     1100 -3300 400  3300 3700    0    0
-""",
-"loan": """
-verdict reason  received paid left outside put  own pushed unpaid ready credits more hours use growth payback
-unknown first   1200     800  400  2100    2100 400 1700   1700   2100  400     -    -     -   -      -
-pushed  outside 4800     3200 1600 0       0    0   0      100    0     1600    1200 1200  0   1200   1.75
-stands  buyers  4800     3200 1600 0       700  700 0      0      700   900     0    0     0   0      -
-turns   hours   6000     4000 2000 0       0    0   0      0      0     2000    400  400   0   400    1.75
-""",
-"dear": """
-verdict reason received paid left more hours use prices growth
-unknown first  1200     800  400  -    -     -   -      -
-lifted  prices 2400     1600 800  400  0     0   400    0
-""",
-"carried": """
-verdict reason  received paid stock left put own pushed unpaid credits work more hours use payback
-unknown first   0        400  400   0    400 0   400    400    -400    80   -    -     -   -
-pushed  savings 1200     1000 300   500  300 300 0      200    200     40   500  0     500 -
-""",
-"idle": """
-verdict reason received paid left put own credits more growth payback idle
-unknown first  2400     1600 800  700 700 100     -    -      -       0
-stands  idle   2400     1600 800  0   0   800     0    0      -       700
-""",
-"replaced": """
-verdict reason received paid lost left put ready credits back more hours use  spared growth payback losses
-unknown first  3600     2400 0    1200 0   0     1200    0    -    -     -    -      -      -       0
-slows   losses 3600     2400 700  500  0   0     500     0    -700 0     -700 0      -700   -       700
-lifted  losses 3600     2400 0    1200 0   0     1200    0    700  0     700  700    0      -       0
-""",
-"closed": """
-verdict reason  received paid left more use spared growth
-unknown first   2400     2100 300  -    -   -      -
-lifted  service 2400     1600 800  500  500 500    0
-""",
-"own-fuel": """
-verdict reason received paid left credits work fees
-unknown first  3600     2060 1540 1540    160  60
-""",
-"two-haulers": """
-verdict reason received paid left more hours use  growth
-unknown first  1200     800  400  -    -     -    -
-slows   use    1200     1000 200  -200 400   -600 -200
-""",
-"water": """
-verdict   reason received paid stock left credits back more prices growth
-unknown   first  52       0    -40   12   52      -40  -    -      -
-runs-down stock  52       0    -56   -4   52      -56  -16  -16    0
-""",
-"unsure": """
-verdict reason received paid left once credits gaps
-unknown first  1200     800  400  0    400     0
-unknown gaps   1200     800  400  -100 300     100
-""",
-"unpriced": """
-verdict reason received paid left more use growth
-unknown first  1200     800  400  -    -   -
-unknown price  1700     1000 700  300  300 300
-""",
-"saved-up": """
-verdict reason received paid left put  own saved pushed credits more hours growth payback
-unknown first  2400     1600 800  0    0   0     0      800     -    -     -      -
-stands  buyers 2400     1600 800  0    0   0     0      800     0    0     0      -
-stands  buyers 2400     1600 800  1400 800 600   0      -600    0    0     0      -
-turns   hours  4800     3200 1600 0    0   0     0      1600    800  800   800    1.75
-""",
-"owners": """
-verdict reason received paid lost left once outside put own pushed unpaid ready out credits back more hours use  growth
-unknown first  1200     800  0    400  0    700     700 400 300    300    700   250 150     0    -    -     -    -
-slows   losses 2400     1600 700  100  600  0       0   0   0      200    0     0   1400    -700 -300 400   -700 -300
-""",
-"fitted": """
-verdict reason received paid stock left put own ready credits back more use growth
-unknown first  1200     900  100   400  100 100 100   300     0    -    -   -
-stands  buyers 1200     800  0     400  0   0   100   400     0    0    0   0
-stands  stock  1290     800  -100  390  0   0   0     490     -100 -10  -10 -10
-""",
-"yard": """
-verdict reason received paid stock left put own ready credits more hours growth payback
-unknown first  1200     1100 300   400  400 400 300   0       -    -     -      -
-stands  buyers 1200     800  0     400  50  50  450   350     0    0     0      -
-turns   hours  2400     1600 0     800  0   0   0     800     400  400   400    1.125
-""",
-"swap": """
-verdict reason received paid stock left once put own pushed unpaid ready credits
-unknown first  1200     800  85    485  700  785 485 300    300    785   400
-""",
-"apart": """
-verdict reason received paid left once put  own pushed credits
-unknown first  1200     800  400  1500 1000 400 600    900
-""",
-"licence": """
-verdict reason received paid left credits claims more fees
-unknown first  1200     870  330  260     70     -    70
-stands  buyers 1200     870  330  400     -70    0    70
-""",
-"loot": """
-verdict reason received paid stock left once credits work more hours use  growth
-unknown first  1200     800  0     400  0    400     40   -    -     -    -
-turns   use    1235     800  0     435  0    435     40   35   0     35   35
-slows   use    1500     1000 -100  400  100  500     80   -35  435   -470 -35
-""",
-"across": """
-verdict   reason  received paid stock left put  own pushed unpaid ready credits back work idle more hours use growth payback
-unknown   first   0        800  800   0    1500 0   1500   1500   1500  -1500   0    0    0    -    -     -   -      -
-runs-down costs   0        0    0     0    0    0   0      1500   0     0       0    0    0    0    0     0   0      -
-pushed    savings 1200     0    -800  400  0    0   0      1100   0     1200    -800 208  0    400  0     400 400    -
-""",
-"made": """
-verdict reason received paid stock left put own ready credits back more use prices growth payback
-unknown first  1200     1150 350   400  350 350 350   50      0    -    -   -      -      -
-turns   use    1400     800  -140  460  0   0   0     600     -140 60   60  0      60     -
-""",
-"unquoted": """
-verdict reason received paid stock left put own credits back more hours use prices growth
-unknown first  1200     1800 1000  400  1000 400 -600   0    -    -     -   -      -
-lifted  prices 1200     0    -760  440  0   0   1200    -760  40   0    0   40     0
-""",
-"half": """
-verdict reason received paid left put  own ready credits more hours growth payback idle
-unknown first  3600     2400 1200 1200 1200 1200 0       -    -     -      -       0
-turns   hours  4800     3200 1600 0    0    0    1600    400  400   400    3       600
-""",
-"corrected": """
-verdict reason received paid left once put own pushed unpaid ready credits more
-unknown first  1200     800  400  0    650 400 250    250    650   -250    -
-stands  idle   1200     800  400  0    0   0   0      0      0     400     0
-""",
-"explained": """
-verdict reason received paid stock left once put own credits gaps
-unknown first  1200     900  100   400  0    100 100 300     0
-stands  buyers 1210     800  0     410  0    0   0   410     0
-""",
-"early": """
-verdict reason  received paid left put  own saved pushed unpaid out credits more hours growth
-unknown first   1200     800  400  0    0   0     0      0      100 300     -    -     -
-pushed  savings 2400     1600 800  1300 800 300   200    200    0   -500    400  400   400
-""",
-"leaks": """
-verdict reason received paid stock lost left once credits back losses fees tolls tax
-unknown first  2400     1720 0     960  -280 -40  580     -900 1060   10   20    30
-""",
-"planned": """
-verdict reason received paid left put own ready more hours growth payback forecast
-unknown first  1200     800  400  700 400 700   -    -     -      -       -
-pushed  once   2400     1600 800  0   0   0     400  400   400    1.75    2
-""",
-"fewer-guests": """
-verdict reason received paid left more use spared growth
-unknown first  2400     2200 200  -    -   -      -
-turns   use    2400     2100 300  100  100 0      100
-""",
-}
+@told(2)
+def better_ship(case):
+    for ships in ((1, 2), (1,), (1,), (1, 3)):
+        case.trips(*ships)
+        if case.week == 2:
+            raid(case, 2)
+        if case.week == 3:
+            case.ship(3, each=1400 * CR)
+        case.close()
+
+
+@told(2)
+def sold_later(case):
+    case.trips(1, 2)
+    case.close()
+    case.trips(1)
+    raid(case, 2)
+    case.ship(3)
+    case.close()
+    for sold in (0, 100):
+        case.trips(1)
+        case.trips(3, each=None, name="more")
+        if sold:
+            case.sell("plate", sold, 12 * CR, "later", hour=2)
+        case.close()
+
+
+EXPECTED = {}
+for cells in """
+weeks         verdict reason received paid left put own ready credits work more hours use growth payback holds
+              unknown first  1200     500  700  700 700 700   0       80   -    -     -   -      -       ships
+              turns   hours  2400     1200 1200 700 700 700   500     120  500  350   150 500    1.4     goods
+              turns   hours  2400     1000 1400 0   0   0     1400    160  200  400  -200 200    3.5     buyers
+              stands  buyers 2400     1000 1400 0   0   0     1400    160  0    0     0   0      -       buyers
+old-stock     verdict reason received paid stock left once credits more use
+              unknown first  2400     900  -1100 400  1100 1500    -    -
+              stands  stock  3600     1000 -2200 400  2200 2600    0    0
+              stands  stock  4800     1100 -3300 400  3300 3700    0    0
+loan          verdict reason  received paid left outside put  own pushed unpaid ready credits more hours use growth payback
+              unknown first   1200     800  400  2100    2100 400 1700   1700   2100  400     -    -     -   -      -
+              pushed  outside 4800     3200 1600 0       0    0   0      100    0     1600    1200 1200  0   1200   1.75
+              stands  buyers  4800     3200 1600 0       700  700 0      0      700   900     0    0     0   0      -
+              turns   hours   6000     4000 2000 0       0    0   0      0      0     2000    400  400   0   400    1.75
+dear          verdict reason received paid left more hours use prices growth
+              unknown first  1200     800  400  -    -     -   -      -
+              lifted  prices 2400     1600 800  400  0     0   400    0
+lower-bid     verdict reason received paid left put own ready credits work more hours use  prices growth payback
+              unknown first  2400     1600 800  700 700 700   100     80   -    -     -    -      -      -
+              turns   hours  3300     2400 900  0   0   0     900     120  100  400   -300 0      100    7
+carried       verdict reason  received paid stock left put own pushed unpaid credits work more hours use payback
+              unknown first   0        400  400   0    400 0   400    400    -400    80   -    -     -   -
+              pushed  savings 1200     1000 300   500  300 300 0      200    200     40   500  0     500 -
+idle          verdict reason received paid left put own credits more growth payback idle
+              unknown first  2400     1600 800  700 700 100     -    -      -       0
+              stands  idle   2400     1600 800  0   0   800     0    0      -       700
+replaced      verdict reason received paid lost left put ready credits back  more  hours   use    spared growth payback losses
+              unknown first  3600     2500 0    1100 0   0     1100    0     -     -       -      -      -      -       0
+              slows   losses 3600     2500 1000 100  0   0     1100    -1000 -1000 0       -1000  0      -1000  -       1000
+              lifted  losses 2400     1700 0    700  0   0     0       700   600   -366.66 966.66 1000   -400   -       0
+              lifted  losses 3600     2500 0    1100 0   0     1100    0     400   350     50     400    0      -       0
+better-ship   verdict   reason received paid lost left put own saved pushed ready credits back more  hours use  spared growth payback
+              unknown   first  2400     1600 0    800  0   0   0     0      0     800     0    -     -     -    -      -      -
+              runs-down losses 1200     800  700  -300 0   0   0     0      0     400     -700 -1100 -400  -700 0      -1100  -
+              lifted    losses 1200     800  0    400  700 400 300   0      700   -1000   700  700   0     700  700    0      -
+              turns     hours  2400     1600 0    800  0   0   0     0      0     800     0    400   400   0    200    200    3.5
+sold-later    verdict   reason received paid stock lost left put own saved credits back more  hours use  spared growth
+              unknown   first  2400     1600 0     0    800  0   0   0     800     0    -     -     -    -      -
+              runs-down losses 1200     800  0     700  -300 0   0   0     -300    0    -1100 -400  -700 0      -1100
+              lifted    losses 1200     1600 800   0    400  800 400 400   -400    0    700   400   300  700    0
+              lifted    losses 2400     1600 0     0    800  0   0   0     800     0    400   0     400  400    0
+closed        verdict reason  received paid left more use spared growth
+              unknown first   2400     2100 300  -    -   -      -
+              lifted  service 2400     1600 800  500  500 500    0
+own-fuel      verdict reason received paid left credits work fees
+              unknown first  3600     2060 1540 1540    160  60
+two-haulers   verdict reason received paid left more hours use  growth
+              unknown first  1200     800  400  -    -     -    -
+              slows   use    1200     1000 200  -200 400   -600 -200
+water         verdict   reason received paid stock left credits back more prices growth
+              unknown   first  52       0    -40   12   52      -40  -    -      -
+              runs-down stock  52       0    -56   -4   52      -56  -16  -16    0
+unsure        verdict reason received paid left once credits gaps
+              unknown first  1200     800  400  0    400     0
+              unknown gaps   1200     800  400  -100 300     100
+unpriced      verdict reason received paid left more use growth
+              unknown first  1200     800  400  -    -   -
+              unknown price  1700     1000 700  300  300 300
+saved-up      verdict reason received paid left put  own saved pushed credits more hours growth payback
+              unknown first  2400     1600 800  0    0   0     0      800     -    -     -      -
+              stands  buyers 2400     1600 800  0    0   0     0      800     0    0     0      -
+              stands  buyers 2400     1600 800  1400 800 600   0      -600    0    0     0      -
+              turns   hours  4800     3200 1600 0    0   0     0      1600    800  800   800    1.75
+owners        verdict reason received paid lost left once outside put own pushed unpaid ready out credits back more hours use  growth
+              unknown first  1200     800  0    400  0    700     700 400 300    300    700   250 150     0    -    -     -    -
+              slows   losses 2400     1600 700  100  600  0       0   0   0      200    0     0   1400    -700 -300 400   -700 -300
+fitted        verdict reason received paid stock left put own ready credits back more use growth
+              unknown first  1200     900  100   400  100 100 100   300     0    -    -   -
+              stands  buyers 1200     800  0     400  0   0   100   400     0    0    0   0
+              stands  stock  1290     800  -100  390  0   0   0     490     -100 -10  -10 -10
+yard          verdict reason received paid stock left put own ready credits more hours growth payback
+              unknown first  1200     1100 300   400  400 400 300   0       -    -     -      -
+              stands  buyers 1200     800  0     400  50  50  450   350     0    0     0      -
+              turns   hours  2400     1600 0     800  0   0   0     800     400  400   400    1.125
+swap          verdict reason received paid stock left once put own pushed unpaid ready credits
+              unknown first  1200     800  85    485  700  785 485 300    300    785   400
+apart         verdict reason received paid left once put  own pushed credits
+              unknown first  1200     800  400  1500 1000 400 600    900
+licence       verdict reason received paid left credits claims more fees
+              unknown first  1200     870  330  260     70     -    70
+              stands  buyers 1200     870  330  400     -70    0    70
+loot          verdict reason received paid stock left once credits work more hours use  growth
+              unknown first  1200     800  0     400  0    400     40   -    -     -    -
+              turns   use    1235     800  0     435  0    435     40   35   0     35   35
+              slows   use    1500     1000 -100  400  100  500     80   -35  435   -470 -35
+across        verdict   reason  received paid stock left put  own pushed unpaid ready credits back work idle more hours use growth payback
+              unknown   first   0        800  800   0    1500 0   1500   1500   1500  -1500   0    0    0    -    -     -   -      -
+              runs-down costs   0        0    0     0    0    0   0      1500   0     0       0    0    0    0    0     0   0      -
+              pushed    savings 1200     0    -800  400  0    0   0      1100   0     1200    -800 208  0    400  0     400 400    -
+made          verdict reason received paid stock left put own ready credits back more use prices growth payback
+              unknown first  1200     1150 350   400  350 350 350   50      0    -    -   -      -      -
+              turns   use    1400     800  -140  460  0   0   0     600     -140 60   60  0      60     -
+unquoted      verdict reason received paid stock left put own credits back more hours use prices growth
+              unknown first  1200     1800 1000  400  1000 400 -600   0    -    -     -   -      -
+              lifted  prices 1200     0    -760  440  0   0   1200    -760  40   0    0   40     0
+half          verdict reason received paid left put  own ready credits more hours growth payback idle
+              unknown first  3600     2400 1200 1200 1200 1200 0       -    -     -      -       0
+              turns   hours  4800     3200 1600 0    0    0    1600    400  400   400    3       600
+corrected     verdict reason received paid left once put own pushed unpaid ready credits more prices
+              unknown first  1200     850  350  0    650 350 300    300    650   -300    -    -
+              lifted  prices 1200     800  400  0    0   0   0      0      0     400     50   50
+explained     verdict reason received paid stock left once put own credits gaps
+              unknown first  1200     900  100   400  0    100 100 300     0
+              stands  buyers 1210     800  0     410  0    0   0   410     0
+early         verdict reason  received paid left put  own saved pushed unpaid out credits more hours growth
+              unknown first   1200     800  400  0    0   0     0      0      100 300     -    -     -
+              pushed  savings 2400     1600 800  1300 800 300   200    200    0   -500    400  400   400
+leaks         verdict reason received paid stock lost left once credits back losses fees tolls tax
+              unknown first  2400     1720 60    1070 -330 -40  580     -950 1110   10   20    30
+planned       verdict reason received paid left put own ready more hours growth payback forecast
+              unknown first  1200     800  400  700 400 700   -    -     -      -       -
+              pushed  once   2400     1600 800  0   0   0     400  400   400    1.75    2
+fewer-guests  verdict reason received paid left more use spared growth
+              unknown first  2400     2200 200  -    -   -      -
+              turns   use    2400     2100 300  100  100 0      100
+""".strip().splitlines():
+    name = cells[:14].strip() or name
+    EXPECTED.setdefault(name, []).append(cells[14:].split())
 
 
 def held():
@@ -394,7 +379,7 @@ def held():
     lamps.make("lamp", 5, 5 * CR, ("crystal", 5))
     lamps.sell("lamp", 5, 12 * CR, "lamps", place="foundry")
     cases = {"ships": (base(), wide, {}), "idle": (two, wide, {}), "credits": (tied, wide, {"reserve": str(4400 * CR)}), "places": (base(), wide, {"most": (60, 40)}), "room": (base(), wide, {"most": (60, 41)}),
-             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 120, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
+             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 150, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {"keep": [{"item": "plate", "units": "30", **FOUNDRY}]}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
     for case, bids, more in cases.values():
         case.trips(1, each=more.pop("each", 12 * CR))
         case.close(bids=bids)
@@ -433,13 +418,13 @@ def row(name, item, place, units, amount):
 
 LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
 LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
-        "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
+        "replaced": [lot("ship:hauler-4", "hauler", 3, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
         "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "leaks": [lot("build-2", None, None, 0, 60, 0, None, replaces=60)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
 PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
-       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 2): [put("ship:hauler-4", "hauler", 2, 160, 700, 0, 700, True)]}
+       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 500), row("given", "fuel", "foundry", 20, 100)]}
 MISSING = {("unpriced", 2): [{"item": "spice", "place": "foundry", "side": "bid", "amount": "50000"}, {"item": "spice", "place": "foundry", "side": "ask", "amount": "-20000"}]}

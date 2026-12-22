@@ -6,10 +6,9 @@ use flow::scope::Scope;
 use flow::table::{self as flows, Line, Table};
 use ledger::chart::Element;
 use ledger::model::Journal;
-use ledger::policy::{Policy, Pools};
+use ledger::policy::Policy;
 use wire::R;
 use crate::dock::Homes;
-use crate::shape::parts;
 use crate::words::{span, title};
 pub use close::table::{Question, Trust};
 
@@ -18,6 +17,7 @@ const WORK: [&str; 3] = ["time:work", "time:travel", "time:wait"];
 const EQUIPMENT: &str = "held:service";
 
 pub type Spot = (String, String);
+type Used = BTreeMap<Spot, BTreeMap<String, i128>>;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Lump {
@@ -126,6 +126,7 @@ impl Open {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Sums {
     pub start: i128,
+    pub unexplained: i128,
     pub end: i128,
 }
 
@@ -137,7 +138,6 @@ pub struct Facts<'a> {
     pub aside: i128,
     pub owns: Sums,
     pub owners: i128,
-    pub unexplained: i128,
     pub gaps: i128,
     pub trail: i128,
     pub result: i128,
@@ -190,16 +190,19 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
         let job = jobs.entry(self::whose(&row.job)).or_default();
         match row.ship.as_ref().filter(|ship| ships.contains_key(*ship)) { Some(ship) => *job.hours.entry(ship.clone()).or_default() += row.ms, None => job.adrift += row.ms }
     }
-    let (shelves, service) = shelves(seen, policy, &table, &notes)?;
-    let (sold, bought) = deals(seen, policy)?;
+    let (sold, bought, used) = deals(seen, policy)?;
+    let (shelves, service) = shelves(seen, policy, &table, &notes, used)?;
     let (net, credits, claims) = (&books.net, &books.credits, claims(&books));
+    let [_, _, _, _, brought] = credits.flows;
+    let arrows = arrows(&table);
+    let unexplained = arrows.iter().filter(|row| row.unit == "cr" && row.word == "unexplained").map(|row| if row.inward { row.amount } else { -row.amount }).sum();
     let mut aboard: BTreeMap<(&str, &Option<String>), Vec<&flows::Lot>> = BTreeMap::new();
     for lot in table.lots.iter().filter(|lot| lot.kind == "job") { if let Some(trip) = notes.fed.get(lot.id.as_str()) { aboard.entry((*trip, &lot.job)).or_default().push(lot); } }
-    Ok(Facts { journal, policy, credits: Sums { start: credits.opening, end: credits.free + credits.restricted }, aside: credits.restricted,
-        owns: Sums { start: net.opening + net.brought_in, end: net.closing }, owners: net.contributed + net.distributed, unexplained: net.unidentified, gaps: table.gaps.credits_found - table.gaps.credits_missing + table.gaps.goods_found - table.gaps.goods_missing + table.gaps.older_explained,
+    Ok(Facts { journal, policy, credits: Sums { start: credits.opening + brought, unexplained, end: credits.free + credits.restricted }, aside: credits.restricted,
+        owns: Sums { start: net.opening + net.brought_in, unexplained: net.unidentified, end: net.closing }, owners: net.contributed + net.distributed, gaps: table.gaps.credits_found - table.gaps.credits_missing + table.gaps.goods_found - table.gaps.goods_missing + table.gaps.older_explained,
         trail: table.stock.iter().filter_map(|row| row.cost).sum(), result: net.result, repeats: books.result.repeatable,
         before: match &books.before { Some(before) => Some(before.repeatable + before.once), None => before(journal, policy)? },
-        hands: hands(&table, &notes), arrows: arrows(&table), trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, aboard.get(&(lot.id.as_str(), &lot.job)).map_or(&[], Vec::as_slice), &notes)).collect(), usually: usually(&table), ships,
+        hands: hands(&table, &notes), arrows, trips: table.lots.iter().filter(|lot| lot.kind == "run").map(|lot| trip(lot, aboard.get(&(lot.id.as_str(), &lot.job)).map_or(&[], Vec::as_slice), &notes)).collect(), usually: usually(&table), ships,
         shelves, service, gone: gone(&table, &notes), sold, bought, open: open(&books), claims, jobs, books })
 }
 
@@ -211,9 +214,15 @@ impl<'a> Facts<'a> {
     }
     pub fn turn(&self) -> &'static str { span(self.policy.turn.unwrap_or(self.policy.period.to - self.policy.period.from)).unwrap_or("turn") }
     pub fn free(&self) -> i128 { self.credits.end - self.aside - self.policy.reserve as i128 }
+    pub fn spare(&self, spot: &Spot) -> u64 {
+        let keep: u64 = self.policy.keep.iter().filter(|row| (&row.item, &row.place) == (&spot.0, &spot.1)).map(|row| row.units).sum();
+        self.shelves.get(spot).map_or(0, |shelf| shelf.units.saturating_sub(shelf.aside + shelf.away + keep))
+    }
 }
 
-fn whose(id: &Option<String>) -> String { id.clone().unwrap_or(SHARED.to_string()) }
+fn owner(id: &str) -> String { if id.is_empty() { SHARED } else { id }.to_string() }
+
+fn whose(id: &Option<String>) -> String { owner(id.as_deref().unwrap_or("")) }
 
 fn text(name: &Option<String>) -> String { name.clone().unwrap_or_default() }
 
@@ -285,8 +294,15 @@ fn gone(table: &Table, notes: &Notes) -> BTreeMap<String, i128> {
     out
 }
 
-fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Spot, Lump>)> {
-    let (mut sold, mut bought): (BTreeMap<Spot, i128>, BTreeMap<Spot, (i128, i128)>) = (BTreeMap::new(), BTreeMap::new());
+fn lies(seen: &Journal, cell: u32, apart: &[&str]) -> Option<Spot> {
+    let (own, class) = (seen.cells[cell as usize], seen.class(cell));
+    let item = seen.text(own.unit).strip_prefix("item:").filter(|_| class.element == Element::Held && !apart.contains(&class.code))?;
+    Some((item.to_string(), seen.text(own.at.place).to_string()))
+}
+
+fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Spot, Lump>, Used)> {
+    let (mut sold, mut bought, mut used): (BTreeMap<Spot, i128>, BTreeMap<Spot, (i128, i128)>, Used) = (BTreeMap::new(), BTreeMap::new(), Used::new());
+    let gone = |cell: u32| { let class = seen.class(cell); class.code == EQUIPMENT || class.element == Element::Out && !["out:lost", "out:missing"].contains(&class.code) };
     for entry in &seen.entries {
         if !seen.visible(entry, policy.period.to, policy.period.known)? || entry.effective <= Some(policy.period.from) { continue; }
         let ends = || entry.moves.iter().flat_map(|m| [(m.from, -(m.amount as i128)), (m.to, m.amount as i128)]).map(|(cell, amount)| (seen.cells[cell as usize], seen.class(cell), amount));
@@ -299,8 +315,17 @@ fn deals(seen: &Journal, policy: &Policy) -> R<(BTreeMap<Spot, u64>, BTreeMap<Sp
         for (cell, class, amount) in ends() {
             if class.line == "stock" && class.element == Element::Asset { if let Some(spot) = spots.get(seen.text(cell.at.item)) { bought.entry(spot.clone()).or_default().1 += amount; } }
         }
+        for m in &entry.moves {
+            let (spot, units) = match (lies(seen, m.from, &[EQUIPMENT]), lies(seen, m.to, &[EQUIPMENT])) {
+                (Some(from), to) if to.as_ref() != Some(&from) && (to.is_some() || gone(m.to)) => (from, m.amount as i128),
+                (None, Some(to)) if gone(m.from) => (to, -(m.amount as i128)),
+                _ => continue,
+            };
+            let job = [m.to, m.from].map(|cell| seen.cells[cell as usize].at.purpose).into_iter().find(|job| !job.is_none()).unwrap_or(entry.at.purpose);
+            *used.entry(spot).or_default().entry(owner(seen.text(job))).or_default() += units;
+        }
     }
-    Ok((sold.into_iter().map(|(spot, units)| (spot, size(units.max(0)))).collect(), bought.into_iter().filter(|row| row.1.0 > 0).map(|(spot, (units, cost))| (spot, Lump { units: size(units), cost })).collect()))
+    Ok((sold.into_iter().map(|(spot, units)| (spot, size(units.max(0)))).collect(), bought.into_iter().filter(|row| row.1.0 > 0).map(|(spot, (units, cost))| (spot, Lump { units: size(units), cost })).collect(), used))
 }
 
 fn arrows(table: &Table) -> Vec<Arrow> {
@@ -348,7 +373,7 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     for own in books.hours.iter().filter(|own| !own.ship.is_empty()) {
         out.insert(own.ship.to_string(), Ship { kind: own.kind.to_string(), place: own.place.to_string(), owned: size(own.owned), ..Ship::default() });
     }
-    for row in &table.assets {
+    for row in table.assets.iter().filter(|row| row.units > 0 && !row.id.is_empty()) {
         let flies = row.id.starts_with("ship:") || policy.ways.iter().any(|way| way.ship.as_ref() == Some(&row.kind));
         if !flies && !out.contains_key(&row.id) { continue; }
         let ship = out.entry(row.id.clone()).or_insert_with(|| Ship { kind: row.kind.clone(), owned: policy.period.to - row.since.max(policy.period.from), ..Ship::default() });
@@ -363,52 +388,41 @@ fn ships(policy: &Policy, books: &close::table::Table, table: &Table) -> BTreeMa
     out
 }
 
-fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
+fn shelves(seen: &Journal, policy: &Policy, table: &Table, notes: &Notes, used: Used) -> R<(BTreeMap<Spot, Shelf>, BTreeMap<String, i128>)> {
     let mut out: BTreeMap<Spot, (Shelf, i128)> = BTreeMap::new();
-    let (mut apart, mut service): (BTreeMap<String, i128>, BTreeMap<String, i128>) = (BTreeMap::new(), BTreeMap::new());
+    let mut service: BTreeMap<String, i128> = BTreeMap::new();
     for (at, amount) in seen.balances(policy.period.to, policy.period.known)?.into_iter().enumerate().filter(|row| row.1 != 0) {
         let (cell, class) = (seen.cells[at], seen.class(at as u32));
         let place = seen.text(cell.at.place).to_string();
         if class.line == "stock" && class.element == Element::Asset {
-            let item = seen.text(cell.at.item).to_string();
-            if policy.pools == Pools::Entity { *apart.entry(item).or_default() += amount; } else { out.entry((item, place)).or_default().0.cost += amount; }
+            out.entry((seen.text(cell.at.item).to_string(), place)).or_default().0.cost += amount;
         } else if class.element == Element::Held {
             let (kind, item) = seen.text(cell.unit).split_once(':').ok_or("Goods without a name lie on a shelf")?;
+            if kind == "item" && amount < 0 {
+                let last = seen.entries.iter().rev().find(|entry| entry.effective <= Some(policy.period.to) && entry.moves.iter().any(|m| m.from == at as u32)).map_or("", |entry| seen.text(entry.id));
+                return Err(format!("{last}: More {item} left {} than ever came: {}", if place.is_empty() { "a place without a name" } else { &place }, size(amount)));
+            }
             if class.code == EQUIPMENT { if kind == "item" { *service.entry(item.to_string()).or_default() += amount; } continue; }
             let (shelf, units) = out.entry((item.to_string(), place)).or_default();
             if kind == "unpriced" { shelf.unpriced += size(amount); continue; }
             *units += amount;
-            match class.code { "held:transit" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
+            match class.code { "held:transit" | "held:away" => shelf.away += size(amount), "held:reserved" => shelf.aside += size(amount), _ => {} }
         }
     }
-    for (item, cost) in apart {
-        let weights: Vec<u64> = out.iter().filter(|row| row.0.0 == item).map(|row| size(row.1.1)).collect();
-        for (row, part) in out.iter_mut().filter(|row| row.0.0 == item).zip(parts(cost, &weights)?) { row.1.0.cost = part; }
-    }
-    for row in &table.stock {
-        for (_, (shelf, _)) in out.iter_mut().filter(|own| own.0.0 == row.item && (row.place.is_none() || notes.home(&text(&row.place)) == own.0.1)) {
-            shelf.moved = shelf.moved.max(row.since);
-            shelf.used += size(row.used);
-            if row.used > 0 && shelf.by.is_empty() { shelf.by = whose(&row.by); }
-        }
+    for row in &table.stock { if let Some((shelf, _)) = out.get_mut(&(row.item.clone(), notes.home(&text(&row.place)))) { shelf.moved = shelf.moved.max(row.since); } }
+    for (spot, jobs) in used {
+        let Some((shelf, _)) = out.get_mut(&spot) else { continue };
+        shelf.used = size(jobs.values().sum::<i128>().max(0));
+        shelf.by = jobs.into_iter().filter(|row| row.1 > 0).min_by_key(|row| -row.1).map_or(String::new(), |row| row.0);
     }
     let old = still(seen, policy)?;
-    let shelves = out.into_iter().map(|((item, place), (shelf, units))| {
-        let units = u64::try_from(units).map_err(|_| format!("The books hold {units} {item} at {place}. More left than ever came"))?;
-        let still = old.contains(&(item.clone(), place.clone()));
-        Ok(((item, place), Shelf { units, still, ..shelf }))
-    }).collect::<R<BTreeMap<Spot, Shelf>>>()?;
-    Ok((shelves, service))
+    Ok((out.into_iter().map(|(spot, (shelf, units))| { let still = old.contains(&spot); (spot, Shelf { units: size(units), still, ..shelf }) }).collect(), service))
 }
 
 fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
     let (to, known) = (policy.period.to, policy.period.known);
     let since = policy.period.from.min(to.saturating_sub(policy.limits.idle));
-    let spot = |cell: u32| {
-        let own = seen.cells[cell as usize];
-        let item = seen.text(own.unit).strip_prefix("item:").filter(|_| ["held:free", "held:reserved"].contains(&seen.class(cell).code))?;
-        Some((item.to_string(), seen.text(own.at.place).to_string()))
-    };
+    let spot = |cell: u32| lies(seen, cell, &[EQUIPMENT, "held:transit", "held:away"]);
     let mut out: BTreeSet<Spot> = seen.balances(since, known)?.into_iter().enumerate().filter(|row| row.1 > 0).filter_map(|row| spot(row.0 as u32)).collect();
     for entry in &seen.entries {
         if !seen.visible(entry, to, known)? || entry.effective <= Some(since) { continue; }
@@ -420,13 +434,13 @@ fn still(seen: &Journal, policy: &Policy) -> R<BTreeSet<Spot>> {
 }
 
 fn open(books: &close::table::Table) -> Vec<Open> {
-    books.jobs.iter().map(|own| Open { lot: own.lot.to_string(), kind: if own.state == "unresolved" { own.state } else { own.kind }.to_string(), job: whose(&Some(own.purpose.to_string()).filter(|id| !id.is_empty())),
+    books.jobs.iter().map(|own| Open { lot: own.lot.to_string(), kind: if own.state == "unresolved" { own.state } else { own.kind }.to_string(), job: owner(own.purpose),
         party: own.party.to_string(), place: own.place.to_string(), pilot: own.actor.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0), due: None, amount: own.stake() }).collect()
 }
 
 fn claims(books: &close::table::Table) -> Vec<Open> {
     books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0).map(|own| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(),
-        job: whose(&Some(own.at.purpose.to_string()).filter(|id| !id.is_empty())), party: own.at.party.to_string(), place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0),
+        job: owner(own.at.purpose), party: own.at.party.to_string(), place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0),
         due: own.due, amount: own.late, ..Open::default() }).collect()
 }
 

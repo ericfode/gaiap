@@ -106,12 +106,11 @@ def moves(row):
 class Sums(Counter):
     def __init__(self):
         super().__init__()
-        self.now, self.first, self.last, self.loose = None, {}, {}, Counter()
+        self.now, self.by, self.loose = None, defaultdict(Counter), Counter()
 
     def __setitem__(self, way, size):
         if self.now is not None:
-            self.first.setdefault(way, self.now)
-            self.first[way], self.last[way] = min(self.first[way], self.now), max(self.last.get(way, 0), self.now)
+            self.by[way][self.now] += abs(size - self[way])
         super().__setitem__(way, size)
 
 
@@ -129,7 +128,7 @@ class Twin:
         for rank in range(len(self.entries)):
             self.follow(rank)
         self.pots, self.short, self.parts, self.opening = defaultdict(Counter), Counter(), [], []
-        self.births, self.touched, self.takers, self.latest, self.actors = [], {}, defaultdict(Counter), {}, defaultdict(set)
+        self.births, self.touched, self.used, self.latest, self.actors = [], {}, defaultdict(Counter), {}, defaultdict(set)
         self.play()
 
     def root(self, row):
@@ -364,14 +363,18 @@ class Twin:
         return Load(turn.lot, None, None) if turn.lot else NOBODY
 
     def shelve(self, turn):
-        if turn.kind == "cost":
-            return
         if turn.far and sum(self.pots[turn.far].values()) < DUST:
             self.touched[turn.far] = turn.rank
         if turn.near:
             self.touched[turn.near] = turn.rank
-            if turn.kind == "units" and turn.inside and turn.end not in LOSES:
-                self.takers[turn.near][turn.job] += turn.move.amount
+        shelf = lambda cell: (good(cell), cell.place) if spot(cell) == "goods" and code(cell) != "held:service" else None
+        useful = lambda cell: element(cell) == "Out" and ending(code(cell)) not in LOSES
+        near, far = self.real(turn)
+        if turn.kind == "units" and turn.inside and shelf(near) != shelf(far):
+            if shelf(near) and (spot(far) == "goods" or useful(far)):
+                self.used[shelf(near)][turn.job] += turn.move.amount
+            if shelf(far) and useful(near):
+                self.used[shelf(far)][turn.job] -= turn.move.amount
 
     def way(self, pot, owner):
         ends = pot.spot == "end"
@@ -549,11 +552,12 @@ def money(twin, out, turn, entry, opener):
     purse = lambda cell: code(cell) in ("asset:cash", "asset:restricted")
     move, gap, job = turn.move, turn.gap, turn.job
     if turn.kind == "cost":
-        change = (purse(move.far) - purse(move.near)) * move.amount
+        change, out.now = (purse(move.far) - purse(move.near)) * move.amount, None
         arrow(out, "cr", True, "kept", None, None, change)
         if not turn.inside:
             arrow(out, "cr", False, "opening", None, None, change)
             return
+        out.now = turn.rank
         near, far = twin.real(turn)
         if gap and gap.back and gap.rank is not None and (purse(gap.move.near) or purse(gap.move.far)):
             if gap.rank < twin.start:
@@ -615,39 +619,46 @@ def serves(twin, pot):
 
 
 def asset_of(pot):
-    return (pot.lot, None, None) if pot.lot else (None, pot.item, pot.place)
+    return (pot.lot, None, None) if pot.lot and pot.spot != "right" else (pot.lot, pot.item or line(pot.code), pot.place)
+
+
+def asset_told(row):
+    return (row["id"], None, None) if row["id"] and row["kind"] != "rights" else (row["id"], row["kind"], row["place"])
 
 
 def shelves(twin, out):
-    served = {asset_of(pot) for pot in twin.pots if serves(twin, pot)}
     for pot, labels in twin.pots.items():
         size = sum(amount for amount in labels.values() if amount > DUST)
         if pot.spot == "goods" and pot.code != "held:service" and size:
             out["stock", pot.item, pot.place, pot.lot, kind_of(pot)] += size
-            if kind_of(pot) == "units":
-                out["stock", pot.item, pot.place, pot.lot, "used"] += sum(twin.takers[pot].values())
-    full = {way[1:4] for way in out if way[0] == "stock"}
-    for pot, labels in twin.pots.items():
-        size = sum(amount for amount in labels.values() if amount > DUST)
-        if pot.spot == "stock" and size and (pot.item, pot.place, pot.lot) in full:
+        if pot.spot == "stock" and size:
             out["stock", pot.item, pot.place, pot.lot, "cost"] += size
-        if pot.spot == "plant" and size and asset_of(pot) in served:
+        if pot.spot in ("plant", "right") and size:
             out["asset", *asset_of(pot), "cost"] += size
+    for item, place in {way[1:3] for way in out if way[0] == "stock"}:
+        out["used", item, place] = sum(twin.used[item, place].values())
+
+
+def behind(page):
+    for row in page["went"]["rows"]:
+        leaves = row["from"] == ("credits" if row["unit"] == "cr" else "stock" if row["unit"].startswith("item:") else "budget")
+        yield ("went", row["unit"], row["to" if leaves else "from"], row["what"], row["job"], leaves), row
+    for row in page["jobs"]:
+        yield from ((("job", row["id"], side, one["name"], one["what"]), one) for side in ("received", "costs", "lost") for one in row[side])
+    for row in page["origins"]["rows"]:
+        yield from ((("end", row["key"], *(one[name] for name in ("end", "name", "what", "item", "job", "place", "lot"))), one) for one in row["ends"]["rows"])
 
 
 def flat(page):
     out = Counter()
+    for way, row in behind(page):
+        assert way not in out, f"{way} is told twice"
+        out[way] = int(row["amount"])
     for side in ("credits", "goods"):
         for word in ("Found", "Missing"):
             out["gap", side, word == "Missing"] += int(page["gaps"][side + word])
     out["gap", "older", None] += int(page["gaps"]["olderExplained"])
-    for row in page["went"]["rows"]:
-        leaves = row["from"] == ("credits" if row["unit"] == "cr" else "stock" if row["unit"].startswith("item:") else "budget")
-        out["went", row["unit"], row["to" if leaves else "from"], row["what"], row["job"], leaves] += int(row["amount"])
     for row in page["jobs"]:
-        for side in ("received", "costs", "lost"):
-            for one in row[side]:
-                out["job", row["id"], side, one["name"], one["what"]] += int(one["amount"])
         for side in ("result", "found", "missing", "stock", "work", "equipment"):
             out["job", row["id"], side] += int(row[side])
         for one in row["got"]:
@@ -673,19 +684,19 @@ def flat(page):
             for fate in ("sold", "passed", "lost", "missing", "held"):
                 counts(out, ("lot", row["id"], "gave", one["item"], one["place"], fate), one[fate], "units", "unpriced", "cost")
     for row in page["stock"]["rows"]:
-        counts(out, ("stock", row["item"], row["place"], row["lot"]), row, "units", "unpriced", "cost", "used")
+        counts(out, ("stock", row["item"], row["place"], row["lot"]), row, "units", "unpriced", "cost")
+        out["used", row["item"], row["place"]] += int(row["used"])
     for row in page["assets"]["rows"]:
-        out["asset", *((row["id"], None, None) if row["id"] else (None, row["kind"], row["place"])), "cost"] = int(row["cost"])
+        out["asset", *asset_told(row), "cost"] = int(row["cost"])
     for row in page["origins"]["rows"]:
         counts(out, ("origin", row["key"]), row, "opening", "added")
-        for one in row["ends"]["rows"]:
-            out["end", row["key"], one["end"], one["name"], one["what"], one["item"], one["job"], one["place"], one["lot"]] += int(one["amount"])
     return out
 
 
 def counts(out, key, row, *names):
     for name in names:
-        out[*key, name] += int(row[name] or 0)
+        assert (*key, name) not in out, f"{key} is told twice"
+        out[*key, name] = int(row[name] or 0)
 
 
 def turned(sums):

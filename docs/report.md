@@ -30,7 +30,7 @@ Lantern, 2 to 9 November 2026.
 700.00 earned this week. All of it can come again. The week before is not in the books.
 2,000.00 in the purse, as much as at the start. Nothing is free above your reserve of 2,000.00.
 6,100.00 is what you own at cost, 700.00 more than at the start.
-You can rely on this page. Everything was counted, and nothing is missing.
+You can rely on this page. Everything was counted, and nothing went missing.
 
 WHERE THE CREDITS WENT
   1,200.00 came in for plates.
@@ -44,8 +44,9 @@ WHAT EACH JOB EARNED
   A hauler usually earned 7.50 an hour. It was at work for 40 of 168 hours.
 
 DO WE CRAFT AT A LOSS?
-  No. 100 plates at Foundry added 140.00: they bring 560.00, the ore in them would have brought 320.00, and
-  the fees were 100.00. Buying them would have cost 300.00 more.
+  No. 100 plates at Foundry added 140.00: they would bring 560.00, the ore in them would have brought 320.00,
+  and the fees were 100.00. Buying them would have cost 300.00 more.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   1 hauler without work: hauler-3, for 8 hours. Usually it would have earned 60.00.
@@ -63,8 +64,8 @@ WHAT TO DO NEXT
 DOES IT GROW BY ITSELF?
   Nobody can say yet: this is the first week. 700.00 was left over.
   700.00 went into a hauler. Ships hold you back: a bid for 100 more plates at Aurora waits.
-  Second smelter costs 4,000.00, and nothing of it is saved. The rest takes 6 more weeks like this one, if
-  nothing else is bought.
+  4,000.00 is the price of Second smelter, and nothing of it is saved. The rest takes 6 more weeks like this
+  one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
   Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.
@@ -111,7 +112,7 @@ flowchart LR
 
 | Lever | When | Adds |
 |---|---|---|
-| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes |
+| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |
@@ -161,13 +162,13 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `whole` | The job with all `jobs` below it |
 | | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`, `no-record`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
 | `crafts` | `recipe` `item` `place` `job` `count` | What was made where, for whom, how often |
-| | `parts` `fees` `cost` `brings` | What went in, and what `parts` and product would bring |
+| | `parts` `fees` `cost` `brings` `from` | What went in, what `parts` and product would bring, and the sources of these prices |
 | | `adds` `raises` `saves` `loses` | `brings` − parts − `fees`. The same as a ratio in parts of 10,000. What buying would have cost more. `true` at a loss |
 | | `best` | The same if our own ways carry the goods to where they bring most: `amount` = `sales` − `chain`, the costs of the way. `short`: units that nobody takes |
-| `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way, and of unknown cost |
+| `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way or with a carrier, and of unknown cost |
 | | `gets` `brings` `from` | What it takes to get them again, what they would bring, and the sources of that price |
-| | `stillMs` `lastsMs` `usedBy` | Since the last move, how long they last at the present use, and who uses most |
-| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best |
+| | `stillMs` `lastsMs` `usedBy` | Since the last move. How long they last if as much leaves the place as in this period, losses apart. Who takes most |
+| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best and the sources of these prices, `from` |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |

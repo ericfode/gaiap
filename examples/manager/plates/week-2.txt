@@ -3,7 +3,7 @@ Lantern, 9 to 16 November 2026.
 1,200.00 earned this week. All of it can come again. That is 500.00 more than the week before.
 2,500.00 in the purse, 500.00 more than at the start. 500.00 is free above your reserve of 2,000.00.
 7,300.00 is what you own at cost, 1,200.00 more than at the start.
-You can rely on this page. Everything was counted, and nothing is missing.
+You can rely on this page. Everything was counted, and nothing went missing.
 
 WHERE THE CREDITS WENT
   2,400.00 came in for plates.
@@ -17,8 +17,9 @@ WHAT EACH JOB EARNED
   A hauler usually earned 8.33 an hour. It was at work for 40 of 168 hours.
 
 DO WE CRAFT AT A LOSS?
-  No. 200 plates at Foundry added 280.00: they bring 1,120.00, the ore in them would have brought 640.00, and
-  the fees were 200.00. Buying them would have cost 400.00 more.
+  No. 200 plates at Foundry added 280.00: they would bring 1,120.00, the ore in them would have brought
+  640.00, and the fees were 200.00. Buying them would have cost 400.00 more.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   1 hauler without work: hauler-4, for 8 hours. Usually it would have earned 66.67.
@@ -33,8 +34,8 @@ DOES IT GROW BY ITSELF?
   better use of them.
   700.00 went into a hauler. What you added the week before pays itself back in 1.4 weeks. Ore holds you back:
   you paid 2.00 each at Foundry and can get it for 1.00.
-  Second smelter costs 4,000.00, and 500.00 of it is saved. The rest takes 3 more weeks like this one, if
-  nothing else is bought.
+  4,000.00 is the price of Second smelter, and 500.00 of it is saved. The rest takes 3 more weeks like this
+  one, if nothing else is bought.
 
 WHAT TO FIND OUT FIRST
   Nobody recorded plates sold for Sell plates at Aurora. The goal is 200.

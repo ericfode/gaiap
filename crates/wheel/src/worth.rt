@@ -45,7 +45,6 @@ impl<'a> Left<'a> {
         self.worths.insert(thing, worth);
         match thing.0 {
             Change::Stock | Change::Raised => self.stock += worth.all(),
-            Change::Dropped => self.stock -= worth.all(),
             Change::Lost => self.lost += worth.all(),
             Change::Missing => self.once -= worth.all(),
             Change::Found | Change::Given | Change::Apart => self.once += worth.all(),
@@ -78,7 +77,7 @@ impl<'a, 'p> Scale<'a, 'p> {
             let short = |prices: &Prices| prices.gets(spot.0, spot.1, small(units.abs())?).map(|sum| sum.short);
             let (then, today) = (short(self.prices)?, short(today)?);
             let worth = if then > today { now.worths[thing] } else { self.thing(*thing, *units, &mut brought)? };
-            let sign = match thing.0 { Change::Stock | Change::Raised => 1, Change::Dropped | Change::Lost => -1, _ => 0 };
+            let sign = match thing.0 { Change::Stock | Change::Raised => 1, Change::Lost => -1, _ => 0 };
             if then > today { *out.missing.entry((spot, "ask")).or_default() += sign * worth.all(); }
             out.count(*thing, worth);
         }
@@ -91,23 +90,18 @@ impl<'a, 'p> Scale<'a, 'p> {
         let mut all = 0;
         for (line, deal) in lines {
             let spot = (line.item, line.place);
-            let traded = line.name == "goods" && deal.real();
-            match self.view.rate(side, spot) {
-                Some(rate) if traded => all += part(rate.amount, rate.units, deal.units),
-                known => {
-                    all += deal.amount;
-                    if traded && known.is_none() { *missing.entry((spot, side)).or_default() += if side == "bid" { deal.amount } else { -deal.amount }; }
-                }
-            }
+            let today = if line.name == "goods" { self.work.traded(side, spot) } else { Vec::new() };
+            let known = if today.is_empty() { Some(deal.amount) } else { self.view.priced(side, spot, &today) };
+            all += known.unwrap_or(deal.amount);
+            if known.is_none() { *missing.entry((spot, side)).or_default() += if side == "bid" { deal.amount } else { -deal.amount }; }
         }
         all
     }
 
-    fn thing(&self, (kind, _, spot): Thing<'a>, units: i128, brought: &mut Brought<'a>) -> R<Worth> {
+    fn thing(&self, (kind, lot, spot): Thing<'a>, units: i128, brought: &mut Brought<'a>) -> R<Worth> {
         let leaves = matches!(kind, Change::Fitted | Change::Built) || kind == Change::Stock && units < 0;
-        let worth = if kind == Change::Lost { self.replaced(spot, units.abs())? } else { self.worth(spot, units.abs(), leaves, brought)? };
-        let (again, old) = (worth.again, if kind == Change::Dropped { 0 } else { worth.old });
-        Ok(if units < 0 { Worth { again: -again, old: -old } } else { Worth { again, old } })
+        let worth = if kind == Change::Lost { self.replaced(spot, !lot.is_empty(), units.abs())? } else { self.worth(spot, units.abs(), leaves, brought)? };
+        Ok(if units < 0 { Worth { again: -worth.again, old: -worth.old } } else { worth })
     }
 
     fn worth(&self, spot: Spot<'a>, units: i128, leaves: bool, brought: &mut Brought<'a>) -> R<Worth> {
@@ -120,9 +114,9 @@ impl<'a, 'p> Scale<'a, 'p> {
         Ok(Worth { again: got, old: bids.amount as i128 + part(cost.amount.max(0), cost.units, bids.short as i128) })
     }
 
-    fn replaced(&self, spot: Spot<'a>, units: i128) -> R<Worth> {
+    fn replaced(&self, spot: Spot<'a>, anywhere: bool, units: i128) -> R<Worth> {
         let (mut got, mut short) = (0, small(units)?);
-        for (item, place) in self.prices.known().into_iter().filter(|(item, _)| item == spot.0) {
+        for (item, place) in self.prices.known().into_iter().filter(|(item, place)| item == spot.0 && (anywhere || place == spot.1)) {
             let there = self.prices.gets(&item, &place, small(units)?)?;
             if there.short < short || there.short == short && short < units as u64 && there.amount < got { (got, short) = (there.amount, there.short); }
         }
@@ -135,8 +129,7 @@ impl<'a, 'p> Scale<'a, 'p> {
         known.insert(spot, None);
         let mut all = Deal::default();
         if let Some(sold) = self.work.received.get(&Line { name: "goods", item: spot.0, place: spot.1 }).filter(|deal| deal.units > 0) {
-            let rate = self.view.rate("bid", spot).unwrap_or(*sold);
-            all = Deal { units: sold.units, amount: part(rate.amount, rate.units, sold.units) };
+            all = Deal { units: sold.units, amount: self.view.priced("bid", spot, &self.work.traded("bid", spot)).unwrap_or(sold.amount) };
         }
         for (lot, units) in self.work.uses.get(&spot).into_iter().flatten() {
             let Some(batch) = self.past.batches.get(lot).filter(|batch| batch.outs.values().any(|units| *units > 0)) else { continue };

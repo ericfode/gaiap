@@ -3,7 +3,7 @@ use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use wire::R;
 use crate::refs::Sum;
-use crate::roles::Spot;
+use crate::roles::{Spot, end};
 use crate::scope::{Kind, Scope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,6 +33,7 @@ pub struct Went<'a> {
     pub aimless: BTreeMap<(Sym, &'a str), Sum>,
     pub metrics: BTreeMap<(Sym, &'a str), i128>,
     pub actors: BTreeSet<(Sym, Sym)>,
+    pub used: BTreeMap<(&'a str, Sym, Sym), i128>,
 }
 
 pub fn read<'a>(scope: &Scope<'a>) -> Went<'a> {
@@ -43,6 +44,7 @@ pub fn read<'a>(scope: &Scope<'a>) -> Went<'a> {
             if scope.inside(rank) { went.act(scope, entry, m); }
             match scope.kind(m.to) {
                 Kind::Money => went.pay(scope, rank, index),
+                Kind::Goods if scope.inside(rank) => went.take(scope, rank, index),
                 Kind::Time => went.spend(scope, rank, entry, m),
                 Kind::Operator if scope.inside(rank) => went.think(scope, rank, entry, m),
                 Kind::Metric if scope.inside(rank) => went.reach(scope, entry, m),
@@ -88,6 +90,20 @@ impl<'a> Went<'a> {
         let far = if pays { to } else { from };
         let back = if pays { scope.class(far).element == Element::Revenue } else { scope.class(far).element == Element::Expense || scope.spot(far) == Spot::Job };
         self.point(scope, rank, far, scope.job(entry, m), pays != back, if back { -size } else { size });
+    }
+
+    fn take(&mut self, scope: &Scope<'a>, rank: usize, index: usize) {
+        let (entry, (from, to)) = (scope.entry(rank), scope.real(rank, index));
+        let (m, goods) = (&entry.moves[index], |cell: u32| scope.spot(cell) == Spot::Goods);
+        let shelf = |cell: u32| if goods(cell) && scope.class(cell).code != "held:service" { Some((scope.item(cell), scope.cell(cell).at.place)) } else { None };
+        let gone = |cell: u32| scope.class(cell).element == Element::Out && !end(scope.class(cell)).loses();
+        if shelf(from) == shelf(to) { return; }
+        let ((item, place), size) = match (shelf(from), shelf(to)) {
+            (Some(at), _) if goods(to) || gone(to) => (at, m.amount as i128),
+            (None, Some(at)) if gone(from) => (at, -(m.amount as i128)),
+            _ => return,
+        };
+        *self.used.entry((item, place, scope.job(entry, m))).or_insert(0) += size;
     }
 
     fn spend(&mut self, scope: &Scope<'a>, rank: usize, entry: &Entry, m: &Move) {

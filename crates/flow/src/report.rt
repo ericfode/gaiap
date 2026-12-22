@@ -1,10 +1,8 @@
 use std::collections::BTreeMap;
-use ledger::chart::CHART;
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::labels::{Part, Way};
 use crate::refs::{Seen, Sum};
-use crate::roles::names;
 use crate::scope::Scope;
 use crate::table::{Asset, Check, Facts, Finding, Gave, Got, Handed, Hours, Job, Line, Lot, Metric, Sold, Stock, Table, Took, Went, table};
 
@@ -115,12 +113,12 @@ fn gave(row: &Gave) -> J {
 }
 
 fn stock(row: &Stock) -> J {
-    obj(vec![("item", s(&row.item)), ("place", word(&row.place)), ("lot", word(&row.lot)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", row.cost.map(big).unwrap_or(J::Null)),
+    obj(vec![("item", known(&row.item)), ("place", word(&row.place)), ("lot", word(&row.lot)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", row.cost.map(big).unwrap_or(J::Null)),
         ("job", word(&row.job)), ("used", big(row.used)), ("by", word(&row.by)), ("sinceMs", clock(Some(row.since))), ("last", s(&row.last))])
 }
 
 fn asset(row: &Asset) -> J {
-    obj(vec![("id", known(&row.id)), ("kind", known(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
+    obj(vec![("id", known(&row.id)), ("kind", s(&row.kind)), ("place", word(&row.place)), ("units", big(row.units)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
         ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
 }
 
@@ -149,8 +147,7 @@ fn origins(facts: &Facts, most: usize) -> J {
 }
 
 pub fn end(facts: &Facts, way: &Way, sum: &Sum, more: Row) -> J {
-    let (name, what) = names(&CHART[way.class], way.detail, way.item);
-    let mut row = vec![("end", s(way.end.name())), ("name", s(name)), ("what", word(&facts.maybe(what))), ("item", word(&facts.maybe(way.item))), ("job", word(&facts.named(way.job))),
+    let mut row = vec![("end", s(way.end.name())), ("name", s(way.name)), ("what", word(&facts.maybe(way.what))), ("item", word(&facts.maybe(way.item))), ("job", word(&facts.named(way.job))),
         ("place", word(&facts.named(way.place))), ("lot", word(&facts.named(way.lot))), ("amount", big(sum.amount))];
     row.extend(more);
     with(row, &sum.refs.seen(facts.scope))

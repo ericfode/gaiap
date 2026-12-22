@@ -25,10 +25,6 @@ def split(total, weights):
     return out
 
 
-def nothing():
-    return [Fraction(0)] * 3
-
-
 def load(uses, chain, count):
     for source, item, place, units, amount, ship, hours in chain if count else ():
         row = uses[source, item, place, ship]
@@ -63,7 +59,7 @@ class Market:
         return sorted(out, key=lambda row: row[0])
 
     def fill(self, item, place, units, below=math.inf):
-        cost, left, uses = Fraction(0), units, defaultdict(nothing)
+        cost, left, uses = Fraction(0), units, defaultdict(lambda: [Fraction(0)] * 3)
         for each, most, chain in self.tiers(item, place):
             count = min(left, most) if each < below else 0
             cost, left = cost + each * count, left - count
@@ -106,7 +102,7 @@ class Market:
         steps += [("gets", rest - short, whole - sum(step[2] for step in steps))] if rest > short else []
         pile.asks = [(item, place, "ask", 0, units), *(row for row in self.asks if row[0] != item)]
         pile.ways = [way for way in self.ways if way["gives"][0] != item or item in (need[0] for need in way["needs"])]
-        shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(nothing)
+        shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(lambda: [Fraction(0)] * 3)
         for there in sorted({way["gives"][1] for way in pile.ways if way["gives"][0] == item}):
             for cost, _, chain in pile.tiers(item, there)[:1]:
                 shops += [(each, cost, source, there, depth, [use for use in chain if use[:3] != ("ask", item, place)]) for each, source, depth in self.buyers(item, there)]
@@ -251,9 +247,11 @@ class Twin:
         return [row for row in rows if row[0]]
 
     def open(self, item, place, price, depth):
+        there, higher = sum(row[1] for row in self.world.shelf[item, place]), sum(row[4] for row in self.world.quotes if row[:3] == (item, place, "bid") and row[3] > price)
+        depth -= min(depth, max(0, there - higher))
         full = Market(self.world, self.pace)
         market = next((market for market in (full, self.free) if market.tiers(item, place) and market.tiers(item, place)[0][0] < price), None)
-        if market is None:
+        if market is None or not depth:
             return
         units = depth - market.fill(item, place, depth, price)[1]
         _, _, uses = market.fill(item, place, units)
@@ -407,8 +405,9 @@ def differences(report, twin):
     same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
     same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
     shelves = {spot: (sum(row[1] for row in rows), sum(row[2] for row in rows)) for spot, rows in world.shelf.items() if rows}
-    same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],))) for spot, (units, cost) in shelves.items()},
-         {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"])) for row in report["stock"]["rows"]})
+    lasts = lambda units, used: (nearest(Fraction(units * 168 * HOUR, sum(used.values()))), min(used, key=lambda job: (-used[job], job))) if any(used.values()) else (None, None)
+    same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],)), *lasts(units, world.used[spot])) for spot, (units, cost) in shelves.items()},
+         {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"]), whole(row["lastsMs"]), row["usedBy"]) for row in report["stock"]["rows"]})
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
     same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})

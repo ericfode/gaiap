@@ -17,9 +17,9 @@ pub fn trust(facts: &Facts) -> J {
 pub fn result(facts: &Facts, shelves: &Shelves) -> J {
     let trust = facts.trust();
     obj(vec![("status", s(trust.status())), ("result", big(facts.result)), ("repeats", big(facts.repeats)), ("once", big(facts.result - facts.repeats)), ("before", maybe(facts.before)), ("more", maybe(facts.before.map(|before| facts.result - before))),
-        ("credits", obj(vec![("start", big(facts.credits.start)), ("received", big(sum(facts, true))), ("paid", big(sum(facts, false))), ("unexplained", big(trust.credits[0] - trust.credits[1])), ("end", big(facts.credits.end)),
+        ("credits", obj(vec![("start", big(facts.credits.start)), ("received", big(sum(facts, true))), ("paid", big(sum(facts, false))), ("unexplained", big(facts.credits.unexplained)), ("end", big(facts.credits.end)),
             ("setAside", big(facts.aside)), ("reserve", count(facts.policy.reserve)), ("free", big(facts.free()))])),
-        ("owns", obj(vec![("start", big(facts.owns.start)), ("result", big(facts.result)), ("owners", big(facts.owners)), ("unexplained", big(facts.unexplained)), ("end", big(facts.owns.end))])),
+        ("owns", obj(vec![("start", big(facts.owns.start)), ("result", big(facts.result)), ("owners", big(facts.owners)), ("unexplained", big(facts.owns.unexplained)), ("end", big(facts.owns.end))])),
         ("stock", obj(vec![("cost", big(shelves.cost)), ("brings", maybe(shelves.brings)), ("unknown", big(shelves.unknown))]))])
 }
 

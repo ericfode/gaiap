@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::write::big;
 use value::craft;
 use value::crafts::Craft;
@@ -15,8 +15,9 @@ pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
     J::Obj([vec![("status".to_string(), s(facts.trust().status())), ("usual".to_string(), list(usual, most))], fields].concat())
 }
 
-pub fn crafts(facts: &Facts, crafts: &[Craft], most: usize) -> J {
-    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: (crafts.len() - at) as i128, name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: craft(row) }).collect();
+pub fn crafts(facts: &Facts, crafts: &[Craft], from: &[BTreeSet<String>], most: usize) -> J {
+    let named = |row: &Craft, at: usize| { let J::Obj(fields) = craft(row) else { return J::Null }; J::Obj([fields, vec![("from".to_string(), J::Arr(from[at].iter().map(|name| s(name)).collect()))]].concat()) };
+    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: (crafts.len() - at) as i128, name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: named(row, at) }).collect();
     let J::Obj(fields) = list(rows, most) else { return J::Null };
     let sum = |part: &dyn Fn(&Craft) -> Option<i128>| maybe(crafts.iter().filter_map(part).reduce(|a, b| a + b));
     let unknown = crafts.iter().filter(|row| row.adds.is_none()).count() as u64;

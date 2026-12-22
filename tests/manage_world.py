@@ -1,6 +1,5 @@
 """Invent one week of a small faction at random, and keep beside it what really happened."""
 
-import json
 import random
 import sys
 from collections import defaultdict
@@ -31,10 +30,10 @@ class Job:
 class World:
     def __init__(self, seed):
         self.roll = random.Random(seed)
-        self.seed, self.events, self.now = seed, [], 0
+        self.seed, self.events, self.first = seed, [], seed % 2
         self.jobs, self.ships, self.shelf = {}, {}, defaultdict(list)
         self.hands, self.bought = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-        self.trips, self.sold, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), {}, [], [], set()
+        self.trips, self.sold, self.used, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), defaultdict(lambda: defaultdict(int)), {}, [], [], set()
         self.cash, self.gap, self.aside, self.owns = 0, 0, 0, 0
         self.build()
         self.purse = sum(sum(job.spent.values()) for job in self.jobs.values()) + self.aside + self.few(20, 3_000) * 100
@@ -71,7 +70,7 @@ class World:
         held = sum(row[1] for row in rows)
         assert units <= held and (units == held or len(rows) == 1), (self.seed, item, units, rows)
         for row in rows:
-            part = row[2] if units == held else half_up(row[2] * units, row[1])
+            part = row[2] if units == held else (2 * row[2] * units + row[1]) // (2 * row[1])
             count = row[1] if units == held else units
             if row[0] != job:
                 hand = self.hands[row[0], job, item, place]
@@ -79,6 +78,7 @@ class World:
                 hand[1] += part
             row[1], row[2], cost = row[1] - count, row[2] - part, cost + part
         self.shelf[item, place] = [row for row in rows if row[1]]
+        self.used[item, place][job] += units
         self.old.discard((item, place))
         return cost
 
@@ -92,7 +92,7 @@ class World:
 
     def ship(self, kind, since=0, job=None):
         name = f"ship:{kind}-{len(self.ships) + 1}"
-        self.ships[name] = {"kind": kind, "since": since, "until": 168, "here": True, "hours": defaultdict(int)}
+        self.ships[name] = {"kind": kind, "since": since or self.first, "until": 168, "here": True, "hours": defaultdict(int)}
         if job:
             self.pay(job, kind, PRICES[kind])
             self.jobs[job].kept += PRICES[kind]
@@ -126,10 +126,14 @@ class World:
             own.lost["raid"] += price + load
             own.lost_goods[self.ships[ship]["kind"]] += 1
             if sells:
-                own.lost_goods[sells[0]] += sells[2]
+                own.lost_goods[item] += units
+                self.used[item, "foundry"][job] -= units
             own.books -= cost + price + load
             own.kept += load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
+        elif sells and not price:
+            self.put(job, item, place, units, load + cost)
+            self.tell(f"{trip}-land", home, "yield", {"how": "landed", "goods": [good(item, units)], "to": {"place": place}, "final": True}, **{**at, "place": place})
         elif brings:
             item, units = brings
             self.put(job, item, "foundry", units, cost)
@@ -140,6 +144,7 @@ class World:
             own.books += units * price - load - cost
             self.sold[item, place][0] += units
             self.sold[item, place][1] += units * price
+            self.used[item, place][job] += units
             self.tell(f"{trip}-land", home, "yield", {"how": "landed", "goods": [good(item, units)], "to": {"place": place}, "final": True}, **{**at, "place": place})
             self.tell(f"{trip}-sale", home, "sell", {"goods": [good(item, units, units * price)], "by": [cash()], "from": {"place": place}}, **{**at, "place": place, "party": "vega"})
         else:
@@ -172,36 +177,28 @@ class World:
         return plates
 
     def build(self):
-        opening, plant = [], []
+        opening = []
         kinds = self.roll.sample(sorted(PRICES), self.few(1, 3))
         crew = lambda many, kind=None: [self.ship(kind or self.roll.choice(kinds)) for _ in range(many)]
         mines = {f"mine-{n}": (crew(self.few(1, 3)), self.few(4, 20), self.few(5, 30) * 2) for n in range(1, self.few(1, 3))}
         sellers = {f"sell-{n}": (crew(self.few(1, 2)), self.few(4, 24), self.roll.choice(["aurora", "borealis"]), self.few(700, 1_600)) for n in range(1, self.few(2, 3))}
-        fares = crew(self.few(1, 3)) if self.coin() else []
-        guards = crew(self.few(1, 2)) if self.coin() else []
-        outer = crew(self.few(1, 3)) if self.coin(0.6) else []
+        fares, guards, outer = (crew(self.few(1, most)) if self.coin(chance) else [] for most, chance in ((3, 0.5), (2, 0.5), (3, 0.6)))
         crew(self.few(0, 4))
-        for name in mines:
-            self.job(name, "make")
-        self.job("smelt", "make")
-        for name in sellers:
-            self.job(name, "earn")
         store = self.coin()
-        if store:
-            self.job("fuel-store", "support")
+        for name, aim in [*((name, "make") for name in (*mines, "smelt")), *((name, "earn") for name in sellers), *([("fuel-store", "support")] if store else [])]:
+            self.job(name, aim)
         if self.coin(0.4):
             self.put(SHARED, "ore", "foundry", old := self.few(5, 60) * 2, cost := old * self.few(50, 300))
             opening.append(good("ore", old, cost, place="foundry"))
         if self.coin(0.5):
             self.put(SHARED, "relic", "borealis", old := self.few(5, 40), cost := old * self.few(100, 900))
             opening.append(good("relic", old, cost, place="borealis"))
-        self.old = set(self.shelf)
-        plant = [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]
-        self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": plant}
+        self.old = set() if self.first else set(self.shelf)
+        self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]}
         if self.coin(0.4):
             self.claims.append(self.few(2, 40) * 1_000)
             self.opened["balances"].append({"as": "receivable", "lot": "claim-1", "party": "insurer", "amount": str(self.claims[0]), "dueMs": str(START + 24 * HOUR)})
-        self.tell("start", 0, "open", self.opened)
+        self.tell("start", self.first, "open", self.opened)
         if self.coin(0.4):
             self.bids.append(self.few(2, 30) * 1_000)
             self.aside += self.bids[0]
@@ -234,6 +231,9 @@ class World:
                     if self.ships[ship]["here"]:
                         self.job(name, aim).reached["trips"] += 1
                         self.fly(name, ship, hour, hours := self.few(5, longest), hours, earns=earns and self.few(*earns), lost=self.coin(risk))
+        units, (name, (ships, _, place, _)) = min(self.few(1, 60), sum(row[1] for row in self.shelf["plate", "foundry"])), self.roll.choice(sorted(sellers.items()))
+        if units and self.ships[ships[0]]["here"] and self.coin():
+            self.fly(name, ships[0], 162, 3, 3, sells=("plate", place, units, 0))
         if self.coin(0.4):
             self.job("fleet", "build")
             for _ in range(self.few(1, 2)):
@@ -248,7 +248,7 @@ class World:
                 job.pilots.add(f"clerk-{name}")
 
     def settle(self):
-        self.gap = self.roll.choice([0, 0, -1, 1]) * self.few(1, 1_900)
+        self.gap = self.roll.choice([0, 0, -1, 1]) * self.few(1, 1_900) * (1 - self.first)
         self.opened["balances"].append(cash(self.purse))
         self.owns = sum(int(row["amount"]) for rows in self.opened.values() for row in rows)
         self.tell("count", 168, "count", {"cash": [till(self.purse + self.cash - self.aside + self.gap)]}, actor="pilot-1")
@@ -302,13 +302,3 @@ class World:
             "quotes": [{"item": item, "place": place, "side": side, "price": str(price), "depth": str(depth), "atMs": end} for item, place, side, price, depth in self.quotes],
             "ways": [{"id": way["id"], "gives": spot(way["gives"]), "needs": [spot(row) for row in way["needs"]], "fees": str(way["fees"]), "ship": way["ship"], "hoursMs": ms(way["hours"]),
                       "most": None if way["most"] is None else str(way["most"])} for way in self.ways]}
-
-    def write(self, folder):
-        folder.mkdir(parents=True, exist_ok=True)
-        rows = sorted(enumerate(self.events), key=lambda row: (int(row[1]["effectiveMs"]), row[0]))
-        (folder / "events.ndjson").write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for _, row in rows))
-        (folder / "policy.json").write_text(json.dumps(self.policy()))
-
-
-def half_up(up, down):
-    return (2 * up + down) // (2 * down)

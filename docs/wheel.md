@@ -54,8 +54,8 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 |---|---|---|
 | Received | Goods and services that outsiders took, also those they will pay later | Their price |
 | − Paid | Fuel, fees, tolls, taxes, repairs, goods bought, also those we will pay later | What it cost |
-| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs | The least it takes to get it again |
-| − Lost | Ships, modules and stations that are gone | What it takes to replace them, else what they had cost |
+| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs. Lost units stand below | The least it takes to get it again |
+| − Lost | Ships, modules, stations and goods that are gone | What it takes to get them again, else what they had cost |
 
 | A unit of stock counts at | So |
 |---|---|
@@ -71,7 +71,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | | Rule |
 |---|---|
-| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something lost or used up is no part of it |
+| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
@@ -84,11 +84,11 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 |---|---|
 | More ship hours | Hours more × what the turn before left for each hour, before its losses and never below zero |
 | Other prices | Left over − the same goods at the prices of the turn before |
-| Better or worse use | The rest. `spared` in it is no growth: a loss that did not come again, or a promised service that was not given |
+| Better or worse use | The rest |
 
-**Growth** = difference − other prices − spared. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
+**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
 
-The prices of the turn before are, in this order: what it paid or got itself for the same goods at the same place, the quotes that were fresh at its end, the nearest quotes. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
+The prices of the turn before are, unit by unit and the best first: what it paid or got itself for the same goods at the same place, else the best quote that was fresh at its end, else the nearest one. More units than that count at the last of these prices or at the price of today, whichever is worse. So a lower bid that we reach only because we sell more is no change of prices. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
 
 ## The seven verdicts
 
@@ -115,7 +115,7 @@ flowchart LR
 | `runs down` | The largest of `costs`, `losses`, `stock` |
 | `slows` | The largest of `losses`, `prices`, `hours`, `use` |
 | `stands` | An addition is `idle`, the surplus is old `stock`, worse `prices` or `use` ate it, else what holds it back, or `same` without fresh quotes |
-| `lifted` | `prices`, `losses` that did not come again, a `service` not given, an addition stands `idle` |
+| `lifted` | `prices`, `losses` that did not come again or were made good, a `service` not given, an addition stands `idle` |
 | `pushed` | The larger of `outside` money and money that came `once`, like a prize. Without both `savings` |
 | `turns` | More `hours` or better `use` |
 
@@ -129,9 +129,10 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `loan` | One hauler flies. A loan of 2,100 buys three more. Later a fifth comes from what is left over | 400, 1,600, 1,600, 2,000 | `pushed`, `stands`, `turns` | Week 1: put in 2,100 = 400 own + 1,700 pushed. Unpaid after week 2: 1,700 − 1,600 = 100, after week 3: 0. Payback 2,100 ÷ 1,200 = 1.75 |
 | `saved-up` | Two haulers fly. Savings help to buy two more | 800, 800, 800, 1,600 | `stands`, `stands`, `turns` | Week 3: put in 1,400 = 800 own + 600 saved |
 | `dear` | Every price doubles | 400, 800 | `lifted` | +400, all of it other prices |
+| `lower-bid` | Vega takes only 200 plates a week for 12.00. The plates of a third hauler go for 9.00 | 800, 900 | `turns` | +100 = 40 hours more × 10.00 − 300 for the lower bid. Payback 700 ÷ 100 = 7, not 700 ÷ 400 |
 | `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
-| `replaced` | Three haulers fly. One is shot down and replaced, then three fly again | 1,200, 500, 1,200 | `slows`, `lifted` | Lost 700, put in 700 − 700 = 0. Then +700, all of it spared |
+| `replaced` | Three haulers fly, and the yard takes a rent of 100. A raid destroys one hauler and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,100, 100, 700, 1,100 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 1,100 − 700 = 400 that were missing without the hauler |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |
@@ -149,7 +150,7 @@ gaiap wheel journal.ndjson FOLDER/loan.policy.json
 
 ## What holds it back
 
-The best open bid is the one with the most `(bid − gets) × units`, if that is more than materiality. What lies there already is not missing: it serves the highest bid first. Credits in open orders are not free.
+The best open bid is the one with the most `(bid − gets) × units`, if that is more than materiality. What lies there already, beyond what `keep` wants, is not missing: it serves the highest bid first. Credits in open orders are not free.
 
 ```mermaid
 flowchart LR
@@ -180,10 +181,9 @@ flowchart LR
 | An entry at the border | Belongs to the turn that ends there |
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
 | A gap that is explained later | No longer counts in the turn in which it was found |
-| Average cost and prices | To the nearest hundredth |
-| What a trip or a job took | Shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
-| Hours at the old pace | Toward zero. The rest stays in use, so the three parts always add up |
-| Payback | Up, to a full part of 10,000 |
+| Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
+| What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours or one turn later, but not with the hours of additions |
+| Hours at the old pace, payback | Hours toward zero. The rest stays in use, so the three parts always add up. A payback goes up to a full part of 10,000 |
 
 ## What is proven
 

@@ -947,7 +947,8 @@
     "raises":null,
     "saves":null,
     "loses":false,
-    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]}
+    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]},
+    "from":["bid"]
    },
    {
     "recipe":"plate-from-ore",
@@ -964,7 +965,8 @@
     "raises":null,
     "saves":null,
     "loses":false,
-    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]}
+    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]},
+    "from":["bid","gets"]
    }
   ],
   "rest":null
@@ -976,9 +978,9 @@
    {"item":"fuel","place":"aurora","units":"72","setAside":"0","underWay":"0","unpriced":"0","cost":"28800","gets":"28800","brings":"28800","from":["gets"],"stillMs":"159180000","lastsMs":"797538462","usedBy":"night-route"},
    {"item":"plate","place":"foundry","units":"30","setAside":"0","underWay":"0","unpriced":"0","cost":"13750","gets":null,"brings":"27000","from":["bid"],"stillMs":"72780000","lastsMs":"152470588","usedBy":"sell-plates"},
    {"item":"fuel","place":"quarry","units":"30","setAside":"0","underWay":"0","unpriced":"0","cost":"12000","gets":"12000","brings":"12000","from":["gets"],"stillMs":"166380000","lastsMs":"199384615","usedBy":"mine-ore"},
-   {"item":"plate","place":"borealis","units":"10","setAside":"0","underWay":"0","unpriced":"0","cost":"5383","gets":"11000","brings":"10000","from":["bid"],"stillMs":"36780000","lastsMs":"78545455","usedBy":"sell-plates"},
+   {"item":"plate","place":"borealis","units":"10","setAside":"0","underWay":"0","unpriced":"0","cost":"5383","gets":"11000","brings":"10000","from":["bid"],"stillMs":"36780000","lastsMs":"86400000","usedBy":"sell-plates"},
    {"item":"fuel","place":"foundry","units":"20","setAside":"0","underWay":"0","unpriced":"0","cost":"8000","gets":null,"brings":null,"from":[],"stillMs":"72780000","lastsMs":"216000000","usedBy":"make-plates"},
-   {"item":"ore","place":"quarry","units":"200","setAside":"100","underWay":"0","unpriced":"0","cost":"8000","gets":"8000","brings":"8000","from":["gets"],"stillMs":"20580000","lastsMs":"192000000","usedBy":"haul-ore"},
+   {"item":"ore","place":"quarry","units":"200","setAside":"100","underWay":"0","unpriced":"0","cost":"8000","gets":"8000","brings":"8000","from":["gets"],"stillMs":"20580000","lastsMs":"216000000","usedBy":"haul-ore"},
    {"item":"water","place":"borealis","units":"6","setAside":"0","underWay":"0","unpriced":"0","cost":"6000","gets":null,"brings":null,"from":[],"stillMs":"33180000","lastsMs":"216000000","usedBy":"borealis-upkeep"},
    {"item":"ammo","place":"quarry","units":"60","setAside":"0","underWay":"0","unpriced":"0","cost":"3000","gets":null,"brings":null,"from":[],"stillMs":"241980000","lastsMs":"1296000000","usedBy":"quarry-watch"},
    {"item":"filter","place":"aurora","units":"2","setAside":"0","underWay":"0","unpriced":"0","cost":"1000","gets":null,"brings":null,"from":[],"stillMs":"58380000","lastsMs":"172800000","usedBy":"guest-water"}
@@ -987,7 +989,7 @@
  },
  "stuck":{
   "ships":{"rows":[],"rest":null},
-  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"]}],"rest":null},
+  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"],"from":["bid"]}],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[{"lot":"claim-1","kind":"claimed","job":"sell-plates","party":"insurer","place":null,"amount":"125000","ageMs":"396780000","quietMs":"321180000","dueMs":"1796817600000"}],"rest":null},
   "unfinished":{"rows":[],"rest":null},
@@ -1105,7 +1107,7 @@
     "more":null,
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"30","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"300"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
@@ -1201,13 +1203,12 @@
      "rest":null
     },
     "stock":{
-     "amount":"29800",
+     "amount":"37800",
      "rows":[
       {"line":"stock","item":"water","place":"aurora","units":"38","amount":"38000"},
       {"line":"stock","item":"ore","place":"foundry","units":"-200","amount":"-12000"},
       {"line":"stock","item":"fuel","place":"foundry","units":"24","amount":"9600"},
       {"line":"stock","item":"water","place":"borealis","units":"-9","amount":"-9000"},
-      {"line":"lost","item":"plate","place":null,"units":"-20","amount":"-8000"},
       {"line":"stock","item":"fuel","place":"quarry","units":"-20","amount":"-8000"},
       {"line":"stock","item":"ore","place":"quarry","units":"200","amount":"8000"},
       {"line":"stock","item":"plate","place":null,"units":"20","amount":"8000"},
@@ -1219,7 +1220,7 @@
      ],
      "rest":null
     },
-    "lost":{"amount":"150000","rows":[{"line":"lost","item":"hauler","place":"quarry","units":"1","amount":"150000"}],"rest":null},
+    "lost":{"amount":"158000","rows":[{"line":"lost","item":"hauler","place":"quarry","units":"1","amount":"150000"},{"line":"lost","item":"plate","place":null,"units":"20","amount":"8000"}],"rest":null},
     "left":"-177300",
     "once":{"amount":"1000","rows":[{"line":"old-stock","item":null,"place":null,"units":null,"amount":"1000"}],"rest":null},
     "outside":{"amount":"40000","rows":[{"line":"contributed","item":null,"place":null,"units":null,"amount":"40000"}],"rest":null},
@@ -1314,7 +1315,7 @@
     "paidOut":"0",
     "kept":{"amount":"-11200","credits":"-35000","claims":"0","debts":"-90000","goods":"0","toPutBack":"113800"},
     "hoursMs":"118800000",
-    "more":{"amount":"214000","hours":"0","use":"210000","prices":"4000","spared":"181000","growth":"29000"},
+    "more":{"amount":"214000","hours":"0","use":"210000","prices":"4000","spared":"195192","growth":"14808"},
     "payback":null,
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
@@ -1367,14 +1368,14 @@
     "more":{"amount":"-41900","hours":"-2224","use":"-35676","prices":"-4000","spared":"0","growth":"-37900"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"50","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"3200"},{"leak":"tolls","amount":"400"},{"leak":"tax","amount":"4500"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"200","used":"200","ratio":"10000","before":"10000","bought":"0","each":null,"back":null}],
-  "target":{"title":"A second smelter","price":"300000","saved":"515200","refill":"0","missing":"0","turnsLeft":"0","projection":true},
+  "target":{"title":"A second smelter","price":"300000","saved":"465200","refill":"0","missing":"0","turnsLeft":"0","projection":true},
   "lots":[
    {"lot":"drone-1","item":"drone","atMs":"1796102100000","price":"10000","replaces":"0","hoursMs":"0","more":"-192532"},
    {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","replaces":"0","hoursMs":"180000000","more":"-192532"},
@@ -1396,7 +1397,7 @@
    {"kind":"no-price","says":"Nobody wrote down a price for a filter at Aurora. The 2 there cost 10.00. Between your jobs it counts at its cost of 50.00 until then.","worth":"6000","place":"aurora","names":["filter"],"sinceMs":null,"whom":[]},
    {"kind":"no-price","says":"Nobody wrote down a price for water at Borealis. The 6 there cost 60.00.","worth":"6000","place":"borealis","names":["water"],"sinceMs":null,"whom":[]},
    {"kind":"unresolved","says":"The answer to a command over 40.00 was lost on 10 December. Did it happen?","worth":"4000","place":"quarry","names":["offer-ore"],"sinceMs":"1796941800000","whom":["pilot-2"]},
-   {"kind":"found","says":"31.00 is at Treasury that nobody booked. The last count before was on 5 December. Who brought it?","worth":"3100","place":"treasury","names":["mystery-2"],"sinceMs":"1796500800000","whom":["pilot-1","pilot-6","pilot-3"]},
+   {"kind":"found","says":"31.00 is at Treasury that nobody booked, counted on 7 December. The last count before was on 5 December. Who brought it?","worth":"3100","place":"treasury","names":["mystery-2"],"sinceMs":"1796500800000","whom":["pilot-1","pilot-6","pilot-3"]},
    {"kind":"no-purpose","says":"4.00 was booked without a job, in entry toll. What was it for?","worth":"400","place":null,"names":["toll"],"sinceMs":"1796832000000","whom":["pilot-4"]},
    {"kind":"no-result","says":"Nobody recorded sites for Search the deep field for ore. The goal is 1.","worth":null,"place":null,"names":["deep-search"],"sinceMs":null,"whom":["pilot-1"]},
    {"kind":"no-result","says":"Nobody recorded ships for Build a hauler ourselves. The goal is 1.","worth":null,"place":null,"names":["new-hauler"],"sinceMs":null,"whom":["pilot-1"]}

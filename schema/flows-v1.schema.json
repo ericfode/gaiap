@@ -136,15 +136,15 @@
     "shelf": {
       "type": "object", "additionalProperties": false, "required": ["item", "place", "lot", "units", "unpriced", "cost", "job", "used", "by", "sinceMs", "last"],
       "properties": {
-        "item": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/count"},
+        "item": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/count"},
         "unpriced": {"$ref": "#/$defs/count"}, "cost": {"$ref": "#/$defs/whole"}, "job": {"$ref": "#/$defs/word"}, "used": {"$ref": "#/$defs/signed"},
         "by": {"$ref": "#/$defs/word"}, "sinceMs": {"$ref": "#/$defs/count"}, "last": {"$ref": "#/$defs/name"}
       }
     },
     "asset": {
-      "type": "object", "additionalProperties": false, "required": ["id", "kind", "place", "cost", "job", "trip", "sinceMs", "last", "workedMs"],
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "place", "units", "cost", "job", "trip", "sinceMs", "last", "workedMs"],
       "properties": {
-        "id": {"$ref": "#/$defs/word"}, "kind": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "cost": {"$ref": "#/$defs/count"},
+        "id": {"$ref": "#/$defs/word"}, "kind": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/count"}, "cost": {"$ref": "#/$defs/count"},
         "job": {"$ref": "#/$defs/word"}, "trip": {"$ref": "#/$defs/word"}, "sinceMs": {"$ref": "#/$defs/count"}, "last": {"$ref": "#/$defs/name"},
         "workedMs": {"$ref": "#/$defs/count"}
       }
