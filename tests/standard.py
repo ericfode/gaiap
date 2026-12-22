@@ -2268,6 +2268,15 @@ class Examples(Text):
                  f'is "at most", because at Vega\'s price it is {guests} − {units} × {ask} = {up(guests - units * ask)} cr. The verdict is unknown. '
                  f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay. It is the same if the friend gives the water, with a receipt for {paid} cr.")
 
+    def test_607_a_friend_s_round_trip(self):
+        cost, sold, paid, back = 30, 10, 100, 60
+        shop, gain, none = sold - cost, undone(80, paid, back)["result"], undone(80, paid, paid)["result"]
+        self.assertEqual([shop + gain > 0, shop + none < 0], [True, True])
+        self.has("607", f"Vega pays the shop {sold} cr for water that cost {cost} cr: {sold} − {cost} = {up(shop)} cr. Then a friend buys 10 crates for {paid} cr, and sells them back two days later for {back} cr. "
+                 f"Nothing was sold, and the {paid} − {back} = {gain} cr are a gain ([317] (6)). {up(shop)[0]}{-shop} + {gain} = {up(shop + gain)} cr is \"at most\", because the friend set both prices. "
+                 f"With the same price both times nothing is gained, and the shop stands at {up(shop + none)} cr. The verdict is unknown.")
+        self.row("607", "A gain on what a related or unknown party sold back to the group ([317] (6))", "What that party had paid", "There is no gain")
+
     def test_607_to_and_fro(self):
         def reached(there, back, limit=7):
             return sum(units for _, units in there) - sum(units for day, units in back if any(0 < day - came <= limit for came, _ in there))

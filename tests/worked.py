@@ -1278,6 +1278,19 @@ class Reports(Books):
         self.assertEqual(self.favor("pilot-5", far=[2]), "pays")
         self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 
+    def test_607_a_friend_s_round_trip(self):
+        self.says(607, '−20 + 40 = +20 cr is "at most", because the friend set both prices.', "With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.",
+                  "| A gain on what a related or unknown party sold back to the group ([317] (6)) | What that party had paid | There is no gain |")
+        water = [buy("w", HOUR, "water", 10, 30, party="kestrel", purpose="shop"), sell("v", 2 * HOUR, "water", 10, 10, purpose="shop")]
+        found = {}
+        for party, back in (("kestrel", 60), ("pilot-5", 100), ("pilot-5", 60), ("stranger-1", 60)):
+            self.close(begins(1000, goods("crate", 10, 80, place="aurora")), *water, sell("s", DAY, "crate", 10, 100, party=party, purpose="shop"), buy("b", 3 * DAY, "crate", 10, back, party=party, purpose="shop"),
+                       count("c", 7 * DAY, 980 + 100 - back), shelf(crate=10, water=0), purposes=[purpose("shop", "standing", "earn")])
+            self.assertEqual(self.net(), cr(10 - 30 + 100 - back))
+            found[party, back] = self.both_ways("shop")
+        self.assertEqual([found.pop(("kestrel", 60)), found.pop(("pilot-5", 100))], [("pays", [20, 20], [20, 20]), ("costs", [-20, -20], [-20, -20])])
+        self.settles("E21", [*found.values()], [("unknown", [-20, 20], [-20, 20])] * 2)
+
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
         self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
         return [self.both_ways(name) for name in names]

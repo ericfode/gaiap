@@ -2009,9 +2009,10 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
 | A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
 | Goods that a related party sold or brought in below the independent price | The independent ask when they came | The cost has no limit |
+| A gain on what a related or unknown party sold back to the group ([317] (6)) | What that party had paid | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
-Ten ways in which a purpose looks better or worse than it is:
+Eleven ways in which a purpose looks better or worse than it is:
 
 | Case | It looks like | It is | Verdict |
 |---|---|---|---|
@@ -2019,6 +2020,7 @@ Ten ways in which a purpose looks better or worse than it is:
 | An order over two weeks | +30 cr in the second week | −10 cr since it began | `costs` |
 | A friend's price | +20 cr | −5 cr at Vega's price | `unknown` |
 | A friend's favor | +40 cr | −10 cr at Vega's price | `unknown` |
+| A friend's round trip | +20 cr | −20 cr without the friend | `unknown` |
 | To and fro | 3 × 10 crates brought | 10 crates have arrived | 20 are missing |
 | Bought too dear | +10 cr | −50 cr with what was written off | `costs` |
 | A forgotten purpose | +20 cr | −5 cr with the fuel | `unknown` |
@@ -2035,6 +2037,8 @@ Ten ways in which a purpose looks better or worse than it is:
 > **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Vega bids 35 cr for it. 60 − 40 = +20 cr is "at most", because at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.
 
 > **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay. It is the same if the friend gives the water, with a receipt for 10 cr.
+
+> **Example, a friend's round trip.** Vega pays the shop 10 cr for water that cost 30 cr: 10 − 30 = −20 cr. Then a friend buys 10 crates for 100 cr, and sells them back two days later for 60 cr. Nothing was sold, and the 100 − 60 = 40 cr are a gain ([317] (6)). −20 + 40 = +20 cr is "at most", because the friend set both prices. With the same price both times nothing is gained, and the shop stands at −20 cr. The verdict is `unknown`.
 
 > **Example, to and fro.** An order has to bring 30 crates to Borealis. It takes the same 10 crates there three times and back twice. 3 × 10 − 2 × 10 = 10 crates have arrived, and 30 − 10 = 20 are missing.
 
