@@ -230,6 +230,14 @@ case("302", "302-buy-order", "A buy order for 4 water at 10 cr with a fee of 1 %
      start(), ("begin", {"as": "bid", "cash": [till(40_40)]}, {**AURORA, "lot": "bid-1"}),
      ("buy", {"goods": [good("water", 2, 18_00)], "charges": [line("fee", 18)], "by": [line("escrow", 20_20)], "back": [cash(2_02)]}, {"lot": "bid-1", "party": "vega"}))
 
+case("302", "302-order-that-is-gone", "An officer sets 900 of 1,000 cr aside for a purchase, shows the receipt, cancels the order and takes the credits. The purse agrees with the books. The game lists no open order",
+     "The purse was counted: 1,000 - 900 = 100 cr. The order was counted too: 0 of its 900 cr are there",
+     {"cr equity:opening": -1000_00, "cr asset:cash place=treasury": 100_00, "cr equity:unidentified place=aurora lot=bid-1": 900_00,
+      "count memo:open:bid place=aurora lot=bid-1": 1, "count memo:contra lot=bid-1": -2, "count memo:counted place=aurora lot=bid-1": 1, "count memo:counted place=treasury": 1, "count memo:contra": -1,
+      "cr memo:counted place=treasury": 100_00, "cr memo:contra": -100_00},
+     start(1000_00), ("begin", {"as": "bid", "cash": [till(900_00)]}, {**AURORA, "lot": "bid-1"}),
+     ("count", {"cash": [till(100_00), {"lot": "bid-1", "amount": "0"}]}))
+
 case("303", "303-landed-cost", "10 units for 100 cr, fee 1, tax 3, freight 6", "Cost 100 + 1 + 3 + 6 = 110",
      {"cr equity:opening": -200_00, "cr asset:cash place=treasury": 90_00, "cr asset:stock place=aurora item=water": 110_00},
      start(200_00), ("buy", {"goods": [good("water", 10, 100_00)], "charges": [line("fee", 1_00), line("tax", 3_00), line("freight", 6_00)], "by": [cash()]}, AURORA))

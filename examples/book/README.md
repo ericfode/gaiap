@@ -60,6 +60,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 207 | Lantern has 100 cr and buys 10 ore for 40 cr. After a restart the 100 cr are back, and the ore is still there | The ore cost 40 cr. 100 − 60 = 40 cr are a one-time grant | [207-half-a-purchase](cases/207-half-a-purchase.ndjson) |
 | 301 | A trip and a meal are sold together for 90 cr. Alone they cost 80 and 20. The meal is served | Revenue 18, unearned 72 | [301-bundle](cases/301-bundle.ndjson) |
 | 302 | A buy order for 4 water at 10 cr with a fee of 1 % fills 2 at 9 cr | Paid 18.18, back 2.02, still set aside 20.20 | [302-buy-order](cases/302-buy-order.ndjson) |
+| 302 | An officer sets 900 of 1,000 cr aside for a purchase, shows the receipt, cancels the order and takes the credits. The purse agrees with the books. The game lists no open order | The purse was counted: 1,000 - 900 = 100 cr. The order was counted too: 0 of its 900 cr are there | [302-order-that-is-gone](cases/302-order-that-is-gone.ndjson) |
 | 303 | 10 units for 100 cr, fee 1, tax 3, freight 6 | Cost 100 + 1 + 3 + 6 = 110 | [303-landed-cost](cases/303-landed-cost.ndjson) |
 | 303 | Ore for 6 cr and gas for 3 cr come with one fee of 0.90 cr | Ore 0.90 × 6 ÷ 9 = 0.60, gas 0.30 | [303-one-fee](cases/303-one-fee.ndjson) |
 | 303 | A pool of 10 cost 60 cr and 4 of its units have no price. 5 are sold for 50 cr | Known cost 30, 2 of the 5 sold are unpriced, 2 stay | [303-unpriced-pool](cases/303-unpriced-pool.ndjson) |

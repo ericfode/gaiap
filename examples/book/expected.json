@@ -229,6 +229,18 @@
   "cr asset:stock place=aurora item=water": "1818",
   "cr equity:opening": "-10000"
  },
+ "302-order-that-is-gone": {
+  "count memo:contra": "-1",
+  "count memo:contra lot=bid-1": "-2",
+  "count memo:counted place=aurora lot=bid-1": "1",
+  "count memo:counted place=treasury": "1",
+  "count memo:open:bid place=aurora lot=bid-1": "1",
+  "cr asset:cash place=treasury": "10000",
+  "cr equity:opening": "-100000",
+  "cr equity:unidentified place=aurora lot=bid-1": "90000",
+  "cr memo:contra": "-10000",
+  "cr memo:counted place=treasury": "10000"
+ },
  "303-landed-cost": {
   "cr asset:cash place=treasury": "9000",
   "cr asset:stock place=aurora item=water": "11000",

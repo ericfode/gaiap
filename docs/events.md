@@ -655,7 +655,11 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | `evidence`, such as the answer of the game | `observed` | was checked |
 | No `evidence`: [somebody typed it](../examples/book/cases/203-typed-count.ndjson) | `asserted` | was not checked ([203](../STANDARD.md)). The difference is booked all the same |
 
-Ships, facilities, rights and policies are counted one by one, by their number: `{"item":"hauler","units":"1","lot":"ship-1"}`.
+| Counted | A line says | Why |
+|---|---|---|
+| A purse, a store, a hold | `{"place":"treasury","amount":"93700"}`, `{"item":"water","units":"20"}` | |
+| What an order, a job, a reserve or a posted mission holds | `{"lot":"bid-1","amount":"90000"}`, `{"item":"ore","units":"20","lot":"job-1"}` | It can be [cancelled and taken](../examples/book/cases/302-order-that-is-gone.ndjson), and the purse still agrees ([302](../STANDARD.md)) |
+| Ships, facilities, rights and policies, one by one, by their number | `{"item":"hauler","units":"1","lot":"ship-1"}` | |
 
 ```mermaid
 flowchart LR

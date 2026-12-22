@@ -2556,6 +2556,24 @@ class Unknown(Case):
                 counted = {key: value for key, value in balances(entries, {f"item:{item}"}).items() if "memo:" in key}
                 self.assertEqual(counted, {f"item:{item} memo:counted aurora {item} {lot}": units, f"item:{item} memo:contra {lot}": -units} if units else {})
 
+    def test_what_is_set_aside_is_counted_like_a_purse(self):
+        place = {"place": "foundry"}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 40, 4000)], "by": [CASH]}, place),
+                *(event(f"o-{word}", "begin", 2, {"as": word, "goods": [goods("ore", 10)], "from": place, **({"cash": [{"place": "treasury", "amount": "700"}]} if word != "ask" else {})},
+                        {**place, "lot": f"{word}-1"}) for word in ("ask", "job", "reserve", "contract"))]
+        count = lambda word, units, amount: event("n", "count", 5, {"goods": [goods("ore", units, lot=f"{word}-1")], **({"cash": [{"lot": f"{word}-1", "amount": str(amount)}]} if word != "ask" else {})})
+        for word, units, amount in (("ask", 0, 0), ("ask", 7, 0), ("job", 9, 700), ("job", 10, 0), ("reserve", 10, 700), ("reserve", 4, 650), ("contract", 0, 0), ("contract", 10, 800)):
+            with self.subTest(held_by=word, units=units, amount=amount):
+                before, after = (balances(self.book(some)) for some in (rows, [*rows, count(word, units, amount)]))
+                lost = 0 if word == "ask" else 700 - amount
+                changed = {key: after.get(key, 0) - before.get(key, 0) for key in sorted({*before, *after}) if after.get(key, 0) != before.get(key, 0) and "memo:" not in key}
+                goods_gone = {"cr asset:stock foundry ore": -100 * (10 - units), f"cr equity:unidentified foundry ore {word}-1": 100 * (10 - units),
+                              f"item:ore held:reserved foundry {word}-1": units - 10, f"item:ore out:missing foundry {word}-1": 10 - units} if units < 10 else {}
+                self.assertEqual(changed, {**goods_gone, **({f"cr asset:restricted foundry {word}-1": -lost, f"cr equity:unidentified foundry {word}-1": lost} if lost else {})})
+                marks = {key: amount for key, amount in after.items() if "memo:counted" in key}
+                self.assertEqual(marks, {f"count memo:counted foundry ore {word}-1": 1, **({f"item:ore memo:counted foundry ore {word}-1": units} if units else {}),
+                                         **({f"count memo:counted foundry {word}-1": 1} if word != "ask" else {}), **({f"cr memo:counted foundry {word}-1": amount} if amount else {})})
+
     def test_a_count_without_a_record_checks_nothing(self):
         count = lambda amount, evidence: event("c", "count", 2, {"cash": [{"place": "treasury", "amount": amount}]}, evidence=evidence)
         for amount, evidence, missing, basis in (("100000", False, 0, "asserted"), ("96000", False, 4000, "asserted"), ("96000", True, 4000, "observed")):
