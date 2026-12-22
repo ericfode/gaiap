@@ -1,0 +1,42 @@
+use std::cmp::Ordering;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Number {
+    digits: i128,
+    power: i32,
+}
+
+const LENGTH: i32 = 62;
+const SPARE: i32 = 64;
+const TRUST: i32 = 52;
+
+pub const NONE: Number = Number { digits: 0, power: 0 };
+
+pub fn number(digits: i128, power: i32) -> Number {
+    if digits == 0 { return NONE; }
+    let over = 128 - digits.unsigned_abs().leading_zeros() as i32 - LENGTH;
+    Number { digits: if over > 0 { digits >> over } else { digits << -over }, power: power + over }
+}
+
+pub fn whole(value: u128) -> Number { number(value as i128, 0) }
+
+impl Number {
+    pub const fn exact(digits: i128, power: i32) -> Number { Number { digits: digits << (LENGTH - 1), power: power - LENGTH + 1 } }
+    pub fn sign(self) -> i128 { self.digits.signum() }
+    pub fn less(self) -> Number { Number { digits: -self.digits, power: self.power } }
+    pub fn plus(self, other: Number) -> Number {
+        let (more, small) = if self.digits == 0 || other.digits != 0 && other.power > self.power { (other, self) } else { (self, other) };
+        if small.digits == 0 || more.power - small.power > SPARE { return more; }
+        let most = more.digits << (more.power - small.power);
+        let all = most + small.digits;
+        if all.abs() < most.abs() >> TRUST { NONE } else { number(all, small.power) }
+    }
+    pub fn minus(self, other: Number) -> Number { self.plus(other.less()) }
+    pub fn times(self, other: Number) -> Number { number(self.digits * other.digits, self.power + other.power) }
+    pub fn over(self, other: Number) -> Number { number((self.digits << SPARE) / other.digits, self.power - other.power - SPARE) }
+    pub fn against(self, other: Number) -> Ordering { self.minus(other).digits.cmp(&0) }
+    pub fn floor(self) -> u128 {
+        let digits = self.digits.max(0) as u128;
+        if self.power >= 0 { digits << self.power.min(SPARE) } else { digits >> (-self.power).min(127) }
+    }
+}
