@@ -530,15 +530,15 @@ def ten_answers():
 
 @drawn("| Lever | Adds a week |")
 def two_levers():
-    opening, other = [next(row for row in REPORT["levers"]["rows"] if row["do"] == word) for word in ("open", "move")]
-    adds, needs, instead = money(opening, "adds", "credits") + money(other, "adds")
-    return dict(zip(table("| Lever | Adds a week |"), [[adds, needs, int(opening["units"]) + WEEKS[1].moved("out:sold", "item:plate")], [instead, adds - instead]]))
+    opening, other = [next(row for row in REPORT["levers"]["rows"] if row["kind"] == kind) for kind in ("open", "move")]
+    (first, needs), (second, still) = [[*money(row, "adds"), *money(row["needs"], "credits")] for row in (opening, other)]
+    return dict(zip(table("| Lever | Adds a week |"), [[first, needs, int(opening["units"]) + WEEKS[1].moved("out:sold", "item:plate")], [second, still, first - second]]))
 
 
 @case(5)
 def one_bid(last, once):
-    units = {row["id"]: int(row["units"]) for row in REPORT["levers"]["rows"] if row["item"] == "plate" and row["shares"]}
-    same([*units.values(), sum(units.get(step["lever"], 0) for step in REPORT["levers"]["plan"]["steps"])], [last, last, once])
+    units = {row["name"]: int(row["units"]) for row in REPORT["levers"]["rows"] if "bid" in [shared["what"] for shared in row["shares"]]}
+    same([*units.values(), sum(int(row["units"]) for row in REPORT["levers"]["plan"]["levers"] if row["lever"] in units)], [last, last, once])
 
 
 @told("**Do:** Ask what of it repeats")
