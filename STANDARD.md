@@ -564,12 +564,15 @@ flowchart LR
 **Old evidence is shown, but it decides nothing.**
 
 1. Every count, price, roster and capacity in a report carries the time it was seen.
-2. Its age is the time between that moment and the moment it is used for: the end of the period for a count, the decision time for a plan.
+2. Its age is the time between that moment and the moment it is used for, whichever comes first. That is the end of the period for a count, and the decision time for a plan.
 3. The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.
 4. What is older than the limit is stale. Treat it like something missing: it cannot support a verdict ([505], [607]), a write-down ([306]) or an independent price ([403]).
 5. Show stale evidence with its age.
+6. A count soon after the end is as good as one soon before it. Compare it with the books of its own moment. For the amount at the end, take off what moved in between. A difference is booked when it was counted ([203]), and the report names it ([806] (3)).
 
 > **Example.** The period ends on day 7 at 24:00. The tank was counted on day 7 at 12:00. Its age is 24 − 12 = 12 hours, so it counts. A price from day 5 at 24:00 is 48 hours old, so it is stale. With a limit of three days, 3 × 24 = 72 hours, and a reason it would count.
+
+> **Example, counted after the end.** Somebody looks into the tank on day 8 at 00:05 and finds 8 water. 2 of them came in since the end, so 8 − 2 = 6 were there at the end. The books say 6 as well, and nobody has to count twice.
 
 ### 207 · Epochs, resets, rollbacks and new versions
 
@@ -813,6 +816,7 @@ flowchart LR
 7. Fuel is used when the trip starts, because the game takes all of it then. Ammunition is used when fired, a mine when laid.
 8. Moving goods from "for use" to "for sale", or back, is dated and named in the notes. It never changes their cost.
 9. A job whose product is for sale is tested like the product: what the bids that are left would bring for it, less fees, tax, freight and what the job still costs. If that is below what the job has cost so far, write the difference off (`asset:wip → expense:impairment`).
+10. Used at a place is what was consumed there, went into a job or into service, or was carried on and not brought back. No place counts more than the whole group used up: ore that is carried away and sold was not used.
 
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
 |---|---:|---:|---:|
@@ -825,7 +829,7 @@ Write off 48 − 36 = 12. Carry 80 − 12 = 68, of which 32 are not tested.
 
 > **Example, a bid elsewhere.** 10 plates that cost 80 cr lie at Quarry. Vega bids 9 cr at Aurora. The last sale there paid a fee of 5 %, and the way costs 9.50 cr. The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off. If nobody knows what the way costs, they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.
 
-> **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested".
+> **Example, for use.** 1,000 plates that cost 3,000 cr are declared for use. The last three periods used 20, 30 and 10, and there is no floor. So 20 + 30 + 10 = 60 plates are for use. The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested". Had 500 more been carried to Borealis and sold there, it would still be 60. Had Borealis used up 40 of them, it would be 60 + 40 = 100.
 
 > **Example, a job.** A job for 10 plates has cost 70 cr and still needs 5 cr. The bids would bring 60 cr. That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.
 
@@ -1248,7 +1252,7 @@ flowchart TD
 6. Print the price, its place, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
 8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth.
-9. To book an event, take the newest price seen up to its time. To test it afterwards, take the one nearest to its time, before or after. Neither may be further away than [206] allows.
+9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, or to the end of the period, before or after. Of two equally near, the earlier counts. Neither may be further away than [206] allows.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
 
 | Who needs it | For what | Which prices |
@@ -2105,7 +2109,7 @@ The verdict changes, so 5 cr are material here.
 
 1. Fix in the policy how long a period is, and how long after its end evidence is still let in. Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).
 2. Print the lowest free cash and the lowest stock of each critical item inside the period, with their times.
-3. List what happened between the end of the period and the knowledge cutoff and matters for it: large deals that were undone, loans repaid, goods that came back or went back, ships lost.
+3. List what happened between the end of the period and the knowledge cutoff and matters for it: large deals that were undone, loans repaid, goods that came back or went back, ships lost, counts that found something else than the books.
 4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
 5. Print how many entries, and how many credits, were admitted after the end of the period. Print which corrections ([204]) had been observed before the cutoff of the report they correct. Somebody knew, and the report did not say so.
 6. Choose an end at which somebody else counts for you.
@@ -3002,7 +3006,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A first count completes the opening | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, and when to issue again | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
-| [206] | State the age | One day, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
+| [206] | State the age | One day before or after, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
 | [207] | none | Reset, rollback of an event or of one side of it, new version, swap | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
 
 ### Section 300
@@ -3014,7 +3018,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [303] | Moving average, missing costs disclosed | Pool per place, fixed for an epoch, unpriced units travel with the pool | Opening. Split old pools by count, at the old average | 5 units are sold, 2 of them without a cost, and the profit looks certain |
 | [304] | Cost of fuel and labor to output | A trip lot, shared by [403.1], credits take part | Forward | Ore that "cost nothing" makes a trip of 50 cr look like profit |
 | [305] | Overhead at normal production | The formula, and what to do without a normal | Forward | With 8 of 12 runs done, 20 of 60 cr of idle rent hide in the goods |
-| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up. Undeclared stock is for sale, and "for use" covers three periods of use. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
+| [306] | Lower of cost and net proceeds | Pool by pool, only as deep as the bids, less fee, tax and the way there, never written up. Undeclared stock is for sale, and "for use" covers three periods of use by the group. A job is tested like its product | Opening. Test once at the switch | 6 of 10 plates have a bid. 12 cr of loss and 32 cr that nobody tested stay hidden |
 | [307] | Wear by a supported life | Only by a rule others can check. No life, no wear. Ready when it first works | Forward. Stop wear without a rule, keep what was charged | A hull written off over an invented 30 days shows a cost nobody has |
 | [308] | Custody apart from ownership | Freight to an own place is cost, to a buyer it is expense. What comes back costs no more than when it left | Forward | 4 crates that went out and came back cost 20.20 cr instead of 12 |
 | [309] | A payout cannot cancel a loss | Own wreck is lost, recovery at the old cost, cause on every loss | Forward | 110 cr lost and 60 cr paid read as a loss of 110 − 60 = 50 cr |

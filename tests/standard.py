@@ -756,6 +756,17 @@ class Examples(Text):
                  f"With a limit of three days, 3 × 24 = {3 * 24} hours, and a reason it would count.")
         self.assertTrue(end - price <= 3 * 24)
 
+    def test_206_counted_after_the_end(self):
+        found, came = 8, 2
+        self.has("206", f"Somebody looks into the tank on day 8 at 00:05 and finds {found} water. {came} of them came in since the end, so {found} − {came} = {found - came} were there at the end. "
+                 f"The books say {found - came} as well")
+        pick = random.Random(206)
+        for _ in range(500):
+            moves, end, seen = [(pick.randrange(1, 40), pick.randrange(-3, 4)) for _ in range(6)], 20, pick.randrange(1, 40)
+            books = lambda moment: 50 + sum(units for time, units in moves if time <= moment)
+            between = sum(units * (1 if seen > end else -1) for time, units in moves if min(seen, end) < time <= max(seen, end))
+            self.assertEqual(books(seen) - between, books(end))
+
     def test_207_bridge_and_swap(self):
         closing, wiped, granted = 212, 150, 30
         self.row("207", "Closing net assets, old epoch", closing)
@@ -837,6 +848,10 @@ class Examples(Text):
         covered = min(units, max(sum(used), floor))
         self.has("306", f"{units:,} plates that cost {units * price:,} cr are declared for use. The last three periods used {used[0]}, {used[1]} and {used[2]}, and there is no floor. "
                  f"So {used[0]} + {used[1]} + {used[2]} = {covered} plates are for use. The other {units - covered}, {units - covered} × {price} = {(units - covered) * price:,} cr, are printed")
+        here, carried, there = sum(used), 500, 40
+        counts = lambda elsewhere: min(here + carried, here + elsewhere)
+        self.assertEqual([counts(0), counts(there)], [here, here + there])
+        self.has("306", f"Had {carried} more been carried to Borealis and sold there, it would still be {counts(0)}. Had Borealis used up {there} of them, it would be {here} + {there} = {counts(there)}.")
 
     def test_306_write_down(self):
         units, cost, wanted, bids = 10, 80, 6, 36
@@ -2039,6 +2054,18 @@ class Examples(Text):
         lost = [max(cost - (bids - bids * fee // 100 - less), 0) for less in (way, 0)]
         self.assertEqual(lost, [400, 0])
         self.has("306", "The plates would bring 90 − 4.50 − 9.50 = 76 cr, so 80 − 76 = 4 cr are written off.", 'they bring "at most" 90 − 4.50 = 85.50 cr, and nothing is written off.')
+
+    def test_403_the_nearest_price(self):
+        self.has("403", "take the newest price seen up to its time. Nothing seen later changes it.", "before or after. Of two equally near, the earlier counts.")
+        booked = lambda seen, at: max((time for time in seen if at - 24 <= time <= at), default=None)
+        tested = lambda seen, at: min((time for time in seen if abs(time - at) <= 24), key=lambda time: (abs(time - at), time), default=None)
+        pick = random.Random(403)
+        for _ in range(500):
+            seen, at = pick.sample(range(200), 5), 100
+            later = seen + [pick.randrange(at + 1, 200)]
+            self.assertEqual(booked(seen, at), booked(later, at))
+            self.assertEqual(tested(seen, at), tested(sorted(seen), at))
+        self.assertEqual([tested([90, 110], at), tested([90, 109], at), tested([75, 125], at)], [90, 109, None])
 
     def test_403_two_places(self):
         units, paid, here, far = 10, 10, 6, 2

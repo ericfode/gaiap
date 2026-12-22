@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 310 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 31 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 35 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -367,6 +367,8 @@ Every command of the public API description of 21 December 2026 was held against
 | P42 | At which place, and at which moment, is an independent price taken? | Implementer | One table for all uses. The place comes first, and nothing seen later books an event | [403] | settled, needs code |
 | P43 | The best bid is ten jumps away. What would the goods bring? | Implementer, lender | The bid less fee, tax and the way. What nobody knows is left out, and the report says "at most" | [306], [403] | settled, needs code |
 | P44 | The same ore lies cheap at the mine and dear on the shelf. Which of it does a bid cover? | Implementer, lender | Pool by pool, the dearest units first. Each takes the best bids that are left | [306] | settled, needs code |
+| P45 | A tank is counted and a bid is seen five minutes after the end. Do they count? | Small operator, implementer | Before or after, up to the limit. A count is compared with the books of its own moment | [206], [403], [806] | settled, needs code |
+| P46 | Is what was carried on, or went into a job, "used" at a place? | Implementer, lender | Yes, less what came back, and never more than the whole group used up | [306] | settled, needs code |
 
 ## The leader asks, the report was silent
 
@@ -515,6 +517,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D52 | The price beside a friend's cheap offer, `close` and `flow` | The asks at the place of the purchase first, then those of other places | The cheapest ask of any place | [403], [607] | settled, needs code |
 | D53 | Stock for sale at the close, `close` | The bids less fee, tax and the way. What nobody knows is left out, and the report says "at most" | It compares the bids as they stand and says nothing | [306], [403] | settled, needs code |
 | D54 | Stock at several places, `close` | Each pool is tested by itself, the dearest first | It tests the average of all places, so cheap ore at the mine hides dear ore on the shelf | [306] | settled, needs code |
+| D55 | A count and a bid soon after the end, `close` | They count like those before it, up to the limit | It does not see them: nobody counted, and there is no price | [206], [403] | settled, needs code |
+| D56 | What was used at a place, `close` and `flow` | Never more than the whole group used up | All that was carried away counts, even if it was sold | [306], [607] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

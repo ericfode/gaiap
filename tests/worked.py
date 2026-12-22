@@ -486,6 +486,15 @@ class Reports(Books):
         bid = next(row for row in self.statement["values"] if row["item"] == "water")["bids"][0]
         self.assertEqual([tank["ageMs"], tank["state"], bid["ageMs"], bid["stale"]], [str(12 * HOUR), "agrees", str(48 * HOUR), True])
 
+    def test_206_counted_after_the_end(self):
+        self.says(206, "2 of them came in since the end, so 8 − 2 = 6 were there at the end.")
+        late = 7 * DAY + HOUR // 12
+        seen = event("c", "count", late, {"goods": [goods("water", 8)]}, place="aurora")
+        self.close(begins(1000), buy("b", HOUR, "water", 6, 60), buy("more", late - 1, "water", 2, 20), seen, quotes=[quote("water", "bid", 9, 8, late)])
+        [row] = [row for row in self.statement["values"] if row["item"] == "water"]
+        self.assertEqual(row["units"], "6")
+        self.settles("D55", [[count["state"] for count in self.statement["counts"] if count["unit"] == "item:water"], row["covered"]], [["agrees"], "6"])
+
     def test_316_the_most_that_promises_could_cost(self):
         self.says(316, "| Together: 3,300 + 300 + 500 | 4,100 |")
         package = [event(f"p{most}", "begin", DAY, {"as": "custody", "goods": [goods("glass", 5)], "exposed": str(cr(most))}, lot=f"package-{most}", place="hold", party="vega") for most in (3300, 300, 500)]
@@ -552,6 +561,21 @@ class Reports(Books):
         [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
         self.assertEqual([row["units"], row["cost"]], ["1000", str(cr(3000))])
         self.settles("D37", row["untested"], "940")
+
+    def test_306_what_is_carried_away_and_sold(self):
+        self.says(306, "it would still be 60. Had Borealis used up 40 of them, it would be 60 + 40 = 100.")
+        week, left = 7 * DAY, []
+        for there in (0, 40):
+            rows = [begins(1000, goods("plate", 1560, 4680, place="aurora"))]
+            rows += [use(f"u{number}", number * week + DAY, "plate", units, "supplies") for number, units in enumerate((20, 30, 10))]
+            rows += [begin("out", 2 * week + 2 * DAY, "run", "haul-1", "aurora", goods("plate", 500)), event("in", "yield", 2 * week + 3 * DAY, {"how": "landed", "goods": [goods("plate", 500)], "to": {"place": "borealis"}, "final": True}, lot="haul-1")]
+            rows += [use("there", 2 * week + 4 * DAY, "plate", there, "supplies", place="borealis")] if there else []
+            rows += [sell("sold", 2 * week + 5 * DAY, "plate", 500 - there, 2000, place="borealis")]
+            self.close(*rows, uses=[{"item": "plate", "place": "aurora", "designation": "supply"}], period={"fromMs": str(2 * week), "toMs": str(3 * week), "knownByMs": str(3 * week + DAY)})
+            [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
+            self.assertEqual(row["units"], "1000")
+            left.append(row["untested"])
+        self.settles("D56", left, ["940", "900"])
 
     def short(self, item):
         return next(row["impairment"] for row in self.statement["values"] if row["item"] == item)
