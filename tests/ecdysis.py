@@ -5514,7 +5514,7 @@ class World:
 
     def tables(self, begin=START, until=None, snapshot=None):
         until = until or self.hour(self.at) + HOUR
-        snapshot = snapshot or max(until, self.known)
+        snapshot = snapshot or max([until, *(known for known, _ in self.facts)])
 
         def visible(rows, clock=None):
             return [row for known, row in rows if known <= snapshot and (clock is None or begin <= int(row[clock]) < until)]
