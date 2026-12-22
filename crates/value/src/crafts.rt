@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use ledger::model::Sym;
 use ledger::policy::WHOLE;
 use wire::R;
-use crate::prices::{Prices, Sum};
+use crate::best::Best;
+use crate::prices::Prices;
 use crate::shares::share;
 
 #[derive(Debug, Clone)]
@@ -11,6 +12,7 @@ pub struct Part {
     pub place: String,
     pub units: u64,
     pub brings: Option<u64>,
+    pub best: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +31,8 @@ pub struct Craft {
     pub raises: Option<u64>,
     pub saves: Option<i128>,
     pub loses: bool,
+    pub best: Best,
+    pub best_adds: Option<i128>,
 }
 
 type Goods<'a> = BTreeMap<(&'a str, &'a str), i128>;
@@ -79,17 +83,22 @@ impl<'a> Prices<'a> {
         let units = whole(row.units)?;
         let mut parts = Vec::new();
         for ((item, place), units) in row.used {
-            let units = whole(units)?;
-            parts.push(Part { item: item.to_string(), place: place.to_string(), units, brings: known(&self.brings(item, place, units)?) });
+            let (units, name) = (whole(units)?, |text: &str| text.to_string());
+            let (here, best) = (self.brings(item, place, units)?, self.best(item, place, units)?);
+            parts.push(Part { item: name(item), place: name(place), units, brings: known(here.amount, here.short), best: known(best.amount, best.short) });
         }
-        let went = parts.iter().map(|part| part.brings.map(|brings| brings as i128)).sum::<Option<i128>>().map(|parts| parts + row.fees);
-        let brings = known(&self.brings(item, place, units)?);
-        let adds = brings.zip(went).map(|(brings, went)| brings as i128 - went);
+        let into = |each: &dyn Fn(&Part) -> Option<u64>| parts.iter().map(|part| each(part).map(|brings| brings as i128)).sum::<Option<i128>>().map(|parts| parts + row.fees);
+        let (went, best_went) = (into(&|part| part.brings), into(&|part| part.best));
+        let (here, best) = (self.brings(item, place, units)?, self.best(item, place, units)?);
+        let brings = known(here.amount, here.short);
+        let adds = |brings: Option<u64>, went: Option<i128>| brings.zip(went).map(|(brings, went)| brings as i128 - went);
+        let (adds, best_adds) = (adds(brings, went), adds(known(best.amount, best.short), best_went));
         let raises = brings.zip(went).filter(|(_, went)| *went > 0).map(|(brings, went)| (brings as i128 * WHOLE as i128 / went) as u64);
-        let saves = known(&self.outside(item, place, units)?).map(|bought| bought as i128 - row.cost);
+        let bought = self.outside(item, place, units)?;
+        let saves = known(bought.amount, bought.short).map(|bought| bought as i128 - row.cost);
         let name = |text: &str| if text.is_empty() { None } else { Some(text.to_string()) };
         Ok(Craft { recipe: name(recipe), item: item.to_string(), place: place.to_string(), job: name(job), count: row.count, units, parts,
-            fees: row.fees, cost: row.cost, brings, adds, raises, saves, loses: adds.is_some_and(|adds| adds < 0) })
+            fees: row.fees, cost: row.cost, brings, adds, raises, saves, loses: adds.is_some_and(|adds| adds < 0), best, best_adds })
     }
 
     fn works(&self) -> R<BTreeMap<Sym, Work<'a>>> {
@@ -117,6 +126,6 @@ impl<'a> Prices<'a> {
     }
 }
 
-fn known(sum: &Sum) -> Option<u64> { if sum.short == 0 { Some(sum.amount) } else { None } }
+fn known(amount: u64, short: u64) -> Option<u64> { if short == 0 { Some(amount) } else { None } }
 
 pub fn good(unit: &str) -> &str { unit.strip_prefix("item:").unwrap_or(unit) }

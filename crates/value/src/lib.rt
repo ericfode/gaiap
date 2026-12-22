@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 #![targets("x86_64-linux")]
 
+pub mod best;
 pub mod crafts;
 pub mod market;
 pub mod number;
@@ -13,6 +14,7 @@ pub mod shares;
 use std::collections::BTreeMap;
 use wire::{J, R, file, obj, s};
 use ledger::write::big;
+use crate::best::Best;
 use crate::crafts::Craft;
 use crate::openings::Opening;
 use crate::prices::{Prices, Sum, Use};
@@ -42,7 +44,7 @@ pub fn report(prices: &Prices, usual: &BTreeMap<String, u64>, asked: &[(String, 
     for (item, place, units) in if asked.is_empty() { &known[..] } else { asked } {
         let mut row = vec![("item", s(item)), ("place", s(place)), ("units", count(*units)), ("gets", sum(&prices.gets(item, place, *units)?)), ("full", sum(&full.gets(item, place, *units)?)),
             ("brings", sum(&prices.brings(item, place, *units)?))];
-        if !asked.is_empty() { row.push(("outside", sum(&prices.outside(item, place, *units)?))); }
+        if !asked.is_empty() { row.extend([("outside", sum(&prices.outside(item, place, *units)?)), ("best", best(&prices.best(item, place, *units)?))]); }
         rows.push(obj(row));
     }
     let mut out = vec![("format", s("gaiap-value/1")), ("entity", s(&prices.journal.entity)), ("toMs", big(prices.policy.period.to as i128)),
@@ -67,11 +69,18 @@ pub fn sum(it: &Sum) -> J {
     obj(vec![("amount", if it.steps.is_empty() { J::Null } else { count(it.amount) }), ("short", count(it.short)), ("steps", J::Arr(steps)), ("chain", chain(&it.chain))])
 }
 
+pub fn best(it: &Best) -> J { obj(trade(it)) }
+
+fn trade(it: &Best) -> Vec<(&'static str, J)> {
+    let sales = it.sales.iter().map(|row| obj(vec![("source", s(&row.source)), ("place", s(&row.place)), ("units", count(row.units)), ("amount", count(row.amount))])).collect();
+    vec![("amount", if it.sales.is_empty() { J::Null } else { count(it.amount) }), ("short", count(it.short)), ("sales", J::Arr(sales)), ("chain", chain(&it.chain))]
+}
+
 pub fn craft(it: &Craft) -> J {
-    let parts = it.parts.iter().map(|part| obj(vec![("item", s(&part.item)), ("place", s(&part.place)), ("units", count(part.units)), ("brings", maybe(part.brings))])).collect();
+    let parts = it.parts.iter().map(|part| obj(vec![("item", s(&part.item)), ("place", s(&part.place)), ("units", count(part.units)), ("brings", maybe(part.brings)), ("best", maybe(part.best))])).collect();
     obj(vec![("recipe", word(&it.recipe)), ("item", s(&it.item)), ("place", s(&it.place)), ("job", word(&it.job)), ("count", count(it.count)), ("units", count(it.units)),
         ("parts", J::Arr(parts)), ("fees", big(it.fees)), ("cost", big(it.cost)), ("brings", maybe(it.brings)), ("adds", it.adds.map_or(J::Null, big)),
-        ("raises", maybe(it.raises)), ("saves", it.saves.map_or(J::Null, big)), ("loses", J::Bool(it.loses))])
+        ("raises", maybe(it.raises)), ("saves", it.saves.map_or(J::Null, big)), ("loses", J::Bool(it.loses)), ("best", obj([vec![("adds", it.best_adds.map_or(J::Null, big))], trade(&it.best)].into_iter().flatten().collect()))])
 }
 
 pub fn opening(it: &Opening) -> J {

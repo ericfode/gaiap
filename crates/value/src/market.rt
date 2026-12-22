@@ -8,6 +8,8 @@ use crate::plan::{FINE, GRID, Need, SLACK, Source, WHOLE};
 pub enum Origin<'a> {
     Ask(&'a Quote),
     Way(&'a Way),
+    Sale(&'a str),
+    Pile,
 }
 
 type Row = BTreeMap<usize, Number>;
@@ -32,6 +34,12 @@ const ROUNDS: usize = 10_000;
 
 impl<'a> Market<'a> {
     pub fn new(asks: &[&'a Quote], ways: &[(&'a Way, u64)]) -> R<Market<'a>> {
+        let mut it = Market::of(asks, ways)?;
+        it.ready();
+        Ok(it)
+    }
+
+    pub fn of(asks: &[&'a Quote], ways: &[(&'a Way, u64)]) -> R<Market<'a>> {
         let mut it = Market { goods: Vec::new(), sources: Vec::new(), origins: Vec::new(), givers: Vec::new(), least: Vec::new(), picks: Vec::new(), fed: Vec::new(), places: BTreeMap::new() };
         for ask in asks {
             let good = it.good(&ask.item, &ask.place);
@@ -44,13 +52,16 @@ impl<'a> Market<'a> {
             let good = it.good(&way.gives.item, &way.gives.place);
             it.add(Source { good, gives: way.gives.units, needs, costs, most: way.most }, Origin::Way(way));
         }
-        let picks = it.reach();
-        let starts: Vec<bool> = it.sources.iter().map(|source| source.needs.iter().all(|need| picks[need.good] != NOBODY)).collect();
-        let (sources, origins) = (std::mem::take(&mut it.sources), std::mem::take(&mut it.origins));
-        for givers in it.givers.iter_mut() { givers.clear(); }
-        for ((source, origin), starts) in sources.into_iter().zip(origins).zip(starts) { if starts { it.add(source, origin); } }
-        (it.least, it.picks, it.fed) = it.worth();
         Ok(it)
+    }
+
+    pub fn ready(&mut self) {
+        let picks = self.reach();
+        let starts: Vec<bool> = self.sources.iter().map(|source| source.needs.iter().all(|need| picks[need.good] != NOBODY)).collect();
+        let (sources, origins) = (std::mem::take(&mut self.sources), std::mem::take(&mut self.origins));
+        for givers in self.givers.iter_mut() { givers.clear(); }
+        for ((source, origin), starts) in sources.into_iter().zip(origins).zip(starts) { if starts { self.add(source, origin); } }
+        (self.least, self.picks, self.fed) = self.worth();
     }
 
     fn reach(&self) -> Vec<usize> {
@@ -70,7 +81,7 @@ impl<'a> Market<'a> {
         let costs = |source: usize| self.sources[source].costs as u128 * GRID;
         self.settle(&goods, &costs, true, &mut prices, &mut picks);
         let fed: Vec<bool> = goods.iter().map(|good| prices[*good] == UNKNOWN && picks[*good] != NOBODY).collect();
-        self.exact(&goods, &costs, true, &mut prices, &picks);
+        self.exact(&goods.iter().copied().filter(|good| fed[*good]).collect::<Vec<usize>>(), &costs, true, &mut prices, &picks);
         self.settle(&goods, &costs, true, &mut prices, &mut picks);
         self.settle(&goods, &costs, false, &mut prices, &mut picks.clone());
         for price in prices.iter_mut() { if *price == UNKNOWN { *price = 0; } }
@@ -159,15 +170,20 @@ impl<'a> Market<'a> {
         self.sources.pop();
     }
 
-    fn good(&mut self, item: &'a str, place: &'a str) -> usize {
+    pub fn good(&mut self, item: &'a str, place: &'a str) -> usize {
         if let Some(good) = self.places.get(&(item, place)) { return *good; }
-        self.places.insert((item, place), self.goods.len());
+        let good = self.twin(item, place);
+        self.places.insert((item, place), good);
+        good
+    }
+
+    pub fn twin(&mut self, item: &'a str, place: &'a str) -> usize {
         self.goods.push((item, place));
         self.givers.push(Vec::new());
         self.goods.len() - 1
     }
 
-    fn add(&mut self, source: Source, origin: Origin<'a>) {
+    pub fn add(&mut self, source: Source, origin: Origin<'a>) {
         self.givers[source.good].push(self.sources.len());
         self.sources.push(source);
         self.origins.push(origin);
