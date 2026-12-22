@@ -24,7 +24,7 @@ class Gap:
 class Scene(Losses, Jobs):
     def __init__(self, story, fact, order, deal, told, lead):
         self.story, self.fact, self.order, self.partner, self.lead = story, fact, order, story.party(fact, deal), lead
-        self.pilot = next((pair.pilot for pair in told if pair.pilot), None)
+        self.pilot = next((pair.pilot for pair in told if pair.pilot), fact.pilot)
         self.base = next((pair.base for pair in told if pair.base), None) or fact.place
         self.passes, self.words = [], collections.defaultdict(list)
         for pair in self.parted(told):
@@ -94,7 +94,7 @@ class Scene(Losses, Jobs):
         need(not left, f"{self.fact.id}: nobody handles {', '.join(left)}")
 
     def dims(self, **more):
-        return {"place": self.base, "purpose": self.order, "actor": self.pilot or self.fact.pilot, **more}
+        return {"place": self.base, "purpose": self.order, "actor": self.pilot, **more}
 
     def put(self, slot, kind, data, when=None, **more):
         return self.story.put(self.fact, slot, kind, data, self.dims(**more), effective=when)
@@ -165,7 +165,7 @@ class Scene(Losses, Jobs):
         self.words["missing"] += late
         if not parts:
             return
-        pilot = self.pilot or self.fact.pilot
+        pilot = self.pilot
         own = [(where, pair.unit, pair.amount) for pair, where in parts]
         personal = pilot is not None and all(pilot in (where.place or where.lot).split(":") for where, _, _ in own)
         joined = self.story.export.joined.get(pilot) if personal else None
@@ -230,7 +230,7 @@ class Scene(Losses, Jobs):
         fuel, item = fact.proven("fuel"), fact.item()
         units = int((fuel or (fact.units("quantity_filled", "quantity") if item else 0)) or 0)
         if units > 0:
-            pilot, unit = self.pilot or fact.pilot, "item:fuel" if fuel else f"item:{item}"
+            pilot, unit = self.pilot, "item:fuel" if fuel else f"item:{item}"
             gap = self.single("found", unit, {f"tank:{pilot}"} if fuel else {f"hold:{pilot}", f"locker:{self.base}:{pilot}"}, units)
             if gap:
                 goods, when = [line(unit, units, gap.where.hold, of=gap.id)], gap.at
@@ -463,5 +463,5 @@ class Scene(Losses, Jobs):
         for word in [word for word in self.words if word.startswith("hold:")]:
             row = {"begins": "reserve", "party": self.payer(self.words[word])}
             for pair, where in self.words.pop(word):
-                held = Cell("escrow", where.account, row, lot=f"{word[5:]}:{self.pilot or self.fact.pilot}")
+                held = Cell("escrow", where.account, row, lot=f"{word[5:]}:{self.pilot}")
                 self.passes.append(pair._replace(**{"sink" if pair.source is where else "source": held}))

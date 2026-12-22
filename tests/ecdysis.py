@@ -1358,6 +1358,23 @@ class Rules(Small):
                 *([("expense:fuel_purchase", PAID, "cr", paid, "cash_realized")] if paid else [])])
             self.assertEqual((self.ends(world), stock(self.journal)), ({**want, "equity:opening": -5000}, has))
 
+    def test_cells_that_burn_make_fuel_only_when_fuel_comes_in(self):
+        for action, moves, more in ("refuel", [], {}), ("travel", [(WATER, "revenue:purchase_volume:water", "item:water", 3, "cash_realized")], {"water hold:pilot-1": 3}):
+            world = World(["pilot-1"], 5000)
+            self.bought(world, "cell", 4, 200)
+            world.fact("pilot-1", "command", world.command("spacemolt", action), [("expense:fuel_burn:cell", self.CELL, "item:cell", 2, "cash_realized"), *moves])
+            self.assertEqual((self.ends(world), self.held(), stock(self.journal)), (
+                {"asset:cash": 4200, "asset:stock": 400, "expense:fuel": 400, "equity:opening": -5000}, {"cell hold:pilot-1": 2, **more}, {"cell": 400}))
+
+    def test_supplies_used_beside_a_job_are_no_part_of_it(self):
+        world = World(["pilot-1"], 5000)
+        self.bought(world, "ore", 8, 100)
+        self.bought(world, "crate", 1, 300)
+        world.fact("pilot-1", "command", world.command("spacemolt", "craft"), [
+            ("expense:craft_input:ore", ORE, "item:ore", 8, "cash_realized"), (STEEL, "revenue:crafting_output:steel", "item:steel", 4, "cash_realized"),
+            ("expense:consumables:crate", self.CRATE, "item:crate", 1, "cash_realized")])
+        self.assertEqual((self.ends(world), stock(self.journal)), ({"asset:cash": 3900, "asset:stock": 800, "expense:supplies": 300, "equity:opening": -5000}, {"steel": 800}))
+
     def test_an_opened_crate_hands_its_cost_to_what_was_in_it(self):
         for found, want in (5, {"asset:stock": 300}), (0, {"expense:supplies": 300}):
             world = World(["pilot-1"], 5000)
@@ -1542,9 +1559,23 @@ class Jobs(Small):
         self.assertEqual((self.open(), self.early()), ({"job-1": (1300, {"ore": 8}), "job-2": (100, {"ore": 2}), "job-3": (100, {"ore": 4})}, {("locker:aurora:pilot-1", "item:ore"): -1}))
 
     def test_a_wallet_that_fell_by_less_than_the_bill_got_the_rest_from_somewhere(self):
+        want = {"asset:cash": 3400, "asset:restricted": 1300, "asset:stock": 800, "equity:opening": -5000, "equity:unidentified": -500}
         world = self.yard()
         self.add(world, "job-1", self.paid(800) + self.used(), escrowed=self.bill(10, 3, 8))
-        self.assertEqual((self.ends(world), self.early()), ({"asset:cash": 3400, "asset:restricted": 1300, "asset:stock": 800, "equity:opening": -5000, "equity:unidentified": -500}, {}))
+        self.assertEqual((self.ends(world), self.early(), unexplained(self.journal)), (want, {}, {"postgres:3/found": 500}))
+        world = self.yard()
+        asked = world.ask("spacemolt_facility/job_add")
+        world.unclear("pilot-1", asked, ("equity:unattributed", PAID, "cr", 800, "audit_adjustment"))
+        world.answer("pilot-1", asked, {"job_id": "job-1", "escrowed": self.bill(10, 3, 8)}, "expense:facility_labor:aurora", "expense", 1000, *self.used())
+        self.assertEqual((self.ends(world), self.early(), unexplained(self.journal)), (want, {}, {"postgres:4/found": 500}))
+
+    def test_goods_from_the_store_are_booked_when_ecdysis_books_them(self):
+        world = World(["pilot-1"])
+        world.fact("pilot-1", "command", {}, [("asset:faction_treasury", "equity:opening_balance", "cr", 5000, "starter_capital"), (self.SPOTS["store"].format("ore"), "equity:opening_balance:ore", "item:ore", 16, "starter_capital")])
+        self.add(world, "job-1", [], escrowed=self.bill(10, 3, 8))
+        self.add(world, "job-2", self.paid(1000, "asset:treasury_clearing") + self.used("store"), {"source": "faction"})
+        self.ends(world)
+        self.assertEqual((self.open(), self.early()), ({"job-1": (1300, {"ore": 8}), "job-2": (1000, {"ore": 8})}, {("treasury", "cr"): -1300, ("aurora", "item:ore"): -8}))
 
     def test_what_a_job_took_from_nowhere_is_said(self):
         for args, moves, kind, sums, times, opened in (
@@ -1563,6 +1594,13 @@ class Jobs(Small):
         rows = [{"job_id": "job-1", "escrowed": self.bill(10, 0, 3)}, {"job_id": "job-2", "escrowed": self.bill(2, 3, 5)}, {"job_id": "job-3", "success": False, "escrowed": self.bill(9, 9, 9)}]
         self.add(world, None, self.paid(1500) + self.used(), results=rows)
         self.assertEqual((self.ends(world)["asset:restricted"], self.open(), self.noted()), (1500, {"job-1": (1000, {"ore": 3}), "job-2": (500, {"ore": 5})}, {}))
+        for first, second, takes, notes in (4, 4, (4, 4), {}), (9, 5, (8, 0), {self.CHEAP: 1}):
+            world = self.yard()
+            world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [(self.SPOTS["locker"].format("ore"), ORE, "item:ore", 3, "internal_transfer")])
+            rows = [{"job_id": name, "escrowed": self.bill(1, 0, ore)} for name, ore in (("job-1", first), ("job-2", second))]
+            self.add(world, None, self.paid(200) + self.used(units=5) + self.used("locker", 3), results=rows)
+            self.ends(world)
+            self.assertEqual((self.open(), self.noted()), ({name: (100, {"ore": ore} if ore else {}) for name, ore in zip(("job-1", "job-2"), takes)}, notes))
 
     def test_a_refused_job_takes_nothing(self):
         world = self.yard("locker")
@@ -1577,6 +1615,11 @@ class Jobs(Small):
             if row["event_id"] == id:
                 row["order_id"] = "order-1" if row["line_no"] in ("0", "1") else "order-2"
         self.assertEqual((self.ends(world)["asset:restricted"], self.open(), self.early()), (1300, {"job-1": (1300, {"ore": 8})}, {("locker:aurora:pilot-1", "item:ore"): -8}))
+        id = world.fact("pilot-1", "command", self.order(world, "job_cancel", job_id="job-1", refunded=self.bill(10, 3, 8)), [("expense:hull_repair", PAID, "cr", 200, "cash_realized"), *self.back(self.paid(1300))])
+        for _, row in world.postings:
+            if row["event_id"] == id:
+                row["order_id"] = "order-1" if row["line_no"] in ("0", "1") else "order-2"
+        self.assertEqual((self.ends(world), self.held(), self.early()), ({"asset:cash": 3800, "asset:stock": 800, "expense:upkeep": 400, "equity:opening": -5000}, {"ore locker:aurora": 8}, {}))
 
     def test_what_an_old_job_made_is_not_from_the_new_one(self):
         world = self.yard(units=16)
@@ -1611,7 +1654,11 @@ class Jobs(Small):
             self.hear(world, storage, self.made(spot, steel=seen) if seen else [], steel=4)
             late = {(f"{place}:pilot-1" if spot == "locker" else place, "item:steel"): 4 - seen} if seen < 4 else {}
             self.assertEqual((self.ends(world), self.held(), self.early(), self.open()), (whole, {f"steel {place}": 4}, late, {}))
-            if spot == "locker":
+            self.assertEqual({entry["at"].get("actor") for entry in self.journal if entry["id"].startswith("postgres:4/") and entry["kind"] != "count"}, {"pilot-1"})
+            if spot == "locker" and storage != "station":
+                world.fact("pilot-1", "command", world.command("spacemolt", "craft"), self.made(spot, steel=6))
+                self.assertEqual((self.ends(world), self.held(), self.early()), (whole, {f"steel {place}": 6}, {}))
+            elif spot == "locker":
                 world.fact("pilot-1", "observed", {}, [(self.SPOTS[spot].format("steel"), "equity:unattributed:steel", "item:steel", 4 - seen, "audit_adjustment")])
                 self.assertEqual((self.ends(world), self.early(), unexplained(self.journal)), (whole, {}, {}))
 
@@ -1715,6 +1762,30 @@ class Jobs(Small):
         world.fact("pilot-1", "observed", {}, [(PAID, "equity:unattributed", "cr", 1000, "audit_adjustment"), (ORE, "equity:unattributed:ore", "item:ore", 8, "audit_adjustment")])
         self.assertEqual((self.ends(world), self.held(), self.closed(), self.early()), (*want, {}))
         self.assertEqual(unexplained(self.journal), {})
+
+    def test_what_comes_back_unseen_lies_where_it_came_from(self):
+        world, crate = self.yard("locker"), ("expense:craft_input:crate", self.SPOTS["hold"].format("crate"), "item:crate", 1, "cash_realized")
+        self.bought(world, "crate", 1, 300)
+        bill = {"labor": 13, "fee": 0, "inputs": [{"item_id": "ore", "quantity": 8}, {"item_id": "crate", "quantity": 1}]}
+        self.add(world, "job-1", [*self.paid(1300), crate], escrowed=bill)
+        world.held["cr", "wallet:pilot-1"] += 1300
+        world.held["item:crate", "hold:pilot-1"] += 1
+        world.fact("pilot-1", "command", self.order(world, "job_cancel", job_id="job-1", refunded=bill), [])
+        self.assertEqual((self.ends(world), self.held()), ({"asset:cash": 3900, "asset:stock": 1100, "equity:opening": -5000}, {"ore locker:aurora": 8, "crate hold:pilot-1": 1}))
+        self.assertEqual((self.early(), unexplained(self.journal)), ({("wallet:pilot-1", "cr"): 1300, ("hold:pilot-1", "item:crate"): 1}, {}))
+
+    def test_an_answer_about_an_unknown_job_leaves_the_money_unexplained(self):
+        world, ends = World(["pilot-1"], 5000), (PAID, "equity:unattributed", "cr", 1000, "audit_adjustment")
+        world.fact("pilot-1", "observed", {}, [ends])
+        world.at += 20_000
+        asked = world.ask("spacemolt_facility/job_cancel")
+        world.unclear("pilot-1", asked, ends)
+        for account, left, sums in (
+            ("expense:facility_labor:aurora", {"postgres:2/found": 1000, "postgres:3/found": 1000}, {"equity:unidentified": -2000}),
+            ("revenue:mission_or_bounty", {"postgres:2/found": 1000}, {"equity:unidentified": -1000, "revenue:service": -1000}),
+        ):
+            world.answer("pilot-1", asked, {"job_id": "job-7"}, account, "income", 1000)
+            self.assertEqual((self.ends(world), unexplained(self.journal)), ({"asset:cash": 7000, "equity:opening": -5000, **sums}, left))
 
     def test_jobs_cancelled_in_one_answer_all_give_back(self):
         for tool, action in ("spacemolt_facility", "job_cancel"), ("spacemolt", "craft"):

@@ -8,11 +8,7 @@ from pairs import Pair
 class Job:
     def __init__(self, pilot, order, base, facility, expected):
         self.pilot, self.order, self.base, self.facility, self.expected = pilot, order, base, facility, expected
-        self.inputs, self.cash, self.source, self.purse, self.parts = collections.Counter(), 0, None, None, 0
-
-    @property
-    def holds(self):
-        return +(self.inputs + collections.Counter(cr=self.cash))
+        self.holds, self.homes, self.parts = collections.Counter(), {}, 0
 
     @property
     def makes(self):
@@ -35,7 +31,7 @@ class Jobs:
                 self.words["use:fuel"] = [part for part in self.words["use:fuel"] if part not in cells]
         if made and "spacemolt/use_item" in self.fact.causes:
             used += self.words.pop("use:supplies", [])
-        if back or self.lead and self.fact.cancelled():
+        if back or self.fact.cancelled():
             self.cancel(back)
         bills = self.fact.queued() if self.lead else []
         parts = [*used, *labor, *self.unbooked(bills, [*used, *labor])]
@@ -44,7 +40,7 @@ class Jobs:
             return
         if parts:
             self.start(bills, parts)
-        if made or self.lead and self.fact.landed:
+        if made or self.fact.landed:
             self.deliver(made)
 
     def fresh(self, part):
@@ -55,12 +51,8 @@ class Jobs:
         return (pair._replace(amount=amount), where) if amount else None
 
     def unbooked(self, bills, parts):
-        want = collections.Counter()
-        for _, bill in bills:
-            want.update(bill)
-        for pair, _ in parts:
-            want[pair.unit] -= pair.amount
-        for unit, amount in sorted((+want).items()):
+        want = sum((bill for _, bill in bills), collections.Counter()) - self.sums(parts)
+        for unit, amount in sorted(want.items()):
             seen = next((where for pair, where in parts if pair.unit == "cr" == unit), None)
             where = self.lender(unit, amount, seen)
             if where:
@@ -86,11 +78,17 @@ class Jobs:
         return None
 
     def shelf(self, venue, item, base):
-        pilot = self.pilot or self.fact.pilot
-        return {"faction": f"stock:lockbox:{base}:{item}", "cargo": f"stock:pilot_cargo:{pilot}:{item}"}.get(venue, f"stock:pilot_storage:{pilot}:{base}:{item}")
+        return {"faction": f"stock:lockbox:{base}:{item}", "cargo": f"stock:pilot_cargo:{self.pilot}:{item}"}.get(venue, f"stock:pilot_storage:{self.pilot}:{base}:{item}")
 
     def pair(self, unit, amount):
-        return Pair(unit, amount, None, None, self.order, self.base, self.fact.pilot)
+        return Pair(unit, amount, None, None, self.order, self.base, self.pilot)
+
+    @staticmethod
+    def sums(parts):
+        sums = collections.Counter()
+        for pair, _ in parts:
+            sums[pair.unit] += pair.amount
+        return sums
 
     @staticmethod
     def expected(results):
@@ -123,14 +121,11 @@ class Jobs:
         return parts
 
     def queue(self, name, results, parts):
-        id, job = f"job:{name}", Job(self.pilot or self.fact.pilot, self.order, self.base, self.fact.named("facility_id"), self.expected(results))
+        id, job = f"job:{name}", Job(self.pilot, self.order, self.base, self.fact.named("facility_id"), self.expected(results))
         used, labor = ([part for part in parts if (part[0].unit == "cr") == money] for money in (False, True))
-        for pair, where in used:
-            job.inputs[pair.unit] += pair.amount
-            job.source = job.source or where
-        for pair, where in labor:
-            job.cash += pair.amount
-            job.purse = job.purse or (where.gap.where if where.gap else where)
+        for pair, where in parts:
+            job.holds[pair.unit] += pair.amount
+            job.homes.setdefault(pair.unit, where.gap.where if where.gap else where)
         self.story.jobs[id] = job
         goods = {"goods": self.goods(used, -1)} if used else {}
         self.begun("begin", {"as": "job", **goods, **job.makes}, labor, {"as": "escrow", "lot": id}, lot=id)
@@ -144,7 +139,7 @@ class Jobs:
         self.put("yield", "yield", {**data, "goods": self.goods(made, 1), "final": True}, lot=lot)
 
     def deliver(self, made):
-        story, pilot = self.story, self.pilot or self.fact.pilot
+        story, pilot = self.story, self.pilot
         told = collections.Counter(self.fact.landed) if self.lead else collections.Counter()
         for (venue, unit), amount in told.items():
             story.delivered[pilot, unit] += amount if venue == "faction" else 0
@@ -155,7 +150,7 @@ class Jobs:
                 told[key] -= part
                 amount -= part
         rows += [[amount, unit, venue] for (venue, unit), amount in sorted((+told).items())]
-        for id, job in self.sources(pilot):
+        for id, job in self.sources():
             goods = []
             for row in rows:
                 part = min(row[0], job.expected[row[1]])
@@ -165,19 +160,19 @@ class Jobs:
                     goods.append((self.pair(row[1], part), self.landing(job, row[2], row[1], part)))
             if goods:
                 self.finish(id, job, goods)
-        self.left_over([row for row in rows if row[0]], pilot)
+        self.left_over([row for row in rows if row[0]])
 
     @staticmethod
     def venue(where):
         return {"locker": "station", "hold": "cargo"}.get(where.place.split(":")[0], "faction")
 
-    def sources(self, pilot):
+    def sources(self):
         still, shop = set(), None
         if self.fact.did(LISTED):
             still, shop = {f"job:{one.get('job_id')}" for one in self.fact.details.get("jobs") or []}, self.fact.named("facility_id")
         jobs = [(id, job) for id, job in self.story.jobs.items()
-                if id not in still and (shop is None or job.facility in (None, shop)) and (job.pilot == pilot or job.base == self.base)]
-        return sorted(jobs, key=lambda one: (one[1].pilot != pilot, one[1].base != self.base))
+                if id not in still and (shop is None or job.facility in (None, shop)) and (job.pilot == self.pilot or job.base == self.base)]
+        return sorted(jobs, key=lambda one: (one[1].pilot != self.pilot, one[1].base != self.base))
 
     def landing(self, job, where, unit, amount):
         story, account = self.story, self.shelf(where, unit[5:], job.base) if isinstance(where, str) else where.account.replace(f":{self.base}:", f":{job.base}:")
@@ -189,15 +184,15 @@ class Jobs:
         story.early(there, unit, amount)
         return there
 
-    def left_over(self, rows, pilot):
+    def left_over(self, rows):
         story, rest = self.story, []
         for amount, unit, where in rows:
             if isinstance(where, str):
                 story.notes["a message names goods that no open job expects, so they wait until somebody sees them"] += 1
                 continue
-            twice = min(amount, story.delivered[pilot, unit]) if self.fact.did(LISTED) else 0
+            twice = min(amount, story.delivered[self.pilot, unit]) if self.fact.did(LISTED) else 0
             if twice:
-                story.delivered[pilot, unit] -= twice
+                story.delivered[self.pilot, unit] -= twice
                 story.early(where, unit, -twice)
                 story.notes["ecdysis booked the goods of a job twice, at the message and when it read the queue"] += 1
             if amount > twice:
@@ -207,10 +202,9 @@ class Jobs:
 
     def finish(self, id, job, goods):
         done, rest = sum(pair.amount for pair, _ in goods), sum(job.expected.values())
-        cash = job.cash * done // (done + rest)
-        used = {unit: amount * done // (done + rest) for unit, amount in sorted(job.inputs.items())}
-        job.cash -= cash
-        job.inputs.subtract(used)
+        used = {unit: amount * done // (done + rest) for unit, amount in sorted(job.holds.items())}
+        job.holds.subtract(used)
+        cash = used.pop("cr", 0)
         lot, here = id, {}
         kinds = {pair.unit for pair, _ in goods} | {unit for unit, amount in job.expected.items() if amount}
         if (job.parts or rest) and len(kinds) > 1:
@@ -230,19 +224,15 @@ class Jobs:
             del self.story.jobs[id]
 
     def cancel(self, back):
-        jobs, named, want = self.story.jobs, self.fact.cancelled() if self.lead else [], collections.Counter()
-        for pair, _ in back:
-            want[pair.unit] += pair.amount
-        if not named:
-            named = [(id, None) for id, job in jobs.items() if job.holds == want][:1]
-        for id, bill in named:
+        jobs, named = self.story.jobs, self.fact.cancelled() if self.lead else []
+        for id, bill in named or [(id, None) for id, job in jobs.items() if job.holds == self.sums(back)][:1]:
             if id in jobs:
                 back = self.undo(id, bill, back)
         self.words["found"] += back
 
     def undo(self, id, bill, back):
         story, job = self.story, self.story.jobs.pop(id)
-        want, homes, rest = job.holds if bill is None else job.holds & bill, collections.OrderedDict(), []
+        want, homes, rest = job.holds & (job.holds if bill is None else bill), collections.OrderedDict(), []
         self.waste(id, job, job.holds - want)
         for pair, where in back:
             part = min(pair.amount, want[pair.unit])
@@ -252,7 +242,7 @@ class Jobs:
             if pair.amount > part:
                 rest.append((pair._replace(amount=pair.amount - part), where))
         for unit, amount in sorted((+want).items()):
-            where = job.purse if unit == "cr" else job.source
+            where = job.homes[unit]
             story.early(where, unit, amount)
             homes.setdefault((unit == "cr", where.key), []).append((self.pair(unit, amount), where))
         self.closed(id, job, homes)
