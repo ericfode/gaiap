@@ -207,7 +207,7 @@ After week 1 Vega still wants 100 plates a week:
 | Lever | Adds a week | Needs once | Ends |
 |---|---:|---|---|
 | `open`: the new hauler carries plates from bought ore | 1,200 − 400 − 100 − 200 = +500 | 700 for ore, fee and fuel, until the plates are sold | When Vega has 200 a week |
-| `move`: the hauler that mines carries them instead | 500 − 200 = +300 | The same 700 | The same |
+| `move`: the hauler that mines carries them instead | 500 − 200 = +300 | The same, and 200 more: ore must be bought that was mined | The same |
 
 **404 · A bid above `full` is a better use of a ship than the average one. A ship without work takes any bid above `gets`.** Vega pays 12.00 for plates that take 10.00 with ship hours.
 
@@ -639,7 +639,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | A carrier takes your goods | `begin` `parcel` | Still yours, in other hands | 308 |
 | They arrive, or are lost | `yield`, or `lose` | Stock again, or a loss | 308 |
 | You carry goods of others | `begin` `custody`, `close`, `earn` | Never your stock. The fare is a service | 102 |
-| You lose goods of others | `close`, `spend` | You owe what was agreed | 308 |
+| You lose goods of others | `lose`, `spend` | You owe what was agreed | 308 |
 | Outsiders dock, repair, refuel, rent or travel | `earn`, or `sell` for goods | Services | 301 |
 
 | Ships and stations | Event | In the books | Rule |
@@ -649,7 +649,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | You fit a module or take it out | `move` | From stock to the ship, and back | 307 |
 | You repair, supply or crew it | `spend`, `use` | Upkeep of the period | 307 |
 | You sell it | `sell` | Price less cost: a gain or a loss, once | 307 |
-| You scrap it | `begin` `job`, `yield` | The parts take its cost, up to what they bring | 307 |
+| You scrap it | `yield`, `impair` | The parts take its cost. Write down what they will never bring | 307 |
 
 | Loss and help | Event | In the books | Rule |
 |---|---|---|---|
@@ -682,8 +682,8 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 |---|---|---|---|
 | You count | `count` | Date and result. What differs is found or missing | 203 |
 | Something is gone or there, and nobody knows why | `gap` | The same, without a count | 203 |
-| You learn what it was | The real event, naming the count | The line closes | 203 |
-| You will never know | `spend` or `lose` | Shrinkage | 203 |
+| You learn what it was | The real event, with its true time | The line closes by itself | 203 |
+| You will never know | `gap` | Given up: shrinkage, a cost | 203 |
 | An entry was wrong | The event again, or `void` | A correction | 204 |
 
 ## Annex B · Chart of accounts

@@ -135,7 +135,7 @@ class Faction:
         return self.tell(name, day, "buy", at={"place": "foundry", "party": "yard"}, plant=[{"lot": name, "item": "hauler", "amount": str(cr(amount))}], by=[cash()])
 
     def count(self, day, amount):
-        return self.tell(f"count-{day}", day, "count", cash=[{"place": "treasury", "amount": str(cr(amount))}])
+        return self.tell(f"count-{day}", day, "count", cash=[till(amount)])
 
     def files(self):
         lines = "".join(json.dumps(event) + "\n" for event in self.events)
@@ -149,8 +149,12 @@ class Faction:
         return json.loads(PROGRAM.run(command, PROGRAM.save("journal.ndjson", PROGRAM.run("book", events, policy)), policy))
 
 
+def till(amount=None):
+    return {"place": "treasury", **({} if amount is None else {"amount": str(cr(amount))})}
+
+
 def cash(amount=None):
-    return {"as": "cash", "place": "treasury", **({} if amount is None else {"amount": str(cr(amount))})}
+    return {"as": "cash", **till(amount)}
 
 
 def owed(word, lot, amount=None, **rest):
@@ -196,7 +200,7 @@ def loan_and_purse(borrowed, purse):
 @example("201")
 def no_answer(first, second, aside):
     paid, units = max(first, second), min(first, second)
-    story = Faction().tell("order", 1, "begin", at={"lot": "order-1", "place": "foundry", "party": "kestrel"}, cash=[{"place": "treasury", "amount": str(cr(paid))}],
+    story = Faction().tell("order", 1, "begin", at={"lot": "order-1", "place": "foundry", "party": "kestrel"}, cash=[till(paid)],
                            **{"as": "unresolved", "from": {"place": "treasury"}})
     journal = story.journal()
     same([journal.moved("asset:restricted"), journal.moved("held", "item:ore"), journal.moved("expense"), units], [cr(aside), 0, 0, 20])
@@ -245,11 +249,11 @@ def rolled_back(received):
 @example("302")
 def ordered(units, aside, came, cost, free):
     each = aside / units
-    story = Faction().tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel"}, cash=[{"place": "treasury", "amount": str(cr(aside))}], **{"as": "bid", "from": {"place": "treasury"}})
+    story = Faction().tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel"}, cash=[till(aside)], **{"as": "bid", "from": {"place": "treasury"}})
     same(story.journal().moved("asset:restricted"), cr(aside))
     story.tell("fill", 2, "buy", at={"place": "foundry", "party": "kestrel", "lot": "bid-1"}, goods=[{**good("ore", came, came * each)}], by=[{"as": "escrow", "lot": "bid-1"}], to={"place": "foundry", "lot": None})
     filled = story.journal()
-    ended = story.tell("cancel", 3, "close", at={"lot": "bid-1"}, cash=[{"place": "treasury"}]).journal()
+    ended = story.tell("cancel", 3, "close", at={"lot": "bid-1"}, cash=[till()]).journal()
     same([filled.moved("asset:stock"), filled.moved("asset:restricted"), ended.moved("asset:cash") - filled.moved("asset:cash")], [cr(cost), cr(free), cr(free)])
 
 
@@ -355,12 +359,9 @@ def given(member, ally):
 
 @example("313")
 def berth(days, price, each):
-    story = Faction(days=int(days) + 1).tell("berth", 0, "begin", at={"lot": "berth-1", "place": "aurora", "party": "yard"}, **{"as": "right"})
-    story.tell("ahead", 0, "pay", at={"party": "yard"}, to=[owed("right", "berth-1", price)], **{"from": [cash(price)]})
-    for day in range(1, int(days) + 1):
-        story.tell(f"day-{day}", day, "spend", at={"lot": "berth-1", "party": "yard"}, by=[owed("right", "berth-1", each)], into=[{"as": "upkeep"}])
-    journal = story.journal()
-    same([journal.moved("asset:right"), journal.moved("expense:upkeep")], [0, cr(price)])
+    story = Faction(days=int(days)).tell("berth", 0, "begin", at={"lot": "berth-1", "party": "yard"}, cash=[till(price)], dueMs=str(int(days) * DAY), **{"as": "right"})
+    used = [story.tell(f"day-{day}", day, "spend", at={"party": "yard"}, by=[owed("right", "berth-1")], into=[{"as": "upkeep"}]).journal().moved("expense:upkeep") for day in (1, int(days))]
+    same(used, [cr(each), cr(price)])
 
 
 @example("314")
@@ -407,7 +408,7 @@ def all_jobs(*parts):
 @example("1003")
 def budget(allowed, aside, spent, *rest):
     story = Faction(purposes=[purpose("smelt", "Make plates", ceiling=str(cr(allowed)))]).buy("ore", 2, "ore", spent / 2, spent, purpose="smelt")
-    story.tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel", "purpose": "smelt"}, cash=[{"place": "treasury", "amount": str(cr(aside))}],
+    story.tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel", "purpose": "smelt"}, cash=[till(aside)],
                committed=str(cr(aside)), **{"as": "bid", "from": {"place": "treasury"}})
     order, row = story.report("close")["purposes"][0], story.report("report")["jobs"]["rows"][0]
     left = [int(order["ceiling"]), int(order["committed"]), int(row["spent"])]
@@ -531,8 +532,22 @@ def went(side, item, job=None):
 @drawn("| Section | You ask |")
 def ten_answers():
     return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [went("in", "plate"), went("out", "hauler"), went("out", "fuel"), went("out", None)],
-            "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [], "`stock`": [],
-            "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": [], "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
+            "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [each / int(row["units"]) for row in REPORT["crafts"]["rows"] for each in money(row, "adds")],
+            "`stock`": [], "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": money(REPORT["levers"]["rows"][0], "adds"),
+            "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
+
+
+@drawn("| Lever | Adds a week |")
+def two_levers():
+    opening, other = [next(row for row in REPORT["levers"]["rows"] if row["do"] == word) for word in ("open", "move")]
+    adds, needs, instead = money(opening, "adds", "credits") + money(other, "adds")
+    return dict(zip(table("| Lever | Adds a week |"), [[adds, needs, int(opening["units"]) + WEEKS[1].moved("out:sold", "item:plate")], [instead, adds - instead]]))
+
+
+@case(5)
+def one_bid(last, once):
+    units = {row["id"]: int(row["units"]) for row in REPORT["levers"]["rows"] if row["item"] == "plate" and row["shares"]}
+    same([*units.values(), sum(units.get(step["lever"], 0) for step in REPORT["levers"]["plan"]["steps"])], [last, last, once])
 
 
 @told("**Do:** Ask what of it repeats")
