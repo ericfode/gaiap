@@ -12,9 +12,8 @@ LEAST, LIMIT = 10 * CR, 100
 class Facts:
     def __init__(self):
         self.received, self.paid = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
-        self.units, self.burnt, self.asks, self.bid = Counter(), Counter(), {}, None
+        self.units, self.burnt, self.asks, self.bid, self.ships, self.lost, self.worked, self.there = Counter(), Counter(), {}, None, [], [], set(), set()
         self.costs = self.outside = self.once = self.out = self.claims = self.debts = self.purse = self.gaps = self.turnover = self.fee = self.hours = 0
-        self.ships, self.lost, self.worked, self.there = [], [], set(), set()
 
 
 class Story(Case):
@@ -37,6 +36,7 @@ class Story(Case):
         self.cash += amount
         self.moved(amount)
         self.tell(f"{name}-{self.week}", self.at(hour), "collect", {"from": [line(word, amount, **line_fields)], "to": [cash()]}, party="vega", purpose=TRADE)
+        return amount
 
     def cost(self, name, hour, word, amount):
         if self.cash >= amount:
@@ -64,9 +64,8 @@ class Story(Case):
             self.shelf[item] += facts.units[item]
         if repair:
             self.tell(f"repair-{self.week}", self.at(4), "use", {"goods": [good("steel", repair)], "into": [line("upkeep")]}, **FREE)
-        for word in ("upkeep", "fee", "fee:toll", "tax"):
-            if rng.random() < 0.1:
-                facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
+        for word in [word for word in ("upkeep", "fee", "fee:toll", "tax") if rng.random() < 0.1]:
+            facts.costs += self.cost(word.replace(":", "-"), 5, word, rng.randint(1, 90) * CR)
         self.money()
         self.lamps()
         each, sold = self.near(1500), rng.randint(0, self.shelf["aurora"] // 10) * 10
@@ -107,14 +106,11 @@ class Story(Case):
         amount = rng.randint(1, 1500) * CR
         match rng.randint(0, 20):
             case 0:
-                self.got("loan", 6, "borrowed", amount, lot=f"loan-{self.week}", dueMs=self.due)
-                facts.outside += amount
+                facts.outside += self.got("loan", 6, "borrowed", amount, lot=f"loan-{self.week}", dueMs=self.due)
             case 1:
-                self.got("founder", 6, "contributed", amount)
-                facts.outside += amount
+                facts.outside += self.got("founder", 6, "contributed", amount)
             case 2:
-                self.got("prize", 6, "grant", amount)
-                facts.once += amount
+                facts.once += self.got("prize", 6, "grant", amount)
             case 3:
                 facts.out += self.cost("shared", 7, "distributed", amount)
             case 4:
@@ -125,8 +121,7 @@ class Story(Case):
                 facts.once -= amount
             case 6:
                 self.tell(f"rent-{self.week}", self.at(7), "spend", {"by": [line("payable", amount, lot=f"rent-{self.week}", dueMs=self.due)], "into": [line("upkeep")]}, party="yard", **FREE)
-                facts.costs += amount
-                facts.debts -= amount
+                facts.costs, facts.debts = facts.costs + amount, facts.debts - amount
             case 7:
                 self.tell(f"berth-{self.week}", self.at(7), "earn", {"services": [line("berth", amount)], "by": [line("receivable", lot=f"berth-{self.week}", dueMs=self.due)]}, party="guests", **FREE)
                 facts.received["berth", ""][1] += amount
@@ -202,14 +197,12 @@ def repriced(now, before):
 
 
 def verdict(known, left, before, growth, works, paid):
-    for name, fits in (("unknown", not known), ("runs down", left <= 0), ("slows", left < before - LEAST), ("stands", left <= before + LEAST),
-                       ("lifted", growth <= LEAST or not works), ("pushed", not paid), ("turns", True)):
-        if fits:
-            return name
+    return next(name for name, fits in (("unknown", not known), ("runs down", left <= 0), ("slows", left < before - LEAST), ("stands", left <= before + LEAST),
+                                        ("lifted", growth <= LEAST or not works), ("pushed", not paid), ("turns", True)) if fits)
 
 
 def worked_out(weeks, watched):
-    owed, savings, prices, turns = Counter(), 0, {}, []
+    owed, savings, behind, prices, turns = Counter(), 0, 0, {}, []
     for at, now in enumerate(weeks):
         brought = lambda facts: max(0, facts.received["lamp", "foundry"][1] - now.fee) if now.received["lamp", "foundry"][0] else 0
         asks = again(now)
@@ -243,7 +236,11 @@ def worked_out(weeks, watched):
             pace, step = max(0, last["left"] + last["lost"]), now.hours - before.hours
             hours = 0 if not before.hours else abs(pace * step) // before.hours * (1 if pace * step > 0 else -1)
             total, change = over - last["left"], over - same
-            spared = max(0, last["lost"] - dear)
+            rest = total - change + dear - last["lost"]
+            back = min(max(0, rest), behind)
+            fell = min(max(0, -step), 40 * len({*before.lost, *now.lost} & (before.worked - now.worked)))
+            behind += (min(pace * fell // before.hours, max(0, -rest)) if fell else 0) - back
+            spared = max(0, last["lost"] - dear) + back
             growth = total - change - spared
             needed = missing > 0 and over > 0 and total > LEAST and abs(growth - LEAST) <= missing
             asleep, awake = (sum(new for ship, _, new in last["rows"] if ship in ships) for ships in (lazy, now.worked))

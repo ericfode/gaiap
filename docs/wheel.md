@@ -84,9 +84,9 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 |---|---|
 | More ship hours | Hours more × what the turn before left for each hour, before its losses and never below zero |
 | Other prices | Left over − the same goods at the prices of the turn before |
-| Better or worse use | The rest. `spared` in it is no growth: a loss that did not come again, or a promised service that was not given |
+| Better or worse use | The rest |
 
-**Growth** = difference − other prices − spared. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
+**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
 
 The prices of the turn before are, in this order: what it paid or got itself for the same goods at the same place, the quotes that were fresh at its end, the nearest quotes. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
 
@@ -131,7 +131,7 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `dear` | Every price doubles | 400, 800 | `lifted` | +400, all of it other prices |
 | `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
-| `replaced` | Three haulers fly. A raid destroys one of them and 50 plates worth 300. The hauler is replaced, then three fly again | 1,200, 200, 1,200 | `slows`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Then +1,000, all of it spared |
+| `replaced` | Three haulers fly. A raid destroys one of them and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,200, 200, 800, 1,200 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 40 hours × 10.00 = 400 of the lost hauler |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |

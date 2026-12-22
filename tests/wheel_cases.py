@@ -259,8 +259,9 @@ stands  idle   2400     1600 800  0   0   800     0    0      -       700
 "replaced": """
 verdict reason received paid lost left put ready credits back more  hours use   spared growth payback losses
 unknown first  3600     2400 0    1200 0   0     1200    0    -     -     -     -      -      -       0
-slows   losses 3600     2400 1000 200  0   0     500     -300 -1000 0     -1000 0      -1000  -       1000
-lifted  losses 3600     2400 0    1200 0   0     1200    0    1000  0     1000  1000   0      -       0
+slows   losses 3600     2400 1000 200  0   0     1200   -1000 -1000 0     -1000 0      -1000  -       1000
+lifted  losses 2400     1600 0    800  0   0     100     700  600   -400  1000  1000   -400   -       0
+lifted  losses 3600     2400 0    1200 0   0     1200    0    400   400   0     400    0      -       0
 """,
 "closed": """
 verdict reason  received paid left more use spared growth
@@ -433,13 +434,13 @@ def row(name, item, place, units, amount):
 
 LOOPS = {"own-fuel": [loop("fuel", 120, 160, 7500, bought=40, each="500", back="30000"), loop("ore", 200, 200, 10000, back="30000")], "weeks": [loop("ore", 400, 400, 10000, before="10000")], "loan": []}
 LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("ship:hauler-4", "hauler", 2, 160, 700, 80, 400)],
-        "replaced": [lot("ship:hauler-4", "hauler", 2, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
+        "replaced": [lot("ship:hauler-4", "hauler", 3, 160, 700, 40, None, replaces=700)], "yard": [lot("ship:hauler-2", "hauler", 2, 9, 450, 40, 400)],
         "fitted": [lot("ship:hauler-1", "scanner", 2, 3, 100, 80, -10)], "leaks": [lot("build-2", None, None, 0, 60, 0, None, replaces=60)], "idle": [lot("ship:hauler-3", "hauler", 1, 160, 700, 0, 0)],
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
 PUT = {("yard", 1): [put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None), put(None, "steel", 1, 168, 300, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
-       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 2): [put("ship:hauler-4", "hauler", 2, 160, 700, 0, 700, True)]}
+       ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 500), row("given", "fuel", "foundry", 20, 100)]}
 MISSING = {("unpriced", 2): [{"item": "spice", "place": "foundry", "side": "bid", "amount": "50000"}, {"item": "spice", "place": "foundry", "side": "ask", "amount": "-20000"}]}

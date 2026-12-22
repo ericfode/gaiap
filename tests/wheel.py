@@ -161,8 +161,7 @@ class Wheel(unittest.TestCase):
             savings = max(0, rest - max(0, now["out"])) if rest > 0 else rest
             self.assertEqual(now["unpaid"], max(0, -savings))
             self.assertEqual(now["idle"], sum(int(row["price"]) for row in turn["idle"]))
-            trust = turn["trust"]
-            self.assertEqual(trust["books"], "sound" if trust["share"] is None or int(trust["share"]) <= int(trust["limit"]) else "unsure")
+            self.assertEqual(turn["trust"]["books"], "sound" if int(turn["trust"]["share"] or 0) <= int(turn["trust"]["limit"]) else "unsure")
             if before:
                 self.assertEqual(turn["fromMs"], before["toMs"])
                 self.assertEqual(now["more"], now["left"] - int(before["left"]))

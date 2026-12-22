@@ -36,6 +36,7 @@ pub struct Turn<'a> {
     pub share: Share,
     pub unpaid: i128,
     pub hours: u64,
+    pub behind: i128,
     pub more: Option<Growth>,
     pub payback: Option<u128>,
     pub forecast: Option<u128>,
@@ -104,7 +105,7 @@ fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>],
     let sound = flow.gaps * WHOLE as i128 <= flow.turnover * policy.limits.unexplained as i128;
     let idle = idle(past, policy, at, earlier);
     Ok(Turn {
-        left, old: settled.old, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
+        left, old: settled.old, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, behind: 0, more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
         holds: holds(past, policy, view, at, memory.cash - flow.aside + bought)?, missing: BTreeMap::new(), verdict: Verdict::Unknown, reason: if sound { "first" } else { "gaps" }, put: settled.put, sum, lines,
     })
 }
@@ -112,9 +113,14 @@ fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>],
 fn compare<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>], at: usize, before: &Turn<'a>, paid: bool, (outside, once): (i128, i128), turn: &mut Turn<'a>) -> R<()> {
     let (flow, old, least) = (&past.flows[at], &past.flows[at - 1], policy.materiality as i128);
     let same = Scale { work: flow, past, view: &views[at - 1], prices: views[at].same }.before(&turn.lines, views[at].prices)?;
-    let parts = split(before.left, cr(same.over())?, turn.left, cr((before.left as i128 + before.lines.lost).max(0))?, before.hours, turn.hours)
-        .ok_or_else(|| format!("The turn up to {} has too many hours to compare", flow.to))?;
-    let (losses, service) = ((before.lines.lost - same.lost).max(0), spared(policy, old, flow));
+    let earned = (before.left as i128 + before.lines.lost).max(0);
+    let parts = split(before.left, cr(same.over())?, turn.left, cr(earned)?, before.hours, turn.hours).ok_or_else(|| format!("The turn up to {} has too many hours to compare", flow.to))?;
+    let service = spared(policy, old, flow);
+    let rest = parts.hours + parts.usage + same.lost - before.lines.lost - service;
+    let back = rest.clamp(0, before.behind);
+    let fell = (before.hours as i128 - turn.hours as i128).clamp(0, grounded(old, flow));
+    turn.behind = before.behind - back + if fell == 0 { 0 } else { (earned * fell / before.hours as i128).min(-rest).max(0) };
+    let losses = (before.lines.lost - same.lost).max(0) + back;
     let more = Growth { parts, total: turn.left as i128 - before.left as i128, spared: losses + service, steady: cr(parts.hours + parts.usage - losses - service)? };
     let unpriced: i128 = same.missing.values().map(|amount| amount.abs()).sum();
     let needed = unpriced > 0 && turn.left > 0 && more.total > least && (more.steady as i128 - least).abs() <= unpriced;
@@ -146,6 +152,13 @@ fn compare<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>
     }
     turn.more = Some(more);
     Ok(())
+}
+
+fn grounded<'a>(old: &Flow<'a>, now: &Flow<'a>) -> i128 {
+    let hours = |flow: &Flow<'a>, lot: &'a str| flow.hours.get(lot).copied().unwrap_or(0);
+    let gone = old.things.iter().chain(&now.things).filter(|((kind, _, _), units)| matches!(kind, Change::Lost | Change::Missing) && **units > 0);
+    let lots: BTreeSet<&'a str> = gone.map(|((_, lot, _), _)| *lot).collect();
+    lots.into_iter().map(|lot| (hours(old, lot) - hours(now, lot)).max(0)).sum()
 }
 
 pub fn more(put: &Put) -> u64 { put.price - put.shelf - put.replaces }

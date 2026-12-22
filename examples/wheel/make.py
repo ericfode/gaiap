@@ -186,6 +186,8 @@ def replaced(case):
     case.close()
     case.trips(1, 2, 3)
     case.tell("raid", case.at(120), "lose", {"plant": [asset("ship:hauler-3")], "goods": [good("plate", 50, **FOUNDRY)], "cause": "combat"}, purpose=TRADE, actor="pilot-3")
+    case.close()
+    case.trips(1, 2)
     case.ship(4)
     case.close()
     case.trips(1, 2, 4)
