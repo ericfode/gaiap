@@ -401,16 +401,17 @@ class Story(Maker):
         keys = [key for key in self.filled() if key[1] == place]
         if not keys:
             return self.buys()
-        job = {"lot": f"job:{len(self.rows)}", "place": place, "cost": 0, "inputs": [], "purpose": r.choice(PURPOSES), "stands": r.choice(("held:reserved", "held:job", "aside", "aside")),
+        job = {"lot": f"job:{len(self.rows)}", "place": place, "cost": 0, "inputs": [], "purpose": r.choice(PURPOSES), "stands": r.choice(("held:reserved", "held:job", "aside", "aside", "pooled", "pooled", "pooled")),
                "makes": [(item, r.choice((1, 1, 2, 3, 9))) for item in r.sample(ITEMS, r.choice((0, 1, 1, 2)))], "owed": r.choice((0, 0, r.randrange(1, 30))), "busy": r.choice((None, None, f"ship-{len(self.rows)}"))}
-        stands = end("held:reserved" if job["stands"] == "aside" else job["stands"], place=place)
+        waits = job["stands"] in ("aside", "pooled")
+        stands = end("held:reserved" if waits else job["stands"], place=place)
         moves = [move(1, "count", end("memo:contra"), end("memo:open:job")), *self.marks(job, end("memo:contra"), True)]
         for key in r.sample(keys, min(len(keys), r.choice((1, 2)))):
             units = r.randrange(1, self.stock[key][0] + 1)
             cost, blank = self.take(key, units)
             shelf, stock = self.shelf(key)
             keeps = end("asset:stock", place=place, item=key[0]) if job["stands"] == "aside" else end("asset:wip", place=place)
-            moves += [*self.goods(key[0], units, blank, shelf, stands), move(cost, "cr", stock, keeps)]
+            moves += [*self.goods(key[0], units, blank, shelf, stands), move(0 if job["stands"] == "pooled" else cost, "cr", stock, keeps)]
             job["inputs"].append((key[0], units, blank, cost))
             job["cost"] += cost
         self.jobs.append(job)
@@ -428,15 +429,16 @@ class Story(Maker):
         return out
 
     def feeds(self):
-        r, ready = self.r, [job for job in self.jobs if job["stands"] == "aside"]
+        r, ready = self.r, [job for job in self.jobs if job["stands"] in ("aside", "pooled")]
         if not ready:
             return self.begins()
         self.feed(r.choice(ready))
 
     def feed(self, job):
         r, place, moves = self.r, job["place"], []
+        own = {"lot": None} if job["stands"] == "pooled" else {}
         for item, units, blank, cost in job["inputs"]:
-            moves += [*self.goods(item, units, blank, end("held:reserved", place=place), end("held:job", place=place)), move(cost, "cr", end("asset:stock", place=place, item=item), end("asset:wip", place=place))]
+            moves += [*self.goods(item, units, blank, end("held:reserved", place=place), end("held:job", place=place)), move(cost, "cr", end("asset:stock", place=place, item=item, **own), end("asset:wip", place=place))]
         paid = min(r.randrange(0, job["owed"] + 1), self.cash)
         if paid:
             moves += [move(paid, "cr", end("asset:cash", place="treasury", lot=None), end("asset:wip:fee", place=place)), move(paid, "cr", end("memo:committed"), end("memo:contra"), "agreed")]
@@ -448,7 +450,7 @@ class Story(Maker):
         if not self.jobs:
             return self.begins()
         job = r.choice(self.jobs)
-        if job["stands"] == "aside":
+        if job["stands"] in ("aside", "pooled"):
             self.feed(job)
         self.jobs.remove(job)
         place, cost, moves = job["place"], job["cost"], self.marks(job, end("memo:contra"), False)
@@ -791,7 +793,8 @@ class Story(Maker):
         key = r.choice(keys)
         units = r.randrange(1, self.stock[key][0] + 1)
         (cost, blank), (shelf, stock), lot = self.take(key, units), self.shelf(key), f"order-{len(self.rows)}"
-        self.put("set-aside", [*self.goods(key[0], units, blank, shelf, {**shelf, "account": r.choice(("held:reserved", "held:free")), "lot": lot}), move(cost, "cr", stock, {**stock, "lot": lot})],
+        cost = r.choice((0, cost))
+        self.put("set-aside", [*self.goods(key[0], units, blank, shelf, {**shelf, "account": r.choice(("held:reserved", "held:reserved", "held:transit", "held:away", "held:free")), "lot": lot}), move(cost, "cr", stock, {**stock, "lot": lot})],
                  at={"purpose": r.choice(PURPOSES)})
 
     def looks(self, key="any", error=0):

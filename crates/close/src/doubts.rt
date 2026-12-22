@@ -462,13 +462,13 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
         if spot.money() { doubt.touch(line("cash"), Some(low.abs().max(high))); } else {
             let place = f.text(spot.place);
             doubt.item = good(&spot.unit).map(|g| g.0).unwrap_or("").to_string();
-            worth = (scene.goods.find(&doubt.item, place).map(|at| -scene.goods.cost(at, spot.lot, -low)).unwrap_or(0), 0);
+            worth = (scene.goods.find(&doubt.item, place).map(|at| -scene.goods.cost(f, at, spot.lot, -low)).unwrap_or(0), 0);
             doubt.touch(line("stock"), Some(worth.0));
             doubt.push(board.shelf(&doubt.item, place), Some(low), Some(high));
         }
         let (down, up) = worth;
         if let Some(c) = &spot.last { doubt.seen(c.entry); }
-        let own = Dims { item: f.j.names.find(&doubt.item).unwrap_or(NONE), place: spot.place, lot: spot.lot, ..NO_DIMS };
+        let own = Dims { item: f.j.names.find(&doubt.item).unwrap_or(NONE), place: spot.place, lot: if scene.goods.pooled.alone(&doubt.item, f.text(spot.lot)) { spot.lot } else { NONE }, ..NO_DIMS };
         let thing = board.things.find(f, line(if spot.money() { "cash" } else { "stock" }), own);
         let mut touched = [board.named(scene, "", f.text(spot.place)), vec![board.solvent]].concat();
         if spot.money() { touched.push(board.debts); }
@@ -757,9 +757,10 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
     let work = errands(f);
     let mut groups: BTreeMap<(usize, [u32; 3]), Doubt> = BTreeMap::new();
     for o in opens {
-        if !o.past() || !matches!(o.kind, OURS | TIED) || f.text(f.cell(o.cell).unit) != "cr" { continue; }
-        let at = f.cell(o.cell).at;
-        let mut left = o.late;
+        let (at, goods) = (f.cell(o.cell).at, f.text(f.cell(o.cell).unit) != "cr");
+        let mut left = if goods { o.gone } else { o.late };
+        if left == 0 || !matches!(o.kind, OURS | TIED) { continue; }
+        let head = if goods { line("stock") } else { f.head(o.cell) };
         if o.kind == OURS {
             if let Some(less) = allowed.get_mut(&(at.lot, at.party)) {
                 let used = (*less).max(0).min(left);
@@ -769,19 +770,22 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
         }
         if left == 0 { continue; }
         let purpose = if at.lot.is_none() { NONE } else { work.get(&at.lot).copied().unwrap_or(NONE) };
-        let doubt = groups.entry((f.head(o.cell), [f.rank(at.party), f.rank(at.place), f.rank(purpose)])).or_insert_with(|| {
+        let doubt = groups.entry((head, [f.rank(at.party), f.rank(at.place), f.rank(purpose)])).or_insert_with(|| {
             let mut fresh = Doubt::new(Kind::Still, "cr", 0);
             (fresh.party, fresh.place, fresh.purpose, fresh.lot) = (at.party, at.place, f.text(purpose).to_string(), at.lot);
             fresh
         });
         if doubt.lot != at.lot { doubt.lot = NONE; }
         doubt.amount += left;
-        doubt.touch(f.head(o.cell), Some(left));
+        doubt.touch(head, Some(left));
         for piece in &o.rests { doubt.seen(*piece); }
-        for v in [board.named(scene, f.text(purpose), f.text(at.place)), vec![board.solvent]].concat() { doubt.lose(v, left, board.things.of(o.cell)); }
+        let thing = if goods { board.things.find(f, head, Dims { item: named(f, o.cell), place: at.place, ..NO_DIMS }) } else { board.things.of(o.cell) };
+        for v in [board.named(scene, f.text(purpose), f.text(at.place)), vec![board.solvent]].concat() { doubt.lose(v, left, thing); }
     }
     out.extend(groups.into_values());
 }
+
+fn named(f: &Frame, cell: usize) -> Sym { good(f.text(f.cell(cell).unit)).and_then(|found| f.j.names.find(found.0)).unwrap_or(NONE) }
 
 fn claimed(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
     for (i, v) in &board.goals {

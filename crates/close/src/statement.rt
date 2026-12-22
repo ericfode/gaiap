@@ -63,10 +63,11 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let counts = Counts::gather(f, &now);
     let goods = Goods::gather(f, &now);
     let roots = open::roots(f, &now);
-    let (opens, settled) = open::gather(f, &now, &roots);
+    let (mut opens, settled) = open::gather(f, &now, &roots);
+    open::price(&mut opens, &goods.pooled.aside(f, &now));
     let trade = Trade { deals: friends::gather(f, &now, &bought), ever: friends::ever(f, &now), favors };
     let stores = Stores::new(f, &now, &goods);
-    let trusts = trust::gather(f, &now, &stores, &opens, &settled, &trade);
+    let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade);
     let purposes = Cut::new(f, &now, before, &trade, Axis::Purpose)?;
     let places = Cut::new(f, &now, before, &trade, Axis::Place)?;
     let parties = Cut::new(f, &now, before, &trade, Axis::Party)?;

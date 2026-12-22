@@ -102,8 +102,8 @@ impl Note {
         self.older(o.since);
     }
 
-    fn rest(&mut self, f: &Frame, o: &Open) {
-        self.amount = Some(self.amount.unwrap_or(0) + o.late);
+    fn rest(&mut self, f: &Frame, o: &Open, amount: i128) {
+        self.amount = Some(self.amount.unwrap_or(0) + amount);
         self.count = Some(self.total() + 1);
         self.entries.extend(o.rests.iter().copied());
         for at in &o.rests { self.older(f.entry(*at).effective); }
@@ -330,7 +330,7 @@ fn counted(scene: &Scene, counts: &Counts) -> Vec<Note> {
         for spot in &counts.spots {
             if !spot.told() || spot.state() != state { continue; }
             let cost = if spot.money() { spot.closing } else {
-                match scene.goods.find(good(&spot.unit).map(|g| g.0).unwrap_or(""), f.text(spot.place)) { Some(at) => scene.goods.cost(at, spot.lot, spot.closing), None => 0 }
+                match scene.goods.find(good(&spot.unit).map(|g| g.0).unwrap_or(""), f.text(spot.place)) { Some(at) => scene.goods.cost(f, at, spot.lot, spot.closing), None => 0 }
             };
             note.amount = Some(note.amount.unwrap_or(0) + cost.abs());
             match (&spot.last, spot.late) {
@@ -477,12 +477,14 @@ fn uncertain(f: &Frame, opens: &[Open]) -> Option<Note> {
 }
 
 fn resting(f: &Frame, opens: &[Open]) -> Vec<Note> {
-    let mut sums: BTreeMap<(&str, usize, u32), Note> = BTreeMap::new();
+    let mut sums: BTreeMap<(&str, usize, &str), Note> = BTreeMap::new();
     for o in opens {
         if !o.past() { continue; }
-        let unit = f.cell(o.cell).unit;
-        sums.entry((o.kind, f.j.classes[o.cell], f.rank(unit))).or_insert_with(|| Note::new("sits-still").side(o.kind).line(f.class(o.cell).line).unit(f.text(unit))
-            .needs("outside evidence that it will come back, or a write-down")).rest(f, o);
+        for (class, unit, amount) in [(f.j.classes[o.cell], f.text(f.cell(o.cell).unit), o.late), (line("stock"), "cr", o.gone)] {
+            if amount == 0 { continue; }
+            sums.entry((o.kind, class, unit)).or_insert_with(|| Note::new("sits-still").side(o.kind).line(CHART[class].line).unit(unit)
+                .needs("outside evidence that it will come back, or a write-down")).rest(f, o, amount);
+        }
     }
     sums.into_values().collect()
 }

@@ -26,7 +26,7 @@ Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
-Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late renewed ages pieces rests parts")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late renewed ages pieces rests parts cost gone")
 GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
@@ -114,6 +114,10 @@ def good(unit):
 
 def real(cell):
     return good(cell.unit) is not None and not good(cell.unit)[1]
+
+
+def on_shelf(cell):
+    return of(cell).element == "held" and real(cell) and of(cell).code not in ("held:service", "held:job")
 
 
 def share(cost, units, whole):
@@ -706,14 +710,44 @@ class Close:
         return out
 
     def stocked(self, cells):
-        return sum(self.now.last[c] for c in cells if of(c).element == "held" and real(c) and of(c).code not in ("held:service", "held:job"))
+        return sum(self.now.last[c] for c in cells if on_shelf(c))
 
     def stocked_at(self, look, cells):
         return sum(look.last[c] for c in cells if real(c) and of(c).code not in ("held:service", "held:job"))
 
+    @functools.lru_cache(None)
+    def costed_lots(self, look):
+        return {(item, c.lot) for (item, _), cells in self.piles().items() for c in cells if c.lot and of(c).line == "stock" and look.last[c]}
+
+    def pool_of(self, look, item, place, lot):
+        return (item, "", lot) if (item, lot) in self.costed_lots(look) else (item, "" if self.wide else place, "")
+
+    @functools.lru_cache(None)
+    def pooled(self, look):
+        out = collections.defaultdict(lambda: [0, 0])
+        for (item, place), cells in self.piles().items():
+            for c in cells:
+                if of(c).line == "stock":
+                    out[self.pool_of(look, item, place, c.lot)][0] += look.last[c]
+                elif on_shelf(c):
+                    out[self.pool_of(look, item, place, c.lot)][1] += look.last[c]
+        return out
+
+    @functools.lru_cache(None)
+    def set_aside(self, look):
+        out, taken, paid = {}, collections.Counter(), collections.Counter()
+        for c in sorted((c for c in self.book.cells if on_shelf(c) and of(c).code != "held:free" and look.last[c] > 0), key=sort_key):
+            pool = self.pool_of(look, good(c.unit)[0], c.place, c.lot)
+            if not pool[2]:
+                taken[pool] += look.last[c]
+                cost, units = self.pooled(look)[pool]
+                out[c] = share(cost, taken[pool], units) - paid[pool]
+                paid[pool] += out[c]
+        return out
+
     def cost_of(self, name, place, lot, units):
-        mine = [c for (item, at), cells in self.piles().items() if item == name and (self.wide or at == place) for c in cells if self.wide or c.lot == lot]
-        return share(sum(self.now.last[c] for c in mine if of(c).line == "stock"), units, self.stocked(mine))
+        cost, whole = self.pooled(self.now)[self.pool_of(self.now, name, place, lot)]
+        return share(cost, units, whole)
 
     def figures(self, look, item, cells):
         held = [c for c in cells if of(c).element == "held"]
@@ -721,7 +755,7 @@ class Close:
         turn = lambda code: sum(look.turn(c) for c in cells if of(c).code == code and (code != "out:sold" or real(c)))
         stock = [c for c in cells if of(c).line == "stock"]
         out = {"closing": total(c for c in held if real(c)), "service": total(c for c in held if real(c) and of(c).code == "held:service"),
-               "aside": {"units": str(total(c for c in held if real(c) and of(c).code not in ("held:service", "held:free"))), "cost": str(total(c for c in stock if c.lot))},
+               "aside": {"units": str(total(c for c in held if real(c) and of(c).code not in ("held:service", "held:free"))), "cost": str(total(c for c in stock if c.lot) + sum(cost for c, cost in self.set_aside(look).items() if c in cells))},
                "cost": total(stock), "sold": turn("out:sold"), "earned": -turn("revenue:goods"), "released": turn("expense:goods")}
         if self.marked(item):
             out["unpriced"] = total(c for c in held if not real(c))
@@ -864,9 +898,9 @@ class Close:
         return dict(sorted(items.items()))
 
     def pools(self, item, units, cost):
-        late = collections.Counter({o.cell: o.late for o in self.opens() if o.kind == "tied-up"})
+        late = collections.Counter({o.cell: o.late if of(o.cell).line == "stock" else o.gone for o in self.opens() if o.kind == "tied-up"})
         shelves = [(place, [c for c in cells if of(c).line == "stock" or of(c).element == "held"]) for (name, place), cells in self.piles().items() if name == item]
-        lost, waits = (lambda cells: -sum(self.now.last[c] for c in cells if of(c).contra)), (lambda cells: sum(late[c] for c in cells if of(c).line == "stock"))
+        lost, waits = (lambda cells: -sum(self.now.last[c] for c in cells if of(c).contra)), (lambda cells: sum(late[c] for c in cells))
         paid = lambda cells: sum(self.now.last[c] for c in cells if of(c).line == "stock")
         sale = [(place, cells) for place, cells in shelves if self.usage(item, place) != "supply" and any(self.now.last[c] for c in cells)]
         if self.wide:
@@ -878,8 +912,9 @@ class Close:
         else:
             found = []
             for place, cells in sale:
-                for lot in sorted({c.lot for c in cells}):
-                    own = [c for c in cells if c.lot == lot]
+                stands = {c: self.pool_of(self.now, item, place, c.lot)[2] for c in cells}
+                for lot in sorted(set(stands.values())):
+                    own = [c for c in cells if stands[c] == lot]
                     found.append({"place": place, "lot": lot, "units": self.stocked(own), "cost": paid(own), "written": lost(own),
                                   "late": waits(own), "lies": {place: self.stocked(own)}})
         dear = lambda p: (p["units"] <= 0, -fractions.Fraction(p["cost"] + p["written"], p["units"]) if p["units"] > 0 else 0, p["place"], p["lot"])
@@ -956,6 +991,7 @@ class Close:
         for lot in sorted({c.lot for c, role in roles.items() if role in ("cost", "product") and now.last[c]}):
             mine = {role: [c for c in sorted(self.book.cells, key=sort_key) if roles[c] == role and c.lot == lot and now.last[c]] for role in ("cost", "aside", "owed", "product")}
             cost, aside, owed = (sum(now.last[c] for c in mine[role]) for role in ("cost", "aside", "owed"))
+            aside += sum(cost for c, cost in self.set_aside(now).items() if lot and c.lot == lot)
             stands = {c.place for c in mine["cost"] or mine["product"]}
             wares = {}
             for c in mine["product"]:
@@ -1243,6 +1279,7 @@ class Close:
 
         def finish(kind, c, wrong, due, pieces):
             ages, late, rests = collections.Counter(), 0, []
+            cost = self.set_aside(now).get(c) if kind == "tied-up" and not wrong else None
             for e, start, part, spoken in pieces:
                 ages[next(name for name, limit in AGES if limit is None or now.end - start < limit)] += part
                 if kind in RESTING and not wrong and now.end - runs_from(start, spoken, due) > self.idle:
@@ -1251,7 +1288,7 @@ class Close:
             runs, _, evidence = min((runs_from(start, spoken, due), i, spoken) for i, (_, start, _, spoken) in enumerate(pieces))
             renewed = sum(part for e, start, part, _ in pieces if start < e.effective)
             out.append(Open(kind, c, sum(part for _, _, part, _ in pieces), wrong, min(e.effective for e, _, _, _ in pieces), due, evidence, runs, max(now.end - runs, 0), late, renewed, ages,
-                            once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces]))
+                            once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces], cost, share(cost or 0, late, abs(now.last[c]))))
         for c in self.book.cells:
             kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:
@@ -1271,7 +1308,7 @@ class Close:
     def open(self):
         return [{"kind": o.kind, "line": of(o.cell).line, "account": o.cell.account, "unit": o.cell.unit, **dims(o.cell), "amount": str(o.amount), "wrongSide": o.wrong,
                  "sinceMs": big(o.since), "ageMs": big(None if o.since is None else self.now.end - o.since), "dueMs": big(o.due), "evidenceMs": big(o.evidence),
-                 "runsFromMs": str(o.runs), "idleMs": str(o.idle), "past": o.late > 0, "pastAmount": str(o.late), "renewed": str(o.renewed), "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
+                 "runsFromMs": str(o.runs), "idleMs": str(o.idle), "past": o.late > 0, "pastAmount": str(o.late), "renewed": str(o.renewed), "cost": big(o.cost), "pastCost": None if o.cost is None else str(o.gone), "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
 
     def ageing(self):
         out = []

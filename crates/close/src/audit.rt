@@ -357,11 +357,17 @@ fn stock(doc: &J) -> R<Check> {
             if !part.at("lot")?.is_null() { slot.1 += num(part, "closing")?; }
         }
     }
+    let mut full = true;
+    for row in rows(doc, "open")? {
+        let cost = match maybe(row, "cost")? { Some(cost) => cost, None => continue };
+        full = full && row.get("merged").is_none();
+        found.entry((word(row, "unit")?.strip_prefix("item:").unwrap_or(""), word(row, "place")?)).or_insert((0, 0)).1 += cost;
+    }
     for row in rows(doc, "resources")? {
         let (item, place) = (word(row, "item")?, word(row, "place")?);
         let (all, aside) = found.remove(&(item, place)).unwrap_or((0, 0));
         check.same(&format!("{item}:{place}:detail"), num(row, "cost")?, all);
-        check.same(&format!("{item}:{place}:aside"), num(row.at("aside")?, "cost")?, aside);
+        if full { check.same(&format!("{item}:{place}:aside"), num(row.at("aside")?, "cost")?, aside); }
     }
     for ((item, place), (all, _)) in found { check.same(&format!("{item}:{place}:detail"), 0, all); }
     Ok(check)

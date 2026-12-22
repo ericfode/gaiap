@@ -6,6 +6,7 @@ use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good, places};
 use crate::lines::top;
 use crate::trust::real;
+use crate::values::{number, share};
 use crate::view::View;
 
 pub const DAY: u64 = 86_400_000;
@@ -47,6 +48,8 @@ pub struct Open {
     pub idle: u64,
     pub late: i128,
     pub renewed: i128,
+    pub cost: Option<i128>,
+    pub gone: i128,
     pub ages: [i128; 5],
     pub pieces: Vec<usize>,
     pub rests: Vec<usize>,
@@ -180,6 +183,14 @@ pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> (Vec<Open>, Settled) {
     (out, shelf.paid)
 }
 
+pub fn price(opens: &mut [Open], costs: &BTreeMap<usize, i128>) {
+    for o in opens.iter_mut() {
+        if o.kind != TIED || o.wrong { continue; }
+        let Some(cost) = costs.get(&o.cell).copied() else { continue };
+        (o.cost, o.gone) = (Some(cost), share(cost, o.late, o.amount));
+    }
+}
+
 fn unexplained(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
     let mut sides: BTreeMap<([u32; 9], bool), Open> = BTreeMap::new();
     for root in roots {
@@ -194,10 +205,12 @@ fn strict(f: &Frame, cell: usize, kind: &str) -> bool { matches!(kind, OURS | CL
 
 impl Open {
     fn new(kind: &'static str, cell: usize, wrong: bool) -> Open {
-        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new(), parts: Vec::new() }
+        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, cost: None, gone: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new(), parts: Vec::new() }
     }
 
     pub fn past(&self) -> bool { self.late > 0 }
+
+    fn spent(&self) -> Option<i128> { if self.cost.is_some() { Some(self.gone) } else { None } }
 
     pub fn newest(&self, amount: i128) -> Vec<(usize, i128)> {
         let mut settled = self.amount - amount;
@@ -465,7 +478,8 @@ fn folded(f: &Frame, now: &View, part: &[&Open]) -> J {
     row.extend([("amount", big(part.iter().map(|o| o.amount).sum::<i128>())), ("wrongSide", J::Bool(first.wrong)), ("sinceMs", clock(since)),
         ("ageMs", age(now.period.to, since)), ("dueMs", J::Null), ("evidenceMs", J::Null), ("runsFromMs", clock(part.iter().map(|o| o.runs).min())),
         ("idleMs", clock(part.iter().map(|o| o.idle).max())),
-        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("renewed", big(part.iter().map(|o| o.renewed).sum::<i128>())), ("count", J::Null), ("entries", J::Arr(Vec::new())),
+        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("renewed", big(part.iter().map(|o| o.renewed).sum::<i128>())),
+        ("cost", number(part.iter().filter_map(|o| o.cost).reduce(|a, b| a + b))), ("pastCost", number(part.iter().filter_map(|o| o.spent()).reduce(|a, b| a + b))), ("count", J::Null), ("entries", J::Arr(Vec::new())),
         ("merged", big(part.len() as i128))]);
     obj(row)
 }
@@ -476,7 +490,7 @@ fn show(f: &Frame, now: &View, o: &Open) -> J {
     row.extend(places(f, c.at));
     row.extend([("amount", big(o.amount)), ("wrongSide", J::Bool(o.wrong)), ("sinceMs", clock(o.since)), ("ageMs", age(now.period.to, o.since)),
         ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("runsFromMs", clock(Some(o.runs))), ("idleMs", clock(Some(o.idle))), ("past", J::Bool(o.past())),
-        ("pastAmount", big(o.late)), ("renewed", big(o.renewed))]);
+        ("pastAmount", big(o.late)), ("renewed", big(o.renewed)), ("cost", number(o.cost)), ("pastCost", number(o.spent()))]);
     row.extend(ids(f, &o.pieces));
     obj(row)
 }

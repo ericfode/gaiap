@@ -67,8 +67,10 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, opens: &[Open], rates: &Rates, wort
         }
     }
     for open in opens {
-        if open.kind != TIED || parts[open.cell] != Some(Part::Cost) { continue; }
-        if let Some(job) = jobs.get_mut(&f.rank(f.cell(open.cell).at.lot)) { job.late += open.late; }
+        if open.kind != TIED { continue; }
+        let Some(job) = jobs.get_mut(&f.rank(f.cell(open.cell).at.lot)) else { continue };
+        if parts[open.cell] == Some(Part::Cost) { job.late += open.late; }
+        if !job.lot.is_none() { job.aside += open.cost.unwrap_or(0); }
     }
     let mut out = Vec::new();
     for (_, mut job) in jobs {

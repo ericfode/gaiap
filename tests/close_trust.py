@@ -48,13 +48,8 @@ class Trusting:
         return self.now.end - e.effective <= self.idle
 
     def cost_cells(self, c):
-        if self.wide:
-            mine = lambda x: True
-        elif c.lot:
-            mine = lambda x: x.lot == c.lot
-        else:
-            mine = lambda x: not x.lot and x.place == c.place
-        cells = [x for (item, _), own in self.piles().items() if item == good(c.unit)[0] for x in own if mine(x)]
+        home = self.pool_of(self.now, good(c.unit)[0], c.place, c.lot)
+        cells = [x for (item, place), own in self.piles().items() for x in own if self.pool_of(self.now, item, place, x.lot) == home]
         return sorted((x for x in cells if of(x).line == "stock"), key=sort_key), self.stocked(cells)
 
     @functools.lru_cache(None)

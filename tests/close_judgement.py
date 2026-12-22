@@ -182,6 +182,9 @@ class Judged(Lists, Trusting, Deals, Close):
             return line, "", "", lot, ""
         return (line, item, "", "", "") if line == "stock" and self.wide else (line, item, place, lot, party)
 
+    def stands(self, item, place, lot):
+        return item, place, self.pool_of(self.now, item, place, lot)[2]
+
     def thing_of(self, cell):
         return self.thing(of(cell).line, cell.item, cell.place, cell.lot, cell.party)
 
@@ -332,7 +335,7 @@ class Judged(Lists, Trusting, Deals, Close):
                 d.touch(line_at("stock"), low)
             for v in touched:
                 d.push(v, low, high)
-                d.take(v, self.thing("cash" if unit == "cr" else "stock", d.about["item"], place, lot, ""), -low)
+                d.take(v, self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("stock", *self.stands(item, place, lot), ""), -low)
             out.append(d)
         return out
 
@@ -512,9 +515,10 @@ class Judged(Lists, Trusting, Deals, Close):
             if is_contract(c) and c.purpose:
                 work[c.lot] = min(work.get(c.lot, c.purpose), c.purpose)
         for o in self.opens():
-            if not o.late or o.kind not in ("owed-to-us", "tied-up") or o.cell.unit != "cr":
+            goods = o.cell.unit != "cr"
+            c, left = o.cell, o.gone if goods else o.late
+            if o.kind not in ("owed-to-us", "tied-up"):
                 continue
-            c, left = o.cell, o.late
             if o.kind == "owed-to-us":
                 used = min(max(allowed[(c.lot, c.party)], 0), left)
                 allowed[(c.lot, c.party)] -= used
@@ -522,15 +526,16 @@ class Judged(Lists, Trusting, Deals, Close):
             if not left:
                 continue
             purpose = work.get(c.lot, "") if c.lot else ""
-            key = (head(c), c.party, c.place, purpose)
+            line = line_at("stock") if goods else head(c)
+            key = (line, c.party, c.place, purpose)
             d = groups.setdefault(key, Doubt("sits-still", party=c.party, place=c.place, purpose=purpose, lot=c.lot))
             if d.about["lot"] != c.lot:
                 d.about["lot"] = ""
             d.amount += left
-            d.touch(head(c), left)
+            d.touch(line, left)
             for e in o.rests:
                 d.saw(e)
-            d.lose([*self.named(purpose, c.place), "solvent"], self.thing_of(c), left)
+            d.lose([*self.named(purpose, c.place), "solvent"], self.thing("stock", good(c.unit)[0], c.place, "", "") if goods else self.thing_of(c), left)
         return [groups[k] for k in sorted(groups)]
 
     def claim_doubts(self):
@@ -681,11 +686,14 @@ class Judged(Lists, Trusting, Deals, Close):
             out.append(self.note("wrong-side", unit=unit, amount=sum(o.amount for o in group), count=len(group), oldest=oldest(group),
                                  needs="a claim or a debt on its own side", entries=pieces(group)))
         out += self.unstated_notes()
-        still = sorted((o for o in self.opens() if o.late), key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
-        for (kind, at, unit), group in itertools.groupby(still, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit)):
-            group = list(group)
-            rests = [e for o in group for e in o.rests]
-            out.append(self.note("sits-still", kind, CHART[at].line, None, unit, sum(o.late for o in group), None, len(group), min(e.effective for e in rests),
+        still = collections.defaultdict(list)
+        for o in self.opens():
+            for at, unit, amount in ((of(o.cell).at, o.cell.unit, o.late), (line_at("stock"), "cr", o.gone)):
+                if amount:
+                    still[o.kind, at, unit].append((amount, o.rests))
+        for (kind, at, unit), group in sorted(still.items()):
+            rests = [e for _, found in group for e in found]
+            out.append(self.note("sits-still", kind, CHART[at].line, None, unit, sum(amount for amount, _ in group), None, len(group), min(e.effective for e in rests),
                                  "outside evidence that it will come back, or a write-down", rests))
         return out
 

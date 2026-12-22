@@ -1073,7 +1073,7 @@
       "additionalProperties": false,
       "required": [
         "kind", "line", "account", "unit", "place", "item", "lot", "purpose", "actor", "party", "amount", "wrongSide", "sinceMs", "ageMs", "dueMs", "evidenceMs",
-        "runsFromMs", "idleMs", "past", "pastAmount", "renewed", "count", "entries"
+        "runsFromMs", "idleMs", "past", "pastAmount", "renewed", "cost", "pastCost", "count", "entries"
       ],
       "properties": {
         "kind": {
@@ -1102,6 +1102,8 @@
         "past": {"$ref": "#/$defs/flag"},
         "pastAmount": {"$ref": "#/$defs/count"},
         "renewed": {"$ref": "#/$defs/count"},
+        "cost": {"$ref": "#/$defs/count-or-none"},
+        "pastCost": {"$ref": "#/$defs/count-or-none"},
         "count": {"$ref": "#/$defs/count-or-none"},
         "entries": {"$ref": "#/$defs/entries"},
         "merged": {"$ref": "#/$defs/count"}

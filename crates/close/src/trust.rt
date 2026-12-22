@@ -1,17 +1,16 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
 use ledger::model::Sym;
-use ledger::policy::Pools;
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
 use crate::both::THINGS;
 use crate::cuts::Trade;
 use crate::frame::{Frame, RELATED, Stage, Trail, UNKNOWN, ends};
 use crate::friends::Deal;
-use crate::goods::AWAY;
+use crate::goods::{AWAY, Goods};
 use crate::lines::line;
 use crate::open::{self, OURS, Open, Settled};
-use crate::stores::{Stores, home};
+use crate::stores::Stores;
 use crate::things::{Takes, Things};
 use crate::values::share;
 use crate::view::View;
@@ -75,7 +74,7 @@ pub fn real(f: &Frame, cell: usize) -> bool {
     matches!(f.class(cell).element, Element::Asset | Element::Liability | Element::Held) && open::kind(f, cell) != Some(OURS) && f.class(cell).code != "asset:allowance" && !doubted(f, cell)
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, stores: &Stores<'a>, opens: &[Open], settled: &Settled, trade: &Trade<'a>) -> Vec<Trust<'a>> {
+pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, stores: &Stores<'a>, opens: &[Open], settled: &Settled, trade: &Trade<'a>) -> Vec<Trust<'a>> {
     let mut out = Trusts::new();
     let mut allowed: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
     for cell in 0..f.j.cells.len() { if f.class(cell).code == "asset:allowance" { *allowed.entry((f.cell(cell).at.lot, f.cell(cell).at.party)).or_insert(0) -= now.closing(cell); } }
@@ -92,7 +91,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, stores: &Stores<'a>, opens: &[Open]
             }
         }
         let came = back.take(f, o.cell, left);
-        named(f, &mut out, at.party).keep(f, stores, o, [left, came]);
+        named(f, &mut out, at.party).keep(f, goods, stores, o, [left, came]);
     }
     contributed(f, now, &mut out);
     sold(f, now, &trade.deals, false, settled, &mut out);
@@ -181,9 +180,9 @@ impl<'a> Trust<'a> {
         Trust { party, kind: f.party(party), owes: BTreeMap::new(), paid: 0, cash: 0, above: 0, rests: Vec::new(), losses: Vec::new(), lately: Vec::new(), bills: BTreeMap::new(), steps: BTreeMap::new() }
     }
 
-    fn keep(&mut self, f: &Frame<'a>, stores: &Stores<'a>, o: &Open, [left, came]: [i128; 2]) {
+    fn keep(&mut self, f: &Frame<'a>, shelves: &Goods<'a>, stores: &Stores<'a>, o: &Open, [left, came]: [i128; 2]) {
         let goods = f.class(o.cell).code == AWAY;
-        let store = if goods { stores.stock.get(&home(f, o.cell, f.p.pools == Pools::Entity)) } else { None };
+        let store = if goods { stores.stock.get(&shelves.pooled.home(f, o.cell)) } else { None };
         let worth = |amount: i128| if goods { store.map(|store| store.worth(amount)).unwrap_or(0) } else { amount };
         let (whole, rest) = (worth(left), worth(left - came));
         let head = if goods { line("stock") } else { f.head(o.cell) };

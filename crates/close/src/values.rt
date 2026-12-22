@@ -132,25 +132,25 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>, opens: &[Open], 
         row.lies.insert(f.text(pile.place), pile.state(FREE));
     }
     let mut late: BTreeMap<usize, i128> = BTreeMap::new();
-    for open in opens { if open.kind == TIED && !open.wrong { late.insert(open.cell, open.late); } }
+    for open in opens { if open.kind == TIED && !open.wrong { late.insert(open.cell, if f.class(open.cell).line == "stock" { open.late } else { open.gone }); } }
     for cell in 0..goods.of.len() {
         let (amount, cost) = (now.closing(cell), f.class(cell).line == "stock");
         if amount == 0 || !cost && !stocked(f, cell) { continue; }
-        let (pile, lot) = (&goods.piles[goods.of[cell]], f.cell(cell).at.lot);
+        let (pile, lot) = (&goods.piles[goods.of[cell]], if goods.pooled.loose(f, cell) { NONE } else { f.cell(cell).at.lot });
         let Some(row) = items.get_mut(pile.name) else { continue };
-        let (written, waits) = (if f.class(cell).contra { -amount } else { 0 }, if cost { late.get(&cell).copied().unwrap_or(0) } else { 0 });
+        let (written, waits) = (if f.class(cell).contra { -amount } else { 0 }, late.get(&cell).copied().unwrap_or(0));
         row.written += written;
         row.late += waits;
         if f.usage(pile.name, f.text(pile.place)) == Some(SUPPLY) { continue; }
         let pool = row.pool(f, pile.place, lot);
-        if !cost {
+        pool.late += waits;
+        if cost {
+            pool.cost += amount;
+            pool.written += written;
+        } else {
             pool.units += amount;
             *pool.lies.entry(f.text(pile.place)).or_insert(0) += amount;
-            continue;
         }
-        pool.cost += amount;
-        pool.written += written;
-        pool.late += waits;
     }
     for (bid, side) in [(true, "bid"), (false, "ask")] {
         for offer in quoted(f, now, side) {

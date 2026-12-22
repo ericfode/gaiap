@@ -188,6 +188,9 @@ fn ages(doc: &J) -> R<Check> {
         check.same(&format!("{own}:past-part"), yes(if past { 0 < late && late <= amount } else { late == 0 }), 1);
         let renewed = num(row, "renewed")?;
         check.same(&format!("{own}:renewed"), yes(renewed == 0 || word(row, "line")? == "loans" && 0 < renewed && renewed <= amount), 1);
+        let goods = word(row, "kind")? == "tied-up" && word(row, "unit")?.starts_with("item:");
+        let costed = match (maybe(row, "cost")?, maybe(row, "pastCost")?) { (None, None) => true, (Some(cost), Some(gone)) => goods && 0 <= gone && gone <= cost && (folded(row) || gone == share(cost, late, amount)), _ => false };
+        check.same(&format!("{own}:cost"), yes(costed), 1);
         if folded(row) { continue; }
         let (seen, due, alone) = (maybe(row, "evidenceMs")?, maybe(row, "dueMs")?, num(row, "count")? == 1);
         let from = seen.or(if alone && renewed == 0 { since } else { None });
@@ -692,21 +695,29 @@ struct Market<'a> {
     charges: Charges<'a>,
     written: Option<Losses<'a>>,
     waits: Option<Losses<'a>>,
+    aside: Losses<'a>,
 }
 
 fn market(doc: &J) -> R<Market<'_>> {
-    let (mut written, mut waits, mut full) = (Losses::new(), Losses::new(), [true; 2]);
+    let (mut written, mut waits, mut aside, mut full) = (Losses::new(), Losses::new(), Losses::new(), [true; 2]);
     for line in rows(doc, "position")? {
         if word(line, "line")? != "stock" { continue; }
         full[0] = full[0] && whole(line)?;
         for row in rows(line, "detail")? { if !folded(row) && CHART[class(word(row, "account")?)?].contra { *written.entry(spot(row)?).or_insert(0) -= num(row, "closing")?; } }
     }
     for row in rows(doc, "open")? {
-        if word(row, "kind")? != "tied-up" || word(row, "line")? != "stock" || word(row, "unit")? != "cr" { continue; }
+        let (own, cost) = (word(row, "line")? == "stock" && word(row, "unit")? == "cr", maybe(row, "cost")?);
+        if word(row, "kind")? != "tied-up" || !own && cost.is_none() { continue; }
         full[1] = full[1] && !folded(row);
-        if !folded(row) { *waits.entry(spot(row)?).or_insert(0) += num(row, "pastAmount")?; }
+        if folded(row) { continue; }
+        let at = if own { spot(row)? } else { [word(row, "unit")?.strip_prefix("item:").unwrap_or(""), word(row, "place")?, ""] };
+        *waits.entry(at).or_insert(0) += if own { num(row, "pastAmount")? } else { num(row, "pastCost")? };
+        if let Some(cost) = cost {
+            *aside.entry([at[0], at[1], "units"]).or_insert(0) += num(row, "amount")?;
+            *aside.entry([at[0], at[1], "cost"]).or_insert(0) += cost;
+        }
     }
-    Ok(Market { whole: word(doc.at("rules")?, "pools")? == "entity", charges: charges(doc)?, written: if full[0] { Some(written) } else { None }, waits: if full[1] { Some(waits) } else { None } })
+    Ok(Market { whole: word(doc.at("rules")?, "pools")? == "entity", charges: charges(doc)?, written: if full[0] { Some(written) } else { None }, waits: if full[1] { Some(waits) } else { None }, aside })
 }
 
 fn spot(row: &J) -> R<[&str; 3]> { Ok([word(row, "item")?, word(row, "place")?, word(row, "lot")?]) }
@@ -729,6 +740,10 @@ fn pools<'a>(check: &mut Check, row: &'a J, shelf: &Shelf<'a>, market: &Market<'
         *left = [left[0] - units, left[1] - cost];
         for (key, found, books) in [("written", written, &market.written), ("pastAmount", late, &market.waits)] {
             if let (Some(books), false) = (books, market.whole) { check.same(&format!("{name}:{key}"), found, books.get(&own).copied().unwrap_or(0)); }
+        }
+        if own[2].is_empty() && !market.whole && market.waits.is_some() {
+            let aside = |key: &str| market.aside.get(&[item, place, key]).copied().unwrap_or(0);
+            check.same(&format!("{name}:aside"), aside("cost"), share(cost, aside("units"), units));
         }
         let before = cost + written;
         if let Some(first) = last { check.same(&format!("{name}:dearest-first"), yes(dearer(first, (before, units, own))), 1); }
@@ -768,6 +783,10 @@ fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Vec<Le
     let mut waits: BTreeMap<(&str, &str), [i128; 2]> = BTreeMap::new();
     let mut whole = true;
     for row in rows(doc, "open")? {
+        if let Some(cost) = maybe(row, "cost")? {
+            listed = listed && !folded(row);
+            *ready.entry(word(row, "lot")?).or_insert(0) += cost;
+        }
         let part = match (word(row, "kind")?, word(row, "line")?) { ("tied-up", "work-in-progress") => "cost", ("promised-to-pay", _) => "toPay", _ => continue };
         whole = whole && !folded(row);
         if folded(row) || word(row, "unit")? != "cr" { continue; }
@@ -1055,6 +1074,7 @@ fn told(doc: &J) -> R<Check> {
     for row in rows(doc, "open")? {
         let less = row.at("wrongSide")?.flag()?;
         if word(row, "kind")? == "owed-by-us" && !less { due += num(row, "amount")?; }
+        *past.entry(("tied-up", "stock", "cr")).or_insert(0) += maybe(row, "pastCost")?.unwrap_or(0);
         if less { *wrong.entry(word(row, "unit")?).or_insert(0) += num(row, "amount")?; }
     }
     let mut trips: BTreeMap<(&str, &str), [i128; 5]> = BTreeMap::new();

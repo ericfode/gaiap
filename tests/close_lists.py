@@ -74,9 +74,10 @@ class Lists:
         use = lambda item, place: self.usage(item, place) or "undesignated"
         for c in stock:
             sums["with-others" if (c.item, c.lot) in lots else use(c.item, c.place)] += last[c]
-        scopes = {(good(c.unit)[0], "" if self.wide else c.place) for c in held if not c.lot}
+        held = [c for c in held if not c.lot or (good(c.unit)[0], c.lot) not in self.costed_lots(self.now)]
+        scopes = {(good(c.unit)[0], "" if self.wide else c.place) for c in held}
         for item, place in scopes:
-            inside = [c for c in held if not c.lot and good(c.unit)[0] == item and (self.wide or c.place == place)]
+            inside = [c for c in held if good(c.unit)[0] == item and (self.wide or c.place == place)]
             cost = sum(last[c] for c in stock if not c.lot and c.item == item and (self.wide or c.place == place))
             lent = share(cost, sum(last[c] for c in inside if of(c).code == "held:away"), sum(last[c] for c in inside))
             sums["with-others"] += lent

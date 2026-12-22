@@ -9,6 +9,7 @@ use crate::frame::{Amount, Frame, Trail, ends, good, natural};
 use crate::lines::Past;
 use crate::low::{Low, lows};
 use crate::open::{BUILDING, under};
+use crate::pooled::Pooled;
 use crate::values::share;
 use crate::view::View;
 
@@ -66,8 +67,7 @@ pub struct Goods<'a> {
     pub of: Vec<usize>,
     index: BTreeMap<(&'a str, &'a str), usize>,
     marked: BTreeMap<&'a str, bool>,
-    pools: BTreeMap<(usize, Sym), (i128, i128)>,
-    whole: BTreeMap<&'a str, (i128, i128)>,
+    pub pooled: Pooled<'a>,
 }
 
 pub fn physical(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).element, Element::Held | Element::In | Element::Out) }
@@ -82,7 +82,7 @@ pub fn way(class: usize) -> &'static str { CHART[class].code.rsplit_once(':').ma
 
 fn ways(element: Element) -> Vec<usize> { (0..CHART.len()).filter(|c| CHART[*c].element == element).collect() }
 
-fn subject<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+pub fn subject<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
     if physical(f, cell) { return good(f.text(f.cell(cell).unit)).map(|g| g.0); }
     let traded = stock(f, cell) || matches!(f.class(cell).code, "revenue:goods" | "expense:goods");
     if traded { Some(f.text(f.cell(cell).at.item)) } else { None }
@@ -113,21 +113,7 @@ impl<'a> Goods<'a> {
         }
         for (at, low) in lows(f, view, &shelf, piles.len()).into_iter().enumerate() { piles[at].low = low; }
         let order = index.values().copied().collect();
-        let mut whole = BTreeMap::new();
-        if f.p.pools == Pools::Entity {
-            for pile in &piles {
-                let sums = whole.entry(pile.name).or_insert((0, 0));
-                sums.0 += pile.cost.closing;
-                sums.1 += pile.stocked();
-            }
-        }
-        let mut pools = BTreeMap::new();
-        for cell in 0..f.j.cells.len() {
-            if of[cell] == usize::MAX || !stock(f, cell) && !stocked(f, cell) { continue; }
-            let sums = pools.entry((of[cell], f.cell(cell).at.lot)).or_insert((0, 0));
-            if stock(f, cell) { sums.0 += view.closing(cell); } else { sums.1 += view.closing(cell); }
-        }
-        let mut goods = Goods { piles, order, of, index, marked, pools, whole };
+        let mut goods = Goods { piles, order, of, index, marked, pooled: Pooled::new(f, view) };
         for at in 0..f.order.len() {
             if !view.visible(at) { continue; }
             let e = f.entry(at);
@@ -143,10 +129,7 @@ impl<'a> Goods<'a> {
 
     pub fn find(&self, name: &str, place: &str) -> Option<usize> { self.index.get(&(name, place)).copied() }
 
-    pub fn cost(&self, at: usize, lot: Sym, units: i128) -> i128 {
-        let (cost, all) = self.whole.get(self.piles[at].name).or(self.pools.get(&(at, lot))).copied().unwrap_or((0, 0));
-        share(cost, units, all)
-    }
+    pub fn cost(&self, f: &Frame<'a>, at: usize, lot: Sym, units: i128) -> i128 { self.pooled.cost(self.piles[at].name, f.text(self.piles[at].place), f.text(lot), units) }
 
     fn shift(&mut self, f: &Frame, from: usize, to: usize, amount: i128) {
         let (a, b) = (self.of[from], self.of[to]);
@@ -178,7 +161,7 @@ impl<'a> Goods<'a> {
         out
     }
 
-    pub fn figures(&self, f: &Frame, view: &View) -> Vec<Figures> {
+    pub fn figures(&self, f: &Frame<'a>, view: &View) -> Vec<Figures> {
         let mut out = vec![Figures::new(); self.piles.len()];
         let mut worth: BTreeMap<&str, i128> = BTreeMap::new();
         for cell in 0..self.of.len() {
@@ -186,6 +169,7 @@ impl<'a> Goods<'a> {
             out[self.of[cell]].add(f, view, cell);
             if stock(f, cell) { *worth.entry(self.piles[self.of[cell]].name).or_insert(0) += view.closing(cell); }
         }
+        for (cell, cost) in Pooled::new(f, view).aside(f, view) { out[self.of[cell]].aside_cost += cost; }
         for (at, row) in out.iter_mut().enumerate() {
             let name = self.piles[at].name;
             if self.marked.contains_key(name) { continue; }
@@ -195,7 +179,7 @@ impl<'a> Goods<'a> {
         out
     }
 
-    pub fn within(&self, f: &Frame, view: &View) -> J {
+    pub fn within(&self, f: &Frame<'a>, view: &View) -> J {
         let whole = f.p.pools == Pools::Entity;
         let scope = |at: usize| (self.piles[at].name, if whole { "" } else { f.text(self.piles[at].place) });
         let mut parts = [0i128; 4];
@@ -204,7 +188,7 @@ impl<'a> Goods<'a> {
         for cell in 0..self.of.len() {
             if f.class(cell).element != Element::Held || self.of[cell] == usize::MAX || blank(f, cell) || matches!(f.class(cell).code, SERVICE | JOB) { continue; }
             let (away, lot, units) = (f.class(cell).code == AWAY, f.cell(cell).at.lot, view.closing(cell));
-            if lot.is_none() {
+            if self.pooled.loose(f, cell) {
                 let pool = pools.entry(scope(self.of[cell])).or_insert([0; 3]);
                 pool[0] += units;
                 if away { pool[1] += units; }
@@ -226,7 +210,7 @@ impl<'a> Goods<'a> {
         pieces(&["supply", "sale", "undesignated", "with-others"], &parts)
     }
 
-    pub fn show(&self, f: &Frame, view: &View, past: Option<&Past>, counts: &Counts) -> Vec<J> {
+    pub fn show(&self, f: &Frame<'a>, view: &View, past: Option<&Past>, counts: &Counts) -> Vec<J> {
         let now = self.figures(f, view);
         let before = past.map(|p| (self.figures(f, &p.then), self.figures(f, &p.now)));
         let none = Figures::new().show();

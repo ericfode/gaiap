@@ -29,6 +29,7 @@ mod offers;
 mod open;
 mod outcomes;
 mod owing;
+mod pooled;
 mod public;
 mod purchases;
 mod rates;
