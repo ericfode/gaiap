@@ -33,8 +33,9 @@ WHAT EACH JOB EARNED
   At work, of 168 hours: corvette 158, cutter 160, driller 114, freighter 161, hauler 163 and liner 150.
 
 DO WE CRAFT AT A LOSS?
-  No. 19,200 plates at Foundry added 33,280.00: they bring 122,880.00, the ore in them would have brought
-  76,800.00, and the fees were 12,800.00.
+  No. 19,200 plates at Foundry added 33,280.00: they would bring 122,880.00, the ore in them would have
+  brought 76,800.00, and the fees were 12,800.00.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   26 haulers without work, for 7 days each. Usually they would have earned 30,132.05.

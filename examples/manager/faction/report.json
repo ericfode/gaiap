@@ -1658,7 +1658,8 @@
     "raises":"13714",
     "saves":null,
     "loses":false,
-    "best":{"adds":"3328000","amount":"12288000","short":"0","sales":[{"source":"sold","place":"foundry","units":"19200","amount":"12288000"}],"chain":[]}
+    "best":{"adds":"3328000","amount":"12288000","short":"0","sales":[{"source":"sold","place":"foundry","units":"19200","amount":"12288000"}],"chain":[]},
+    "from":["sold"]
    }
   ],
   "rest":null

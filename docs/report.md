@@ -44,8 +44,9 @@ WHAT EACH JOB EARNED
   A hauler usually earned 7.50 an hour. It was at work for 40 of 168 hours.
 
 DO WE CRAFT AT A LOSS?
-  No. 100 plates at Foundry added 140.00: they bring 560.00, the ore in them would have brought 320.00, and
-  the fees were 100.00. Buying them would have cost 300.00 more.
+  No. 100 plates at Foundry added 140.00: they would bring 560.00, the ore in them would have brought 320.00,
+  and the fees were 100.00. Buying them would have cost 300.00 more.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   1 hauler without work: hauler-3, for 8 hours. Usually it would have earned 60.00.
@@ -161,13 +162,13 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `whole` | The job with all `jobs` below it |
 | | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`, `no-record`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
 | `crafts` | `recipe` `item` `place` `job` `count` | What was made where, for whom, how often |
-| | `parts` `fees` `cost` `brings` | What went in, and what `parts` and product would bring |
+| | `parts` `fees` `cost` `brings` `from` | What went in, what `parts` and product would bring, and the sources of these prices |
 | | `adds` `raises` `saves` `loses` | `brings` − parts − `fees`. The same as a ratio in parts of 10,000. What buying would have cost more. `true` at a loss |
 | | `best` | The same if our own ways carry the goods to where they bring most: `amount` = `sales` − `chain`, the costs of the way. `short`: units that nobody takes |
 | `stock` | `units` `setAside` `underWay` `unpriced` | On the shelf, of them promised, on the way or with a carrier, and of unknown cost |
 | | `gets` `brings` `from` | What it takes to get them again, what they would bring, and the sources of that price |
 | | `stillMs` `lastsMs` `usedBy` | Since the last move. How long they last if as much leaves the place as in this period, losses apart. Who takes most |
-| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best |
+| `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best and the sources of these prices, `from` |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |

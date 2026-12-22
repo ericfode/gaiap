@@ -37,6 +37,7 @@ MUTANTS = (
     ("a hand-over counts at its cost", "worth", "bought.amount as i128), (", "part(sum.cost, sum.units, sum.units - bought.short)?), ("),
     ("a hand-over counts at what it brings, if somebody sells it", "worth", "let bought = prices.outside(&spot.0, &spot.1, sum.units)?;", "let bought = prices.brings(&spot.0, &spot.1, sum.units)?;"),
     ("one offer serves two units", "worth", "if rest == 0 || bought.chain.is_empty()", "if rest == 0 || rest > 0"),
+    ("the price of what we made names no source", "worth", "steps.into_iter().map(|step| step.source));", "steps.into_iter().skip(1).map(|step| step.source));"),
     ("a way gives more than it can", "worth", "way.most.map(|most| most.saturating_sub(used))", "way.most.map(|most| most.saturating_sub(0 * used))"),
     ("what we can get ourselves is worth more than a buyer pays", "worth", "(made.amount as u128).min(most) as i128", "made.amount as i128"),
     ("a part without a price is told as all of it", "worth", "let blind = Lump { units: made.short, ", "let blind = Lump { units: sum.units.min(made.short * sum.units), "),

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use value::crafts::Craft;
 use value::prices::offers;
 use wire::J;
@@ -20,6 +20,7 @@ pub struct Told<'a, 'b> {
     pub facts: &'b Facts<'a>,
     pub jobs: &'b Jobs,
     pub crafts: &'b [Craft],
+    pub from: &'b [BTreeSet<String>],
     pub idle: &'b Idle,
     pub levers: &'b Levers,
     pub wheel: &'b J,
@@ -64,12 +65,13 @@ impl Page {
 
     fn fill(mut self, it: &Told) -> Page {
         let period = it.facts.policy.period;
-        self.put(format!("{}, {}.", title(&it.facts.journal.entity), days(period.from, period.to)), 0);
+        let turn = if it.facts.turn() == "turn" { format!(" A turn is {}.", long(it.facts.policy.turn.unwrap_or(period.to - period.from))) } else { String::new() };
+        self.put(format!("{}, {}.{turn}", title(&it.facts.journal.entity), days(period.from, period.to)), 0);
         self.lines.push(String::new());
         self.opening(it.facts, it.shelves);
         self.went(it.facts);
         self.jobs(it.facts, it.jobs);
-        self.crafts(it.crafts);
+        self.crafts(it.crafts, it.from, &it.shelves.from, it.facts.policy.haircut);
         self.idle(it.facts, it.jobs, it.idle);
         self.levers(it.facts, it.levers, it.wheel);
         self.wheel(it.facts, it.wheel);
@@ -103,7 +105,7 @@ impl Page {
         text += &match shelves.brings {
             _ if shelves.cost == 0 => String::new(),
             None => format!(" Your stock cost {}, and nobody knows what it would bring.", credits(shelves.cost)),
-            Some(brings) => format!(" Your stock cost {} and would bring {}.{}", credits(shelves.cost), credits(brings), if shelves.unknown == 0 { String::new() } else { format!(" For {} of it nobody knows a price.", credits(shelves.unknown)) }),
+            Some(brings) => format!(" Your stock cost {} and would bring {}{}.{}", credits(shelves.cost), credits(brings), if shelves.from.is_empty() { String::new() } else { format!(", going by {}", sources(&shelves.from, facts.policy.haircut)) }, if shelves.unknown == 0 { String::new() } else { format!(" For {} of it nobody knows a price.", credits(shelves.unknown)) }),
         };
         self.put(text, 0);
         self.put(relies(trust, facts.policy.limits.fresh), 0);
@@ -187,14 +189,14 @@ impl Page {
         if jobs.works.iter().any(|work| work.id == SHARED && work.active()) { self.say("Shared by all jobs: costs without a job, and goods from before that cost less than they do today.".to_string()); }
     }
 
-    fn crafts(&mut self, crafts: &[Craft]) {
+    fn crafts(&mut self, crafts: &[Craft], from: &[BTreeSet<String>], said: &BTreeSet<String>, haircut: u64) {
         if crafts.is_empty() { return; }
         self.head("DO WE CRAFT AT A LOSS?");
         let (losing, unknown): (Vec<&Craft>, usize) = (crafts.iter().filter(|row| row.loses).collect(), crafts.iter().filter(|row| row.adds.is_none()).count());
         let answer = if losing.iter().any(|row| carried(row).is_empty()) { "Yes." } else if !losing.is_empty() { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." };
         for (rank, row) in crafts.iter().take(self.most.min(3)).enumerate() {
             let goods = format!("{} {}", some(&row.item, row.units), at(&row.place));
-            let (bring, them) = if row.units == 1 { ("it brings", "it") } else { ("they bring", "them") };
+            let (bring, them) = if row.units == 1 { ("it would bring", "it") } else { ("they would bring", "them") };
             let parts = |known: bool| listed(&row.parts.iter().filter(|part| part.brings.is_some() == known && part.units > 0 && !part.item.starts_with("unpriced:")).map(|part| many(&part.item, 2)).collect::<Vec<_>>());
             let said = match (row.adds, row.brings) {
                 (Some(adds), Some(brings)) => format!("{goods} {} {}: {bring} {}, {}and the fees were {}.{}{}", if adds < 0 { "lost" } else { "added" }, size(adds), credits(brings as i128),
@@ -205,6 +207,8 @@ impl Page {
             self.say(if rank == 0 { format!("{answer} {said}") } else { said });
         }
         if crafts.len() > self.most.min(3) { self.say(more(crafts.len() - self.most.min(3), "")); }
+        let names: BTreeSet<String> = crafts.iter().zip(from).take(self.most.min(3)).filter(|row| row.0.adds.is_some()).flat_map(|row| row.1.iter().chain(row.0.best.sales.iter().filter(|_| !carried(row.0).is_empty()).map(|sale| &sale.source)).cloned()).collect();
+        if !names.is_subset(said) { self.say(format!("These prices come from {}.", sources(&names, haircut))); }
     }
 
     fn idle(&mut self, facts: &Facts, jobs: &Jobs, idle: &Idle) {
@@ -270,12 +274,17 @@ impl Page {
 
 fn carried(row: &Craft) -> String {
     let shops: Vec<String> = places(&row.best.sales).into_iter().filter(|place| *place != row.place).map(title).collect();
-    row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
+    row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} would have added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
 }
 
 fn towards(what: &str) -> String { if ["from ", "to "].iter().any(|word| what.starts_with(word)) { what.to_string() } else { format!("for {what}") } }
 
 fn than(more: i128) -> String { format!("{} {}", size(more), if more > 0 { "more" } else { "less" }) }
+
+fn sources(names: &BTreeSet<String>, haircut: u64) -> String {
+    let less = if haircut == 0 { String::new() } else { format!(" less {}%", credits(haircut as i128).trim_end_matches('0').trim_end_matches('.')) };
+    listed(&[("bid", "open bids".to_string()), ("sold", format!("what others paid{less}")), ("gets", "what it takes to get the goods".to_string())].into_iter().filter(|row| names.contains(row.0)).map(|row| row.1).collect::<Vec<_>>())
+}
 
 fn beside(more: i128) -> String { if more == 0 { "as much as at the start".to_string() } else { format!("{} than at the start", than(more)) } }
 

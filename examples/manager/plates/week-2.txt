@@ -17,8 +17,9 @@ WHAT EACH JOB EARNED
   A hauler usually earned 8.33 an hour. It was at work for 40 of 168 hours.
 
 DO WE CRAFT AT A LOSS?
-  No. 200 plates at Foundry added 280.00: they bring 1,120.00, the ore in them would have brought 640.00, and
-  the fees were 200.00. Buying them would have cost 400.00 more.
+  No. 200 plates at Foundry added 280.00: they would bring 1,120.00, the ore in them would have brought
+  640.00, and the fees were 200.00. Buying them would have cost 400.00 more.
+  These prices come from what others paid less 20%.
 
 WHAT STANDS IDLE
   1 hauler without work: hauler-4, for 8 hours. Usually it would have earned 66.67.

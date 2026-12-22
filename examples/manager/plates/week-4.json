@@ -231,7 +231,8 @@
      "short":"0",
      "sales":[{"source":"sold","place":"aurora","units":"200","amount":"192000"}],
      "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"80","amount":"40000","ship":null,"hoursMs":"0"},{"source":"carry-plates","item":"plate","place":"aurora","units":"200","amount":"0","ship":"hauler","hoursMs":"288000000"}]
-    }
+    },
+    "from":["sold"]
    }
   ],
   "rest":null

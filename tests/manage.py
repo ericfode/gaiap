@@ -150,11 +150,11 @@ class Plates(unittest.TestCase):
         self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
 
     def test_crafting_at_a_loss_is_said_and_so_is_where_it_pays(self):
-        for price, adds, answer, carried, kinds in ((3, -20, "Only if you sell where you make", " Carried to Aurora they added 420.00.", ["open", "move"]), (8, -820, "Yes", "", ["buy", "open", "move"])):
+        for price, adds, answer, carried, kinds in ((3, -20, "Only if you sell where you make", " Carried to Aurora they would have added 420.00.", ["open", "move"]), (8, -820, "Yes", "", ["buy", "open", "move"])):
             books = self.altered(lambda _, policy: row(policy["quotes"], item="ore", side="sold").update(price=str(price * CR)))
             own = page(books)
-            self.assertEqual((own["crafts"]["adds"], own["crafts"]["rows"][0]["parts"][0]["brings"], own["crafts"]["rows"][0]["loses"]), (str(adds * CR), str(160 * price * CR), True))
-            self.assertIn(f"{answer}. 100 plates at Foundry lost {-adds}.00: they bring 560.00, the ore in them would have brought {160 * price:,}.00, and the fees were 100.00.{carried} Buying them", " ".join(brief(books).split()))
+            self.assertEqual((own["crafts"]["adds"], own["crafts"]["rows"][0]["parts"][0]["brings"], own["crafts"]["rows"][0]["loses"], own["crafts"]["rows"][0]["from"]), (str(adds * CR), str(160 * price * CR), True, ["sold"]))
+            self.assertIn(f"{answer}. 100 plates at Foundry lost {-adds}.00: they would bring 560.00, the ore in them would have brought {160 * price:,}.00, and the fees were 100.00.{carried} Buying them would have cost 300.00 more. These prices come from {"open bids and " if carried else ""}what others paid less 20%.", " ".join(brief(books).split()))
             self.assertEqual([lever["kind"] for lever in own["levers"]["rows"]], kinds)
 
     def test_idle_goods_are_carried_to_where_somebody_pays(self):
@@ -399,7 +399,7 @@ class Small(unittest.TestCase):
             with self.subTest(units=units, words=words):
                 own, left = page(booked("aside", events + more, {**policy, **words})), 20 - len(more)
                 self.assertEqual([[row[name] for name in ("units", "setAside", "underWay", "cost", "brings")] for row in own["stock"]["rows"]], [[str(left), "5", "6", str(200 * left), str(300 * left)]])
-                self.assertEqual(own["stuck"]["goods"]["rows"], [{**water, "units": str(units), "cost": str(200 * units), "brings": str(300 * units), "at": ["aurora"]}] if units else [])
+                self.assertEqual(own["stuck"]["goods"]["rows"], [{**water, "units": str(units), "cost": str(200 * units), "brings": str(300 * units), "at": ["aurora"], "from": ["bid"]}] if units else [])
                 self.assertEqual([(lever["name"], lever["units"], lever["adds"]) for lever in own["levers"]["rows"]], [("sell water aurora", str(units), str(300 * units))] if units else [])
                 self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1", "parcel-1"])
 

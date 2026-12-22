@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::policy::{Quote, Way};
+use value::crafts::Craft;
 use value::market::Market;
 use value::prices::{Prices, Step, Sum, offers};
 use wire::R;
@@ -56,6 +57,14 @@ pub fn paid(prices: &Prices, item: &str, place: &str, units: u64) -> R<Vec<Step>
     Ok(prices.brings(item, place, units)?.steps.into_iter().filter(|step| step.source != "gets").collect())
 }
 
+pub fn from(prices: &Prices, row: &Craft) -> R<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    for (item, place, units) in std::iter::once((&row.item, &row.place, row.units)).chain(row.parts.iter().map(|part| (&part.item, &part.place, part.units))) {
+        out.extend(prices.brings(item, place, units)?.steps.into_iter().map(|step| step.source));
+    }
+    Ok(out)
+}
+
 pub struct Brings {
     pub amount: Option<i128>,
     pub from: Vec<String>,
@@ -72,10 +81,11 @@ pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
 pub struct Shelves {
     pub cost: i128,
     pub brings: Option<i128>,
+    pub from: BTreeSet<String>,
     pub unknown: i128,
 }
 
 pub fn shelves(facts: &Facts, brings: &BTreeMap<Spot, Brings>) -> Shelves {
     let cost = |known: bool| facts.shelves.iter().filter(|row| brings[row.0].amount.is_some() == known).map(|row| row.1.cost).sum::<i128>();
-    Shelves { cost: cost(true) + cost(false), brings: if facts.shelves.is_empty() { Some(0) } else { brings.values().filter_map(|row| row.amount).reduce(|a, b| a + b) }, unknown: cost(false) }
+    Shelves { cost: cost(true) + cost(false), brings: if facts.shelves.is_empty() { Some(0) } else { brings.values().filter_map(|row| row.amount).reduce(|a, b| a + b) }, from: brings.values().flat_map(|row| row.from.iter().cloned()).collect(), unknown: cost(false) }
 }

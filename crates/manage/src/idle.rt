@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::write::{big, clock};
 use value::prices::{Prices, Use};
 use wire::{J, R, obj, s};
@@ -77,7 +77,7 @@ impl Idle {
         let ships = self.ships.iter().enumerate().map(|(at, row)| Row { weight: (self.ships.len() - at) as i128, name: String::new(), sums: vec![("ships", row.names.len() as i128), ("hoursMs", row.ms as i128), ("worth", row.worth.unwrap_or(0))],
             body: obj(vec![("kind", s(&row.kind)), ("ships", count(row.names.len() as u64)), ("hoursMs", count(row.ms)), ("worth", maybe(row.worth)), ("names", J::Arr(row.names.iter().take(most).map(|name| s(name)).collect()))]) }).collect();
         let goods = self.goods.iter().map(|row| Row { weight: row.brings, name: format!("{} {}", row.item, row.place), sums: vec![("cost", row.cost), ("brings", row.brings)],
-            body: obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", big(row.brings)), ("at", J::Arr(places(&row.sales).into_iter().map(s).collect()))]) }).collect();
+            body: obj(vec![("item", s(&row.item)), ("place", s(&row.place)), ("units", count(row.units)), ("cost", big(row.cost)), ("brings", big(row.brings)), ("at", J::Arr(places(&row.sales).into_iter().map(s).collect())), ("from", J::Arr(row.sales.iter().map(|sale| sale.source.as_str()).collect::<BTreeSet<_>>().into_iter().map(s).collect()))]) }).collect();
         let open = |rows: &[Open]| list(rows.iter().map(|open| Row { weight: open.amount, name: open.lot.clone(), sums: vec![("amount", open.amount)],
             body: obj(vec![("lot", s(&open.lot)), ("kind", s(&open.kind)), ("job", name(&open.job)), ("party", name(&open.party)), ("place", name(&open.place)), ("amount", big(open.amount)),
                 ("ageMs", count(to - open.since)), ("quietMs", count(to - open.last)), ("dueMs", clock(open.due))]) }).collect(), most);

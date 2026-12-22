@@ -947,7 +947,8 @@
     "raises":null,
     "saves":null,
     "loses":false,
-    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]}
+    "best":{"adds":null,"amount":null,"short":"20","sales":[],"chain":[]},
+    "from":["bid"]
    },
    {
     "recipe":"plate-from-ore",
@@ -964,7 +965,8 @@
     "raises":null,
     "saves":null,
     "loses":false,
-    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]}
+    "best":{"adds":null,"amount":"36000","short":"160","sales":[{"source":"bid","place":"foundry","units":"40","amount":"36000"}],"chain":[]},
+    "from":["bid","gets"]
    }
   ],
   "rest":null
@@ -987,7 +989,7 @@
  },
  "stuck":{
   "ships":{"rows":[],"rest":null},
-  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"]}],"rest":null},
+  "goods":{"rows":[{"item":"relic","place":"borealis","units":"40","cost":"40000","brings":"40000","at":["borealis"],"from":["bid"]}],"rest":null},
   "orders":{"rows":[],"rest":null},
   "claims":{"rows":[{"lot":"claim-1","kind":"claimed","job":"sell-plates","party":"insurer","place":null,"amount":"125000","ageMs":"396780000","quietMs":"321180000","dueMs":"1796817600000"}],"rest":null},
   "unfinished":{"rows":[],"rest":null},
