@@ -6,7 +6,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DAY, HOUR = 86_400_000, 3_600_000
 ORE, PLATE, FUEL, HAULER, SMELTER = 100, 300, 500, 70_000, 200_000
-TILL, START, GAP = "asset:cash place=treasury", "equity:opening", "equity:unidentified"
+TILL, START = "asset:cash place=treasury", "equity:opening"
+FOUND, MISSING = "equity:unidentified:found", "equity:unidentified:missing"
 PLACES = {"treasury": "account", "foundry": "refinery", "aurora": "station"}
 PARTIES = {"pilot-1": "member", "pilot-2": "member", "pilot-3": "member", "vega": "independent", "kestrel": "independent"}
 CASES = {}
@@ -98,11 +99,11 @@ def gaps():
         entry("start", "open", 0, credits(200_000, START, TILL), *goods("plate", 100, 30_000, "aurora")),
         entry("fuel-1", "buy", 1, *bought("fuel", 80, fuel), place="foundry", party="kestrel", actor="pilot-1"),
         entry("sale-1", "sell", 2, *sold(100, 1_200, PLATE), place="aurora", party="vega", actor="pilot-2"),
-        entry("count-1", "count", 3, credits(toll, TILL, f"{GAP} place=treasury"), *seen(277_500, "treasury")),
-        entry("count-2", "count", 7, credits(600, f"{GAP} place=treasury", TILL), *seen(278_100, "treasury", before=277_500),
-              credits(2 * FUEL, "asset:stock place=foundry item=fuel", f"{GAP} place=foundry item=fuel"),
+        entry("count-1", "count", 3, credits(toll, TILL, f"{MISSING} place=treasury"), *seen(277_500, "treasury")),
+        entry("count-2", "count", 7, credits(600, f"{FOUND} place=treasury", TILL), *seen(278_100, "treasury", before=277_500),
+              credits(2 * FUEL, "asset:stock place=foundry item=fuel", f"{MISSING} place=foundry item=fuel"),
               units("fuel", 2, "held:free place=foundry", "out:missing place=foundry"), *seen(78, "foundry", "fuel"), *seen(0, "aurora", "plate")),
-        entry("toll-1", "apply", 3, credits(toll, f"{GAP} place=treasury", "expense:fee", clears="count-1:0"), known=8, place="aurora", actor="pilot-2")]
+        entry("toll-1", "apply", 3, credits(toll, f"{MISSING} place=treasury", "expense:fee", clears="count-1:0"), known=8, place="aurora", actor="pilot-2")]
     both = {
         "liquidity": {"opening": 200_000, "closing": 200_000 - fuel + 120_000 - toll + 600},
         "position/stock": {"opening": 30_000, "closing": 30_000 + fuel - 30_000 - 1_000},
@@ -138,7 +139,7 @@ def counts():
         entry("count-1", "count", 1, *seen(3_000, "wallet:pilot-1"), *seen(50, "foundry", "ore")),
         entry("sale-1", "sell", 2, *sold(100, 1_200, PLATE), place="aurora", party="vega", actor="pilot-2"),
         entry("ore-1", "buy", 4, *bought("ore", 20, 4_000), place="foundry", party="kestrel", actor="pilot-3"),
-        entry("count-2", "count", 7, *seen(216_000, "treasury"), credits(PLATE, "asset:stock place=aurora item=plate", f"{GAP} place=aurora item=plate"),
+        entry("count-2", "count", 7, *seen(216_000, "treasury"), credits(PLATE, "asset:stock place=aurora item=plate", f"{MISSING} place=aurora item=plate"),
               units("plate", 1, "held:free place=aurora", "out:missing place=aurora"), *seen(9, "aurora", "plate"))]
     expect = {
         "status": "sound", "trust": {"gaps": PLATE, "received": 120_000, "paid": 4_000, "share": 25},
@@ -362,7 +363,7 @@ def ships():
         entry("sold-4", "sell", 2, credits(HAULER, plant("foundry", 4), TILL), credits(10_000, "revenue:gain item=hauler", TILL),
               units("hauler", 1, service("foundry", 4), "out:sold"), place="foundry", party="kestrel", actor="pilot-2"),
         works("day-3", 3, "pilot-1", "ship:hauler-1", work=24, travel=8),
-        works("day-6", 6, "pilot-2", "ship:hauler-1", work=8, wait=8),
+        works("day-6", 6, "pilot-2", "ship:hauler-1", work=8, wait=6, idle=2),
         works("day-8", 8, "pilot-3", idle=5),
         entry("hauler-3", "buy", 9, credits(HAULER, TILL, plant("foundry", 3)), units("hauler", 1, "in:bought", service("foundry", 3)),
               place="foundry", party="kestrel", actor="pilot-1"),
@@ -370,7 +371,7 @@ def ships():
     expect = {
         "status": "sound", "result": {"net": 10_000, "once": 10_000}, "performance/disposal-gains": {"amount": 10_000},
         "liquidity": {"investing": 80_000 - 70_000}, "position/plant": {"closing": 3 * HAULER},
-        "hours/ship:hauler-1": {"working": 32 * HOUR, "travelling": 8 * HOUR, "waiting": 8 * HOUR, "recorded": 48 * HOUR,
+        "hours/ship:hauler-1": {"working": 32 * HOUR, "travelling": 8 * HOUR, "waiting": 6 * HOUR, "idle": 2 * HOUR, "recorded": 48 * HOUR,
                                 "owned": 240 * HOUR, "notRecorded": 192 * HOUR, "pilots": ["pilot-1", "pilot-2"]},
         "hours/ship:hauler-2": {"place": "aurora", "recorded": 0, "owned": 240 * HOUR, "lastMs": DAY},
         "hours/ship:hauler-3": {"owned": 24 * HOUR}, "hours/ship:hauler-4": {"owned": 48 * HOUR}, "hours/pilot-3": {"idle": 5 * HOUR},

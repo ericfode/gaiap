@@ -18,7 +18,8 @@
    "hours/ship:hauler-1": {
     "working": 115200000,
     "travelling": 28800000,
-    "waiting": 28800000,
+    "waiting": 21600000,
+    "idle": 7200000,
     "recorded": 172800000,
     "owned": 864000000,
     "notRecorded": 691200000,
