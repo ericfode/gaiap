@@ -26,6 +26,8 @@ pub struct Open {
     pub refs: Refs,
 }
 
+pub const MONTH: u64 = 30 * 86_400_000;
+
 pub type Lives = BTreeMap<&'static str, Vec<u64>>;
 
 pub struct Opened {
@@ -72,6 +74,10 @@ struct Job {
     purpose: Sym,
     place: Sym,
     refs: Refs,
+}
+
+impl Open {
+    pub fn falls(&self) -> Option<u64> { self.due.map(|due| due.min(self.seen.saturating_add(MONTH))) }
 }
 
 fn natural(class: &Class) -> i128 { if class.element == Element::Liability { -1 } else { 1 } }
@@ -161,7 +167,7 @@ pub fn find(scope: &Scope, roots: &[Root], sums: &[Sums]) -> Opened {
     Opened { rows, lives, jobs, aside }
 }
 
-pub fn late(scope: &Scope, row: &Open) -> bool { scope.policy.period.to - row.due.unwrap_or(row.seen).min(scope.policy.period.to) > scope.policy.limits.idle }
+pub fn late(scope: &Scope, row: &Open) -> bool { scope.policy.period.to - row.falls().unwrap_or(row.seen).min(scope.policy.period.to) > scope.policy.limits.idle }
 
 fn shell(account: &str) -> Option<(&'static str, bool)> {
     let shells = [("job", true), ("run", true), ("build", true), ("parcel", true), ("bid", false), ("ask", false), ("reserve", false), ("contract", false), ("claim", false)];
@@ -173,14 +179,31 @@ fn outside(scope: &Scope, entry: &Entry) -> bool {
         && scope.class(m.from).code != scope.class(m.to).code)
 }
 
+fn paid(scope: &Scope, entry: &Entry) -> Vec<Sym> {
+    let (mut less, mut more) = (Vec::new(), Vec::new());
+    for m in entry.moves.iter().filter(|m| scope.money(m.to)) {
+        for (cell, sign) in [(m.from, -1), (m.to, 1)] {
+            if !awaited(scope, cell) { continue; }
+            if sign * natural(scope.class(cell)) < 0 { less.push(scope.dim(cell, entry, 'l')); } else { more.push(scope.dim(cell, entry, 'l')); }
+        }
+    }
+    less.retain(|lot| !more.contains(lot));
+    less
+}
+
 fn shown(scope: &Scope, rows: &mut [Open]) {
     let mut seen: BTreeMap<Sym, u64> = rows.iter().filter(|row| !row.lot.is_none()).map(|row| (row.lot, 0)).collect();
     if seen.is_empty() { return; }
     for rank in 0..scope.order.len() {
         let entry = scope.entry(rank);
         if !outside(scope, entry) { continue; }
+        let paid = paid(scope, entry);
         for m in &entry.moves {
-            for cell in [m.from, m.to] { if let Some(last) = seen.get_mut(&scope.dim(cell, entry, 'l')) { *last = scope.time(rank); } }
+            for cell in [m.from, m.to] {
+                let lot = scope.dim(cell, entry, 'l');
+                if paid.contains(&lot) { continue; }
+                if let Some(last) = seen.get_mut(&lot) { *last = scope.time(rank); }
+            }
         }
     }
     for row in rows { row.seen = row.since.max(seen.get(&row.lot).copied().unwrap_or(0)); }

@@ -594,6 +594,12 @@ class Verdicts(Case):
         self.assertEqual(self.judge(order(2000, "order"), "trade", "route-loss"), ("costs", "cost-exceeds-revenue", -1500, -1500))
         self.assertEqual(self.judge(order(4000, "standing"), "trade", "route-loss"), ("costs", "cost-exceeds-revenue", -1500, -1500))
 
+    def test_work_without_an_end_runs_for_thirty_days(self):
+        for level, stop, wanted in (("order", 721, "unfinished"), ("order", 722, "costs"), ("project", 722, "costs"), ("initiative", 722, "unfinished"), ("standing", 722, "costs")):
+            journal, rules = order(4000, level)
+            row = self.purpose(self.flows(journal, {**rules, "period": policy([], stop=stop)["period"]}), "trade")
+            self.assertEqual((row["verdict"], row["endsMs"]), (wanted, str(721 * HOURS) if level in ("order", "project") else None), (level, stop))
+
     def test_a_sale_to_a_friend_or_a_stranger_is_tried_at_the_independent_price(self):
         for kind, doubt, told in (("related", "friend-price", ["friend-price"]), ("unknown", "unknown-party", [])):
             self.assertEqual(self.judge(deal(kind, 875), "trade", *told), ("unknown", doubt, 2000, -500))
@@ -715,6 +721,43 @@ class Standard(Case):
         page = self.flows(*self.week())
         self.assertEqual([(row["kind"], row["purpose"], row["unit"], row["amount"]) for row in page["findings"]], [
             ("goal-missed", "quarry-watch", "cr", "2000"), ("loss", None, "cr", "1100")])
+
+
+    def shelved(self, weeks, *uses):
+        books = Desk(400000)
+        books.buy("stock", 0, "plate", 1060, 318000)
+        for week, units in enumerate((20, 30, 10)[:weeks]):
+            books.add(f"use-{week}", 168 * week + 24, "use", "place=aurora purpose=store", f"""
+                cr {300 * units} asset:stock item=plate > expense:supplies item=plate allocated
+                item:plate {units} held:free > out:used""")
+        page = self.flows(books, policy([purpose("store", None, "support")], start=168 * (weeks - 1), stop=168 * weeks, uses=uses))
+        return [(row["amount"], row["native"]["amount"], row.get("forUse"), row["sinceMs"]) for row in page["findings"] if row["kind"] == "still-stock"]
+
+    def test_the_word_for_use_covers_what_three_periods_used(self):
+        self.assertEqual(self.shelved(3, ("plate", "aurora", "supply")), [("282000", "940", "60", str(360 * HOURS))])
+        self.assertEqual(self.shelved(3, ("plate", None, "supply")), [("282000", "940", "60", str(360 * HOURS))])
+        for uses in ((), (("plate", "borealis", "supply"),), (("plate", "aurora", "sale"),)):
+            self.assertEqual(self.shelved(3, *uses), [("300000", "1000", None, str(360 * HOURS))])
+
+    def test_books_younger_than_three_periods_leave_the_word_alone(self):
+        self.assertEqual(self.shelved(2, ("plate", "aurora", "supply")), [])
+        self.assertEqual(self.shelved(2), [("303000", "1010", None, str(192 * HOURS))])
+
+    def lent(self, days, due=None, paid=()):
+        books = Desk(20000)
+        books.add("lend", 24, "pay", "place=aurora purpose=store lot=loan-1 party=pilot-5", "cr 10000 asset:cash place=treasury lot=- > asset:lent" + (f"\nclock {due * 24 * HOURS} memo:contra > memo:due agreed" if due else ""))
+        for day in paid:
+            books.add(f"cent-{day}", 24 * day, "collect", "purpose=store lot=loan-1 party=pilot-5", "cr 1 asset:lent > asset:cash place=treasury lot=-")
+        [row] = [row for row in self.flows(books, policy([purpose("store", None, "support")], stop=24 * days))["findings"] if row["kind"] == "old-claim"] or [None]
+        return row and (row["pastLimit"], int(row["seenMs"]) // (24 * HOURS), row["dueMs"] and int(row["dueMs"]) // (24 * HOURS))
+
+    def test_a_far_date_counts_for_thirty_days(self):
+        self.assertEqual([self.lent(days, 300) for days in (31, 32, 38, 39)], [None, (False, 1, 300), (False, 1, 300), (True, 1, 300)])
+        self.assertEqual([self.lent(days, 10) for days in (10, 11, 17, 18)], [None, (False, 1, 10), (False, 1, 10), (True, 1, 10)])
+
+    def test_a_cent_a_week_keeps_no_claim_alive(self):
+        for paid in ((), (3,), range(3, 9)):
+            self.assertEqual([self.lent(days, paid=paid) for days in (8, 9)], [(False, 1, None), (True, 1, None)], paid)
 
 
 class Authority(Case):
@@ -856,7 +899,7 @@ def changed(page, way, change):
 
 
 class Schema(Case):
-    FREE = ("merged", "recovered", "native", "timeMs", "breakEven", "rest")
+    FREE = ("merged", "recovered", "native", "timeMs", "breakEven", "forUse", "rest")
 
     def stored(self):
         for path in sorted(STORIES.glob("*.json")):

@@ -7,6 +7,7 @@ use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
 use crate::gaps::{self, Gap, Gaps};
 use crate::graph::paired;
+use crate::open::MONTH;
 use crate::purposes::{Deed, Line, Purposes, Told, Whole};
 use crate::refs::{Refs, name, time, words};
 use crate::roles::{End, end};
@@ -65,6 +66,11 @@ pub fn set(purpose: Option<&Purpose>) -> Option<u64> {
 
 pub fn begun(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
     if purpose.is_some_and(|p| p.level == "standing") { whole.woke } else { whole.begun }
+}
+
+fn until(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
+    if !purpose.is_some_and(|p| matches!(p.level.as_str(), "order" | "project")) { return None; }
+    whole.begun.map(|begun| begun.saturating_add(MONTH))
 }
 
 pub fn verdicts(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps]) -> Vec<Verdict> {
@@ -146,7 +152,8 @@ impl<'a> Facts<'a> {
         let period = scope.policy.period;
         let closed = purpose.and_then(|p| in_force(p, period.to, period.known)).is_some_and(|r| r.status == "closed");
         let late = set(purpose).zip(begun(purpose, whole)).is_some_and(|(set, begun)| set > begun);
-        Facts { purpose, whole, aims: aims(scope, purpose, whole), running: !closed && purpose.is_some_and(|p| p.level != "standing"), late }
+        let over = until(purpose, whole).is_some_and(|end| end < period.to);
+        Facts { purpose, whole, aims: aims(scope, purpose, whole), running: !closed && !over && purpose.is_some_and(|p| p.level != "standing"), late }
     }
 
     fn answer(&self, case: &Case) -> Verdict {
@@ -231,7 +238,7 @@ pub fn list(scope: &Scope, registry: &Registry, all: &Purposes, gaps: &[Gaps], v
         let mut row = vec![("id", match listed { Some(row) => s(row.id), None => s("unassigned") }),
             ("parent", words(purpose.and_then(|p| p.parent.as_deref()))), ("title", words(purpose.map(|p| p.title.as_str()))),
             ("kind", words(purpose.map(|p| p.aim.as_str()))), ("level", words(purpose.map(|p| p.level.as_str()))),
-            ("known", J::Bool(purpose.is_some())), ("setMs", time(set(purpose))), ("begunMs", time(begun(purpose, whole)))];
+            ("known", J::Bool(purpose.is_some())), ("setMs", time(set(purpose))), ("begunMs", time(begun(purpose, whole))), ("endsMs", time(until(purpose, whole)))];
         for (key, items) in used(scope, deed, most) {
             let mut rows = cut(scope, items, most);
             if key == "unexplained" { rows.extend(unidentified(scope, deed, most)); }

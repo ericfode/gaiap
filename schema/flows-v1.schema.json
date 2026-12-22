@@ -659,7 +659,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "id", "parent", "title", "kind", "level", "known", "setMs", "begunMs", "in", "lost", "unexplained", "back", "into", "made", "moved",
+        "id", "parent", "title", "kind", "level", "known", "setMs", "begunMs", "endsMs", "in", "lost", "unexplained", "back", "into", "made", "moved",
         "waiting", "spent", "full", "unpriced", "capital", "holds", "ownMs", "fullMs", "result", "perHour", "perUnit", "whole", "range", "verdict",
         "because", "authority"
       ],
@@ -672,6 +672,7 @@
         "known": {"type": "boolean"},
         "setMs": {"$ref": "#/$defs/count-or-none"},
         "begunMs": {"$ref": "#/$defs/count-or-none"},
+        "endsMs": {"$ref": "#/$defs/count-or-none"},
         "in": {"type": "array", "items": {"$ref": "#/$defs/line"}},
         "lost": {"type": "array", "items": {"$ref": "#/$defs/line"}},
         "unexplained": {"type": "array", "items": {"$ref": "#/$defs/doubtful"}},
@@ -864,8 +865,9 @@
         },
         {
           "required": ["native"],
-          "properties": {"kind": {"enum": ["still-stock", "crossed-trades"]}, "native": {"$ref": "#/$defs/native"}, "rest": false}
+          "properties": {"kind": {"enum": ["still-stock"]}, "native": {"$ref": "#/$defs/native"}, "forUse": {"$ref": "#/$defs/count"}, "rest": false}
         },
+        {"required": ["native"], "properties": {"kind": {"enum": ["crossed-trades"]}, "native": {"$ref": "#/$defs/native"}, "rest": false}},
         {
           "required": ["seenMs", "dueMs", "longestMs", "pastLimit"],
           "properties": {
