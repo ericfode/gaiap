@@ -89,7 +89,7 @@ gaiap seal --match vega-sees.json vega-shows.json
 
 | Good to know | |
 |---|---|
-| Two entries belong together | If they name the same receipt. Else if goods, credits and place fit and the times are at most 10 seconds apart, or `--within MS` |
+| Two entries belong together | If they name the same receipt. Else if the same goods, or credits if there are none, changed hands at the same place at most 10 seconds apart, or `--within MS` |
 | `not-shown` | One side keeps a field closed. That never counts as agreed |
 | `closedEntries` | How many entries each side does not show at all |
 | `--names B_IN_A,A_IN_B` | For books that call each other by other names |

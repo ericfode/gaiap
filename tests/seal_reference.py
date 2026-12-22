@@ -104,10 +104,7 @@ def join(left, right):
 
 
 def half(count):
-    size = 1
-    while 2 * size < count:
-        size *= 2
-    return size
+    return 2 ** ((count - 1).bit_length() - 1)
 
 
 def root(leaves):
@@ -226,16 +223,16 @@ class Book:
     def listing(self):
         return [(place, step, side) for place, entry in enumerate(self.entries) for step in range(len(entry.moves)) for side in (0, 1)]
 
-    def twin(self, place, step, side):
-        return 0, 0, 0
+    twin = staticmethod(lambda place, step, side: (0, 0, 0))
+    rank = staticmethod(lambda part: part[0])
 
     def gather(self):
         held = {}
         for spot in self.listing():
             unit, line, cell = zip(self.path(*spot), self.twin(*spot))
             held.setdefault(unit, {}).setdefault(line, {}).setdefault(cell, []).append((self.posting(*spot), *spot))
-        return [Group(UNIT, unit, [Group(LINE, line, [Group(CELL, cell, posts) for (cell, _), posts in sorted(cells.items())])
-                for (line, _), cells in sorted(lines.items())]) for (unit, _), lines in sorted(held.items())]
+        return [Group(UNIT, unit, [Group(LINE, line, [Group(CELL, cell, posts) for (cell, _), posts in sorted(cells.items(), key=self.rank)])
+                for (line, _), cells in sorted(lines.items(), key=self.rank)]) for (unit, _), lines in sorted(held.items(), key=self.rank)]
 
     def head(self, statement=None, prior=None):
         values = (*self.scope, *map(str, self.period), str(len(self.entries)), str(sum(2 * len(e.moves) for e in self.entries)), root(self.leaves)[0].hex(),

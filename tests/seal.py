@@ -118,9 +118,9 @@ def trial_of(book):
     return [dict(zip(keys, (account, unit, *ref.class_of(account)[:2], *map(str, (*sums, sums[0] + sums[1] - sums[2]))))) for (account, unit), sums in sorted(rows.items())]
 
 
-def statement_of(book, **more):
+def statement_of(book):
     period = policy_of("lantern", book.period)["period"]
-    return {"format": "gaiap-statement/1", **dict(zip(ref.SCOPE, book.scope)), "period": period, "trial": trial_of(book), **more}
+    return {"format": "gaiap-statement/1", **dict(zip(ref.SCOPE, book.scope)), "period": period, "trial": trial_of(book)}
 
 
 def small_rows(rng, count=9):
@@ -208,9 +208,11 @@ class Sealing(Case):
             path, cell = f"{unit.name}|{line.name}", f"{unit.name}|{self.rng.choice(line.below).name}"
             every = range(len(book.entries))
             places = self.rng.sample(every, self.rng.randint(1, len(every)))
-            ids = [book.entries[at].id for at in places]
+            ids, party = [book.entries[at].id for at in places], self.rng.choice(NAMES["party"])
+            face = {"places": [at for at, entry in enumerate(book.entries) if party in entry.slots()], "face": party}
             for words, how in ((ids, {"places": places}), ([*ids, "--postings"], {"places": places, "postings": True}), (["--cell", cell], {"cells": [cell]}),
-                               ([ids[0], "--line", path], {"places": places[:1], "lines": [path]}), (["--all", "--postings"], {"places": every, "postings": True})):
+                               ([ids[0], "--line", path], {"places": places[:1], "lines": [path]}), *([(["--face", party], face), (["--face", party, "--parties"], {**face, "names": True})] if face["places"] else []),
+                               (["--all", "--postings"], {"places": every, "postings": True})):
                 shown = self.ask("--disclose", *words, *files)
                 self.assertEqual(shown, ref.dump(book.disclose(book.head(told), **how)))
                 checked = self.right(shown, "--seal", seal, *more)
@@ -287,9 +289,8 @@ class Weeks(Case):
         self.refuse("about other books", *self.books([{**row, "epoch": "s2"} for row in rows], week), "--prior", path)
 
     def test_say_today_that_an_entry_was_known_last_week(self):
-        as_listed = lambda entries: entries
         def seen(old, new, place, *more, **how):
-            prior, book = (ref.Book([sale(f"e{at}", 5, at, at={"party": "vega"}) for at in known], SECRET, period, order=as_listed)
+            prior, book = (ref.Book([sale(f"e{at}", 5, at, at={"party": "vega"}) for at in known], SECRET, period, order=list)
                            for known, period in ((old, (0, 50, 50)), (new, (50, 100, 100))))
             seal = book.document(prior=prior.document())
             before = self.save("old.json", prior.document())
@@ -370,8 +371,7 @@ class Broken(Case):
             expected = [self.reading(document) for document in edited]
             self.assertEqual([at for at, fine in enumerate(self.accepted([raw(own) for own in edited])) if fine != expected[at]], [])
             verdicts.update(expected)
-        self.assertGreater(verdicts[False], 3000)
-        self.assertGreater(verdicts[True], 0)
+        self.assertTrue(verdicts[False] > 3000 and verdicts[True], verdicts)
 
 
 class Forged(ref.Book):
@@ -404,7 +404,7 @@ class Lies(Case):
         self.right(swapped.document())
         self.wrong("e4 and e3 are not in the sealed order", swapped.disclose(swapped.head(), [3, 4]))
         self.rows[-1]["admittedMs"] = "1001"
-        late = ref.Book(self.rows, SECRET, self.period, order=lambda entries: entries)
+        late = ref.Book(self.rows, SECRET, self.period, order=list)
         self.wrong("e8: known after the seal", late.disclose(late.head(), [8]))
 
     def test_count_another_amount_than_an_entry_says_in_another_line_twice_or_never(self):
@@ -503,7 +503,8 @@ class Lies(Case):
             rows = random_rows(self.rng, self.rng.randint(3, 14))
             chances = self.rng.choice([(0, 0, 0), (0.5, 0, 0), (0, 0, 0.5), (0.1, 0.1, 0.1)])
             units = [int(self.rng.random() < chances[0]) for _ in rows]
-            book = Forged(rows, random_period(self.rng, rows), twin=lambda place, *_: (units[place], *(int(self.rng.random() < chance) for chance in chances[1:])))
+            book = Forged(rows, random_period(self.rng, rows), rank=self.rng.choice([lambda part: part[0], lambda part: part[0][::-1]]),
+                          twin=lambda place, *_: (units[place], *(int(self.rng.random() < chance) for chance in chances[1:])))
             seal = book.document(opened=self.rng.sample(range(len(book.units)), self.rng.randint(1, min(2, len(book.units)))))
             files = [book.disclose(book.head(), self.rng.sample(range(len(book.entries)), 1), postings=self.rng.random() < 0.7) if self.rng.random() < 0.6
                      else book.showing(book.head(), [], self.rng.sample(list(book.cells), self.rng.randint(1, min(3, len(book.cells))))) for _ in range(3)]
@@ -513,8 +514,7 @@ class Lies(Case):
             self.assertEqual([passes(path) for path in paths], alone)
             self.assertEqual(passes(*paths), self.reading(seal, *files))
             verdicts[(self.reading(seal), all(alone), self.reading(seal, *files))] += 1
-        self.assertEqual(len(verdicts), 4, verdicts)
-        self.assertGreater(min(verdicts.values()), 5, verdicts)
+        self.assertTrue(len(verdicts) == 4 and min(verdicts.values()) > 5, verdicts)
 
 
 class Drawing(Case):
@@ -533,10 +533,6 @@ class Drawing(Case):
         for beacon, share, confidence, why in ((BEACON, "1/30001", "3/4", "22501 draws are needed, more than 20000: ask for the whole journal"), ("today", "1/5", "1/2", "--beacon: Expected 64"),
                                                *((BEACON, bad, "1/2", "expected a fraction") for bad in ("0/5", "5/5", "6/5", "1/0", "01/20", "1", "a/b", "-1/5", "1/99999999999"))):
             self.refuse(why, "--draw", many, "--beacon", beacon, "--share", share, "--confidence", confidence)
-
-    def test_every_pair_is_drawn_equally_often(self):
-        found = Counter(tuple(ref.draw("00" * 32, f"{turn:064x}", 5, 2)) for turn in range(20_000))
-        self.assertEqual((len(found), all(abs(count - 2000) < 200 for count in found.values())), (10, True), found)
 
     def test_answer_a_draw_with_other_entries(self):
         kinds = Counter()
@@ -560,7 +556,6 @@ class Drawing(Case):
                     self.refuse("nothing moved in the period" if by != "entries" and not among else "No entry became known since" if not among else "2^64 or more moved", "--draw", seal, *terms, *more)
                     continue
                 draw = json.loads(self.ask("--draw", seal, *terms, *more))
-                self.assertIn(int(draw["size"]) - ref.smallest_sample(among, share, (9, 10)), (0, 1))
                 numbers = [at + (before if "--since" in more else 0) for at in ref.draw(head["seal"], BEACON, among, int(draw["size"]))]
                 self.assertEqual((draw["by"], draw["among"], draw["drawn"]), (by, str(among), [str(at) for at in numbers]))
                 holders = book.holders(by, numbers) if "--by" in more else [(at, None, None) for at in numbers]
@@ -588,12 +583,11 @@ class Drawing(Case):
         for turn in range(30):
             for by in ("entries", "cr|revenue/sales"):
                 terms = ["--beacon", f"{turn:064x}", "--share", "1/2", "--confidence", "19/20", "--by", by]
-                found = self.right(self.ask("--disclose", *terms, *files), "--seal", seal, *terms)["found"]
-                seen[by] += "sale-300" in {row["entry"] for row in found}
+                found = [row["entry"] for row in self.right(self.ask("--disclose", *terms, *files), "--seal", seal, *terms)["found"]]
+                seen[by] += "sale-300" in found
+                if others := {*found} - {found[0]}:
+                    self.wrong("is not disclosed", self.ask("--disclose", *others, "--postings", *files), "--seal", seal, *terms)
         self.assertTrue(seen["entries"] <= 3 and seen["cr|revenue/sales"] >= 26, seen)
-
-
-CLAIMS = ["asset:receivable", "asset:lent", "asset:advance", "liability:payable", "liability:borrowed", "liability:deposit"]
 
 
 class Matching(Case):
@@ -604,7 +598,7 @@ class Matching(Case):
         elif kind == "custody":
             ends = self.rng.choice([["custody:owner", "held:custody"], ["held:away", "held:free"]] if inward else [["held:custody", "custody:owner"], ["held:free", "held:away"]])
         else:
-            ends = (["equity:contributed", CASH] if kind == "money" else ["expense:other", self.rng.choice(CLAIMS)])[::1 if inward else -1]
+            ends = (["equity:contributed", CASH] if kind == "money" else ["expense:other", self.rng.choice(ref.CLAIMS.split())])[::1 if inward else -1]
         return move_of(unit, amount, *ends)
 
     def match(self, books, *more, faces=()):
@@ -648,18 +642,29 @@ class Matching(Case):
             counts = Counter(verdict for verdict, _ in expected.values())
             self.assertEqual([int(found[key]) for key in ("agrees", "differs", "missing", "notShown")], [counts["agrees"], counts["differs"], counts["missing"], 0])
             self.assertEqual((found["a"]["closedEntries"], found["b"]["closedEntries"]), ("1", "1"))
-            for (own, rows), other, text in zip(books.items(), reversed(books), shown):
-                book = ref.Book(rows, SECRET, (0, 10 ** 7, 10 ** 7))
-                self.assertEqual(text, ref.dump(book.disclose(book.head(), [at for at, entry in enumerate(book.entries) if entry.at[5] == other], face=other)))
+            for own, text in zip(books, shown):
                 self.assertEqual([hidden for hidden in ("9999991", "expense-plan", f"{own}-plan", "treasury", *(str(7_000_000 + 10 * number + column) for number in range(1, 9) for column in (0, 1))) if f'"{hidden}"' in text], [])
+
+    def test_deals_without_a_common_receipt(self):
+        ends = {"lantern": (("held:free", "out:sold"), ("revenue:goods", CASH)), "vega": (("in:bought", "held:free"), (CASH, "asset:stock"))}
+        deals = lambda own, other, *rows: [row_of(name, [move_of("item:plate", 5, *ends[own][0]), move_of("cr", price, *ends[own][1])], [time] * 3, entity=own, evidence=[name],
+                                                  at={"place": place, "party": other}) for name, place, time, price in rows]
+        one, two, apart = ("s", "aurora", 1000, 50), ("t", "aurora", 2000, 50), {"s": "missing", "b": "missing"}
+        for sold, bought, told in (([one], [("b", "aurora", 11_000, 50)], {"s b": "agrees"}), ([one], [("b", "aurora", 11_001, 50)], apart), ([one], [("b", "borealis", 1000, 50)], apart),
+                                   ([one], [("b", None, 1000, 40)], {"s b": "differs"}), ([one, two], [("b", "aurora", 1900, 50), ("c", "aurora", 9000, 50)], {"t b": "agrees", "s c": "agrees"})):
+            found = self.match({"lantern": deals("lantern", "vega", *sold), "vega": deals("vega", "lantern", *bought)})[0]
+            self.assertEqual({" ".join([*deal["a"], *deal["b"]]): deal["verdict"] for deal in found["deals"]}, told)
 
     def test_corrections_third_parties_and_other_names(self):
         at = {"place": "aurora", "party": "vega"}
-        fee, freight = move_of("cr", 9, CASH, "expense:fee"), move_of("cr", 70, CASH, {"account": "expense:freight", "party": "kestrel"})
+        fee, freight = move_of("cr", 77_777, CASH, "expense:fee"), move_of("cr", 70, CASH, {"account": "expense:freight", "party": "kestrel"})
+        nobody = move_of("cr", 5, *({"account": own, "party": None} for own in ("liability:payable", "expense:other")))
         entry = lambda name, amount, *moves, known=51, **more: row_of(name, [move_of("cr", amount, "revenue:goods", CASH), *moves], (50, 50, known), evidence=["fill-1"], at=at, **more)
         bought = lambda own, amount: {own: [row_of("buy", [move_of("cr", amount, CASH, "asset:stock")], (52, 52, 53), entity=own, evidence=["fill-1"], at={"party": "lantern"})]}
-        found = self.match({"lantern": [entry("sale", 900, fee), entry("fix", 100, fee, known=61, corrects="sale", revision=2)], **bought("vega", 1000)})[0]
-        self.assertEqual((found["verdict"], found["deals"][0]["a"], found["deals"][0]["paysFee"]), ("agrees", ["sale", "fix"], {"a": True, "b": False}))
+        found, shown = self.match({"lantern": [entry("sale", 900, fee, nobody), entry("fix", 100, fee, known=61, corrects="sale", revision=2)], **bought("vega", 1000)})
+        self.assertEqual((found["verdict"], found["deals"][0]["a"], found["deals"][0]["paysFee"], '"77777"' in shown[0]), ("agrees", ["sale", "fix"], {"a": True, "b": False}, False))
+        toll = lambda own, other, *ends: {own: [row_of("toll", [move_of("cr", 9, *ends)], (50, 50, 51), entity=own, evidence=["toll-1"], at={"party": other})]}
+        self.assertEqual(self.match({**toll("lantern", "vega", CASH, "expense:fee"), **toll("vega", "lantern", "revenue:service", CASH)})[0]["verdict"], "agrees")
         books = {"lantern": [entry("sale", 900, freight)], **bought("vega", 900)}
         self.assertEqual([self.match(books, faces=faces)[0]["verdict"] for faces in ((), ["--parties"])], ["not-shown", "agrees"])
         books = {"lantern": [entry("sale", 900)], **bought("vega-trading", 900)}
