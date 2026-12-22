@@ -12,6 +12,7 @@ pub mod Lists
 pub mod Looks
 pub mod Members
 pub mod Merge
+pub mod Picks
 pub mod Posts
 pub mod Premises
 pub mod Private

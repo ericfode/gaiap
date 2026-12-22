@@ -107,6 +107,21 @@ rosters_from p complete pilots = record {
     rows = roll_rows complete pilots; lists = []
   }
 
+abbrev pub shown_at : (moment : ℕ → ℕ) → List Look → List Sight
+shown_at _ [] = []
+shown_at moment (look ∷ looks) = record { at = moment look.sure; count = None; since = look.since } ∷ shown_at moment looks
+
+abbrev pub shown_rows : (moment : (who sure : ℕ) → ℕ) → List Looks → List Row
+shown_rows _ [] = []
+shown_rows moment (pilot ∷ pilots) =
+    record { who = pilot.who; sights = shown_at (moment pilot.who) pilot.looks } ∷ shown_rows moment pilots
+
+abbrev pub rosters_at : (moment : (who sure : ℕ) → ℕ) → Period → (complete : Bool) → List Looks → Evidence
+rosters_at moment p complete pilots = record {
+    metric = 0; period = p; trust = record { only_this = false; all_of_this = false; roster_complete = complete };
+    rows = shown_rows moment pilots; lists = []
+  }
+
 abbrev pub Amid : (moment : ℕ → ℕ) → Look → Type 0
 Amid moment look = (look.sure ≤ moment look.sure) × (moment look.sure ≤ look.last)
 
