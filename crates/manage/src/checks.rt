@@ -17,7 +17,7 @@ pub fn read(facts: &Facts, jobs: &Jobs, levers: &Levers) -> R<J> {
         ("What you owned, earned, shared out and cannot explain makes what you own", facts.owns.start + facts.result + facts.owners + facts.unexplained, facts.owns.end),
         ("Goods at the start, in and out make the goods on the shelves and in service", astray(facts), 0),
         ("The shelves cost what their trail says", facts.shelves.values().map(|shelf| shelf.cost).sum(), facts.trail),
-        ("The gaps are the gaps of the trail", trust.credits.iter().chain(&trust.goods).sum(), facts.gaps),
+        ("What nobody can explain is the same in the trail", gap + trust.goods[0] - trust.goods[1], facts.gaps),
         ("The plan uses nothing twice", levers.twice() as i128, 0),
     ];
     if let Some((says, left, right)) = rows.iter().find(|row| row.1 != row.2) { return Err(format!("This page does not add up. {says}: {left} is not {right}")); }

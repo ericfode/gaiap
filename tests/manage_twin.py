@@ -168,8 +168,10 @@ class Twin:
         if job.aim in SERVING or result + job.lost_all >= 0 or any(hand[0] == name and row[3] != "outside" for hand, row in self.hands.items()):
             return
         unsold = sum(price - min(price, sum(step[2] for step in self.free.paid(*hand[2:], units)[0])) for hand, (units, _, price, _) in self.hands.items() if hand[1] == name)
-        crafts = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
-        if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=crafts):
+        wants = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
+        for hand, (units, *_) in self.hands.items():
+            wants += self.drained(self.outside.fill(*hand[2:], units)[2]) if hand[0] == name else []
+        if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=wants):
             self.stops.append(name)
 
     def craft(self):
@@ -179,9 +181,15 @@ class Twin:
             bought, none, _ = self.outside.fill(item, place, row["units"])
             self.adds = None if short or lack else brings - parts - row["fees"]
             self.saves = None if none else bought - row["cost"]
-            for word, amount in (("stop making", self.adds), ("buy", self.saves)):
-                if amount is not None and amount < 0:
-                    self.push(f"{word} {item} {place} {name}", nearest(-amount * self.scale), uses=[(("craft", name), 1)])
+            stays = row["units"] if "craft" in self.wrong else min(row["units"], sum(lot[1] for lot in self.world.shelf[item, place]))
+            (buys, nobody, uses), (sells, unsold) = self.outside.fill(item, place, row["units"] - stays), self.free.brings(item, place, stays)
+            if not nobody and not unsold:
+                took = max(row["cost"], 0 if lack else parts + row["fees"])
+                self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name}", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])
+
+    def drained(self, uses):
+        rows = [(use_key(source, item, place, self.world), nearest(count * self.scale)) for (source, item, place, _), (count, amount, _) in uses.items() if amount]
+        return [row for row in rows if row[0]]
 
     def open(self, item, place, price, depth):
         full = Market(self.world, self.pace)
@@ -352,4 +360,9 @@ def differences(report, twin):
             same(f"{name} after", row["after"], theirs["after"])
             if row["again"]:
                 same(f"{name} once", row.get("once", 0), whole(theirs["once"]))
+    plan = {row["lever"]: int(row["units"]) for row in report["levers"]["plan"]["levers"]}
+    if plan.keys() <= twin.rows.keys():
+        same("levers that the plan cannot have yet", [], [name for name in plan if twin.rows[name]["buy"] or not set(twin.rows[name]["after"]) <= plan.keys()])
+        used = {key: sum(Fraction(twin.rows[name]["uses"].get(key, 0) * units, twin.rows[name]["units"]) for name, units in plan.items()) for key in twin.room}
+        same("what the plan uses twice", [], [key for key, count in used.items() if count > twin.room[key] + len(plan)])
     return out

@@ -1,4 +1,4 @@
-"""Write one invented week of a faction with 312 ships, trip by trip, and the policy to read it with."""
+"""Write one invented week of a faction with 312 ships, trip by trip, and the policy to read it with: python3 examples/manager/faction.py FOLDER"""
 
 import json
 import math
@@ -215,9 +215,12 @@ def policy():
                  for name, gives, needs, fees, ship, hours in ways]}
 
 
+def files():
+    return {"faction/policy.json": json.dumps(policy(), indent=1) + "\n"}
+
+
 if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "faction"
+    target = Path(sys.argv[1])
     target.mkdir(parents=True, exist_ok=True)
-    (target / "policy.json").write_text(json.dumps(policy(), indent=1) + "\n")
-    if len(sys.argv) > 1:
-        (target / "events.ndjson").write_text("".join(json.dumps(event, separators=(",", ":")) + "\n" for event in Week().write()))
+    (target / "policy.json").write_text(files()["faction/policy.json"])
+    (target / "events.ndjson").write_text("".join(json.dumps(event, separators=(",", ":")) + "\n" for event in Week().write()))

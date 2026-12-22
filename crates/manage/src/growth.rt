@@ -30,7 +30,7 @@ pub fn told(wheel: &J, turn: &str) -> Vec<String> {
         ("slows", _) => "No, it slows down.".to_string(),
         ("runs down", _) => "No, it runs down.".to_string(),
         (_, "first") => format!("Nobody can say yet: this is the first {turn}."),
-        (_, "gaps") => "Nobody can say: too much is unexplained.".to_string(),
+        (_, "gaps") => unclear(wheel, turn),
         _ => "Nobody can say: a price is missing.".to_string(),
     };
     let mut first = format!("{verdict} {}", match left { 0 => "Nothing was left over".to_string(), left if left > 0 => format!("{} was left over", credits(left)), left => format!("Nothing was left over, and {} was missing", credits(-left)) });
@@ -49,6 +49,15 @@ pub fn told(wheel: &J, turn: &str) -> Vec<String> {
     if let Some(parts) = number(now, "payback") { second.push(format!("What you added the {turn} before pays itself back in {} {turn}s.", tenths(parts))); }
     if let Some(hold) = now.get("holdsBack") { second.extend(holds(hold)); }
     [vec![first], if second.is_empty() { Vec::new() } else { vec![second.join(" ")] }, target(wheel, turn, left).into_iter().collect()].concat()
+}
+
+fn unclear(wheel: &J, turn: &str) -> String {
+    let blind = rows(wheel, "turns").iter().enumerate().rev().find(|row| word(row.1, "trust.books") == "unsure");
+    let which = if blind.is_some_and(|row| row.0 + 1 == rows(wheel, "turns").len()) { format!("this {turn}") } else { format!("the {turn} before") };
+    match blind.and_then(|row| number(row.1, "trust.share")) {
+        Some(share) => format!("Nobody can say: {}% of what moved in {which} is unexplained.", credits(share)),
+        None => format!("Nobody can say: too much of {which} is unexplained."),
+    }
 }
 
 fn holds(hold: &J) -> Option<String> {

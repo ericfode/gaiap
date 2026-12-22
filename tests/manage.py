@@ -1,0 +1,361 @@
+"""gaiap report prints the pages that were worked out by hand, and the same as a second calculation."""
+
+from fractions import Fraction
+import itertools
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from manage_twin import Twin, differences
+from manage_world import HOUR, World
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES, GUIDE = ROOT / "examples", ROOT / "docs" / "report.md"
+sys.path.insert(0, str(EXAMPLES / "manager"))
+
+import faction
+import pilot
+
+PROGRAM, WRITE = Path(sys.argv.pop(1)).resolve(), "--write" in sys.argv
+sys.argv = [word for word in sys.argv if word != "--write"]
+HOME = tempfile.TemporaryDirectory()
+CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
+
+PLATES = """
+received      1200   2400   2400   2400
+fuel           400    600    800    800
+fees           100    200    200    200
+ore              0    400      0      0
+hauler         700    700      0      0
+result         700   1200   1400   1400
+before           -    700   1200   1400
+purse         2000   2500   3900   5300
+free             0    500   1900   3300
+owns          6100   7300   8700  10100
+carry          400    800    800    800
+carry-hour      10     10     10     10
+mine           200    200    400    400
+mine-hour        5      5      5      5
+smelt          100    200    200    200
+usual         7.50   8.33   7.50   7.50
+crafting       140    280    280    280
+saving         300    400    600    600
+left           700   1200   1400   1400
+more             -    500    200      0
+payback          -    1.4    3.5      -
+verdict    unknown  turns  turns stands
+holds        ships  goods buyers buyers
+"""
+LEVERS = {
+    1: [["open plate aurora at 12.00", "50000", "100", "1250", "70000", "0", "bid"], ["move bring-ore to plate aurora at 12.00", "30000", "100", "750", "70000", "0", "bid"]],
+    2: [["make ore foundry", "20000", "200", "500", "0", "0", "need"]], 3: [], 4: []}
+PLANS = {1: (["open plate aurora at 12.00"], "120000"), 2: (["make ore foundry"], "140000"), 3: ([], None), 4: ([], None)}
+
+
+def run(*words):
+    return subprocess.run([PROGRAM, *map(str, words)], text=True, capture_output=True)
+
+
+def told(*words):
+    done = run(*words)
+    if done.returncode:
+        raise AssertionError(f"{words}: {done.stderr}")
+    return done.stdout
+
+
+def booked(name, events, policy):
+    folder = Path(HOME.name) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    if not isinstance(events, Path):
+        (folder / "events.ndjson").write_text("".join(json.dumps(event) + "\n" for event in events))
+        events = folder / "events.ndjson"
+    (folder / "policy.json").write_text(json.dumps(policy))
+    (folder / "journal.ndjson").write_text(told("book", events, folder / "policy.json"))
+    return folder / "journal.ndjson", folder / "policy.json"
+
+
+def page(books, *words):
+    return json.loads(told("report", *books, *words))
+
+
+def brief(books):
+    return told("report", *books, "--brief")
+
+
+def loaded(path):
+    text = path.read_text()
+    return [json.loads(line) for line in text.splitlines()] if path.suffix == ".ndjson" else json.loads(text)
+
+
+def week(number):
+    return loaded(EXAMPLES / "plates" / "events.ndjson"), loaded(EXAMPLES / "plates" / f"week-{number}.policy.json")
+
+
+def at(node, path):
+    for name in path.split("."):
+        node = node and (node[int(name)] if isinstance(node, list) else node[name])
+    return node
+
+
+def row(rows, **keys):
+    return next((own for own in rows if all(own[key] == value for key, value in keys.items())), None)
+
+
+def total(rows, name):
+    return sum(int(own["amount"]) for own in rows if (own["item"] or own["use"]) == name)
+
+
+def job(page, name):
+    return row(page["jobs"]["rows"], id=name)
+
+
+def cents(text):
+    return None if text == "-" else round(Fraction(text) * CR)
+
+
+def whole(value):
+    return None if value is None else int(value)
+
+
+def laid(node, room=170, pad=""):
+    text = json.dumps(node, ensure_ascii=False)
+    if len(pad) + len(text) <= room or not isinstance(node, (dict, list)) or not node:
+        return text
+    more = pad + " "
+    parts = [f"{json.dumps(key)}: {laid(value, room, more)}" for key, value in node.items()] if isinstance(node, dict) else [laid(value, room, more) for value in node]
+    return "{["[isinstance(node, list)] + "\n" + ",\n".join(more + part for part in parts) + "\n" + pad + "}]"[isinstance(node, list)]
+
+
+READ = {
+    "received": lambda own: own["result"]["credits"]["received"],
+    **{name: lambda own, name=name: total(own["went"]["credits"]["out"]["rows"], name) for name in ("fuel", "fees", "ore", "hauler")},
+    "result": lambda own: own["result"]["result"], "before": lambda own: own["result"]["before"], "purse": lambda own: own["result"]["credits"]["end"],
+    "free": lambda own: own["result"]["credits"]["free"], "owns": lambda own: own["result"]["owns"]["end"],
+    "carry": lambda own: job(own, "sell-plates")["result"], "carry-hour": lambda own: job(own, "sell-plates")["perHour"],
+    "mine": lambda own: job(own, "bring-ore")["result"], "mine-hour": lambda own: job(own, "bring-ore")["perHour"], "smelt": lambda own: job(own, "smelt")["result"],
+    "usual": lambda own: own["jobs"]["usual"][0]["perHour"], "crafting": lambda own: own["crafts"]["adds"], "saving": lambda own: own["crafts"]["saves"],
+    "left": lambda own: own["wheel"]["turns"][-1]["left"], "more": lambda own: at(own["wheel"]["turns"][-1], "more.amount"),
+    "payback": lambda own: None if own["wheel"]["turns"][-1]["payback"] is None else Fraction(own["wheel"]["turns"][-1]["payback"]) / 100,
+}
+SAID = {"verdict": lambda own: own["wheel"]["turns"][-1]["verdict"], "holds": lambda own: own["wheel"]["turns"][-1]["holdsBack"]["by"]}
+
+
+class Plates(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.books = {number: booked(f"week-{number}", *week(number)) for number in WEEKS}
+        cls.pages = {number: page(books) for number, books in cls.books.items()}
+
+    def altered(self, change, number=1):
+        events, policy = week(number)
+        events = [event for event in events if int(event["effectiveMs"]) <= int(policy["period"]["toMs"])]
+        change({event["id"]: event for event in events}, policy)
+        return booked("altered", [event for event in events if event["data"]], policy)
+
+    def test_four_weeks_give_the_numbers_of_the_table(self):
+        for name, *values in map(str.split, PLATES.strip().splitlines()):
+            for number, value in zip(WEEKS, values, strict=True):
+                with self.subTest(week=number, line=name):
+                    if name in SAID:
+                        self.assertEqual(SAID[name](self.pages[number]), value)
+                    else:
+                        self.assertEqual(whole(READ[name](self.pages[number])), cents(value))
+
+    def test_the_levers_are_the_ones_worked_out_by_hand(self):
+        for number, own in self.pages.items():
+            with self.subTest(week=number):
+                rows, plan = own["levers"]["rows"], own["levers"]["plan"]
+                self.assertEqual([[lever[key] for key in ("name", "adds", "units", "perHour")] + [lever["needs"]["credits"], lever["once"], lever["ends"]] for lever in rows], LEVERS[number])
+                self.assertEqual(([lever["lever"] for lever in plan["levers"]], plan["result"]), PLANS[number])
+
+    def test_a_ship_that_must_be_bought_is_paid_once_and_is_no_part_of_the_plan(self):
+        books = self.altered(lambda events, _: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000")))
+        own = page(books)["levers"]
+        self.assertEqual([(lever["name"], lever["adds"], lever["once"], lever["needs"]["ships"][0]["buy"]) for lever in own["rows"]],
+                         [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to plate aurora at 12.00", "30000", "0", "0")])
+        self.assertEqual([lever["lever"] for lever in own["plan"]["levers"]], ["move bring-ore to plate aurora at 12.00"])
+        self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
+
+    def test_crafting_at_a_loss_is_said_and_stops_only_where_the_plates_are_not_needed(self):
+        def dearer(_, policy):
+            row(policy["quotes"], item="ore", side="sold")["price"] = "300"
+        books = self.altered(dearer)
+        own = page(books)
+        self.assertEqual((own["crafts"]["adds"], own["crafts"]["rows"][0]["parts"][0]["brings"], own["crafts"]["rows"][0]["loses"]), ("-2000", "48000", True))
+        self.assertIn("Yes. 100 plates at Foundry lost 20.00: they bring 560.00, the ore in them would have brought 480.00, and the fees were 100.00.", " ".join(brief(books).split()))
+        self.assertEqual([lever["kind"] for lever in own["levers"]["rows"]], ["open", "move"])
+
+    def test_plates_that_cost_less_outside_are_bought_and_two_levers_share_them(self):
+        def cheaper(_, policy):
+            row(policy["quotes"], item="plate", side="ask").update(price="280", depth="150")
+        own = page(self.altered(cheaper))["levers"]
+        buy, best = row(own["rows"], kind="buy"), row(own["rows"], kind="open")
+        self.assertEqual((buy["adds"], buy["says"]), ("14000", "buy 100 plates at Foundry for 280.00 instead of making them. The 200 ore in them would have brought 320.00, and the fees were 100.00."))
+        self.assertEqual((best["adds"], best["needs"]["credits"]), ("72000", "48000"))
+        self.assertIn({"lever": best["name"], "what": "ask"}, buy["shares"])
+        self.assertEqual(([lever["lever"] for lever in own["plan"]["levers"]], own["plan"]["adds"]), ([best["name"]], "72000"))
+
+    def test_gaps_above_one_hundredth_make_everything_unsure(self):
+        for missing, share, status in ((2_400, "100", "sound"), (3_000, "124", "unsure")):
+            with self.subTest(missing=missing):
+                books = self.altered(lambda events, _: events["count-1"]["data"]["cash"][0].update(amount=str(200_000 - missing)))
+                own, text = page(books), brief(books)
+                self.assertEqual((own["trust"]["gaps"], own["trust"]["share"]), (str(missing), share))
+                self.assertEqual({own[name]["status"] for name in ("trust", "result", "jobs", "crafts", "levers")}, {status})
+                self.assertEqual((own["result"]["result"], own["result"]["credits"]["unexplained"], own["ask"]["rows"][0]["worth"]), ("70000", str(-missing), str(missing)))
+                self.assertEqual("Do not rely on this page yet." in text, status == "unsure")
+
+    def test_plan_and_actual_split_into_quantity_and_price(self):
+        def fewer(events, policy):
+            events["sale-1-2-paid"]["data"]["goods"][0].update(amount="110000")
+            events["count-1"]["data"]["cash"][0].update(amount="190000")
+            row(policy["purposes"], id="sell-plates")["plan"] = [{"measure": "units:plate", "amount": "80"}, {"measure": "received", "amount": "96000"}]
+        own = job(page(self.altered(fewer)), "sell-plates")["plan"]
+        self.assertEqual([[line[key] for key in ("plan", "actual", "more", "quantity", "price")] for line in own], [["80", "100", "20", None, None], ["96000", "110000", "14000", "24000", "-10000"]])
+
+
+class Large(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.books = booked("faction", faction.Week().write(), faction.policy())
+        cls.page = page(cls.books, "--rows", "all")
+
+    def test_every_trip_is_the_trip_that_was_written(self):
+        everything = 0
+        for key, own in faction.JOBS.items():
+            found = job(self.page, key)
+            trips, price = {trip["id"]: trip for trip in found["trips"]["rows"]}, faction.COST[own["kind"]]
+            lost, given = faction.gone(own), faction.WATER_ASK * {"ice": faction.WATER[0], "guests": -faction.WATER[1]}.get(key, 0)
+            self.assertEqual(len(trips), own["trips"])
+            result = 0
+            for number, parts in enumerate(faction.amounts(own)):
+                trip, fate, legs = trips[f"{key}-{number + 1}"], lost.get(number), own["hours"] * HOUR // 3
+                sums = [sum(amount for amount in parts if amount > 0), -sum(amount for amount in parts if amount < 0)]
+                last = sums[0] - sums[1] + (0 if fate else given) - (price if fate else 0)
+                self.assertEqual([int(trip[name]) for name in ("received", "spent", "lost", "result")], [*sums, price if fate else 0, last], trip["id"])
+                self.assertEqual(int(trip["hoursMs"]), int((fate[0] + fate[1]) * legs) if fate else 3 * legs - faction.MINUTE, trip["id"])
+                result += last
+            self.assertEqual((int(found["result"]), int(found["trips"]["apart"])), (result, 0), key)
+            everything += result
+        self.assertEqual(int(self.page["result"]["result"]), everything)
+        self.assertEqual(everything, 3_572_885)
+
+    def test_the_faction_adds_up_to_its_own_totals(self):
+        money, own = self.page["result"]["credits"], self.page
+        self.assertEqual((money["start"], money["end"], money["free"], own["trust"]["gaps"]), ("20548960", "24000000", "12000000", str(faction.UNEXPLAINED)))
+        self.assertEqual(sum(int(kind["ships"]) for kind in own["stuck"]["ships"]) + sum(faction.JOBS[key]["ships"] for key in faction.JOBS), 312)
+        self.assertEqual([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]], [("hauler", "26")])
+        hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
+        self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
+        self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["levers"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
+        self.assertEqual(own["levers"]["plan"]["result"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 4_800 * 925 - 160 * 18_000 + 300_000))
+
+
+class Small(unittest.TestCase):
+    def test_a_pilot_with_one_ship_reads_a_short_page(self):
+        books = booked("pilot", pilot.events(), pilot.policy())
+        own, text = page(books), brief(books)
+        self.assertLessEqual(len(text.splitlines()), 40)
+        self.assertEqual([(found["id"], found["result"], found["perHour"], found["trip"]["each"]) for found in own["jobs"]["rows"]], [("mine", "40000", "250", "4000")])
+        self.assertEqual([(lever["kind"], lever["adds"], lever["once"]) for lever in own["levers"]["rows"]], [("open", "20000", None), ("move", "12000", "0")])
+        self.assertEqual(own["levers"]["plan"]["result"], "52000")
+        self.assertEqual([(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]], [("no-price", None)])
+
+
+class Pages(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cases = EXAMPLES / "book"
+        cls.books = {path.stem: (path, loaded(cases / "policy.json")) for path in sorted((cases / "cases").glob("*.ndjson"))}
+        events, policy = EXAMPLES / "lantern" / "events.ndjson", loaded(EXAMPLES / "lantern" / "policy.json")
+        start = int(policy["period"]["fromMs"])
+        for first, last in itertools.combinations(range(0, 11, 2), 2):
+            ends = {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}
+            cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": ends})
+
+    def test_every_page_adds_up_and_fits(self):
+        for name, (events, policy) in self.books.items():
+            with self.subTest(name):
+                books = booked(f"pages/{name}", events, policy)
+                text, own = brief(books), page(books)
+                self.assertLessEqual(len(text.splitlines()), 80)
+                self.assertLessEqual(max(map(len, text.splitlines())), 110)
+                self.assertTrue(all(check["left"] == check["right"] for check in own["checks"]) and len(own["checks"]) == 9)
+                self.assertNotRegex(text, r"null|None|_| \n|\.\.|\(\)")
+                close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
+                self.assertEqual((own["result"]["result"], own["trust"]["share"], own["result"]["owns"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
+                self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
+                self.assertEqual(own["wheel"]["turns"], wheel["turns"][-8:])
+                self.assertEqual(len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")]), len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"]))
+
+    def test_no_list_is_longer_than_asked_and_the_rest_is_summed(self):
+        books = booked("faction", faction.Week().write(), faction.policy())
+        full = page(books, "--rows", "all")
+        for words, most in (((), 25), (("--rows", "3"), 3)):
+            own = page(books, *words)
+            self.assertEqual(told("report", *books, *words), told("report", *books, *words))
+            self.compare(own, full, most)
+
+    def compare(self, own, full, most, name=""):
+        if isinstance(own, dict) and isinstance(full, dict):
+            if isinstance(own.get("rows"), list) and "rest" in own:
+                self.assertLessEqual(len(own["rows"]), most, name)
+                counts, sums = ([len(part["rows"]) + int((part["rest"] or {"count": 0})["count"]) for part in (own, full)], lambda part, key: sum(int(line[key]) for line in [*part["rows"], part["rest"] or {key: 0}]))
+                self.assertEqual(*counts, name)
+                for key in (own["rest"] or {}).keys() - {"count"}:
+                    self.assertEqual(sums(own, key), sums(full, key), f"{name} {key}")
+            for key in own.keys() & full.keys():
+                self.compare(own[key], full[key], most, f"{name}.{key}")
+
+    def test_words_that_nobody_knows_are_refused(self):
+        journal, policy = booked("pilot", pilot.events(), pilot.policy())
+        for words in ((), (journal,), (journal, policy, "--short"), (journal, policy, "--rows"), (journal, policy, "--rows", "few")):
+            done = run("report", *words)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]", done.stderr)
+
+
+class Factions(unittest.TestCase):
+    def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
+        noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
+        for seed in range(120):
+            with self.subTest(seed=seed):
+                world = World(seed)
+                own = page(booked(f"random/{seed}", world.events, world.policy()))
+                twin = Twin(world)
+                self.assertEqual(differences(own, twin), [])
+                if len(twin.rows) <= 6:
+                    self.assertGreaterEqual(int(own["levers"]["plan"]["adds"]) + int(own["levers"]["plan"]["once"]) + 5, twin.best())
+                for rule in noticed:
+                    noticed[rule] += bool(differences(own, Twin(world, (rule,))))
+        self.assertGreater(min(noticed.values()), 0, noticed)
+
+
+class Finished(unittest.TestCase):
+    def test_the_finished_pages_are_what_the_program_prints(self):
+        plates = {f"plates/week-{number}": booked(f"week-{number}", *week(number)) for number in WEEKS}
+        lantern = booked("lantern", EXAMPLES / "lantern" / "events.ndjson", loaded(EXAMPLES / "lantern" / "policy.json"))
+        others = {"lantern/report": lantern, "pilot/report": booked("pilot", pilot.events(), pilot.policy()), "faction/report": booked("faction", faction.Week().write(), faction.policy())}
+        for name, books in {**plates, **others}.items():
+            self.same(EXAMPLES / "manager" / f"{name}.json", laid(page(books, *(["--rows", "all"] if name.startswith("faction") else []))) + "\n")
+            self.same(EXAMPLES / "manager" / f"{name}.txt", brief(books))
+        for name, text in {**faction.files(), **pilot.files()}.items():
+            self.same(EXAMPLES / "manager" / name, text)
+        shown = f"```text\n{brief(plates['plates/week-1'])}```"
+        self.same(GUIDE, re.sub(r"```text\n.*?```", lambda _: shown, GUIDE.read_text(), count=1, flags=re.S))
+
+    def same(self, path, text):
+        if WRITE:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        with self.subTest(path.relative_to(ROOT)):
+            self.assertEqual(path.read_text() if path.exists() else None, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

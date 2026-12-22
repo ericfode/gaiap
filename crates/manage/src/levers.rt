@@ -29,7 +29,7 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[
     let whole = period.to - period.from;
     let mut yard = Yard { facts, prices, jobs, idle, whole, turn: facts.policy.turn.unwrap_or(whole), stops: Vec::new(), room: room(facts, jobs, idle, crafts), rows: Vec::new() };
     yard.stop(crafts)?;
-    yard.craft(crafts);
+    yard.craft(crafts)?;
     yard.open()?;
     yard.make()?;
     yard.once()?;
@@ -101,8 +101,10 @@ impl Yard<'_, '_> {
     fn count(&self, key: &Key) -> u64 { self.room.get(key).copied().unwrap_or(0) }
 
     fn paced(&self, proof: Vec<Proof>) -> Vec<Proof> {
-        proof.into_iter().filter(|row| row.amount != 0).map(|row| Proof { amount: scaled(row.amount, self.turn as i128, self.whole as i128), ..row }).collect()
+        proof.into_iter().filter(|row| row.amount != 0).map(|row| Proof { amount: self.pace(row.amount), units: self.pace(row.units as i128) as u64, ..row }).collect()
     }
+
+    fn pace(&self, amount: i128) -> i128 { scaled(amount, self.turn as i128, self.whole as i128) }
 
     fn push(&mut self, lever: Lever) -> bool {
         let worth = lever.adds() > self.facts.policy.materiality as i128;
@@ -129,31 +131,33 @@ impl Yard<'_, '_> {
             let mut says = format!("stop {}. It lost {}{}.", work.title, credits(-work.result), if gone.is_empty() { String::new() } else { format!(", {} of it with {}", credits(work.lost), listed(&gone)) });
             if unsold > 0 { says += &format!(" {} of what it takes from other jobs would find no other buyer.", credits(unsold)); }
             if !frees.is_empty() { says += &format!(" That frees {}.", listed(&frees)); }
-            let uses = crafts.iter().filter(|row| row.job.as_ref() == Some(&work.id)).map(|row| (craft(row), 1)).collect();
+            let mut uses: Vec<(Key, u64)> = crafts.iter().filter(|row| row.job.as_ref() == Some(&work.id)).map(|row| (craft(row), 1)).collect();
+            for row in &work.gave { uses.extend(self.drains(&self.paced(chain(&self.prices.outside(&row.item, &row.place, row.units)?.chain)))); }
             if self.push(Lever { kind: "stop", name: format!("stop {}", work.id), says, job: work.id.clone(), units: 1, again: true, once: Some(0), uses, proof, ..Lever::default() }) { self.stops.push(work.id.clone()); }
         }
         Ok(())
     }
 
-    fn craft(&mut self, crafts: &[Craft]) {
+    fn craft(&mut self, crafts: &[Craft]) -> R<()> {
         for row in crafts {
-            let (key, goods, at) = (craft(row), some(&row.item, row.units), title(&row.place));
-            let lever = |kind: &'static str, word: &str, says: String, proof: Vec<Proof>| Lever { kind, name: format!("{word} {}", key.1), says, job: row.job.clone().unwrap_or_default(), item: row.item.clone(), place: row.place.clone(), units: 1, again: true, once: Some(0),
-                uses: vec![(key.clone(), 1)], proof, ..Lever::default() };
+            let spot = (row.item.clone(), row.place.clone());
+            let stays = row.units.min(self.facts.sold.get(&spot).copied().unwrap_or(0) + self.facts.shelves.get(&spot).map_or(0, |shelf| shelf.units));
+            let (away, key, at) = (row.units - stays, craft(row), title(&row.place));
+            let (buys, brings) = (self.prices.outside(&row.item, &row.place, away)?, self.prices.brings(&row.item, &row.place, stays)?);
+            if buys.short + brings.short > 0 { continue; }
             let good = |what: &str, item: &str, place: &str, units: u64, amount: i128| Proof { item: item.to_string(), place: place.to_string(), units, ..line(what, amount) };
-            if let (Some(brings), true) = (row.brings, row.loses) {
-                let mut proof = vec![good("brings", &row.item, &row.place, row.units, -(brings as i128)), line("fees", row.fees)];
-                for part in &row.parts { proof.push(good("brings", &part.item, &part.place, part.units, part.brings.unwrap_or(0) as i128)); }
-                let parts = listed(&row.parts.iter().map(|part| some(&part.item, part.units)).collect::<Vec<_>>());
-                self.push(lever("stop", "stop making", format!("stop making {} at {at}, and sell what goes into them. {goods} brought {}, {parts} would have brought {} without fees of {}.", many(&row.item, 2), credits(brings as i128),
-                    credits(row.parts.iter().map(|part| part.brings.unwrap_or(0) as i128).sum()), credits(row.fees)), self.paced(proof)));
-            }
-            if let Some(saves) = row.saves.filter(|saves| *saves < 0) {
-                let price = row.cost + saves;
-                self.push(lever("buy", "buy", format!("buy {} at {at} instead of making them. {goods} cost {} to make and {} to buy.", many(&row.item, 2), credits(row.cost), credits(price)),
-                    self.paced(vec![good("made", &row.item, &row.place, row.units, row.cost), good("outside", &row.item, &row.place, row.units, -price)])));
-            }
+            let (cost, sold) = (row.cost - row.fees, row.parts.iter().map(|part| part.brings).sum::<Option<u64>>().unwrap_or(0) as i128);
+            let mut proof = if sold > cost { row.parts.iter().map(|part| good("brings", &part.item, &part.place, part.units, part.brings.unwrap_or(0) as i128)).collect() } else { vec![good("made", &row.item, &row.place, row.units, cost)] };
+            proof.extend([line("fees", row.fees), good("brings", &row.item, &row.place, stays, -(brings.amount as i128))].into_iter().chain(chain(&buys.chain)));
+            let proof = self.paced(proof);
+            let (some, credits) = (|item: &str, units: u64| some(item, self.pace(units as i128) as u64), |amount: i128| credits(self.pace(amount)));
+            let mut says = if away > 0 { format!("buy {} at {at} for {} instead of making them.", some(&row.item, away), credits(buys.amount as i128)) } else { format!("stop making {} at {at}.", many(&row.item, 2)) };
+            if stays > 0 { says += &format!(" {} would bring only {} there.", if away > 0 { format!("The other {}", units(self.pace(stays as i128) as u64)) } else { some(&row.item, stays) }, credits(brings.amount as i128)); }
+            says += &if sold > cost { format!(" The {} in them would have brought {}, and the fees were {}.", listed(&row.parts.iter().map(|part| some(&part.item, part.units)).collect::<Vec<_>>()), credits(sold), credits(row.fees)) } else { format!(" Making {} took {}.", some(&row.item, row.units), credits(row.cost)) };
+            let (kind, word) = if away > 0 { ("buy", "buy") } else { ("stop", "stop making") };
+            self.push(Lever { kind, name: format!("{word} {}", key.1), says, job: row.job.clone().unwrap_or_default(), item: row.item.clone(), place: row.place.clone(), units: 1, again: true, once: Some(0), uses: [vec![(key, 1)], self.drains(&proof)].concat(), proof, ..Lever::default() });
         }
+        Ok(())
     }
 
     fn open(&mut self) -> R<()> {
@@ -169,7 +173,7 @@ impl Yard<'_, '_> {
     fn make(&mut self) -> R<()> {
         let pace = self.jobs.pace();
         for ((item, place), lump) in &self.facts.bought {
-            let count = scaled(lump.units as i128, self.turn as i128, self.whole as i128) as u64;
+            let count = self.pace(lump.units as i128) as u64;
             let sum = self.prices.gets(item, place, count)?;
             if count == 0 || sum.short > 0 || sum.steps.iter().all(|step| step.source == "ask") { continue; }
             let cost = part(lump.cost, lump.units.max(count), count)?;
@@ -254,18 +258,20 @@ impl Yard<'_, '_> {
         let costs = -lever.proof.iter().filter(|row| row.amount < 0 && row.what != "job").map(|row| row.amount).sum::<i128>();
         let bought: i128 = lever.proof.iter().filter(|row| row.what == "bought").map(|row| row.amount).sum();
         if bought == 0 { lever.first = costs; }
-        let needs = if bought > 0 { format!("costs {} instead of {} and ", credits(costs), credits(bought)) } else if costs > 0 { format!("needs {} first and ", credits(costs)) } else { String::new() };
+        let needs = if bought > 0 { format!("costs {} instead of {} and ", credits(costs), credits(bought)) } else if costs > 0 { format!("needs {} for goods and fees first, and ", credits(costs)) } else { String::new() };
         lever.says += &format!(" It {needs}ends when {}.", until(&lever.ends));
         if lever.first > 0 { lever.uses.push((("credits", "in the purse".to_string()), lever.first as u64)); }
-        for row in &lever.proof {
-            match row.what.as_str() {
-                "bid" => lever.uses.push((bid(&row.item, &row.place, (row.amount / row.units.max(1) as i128) as u64), row.units)),
-                "ask" => lever.uses.push((("ask", format!("{} {}", row.item, row.place)), row.units)),
-                way if self.facts.policy.ways.iter().any(|own| own.id == way && own.most.is_some()) => lever.uses.push((("way", way.to_string()), row.units)),
-                _ => {}
-            }
-        }
+        lever.uses.extend(self.drains(&lever.proof));
         lever
+    }
+
+    fn drains(&self, proof: &[Proof]) -> Vec<(Key, u64)> {
+        proof.iter().filter_map(|row| match row.what.as_str() {
+            "bid" => Some((bid(&row.item, &row.place, (row.amount / row.units.max(1) as i128) as u64), row.units)),
+            "ask" => Some((("ask", format!("{} {}", row.item, row.place)), row.units)),
+            way if self.facts.policy.ways.iter().any(|own| own.id == way && own.most.is_some()) => Some((("way", way.to_string()), row.units)),
+            _ => None,
+        }).collect()
     }
 
     fn moved(&mut self, it: &Lever, kind: &str, ships: u64, says: &dyn Fn(u64) -> String) -> R<()> {

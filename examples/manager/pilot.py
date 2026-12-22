@@ -1,11 +1,10 @@
-"""Write one invented week of a pilot with one ship, and the policy to read it with."""
+"""One invented week of a pilot with one ship, and the policy to read it with."""
 
 import json
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "book"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "book"))
 
 from say import asset, cash, good, into, till
 
@@ -48,8 +47,5 @@ def policy():
         "ways": [{"id": "carry-plates", "gives": spot("plate", "aurora", 30), "needs": [spot("plate", "foundry", 30), spot("fuel", "foundry", 16)], "fees": "0", "ship": "hauler", "hoursMs": str(TIME * HOUR), "most": None}]}
 
 
-if __name__ == "__main__":
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "pilot"
-    target.mkdir(parents=True, exist_ok=True)
-    (target / "policy.json").write_text(json.dumps(policy(), indent=1) + "\n")
-    (target / "events.ndjson").write_text("".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events()))
+def files():
+    return {"pilot/policy.json": json.dumps(policy(), indent=1) + "\n", "pilot/events.ndjson": "".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events())}
