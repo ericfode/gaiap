@@ -231,7 +231,7 @@ impl Page {
         self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), who(&open.party))).collect(), " claim");
         self.few(idle.unfinished.iter().map(|open| format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))).collect(), " unfinished job");
         self.few(idle.unresolved.iter().map(|open| format!("{} whose answer was lost {} ago.", if open.amount == 0 { "A command".to_string() } else { format!("{} held for a command", credits(open.amount)) }, long(to - open.since))).collect(), " lost answer");
-        if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had work." }.to_string()); }
+        if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had some work." }.to_string()); }
     }
 
     fn levers(&mut self, facts: &Facts, levers: &Levers, wheel: &J) {

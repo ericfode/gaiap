@@ -18,7 +18,7 @@ flowchart LR
 | `gaiap book EVENTS.ndjson POLICY.json > JOURNAL.ndjson` | The journal, from [events](events.md) that you write or that [`gaiap import`](ecdysis.md) makes out of a game |
 | `gaiap report JOURNAL.ndjson POLICY.json --brief` | Text of at most 80 lines, for a person in a terminal and for an agent at the start of its turn |
 | `gaiap report JOURNAL.ndjson POLICY.json` | The same and more as data, [`gaiap-report/1`](formats.md#gaiap-report1) |
-| `--rows N`, `--rows all` | Lists of N rows. Without it, 25. What a list leaves out is always summed. The lists inside `wheel` always stop at 25 |
+| `--rows N`, `--rows all` | Lists of N rows. Without it, 25. What a list leaves out is always summed. `went` always stops at 20 arrows a side, and `wheel` at 25 rows |
 
 ## One week of Lantern
 
