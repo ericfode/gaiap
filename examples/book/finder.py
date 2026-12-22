@@ -62,10 +62,11 @@ row("Sell to a member at cost in the company store", ["asset:stock → asset:sto
     note="Outside the group it is a sale to a related party")
 row("Sell and buy back from the same party",
     ["revenue:goods → asset:cash", "asset:stock → expense:goods", "held:free → out:sold", "asset:cash → revenue:goods", "expense:goods → asset:stock",
-     "out:sold → held:free", "asset:cash → expense:other"],
+     "out:sold → held:free", "liability:borrowed → asset:cash", "held:free → held:away", "held:away → held:free", "asset:cash → liability:borrowed",
+     "asset:cash → expense:other"],
     ("sell", {"goods": [good("water", 10, 20000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
     ("buy", {"goods": [good("water", 10, 21000)], "by": [cash()]}, {**VEGA, "party": "kestrel"}),
-    note="Within the idle limit nobody has to say so. Only the difference stays. `of` names a sale that is older")
+    note="Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older")
 row("Sale stock would bring less than it cost", ["asset:writedown → expense:impairment"],
     ("impair", {"goods": [good("flask", 60, 1200)], "cause": "price"}, AURORA))
 

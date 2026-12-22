@@ -64,7 +64,9 @@ def files():
     out = {"policy.json": json.dumps(policy(), indent=1) + "\n", "finder.ndjson": lines(events)}
     for case in CASES:
         out[f"cases/{case['file']}.ndjson"] = lines(written(case["events"], "e"))
-    out["expected.json"] = json.dumps({case["file"]: {cell: str(amount) for cell, amount in sorted(case["cells"].items())} for case in CASES}, indent=1) + "\n"
+    said = lambda cells: {cell: str(amount) for cell, amount in sorted(cells.items())}
+    out["expected.json"] = json.dumps({case["file"]: said(case["cells"]) for case in CASES}, indent=1) + "\n"
+    out["earlier.json"] = json.dumps({case["file"]: {str(time): said(cells) for time, cells in case["then"].items()} for case in CASES if case["then"]}, indent=1) + "\n"
     out["README.md"] = readme(ids)
     return out
 
@@ -78,6 +80,7 @@ def readme(ids):
         "| File | Holds |", "|---|---|",
         "| `cases/*.ndjson` | One small story for each worked example of the standard |",
         "| `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |",
+        "| `earlier.json` | What some stories say about an earlier time, once all is known |",
         "| `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |",
         "| `policy.json` | Places, parties, purposes and prices of all of them |", "",
         "Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.", "",

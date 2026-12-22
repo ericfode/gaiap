@@ -659,17 +659,17 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 
 ## What comes back, and what goes back
 
-Two deals with the same party can be one deal that never was. The books find it by themselves if a week or less lies between them, or as long as `limits.idleMs` of the policy says, if that is more.
+Two deals with the same party can be one deal that never was. The books find it by themselves if a week or less lies between them, or as long as `limits.idleMs` of the policy says, if that is more. They then correct the entry of the first one.
 
 ```mermaid
 flowchart LR
-  S["You sell it or<br/>give it away"] -- "the same party<br/>brings it back" --> N(["Never sold,<br/>never given"])
+  S["You sell it or<br/>give it away"] -- "the same party<br/>brings it back" --> N(["Never sold, never given.<br/>The party only had it,<br/>and you owed the money"])
   G["A party gives it<br/>or pays it in"] -- "it goes back<br/>to the same party" --> L(["A loan<br/>from the start"])
 ```
 
 ### It comes back
 
-What the group gets back was neither sold nor given ([317](../STANDARD.md)). It stands at its old cost again. What it costs now, less what it had brought, is other cost or a gain.
+What the group gets back was neither sold nor given ([317](../STANDARD.md)). It keeps its old cost all the time. What it costs now, less what it had brought, is other cost or a gain of the day on which it comes back.
 
 ```mermaid
 flowchart LR
@@ -677,6 +677,14 @@ flowchart LR
   Q -- "yes. The oldest deal first" --> K["back at the old cost"] --> D["what you pay now<br/>− what it had brought<br/>= other cost, or a gain"]
   Q -- "no, or more units<br/>than had left" --> P["an ordinary purchase<br/>or gift"]
 ```
+
+| [On day 7](../examples/book/cases/806-next-day.ndjson) 10 plates that cost 80.00 cr go to Vega for 100.00 cr. On day 8 they come back for 101.00 cr | Result of the day | Stock | Of it with Vega | Owed to Vega |
+|---|---|---|---|---|
+| Day 7, as known on day 7 | 100.00 − 80.00 = 20.00 | 0.00 | 0.00 | 0.00 |
+| Day 7, as known on day 8 | 0.00 | 80.00 | 80.00 | 100.00 |
+| Day 8 | 100.00 − 101.00 = −1.00 | 80.00 | 0.00 | 0.00 |
+
+So a report for days 1 to 7 shows no sale if it lets evidence in until day 8 ([806](../STANDARD.md)).
 
 | 10 water that cost 100.00 cr went to Vega for 200.00 cr. Vega sells you | Sales left | Other cost | Gain | Stock |
 |---|---|---|---|---|
@@ -694,12 +702,21 @@ flowchart LR
 | Goods given for other goods and credits | With any of these | As after a sale. The credits [had been the price](../examples/book/cases/317-after-a-swap.ndjson), if they were more than the goods had cost |
 | A ship, a facility or a right | As a thing of the same kind, also [under another name](../examples/book/cases/317-ship.ndjson) | As above |
 
-| What is undone | From | To |
+| The first entry now says | From | To |
 |---|---|---|
-| What it had brought | *money*, `asset:stock`, `asset:plant` | `revenue:goods`, `revenue:gain` |
-| You pay more than that | *money* | `expense:other` |
-| Its old cost | `expense:goods`, `expense:aid`, `expense:impairment`, `equity:distributed` | `asset:stock`, `asset:plant` |
-| The goods, the ship | `out:sold`, `out:given` | *state* |
+| The money was owed | `liability:borrowed` | *money*, `asset:stock` |
+| The goods kept their cost, under the `id` of that entry as their lot | `asset:stock`, `asset:plant` | `asset:stock`, `asset:plant` |
+| The party only had them, or the ship | *state* | `held:away` |
+
+| On the day it comes back | From | To |
+|---|---|---|
+| What it had brought goes back | *money*, `asset:stock`, `equity:contributed`, `revenue:support` | `liability:borrowed` |
+| You pay more than that | *money*, `asset:stock` | `expense:other` |
+| You pay less | `revenue:gain` | `liability:borrowed` |
+| Its old cost | `asset:stock`, `asset:plant`, `asset:right` | `asset:stock`, `asset:plant`, `asset:right` |
+| The goods, the ship | `held:away` | *state* |
+
+What stays away was sold: of 10 crates that a friend bought for 80.00 cr and [half of which came back](../examples/book/cases/317-half.ndjson), 5 were sold for 40.00 cr.
 
 | Not seen by itself | Then |
 |---|---|
@@ -711,7 +728,7 @@ flowchart LR
 
 ### It goes back
 
-What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). The books correct the entry of that time. If somebody tells of the gift only afterwards, its entry says so at once.
+What a party gave and gets back within the limit was a loan ([312](../STANDARD.md)). If somebody tells of the gift only afterwards, its entry says so at once. The same holds for a sale.
 
 | Pilot-5, a friend, pays in 500.00 cr on day 2. On day 5 the friend gets back | `contributed` | `distributed` | `borrowed` on day 4 |
 |---|---|---|---|
@@ -898,7 +915,7 @@ flowchart LR
 | Why there is a correction | Its `evidence` in the journal | It has a record |
 |---|---|---|
 | Somebody told the event again or took it back | The receipts of the new version | If it names one. A `void` [without a receipt](../examples/book/cases/204-typed-away.ndjson) proves nothing, and the receipt of the old version only shows that it happened ([204](../STANDARD.md)) |
-| It follows from another event, like a new average cost | The `id` of that event and its first receipt | If it names one |
+| It follows from another event, like a new average cost or a sale that [comes back](#it-comes-back) | The `id` of that event and its first receipt | If it names one |
 | It follows from several | The same for each. If one of them has no receipt, it names no receipt at all | If it names one |
 | It follows from an event that has no entry, like a new residual value | The receipts of that event | If it names one |
 

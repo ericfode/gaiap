@@ -87,7 +87,7 @@ pub fn retire(b: &mut Books, p: &Plant, price: u64) -> R<Vec<End>> {
         more += price - paid;
         b.step(thing.net - paid, thing.pot, loss, basis, NONE);
         ends.push(End { cell: thing.pot, amount: paid, basis, gap: NONE });
-        let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out };
+        let gone = Gone { units: thing.units, blank: thing.blank, plain: paid, income: vec![(gain, price - paid)], expense: vec![(loss, thing.net - paid)], out: thing.out, pot: thing.pot, lot: p.lot };
         b.leave(true, thing.item, at.party, gone);
     }
     ends.push(End { cell: gain, amount: more, basis, gap: NONE });
@@ -127,7 +127,7 @@ pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
         }
     }
     if !alone { return Ok(()); }
-    for (thing, costs) in things.iter().zip(costs) { hand(b, at.party, thing, costs); }
+    for (thing, costs) in things.iter().zip(costs) { hand(b, at.party, id, thing, costs); }
     Ok(())
 }
 
@@ -346,7 +346,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
         let load = b.lift(&pool, g.units.unwrap_or(0))?;
         let expense = b.money(&account, b.fill(g.own))?;
         let (out, void) = b.spend(&pool, load, expense, "out:lost", pool.near(b.fill(g.own)))?;
-        b.leave(false, g.item, NONE, Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense: vec![(expense, load.cost - load.written)], out: Some((out, void)) });
+        b.leave(false, g.item, NONE, Gone { units: load.units, blank: load.blank, plain: 0, income: Vec::new(), expense: vec![(expense, load.cost - load.written)], out: Some((out, void)), pot: pool.cost, lot: NONE });
     }
     for p in &e.deed.plant {
         let at = known(b, p)?;

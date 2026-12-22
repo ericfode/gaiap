@@ -1,10 +1,13 @@
-use ledger::model::{Basis, Dims, NONE, Sym, require};
+use ledger::chart::Element;
+use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
-use crate::books::{Books, Given, Gone, MOST, Pool};
+use crate::books::{Books, Deal, Given, Gone, Loan, MOST, Pool, Way};
 use crate::money::End;
 use crate::shape::{Goods, Price};
 
-pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Vec<Gone>, Sym)> {
+type Back = Vec<(Deal, Gone)>;
+
+pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Back, Sym)> {
     let (party, units) = (b.fill(g.own).party, g.units.unwrap_or(0));
     let named = b.deals(g.of, g.item);
     for deal in &named {
@@ -21,26 +24,42 @@ pub fn returned(b: &mut Books, g: &Goods, priced: bool) -> R<(Vec<Gone>, Sym)> {
     Ok((back, NONE))
 }
 
-pub fn units_of(back: &[Gone]) -> u64 { back.iter().map(|gone| gone.units).sum() }
+pub fn units_of(back: &[(Deal, Gone)]) -> u64 { back.iter().map(|(_, gone)| gone.units).sum() }
 
-pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[Gone], price: u64) -> R<Vec<End>> {
+pub fn undo(b: &mut Books, to: &Pool, at: Dims, back: &[(Deal, Gone)], price: u64) -> R<Vec<End>> {
     let gain = b.money("revenue:gain", at)?;
     let (mut rest, mut ends) = (price, Vec::new());
-    for gone in back {
-        for (cell, amount) in std::iter::once((to.cost, gone.plain)).chain(gone.income.iter().copied()) {
-            let paid = amount.min(rest);
-            rest -= paid;
-            ends.push(End { cell, amount: paid, basis: b.basis, gap: NONE });
-            b.step(amount - paid, gain, cell, b.basis, NONE);
-        }
-        for (cell, amount) in &gone.expense { b.step(*amount, *cell, to.cost, Basis::Allocated, NONE); }
-        if let Some((out, void)) = gone.out {
-            b.step(gone.units, out, to.units, b.basis, NONE);
-            b.step(gone.blank, void, to.blank, Basis::Allocated, NONE);
-        }
+    for (deal, gone) in back {
+        let debt = b.money("liability:borrowed", Dims { party: deal.party, ..NOWHERE })?;
+        let away = keep(b, deal, gone, debt)?;
+        let paid = gone.price().min(rest);
+        rest -= paid;
+        ends.push(End { cell: debt, amount: paid, basis: b.basis, gap: NONE });
+        b.step(gone.price() - paid, gain, debt, b.basis, NONE);
+        b.step(gone.cost(), away.cost, to.cost, Basis::Allocated, NONE);
+        if gone.out.is_none() { continue; }
+        b.step(gone.units, away.units, to.units, b.basis, NONE);
+        b.step(gone.blank, away.blank, to.blank, Basis::Allocated, NONE);
     }
     ends.push(End { cell: b.money("expense:other", at)?, amount: rest, basis: b.basis, gap: NONE });
     Ok(ends)
+}
+
+fn keep(b: &mut Books, deal: &Deal, gone: &Gone, debt: u32) -> R<Pool> {
+    let pot = b.j.cells[gone.pot as usize];
+    let account = if b.j.element(gone.pot) == Element::Asset { b.j.text(pot.account).to_string() } else { "asset:stock".to_string() };
+    let mut away = Pool::plain(b.money(&account, Dims { lot: gone.lot, ..pot.at })?);
+    let mut kept = gone.expense.iter().map(|(cell, amount)| (*cell, away.cost, *amount)).collect::<Vec<_>>();
+    if let Some((out, void)) = gone.out {
+        let (units, blank) = (b.j.cells[out as usize], b.j.cells[void as usize]);
+        let at = Dims { lot: gone.lot, ..units.at };
+        away = Pool { units: b.cell(units.unit, "held:away", at)?, blank: b.cell(blank.unit, "held:away", at)?, ..away };
+        kept.extend([(out, away.units, gone.units), (void, away.blank, gone.blank)]);
+    }
+    b.lend(deal.event, Loan { from: debt, to: away.cost, amount: gone.plain, way: Way::Through(gone.pot) });
+    for (cell, amount) in &gone.income { b.lend(deal.event, Loan { from: debt, to: *cell, amount: *amount, way: Way::Paid }); }
+    for (from, to, amount) in kept { b.lend(deal.event, Loan { from, to, amount, way: Way::Kept }); }
+    Ok(away)
 }
 
 pub fn regain(b: &mut Books, to: &Pool, giver: &str, g: &Goods) -> R<Goods> {
@@ -60,8 +79,8 @@ pub fn regain(b: &mut Books, to: &Pool, giver: &str, g: &Goods) -> R<Goods> {
     Ok(Goods { units: Some(units), price, of, ..g.clone() })
 }
 
-pub fn free(b: &mut Books, to: &Pool, giver: &str, at: Dims, back: &[Gone]) -> R<u64> {
-    let paid: u128 = back.iter().map(|gone| gone.price() as u128).sum();
+pub fn free(b: &mut Books, to: &Pool, giver: &str, at: Dims, back: &[(Deal, Gone)]) -> R<u64> {
+    let paid: u128 = back.iter().map(|(_, gone)| gone.price() as u128).sum();
     require(paid <= MOST, "These numbers add up to more than the books can keep")?;
     let from = b.money(giver, at)?;
     for end in undo(b, to, at, back, paid as u64)? {

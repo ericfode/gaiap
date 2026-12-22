@@ -119,7 +119,7 @@ fn give(b: &mut Books, e: &Event) -> R<Trade> {
         if load.blank as u128 * trade.doubt.1 as u128 > trade.doubt.0 as u128 * load.units as u128 { trade.doubt = (load.blank, load.units); }
         let (cost, out) = (load.cost - load.written, b.release(&pool, load, "out:sold", pool.near(at))?);
         trade.ends.push(End { cell: pool.cost, amount: cost, basis: Basis::Allocated, gap: pool.gap });
-        let gone = Gone { units: load.units, blank: load.blank, plain: cost, income: Vec::new(), expense: Vec::new(), out: Some(out) };
+        let gone = Gone { units: load.units, blank: load.blank, plain: cost, income: Vec::new(), expense: Vec::new(), out: Some(out), pot: pool.cost, lot: NONE };
         let mut taker = Taker::goods(g);
         taker.cost = Some(cost);
         trade.things.push(Handed { taker, item: g.item, party: at.party, income: b.money("revenue:goods", at)?, gone });
@@ -130,7 +130,7 @@ fn give(b: &mut Books, e: &Event) -> R<Trade> {
         let things = vacate(b, p.lot, "out:sold", at)?;
         for (thing, taker) in things.iter().zip(weighed(&things)) {
             trade.ends.push(End { cell: thing.pot, amount: thing.net, basis: Basis::Allocated, gap: NONE });
-            let gone = Gone { units: thing.units, blank: thing.blank, plain: thing.net, income: Vec::new(), expense: Vec::new(), out: thing.out };
+            let gone = Gone { units: thing.units, blank: thing.blank, plain: thing.net, income: Vec::new(), expense: Vec::new(), out: thing.out, pot: thing.pot, lot: p.lot };
             trade.things.push(Handed { taker, item: thing.item, party: at.party, income, gone });
         }
     }
@@ -200,7 +200,7 @@ fn recover(b: &mut Books, e: &Event) -> R<()> {
         let back = b.back(&lost, units);
         let open = units_of(&back);
         require(open == units, "").map_err(|_| format!("Only {open} of {} are left that {} lost", b.j.text(g.item), b.j.text(g.of)))?;
-        for gone in back {
+        for (_, gone) in back {
             b.step(gone.cost(), from, to.cost, Basis::Allocated, NONE);
             b.land(&to, "in:salvaged", at, gone.units, gone.blank)?;
         }
@@ -258,7 +258,7 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
         let expense = b.money("expense:goods", b.fill(g.own))?;
         let out = b.spend(&pool, load, expense, "out:sold", pool.near(b.fill(g.own)))?;
         let income = b.money("revenue:goods", b.fill(g.own))?;
-        let gone = Gone { units: load.units, blank: load.blank, plain: 0, income: vec![(income, *price)], expense: vec![(expense, load.cost - load.written)], out: Some(out) };
+        let gone = Gone { units: load.units, blank: load.blank, plain: 0, income: vec![(income, *price)], expense: vec![(expense, load.cost - load.written)], out: Some(out), pot: pool.cost, lot: NONE };
         b.leave(true, g.item, b.fill(g.own).party, gone);
     }
     lower(b, "memo:promised", gross)?;

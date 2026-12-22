@@ -60,6 +60,8 @@ pub struct Gone {
     pub income: Vec<(u32, u64)>,
     pub expense: Vec<(u32, u64)>,
     pub out: Option<(u32, u32)>,
+    pub pot: u32,
+    pub lot: Sym,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,12 +98,20 @@ pub struct Given {
     pub into: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    Given(u32),
+    Paid,
+    Through(u32),
+    Kept,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Loan {
-    pub giver: u32,
-    pub into: u32,
-    pub debt: u32,
+    pub from: u32,
+    pub to: u32,
     pub amount: u64,
+    pub way: Way,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -220,14 +230,14 @@ impl Gone {
         let of = |amount: u64| share(amount, self.units, units);
         let plain = of(self.plain);
         let cut = |ends: &[(u32, u64)]| cut(ends, of(self.plain + sum(ends)) - plain);
-        Gone { units, blank: of(self.blank), plain, income: cut(&self.income), expense: cut(&self.expense), out: self.out }
+        Gone { units, blank: of(self.blank), plain, income: cut(&self.income), expense: cut(&self.expense), ..self.clone() }
     }
 
     fn less(&self, now: &Gone) -> Gone {
         let rest = |all: &[(u32, u64)], some: &[(u32, u64)]| all.iter().zip(some).map(|(all, some)| (all.0, all.1 - some.1)).collect();
         Gone {
             units: self.units - now.units, blank: self.blank - now.blank, plain: self.plain - now.plain,
-            income: rest(&self.income, &now.income), expense: rest(&self.expense, &now.expense), out: self.out,
+            income: rest(&self.income, &now.income), expense: rest(&self.expense, &now.expense), ..self.clone()
         }
     }
 }
@@ -426,7 +436,7 @@ impl Books {
                 Old::Trip(trip, Some(before)) => { self.trips.insert(*trip, *before); }
                 Old::Gift(gift, None) => { self.gifts.remove(gift); }
                 Old::Gift(gift, Some(before)) => { self.gifts.insert(*gift, *before); }
-                Old::Loan(event, loan) => { self.lend(*event, *loan, false); }
+                Old::Loan(event, loan) => { self.owe(*event, *loan, false); }
                 Old::Toll(place) => { if let Some(tolls) = self.tolls.get_mut(place) { tolls.pop(); } }
                 Old::Moved(cell, before) => { self.moved.insert(*cell, *before); }
                 Old::Seen(_) => {}
@@ -554,7 +564,7 @@ impl Books {
         let when = match self.times.get(&self.id) { Some(when) if wanted && gone.units > 0 => *when, _ => return };
         self.turns += 1;
         let deal = Deal { handed, right: gone.out.is_none(), party, item, when, turn: self.turns, event: self.id };
-        self.gone.insert(deal, gone);
+        self.gone.insert(deal, Gone { lot: gone.lot.or(self.id), ..gone });
         self.deals.entry((self.id, item)).or_insert_with(Vec::new).push(deal);
         self.saved.push(Old::Gone(deal, None));
     }
@@ -572,7 +582,7 @@ impl Books {
 
     pub fn deals(&self, event: Sym, item: Sym) -> Vec<Deal> { self.deals.get(&(event, item)).cloned().unwrap_or_default() }
 
-    pub fn recent(&mut self, party: Sym, item: Sym, right: bool, units: u64) -> Vec<Gone> {
+    pub fn recent(&mut self, party: Sym, item: Sym, right: bool, units: u64) -> Vec<(Deal, Gone)> {
         let now = match self.now() { Some(now) if self.named(party) => now, _ => return Vec::new() };
         let since = Deal { handed: true, right, party, item, when: self.since(now), turn: 0, event: NONE };
         let (mut deals, mut open) = (Vec::new(), 0u64);
@@ -584,7 +594,7 @@ impl Books {
         self.back(&deals, units)
     }
 
-    pub fn back(&mut self, deals: &[Deal], units: u64) -> Vec<Gone> {
+    pub fn back(&mut self, deals: &[Deal], units: u64) -> Vec<(Deal, Gone)> {
         let (mut rest, mut back) = (units, Vec::new());
         for deal in deals {
             let before = match self.gone.get(deal) { Some(gone) if rest > 0 => gone.clone(), _ => continue };
@@ -592,7 +602,7 @@ impl Books {
             if now.units == before.units { self.gone.remove(deal); } else { self.gone.insert(*deal, before.less(&now)); }
             self.saved.push(Old::Gone(*deal, Some(before)));
             rest -= now.units;
-            back.push(now);
+            back.push((*deal, now));
         }
         back
     }
@@ -618,18 +628,22 @@ impl Books {
             if some == 0 { continue; }
             if some == before.units { self.gifts.remove(&gift); } else { self.gifts.insert(gift, Given { units: before.units - some, amount: before.amount - amount, ..before }); }
             self.saved.push(Old::Gift(gift, Some(before)));
-            let loan = Loan { giver: before.giver, into: before.into, debt, amount };
-            self.lend(gift.event, loan, true);
-            self.saved.push(Old::Loan(gift.event, loan));
+            self.lend(gift.event, Loan { from: debt, to: before.giver, amount, way: Way::Given(before.into) });
             back += some;
             owed += amount;
         }
         Ok((back, owed))
     }
 
-    fn lend(&mut self, event: Sym, loan: Loan, more: bool) {
+    pub fn lend(&mut self, event: Sym, loan: Loan) {
+        if loan.amount == 0 || loan.from == loan.to { return; }
+        self.owe(event, loan, true);
+        self.saved.push(Old::Loan(event, loan));
+    }
+
+    fn owe(&mut self, event: Sym, loan: Loan, more: bool) {
         let loans = self.loans.entry(event).or_insert_with(Vec::new);
-        let same = loans.iter().position(|old| (old.giver, old.into, old.debt) == (loan.giver, loan.into, loan.debt));
+        let same = loans.iter().position(|old| (old.from, old.to, old.way) == (loan.from, loan.to, loan.way));
         match same {
             None => loans.push(loan),
             Some(at) => {
@@ -637,9 +651,8 @@ impl Books {
                 if loans[at].amount == 0 { loans.remove(at); }
             }
         }
-        let amount = if more { loan.amount as i128 } else { -(loan.amount as i128) };
-        self.sums[loan.debt as usize] -= amount;
-        self.sums[loan.giver as usize] += amount;
+        let step = Step { amount: loan.amount, from: loan.from, to: loan.to, basis: Basis::Allocated, gap: NONE, found: false };
+        self.shift(if more { loan.amount as i128 } else { -(loan.amount as i128) }, &step);
         self.stirred.insert(event);
     }
 
@@ -648,16 +661,30 @@ impl Books {
         let mut out = Vec::new();
         for step in steps {
             let mut left = step.amount;
-            for loan in loans.iter_mut().filter(|loan| loan.giver == step.from && loan.into == step.to) {
+            for loan in &mut loans {
                 let some = loan.amount.min(left);
-                if some == 0 { continue; }
-                if loan.debt != step.to { out.push(Step { amount: some, from: loan.debt, ..step }); }
+                if some == 0 || !self.concerns(loan, &step) { continue; }
+                let kept = match loan.way { Way::Through(pot) => Some(pot), _ => None };
+                let paid = if loan.way == Way::Kept { Step { to: loan.to, ..step } } else { Step { from: loan.from, ..step } };
+                let stays = kept.map(|pot| Step { from: pot, to: loan.to, basis: Basis::Allocated, ..step });
+                out.extend([Some(paid), stays].into_iter().flatten().filter(|step| step.from != step.to).map(|step| Step { amount: some, ..step }));
                 loan.amount -= some;
                 left -= some;
             }
             if left > 0 { out.push(Step { amount: left, ..step }); }
         }
+        let rest = loans.into_iter().filter(|loan| loan.amount > 0);
+        out.extend(rest.map(|loan| Step { amount: loan.amount, from: loan.from, to: loan.to, basis: Basis::Allocated, gap: NONE, found: false }));
         out
+    }
+
+    fn concerns(&self, loan: &Loan, step: &Step) -> bool {
+        match loan.way {
+            Way::Given(into) => step.from == loan.to && step.to == into,
+            Way::Paid => step.from == loan.to,
+            Way::Kept => step.to == loan.from,
+            Way::Through(pot) => step.from == pot && !self.j.class(step.to).contra && self.j.element(step.to) != Element::Expense,
+        }
     }
 
     pub fn time(&self, event: Sym) -> Option<u64> { self.times.get(&event).map(|when| when.time) }

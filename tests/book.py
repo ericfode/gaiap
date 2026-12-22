@@ -869,12 +869,12 @@ class Kinds(Case):
             "cr revenue:goods aurora ore vega": -(900 - 300), "cr expense:goods aurora ore vega": 200, "cr expense:other aurora ore vega": 1000 - 600 - 300})
         self.expect(entries, {"item:ore in:bought aurora kestrel": -10, "item:ore out:sold aurora vega": 2, "item:ore held:free aurora": 8})
         both = self.book([*rows, trade("late", "sell", 2, 1, 250, known=9)])
-        self.assertEqual([entry["id"] for entry in both][5:], ["late", "r/r2"])
+        self.assertEqual([entry["id"] for entry in both][4:], ["s1/r2", "s2/r2", "r", "late", "s2/r3", "r/r2"])
         self.expect(both, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 99500 + 250, "cr asset:stock aurora ore": 700,
             "cr revenue:goods aurora ore vega": -900, "cr expense:goods aurora ore vega": 300, "cr expense:other aurora ore vega": 1000 - 600 - 250})
         never = self.book([*rows, event("no", "void", 2, {}, known=9, revision=2, corrects="s1")])
-        self.assertEqual([entry["id"] for entry in never][5:], ["no", "r/r2"])
+        self.assertEqual([entry["id"] for entry in never][7:], ["no", "s2/r3", "r/r2"])
         self.expect(never, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 + 900 - 1000, "cr asset:stock aurora ore": 1000 + 250,
             "cr revenue:gain aurora ore vega": -(900 - 750)})
@@ -899,7 +899,7 @@ class Kinds(Case):
         entries = self.book([
             START, trade("o", "buy", 1, 10000, "borealis"), trade("z", "buy", 2, 5000, "aurora"),
             trade("b", "sell", 2, 30000, "borealis", party="vega"), trade("a", "sell", 2, 20000, "aurora", party="vega"), trade("r", "buy", 3, 24000, "aurora", party="vega")])
-        self.assertEqual([entry["id"] for entry in entries][-4:], ["b", "z", "a", "r"])
+        self.assertEqual([entry["id"] for entry in entries][-5:], ["b", "z", "a", "a/r2", "r"])
         self.expect(entries, {
             "cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 10000 - 5000 + 20000 + 30000 - 24000, "cr asset:stock aurora water": 5000,
             "cr revenue:goods borealis water vega": -30000, "cr expense:goods borealis water vega": 10000, "cr expense:other aurora water vega": 24000 - 20000})
@@ -3319,6 +3319,16 @@ class Examples(Case):
                 got = {cell: str(amount) for cell, amount in self.named(self.journal(f"cases/{name}.ndjson")).items()}
                 self.assertEqual({cell: amount for cell, amount in got.items() if (cell.split(" ")[0], " memo:" in cell) in kinds}, wanted)
 
+    def test_a_worked_example_looks_right_at_an_earlier_time_too(self):
+        earlier = json.loads((ROOT / "examples/book/earlier.json").read_text())
+        self.assertGreater(len(earlier), 2)
+        for name, times in earlier.items():
+            entries = self.journal(f"cases/{name}.ndjson")
+            for time, wanted in times.items():
+                with self.subTest(example=name, time=time):
+                    got = self.named([entry for entry in entries if int(entry["effectiveMs"]) <= int(time)])
+                    self.assertEqual({cell: str(amount) for cell, amount in got.items() if cell.startswith("cr ") and " memo:" not in cell}, wanted)
+
     def test_every_row_of_the_event_finder_gives_its_moves(self):
         entries = defaultdict(list)
         for entry in self.journal("finder.ndjson"):
@@ -3584,18 +3594,18 @@ class Page(Case):
         MADE.clear()
         for case in (Kinds, MinimumCases, Back, Friends, Prices, Unknown, Time, Examples):
             unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
-        shared, undone, lent = (self.rows(self.text, (head, "From", "To")) for head in ("When", "What is undone", "What was a loan"))
+        shared, kept, home, lent = (self.rows(self.text, (head, "From", "To")) for head in ("When", "The first entry now says", "On the day it comes back", "What was a loan"))
         fits = lambda pair, some: [row for row in some if pair[0] in row[1] and pair[1] in row[2]]
         idle = lambda rows, *names: [row[0] for row in rows if not any(fits(pair, [row]) for name in names for pair in MADE[name])]
         back = ("buy", "gain", "begin", "pay", "apply")
         for name in KINDS:
             text = self.text[self.text.index(f"### `{name}`"):]
             rows = self.rows(text)
-            more = shared + (undone if name in back else []) + (lent if name in ("use", "close", "pay", "spend", "gain", "collect") else [])
+            more = shared + (home if name in back else []) + (kept if name in ("sell", "buy", "use", "close") else []) + (lent if name in ("use", "close", "pay", "spend", "gain", "collect") else [])
             with self.subTest(kind=name):
                 self.assertEqual({pair for pair in MADE[name] if name != "post" and not fits(pair, rows + more)}, set())
                 self.assertEqual(idle(rows, name) if name != "void" else [], [])
-        self.assertEqual(idle(shared, *KINDS) + idle(undone, *back) + idle(lent, *KINDS, "corrected"), [])
+        self.assertEqual(idle(shared, *KINDS) + idle(home, *back) + idle(kept, *KINDS, "corrected") + idle(lent, *KINDS, "corrected"), [])
 
     def test_the_tables_of_words_and_lots_are_those_of_the_engine(self):
         section = lambda start, end: self.text[self.text.index(start):self.text.index(end)]
@@ -3642,6 +3652,20 @@ class Page(Case):
                 held = lambda name: sum(value for key, value in cells.items() if key.startswith(f"cr {name}"))
                 self.assertEqual([-held("revenue:goods"), held("expense:other"), -held("revenue:gain"), held("asset:stock")], [cents(sales), cents(cost), cents(gain), cents(stock)])
 
+    def test_the_table_of_two_days_gives_its_numbers(self):
+        head = "[On day 7](../examples/book/cases/806-next-day.ndjson) 10 plates that cost 80.00 cr go to Vega for 100.00 cr. On day 8 they come back for 101.00 cr"
+        rows = {row[0]: [self.cents(cell.replace("−", "-")) for cell in row[1:]] for row in self.table(self.text, (head, "Result of the day", "Stock", "Of it with Vega", "Owed to Vega"))}
+        make = Examples.setUpClass() or Examples.make
+        entries, day = self.book([json.loads(row) for row in make.files()["cases/806-next-day.ndjson"].splitlines()], **make.policy()), 86_400_000
+        told = {"Day 7, as known on day 7": (7, 7), "Day 7, as known on day 8": (7, 8), "Day 8": (8, 8)}
+        self.assertEqual(set(rows), set(told))
+        for name, (until, known) in told.items():
+            sums = lambda last: balances([entry for entry in entries if int(entry["admittedMs"]) <= known * day and int(entry["effectiveMs"]) <= last * day], {"cr"})
+            held = lambda last, *heads: sum(amount for key, amount in sums(last).items() if key.startswith(tuple(f"cr {head}" for head in heads)))
+            result = held(until - 1, "revenue", "expense") - held(until, "revenue", "expense")
+            with self.subTest(row=name):
+                self.assertEqual(rows[name], [result, held(until, "asset:stock"), held(until, "asset:stock aurora plate e2"), -held(until, "liability:borrowed")])
+
     def test_the_table_of_gifts_to_friends_gives_its_numbers(self):
         rows, cents = self.table(self.text, ("10 plates that cost 80.00 cr go to a friend for nothing", "`distributed`", "`expense:impairment:price`")), self.cents
         self.assertEqual(len(rows), 5)
@@ -3669,7 +3693,7 @@ class Page(Case):
                                  [self.cents(stays), self.cents(shared), self.cents(owed)])
 
     def cents(self, text):
-        return round(100 * float(re.findall(r"[\d.]+", text)[-1])) if text else 0
+        return round(100 * float(re.findall(r"-?[\d.]+", text)[-1])) if text else 0
 
     def test_the_messages_of_the_page_are_messages_of_the_engine(self):
         texts = [text for path in sorted((ROOT / "crates/book/src").glob("*.rt")) for text in re.findall(r'"((?:[^"\\]|\\.)*)"', path.read_text()) if " " in text]
@@ -3723,7 +3747,7 @@ class Oracle:
     def __init__(self, entity, quotes=()):
         self.entity, self.cells, self.lots, self.gaps, self.force = entity, defaultdict(int), {}, defaultdict(int), False
         self.homes, self.fed, self.fares, self.trips, self.deals, self.lent, self.nights, self.dues = {}, set(), defaultdict(int), [], [], [], [], []
-        self.strays = {}
+        self.strays, self.undone = {}, {}
         self.quotes = [quote for quote in quotes if quote["side"] == "ask" or not hopes(quote, quotes)]
 
     def reach(self, item, units, side, now, keeps=lambda place, amount: amount):
@@ -3742,7 +3766,7 @@ class Oracle:
         return lambda place, amount: amount - sum(near(amount, sold, paid) for _, _, sold, paid in last(place))
 
     def learn(self, e, before):
-        grown = {key: amount - before.get(key, 0) for key, amount in self.cells.items()}
+        grown = {key: amount - before.get(key, 0) - self.undone.get(key, 0) for key, amount in self.cells.items()}
         sold, paid = defaultdict(int), sum(amount for key, amount in grown.items() if key.startswith(("cr expense:fee", "cr expense:tax")))
         for key, amount in grown.items():
             if key.startswith("cr revenue:goods "):
@@ -3928,6 +3952,7 @@ class Oracle:
                 moved = True
 
     def attempt(self, e, force):
+        self.undone = defaultdict(int)
         kept, self.force = copy.deepcopy({name: value for name, value in vars(self).items() if name not in ("quotes", "entity", "force")}), force
         try:
             for lot in [e["at"].get("lot"), *(ship["lot"] for ship in e["data"].get("plant", []))]:
@@ -3952,8 +3977,14 @@ class Oracle:
         return self.pool(place, item)
 
     def keep(self, e, item, units, gone, place, **amounts):
-        self.deals.append({"time": int(e["effectiveMs"]), "name": e["id"], "party": e["at"].get("party"), "item": item, "left": units, "blank": gone,
+        self.deals.append({"time": int(e["effectiveMs"]), "name": e["id"], "lot": e["corrects"] or e["id"], "party": e["at"].get("party"), "item": item, "left": units, "blank": gone,
                            "out": place, "plain": 0, "income": {}, "expense": {}, **amounts})
+
+    def away(self, deal):
+        place, *own, party = deal["out"]
+        lot = next(filter(None, own), None)
+        purse = self.key("cr", "asset:plant", place, deal["item"], lot) if lot else self.key("cr", "asset:stock", "" if self.entity else place, deal["item"], deal["lot"])
+        return [*(self.key(f"{unit}:{deal['item']}", "held:away", place, lot or deal["lot"], party) for unit in ("item", "unpriced")), purse]
 
     def undo(self, e, row, home, paid=None):
         now, party, named = int(e["effectiveMs"]), e["at"].get("party"), row.get("of")
@@ -3964,13 +3995,19 @@ class Oracle:
                 continue
             part = lambda amount: near(amount, deal["left"], some)
             plain, void = part(deal["plain"]), part(deal["blank"])
+            owed, left = self.key("cr", "liability:borrowed", deal["party"]), [self.key(f"{unit}:{deal['item']}", "out:sold" if deal["sold"] else "out:given", *deal["out"]) for unit in ("item", "unpriced")]
+            units, hollow, purse = self.away(deal)
+            shifts = [(purse, owed, plain), (units, left[0], some), (hollow, left[1], void)]
             for side, sign in (("income", 1), ("expense", -1)):
                 whole = part(deal["plain"] + sum(deal[side].values())) - plain
                 for (key, held), amount in zip(list(deal[side].items()), rounded(whole, list(deal[side].values()))):
                     self.cells[key] += sign * amount
+                    self.undone[key] += sign * amount
+                    shifts.append((key, owed, amount) if side == "income" else (purse, key, amount))
                     deal[side][key] = held - amount
                 worth, cost = (worth + whole, cost) if side == "income" else (worth, cost + whole)
             self.out(row["item"], -some, -void, "out:sold" if deal["sold"] else "out:given", *deal["out"])
+            self.nights += [(deal["time"], now, *shift) for shift in shifts]
             deal.update(left=deal["left"] - some, plain=deal["plain"] - plain, blank=deal["blank"] - void)
             same, blank, worth, cost = same + some, blank + void, worth + plain, cost + plain
         self.stow(home, same, blank, cost)
@@ -4712,13 +4749,13 @@ class Random(Case):
         with self.subTest(seed=seed, pools=pools):
             text, books = self.raw(rows, pools=pools, quotes=quotes, parties=TIES), Oracle(pools == "entity", quotes)
             self.assertEqual(self.money_and_goods(text), books.run(standing(rows)))
-            for night in (night, *(start for start, *_ in books.nights[:2])):
+            for night in (night, *sorted({start for start, *_ in books.nights})[:3]):
                 past = Oracle(pools == "entity", quotes)
                 past.run([row for row in standing(rows) if int(row["effectiveMs"]) <= night])
-                for start, end, giver, debt, amount in books.nights:
+                for start, end, more, less, amount in books.nights:
                     if start <= night < end:
-                        past.cells[giver] += amount
-                        past.cells[debt] -= amount
+                        past.cells[more] += amount
+                        past.cells[less] -= amount
                 self.assertEqual(self.money_and_goods(text, night), {key: amount for key, amount in past.cells.items() if amount})
 
     def test_random_worlds_agree_with_the_second_books(self):

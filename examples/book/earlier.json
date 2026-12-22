@@ -1,0 +1,28 @@
+{
+ "312-one-night": {
+  "604800000": {
+   "cr asset:cash place=treasury": "60000",
+   "cr equity:opening": "20000",
+   "cr liability:borrowed lot=loan-1 party=vega": "-30000",
+   "cr liability:borrowed party=pilot-5": "-50000"
+  }
+ },
+ "317-half": {
+  "86400000": {
+   "cr asset:cash place=treasury": "18000",
+   "cr asset:stock place=aurora item=crate lot=e2": "4000",
+   "cr equity:opening": "-18000",
+   "cr expense:goods place=aurora item=crate party=pilot-5": "4000",
+   "cr liability:borrowed party=pilot-5": "-4000",
+   "cr revenue:goods place=aurora item=crate party=pilot-5": "-4000"
+  }
+ },
+ "806-next-day": {
+  "604800000": {
+   "cr asset:cash place=treasury": "20000",
+   "cr asset:stock place=aurora item=plate lot=e2": "8000",
+   "cr equity:opening": "-18000",
+   "cr liability:borrowed party=vega": "-10000"
+  }
+ }
+}

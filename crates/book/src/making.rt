@@ -212,7 +212,7 @@ fn apply(b: &mut Books, pool: &Pool, load: Load, line: &Line, item: Sym, test: &
         costs.push((cell, cut.amount));
     }
     let gone = b.release(pool, load, out, near)?;
-    b.leave(true, item, at.party, Gone { units: load.units - owed.0, blank: part(load.blank), plain: 0, income: Vec::new(), expense: costs, out: Some(gone) });
+    b.leave(true, item, at.party, Gone { units: load.units - owed.0, blank: part(load.blank), plain: 0, income: Vec::new(), expense: costs, out: Some(gone), pot: pool.cost, lot: NONE });
     Ok(())
 }
 

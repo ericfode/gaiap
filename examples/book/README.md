@@ -17,6 +17,7 @@ flowchart LR
 |---|---|
 | `cases/*.ndjson` | One small story for each worked example of the standard |
 | `expected.json` | The balances each story must end with, worked out by hand from the rule. Another program can test itself against them |
+| `earlier.json` | What some stories say about an earlier time, once all is known |
 | `finder.ndjson` | One event or a few for every row of the event finder, Annex A of the standard |
 | `policy.json` | Places, parties, purposes and prices of all of them |
 
@@ -100,6 +101,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 317 | 10 units that cost 100 cr are sold to Vega for 200 cr and bought back for 210 cr | Sales 0, other cost 210 − 200 = 10, stock 100 | [317-round-trip](cases/317-round-trip.ndjson) |
 | 317 | 10 plates that cost 80 cr go to `pilot-5` for 100 cr. `pilot-6`, who only passes them on, sells them back for 101 cr | Not sold. Stock stays 80, other cost 101 − 100 = 1 | [317-go-between](cases/317-go-between.ndjson) |
 | 317 | A hauler that cost 80 cr goes to `pilot-5` for 500 cr and comes back two days later for 500 cr | Not sold. The ship stands at 80 cr as before, and nothing is earned | [317-ship](cases/317-ship.ndjson) |
+| 317 | `pilot-5` pays 80 cr for 10 crates that cost 80 cr. Two days later 5 crates come back for 40 cr | The other 5 stay sold: 40 − 40 = 0. From the first day on 5 crates of 40 cr were only with the friend, and 40 cr were owed | [317-half](cases/317-half.ndjson) |
 | 317 | 10 plates that cost 80 cr go to `pilot-7` for 100 cr. Two days later the pilot joins and brings them along | Not sold. The plates cost 80 cr as before, and the 100 cr are what the pilot paid in | [317-joins](cases/317-joins.ndjson) |
 | 317 | 10 crates that cost 30 cr are given to Kestrel, which brings them back a day later | Not given. The crates cost 30 cr as before, and there is no aid | [317-gift-returned](cases/317-gift-returned.ndjson) |
 | 317 | 10 plates that cost 80 cr go to `pilot-5` for 1 ore and 499 cr, and come back for 500 cr | The 499 cr were the price. Not sold: stock 80, other cost 500 − 499 = 1 | [317-after-a-swap](cases/317-after-a-swap.ndjson) |
@@ -118,6 +120,7 @@ Run `python3 examples/book/make.py` after a change in `finder.py` or `cases.py`.
 | 804 | Somebody nobody classified buys 9 water for 90 cr | Sales 90, the buyer named as `stranger`, which the policy does not know | [804-unknown-party](cases/804-unknown-party.ndjson) |
 | 804 | Upkeep of 108 cr, and nobody knows what 11 cr of it were for | 42 + 35 + 20 = 97 by purpose, 11 without one | [804-no-purpose](cases/804-no-purpose.ndjson) |
 | 804 | Of 52 cr that came in, 5 cr have no explanation | Services 47, unexplained 5, never revenue 52 | [804-open-receipt](cases/804-open-receipt.ndjson) |
+| 806 | On day 7 10 plates that cost 80 cr go to Vega for 100 cr. On day 8 they come back for 101 cr | On day 7 there was no sale: the plates stand at 80, and 100 are owed. 101 − 100 = 1 is a cost of day 8 | [806-next-day](cases/806-next-day.ndjson) |
 | 1001 | A haul burned fuel for 9 cr. Afterwards the leader gives 3 cr of it to the guests | Haul 9 − 3 = 6, guests 3. The entry names the decision, and the first one stays as it was | [1001-another-purpose](cases/1001-another-purpose.ndjson) |
 
 ## Event finder
@@ -149,7 +152,7 @@ Every row of Annex A, the events that say it, and the moves they give. Moves ins
 | Barter | `buy` | `asset:stock → asset:stock`<br/>`held:free → out:sold`<br/>`in:bought → held:free` | f19 |
 | Sell intel, maps, advice or safe passage | `earn` | `revenue:service → asset:cash` | f20 |
 | Sell to a member at cost in the company store. Outside the group it is a sale to a related party | `move` | `asset:stock → asset:stock`<br/>`held:free → held:free`<br/>`asset:cash → asset:cash` | f21 |
-| Sell and buy back from the same party. Within the idle limit nobody has to say so. Only the difference stays. `of` names a sale that is older | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`asset:cash → expense:other` | f22 to f23 |
+| Sell and buy back from the same party. Within the idle limit nobody has to say so. The first entry is corrected: the buyer only had the goods, and the money was owed. Only the difference stays. `of` names a sale that is older | `sell` + `buy` | `revenue:goods → asset:cash`<br/>`asset:stock → expense:goods`<br/>`held:free → out:sold`<br/>`asset:cash → revenue:goods`<br/>`expense:goods → asset:stock`<br/>`out:sold → held:free`<br/>`liability:borrowed → asset:cash`<br/>`held:free → held:away`<br/>`held:away → held:free`<br/>`asset:cash → liability:borrowed`<br/>`asset:cash → expense:other` | f22 to f23 |
 | Sale stock would bring less than it cost | `impair` | `asset:writedown → expense:impairment` | f24 |
 
 ### Getting goods

@@ -510,6 +510,13 @@
   "cr asset:plant place=aurora item=hauler lot=ship-1": "8000",
   "cr equity:opening": "-18000"
  },
+ "317-half": {
+  "cr asset:cash place=treasury": "14000",
+  "cr asset:stock place=aurora item=crate": "4000",
+  "cr equity:opening": "-18000",
+  "cr expense:goods place=aurora item=crate party=pilot-5": "4000",
+  "cr revenue:goods place=aurora item=crate party=pilot-5": "-4000"
+ },
  "317-joins": {
   "cr asset:cash place=treasury": "20000",
   "cr asset:stock place=aurora item=plate": "8000",
@@ -623,6 +630,12 @@
   "cr equity:opening": "-10000",
   "cr equity:unidentified place=treasury": "-500",
   "cr revenue:service:guest place=aurora purpose=guest-water party=guests": "-4700"
+ },
+ "806-next-day": {
+  "cr asset:cash place=treasury": "9900",
+  "cr asset:stock place=aurora item=plate": "8000",
+  "cr equity:opening": "-18000",
+  "cr expense:other place=aurora item=plate party=vega": "100"
  },
  "1001-another-purpose": {
   "cr asset:cash place=treasury": "9100",

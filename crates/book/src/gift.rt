@@ -56,6 +56,6 @@ pub fn tests(b: &mut Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) 
     Ok(out)
 }
 
-pub fn hand(b: &mut Books, party: Sym, thing: &Thing, expense: Vec<(u32, u64)>) {
-    b.leave(true, thing.item, party, Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out });
+pub fn hand(b: &mut Books, party: Sym, lot: Sym, thing: &Thing, expense: Vec<(u32, u64)>) {
+    b.leave(true, thing.item, party, Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot });
 }
