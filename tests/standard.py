@@ -2068,6 +2068,11 @@ class Examples(Text):
                  f"At worst the lamps cost {wire} + {units} × {crystal} = {worst} cr, and {sold} − {worst} = +{sold - worst} cr still pays. "
                  f"To put the price of a lamp on top would count the wire twice: {sold} − {wire} − {units} × {lamp} = {up(sold - wire - units * lamp)} cr.")
 
+    def test_805_back_on_the_eighth_day(self):
+        cost, sold, back, ask = 80, 500, 500, 90
+        self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
+                 f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
+
     def test_805_always_a_little_late(self):
         shown, late = 20, [-25, -30, -28]
         def ends(shown, late):

@@ -1199,6 +1199,17 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), count("c", 7 * DAY, 920), quotes=[quote("plate", "bid", 6, 6, 7 * DAY)])
         self.settles("D58", [*low, int(self.answer("earned")["low"])], [-cr(100), -cr(80)])
 
+    def test_805_back_on_the_eighth_day(self):
+        self.says(805, "At worst the assets are 500 − 90 = 410 cr lower.")
+        first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 1300, lot="loan-1", party="vega")],
+                                           "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        gone = event("s", "sell", DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        back = event("b", "buy", 9 * DAY, {"plant": [{"lot": "ship-2", "item": "hauler", "amount": str(cr(500))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        self.close(first, gone, back, count("c", 10 * DAY, 1000), days=10, quotes=[quote("hauler", "ask", 90, 1, 9 * DAY)])
+        self.assertEqual([self.holds("plant"), self.earned("disposal-gains")], [cr(500), cr(420)])
+        said = self.answer("solvent")
+        self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
+
     def test_805_always_a_little_late(self):
         self.says(805, "At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.")
         week, rows = 7 * DAY, [begins(1000)]

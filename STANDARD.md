@@ -2133,6 +2133,7 @@ flowchart TD
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
+| Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-off above what its rule says, or a cost for what has not happened | It stays | It is taken back |
@@ -2161,6 +2162,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, many small gaps.** Opening net assets are 200 cr and the limit is 1 %, 200 × 1 ÷ 100 = 2 cr. Three gaps of 0.80 cr on one line are 3 × 0.80 = 2.40 cr. Each is small. Together they are material.
 
 > **Example, always a little late.** This week shows 20 cr. After its cutoff the last week was corrected by −28 cr, and the two weeks before it by −30 cr and −25 cr. So corrections repeat. At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.
+
+> **Example, back on the eighth day.** A friend buys a hauler that cost 80 cr for 500 cr, and sells it back for 500 cr after the limit of [317] (6). The gain of 500 − 80 = 420 cr is a deal with a friend. Vega asks 90 cr for such a ship. At worst the assets are 500 − 90 = 410 cr lower.
 
 > **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
 
@@ -3134,7 +3137,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late and of what friends sold too dear | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
