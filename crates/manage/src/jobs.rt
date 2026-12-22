@@ -64,6 +64,7 @@ pub struct Work {
     pub facts: Job,
     pub ships: BTreeMap<String, (u64, u64)>,
     pub ms: u64,
+    pub adrift: u64,
     pub received: i128,
     pub spent: i128,
     pub lost: i128,
@@ -140,14 +141,16 @@ fn shares(facts: &Facts, priced: &BTreeMap<Spot, Price>) -> R<Rows> {
 fn open(facts: &Facts, id: &str, purpose: Option<&Purpose>) -> Work {
     let job = facts.jobs.get(id).cloned().unwrap_or_default();
     let mut ships: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let mut adrift = 0;
     for (ship, ms) in &job.hours {
-        let row = ships.entry(facts.ships.get(ship).map_or(String::new(), |ship| ship.kind.clone())).or_default();
+        let Some(ship) = facts.ships.get(ship) else { adrift += ms; continue };
+        let row = ships.entry(ship.kind.clone()).or_default();
         row.0 += 1;
         row.1 += ms;
     }
     let sum = |rows: &BTreeMap<String, i128>| rows.values().sum::<i128>();
     Work { id: id.to_string(), title: purpose.map_or(if id == SHARED { "Shared by all jobs" } else { id }, |row| row.title.as_str()).to_string(), parent: purpose.and_then(|row| row.parent.clone()),
-        aim: purpose.map_or(String::new(), |row| row.aim.clone()), ships, ms: job.hours.values().sum(), received: sum(&job.received), spent: sum(&job.spent), lost: sum(&job.lost),
+        aim: purpose.map_or(String::new(), |row| row.aim.clone()), ms: ships.values().map(|row| row.1).sum(), ships, adrift, received: sum(&job.received), spent: sum(&job.spent), lost: sum(&job.lost),
         gave: Vec::new(), took: Vec::new(), result: job.books, usual: None, goals: Vec::new(), plan: Vec::new(), flights: Vec::new(), verdict: "quiet", reason: "nothing-yet", facts: job }
 }
 

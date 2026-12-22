@@ -1,0 +1,93 @@
+use std::collections::BTreeMap;
+use ledger::write::clock;
+use wire::{J, obj, s};
+use crate::facts::{Counted, Facts, SHARED, Spot};
+use crate::idle::Idle;
+use crate::jobs::Jobs;
+use crate::shape::{Row, list, maybe, name};
+use crate::words::{credits, day, listed, long, some, title, units};
+
+pub struct Question {
+    pub kind: &'static str,
+    pub says: String,
+    pub worth: Option<i128>,
+    pub place: String,
+    pub names: Vec<String>,
+    pub since: Option<u64>,
+    pub whom: String,
+}
+
+const NAMES: usize = 5;
+
+pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, unknown: &[(Spot, i128)]) -> Vec<Question> {
+    let mut out: Vec<Question> = Vec::new();
+    let mut ask = |kind: &'static str, says: String, worth: Option<i128>, place: &str, names: Vec<String>, since: Option<u64>, whom: &str| {
+        out.push(Question { kind, says, worth, place: place.to_string(), names, since, whom: whom.to_string() });
+    };
+    let policy = facts.policy;
+    let known = |id: &str| policy.purpose(id).map_or(title(id), |row| row.title.clone());
+    for gap in &facts.gaps {
+        let what = gap.item.as_ref().map_or(String::new(), |item| format!(" worth of {}", crate::words::many(item, 2)));
+        let since = gap.since.map_or("Nobody had counted there before".to_string(), |last| format!("The last count before was on {}", day(last)));
+        let says = if gap.amount < 0 { format!("{}{what} is missing at {}. {since}. Who took it, or which record is missing?", credits(-gap.amount), title(&gap.place)) }
+            else { format!("{}{what} is at {} that nobody booked. {since}. Who brought it?", credits(gap.amount), title(&gap.place)) };
+        ask(if gap.amount < 0 { "missing" } else { "found" }, says, Some(gap.amount.abs()), &gap.place, vec![gap.entry.clone()], gap.since, &gap.pilot);
+    }
+    let old = |counted: &Counted| counted.last.is_none_or(|last| last <= policy.period.from);
+    for (till, (amount, counted)) in facts.tills.iter().filter(|(_, row)| row.0 != 0 && old(&row.1)) {
+        ask("uncounted", format!("Nobody counted the {} at {}.", credits(*amount), title(till)), Some(amount.abs()), till, vec!["credits".to_string()], counted.last, "");
+    }
+    let mut places: BTreeMap<&str, (i128, Vec<String>)> = BTreeMap::new();
+    for (spot, shelf) in facts.shelves.iter().filter(|(_, shelf)| shelf.units > shelf.away && old(&shelf.counted)) {
+        let row = places.entry(&spot.1).or_default();
+        row.0 += shelf.cost;
+        row.1.push(spot.0.clone());
+    }
+    for (place, (cost, items)) in places {
+        ask("uncounted", format!("Nobody counted {} at {}. It cost {}.", few(&items), title(place), credits(cost)), Some(cost), place, items, None, "");
+    }
+    for (spot, shelf) in facts.shelves.iter().filter(|(_, shelf)| shelf.unpriced > 0) {
+        ask("unpriced", format!("Nobody knows what {} at {} cost. Give an estimate and the reason.", some(&spot.0, shelf.unpriced), title(&spot.1)), None, &spot.1, vec![spot.0.clone()], None, "");
+    }
+    for (spot, cost) in unknown {
+        ask("no-price", format!("Nobody knows what {} sells or costs for at {}.", crate::words::many(&spot.0, 2), title(&spot.1)), Some(*cost), &spot.1, vec![spot.0.clone()], None, "");
+    }
+    for (lot, open) in &idle.claims {
+        let due = open.due.map_or(format!("{} ago", long(policy.period.to - open.since)), |due| format!("due on {}", day(due)));
+        ask("late", format!("{} owes {}, {due}. Ask for it, or agree on a new day.", title(&open.party), credits(open.amount)), Some(open.amount), &open.place, vec![lot.clone()], open.due, &open.party);
+    }
+    for (lot, open) in &idle.unfinished {
+        ask("unfinished", format!("{} began on {} and never ended. Is it done, lost or still running?", title(lot), day(open.since)), Some(open.amount).filter(|amount| *amount > 0), &open.place, vec![lot.clone()], Some(open.since), &open.pilot);
+    }
+    for (lot, open) in &idle.unresolved {
+        ask("unresolved", format!("The answer to a command over {} was lost on {}. Did it happen?", credits(open.amount), day(open.since)), Some(open.amount), &open.place, vec![lot.clone()], Some(open.since), &open.pilot);
+    }
+    for work in &jobs.works {
+        for goal in work.goals.iter().filter(|goal| goal.reached.is_none()) {
+            ask("no-result", format!("Nobody recorded {} for {}. The goal is {}.", goal.metric, known(&work.id), units(goal.goal.unwrap_or(0))), None, "", vec![work.id.clone()], None, "");
+        }
+        if work.id == SHARED && policy.purpose(SHARED).is_none() && work.received + work.spent > policy.materiality as i128 {
+            ask("no-job", format!("{} came in and {} went out without a job. What was it for?", credits(work.received), credits(work.spent)), Some(work.received + work.spent), "", Vec::new(), None, "");
+        }
+        if work.adrift > 0 && !work.flights.is_empty() {
+            ask("no-ship", format!("{} of work for {} name no ship that the books know.", long(work.adrift), known(&work.id)), None, "", vec![work.id.clone()], None, "");
+        }
+    }
+    if !facts.undated.is_empty() {
+        ask("no-time", format!("{} without a time count nowhere.", some("entry", facts.undated.len() as u64).replace("entrys", "entries")), None, "", facts.undated.iter().take(NAMES).cloned().collect(), None, "");
+    }
+    out.sort_by(|a, b| b.worth.cmp(&a.worth).then_with(|| (a.kind, &a.place, &a.names).cmp(&(b.kind, &b.place, &b.names))));
+    out
+}
+
+fn few(items: &[String]) -> String {
+    let mut names: Vec<String> = items.iter().take(NAMES).map(|item| crate::words::many(item, 2)).collect();
+    if items.len() > NAMES { names.push(format!("{} more goods", items.len() - NAMES)); }
+    listed(&names)
+}
+
+pub fn show(questions: &[Question], most: usize) -> J {
+    let rows = questions.iter().enumerate().map(|(at, row)| Row { weight: -(at as i128), name: String::new(), sums: vec![("worth", row.worth.unwrap_or(0))],
+        body: obj(vec![("kind", s(row.kind)), ("says", s(&row.says)), ("worth", maybe(row.worth)), ("place", name(&row.place)), ("names", J::Arr(row.names.iter().map(|name| s(name)).collect())), ("sinceMs", clock(row.since)), ("whom", name(&row.whom))]) }).collect();
+    list(rows, most)
+}

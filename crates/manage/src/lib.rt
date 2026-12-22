@@ -1,27 +1,57 @@
 #![dialect(Rust)]
 
+mod ask;
+mod brief;
 mod facts;
+mod idle;
 mod jobs;
+mod money;
 mod page;
 mod shape;
 mod shelves;
+mod words;
 mod worth;
 
 use ledger::model::Journal;
 use ledger::policy::Policy;
 use wire::{J, R, file, obj, s};
+use crate::shape::count;
 
-const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json";
+const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]";
+const ROWS: usize = 25;
 
-pub fn report(journal: &Journal, policy: &Policy) -> R<J> {
+pub fn report(journal: &Journal, policy: &Policy, rows: usize) -> R<(J, String)> {
     let prices = value::prices::Prices::new(journal, policy)?;
     let facts = facts::read(journal, policy)?;
     let jobs = jobs::read(&facts, &prices)?;
-    Ok(obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("jobs", page::jobs(&facts, &jobs, 25)), ("wheel", wheel::turns(journal, policy, &prices)?)]))
+    let trust = money::trust(&facts);
+    let brings = money::brings(&facts, &prices)?;
+    let idle = idle::read(&facts, &brings);
+    let questions = ask::read(&facts, &jobs, &idle, &[]);
+    let worth = brings.values().map(|row| row.0).sum();
+    let period = policy.period;
+    let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
+        ("period", obj(vec![("fromMs", count(period.from)), ("toMs", count(period.to)), ("knownByMs", count(period.known))])), ("turnMs", count(policy.turn.unwrap_or(period.to - period.from))),
+        ("trust", trust.show()), ("result", money::result(&facts, &trust, worth)), ("went", money::went(&facts)), ("jobs", page::jobs(&facts, &jobs, rows)),
+        ("stock", idle::stock(&facts, &prices, &brings, rows)?), ("stuck", idle.show(&facts)), ("wheel", wheel::turns(journal, policy, &prices)?), ("ask", ask::show(&questions, rows))]);
+    Ok((whole, brief::write(&facts, &trust, &jobs, &idle, &questions, worth)))
 }
 
 pub fn cli(args: &[String]) -> R<String> {
-    if args.len() != 2 { return Err(USAGE.to_string()); }
+    if args.len() < 2 { return Err(USAGE.to_string()); }
+    let (mut rows, mut brief, mut at) = (ROWS, false, 2);
+    while at < args.len() {
+        match (args[at].as_str(), args.get(at + 1)) {
+            ("--brief", _) => brief = true,
+            ("--rows", Some(limit)) => {
+                rows = if limit == "all" { usize::MAX } else { limit.parse().map_err(|_| USAGE.to_string())? };
+                at += 1;
+            }
+            _ => return Err(USAGE.to_string()),
+        }
+        at += 1;
+    }
     let (journal, policy) = (ledger::read::journal(&file(&args[0])?)?, ledger::policy::read(&file(&args[1])?)?);
-    Ok(format!("{}\n", report(&journal, &policy)?.render()))
+    let (whole, text) = report(&journal, &policy, rows)?;
+    Ok(if brief { text } else { format!("{}\n", whole.render()) })
 }
