@@ -165,12 +165,12 @@ case("305", "305-waste", "A smelter makes 8 plates from ore for 48 cr and spoils
      ("begin", {"as": "job", "goods": [good("ore", 16)]}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}),
      ("yield", {"used": [good("ore", 16)], "goods": [good("plate", 8)], "into": [line("waste", 6_00)], "final": True}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}))
 
-case("305", "305-unpriced-input", "10 lamps are made from 10 plates for 20 cr and 10 crystals, of which 3 have no cost", "The lamps cost 20 + 7 = 27, and 10 × 3 ÷ 10 = 3 of them are unpriced",
-     {"equity:opening": -27_00, "asset:stock": 27_00, "unpriced:lamp held:free": 3},
+case("305", "305-unpriced-input", "10 plates for 20 cr and 10 crystals, of which 3 have no cost, become 20 lamps in two halves", "The lamps cost 20 + 7 = 27, and 20 × 3 ÷ 10 = 6 of them are unpriced",
+     {"equity:opening": -27_00, "asset:stock": 27_00, "unpriced:lamp held:free": 6},
      start(0, [good("plate", 10, 20_00, **FOUNDRY), good("crystal", 7, 7_00, **FOUNDRY)]),
      ("open", {"goods": [good("crystal", 3)]}, FOUNDRY, {"t": 0}),
-     ("begin", {"as": "job"}, {**FOUNDRY, "lot": "lamps-1", "purpose": "smelt"}),
-     ("use", {"goods": [good("plate", 10), good("crystal", 10)]}, {**FOUNDRY, "lot": "lamps-1"}),
+     ("begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)]}, {**FOUNDRY, "lot": "lamps-1", "purpose": "smelt"}),
+     ("yield", {"used": [good("plate", 10), good("crystal", 10)], "goods": [good("lamp", 10)], "left": "10"}, {**FOUNDRY, "lot": "lamps-1"}),
      ("yield", {"goods": [good("lamp", 10)], "final": True}, {**FOUNDRY, "lot": "lamps-1"}))
 
 case("305", "305-cancelled", "A job took 10 ore for 10 cr and a fee of 2 cr. It has used 4 ore when it is cancelled", "6 ore for 6 cr come back. Waste 4 + 2 = 6",
@@ -222,14 +222,15 @@ case("308", "308-carrier", "Kestrel carries 10 plates for 30 cr and takes 8 cr o
      ("apply", {"from": [line("recovery", 12_00)], "to": [line("receivable", lot="claim-1")]}, {"party": "kestrel"}),
      ("yield", {"how": "landed", "goods": [good("plate", 8)], "to": AURORA, "final": True}, {"lot": "parcel-1"}))
 
-case("309", "309-raid", "Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr and pays 50", "Lost 70 + 30 = 100, insurance 6, recovered 50",
-     {"equity:opening": -200_00, "asset:cash": 144_00, "expense:loss:raid item=hauler": 70_00, "expense:loss:raid item=plate": 30_00, "expense:premium": 6_00, "revenue:recovery": -50_00},
+case("309", "309-raid", "Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr. Lantern asks it for 60 and gets 50 so far", "Lost 70 + 30 = 100, insurance 6, recovered 50. A note says that 60 − 50 = 10 are still claimed",
+     {"equity:opening": -200_00, "asset:cash": 144_00, "expense:loss:raid item=hauler": 70_00, "expense:loss:raid item=plate": 30_00, "expense:premium": 6_00, "revenue:recovery": -50_00, "cr memo:claimed": 10_00},
      start(goods=[good("plate", 10, 30_00, **FOUNDRY)], plant=[asset("hauler-1", 70_00, item="hauler", **FOUNDRY)]),
      ("begin", {"as": "prepaid", "cash": [till(6_00)], "dueMs": str(30 * DAY)}, {"lot": "cover-1", "party": "insurer"}),
      ("begin", {"as": "run", "with": "hauler-1", "goods": [good("plate", 10)]}, {**FOUNDRY, "lot": "trip-1", "purpose": "sell-plates"}),
      ("lose", {"cause": "raid", "goods": [good("plate", 10, lot="trip-1")], "plant": [asset("hauler-1")]}, {"purpose": "sell-plates"}),
      ("close", {}, {"lot": "trip-1"}), ("close", {"into": [line("premium")]}, {"lot": "cover-1"}),
-     ("collect", {"from": [line("recovery")], "to": [cash(50_00)]}, {"party": "insurer"}))
+     ("begin", {"as": "claim", "claimed": "6000"}, {"lot": "claim-1", "party": "insurer"}),
+     ("collect", {"from": [line("recovery")], "to": [cash(50_00)]}, {"lot": "claim-1", "party": "insurer"}))
 
 case("310", "310-loan", "Lantern borrows 70 cr, pays 3 of interest and 20 back", "Only the 3 cr are a cost. Still owed 70 − 20 = 50",
      {"equity:opening": -100_00, "asset:cash": 147_00, "liability:borrowed": -50_00, "expense:interest": 3_00},
@@ -246,11 +247,11 @@ case("313", "313-permit", "A permit costs 10 cr for 10 days. It becomes a cost e
      then={4 * DAY: {"equity:opening": -100_00, "asset:cash": 90_00, "asset:right": 7_00, "expense:fee": 3_00}})
 
 case("314", "314-rent", "A rent of 7 cr for the week is owed on day 7 and paid on day 9", "A cost of day 7. Nothing is owed after day 9",
-     {"equity:opening": -100_00, "asset:cash": 93_00, "expense:upkeep": 7_00},
+     {"equity:opening": -100_00, "asset:cash": 93_00, "expense:upkeep": 7_00, "clock memo:due": 0},
      start(),
      ("spend", {"by": [line("payable", 7_00, lot="rent-1", dueMs=str(9 * DAY))], "into": [line("upkeep")]}, {**AURORA, "party": "yard"}, {"t": 7 * DAY}),
      ("pay", {"from": [cash(7_00)], "to": [line("payable", lot="rent-1")]}, {"party": "yard"}, {"t": 9 * DAY}),
-     then={7 * DAY: {"equity:opening": -100_00, "asset:cash": 100_00, "liability:payable": -7_00, "expense:upkeep": 7_00}})
+     then={7 * DAY: {"equity:opening": -100_00, "asset:cash": 100_00, "liability:payable": -7_00, "expense:upkeep": 7_00, "clock memo:due": 9 * DAY}})
 
 case("316", "316-promise", "Lantern promises to buy water for 100 cr, and later for only 60. It carries a package, and losing that would cost 300 cr", "No debt. Two notes: 60 promised, 300 at risk",
      {"equity:opening": -100_00, "asset:cash": 100_00, "cr memo:committed": 60_00, "cr memo:exposed": 300_00},

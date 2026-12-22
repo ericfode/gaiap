@@ -32,7 +32,7 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 304 | A trip for 12 cr brings 20 gravel that bring 1 cr each and 2 pearls that bring 20 cr each | By worth and not by units: 12 × 20 ÷ 60 = 4 and 8 | [304-by-worth](cases/304-by-worth.ndjson) |
 | 304 | 5 scrap from a wreck and a gift of 2 lamps are sold for 30 cr | They cost nothing. Profit 30 − 0 = 30, and no doubt about it | [304-loot](cases/304-loot.ndjson) |
 | 305 | A smelter makes 8 plates from ore for 48 cr and spoils ore for 6 cr | Plates 48 − 6 = 42, waste 6 | [305-waste](cases/305-waste.ndjson) |
-| 305 | 10 lamps are made from 10 plates for 20 cr and 10 crystals, of which 3 have no cost | The lamps cost 20 + 7 = 27, and 10 × 3 ÷ 10 = 3 of them are unpriced | [305-unpriced-input](cases/305-unpriced-input.ndjson) |
+| 305 | 10 plates for 20 cr and 10 crystals, of which 3 have no cost, become 20 lamps in two halves | The lamps cost 20 + 7 = 27, and 20 × 3 ÷ 10 = 6 of them are unpriced | [305-unpriced-input](cases/305-unpriced-input.ndjson) |
 | 305 | A job took 10 ore for 10 cr and a fee of 2 cr. It has used 4 ore when it is cancelled | 6 ore for 6 cr come back. Waste 4 + 2 = 6 | [305-cancelled](cases/305-cancelled.ndjson) |
 | 306 | 10 old plates cost 30 cr and will only bring 10. Then 5 are sold for 8 cr | Written down 30 − 10 = 20. Profit 8 − 5 = 3 | [306-write-down](cases/306-write-down.ndjson) |
 | 307 | A yard builds a hauler from plates for 40 cr and takes 10 cr | 40 + 10 = 50 cr. No cost before it is sold, lost or written down | [307-built](cases/307-built.ndjson) |
@@ -40,7 +40,7 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 307 | A smelter of 40 cr is taken apart. It gives 5 plates that will bring 25 cr | The plates cost 25, the rest is a loss: 40 − 25 = 15 | [307-scrapped](cases/307-scrapped.ndjson) |
 | 308 | A hauler takes 10 plates for 30 cr to Aurora and burns 10 cr of fuel. 4 are sold for 40 cr | (30 + 10) ÷ 10 = 4 cr each. Profit 40 − 16 = 24 | [308-own-trip](cases/308-own-trip.ndjson) |
 | 308 | Kestrel carries 10 plates for 30 cr and takes 8 cr of freight. 2 plates are lost, and Kestrel owes 12 cr for them | Lost 30 × 2 ÷ 10 = 6. The other 8 cost 24 + 8 = 32. Recovered 12 | [308-carrier](cases/308-carrier.ndjson) |
-| 309 | Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr and pays 50 | Lost 70 + 30 = 100, insurance 6, recovered 50 | [309-raid](cases/309-raid.ndjson) |
+| 309 | Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr. Lantern asks it for 60 and gets 50 so far | Lost 70 + 30 = 100, insurance 6, recovered 50. A note says that 60 − 50 = 10 are still claimed | [309-raid](cases/309-raid.ndjson) |
 | 310 | Lantern borrows 70 cr, pays 3 of interest and 20 back | Only the 3 cr are a cost. Still owed 70 − 20 = 50 | [310-loan](cases/310-loan.ndjson) |
 | 313 | A permit costs 10 cr for 10 days. It becomes a cost evenly, on day 3 and at its end | 10 × 3 ÷ 10 = 3, then 7 | [313-permit](cases/313-permit.ndjson) |
 | 314 | A rent of 7 cr for the week is owed on day 7 and paid on day 9 | A cost of day 7. Nothing is owed after day 9 | [314-rent](cases/314-rent.ndjson) |
