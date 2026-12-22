@@ -88,7 +88,7 @@ fn show(policy: &Policy, past: &Past, at: usize, turn: &Turn) -> R<J> {
     if !flow.wasted.is_empty() { lost.push(row("given-up", "", "", None, flow.wasted.values().sum())); }
     let mut once = deals(&flow.once);
     once.extend(things(flow, turn, &[(Change::Found, "found"), (Change::Missing, "missing"), (Change::Given, "given"), (Change::Apart, "from-equipment")]));
-    if turn.old != 0 { once.push(row("old-stock", "", "", None, turn.old)); }
+    for (name, amount) in [("old-stock", turn.old), ("traded-in", -turn.traded)] { if amount != 0 { once.push(row(name, "", "", None, amount)); } }
     let next = past.flows.get(at + 1);
     let [added, others] = cut(turn.put.iter().map(|row| (more(row) as i128, format!("{} {}", row.lot, row.item), obj(vec![
         ("lot", text(row.lot)), ("item", text(row.item)), ("atMs", clock(Some(row.at))), ("price", big(row.price as i128)), ("shelf", big(row.shelf as i128)), ("replaces", big(row.replaces as i128)),

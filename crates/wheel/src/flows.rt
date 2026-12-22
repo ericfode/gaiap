@@ -320,7 +320,8 @@ impl<'a> Past<'a> {
                 let added = flow.add(j.text(c.at.item), j.text(c.at.lot), now);
                 if sign > 0 || !self.deed.apart && added.amount >= x { added.amount += sign; continue; }
             }
-            flow.term(side(j.class(cell)), Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, self.deed.id, sign);
+            let kind = if account == "revenue:gain" && !c.at.lot.is_none() { Side::Gear } else { side(j.class(cell)) };
+            flow.term(kind, Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, self.deed.id, sign);
         }
     }
 

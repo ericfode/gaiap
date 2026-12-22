@@ -13,7 +13,7 @@ from wheel_random import Story
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
 PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("examples/plates", "docs/wheel.md"))
-HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
+HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 100
 
 books = lambda case, **more: (case.events, case.policy(**more))
 inside = lambda *path: lambda turn: reduce(lambda node, name: node and node[name], path, turn)
@@ -145,7 +145,7 @@ class Wheel(unittest.TestCase):
                 for column in COLUMNS.keys() & told.keys():
                     with self.subTest(seed=seed, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), None if told[column] is None else str(told[column]))
-        self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
+        self.assertTrue(ROUNDS < 100 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
         words = [Path(self.home.name) / "weeks" / name for name in ("journal", "policy")]

@@ -37,6 +37,7 @@ pub struct Turn<'a> {
     pub sum: Sum,
     pub left: i64,
     pub old: i128,
+    pub traded: i128,
     pub put: Vec<Put<'a>>,
     pub put_in: u64,
     pub ready: Vec<(&'a str, u64)>,
@@ -71,6 +72,7 @@ struct Settled<'a> {
     back: i128,
     goods: i128,
     old: i128,
+    traded: i128,
 }
 
 pub fn turns<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>]) -> R<Vec<Turn<'a>>> {
@@ -95,7 +97,7 @@ fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>],
     let put_in: u64 = settled.put.iter().map(more).sum();
     let sum = Sum {
         received: cr(lines.received)?, paid: cr(lines.paid)?, stock: cr(lines.stock)?, lost: cr(lines.lost)?,
-        once: cr(lines.once + settled.old + total(&flow.once))?, outside: cr(total(&flow.outside))?, put: cr(put_in as i128)?, out: cr(flow.out)?,
+        once: cr(lines.once + settled.old - settled.traded + total(&flow.once))?, outside: cr(total(&flow.outside))?, put: cr(put_in as i128)?, out: cr(flow.out)?,
         credits: cr(flow.purse)?, claims: cr(flow.claims)?, debts: cr(flow.debts)?, goods: cr(settled.goods)?, back: cr(settled.back)?,
     };
     if !closes(&sum) { return Err(format!("The turn up to {} does not add up: {} + {} + {} is not {} + {} + {}", flow.to, left(&sum), sum.once, sum.outside, sum.put, sum.out, kept(&sum))); }
@@ -112,7 +114,7 @@ fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>],
     let sound = flow.gaps * WHOLE as i128 <= flow.turnover * policy.limits.unexplained as i128;
     let idle = idle(past, policy, at, earlier);
     Ok(Turn {
-        left, old: settled.old, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, behind: Behind::default(), more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
+        left, old: settled.old, traded: settled.traded, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, behind: Behind::default(), more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
         holds: holds(past, policy, view, at, memory.cash - flow.aside + bought)?, missing: BTreeMap::new(), verdict: Verdict::Unknown, reason: if sound { "first" } else { "gaps" }, put: settled.put, sum, lines,
     })
 }
@@ -237,7 +239,7 @@ fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut M
         let (covers, _) = clear(&rows.iter().map(|(_, _, again)| *again).collect::<Vec<u64>>(), whole(all - new)?);
         for ((key, row, _), cover) in rows.into_iter().zip(covers) { puts.entry(key).or_default().push(Put { shelf: cover, ..row }); }
     }
-    let mut out = Settled { put: Vec::new(), back: 0, goods: 0, old: 0 };
+    let mut out = Settled { put: Vec::new(), back: 0, goods: 0, old: 0, traded: 0 };
     for (item, more) in olds {
         let held = memory.goods.entry(item).or_default();
         let after = *held + more;
@@ -256,6 +258,11 @@ fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut M
         *owed = rest;
         out.put.extend(parts);
     }
+    out.put.sort_by_key(|row| (row.at, row.lot, row.item));
+    let sold = flow.once.iter().filter(|(line, _)| line.name == "equipment-sold").map(|(_, deal)| deal.amount).sum::<i128>().max(0);
+    let (covers, rest) = clear(&out.put.iter().map(|row| if row.lot.is_empty() { 0 } else { more(row) }).collect::<Vec<u64>>(), whole(sold)?);
+    for (row, cover) in out.put.iter_mut().zip(covers) { row.replaces += cover; }
+    out.traded = sold - rest as i128;
     Ok(out)
 }
 

@@ -63,7 +63,7 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 | Nothing, if it was looted and nobody else gives it | Loot counts when it is sold |
 | What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
-What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
+What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, everything found or missing at a count, and the price of a sold ship, as far as it paid for no other in the same turn.
 
 ## Where it goes, and who paid
 
@@ -71,7 +71,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | | Rule |
 |---|---|
-| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it |
+| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it, and neither is what the price of a sold ship paid for in the same turn |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
@@ -133,6 +133,7 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
 | `replaced` | Three haulers fly, and the yard takes a rent of 100. A raid destroys one hauler and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,100, 100, 700, 1,100 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 1,100 − 700 = 400 that were missing without the hauler |
+| `trade-up` | Two haulers fly. One is sold for 500, and a freighter for 1,400 that carries twice as much takes its place | 800, 800, 1,400 | `stands`, `turns` | Put in 1,400 − 500 = 900, as if it were one deal. Payback 900 ÷ 600 = 1.5 |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |
@@ -177,8 +178,7 @@ flowchart LR
 
 | | Rule |
 |---|---|
-| Turns | Counted back from the end of the period, at most 60. What is left at the start of the journal and fills no whole turn is not shown. Without `turnMs` a turn is as long as the period |
-| An entry at the border | Belongs to the turn that ends there |
+| Turns | Counted back from the end of the period, at most 60. An entry at the border belongs to the turn that ends there. What is left at the start of the journal and fills no whole turn is not shown. Without `turnMs` a turn is as long as the period |
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
 | A gap that is explained later | No longer counts in the turn in which it was found |
 | Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
