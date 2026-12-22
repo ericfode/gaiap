@@ -2,7 +2,7 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Load, Lot, MISSING, Pool};
 use crate::event::{Event, Hold, Thing};
-use crate::money::{aims, deal, kind, lines, share, till};
+use crate::money::{aims, deal, kind, share, shares, till};
 use crate::trade::{entrust, lift};
 use crate::words::PLANT;
 
@@ -81,8 +81,8 @@ pub fn dismiss(b: &mut Books, e: &Event) -> R<()> {
     let parts = strip(b, id)?;
     let pots: Vec<u32> = parts.iter().map(|part| part.0.cost).collect();
     for (pool, load) in &parts { b.out(pool, *load, "out:used", b.at)?; }
-    let shares = share(&lines(&d.into), Some(parts.iter().map(|part| part.1.cost).sum()))?;
-    for (line, amount) in aims(b, &d.into)?.iter().zip(shares) {
+    let costs = share(&shares(&d.into), Some(parts.iter().map(|part| part.1.cost).sum()))?;
+    for (line, amount) in aims(b, &d.into)?.iter().zip(costs) {
         let at = b.fill(line.own);
         let account = b.text(line.account).to_string();
         deal(b, &pots, amount, |b, pot| if account.is_empty() { kind(b, pot, at) } else { b.money(&account, at) })?;

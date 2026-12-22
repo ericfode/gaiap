@@ -209,7 +209,14 @@ impl Books {
 
     pub fn of(&self, id: Sym, start: &str) -> Vec<u32> {
         let cells = self.cells.get(&id).map(|cells| cells.as_slice()).unwrap_or(&[]);
-        cells.iter().copied().filter(|cell| self.sums[*cell as usize] != 0 && self.account(*cell).starts_with(start)).collect()
+        let mut out: Vec<u32> = cells.iter().copied().filter(|cell| self.sums[*cell as usize] != 0 && self.account(*cell).starts_with(start)).collect();
+        if out.len() > 1 {
+            out.sort_by_cached_key(|cell| {
+                let c = self.j.cells[*cell as usize];
+                [c.account, c.unit, c.at.place, c.at.item, c.at.purpose, c.at.actor, c.at.party].map(|sym| self.text(sym).to_string())
+            });
+        }
+        out
     }
 
     pub fn pots(&self, id: Sym) -> Vec<u32> {
@@ -242,6 +249,12 @@ impl Books {
         Ok(())
     }
 
+    pub fn shelf(&mut self, hold: Hold, item: Sym) -> R<Pool> {
+        let hull = self.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == item);
+        require(!hull, "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
+        self.pool(hold, item)
+    }
+
     pub fn arrive(&mut self, pool: &Pool, source: &str, at: Dims, units: u64, blank: u64) -> R<()> {
         let names = self.units(pool.item);
         let from = (self.cell(names.0, source, at)?, self.cell(names.1, source, at)?);
@@ -267,7 +280,7 @@ impl Books {
     }
 
     pub fn find(&mut self, pool: &Pool, units: u64) -> R<()> {
-        let worth = self.worth(pool, units);
+        let worth = self.worth(pool, units)?;
         let basis = std::mem::replace(&mut self.basis, Basis::Unexplained);
         self.gap(pool.cost, worth.unwrap_or(0), true)?;
         self.arrive(pool, "in:found", pool.at, units, if worth.is_none() { units } else { 0 })?;
@@ -275,14 +288,15 @@ impl Books {
         Ok(())
     }
 
-    fn worth(&self, pool: &Pool, units: u64) -> Option<u64> {
-        let priced = |pools: &[Pool]| {
-            let cost: u128 = pools.iter().map(|pool| self.has(pool.cost) as u128).sum();
-            let known: u128 = pools.iter().map(|pool| self.has(pool.units).saturating_sub(self.has(pool.blank)) as u128).sum();
-            scale(u64::try_from(cost).ok()?, u64::try_from(known).ok()?, units)
-        };
+    fn worth(&self, pool: &Pool, units: u64) -> R<Option<u64>> {
         let shelves: Vec<Pool> = self.shelves.range((pool.item, 0)..=(pool.item, u32::MAX)).map(|row| *row.1).collect();
-        priced(&[*pool]).or_else(|| priced(&shelves))
+        for pools in [&[*pool][..], &shelves[..]] {
+            let known: u64 = pools.iter().map(|pool| self.has(pool.units).saturating_sub(self.has(pool.blank))).sum();
+            if known == 0 { continue; }
+            let cost: u64 = pools.iter().map(|pool| self.has(pool.cost)).sum();
+            return scale(cost, known, units).map(Some).ok_or_else(|| format!("So much {} would cost more than the books can keep", self.text(pool.item)));
+        }
+        Ok(None)
     }
 
     pub fn vanish(&mut self, pool: &Pool, units: u64) -> R<()> {
