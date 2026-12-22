@@ -155,12 +155,12 @@ def dear(case):
     case.close(fuel=10 * CR, plate=12 * CR)
 
 
-@told(2, stock=[("ore", 200, 2 * CR)])
+@told(2, stock=[("ore", 400, 2 * CR)])
 def carried(case):
     quotes = {"offers": [("ore", "aurora", 9 * CR, 500)], "bids": [("plate", "aurora", 12 * CR, 100)], "ore": 2 * CR}
     case.buy("fuel", 80, 5 * CR)
-    case.carry(1, "ore", 120)
-    case.carry(2, "ore", 80)
+    case.carry(1, "ore", 300)
+    case.carry(2, "ore", 100)
     case.close(**quotes)
     case.buy("ore", 100, 2 * CR)
     case.trips(1, beside=[("ore", 100)])

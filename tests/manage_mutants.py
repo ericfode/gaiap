@@ -1,0 +1,136 @@
+"""Plant one mistake at a time in a copy of crates/manage and see which test refuses it."""
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CLASSES = ("Plates", "Small", "Aboard", "Pages", "Large", "Factions")
+MUTANTS = (
+    ("a store is a station of its own", "dock", 'const INSIDE: [&str; 2] = ["ship", "storage"];', 'const INSIDE: [&str; 2] = ["ship", "hold"];'),
+    ("a deal aboard counts where the ship lies now", "dock", "Some(_) if passes && ", "Some(_) if !passes && "),
+    ("a move inside one station stays a move", "dock", "if from != to { moves.push", "if from == to || from != to { moves.push"),
+    ("a refund is still spent", "facts", ".or_default() -= sum.amount;", ".or_default() -= 0 * sum.amount;"),
+    ("what the owners take is spent by a job", "facts", ' && origin.what != "distributed"', ""),
+    ("rest is work", "facts", 'const WORK: [&str; 3] = ["time:work", "time:travel", "time:wait"];', 'const WORK: [&str; 4] = ["time:work", "time:travel", "time:wait", "time:idle"];'),
+    ("hours without a ship are not asked for", "facts", "None => job.adrift += row.ms", "None => job.adrift += 0"),
+    ("an old ship that joins a job is handed over like goods", "facts", "filter(|row| row.units != 0 && !notes.equipment(&row.seen))", "filter(|row| row.units != 0)"),
+    ("a step stands where the trip began", "facts", "let fits = one || ", "let fits = one && "),
+    ("a craft aboard is no part of the trip", "facts", "for part in std::iter::once(&lot).chain(works) {", "for part in std::iter::once(&lot).chain(&works[..0]) {"),
+    ("what a trip made itself is spent once more", "facts", "!(stock && made(row))", "!(stock && !made(row))"),
+    ("a trip is as long as it is under way", "facts", "ms: if flown > 0 { flown } else { whole }", "ms: whole"),
+    ("a goal that nobody recorded was reached by nothing", "facts", "filter(|own| own.told)", "filter(|own| own.told || !own.told)"),
+    ("goods set aside are free", "facts", '"held:reserved" => shelf.aside += size(amount),', '"held:reserved" => shelf.aside += 0,'),
+    ("a ship that is gone stands idle", "facts", "owned: size(own.owned), ..Ship::default()", "owned: size(own.owned), here: true, ..Ship::default()"),
+    ("a price is what we paid for all of it", "facts", 'if class.line == "stock" && class.element == Element::Asset { if let Some(spot)', 'if class.line == "stock" && class.element == Element::Asset && amount < 0 { if let Some(spot)'),
+    ("the turn before is all that came before", "facts", "now.iter().sum::<i128>() - then.iter().sum::<i128>()", "now.iter().sum::<i128>() - 0 * then.iter().sum::<i128>()"),
+    ("a hand-over counts at its cost", "worth", "bought.amount as i128), (", "part(sum.cost, sum.units, sum.units - bought.short)?), ("),
+    ("a hand-over counts at what it brings, if somebody sells it", "worth", "let bought = prices.outside(&spot.0, &spot.1, sum.units)?;", "let bought = prices.brings(&spot.0, &spot.1, sum.units)?;"),
+    ("one offer serves two units", "worth", "if rest == 0 || bought.chain.is_empty()", "if rest == 0 || rest > 0"),
+    ("a way gives more than it can", "worth", "way.most.map(|most| most.saturating_sub(used))", "way.most.map(|most| most.saturating_sub(0 * used))"),
+    ("what we can get ourselves is worth more than a buyer pays", "worth", "(made.amount as u128).min(most) as i128", "made.amount as i128"),
+    ("a part without a price is told as all of it", "worth", "let blind = Lump { units: made.short, ", "let blind = Lump { units: sum.units.min(made.short * sum.units), "),
+    ("goods without a price are worth nothing", "worth", "if sum.short == shelf.units && shelf.units > 0 { None }", "if sum.short > shelf.units { None }"),
+    ("a guess at what it takes is a buyer", "worth", '.filter(|step| step.source != "gets")', '.filter(|step| step.source != "none")'),
+    ("the giver gains and nobody pays", "jobs", "work.result -= gain;", "work.result -= 0 * gain;"),
+    ("the usual hour leaves out the hand-overs", "jobs", "zip(parts(work.result, &ms)?)", "zip(parts(work.facts.books, &ms)?)"),
+    ("each kind of ship in a job earned the same", "jobs", "let ms: Vec<u64> = work.ships.values().map(|row| row.1).collect();", "let ms: Vec<u64> = work.ships.values().map(|_| 1).collect();"),
+    ("a ship works as long as the laziest one", "jobs", "each: worked[worked.len() / 2]", "each: worked[0]"),
+    ("a job that builds has no costs", "jobs", 'if work.aim == "build" {', 'if work.aim == "built" {'),
+    ("a goal is missed because nobody recorded it", "jobs", "goal.reached.is_some_and(|reached| reached < goal.goal.unwrap_or(0) as i128)", "goal.reached.unwrap_or(0) < goal.goal.unwrap_or(0) as i128"),
+    ("a guard that costs something loses", "jobs", "result if result <= 0 && serves => ", "result if result == 0 && serves => "),
+    ("a plan has no share of quantity", "jobs", "scaled(plan.amount, done - planned, planned)", "scaled(plan.amount, done, planned)"),
+    ("every trip pays the same for what it took", "jobs", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |row| row.1.units)).collect();", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |_| 1)).collect();"),
+    ("an average trip is the sum of all", "page", '("each", maybe(per(step.amount, many, 1)))', '("each", maybe(per(step.amount, 1, 1)))'),
+    ("what lies apart from the trips is not told", "page", "big(work.result - work.flights", "big(work.facts.books - work.flights"),
+    ("a list shows the smallest", "shape", "b.weight.abs().cmp(&a.weight.abs())", "a.weight.abs().cmp(&b.weight.abs())"),
+    ("the rest is not summed", "shape", "left.iter().map(|row| row.sums[at].1).sum()", "left.iter().take(1).map(|row| row.sums[at].1).sum()"),
+    ("a ship on a trip stands idle", "idle", "ship.here && ship.worked == 0 && !ship.busy", "ship.here && ship.worked == 0"),
+    ("supplies lie still", "idle", "&& shelf.used == 0 && !supply(&spot.0, &spot.1)", "&& shelf.used == 0"),
+    ("goods in use lie still", "idle", "&& shelf.used == 0 && ", "&& "),
+    ("a bid of an hour ago does not fill", "idle", "to - open.last > limits.fresh", "to - open.last > 0"),
+    ("a job is late as soon as it is long", "idle", "(2 * ms).min(limits.idle)", "(*ms).min(limits.idle)"),
+    ("a job that others need is stopped", "levers", 'work.gave.iter().all(|row| row.source == "outside")', 'work.gave.iter().all(|row| row.source != "none")'),
+    ("a job that serves is stopped", "levers", "&& !SERVING.contains(&work.aim.as_str()) && work.result + work.lost < 0", "&& work.result + work.lost < 0"),
+    ("bad luck stops a job", "levers", "work.result + work.lost < 0 && ", "work.result < 0 && "),
+    ("who stops a job saves what others paid for", "levers", 'line("unsold", -unsold)', 'line("unsold", 0)'),
+    ("a loss adds what it was in the whole period", "levers", "fn pace(&self, amount: i128) -> i128 { scaled(amount, self.turn as i128, self.whole as i128) }", "fn pace(&self, amount: i128) -> i128 { amount }"),
+    ("plates that are needed are not made", "levers", "if buys.short + brings.short > 0 { continue; }", "if buys.short + brings.short > row.units { continue; }"),
+    ("ore that nobody bought back is saved", "levers", "let mut proof = if sold > cost {", "let mut proof = if sold > 0 {"),
+    ("new ships are bought for less than the usual hour", "levers", "if fits < it.units && better {", "if fits < it.units {"),
+    ("one ship does the work of all", "levers", "scaled(ms as i128, self.whole as i128, each as i128 * self.turn as i128).max(1) as u64", "scaled(ms as i128, self.whole as i128, each as i128 * self.turn as i128).min(1) as u64"),
+    ("ships that a stop sets free stay away", "levers", "chain(self.stops.iter().map(|job| (crew(job, kind), job.clone()))).collect()", "chain(self.stops.iter().take(0).map(|job| (crew(job, kind), job.clone()))).collect()"),
+    ("ships move from the job that is best", "levers", ".min_by_key(|work| (work.above(), work.id.clone()))", ".max_by_key(|work| (work.above(), work.id.clone()))"),
+    ("a ship that moves loses nothing", "levers", '..line("job", -earned)', '..line("job", 0)'),
+    ("an accident moves with the ships", "levers", "let earned = scaled(work.result + work.lost, ", "let earned = scaled(work.result, "),
+    ("goods for a new sale cost nothing at first", "levers", "if bought == 0 { lever.first = costs; }", "if bought != 0 { lever.first = costs; }"),
+    ("what we bought cost nothing", "levers", 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: cost, ', 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: 2 * cost, '),
+    ("a claim comes again", "levers", "says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0),", "says, job: open.job.clone(), place: open.place.clone(), units: 1, again: true, once: Some(0),"),
+    ("the plan buys ships", "plan", "let units = if row.buys() == 0 { row.fits(&left) } else { 0 };", "let units = row.fits(&left);"),
+    ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),
+    ("the plan moves ships before it stops their job", "plan", "if !row.after.iter().all(", "if !row.after.is_empty() && row.after.iter().all("),
+    ("the plan takes the levers as they come", "plan", "if gain(&found) > gain(&plan) { plan = found; }", "if plan.is_empty() { plan = found; }"),
+    ("two levers do not know that they want the same", "plan", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128)", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128 * 4)"),
+    ("a small lever is a lever", "levers", "let worth = lever.adds() > self.facts.policy.materiality as i128;", "let worth = lever.adds() > 0;"),
+    ("a gap came in from outside", "money", ' || unit == "cr" && word == "unexplained"', ""),
+    ("the reserve is free", "facts", "self.credits.end - self.aside - self.policy.reserve as i128", "self.credits.end - self.aside"),
+    ("a good between two jobs has left", "money", "row.units + lump.units, cost: row.cost + lump.cost", "row.units + lump.units, cost: lump.cost"),
+    ("a price that nobody knows is not asked for", "ask", 'ask("no-price", format!("Nobody wrote down a price for', 'if cost < 0 { continue; } ask("no-prices", format!("Nobody wrote down a price for'),
+    ("a hand-over without a price is not asked for", "ask", "for (spot, (lump, all)) in &jobs.blind {", "for (spot, (lump, all)) in jobs.blind.iter().take(0) {"),
+    ("the text names the wrong price", "brief", '["cost"] => "cost, because', '["cost"] | ["brings"] | ["gets"] => "cost, because'),
+    ("questions come as they were found", "ask", "b.worth.cmp(&a.worth)", "a.worth.cmp(&b.worth)"),
+    ("a wheel on loans turns", "growth", '("turns", _) => "Yes."', '("turns" | "pushed", _) => "Yes."'),
+    ("gaps are read from the oldest turn", "growth", "enumerate().rev().find(", "enumerate().find("),
+    ("the page is as long as it wants", "brief", "if page.lines.len() <= LINES || most == 1", "if most <= 5"),
+    ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),
+    ("a loss is what was earned", "brief", 'result if result < 0 => format!("{} lost {time}.", size(result))', 'result if result < 0 => format!("{} earned {time}.", size(result))'),
+)
+
+
+def run(folder, *words):
+    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+
+
+def refused(folder, program, before, name, module, old, new):
+    path = folder / "crates" / "manage" / "src" / f"{module}.rt"
+    text = path.read_text()
+    if text.count(old) != 1:
+        sys.exit(f"{name}: {module}.rt holds {text.count(old)} times: {old}")
+    path.write_text(text.replace(old, new))
+    built = run(folder, "tc", "build")
+    path.write_text(text)
+    if built.returncode:
+        print(f"{name}: {(built.stdout + built.stderr)[-900:]}")
+        return ""
+    return ", ".join(sorted(set(re.findall(r"^(?:FAIL|ERROR): (\w+)", run(folder, *before, sys.executable, "-B", "tests/manage.py", program, "-f", *CLASSES).stderr, re.M))))
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__)
+    asks.add_argument("--part", default="1/1", help="K/N: every Nth mistake, from the Kth on")
+    asks.add_argument("--only", default="", help="words of the names, with | between them")
+    asks.add_argument("--folder", help="where the copy goes")
+    asks.add_argument("--program", default="build/inside/gaiap", help="what tc build makes")
+    asks.add_argument("--run", default="", help="a command to run the tests in")
+    told = asks.parse_args()
+    first, parts = map(int, told.part.split("/"))
+    rows, missed = [row for row in MUTANTS if any(word in row[0] for word in told.only.split("|"))][first - 1::parts], 0
+    with tempfile.TemporaryDirectory(dir=told.folder) as home:
+        folder = Path(told.folder or home) / f"planted-{first}"
+        shutil.rmtree(folder, ignore_errors=True)
+        shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "docs"))
+        run(folder, "git", "init", "-q")
+        for row in rows:
+            by = refused(folder, told.program.format(part=first), told.run.split(), *row)
+            missed += not by
+            print(f"caught  {row[0]}: {by}" if by else f"MISSED  {row[0]}", flush=True)
+        shutil.rmtree(folder)
+    sys.exit(f"{missed} of {len(rows)} mistakes were not caught" if missed or not rows else 0)
+
+
+if __name__ == "__main__":
+    main()

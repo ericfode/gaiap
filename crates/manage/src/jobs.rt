@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::policy::{Plan, Purpose};
 use value::prices::Prices;
 use wire::R;
-use crate::facts::{Facts, Hand, Job, Lump, SHARED, Step, Trip};
+use crate::facts::{Facts, Hand, Job, Lump, SHARED, Spot, Step, Trip};
 use crate::shape::{HOUR, hourly, part, parts, per};
 use crate::worth::handed;
 
@@ -81,6 +81,7 @@ pub struct Kind {
 pub struct Jobs {
     pub works: Vec<Work>,
     pub kinds: Vec<Kind>,
+    pub blind: BTreeMap<Spot, (Lump, u64)>,
 }
 
 type Rows = BTreeMap<Hand, (Lump, i128, &'static str)>;
@@ -107,7 +108,7 @@ impl Jobs {
 }
 
 pub fn read(facts: &Facts, prices: &Prices) -> R<Jobs> {
-    let rows = shares(facts, prices)?;
+    let (rows, blind) = shares(facts, prices)?;
     let mut works: BTreeMap<String, Work> = facts.policy.purposes.iter().map(|purpose| (purpose.id.clone(), open(facts, &purpose.id, Some(purpose)))).collect();
     for id in facts.jobs.keys().chain(rows.keys().flat_map(|hand| [&hand.from, &hand.to])).chain(facts.trips.iter().map(|trip| &trip.job)) {
         if !works.contains_key(id) { works.insert(id.clone(), open(facts, id, None)); }
@@ -128,17 +129,18 @@ pub fn read(facts: &Facts, prices: &Prices) -> R<Jobs> {
     for work in &mut works { judge(facts, work); }
     works.retain(|work| work.id != SHARED || work.active());
     works.sort_by(|a, b| b.result.cmp(&a.result).then_with(|| a.id.cmp(&b.id)));
-    Ok(Jobs { works, kinds })
+    Ok(Jobs { works, kinds, blind })
 }
 
-fn shares(facts: &Facts, prices: &Prices) -> R<Rows> {
-    let mut out = Rows::new();
-    for (spot, (_, price)) in handed(facts, prices)? {
+fn shares(facts: &Facts, prices: &Prices) -> R<(Rows, BTreeMap<Spot, (Lump, u64)>)> {
+    let (mut out, mut blind) = (Rows::new(), BTreeMap::new());
+    for (spot, (sum, price)) in handed(facts, prices)? {
         let picked: Vec<(&Hand, &Lump)> = facts.hands.iter().filter(|(hand, _)| hand.item == spot.0 && hand.place == spot.1).collect();
         let weights: Vec<u64> = picked.iter().map(|row| row.1.units).collect();
         for ((hand, lump), amount) in picked.into_iter().zip(parts(price.amount, &weights)?) { out.insert(hand.clone(), (*lump, amount, price.source)); }
+        if price.blind.units > 0 { blind.insert(spot, (price.blind, sum.units)); }
     }
-    Ok(out)
+    Ok((out, blind))
 }
 
 fn open(facts: &Facts, id: &str, purpose: Option<&Purpose>) -> Work {

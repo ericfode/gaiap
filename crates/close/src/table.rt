@@ -65,7 +65,7 @@ impl<'a> Table<'a> {
             net: equity::net(f, now),
             claims: claims::gather(f, now)?,
             jobs: jobs::gather(f, now, &goods.costs),
-            hours: hours::gather(f, now, &goods.costs),
+            hours: hours::gather(f, now, &goods.costs)?,
             outcomes: outcomes::gather(f, now, past, &purposes)?,
             questions: Vec::new(),
             places: Cut::new(f, now, past, Axis::Place)?,

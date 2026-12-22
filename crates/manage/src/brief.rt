@@ -106,7 +106,7 @@ impl Page {
         for (inward, whole, verb) in [(true, sum(facts, true), "came in"), (false, sum(facts, false), "went out")] {
             let mut sums: BTreeMap<String, i128> = BTreeMap::new();
             for own in arrows(facts, "cr", inward) {
-                let name = match own.word.as_str() { "equipment" if own.item.is_empty() => "equipment".to_string(), "stock" | "sales" if own.item.is_empty() => "goods".to_string(), "equipment" if own.count == 1 => a(&own.item), "stock" | "sales" | "equipment" => many(&own.item, 2), "services" if !own.item.is_empty() => thing(&own.item), "claims" | "debts" => line(&own.item), word => line(word) };
+                let name = match own.word.as_str() { "equipment" if inward => "sold equipment".to_string(), "equipment" if own.item.is_empty() => "equipment".to_string(), "stock" | "sales" if own.item.is_empty() => "goods".to_string(), "equipment" if own.count == 1 => a(&own.item), "stock" | "sales" | "equipment" => many(&own.item, 2), "services" | "claims" | "debts" if !own.item.is_empty() => line(&own.item), word => line(word) };
                 *sums.entry(name).or_default() += own.amount;
             }
             let mut rows: Vec<_> = sums.into_iter().collect();
@@ -155,8 +155,11 @@ impl Page {
             }
             if work.lost > 0 { self.put(format!("{:hang$}That counts {} for {}.", "", credits(work.lost), if gone.is_empty() { "losses".to_string() } else { listed(&gone) }), hang); }
         }
-        let known = |outside: bool| shown.iter().flat_map(|work| &work.gave).any(|row| (row.source == "outside") == outside);
-        if !facts.hands.is_empty() { self.say(format!("Goods that one job hands to the next count at {}.", match (known(true), known(false)) { (_, false) => "what they would have cost outside", (true, true) => "what they would have cost outside, or as the full report says where nobody knows that", _ => "cost, because nobody knows what they would have cost outside" })); }
+        let mut sources: Vec<&str> = shown.iter().flat_map(|work| &work.gave).map(|row| row.source).collect();
+        sources.sort();
+        sources.dedup();
+        if !facts.hands.is_empty() { self.say(format!("Goods that one job hands to the next count at {}.", match &sources[..] { [] | ["outside"] => "what they would have cost outside", ["cost"] => "cost, because nobody knows what they would have cost outside",
+            ["brings"] => "what outsiders would pay, because nobody knows what they would have cost outside", ["gets"] => "what it takes to get them, because nobody knows what they would have cost outside", _ => "what they would have cost outside, or as the full report says where nobody knows that" })); }
         let whole = facts.policy.period.to - facts.policy.period.from;
         let (clock, word) = if whole < 10 * HOUR { (HOUR / 60, "minutes") } else { (HOUR, "hours") };
         let time = |ms: u64, ships: u64| units((ms / ships.max(1) + clock / 2) / clock);

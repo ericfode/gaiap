@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::write::clock;
-use wire::{J, obj};
+use wire::{J, R, obj};
 use crate::counts::serves;
 use crate::frame::{Frame, ends, good};
 use crate::rows::{given, heaviest, list, sums};
 use crate::trail::Trail;
 use crate::view::View;
 
-const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
+pub const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
 
 #[derive(Default)]
 pub struct Hours<'a> {
@@ -25,8 +25,8 @@ pub struct Hours<'a> {
     trail: Trail,
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
-    let mut ships = ships(f, now, costs);
+pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> R<Vec<Hours<'a>>> {
+    let mut ships = ships(f, now, costs)?;
     let mut others: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
     for at in (0..f.len()).filter(|at| now.during(*at)) {
         for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| f.class(end.0).element == Element::Time) {
@@ -42,10 +42,10 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> Vec<Hours<'a>> {
         }
     }
     let owned = ships.into_values().filter(|own| own.owned != 0 || own.recorded() != 0);
-    owned.chain(others.into_values()).collect()
+    Ok(owned.chain(others.into_values()).collect())
 }
 
-fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> BTreeMap<&'a str, Hours<'a>> {
+fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> R<BTreeMap<&'a str, Hours<'a>>> {
     let mut ships: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
     let mut flown: BTreeSet<&str> = BTreeSet::new();
     for at in (0..f.len()).filter(|at| now.visible(*at)) {
@@ -56,7 +56,7 @@ fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> BTreeMap<&'a str, Hou
             if f.class(cell).element == Element::Time { flown.insert(lot); }
             if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
                 let own = ships.entry(lot).or_insert_with(|| Hours { ship: lot, kind, ..Hours::default() });
-                if own.kind == kind { own.stand(f.at(cell).place, delta, left as i128); }
+                if own.kind == kind { own.stand(f.at(cell).place, delta, left as i128)?; }
             }
             let Some(own) = ships.get_mut(lot) else { continue };
             own.last = entry.effective;
@@ -68,7 +68,7 @@ fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> BTreeMap<&'a str, Hou
     }
     let kinds: BTreeSet<&str> = flown.iter().filter_map(|lot| ships.get(lot)).map(|own| own.kind).collect();
     ships.retain(|_, own| kinds.contains(own.kind));
-    ships
+    Ok(ships)
 }
 
 pub fn rows(f: &Frame, hours: &[Hours]) -> J {
@@ -79,10 +79,12 @@ pub fn rows(f: &Frame, hours: &[Hours]) -> J {
 impl<'a> Hours<'a> {
     pub fn recorded(&self) -> i128 { self.acts.iter().sum() }
 
-    fn stand(&mut self, place: &'a str, delta: i128, left: i128) {
-        self.owned += delta * left;
+    fn stand(&mut self, place: &'a str, delta: i128, left: i128) -> R<()> {
+        let owned = delta.checked_mul(left).and_then(|time| self.owned.checked_add(time));
+        self.owned = owned.ok_or_else(|| format!("The hours of {} are too large a number", self.ship))?;
         self.here = delta > 0;
         if self.here { self.place = place; }
+        Ok(())
     }
 
     fn show(&self, f: &Frame) -> J {

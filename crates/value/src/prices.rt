@@ -44,7 +44,7 @@ pub struct Prices<'a> {
 
 impl<'a> Prices<'a> {
     pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Prices<'a>> {
-        let carries = |way: &&Way| way.needs.iter().any(|need| need.item == way.gives.item && need.place != way.gives.place);
+        let carries = |way: &&Way| way.needs.iter().any(|need| need.item == way.gives.item);
         let free = |ways: Vec<&'a Way>| ways.into_iter().map(|way| (way, 0)).collect::<Vec<(&'a Way, u64)>>();
         let asks = offers(policy, "ask");
         Ok(Prices { journal, policy, all: Market::new(&asks, &free(policy.ways.iter().collect()))?,

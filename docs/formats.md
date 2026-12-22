@@ -244,7 +244,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | Rule | |
 |---|---|
 | Sections | `trust` `result` `went` `jobs` `crafts` `stock` `stuck` `levers` `wheel` `ask` `checks`, always all of them |
-| Lists | `rows` in falling order, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
+| Lists | `rows` in falling order, the steps of a trip in the order of time, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
 | Estimates | Every price names its `source`, or `from`, or stands in `evidence`. A price that nobody knows is `null`, and a row of `ask` says so |
 | `status` | `sound` or `unsure`, the same on every section with results |
 | `checks` | Nine sums, each with a `left` and a `right`. If one does not hold, the program names it and prints no page |
@@ -266,7 +266,7 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | `hoursMs` | Ship hours at work |
 | `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is the part of `use` that comes from a loss that did not come again or from a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
 | `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected. `null` if less than half of it was seen at work, or without growth |
-| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, the `way` that gives it (of the policy, or our own last trip or job), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
+| `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units`, the price of `each`, what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
 | `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
 | `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
 
@@ -300,3 +300,33 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 | `bounded` | The claim holds in some, and the files force the amount into `low` to `high` |
 | `undetermined` | The claim holds in some and not in others, and the files give no bound. `histories` shows one of each. |
 | `unavailable` | The files that would decide it are missing, late or unreadable |
+
+## gaiap-value/1
+
+What `gaiap value JOURNAL.ndjson POLICY.json hauler=750` prints. [Value](value.md) explains each number. This is a part of week 1 of the [four weeks of plates](../examples/plates/README.md).
+
+```json
+{"format":"gaiap-value/1","entity":"lantern","toMs":"1794182400000","usual":{"hauler":"750"},
+ "prices":[{"item":"plate","place":"aurora","units":"1",
+  "gets":{"amount":"500","short":"0","steps":[{"source":"carry-plates","units":"1","each":"500","amount":"500"}],
+   "chain":[{"source":"ask","item":"fuel","place":"foundry","units":"1","amount":"400","ship":null,"hoursMs":"0"},
+    {"source":"mine-ore","item":"ore","place":"foundry","units":"2","amount":"0","ship":"hauler","hoursMs":"1440000"},
+    {"source":"make-plate","item":"plate","place":"foundry","units":"1","amount":"100","ship":null,"hoursMs":"0"},
+    {"source":"carry-plates","item":"plate","place":"aurora","units":"1","amount":"0","ship":"hauler","hoursMs":"1440000"}]},
+  "brings":{"amount":"1200","short":"0","steps":[{"source":"bid","units":"1","each":"1200","amount":"1200"}],"chain":[]}}],
+ "crafts":[{"recipe":"plate-from-ore","item":"plate","place":"foundry","job":"smelt","count":"1","units":"100",
+  "parts":[{"item":"ore","place":"foundry","units":"200","brings":"32000"}],
+  "fees":"10000","cost":"30000","brings":"56000","adds":"14000","raises":"13333","saves":"30000","loses":false}],
+ "openings":[{"item":"plate","place":"aurora","price":"1200","left":"100","units":"100","first":"70000","hoursMs":{"hauler":"144000000"},
+  "gain":"50000","each":"500","perHour":"1250","above":"20000","ends":"bid"}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `usual` | What a ship hour usually earns, by kind of ship, as you gave it |
+| `prices` | One unit of each good and place that a quote or a way names, by `item` and `place`. `gets`, `full` and `brings`, and `outside` when you ask for units |
+| `amount` | For all units but the `short` ones. `null` if nobody can give any |
+| `steps` | Where the units come from: `ask`, a way, or in `brings` `bid`, `sold` and `gets`. They add up to the units and to the amount |
+| `chain` | All that is bought and done for it. `units` are rounded up, `amount` holds credits only. In `full` the rest of the amount is the worth of the hours |
+| `crafts` | `count`: jobs. `raises`: what comes out ÷ what goes in, in parts of 10,000. `adds`, `raises` and `saves` are `null` if a price is missing |
+| `openings` | `first`: credits before the bid pays. `hoursMs`: by kind of ship. `ends`: `bid`, `credits`, `most of WAY`, `ITEM at PLACE` or `price` |

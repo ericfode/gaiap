@@ -1382,10 +1382,8 @@
  "ask":{
   "rows":[
    {"kind":"late","says":"Insurer owes 1,250.00, due on 9 December. Ask for it, or agree on a new day.","worth":"125000","place":null,"names":["claim-1"],"sinceMs":"1796817600000","whom":["insurer"]},
-   {"kind":"no-price","says":"Nobody wrote down a price for a plate at Foundry. Between your jobs it counts at its cost of 732.50 until then.","worth":"73250","place":"foundry","names":["plate"],"sinceMs":null,"whom":[]},
-   {"kind":"no-price","says":"Nobody wrote down a price for ore at Foundry. Between your jobs it counts at its cost of 670.00 until then.","worth":"67000","place":"foundry","names":["ore"],"sinceMs":null,"whom":[]},
+   {"kind":"no-price","says":"Nobody wrote down a price for the last 130 plates at Foundry. Between your jobs they count at their cost of 560.15 until then.","worth":"56015","place":"foundry","names":["plate"],"sinceMs":null,"whom":[]},
    {"kind":"no-price","says":"Nobody wrote down a price for fuel at Foundry. The 20 there cost 80.00. Between your jobs it counts at its cost of 320.00 until then.","worth":"40000","place":"foundry","names":["fuel"],"sinceMs":null,"whom":[]},
-   {"kind":"no-price","says":"Nobody wrote down a price for ore at Quarry. Between your jobs it counts at its cost of 320.00 until then.","worth":"32000","place":"quarry","names":["ore"],"sinceMs":null,"whom":[]},
    {"kind":"no-price","says":"Nobody wrote down a price for a lamp at Foundry. Between your jobs it counts at its cost of 100.00 until then.","worth":"10000","place":"foundry","names":["lamp"],"sinceMs":null,"whom":[]},
    {"kind":"no-price","says":"Nobody wrote down a price for a drone at Quarry. Between your jobs it counts at its cost of 100.00 until then.","worth":"10000","place":"quarry","names":["drone"],"sinceMs":null,"whom":[]},
    {"kind":"no-purpose","says":"80.00 was booked without a job, in entry relics. What was it for?","worth":"8000","place":null,"names":["relics"],"sinceMs":"1796932800000","whom":["pilot-1"]},

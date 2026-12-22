@@ -20,7 +20,7 @@ PRICES = {"hauler": 70_000, "miner": 40_000, "freighter": 120_000}
 
 class Job:
     def __init__(self, aim):
-        self.aim, self.goal, self.lost_goods, self.pilots, self.books = aim, None, defaultdict(int), set(), 0
+        self.aim, self.goal, self.lost_goods, self.pilots, self.books, self.kept = aim, None, defaultdict(int), set(), 0, 0
         self.received, self.spent, self.lost, self.hours, self.reached = (defaultdict(int) for _ in range(5))
 
     @property
@@ -95,6 +95,7 @@ class World:
         self.ships[name] = {"kind": kind, "since": since, "until": 168, "here": True, "hours": defaultdict(int)}
         if job:
             self.pay(job, kind, PRICES[kind])
+            self.jobs[job].kept += PRICES[kind]
             self.jobs[job].pilots.add(f"clerk-{job}")
             self.tell(f"buy-{name[5:]}", since, "buy", {"plant": [asset(name, PRICES[kind], item=kind, place="aurora")], "by": [cash()]}, place="aurora", purpose=job, party="yard", actor=f"clerk-{job}")
         return name
@@ -127,6 +128,7 @@ class World:
             if sells:
                 own.lost_goods[sells[0]] += sells[2]
             own.books -= cost + price + load
+            own.kept += load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
         elif brings:
             item, units = brings

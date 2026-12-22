@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
-use crate::market::{Market, UNKNOWN, near};
+use crate::market::{Market, UNKNOWN};
 use crate::number::{NONE, Number, whole};
 use crate::plan::{FINE, GRID, Proof, WHOLE};
 
@@ -8,6 +8,7 @@ struct Column {
     costs: Number,
     size: Number,
     picks: BTreeMap<usize, usize>,
+    runs: BTreeMap<usize, Number>,
 }
 
 struct Board {
@@ -26,20 +27,20 @@ const TURNS: usize = 5_000;
 const PATIENCE: usize = 100;
 const TRIFLE: Number = Number::exact(1, -60);
 const NOISE: Number = Number::exact(1, -70);
+const HAIR: Number = Number::exact(1, -40);
+const ONCE: usize = usize::MAX;
 
 pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
     let mut board = Board::new(units);
     let mut inside = vec![target];
     let scarce = board.fill(market, target, &mut inside, false)?;
-    let short = near(board.at(NOBODY).times(whole(WHOLE)).floor());
+    let short = board.at(NOBODY).minus(HAIR).times(whole(WHOLE)).floor().div_ceil(WHOLE) as u64;
     if short >= units { return Some(Proof { runs: vec![0; market.sources.len()], prices: market.least.clone(), scarce }); }
     for (level, share) in board.level.iter_mut().zip(&board.shares) { *level = level.minus(share[LACKING].times(whole((units - short) as u128))); }
     let prices = board.fill(market, target, &mut inside, true)?;
     let mut runs = vec![0; market.sources.len()];
     for (column, level) in board.rows.iter().zip(&board.level) {
-        let picks = &board.columns[*column].picks;
-        if picks.is_empty() { continue; }
-        for (source, run) in market.runs(target, level.times(whole(WHOLE)).floor(), picks)? { runs[source] += run; }
+        for (source, run) in &board.columns[*column].runs { runs[*source] += run.times(*level).times(whole(WHOLE)).floor(); }
     }
     for (run, source) in runs.iter_mut().zip(&market.sources) { *run = source.most.map_or(*run, |most| (*run).min(most as u128 * WHOLE / source.gives as u128)); }
     Some(Proof { runs, prices, scarce })
@@ -48,12 +49,12 @@ pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
 impl Board {
     fn new(units: u64) -> Board {
         let (one, all) = (whole(1), whole(units as u128));
-        let columns = vec![Column { cells: vec![(DEMAND, one), (LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }, Column { cells: vec![(LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }];
+        let columns = vec![spare(vec![(DEMAND, one), (LACKING, one)], all), spare(vec![(LACKING, one)], all)];
         Board { units, columns, rows: vec![NOBODY, 1], level: vec![all, NONE], shares: vec![vec![one, NONE], vec![one.less(), one]], capped: vec![usize::MAX, usize::MAX] }
     }
 
     fn fill(&mut self, market: &Market, target: usize, inside: &mut Vec<usize>, paid: bool) -> Option<Vec<u128>> {
-        let grid = if paid { FINE as u128 * GRID } else { WHOLE };
+        let grid = if paid { FINE as u128 * GRID } else { WHOLE * GRID };
         for _ in 0..TURNS {
             let (worth, all) = self.improve(paid)?;
             let rents: BTreeMap<usize, u128> = self.capped.iter().zip(&worth).skip(2).map(|(source, worth)| (*source, worth.less().times(whole(grid)).floor())).collect();
@@ -62,32 +63,30 @@ impl Board {
             let (mut prices, picks) = loop {
                 let (mut prices, mut choice) = (base.clone(), market.picks.clone());
                 for good in inside.iter() { prices[*good] = UNKNOWN; }
-                market.settle(inside, &costs, true, &mut prices, &mut choice)?;
+                market.settle(inside, &costs, true, &mut prices, &mut choice);
                 let known = inside.len();
                 let picks = follow(market, target, &choice, inside);
                 if inside.len() == known { break (prices, picks); }
             };
             let gain = worth[DEMAND].minus(whole(prices[target]).over(whole(grid)));
             if gain.times(whole(self.units as u128)).against(all.times(TRIFLE)).is_le() || self.columns.iter().any(|column| column.picks == picks) {
-                market.settle(inside, &costs, false, &mut prices, &mut vec![0; market.goods.len()])?;
+                market.settle(inside, &costs, false, &mut prices, &mut vec![0; market.goods.len()]);
                 return Some(prices);
             }
-            self.add(market, target, picks)?;
+            self.add(market, target, picks);
         }
         None
     }
 
-    fn add(&mut self, market: &Market, target: usize, picks: BTreeMap<usize, usize>) -> Option<()> {
-        let (mut cells, mut costs, all) = (vec![(DEMAND, whole(1))], NONE, self.units as u128 * WHOLE);
-        for (source, run) in market.runs(target, all, &picks)? {
-            let run = whole(run).over(whole(all));
-            costs = costs.plus(run.times(whole(market.sources[source].costs as u128).over(whole(FINE as u128))));
-            let Some(most) = market.sources[source].most else { continue; };
-            let row = self.capped.iter().position(|capped| *capped == source).unwrap_or_else(|| self.cap(source, most));
-            cells.push((row, run.times(whole(market.sources[source].gives as u128))));
+    fn add(&mut self, market: &Market, target: usize, picks: BTreeMap<usize, usize>) {
+        let (mut cells, mut costs, runs) = (vec![(DEMAND, whole(1))], NONE, runs(market, target, &picks));
+        for (source, run) in &runs {
+            costs = costs.plus(run.times(whole(market.sources[*source].costs as u128).over(whole(FINE as u128))));
+            let Some(most) = market.sources[*source].most else { continue; };
+            let row = self.capped.iter().position(|capped| capped == source).unwrap_or_else(|| self.cap(*source, most));
+            cells.push((row, run.times(whole(market.sources[*source].gives as u128))));
         }
-        self.columns.push(Column { cells, costs, size: whole(self.units as u128), picks });
-        Some(())
+        self.columns.push(Column { cells, costs, size: whole(self.units as u128), picks, runs });
     }
 
     fn cap(&mut self, source: usize, most: u64) -> usize {
@@ -96,7 +95,7 @@ impl Board {
         self.shares.push((0..=row).map(|at| if at == row { whole(1) } else { NONE }).collect());
         self.level.push(whole(most as u128));
         self.rows.push(self.columns.len());
-        self.columns.push(Column { cells: vec![(row, whole(1))], costs: NONE, size: whole(most as u128), picks: BTreeMap::new() });
+        self.columns.push(spare(vec![(row, whole(1))], whole(most as u128)));
         self.capped.push(source);
         row
     }
@@ -132,6 +131,30 @@ impl Board {
             self.shares[leaves] = turned;
         }
     }
+}
+
+fn spare(cells: Vec<(usize, Number)>, size: Number) -> Column { Column { cells, costs: NONE, size, picks: BTreeMap::new(), runs: BTreeMap::new() } }
+
+fn runs(market: &Market, target: usize, picks: &BTreeMap<usize, usize>) -> BTreeMap<usize, Number> {
+    let mut owed: BTreeMap<usize, BTreeMap<usize, Number>> = BTreeMap::from([(target, BTreeMap::from([(ONCE, whole(1))]))]);
+    let gives = |good: &usize| whole(market.sources[picks[good]].gives as u128);
+    for (good, giver) in picks {
+        for need in &market.sources[*giver].needs { owed.entry(need.good).or_default().insert(*good, whole(need.units as u128).over(gives(good))); }
+    }
+    for good in picks.keys() {
+        let mut row = owed.remove(good).unwrap_or_default();
+        let rest = whole(1).minus(row.remove(good).unwrap_or(NONE));
+        for units in row.values_mut() { *units = units.over(rest); }
+        for other in owed.values_mut() {
+            let Some(times) = other.remove(good) else { continue; };
+            for (by, units) in &row {
+                let all = other.entry(*by).or_insert(NONE);
+                *all = all.plus(units.times(times));
+            }
+        }
+        owed.insert(*good, row);
+    }
+    picks.iter().map(|(good, giver)| (*giver, owed[good].get(&ONCE).copied().unwrap_or(NONE).over(gives(good)))).collect()
 }
 
 fn follow(market: &Market, target: usize, choice: &[usize], inside: &mut Vec<usize>) -> BTreeMap<usize, usize> {

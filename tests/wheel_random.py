@@ -22,8 +22,7 @@ class Story(Case):
         self.rng = random.Random(seed)
         super().__init__(2, stock=[("crystal", 900, 0)])
         self.fleet, self.shelf, self.weeks, self.bids, self.calm, self.number, self.due = {1, 2}, Counter(), [], self.rng.random() < 0.5, self.rng.random() < 0.4, 2, str(START + 99 * WEEK)
-        self.way, self.away = self.rng.choice((4, 99)), 0
-        self.fuel = self.way
+        self.mapped, self.away, self.flown, self.burnt = self.rng.random() < 0.5, 0, 0, 0
         for _ in range(self.rng.randint(2, 6)):
             self.live()
 
@@ -73,14 +72,15 @@ class Story(Case):
         each, sold = self.near(1500), rng.randint(0, self.away // 10) * 10
         for ship in ships:
             self.carry(ship, "plate", plates)
-            self.fuel, sold = min(self.way, 400 // plates), sold + plates - rng.choice((0, 0, 10, 30)) * rich
+            sold += plates - rng.choice((0, 0, 10, 30)) * rich
             facts.worked.add(ship)
         if sold:
             self.sell("plate", sold, each, f"plates-{self.week}")
             self.moved(sold * each)
             facts.received["plate", "aurora"] = [sold, sold * each]
-        facts.hours, facts.fuel, facts.away = 40 * len(ships), self.fuel, plates * len(ships) - sold
-        self.away += facts.away
+        facts.hours, facts.away = 40 * len(ships), plates * len(ships) - sold
+        self.away, self.flown, self.burnt = self.away + facts.away, self.flown + plates * len(ships), self.burnt + facts.hours
+        facts.trip = (100, 40) if self.mapped else (self.flown or 1, self.burnt)
         if rng.random() < 0.15 and self.fleet:
             ship = rng.choice(sorted(self.fleet))
             self.fleet.remove(ship)
@@ -142,22 +142,20 @@ class Story(Case):
     def end_week(self):
         rng, facts = self.rng, self.facts
         gap = rng.choice((*[0] * 18, 1, -1)) * rng.randint(1, 60) * CR
-        if gap:
-            self.cash += gap
-            self.moved(gap)
-            facts.once += gap
-            facts.gaps = abs(gap)
-        facts.asks = {item: self.near(BASE[item]) for item in BASE} | {"hauler": self.near(700) * CR}
+        self.cash += gap
+        self.moved(gap)
+        facts.once += gap
+        facts.gaps = abs(gap)
+        facts.asks = {item: self.near(price) for item, price in BASE.items()} | {"hauler": self.near(700) * CR}
         facts.bid = self.near(1500) if self.bids else None
         self.close(bids=[("plate", "aurora", facts.bid, 100)] if self.bids else (), **facts.asks)
         self.weeks.append(facts)
 
-
     def policy(self):
-        return super().policy(**{} if self.way == 4 else {"ways": []})
+        return super().policy(**{} if self.mapped else {"ways": []})
 
     def told(self):
-        return worked_out(self.weeks, self.way == 4 or any(facts.worked for facts in self.weeks))
+        return worked_out(self.weeks, self.mapped or any(facts.worked for facts in self.weeks))
 
 
 def cover(rows, owed):
@@ -173,7 +171,9 @@ def again(facts):
 
 
 def grown(facts, asks, item):
-    return facts.units[item] * asks[item] + (facts.away * asks["plate"] + facts.away // 10 * facts.fuel * asks["fuel"]) * (item == "plate")
+    units, fuel = facts.trip
+    away = -(-abs(facts.away) * (units * asks["plate"] + fuel * asks["fuel"]) // units) if item == "plate" else 0
+    return facts.units[item] * asks[item] + (away if facts.away > 0 else -away)
 
 
 def left(now, asks, old, lamps):
