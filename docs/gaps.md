@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 475 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 41 |
+| settled | The text decides, and nothing else is missing | 476 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -432,7 +432,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E04, E05, E10, E12 and E15 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E04, E05, E10, E12, E18, E19 and E20 | [607], [801] | settled, needs code |
 | P79 | Two rows of the table of worst cases fit one deal. Do I add them? | Implementer | No. The worst of all of them, once | [805] | settled, needs code |
 | P80 | Half of what a friend bought comes back. Which units does the independent price test? | Implementer | Those that stay away, as a sale of their own | [317], [403] | settled, needs code |
 
@@ -633,13 +633,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E10 | What follows from an entry without a record, without a time or with the receipt of another one, `close` | What left its pools later, and the deals that it undoes, are worked out again without it or with it | The same in `flow`, since b15e815. In `close` only the entry itself is open. A purchase of 90 plates for 9 cr that nobody can show turns the loss of the shop, 50 cr, into a sure gain of 39.10 cr. A dear purchase without a time turns 5 cr of loss into a sure gain of 40 cr. If it undoes a gift that cost 20 cr, for 25 cr, the answer runs from −45 to 0 cr instead of −25 to −20 cr | [805], [303], [317] | settled, needs code |
 | E11 | Open items that stand together, `close` | Together they take no more than there is, and none makes the worst better | Nobody counted anything, and a sale of 5 plates for 60 cr has no record. The assets are 40 cr at worst instead of 0, and the loss is 1,100 cr instead of 1,080 | [805] | settled, needs code |
 | E12 | Goods that nobody counted, or whose write-down nobody booked, for the purpose that bought them, `flow` | At worst they are lost or worth less, and the loss is its own. Whoever does not look must not stand better than whoever looks | The same in `close`, since 44c78dd. `flow` asks nothing about them. A shop with 10 uncounted plates that cost 80 cr is sure of its 20 cr. If somebody counts and finds none, it shows −60 cr | [805], [607] | settled, needs code |
-| E15 | Goods without a price that are lost, missing, or sold without a purpose, `close` | At worst they cost the independent ask, and the purpose that got them pays for it | Missing ones cost nothing. Lost ones, and a sale of them, say nothing about the purpose that got them | [805], [607] | settled, needs code |
 | E17 | A customer that holds money of the group or got some as aid, `close` and `flow` | At worst it paid with that money. The sale brought nothing. A loan does not come back, and aid cost nothing | Nothing is said. Vega borrows 500 cr and pays 500 cr for plates that cost 80 cr. Every answer is a sure "yes", and it stays one if the money was the price of a right. With 500 cr of aid for a customer the shop is as sure of its 420 cr | [805] | settled, needs code |
 | E18 | An entry without a time, for an order that began before the period, `flow` | At worst it was there since the order began | It is there only since the period began. An order sells 10 plates for 50 cr, five in each of two weeks. They cost 10 cr, and somebody left the time off a purchase of 10 for 100 cr. The report of the second week says 10 cr at worst and `pays`, the one over both weeks −5 cr and `unknown` | [805], [607] | settled, needs code |
 | E19 | A friend's price in a sale that names no purpose, `flow` | It counts as far as others bid | It counts for nothing. The shop has 20 water for 80 cr and used 10 cr of upkeep. A friend pays 60 cr for ten of them, and others bid 9 cr each. If it was the shop's sale, it earned 60 − 40 − 10 = +10 cr. If not, the shop has −10 cr. `flow` says −50 cr at worst | [403], [805] | settled, needs code |
 | E20 | The moment of an entry without a time, `close` and `flow` | Each one between the start of what is judged and the moment when it was seen, and the worst and the best of them | Both take the cost of a sale on the day when it was booked. The shop made 10 cr. Ten water had cost 80 cr, and on day 2 come 20 more for 40 cr. For nine that brought 60 cr nobody noted the day. On day 1 the shop has −2 cr, later +34 cr. Both say 10 to 34 cr, and `pays`. In `flow` a purchase was there from the start, but for one purpose a later day can be worse | [805], [303] | settled, needs code |
 
-<details><summary><b>97 more rows, all settled</b></summary>
+<details><summary><b>98 more rows, all settled</b></summary>
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
@@ -739,6 +738,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E09 | Goods for a price of zero, `book` and `close` | They are unpriced | The same, since `book` b6d8aa4. Before, it put them into the pool at a cost of zero. Beside 10 water for 80 cr nothing was unpriced any more, and `close` said that a sale of 10 earned 60 cr for sure. `flow` found 5 units without a price, and 30 cr at worst | [303] | settled |
 | E13 | When an order begins, `close` and `flow` | With its approval, if that came before its first entry | The same, since `close` 44c78dd and `flow` b15e815. Before, it began with its first entry. Fuel for 25 cr that was burned between the two, without a purpose, left a sure gain of 20 cr | [607], [805] | settled |
 | E14 | An entry that counts something or writes it down, `flow` and `close` | Whoever wrote it is not its actor | The same, since `flow` b15e815 and `close` 3d966a5. Before, it opened every purpose for which that pilot worked, and `flow` counted the write-down among the costs of the pilot | [108], [805] | settled |
+| E15 | Goods without a price that are lost, missing, or sold without a purpose, `close` | At worst they cost the independent ask, and the purpose that got them pays for it | The same, since 6c91a6d. Before, missing ones cost nothing. Lost ones, and a sale of them, said nothing about the purpose that got them | [805], [607] | settled |
 | E16 | The parts of a loss that several purposes share, `close` | The whole is rounded first. Then the parts follow by running totals over what each of them holds, by name | The same, since 3d966a5. Before, it rounded each part down, in the order in which they bought, and the last one took the rest. 35 crates for 135 cr lose 19, which is 73.29 cr. The parts are 32.57 and 40.72 cr. It said 32.58 and 40.71 | [103.2], [607] | settled |
 
 </details>

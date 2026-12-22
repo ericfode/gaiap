@@ -1806,7 +1806,7 @@ class Reports(Books):
 
     def test_607_units_from_two_origins(self):
         came = [event(f"g{hour}", "gain", hour * HOUR, {"how": "mined", "goods": [goods("ore", units, None)]}, place="aurora", purpose=work) for hour, units, work in ((1, 30, "shop"), (2, 10, "mine"))]
-        self.close(begins(1000), *came, use("u", DAY, "ore", 14, "supplies", purpose="shop"), earn("e", 2 * DAY, 400, purpose="shop"),
+        self.close(begins(1000), *came, use("u", DAY, "ore", 14, "supplies", purpose="shop"), earn("e", 2 * DAY, 400, purpose="shop"), shelf(ore=26),
                    purposes=[purpose("shop", "standing", "earn"), purpose("mine", "standing", "make", ore=10)], quotes=[quote("ore", "ask", 7, 1000, 7 * DAY)])
         shop = next(row for row in self.flows["purposes"] if row["id"] == "shop")
         self.assertEqual(int(self.answer("pays:purpose:shop")["low"]), cr(400 - 14 * 7))
