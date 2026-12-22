@@ -588,6 +588,14 @@ class Reports(Books):
             found.append([self.net(), self.earned("sales"), int(result["once"]), *self.both_ways("shop")])
         self.settles("E34", found, [[cr(120), cr(360), 0, "pays", [120, 120], [120, 120]], [cr(80), cr(240), 0, "pays", [80, 80], [80, 80]]])
 
+    def test_317_sold_here_and_bought_there(self):
+        self.says(317, "| At another place ([108] (6)) | Both deals stand if the party is `independent`, `autonomous` or `authority` ([101])")
+        looks = [event(f"look-{there}", "count", 7 * DAY, {"goods": [goods("plate", units)]}, place=there) for there, units in (("aurora", 0), ("borealis", 10))]
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200, purpose="shop"), buy("b", 3 * DAY, "plate", 10, 210, place="borealis", party="vega", purpose="shop"),
+                   count("c", 7 * DAY, 1000 + 200 - 210), *looks, purposes=[purpose("shop", "standing", "earn")], places=[place(name) for name in ("treasury", "aurora", "borealis")])
+        self.assertEqual([self.net(), self.earned("sales"), self.verdict("shop")], [cr(200 - 100), cr(200), "pays"])
+        self.settles("E63", self.both_ways("shop"), ("pays", [100, 100], [100, 100]))
+
     def test_317_a_workshop_at_another_place(self):
         self.says(317, "what lies at another station is another thing, also a ship or a facility.")
         found, places = [], [place("treasury"), place("aurora"), place("borealis")]
