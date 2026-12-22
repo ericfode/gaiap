@@ -601,7 +601,7 @@ With the write-down first, the sale would cost 4 × (240 − 32) ÷ 20 = 41.60 c
 
 1. Every count, price, roster and capacity in a report carries the time it was seen.
 2. Its age is the time between that moment and the moment it is used for, whichever comes first. That is the end of the period for a count, and the decision time for a plan.
-3. The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.
+3. The limit of age is one day. The policy may set up to three days with a reason that is printed, and never less than one.
 4. What is older than the limit is stale. Treat it like something missing: it cannot support a verdict ([505], [607]), a write-down ([306]) or an independent price ([403]).
 5. Show stale evidence with its age.
 6. A count soon after the end is as good as one soon before it. Compare it with the books of its own moment. For the amount at the end, take off what moved in between. A difference is booked when it was counted ([203]), and the report names it ([806] (3)).
@@ -1200,7 +1200,7 @@ flowchart TD
 
 1. This rule covers jobs, assets under construction, goods on the way or with others, claims, advances, money set aside, assets out of reach and unexplained lines.
 2. The age runs from the last outside evidence: a game record or a count, never a statement of the group itself. If a date is agreed, such as the due date of a loan, the age runs from that date.
-3. The limit is 7 days. The policy may set less for a kind, or up to 30 days with a reason that is printed.
+3. The limit is 7 days. The policy may set less for a kind of open item, or up to 30 days with a reason that is printed. Where a rule looks for what comes back ([308], [312], [317]) or came in late ([805]), the limit is never less than 7 days.
 4. Past the limit, keep only what a refund right, a count or a payment record shows will come back, or has come back by the knowledge cutoff ([806] (4)). The rest becomes a cost: impairment, uncollectible, waste, or shrinkage for goods and money that are missing. This rule comes before [306]: what it writes off is not tested against bids any more.
 5. Unexplained goods or money that were found never become income by waiting.
 6. A new name, a new purpose, a split or a move to another own place does not restart the age. Nor does a new loan to a party that paid back an old one within the limit before or after, up to what it paid back.
@@ -1628,7 +1628,7 @@ In the station example, four units break even at 52 ÷ 4 = **13 cr**. With 8 cr 
 **For each place: what would it cost to replace everything there, and could the group pay?**
 
 1. Add the cost to replace the stock, facilities and ships at one place. A ship on its way is a place of its own, with its cargo. Without an independent price, use the carrying amount and say so. Name what has neither.
-2. Take off insurance that is in force. Then take off free cash held elsewhere.
+2. Take off insurance that is in force, unless a related or unknown party promised it. Then take off free cash held elsewhere.
 3. Print the place with the largest rest, and the share of all assets that stands there.
 4. This is not a forecast. It says what one bad day costs, not how likely it is.
 5. Say how many pilots may take money or goods out of what the group shares, and the most that one of them could take. Without a list of these rights it is every pilot inside.
@@ -1724,7 +1724,7 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. What such a party sold to the group below the independent price costs that price.
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. What such a party sold to the group or brought in below the independent price costs that price.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
@@ -1925,14 +1925,14 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
 8. An order or a project is judged by all it used, brought back and reached since its first entry, with its hours and its gaps. Print these sums beside those of the period. An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`. A purpose that missed its aim and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
-9. An aim other than `earn` needs a goal above zero, set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
+9. An aim other than `earn` needs a goal above zero, set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]). What is undone within the idle limit ([318]) is no result: crates that go back, plates that are taken apart again, guests who get their money back.
 10. A margin is "at most" when it rests on something in the next table. Work it out again as the table says. If the purpose then no longer pays, the verdict is `unknown`.
 
 | The margin rests on | Work it out again with | No such price |
 |---|---|---|
 | Unpriced goods | The independent ask of what came in without a price ([805]) | The cost has no limit |
 | A sale to a related or unknown party above the independent price ([403]) | The independent bid | The sale brings nothing |
-| Goods that a related party sold below the independent price | The independent ask when they were bought | The cost has no limit |
+| Goods that a related party sold or brought in below the independent price | The independent ask when they came | The cost has no limit |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
 > **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
@@ -1941,7 +1941,9 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 
 > **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Vega bids 35 cr for it. 60 − 40 = +20 cr is "at most", because at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.
 
-> **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.
+> **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay. It is the same if the friend gives the water, with a receipt for 10 cr.
+
+> **Example, to and fro.** An order has to bring 30 crates to Borealis. It takes the same 10 crates there three times and back twice. 3 × 10 − 2 × 10 = 10 crates have arrived, and 30 − 10 = 20 are missing.
 
 > **Example, bought too dear.** An order buys 10 crates for 100 cr. At the close bids would bring 40 cr, so 100 − 40 = 60 cr are written off, and that entry names no purpose. A week later the order sells the crates for 50 cr. That looks like 50 − 40 = +10 cr. The 60 cr came from the order too. With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`. If the entry names the watch, the 60 cr stand there. The +10 cr of the order are "at most", and its verdict is `unknown`.
 
@@ -3227,7 +3229,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry, with every loss of what it bought. What is undone is no result | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot sees seven statements and gives up |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |

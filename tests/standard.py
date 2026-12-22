@@ -1340,6 +1340,14 @@ class Examples(Text):
         instalments = [(when, 1000, 1000) for when in range(8, 60, 7)]
         self.assertEqual([last_word(1, cents), last_word(1, instalments)], [1, 57])
 
+    def test_318_a_short_limit_finds_what_comes_back(self):
+        patience = lambda policy: policy
+        looks = lambda policy: max(policy, 7)
+        self.assertEqual([(patience(days), looks(days)) for days in (0, 3, 7, 30)], [(0, 7), (3, 7), (7, 7), (30, 30)])
+        self.has("318", "The policy may set less for a kind of open item, or up to 30 days with a reason that is printed. "
+                 "Where a rule looks for what comes back ([308], [312], [317]) or came in late ([805]), the limit is never less than 7 days.")
+        self.has("206", "The policy may set up to three days with a reason that is printed, and never less than one.")
+
     def test_318_a_loan_that_pays_a_loan(self):
         lent, first, back, again = 100, 1, 30, 31
         self.assertEqual(loan_ages([(first, lent), (back, -lent), (again, lent)]), {first: lent})
@@ -1884,6 +1892,12 @@ class Examples(Text):
         self.has("507", "A ship on its way is a place of its own, with its cargo.",
                  f"A hauler of {hull} cr flies with goods of {cargo} cr. That is {hull} + {cargo} = {hull + cargo:,} cr in one place, nearly as much as all of Aurora.")
 
+    def test_507_insurance_of_a_friend(self):
+        whole, promised, loose = 1080, {"autonomous": 100, "related": 900, "unknown": 50}, 152
+        covered = sum(amount for kind, amount in promised.items() if kind not in ("related", "unknown"))
+        self.row("507", f"Could not be replaced: {whole - covered} − {loose}", whole - covered - loose)
+        self.has("507", "Take off insurance that is in force, unless a related or unknown party promised it.")
+
     def test_507_an_open_till(self):
         pilots, cash, goods = 3, 152, 120
         words = {3: "Three"}
@@ -2107,7 +2121,19 @@ class Examples(Text):
         self.assertEqual([worst("related", units * ask), worst("related", units * lower), worst("unknown", units * ask)], [-10, 10, 40])
         self.has("607", f"A friend sells Lantern {units} water for {paid} cr, and guests pay {guests} cr for it. Vega asks {ask} cr for each. {guests} − {paid} = {up(guests - paid)} cr "
                  f'is "at most", because at Vega\'s price it is {guests} − {units} × {ask} = {up(guests - units * ask)} cr. The verdict is unknown. '
-                 f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay.")
+                 f"With an ask of {lower} cr, {guests} − {units} × {lower} = {up(guests - units * lower)} cr would still pay. It is the same if the friend gives the water, with a receipt for {paid} cr.")
+
+    def test_607_to_and_fro(self):
+        def reached(there, back, limit=7):
+            return sum(units for _, units in there) - sum(units for day, units in back if any(0 < day - came <= limit for came, _ in there))
+
+        goal, crates = 30, 10
+        there, back = [(day, crates) for day in (1, 3, 5)], [(day, crates) for day in (2, 4)]
+        arrived = reached(there, back)
+        self.assertEqual([reached(there, []), arrived, reached(there[:1], [(9, crates)])], [goal, crates, crates])
+        self.has("607", "What is undone within the idle limit ([318]) is no result: crates that go back, plates that are taken apart again, guests who get their money back.")
+        self.has("607", f"An order has to bring {goal} crates to Borealis. It takes the same {crates} crates there three times and back twice. "
+                 f"{len(there)} × {crates} − {len(back)} × {crates} = {arrived} crates have arrived, and {goal} − {arrived} = {goal - arrived} are missing.")
 
     def test_607_a_loss_belongs_to_what_it_came_from(self):
         bought, brings, sold = 100, 40, 50
@@ -2183,7 +2209,7 @@ class Examples(Text):
         sale, nothing = [("independent", 50, None)], []
         for rests, again, missing in (("Unpriced goods", at_worst(sale, [("unpriced", 0, 60)]), at_worst(sale, [("unpriced", 0, None)])),
                                       ("A sale to a related or unknown party above the independent price", at_worst([("related", 60, 35)], nothing), at_worst([("unknown", 60, None)], nothing)),
-                                      ("Goods that a related party sold below the independent price", at_worst(sale, [("related", 10, 60)]), at_worst(sale, [("related", 10, None)]))):
+                                      ("Goods that a related party sold or brought in below the independent price", at_worst(sale, [("related", 10, 60)]), at_worst(sale, [("related", 10, None)]))):
             row = next(row for head, rows in tables(self.rules["607"]) if head[0] == "The margin rests on" for row in rows if row[0].startswith(rests))
             self.assertEqual((again, missing), (35, 0) if "sale to" in rests else (-10, -math.inf))
             self.assertEqual(row[2], "The sale brings nothing" if "sale to" in rests else "The cost has no limit")

@@ -749,11 +749,15 @@ class Reports(Books):
         return self.takes(limits={**{f"{name}Ms": str(many * DAY) for name, many in days.items()}, **({"reason": reason} if reason else {})})
 
     def test_206_how_long_evidence_may_stay_fresh(self):
-        self.says(206, "The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.")
+        self.says(206, "The limit of age is one day. The policy may set up to three days with a reason that is printed, and never less than one.")
         why = "Counted by hand twice a week"
-        self.assertEqual([self.lasts(), self.lasts(fresh=0), self.lasts(why, fresh=3)], [True] * 3)
+        self.assertEqual([self.lasts(), self.lasts(why, fresh=3)], [True] * 2)
         self.assertEqual([self.lasts(idle=8), self.lasts(why, idle=30), self.lasts(why, idle=31)], [False, True, False])
-        self.settles("D45", [self.lasts(fresh=2), self.lasts(why, fresh=365)], [False, False])
+        self.says(318, "Where a rule looks for what comes back ([308], [312], [317]) or came in late ([805]), the limit is never less than 7 days.")
+        minute = {"idleMs": str(HOUR // 60)}
+        self.close(begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200), buy("b", 3 * DAY, "plate", 10, 210), count("c", 7 * DAY, 990), limits=minute)
+        round_trip = [self.net(), self.earned("sales")]
+        self.settles("D45", [self.lasts(fresh=2), self.lasts(why, fresh=365), self.lasts(fresh=0), round_trip, self.one_night(limits=minute)], [False] * 3 + [[-cr(10), 0], [cr(100 + 500 - 300 - 500)] * 2])
 
     def test_801_found_at_the_close(self):
         self.says(801, "Until that write-down is booked, the profit is 20 cr at best and 20 − 12 = 8 cr at worst. Booked with the time of the end, it is 8 cr.")
@@ -1167,18 +1171,23 @@ class Reports(Books):
         self.assertEqual([self.shop("stranger-1", "8.75"), self.shop("stranger-1", "11.25"), self.shop("stranger-1")], ["unknown", "pays", "unknown"])
         self.settles("D23", [self.answer("earned")["low"], self.answer("without-friends")["low"]], [str(cr(20)), "0"])
 
-    def favor(self, party, *asks, far=()):
-        self.close(begins(1000), buy("b", HOUR, "water", 10, 10, party=party), sell("s", DAY, "water", 10, 50, purpose="guest-water"), count("c", 7 * DAY, 1000 - 10 + 50),
+    def favor(self, party, *asks, far=(), given=False):
+        came = event("b", "gain", HOUR, {"how": "contributed", "goods": [goods("water", 10, 10)]}, place="aurora", party=party) if given else buy("b", HOUR, "water", 10, 10, party=party)
+        self.close(begins(1000), came, sell("s", DAY, "water", 10, 50, purpose="guest-water"), count("c", 7 * DAY, 1000 - 10 * (not given) + 50),
                    purposes=[purpose("guest-water", "standing", "earn")], quotes=[quote("water", "ask", ask, 10, HOUR) for ask in asks] + [quote("water", "ask", ask, 10, HOUR, "quarry") for ask in far])
         return self.verdict("guest-water")
 
     def test_607_a_favor_of_a_friend(self):
-        self.says(607, "at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.", "The independent ask when they were bought | The cost has no limit |")
+        self.says(607, "at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.", "The independent ask when they came | The cost has no limit |",
+                  "It is the same if the friend gives the water, with a receipt for 10 cr.")
         self.says(805, "A low price that it asked opens no answer")
         self.assertEqual([self.favor("pilot-5", 6), self.favor("pilot-5", 4), self.favor("pilot-5")], ["unknown", "pays", "unknown"])
         self.assertEqual([self.favor("stranger-1", 6), self.favor("vega", 6)], ["pays", "pays"])
-        self.favor("pilot-5", 6)
-        self.settles("D44", [self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], [str(-cr(10)), -cr(10)])
+        found = []
+        for given in (False, True):
+            verdict = self.favor("pilot-5", 6, given=given)
+            found.append([verdict, self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")])
+        self.settles("D44", found, [["unknown", str(-cr(10)), -cr(10)]] * 2)
 
     def test_607_a_favor_beside_a_cheaper_place(self):
         self.says(403, "For a purchase, the asks at its place first, and those of other places for the units that are left", "The friend gave 10 × 6 − 10 = 50 cr.")
@@ -1465,10 +1474,10 @@ class Reports(Books):
         self.close(begins(100, goods("plate", 10, 100, place="aurora")), *seen)
         self.assertEqual([int(self.answer("solvent")["low"]), self.statement["status"]], [cr(100), "closed"])
 
-    def one_night(self, *more, known=8, party="pilot-5", word="contributed"):
+    def one_night(self, *more, known=8, party="pilot-5", word="contributed", **choices):
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")]})
         paid = event("in", "collect", 7 * DAY - HOUR, {"from": [line(word, 500)], "to": [CASH]}, party=party)
-        self.close(first, paid, count("c", 7 * DAY, 600), *more, period={"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(known * DAY)})
+        self.close(first, paid, count("c", 7 * DAY, 600), *more, period={"fromMs": "0", "toMs": str(7 * DAY), "knownByMs": str(known * DAY)}, **choices)
         return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
 
     def test_805_paid_in_at_the_last_moment(self):
