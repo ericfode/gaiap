@@ -375,6 +375,7 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 | Since when is this party independent, and what shows it? | The policy names one kind for each party, without a date or a record |
 | Would the stock still bring what it cost? | A verdict looks at what was sold. `gaiap close` holds stock for sale against the bids ([306](../STANDARD.md#306--stock-for-use-and-stock-for-sale)) |
 | Does this work bring enough for an hour? | Only if the policy sets `limits.perHour`. The report repeats the limits it used |
+| What does this pilot hold? | Only if the policy lists the wallets, lockers and ships of the pilot as places below the pilot's name ([1009](../STANDARD.md#1009--members)). Until then `capital` is `null` in the cut by pilot |
 
 ## The exact rules
 

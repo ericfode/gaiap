@@ -484,6 +484,16 @@ def repeated(seed, journal, rules):
                 journal.rows.pop()
 
 
+def lockers(seed, rules):
+    r = random.Random(f"lockers {seed}")
+    for row in rules["places"] if r.random() < 0.6 else ():
+        row["parent"] = r.choice((None, None, *PILOTS[:3], "pilot-9"))
+    if r.random() < 0.3:
+        rules["places"].append({"id": r.choice(PILOTS[:3]), "parent": "aurora", "kind": "ship"})
+    if r.random() < 0.3:
+        rules["parties"].append({"id": "pilot-9", "kind": "member"})
+
+
 def book(seed, size=60, only=None, weeks=True):
     world, journal = World(seed), Journal()
     r, stop = world.r, 100
@@ -521,4 +531,5 @@ def book(seed, size=60, only=None, weeks=True):
     if weeks:
         slower(seed, journal, rules)
     repeated(seed, journal, rules)
+    lockers(seed, rules)
     return journal, rules

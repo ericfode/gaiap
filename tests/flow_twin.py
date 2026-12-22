@@ -1266,13 +1266,26 @@ class Twin:
             for move in entry.moves:
                 held[move.source] -= move.amount * (self.stop - entry.time)
                 held[move.target] += move.amount * (self.stop - entry.time)
+        owners = self.lockers()
+        for pilot in set(owners.values()):
+            out["pilot"][pilot]["placed"] = 1
         for sums, side in ((self.balances()[1], "capital"), (held, "average")):
             for cell, amount in sums.items():
                 for name, mark in CUTS.items() if about(cell).element == "Asset" and amount else ():
-                    out[name][getattr(cell, mark)][side] += amount
+                    out[name][owners.get(cell.place) if name == "pilot" else getattr(cell, mark)][side] += amount
         for row in (row for rows in out.values() for row in rows.values() if "average" in row):
             row["average"] = nearest(abs(row["average"]), 1, span) * (1 if row["average"] > 0 else -1)
         return {name: {key: filled(row) for key, row in rows.items()} for name, rows in out.items()}
+
+    def lockers(self):
+        pilots = {cell.actor for cell in self.every} | {entry.at["actor"] for entry in self.entries} | {row["id"] for row in self.policy["parties"] if row["kind"] == "member"}
+        above, out = {row["id"]: row["parent"] for row in self.policy["places"]}, {}
+        for place in above:
+            chain = [place]
+            while above.get(chain[-1]) and above[chain[-1]] not in chain:
+                chain.append(above[chain[-1]])
+            out.update({place: name for name in chain[::-1] if name in pilots})
+        return out
 
     def charges(self):
         direct, early = (defaultdict(lambda: [0, 0]) for _ in range(2))
@@ -1603,7 +1616,8 @@ def told(page):
         "late": {name: (int(gap["low"]), int(gap["high"]), frozenset(gap["entries"])) for name, row in works.items() for gap in row["range"]["gaps"] if gap["what"] == "late-receipts"},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
-        "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital", "average")}) for row in cut["rows"]} for cut in page["cuts"]},
+        "cuts": {cut["by"]: {row["id"]: filled({"placed": int(cut["by"] == "pilot" and row["id"] is not None and row["capital"] is not None),
+            **{key: int(row[key] or 0) for key in ("back", "used", "lost", "unexplained", "workMs", "capital", "average")}}) for row in cut["rows"]} for cut in page["cuts"]},
         "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
             **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")},
             "toOfficer": {fee["officer"]: (int(fee["amount"]), int(fee["timeMs"])) for fee in row["authority"]["toOfficer"]}} for name, row in works.items() if row["authority"]},

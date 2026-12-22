@@ -88,6 +88,7 @@ pub fn prepare(journal: &mut Journal, policy: &Policy) {
     for (_, own) in SHARED { journal.names.intern(own); }
     journal.names.intern("count");
     for purpose in &policy.purposes { journal.names.intern(&purpose.id); }
+    for party in &policy.parties { if party.kind == "member" { journal.names.intern(&party.id); } }
     let units: BTreeSet<Sym> = journal.cells.iter().map(|cell| cell.unit).collect();
     for unit in units {
         let text = journal.text(unit).to_string();

@@ -1272,6 +1272,25 @@ class Standard(Case):
         self.assertEqual({name: cuts["item"][name][1] for name in ("dock", "water")}, {"dock": 1500, "water": 800})
         self.assertEqual(cuts["party"], {"guest": (155, 155), None: (-100, 2305)})
 
+    def test_what_a_pilot_holds_is_unknown_unless_the_policy_lists_their_places(self):
+        books = Desk(1000)
+        for place, amount in (("wallet-1", 400), ("locker-4", 60)):
+            books.add(f"open-{place}", 0, "open", f"place={place}", f"cr {amount} equity:opening > asset:cash")
+        books.add("open-bill", 0, "open", "party=vega", "cr 200 equity:opening > asset:receivable lot=bill-1")
+        books.add("supply", 84, "buy", "place=hold-1 purpose=store party=vega actor=pilot-1", "cr 100 asset:cash place=treasury > asset:stock item=water\nitem:water 5 in:bought > held:free")
+        for pilot in ("pilot-2", "pilot-3"):
+            books.add(f"work-{pilot}", 84, "work", f"place=aurora purpose=store actor={pilot}", f"ms {HOURS} time:available > time:work")
+        rules = policy([purpose("store", None, "support")], parties=[("pilot-4", "member"), ("pilot-5", "member")])
+        rules["places"] += [{"id": name, "parent": parent, "kind": "account"} for name, parent in (("wallet-1", "pilot-1"), ("hold-1", "ship-1"), ("ship-1", "pilot-1"),
+            ("pilot-1", "pilot-2"), ("pilot-2", None), ("locker-4", "pilot-4"), ("locker-5", "pilot-5"))]
+        page = self.flows(books, rules)
+        cuts = {cut["by"]: {row["id"]: (row["capital"], row["average"]) for row in cut["rows"]} for cut in page["cuts"]}
+        self.assertEqual(cuts["pilot"], {"pilot-1": ("500", "450"), "pilot-2": ("0", "0"), "pilot-3": (None, None), "pilot-4": ("60", "60"), "pilot-5": ("0", "0"), None: ("1100", "1150")})
+        self.assertEqual({name: cuts["place"][name] for name in ("wallet-1", "hold-1", "locker-4", "treasury")}, {"wallet-1": ("400", "400"), "hold-1": ("100", "50"), "locker-4": ("60", "60"), "treasury": ("900", "950")})
+        few = json.loads(answer(*self.files(books, rules), "--rows", "3"))
+        [cut] = of(few["cuts"], by="pilot")
+        self.assertEqual([(row["id"], row["capital"], row.get("merged")) for row in cut["rows"]], [("pilot-2", "0", None), ("pilot-3", None, None), (None, "1660", "4")])
+
     def test_work_that_only_one_pilot_does_is_marked(self):
         books = Desk()
         for name, hour, about, hours in (("old-help", 20, "purpose=watch actor=pilot-2", 5), ("watch", 30, "purpose=watch actor=pilot-1", 4), ("haul", 31, "purpose=haul actor=pilot-1", 3),

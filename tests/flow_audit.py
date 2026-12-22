@@ -159,8 +159,11 @@ def cuts_agree(page):
     result = total(page["purposes"], "result")
     for cut in page["cuts"]:
         need(total(cut["rows"], "result") == result, "the cut by", cut["by"], "gives", total(cut["rows"], "result"), "not", result)
-    need(len({total(cut["rows"], "capital") for cut in page["cuts"]}) == 1, "the cuts tie up different amounts")
-    lay = [(total(cut["rows"], "average"), len(cut["rows"])) for cut in page["cuts"]]
+    known = {cut["by"]: [row for row in cut["rows"] if row["capital"] is not None] for cut in page["cuts"]}
+    need(all((row["capital"] is None) == (row["average"] is None) and (row["id"] or row["capital"]) for cut in page["cuts"] for row in cut["rows"]), "a cut says half of what somebody holds")
+    need(all(len(known[cut["by"]]) == len(cut["rows"]) or cut["by"] == "pilot" for cut in page["cuts"]), "only what a pilot holds may be unknown")
+    need(len({total(rows, "capital") for rows in known.values()}) == 1, "the cuts tie up different amounts")
+    lay = [(total(rows, "average"), len(rows)) for rows in known.values()]
     need(all(2 * abs(one - other) <= many + few for one, many in lay for other, few in lay), "the cuts tie up different averages", lay)
 
 

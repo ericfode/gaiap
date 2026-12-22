@@ -191,7 +191,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends`. Goods that are set aside in a pool stand there as `free` |
 | `purposes` | purpose in the policy or in the journal. `unassigned` is what names none | See below |
 | `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `purposes` are those it worked for. `alone` means that nobody else is named in the entries of that purpose. `back` and `cost` are of the entries that name the pilot |
-| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost, and `average` what it had there on average over the period. `id` is `null` for what names none |
+| `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost, and `average` what it had there on average over the period. A pilot has what lies in the places that the policy lists under the name of the pilot or below it. If it lists none, both are `null` and the amount stands with what names none. `id` is `null` for what names none |
 | `findings` | leak, the largest share first | See below |
 | `attributed` | `costs`, `hours`, `sales`, `trips` and `assets` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind, trips that name a `ship`, and the cost of ships, machines and buildings of a kind whose `use` the books name |
 | `checks` | sum that must meet | [Checks](flows.md#checks) |

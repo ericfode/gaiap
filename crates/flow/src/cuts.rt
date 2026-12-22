@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
-use ledger::model::Sym;
+use ledger::model::{NONE, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::acts::near;
@@ -11,6 +11,7 @@ use crate::scope::Scope;
 use crate::totals::Check;
 
 const SIDES: [(&str, &str, char); 4] = [("place", "cut-by-place", 'p'), ("pilot", "cut-by-pilot", 'a'), ("item", "cut-by-item", 'i'), ("party", "cut-by-party", 'w')];
+const PILOT: usize = 1;
 
 #[derive(Debug, Clone)]
 struct Slice {
@@ -21,6 +22,7 @@ struct Slice {
     worked: i128,
     capital: i128,
     held: i128,
+    placed: bool,
     refs: Refs,
 }
 
@@ -28,8 +30,13 @@ pub struct Cuts {
     sides: Vec<BTreeMap<Sym, Slice>>,
 }
 
+struct Places {
+    owners: BTreeMap<Sym, Sym>,
+    pilots: BTreeSet<Sym>,
+}
+
 impl Slice {
-    fn new() -> Slice { Slice { back: 0, used: 0, lost: 0, unexplained: 0, worked: 0, capital: 0, held: 0, refs: Refs::new() } }
+    fn new() -> Slice { Slice { back: 0, used: 0, lost: 0, unexplained: 0, worked: 0, capital: 0, held: 0, placed: false, refs: Refs::new() } }
 
     fn result(&self) -> i128 { self.back - self.used - self.lost - self.unexplained }
 
@@ -41,16 +48,45 @@ impl Slice {
         self.worked += other.worked;
         self.capital += other.capital;
         self.held += other.held;
+        self.placed |= other.placed;
         self.refs.join(&other.refs, most);
     }
 
     fn row(&self, scope: &Scope, id: J, merged: usize) -> J {
+        let known = |amount: i128| if self.placed { big(amount) } else { J::Null };
         let mut out = vec![("id", id), ("back", big(self.back)), ("used", big(self.used)), ("lost", big(self.lost)), ("unexplained", big(self.unexplained)),
-            ("result", big(self.result())), ("capital", big(self.capital)),
-            ("average", big(near(self.held, span(scope)).unwrap_or(0))), ("workMs", big(self.worked))];
+            ("result", big(self.result())), ("capital", known(self.capital)),
+            ("average", known(near(self.held, span(scope)).unwrap_or(0))), ("workMs", big(self.worked))];
         if merged > 0 { out.push(("merged", big(merged as i128))); }
         out.extend(self.refs.shown(scope));
         obj(out)
+    }
+}
+
+impl Places {
+    fn new(scope: &Scope) -> Places {
+        let (policy, find) = (scope.policy, |text: &str| scope.journal.names.find(text).unwrap_or(NONE));
+        let mut names: BTreeSet<Sym> = policy.parties.iter().filter(|party| party.kind == "member").map(|party| find(&party.id)).collect();
+        for cell in &scope.journal.cells { names.insert(cell.at.actor); }
+        for rank in 0..scope.order.len() { names.insert(scope.entry(rank).at.actor); }
+        names.remove(&NONE);
+        let parents: BTreeMap<&str, &str> = policy.places.iter().filter_map(|place| Some((place.id.as_str(), place.parent.as_deref()?))).collect();
+        let mut out = Places { owners: BTreeMap::new(), pilots: BTreeSet::new() };
+        for place in &policy.places {
+            let mut at = place.id.as_str();
+            for _ in 0..=policy.places.len() {
+                let pilot = find(at);
+                if names.contains(&pilot) {
+                    out.owners.insert(find(&place.id), pilot);
+                    out.pilots.insert(pilot);
+                    break;
+                }
+                let Some(up) = parents.get(at) else { break };
+                at = up;
+            }
+        }
+        out.owners.remove(&NONE);
+        out
     }
 }
 
@@ -95,15 +131,19 @@ pub fn gather(scope: &Scope, sums: &[Sums]) -> Cuts {
             }
         }
     }
+    let places = Places::new(scope);
+    for pilot in &places.pilots { sides[PILOT].entry(*pilot).or_insert_with(Slice::new); }
     for (cell, held) in held(scope, sums).into_iter().enumerate() {
         let closing = sums[cell].closing();
         if scope.class(cell as u32).element != Element::Asset || closing == 0 && held == 0 { continue; }
         for at in 0..SIDES.len() {
-            let slice = sides[at].entry(scope.own(cell as u32, SIDES[at].2)).or_insert_with(Slice::new);
+            let own = if at == PILOT { places.owners.get(&scope.own(cell as u32, 'p')).copied().unwrap_or(NONE) } else { scope.own(cell as u32, SIDES[at].2) };
+            let slice = sides[at].entry(own).or_insert_with(Slice::new);
             slice.capital += closing;
             slice.held += held;
         }
     }
+    for at in 0..SIDES.len() { for (name, slice) in &mut sides[at] { slice.placed = at != PILOT || name.is_none() || places.pilots.contains(name); } }
     Cuts { sides }
 }
 
