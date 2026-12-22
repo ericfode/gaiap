@@ -135,7 +135,8 @@ class Scene(Losses, Jobs):
         word, party = CLAIMS[way, early], self.partner
         claim = {"as": word, "lot": f"{'purchase' if way < 0 else 'sale'}:{self.fact.id}", **({"party": party} if party else {}), "amount": one["amount"]}
         kind = "apply" if one["as"] == "gap" else "pay" if way < 0 else "collect"
-        self.put(word, kind, dict(zip(("from", "to"), ([one], [claim])[::-way])), when=at, party=party)
+        there = {"place": self.story.lots[one["lot"]].place} if "lot" in one else {}
+        self.put(word, kind, dict(zip(("from", "to"), ([one], [claim])[::-way])), when=at, party=party, **there)
         return dict(claim)
 
     def cash(self, parts):
@@ -180,6 +181,10 @@ class Scene(Losses, Jobs):
             account = f"asset:escrow:pilot:{pair.pilot}" if pair.unit == "cr" else f"stock:market_escrow:{pair.pilot}:{self.base}:{pair.unit[5:]}"
             return story.at(account, pair.unit, fact, pair.pilot)
 
+        for word, way in ("set", 1), ("unset", -1):
+            for pair, where in self.words[word]:
+                story.early(where, pair.unit, way * pair.amount * where.offered)
+            self.words[word] = [part for part in self.words[word] if not part[1].offered]
         levied = 0
         for word in "set", "levy":
             for pair, _ in self.words.pop(word, []):
@@ -190,6 +195,8 @@ class Scene(Losses, Jobs):
                 else:
                     levied += pair.amount
                     story.veiled[lot.key, "cr"] += pair.amount
+        earlier = any(fact.before(fill) for fill in fact.fills)
+        self.taxes(earlier)
         ends, passes, self.passes = {}, self.passes, []
         for pair in passes:
             part = self.within(ends, pair.source, pair, pair.sink, pair.amount)
@@ -210,7 +217,17 @@ class Scene(Losses, Jobs):
                 self.words["missing"].append((pair, end.purse))
                 story.early(end.lot, "cr", -end.most)
         self.offered(levied)
-        self.words["buy"] = [(pair._replace(amount=pair.amount + story.taxed(fact, where, pair.amount, pair.deal)), where) for pair, where in self.words["buy"]]
+        self.taxes(not earlier)
+
+    def taxes(self, now):
+        if now:
+            self.words["buy"] = [(pair._replace(amount=pair.amount + self.story.taxed(self.fact, where, pair.amount, pair.deal)), where) for pair, where in self.words["buy"]]
+            paid = [number for number, (_, where) in enumerate(self.words["buy"]) if where.bids]
+            if paid and self.fact.revoked:
+                pair, lot = self.words["buy"][paid[-1]]
+                more = sum(self.story.corrected(lot.lot, self.fact))
+                self.words["buy"][paid[-1]] = pair._replace(amount=pair.amount - more), lot
+                self.story.veiled[lot.key, "cr"] += more
 
     def within(self, ends, lot, pair, where, has):
         if lot.key not in ends:
@@ -228,17 +245,18 @@ class Scene(Losses, Jobs):
             self.put("less", "post", {"moves": moves, "note": "What this offer gave back shows that its fills took less tax than estimated"})
 
     def offered(self, levied):
-        story, fact, name, sums = self.story, self.fact, self.fact.named("order_id"), collections.Counter()
+        story, fact, name, sums, lots = self.story, self.fact, self.fact.named("order_id"), collections.Counter(), {}
         for pair in self.passes:
             for where, way in (pair.sink, 1), (pair.source, -1):
                 if where.bids:
                     sums[where.key] += way * pair.amount
+                    lots[where.key] = where
         for pair, where in self.words["spend:fee"]:
             if where.bids:
                 sums[where.key] -= pair.amount
         for key, put in sums.items():
             lot, left = key[2], put
-            taxed = story.reprice(lot, fact, put)
+            taxed, gone = story.reprice(lot, fact, put) or (None, {})
             back = 0 if taxed is None else levied - taxed
             if taxed is None and put > 0:
                 waits = list(fact.waiting())
@@ -251,15 +269,32 @@ class Scene(Losses, Jobs):
                     story.offer(lot, order, worth, tax)
                 story.offer(lot, order, 0, left)
             elif taxed is None:
-                told = [story.withdrawn(lot, order, amount) for order, amount in fact.returned()] or [(story.share(lot, name, -put, True), 0)]
-                back, kept = map(sum, zip(*told))
+                told = [(order, *story.withdrawn(lot, fact, order, amount)) for order, amount in fact.returned()]
+                back, kept = (sum(one[at] for one in told) for at in (1, 2)) if told else (story.share(lot, name, -put, True), 0)
+                gone = {order: offer for order, _, _, offer in told if any(offer.waits)}
                 if kept:
-                    where = next(pair.source for pair in self.passes if pair.source.key == key)
-                    self.words["spend:fee"].append((Pair("cr", kept, where, story.at(FEE, "cr", fact, self.pilot), None, None, None), where))
+                    self.words["spend:fee"].append((Pair("cr", kept, lots[key], story.at(FEE, "cr", fact, self.pilot), None, None, None), lots[key]))
                     story.veiled[key, "cr"] -= kept
+            self.owed(lots[key], gone)
             if lot != "bids:faction":
                 story.ahead[key, "cr"] += back
                 story.veiled[key, "cr"] -= back
+
+    def owed(self, lot, offers):
+        story, worth, tax = self.story, *(sum(offer.waits[at] for offer in offers.values()) for at in (0, 1))
+        hidden, rest, left = tax * (lot.lot != "bids:faction"), [], worth + tax
+        left -= hidden
+        for pair, where in self.words["missing"] if offers else ():
+            part = min(left, pair.amount) if (where.key, pair.unit) == (lot.key, "cr") else 0
+            left -= part
+            rest += [(pair._replace(amount=pair.amount - part), where)] * (pair.amount > part)
+        if offers:
+            self.words["missing"] = rest
+            story.early(lot, "cr", -left)
+            story.veiled[lot.key, "cr"] -= hidden
+            gap, = story.unknown(self.fact, "missing", [(lot, "cr", worth + tax)], self.dims(), slot="missing/offer")
+            prices = {name: old for name, old, _ in self.fact.repriced()}
+            story.unpaid.update({order: (offer, gap, prices.get(order)) for order, offer in offers.items()})
 
     def custody(self):
         story, fact = self.story, self.fact
@@ -279,6 +314,7 @@ class Scene(Losses, Jobs):
             self.story.lots[lot] = Plant(item)
         self.swapped(party)
         goods, paid = self.split("buy")
+        paid += self.prepaid(goods)
         if goods and paid:
             self.put("buy", "buy", {"goods": self.goods(goods, 1), "by": self.money(paid, -1)}, party=party)
         elif goods and self.fact.proven("cost") == 0:
@@ -295,6 +331,18 @@ class Scene(Losses, Jobs):
         goods, got = self.split("sell")
         self.sold(goods, got, charge, party)
         self.handed(self.words.pop("handed", []), party)
+
+    def prepaid(self, goods):
+        paid = []
+        for fill in self.fact.fills if goods else ():
+            if self.deal in (None, self.story.deal(self.fact, fill)) and (owing := self.story.owing(fill)):
+                offer, gap = owing
+                amount = min(fill.worth + offer.last(fill.worth), gap.left)
+                gap.left -= amount
+                where = gap.where.explaining(gap)
+                where.role = "gap"
+                paid.append((Pair("cr", amount, where, None, None, None, None), where))
+        return paid
 
     def swapped(self, party):
         if self.fact.causes & {ACCEPTED, "trade_complete"} and all(any(pair.unit != "cr" for pair, _ in self.words[word]) for word in MARKET):
@@ -366,10 +414,11 @@ class Scene(Losses, Jobs):
 
     def unshown(self, unit, units, sale):
         story, item = self.story, unit[5:]
-        lines, when = self.spotted("missing", unit, {f"hold:{sale.pilot}"}, units)
+        lines, when = self.spotted("missing", unit, {f"hold:{sale.pilot}", f"asks:{self.base}:{sale.pilot}"}, units)
         if lines:
             return [], lines, when
-        for account in (f"stock:pilot_cargo:{sale.pilot}:{item}", f"stock:market_escrow:{sale.pilot}:{self.base}:{item}"):
+        accounts = f"stock:pilot_cargo:{sale.pilot}:{item}", f"stock:market_escrow:{sale.pilot}:{self.base}:{item}"
+        for account in accounts[::-1 if any(fill.own and fill.order for fill in self.fact.fills) else 1]:
             where = story.at(account, unit, self.fact, sale.pilot)
             has = story.lots[where.lot].holds[unit] if where.lot in story.lots else 0 if where.lot else story.free[where.place, unit]
             if has >= units:

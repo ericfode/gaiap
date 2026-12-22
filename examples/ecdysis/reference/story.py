@@ -1,10 +1,10 @@
 """Tells what every fact did as gaiap events, one fact after the other, with a small shadow of the books."""
 import collections
 
-from export import DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
+from export import CANCEL, DAY, REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet, deaths
 from late import Recall
-from pairs import CREDIT, NOBODY, Ending, Gap, Lot, Offer, Plant, add, cell, line, met, nearest, pairs
+from pairs import CREDIT, NOBODY, Ending, Gap, Lot, Offer, Pair, Plant, add, cell, line, met, nearest, pairs
 from rows import about, centi, need
 from said import MARKET, TICK, Hearing
 from scene import Scene
@@ -12,6 +12,7 @@ from trips import Trips
 
 FUELED = "fuel from another ship"
 FACTION = "treasury"
+MIXED = "one reading shows several trades, and their messages do not explain what moved"
 Trade = collections.namedtuple("Trade", "fact side who named offer goods cash spots")
 
 
@@ -23,9 +24,13 @@ class Story(Hearing, Recall):
         self.gifts, self.travels, self.doubted, self.counted, self.ended = collections.defaultdict(list), [], {}, set(), {}
         self.heard, self.hears, self.delivered, self.rests = collections.Counter(), 0, collections.Counter(), collections.defaultdict(list)
         self.bids, self.veiled, self.nameless = collections.defaultdict(collections.OrderedDict), collections.Counter(), set()
+        self.revoked, self.unpaid, self.news = {}, {}, collections.defaultdict(list)
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs, self.deaths = {}, deaths(self.facts)
+        for fact in self.facts:
+            for order in {fill.order for fill in fact.fills} | {order for order, _, _ in fact.repriced()} | fact.revoked:
+                self.news[order].append(fact)
         for fact in self.facts:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             rows = pairs(export.register, fact, legs, self.marks)
@@ -105,29 +110,67 @@ class Story(Hearing, Recall):
 
     def reprice(self, lot, fact, put):
         rows = [(order, old, new, self.bids[lot][order]) for order, old, new in fact.repriced() if order in self.bids[lot]]
-        taxes = [nearest(offer.waits[1], new, old) - offer.waits[1] for _, old, new, offer in rows]
-        prices = [offer.waits[0] * new // old - offer.waits[0] for _, old, new, offer in rows]
-        rest = put - sum(prices) - sum(taxes)
-        if not rows or abs(rest) > sum(CREDIT * (offer.fills + 1) * (old + new) // old for _, old, new, offer in rows):
+        loose = sum(CREDIT * (offer.fills + 1) * (old + new) // old for _, old, new, offer in rows)
+        gone = next((units for units in self.unheard(fact, rows, put) if abs(put - sum(map(sum, self.moved(rows, units)))) <= loose), None)
+        if gone is None:
             return None
-        taxes[-1] += rest
-        for (order, *_), worth, tax in zip(rows, prices, taxes):
+        moves, missing = self.moved(rows, gone), {}
+        moves[-1][1] += put - sum(map(sum, moves))
+        for (order, old, _, offer), (worth, tax) in zip(rows, moves):
+            if gone:
+                missing[order] = Offer(gone * old, offer.fill(gone * old))
             self.offer(lot, order, worth, tax)
-        return sum(taxes)
+        return sum(tax for _, tax in moves), missing
+
+    @staticmethod
+    def moved(rows, gone):
+        moves = []
+        for _, old, new, offer in rows:
+            worth, tax = offer.waits
+            rest = worth - gone * old, tax - nearest(tax, gone * old, worth or 1)
+            moves.append([rest[0] * new // old - rest[0], nearest(rest[1], new, old) - rest[1]])
+        return moves
+
+    def unheard(self, fact, rows, put):
+        if len(rows) == 1:
+            order, old, new, offer = rows[0]
+            worth, tax = offer.waits
+            units, left = worth // old, nearest(abs(put) * worth, 1, abs(new - old) * (worth + tax) or 1)
+            guesses = [units - one for one in (left, left - 1, left + 1) if (put > 0) == (new > old)]
+            yield from (gone for gone in (self.later(fact, order, old), 0, *guesses) if gone == 0 or 0 < gone < units)
+        elif rows:
+            yield 0
+
+    def later(self, fact, order, price=None):
+        units = 0
+        for one in self.news[order]:
+            if one.order() > fact.order():
+                units += sum(fill.units for fill in one.fills if fill.order == order and price in (None, fill.worth // (fill.units or 1)))
+                if order in one.revoked or order in {name for name, _, _ in one.repriced()}:
+                    break
+        return units
+
+    def corrected(self, lot, fact):
+        told = {fill.order for fill in fact.fills if fill.side == "buy" and fact.before(fill)}
+        for order, back in fact.returned():
+            if order in told and order in self.bids[lot]:
+                more = self.bids[lot][order].over(back)
+                self.offer(lot, order, 0, more)
+                yield more
 
     def ending(self, lot, fact):
         offers = [(self.bids[lot.lot].get(order), back) for order, back in fact.returned()] if lot.bids else []
         return Ending(lot, offers) if offers and all(offer for offer, _ in offers) else None
 
-    def withdrawn(self, lot, order, amount):
+    def withdrawn(self, lot, fact, order, amount):
         offer = self.bids[lot].get(order, Offer(0, 0))
         worth, tax = offer.waits
-        if not offer.worth or amount - offer.over(amount) != worth + tax:
-            if amount < worth + tax:
-                self.notes["an offer that was called off gave back less than the books still held for it"] += 1
-            return self.share(lot, order, amount, True), 0
+        if not offer.worth:
+            return self.share(lot, order, amount, True), 0, offer
+        if amount - offer.over(amount) != worth + tax or amount < worth + tax and self.later(fact, order):
+            return self.share(lot, order, amount, True), 0, self.bids[lot].pop(order)
         del self.bids[lot][order]
-        return min(amount - worth, tax), max(-offer.over(amount), 0)
+        return min(amount - worth, tax), max(-offer.over(amount), 0), Offer(0, 0)
 
     def share(self, lot, order, part, gross=False):
         bids, total = self.bids[lot], 0
@@ -149,12 +192,16 @@ class Story(Hearing, Recall):
             return 0
         total, own = 0, where.lot != "bids:faction"
         for fill in fact.fills:
-            if (fill.side, fill.own) == ("buy", own) and deal in (None, self.deal(fact, fill)):
+            if (fill.side, fill.own) == ("buy", own) and deal in (None, self.deal(fact, fill)) and not self.owing(fill):
                 part = min(amount, fill.worth)
                 amount, total = amount - part, total + self.share(where.lot, fill.order, part)
         total += self.share(where.lot, None, amount)
         self.veiled[where.key, "cr"] -= total
         return total
+
+    def owing(self, fill):
+        offer, gap, price = self.unpaid.get(fill.order, (None, None, None))
+        return (offer, gap) if fill.side == "buy" and gap and gap.left and price in (None, fill.worth // (fill.units or 1)) else None
 
     def explained(self, where, unit, amount):
         ahead = self.ahead[where.key, unit]
@@ -165,13 +212,22 @@ class Story(Hearing, Recall):
     def tell(self, fact):
         if fact.id.startswith("station-storage:"):
             self.counted.add(fact.id.split(":", 1)[1].rsplit(":", 2)[0])
+        for order in fact.revoked:
+            self.revoked.setdefault(order, fact.at)
         left, boarded = self.fleet.board(fact)
         told = [pair._replace(source=self.fleet.fitted(pair.source, boarded), sink=self.fleet.fitted(pair.sink, left)) for pair in self.unloaded(fact)]
+        told = list(self.foreseen(fact, told))
+        if fact.id in self.nameless:
+            if self.beyond(fact, told):
+                self.notes[MIXED] += 1
+            else:
+                self.nameless.remove(fact.id)
         for pair in told:
             for where, way in ((pair.sink, 1), (pair.source, -1)):
                 if where.early:
                     self.early(where, pair.unit, way * pair.amount)
-        told = [pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key]
+        past = {self.deal(fact, fill) for fill in fact.fills if fact.before(fill)}
+        told = sorted((pair for pair in self.cleared(fact, told) if pair.source.key != pair.sink.key), key=lambda pair: pair.deal not in past)
         only, scenes, once = self.only(told), collections.OrderedDict(), fact.id in self.deaths or fact.did(SCRAPPED) or fact.did(REFITTED)
         for pair in told:
             scenes.setdefault((only if once and not pair.deal else pair.order or only, pair.deal), []).append(pair)
@@ -182,20 +238,52 @@ class Story(Hearing, Recall):
         for key, part in scenes.items():
             Scene(self, fact, *key, part, key == main).tell()
 
+    def foreseen(self, fact, told):
+        due, shown = self.drained(fact, {pair.deal for pair in told}), collections.Counter()
+        for pair in told:
+            for where, other, way in (pair.sink, pair.source, 1), (pair.source, pair.sink, -1):
+                own = min(due[where.lot, pair.unit, pair.deal], pair.amount) if way < 0 and not other.held else 0
+                due[where.lot, pair.unit, pair.deal] -= own
+                if (where.open or where.offered) and not where.early and not other.held and self.market(fact, pair)[1] in MARKET:
+                    pair = pair._replace(amount=own + abs(self.explained(where, pair.unit, way * (pair.amount - own))))
+            shown[pair.source.lot, pair.unit] += pair.amount
+            has = self.lots[pair.source.lot].holds[pair.unit] - shown[pair.source.lot, pair.unit] if pair.source.lot in self.lots else 0
+            if pair.amount and (has >= 0 or not (pair.source.offered and pair.source.early)):
+                yield pair
+        for (_, unit, deal), left in due.items():
+            where, cause = self.pledged(fact, unit), self.at("expense:market_purchase" if unit == "cr" else f"expense:cogs_volume:{unit[5:]}", unit, fact, fact.pilot)
+            part = left - self.explained(where, unit, left)
+            if part:
+                yield Pair(unit, part, where, cause, None, None, fact.pilot, deal)
+
+    def pledged(self, fact, unit):
+        return self.at(f"asset:escrow:pilot:{fact.pilot}" if unit == "cr" else f"stock:market_escrow:{fact.pilot}:{fact.place}:{unit[5:]}", unit, fact, fact.pilot)
+
+    def drained(self, fact, deals):
+        due, gone = collections.Counter(), collections.Counter()
+        for fill in fact.fills:
+            if fill.own and fill.order and not self.owing(fill) and (fill.side == "buy" or fact.before(fill) or fill.order not in self.revoked):
+                unit, amount = ("cr", fill.worth) if fill.side == "buy" else (fill.unit, fill.units)
+                lot, deal = self.pledged(fact, unit).lot, self.deal(fact, fill)
+                part = min(amount, self.lots[lot].holds[unit] - gone[lot, unit]) if lot in self.lots else 0
+                gone[lot, unit] += part
+                due[lot, unit, deal if deal in deals else None] += part
+        return due
+
     @staticmethod
     def only(told):
         orders = {pair.order for pair in told if pair.order}
         return orders.pop() if len(orders) == 1 else None
 
     def dealt(self, fact, made):
-        made = self.helped(fact, list(self.listed(fact, made)))
+        made = [pair._replace(word="found") if pair.sink.offered and not pair.source.held and self.market(fact, pair)[1] in MARKET else pair for pair in made]
+        made = self.helped(fact, list(self.listed(fact, list(self.apart(fact, self.filled(fact, made))))))
         for own, fewest in (True, 2), (False, 1):
             fills = [fill for fill in fact.fills if fill.own == own]
             if len({self.deal(fact, fill) for fill in fills}) >= fewest:
                 made = self.split(fact, own, fills, made)
         if fact.partner and self.beyond(fact, made):
             self.nameless.add(fact.id)
-            self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
         return made
 
     def beyond(self, fact, made):
@@ -207,6 +295,29 @@ class Story(Hearing, Recall):
             more[fill.side, fill.unit] -= fill.units
         return +more
 
+    def filled(self, fact, made):
+        told = [fill for fill in fact.fills if fill.own and fact.before(fill)]
+        for unit in sorted({"cr", *(fill.unit for fill in told)}) if told else ():
+            made = self.recut(fact, unit, told, made)
+        return made
+
+    def recut(self, fact, unit, told, made):
+        cash = unit == "cr"
+        cause = self.at(("revenue:market_sale" if fact.did(CANCEL) else "expense:market_purchase") if cash else f"expense:cogs_volume:{unit[5:]}", unit, fact, fact.pilot)
+        mine = [pair for pair in made if pair.unit == unit and (pair.source.offered or not pair.source.held) and (pair.sink.open or not pair.sink.held) and (pair.source.held or pair.sink.held)]
+        rest = [pair for pair in made if all(pair is not one for one in mine)]
+        outs = [[pair.amount, pair._replace(sink=cause)] for pair in mine if pair.source.held]
+        ins = [[pair.amount, pair._replace(source=cause)] for pair in mine if pair.sink.held]
+        for fill in told:
+            want, queue = [fill.worth if cash else fill.units * (fill.unit == unit), None], outs if cash == (fill.side == "buy") else ins
+            rest += [pair._replace(amount=amount, word=fill.side) for amount, _, (_, pair) in met([want], queue)]
+            if want[0] and queue is outs:
+                lot = self.pledged(fact, unit)
+                lot.early = True
+                rest.append(Pair(unit, want[0], lot, cause, None, None, fact.pilot, word=fill.side))
+        rest += [one._replace(amount=amount, sink=other.sink) for amount, (_, one), (_, other) in met(outs, ins)]
+        return rest + [pair._replace(amount=amount) for amount, pair in outs + ins if amount]
+
     @staticmethod
     def market(fact, pair):
         if pair.source.held and pair.sink.held:
@@ -214,38 +325,64 @@ class Story(Hearing, Recall):
         held, cause, way = (pair.source, pair.sink, "out") if pair.source.held else (pair.sink, pair.source, "in")
         return not held.held or held.role == "gap" or "{pilot}" in held.row["account"], pair.word or Scene.word(fact, cause, way)
 
+    def apart(self, fact, made):
+        ours = [pair.source.open and pair.sink.bids and pair.sink.lot != "bids:faction" for pair in made]
+        waits, cause = [worth for _, worth, _ in fact.waiting()], self.at("expense:market_purchase", "cr", fact, fact.pilot)
+        loose = sum(pair.amount for pair in made if pair.source.open and pair.unit == "cr" and self.market(fact, pair)[1] == "set")
+        room = sum(waits) if waits else sum(pair.amount for pair, our in zip(made, ours) if our) - max(self.fee(fact, made) - loose, 0)
+        for pair, our in zip(made, ours):
+            over = max(pair.amount - room, 0) if our else 0
+            room -= pair.amount - over if our else 0
+            for amount, more in (pair.amount - over, {}), (over, {"sink": cause}), (over, {"source": cause, "word": "unset"}):
+                if amount:
+                    yield pair._replace(amount=amount, **more)
+
+    def fee(self, fact, made):
+        return max(fact.total("listing_fee") - sum(pair.amount for pair in made if self.market(fact, pair)[1] == "spend:fee"), 0)
+
     def listed(self, fact, made):
         came = {(self.market(fact, pair)[1], pair.unit == "cr") for pair in made}
-        seen = {pair.unit for pair in made if pair.source.held and pair.sink.held and pair.sink.lot}
-        filled, fee = {}, max(fact.total("listing_fee") - sum(pair.amount for pair in made if self.market(fact, pair)[1] == "spend:fee"), 0)
+        seen, gone, shelves, fee = collections.Counter(), collections.Counter(), {}, self.fee(fact, made)
+        for pair in made:
+            seen[pair.unit] += pair.amount if pair.source.held and pair.sink.held and pair.sink.lot else 0
+            gone[pair.unit] += pair.amount if pair.source.held else 0
         for pair in made:
             word = self.market(fact, pair)[1]
-            if word != "set" and not (word in MARKET and pair.source.held and fact.listed):
+            if pair.source.offered or word != "set" and not (word in MARKET and pair.source.held and fact.listed):
                 yield pair
                 continue
             if pair.unit == "cr":
-                parts = self.bid(fact, pair.amount, min(pair.amount, fee), ("buy", False) in came, "cr" in seen)
+                parts = self.bid(fact, pair.amount, min(pair.amount, fee), ("buy", False) in came, seen["cr"])
                 fee -= parts[0][0]
             else:
-                sold = filled.setdefault(pair.unit, fact.units("quantity_filled", item=pair.unit[5:]))
-                rest = 0 if pair.unit in seen or sold is None and ("sell", True) in came else max(pair.amount - (sold or 0), 0)
-                filled[pair.unit] = sold and max(sold - pair.amount, 0)
+                shelf = shelves.setdefault(pair.unit, self.shelf(fact, pair.unit, gone[pair.unit], seen[pair.unit], ("sell", True) in came))
+                sold = min(shelf[0], pair.amount)
+                rest = min(shelf[1], pair.amount - sold)
+                shelves[pair.unit] = shelf[0] - sold, shelf[1] - rest
                 parts = (rest, "set"), (pair.amount - rest, "sell")
             for amount, said in parts:
                 if amount:
                     yield pair._replace(amount=amount, word=said)
 
     @staticmethod
+    def shelf(fact, unit, gone, seen, paid):
+        sold, listed = fact.units("quantity_filled", item=unit[5:]), fact.proven("quantity_listed")
+        if listed is not None:
+            return sold or 0, max(fact.units("quantity_listed", item=unit[5:]) - seen, 0)
+        return (sold or 0, gone) if sold is not None or not (seen or paid) else (gone, 0)
+
+    @staticmethod
     def bid(fact, amount, fee, came, seen):
         waits = list(fact.waiting())
         worth, tax = (sum(one[at] for one in waits) for at in (1, 2))
         left = amount - fee
-        if came or fact.units("quantity_filled"):
-            tax = min(tax, max(left - worth * (not seen), 0))
+        short = max(worth - seen, 0) if not seen or left >= worth - seen + tax else 0
+        if not fact.repriced() and (came or fact.units("quantity_filled")):
+            tax = min(tax, max(left - short, 0))
+            rest = min(left - tax, short)
         else:
-            tax = max(left - worth, 0) if worth and not seen else left * seen
-            worth = left
-        rest = 0 if seen else min(left - tax, worth)
+            tax = max(left - short, 0) if worth or seen else 0
+            rest = left - tax
         return (fee, "spend:fee"), (rest, "set"), (tax, "levy"), (left - rest - tax, "buy")
 
     def helped(self, fact, made):
@@ -273,7 +410,7 @@ class Story(Hearing, Recall):
             mine, side = self.market(fact, pair)
             (queues[side, pair.unit] if mine == own and side in sides else rest).append([pair.amount, pair])
         worth = sum(fill.worth for fill in fills if fill.side == "buy")
-        tax = max(sum(amount for amount, _ in queues["buy", "cr"]) - worth, 0) if worth else 0
+        tax = max(sum(amount for amount, _ in queues["buy", "cr"]) - worth, 0) if worth and not any(fill.order for fill in fills) else 0
         passed = shared = 0
         for fill in fills:
             wants[fill.side, fill.unit].append([fill.units, fill])
@@ -281,9 +418,8 @@ class Story(Hearing, Recall):
             share = nearest(tax, passed, worth) - shared if worth else 0
             shared += share
             wants[fill.side, "cr"].append([fill.worth + share, fill])
-        seen = {key for key in {*queues, *wants} if key[1] == "cr" or queues[key]}
-        if any(sum(amount for amount, _ in queues[key]) != sum(amount for amount, _ in wants[key]) for key in seen):
-            self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
+        if any(queue and sum(amount for amount, _ in queue) != sum(amount for amount, _ in wants[key]) for key, queue in queues.items()):
+            self.notes[MIXED] += 1
             return made
         dealt = [pair._replace(amount=amount, deal=self.deal(fact, fill)) for key, queue in queues.items() for amount, (_, fill), (_, pair) in met(wants[key], queue)]
         return [pair for _, pair in rest] + dealt
@@ -328,8 +464,8 @@ class Story(Hearing, Recall):
         return told
 
     def unsolved(self, fact, how, unit, places, amount):
-        since = self.export.since(fact)
-        fits = [gap for gap in self.gaps if gap.left and gap.at >= since and (gap.how, gap.unit) == (how, unit) and gap.where.place in places]
+        since = min([self.export.since(fact), *(self.revoked[fill.order] for fill in fact.fills if fill.order in self.revoked)])
+        fits = [gap for gap in self.gaps if gap.left and gap.at >= since and (gap.how, gap.unit) == (how, unit) and places & {gap.where.place, gap.where.lot}]
         return sorted(fits, key=lambda gap: (gap.left != amount, gap.at, gap.id))
 
     def shown(self, look):
@@ -485,20 +621,24 @@ class Story(Hearing, Recall):
         self.put(fact, f"begin/{lot}", "begin", data, {**at, "lot": lot, "place": place, "party": party})
 
     def strange(self, fact, how, parts, at, when=None, slot=None):
-        data, left, when = {"how": how}, [], fact.at if when is None else when
+        rests = [(where, unit, abs(self.explained(where, unit, amount if how == "found" else -amount))) for where, unit, amount in parts]
+        self.unknown(fact, how, [part for part in rests if part[2]], at, when, slot)
+
+    def unknown(self, fact, how, parts, at, when=None, slot=None):
+        data, when = {"how": how}, fact.at if when is None else when
         for where, unit, amount in parts:
-            rest = abs(self.explained(where, unit, amount if how == "found" else -amount))
-            if not rest:
-                continue
             if where.lot and where.lot not in self.lots:
                 self.enter(fact, where, [], at)
-            add(data, unit, line(unit, rest, where.hold))
-            left.append((where, unit, rest))
+            add(data, unit, line(unit, amount, where.hold))
             self.doubted.setdefault(where.place, when)
-            self.shift(where, unit, rest if how == "found" else -rest)
-        if left:
+            self.shift(where, unit, amount if how == "found" else -amount)
+        gaps = [Gap(None, when, how, where, unit, amount) for where, unit, amount in parts]
+        if parts:
             id = self.put(fact, slot or how, "gap", data, at, effective=when)
-            self.gaps += [Gap(id, when, how, where, unit, rest) for where, unit, rest in left]
+            for gap in gaps:
+                gap.id = id
+        self.gaps += gaps
+        return gaps
 
     def open(self):
         export, start = self.export, Fact("opening", self.export.start, self.export.start)

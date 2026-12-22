@@ -52,6 +52,14 @@ class Cell:
         return (self.lot or "").startswith("bids:")
 
     @property
+    def offered(self):
+        return (self.lot or "").startswith(("bids:", "asks:"))
+
+    @property
+    def open(self):
+        return self.role in ("cash", "goods") and not self.lot
+
+    @property
     def key(self):
         if self.role == "gap":
             return self.role, self.gap and self.gap.id, None
@@ -78,6 +86,11 @@ class Offer:
         self.fills += 1
         self.spent += tax - self.waits[1]
         return tax - self.waits[1]
+
+    def last(self, part):
+        tax = self.fill(part)
+        rest = sum(self.waits)
+        return tax + rest if rest <= CREDIT * self.fills else tax
 
     def over(self, back):
         worth, tax = self.waits
@@ -136,7 +149,7 @@ def pairs(register, fact, legs, marks):
             books.append((leg, cell(register, fact, leg)))
     again = any(re.search(r"^late:|\|v\d+$", leg["group_id"]) for leg, _ in books)
     made = [pair for run in (netted(books) if again else runs(fact, books)) for pair in matched(run)]
-    return linked(made)
+    return linked(made, fact.listed or None in fact.causes or any("order" in cause for cause in fact.causes))
 
 
 def runs(fact, books):
@@ -176,12 +189,13 @@ def met(gives, takes):
                 yield amount, give, take
 
 
-def linked(made):
+def linked(made, offered):
     ways = {(pair.unit, pair.sink.key) for pair in made if not pair.sink.held}
     ways &= {(pair.unit, pair.source.key) for pair in made}
     for unit, key in sorted(ways):
-        ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key)]
-        outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key)]
+        free = offered or key[1].startswith(NOBODY)
+        ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key) and (free or not pair.source.offered)]
+        outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key) and (free or not pair.sink.offered)]
         rest = [pair for pair in made if all(pair is not one for _, one in ins + outs)]
         for amount, (_, a), (_, b) in met(ins, outs):
             word = GUESSED if key[1].startswith(NOBODY) else None

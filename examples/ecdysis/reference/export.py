@@ -216,12 +216,23 @@ class Fact:
             if due is not None:
                 yield one.get("order_id"), *((due, 0) if worth is None or worth > due else (worth, due - worth))
 
+    def ticket(self, one):
+        name = one.get("order_id") or self.args.get("order_id")
+        return None if name in ("all", "*") else name
+
+    @property
+    def revoked(self):
+        return {self.ticket(one) for one in self.results()} - {None} if self.did(CANCEL) else set()
+
+    def before(self, fill):
+        prices = {name: old for name, old, _ in self.repriced()}
+        return fill.order in self.revoked or fill.order in prices and fill.worth == fill.units * prices[fill.order]
+
     def returned(self):
-        name = self.args.get("order_id")
-        return [(one.get("order_id") or name, centi(one["returned_credits"])) for one in self.results() if one.get("returned_credits") is not None]
+        return [(self.ticket(one), centi(one["returned_credits"])) for one in self.results() if one.get("returned_credits") is not None]
 
     def repriced(self):
-        rows = [(one.get("order_id") or self.args.get("order_id"), centi(one.get("old_price") or 0), centi(one.get("new_price") or 0)) for one in self.results()]
+        rows = [(self.ticket(one), centi(one.get("old_price") or 0), centi(one.get("new_price") or 0)) for one in self.results()]
         return [(name, old, new) for name, old, new in rows if old and new]
 
     def order(self):
