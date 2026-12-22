@@ -40,7 +40,7 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 307 | A smelter of 40 cr is taken apart. It gives 5 plates that will bring 25 cr | The plates cost 25, the rest is a loss: 40 − 25 = 15 | [307-scrapped](cases/307-scrapped.ndjson) |
 | 308 | A hauler takes 10 plates for 30 cr to Aurora and burns 10 cr of fuel. 4 are sold for 40 cr | (30 + 10) ÷ 10 = 4 cr each. Profit 40 − 16 = 24 | [308-own-trip](cases/308-own-trip.ndjson) |
 | 308 | Kestrel carries 10 plates for 30 cr and takes 8 cr of freight. 2 plates are lost, and Kestrel owes 12 cr for them | Lost 30 × 2 ÷ 10 = 6. The other 8 cost 24 + 8 = 32. Recovered 12 | [308-carrier](cases/308-carrier.ndjson) |
-| 309 | Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr and pays 50 | Lost 70 + 30 = 100, insurance 6, recovered 50 | [309-raid](cases/309-raid.ndjson) |
+| 309 | Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr. Lantern asks it for 60 and gets 50 so far | Lost 70 + 30 = 100, insurance 6, recovered 50. A note says that 60 − 50 = 10 are still claimed | [309-raid](cases/309-raid.ndjson) |
 | 310 | Lantern borrows 70 cr, pays 3 of interest and 20 back | Only the 3 cr are a cost. Still owed 70 − 20 = 50 | [310-loan](cases/310-loan.ndjson) |
 | 313 | A permit costs 10 cr for 10 days. It becomes a cost evenly, on day 3 and at its end | 10 × 3 ÷ 10 = 3, then 7 | [313-permit](cases/313-permit.ndjson) |
 | 314 | A rent of 7 cr for the week is owed on day 7 and paid on day 9 | A cost of day 7. Nothing is owed after day 9 | [314-rent](cases/314-rent.ndjson) |
