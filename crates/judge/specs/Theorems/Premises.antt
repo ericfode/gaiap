@@ -1,16 +1,20 @@
 from Rattle.judge.specs.Evidence use Meets, stated
+from Rattle.judge.specs.Files use Possible, dated_as, stated_in
 from Rattle.judge.specs.History use Asked, Every, History, claimed, counter, grown, is_some, observe
+from Rattle.judge.specs.Looks use Dated
 from Rattle.judge.specs.Posts use Lists, listed, solid
 from Rattle.judge.specs.Premises use Under, any, chosen, free, premises, some, sure, used, when
 from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds
 from Rattle.judge.specs.Secrets use part_of, within
+from Rattle.judge.specs.Theorems.Cases use dated-some
 from Rattle.judge.specs.Theorems.Ranges use leb-yes
 from Rattle.judge.specs.Theorems.Totals use every-any, every-append, every-both, every-map, total-le
 from Rattle.judge.specs.Verdicts use Means
-from Rattle.judge.types use Claim, Evidence, FilesAuthentic, Part, Posted, Premise, Row, Undetermined
+from Rattle.judge.types use Claim, Evidence, Files, FilesAuthentic, Part, Posted, Premise, Row, Undetermined
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], false, not, pos, refl, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌+ℤ◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌↔◌
 from RattleIntegers.Proofs.Integer use integers
+from std.Path use subst
 
 pub every-split : {A : Type 0} {Holds : A → Type 0} (xs ys : List A) → Every Holds (xs ++ ys) → Every Holds xs × Every Holds ys
 every-split [] _ rest = (tt, rest)
@@ -86,11 +90,14 @@ each-chosen ((test, premise) ∷ rest) all_hold =
     let parts = every-split (when test [ premise ]) (chosen rest) all_hold in
     (heard test premise parts.0, each-chosen rest parts.1)
 
+abbrev pub needs : Evidence → Claim → List (Bool × Premise)
+needs evidence claim = used (some evidence.rows) evidence.trust evidence.lists claim
+
 abbrev pub Said : Evidence → Claim → History → Type 0
-Said evidence claim history = Every (λ premise. Under premise evidence claim history) (premises evidence claim)
+Said evidence claim history = Every (λ premise. Under premise evidence claim history) (chosen (needs evidence claim))
 
 abbrev pub Needed : Evidence → Claim → History → Type 0
-Needed evidence claim history = Every (λ pair. pair.0 ≡ true → Under pair.1 evidence claim history) (used evidence claim)
+Needed evidence claim history = Every (λ pair. pair.0 ≡ true → Under pair.1 evidence claim history) (needs evidence claim)
 
 pub meets-needed : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Needed evidence claim history
 meets-needed evidence claim history meets =
@@ -113,7 +120,7 @@ meets-needed evidence claim history meets =
   tt)))))))))))))
 
 pub meets-said : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history → Said evidence claim history
-meets-said evidence claim history meets = chosen-each (used evidence claim) (meets-needed evidence claim history meets)
+meets-said evidence claim history meets = chosen-each (needs evidence claim) (meets-needed evidence claim history meets)
 
 pub lists-from : (evidence : Evidence) (history : History) (lists : List Posted)
     → Every (λ list. (listed list.metric history.acts ≡ solid list.posts) × Every (λ act. act.metric ≡ list.metric → 0 < act.counted → act.booked ≡ act.at) history.acts) lists
@@ -161,15 +168,21 @@ needed-meets evidence claim history
     either false _ isnt = isnt refl
 
 pub said-meets : (evidence : Evidence) (claim : Claim) (history : History) → Said evidence claim history → Meets evidence claim history
-said-meets evidence claim history all_said = needed-meets evidence claim history (each-chosen (used evidence claim) all_said)
+said-meets evidence claim history all_said = needed-meets evidence claim history (each-chosen (needs evidence claim) all_said)
 
-pub named : (evidence : Evidence) (claim : Claim) (history : History) → Meets evidence claim history ↔ Said evidence claim history
-named evidence claim history = (meets-said evidence claim history, said-meets evidence claim history)
+pub named : (files : Files) (claim : Claim) (rows : List Row) (history : History) → Dated files.pilots rows
+    → Meets (dated_as files rows) claim history ↔ Every (λ premise. Under premise (dated_as files rows) claim history) (premises files claim)
+named files claim rows history dated =
+  let evidence = dated_as files rows in
+  subst (λ read. Meets evidence claim history
+            ↔ Every (λ premise. Under premise evidence claim history) (chosen (used read files.trust files.lists claim)))
+      (dated-some files.pilots rows dated) (meets-said evidence claim history, said-meets evidence claim history)
 
-pub open-bare : (evidence : Evidence) (claim : Claim)
-    → Means (Meets evidence claim) (stated evidence claim.private) claim.before claim.says Undetermined
+pub open-bare : (files : Files) (claim : Claim)
+    → Means (Possible files claim) (stated_in files claim) claim.before claim.says Undetermined
     → (amount : ℤ) → Holds claim.before amount
-    → (history : History) × Under FilesAuthentic evidence claim history × (stated evidence claim.private history ≡ amount)
-open-bare evidence claim (_, _, silent) amount possible =
-  let there = silent amount possible in
-  (there.0, (there.1.fits.counter.shown, every-map evidence.lists there.1.fits.lists (λ _ one. one.shown)), there.2)
+    → (rows : List Row) × (history : History) × Dated files.pilots rows × Under FilesAuthentic (dated_as files rows) claim history
+      × (stated_in files claim (rows, history) ≡ amount)
+open-bare files claim (_, _, silent) amount possible =
+  let ((rows, history), (dated, meets), same) = silent amount possible in
+  (rows, history, dated, (meets.fits.counter.shown, every-map files.lists meets.fits.lists (λ _ one. one.shown)), same)

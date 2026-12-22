@@ -1,10 +1,10 @@
 from Rattle.judge.specs.Ranges use Adds, AtLeast, AtMost, Holds, Ordered, joined, pick, share_of
 from Rattle.judge.types use Range
 from RattleGenerated.Prelude use
-    Bool, None, Option, Some, cond, false, pos, refl, true, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌≤◌, ◌≤ℤ◌, ◌≡◌, ◌↔◌
+    Bool, None, Option, Some, cond, false, inl, inr, pos, refl, true, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌<ℤ◌, ◌≤◌, ◌≤ℤ◌, ◌≡◌, ◌↔◌, ◌⊎◌
 from RattleIntegers.Integer use leb_ℤ, negative_part, positive_part
 from RattleIntegers.Proofs.Integer use integers
-from std.Path use ap
+from std.Path use ap, subst
 
 pub some-amount : (range : Range) → Ordered range.low range.high → (amount : ℤ) × Holds range amount
 some-amount range ordered = go range.low range.high ordered
@@ -110,3 +110,26 @@ joined-adds one other range amount first second starts ends =
    λ adds.
      let both = adds-ends one other amount adds in
      (rw (ap (λ end. AtLeast end amount) starts) both.0, rw (ap (λ end. AtMost end amount) ends) both.1))
+
+pub either-side : (one other : ℤ) → (one ≤ℤ other) ⊎ (other <ℤ one)
+either-side one other = go (leb_ℤ one other) refl
+  where
+    go : (test : Bool) → leb_ℤ one other ≡ test → (one ≤ℤ other) ⊎ (other <ℤ one)
+    go true is = inl (leb-yes one other is)
+    go false is =
+      let parts : positive_part other + negative_part one < positive_part one + negative_part other = grind is in
+      inr (omega (parts, integers))
+
+pub holds-low : (range : Range) (low : ℤ) → range.low ≡ Some low → Ordered range.low range.high → Holds range low
+holds-low range low is ordered = (rw is (omega integers), go range.high (subst (λ end. Ordered end range.high) is ordered))
+  where
+    go : (end : Option ℤ) → Ordered (Some low) end → AtMost end low
+    go None _ = tt
+    go (Some _) below = below
+
+pub holds-high : (range : Range) (high : ℤ) → range.high ≡ Some high → Ordered range.low range.high → Holds range high
+holds-high range high is ordered = (go range.low (subst (λ end. Ordered range.low end) is ordered), rw is (omega integers))
+  where
+    go : (end : Option ℤ) → Ordered end (Some high) → AtLeast end high
+    go None _ = tt
+    go (Some _) above = above

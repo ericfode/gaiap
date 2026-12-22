@@ -4,9 +4,9 @@ from Rattle.judge.specs.Posts use listed, posted, solid
 from Rattle.judge.specs.Ranges use Holds
 from Rattle.judge.specs.Secrets use part_of, within
 from Rattle.judge.types use
-    AmountPossible, Bounded, Claim, Clash, Conflict, Contradicted, CountsAllOfThis, CountsOnlyThis, Evidence,
-    FilesAuthentic, JoinedDates, Judged, ListComplete, ListDated, ListOnlyOurs, OnlyGrows, Outcome, Part, Premise,
-    PrivateWithin, Range, Refused, RosterComplete, SameAmount, ShortLag, Undetermined, Verdict, Verified
+    AmountPossible, Bounded, Claim, Clash, Conflict, Contradicted, CountsAllOfThis, CountsOnlyThis, Evidence, Files,
+    FilesAuthentic, JoinedDates, Judged, ListComplete, ListDated, ListOnlyOurs, OnlyGrows, Outcome, Part, Posted,
+    Premise, PrivateWithin, Range, Refused, RosterComplete, SameAmount, ShortLag, Trust, Undetermined, Verdict, Verified
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], false, not, pos, true, ℕ, ℤ, ◌&&◌, ◌++◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
 from RattleIntegers.Integer use leb_ℤ
@@ -71,19 +71,19 @@ abbrev pub when : Bool → List Premise → List Premise
 when true premises = premises
 when false _ = []
 
-abbrev pub used : Evidence → Claim → List (Bool × Premise)
-used evidence claim =
-    (some evidence.rows || some evidence.lists, FilesAuthentic)
-      ∷ (some evidence.rows, OnlyGrows)
-      ∷ (some evidence.rows, JoinedDates)
-      ∷ (some evidence.rows, ShortLag)
-      ∷ (some evidence.rows && evidence.trust.only_this, CountsOnlyThis)
-      ∷ (some evidence.rows && evidence.trust.all_of_this, CountsAllOfThis)
-      ∷ (evidence.trust.roster_complete, RosterComplete)
-      ∷ (some evidence.lists, ListDated)
-      ∷ (some evidence.lists, SameAmount)
-      ∷ (any (λ list. list.trust.only_this) evidence.lists, ListOnlyOurs)
-      ∷ (any (λ list. list.trust.all_of_this) evidence.lists, ListComplete)
+abbrev pub used : (rows : Bool) → Trust → List Posted → Claim → List (Bool × Premise)
+used rows trust lists claim =
+    (rows || some lists, FilesAuthentic)
+      ∷ (rows, OnlyGrows)
+      ∷ (rows, JoinedDates)
+      ∷ (rows, ShortLag)
+      ∷ (rows && trust.only_this, CountsOnlyThis)
+      ∷ (rows && trust.all_of_this, CountsAllOfThis)
+      ∷ (trust.roster_complete, RosterComplete)
+      ∷ (some lists, ListDated)
+      ∷ (some lists, SameAmount)
+      ∷ (any (λ list. list.trust.only_this) lists, ListOnlyOurs)
+      ∷ (any (λ list. list.trust.all_of_this) lists, ListComplete)
       ∷ (not (free claim.private), PrivateWithin)
       ∷ (not (sure claim.private claim.before), AmountPossible)
       ∷ []
@@ -92,8 +92,8 @@ abbrev pub chosen : List (Bool × Premise) → List Premise
 chosen [] = []
 chosen ((test, premise) ∷ rest) = when test [ premise ] ++ chosen rest
 
-abbrev pub premises : Evidence → Claim → List Premise
-premises evidence claim = chosen (used evidence claim)
+abbrev pub premises : Files → Claim → List Premise
+premises files claim = chosen (used (some files.pilots) files.trust files.lists claim)
 
 abbrev pub if_undetermined : Verdict → List Premise → List Premise
 if_undetermined Undetermined _ = []
@@ -102,7 +102,7 @@ if_undetermined Contradicted needed = needed
 if_undetermined Bounded needed = needed
 if_undetermined Conflict needed = needed
 
-abbrev pub rests : Evidence → Claim → Outcome → List Premise
-rests evidence claim (Judged found) = if_undetermined found.verdict (premises evidence claim)
-rests evidence claim (Clash _) = premises evidence claim
+abbrev pub rests : Files → Claim → Outcome → List Premise
+rests files claim (Judged found) = if_undetermined found.verdict (premises files claim)
+rests files claim (Clash _) = premises files claim
 rests _ _ (Refused _) = []

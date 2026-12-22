@@ -1,8 +1,7 @@
 from Rattle.judge.specs.History use Explains, History, total
-from Rattle.judge.specs.Secrets use within
-from Rattle.judge.types use Claim, Disorder, Evidence, Flaw, Posted, Row, Sight, TooLarge, Trouble
+from Rattle.judge.types use Disorder, Evidence, Flaw, Posted, Row, Sight, TooLarge, Trouble
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], eqb, false, leb, ltb, true, ℕ, ℤ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
+    Bool, List, None, Option, Some, [], eqb, false, leb, ltb, true, ℕ, ℤ, ◌&&◌, ◌+◌, ◌-◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from RattleIntegers.Integer use magnitude
 
 abbrev pub Refusal : Flaw → Type 0
@@ -20,9 +19,6 @@ abbrev pub rows_rise : (least : ℕ) → List Row → Bool
 rows_rise _ [] = true
 rows_rise least (row ∷ rows) = leb least row.who && (sights_rise 0 row.sights && rows_rise (row.who + 1) rows)
 
-abbrev pub in_order : Evidence → Bool
-in_order evidence = rows_rise 0 evidence.rows && rising evidence.metric evidence.lists
-
 abbrev pub last_used : List Row → Bool
 last_used [] = false
 last_used (row ∷ rows) = eqb row.who (2 ^ 64 - 1) || last_used rows
@@ -37,27 +33,9 @@ counts_in rows = total (λ row. total (λ sight. or_zero sight.count) row.sights
 abbrev pub amounts_on : List Posted → ℕ
 amounts_on lists = total (λ list. total (λ post. post.amount) list.posts) lists
 
-abbrev pub shown_amounts : Evidence → ℕ
-shown_amounts evidence = counts_in evidence.rows + amounts_on evidence.lists
-
 abbrev pub end_size : Option ℤ → ℕ
 end_size None = 0
 end_size (Some end) = magnitude end
-
-abbrev pub all_amounts : Evidence → Claim → ℕ
-all_amounts evidence claim =
-    shown_amounts evidence + (end_size (within claim.private).low + end_size (within claim.private).high)
-
-abbrev pub Large : Evidence → (amounts : ℕ) → Type 0
-Large evidence amounts = (last_used evidence.rows ≡ true) ⊎ (2 ^ 120 < amounts)
-
-abbrev pub Unread : Evidence → (amounts : ℕ) → Flaw → Type 0
-Unread evidence amounts flaw =
-    ((flaw ≡ Disorder) × (in_order evidence ≡ false)) ⊎ ((flaw ≡ TooLarge) × Large evidence amounts)
-
-abbrev pub Fails : Evidence → (amounts : ℕ) → (Fits : History → Type 0) → Trouble → Type 0
-Fails evidence amounts Fits trouble =
-    Unread evidence amounts trouble.flaw ⊎ ((¬ Refusal trouble.flaw) × ((history : History) → ¬ Fits history))
 
 abbrev pub RowsFail : Evidence → Trouble → Type 0
 RowsFail evidence trouble =

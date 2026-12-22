@@ -1,6 +1,6 @@
-from Rattle.judge.specs.Evidence use Settled
+from Rattle.judge.specs.Files use Concluded
 from Rattle.judge.types use
-    Bounded, Claim, Clash, Evidence, Judged, ListAll, ListOnly, OnlyThis, AllOfThis, Outcome, Place, Posted, Refused,
+    Bounded, Claim, Clash, Files, Judged, ListAll, ListOnly, OnlyThis, AllOfThis, Outcome, Place, Posted, Refused,
     Roster, Trust
 from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], false, true, ℕ, ⊤, ◌∷◌, ◌≡◌
 from native.List use get_elem?, set
@@ -19,10 +19,10 @@ EasedAll [] (_ ∷ _) = ⊥
 EasedAll (_ ∷ _) [] = ⊥
 EasedAll (old ∷ olds) (new ∷ news) = Eased old new × EasedAll olds news
 
-pub record Eases (old new : Evidence) : Type 0 where
+pub record Eases (old new : Files) : Type 0 where
   pub metric : new.metric ≡ old.metric
   pub period : new.period ≡ old.period
-  pub rows : new.rows ≡ old.rows
+  pub pilots : new.pilots ≡ old.pilots
   pub trust : Weaker old.trust new.trust
   pub lists : EasedAll old.lists new.lists
 
@@ -34,11 +34,11 @@ Alike (Clash _) (Clash _) = ⊤
 Alike (Refused _) (Refused _) = ⊤
 Alike _ _ = ⊥
 
-abbrev pub Stands : Evidence → Claim → (first : Outcome) → Type 0
-Stands evidence claim first = (last : Outcome) × Settled evidence claim last × Alike first last
+abbrev pub Stands : Files → Claim → (first : Outcome) → Type 0
+Stands files claim first = (last : Outcome) × Concluded files claim last × Alike first last
 
-abbrev pub StillSo : (old new : Evidence) → Claim → Type 0
-StillSo old new claim = (first : Outcome) × Settled old claim first × Stands new claim first
+abbrev pub StillSo : (old new : Files) → Claim → Type 0
+StillSo old new claim = (first : Outcome) × Concluded old claim first × Stands new claim first
 
 abbrev pub only_marked : Bool → Trust → Trust
 only_marked value trust = record trust { only_this = value }
@@ -71,18 +71,18 @@ abbrev pub if_marked : List Posted → ℕ → (Trust → Trust) → Option Trus
 if_marked lists _ _ None = lists
 if_marked lists place change (Some trust) = retrusted lists place (change trust)
 
-abbrev pub flag : Evidence → Place → Bool
-flag evidence Roster = evidence.trust.roster_complete
-flag evidence OnlyThis = evidence.trust.only_this
-flag evidence AllOfThis = evidence.trust.all_of_this
-flag evidence (ListOnly place) = if_listed (λ trust. trust.only_this) (trust_at evidence.lists place)
-flag evidence (ListAll place) = if_listed (λ trust. trust.all_of_this) (trust_at evidence.lists place)
+abbrev pub flag : Files → Place → Bool
+flag files Roster = files.trust.roster_complete
+flag files OnlyThis = files.trust.only_this
+flag files AllOfThis = files.trust.all_of_this
+flag files (ListOnly place) = if_listed (λ trust. trust.only_this) (trust_at files.lists place)
+flag files (ListAll place) = if_listed (λ trust. trust.all_of_this) (trust_at files.lists place)
 
-abbrev pub marked : Evidence → Place → Bool → Evidence
-marked evidence Roster value = record evidence { trust = roster_marked value evidence.trust }
-marked evidence OnlyThis value = record evidence { trust = only_marked value evidence.trust }
-marked evidence AllOfThis value = record evidence { trust = all_marked value evidence.trust }
-marked evidence (ListOnly place) value =
-    record evidence { lists = if_marked evidence.lists place (only_marked value) (trust_at evidence.lists place) }
-marked evidence (ListAll place) value =
-    record evidence { lists = if_marked evidence.lists place (all_marked value) (trust_at evidence.lists place) }
+abbrev pub marked : Files → Place → Bool → Files
+marked files Roster value = record files { trust = roster_marked value files.trust }
+marked files OnlyThis value = record files { trust = only_marked value files.trust }
+marked files AllOfThis value = record files { trust = all_marked value files.trust }
+marked files (ListOnly place) value =
+    record files { lists = if_marked files.lists place (only_marked value) (trust_at files.lists place) }
+marked files (ListAll place) value =
+    record files { lists = if_marked files.lists place (all_marked value) (trust_at files.lists place) }

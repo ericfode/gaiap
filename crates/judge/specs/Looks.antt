@@ -1,80 +1,59 @@
-from Rattle.judge.specs.Evidence use Meets, stated
-from Rattle.judge.specs.History use Every, History
+from Rattle.judge.specs.History use History
 from Rattle.judge.specs.Members use Rosters
-from Rattle.judge.specs.Ranges use Holds
-from Rattle.judge.specs.Readable use rising
-from Rattle.judge.types use
-    Claim, Clash, Contradicted, Disorder, Evidence, Flaw, Judged, Look, Looks, Outcome, Period, Posted, Refused, Row, Sight,
-    TooLarge, Trust, Verified
+from Rattle.judge.types use Disorder, Evidence, Flaw, Look, Looks, Period, Posted, Row, Sight, TooLarge, Trust
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, leb, ltb, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌^◌
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌^◌
 
-abbrev pub mark : (sure last : ℕ) → Option ℕ → ℕ
-mark sure _ None = sure
-mark sure last (Some since) = cond (leb since sure) sure (cond (leb since last) since last)
+abbrev pub shown : Look → (at : ℕ) → Sight
+shown look at = record { at = at; count = look.count; since = look.since }
 
-abbrev pub sighted : Look → Sight
-sighted look = record { at = mark look.sure look.last look.since; count = look.count; since = look.since }
+abbrev pub Dating : List Look → List Sight → Type 0
+Dating [] [] = ⊤
+Dating [] (_ ∷ _) = ⊥
+Dating (_ ∷ _) [] = ⊥
+Dating (look ∷ looks) (sight ∷ sights) =
+    (look.sure ≤ sight.at) × (sight.at ≤ look.last) × (sight.count ≡ look.count) × (sight.since ≡ look.since) × Dating looks sights
 
-abbrev pub sights_in : List Look → List Sight
-sights_in [] = []
-sights_in (look ∷ looks) = sighted look ∷ sights_in looks
+abbrev pub Dated : List Looks → List Row → Type 0
+Dated [] [] = ⊤
+Dated [] (_ ∷ _) = ⊥
+Dated (_ ∷ _) [] = ⊥
+Dated (pilot ∷ pilots) (row ∷ rows) = (row.who ≡ pilot.who) × Dating pilot.looks row.sights × Dated pilots rows
 
-abbrev pub rows_in : List Looks → List Row
-rows_in [] = []
-rows_in (pilot ∷ pilots) = record { who = pilot.who; sights = sights_in pilot.looks } ∷ rows_in pilots
+abbrev pub stretched : Look → Bool
+stretched look = ltb look.sure look.last
 
-abbrev pub astride : (edge slack : ℕ) → Look → Bool
-astride edge slack look = leb look.sure (edge + slack + 1) && ltb edge (look.last + slack)
-
-abbrev pub tight : Period → Look → Bool
-tight p look = ltb look.sure look.last && (astride p.after p.slack look || astride p.until p.slack look)
-
-abbrev pub reach : Period → Look → ℕ
-reach p look = cond (tight p look) (look.last - look.sure + 1) 0
-
-abbrev pub larger : (one other : ℕ) → ℕ
-larger one other = cond (leb one other) other one
-
-abbrev pub widest : Period → List Look → ℕ
-widest _ [] = 0
-widest p (look ∷ looks) = larger (reach p look) (widest p looks)
-
-abbrev pub widest_of : Period → List Looks → ℕ
-widest_of _ [] = 0
-widest_of p (pilot ∷ pilots) = larger (widest p pilot.looks) (widest_of p pilots)
+abbrev pub gap : Look → List Look → ℕ
+gap _ [] = 1
+gap look (next ∷ _) = cond (stretched look || stretched next) 2 1
 
 abbrev pub apart : (first : ℕ) → List Look → Bool
 apart _ [] = true
-apart first (look ∷ looks) = leb first look.sure && (leb look.sure look.last && apart (look.last + 2) looks)
+apart first (look ∷ looks) = leb first look.sure && (leb look.sure look.last && apart (look.last + gap look looks) looks)
 
 abbrev pub all_apart : (least : ℕ) → List Looks → Bool
 all_apart _ [] = true
 all_apart least (pilot ∷ pilots) = leb least pilot.who && (apart 0 pilot.looks && all_apart (pilot.who + 1) pilots)
 
-abbrev pub widened : Period → (more : ℕ) → Period
-widened p more = record { after = p.after; until = p.until; slack = p.slack + more }
+abbrev pub last_pilot : List Looks → Bool
+last_pilot [] = false
+last_pilot (pilot ∷ pilots) = eqb pilot.who (2 ^ 64 - 1) || last_pilot pilots
 
-abbrev pub read_from : (metric : ℕ) → Period → Trust → List Looks → List Posted → Evidence
-read_from metric p trust pilots lists =
-    record { metric = metric; period = widened p (widest_of p pilots); trust = trust; rows = rows_in pilots; lists = lists }
+abbrev pub Unsorted : List Looks → Flaw → Type 0
+Unsorted pilots flaw =
+    ((flaw ≡ Disorder) × (all_apart 0 pilots ≡ false)) ⊎ ((flaw ≡ TooLarge) × (last_pilot pilots ≡ true))
 
-abbrev pub timed : (moment : ℕ → ℕ) → List Look → List Sight
-timed _ [] = []
-timed moment (look ∷ looks) = record { at = moment look.sure; count = look.count; since = look.since } ∷ timed moment looks
-
-abbrev pub timed_rows : (moment : (who sure : ℕ) → ℕ) → List Looks → List Row
-timed_rows _ [] = []
-timed_rows moment (pilot ∷ pilots) =
-    record { who = pilot.who; sights = timed (moment pilot.who) pilot.looks } ∷ timed_rows moment pilots
-
-abbrev pub timed_from : (moment : (who sure : ℕ) → ℕ) → (metric : ℕ) → Period → Trust → List Looks → List Posted → Evidence
-timed_from moment metric p trust pilots lists =
-    record { metric = metric; period = p; trust = trust; rows = timed_rows moment pilots; lists = lists }
+abbrev pub mark : (sure last : ℕ) → Option ℕ → ℕ
+mark sure _ None = sure
+mark sure last (Some since) = cond (leb since sure) sure (cond (leb since last) since last)
 
 abbrev pub before_join : (sure last : ℕ) (later : Option ℕ) → ℕ
 before_join _ last None = last
 before_join sure last (Some since) = cond (leb since sure) sure (cond (leb since last) (since - 1) last)
+
+abbrev pub next_since : List Look → Option ℕ
+next_since [] = None
+next_since (look ∷ _) = look.since
 
 abbrev pub rolled_from : (complete : Bool) (sure last : ℕ) (since later : Option ℕ) → Option Sight
 rolled_from _ sure last (Some since) _ = Some (record { at = mark sure last (Some since); count = None; since = Some since })
@@ -84,10 +63,6 @@ rolled_from complete sure last None later =
 
 abbrev pub rolled : (complete : Bool) → Look → (later : Option ℕ) → Option Sight
 rolled complete look later = rolled_from complete look.sure look.last look.since later
-
-abbrev pub next_since : List Look → Option ℕ
-next_since [] = None
-next_since (look ∷ _) = look.since
 
 abbrev pub if_rolled : Option Sight → List Sight → List Sight
 if_rolled None sights = sights
@@ -101,62 +76,25 @@ abbrev pub roll_rows : (complete : Bool) → List Looks → List Row
 roll_rows _ [] = []
 roll_rows complete (pilot ∷ pilots) = record { who = pilot.who; sights = roll complete pilot.looks } ∷ roll_rows complete pilots
 
+abbrev pub roster_trust : (complete : Bool) → Trust
+roster_trust complete = record { only_this = false; all_of_this = false; roster_complete = complete }
+
+abbrev pub rosters_on : Period → (complete : Bool) → List Row → Evidence
+rosters_on p complete rows = record { metric = 0; period = p; trust = roster_trust complete; rows = rows; lists = [] }
+
 abbrev pub rosters_from : Period → (complete : Bool) → List Looks → Evidence
-rosters_from p complete pilots = record {
-    metric = 0; period = p; trust = record { only_this = false; all_of_this = false; roster_complete = complete };
-    rows = roll_rows complete pilots; lists = []
-  }
-
-abbrev pub shown_at : (moment : ℕ → ℕ) → List Look → List Sight
-shown_at _ [] = []
-shown_at moment (look ∷ looks) = record { at = moment look.sure; count = None; since = look.since } ∷ shown_at moment looks
-
-abbrev pub shown_rows : (moment : (who sure : ℕ) → ℕ) → List Looks → List Row
-shown_rows _ [] = []
-shown_rows moment (pilot ∷ pilots) =
-    record { who = pilot.who; sights = shown_at (moment pilot.who) pilot.looks } ∷ shown_rows moment pilots
-
-abbrev pub rosters_at : (moment : (who sure : ℕ) → ℕ) → Period → (complete : Bool) → List Looks → Evidence
-rosters_at moment p complete pilots = record {
-    metric = 0; period = p; trust = record { only_this = false; all_of_this = false; roster_complete = complete };
-    rows = shown_rows moment pilots; lists = []
-  }
-
-abbrev pub Amid : (moment : ℕ → ℕ) → Look → Type 0
-Amid moment look = (look.sure ≤ moment look.sure) × (moment look.sure ≤ look.last)
-
-abbrev pub Moments : (moment : (who sure : ℕ) → ℕ) → List Looks → Type 0
-Moments moment pilots = Every (λ pilot. Every (Amid (moment pilot.who)) pilot.looks) pilots
-
-abbrev pub Twin : (real known : Evidence) → Claim → History → Type 0
-Twin real known claim history =
-    (other : History) × Meets known claim other
-      × (stated known claim.private other ≡ stated real claim.private history)
-
-abbrev pub Stands_for : (metric : ℕ) → Period → Trust → List Looks → Type 0
-Stands_for metric p trust pilots =
-    (moment : (who sure : ℕ) → ℕ) (lists : List Posted) (claim : Claim) (history : History)
-      → Moments moment pilots → rising metric lists ≡ true
-      → Meets (timed_from moment metric p trust pilots lists) claim history
-      → Twin (timed_from moment metric p trust pilots lists) (read_from metric p trust pilots lists) claim history
+rosters_from p complete pilots = rosters_on p complete (roll_rows complete pilots)
 
 abbrev pub Attests : (complete : Bool) → List Looks → (known : Evidence) → Type 0
 Attests complete pilots known =
-    (metric : ℕ) (p : Period) (trust : Trust) (moment : (who sure : ℕ) → ℕ) (lists : List Posted) (history : History)
-      → trust.roster_complete ≡ complete → Moments moment pilots
-      → Rosters (timed_from moment metric p trust pilots lists) history → Rosters known history
+    (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (lists : List Posted) (history : History)
+      → trust.roster_complete ≡ complete → Dated pilots rows
+      → Rosters (record { metric = metric; period = p; trust = trust; rows = rows; lists = lists }) history → Rosters known history
 
-abbrev pub True_for : (real : Evidence) → Claim → Outcome → Type 0
-True_for real claim (Judged found) =
-    (history : History) → Meets real claim history
-      → Holds found.range (stated real claim.private history)
-        × (found.verdict ≡ Verified → Holds claim.says (stated real claim.private history))
-        × (found.verdict ≡ Contradicted → ¬ Holds claim.says (stated real claim.private history))
-True_for real claim (Clash _) = (history : History) → ¬ Meets real claim history
-True_for _ _ (Refused _) = ⊤
+abbrev pub uncounted_looks : List Look → List Look
+uncounted_looks [] = []
+uncounted_looks (look ∷ looks) = record look { count = None } ∷ uncounted_looks looks
 
-abbrev pub Unsorted : List Looks → Flaw → Type 0
-Unsorted pilots flaw = (flaw ≡ Disorder) × (all_apart 0 pilots ≡ false)
-
-abbrev pub Touching : Period → List Looks → Flaw → Type 0
-Touching p pilots flaw = Unsorted pilots flaw ⊎ ((flaw ≡ TooLarge) × (2 ^ 64 ≤ p.slack + widest_of p pilots))
+abbrev pub uncounted : List Looks → List Looks
+uncounted [] = []
+uncounted (pilot ∷ pilots) = record { who = pilot.who; looks = uncounted_looks pilot.looks } ∷ uncounted pilots

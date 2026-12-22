@@ -3,7 +3,7 @@ from Rattle.judge.specs.Hidden use faded, shadow, shadow_of
 from Rattle.judge.specs.History use Every, History, claimed, counter, glance, glances, grown, if_asked, observe, total
 from Rattle.judge.specs.Posts use entry_for, listed
 from Rattle.judge.specs.Secrets use bearing, kept, private, secret_of
-from Rattle.judge.specs.Theorems.Settled use bearing-own
+from Rattle.judge.specs.Theorems.Secrets use bearing-own
 from Rattle.judge.types use Act, Evidence, Kind, Part, Row, Secret, Sight
 from RattleGenerated.Prelude use
     Bool, List, Some, [], cond, false, ltb, pos, refl, true, ℕ, ℤ, ◌++◌, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌∷◌, ◌≡◌

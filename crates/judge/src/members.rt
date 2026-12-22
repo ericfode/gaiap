@@ -1,4 +1,4 @@
-use crate::{Evidence, Post, Posted, Presence, Sight, Trouble, Trust};
+use crate::{Evidence, Post, Posted, Presence, Sight, Slot, Trouble, Trust};
 
 fn unseen(was: Option<u64>, complete: bool) -> Presence
     ensures { result ≡ specs.if_unseen was complete }
@@ -42,6 +42,13 @@ fn attending(sights: &[Sight], complete: bool, at: u64) -> Presence
 }
 
 impl Evidence {
+    fn crew(&self) -> Result<Vec<Slot>, Trouble>
+        ensures { result ≡ specs.crew self.now.period self.now.trust 0 self.now.rows }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.RowsFail self.now trouble }
+    {
+        self.period.slots(self.trust, &self.rows)
+    }
+
     fn presence(&self, post: Post) -> Presence
         ensures { result ≡ specs.present self.now post.who post.at }
     {

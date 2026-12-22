@@ -1,4 +1,4 @@
-use crate::{Claim, Kind, Part, Range};
+use crate::{Claim, Kind, Part, Range, Secret};
 
 fn flipped(end: Option<i128>) -> Option<i128>
     requires { specs.Small end }
@@ -51,5 +51,21 @@ impl Claim {
         ensures { result ≡ specs.net costs says }
     {
         Claim { private: Some(Part { kind: Kind::Profit, within: costs.negated() }), before: Range::anything(), says }
+    }
+
+    pub(crate) fn within(self) -> Range
+        ensures { result ≡ specs.within self.private }
+    {
+        match self.private { None => Range::nothing(), Some(part) => part.within }
+    }
+
+    pub(crate) fn secret(self, amount: i128) -> Option<Secret>
+        ensures { result ≡ specs.secret_for self.private amount }
+    {
+        let kind = self.private?.kind;
+        if amount == 0 {
+            return None;
+        }
+        Some(Secret { kind, adds: 0 < amount, amount: amount.unsigned_abs() })
     }
 }

@@ -21,11 +21,6 @@ pub total-none : {A : Type 0} {Holds : A → Type 0} (amount : A → ℕ) (xs : 
 total-none _ [] _ _ = refl
 total-none amount (x ∷ xs) (here, rest) nothing = omega (nothing x here, total-none amount xs rest nothing)
 
-pub total-split : {A : Type 0} (whole one other : A → ℕ) (xs : List A)
-    → ((x : A) → whole x ≡ one x + other x) → total whole xs ≡ total one xs + total other xs
-total-split _ _ _ [] _ = refl
-total-split whole one other (x ∷ xs) parts = omega (parts x, total-split whole one other xs parts)
-
 pub every-append : {A : Type 0} {Holds : A → Type 0} (xs ys : List A) → Every Holds xs → Every Holds ys → Every Holds (xs ++ ys)
 every-append [] _ _ there = there
 every-append (x ∷ xs) ys (here, rest) there = (here, every-append xs ys rest there)

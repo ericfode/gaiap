@@ -12,7 +12,7 @@ fn earlier(since: Option<u64>, from: u128) -> bool
     match since { Some(since) => (since as u128) < from, None => false }
 }
 
-fn same(one: Option<u64>, other: Option<u64>) -> bool
+pub(crate) fn same(one: Option<u64>, other: Option<u64>) -> bool
     ensures { result ≡ specs.same one other }
 {
     match (one, other) { (Some(one), Some(other)) => one == other, (None, None) => true, _ => false }

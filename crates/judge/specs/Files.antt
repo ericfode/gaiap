@@ -1,0 +1,135 @@
+from Rattle.judge.specs.Evidence use Allows, Fits, Judges, Meets, stated, tale, told_by
+from Rattle.judge.specs.History use Every, History, total
+from Rattle.judge.specs.Looks use Dated, all_apart, before_join, last_pilot, mark, next_since, stretched
+from Rattle.judge.specs.Premises use any
+from Rattle.judge.specs.Ranges use AtMost, Holds, lifted, share_of
+from Rattle.judge.specs.Reach use ceiling, floor
+from Rattle.judge.specs.Readable use Refusal, amounts_on, end_size, or_zero, rising
+from Rattle.judge.specs.Secrets use secret_for, within
+from Rattle.judge.specs.Slots use crew, same
+from Rattle.judge.types use
+    Claim, Clash, Disorder, Evidence, Files, Flaw, Judged, Look, Looks, Outcome, Part, Period, Range, Refused, Row, Sight, Slot,
+    Story, TooLarge, Trouble, Trust
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, false, leb, ltb, pos, true, ℕ, ℤ, ◌&&◌, ◌+◌, ◌-◌,
+    ◌-ℤ◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+from RattleIntegers.Integer use magnitude
+
+abbrev pub begins : Look → ℕ
+begins look = mark look.sure look.last look.since
+
+abbrev pub ends : Look → (later : Option ℕ) → ℕ
+ends look later = cond (same look.since later) look.last (before_join (begins look) look.last later)
+
+abbrev pub low_date : Period → (first last : ℕ) → ℕ
+low_date p first last = cond (leb (p.after + p.slack) first && ltb p.until (last + p.slack)) last first
+
+abbrev pub high_date : Period → (first last : ℕ) → ℕ
+high_date p first last =
+    cond (leb (p.after + 2) (first + p.slack)) first (cond (leb (p.after + 2) (last + p.slack)) (p.after + 2 - p.slack) last)
+
+abbrev pub date : Period → (high : Bool) → (first last : ℕ) → ℕ
+date p high first last = cond high (high_date p first last) (low_date p first last)
+
+abbrev pub dates : Period → (high : Bool) → List Look → List Sight
+dates _ _ [] = []
+dates p high (look ∷ looks) =
+    record { at = date p high (begins look) (ends look (next_since looks)); count = look.count; since = look.since } ∷ dates p high looks
+
+abbrev pub side : Period → (high : Bool) → List Looks → List Row
+side _ _ [] = []
+side p high (pilot ∷ pilots) = record { who = pilot.who; sights = dates p high pilot.looks } ∷ side p high pilots
+
+abbrev pub has_stretch : List Looks → Bool
+has_stretch pilots = any (λ pilot. any stretched pilot.looks) pilots
+
+abbrev pub loosened : Period → (stretch : Bool) → Period
+loosened p stretch = record p { slack = cond (eqb p.slack 0 && (leb p.until (p.after + 2) && stretch)) 1 p.slack }
+
+abbrev pub period_of : Files → Period
+period_of files = loosened files.period (has_stretch files.pilots)
+
+abbrev pub dated_as : Files → List Row → Evidence
+dated_as files rows =
+    record { metric = files.metric; period = period_of files; trust = files.trust; rows = rows; lists = files.lists }
+
+abbrev pub dated : Files → (high : Bool) → Evidence
+dated files high = dated_as files (side (period_of files) high files.pilots)
+
+abbrev pub crew_in : Files → (high : Bool) → Result (List Slot) Trouble
+crew_in files high = crew (period_of files) files.trust 0 (side (period_of files) high files.pilots)
+
+abbrev pub Case : Type 0
+Case = List Row × History
+
+abbrev pub Explained : Files → Case → Type 0
+Explained files (rows, history) = Dated files.pilots rows × Fits (dated_as files rows) history
+
+abbrev pub Possible : Files → Claim → Case → Type 0
+Possible files claim (rows, history) = Dated files.pilots rows × Meets (dated_as files rows) claim history
+
+abbrev pub stated_in : Files → Claim → Case → ℤ
+stated_in files claim (rows, history) = stated (dated_as files rows) claim.private history
+
+abbrev pub told_in : Files → Story → Case
+told_in files story = (side (period_of files) story.high files.pilots, told_by (dated files story.high) story)
+
+abbrev pub Amidst : Trust → (lows highs : List Slot) → ℤ → Type 0
+Amidst trust lows highs amount = (pos (floor trust lows) ≤ℤ amount) × AtMost (lifted (ceiling trust highs)) amount
+
+abbrev pub Shares : Files → (lows highs : List Slot) → ℤ → Type 0
+Shares files lows highs amount = Amidst files.trust lows highs amount × Every (Allows (period_of files) amount) files.lists
+
+abbrev pub sorted : Files → Bool
+sorted files = all_apart 0 files.pilots && rising files.metric files.lists
+
+abbrev pub Gathers : Files → Range → Type 0
+Gathers files range =
+    (sorted files ≡ true)
+      × (lows highs : List Slot) × (crew_in files false ≡ Ok lows) × (crew_in files true ≡ Ok highs)
+      × ((amount : ℤ) → Holds range amount ↔ Shares files lows highs amount)
+
+abbrev pub beyond : Option ℕ → (amount : ℕ) → Bool
+beyond None _ = false
+beyond (Some most) amount = ltb most amount
+
+abbrev pub needs_high : Trust → Result (List Slot) Trouble → (amount : ℕ) → Bool
+needs_high trust (Ok slots) amount = beyond (ceiling trust slots) amount
+needs_high _ (Err _) _ = false
+
+abbrev pub story_on : Files → Option Part → (high : Bool) (share amount : ℤ) → Story
+story_on files private high share amount =
+    record { amount = amount; high = high; acts = tale (dated files high) (magnitude share); secret = secret_for private (amount -ℤ share) }
+
+abbrev pub story_in : Files → Option Part → (share amount : ℤ) → Story
+story_in files private share amount =
+    story_on files private (needs_high files.trust (crew_in files false) (magnitude share)) share amount
+
+abbrev pub narrate : Files → Claim → (backed : Range) → Option ℤ → Option Story
+narrate _ _ _ None = None
+narrate files claim backed (Some amount) =
+    Some (story_in files claim.private (share_of backed (within claim.private) amount) amount)
+
+abbrev pub counts_on : List Looks → ℕ
+counts_on pilots = total (λ pilot. total (λ look. or_zero look.count) pilot.looks) pilots
+
+abbrev pub shown_in : Files → ℕ
+shown_in files = counts_on files.pilots + amounts_on files.lists
+
+abbrev pub amounts_in : Files → Claim → ℕ
+amounts_in files claim = shown_in files + (end_size (within claim.private).low + end_size (within claim.private).high)
+
+abbrev pub Unreadable : Files → (amounts : ℕ) → Flaw → Type 0
+Unreadable files amounts flaw =
+    ((flaw ≡ Disorder) × (sorted files ≡ false))
+      ⊎ ((flaw ≡ TooLarge) × ((last_pilot files.pilots ≡ true) ⊎ (2 ^ 120 < amounts)))
+
+abbrev pub Stops : Files → Trouble → Type 0
+Stops files trouble =
+    Unreadable files (shown_in files) trouble.flaw
+      ⊎ ((¬ Refusal trouble.flaw) × ((one : Case) → ¬ Explained files one))
+
+abbrev pub Concluded : Files → Claim → Outcome → Type 0
+Concluded files claim (Judged found) = Judges (Possible files claim) (stated_in files claim) (told_in files) claim found
+Concluded files claim (Clash _) = (one : Case) → ¬ Possible files claim one
+Concluded files claim (Refused trouble) = Unreadable files (amounts_in files claim) trouble.flaw

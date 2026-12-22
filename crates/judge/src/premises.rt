@@ -1,4 +1,4 @@
-use crate::{Claim, Evidence, Outcome, Posted, Premise, Range, Ruling, Verdict};
+use crate::{Claim, Evidence, Files, Outcome, Posted, Premise, Range, Ruling, Verdict};
 
 impl Range {
     fn is_open(self) -> bool
@@ -58,11 +58,24 @@ fn complete(lists: &[Posted]) -> bool
 }
 
 impl Evidence {
+    pub fn roster_premises(&self) -> Vec<Premise>
+        ensures { result ≡ specs.roster_premises self.now }
+    {
+        let mut out = Vec::new();
+        let rows = 0 < self.rows.len();
+        keep(&mut out, rows, Premise::FilesAuthentic);
+        keep(&mut out, rows, Premise::JoinedDates);
+        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);
+        out
+    }
+}
+
+impl Files {
     pub fn premises(&self, claim: Claim) -> Vec<Premise>
         ensures { result ≡ specs.premises self.now claim }
     {
         let mut out = Vec::new();
-        let rows = 0 < self.rows.len();
+        let rows = 0 < self.pilots.len();
         let lists = 0 < self.lists.len();
         keep(&mut out, rows || lists, Premise::FilesAuthentic);
         keep(&mut out, rows, Premise::OnlyGrows);
@@ -77,17 +90,6 @@ impl Evidence {
         keep(&mut out, complete(&self.lists), Premise::ListComplete);
         keep(&mut out, !claim.is_free(), Premise::PrivateWithin);
         keep(&mut out, !claim.is_sure(), Premise::AmountPossible);
-        out
-    }
-
-    pub fn roster_premises(&self) -> Vec<Premise>
-        ensures { result ≡ specs.roster_premises self.now }
-    {
-        let mut out = Vec::new();
-        let rows = 0 < self.rows.len();
-        keep(&mut out, rows, Premise::FilesAuthentic);
-        keep(&mut out, rows, Premise::JoinedDates);
-        keep(&mut out, self.trust.roster_complete, Premise::RosterComplete);
         out
     }
 
@@ -107,7 +109,7 @@ impl Evidence {
     pub fn rule(&mut self, claim: Claim) -> Ruling
         ensures eased { specs.Eases self.old self.new }
         ensures same { specs.StillSo self.old self.new claim }
-        ensures settled { specs.Settled self.new claim result.outcome }
+        ensures concluded { specs.Concluded self.new claim result.outcome }
         ensures rests { result.rests ≡ specs.rests self.new claim result.outcome }
     {
         self.lean(claim);

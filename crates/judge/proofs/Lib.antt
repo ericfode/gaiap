@@ -4,35 +4,33 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
     coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
-    evidence-impl-Evidence-crew-returns-clause-err-goal, evidence-impl-Evidence-judge-returns-else-meet-clause-settled-goal,
-    evidence-impl-Evidence-judge-returns-else-plus-clause-settled-goal,
-    evidence-impl-Evidence-range-returns-else-range-2-clause-err-goal, evidence-impl-Evidence-range-returns-else-range-clause-err-goal,
-    evidence-impl-Evidence-judge-returns-clause-settled-goal, evidence-impl-Evidence-range-returns-else-meet-clause-err-goal, lean-impl-Evidence-ease-returns-clause-eased-goal,
-    lean-impl-Evidence-ease-returns-clause-stands-goal, lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal,
-    lean-impl-Evidence-ease_lists-loop-place-init-goal, lean-impl-Evidence-ease_lists-loop-place-preserved-goal,
-    lean-impl-Evidence-lean-returns-clause-eased-goal, lean-impl-Evidence-lean-returns-then-is_open-clause-eased-goal,
-    looks-impl-Evidence-read-returns-clause-stands-goal, looks-impl-Evidence-rosters-returns-clause-attests-goal,
-    members-impl-Evidence-by_members-returns-clause-ok-goal,
+    judge-impl-Files-judge-returns-clause-concluded-goal, judge-impl-Files-judge-returns-else-meet-clause-concluded-goal,
+    judge-impl-Files-judge-returns-else-plus-clause-concluded-goal, judge-impl-Files-range-returns-else-meet-clause-err-goal,
+    judge-impl-Files-range-returns-else-range-2-clause-err-goal, judge-impl-Files-range-returns-else-range-clause-err-goal,
+    judge-impl-Files-range-returns-in_err-highs-clause-err-goal, judge-impl-Files-range-returns-in_err-lows-clause-err-goal,
+    lean-impl-Files-ease-returns-clause-eased-goal, lean-impl-Files-ease-returns-clause-stands-goal,
+    lean-impl-Files-ease-returns-then-not-flag-clause-eased-goal, lean-impl-Files-ease_lists-loop-place-init-goal,
+    lean-impl-Files-ease_lists-loop-place-preserved-goal, lean-impl-Files-lean-returns-clause-eased-goal,
+    lean-impl-Files-lean-returns-then-is_open-clause-eased-goal, looks-impl-Evidence-rosters-returns-clause-attests-goal,
+    members-impl-Evidence-by_members-returns-clause-ok-goal, members-impl-Evidence-crew-returns-clause-err-goal,
     members-impl-Evidence-members-returns-clause-ok-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
     range-impl-Range-plus-returns-clause-exact-goal
 from Rattle.judge.specs use
-    Attended, Attests, Ordered, Small, Spans, Stands, amounts_on, ceiling, crew, downward, entries, floor, joined, maybe_ours,
-    presences, rosters_from, surely_ours, two_lists
+    Attended, Attests, Ordered, Small, Spans, Stands, Unfit, all_apart, amounts_on, ceiling, crew, crew_in, downward, entries, floor, joined, last_pilot, maybe_ours,
+    period_of, presences, rosters_from, surely_ours, two_lists
+from Rattle.judge.specs.Theorems.Concluded use Sums, concluded, no-room
 from Rattle.judge.specs.Theorems.Coverage use covers, misfits
 from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
 from Rattle.judge.specs.Theorems.Crews use rows-fail
-from Rattle.judge.specs.Theorems.Joint use disagree
 from Rattle.judge.specs.Theorems.Lean use eases-off, eases-refl, eases-same, eases-trans, restored
-from Rattle.judge.specs.Theorems.Limits use Unfit, crew-large, list-large, sum-large
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
 from Rattle.judge.specs.Theorems.Merge use merged-nil, onto-nil, onto-onto
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
 from Rattle.judge.specs.Theorems.Rolls use attests
 from Rattle.judge.specs.Theorems.Roster use attended, shares_out
-from Rattle.judge.specs.Theorems.Settled use Sums, no-room, settled
-from Rattle.judge.specs.Theorems.Twins use twin
+from Rattle.judge.specs.Theorems.Stops use crew-stops, crews-large, list-large, lists-clash, sum-large
 from Rattle.judge.types use Disagree, TooLarge
-from RattleGenerated.Prelude use Ok, inl, inr, refl, ◌∷◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use Err, Ok, false, inl, inr, refl, true, ◌∷◌, ◌≡◌, ◌≤◌
 from RattleIntegers.Integer use magnitude
 from native.List use get_elem?-eq-none
 from std.List use append-nil, append_assoc
@@ -46,8 +44,8 @@ range-impl-Range-judge-returns-in-None-clause-means known =
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
 
-pub evidence-impl-Evidence-crew-returns-clause-err {𝓁} : evidence-impl-Evidence-crew-returns-clause-err-goal {𝓁}
-evidence-impl-Evidence-crew-returns-clause-err known trouble is =
+pub members-impl-Evidence-crew-returns-clause-err {𝓁} : members-impl-Evidence-crew-returns-clause-err-goal {𝓁}
+members-impl-Evidence-crew-returns-clause-err known trouble is =
   let evidence = known.args.self.now in
   rows-fail evidence trouble
       (ap (crew evidence.period evidence.trust 0) (sym known.deref.ensures.value) ∙ sym known.slots.ensures.value ∙ is)
@@ -74,72 +72,88 @@ members-impl-Evidence-by_members-returns-clause-ok known lists is =
   (known.loop-post.surely, known.loop-post.maybe, both,
    rw (surely, maybe) (shares_out evidence known.in_ok-crew.field-0 (sym known.crew.ensures.value ∙ known.in_ok-crew.is) posts))
 
-pub evidence-impl-Evidence-range-returns-else-range-clause-err {𝓁} : evidence-impl-Evidence-range-returns-else-range-clause-err-goal {𝓁}
-evidence-impl-Evidence-range-returns-else-range-clause-err known trouble is =
-  let evidence = known.args.self.now in
-  let slots = known.in_ok-slots.field-0 in
-  let fine : crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots = sym known.crew-slots.ensures.value ∙ known.in_ok-slots.is in
-  let unfit : Unfit evidence.trust slots =
-        subst (Unfit evidence.trust) known.deref.ensures.value (known.range-range.ensures.none known.in-None.is) in
-  let flaw : trouble.flaw ≡ TooLarge = grind is in
-  inl (inr (flaw, crew-large evidence slots fine unfit))
+pub judge-impl-Files-range-returns-in_err-lows-clause-err {𝓁} : judge-impl-Files-range-returns-in_err-lows-clause-err-goal {𝓁}
+judge-impl-Files-range-returns-in_err-lows-clause-err known trouble is =
+  let files = known.args.self.now in
+  let order = subst (λ pilots. (all_apart 0 pilots ≡ true) × (last_pilot pilots ≡ false)) known.deref.ensures.value
+        (known.unsorted.ensures.none known.in-None.is) in
+  let fails : crew_in files false ≡ Err trouble = grind (known.crew-lows.ensures.value, known.in_err-lows.is, is) in
+  crew-stops files false trouble order.0 order.1 fails
 
-pub evidence-impl-Evidence-range-returns-else-range-2-clause-err {𝓁} : evidence-impl-Evidence-range-returns-else-range-2-clause-err-goal {𝓁}
-evidence-impl-Evidence-range-returns-else-range-2-clause-err known trouble is =
-  let evidence = known.args.self.now in
+pub judge-impl-Files-range-returns-in_err-highs-clause-err {𝓁} : judge-impl-Files-range-returns-in_err-highs-clause-err-goal {𝓁}
+judge-impl-Files-range-returns-in_err-highs-clause-err known trouble is =
+  let files = known.args.self.now in
+  let order = subst (λ pilots. (all_apart 0 pilots ≡ true) × (last_pilot pilots ≡ false)) known.deref.ensures.value
+        (known.unsorted.ensures.none known.in-None.is) in
+  let fails : crew_in files true ≡ Err trouble = grind (known.crew-highs.ensures.value, known.in_err-highs.is, is) in
+  crew-stops files true trouble order.0 order.1 fails
+
+pub judge-impl-Files-range-returns-else-range-clause-err {𝓁} : judge-impl-Files-range-returns-else-range-clause-err-goal {𝓁}
+judge-impl-Files-range-returns-else-range-clause-err known trouble is =
+  let files = known.args.self.now in
+  let order = subst (λ pilots. (all_apart 0 pilots ≡ true) × (last_pilot pilots ≡ false)) known.deref.ensures.value
+        (known.unsorted.ensures.none known.in-None.is) in
+  let lows : crew_in files false ≡ Ok known.in_ok-lows.field-0 = sym known.crew-lows.ensures.value ∙ known.in_ok-lows.is in
+  let highs : crew_in files true ≡ Ok known.in_ok-highs.field-0 = sym known.crew-highs.ensures.value ∙ known.in_ok-highs.is in
+  let first = subst (λ slots. Unfit files.trust slots known.deref-3.result.now) known.deref-2.ensures.value
+        (known.range-range.ensures.none known.in-None-range.is) in
+  let unfit = subst (Unfit files.trust known.in_ok-lows.field-0) known.deref-3.ensures.value first in
+  let flaw : trouble.flaw ≡ TooLarge = grind is in
+  inl (inr (flaw, inr (crews-large files known.in_ok-lows.field-0 known.in_ok-highs.field-0 order.0 lows highs unfit)))
+
+pub judge-impl-Files-range-returns-else-range-2-clause-err {𝓁} : judge-impl-Files-range-returns-else-range-2-clause-err-goal {𝓁}
+judge-impl-Files-range-returns-else-range-2-clause-err known trouble is =
+  let files = known.args.self.now in
   let list = known.in-Some-next.field-0.now in
-  let slots : known.deref-3.result.now ≡ entries evidence.period list.posts =
-        known.deref-3.ensures.value ∙ known.entries.ensures.value ∙ ap (entries evidence.period) known.deref-2.ensures.value in
-  let unfit : Unfit list.trust (entries evidence.period list.posts) =
-        subst (Unfit list.trust) slots (known.range-here.ensures.none known.in-None-range.is) in
   let next : known.loop-list.list-iterator ≡ list ∷ known.borrow-next.new = grind (known.next.ensures.value, known.in-Some-next.is) in
-  let few : amounts_on (list ∷ known.borrow-next.new) ≤ amounts_on evidence.lists =
-        subst (λ waiting. amounts_on waiting ≤ amounts_on evidence.lists) next known.loop-list.invariant.1 in
+  let few : amounts_on (list ∷ known.borrow-next.new) ≤ amounts_on files.lists =
+        subst (λ waiting. amounts_on waiting ≤ amounts_on files.lists) next known.loop-list.invariant.1 in
+  let posts : known.entries-slots.result ≡ entries (period_of files) list.posts =
+        grind (known.entries-slots.ensures.value, known.period-period.ensures.value, known.deref-4.ensures.value) in
+  let unfit = subst (λ slots. Unfit list.trust slots known.deref-6.result.now) (known.deref-5.ensures.value ∙ posts)
+        (known.range-here.ensures.none known.in-None-range-2.is) in
+  let same = subst (Unfit list.trust (entries (period_of files) list.posts)) (known.deref-6.ensures.value ∙ posts) unfit in
   let flaw : trouble.flaw ≡ TooLarge = grind is in
-  inl (inr (flaw, inr (omega (list-large evidence.period list unfit, few))))
+  inl (inr (flaw, inr (omega (list-large (period_of files) list same, few))))
 
-pub evidence-impl-Evidence-range-returns-else-meet-clause-err {𝓁} : evidence-impl-Evidence-range-returns-else-meet-clause-err-goal {𝓁}
-evidence-impl-Evidence-range-returns-else-meet-clause-err known trouble is =
-  let invariant = known.loop-list.invariant in
+pub judge-impl-Files-range-returns-else-meet-clause-err {𝓁} : judge-impl-Files-range-returns-else-meet-clause-err-goal {𝓁}
+judge-impl-Files-range-returns-else-meet-clause-err known trouble is =
+  let files = known.args.self.now in
   let list = known.in-Some-next.field-0.now in
-  let spans = known.range-here.ensures.some known.in-Some-range.field-0 known.in-Some-range.is in
-  let slots : known.deref-3.result.now ≡ entries known.args.self.now.period list.posts =
-        known.deref-3.ensures.value ∙ known.entries.ensures.value ∙ ap (entries known.args.self.now.period) known.deref-2.ensures.value in
+  let order = subst (λ pilots. (all_apart 0 pilots ≡ true) × (last_pilot pilots ≡ false)) known.deref.ensures.value
+        (known.unsorted.ensures.none known.in-None.is) in
+  let lows : crew_in files false ≡ Ok known.in_ok-lows.field-0 = sym known.crew-lows.ensures.value ∙ known.in_ok-lows.is in
+  let highs : crew_in files true ≡ Ok known.in_ok-highs.field-0 = sym known.crew-highs.ensures.value ∙ known.in_ok-highs.is in
+  let next : known.loop-list.list-iterator ≡ list ∷ known.borrow-next.new = grind (known.next.ensures.value, known.in-Some-next.is) in
+  let posts : known.entries-slots.result ≡ entries (period_of files) list.posts =
+        grind (known.entries-slots.ensures.value, known.period-period.ensures.value, known.deref-4.ensures.value) in
+  let here = known.in-Some-range-2.field-0 in
+  let spans = known.range-here.ensures.some here known.in-Some-range-2.is in
+  let first = subst (λ slots. Spans here (floor list.trust slots) (ceiling list.trust known.deref-6.result.now)) (known.deref-5.ensures.value ∙ posts) spans in
+  let both = subst (λ slots. Spans here (floor list.trust (entries (period_of files) list.posts)) (ceiling list.trust slots)) (known.deref-6.ensures.value ∙ posts) first in
   let flaw : trouble.flaw ≡ Disagree = grind is in
-  inr (λ refusal. elim refusal [
-         inl disorder ↦ absurd (grind (flaw, disorder))
-       | inr large ↦ absurd (grind (flaw, large))
-     ],
-     λ history fits.
-       disagree known.args.self.now history known.in_ok-slots.field-0 known.loop-list.range known.in-Some-range.field-0 list
-           known.loop-list.list-iterator known.borrow-next.new fits invariant.2 (grind (known.next.ensures.value, known.in-Some-next.is)) invariant.3
-           (subst (λ found. Spans known.in-Some-range.field-0 (floor list.trust found) (ceiling list.trust found)) slots spans)
-           (known.meet-both.ensures.none known.in-None-meet.is))
+  inr (λ refusal. elim refusal [ inl disorder ↦ absurd (grind (flaw, disorder)) | inr large ↦ absurd (grind (flaw, large)) ],
+       lists-clash files known.in_ok-lows.field-0 known.in_ok-highs.field-0 known.loop-list.range here list known.loop-list.list-iterator
+           known.borrow-next.new order.0 lows highs next known.loop-list.invariant.2 both (known.meet-both.ensures.none known.in-None-meet.is))
 
-pub evidence-impl-Evidence-judge-returns-else-plus-clause-settled {𝓁} : evidence-impl-Evidence-judge-returns-else-plus-clause-settled-goal {𝓁}
-evidence-impl-Evidence-judge-returns-else-plus-clause-settled known =
+pub judge-impl-Files-judge-returns-else-plus-clause-concluded {𝓁} : judge-impl-Files-judge-returns-else-plus-clause-concluded-goal {𝓁}
+judge-impl-Files-judge-returns-else-plus-clause-concluded known =
   let backed = known.in-Ok.field-0 in
   let never = subst (λ part. ¬ (Small (joined backed.low part.low) × Small (joined backed.high part.high)))
         known.within-within.ensures.value (known.plus-sum.ensures.none known.in-None.is) in
   inr (refl, inr (sum-large known.args.self.now known.args.claim backed (known.range.ensures.ok backed known.in-Ok.is)
       known.ranges-range.range-invariant.some never))
 
-pub range-impl-Range-plus-returns-clause-exact {𝓁} : range-impl-Range-plus-returns-clause-exact-goal {𝓁}
-range-impl-Range-plus-returns-clause-exact known range is amount =
-  let ends = known.between.ensures.some range is in
-  joined-adds known.args.self known.args.other range amount known.ranges.self-invariant.some known.ranges.other-invariant.some
-      (ends.0 ∙ known.joined.ensures.value) (ends.1 ∙ known.joined-2.ensures.value)
-
-pub evidence-impl-Evidence-judge-returns-else-meet-clause-settled {𝓁} : evidence-impl-Evidence-judge-returns-else-meet-clause-settled-goal {𝓁}
-evidence-impl-Evidence-judge-returns-else-meet-clause-settled known =
+pub judge-impl-Files-judge-returns-else-meet-clause-concluded {𝓁} : judge-impl-Files-judge-returns-else-meet-clause-concluded-goal {𝓁}
+judge-impl-Files-judge-returns-else-meet-clause-concluded known =
     no-room known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0
         (known.range.ensures.ok known.in-Ok.field-0 known.in-Ok.is) (subst (λ part. Sums known.in-Ok.field-0 part known.in-Some.field-0) known.within-within.ensures.value
             (known.plus-sum.ensures.exact known.in-Some.field-0 known.in-Some.is))
         (known.meet-range.ensures.none known.in-None-meet.is)
 
-pub evidence-impl-Evidence-judge-returns-clause-settled {𝓁} : evidence-impl-Evidence-judge-returns-clause-settled-goal {𝓁}
-evidence-impl-Evidence-judge-returns-clause-settled known =
-    settled known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0 known.in-Some-meet.field-0
+pub judge-impl-Files-judge-returns-clause-concluded {𝓁} : judge-impl-Files-judge-returns-clause-concluded-goal {𝓁}
+judge-impl-Files-judge-returns-clause-concluded known =
+    concluded known.args.self.now known.args.claim known.in-Ok.field-0 known.in-Some.field-0 known.in-Some-meet.field-0
         known.judge-verdict.result known.agreeing.result known.differing.result known.story-agrees.result known.story-differs.result
         known.ranges-range.range-invariant.some 
         (subst (λ part. Ordered part.low part.high) known.within-within.ensures.value known.within-within.range-invariant.some)
@@ -148,6 +162,12 @@ evidence-impl-Evidence-judge-returns-clause-settled known =
         (known.meet-range.ensures.some known.in-Some-meet.field-0 known.in-Some-meet.is) known.judge-verdict.ensures.means
         known.agreeing.ensures.some known.agreeing.ensures.none known.differing.ensures.some known.differing.ensures.none
         known.story-agrees.ensures.value known.story-differs.ensures.value
+
+pub range-impl-Range-plus-returns-clause-exact {𝓁} : range-impl-Range-plus-returns-clause-exact-goal {𝓁}
+range-impl-Range-plus-returns-clause-exact known range is amount =
+  let ends = known.between.ensures.some range is in
+  joined-adds known.args.self known.args.other range amount known.ranges.self-invariant.some known.ranges.other-invariant.some
+      (ends.0 ∙ known.joined.ensures.value) (ends.1 ∙ known.joined-2.ensures.value)
 
 pub coverage-impl-Cover-of-returns-clause-some {𝓁} : coverage-impl-Cover-of-returns-clause-some-goal {𝓁}
 coverage-impl-Cover-of-returns-clause-some known cover is =
@@ -158,22 +178,22 @@ pub coverage-impl-Cover-of-returns-clause-none {𝓁} : coverage-impl-Cover-of-r
 coverage-impl-Cover-of-returns-clause-none known is =
     misfits (downward known.args.line) (magnitude known.args.line) known.args.items.now (sym known.add_up.ensures.value ∙ is)
 
-pub lean-impl-Evidence-ease-returns-then-not-flag-clause-eased {𝓁} : lean-impl-Evidence-ease-returns-then-not-flag-clause-eased-goal {𝓁}
-lean-impl-Evidence-ease-returns-then-not-flag-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
+pub lean-impl-Files-ease-returns-then-not-flag-clause-eased {𝓁} : lean-impl-Files-ease-returns-then-not-flag-clause-eased-goal {𝓁}
+lean-impl-Files-ease-returns-then-not-flag-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
 
-pub lean-impl-Evidence-ease-returns-clause-stands {𝓁} : lean-impl-Evidence-ease-returns-clause-stands-goal {𝓁}
-lean-impl-Evidence-ease-returns-clause-stands known = elim known.if-not-alike.branch [
+pub lean-impl-Files-ease-returns-clause-stands {𝓁} : lean-impl-Files-ease-returns-clause-stands-goal {𝓁}
+lean-impl-Files-ease-returns-clause-stands known = elim known.if-not-alike.branch [
     inl way ↦
       let same = restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
             (sym known.flag.ensures.value ∙ known.if-not-flag.is) known.mark.ensures.value way.mark-then-not-alike.ensures.value in
       subst (λ now. Stands now known.args.claim known.args.first.now) (sym same) known.requires
   | inr way ↦
       subst (λ now. Stands now known.args.claim known.args.first.now) (sym way.end-self)
-          (known.judge.result, known.judge.ensures.settled, known.alike.ensures.value way.if-not-alike.is)
+          (known.judge.result, known.judge.ensures.concluded, known.alike.ensures.value way.if-not-alike.is)
 ]
 
-pub lean-impl-Evidence-ease-returns-clause-eased {𝓁} : lean-impl-Evidence-ease-returns-clause-eased-goal {𝓁}
-lean-impl-Evidence-ease-returns-clause-eased known = elim known.if-not-alike.branch [
+pub lean-impl-Files-ease-returns-clause-eased {𝓁} : lean-impl-Files-ease-returns-clause-eased-goal {𝓁}
+lean-impl-Files-ease-returns-clause-eased known = elim known.if-not-alike.branch [
     inl way ↦
       eases-same known.args.self.old known.args.self.new
           (restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
@@ -181,28 +201,24 @@ lean-impl-Evidence-ease-returns-clause-eased known = elim known.if-not-alike.bra
   | inr way ↦ eases-off known.args.self.old known.args.self.new known.args.place (way.end-self ∙ known.mark.ensures.value)
 ]
 
-pub lean-impl-Evidence-ease_lists-loop-place-init {𝓁} : lean-impl-Evidence-ease_lists-loop-place-init-goal {𝓁}
-lean-impl-Evidence-ease_lists-loop-place-init known = (eases-refl known.args.self.old, known.requires)
+pub lean-impl-Files-ease_lists-loop-place-init {𝓁} : lean-impl-Files-ease_lists-loop-place-init-goal {𝓁}
+lean-impl-Files-ease_lists-loop-place-init known = (eases-refl known.args.self.old, known.requires)
 
-pub lean-impl-Evidence-ease_lists-loop-place-preserved {𝓁} : lean-impl-Evidence-ease_lists-loop-place-preserved-goal {𝓁}
-lean-impl-Evidence-ease_lists-loop-place-preserved known =
+pub lean-impl-Files-ease_lists-loop-place-preserved {𝓁} : lean-impl-Files-ease_lists-loop-place-preserved-goal {𝓁}
+lean-impl-Files-ease_lists-loop-place-preserved known =
     (eases-trans known.args.self.old known.loop-place.self known.borrow-ease.new known.loop-place.invariant.0 known.ease.ensures.eased,
      known.ease.ensures.stands)
 
-pub lean-impl-Evidence-lean-returns-then-is_open-clause-eased {𝓁} : lean-impl-Evidence-lean-returns-then-is_open-clause-eased-goal {𝓁}
-lean-impl-Evidence-lean-returns-then-is_open-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
+pub lean-impl-Files-lean-returns-then-is_open-clause-eased {𝓁} : lean-impl-Files-lean-returns-then-is_open-clause-eased-goal {𝓁}
+lean-impl-Files-lean-returns-then-is_open-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
 
-pub lean-impl-Evidence-lean-returns-clause-eased {𝓁} : lean-impl-Evidence-lean-returns-clause-eased-goal {𝓁}
-lean-impl-Evidence-lean-returns-clause-eased known =
+pub lean-impl-Files-lean-returns-clause-eased {𝓁} : lean-impl-Files-lean-returns-clause-eased-goal {𝓁}
+lean-impl-Files-lean-returns-clause-eased known =
   let old = known.args.self.old in
   let one = eases-trans old known.borrow-ease_lists.new known.borrow-ease.new known.ease_lists.ensures.eased known.ease.ensures.eased in
   let two = eases-trans old known.borrow-ease.new known.borrow-ease-2.new one known.ease-2.ensures.eased in
   let three = eases-trans old known.borrow-ease-2.new known.borrow-ease-3.new two known.ease-3.ensures.eased in
   eases-trans old known.borrow-ease-3.new known.args.self.new three known.ease_lists-2.ensures.eased
-
-pub looks-impl-Evidence-read-returns-clause-stands {𝓁} : looks-impl-Evidence-read-returns-clause-stands-goal {𝓁}
-looks-impl-Evidence-read-returns-clause-stands known _ _ =
-    twin known.args.metric known.args.period known.args.trust known.args.pilots.now (known.unsorted.ensures.none known.in-None.is)
 
 pub looks-impl-Evidence-rosters-returns-clause-attests {𝓁} : looks-impl-Evidence-rosters-returns-clause-attests-goal {𝓁}
 looks-impl-Evidence-rosters-returns-clause-attests known evidence is =
@@ -211,4 +227,4 @@ looks-impl-Evidence-rosters-returns-clause-attests known evidence is =
         grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.rows,
             known.new.ensures.value, is) in
   subst (Attests known.args.complete pilots) same
-      (attests known.args.period known.args.complete pilots (known.unsorted.ensures.none known.in-None.is))
+      (attests known.args.period known.args.complete pilots (known.unsorted.ensures.none known.in-None.is).0)

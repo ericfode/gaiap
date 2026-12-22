@@ -2,7 +2,7 @@
 
 [Standard](../../STANDARD.md) · [Formats](../formats.md) · [Public evidence](../public-evidence.md) · [What every proof rests on](../../MODEL.md#trusted-base)
 
-An outsider has the statement and the public files of SpaceMolt, but not the books. For each claim, the crate `judge` says what those files decide: never more than they force, and never less. That is proven for every input, not for a sample. Only about [files made at an unknown moment](#files-made-at-an-unknown-moment) it can say less, never more. Files that are [out of order or too large](#conflicts-and-bad-files) get no verdict.
+An outsider has the statement and the public files of SpaceMolt, but not the books. For each claim, the crate `judge` says what those files decide: never more than they force, and never less. That is proven for every input, not for a sample, and also when [nobody knows at which moment a file was made](#files-made-at-an-unknown-moment). Files that are [out of order or too large](#conflicts-and-bad-files) get no verdict.
 
 ## At a glance
 
@@ -16,7 +16,7 @@ An outsider has the statement and the public files of SpaceMolt, but not the boo
 | Who was a member at a moment | ● if the next roster shows a stay that began by then. Else it can stay open. | Rosters give the day of joining, never the day of leaving. | `Roster.attends` |
 | What members dealt, on a list of everybody's deals | ● if each name was surely a member or surely none. Else ◐ `bounded`: at least the deals of sure members, at most those of possible ones. | The same | `Roster.shares_out` |
 | A value at a known price | The verdict of its quantity | The price only scales it. | `Products.value-verdict` |
-| Profit, if the reader accepts limits for the private costs | ◐ `bounded` | The costs can be anywhere between their limits. | `Settled.evidence-exact` |
+| Profit, if the reader accepts limits for the private costs | ◐ `bounded` | The costs can be anywhere between their limits. | `Concluded.files-exact` |
 | Profit | ○ `undetermined` | No file shows a private cost or a private income. | `Private.always-undetermined` |
 | All cash at the close | ○ `undetermined`. [A page or board of that moment](#a-number-on-a-page-or-board) can set limits: ◐ `bounded`. | No file shows a private payment. | `Private.always-undetermined` `Posts.entries-floor` `Posts.entries-ceiling` |
 | Debts | ○ `undetermined` | No file shows a private loan. | `Private.always-undetermined` |
@@ -31,7 +31,7 @@ An outsider has the statement and the public files of SpaceMolt, but not the boo
 | A proof named like | Is | Look in |
 |---|---|---|
 | `Crews.at_least` | A theorem in the module `Crews` | `crates/judge/specs/Theorems` |
-| `judge.settled` | The clause `settled` in the contract of the function `judge` | `crates/judge/src` |
+| `judge.concluded` | The clause `concluded` in the contract of the function `judge` | `crates/judge/src` |
 
 ## The model
 
@@ -76,6 +76,7 @@ No arrow leads from private facts to a public file. In the model that is proven,
 | Act: a pilot does something at a moment, and a counter or a list adds its amount. The books give it their own date and their own amount for the claim. | The sum of all acts up to each reading. On a list, each act with its pilot, moment and amount. | When the counter rose between two readings: `Hidden.only-builds`. The date and the amount in the books. |
 | Stay: a pilot is a member from one moment on | On each roster, who is there and since when | When a stay ended |
 | Private fact: a kind and an amount | Nothing | Everything |
+| Moment at which a file was made | The first and the last moment that it can be | Which one it was |
 
 The amount of a claim is what the books count of all acts that they date inside the period, if the pilot was a member when it happened. The private facts of its kind come on top.
 
@@ -89,12 +90,12 @@ The amount of a claim is what the books count of all acts that they date inside 
 | `undetermined` | holds in some and fails in others, and the files rule out nothing |
 | `conflict` | cannot be judged, because there is no such history. A file or a premise is wrong. |
 
-No two of the five can be true at once (`Verdicts.means-one`), and `judge` returns the true one (`judge.settled`).
+No two of the five can be true at once (`Verdicts.means-one`), and `judge` returns the true one (`judge.concluded`).
 
 | With a verdict comes | What is proven about it | Proof |
 |---|---|---|
-| The range that the files allow | Each amount in it is true in some fitting history. No amount outside is true in any. | `Settled.evidence-exact` |
-| A history in which the claim holds, and one in which it fails | Both show exactly the same files. One is missing only if there is none. | `judge.settled` |
+| The range that the files allow | Each amount in it is true in some fitting history. No amount outside is true in any. | `Concluded.files-exact` |
+| A history in which the claim holds, and one in which it fails | Both show exactly the same files. One is missing only if there is none. | `judge.concluded` |
 | The [premises](#premises) it rests on | The fitting histories are exactly those that keep these premises. | `Premises.named` `rule.rests` |
 | Only premises that count | `rule` drops a premise when the verdict, and the range of a `bounded` one, stay the same without it. | `rule.same` `rule.eased` |
 
@@ -225,26 +226,41 @@ The rosters were read at 8 and at 22.
 
 ## Files made at an unknown moment
 
-A public file is made at one moment between two known times. This page calls the time between them a stretch. A file whose moment is known has none. `100 at 8 to 10` is a counter of 100 in a file that was made at moment 8, 9 or 10. `Evidence::read` turns such files into evidence.
+A public file is made at one moment between two known times. This page calls the time between them a stretch. `100 at 8 to 10` is a counter of 100 in a file that was made at moment 8, 9 or 10. The judge looks at the histories of all moments that fit, so its answer is exact here too: `Concluded.files-exact`.
 
 The period starts after 10 and ends with 20, as before. The slack is 0.
 
 | Files | Says | Verdict | The files allow | Why |
 |---|---|---|---|---|
-| `100 at 8 to 10, 110 at 12 to 13, 140 at 17 to 19, 150 at 22 to 24` | 40 | `bounded` | 30 to 50 | No stretch holds 11 or 21. The answer is the one for the moments 8, 12, 17 and 22. |
+| `100 at 8 to 10, 110 at 12 to 13, 140 at 17 to 19, 150 at 22 to 24` | 40 | `bounded` | 30 to 50 | The same as for 8, 12, 17 and 22. No other moments allow more. |
 | `100 at 8 to 10, 150 at 26 to 27` | 40 | `bounded` | 0 to 50 | The first file was made before the period starts. |
 | `100 at 8 to 12, 150 at 26 to 27` | 40 | `bounded` | 0 to 150 | It can have been made at 12. Then all 100 can be from 11 and 12. |
-| `100 at 8 to 12, 150 at 22 to 23` | 40 | `undetermined` | at least 0 | This is wider than needed. In truth the files allow 0 to 150. |
+| `100 at 10, 150 at 18 to 22` | 40 | `undetermined` | at least 0 | Made at 18, the last file sets no limit to what came after it. Made at 22, it can hold 50 from after the period. |
 | `40 at 12 to 14 joined 13, 60 at 26 to 27 joined 13` | 50 | `bounded` | 0 to 60 | The first file shows the pilot, so it was made at 13 or 14. All 40 can have come after joining. |
 | `40 at 12 to 14 away, 60 at 26 to 27 joined 13` | 50 | `contradicted` | 0 to 20 | It does not show the pilot, so it was made at 12. The 40 came before joining. |
 
-| The first moment of the period, and the first one after it | What `read` does | The range |
-|---|---|---|
-| lie in no stretch, and not within the slack of one | It dates each file at the first moment that is possible. | The narrowest one: `Twins.nothing-lost` |
-| lie in a stretch, or within the slack of one | It also adds the length of that stretch to the slack. The two histories that `judge` prints can use it. | Never too narrow, but it can be too wide |
+### Which period to choose
 
-- So choose a period for the first line. With a slack of 0 it can start and end at the last moment of a stretch, such as the time when a nightly file was stored.
-- The counters and the roster of one file must show the same moment. The judge cannot see whether they do. Print it as a premise of the program that reads the files.
+The answer is exact for every period. But a period that starts or ends inside a stretch leaves two rises open there: the one before the file and the one after it. Anywhere else it is only one.
+
+Here the files are `0 at 1 to 3, 10 at 11 to 13, 20 at 21 to 23, 30 at 31 to 33, 40 at 41 to 43`, and each period is 20 moments long.
+
+| The period starts after | Where that is | The files allow |
+|---:|---|---|
+| 11 | The first moment of a stretch | 10 to 30 |
+| 12 | Inside a stretch | 0 to 40 |
+| 13 | The last moment of a stretch | 10 to 30 |
+| 17 | Between two files | 10 to 30 |
+
+### Several pilots in one file
+
+The counters and the roster of one file show the same moment. The judge cannot see whether they do. Print it as a premise of the program that reads the files.
+
+`judge` takes each pilot alone. Nothing is lost by that if every stretch is [as short as the file itself allows](#for-programs): then each printed history dates a file alike for all its pilots, `Dates.one-moment`.
+
+In a period of one or two moments, two pilots of one file could need different moments. So the judge raises a slack of 0 to 1 there.
+
+### Rosters
 
 `Evidence::rosters` takes the same files for the question who was a member. Here one was made at 8 to 10 and one at 22 to 24, and `roster-complete` is granted.
 
@@ -256,23 +272,22 @@ The period starts after 10 and ends with 20, as before. The slack is 0.
 
 The first roster does not show `pilot-3`, so it was made at 8.
 
-| Answer about files made at an unknown moment | What is proven | Proof |
+| Answer | What is proven, whatever the moments were | Proof |
 |---|---|---|
-| The range, `verified`, `contradicted`, `conflict` | True, whatever the moments were | `Twins.at-any-moment` |
-| `always`, `never`, both limits of `by_members` | True, whatever the moments were | `Rolls.attests` |
+| `always`, `never`, both limits of `by_members` | They are true. | `Rolls.attests` |
 | `sometimes` | The files leave it open: for some possible moments one history says yes and another says no. | `Picks.sometimes` |
-| No conflict between the rosters | The rosters fit a history for some possible moments. | `Picks.fits` |
+| No conflict between the rosters | They fit a history for some possible moments. | `Picks.fits` |
 
 ## Several sources
 
-Give the judge a counter and any number of lists for one amount. It takes what all of them allow together: `Joint.fits-backed` `Joint.tale-fits`.
+Give the judge a counter and any number of lists for one amount. It takes what all of them allow together: `Cases.explained-shares` `Cases.shares-backed` `Joint.tale-fits`.
 
 | Counter | A list that is complete | Says | Verdict | The files allow |
 |---|---|---|---|---|
 | `100 at 8, 110 at 12, 140 at 18, 150 at 22` | `35 at 12` | 40 | `contradicted` | 30 to 35 |
 | `100 at 10, 150 at 20` | `30 at 12` | 50 | `conflict` | nothing |
 
-Two copies of the same counter, such as a nightly file and a live page, go into one row: `Merge.merge-means`.
+`merged` makes one row of readings from two copies, such as two mirrors of the nightly files. It takes two readings with the same stretch for one file: `Merge.merge-means`.
 
 ## Derived amounts
 
@@ -316,16 +331,16 @@ Each row is one claim with two histories. Both histories show the same files. Th
 
 | Printed | It says | Then |
 |---|---|---|
-| `out-of-order` | Pilots, readings or lists do not rise in number or time, or one comes twice. Two stretches leave no moment between them. | no verdict |
-| `too-large` | All amounts together are above 2¹²⁰, or a pilot has the number 2⁶⁴ − 1. The slack grows beyond 2⁶⁴ − 1. | no verdict |
+| `out-of-order` | Pilots, readings or lists do not rise in number or time, or one comes twice. A stretch ends before it starts. Two files leave no moment between them, and one of them has a stretch. | no verdict |
+| `too-large` | All amounts together are above 2¹²⁰, or a pilot has the number 2⁶⁴ − 1. | no verdict |
 | `counter-fell` | A later reading is smaller. | `conflict` |
 | `joined-after-the-roster` | A roster gives a joined date later than itself. | `conflict` |
 | `joined-but-not-shown-earlier` | A roster gives a joined date that an earlier roster should show and does not. | `conflict` |
 | `sources-disagree` | No amount fits all sources, or none that fits was possible before. Two copies differ at one moment. The total of a deal is not quantity times price. | `conflict` |
 
-- `judge` names the place too: the pilot, the reading or the list, or all files together.
-- A `conflict` is certain. No history shows such files under the premises: `Crews.conflict` `Joint.disagree`.
-- "No verdict" is given only to files that break the rule in its line: `Crews.rows-fail` `Limits.sum-large` `judge.settled`. Print `unavailable` for it.
+- `judge` names the place too: the pilot, the reading or the list, or all files together. For a file with a stretch it gives a moment in it.
+- A `conflict` is certain. No history shows such files under the premises: `Crews.conflict` `Stops.lists-clash` `judge.concluded`.
+- "No verdict" is given only to files that break the rule in its line: `Stops.crews-large` `Stops.sum-large` `judge.concluded`. Print `unavailable` for it.
 - No range is given in either case, so nothing can depend on it.
 
 ## Shares of a line
@@ -348,7 +363,7 @@ A line of a statement is made of parts. Each part has a claim and a range. `Cove
 | the other 10 | no claim | 0 | 0 | 10 | 0 |
 | all | | 60 | 10 | 10 | 20 |
 
-- At least the `verified` share is real in every fitting history, and never the `contradicted` one: `Coverage.real-piece` `Coverage.backed-by-history`.
+- At least the `verified` share is real in every fitting history, and never the `contradicted` one: `Coverage.real-piece` `Coverage.backed-by-case`.
 - If the files force more than S, the rest is `left_out`: the line is too small by at least that much. `Coverage.omitted-least` `Coverage.omitted-reached`
 - A line below zero is shared out the same way, counted downwards from zero.
 - Parts that are larger than the line, or run against it, get no answer: `Coverage.misfits`.
@@ -383,8 +398,10 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 
 | Call | Answer |
 |---|---|
-| `Evidence::rule(claim)` | The verdict and the premises that it needs. Afterwards the evidence grants only these. |
-| `Evidence::judge(claim)` | The verdict with all premises that the evidence grants |
+| `Files::rule(claim)` | The verdict and the premises that it needs. Afterwards the files grant only these. |
+| `Files::judge(claim)` | The verdict with all premises that the files grant |
+| `Files::dated(high)` | The files with the moments that a printed history gives them. `high` stands in that history. |
+| `Evidence::since(who, at)` | When the pilot had joined. Ask it of the answer of `Files::dated`. |
 | `Claim::plain(says)` | A claim about what the files show |
 | `Claim::net(costs, says)` | A claim about the income less private costs |
 | `Claim::hidden(kind, says)` | A claim that no file can settle |
@@ -394,26 +411,27 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 | `Range::per(price)` | The quantities that give a value in this range. `None` if there are none. |
 | `Post::sale(who, at, quantity, price, total)` | An entry of a list. An error if `total` is not quantity times price, or if the amount is above 2⁶⁴ − 1. |
 | `merged(who, one, other)` | One row of readings from two copies |
-| `Evidence::read(metric, period, trust, pilots)` | Evidence for amounts, but not for `members`, from files made at an unknown moment. Add the lists afterwards. |
-| `Evidence::rosters(period, complete, pilots)` | Evidence for `members` and `by_members`, from the same files |
+| `Evidence::rosters(period, complete, pilots)` | Evidence for `members` and `by_members`, from the same `pilots` |
 | `Evidence::members(posts)` | `always`, `sometimes` or `never` for the pilot and moment of each entry |
-| `Evidence::by_members(posts, complete)` | Two lists, numbered 1 and 2, for evidence whose counter has the number 0 |
+| `Evidence::by_members(posts, complete)` | Two lists, numbered 1 and 2, for `Files` whose counter has the number 0 |
 | `Evidence::roster_premises()` | The premises behind the last two. Add them to those of the verdict. |
-| `Evidence::since(who, at)` | When the pilot had joined, in the histories that `judge` prints |
 | `Outcome::support()` | What `Cover::of` needs to know about a part |
 | `Cover::of(line, items)` | The shares of a line |
 
 | Input | Meaning |
 |---|---|
+| `Files` | All files for one amount: the period, the premises that you grant, the readings of each pilot, and the lists. The counter has a number, and each list a higher one. |
 | A statement's period, from `fromMs` up to but not including `toMs` | Add one to every moment. Then `after` is `fromMs` and `until` is `toMs`. |
 | A pilot on no roster, but on a list | A row that is away on every roster. Without it the judge does not know that the rosters were read. |
 | A roster was read and the counter was not | A reading without a count. It narrows the stays only. |
 | A counter was read and the roster was not | Ask `members` about each moment at which it can have been read. Only `always`: take the joined date of the next roster. Only `never`: write it as away. Else leave the reading out. |
 | A reading is missing | Leave it out. Never write zero. |
-| A file made at an unknown moment | A `Look`. Everything up to `sure` is in the file, and nothing after `last`. |
+| A reading: `Look` | Everything up to `sure` is in the file, and nothing after `last`. If the moment is known, both are that moment. |
 | Two stretches that touch or overlap | Leave one file out. |
-| A file that shows a joined date inside its stretch | It cannot be older than that. Let `sure` be the latest such date, for all pilots in the file. Else the range can be too wide. |
-| The slack to print with `short-lag` | The one that you gave to `read`, not the one in its answer |
+| A file shows a joined date inside its stretch | It cannot be older than that. Let `sure` be the latest such date, for all pilots in the file. Else the range can be too wide. |
+| The next file shows a joined date that this file does not show, and it lies inside the stretch of this file | This file is older than that. Let `last` be the moment before the earliest such date, for all pilots in the file. Else the range can be too wide. |
+| No moment is left between `sure` and `last` | The files contradict each other: `conflict`. |
+| A period of one or two moments | If a file has a stretch, a slack of 0 counts as 1. Print the slack that `Files::dated` returns. |
 | A number on a page or board | A list of one entry, dated `until` |
 | A counter is known only as "at least" or "at most" | Leave it out. The judge takes exact readings. |
 | Amounts | Whole numbers, both sides in the same unit. A count or an entry goes up to 2⁶⁴ − 1, the end of a range up to 2¹²⁰. |
@@ -425,8 +443,7 @@ No function asks for anything first. A bad input gets an answer that says so. Ev
 | A premise is true | The reader decides. That is why its name is printed. |
 | The right counter was chosen for a claim, and files and names were read right | Tests of the program that reads them |
 | Every premise that was granted and is printed is needed | Tests. In thousands of random cases no single one could be left out. |
-| For files made at an unknown moment, the limits of `by_members` are the narrowest ones. So is the range, although the period starts or ends in a stretch. | Nothing. They are never too narrow. |
-| Nothing is lost by taking each pilot of a file alone | Tests, with `sure` set as [above](#for-programs) |
+| For files made at an unknown moment, the limits of `by_members` are the narrowest ones | Nothing. They are never too narrow. |
 | Two open claims can be true together | Nothing. Each claim is judged alone. |
 | Whole deals can add up to every amount of a `bounded` list | Nothing. An entry can belong in part. |
 | The place that a conflict names, and the printed words | Tests |

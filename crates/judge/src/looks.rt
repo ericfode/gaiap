@@ -1,20 +1,7 @@
 use crate::{Evidence, Flaw, Look, Looks, Period, Row, Sight, Spot, Trouble, Trust};
 
-fn astride(edge: u64, slack: u64, look: Look) -> bool
-    ensures { result ≡ specs.astride edge slack look }
-{
-    let slack = slack as u128;
-    look.sure as u128 <= edge as u128 + slack + 1 && (edge as u128) < look.last as u128 + slack
-}
-
-fn larger(one: u128, other: u128) -> u128
-    ensures { result ≡ specs.larger one other }
-{
-    if one <= other { other } else { one }
-}
-
-fn unsorted(pilots: &[Looks]) -> Option<Trouble>
-    ensures none { result ≡ None → specs.all_apart 0 pilots.now ≡ true }
+pub(crate) fn unsorted(pilots: &[Looks]) -> Option<Trouble>
+    ensures none { result ≡ None → (specs.all_apart 0 pilots.now ≡ true) × (specs.last_pilot pilots.now ≡ false) }
     ensures some { (trouble : _) → result ≡ Some trouble → specs.Unsorted pilots.now trouble.flaw }
 {
     let mut least: u128 = 0;
@@ -26,38 +13,34 @@ fn unsorted(pilots: &[Looks]) -> Option<Trouble>
         if let Some(sure) = pilot.touching() {
             return Some(Trouble { spot: Spot::Reading(who, sure), flaw: Flaw::Disorder });
         }
+        if who == u64::MAX {
+            return Some(Trouble { spot: Spot::Pilot(who), flaw: Flaw::TooLarge });
+        }
         least = who as u128 + 1;
     }
     None
 }
 
 impl Look {
-    fn mark(self, since: u64) -> u64
+    pub(crate) fn is_stretched(self) -> bool
+        ensures { result ≡ specs.stretched self }
+    {
+        self.sure < self.last
+    }
+
+    fn gap(self, after: &[Look]) -> u64
+        ensures { result ≡ specs.gap self after.now }
+    {
+        match after { [next, ..] if self.is_stretched() || next.is_stretched() => 2, _ => 1 }
+    }
+
+    pub(crate) fn mark(self, since: u64) -> u64
         ensures { result ≡ specs.mark self.sure self.last (Some since) }
     {
         if since <= self.sure { self.sure } else if since <= self.last { since } else { self.last }
     }
 
-    fn sight(self) -> Sight
-        ensures { result ≡ specs.sighted self }
-    {
-        let at = match self.since { None => self.sure, Some(since) => self.mark(since) };
-        Sight { at, count: self.count, since: self.since }
-    }
-
-    fn reach(self, period: Period) -> u128
-        ensures { result ≡ specs.reach period self }
-        ensures small { result ≤ 2 ^ 64 }
-    {
-        let Period { after, until, slack } = period;
-        if self.sure < self.last && (astride(after, slack, self) || astride(until, slack, self)) {
-            self.last as u128 - self.sure as u128 + 1
-        } else {
-            0
-        }
-    }
-
-    fn before_join(self, later: Option<u64>) -> u64
+    pub(crate) fn before_join(self, later: Option<u64>) -> u64
         ensures { result ≡ specs.before_join self.sure self.last later }
     {
         match later {
@@ -83,34 +66,15 @@ impl Looks {
         ensures some { (sure : _) → result ≡ Some sure → specs.apart 0 self.now.looks ≡ false }
     {
         let mut first: u128 = 0;
-        for &look in &self.looks {
+        let mut rest: &[Look] = &self.looks;
+        while let [look, after @ ..] = rest {
             if (look.sure as u128) < first || look.last < look.sure {
                 return Some(look.sure);
             }
-            first = look.last as u128 + 2;
+            first = look.last as u128 + look.gap(after) as u128;
+            rest = after;
         }
         None
-    }
-
-    fn sights(&self) -> Vec<Sight>
-        ensures { result ≡ specs.sights_in self.now.looks }
-    {
-        let mut out = Vec::new();
-        for &look in &self.looks {
-            out.push(look.sight());
-        }
-        out
-    }
-
-    fn widest(&self, period: Period) -> u128
-        ensures { result ≡ specs.widest period self.now.looks }
-        ensures small { result ≤ 2 ^ 64 }
-    {
-        let mut most = 0;
-        for &look in &self.looks {
-            most = larger(most, look.reach(period));
-        }
-        most
     }
 
     fn roll(&self, complete: bool) -> Vec<Sight>
@@ -130,28 +94,6 @@ impl Looks {
 }
 
 impl Evidence {
-    pub fn read(metric: u64, period: Period, trust: Trust, pilots: &[Looks]) -> Result<Evidence, Trouble>
-        ensures ok { (evidence : _) → result ≡ Ok evidence → evidence ≡ specs.read_from metric period trust pilots.now [] }
-        ensures stands { (evidence : _) → result ≡ Ok evidence → specs.Stands_for metric period trust pilots.now }
-        ensures err { (trouble : _) → result ≡ Err trouble → specs.Touching period pilots.now trouble.flaw }
-    {
-        if let Some(trouble) = unsorted(pilots) {
-            return Err(trouble);
-        }
-        let mut rows = Vec::new();
-        let mut most: u128 = 0;
-        for pilot in pilots {
-            rows.push(Row { who: pilot.who, sights: pilot.sights() });
-            most = larger(most, pilot.widest(period));
-        }
-        let slack = period.slack as u128 + most;
-        if slack > u64::MAX as u128 {
-            return Err(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
-        }
-        let period = Period { after: period.after, until: period.until, slack: slack as u64 };
-        Ok(Evidence { metric, period, trust, rows, lists: Vec::new() })
-    }
-
     pub fn rosters(period: Period, complete: bool, pilots: &[Looks]) -> Result<Evidence, Trouble>
         ensures ok { (evidence : _) → result ≡ Ok evidence → evidence ≡ specs.rosters_from period complete pilots.now }
         ensures attests { (evidence : _) → result ≡ Ok evidence → specs.Attests complete pilots.now evidence }

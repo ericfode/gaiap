@@ -91,18 +91,6 @@ fill-grown metric p trust member who from last until slot amount rise good withi
     inside_none none None both = absurd (good.3 rise rose none both)
     inside_none none (Some _) is = let nil = nothing-inside trust slot amount within none in grind (is, nil)
 
-pub fill-unseen : (metric : ℕ) (p : Period) (member : (who at : ℕ) → Option ℕ) (who from until : ℕ) (slot : Slot) (amount : ℕ)
-    → Good p member who from slot → until < from → total (grown metric who until) (fill metric slot amount) ≡ 0
-fill-unseen metric p member who from until slot amount good early =
-  let gained = or_as_claimed slot.rise amount in
-  let counted = counted_in slot.outside gained amount in
-  let one = place-total (grown metric who until) metric slot.who slot.inside counted amount 0
-        (λ there is. let stands = good.1 there is in grind (stands.0, early)) (λ _. refl) (λ _ _. refl) in
-  let two = place-total (grown metric who until) metric slot.who slot.outside (gained - counted) (gained - counted) 0
-        (λ there is. let stands = good.2 there is in grind (stands.0, early)) (λ _. refl) (λ _ _. refl) in
-  total-append (grown metric who until) (place metric slot.who slot.inside counted amount)
-      (place metric slot.who slot.outside (gained - counted) (gained - counted)) ∙ omega (one, two)
-
 pub fill-other : (metric who until : ℕ) (slot : Slot) (amount : ℕ) → slot.who ≢ who
     → total (grown metric who until) (fill metric slot amount) ≡ 0
 fill-other metric who until slot amount other =

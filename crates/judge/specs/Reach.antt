@@ -39,8 +39,15 @@ abbrev pub ceiling : Trust → List Slot → Option ℕ
 ceiling _ [] = Some 0
 ceiling trust (slot ∷ slots) = plus (most trust slot) (ceiling trust slots)
 
-abbrev pub Over : Trust → List Slot → Type 0
-Over trust slots = (2 ^ 120 < floor trust slots) ⊎ ((high : ℕ) × (ceiling trust slots ≡ Some high) × (2 ^ 120 < high))
+abbrev pub Below : Option ℕ → ℕ → Type 0
+Below None _ = ⊤
+Below (Some most) amount = amount ≤ most
+
+abbrev pub Over : Trust → (lows highs : List Slot) → Type 0
+Over trust lows highs = (2 ^ 120 < floor trust lows) ⊎ ((high : ℕ) × (ceiling trust highs ≡ Some high) × (2 ^ 120 < high))
+
+abbrev pub Unfit : Trust → (lows highs : List Slot) → Type 0
+Unfit trust lows highs = Below (ceiling trust highs) (floor trust lows) → Over trust lows highs
 
 abbrev pub place : (metric who : ℕ) → Option Moment → (counted claimed : ℕ) → List Act
 place _ _ None _ _ = []
@@ -71,10 +78,6 @@ tell _ _ [] _ = []
 tell trust metric (slot ∷ slots) spare =
     fill metric slot (least trust slot + extra trust slot spare)
       ++ tell trust metric slots (spare - extra trust slot spare)
-
-abbrev pub Below : Option ℕ → ℕ → Type 0
-Below None _ = ⊤
-Below (Some most) amount = amount ≤ most
 
 abbrev pub left_over : Trust → List Slot → (spare : ℕ) → ℕ
 left_over _ [] spare = spare

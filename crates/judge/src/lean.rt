@@ -1,4 +1,4 @@
-use crate::{Claim, Evidence, Outcome, Place, Posted, Range, Trust, Verdict};
+use crate::{Claim, Files, Outcome, Place, Posted, Range, Trust, Verdict};
 
 fn same_end(one: Option<i128>, other: Option<i128>) -> bool
     ensures { result ≡ true ↔ (one ≡ other) }
@@ -62,7 +62,7 @@ fn retrust(lists: &mut [Posted], place: usize, trust: Trust)
     }
 }
 
-impl Evidence {
+impl Files {
     fn flag(&self, place: Place) -> bool
         ensures { result ≡ specs.flag self.now place }
     {

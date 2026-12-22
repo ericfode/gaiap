@@ -1,0 +1,140 @@
+from Rattle.judge.specs.Evidence use Backed, Meets, recounted, stated, tale
+from Rattle.judge.specs.Files use
+    Amidst, Case, Concluded, Gathers, Possible, crew_in, dated, needs_high, period_of, narrate, stated_in, story_in,
+    told_in
+from Rattle.judge.specs.History use claimed
+from Rattle.judge.specs.Ranges use Adds, Holds, Ordered, share_of
+from Rattle.judge.specs.Readable use rising
+from Rattle.judge.specs.Secrets use part_of, secret_for, within
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Theorems.Cases use explained-shares, in-order, shares-backed
+from Rattle.judge.specs.Theorems.Joint use tale-fits
+from Rattle.judge.specs.Theorems.Ranges use picked
+from Rattle.judge.specs.Theorems.Secrets use part-own
+from Rattle.judge.specs.Theorems.Sides use side-dated
+from Rattle.judge.specs.Theorems.Verdicts use means-moved
+from Rattle.judge.specs.Verdicts use Exact, Means
+from Rattle.judge.types use Claim, Evidence, Files, Judged, Range, Slot, Story, Trust, Verdict
+from RattleGenerated.Prelude use List, None, Ok, Option, Some, false, pos, refl, true, ℕ, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌, ◌↔◌
+from RattleIntegers.Integer use magnitude, negsuc
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub whole-share : (trust : Trust) (lows highs : List Slot) (share : ℤ) → Amidst trust lows highs share → pos (magnitude share) ≡ share
+whole-share _ _ _ (pos _) _ = refl
+whole-share _ _ _ (negsuc _) amidst = absurd (omega (amidst.0, integers))
+
+pub share-meets : (evidence : Evidence) (claim : Claim) (slots : List Slot) (share : ℕ) (found : ℤ) → rising evidence.metric evidence.lists ≡ true
+    → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → Backed evidence slots (pos share)
+    → Holds (within claim.private) (found -ℤ pos share) → Holds claim.before found
+    → Meets evidence claim (recounted evidence (tale evidence share) (secret_for claim.private (found -ℤ pos share)))
+      × (stated evidence claim.private (recounted evidence (tale evidence share) (secret_for claim.private (found -ℤ pos share))) ≡ found)
+share-meets evidence claim slots share found rises fine backed private before =
+  let rest = found -ℤ pos share in
+  let secret = secret_for claim.private rest in
+  let told = tale-fits evidence share slots secret rises fine backed in
+  let part = part-own claim.private rest private in
+  let same : stated evidence claim.private (recounted evidence (tale evidence share) secret) ≡ found =
+        ap (λ counted. pos counted +ℤ part_of claim.private (recounted evidence (tale evidence share) secret).secrets) told.1
+          ∙ ap (λ other. pos share +ℤ other) part ∙ omega integers in
+  (record { fits = told.0; private = rw part private; before = rw same before }, same)
+
+pub story-possible : (files : Files) (claim : Claim) (backed : Range) (share found : ℤ) → Gathers files backed
+    → Holds backed share → Holds (within claim.private) (found -ℤ share) → Holds claim.before found
+    → Possible files claim (told_in files (story_in files claim.private share found))
+      × (stated_in files claim (told_in files (story_in files claim.private share found)) ≡ found)
+story-possible files claim backed share found (order, lows, highs, one, two, gathers) inside private before =
+  let sorts = in-order files order in
+  let there = (gathers share).0 inside in
+  let whole = whole-share files.trust lows highs share there.0 in
+  let high = needs_high files.trust (crew_in files false) (magnitude share) in
+  let (slots, fine, supports) = shares-backed files lows highs (magnitude share) sorts.0 one two (rw whole there) in
+  let rest = subst (λ part. Holds (within claim.private) (found -ℤ part)) (sym whole) private in
+  let told = share-meets (dated files high) claim slots (magnitude share) found sorts.1 fine supports rest before in
+  let moved = subst (λ part.
+        Meets (dated files high) claim (recounted (dated files high) (tale (dated files high) (magnitude share)) (secret_for claim.private (found -ℤ part)))
+          × (stated (dated files high) claim.private (recounted (dated files high) (tale (dated files high) (magnitude share)) (secret_for claim.private (found -ℤ part))) ≡ found))
+        whole told in
+  ((side-dated (period_of files) high files.pilots 0 sorts.0, moved.0), moved.1)
+
+pub possible-adds : (files : Files) (claim : Claim) (backed : Range) (one : Case) → Gathers files backed → Possible files claim one
+    → Adds backed (within claim.private) (stated_in files claim one)
+possible-adds files claim backed (rows, history) (order, lows, highs, one, two, gathers) (dated, meets) =
+  let amount = pos (claimed files.metric (period_of files) history) in
+  let shares = explained-shares files lows highs rows history (in-order files order).0 one two (dated, meets.fits) in
+  (amount, part_of claim.private history.secrets, (gathers amount).1 shares, meets.private, refl)
+
+abbrev pub Sums : (backed apart sum : Range) → Type 0
+Sums backed apart sum = (amount : ℤ) → Holds sum amount ↔ Adds backed apart amount
+
+abbrev pub Meeting : (sum before range : Range) → Type 0
+Meeting sum before range = (amount : ℤ) → Holds range amount ↔ (Holds sum amount × Holds before amount)
+
+pub files-exact : (files : Files) (claim : Claim) (backed sum range : Range) → Gathers files backed
+    → Sums backed (within claim.private) sum → Meeting sum claim.before range
+    → Exact (Possible files claim) (stated_in files claim) range
+files-exact files claim backed sum range gathers sums meeting =
+  (λ one possible.
+     let amount = stated_in files claim one in
+     (meeting amount).1 ((sums amount).1 (possible-adds files claim backed one gathers possible), before one possible),
+   λ found inside.
+     let both = (meeting found).0 inside in
+     let (first, second, in_backed, in_apart, is) = (sums found).0 both.0 in
+     let rest : second ≡ found -ℤ first = omega (is, integers) in
+     let told = story-possible files claim backed first found gathers in_backed (rw (ap (Holds (within claim.private)) (sym rest)) in_apart) both.1 in
+     (told_in files (story_in files claim.private first found), told.0, told.1))
+  where
+    before : (one : Case) → Possible files claim one → Holds claim.before (stated_in files claim one)
+    before (_, _) possible = possible.1.before
+
+pub narrated : (files : Files) (claim : Claim) (backed sum range : Range) (amount : Option ℤ) (told : Option Story) (story : Story)
+    → Ordered backed.low backed.high → Ordered (within claim.private).low (within claim.private).high
+    → Gathers files backed → Sums backed (within claim.private) sum → Meeting sum claim.before range
+    → ((found : ℤ) → amount ≡ Some found → Holds range found) → told ≡ narrate files claim backed amount → told ≡ Some story
+    → (found : ℤ) × (amount ≡ Some found) × Possible files claim (told_in files story)
+      × (stated_in files claim (told_in files story) ≡ found) × (story.amount ≡ found)
+narrated _ _ _ _ _ None _ _ _ _ _ _ _ _ none some = absurd (grind (none, some))
+narrated files claim backed sum range (Some found) told story one two gathers sums meeting inside narrates some =
+  let both = (meeting found).0 (inside found refl) in
+  let share = share_of backed (within claim.private) found in
+  let split = picked backed (within claim.private) found one two ((sums found).0 both.0) in
+  let fits = story-possible files claim backed share found gathers split.0 split.1 both.1 in
+  let same : story_in files claim.private share found ≡ story = grind (narrates, some) in
+  let moved = subst (λ one. Possible files claim (told_in files one) × (stated_in files claim (told_in files one) ≡ found)) same fits in
+  (found, refl, moved.0, moved.1, ap (λ one. one.amount) (sym same))
+
+pub unspoken : (files : Files) (claim : Claim) (backed : Range) (amount : Option ℤ) (told : Option Story)
+    → told ≡ narrate files claim backed amount → told ≡ None → amount ≡ None
+unspoken _ _ _ None _ _ _ = refl
+unspoken _ _ _ (Some _) _ narrates none = absurd (grind (narrates, none))
+
+pub concluded : (files : Files) (claim : Claim) (backed sum range : Range) (verdict : Verdict) (agrees differs : Option ℤ)
+    (agreed differed : Option Story) → Ordered backed.low backed.high → Ordered (within claim.private).low (within claim.private).high
+    → Gathers files backed → Sums backed (within claim.private) sum → Meeting sum claim.before range
+    → Means (Holds range) (λ number. number) claim.before claim.says verdict
+    → ((number : ℤ) → agrees ≡ Some number → Holds range number × Holds claim.says number)
+    → (agrees ≡ None → (number : ℤ) → Holds range number → Holds claim.says number → ⊥)
+    → ((number : ℤ) → differs ≡ Some number → Holds range number × (¬ Holds claim.says number))
+    → (differs ≡ None → (number : ℤ) → Holds range number → Holds claim.says number)
+    → agreed ≡ narrate files claim backed agrees → differed ≡ narrate files claim backed differs
+    → Concluded files claim (Judged (record { verdict = verdict; range = range; agrees = agreed; differs = differed }))
+concluded files claim backed sum range verdict agrees differs agreed differed ordered_one ordered_two gathers sums meeting means one none_one two none_two first second =
+  let exact = files-exact files claim backed sum range gathers sums meeting in
+  (exact,
+   means-moved (Possible files claim) (stated_in files claim) range claim.before claim.says verdict exact means,
+   λ story is.
+     let there = narrated files claim backed sum range agrees agreed story ordered_one ordered_two gathers sums meeting (λ found some. (one found some).0) first is in
+     (there.2, there.3 ∙ sym there.4, rw there.4 (one there.0 there.1).1),
+   λ story is.
+     let there = narrated files claim backed sum range differs differed story ordered_one ordered_two gathers sums meeting (λ found some. (two found some).0) second is in
+     (there.2, there.3 ∙ sym there.4, rw there.4 (two there.0 there.1).1),
+   λ is one possible.
+     none_one (unspoken files claim backed agrees agreed first is) (stated_in files claim one) (exact.0 one possible),
+   λ is one possible.
+     none_two (unspoken files claim backed differs differed second is) (stated_in files claim one) (exact.0 one possible))
+
+pub no-room : (files : Files) (claim : Claim) (backed sum : Range) → Gathers files backed → Sums backed (within claim.private) sum
+    → ((amount : ℤ) → Holds sum amount → Holds claim.before amount → ⊥) → (one : Case) → ¬ Possible files claim one
+no-room files claim backed sum gathers sums never (rows, history) possible =
+  let amount = stated_in files claim (rows, history) in
+  never amount ((sums amount).1 (possible-adds files claim backed (rows, history) gathers possible)) possible.1.before

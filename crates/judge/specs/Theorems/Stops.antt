@@ -1,0 +1,205 @@
+from Rattle.judge.specs.Evidence use Allows, Inside
+from Rattle.judge.specs.Files use
+    Case, Explained, Gathers, Shares, Stops, amounts_in, crew_in, dated, period_of, shown_in, side
+from Rattle.judge.specs.History use Every, claimed, total
+from Rattle.judge.specs.Looks use all_apart, last_pilot
+from Rattle.judge.specs.Posts use entries, everyone
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Ordered, Small, Spans, joined, lifted
+from Rattle.judge.specs.Readable use amounts_on, end_size
+from Rattle.judge.specs.Reach use Below, Over, Unfit, ceiling, floor
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.specs.Secrets use within
+from Rattle.judge.specs.Theorems.Bulk use ceiling-rises, crew-rises, entries-rises, floor-rises, rises
+from Rattle.judge.specs.Theorems.Cases use
+    case-sides, crews-ranked, dated-counts, dated-last, dated-rises, explained-shares, in-order
+from Rattle.judge.specs.Theorems.Crews use rows-fail
+from Rattle.judge.specs.Theorems.Joint use spans-inside
+from Rattle.judge.specs.Theorems.Posts use entries-fair
+from Rattle.judge.specs.Theorems.Ranges use either-side, holds-high, holds-low
+from Rattle.judge.specs.Theorems.Sides use Under, ranked-ceiling, side-dated
+from Rattle.judge.specs.Theorems.Tales use floor-ceiling
+from Rattle.judge.specs.Theorems.Told use crew-kept
+from Rattle.judge.specs.Theorems.Totals use every-map
+from Rattle.judge.types use Claim, Files, Period, Posted, Range, Slot, Trouble, Trust
+from RattleGenerated.Prelude use
+    Err, List, None, Ok, Option, Some, [], Bool, false, inl, inr, pos, refl, true, ℕ, ℤ, ◌+◌, ◌+ℤ◌, ◌-ℤ◌, ◌<◌, ◌<ℤ◌, ◌^◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+from RattleIntegers.Integer use magnitude, negsuc
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use subst
+
+pub at-most-lower : (end : Option ℤ) (amount : ℤ) → AtMost end amount → AtMost end (amount -ℤ pos 1)
+at-most-lower None _ _ = tt
+at-most-lower (Some _) _ below = omega (below, integers)
+
+pub inside-lower : (trust : Trust) (slots : List Slot) (shown : ℕ) (amount : ℤ) → rises slots ≤ shown → pos shown <ℤ amount
+    → Inside trust slots amount → Inside trust slots (amount -ℤ pos 1)
+inside-lower trust slots shown amount few above inside =
+  (omega (floor-rises trust slots, few, above, integers), at-most-lower (lifted (ceiling trust slots)) amount inside.1)
+
+pub inside-higher : (trust : Trust) (slots : List Slot) (shown : ℕ) (amount : ℤ) → rises slots ≤ shown → pos shown <ℤ amount
+    → Inside trust slots amount → Inside trust slots (amount +ℤ pos 1)
+inside-higher trust slots shown amount few above inside =
+    (omega (inside.0, integers), go (ceiling trust slots) refl inside.1)
+  where
+    go : (room : Option ℕ) → ceiling trust slots ≡ room → AtMost (lifted room) amount → AtMost (lifted room) (amount +ℤ pos 1)
+    go None _ _ = tt
+    go (Some high) is below = absurd (omega (ceiling-rises trust slots high is, few, above, below, integers))
+
+pub every-step : (p : Period) (shown : ℕ) (amount next : ℤ) (lists : List Posted) → amounts_on lists ≤ shown
+    → ((list : Posted) → rises (entries p list.posts) ≤ shown → Allows p amount list → Allows p next list)
+    → Every (Allows p amount) lists → Every (Allows p next) lists
+every-step _ _ _ _ [] _ _ _ = tt
+every-step p shown amount next (list ∷ lists) few step (here, rest) =
+  (step list (omega (entries-rises p list.posts, few)) here, every-step p shown amount next lists (omega few) step rest)
+
+pub magnitude-holds : (amount : ℤ) → (pos 0 -ℤ pos (magnitude amount) ≤ℤ amount) × (amount ≤ℤ pos (magnitude amount))
+magnitude-holds (pos _) = (omega integers, omega integers)
+magnitude-holds (negsuc _) = (omega integers, omega integers)
+
+pub over-rises : (trust : Trust) (lows highs : List Slot) (shown : ℕ) → rises lows ≤ shown → rises highs ≤ shown → Over trust lows highs
+    → 2 ^ 120 < shown
+over-rises trust lows highs shown few_lows few_highs over = elim over [
+    inl low ↦ omega (low, floor-rises trust lows, few_lows)
+  | inr (high, is, large) ↦ omega (large, ceiling-rises trust highs high is, few_highs)
+]
+
+pub crew-few : (files : Files) (high : Bool) (slots : List Slot) → all_apart 0 files.pilots ≡ true → crew_in files high ≡ Ok slots
+    → rises slots ≤ shown_in files
+crew-few files high slots order fine =
+  let p = period_of files in
+  let rows = side p high files.pilots in
+  omega (crew-rises p files.trust rows 0 slots fine, dated-counts files.pilots rows (side-dated p high files.pilots 0 order))
+
+pub under-floor : (one other : Option ℕ) (amount : ℕ) → Under one other → Below one amount → Below other amount
+under-floor _ None _ _ _ = tt
+under-floor None (Some _) _ none _ = absurd none
+under-floor (Some _) (Some _) _ under below = omega (under, below)
+
+pub crews-large : (files : Files) (lows highs : List Slot) → all_apart 0 files.pilots ≡ true → crew_in files false ≡ Ok lows
+    → crew_in files true ≡ Ok highs → Unfit files.trust lows highs → 2 ^ 120 < shown_in files
+crews-large files lows highs order one two unfit =
+  let p = period_of files in
+  let trust = files.trust in
+  let rows = side p false files.pilots in
+  let member = seats p trust 0 rows in
+  let kept = crew-kept p trust member rows 0 lows one (λ _ _ _. refl) in
+  let below = floor-ceiling p trust member lows (every-map lows kept (λ _ both. both.0)) in
+  let under = ranked-ceiling trust lows lows highs (crews-ranked files lows highs order one two) in
+  over-rises trust lows highs (shown_in files) (crew-few files false lows order one) (crew-few files true highs order two)
+      (unfit (under-floor (ceiling trust lows) (ceiling trust highs) (floor trust lows) under below))
+
+pub list-large : (p : Period) (list : Posted) → Unfit list.trust (entries p list.posts) (entries p list.posts)
+    → 2 ^ 120 < total (λ post. post.amount) list.posts
+list-large p list unfit =
+  let slots = entries p list.posts in
+  let below = floor-ceiling p list.trust everyone slots (entries-fair p list.posts) in
+  let few : rises slots ≤ total (λ post. post.amount) list.posts = omega (entries-rises p list.posts) in
+  over-rises list.trust slots slots (total (λ post. post.amount) list.posts) few few (unfit below)
+
+pub shares-lower : (files : Files) (lows highs : List Slot) (amount : ℤ) → rises lows ≤ shown_in files
+    → pos (shown_in files) <ℤ amount → Shares files lows highs amount → Shares files lows highs (amount -ℤ pos 1)
+shares-lower files lows highs amount few above ((least, most), lists) =
+  let p = period_of files in
+  ((omega (floor-rises files.trust lows, few, above, integers), at-most-lower (lifted (ceiling files.trust highs)) amount most),
+   every-step p (shown_in files) amount (amount -ℤ pos 1) files.lists omega
+       (λ list small allows. inside-lower list.trust (entries p list.posts) (shown_in files) amount small above allows) lists)
+
+pub at-most-higher : (room : Option ℕ) (shown : ℕ) (amount : ℤ) → ((high : ℕ) → room ≡ Some high → high ≤ shown) → pos shown <ℤ amount
+    → AtMost (lifted room) amount → AtMost (lifted room) (amount +ℤ pos 1)
+at-most-higher None _ _ _ _ _ = tt
+at-most-higher (Some high) shown amount few above below = absurd (omega (few high refl, above, below, integers))
+
+pub shares-higher : (files : Files) (lows highs : List Slot) (amount : ℤ) → rises highs ≤ shown_in files
+    → pos (shown_in files) <ℤ amount → Shares files lows highs amount → Shares files lows highs (amount +ℤ pos 1)
+shares-higher files lows highs amount few above ((least, most), lists) =
+  let p = period_of files in
+  ((omega (least, integers),
+    at-most-higher (ceiling files.trust highs) (shown_in files) amount (λ high is. omega (ceiling-rises files.trust highs high is, few)) above most),
+   every-step p (shown_in files) amount (amount +ℤ pos 1) files.lists omega
+       (λ list small allows. inside-higher list.trust (entries p list.posts) (shown_in files) amount small above allows) lists)
+
+abbrev pub Shown : Files → ℤ → Type 0
+Shown files amount = (pos 0 ≤ℤ amount) × (amount ≤ℤ pos (shown_in files))
+
+pub low-shown : (files : Files) (backed : Range) (low : ℤ) → Gathers files backed → Ordered backed.low backed.high
+    → backed.low ≡ Some low → Shown files low
+low-shown files backed low (order, lows, highs, one, two, gathers) ordered is =
+  let here = (gathers low).0 (holds-low backed low is ordered) in
+  let few = crew-few files false lows (in-order files order).0 one in
+  (omega (here.0.0, integers), elim (either-side low (pos (shown_in files))) [
+      inl fits ↦ fits
+    | inr above ↦
+        let next = (gathers (low -ℤ pos 1)).1 (shares-lower files lows highs low few above here) in
+        let less : low ≤ℤ low -ℤ pos 1 = subst (λ end. AtLeast end (low -ℤ pos 1)) is next.0 in
+        absurd (omega (less, integers))
+  ])
+
+pub high-shown : (files : Files) (backed : Range) (high : ℤ) → Gathers files backed → Ordered backed.low backed.high
+    → backed.high ≡ Some high → Shown files high
+high-shown files backed high (order, lows, highs, one, two, gathers) ordered is =
+  let here = (gathers high).0 (holds-high backed high is ordered) in
+  let few = crew-few files true highs (in-order files order).0 two in
+  (omega (here.0.0, integers), elim (either-side high (pos (shown_in files))) [
+      inl fits ↦ fits
+    | inr above ↦
+        let next = (gathers (high +ℤ pos 1)).1 (shares-higher files lows highs high few above here) in
+        let more : high +ℤ pos 1 ≤ℤ high = subst (λ end. AtMost end (high +ℤ pos 1)) is next.1 in
+        absurd (omega (more, integers))
+  ])
+
+pub small-sum : (files : Files) (one two : Option ℤ) → ((end : ℤ) → one ≡ Some end → Shown files end)
+    → shown_in files + end_size two ≤ 2 ^ 120 → Small (joined one two)
+small-sum _ None _ _ _ = tt
+small-sum _ (Some _) None _ _ = tt
+small-sum files (Some one) (Some two) shown few =
+  let here = shown one refl in
+  let there = magnitude-holds two in
+  (omega (here, there, few, integers), omega (here, there, few, integers))
+
+pub sum-large : (files : Files) (claim : Claim) (backed : Range) → Gathers files backed → Ordered backed.low backed.high
+    → ¬ (Small (joined backed.low (within claim.private).low) × Small (joined backed.high (within claim.private).high))
+    → 2 ^ 120 < amounts_in files claim
+sum-large files claim backed gathers ordered never =
+  let cases : (2 ^ 120 < amounts_in files claim) ⊎ (amounts_in files claim ≤ 2 ^ 120) = omega in
+  elim cases [
+      inl large ↦ large
+    | inr few ↦ absurd (never (
+        small-sum files backed.low (within claim.private).low (λ end is. low-shown files backed end gathers ordered is) (omega few),
+        small-sum files backed.high (within claim.private).high (λ end is. high-shown files backed end gathers ordered is) (omega few)))
+  ]
+
+pub crew-stops : (files : Files) (high : Bool) (trouble : Trouble) → all_apart 0 files.pilots ≡ true → last_pilot files.pilots ≡ false
+    → crew_in files high ≡ Err trouble → Stops files trouble
+crew-stops files high trouble order unused fails =
+  let p = period_of files in
+  let rows = side p high files.pilots in
+  let dates = side-dated p high files.pilots 0 order in
+  elim (rows-fail (dated files high) trouble fails) [
+      inl disorder ↦ absurd (grind (dated-rises files.pilots rows 0 order dates, disorder.1))
+    | inr rest ↦ elim rest [
+          inl large ↦ absurd (grind (dated-last files.pilots rows dates, unused, large.1))
+        | inr never ↦ inr (never.0, λ (rows, history) (dated, fits).
+            let (_, _, (_, _, one, two, _)) = case-sides files rows history order unused dated fits.counter in
+            both high one two)
+      ]
+  ]
+  where
+    both : (high : Bool) {lows highs : List Slot} → crew_in files false ≡ Ok lows → crew_in files true ≡ Ok highs → ⊥
+    both _ one two = go high fails
+      where
+        go : (high : Bool) → crew_in files high ≡ Err trouble → ⊥
+        go false wrong = absurd (grind (one, wrong))
+        go true wrong = absurd (grind (two, wrong))
+
+pub lists-clash : (files : Files) (lows highs : List Slot) (range here : Range) (list : Posted) (waiting rest : List Posted)
+    → all_apart 0 files.pilots ≡ true → crew_in files false ≡ Ok lows → crew_in files true ≡ Ok highs → waiting ≡ list ∷ rest
+    → ((amount : ℤ) → (Holds range amount × Every (Allows (period_of files) amount) waiting) ↔ Shares files lows highs amount)
+    → Spans here (floor list.trust (entries (period_of files) list.posts)) (ceiling list.trust (entries (period_of files) list.posts))
+    → ((amount : ℤ) → Holds range amount → Holds here amount → ⊥) → (one : Case) → ¬ Explained files one
+lists-clash files lows highs range here list waiting rest order one two next meets spans never (rows, history) explained =
+  let p = period_of files in
+  let amount = pos (claimed files.metric p history) in
+  let both = (meets amount).1 (explained-shares files lows highs rows history order one two explained) in
+  let every : Every (Allows p amount) (list ∷ rest) = subst (Every (Allows p amount)) next both.1 in
+  never amount both.0 ((spans-inside here list.trust (entries p list.posts) amount spans).1 every.0)

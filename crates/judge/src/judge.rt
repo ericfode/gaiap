@@ -1,4 +1,5 @@
-use crate::{Act, Claim, Evidence, Flaw, Found, LIMIT, Outcome, Range, Secret, Slot, Spot, Story, Trouble, Trust};
+use crate::looks::unsorted;
+use crate::{Act, Claim, Files, Flaw, Found, LIMIT, Outcome, Range, Slot, Spot, Story, Trouble, Trust};
 
 fn whole(amount: u128) -> Option<i128>
     ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
@@ -8,7 +9,7 @@ fn whole(amount: u128) -> Option<i128>
 }
 
 impl Flaw {
-    pub fn is_conflict(self) -> bool
+    fn is_conflict(self) -> bool
         ensures refusal { result ≡ false → specs.Refusal self }
         ensures conflict { result ≡ true → ¬ specs.Refusal self }
     {
@@ -20,57 +21,44 @@ impl Flaw {
 }
 
 impl Trust {
-    fn range(self, slots: &[Slot]) -> Option<Range>
-        ensures some { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self slots.now) (specs.ceiling self slots.now) }
-        ensures none { result ≡ None → specs.Below (specs.ceiling self slots.now) (specs.floor self slots.now) → specs.Over self slots.now }
+    fn range(self, lows: &[Slot], highs: &[Slot]) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self lows.now) (specs.ceiling self highs.now) }
+        ensures none { result ≡ None → specs.Unfit self lows.now highs.now }
     {
-        let low = whole(self.floor(slots))?;
-        let high = match self.ceiling(slots) { None => None, Some(most) => Some(whole(most)?) };
+        let low = whole(self.floor(lows))?;
+        let high = match self.ceiling(highs) { None => None, Some(most) => Some(whole(most)?) };
         Range::between(Some(low), high)
     }
 }
 
-impl Claim {
-    fn within(self) -> Range
-        ensures { result ≡ specs.within self.private }
+impl Files {
+    fn crew(&self, high: bool) -> Result<Vec<Slot>, Trouble>
+        ensures { result ≡ specs.crew_in self.now high }
     {
-        match self.private { None => Range::nothing(), Some(part) => part.within }
-    }
-
-    fn secret(self, amount: i128) -> Option<Secret>
-        ensures { result ≡ specs.secret_for self.private amount }
-    {
-        let kind = self.private?.kind;
-        if amount == 0 {
-            return None;
-        }
-        Some(Secret { kind, adds: 0 < amount, amount: amount.unsigned_abs() })
-    }
-}
-
-impl Evidence {
-    pub(crate) fn crew(&self) -> Result<Vec<Slot>, Trouble>
-        ensures { result ≡ specs.crew self.now.period self.now.trust 0 self.now.rows }
-        ensures err { (trouble : _) → result ≡ Err trouble → specs.RowsFail self.now trouble }
-    {
-        self.period.slots(self.trust, &self.rows)
+        self.period().slots(self.trust, &self.rows(high))
     }
 
     fn range(&self) -> Result<Range, Trouble>
         ensures ok { (range : _) → result ≡ Ok range → specs.Gathers self.now range }
-        ensures err { (trouble : _) → result ≡ Err trouble → specs.Fails self.now (specs.shown_amounts self.now) (specs.Fits self.now) trouble }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.Stops self.now trouble }
     {
-        let slots = self.crew()?;
-        let Some(mut range) = self.trust.range(&slots) else {
+        if let Some(trouble) = unsorted(&self.pilots) {
+            return Err(trouble);
+        }
+        let lows = self.crew(false)?;
+        let highs = self.crew(true)?;
+        let Some(mut range) = self.trust.range(&lows, &highs) else {
             return Err(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
         };
+        let period = self.period();
         let mut last = self.metric;
         for list in &self.lists {
             let spot = Spot::Listing(list.metric);
             if list.metric <= last {
                 return Err(Trouble { spot, flaw: Flaw::Disorder });
             }
-            let Some(here) = list.trust.range(&self.period.entries(&list.posts)) else {
+            let slots = period.entries(&list.posts);
+            let Some(here) = list.trust.range(&slots, &slots) else {
                 return Err(Trouble { spot, flaw: Flaw::TooLarge });
             };
             let Some(both) = range.meet(here) else {
@@ -82,15 +70,25 @@ impl Evidence {
         Ok(range)
     }
 
-    fn tale(&self, amount: u128) -> Vec<Act>
-        ensures { result ≡ specs.tale self.now amount }
+    fn needs_high(&self, amount: u128) -> bool
+        ensures { result ≡ specs.needs_high self.now.trust (specs.crew_in self.now false) amount }
+    {
+        match self.crew(false) {
+            Ok(slots) => match self.trust.ceiling(&slots) { None => false, Some(most) => most < amount },
+            Err(_) => false,
+        }
+    }
+
+    fn tale(&self, high: bool, amount: u128) -> Vec<Act>
+        ensures { result ≡ specs.tale (specs.dated self.now high) amount }
     {
         let mut out = Vec::new();
-        if let Ok(slots) = self.crew() {
+        if let Ok(slots) = self.crew(high) {
             self.trust.tell(self.metric, &slots, amount, &mut out);
         }
+        let period = self.period();
         for list in &self.lists {
-            list.trust.tell(list.metric, &self.period.entries(&list.posts), amount, &mut out);
+            list.trust.tell(list.metric, &period.entries(&list.posts), amount, &mut out);
         }
         out
     }
@@ -101,11 +99,12 @@ impl Evidence {
     {
         let found = amount?;
         let share = backed.part(claim.within(), found);
-        Some(Story { amount: found, acts: self.tale(share.unsigned_abs()), secret: claim.secret(found - share) })
+        let high = self.needs_high(share.unsigned_abs());
+        Some(Story { amount: found, high, acts: self.tale(high, share.unsigned_abs()), secret: claim.secret(found - share) })
     }
 
     pub fn judge(&self, claim: Claim) -> Outcome
-        ensures settled { specs.Settled self.now claim result }
+        ensures concluded { specs.Concluded self.now claim result }
     {
         let backed = match self.range() {
             Ok(range) => range,

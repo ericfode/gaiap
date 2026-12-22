@@ -1,8 +1,7 @@
-from Rattle.judge.specs.History use History, glances
 from Rattle.judge.specs.Slots use same
-from Rattle.judge.types use Disagree, Reading, Sight, Trouble
+from Rattle.judge.types use Disagree, Look, Reading, Trouble
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, ltb, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, eqb, ltb, true, ℕ, ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
 
 abbrev pub agree : (one other : Option ℕ) → Bool
 agree None _ = true
@@ -13,25 +12,24 @@ abbrev pub either : (one other : Option ℕ) → Option ℕ
 either None other = other
 either (Some count) _ = Some count
 
-abbrev pub fused : (one other : Sight) → Option Sight
-fused one other =
-    cond (same one.since other.since && agree one.count other.count)
-        (Some (record { at = one.at; count = either one.count other.count; since = one.since })) None
+abbrev pub sooner : (one other : Look) → Bool
+sooner one other = ltb one.sure other.sure || (eqb one.sure other.sure && ltb one.last other.last)
 
-abbrev pub onto : List Sight → Result (List Sight) Trouble → Result (List Sight) Trouble
+abbrev pub fused : (one other : Look) → Option Look
+fused one other =
+    cond (same one.since other.since && agree one.count other.count) (Some (record one { count = either one.count other.count })) None
+
+abbrev pub onto : List Look → Result (List Look) Trouble → Result (List Look) Trouble
 onto seen (Ok more) = Ok (seen ++ more)
 onto _ (Err trouble) = Err trouble
 
-abbrev pub if_fused : (who at : ℕ) → Option Sight → Result (List Sight) Trouble → Result (List Sight) Trouble
-if_fused who at None _ = Err (record { spot = Reading who at; flaw = Disagree })
-if_fused _ _ (Some sight) rest = onto [ sight ] rest
+abbrev pub if_fused : (who sure : ℕ) → Option Look → Result (List Look) Trouble → Result (List Look) Trouble
+if_fused who sure None _ = Err (record { spot = Reading who sure; flaw = Disagree })
+if_fused _ _ (Some look) rest = onto [ look ] rest
 
-abbrev pub merged : (who : ℕ) → (one other : List Sight) → Result (List Sight) Trouble
+abbrev pub merged : (who : ℕ) → (one other : List Look) → Result (List Look) Trouble
 merged _ [] other = Ok other
 merged _ (x ∷ xs) [] = Ok (x ∷ xs)
 merged who (x ∷ xs) (y ∷ ys) =
-    cond (ltb x.at y.at) (onto [ x ] (merged who xs (y ∷ ys)))
-        (cond (ltb y.at x.at) (onto [ y ] (merged who (x ∷ xs) ys)) (if_fused who x.at (fused x y) (merged who xs ys)))
-
-abbrev pub Shows : (metric who : ℕ) → History → List Sight → Type 0
-Shows metric who history sights = glances metric who history sights ≡ sights
+    cond (sooner x y) (onto [ x ] (merged who xs (y ∷ ys)))
+        (cond (sooner y x) (onto [ y ] (merged who (x ∷ xs) ys)) (if_fused who x.sure (fused x y) (merged who xs ys)))

@@ -1,4 +1,4 @@
-from Rattle.judge.specs.Evidence use Allows, Backed, Fits, Inside, opened, tale, tale_of, tales, recounted
+from Rattle.judge.specs.Evidence use Backed, Fits, Inside, opened, tale, tale_of, tales, recounted
 from Rattle.judge.specs.History use Every, Explains, History, Near, claimed, counter, grown, share, total
 from Rattle.judge.specs.Posts use Lists, entries, everyone, listed, posted
 from Rattle.judge.specs.Ranges use AtLeast, AtMost, Holds, Spans, lifted
@@ -222,14 +222,3 @@ pub spans-inside : (range : Range) (trust : Trust) (slots : List Slot) (amount :
 spans-inside range trust slots amount (starts, ends) =
     ((λ holds. (rw (← ap (λ end. AtLeast end amount) starts) holds.0, rw (← ap (λ end. AtMost end amount) ends) holds.1)),
      λ inside. (rw (ap (λ end. AtLeast end amount) starts) inside.0, rw (ap (λ end. AtMost end amount) ends) inside.1))
-
-pub disagree : (evidence : Evidence) (history : History) (slots : List Slot) (range here : Range) (list : Posted) (waiting rest : List Posted)
-    → Fits evidence history → crew evidence.period evidence.trust 0 evidence.rows ≡ Ok slots → waiting ≡ list ∷ rest
-    → ((amount : ℤ) → (Holds range amount × Every (Allows evidence.period amount) waiting) ↔ Backed evidence slots amount)
-    → Spans here (floor list.trust (entries evidence.period list.posts)) (ceiling list.trust (entries evidence.period list.posts))
-    → ((amount : ℤ) → Holds range amount → Holds here amount → ⊥) → ⊥
-disagree evidence history slots range here list waiting rest fits fine next meets spans apart =
-  let amount = pos (claimed evidence.metric evidence.period history) in
-  let both = (meets amount).1 (fits-backed evidence history slots fits fine) in
-  let every : Every (Allows evidence.period amount) (list ∷ rest) = subst (Every (Allows evidence.period amount)) next both.1 in
-  apart amount both.0 ((spans-inside here list.trust (entries evidence.period list.posts) amount spans).1 every.0)

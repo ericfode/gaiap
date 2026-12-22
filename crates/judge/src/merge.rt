@@ -1,10 +1,5 @@
-use crate::{Flaw, Sight, Spot, Trouble};
-
-fn same(one: Option<u64>, other: Option<u64>) -> bool
-    ensures { result ≡ specs.same one other }
-{
-    match (one, other) { (Some(one), Some(other)) => one == other, (None, None) => true, _ => false }
-}
+use crate::slots::same;
+use crate::{Flaw, Look, Spot, Trouble};
 
 fn agree(one: Option<u64>, other: Option<u64>) -> bool
     ensures { result ≡ specs.agree one other }
@@ -12,33 +7,38 @@ fn agree(one: Option<u64>, other: Option<u64>) -> bool
     match (one, other) { (Some(one), Some(other)) => one == other, _ => true }
 }
 
-impl Sight {
-    fn fused(self, other: Sight) -> Option<Sight>
+impl Look {
+    fn sooner(self, other: Look) -> bool
+        ensures { result ≡ specs.sooner self other }
+    {
+        self.sure < other.sure || (self.sure == other.sure && self.last < other.last)
+    }
+
+    fn fused(self, other: Look) -> Option<Look>
         ensures { result ≡ specs.fused self other }
     {
         if !same(self.since, other.since) || !agree(self.count, other.count) {
             return None;
         }
-        let count = match self.count { None => other.count, Some(count) => Some(count) };
-        Some(Sight { at: self.at, count, since: self.since })
+        Some(Look { count: match self.count { None => other.count, Some(count) => Some(count) }, ..self })
     }
 }
 
-pub fn merged(who: u64, one: &[Sight], other: &[Sight]) -> Result<Vec<Sight>, Trouble>
+pub fn merged(who: u64, one: &[Look], other: &[Look]) -> Result<Vec<Look>, Trouble>
     ensures { result ≡ specs.merged who one.now other.now }
 {
     let mut out = Vec::new();
     let (mut left, mut right) = (one, other);
     while let ([x, after @ ..], [y, beyond @ ..]) = (left, right) {
-        if x.at < y.at {
+        if x.sooner(*y) {
             out.push(*x);
             left = after;
-        } else if y.at < x.at {
+        } else if y.sooner(*x) {
             out.push(*y);
             right = beyond;
         } else {
             let Some(both) = x.fused(*y) else {
-                return Err(Trouble { spot: Spot::Reading(who, x.at), flaw: Flaw::Disagree });
+                return Err(Trouble { spot: Spot::Reading(who, x.sure), flaw: Flaw::Disagree });
             };
             out.push(both);
             left = after;

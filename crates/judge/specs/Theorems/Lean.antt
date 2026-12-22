@@ -1,6 +1,6 @@
 from Rattle.judge.specs.Lean use
     EasedAll, Eases, Weaker, all_marked, flag, if_marked, if_there, marked, only_marked, retrusted, trust_at
-from Rattle.judge.types use AllOfThis, Evidence, ListAll, ListOnly, OnlyThis, Place, Posted, Roster, Trust
+from Rattle.judge.types use AllOfThis, Files, ListAll, ListOnly, OnlyThis, Place, Posted, Roster, Trust
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use List, None, Option, Some, [], false, refl, true, ℕ, ◌∷◌, ◌≡◌
 from native.List use get_elem?, set
@@ -27,16 +27,16 @@ eased-trans (one ∷ ones) (two ∷ twos) (three ∷ threes) (first, firsts) (se
     ((second.0 ∙ first.0, second.1 ∙ first.1, weaker-trans one.trust two.trust three.trust first.2 second.2),
      eased-trans ones twos threes firsts seconds)
 
-pub eases-refl : (evidence : Evidence) → Eases evidence evidence
-eases-refl evidence =
-    record { metric = refl; period = refl; rows = refl; trust = weaker-refl evidence.trust; lists = eased-refl evidence.lists }
+pub eases-refl : (files : Files) → Eases files files
+eases-refl files =
+    record { metric = refl; period = refl; pilots = refl; trust = weaker-refl files.trust; lists = eased-refl files.lists }
 
-pub eases-trans : (one two three : Evidence) → Eases one two → Eases two three → Eases one three
+pub eases-trans : (one two three : Files) → Eases one two → Eases two three → Eases one three
 eases-trans one two three first second =
     record {
       metric = second.metric ∙ first.metric;
       period = second.period ∙ first.period;
-      rows = second.rows ∙ first.rows;
+      pilots = second.pilots ∙ first.pilots;
       trust = weaker-trans one.trust two.trust three.trust first.trust second.trust;
       lists = eased-trans one.lists two.lists three.lists first.lists second.lists
     }
@@ -103,52 +103,52 @@ lists-back lists place off on back first is = go (trust_at lists place) refl
             ∙ ap (retrusted (retrusted lists place (off trust)) place) (back trust there)
             ∙ trust-back lists place trust (off trust) there)
 
-pub eases-marked : (evidence : Evidence) (place : Place) → Eases evidence (marked evidence place false)
-eases-marked evidence Roster =
+pub eases-marked : (files : Files) (place : Place) → Eases files (marked files place false)
+eases-marked files Roster =
     record {
-      metric = refl; period = refl; rows = refl; trust = ((λ is. is), (λ is. is), λ is. absurd (grind is)); lists = eased-refl evidence.lists
+      metric = refl; period = refl; pilots = refl; trust = ((λ is. is), (λ is. is), λ is. absurd (grind is)); lists = eased-refl files.lists
     }
-eases-marked evidence OnlyThis =
+eases-marked files OnlyThis =
     record {
-      metric = refl; period = refl; rows = refl; trust = ((λ is. absurd (grind is)), (λ is. is), λ is. is); lists = eased-refl evidence.lists
+      metric = refl; period = refl; pilots = refl; trust = ((λ is. absurd (grind is)), (λ is. is), λ is. is); lists = eased-refl files.lists
     }
-eases-marked evidence AllOfThis =
+eases-marked files AllOfThis =
     record {
-      metric = refl; period = refl; rows = refl; trust = ((λ is. is), (λ is. absurd (grind is)), λ is. is); lists = eased-refl evidence.lists
+      metric = refl; period = refl; pilots = refl; trust = ((λ is. is), (λ is. absurd (grind is)), λ is. is); lists = eased-refl files.lists
     }
-eases-marked evidence (ListOnly place) =
+eases-marked files (ListOnly place) =
     record {
-      metric = refl; period = refl; rows = refl; trust = weaker-refl evidence.trust;
-      lists = eased-marked evidence.lists place (only_marked false) (λ _. ((λ is. absurd (grind is)), (λ is. is), λ is. is))
+      metric = refl; period = refl; pilots = refl; trust = weaker-refl files.trust;
+      lists = eased-marked files.lists place (only_marked false) (λ _. ((λ is. absurd (grind is)), (λ is. is), λ is. is))
     }
-eases-marked evidence (ListAll place) =
+eases-marked files (ListAll place) =
     record {
-      metric = refl; period = refl; rows = refl; trust = weaker-refl evidence.trust;
-      lists = eased-marked evidence.lists place (all_marked false) (λ _. ((λ is. is), (λ is. absurd (grind is)), λ is. is))
+      metric = refl; period = refl; pilots = refl; trust = weaker-refl files.trust;
+      lists = eased-marked files.lists place (all_marked false) (λ _. ((λ is. is), (λ is. absurd (grind is)), λ is. is))
     }
 
-pub marked-back : (evidence : Evidence) (place : Place) → flag evidence place ≡ true
-    → marked (marked evidence place false) place true ≡ evidence
-marked-back evidence Roster is = grind is
-marked-back evidence OnlyThis is = grind is
-marked-back evidence AllOfThis is = grind is
-marked-back evidence (ListOnly place) is =
-    ap (λ lists. record evidence { lists = lists })
-        (lists-back evidence.lists place (only_marked false) (only_marked true)
+pub marked-back : (files : Files) (place : Place) → flag files place ≡ true
+    → marked (marked files place false) place true ≡ files
+marked-back files Roster is = grind is
+marked-back files OnlyThis is = grind is
+marked-back files AllOfThis is = grind is
+marked-back files (ListOnly place) is =
+    ap (λ lists. record files { lists = lists })
+        (lists-back files.lists place (only_marked false) (only_marked true)
             (λ trust there. let set : trust.only_this ≡ true = grind (is, there) in grind set)
-            (if_marked evidence.lists place (only_marked false) (trust_at evidence.lists place)) refl)
-marked-back evidence (ListAll place) is =
-    ap (λ lists. record evidence { lists = lists })
-        (lists-back evidence.lists place (all_marked false) (all_marked true)
+            (if_marked files.lists place (only_marked false) (trust_at files.lists place)) refl)
+marked-back files (ListAll place) is =
+    ap (λ lists. record files { lists = lists })
+        (lists-back files.lists place (all_marked false) (all_marked true)
             (λ trust there. let set : trust.all_of_this ≡ true = grind (is, there) in grind set)
-            (if_marked evidence.lists place (all_marked false) (trust_at evidence.lists place)) refl)
+            (if_marked files.lists place (all_marked false) (trust_at files.lists place)) refl)
 
-pub restored : (old marks new : Evidence) (place : Place) → flag old place ≡ true → marks ≡ marked old place false
+pub restored : (old marks new : Files) (place : Place) → flag old place ≡ true → marks ≡ marked old place false
     → new ≡ marked marks place true → new ≡ old
 restored old marks new place set off on = on ∙ ap (λ now. marked now place true) off ∙ marked-back old place set
 
-pub eases-same : (old new : Evidence) → new ≡ old → Eases old new
+pub eases-same : (old new : Files) → new ≡ old → Eases old new
 eases-same old new same = subst (Eases old) (sym same) (eases-refl old)
 
-pub eases-off : (old new : Evidence) (place : Place) → new ≡ marked old place false → Eases old new
+pub eases-off : (old new : Files) (place : Place) → new ≡ marked old place false → Eases old new
 eases-off old new place same = subst (Eases old) (sym same) (eases-marked old place)
