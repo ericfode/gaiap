@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 410 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 15 |
+| settled | The text decides, and nothing else is missing | 412 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 16 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -318,7 +318,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C96 | The officer who answers for an order pays its money to themself | Members | Each such payment is printed. Beside a payment to a related party stands the officer | [1003], [607] | settled |
 | C97 | A report shows only the station that did well | Lender, buyer of shares | It says so in its first line, treats the rest as related, and prints the result and net assets of the whole | [101] | settled, needs a format |
 | C98 | "Checked", says the report, and the checker is the issuer's second pilot | Lender | The checker is named with their kind. The word of a friend counts like the issuer's own | [904] | settled, needs a format |
-| C99 | A good week books losses in advance, and a bad week takes them back | Buyer of shares | Nothing is booked for what may still happen. A write-off is as high as its rule says | [104], [805] | settled |
+| C99 | A good week books losses in advance, and a bad week takes them back | Buyer of shares | Nothing is booked for what may still happen. A write-off is as high as its rule says | [104], [805] | settled, needs code |
 | T01 | A ship that cost 80 cr goes to a friend for 500 cr and comes back for 500 cr. The group "earned" 420 cr and owns a ship of 500 cr | Lender, buyer of shares | What comes back was not sold. That holds for ships, facilities and rights too | [317] | settled |
 | T02 | A friend pays too much for plates, joins two days later and brings them along | Lender | They come back as if nothing had been sold, and the price is what the friend paid in | [317], [101] | settled |
 | T03 | A friend is called independent until the day after the deal | Lender | In the 7 days before and after a tie everybody is `unknown`, and at worst a friend | [101], [805] | settled, needs a format |
@@ -332,7 +332,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T11 | A friend buys for 200 cr and never pays. The claim is forgiven as a gift, and the profit stays | Lender, buyer of shares | A claim that is given up is a cost, whoever owed it | [310] | settled |
 | T12 | The leader takes 50 cr a week and calls it a distribution. Nobody else gets one, and the result looks better by 50 cr | Buyer of shares | What only some of those with the same right get is pay | [314], [902] | settled |
 | T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
-| T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
+| T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled |
 | T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled |
 | T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled |
 | T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled |
@@ -417,6 +417,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P66 | A file was made at some time around the start. On which side does it stand? | Verifier | The joinings that it shows, and those that only the next one shows, narrow its time | [1105] | settled |
 | P67 | Nearly every group holds goods that nobody tested. Added up against 1 % of its net assets, no report could ever be closed | Implementer, issuer | Such goods do not count by their size, only by the verdict that they turn | [805] | settled |
 | P68 | A job builds a ship for the group itself. Is that ship for sale, like all that nobody declared? | Implementer | No. What is built to keep is under construction and no job | [306], [307] | settled |
+| P69 | How does a program know what a pilot holds? | Implementer, members | The policy lists lockers and ships below the pilot. None listed: unknown | [1009] | settled |
 
 ## The leader asks, the report was silent
 
@@ -585,7 +586,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D69 | A friend who forgives a debt, `book` | A contribution. A gain from a friend is refused, like support | The same, since e5c53e3 | [312] | settled |
 | D70 | Goods given to a friend that would bring less than they cost, `book` | The difference is a loss. The bids stand in the policy | The same, since e5c53e3 | [312], [306] | settled |
 | D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | The same, since e5c53e3 | [310], [312] | settled |
-| D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
+| D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The same, since f4e981e | [805], [602] | settled |
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
 | D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The same, since fa8b990 | [805], [601] | settled |
 | D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | The same, since 82c0324 | [805], [601] | settled |
@@ -599,6 +600,8 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D83 | The second books in `tests/book.py` | They take the same prices as the program. The second close does since 0590e29 | The same, since e5c53e3 | [403] | settled |
 | D84 | What a purpose got from friends since its first entry, `close` | A sum that fails stops the report, so every number is tied to another | One more in `toDate.friendly` goes unnoticed, and `tests/close.py` stops at `every_number_is_tied` | [801], [607] | settled, needs code |
 | D85 | A job for more than the group uses, `close` | What the goods on the shelf leave of the limit covers the jobs. The rest is "price not tested" | If the product is for use, nothing is said about the job | [306], [805] | settled, needs code |
+| D86 | A write-off above its rule, or a cost for what has not happened, `close` | At its best it is taken back | Nothing is said, and the answer is firm | [805], [104] | settled, needs code |
+| D87 | What a pilot holds if the policy lists no place of theirs, `close` | Unknown | 0 | [1009] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

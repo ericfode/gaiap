@@ -2158,7 +2158,7 @@ flowchart TD
 | What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
-| Write-off above what its rule says, or a cost for what has not happened | It stays | It is taken back |
+| Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |
 | Write-down that [306] or [318] asks for and nobody booked | It is booked in full | It is not needed |
 | Entry without time | In the period where it hurts more | In the period where it hurts less |
 | Receipts that still come, if corrections of earlier periods repeat ([602] (3)) | This period is corrected by as much as the last one. For gains the other way round | None come |
@@ -2447,7 +2447,7 @@ The [worked close](docs/faction.md) shows the whole case. The [private attributi
 **Every member can see what they put in, what they took out, and what the group still owes them.**
 
 1. For each pilot inside print: paid in, taken out, paid for work, owed, hours by activity ([108]), goods of the group they hold, the results of the purposes they worked on, which of these nobody else worked on, what the group lost by their prices ([317]), and what they did for themselves ([101] (13)).
-2. Goods of the group in a pilot's locker or ship are the group's ([102]).
+2. Goods of the group in a pilot's locker or ship are the group's ([102]). The policy lists these places below the pilot. If it lists none, what the pilot holds is unknown and not zero.
 3. Say which goods a pilot may keep when they leave ([101]).
 4. In a public report members appear under aliases ([608]).
 5. A member may see every entry that names them. What they dispute is printed with both numbers until evidence settles it.

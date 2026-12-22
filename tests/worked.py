@@ -1256,6 +1256,22 @@ class Reports(Books):
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), count("c", 7 * DAY, 920), quotes=[quote("plate", "bid", 6, 6, 7 * DAY)])
         self.settles("D58", [*low, int(self.answer("earned")["low"])], [-cr(100), -cr(80)])
 
+    def test_805_written_off_in_advance(self):
+        self.says(805, "| Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7)) | It stays | It is taken back |")
+        self.says(104, "It shows 20 − 8 = 12 cr.")
+        plates = [buy("b", HOUR, "plate", 10, 80), event("w", "impair", DAY, {"cause": "price", "goods": [goods("plate", 10, 30)]}, place="aurora"),
+                  event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora"), count("c", 7 * DAY, 1000 + 20 - 80)]
+        loan = [event("l", "pay", HOUR, {"from": [cash(100)], "to": [{"as": "lent", "dueMs": str(30 * DAY)}]}, lot="loan-1", party="vega"),
+                event("w", "impair", DAY, {"cause": "credit", "claims": [{"as": "lent", "lot": "loan-1", "amount": str(cr(100))}]}, party="vega"), count("c", 7 * DAY, 1000 + 20 - 100)]
+        raids = [event("w", "spend", DAY, {"by": [line("provision", 8, lot="raids")], "into": [line("loss", 8)]}), count("c", 7 * DAY, 1000 + 20)]
+        found, value = [], []
+        for rows in (plates, loan, raids):
+            self.close(begins(1000), earn("s", HOUR, 20), *rows, quotes=[quote("plate", "bid", 9, 10, day * DAY) for day in (1, 7)])
+            value.append(int(self.answer("earned")["value"]))
+            found.append([int(self.answer("earned")[end]) for end in ("low", "high")])
+        self.assertEqual(value, [cr(20 - 30), cr(20 - 100), cr(20 - 8)])
+        self.settles("D86", found, [[low, cr(20)] for low in value])
+
     def test_805_back_on_the_eighth_day(self):
         self.says(805, "At worst the assets are 500 − 90 = 410 cr lower.")
         first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 1300, lot="loan-1", party="vega")],
@@ -1441,6 +1457,18 @@ class Reports(Books):
 
     def counter(self, name):
         return next(row for row in self.statement["public"] if row["metric"] == name)
+
+    def test_1009_what_a_pilot_holds(self):
+        self.says(1009, "If it lists none, what the pilot holds is unknown and not zero.")
+        first = event("start", "open", 0, {"balances": [cash(1000)], "plant": [{"lot": "ship-1", "item": "hauler", "place": "hold:hauler-1", "amount": str(cr(80))}],
+                                           "goods": [goods("plate", 5, 40, place="locker-1")]})
+        place = lambda name, parent=None: {"id": name, "parent": parent, "kind": "place"}
+        found = []
+        for places in ([place("treasury"), place("pilot-1"), place("hold:hauler-1", "pilot-1"), place("locker-1", "pilot-1")], []):
+            self.close(first, places=places)
+            found += [row["holds"] for row in self.statement["members"] if row["member"] == "pilot-1"]
+        self.assertEqual(found.pop(0), str(cr(80 + 40)))
+        self.settles("D87", found, [None])
 
     def test_1101_the_bridge_to_a_public_counter(self):
         self.says(1101, "The counters must rise by 90 − 30 + 12 + 20 + 8", "Print no such number if something for the bridge was never recorded.")

@@ -684,6 +684,7 @@ class Examples(Text):
         self.assertEqual(sum(shown), sum(earned))
         self.has("104", f"Week 1 earns {earned[0]} cr and books {aside} cr for raids that have not happened. It shows {earned[0]} − {aside} = {shown[0]} cr. "
                  f"Week 2 earns nothing, takes the {aside} cr back and shows {shown[1]} cr. In fact it was {earned[0]} cr and nothing.")
+        self.row("805", "Write-off above what its rule said at that moment, or a cost for what has not happened ([104] (7))", "It stays", "It is taken back")
 
     def test_103_2_rounding(self):
         amount, weights = 1005, [6, 1, 1, 2]
@@ -2311,6 +2312,7 @@ class Examples(Text):
     def test_1009_members(self):
         self.row("1009", "pilot-1", 40, 10, f"40 − 10 = {up(40 - 10).lstrip('+')}", 12, 40, "Ship, 80 cr")
         self.row("1009", "pilot-2", 0, 25, f"0 − 25 = {up(0 - 25)}", 0, 6, "Nothing")
+        self.has("1009", "The policy lists these places below the pilot. If it lists none, what the pilot holds is unknown and not zero.")
 
     def test_1100_one_claim_through_the_section(self):
         before, inside, last, after = 40, 46, 88, 95
