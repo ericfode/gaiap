@@ -164,13 +164,12 @@ def half(case):
 @told(1)
 def corrected(case):
     case.trips(1)
-    when = case.at(160)
     case.ship(2)
+    first = {event["id"]: event for event in case.events}
     case.close(counted=False)
     case.trips(1)
-    case.cash += 50 * CR
-    case.tell("hauler-2-right", when, "buy", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)], "by": [cash(650 * CR)]}, place="foundry", purpose=TRADE, actor="pilot-5", party="yard")
-    case.events[-1].update(revision=2, corrects="hauler-2", observedMs=str(case.at(1)), admittedMs=str(case.at(1)))
+    for name, what in (("hauler-2", {"plant": [asset("ship:hauler-2", 650 * CR, item="hauler", **FOUNDRY)]}), ("buy-plate-1", {"goods": [good("plate", 100, 650 * CR)]})):
+        case.events.append({**first[name], "id": f"{name}-right", "revision": 2, "corrects": name, "observedMs": str(case.at(1)), "admittedMs": str(case.at(1)), "data": {**what, "by": [cash(650 * CR)]}})
     case.close()
 
 
@@ -245,9 +244,7 @@ def sold_later(case):
     case.close()
     for sold in (0, 100):
         case.trips(1)
-        case.buy("plate", 100, 6 * CR, name="more")
-        case.buy("fuel", 40, 5 * CR, name="more")
-        case.carry(3, "plate", 100)
+        case.trips(3, each=None, name="more")
         if sold:
             case.sell("plate", sold, 12 * CR, "later", hour=2)
         case.close()
@@ -272,6 +269,9 @@ loan          verdict reason  received paid left outside put  own pushed unpaid 
 dear          verdict reason received paid left more hours use prices growth
               unknown first  1200     800  400  -    -     -   -      -
               lifted  prices 2400     1600 800  400  0     0   400    0
+lower-bid     verdict reason received paid left put own ready credits work more hours use  prices growth payback
+              unknown first  2400     1600 800  700 700 700   100     80   -    -     -    -      -      -
+              turns   hours  3300     2400 900  0   0   0     900     120  100  400   -300 0      100    7
 carried       verdict reason  received paid stock left put own pushed unpaid credits work more hours use payback
               unknown first   0        400  400   0    400 0   400    400    -400    80   -    -     -   -
               pushed  savings 1200     1000 300   500  300 300 0      200    200     40   500  0     500 -
@@ -350,9 +350,9 @@ unquoted      verdict reason received paid stock left put own credits back more 
 half          verdict reason received paid left put  own ready credits more hours growth payback idle
               unknown first  3600     2400 1200 1200 1200 1200 0       -    -     -      -       0
               turns   hours  4800     3200 1600 0    0    0    1600    400  400   400    3       600
-corrected     verdict reason received paid left once put own pushed unpaid ready credits more
-              unknown first  1200     800  400  0    650 400 250    250    650   -250    -
-              stands  idle   1200     800  400  0    0   0   0      0      0     400     0
+corrected     verdict reason received paid left once put own pushed unpaid ready credits more prices
+              unknown first  1200     850  350  0    650 350 300    300    650   -300    -    -
+              lifted  prices 1200     800  400  0    0   0   0      0      0     400     50   50
 explained     verdict reason received paid stock left once put own credits gaps
               unknown first  1200     900  100   400  0    100 100 300     0
               stands  buyers 1210     800  0     410  0    0   0   410     0

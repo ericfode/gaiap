@@ -90,14 +90,10 @@ impl<'a, 'p> Scale<'a, 'p> {
         let mut all = 0;
         for (line, deal) in lines {
             let spot = (line.item, line.place);
-            let traded = line.name == "goods" && deal.real();
-            match self.view.rate(side, spot) {
-                Some(rate) if traded => all += part(rate.amount, rate.units, deal.units),
-                known => {
-                    all += deal.amount;
-                    if traded && known.is_none() { *missing.entry((spot, side)).or_default() += if side == "bid" { deal.amount } else { -deal.amount }; }
-                }
-            }
+            let today = if line.name == "goods" { self.work.traded(side, spot) } else { Vec::new() };
+            let known = if today.is_empty() { Some(deal.amount) } else { self.view.priced(side, spot, &today) };
+            all += known.unwrap_or(deal.amount);
+            if known.is_none() { *missing.entry((spot, side)).or_default() += if side == "bid" { deal.amount } else { -deal.amount }; }
         }
         all
     }
@@ -133,8 +129,7 @@ impl<'a, 'p> Scale<'a, 'p> {
         known.insert(spot, None);
         let mut all = Deal::default();
         if let Some(sold) = self.work.received.get(&Line { name: "goods", item: spot.0, place: spot.1 }).filter(|deal| deal.units > 0) {
-            let rate = self.view.rate("bid", spot).unwrap_or(*sold);
-            all = Deal { units: sold.units, amount: part(rate.amount, rate.units, sold.units) };
+            all = Deal { units: sold.units, amount: self.view.priced("bid", spot, &self.work.traded("bid", spot)).unwrap_or(sold.amount) };
         }
         for (lot, units) in self.work.uses.get(&spot).into_iter().flatten() {
             let Some(batch) = self.past.batches.get(lot).filter(|batch| batch.outs.values().any(|units| *units > 0)) else { continue };
