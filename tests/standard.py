@@ -620,11 +620,10 @@ class Examples(Text):
         self.drawn(f'-- "{sales} cr" -->', f'-- "{fee} cr" -->', f'-- "{released} cr" -->', f'-- "{units} water" -->')
 
     def test_108_hours_and_coverage(self):
-        hours = {"Working": 150, "Travelling": 40, "Waiting": 20, "Idle": 10, "Not recorded": 20}
-        self.row("108", "One pilot, ten days", "Hours")
-        for name, amount in hours.items():
-            self.row("108", name, amount)
-        self.row("108", "Total", 10 * 24)
+        hours = {"Working": 150, "Travelling": 40, "Waiting": 20, "Idle": 10, "Offline": 0, "Not recorded": 20}
+        [listed] = [rows for head, rows in tables(self.rules["108"]) if head == ["One pilot, ten days", "Means", "Hours"]]
+        self.assertEqual({name: int(amount) for name, _, amount in listed}, {**hours, "Total": 10 * 24})
+        self.has("108", "Held up by something with a name: a job, a queue, a detention", "Online, and nothing held them up")
         self.assertEqual(sum(hours.values()), 10 * 24)
         cost, named = 108, 81
         self.has("108", f"Of {cost} cr of cost, {named} cr have a purpose. {named} ÷ {cost} = {100 * named // cost} %. "
@@ -693,7 +692,9 @@ class Examples(Text):
         end, count, price = 7 * 24, 6 * 24 + 12, 5 * 24
         self.assertTrue(end - count <= 24 < end - price)
         self.has("206", "The period ends on day 7 at 24:00. The tank was counted on day 7 at 12:00. "
-                 f"Its age is 24 − 12 = {end - count} hours, so it counts. A price from day 5 at 24:00 is {end - price} hours old, so it is stale.")
+                 f"Its age is 24 − 12 = {end - count} hours, so it counts. A price from day 5 at 24:00 is {end - price} hours old, so it is stale. "
+                 f"With a limit of three days, 3 × 24 = {3 * 24} hours, and a reason it would count.")
+        self.assertTrue(end - price <= 3 * 24)
 
     def test_207_bridge_and_swap(self):
         closing, wiped, granted = 212, 150, 30
@@ -2279,7 +2280,7 @@ class Shape(Text):
             "Count": {"203": "Say that the amount was not checked."},
             "Fresh evidence": {"206": "Old evidence is shown, but it decides nothing."},
             "Agreed term: interest, due date, life": {"310": "Without agreed terms there is none.", "318": "The age runs from the last outside evidence", "307": "Where the life is not known, charge no wear."},
-            "Limit in the policy": {"206": "If it sets none, the limit is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days if none was set.", "805": "A policy without a limit has a limit of zero."},
+            "Limit in the policy": {"206": "The limit of age is one day.", "318": "The limit is 7 days.", "1001": "or for 30 days if none was set.", "805": "A policy without a limit has a limit of zero."},
             "Goal or baseline": {"607": "No goal where one is needed: unknown, with the results.", "501": "The verdict is unknown"},
             "Public file": {"1102": "The file that would decide is missing, late or unreadable"},
             "Account, item or amount of an entry": {"107": "An account outside the chart is an error", "108": "The entry is refused"},

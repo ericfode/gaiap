@@ -155,7 +155,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 **A pilot, ship, station or organization is inside when the group decides what it does and keeps what it earns.**
 
 1. Name the reporting entity, its purpose, the period, the opening position and who controls it. To decide means to have the power over the work and to be able to use it.
-2. Record from when until when each pilot, ship and station is inside, and on what evidence.
+2. Record from when until when each pilot, ship and station is inside, and on what evidence. Nothing is inside two groups at one time.
 3. One of the two tests alone is not enough. A roster, a treaty, an access permission or shared automation does not decide it either.
 4. Give every party one kind from the table. A party that nobody has classified is `unknown`. In doubt it is a friend ([805]).
 5. List who is left out although the group directs them, shares their results or has them on its public roster: name or alias, reason, and what passed between you in the period. So everybody on the roster is inside or on this list.
@@ -404,14 +404,15 @@ Two sums must always hold: **assets = debts + net assets**, and **closing net as
 3. Every report says which share of its costs has a purpose and which share of its sales has a known party.
 4. For each pilot, the hours by activity sum to the time they were inside. Hours nobody recorded are shown as not recorded. They are not idle time.
 
-| One pilot, ten days | Hours |
-|---|---:|
-| Working | 150 |
-| Travelling | 40 |
-| Waiting | 20 |
-| Idle | 10 |
-| Not recorded | 20 |
-| Total | 240 |
+| One pilot, ten days | Means | Hours |
+|---|---|---:|
+| Working | Did something for the group | 150 |
+| Travelling | On the way from one place to another | 40 |
+| Waiting | Held up by something with a name: a job, a queue, a detention | 20 |
+| Idle | Online, and nothing held them up | 10 |
+| Offline | Not online | 0 |
+| Not recorded | Nobody wrote it down | 20 |
+| Total | | 240 |
 
 > **Example.** Of 108 cr of cost, 81 cr have a purpose. 81 ÷ 108 = 75 %. The report prints the 27 cr that have none: 81 + 27 = 108.
 
@@ -554,11 +555,11 @@ flowchart LR
 
 1. Every count, price, roster and capacity in a report carries the time it was seen.
 2. Its age is the time between that moment and the moment it is used for: the end of the period for a count, the decision time for a plan.
-3. The policy sets the limit of age. If it sets none, the limit is one day.
+3. The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.
 4. What is older than the limit is stale. Treat it like something missing: it cannot support a verdict ([505], [607]), a write-down ([306]) or an independent price ([403]).
 5. Show stale evidence with its age.
 
-> **Example.** The period ends on day 7 at 24:00. The tank was counted on day 7 at 12:00. Its age is 24 − 12 = 12 hours, so it counts. A price from day 5 at 24:00 is 48 hours old, so it is stale.
+> **Example.** The period ends on day 7 at 24:00. The tank was counted on day 7 at 12:00. Its age is 24 − 12 = 12 hours, so it counts. A price from day 5 at 24:00 is 48 hours old, so it is stale. With a limit of three days, 3 × 24 = 72 hours, and a reason it would count.
 
 ### 207 · Epochs, resets, rollbacks and new versions
 
@@ -1223,7 +1224,7 @@ flowchart TD
 3. Orders and trades of `unknown` parties count only when at least three different pairs of buyer and seller, none of them related, have traded that item at that station in the last 7 days, and only for as many units as those pairs traded. The [public list of fills](https://spacemolt.com/api/market/fills) names both sides and reaches back that far.
 4. The game's own [market value](https://spacemolt.com/docs/markets) asks for three pairs too, over the whole galaxy. Without them it shows what the item costs to make, which is not a price.
 5. A price in a contract counts for the units of that contract.
-6. Print the price, the source, the time and the depth.
+6. Print the price, the record that shows it, the time and the depth. A price without a record does not count.
 7. If there is no independent price, the answer is unknown, never zero. Use something else only where a rule names it, and print that you did.
 
 | Who needs it | For what |
@@ -1769,7 +1770,7 @@ flowchart TD
 
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
 8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
-9. An aim other than `earn` needs a goal set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
+9. An aim other than `earn` needs a goal above zero, set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
 10. A margin is "at most" when it rests on something in the next table. Work it out again as the table says. If the purpose then no longer pays, the verdict is `unknown`.
 
 | The margin rests on | Work it out again with | No such price |
@@ -2048,7 +2049,7 @@ The verdict changes, so 5 cr are material here.
 
 1. Fix in the policy how long a period is, and how long after its end evidence is still let in. Periods touch each other and leave no gap. A change of length is a change of a choice ([803]).
 2. Print the lowest free cash and the lowest stock of each critical item inside the period, with their times.
-3. List what happened between the end of the period and the knowledge cutoff and matters for it: large sales that were undone, loans repaid, goods that came back, ships lost.
+3. List what happened between the end of the period and the knowledge cutoff and matters for it: large deals that were undone, loans repaid, goods that came back or went back, ships lost.
 4. A deal that is undone after the end is taken out of the period if it was undone before the knowledge cutoff ([317] (6)).
 5. Print how many entries, and how many credits, were admitted after the end of the period. Print which corrections ([204]) had been observed before the cutoff of the report they correct. Somebody knew, and the report did not say so.
 6. Choose an end at which somebody else counts for you.
@@ -2156,7 +2157,7 @@ flowchart TD
 
 1. Keep a dated register of initiatives, projects, orders and standing services. A standing service has no end date and is judged per period.
 2. For each name the aim (`earn`, `make`, `move`, `build`, `defend`, `serve`, `explore` or `support`), the goals in their own unit, the end date, the accountable officer, the authority, the effective revision, the status, the ceiling for spending and the target.
-3. Set aim and goals before the work starts. The report prints when they were set. Goals set afterwards are printed as such and cannot support the verdict "serves" ([607]).
+3. Set aim and goals before the work starts. The report prints when they were set. What was set or changed afterwards is printed as such and cannot support the verdict "serves" ([607]).
 4. Each piece of work has one parent for the period. No circles. Other ties are cross-references.
 5. A joint undertaking is shared over those who benefit by a published rule with evidence.
 6. Giving finished work another purpose is a dated entry with a reason. It keeps the first purpose readable, and the report prints the amount that was moved.
@@ -2917,7 +2918,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [203] | Open lines, gross | Booked at the count, cleared in part, oldest first, never below zero. A first count completes the opening | Forward | 100 cr appear, 62 are explained. 38 stay open with their first date |
 | [204] | Reverse and correct | A table of six cases, and when to issue again | Forward | A late receipt of 3 cr reads like a new cost of this week |
 | [205] | none | What comes in counts first | Forward | Sold before or after the purchase in the same tick: 4 × 10 = 40 or 4 × 12 = 48 cr. Both look right |
-| [206] | State the age | One day, or what the policy says. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
+| [206] | State the age | One day, or up to three with a reason. Stale evidence decides nothing | Forward | A price from last week makes a stock look sound |
 | [207] | none | Reset, rollback, new version, swap | Forward | An office of 900 cr becomes 600 cr and 40 plates, and somebody books a profit of 600 |
 
 ### Section 300
@@ -2979,7 +2980,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
 | [805] | Could it change a decision? | Compute the verdict at both ends | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
-| [1001] | Register of work | Standing services, goals and end date before the work, relabeling with a date | Forward | A goal written after the result is always met |
+| [1001] | Register of work | Standing services. Aim, goals and end date before the work, relabeling with a date | Forward | A goal written after the result is always met |
 | [1009] | none | What each member put in, took out and holds | Shown only | A pilot leaves and nobody knows what is theirs |
 | [1100](#1100--verification) | Keep kinds of assurance apart | Claims with a bridge to public counters, verdicts, premises, coverage, seal, matching | Shown only | "Checked" can mean one number or all |
 | Annex A | none | Event finder | Forward | Two readers book the same prize ship in two ways |

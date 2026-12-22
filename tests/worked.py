@@ -444,7 +444,7 @@ class Reports(Books):
         self.assertEqual([self.holds("borrowings"), self.change("unidentified")], [cr(20), cr(8)])
 
     def test_108_hours_that_nobody_recorded(self):
-        self.says(108, "| Not recorded | 20 |", "| Total | 240 |", "They are not idle time")
+        self.says(108, "| Not recorded | Nobody wrote it down | 20 |", "| Total | | 240 |", "They are not idle time")
         self.close(begins(1000), hours("h", 5 * DAY, work=150, travel=40, wait=20, idle=10), days=10)
         row = next(row for row in self.statement["hours"] if row["pilot"] == "pilot-1")
         self.assertEqual([int(row[key]) // HOUR for key in ("working", "travelling", "waiting", "idle", "notRecorded", "span")], [150, 40, 20, 10, 20, 240])
@@ -511,6 +511,19 @@ class Reports(Books):
         self.assertEqual([self.pile("crate", place)["closing"] for place in ("aurora", "borealis")], ["4", "6"])
         self.assertEqual(self.pile("crate", "borealis")["cost"], str(cr("22.80")))
         self.settles("D34", [self.pile("crate")["cost"], self.earned("freight")], [str(cr(12)), cr("8.20")])
+
+    def takes(self, **limits):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.home / "events").write_text(json.dumps(begins(1000)) + "\n")
+        (self.home / "policy").write_text(json.dumps(policy(limits=limits)))
+        return self.gaiap("book", "events", "policy").returncode == 0
+
+    def test_206_how_long_evidence_may_stay_fresh(self):
+        self.says(206, "The limit of age is one day. The policy may set less, or up to three days with a reason that is printed.")
+        why = {"reason": "Counted by hand twice a week"}
+        self.assertEqual([self.takes(), self.takes(freshMs=str(HOUR)), self.takes(freshMs=str(3 * DAY), **why)], [True] * 3)
+        self.assertEqual([self.takes(idleMs=str(8 * DAY)), self.takes(idleMs=str(30 * DAY), **why), self.takes(idleMs=str(31 * DAY), **why)], [False, True, False])
+        self.settles("D45", [self.takes(freshMs=str(2 * DAY)), self.takes(freshMs=str(365 * DAY), **why)], [False, False])
 
     def test_306_a_word_covers_what_was_used(self):
         self.says(306, 'The other 940, 940 × 3 = 2,820 cr, are printed as "price not tested".')
@@ -744,6 +757,11 @@ class Reports(Books):
                 sell("s", DAY, "ore", 25, 80, purpose="ore-sales")]
         self.close(*rows, purposes=[purpose("mining", "standing", "make"), purpose("ore-sales", "standing", "earn")])
         return [self.verdict("mining"), self.verdict("ore-sales")]
+
+    def test_607_a_goal_of_zero(self):
+        self.says(607, "needs a goal above zero, set before the work")
+        self.close(begins(1000), spend("s", DAY, "upkeep", 20, purpose="watch"), purposes=[purpose("watch", "standing", "defend", days=0)])
+        self.settles("D46", self.verdict("watch"), "unknown")
 
     def test_607_a_mine_feeds_a_shop(self):
         self.says(607, "its verdict is `feeds`: judge the purposes it fed")
