@@ -59,7 +59,8 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 
 | A unit of stock counts at | So |
 |---|---|
-| The cheapest of: a fresh offer, what we paid in this turn, an own way, our own last trip or job for it. Ways, trips and jobs count with what they use at the prices of this turn | Digging, making and carrying earn nothing until somebody buys |
+| The cheapest of: a fresh offer, what we paid in this turn, an own way, and what our own trips and jobs took for it on average so far. Ways, trips and jobs count with what they use at the prices of this turn | Digging, making and carrying earn nothing until somebody buys |
+| Nothing, if it was looted and nobody else gives it | Loot counts when it is sold |
 | What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
 What does not repeat stands apart: old stock that nobody can give again, grants, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
@@ -128,7 +129,7 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `loan` | One hauler flies. A loan of 2,100 buys three more. Later a fifth comes from what is left over | 400, 1,600, 1,600, 2,000 | `pushed`, `stands`, `turns` | Week 1: put in 2,100 = 400 own + 1,700 pushed. Unpaid after week 2: 1,700 − 1,600 = 100, after week 3: 0. Payback 2,100 ÷ 1,200 = 1.75 |
 | `saved-up` | Two haulers fly. Savings help to buy two more | 800, 800, 800, 1,600 | `stands`, `stands`, `turns` | Week 3: put in 1,400 = 800 own + 600 saved |
 | `dear` | Every price doubles | 400, 800 | `lifted` | +400, all of it other prices |
-| `carried` | 200 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 2.00 = 4.00, not 9.00: +400 stock − 400 fuel = 0 |
+| `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
 | `replaced` | Three haulers fly. One is shot down and replaced, then three fly again | 1,200, 500, 1,200 | `slows`, `lifted` | Lost 700, put in 700 − 700 = 0. Then +700, all of it spared |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::policy::{Goods, Period, Policy, Quote, Way};
 use value::prices::Prices;
 use crate::flows::{Deal, Flow, Line, Past, Spot};
@@ -18,6 +18,16 @@ pub struct Book {
     pub same: Policy,
 }
 
+#[derive(Default)]
+struct Run<'a> {
+    lot: &'a str,
+    gives: i128,
+    fees: i128,
+    needs: BTreeMap<Spot<'a>, i128>,
+}
+
+type Runs<'a> = BTreeMap<(Spot<'a>, &'a str), Run<'a>>;
+
 impl<'a, 'p> View<'a, 'p> {
     pub fn rate(&self, side: &'static str, spot: Spot<'a>) -> Option<Deal> {
         let line = Line { name: "goods", item: spot.0, place: spot.1 };
@@ -33,12 +43,13 @@ impl<'a, 'p> View<'a, 'p> {
 }
 
 pub fn books(policy: &Policy, past: &Past) -> Vec<Book> {
-    let (mut paid, mut own, mut out): (BTreeMap<Spot, Deal>, BTreeMap<Spot, Way>, Vec<Book>) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
+    let (mut paid, mut runs, mut seen, mut out): (BTreeMap<Spot, Deal>, Runs, BTreeSet<&str>, Vec<Book>) = (BTreeMap::new(), Runs::new(), BTreeSet::new(), Vec::new());
     for flow in &past.flows {
         paid.extend(flow.paid.iter().filter(|(line, deal)| line.name == "goods" && deal.real()).map(|(line, deal)| ((line.item, line.place), *deal)));
-        own.extend(work(past, flow));
-        let ways: Vec<Way> = policy.ways.iter().chain(own.values()).cloned().collect();
-        let now = dated(policy, (flow.from, flow.to), quotes(policy, flow, &paid), ways.clone());
+        for lot in flow.done.iter().filter(|lot| seen.insert(**lot)) { learn(past, *lot, &mut runs); }
+        let asks = quotes(policy, flow, &paid);
+        let ways: Vec<Way> = policy.ways.iter().cloned().chain(own(policy, past, &asks, &runs)).collect();
+        let now = dated(policy, (flow.from, flow.to), asks, ways.clone());
         let last = out.last().map_or(&now, |book: &Book| &book.now);
         let same = dated(policy, (last.period.from, last.period.to), last.quotes.clone(), ways);
         out.push(Book { now, same });
@@ -78,34 +89,31 @@ fn quotes(policy: &Policy, flow: &Flow, paid: &BTreeMap<Spot, Deal>) -> Vec<Quot
     out
 }
 
-#[derive(Default)]
-struct Run<'a> {
-    lot: &'a str,
-    gives: i128,
-    fees: i128,
-    needs: BTreeMap<Spot<'a>, i128>,
-}
-
-fn work<'a>(past: &Past<'a>, flow: &Flow<'a>) -> Vec<(Spot<'a>, Way)> {
-    let mut runs: BTreeMap<Spot<'a>, Run<'a>> = BTreeMap::new();
-    for (lot, batch) in flow.done.iter().filter_map(|lot| Some((*lot, past.batches.get(lot)?))) {
-        let (outs, ins) = (more(&batch.outs, &batch.ins), more(&batch.ins, &batch.outs));
-        let all: i128 = outs.values().sum();
-        for (spot, units) in &outs {
-            let part = |amount: i128, of: i128| (amount.max(0) * units * FINE + of - 1) / of;
-            let run = runs.entry(*spot).or_default();
-            (run.lot, run.gives, run.fees) = (lot, run.gives + units * FINE, run.fees + part(batch.fees, all));
-            for (need, count) in &ins {
-                let same = sum(&outs, need.0);
-                if same == 0 || need.0 == spot.0 { *run.needs.entry(*need).or_default() += part(*count, if same == 0 { all } else { same }); }
-            }
+fn learn<'a>(past: &Past<'a>, lot: &'a str, runs: &mut Runs<'a>) {
+    let Some(batch) = past.batches.get(lot) else { return };
+    let (outs, ins) = (more(&batch.outs, &batch.ins), more(&batch.ins, &batch.outs));
+    let all: i128 = outs.values().sum();
+    for (spot, units) in &outs {
+        let part = |amount: i128, of: i128| (amount.max(0) * units * FINE + of - 1) / of;
+        let from = ins.keys().find(|need| need.0 == spot.0).map_or("", |need| need.1);
+        let run = runs.entry((*spot, from)).or_default();
+        (run.lot, run.gives, run.fees) = (lot, run.gives + units * FINE, run.fees + part(batch.fees, all));
+        for (need, count) in &ins {
+            let same = sum(&outs, need.0);
+            if same == 0 || need.0 == spot.0 { *run.needs.entry(*need).or_default() += part(*count, if same == 0 { all } else { same }); }
         }
     }
+}
+
+fn own(policy: &Policy, past: &Past, quotes: &[Quote], runs: &Runs) -> Vec<Way> {
+    let took = |run: &Run| run.fees > 0 || !run.needs.is_empty();
+    let given = |spot: Spot| quotes.iter().any(|quote| quote.side == "ask" && (quote.item.as_str(), quote.place.as_str()) == spot)
+        || policy.ways.iter().any(|way| (way.gives.item.as_str(), way.gives.place.as_str()) == spot) || runs.iter().any(|((other, _), run)| *other == spot && took(run));
     let ship = |lot: &str| past.flown.get(lot).and_then(|ship| past.gear.get(ship)).map(|kind| kind.to_string());
-    runs.into_iter().map(|(spot, run)| {
+    runs.iter().filter(|((spot, _), run)| took(run) || !given(*spot)).map(|((spot, _), run)| {
         let over = (run.gives >> 29).max(run.fees >> 42) + 1;
         let goods = |(item, place): Spot, units: i128| Goods { item: item.to_string(), place: place.to_string(), units: units as u64 };
-        (spot, Way { id: run.lot.to_string(), gives: goods(spot, run.gives / over), needs: run.needs.iter().map(|(need, units)| goods(*need, (units + over - 1) / over)).collect(), fees: ((run.fees + over - 1) / over) as u64, ship: ship(run.lot), hours: 0, most: None })
+        Way { id: run.lot.to_string(), gives: goods(*spot, run.gives / over), needs: run.needs.iter().map(|(need, units)| goods(*need, (units + over - 1) / over)).collect(), fees: ((run.fees + over - 1) / over) as u64, ship: ship(run.lot), hours: 0, most: None }
     }).collect()
 }
 

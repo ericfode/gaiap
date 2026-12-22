@@ -16,9 +16,8 @@ HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].i
 
 inside = lambda *path: lambda turn: value(turn, path)
 leak = lambda name: lambda turn: next(row["amount"] for row in turn["leaks"] if row["leak"] == name)
-LISTS = ("received", "paid", "stock", "lost", "once", "outside")
+LISTS, LEAKS = ("received", "paid", "stock", "lost", "once", "outside"), ("losses", "fees", "tolls", "tax", "idle")
 KEPT = {"credits": "credits", "claims": "claims", "debts": "debts", "goods": "goods", "back": "toPutBack"}
-LEAKS = ("losses", "fees", "tolls", "tax", "idle")
 COLUMNS = {
     **{name: inside(name, "amount") for name in (*LISTS, "more", "kept")}, "left": inside("left"), "out": inside("paidOut"), "put": inside("putIn", "amount"), "work": inside("hoursMs"),
     **{name: inside("putIn", name) for name in ("own", "saved", "pushed", "unpaid", "ready")}, **{name: inside("kept", field) for name, field in KEPT.items()},
