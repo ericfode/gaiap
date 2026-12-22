@@ -1,0 +1,7 @@
+#[total]
+pub fn gap(books: u64, count: u64) -> (u64, u64)
+    ensures level { books + result.0 ≡ count + result.1 }
+    ensures single { (result.0 ≡ 0) ⊎ (result.1 ≡ 0) }
+{
+    if books < count { (count - books, 0) } else { (0, books - count) }
+}
