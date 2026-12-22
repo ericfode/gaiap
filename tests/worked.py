@@ -569,11 +569,11 @@ def jobs_with_hand_overs():
     return {**out, "Lantern": sums[:4] + sums[5:]}
 
 
-@drawn("| On the list | Costs you |")
+@drawn("| On the list | From |")
 def waiting():
     hours = Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR
     usual = money(REPORT["jobs"]["usual"][0], "perHour")[0]
-    return {label: [hours, hours * usual] if label == "Ships without a job" else [] for label in table("| On the list | Costs you |")}
+    return {label: [hours, hours * usual] if label == "Ships without a job" else [] for label in table("| On the list | From |")}
 
 
 @drawn("| What | From | To |")

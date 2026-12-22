@@ -177,14 +177,16 @@ Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 wh
 
 ### What is idle? · `stuck`
 
-**318 · A ship without a job is listed at once, everything else when it is past its date or has not moved for a week.** It stays on the list, with its age and its worth, until it moves or you give it up.
+**318 · What stands still is listed, with its age and its worth, until it moves or you give it up.**
 
-| On the list | Costs you |
-|---|---|
-| Ships without a job | Their usual: a hauler that waits 8 hours, 60 cr |
-| Goods that nobody uses and somebody buys | What they would bring |
-| Credits in orders that do not fill | Those credits, for as long |
-| Late claims, jobs that never ended, commands without an answer | What is in them |
+| On the list | From | Costs you |
+|---|---|---|
+| Ships without a job | At once | Their usual: a hauler that waits 8 hours, 60 cr |
+| Commands without an answer | At once | What is set aside for them |
+| Credits in orders that do not fill | After a day | Those credits, for as long |
+| Jobs that do not end | After twice their usual time, or a week | What is in them |
+| Goods that nobody uses and somebody buys | After a week | What they would bring |
+| Claims | On their date | The claim |
 
 **Do:** Take the largest first.
 
