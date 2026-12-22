@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Activity, CHART, Element};
 use ledger::model::{Basis, NONE, Sym};
-use ledger::policy::Pools;
+use ledger::policy::{PARTIES, Pools};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::board::{BASICS, Scene, basics};
+use crate::both;
 use crate::counts::Counts;
 use crate::cuts::Cut;
 use crate::doubts::repeats;
@@ -84,6 +85,8 @@ impl Note {
 
     fn older(&mut self, time: Option<u64>) { if self.oldest.is_none() || time.is_some() && time < self.oldest { self.oldest = time; } }
 
+    fn counted(mut self) -> Note { self.count = Some(self.entries.len() as i128); self }
+
     fn seen(&mut self, f: &Frame, at: usize) {
         self.count = Some(self.total() + 1);
         self.entries.push(at);
@@ -147,10 +150,10 @@ pub struct Topic {
 }
 
 pub const TOPICS: [Topic; 16] = [
-    Topic { name: "boundary", rules: &["101", "1009"], sections: &["parties", "members", "hours"], unkept: &["the dates of membership", "who is on the roster and left out"] },
+    Topic { name: "boundary", rules: &["101", "1009"], sections: &["parties", "members", "hours"], unkept: &["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"] },
     Topic { name: "choices", rules: &["303", "318", "803"], sections: &["rules"], unkept: &[] },
     Topic { name: "purposes", rules: &["108", "501", "1001", "1002"], sections: &["purposes", "outcomes"], unkept: &[] },
-    Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values"], unkept: &[] },
+    Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values"], unkept: &["what an open job will give and still cost"] },
     Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["records that disagree", "items at the edge of the period", "circles in one tick"] },
     Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
     Topic { name: "friends", rules: &["102", "317"], sections: &["parties"], unkept: &[] },
@@ -170,7 +173,7 @@ fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
         ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-without-depth") => "gaps",
         ("count" | "stale-price" | "clock-missing" | "no-evidence" | "suspected-repeat" | "repeated-lines" | "uncertain", _) => "evidence",
         ("estimated" | "asserted" | "unexplained", _) => "judgment",
-        ("related-party" | "round-trip" | "with-others", _) => "friends",
+        ("related-party" | "both-ways" | "round-trip" | "with-others", _) => "friends",
         ("sits-still" | "wrong-side" | "insurance-claims", _) => "open-items",
         ("commitments" | "exposure" | "concentration" | "deposits", _) => "exposure",
         ("attribution" | "other-purpose", _) => "purposes",
@@ -179,7 +182,7 @@ fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
         ("without-wear", _) => "equipment",
         ("tax", _) => "tax-and-penalties",
         ("help", _) => "free-help",
-        ("correction" | "prior-needs-restating" | "admitted-late" | "after-the-period" | "known-later", _) => "calendar",
+        ("correction" | "prior-needs-restating" | "seen-and-not-said" | "admitted-late" | "after-the-period" | "known-later", _) => "calendar",
         ("falls-due", _) => "capital",
         ("folded", _) => "withheld",
         _ => return None,
@@ -214,6 +217,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(resting(f, papers.opens));
     notes.extend(concentrated(scene, papers.parties));
     notes.extend(related(scene, papers));
+    notes.extend(paired(scene, papers));
     notes.extend(returned(f, papers.trips));
     notes.extend(lent(f, papers.opens));
     notes.extend(attributed(scene));
@@ -225,6 +229,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.push(tax(scene));
     notes.extend(corrected(scene, papers.past));
     notes.extend(reissue(scene, papers.past));
+    notes.extend(unsaid(f, papers.past));
     notes.extend(clocks(scene));
     notes.extend(outside(scene));
     notes.extend(limits(scene));
@@ -462,15 +467,38 @@ fn concentrated(scene: &Scene, parties: &Cut) -> Vec<Note> {
 
 const TRADED: [(&str, &str); 5] = [("in:bought", "bought"), ("out:sold", "sold"), ("in:given", "received"), ("out:given", "given"), ("held:away", "holds")];
 
-fn related(scene: &Scene, papers: &Papers) -> Vec<Note> {
-    let (f, parties) = (scene.f, papers.parties);
-    let mut goods: BTreeMap<(usize, &str), [i128; 5]> = BTreeMap::new();
+fn traded<'a>(scene: &Scene<'a, '_>, parties: &Cut) -> BTreeMap<(usize, &'a str), [i128; 5]> {
+    let f = scene.f;
+    let mut goods: BTreeMap<(usize, &'a str), [i128; 5]> = BTreeMap::new();
     for cell in 0..f.j.cells.len() {
         let way = match TRADED.iter().position(|t| t.0 == f.class(cell).code) { Some(way) => way, None => continue };
         let item = match good(f.text(f.cell(cell).unit)) { Some((item, false)) => item, _ => continue };
         let units = if way == 4 { scene.now.closing(cell) } else { natural(f.class(cell).element, scene.now.turnover(cell)) };
         goods.entry((parties.tree.reach(cell)[0], item)).or_insert([0; 5])[way] += units;
     }
+    goods
+}
+
+fn paired(scene: &Scene, papers: &Papers) -> Vec<Note> {
+    let (f, parties) = (scene.f, papers.parties);
+    let goods = traded(scene, parties);
+    let mut out = Vec::new();
+    for both in both::gather(f, scene.now) {
+        let (name, mut tie) = (f.text(both.party), Tie::new());
+        for ((i, item), units) in &goods { if parties.tree.ids.get(*i).is_some_and(|id| id == name) && (units[0] != 0 || units[1] != 0) { tie.trade(item, units); } }
+        let mut note = Note::new("both-ways").about(name).amount(both.sold.min(both.bought)).needs("an independent price for both trades")
+            .with("sold", big(both.sold)).with("bought", big(both.bought)).with("goods", tie.rows(papers.worths));
+        note.side = PARTIES.iter().find(|kind| **kind == f.party(both.party)).copied();
+        note.entries = both.entries;
+        note.entries.dedup();
+        out.push(note.counted());
+    }
+    out
+}
+
+fn related(scene: &Scene, papers: &Papers) -> Vec<Note> {
+    let (f, parties) = (scene.f, papers.parties);
+    let goods = traded(scene, parties);
     let nobody = parties.tree.ids.len();
     let mut out = Vec::new();
     let mut strangers = Tie::new();
@@ -530,7 +558,7 @@ impl<'a> Tie<'a> {
 
     fn live(&self) -> bool { self.sums.iter().any(|v| *v != 0) || self.goods.values().any(|units| units.iter().any(|v| *v != 0)) }
 
-    fn note(self, worths: &[Worth], side: &'static str) -> Note {
+    fn rows(&self, worths: &[Worth]) -> J {
         let price = |offers: &[Offer]| match offers.iter().find(|offer| offer.depth() > 0) { Some(offer) => big(offer.quote.price as i128), None => J::Null };
         let mut goods = Vec::new();
         for (item, units) in &self.goods {
@@ -541,9 +569,14 @@ impl<'a> Tie<'a> {
             row.extend([("bid", worth.map(|w| price(&w.bids)).unwrap_or(J::Null)), ("ask", worth.map(|w| price(&w.asks)).unwrap_or(J::Null))]);
             goods.push(obj(row));
         }
+        J::Arr(goods)
+    }
+
+    fn note(self, worths: &[Worth], side: &'static str) -> Note {
+        let goods = self.rows(worths);
         let [revenue, cost, ours, theirs, tied, above] = self.sums;
         Note::new("related-party").side(side).amount(revenue - cost).count(self.entries).with("revenue", big(revenue)).with("cost", big(cost)).with("above", big(above))
-            .with("owedToUs", big(ours)).with("owedByUs", big(theirs)).with("tied", big(tied)).with("goods", J::Arr(goods))
+            .with("owedToUs", big(ours)).with("owedByUs", big(theirs)).with("tied", big(tied)).with("goods", goods)
     }
 }
 
@@ -746,6 +779,19 @@ fn reissue(scene: &Scene, past: Option<&Past>) -> Option<Note> {
     if names.is_empty() && largest <= limit { return None; }
     let side = if names.is_empty() { "amount" } else { "verdict" };
     Some(Note::new("prior-needs-restating").side(side).amount(largest).of(limit).needs("the earlier report issued again, marked restated").named(f, names))
+}
+
+fn unsaid(f: &Frame, past: Option<&Past>) -> Option<Note> {
+    let p = past?;
+    let cutoff = p.then.period.known;
+    let (mut batch, mut first) = (Batch::new(), cutoff);
+    for at in 0..f.order.len() {
+        let seen = match f.entry(at).observed { Some(time) if time <= cutoff => time, _ => continue };
+        if !p.now.visible(at) || p.then.visible(at) { continue; }
+        batch.add(f, at);
+        first = first.min(seen);
+    }
+    batch.note(f, "seen-and-not-said", "a word on why the report before did not say it").map(|note| note.with("leadMs", big((cutoff - first) as i128)))
 }
 
 fn changed(f: &Frame, then: &View, now: &View) -> Vec<i128> {

@@ -653,6 +653,16 @@ fn columns(doc: &J) -> R<Check> {
     Ok(check)
 }
 
+fn sold(doc: &J) -> R<Option<BTreeMap<&str, i128>>> {
+    let mut out = BTreeMap::new();
+    for row in rows(doc, "performance")? {
+        if !matches!(word(row, "line")?, "sales" | "services") { continue; }
+        if !whole(row)? { return Ok(None); }
+        for part in rows(row, "detail")? { *out.entry(word(part, "party")?).or_insert(0) += num(part, "amount")?; }
+    }
+    Ok(Some(out))
+}
+
 fn told(doc: &J) -> R<Check> {
     let mut check = Check::new("notes-equal-lines");
     let mut goods: BTreeMap<&str, [i128; 5]> = BTreeMap::new();
@@ -689,6 +699,7 @@ fn told(doc: &J) -> R<Check> {
             sums[i] += num(part, "amount")?;
         }
     }
+    let sales = sold(doc)?;
     let net = num(doc.at("result")?, "net")?;
     let (mut spent, mut tax) = (0, 0);
     for row in rows(doc, "cash")? { if word(row, "activity")? == "operating" && word(row, "line")? == "tax" { spent -= num(row, "amount")?; } }
@@ -749,6 +760,11 @@ fn told(doc: &J) -> R<Check> {
                 }
             }
             "count" => check.same(&own, num(row, "count")?, states.remove(side).unwrap_or(0)),
+            "both-ways" => {
+                let (sold, bought) = (num(row, "sold")?, num(row, "bought")?);
+                check.same(&own, amount, sold.min(bought));
+                if let Some(full) = &sales { check.same(&format!("{own}:sold"), sold, full.get(subject).copied().unwrap_or(0)); }
+            }
             "policy-gap" if side == "price-not-tested" => check.same(&own, amount, std::mem::take(&mut blind)),
             "stale-price" => check.same(&own, num(row, "count")?, std::mem::take(&mut stale[(side == "ask") as usize])),
             "concentration" => {

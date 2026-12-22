@@ -49,6 +49,8 @@ MUTANTS = (
     ("use of long ago that covers stock", "supply", "pub const SPANS: i128 = 3;", "pub const SPANS: i128 = 4;", "stock-for-use", HAND),
     ("goods that came back still counted as sent", "supply", "for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128), (m.to as usize, m.from as usize, -(m.amount as i128))] {",
      "for (cell, other, amount) in [(m.from as usize, m.to as usize, m.amount as i128)] {", "stock-for-use", HAND),
+    ("a purchase on credit left out of what a party sold", "both", " || f.class(cell).element == Element::Liability", "", "both-ways", HAND),
+    ("what was seen after the period taken as new", "notes", "Some(time) if time <= cutoff => time", "Some(time) if time <= p.then.period.to => time", "seen-and-not-said", HAND),
     ("an identified receipt that keeps its old basis", "lines", "line.amount.shift(f, at, r.basis, m.basis, natural(line.class.element, signed));", "", "late-receipt", HAND),
     ("a payment taken off the newest part", "open", "match parts.iter().next()", "match parts.iter().next_back()", "long-loans", HAND),
     ("a far date that keeps a loan young", "open", "Some(due) => due.min(from + FAR), None => from };", "Some(due) => due, None => from };", "long-loans", HAND),

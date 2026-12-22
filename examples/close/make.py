@@ -502,6 +502,42 @@ def promises():
 
 
 @case
+def seen_and_not_said():
+    books = [entry("open", "open", 0, cash(10000)),
+             entry("raid", "lose", 6 * DAY, [mv(4000, "cr", "asset:cash place=treasury", "expense:loss")], seen=8 * DAY, known=10 * DAY),
+             entry("fuel", "pay", 5 * DAY, [mv(300, "cr", "asset:cash place=treasury", "expense:fuel")], seen=12 * DAY, known=12 * DAY),
+             count("count-cash", 14, 5700, "cr", "treasury")]
+    weeks = [{"fromMs": str(first * DAY), "toMs": str((first + 7) * DAY), "knownByMs": str((first + 9) * DAY)} for first in (0, 7)]
+    rules = policy(0, places=PLACES, parties=PARTIES)
+    first = {"result/net": 0, "notes/known-later|-/count": 3, "notes/seen-and-not-said|-/amount": None}
+    second = {"result/net": 0, "equity/corrections/amount": -4300, "notes/correction|equity|result/amount": -4300, "notes/correction|expense|casualties/amount": 4000,
+              "notes/seen-and-not-said|-/amount": 4000, "notes/seen-and-not-said|-/count": 1, "notes/seen-and-not-said|-/leadMs": DAY, "notes/seen-and-not-said|-/entries/0": "raid",
+              "result/prior/then/net": 0, "result/prior/now/net": -4300}
+    return [("week-1", books, {**rules, "period": weeks[0]}, first), ("week-2", books, {**rules, "period": weeks[1], "prior": weeks[0]}, second)]
+
+
+@case
+def both_ways():
+    buys = lambda key, day, item, units, price, party, **more: entry(key, "buy", day * DAY, [mv(units * price, "cr", "asset:cash place=treasury", f"asset:stock item={item}"),
+                                                                      mv(units, f"item:{item}", "in:bought", "held:free")], place="aurora", party=party, **more)
+    books = [
+        entry("open", "open", 0, cash(100000) + stock("plate", 10, 10000, "aurora")),
+        entry("sold", "sell", DAY, [mv(20000, "cr", "revenue:goods item=plate", "asset:cash place=treasury"), mv(10000, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+              mv(10, "item:plate", "held:free", "out:sold")], place="aurora", party="vega"),
+        buys("crates", 2, "crate", 10, 2000, "vega"), buys("ore", 3, "ore", 5, 100, "kestrel"),
+        entry("tow", "pay", 4 * DAY, [mv(700, "cr", "liability:payable", "expense:freight", "agreed")], place="aurora", party="vega"),
+        entry("meal", "serve", 5 * DAY, [mv(900, "cr", "revenue:service", "asset:cash place=treasury"), mv(500, "cr", "asset:stock item=ore", "expense:supplies item=ore", "allocated"),
+              mv(5, "item:ore", "held:free", "out:used")], place="aurora", party="guests"),
+        count("count-cash", 7, 100400, "cr", "treasury")]
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES, quotes=[quote("plate", "aurora", "bid", 1100, 20, 7), quote("crate", "aurora", "ask", 900, 20, 7)])
+    vega = "notes/both-ways|independent|-|vega/"
+    expect = {"result/net": 9700, vega + "sold": 20000, vega + "bought": 20700, vega + "amount": 20000, vega + "count": 3, vega + "goods/0/item": "crate", vega + "goods/0/bought": 10,
+              vega + "goods/0/ask": 900, vega + "goods/1/item": "plate", vega + "goods/1/sold": 10, vega + "goods/1/bid": 1100, "notes/both-ways|independent|-|kestrel/amount": None,
+              "notes/both-ways|autonomous|-|guests/amount": None, "lists/friends/says": "listed"}
+    return [("", books, rules, expect)]
+
+
+@case
 def stock_for_use():
     def used(key, day, item, units, price, place="aurora", line="expense:supplies"):
         return entry(key, "use", day * DAY, [mv(units * price, "cr", f"asset:stock item={item}", line, "allocated"), mv(units, f"item:{item}", "held:free", "out:used")], place=place)

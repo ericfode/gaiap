@@ -5,10 +5,10 @@ import collections
 from close_reference import good, head, of, real, share
 
 LISTS = {
-    "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out"]),
+    "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"]),
     "choices": ("303 318 803", "rules", []),
     "purposes": ("108 501 1001 1002", "purposes outcomes", []),
-    "gaps": ("203 303 306", "values", []),
+    "gaps": ("203 303 306", "values", ["what an open job will give and still cost"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
     "friends": ("102 317", "parties", []),
@@ -23,12 +23,12 @@ LISTS = {
     "withheld": ("608", "", [])}
 PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-without-depth",
           "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
-          "friends": "related-party round-trip with-others", "open-items": "sits-still wrong-side insurance-claims",
+          "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims",
           "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",
           "purposes": "attribution other-purpose policy-gap:purpose-not-listed policy-gap:purpose-without-goal policy-gap:purpose-without-date "
                       "policy-gap:goal-without-result policy-gap:goal-set-late",
           "choices": "high-limit policy-change policy-gap", "equipment": "without-wear", "tax-and-penalties": "tax", "free-help": "help",
-          "calendar": "correction prior-needs-restating admitted-late after-the-period known-later", "capital": "falls-due"}
+          "calendar": "correction prior-needs-restating seen-and-not-said admitted-late after-the-period known-later", "capital": "falls-due"}
 WHERE = {kind: name for name, kinds in PLACED.items() for kind in kinds.split()}
 
 
@@ -90,6 +90,38 @@ class Lists:
         oldest = min((o.since for o in opens if o.since is not None), default=None)
         amount = sum(-o.amount if o.wrong else o.amount for o in opens)
         return self.note(kind, side, line, subject, unit, amount, more.get("of"), len(opens), oldest, needs, [e for o in opens for e in o.pieces])
+
+    def both_notes(self):
+        sales, services = ("revenue:goods", "revenue:service"), ("fuel", "supplies", "upkeep", "labor", "fees", "freight", "insurance")
+        sold, bought, seen = collections.Counter(), collections.Counter(), collections.defaultdict(dict)
+        for e in self.now.during:
+            for m in e.moves:
+                for a, b, amount in ((m.a, m.b, m.amount), (m.b, m.a, -m.amount)):
+                    if of(a).code in sales:
+                        sold[a.party] += amount
+                        seen[a.party][e.id] = e
+                    pays = of(a).code in (*sales, "asset:advance") or of(a).line in ("cash", "restricted") or of(a).element == "liability"
+                    if pays and of(b).line in ("stock", "work-in-progress", "plant", "rights", *services):
+                        bought[b.party or e.at["party"]] += amount
+                        seen[b.party or e.at["party"]][e.id] = e
+        out = []
+        kind = lambda name: self.kinds.get(name, "unknown")
+        for name in sorted(n for n in sold if n and kind(n) not in ("self", "member") and sold[n] > 0 and bought[n] > 0):
+            goods = self.dealt_goods([c for c in self.book.cells if c.party == name])
+            traded = {item: units for item, units in goods.items() if units["bought"] or units["sold"]}
+            out.append(self.note("both-ways", kind(name), None, name, amount=min(sold[name], bought[name]), count=len(seen[name]), needs="an independent price for both trades",
+                                 entries=seen[name].values(), sold=str(sold[name]), bought=str(bought[name]), goods=self.goods_rows(traded)))
+        return out
+
+    def unsaid_notes(self):
+        if not self.then:
+            return []
+        known = self.then.known
+        found = [e for e in self.again.all if e.id not in self.then.ids and e.observed is not None and e.observed <= known]
+        if not found:
+            return []
+        return [self.note("seen-and-not-said", amount=sum(e.credits() for e in found), count=len(found), oldest=min(e.effective for e in found),
+                          needs="a word on why the report before did not say it", entries=found, leadMs=str(known - min(e.observed for e in found)))]
 
     def lent_notes(self):
         away = self.opened(lambda o: of(o.cell).code == "held:away")

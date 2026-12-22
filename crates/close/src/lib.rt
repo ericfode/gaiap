@@ -3,6 +3,7 @@
 mod audit;
 mod board;
 mod books;
+mod both;
 mod cash;
 mod compare;
 mod counts;

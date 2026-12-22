@@ -456,8 +456,8 @@ class Judged(Lists, Deals, Close):
 
     def notes(self):
         return [*self.unidentified_notes(), *self.goods_notes(), *self.count_notes(), *self.price_notes(), *self.soft_notes(), *self.promise_notes(), *self.weight_notes(),
-                *self.related_notes(), *self.trip_notes(), *self.lent_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
-                *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.clock_notes(), *self.outside_notes(),
+                *self.related_notes(), *self.both_notes(), *self.trip_notes(), *self.lent_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
+                *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.unsaid_notes(), *self.clock_notes(), *self.outside_notes(),
                 *self.limit_notes(), *self.gap_notes()]
 
     def unidentified_notes(self):
@@ -604,12 +604,7 @@ class Judged(Lists, Deals, Close):
         for part in self.parts("party"):
             name, own = part["id"], part["own"]
             kind = part["known"]["kind"] if part["known"] else "unknown"
-            goods = collections.defaultdict(collections.Counter)
-            for c in own if name else []:
-                if of(c).code in TRADES and real(c):
-                    goods[good(c.unit)[0]][TRADES[of(c).code]] += natural(of(c).element, now.turn(c))
-                if of(c).code == "held:away" and real(c):
-                    goods[good(c.unit)[0]]["holds"] += now.last[c]
+            goods = self.dealt_goods(own if name else [])
             sums = {k: part[k] for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")} if name else {k: part[k] for k in ("revenue", "above")}
             sums["count"] = 0
             if name:
@@ -636,10 +631,22 @@ class Judged(Lists, Deals, Close):
                 out.append(row)
         return out
 
-    def tie(self, side, name, sums, goods):
+    def dealt_goods(self, cells):
+        goods = collections.defaultdict(collections.Counter)
+        for c in cells:
+            if of(c).code in TRADES and real(c):
+                goods[good(c.unit)[0]][TRADES[of(c).code]] += natural(of(c).element, self.now.turn(c))
+            if of(c).code == "held:away" and real(c):
+                goods[good(c.unit)[0]]["holds"] += self.now.last[c]
+        return goods
+
+    def goods_rows(self, goods):
         price = lambda item, way: next((q["price"] for q in self.worths().get(item, {way: []})[way] if self.depth(q) > 0), None)
-        rows = [{"item": item, **{k: str(goods[item][k]) for k in (*TRADES.values(), "holds")}, "bid": price(item, "bids"), "ask": price(item, "asks")}
+        return [{"item": item, **{k: str(goods[item][k]) for k in (*TRADES.values(), "holds")}, "bid": price(item, "bids"), "ask": price(item, "asks")}
                 for item in sorted(goods) if any(goods[item].values())]
+
+    def tie(self, side, name, sums, goods):
+        rows = self.goods_rows(goods)
         return self.note("related-party", side, None, name, amount=sums["revenue"] - sums.get("cost", 0), count=sums["count"],
                          **{k: str(sums.get(k, 0)) for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")}, goods=rows)
 

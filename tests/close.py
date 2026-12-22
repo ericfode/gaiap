@@ -28,10 +28,11 @@ KEYS = {
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
     r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|lines/amount|merged|sinceMs)", r"friends/units", r"funds/lowest/\w+", r"liquidity/lowest/\w+",
-    r"lists/rules", r"notes/.*/(count|goods/\w+|method|oldestMs|parties)", r"notes/(commitments|insurance-claims|count|known-later|without-wear|high-limit)\|.*/(amount|of)",
-    r"notes/concentration\|revenue-by-place/(amount|of)", r"notes/round-trip\|undone-after-the-end/paid", r"open/(evidenceMs|sinceMs)",
+    r"lists/rules", r"notes/.*/(bought|count|goods/\w+|leadMs|method|oldestMs|parties)",
+    r"notes/(commitments|insurance-claims|count|known-later|seen-and-not-said|without-wear|high-limit)\|.*/(amount|of)",
+    r"notes/concentration\|revenue-by-place/(amount|of)", r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|sinceMs)",
     r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before", r"position/evidenced", r"public/amount", r"purposes/(ceiling|committed)",
-    r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
+    r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"values/supply/used", r"checks/.*")))
 
 
 class Program:
@@ -326,7 +327,7 @@ def numbers(x, path=()):
 
 def every_number_is_tied(program):
     kinds, seen, tried = set(), collections.Counter(), 0
-    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake"):
+    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use"):
         journal, policy = case(name)
         doc = json.loads(program.close(program.save("journal.ndjson", journal), program.save("policy.json", policy)))
         assert program.check(doc)["holds"] == all(holds(doc).values()), name
