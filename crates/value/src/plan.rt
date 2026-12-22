@@ -24,7 +24,7 @@ pub struct Answer {
 
 pub const FINE: u64 = 3_600_000;
 pub const WHOLE: u128 = 1_000_000_000_000_000;
-pub const GRID: u128 = 1_000_000;
+pub const GRID: u128 = 1_000_000_000;
 pub const SLACK: u128 = 1_000_000_000;
 
 pub fn accept(sources: &[Source], goods: usize, target: usize, units: u64, proof: &Proof) -> Option<Answer> {
@@ -65,3 +65,5 @@ pub fn bound(sources: &[Source], prices: &[u128], target: usize, units: u64, pai
     }
     Some(least)
 }
+
+pub fn near(parts: u128) -> u64 { ((parts + WHOLE - 1 - SLACK) / WHOLE) as u64 }

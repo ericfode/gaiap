@@ -2,8 +2,8 @@
 
 pub mod crafts;
 pub mod market;
+pub mod number;
 pub mod openings;
-pub mod part;
 pub mod plan;
 pub mod prices;
 pub mod search;
@@ -15,25 +15,38 @@ use crate::crafts::Craft;
 use crate::openings::Opening;
 use crate::prices::{Prices, Sum, Use};
 
-const USAGE: &str = "Usage: gaiap value JOURNAL.ndjson POLICY.json [SHIP=EARNS_PER_HOUR...]";
+const USAGE: &str = "Usage: gaiap value JOURNAL.ndjson POLICY.json [SHIP=HUNDREDTHS_AN_HOUR...] [ITEM@PLACE=UNITS...]";
 
 pub fn cli(args: &[String]) -> R<String> {
     if args.len() < 2 { return Err(USAGE.to_string()); }
     let (journal, policy) = (ledger::read::journal(&file(&args[0])?)?, ledger::policy::read(&file(&args[1])?)?);
-    let mut usual = BTreeMap::new();
+    let (mut usual, mut asked) = (BTreeMap::new(), Vec::new());
     for word in &args[2..] {
-        let (ship, hourly) = word.split_once('=').ok_or(USAGE)?;
-        usual.insert(ship.to_string(), hourly.parse::<u64>().map_err(|_| format!("{word}: say what an hour earns in hundredths of a credit"))?);
+        let (name, number) = word.split_once('=').ok_or(USAGE)?;
+        let number = number.parse::<u64>().map_err(|_| format!("{word}: a whole number belongs after ="))?;
+        match name.split_once('@') {
+            Some((item, place)) => asked.push((item.to_string(), place.to_string(), number)),
+            None => { usual.insert(name.to_string(), number); }
+        }
     }
-    Ok(format!("{}\n", report(&Prices::new(&journal, &policy)?, &usual)?.render()))
+    Ok(format!("{}\n", report(&Prices::new(&journal, &policy)?, &usual, &asked)?.render()))
 }
 
-pub fn report(prices: &Prices, usual: &BTreeMap<String, u64>) -> R<J> {
-    let crafts = prices.crafts()?.iter().map(craft).collect();
-    let openings = prices.openings(usual)?.iter().map(opening).collect();
-    Ok(obj(vec![("format", s("gaiap-value/1")), ("entity", s(&prices.journal.entity)), ("toMs", big(prices.policy.period.to as i128)),
-        ("usual", J::Obj(usual.iter().map(|(ship, hourly)| (ship.clone(), big(*hourly as i128))).collect())),
-        ("prices", table(prices)?), ("crafts", J::Arr(crafts)), ("openings", J::Arr(openings))]))
+pub fn report(prices: &Prices, usual: &BTreeMap<String, u64>, asked: &[(String, String, u64)]) -> R<J> {
+    let known = prices.known().into_iter().map(|(item, place)| (item, place, 1)).collect::<Vec<(String, String, u64)>>();
+    let full = prices.market(usual)?;
+    let mut rows = Vec::new();
+    for (item, place, units) in if asked.is_empty() { &known[..] } else { asked } {
+        rows.push(obj(vec![("item", s(item)), ("place", s(place)), ("units", count(*units)), ("gets", sum(&prices.gets(item, place, *units)?)), ("full", sum(&full.gets(item, place, *units)?)),
+            ("outside", sum(&prices.outside(item, place, *units)?)), ("brings", sum(&prices.brings(item, place, *units)?))]));
+    }
+    let mut out = vec![("format", s("gaiap-value/1")), ("entity", s(&prices.journal.entity)), ("toMs", big(prices.policy.period.to as i128)),
+        ("usual", J::Obj(usual.iter().map(|(ship, hourly)| (ship.clone(), count(*hourly))).collect())), ("prices", J::Arr(rows))];
+    if asked.is_empty() {
+        out.push(("crafts", J::Arr(prices.crafts()?.iter().map(craft).collect())));
+        out.push(("openings", J::Arr(prices.openings(usual)?.iter().map(opening).collect())));
+    }
+    Ok(obj(out))
 }
 
 pub fn table(prices: &Prices) -> R<J> {
@@ -46,7 +59,7 @@ pub fn table(prices: &Prices) -> R<J> {
 
 pub fn sum(it: &Sum) -> J {
     let steps = it.steps.iter().map(|step| obj(vec![("source", s(&step.source)), ("units", count(step.units)), ("each", count(step.each)), ("amount", count(step.amount))])).collect();
-    obj(vec![("amount", count(it.amount)), ("short", count(it.short)), ("steps", J::Arr(steps))])
+    obj(vec![("amount", if it.steps.is_empty() { J::Null } else { count(it.amount) }), ("short", count(it.short)), ("steps", J::Arr(steps)), ("chain", chain(&it.chain))])
 }
 
 pub fn craft(it: &Craft) -> J {
