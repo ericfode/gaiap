@@ -217,7 +217,9 @@
     rule: ['1007', '1005', '504'],
     chip: () => ({ state: 'short', figure: count(missed(T.tanker).length, 'job'), word: 'late and worth fixing' }),
     state: { step: 0, fuel: T.fetched, all: 0, clock: last },
-    enter: () => [{ set: { clock: first }, ms: 0 }, { set: { clock: 0 }, ms: 3000, ease: flat }, { set: { clock: last }, ms: 2600, ease: flat }],
+    rest: { step: 3 },
+    enter: () => G.walk(2, 3, 2200),
+    order: () => ({ does: 'Send fuel to Borealis tonight', why: `Its tank is dry, and ${G.list(worth.map(one => one.name))} wait.`, gain: gain(T.fetched, 0), each: 'once', sure: true }),
     pick: {
       step: (now, step) => {
         const way = Math.sign(step - now.step), many = Math.max(1, Math.abs(step - now.step))

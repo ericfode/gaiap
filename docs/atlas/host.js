@@ -60,13 +60,18 @@ globalThis.G ??= {}
     press: c => h`<button type="button" class="press" data-press="${c.name}"${c.off && h` aria-disabled="true"`}>${c.label}</button>`,
   }
 
-  G.sign = ({ state, word, figure, note }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${note && h`<span>${note}</span>`}</div>`
+  G.sign = ({ state, word, figure, note, open }) => h`<div class="sign" data-state="${state}">${G.loop(state, 34)}<div><strong>${word}</strong>${figure != null && h`<b>${figure}</b>`}</div>${(note || open) && h`<span>${note}${open && h` <a href="#${open[0]}">${open[1]}</a>`}</span>`}</div>`
 
   G.grid = ({ head, rows }) => h`<div class="grid"><table><thead><tr>${head.map(cell => h`<th scope="col">${cell}</th>`)}</tr></thead><tbody>${rows.map(([first, ...rest]) => h`<tr><th scope="row">${first}</th>${rest.map(cell => h`<td>${cell}</td>`)}</tr>`)}</tbody></table></div>`
 
   const rules = spec => (spec.rule ?? []).map(id => ({ id, ...G.rules?.[id] })).filter(rule => rule.html)
-  const foot = spec => h`<div class="fig-foot">${rules(spec).map(rule => h`<details><summary>${/^\d/.test(rule.id) && `§${rule.id} `}${rule.title}</summary><div class="rule-text">${G.raw(rule.html)}</div></details>`)}${spec.table && h`<details><summary>Numbers</summary><div class="fig-table"></div></details>`}</div>`
-  const shell = (spec, id) => h`<div class="fig-body"><div class="fig-draw"><svg role="group" aria-label="${spec.claim}" aria-describedby="say-${id}" xmlns="http://www.w3.org/2000/svg" font-family="Overpass, system-ui, sans-serif"></svg></div><div class="fig-side"><div class="fig-sign"></div><p class="say" id="say-${id}"></p><p class="heard" aria-live="polite"></p><div class="fig-controls"></div><div class="tries"></div></div></div>${foot(spec)}`
+  const foot = spec => {
+    const list = rules(spec)
+    return h`<div class="fig-foot">${spec.table && h`<details><summary>Numbers</summary><div class="fig-table"></div></details>`}${list.length > 0 && h`<details><summary>${list.length > 1 ? 'The exact rules' : 'The exact rule'}</summary>${list.map(rule => h`<div class="rule-text"><h2>${/^\d/.test(rule.id) && `§${rule.id} `}${rule.title}</h2>${G.raw(rule.html)}</div>`)}</details>`}</div>`
+  }
+  const shell = (spec, id) => h`<div class="fig-body"><div class="fig-side"><div class="fig-sign"></div><p class="say" id="say-${id}"></p><p class="heard" aria-live="polite"></p><div class="fig-controls"></div><div class="tries"></div></div><div class="fig-draw"><svg role="group" aria-label="${spec.claim}" aria-describedby="say-${id}" xmlns="http://www.w3.org/2000/svg" font-family="Overpass, system-ui, sans-serif"></svg></div></div>${foot(spec)}`
+
+  G.walk = (from, to, ms = 900 * (to - from)) => [{ set: { step: from }, ms: 700 }, { set: { step: to }, ms, ease: t => t }]
 
   G.mount = (el, id) => {
     const spec = G.figures[id]
@@ -77,10 +82,11 @@ globalThis.G ??= {}
     const part = name => el.querySelector(`.${name}`)
     const svg = el.querySelector('svg')
     const across = () => Math.floor((part('fig-draw')?.clientWidth ?? width * zoom()) / zoom())
-    let now = { ...structuredClone(spec.state), ...G.states[id] }
-    let seen = now, told = now, stop = () => {}, width = across(), used = false, quiet
+    let now = { ...structuredClone(spec.state), ...spec.rest, ...G.states[id] }
+    let seen = now, told = now, stop = () => {}, width = across(), used = false, quiet, tall = 0, measured = 0
 
     const view = () => ({ w: width, narrow: width < 560, wide: width >= 900, now: told, id })
+    const listed = v => [typeof spec.controls === 'function' ? spec.controls(told, v) : spec.controls].flat().filter(Boolean)
 
     const draw = () => {
       if (!width) return
@@ -99,13 +105,30 @@ globalThis.G ??= {}
       quiet = setTimeout(() => { if (part('heard').textContent !== line) part('heard').textContent = line }, 500)
     }
 
-    const words = () => {
-      const v = view()
-      const said = spec.say?.(told, v) ?? '', sign = spec.sign?.(told, v)
+    const write = (state, v) => {
+      const said = spec.say?.(state, v) ?? '', sign = spec.sign?.(state, v)
       G.paint(part('say'), h`${said}`)
       G.paint(part('fig-sign'), sign ? G.sign(sign) : '')
-      hear(said, sign)
-      const list = [typeof spec.controls === 'function' ? spec.controls(told, v) : spec.controls].flat().filter(Boolean)
+      return [said, sign]
+    }
+    const stacked = () => part('say').offsetTop >= part('fig-sign').offsetTop + part('fig-sign').offsetHeight
+    const reserve = (list, v) => {
+      const steps = list.find(c => c.kind === 'steps'), say = part('say')
+      say.style.minHeight = '0'
+      measured = width
+      tall = steps ? Math.max(...steps.names.map((_, i) => {
+        const state = { ...told, [steps.key]: i }
+        write(state, { ...v, now: state })
+        const sign = part('fig-sign').offsetHeight
+        return stacked() ? sign + say.offsetHeight : Math.max(sign, say.offsetHeight)
+      })) : 0
+    }
+
+    const words = () => {
+      const v = view(), list = listed(v)
+      if (measured !== width && width) reserve(list, v)
+      hear(...write(told, v))
+      part('say').style.minHeight = tall ? `${tall - (stacked() ? part('fig-sign').offsetHeight : 0)}px` : ''
       G.paint(part('fig-controls'), h`${list.map(c => controls[c.kind](c, told, id))}`)
       for (const input of el.querySelectorAll('input[data-key]')) if (Number(input.value) !== told[input.dataset.key]) input.value = told[input.dataset.key]
       G.paint(part('tries'), h`${(spec.tries ?? []).map((t, i) => h`<button type="button" data-try="${i}" aria-pressed="${String(matches(t.set, told))}">${t.name}</button>`)}`)
@@ -123,14 +146,14 @@ globalThis.G ??= {}
       },
     }
 
-    const go = (change, pace) => {
+    const go = change => {
       if (!change) return
-      used = pace == null
+      used = true
       const path = stages(change, now)
       now = path.at(-1).state
       G.states[id] = now
       stop()
-      stop = ride(path, seen, { ...travel, pace })
+      stop = ride(path, seen, travel)
     }
 
     const choose = (key, value) => go(spec.pick?.[key]?.(now, value, view()) ?? { [key]: value })
@@ -217,17 +240,19 @@ globalThis.G ??= {}
       words()
     }).observe(part('fig-draw'))
 
-    if (spec.enter && calm() && !G.states[id]) now = seen = told = stages(spec.enter(now, view()), now).at(-1).state
-    else if (spec.enter && globalThis.IntersectionObserver && !G.states[id]) {
+    const opening = spec.enter && !G.states[id] ? stages(spec.enter(now, view()), now) : []
+    if (opening.length) now = seen = told = { ...opening.at(-1).state, ...spec.rest }
+    if (opening.length && globalThis.IntersectionObserver && !calm()) {
+      seen = opening[0].state
       svg.style.visibility = 'hidden'
       const watch = new IntersectionObserver(([entry]) => {
         svg.style.visibility = ''
         const { intersectionRatio: part, intersectionRect: box, rootBounds: screen } = entry
-        if (part < 0.6 && box.height < screen.height * 0.6) return
+        if (part < 0.6 && box.height < screen.height * 0.25) return
         watch.disconnect()
         if (G.states[id]) return
-        const change = spec.enter(now, view())
-        go(change, Math.max(1, G.sum(stages(change, now), stage => stage.ms) / 4800))
+        G.states[id] = now
+        stop = ride([...opening, { state: now, ms: 0 }], seen, { ...travel, begin: () => {}, pace: Math.max(1, G.sum(opening, stage => stage.ms) / 4800) })
       }, { threshold: G.range(21).map(i => i / 20) })
       watch.observe(part('fig-draw'))
     }
@@ -243,16 +268,16 @@ globalThis.G ??= {}
   }
 
   G.peek = (svg, id, { w = 760, box, ended = false }) => {
-    const spec = G.figures[id], first = { ...spec.state }, v = { w, narrow: w < 560, wide: w >= 900, id }
-    const path = stages(spec.enter(first, { ...v, now: first }), first)
-    let now = path.at(-1).state, busy = false
+    const spec = G.figures[id], first = { ...spec.state, ...spec.rest }, v = { w, narrow: w < 560, wide: w >= 900, id }
+    const path = stages(spec.enter(first, { ...v, now: first }), first), now = { ...path.at(-1).state, ...spec.rest }
+    let busy = false
     const draw = state => G.paint(svg, bare(() => spec.draw(state, { ...v, now }).body))
     svg.setAttribute('viewBox', box.join(' '))
     draw(ended || calm() ? now : path[0].state)
     return () => {
       if (busy) return
       busy = true
-      ride(path, first, { begin: state => { now = state }, draw, done: () => { busy = false }, pace: 2 })
+      ride([...path, { state: now, ms: 0 }], path[0].state, { begin: () => {}, draw, done: () => { busy = false }, pace: 2 })
     }
   }
 

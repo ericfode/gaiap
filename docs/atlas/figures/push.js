@@ -7,6 +7,7 @@
   const { result: week, close: shut, pushed } = L
   const sent = G.sum(L.room, room => room.ships)
   const fed = { ice: jobs.ice.net + water, guests: jobs.guests.net - water }
+  const saved = -G.sum(shut, id => jobs[id].net), moved = G.sum(L.room, room => room.ships * room.each), closed = G.list(shut.map(id => jobs[id].name))
 
   const crew = L.jobs.flatMap(job => G.range(job.ships).map(i => ({ job: job.id, i })))
   const free = [...shut, 'idle'].flatMap(id => crew.filter(ship => ship.job === id))
@@ -196,14 +197,14 @@
     const from = edge(p, 2, bar0, 'from'), to = edge(p, 2, bar0, 'own')
     const low = bar0.each * p.scale, high = jobs.guests.net / jobs.guests.ships * p.scale
     const mid = (edge(p, 2, ice, 'from') + edge(p, 2, ice, 'own')) / 2, top = ice.each * p.scale
-    const units = `${num(L.supply.units)} water`
+    const units = `${num(L.supply.units)} water`, owed = `${jobs.guests.name} owes ${cr(water)} for ${units}`
     return G.group(p.tall ? [
       G.box(p.zero + low, from, high - low, to - from, { fill: 'none', line: 'goods-edge', size: 2.5, dash: '6 5' }),
       G.arrow([[p.zero + (low + high) / 2, from], [p.zero + (low + high) / 2, mid], [p.zero + top + 8, mid]], { tone: 'goods-edge', size: 3 }),
     ] : [
       G.box(from, p.zero - high, to - from - 1, high - low - 1, { fill: 'none', line: 'goods-edge', size: 2.5, dash: '6 5' }),
       G.arrow([[from + (to - from) * 0.35, p.zero - high], [from + (to - from) * 0.35, p.zero - high - 34], [mid, p.zero - high - 34], [mid, p.zero - top - 52]], { tone: 'goods-edge', size: 3 }),
-      G.text(mid - 4, p.zero - high - 44, [`${units}, worth ${cr(water)}`, units], { size: v.wide ? 17 : 15, weight: 700, room: Math.min(v.w * 0.42, v.w - G.width(`${num(week / 100, { sign: true })}\u00a0cr`, p.big, 800) - 12 - mid) }),
+      G.text(mid - 4, p.zero - high - 44, [owed, `${cr(water)} for ${units}`, units], { size: v.wide ? 17 : 15, weight: 700, room: Math.min(v.w * 0.42, v.w - G.width(`${num(week / 100, { sign: true })}\u00a0cr`, p.big, 800) - 12 - mid) }),
     ], { fade: t, k: 'water' })
   }
 
@@ -234,26 +235,50 @@
   const measure = (p, v, s) => {
     const fade = part(s, 0.6, 1)
     if (p.tall || fade <= 0) return null
-    return G.group([1000, -1000].map(each => {
-      const y = p.zero - each * 100 * p.scale
-      return [G.rule(0, y, v.w, y, { tone: 'rule', size: 1 }), each < 0 && G.text(0, y - 8, '1,000 cr lost per ship', { size: 14, tone: 'soft' })]
-    }), { fade, k: 'measure' })
+    const [high, low] = [1000, -1000].map(each => p.zero - each * 100 * p.scale)
+    return G.group([
+      G.rule(0, high, v.w, high, { tone: 'rule', size: 1 }), v.wide && G.text(v.w * 0.655, high - 8, '1,000 cr a ship', { size: 14, tone: 'soft' }),
+      G.group([G.rule(0, low, v.w, low, { tone: 'rule', size: 1 }), G.text(0, low - 8, '1,000 cr lost a ship', { size: 14, tone: 'soft' })], { fade: 1 - part(s, 2.2, 2.6) }),
+    ], { fade, k: 'measure' })
+  }
+
+  const adds = (p, v, s) => {
+    const seen = part(s, 2.5, 2.7), grown = part(s, 2.6, 3)
+    if (p.tall || seen <= 0) return null
+    const long = v.w * 0.72 / pushed, size = v.wide ? 18 : 14, high = v.wide ? 40 : 28, top = p.zero + (v.wide ? 112 : 84)
+    const parts = [
+      { name: 'This week', value: week, tone: 'trade' },
+      { name: `${closed} closed`, value: saved, tone: 'build', page: 'job-outer' },
+      { name: `${sent} ships moved`, value: moved, tone: 'trade', page: 'ship' },
+    ]
+    return G.group(parts.map(({ name, value, tone, page }, i) => {
+      const from = G.sum(parts.slice(0, i), one => one.value) * long + i * 3, wide = value * long * (i ? ease(clamp(grown * 2 - i + 1, 0, 1)) : 1)
+      return [
+        G.box(from, top, wide, high, { fill: tone, fade: page ? 0.42 : 1 }),
+        page && G.box(from + 1, top + 1, Math.max(0, wide - 2), high - 2, { fill: 'none', line: tone, size: 2 }),
+        G.text(from, top - 12 - size * 1.17, name, { size, weight: 800 }),
+        page && G.rule(from, top - 8 - size * 1.17, from + G.width(name, size, 800), top - 8 - size * 1.17, { tone: 'trade', size: 2 }),
+        G.text(from, top - 12, money(value), { size, weight: 600 }),
+        page && G.box(from - 3, top - 24 - size * 1.17, Math.max(wide, G.width(name, size, 800)) + 6, high + 28 + size * 1.17, { fill: 'transparent', tap: `page:${page}`, label: `Open ${name}` }),
+      ]
+    }), { fade: seen, k: 'adds' })
   }
 
   const scenes = [
     { say: 'The wallet is up. That one number is all it can tell you.', sign: { state: 'unknown', word: 'Good week?', figure: cr(G.snap(week, 100)), note: 'You cannot steer by one number.' } },
     { say: 'Every bar is one ship: how tall, what it brought home. Outer run lost nearly everything Exchange earned.', sign: { state: 'short', word: 'Outer run', figure: cr(G.snap(jobs.outer.net, 100)), note: 'Fuel, repairs and two lost ships cost more than it sold.' } },
     { say: 'Deep ice looked like a loss because it hands its water to Guests. Priced at what Guests would pay a stranger, it earns its keep. The total does not move.', sign: { state: 'holds', word: 'Keep Deep ice', figure: cr(G.snap(fed.ice, 100)), note: 'Cut it and Guests has to buy water.' } },
-    { say: `Close Outer run and Vega. Send ${sent} ships to where buyers still wait. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `Projected, ${(pushed / week).toFixed(1)} times this week’s result.` } },
+    { say: `Close ${closed}: ${money(saved)}. Send ${sent} ships to where buyers still wait: ${money(moved)}. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `Projected, ${(pushed / week).toFixed(1)} times this week’s result.` } },
   ]
 
   G.figure('push', {
     claim: 'See what every job earns. Then push where it pays',
     rule: ['505', '1007'],
     state: { step: 0 },
-    enter: () => [{ set: { step: 0 }, ms: 2200 }, { set: { step: 1 }, ms: 1700, ease: t => t }],
+    rest: { step: 3 },
+    enter: () => G.walk(1, 3, 2800),
     pick: { step: (now, value) => ({ set: { step: value }, ms: 1000 + 900 * Math.abs(value - now.step), ease: t => t }) },
-    tap: { open: (now, id) => { location.hash = `job-${id}` } },
+    tap: { open: (now, id) => { location.hash = `job-${id}` }, page: (now, id) => { location.hash = id } },
     draw(s, v) {
       const p = plan(v)
       const a = clamp(Math.floor(s.step), 0, 3), b = Math.min(3, a + 1), f = s.step - a
@@ -268,6 +293,7 @@
           joined(p, s.step, v),
           names(p, a, b, f, v),
           total(p, s.step, v),
+          adds(p, v, s.step),
           f === 0 && doors(p, a, v),
         ],
       }

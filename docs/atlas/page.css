@@ -10,20 +10,35 @@
 
 .lead { padding: clamp(20px, 2.4vw, 32px) var(--side) clamp(36px, 5vw, 72px) }
 .lead h1 { font-size: clamp(1.9375rem, 3.75vw, 3.25rem) }
-.lead > p { font-size: 1.125rem; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
+.lead > p { max-width: none; font-size: 1.125rem; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
 .how { padding: clamp(36px, 5vw, 72px) var(--side) clamp(20px, 3vw, 40px) }
+.how summary { cursor: pointer; list-style: none; width: fit-content }
+.how summary::-webkit-details-marker { display: none }
+.how summary h2 { display: inline }
+.how summary::after { content: "+"; content: "+" / ""; margin-inline-start: 0.4em; font-size: clamp(1.6875rem, 3.6vw, 2.625rem); font-weight: 800; line-height: 1.06 }
+.how[open] summary::after { content: "\2212"; content: "\2212" / "" }
 
-.doors { padding: 0 var(--side) clamp(36px, 5vw, 72px); --gap: clamp(16px, 2.4vw, 32px); --line: var(--build) }
-.doors ol { list-style: none; margin: clamp(18px, 2vw, 28px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(32px, 3.4vw, 48px) var(--gap) }
-.doors li { position: relative; display: grid }
-.doors li::before { content: ""; position: absolute; left: 8px; right: calc(var(--gap) * -1); top: 9px; height: 8px; background: var(--build) }
-.doors li:last-child::before { right: calc(100% - 18px) }
-.doors a { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding-top: 38px; text-decoration: none; border-radius: 4px }
-.doors a::before { content: ""; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 26px; height: 26px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); transition: scale 0.15s }
-.doors a:hover::before { background: var(--ink); scale: 1.12 }
-.doors h3 { font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.12 }
-.doors a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
-.doors svg[data-peek] { width: 100%; aspect-ratio: 2; align-self: center }
+.orders, .checks { padding: 0 var(--side) clamp(36px, 5vw, 72px); --gap: clamp(16px, 2.4vw, 32px) }
+.orders ol, .checks ol { list-style: none; margin: clamp(18px, 2vw, 28px) 0 0; padding: 0; display: grid; gap: 0 var(--gap) }
+.orders a, .checks a { text-decoration: none; border-radius: 4px }
+.orders h3, .checks h3 { font-size: clamp(1.125rem, 1.7vw, 1.375rem); line-height: 1.12 }
+:is(.orders, .checks) a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+[data-peek] { width: 100%; aspect-ratio: 2 }
+
+.orders ol { grid-template-columns: repeat(5, 1fr); grid-template-rows: 172px auto auto }
+.orders li, .orders a { display: grid; grid-row: span 3; grid-template-rows: subgrid }
+.orders h3 { grid-row: 2; padding: 12px 0 5px }
+.orders p { line-height: 1.35; text-wrap: balance }
+.orders .gain { grid-row: 1; display: grid; align-content: end; justify-items: start; line-height: 1.15; border-bottom: 2px solid var(--ink) }
+.gain strong { font-size: clamp(1.3125rem, 2vw, 1.6875rem); font-weight: 800; white-space: nowrap }
+.gain span { font-size: 1rem }
+.gain i { justify-self: stretch; margin-top: 8px; height: calc(var(--share) * 104px); min-height: 3px; background: color-mix(in oklab, var(--build) 40%, var(--ground)); border: 2px solid var(--build); border-bottom: 0 }
+[data-maybe] .gain i { background: none; border-style: dashed }
+
+.checks ol { grid-template-columns: repeat(3, 1fr) }
+.checks a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px }
+.checks li { display: grid }
+
 .chip { display: grid; grid-template-columns: auto 1fr; gap: 1px 11px; align-items: center; padding: 13px 14px 9px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 5px 0 var(--sign), inset 0 7px 0 var(--sign-ink) }
 .chip strong { font-size: clamp(1.3125rem, 2vw, 1.6875rem); font-weight: 800; line-height: 1.05; white-space: nowrap }
 .chip span { grid-column: 2; font-size: 0.9375rem; font-weight: 500; line-height: 1.25 }
@@ -97,7 +112,9 @@
 .rail a:hover i { background: var(--ink); scale: 1.12 }
 
 .stop { padding: 0 var(--side) clamp(40px, 5vw, 72px) }
-.stop h1 { font-size: clamp(1.875rem, 4vw, 3rem); margin: clamp(18px, 2.6vw, 34px) 0 clamp(18px, 2.4vw, 30px) }
+.stop h1 { font-size: clamp(1.875rem, 4vw, 3rem); margin: clamp(16px, 2.2vw, 28px) 0 clamp(14px, 1.8vw, 24px) }
+.stop h1:has(+ .whose) { margin-bottom: 6px }
+.whose { font-size: 1.0625rem; color: var(--soft); margin-bottom: clamp(12px, 1.6vw, 20px) }
 .strip { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); padding-top: 18px }
 .strip ol { flex: 1; display: flex; max-width: 720px }
 .strip li { position: relative; flex: 1 1 0; max-width: 110px }
@@ -136,10 +153,13 @@
 .next::after { content: ""; position: absolute; right: 28px; top: calc(50% + 5px); width: 34px; height: 34px; translate: 0 -50%; background: currentColor; clip-path: polygon(0 41%, 66% 41%, 40% 12%, 58% 0, 100% 50%, 58% 100%, 40% 88%, 66% 59%, 0 59%); transition: translate 0.18s }
 .next:hover::after { translate: 8px -50% }
 
-@media (min-width: 56.3125em) { .doors li:nth-child(4)::before { right: 0 } }
 @media (max-width: 56.25em) {
-  .doors ol { grid-template-columns: 1fr 1fr }
-  .doors li:nth-child(2n):not(:last-child)::before { right: 0 }
+  .orders ol { grid-template: none / 1fr; gap: 22px }
+  .orders li, .orders a { grid-row: auto; grid-template-rows: none }
+  .orders h3 { grid-row: 1; padding: 0 }
+  .orders .gain { grid-row: 2; grid-template-columns: auto 1fr; align-items: baseline; gap: 6px 10px; padding: 5px 0 6px; border: 0 }
+  .gain i { grid-column: 1 / -1; margin: 0; width: calc(var(--share) * 100%); height: 22px; min-width: 3px; border: 2px solid var(--build) }
+  .checks ol { grid-template-columns: 1fr 1fr; row-gap: 32px }
   .film[data-on] { --high: 56.25vw }
   .film[data-on] .said { position: static; translate: none; width: auto; max-width: none; min-height: 3.9em; padding: 14px var(--side) 8px; background: none }
   .film[data-on] .said:empty { display: block }
@@ -151,7 +171,8 @@
 @media (max-width: 40em) {
   .chip { padding: 12px 10px 8px; column-gap: 8px }
   .chip span { grid-column: 1 / -1 }
-  .bar nav a:first-child { display: none }
+  .bar nav a:nth-child(n + 4) { display: none }
+  .checks ol { grid-template-columns: 1fr }
   .strip { display: grid; gap: 0; padding-top: 12px }
   .strip[data-named] ol { width: 100%; margin: 0 }
   .strip[data-named] li a { font-size: clamp(14px, 0.875rem, 3.6vw) }

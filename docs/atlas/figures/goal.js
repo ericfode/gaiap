@@ -299,7 +299,8 @@
       return { state: 'funded', figure: `${by(plan, 0.5)} or ${by(now, 0.5)}`, word: 'weeks to the second Foundry' }
     },
     state: { step: 0, price: goal.price },
-    enter: () => [{ set: { step: 0 }, ms: 1500 }, { set: { step: 1 }, ms: 2600, ease: flat }, { set: { step: 1 }, ms: 1300 }, { set: { step: 2 }, ms: 2600, ease: flat }],
+    rest: { step: 3 },
+    enter: () => G.walk(2, 3, 2600),
     pick: { step: (now, step) => ({ set: { step, price: step < 2 ? goal.price : now.price }, ms: Math.sqrt(Math.abs(step - now.step)) * (step < now.step ? 1300 : 2600), ease: flat }) },
     press: { back: () => ({ price: goal.price }) },
     grab: { price: (now, { x, y }, _, v) => {

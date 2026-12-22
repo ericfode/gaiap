@@ -70,6 +70,8 @@
     claim: 'The escort was not where the ships were lost',
     rule: ['400', '1007'],
     state: { step: 0 },
+    rest: { step: 1 },
+    enter: () => G.walk(0, 1, 1900),
     pick: { step: (now, value) => ({ set: { step: value }, ms: 1900, ease: t => t }) },
     draw(s, v) {
       const p = plan(v), from = seats(p, L.escort.now), to = seats(p, L.escort.next), size = p.cell * 1.02

@@ -288,7 +288,9 @@
     claim: `Better prices beat more flying, ${Math.round(sales / flying)} to 1`,
     rule: ['400', '401'],
     state: { step: 0, lift: 1, got: 100 },
-    enter: () => [{ set: { lift: 0 }, ms: 0 }, { set: { lift: 0 }, ms: 500 }, { set: { lift: 1 }, ms: 1500 }],
+    rest: { step: 3 },
+    enter: () => G.walk(2, 3, 2200),
+    order: () => ({ does: 'Hold out for three prices', why: 'Weak sales of plate, scrap and rooms drag the week down.', gain: worth, each: 'a week, if buyers pay', sure: false }),
     pick: { step: (now, value) => ({ set: { step: value, lift: 1, got: 100 }, ms: 800 + 1200 * Math.abs(value - now.step), ease: t => t }) },
     tap: { open: (now, id) => { location.hash = `job-${id}` } },
     draw(s, v) {

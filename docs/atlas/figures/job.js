@@ -444,6 +444,7 @@
     }),
     outer: (f, d) => ({
       claim: 'Outer run pays as far as Borealis',
+      opens: { order: () => ({ does: `Close ${G.list(L.close.map(id => jobs[id].name))}`, why: `${G.capital(G.word(f.ahead))} of ${d.job.trips} trips came home ahead.`, gain: -sum(L.close, id => jobs[id].net), each: 'a week', sure: true }) },
       say: [
         `${f.early} of ${d.job.trips} trips are ahead when they leave Borealis. Only ${G.word(f.ahead)} are still ahead at home, and two ships never came back.`,
         s => s.cut ? `Turn back at Borealis and the average trip brings home ${n(d.cut.v + d.cut.home)}. The loss stops, and ${d.job.ships} ships are free to earn more elsewhere.`
@@ -459,6 +460,7 @@
       claim: story.claim,
       rule: ['400', '505'],
       state: { step: 0, run: 1, water: 0, cut: 0, m: ones },
+      ...story.opens,
       enter: () => [{ set: { run: 0 }, ms: 0 }, { set: { run: 1 }, ms: 4600, ease: flat }],
       pick: {
         step: (now, value) => ({ set: { step: value, run: 1, m: ones }, ms: 500 + 900 * Math.abs(value - now.step), ease: flat }),

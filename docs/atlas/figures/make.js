@@ -339,7 +339,9 @@
     rule: ['400', '503'],
     state: { step: 0, price: today },
     chip: () => ({ state: 'short', figure: cr(hundred), word: `to make 100 cr of ${many(bad.makes)}` }),
-    enter: () => [{ set: { step: 0 }, ms: 2000 }, { set: { step: 1 }, ms: 2600, ease: t => t }],
+    rest: { step: 3 },
+    enter: () => G.walk(2, 3, 2200),
+    order: () => ({ does: `Buy the ${units}, make none`, why: `A ${one(hinge)} sells for more than ${pair}.`, gain: saved(today), each: 'once', sure: true }),
     pick: { step: (now, value) => ({ set: { step: value, price: today }, ms: 900 + 1300 * Math.abs(value - now.step), ease: t => t }) },
     grab: {
       price: (now, { dx, dy, began }, _, v) => {

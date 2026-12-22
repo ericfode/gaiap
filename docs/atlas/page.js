@@ -1,30 +1,41 @@
 {
   const { G } = globalThis
   const { h } = G
+  const L = G.lantern
   const root = document.documentElement
   const main = document.querySelector('main')
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const lineOf = Object.fromEntries(G.lines.flatMap(line => line.stops.map(id => [id, line])))
-  const order = G.lines.flatMap(line => line.stops)
-  const doorOf = Object.fromEntries(G.doors.map(door => [door.id, door]))
+  const route = G.lines.flatMap(line => line.stops)
   const claim = id => G.figures[id].claim
+  const jobOf = id => L.jobs.find(job => `job-${job.id}` === id)
 
+  const orders = G.orders.map(id => ({ id, ...G.figures[id].order() })).toSorted((a, b) => b.gain - a.gain)
+  const cards = [...orders, ...G.checks]
+  const cardOf = Object.fromEntries(cards.map(card => [card.id, card]))
+  const asks = id => cardOf[id].does ?? cardOf[id].asks
+
+  const peek = id => h`<svg data-peek="${id}" aria-hidden="true"></svg>`
+  const whole = money => G.num(Math.round(money / 100), { sign: true })
+  const order = ({ id, does, why, gain, each, sure }) => h`<li style="--share:${(gain / orders[0].gain).toFixed(4)}"${!sure && h` data-maybe`}><a href="#${id}"><h3>${does}</h3><p class="gain"><strong>${whole(gain)}</strong><span>${each}</span><i></i></p><p>${why}</p></a></li>`
+  const check = ({ id, asks, chip = G.figures[id].chip() }) => h`<li><a href="#${id}"><h3>${asks}</h3>${peek(id)}<p class="chip" data-state="${chip.state}">${G.loop(chip.state, 26)}<strong>${chip.figure}</strong><span>${chip.word}</span></p></a></li>`
   const rail = line => h`<section class="rail" data-tone="${line.tone}"><h3>${line.name}</h3><ol>${line.stops.map(id => h`<li><a href="#${id}"><i></i>${claim(id)}</a></li>`)}</ol></section>`
 
-  const door = ({ id, asks, chip = G.figures[id].chip() }) => h`<li><a href="#${id}"><h3>${asks}</h3><svg data-peek="${id}" aria-hidden="true"></svg><p class="chip" data-state="${chip.state}">${G.loop(chip.state, 26)}<strong>${chip.figure}</strong><span>${chip.word}</span></p></a></li>`
+  const lead = h`<section class="lead"><h1>${claim('push')}</h1><p>GAIAP is an accounting standard for factions in SpaceMolt. This is a week of ${L.name}, an invented faction. <a href="#film">Watch the film</a></p><div data-figure="push"></div></section>`
+  const list = h`<section class="orders" id="orders"><h2>${G.capital(G.word(orders.length))} orders, biggest first</h2><ol>${orders.map(order)}</ol></section>`
+  const checks = h`<section class="checks"><h2>${G.capital(G.word(G.checks.length))} checks before you push</h2><ol>${G.checks.map(check)}</ol></section>`
+  const how = () => h`<details class="how" id="rules"${innerWidth > 640 && h` open`}><summary><h2>How is each number decided?</h2></summary><div class="rails">${G.lines.filter(line => !line.jobs && !line.names).map(rail)}</div></details>`
+  const home = () => h`<div class="view home">${lead}${list}${checks}${G.filmBox}${how()}</div>`
 
-  const doors = h`<section class="doors"><h2>What do I do next?</h2><ol>${G.doors.map(door)}</ol></section>`
-
-  const lead = h`<section class="lead"><h1>${claim('push')}</h1><p>Lantern is an invented faction. This is its week: ${G.lantern.ships} ships, eight jobs.</p><div data-figure="push"></div></section>`
-
-  const home = () => h`<div class="view home">${lead}${doors}${G.filmBox}<section class="how"><h2>How is each number decided?</h2><div class="rails">${G.lines.filter(line => !line.jobs && !line.names).map(rail)}</div></section></div>`
-
-  const strip = (line, here) => h`<nav class="strip" data-tone="${line.tone}"${line.names && h` data-named`} aria-label="${line.name}"><a class="back" href="#">${line.name}</a><ol>${line.stops.map((id, i) => h`<li><a href="#${id}" aria-label="${line.names ? `${line.names[i]}: ` : ''}${claim(id)}" data-tip="${claim(id)}"${id === here && h` aria-current="page"`}><i></i>${line.names && h`<span>${line.names[i]}</span>`}</a></li>`)}</ol></nav>`
-
-  const jobOf = id => G.lantern.jobs.find(job => `job-${job.id}` === id)
-  const week = here => {
-    const most = Math.max(...G.lantern.jobs.map(job => Math.abs(job.net)))
-    return h`<nav class="week" aria-label="Every job"><a class="back" href="#">The week</a><ol>${lineOf[here].stops.map(id => {
+  const nameOf = id => jobOf(id)?.name ?? lineOf[id]?.names?.[lineOf[id].stops.indexOf(id)] ?? 'The week'
+  const back = (line, from) => {
+    const near = from && (lineOf[from].jobs || lineOf[from].names) && (line.jobs || line.names)
+    return h`<a class="back" href="#${near ? from : ''}">${near ? nameOf(from) : line.names || line.jobs ? 'The week' : line.name}</a>`
+  }
+  const strip = (line, here, from) => h`<nav class="strip" data-tone="${line.tone}"${line.names && h` data-named`} aria-label="${line.name}">${back(line, from)}<ol>${line.stops.map((id, i) => h`<li><a href="#${id}" aria-label="${line.names ? `${line.names[i]}: ` : ''}${claim(id)}" data-tip="${claim(id)}"${id === here && h` aria-current="page"`}><i></i>${line.names && h`<span>${line.names[i]}</span>`}</a></li>`)}</ol></nav>`
+  const week = (line, here, from) => {
+    const most = Math.max(...L.jobs.map(job => Math.abs(job.net)))
+    return h`<nav class="week" aria-label="Every job">${back(line, from)}<ol>${line.stops.map(id => {
       const job = jobOf(id), high = Math.max(3, Math.abs(job.net) / most * 30)
       return h`<li><a href="#${id}" aria-label="${job.name}, ${G.cr(G.snap(job.net, 100), { sign: true })}"${id === here && h` aria-current="page"`}><i${job.net < 0 && h` data-down`}><b style="height:${high}px"></b></i><span>${job.name}</span></a></li>`
     })}</ol></nav>`
@@ -32,20 +43,28 @@
 
   const sign = (id, over, name) => h`<a class="next" href="#${id}"><span>${over}</span><strong>${name}</strong></a>`
   const onward = id => {
-    const line = lineOf[id], next = order[order.indexOf(id) + 1], same = lineOf[next] === line
-    if (line.jobs) return same ? sign(next, 'Next job', claim(next)) : sign('', 'That was the last job', 'Back to the week')
-    if (line.names) return same ? sign(next, 'Next question', doorOf[next].asks) : sign('', 'That was the last question', 'Back to the week')
-    if (!next) return sign('', 'End of the line', 'Back to every question')
+    const line = lineOf[id], card = cards.indexOf(cardOf[id]), then = cards[card + 1]
+    if (card >= 0) return then ? sign(then.id, then.does ? 'Next order' : 'Next check', asks(then.id)) : sign('', 'That was the last check', 'Back to the week')
+    const next = route[route.indexOf(id) + 1], same = lineOf[next] === line
+    if (line.jobs) return sign(next, 'Next job', claim(next))
+    if (!next) return sign('rules', 'End of the line', 'Back to every rule')
     return sign(next, same ? 'Next stop' : `Change here: ${lineOf[next].name}`, claim(next))
   }
 
-  const stop = id => h`<div class="view stop">${lineOf[id].jobs ? week(id) : strip(lineOf[id], id)}<h1>${claim(id)}</h1><div data-figure="${id}"></div>${onward(id)}</div>`
+  const whose = id => {
+    const job = jobOf(id)
+    return h`<p class="whose">${L.name} is an invented faction${job ? `. ${job.ships} of its ${L.ships} ships fly ${job.name}` : ` with ${L.ships} ships`}.</p>`
+  }
+  const stop = (id, from) => {
+    const line = lineOf[id], ours = line.jobs || line.names
+    return h`<div class="view stop">${(line.jobs ? week : strip)(line, id, from)}<h1>${claim(id)}</h1>${ours && whose(id)}<div data-figure="${id}"></div>${onward(id)}</div>`
+  }
 
   const opened = new Set()
-  const openDoors = () => {
+  const openCards = () => {
     const plays = new Map([...main.querySelectorAll('[data-peek]')].map(svg => {
       const id = svg.dataset.peek
-      return [svg, G.peek(svg, id, { ...doorOf[id], ended: opened.has(id) })]
+      return [svg, G.peek(svg, id, { ...cardOf[id], ended: opened.has(id) })]
     }))
     if (calm.matches || !plays.size) return
     const watch = new IntersectionObserver(entries => entries.filter(entry => entry.isIntersecting).forEach(({ target }, i) => {
@@ -59,25 +78,34 @@
     }
   }
 
+  const places = ['orders', 'film', 'rules']
   const wanted = () => decodeURIComponent(location.hash.slice(1))
   let here = '', left = 0
-  const doorTo = id => main.querySelector(`[href="#${id}"]`) ?? main.querySelector(`[data-tap="open:${id.replace(/^job-/, '')}"]`)
+  const cardTo = id => main.querySelector(`[href="#${id}"]`) ?? main.querySelector(`[data-tap="open:${id.replace(/^job-/, '')}"]`)
   const heading = () => {
     const title = main.querySelector('h1')
     title.tabIndex = -1
     return title
   }
+  const arrive = place => {
+    const spot = document.getElementById(place)
+    if (spot.matches('details')) spot.open = true
+    spot.scrollIntoView()
+    spot.tabIndex = -1
+    spot.focus({ preventScroll: true })
+  }
   const show = (id, moved) => {
     const before = here
     here = id in lineOf ? id : ''
-    main.innerHTML = String(here ? stop(here) : home())
+    main.innerHTML = String(here ? stop(here, before) : home())
     document.title = here ? `${claim(here)} · GAIAP` : 'GAIAP in pictures'
     for (const el of main.querySelectorAll('[data-figure]')) G.mount(el, el.dataset.figure)
-    openDoors()
+    openCards()
     main.querySelectorAll('.film').forEach(G.play)
+    if (places.includes(id)) return arrive(id)
     scrollTo(0, here ? 0 : left)
     if (!moved) return
-    const next = here ? heading() : doorTo(before) ?? heading()
+    const next = here ? heading() : cardTo(before) ?? heading()
     next.focus({ preventScroll: true })
   }
 
@@ -85,6 +113,7 @@
   const grow = id => pictureOf(id)?.style.setProperty('view-transition-name', 'picture')
   const travel = () => {
     const id = wanted(), shared = here && id in lineOf ? null : here || id
+    if (!here && places.includes(id)) return arrive(id)
     if (!here) left = scrollY
     if (!document.startViewTransition || calm.matches) return show(id, true)
     if (shared) grow(shared)

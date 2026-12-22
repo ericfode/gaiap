@@ -316,7 +316,9 @@
     rule: ['401', '505'],
     chip: () => ({ state: 'short', figure: `${spare} ships`, word: 'earn nothing. Buy none yet' }),
     state: { step: 0, week: span, sent: work.length },
-    enter: () => [{ set: { week: 0 }, ms: 0 }, { set: { week: span }, ms: 2200, ease: flat }, { set: {}, ms: 900 }, ...climb],
+    rest: { step: 3 },
+    enter: () => [{ set: { step: 3, sent: 0 }, ms: 700 }, { set: { sent: work.length }, ms: 2400, ease: flat }],
+    order: () => ({ does: `Move ${work.length} ships, buy none`, why: `${G.list(L.room.map(room => `${room.ships} to ${jobs[room.job].name}`))}.`, gain: gain(work.length), each: 'a week', sure: true }),
     pick: {
       step: (now, value) => {
         const move = { set: { step: value }, ms: 900 + 900 * Math.abs(value - now.step), ease: flat }
