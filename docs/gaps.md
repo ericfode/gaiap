@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 563 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 56 |
+| settled | The text decides, and nothing else is missing | 564 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 55 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -670,7 +670,7 @@ flowchart LR
   W -->|same numbers,<br/>but the row needs code| F["fails: set the row<br/>to settled"]
 ```
 
-On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bd02096, `book` 119d6d1, `flow` 29e2ad9, `close` c8a6dc4. `flow` ran with the statement (`--statement`), as [801] asks. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
+On 22 December 2026 the work copies were joined in a trial copy and run: `toolchain` 9186983, `tally` 6a80125, `judge` 88542ce, `seal` 3499ea7, `public` b1d1109, `ecdysis` bd02096, `book` 119d6d1, `flow` a3bc8ec, `close` a38de8b. `flow` ran with the statement (`--statement`), as [801] asks. In `docs/formats.md` only `flow` and `close` had changed something, each its own formats.
 
 | The 22 minimum cases ([804]) in that program | Cases |
 |---|---|
@@ -708,13 +708,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E58 | Dear deals with one independent party in both directions, `close` and `flow` | At worst the smaller of the two excesses only went to and fro | Both take the two prices as they are. In the case of T92 the shop earns +120 cr for certain, although −20 cr is possible | [805], [317] | settled, needs code |
 | E59 | What an independent party owes for a sale, `close` and `flow` | If it is more than all that the party has paid for sales by the cutoff, it is lost at worst | Both take it as sure. In the case of T93 the shop earns +420 cr for certain, although −80 cr is possible | [805], [301] | settled, needs code |
 | E62 | An entry that was taken back or changed without a record, beside deals that undo each other, `close` and `flow` | At worst the old entry stands, and is matched like any other deal | In the case of T94 both are sure of at least +45 cr: the plates leave at their average. If they went back to Vega as a gift and that is typed away, `close` is sure of 0 cr, although −210 cr is possible. In other orders it finds no end, or a wrong one. Where nothing undoes another deal it has every end | [805], [204], [317] | settled, needs code |
-| E65 | What one raid could cost, `flow` | What it costs to replace all that stands there, less insurance. Without an independent price the carrying amount, and the report says so | It takes the carrying amount, also where others ask a price. In the week of [607] (13) the ore at Quarry stands at 90 cr. If others ask 2 cr for one of the 90 units, a raid costs 90 × 2 = 180 cr, and `flow` says 90 cr | [507], [607] | settled, needs code |
 | E68 | Support that went back to its giver, or did not, because of an open entry, `close` and `flow` | It is worked out again, like the deals that the entry undoes | Both keep the support as the books show it. In the case of T96 both are sure that the shop has +25 cr and `pays`, although −25 cr is possible. The other way round, a typed purchase makes both sure of −25 cr, although +25 cr is possible | [805], [312] | settled, needs code |
 | E69 | One receipt under two purposes, `flow` | The later entry is in doubt, the first one stands | It doubts both. Vega owes 50 cr for a berth, and the same receipt stands under the guests too. The berths have 50 cr for certain, and `flow` says 0 to 50 cr | [805] | settled, needs code |
 | E70 | A flow report whose own end is wider than that of the statement, `flow` | It shows the wider end and names the purpose, because one of the two reports is wrong | It shows that end and does not say that the statement has another one. In 2,400 random weeks no verdict was surer than that of the statement, 9 of 4,798 were less sure, and 210 ends were wider | [801], [805] | settled, needs code |
 | E71 | Goods that go back to their seller for nothing, and a loss after that, `flow` | They take their own origin first, as in a sale back to the seller | It takes them from every origin in proportion. 30 plates that cost 300 cr lie there, and the shop buys 30 from Vega for 300 cr. It gives 20 back to Vega for nothing, which is aid of 200 cr. A raid takes 10 of the 40, which is 100 cr. The shop earned 400 cr, so it has 400 − 200 − 100 × 10 ÷ 40 = +175 cr. `flow` says +150 cr, although no entry is open, and refuses the statement | [607], [317] | settled, needs code |
 
-<details><summary><b>137 more rows, all settled</b></summary>
+<details><summary><b>138 more rows, all settled</b></summary>
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
@@ -853,6 +852,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E61 | Goods in a job of another purpose that runs, `flow` | They went on with their cost, so the purpose that made them `feeds` | The same in `close`, and since 9a925a2. The mine digs 25 ore with fuel for 50 cr, and at the close a job of the foundry runs with them. Before, `flow` said that the mine used nothing, or that it needed a goal, until the plates were there | [607], [305] | settled |
 | E63 | Goods sold to an independent party at one place and bought from it at another, `close` | Both deals stand, and nothing about them is open | The same in `book` and `flow`, and since 7269e7c. The shop's ten plates cost 100 cr. Vega buys them at Aurora for 200 cr, and two days later the shop buys ten from Vega at Borealis for 210 cr. The shop has +100 cr and `pays`. Before, `close` took the two for one return at worst, which would leave −10 cr, so the verdict was open | [317], [805] | settled |
 | E64 | Which of two bids is the better one, `close` | What the units bring decides, in whole amounts | The same, since 93af961. Before, it compared prices per unit that were rounded after the fee. 1,000 plates that cost 7,000 cr lie at Quarry, where the bid is 7.18 cr and the last sale paid 10 %: they bring 7,180 − 718 = 6,462 cr. Borealis bids 6.46 cr, which is 6,460 cr. It took Borealis and wrote off 540 cr, not 538 cr | [306], [103.2] | settled |
+| E65 | What one raid could cost, `flow` | What it costs to replace all that stands there, less insurance. Without an independent price the carrying amount, and the report says so | The same, since a3bc8ec. Before, it took the carrying amount, also where others ask a price. In the week of [607] (13) the ore at Quarry stands at 90 cr. If others ask 2 cr for one of the 90 units, a raid costs 90 × 2 = 180 cr, and `flow` said 90 cr | [507], [607] | settled |
 | E66 | Whose goods a loss took, when a purchase that shares the pile is open, `flow` | Without that purchase its purpose had no goods there, and the others bear all of the loss | The same in `close`. `flow` takes the verdict from the statement, since 29e2ad9. Alone it keeps the shares that the books show. In the case of T95 it is sure that the shop has +50 cr and `pays`, although −100 cr is possible, and that the mine loses 150 cr, although it may have had no plates | [805], [607] | settled |
 | E67 | Whose goods a loss took, when some had gone back to their seller before and one of the two deals is open, `close` | What went back was not there any more. If it never went back, it was | The same, since c8a6dc4. Before, it shared by what was bought. 30 plates that cost 300 cr lie there. A receipt that nobody can show says that the shop bought 30 more from Vega for 300 cr, and 20 went back to Vega for 200 cr. A raid takes 10 of the 40. That is 100 cr, and the shop bears 100 × 10 ÷ 40 = 25 cr. It earned 100 cr, so it has 100 − 25 = +75 cr, or +100 cr without the purchase. It said +125 cr at best, which is 75 + 100 × 30 ÷ 60. If the deal that sent them back was the open one, the share of the shop did not grow again | [805], [607], [317] | settled |
 
