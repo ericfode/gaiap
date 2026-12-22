@@ -964,6 +964,35 @@ class Counts(Books):
         world.at = START + 3 * HOUR
         world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
         self.assertEqual([event["effectiveMs"] for event in convert([world.tables()], "lantern")[0] if event["kind"] == "collect"], [str(world.at)])
+        for late, kinds in (0, ["open", "open"]), (1, ["open", "collect"]):
+            world = World(["pilot-1", "pilot-2"])
+            world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital")])
+            world.at = START + HOUR - 1001 + late
+            world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
+            self.assertEqual([event["kind"] for event in convert([world.tables()], "lantern")[0] if event["kind"] != "count"], kinds)
+
+    def test_a_pilot_who_joins_later_is_known_by_name_and_by_number(self):
+        world = World(["pilot-1", "pilot-2"])
+        world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital"), (WATER, "equity:opening_balance:water", "item:water", 4, "starter_capital")])
+        world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="water", counterparty_id="Captain Two"), [
+            (PAID, "revenue:market_sale", "cr", 900, "cash_realized"), ("expense:cogs_volume:water", WATER, "item:water", 2, "cash_realized")])
+        world.at = START + 2 * HOUR
+        world.fact("pilot-2", "command", {}, [("asset:pilot_wallet:pilot-2", "equity:opening_balance", "cr", 700, "starter_capital")])
+        tables = world.tables()
+        for name, party in ("pilot-2", "Captain.20Two"), ("Captain Two", "pilot-2"):
+            tables["pilot_checkpoints"][1]["name"] = name
+            self.assertEqual([event["at"]["party"] for event in convert([tables], "lantern")[0] if event["kind"] == "sell"], [party])
+
+    def test_what_cannot_open_the_books_is_noted(self):
+        world, module = World(["pilot-1"]), "stock:pilot_cargo:pilot-1:laser"
+        world.at = START - HOUR
+        world.fact("pilot-1", "command", {}, [(PAID, "equity:opening_balance", "cr", 5000, "starter_capital"), ("asset:transfer_control_out:fleet", PAID, "cr", 300, "internal_transfer"),
+            ("asset:ppe_materials:aurora:steel", "equity:opening_balance:steel", "item:steel", 4, "starter_capital"), (module, "expense:ship_fitting:laser", "item:laser", 1, "cash_realized")])
+        journal, left_out = self.booked(world.tables(until=START + HOUR))
+        self.assertEqual((classes(journal), {place: units for (unit, place), units in held_by_gaiap(journal, {"booked_before_seen": []}).items() if unit != "cr"}), (
+            {"asset:cash": 4700, "equity:opening": -4700}, {"hold:pilot-1": 1}))
+        self.assertEqual([note["note"] for note in left_out["notes"]], [f"{account} held {amount} before the books" for account, amount in (
+            ("asset:ppe_materials:aurora:steel", 4), ("asset:transfer_control_out:fleet", 300), ("expense:ship_fitting:laser", -1))])
 
     def test_a_store_that_a_new_pilot_reads_first_was_ours_before(self):
         world = World(["pilot-1", "pilot-2"])
