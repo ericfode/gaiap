@@ -543,7 +543,7 @@ fn uncounted(scene: &Scene, board: &Board, counts: &Counts, out: &mut Vec<Doubt>
             doubt.push(v, Some(down), Some(up));
             doubt.grab(v, -down, thing);
         }
-        doubt.trace(scene, board, thing, -down);
+        if kind == Kind::Unbooked { doubt.trace(scene, board, thing, -down); }
         out.push(doubt);
     }
 }
@@ -940,7 +940,6 @@ fn impaired(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: 
         let thing = board.things.find(scene.f, line(at), Dims { item: scene.f.j.names.find(item).unwrap_or(NONE), place, lot, ..NO_DIMS });
         let cuts = board.cuts(scene, &doubt.purpose, scene.f.text(place));
         for v in [vec![board.earned, again, board.apart, board.solvent], cuts].concat() { doubt.lose(v, amount, thing); }
-        if purpose.is_none() { doubt.trace(scene, board, thing, amount); }
         Some(doubt)
     };
     for worth in worths { for pool in &worth.pools { out.extend(short(worth.item, pool.line, pool.loss().unwrap_or(0), [pool.place, pool.lot, NONE])); } }
@@ -1018,7 +1017,6 @@ fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
         for piece in &o.rests { doubt.seen(*piece); }
         let thing = if goods { board.things.find(f, head, Dims { item: named(f, o.cell), place: at.place, ..NO_DIMS }) } else { board.things.of(o.cell) };
         for v in [board.named(scene, f.text(purpose), f.text(at.place)), vec![board.solvent]].concat() { doubt.lose(v, left, thing); }
-        if purpose.is_none() { doubt.trace(scene, board, thing, left); }
     }
     out.extend(groups.into_values());
 }

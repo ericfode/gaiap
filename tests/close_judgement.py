@@ -368,7 +368,8 @@ class Judged(Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
             for v in touched:
                 d.push(v, low, high)
                 d.take(v, thing, -low)
-            self.blame(d, thing, -low)
+            if d.kind == "count-not-booked":
+                self.blame(d, thing, -low)
             out.append(d)
         return out
 
@@ -625,8 +626,6 @@ class Judged(Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
                 d = Doubt("impairment-indicated", "cr", amount, item=item, place=place, lot=lot, purpose=purpose)
                 d.touch(line_at(line), amount)
                 d.lose([*common, *self.paying(purpose, place)], self.thing(line, item, place, lot, ""), amount)
-                if not purpose:
-                    self.blame(d, self.thing(line, item, place, lot, ""), amount)
                 out.append(d)
         for item, w in self.worths().items():
             for p in w["pools"]:
@@ -685,8 +684,6 @@ class Judged(Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
                 d.saw(e)
             thing = self.thing("stock", good(c.unit)[0], c.place, "", "") if goods else self.thing_of(c)
             d.lose([*self.named(purpose, c.place), "solvent"], thing, left)
-            if not purpose:
-                self.blame(d, thing, left)
         return [groups[k] for k in sorted(groups)]
 
     def claim_doubts(self):
@@ -934,11 +931,13 @@ class Judged(Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
         groups, out = collections.defaultdict(list), []
         for t in (t for t in self.trips() if not t["early"]):
             groups[((0 if t["done"] else 2) if t["here"] else 1, t["item"], t["plant"], t["party"])].append(t)
+        for t in (t for t in self.taken_out() if not t["early"]):
+            groups[3, t["item"], t["plant"], t["party"]].append(t)
         for (when, item, plant, party), trips in sorted(groups.items()):
             total = lambda key: sum(t[key] for t in trips)
             seen = {e.id: e for t in trips for e in t["ends"]}
-            out.append(self.note("round-trip", ("sold-and-bought-back", "sold-before", "undone-after-the-end")[when], "plant" if plant else "stock", party, f"item:{item}", total("units"), None, len(seen),
-                                 min(t["ends"][0].effective for t in trips), "the two trades as one, without a sale", seen.values(),
+            out.append(self.note("round-trip", ("sold-and-bought-back", "sold-before", "undone-after-the-end", "already-taken-out")[when], "plant" if plant else "stock", party, f"item:{item}", total("units"), None, len(seen),
+                                 min(t["ends"][0].effective for t in trips), "nothing, the books show no sale" if when == 3 else "the two trades as one, without a sale", seen.values(),
                                  **{key: str(total(key)) for key in ("sold", "cost", "paid", "change")}))
         return out
 

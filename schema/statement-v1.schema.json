@@ -1737,7 +1737,7 @@
           "required": ["kind", "side", "about", "line", "subject", "unit", "amount", "of", "count", "oldestMs", "needs", "entries", "sold", "cost", "paid", "change"],
           "properties": {
             "kind": {"const": "round-trip"},
-            "side": {"enum": ["sold-and-bought-back", "sold-before", "undone-after-the-end"]},
+            "side": {"enum": ["sold-and-bought-back", "sold-before", "undone-after-the-end", "already-taken-out"]},
             "about": {"const": "friends"},
             "line": {"enum": ["stock", "plant"]},
             "subject": {"$ref": "#/$defs/name-or-none"},

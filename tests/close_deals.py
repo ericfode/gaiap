@@ -349,6 +349,34 @@ class Deals:
                 out += [{**trip, "cells": cells} for trip in self.met(lanes[(*kind, party)], *kind, party, first, units, paid, False)]
         return out
 
+    @functools.lru_cache(None)
+    def taken_out(self):
+        known, out = {e.id: e for e in self.book.entries if e.effective is not None and e.admitted is not None and e.admitted <= self.now.known}, []
+        for link in (e for e in self.now.all if e.corrects):
+            for unit in sorted({c.unit for m in link.moves for c in (m.a, m.b) if good(c.unit) and real(c)}):
+                item = good(unit)[0]
+                sums, parties, plant = collections.Counter(), set(), False
+                for m in link.moves:
+                    for (c, d), other in zip(ends(m), (m.b, m.a)):
+                        code = of(c).code
+                        if c.unit == unit and code in ("out:sold", "out:given", "held:away"):
+                            sums["gone" if code[:3] == "out" else "away"] += d
+                            parties |= {c.party} if code[:3] == "out" else set()
+                            plant = plant or of(other).code == "held:service"
+                        if c.item == item and c.unit == "cr":
+                            asset = of(c).line == "plant" and of(other).line != "plant"
+                            sums["sold"] += d * (asset or code in ("revenue:goods", "revenue:gain"))
+                            sums["cost"] += d * (asset - (code in ("expense:goods", "expense:aid", "equity:distributed")))
+                if sums["away"] <= 0 or sums["gone"] >= 0:
+                    continue
+                deal = known[self.book.starts[link.id]]
+                back = next((known[key] for key in link.evidence if key in known and any(of(m.a).code == "held:away" for m in known[key].moves)), None)
+                more = sum(d for m in back.moves for c, d in ends(m) if c.item == item and of(c).code in ("expense:other", "revenue:gain")) if back else 0
+                inside = back is not None and self.now.start < back.effective <= self.now.end
+                out.append({"early": deal.effective <= self.now.start and not inside, "item": item, "plant": plant, "party": max(parties), "units": sums["away"], "sold": sums["sold"], "cost": sums["cost"],
+                            "paid": sums["sold"] + more, "change": 0, "ends": (deal, back) if back else (deal,), "link": link})
+        return out
+
     def first_trade(self, chain, whole=False):
         trades = [e for e in chain if e.touches(lambda c: c.party and of(c).code in ("out:sold", "in:bought"))]
         first = min(trades, key=lambda e: e.key(), default=None)

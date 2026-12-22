@@ -746,7 +746,7 @@ In [typed-away](../examples/close/typed-away) a shop sells for 20 cr and owes 50
 | `gaps` What can nobody explain or price? | `unidentified` (`in`, `out`), `unexplained-goods` (`in`, `out`), `unpriced` (`held`, `used`), `policy-gap` (`price-not-tested`, `bid-at-most`, `bid-without-depth`, `bid-below-half`) |
 | `evidence` What was not seen? | `count` (`missing`, `late`, `stale`, `open`, `differs`), `stale-price` (`bid`, `ask`), `clock-missing` (`effective`, `admitted`, `observed`), `no-evidence`, `suspected-repeat`, `repeated-lines`, `uncertain` |
 | `judgment` What was judged, and by whom? | `estimated`, `asserted`, `unexplained`, by line |
-| `friends` Which deals were with friends? | `related-party` (`self`, `member`, `related`, `authority`, `unknown`), `both-ways` (bought and sold with one party), `round-trip` (`sold-and-bought-back`, `sold-before`, `undone-after-the-end`), `with-others` |
+| `friends` Which deals were with friends? | `related-party` (`self`, `member`, `related`, `authority`, `unknown`), `both-ways` (bought and sold with one party), `round-trip` (`sold-and-bought-back`, `sold-before`, `undone-after-the-end`, and `already-taken-out` if the books show no sale any more), `with-others` |
 | `open-items` What waits, and for how long? | `sits-still` (`claimed`, `found`, `missing`, `owed-to-us`, `tied-up`, `work`), `wrong-side`, `insurance-claims` (`asked-for`), `pledged` (`behind-our-debts`, `behind-claims`) |
 | `exposure` What could still be lost? | `commitments` (`to-pay`, `to-deliver`), `exposure` (`at-most`, `not-stated`), `concentration` (`revenue-by-party`, `owed-to-us-by-party`, `owed-by-us-by-party`, `revenue-by-place`, `held-by-place`), `deposits` |
 | `equipment` What wears out? | `without-wear` |
@@ -1003,7 +1003,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Which losses | Casualties, impairment, uncollectible claims, waste and idle capacity, if they name no purpose |
 | Recoveries | If they name none: by the losses of their lot, else of their item |
 | `elsewhere` | The same shares of losses that name a purpose, unless the owner is that purpose or stands above it |
-| Whose loss a doubt is | `missing-goods`, `uncounted`, `stale-count`, `count-not-booked`, `impairment-indicated` and `sits-still` move the verdicts of the purposes that the goods came from |
+| Whose loss a doubt is | `missing-goods` and `count-not-booked` move the verdicts of the purposes that the goods came from. What nobody counted or wrote down yet moves only those of the group and of the place |
 | Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
 | Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged |
 | `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used |

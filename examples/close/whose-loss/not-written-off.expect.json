@@ -1,9 +1,9 @@
 {
  "journal": "not-written-off.journal.ndjson",
  "values": {
-  "verdicts/pays:purpose:order-1/low": "-2000",
+  "verdicts/pays:purpose:order-1/low": "1000",
   "verdicts/pays:purpose:order-1/value": "1000",
   "verdicts/pays:purpose:order-1/high": "1000",
-  "doubts/impairment-indicated|aurora|crate/shifts/pays:purpose:order-1/low": "-3000"
+  "doubts/impairment-indicated|aurora|crate/amount": "3000"
  }
 }

@@ -16,6 +16,7 @@ use crate::jobs::Job;
 use crate::open::{self, BUILDING, CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, OURS, Open, PAY, PLEDGED, THEIRS, WORK, under};
 use crate::statement::STANDARD;
 use crate::trips::Trip;
+use crate::undone::Backs;
 use crate::values::{Offer, PLANT, STOCK, Worth};
 use crate::view::View;
 
@@ -42,6 +43,7 @@ pub struct Papers<'c, 'd> {
     pub worths: &'c [Worth<'d>],
     pub works: &'c [Job<'d>],
     pub trips: &'c [Trip<'d>],
+    pub backs: &'c Backs<'d>,
     pub past: Option<&'c Past>,
     pub hopes: &'c [String],
     pub last: Option<&'c J>,
@@ -222,6 +224,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(related(scene, papers));
     notes.extend(paired(scene, papers));
     notes.extend(returned(f, papers.trips));
+    notes.extend(undone(f, scene.now, papers.backs));
     notes.extend(lent(f, papers.opens));
     notes.extend(pledged(scene, papers.opens));
     notes.extend(attributed(scene));
@@ -638,6 +641,25 @@ fn returned(f: &Frame, trips: &[Trip]) -> Vec<Note> {
         note.entries.dedup();
         let count = note.entries.len() as i128;
         note.count(count).with("sold", big(sold)).with("cost", big(cost)).with("paid", big(paid)).with("change", big(change))
+    }).collect()
+}
+
+fn undone(f: &Frame, now: &View, backs: &Backs) -> Vec<Note> {
+    let mut sums: BTreeMap<(&str, bool, u32), (Note, [i128; 3])> = BTreeMap::new();
+    for row in backs.rows.iter().filter(|row| !row.early(f, now)) {
+        let (note, parts) = sums.entry((row.item, row.plant, f.rank(row.party))).or_insert_with(|| (Note::new("round-trip").side("already-taken-out")
+            .line(if row.plant { PLANT } else { STOCK }).about(f.text(row.party)).unit(&format!("item:{}", row.item)).amount(0).needs("nothing, the books show no sale"), [0; 3]));
+        note.amount = Some(note.amount.unwrap_or(0) + row.units);
+        note.entries.push(row.deal);
+        note.entries.extend(row.back);
+        note.older(Some(row.since));
+        for (sum, part) in parts.iter_mut().zip([row.sold, row.cost, row.paid]) { *sum += part; }
+    }
+    sums.into_values().map(|(mut note, [sold, cost, paid])| {
+        note.entries.sort();
+        note.entries.dedup();
+        let count = note.entries.len() as i128;
+        note.count(count).with("sold", big(sold)).with("cost", big(cost)).with("paid", big(paid)).with("change", big(0))
     }).collect()
 }
 

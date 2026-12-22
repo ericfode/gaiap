@@ -1211,6 +1211,10 @@ fn told(doc: &J) -> R<Check> {
                 let (sold, cost, paid) = (num(row, "sold")?, num(row, "cost")?, num(row, "paid")?);
                 let plant = word(row, "line")? == "plant";
                 let ways = if plant { [sold - cost, 0] } else { [sold, cost] };
+                if side == "already-taken-out" {
+                    check.same(&format!("{own}:change"), num(row, "change")?, 0);
+                    continue;
+                }
                 let told = match side { "sold-and-bought-back" => [cost - paid, cost - paid, ways[0], ways[1]], "sold-before" => [sold - paid, cost - paid, 0, 0], _ => [cost - sold, cost - sold, ways[0], ways[1]] };
                 check.same(&format!("{own}:change"), num(row, "change")?, told[0]);
                 let sums = trips.entry((word(row, "unit")?, subject)).or_insert([0; 5]);

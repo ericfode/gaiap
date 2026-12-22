@@ -1,0 +1,97 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{NONE, Sym};
+use crate::frame::{Frame, ends, good};
+use crate::goods::{AWAY, SERVICE};
+use crate::view::View;
+
+pub struct Undone<'a> {
+    pub item: &'a str,
+    pub plant: bool,
+    pub party: Sym,
+    pub units: i128,
+    pub sold: i128,
+    pub cost: i128,
+    pub paid: i128,
+    pub since: u64,
+    pub deal: usize,
+    pub back: Option<usize>,
+}
+
+pub struct Backs<'a> {
+    pub rows: Vec<Undone<'a>>,
+    links: BTreeSet<usize>,
+}
+
+const GONE: [&str; 2] = ["out:sold", "out:given"];
+const PRICED: [&str; 2] = ["revenue:goods", "revenue:gain"];
+const COSTS: [&str; 3] = ["expense:goods", "expense:aid", "equity:distributed"];
+
+impl Undone<'_> {
+    pub fn late(&self, f: &Frame, now: &View) -> bool { self.back.is_some_and(|at| f.entry(at).effective.unwrap_or(0) > now.period.to) }
+
+    pub fn early(&self, f: &Frame, now: &View) -> bool {
+        self.since <= now.period.from && !self.back.is_some_and(|at| f.entry(at).effective.is_some_and(|time| time > now.period.from && time <= now.period.to))
+    }
+}
+
+impl<'a> Backs<'a> {
+    pub fn new(f: &Frame<'a>, now: &View) -> Backs<'a> {
+        let mut out = Backs { rows: Vec::new(), links: BTreeSet::new() };
+        for at in 0..f.order.len() {
+            if f.entry(at).corrects.is_none() || !now.visible(at) || !out.lent(f, at) { continue; }
+            out.links.insert(at);
+        }
+        if out.links.is_empty() { return out; }
+        let named: BTreeSet<Sym> = out.links.iter().flat_map(|at| f.entry(*at).evidence.iter().copied()).collect();
+        let seen = |at: usize| f.entry(at).effective.is_some() && f.entry(at).admitted.is_some_and(|told| told <= now.period.known);
+        let ids: BTreeMap<Sym, usize> = (0..f.order.len()).filter(|at| named.contains(&f.entry(*at).id) && seen(*at)).map(|at| (f.entry(at).id, at)).collect();
+        for at in out.links.clone() {
+            let back = f.entry(at).evidence.iter().filter_map(|id| ids.get(id).copied()).find(|x| f.entry(*x).moves.iter().any(|m| f.class(m.from as usize).code == AWAY));
+            out.tell(f, at, back);
+        }
+        out
+    }
+
+    pub fn lends(&self, at: usize) -> bool { self.links.contains(&at) }
+
+    pub fn goods(&self, at: usize) -> bool { self.rows.iter().any(|row| row.back == Some(at) && !row.plant) }
+
+    fn lent(&self, f: &Frame, at: usize) -> bool { !kept(f, at).is_empty() }
+
+    fn tell(&mut self, f: &Frame<'a>, at: usize, back: Option<usize>) {
+        let deal = f.chain(at);
+        let since = f.entry(deal).effective.unwrap_or(0);
+        for (unit, (units, party, plant)) in kept(f, at) {
+            let Some((item, false)) = good(f.text(unit)) else { continue };
+            let (mut sold, mut cost, mut paid) = (0, 0, 0);
+            for m in &f.entry(at).moves {
+                for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                    if f.text(f.cell(cell).at.item) != item { continue; }
+                    let (class, inside) = (f.class(cell), f.class(other).line == f.class(cell).line);
+                    if PRICED.contains(&class.code) { sold += delta; }
+                    if class.line == "plant" && !inside { (sold, cost) = (sold + delta, cost + delta); }
+                    if COSTS.contains(&class.code) { cost -= delta; }
+                }
+            }
+            for m in back.into_iter().flat_map(|x| &f.entry(x).moves) {
+                for (cell, delta) in ends(m) { if f.text(f.cell(cell).at.item) == item && matches!(f.class(cell).code, "expense:other" | "revenue:gain") { paid += delta; } }
+            }
+            self.rows.push(Undone { item, plant, party, units, sold, cost, paid: sold + paid, since, deal, back });
+        }
+    }
+}
+
+fn kept(f: &Frame, at: usize) -> BTreeMap<Sym, (i128, Sym, bool)> {
+    let mut out: BTreeMap<Sym, (i128, i128, Sym, bool)> = BTreeMap::new();
+    for m in &f.entry(at).moves {
+        for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+            let code = f.class(cell).code;
+            if code != AWAY && !GONE.contains(&code) { continue; }
+            let row = out.entry(f.cell(cell).unit).or_insert((0, 0, NONE, false));
+            if code == AWAY { row.0 += delta; } else { row.1 -= delta; }
+            if GONE.contains(&code) { row.2 = f.cell(cell).at.party; }
+            row.3 |= f.class(other).code == SERVICE;
+        }
+    }
+    out.into_iter().filter(|x| x.1.0 > 0 && x.1.1 > 0).map(|(unit, (away, _, party, plant))| (unit, (away, party, plant))).collect()
+}

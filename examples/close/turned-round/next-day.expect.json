@@ -1,0 +1,24 @@
+{
+ "journal": "next-day.journal.ndjson",
+ "values": {
+  "result/net": "0",
+  "position/stock/closing": "8000",
+  "position/borrowings/closing": "10000",
+  "position/cash/closing": "110000",
+  "performance/sales/amount": "0",
+  "doubts/round-trip": null,
+  "notes/round-trip|already-taken-out|stock|vega/amount": "10",
+  "notes/round-trip|already-taken-out|stock|vega/sold": "10000",
+  "notes/round-trip|already-taken-out|stock|vega/cost": "8000",
+  "notes/round-trip|already-taken-out|stock|vega/paid": "10100",
+  "notes/round-trip|already-taken-out|stock|vega/change": "0",
+  "notes/round-trip|already-taken-out|stock|vega/entries/0": "s",
+  "notes/round-trip|already-taken-out|stock|vega/entries/1": "b",
+  "public/exchange_credits_earned|faction:lantern/line": "0",
+  "public/exchange_credits_earned|faction:lantern/bridge/0/why": "taken-back",
+  "public/exchange_credits_earned|faction:lantern/amount": "10000",
+  "public/trades_completed|faction:lantern/line": "0",
+  "public/trades_completed|faction:lantern/amount": "1",
+  "public/posted_purchases|faction:lantern/amount": "0"
+ }
+}

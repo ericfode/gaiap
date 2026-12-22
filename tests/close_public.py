@@ -47,6 +47,8 @@ class Public:
         self.parts = collections.defaultdict(collections.Counter)
         self.orders = {c.lot for c in close.book.cells if c.account.split(":")[:3] in (["memo", "open", "ask"], ["memo", "open", "bid"])}
         self.lots = {}
+        self.lent = {t["link"].id for t in close.taken_out()}
+        self.fetched = {t["ends"][1].id for t in close.taken_out() if len(t["ends"]) > 1 and not t["plant"]}
         during = set(e.id for e in close.now.during)
         for deal in close.deals(close.now).values():
             entries = sorted((e for e in deal if e.id in during), key=lambda e: e.revision)
@@ -66,9 +68,11 @@ class Public:
     def read(self, entries):
         root = entries[0].id
         revenue, bought, sold = collections.Counter(), collections.Counter(), collections.Counter()
-        missions = price = cash = 0
+        missions = price = cash = waived = refunded = 0
+        handed = collections.Counter()
         asset = rests = False
         for e in entries:
+            lent = e.id in self.lent
             for m in e.moves:
                 if m.a.unit.startswith("unpriced:") or not self.mine(e, m):
                     continue
@@ -79,22 +83,25 @@ class Public:
                 for near, far, signed in ((m.a, m.b, m.amount), (m.b, m.a, -m.amount)):
                     kind, other = code(near), code(far)
                     revenue[near] += signed if kind == "revenue:goods" else 0
+                    waived -= signed if lent and kind == "revenue:goods" else 0
                     missions += signed if kind == "revenue:service" and suffix(near) == "mission" else 0
                     price += signed if kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) else 0
+                    refunded -= signed if lent and kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) else 0
                     cash += signed if kind in ("asset:cash", "asset:restricted") and other not in GOODS else 0
                     bought[near] += signed if kind == "in:bought" and other != "held:service" else 0
                     sold[near] -= signed if kind == "out:sold" and other != "held:service" else 0
+                    handed[near] += signed if lent and kind == "out:sold" and other != "held:service" else 0
                     asset = asset or kind in ("asset:plant", "asset:wear") or (kind, other) == ("out:sold", "held:service")
                 spoken = any(k.startswith(("asset:stock", "asset:plant", "asset:wear", "revenue:goods", "revenue:service", "revenue:gain", "expense:loss", "held:service", "in:bought", "in:mined", "in:made",
                                            "out:sold", "out:lost")) or k in ("asset:cash", "asset:restricted") or self.online(k) or self.claim(c) for k, c in ((a, m.a), (b, m.b)))
                 rests = rests or spoken and bool({m.a.lot, m.b.lot, e.at["lot"]} & self.orders)
         trade = any(v > 0 for v in (bought | sold).values())
-        back = any(v < 0 for v in sold.values())
-        self.parts["returned"][root] += sum(max(0, -v) for v in revenue.values())
-        self.parts["disposed"][root] += max(0, price) if asset else 0
+        back = any(v < 0 for v in sold.values()) or any(e.id in self.fetched for e in entries)
+        self.parts["returned"][root] += sum(max(0, -v) for v in revenue.values()) + max(0, waived)
+        self.parts["disposed"][root] += max(0, price) + max(0, refunded) if asset else 0
         self.parts["missions"][root] += missions > 0
         self.parts["trades"][root] += trade
-        self.parts["returns"][root] += back and not trade
+        self.parts["returns"][root] += (back or any(v > 0 for v in handed.values())) and not trade
         self.parts["resting"][root] += trade and rests
         self.parts["rebought"][root] += cash if back else 0
 

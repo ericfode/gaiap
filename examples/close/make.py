@@ -748,7 +748,40 @@ def turned_round():
         after + "sold": 20000, after + "cost": 10000, after + "paid": 21000, after + "change": 10000 - 20000, lamps + "amount": 10, crates + "amount": 10,
         "verdicts/earned/value": 10000, "verdicts/earned/low": 10000 - 1000 - 10000, "verdicts/earned/answer": "yes", "verdicts/earned/atLow": "no", "verdicts/earned/firm": False,
         "verdicts/solvent/value": 140000, "verdicts/solvent/low": 140000 - 21000 - 10000, "verdicts/solvent/firm": True, "things/t1/item": "lamp", "things/t1/amount": 21000}
-    return [("", books, rules, expect)]
+    return [("", books, rules, expect), *taken_out()]
+
+
+def taken_out():
+    purse, goods = "asset:cash place=treasury", lambda item: f"asset:stock item={item} place=aurora"
+
+    def sold(item, party, at, price, cost):
+        return entry("s", "sell", at, [mv(price, "cr", f"revenue:goods item={item}", purse), mv(cost, "cr", goods(item), f"expense:goods item={item}", "allocated"), mv(10, f"item:{item}", "held:free", "out:sold")],
+                     place="aurora", party=party)
+
+    def lent(item, party, at, seen, units, price, cost):
+        return entry("s/r2", "sell", at, [
+            mv(price, "cr", purse, f"revenue:goods item={item}"), mv(cost, "cr", f"expense:goods item={item}", goods(item), "allocated"), mv(units, f"item:{item}", "out:sold", "held:free"),
+            mv(price, "cr", "liability:borrowed", purse), mv(cost, "cr", goods(item), f"{goods(item)} lot=s", "allocated"), mv(units, f"item:{item}", "held:free", "held:away lot=s")],
+            known=seen, evidence=["b", "proof-b"], corrects="s", revision=2, place="aurora", party=party)
+
+    def back(item, party, at, units, price, cost, more=0):
+        return entry("b", "buy", at, [mv(cost, "cr", f"{goods(item)} lot=s", goods(item), "allocated"), mv(units, f"item:{item}", "held:away lot=s", "held:free"), mv(price, "cr", purse, "liability:borrowed"),
+                                      *([mv(more, "cr", purse, f"expense:other item={item}")] if more else [])], place="aurora", party=party)
+
+    hour, note, sales, trades, bought = DAY // 24, "notes/round-trip|already-taken-out|stock|", *(f"public/{name}|faction:lantern/" for name in ("exchange_credits_earned", "trades_completed", "posted_purchases"))
+    whole = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 8000, "aurora")), sold("plate", "vega", 6 * DAY + hour, 10000, 8000), lent("plate", "vega", 6 * DAY + hour, 7 * DAY + hour, 10, 10000, 8000),
+             back("plate", "vega", 7 * DAY + hour, 10, 10000, 8000, 100), count("count-cash", 7, 110000, "cr", "treasury")]
+    half = [entry("open", "open", 0, cash(100000) + stock("crate", 10, 8000, "aurora")), sold("crate", "pilot-5", DAY, 8000, 8000), lent("crate", "pilot-5", DAY, 3 * DAY, 5, 4000, 4000),
+            back("crate", "pilot-5", 3 * DAY, 5, 4000, 4000), count("count-cash", 7, 104000, "cr", "treasury"), count("count-crate", 7, 5, "item:crate", "aurora")]
+    friend = PARTIES + [{"id": "pilot-5", "kind": "related"}]
+    return [
+        ("next-day", whole, policy(7 * DAY, known=8 * DAY, places=PLACES, parties=PARTIES), {
+            "result/net": 0, "position/stock/closing": 8000, "position/borrowings/closing": 10000, "position/cash/closing": 110000, "performance/sales/amount": 0, "doubts/round-trip": None,
+            note + "vega/amount": 10, note + "vega/sold": 10000, note + "vega/cost": 8000, note + "vega/paid": 10100, note + "vega/change": 0, note + "vega/entries/0": "s", note + "vega/entries/1": "b",
+            sales + "line": 0, sales + "bridge/0/why": "taken-back", sales + "amount": 10000, trades + "line": 0, trades + "amount": 1, bought + "amount": 0}),
+        ("half-of-it", half, policy(7 * DAY, places=PLACES, parties=friend, quotes=[quote("crate", "aurora", "bid", 300, 10, 1)]), {
+            "result/net": 0, "result/withoutFriends": 5 * 300 - 4000, "position/stock/closing": 4000, "position/borrowings/closing": 0, "performance/sales/amount": 4000,
+            note + "pilot-5/amount": 5, note + "pilot-5/sold": 4000, note + "pilot-5/paid": 4000, sales + "line": 4000, sales + "amount": 8000, trades + "line": 1, trades + "amount": 2, bought + "amount": 4000})]
 
 
 @case
@@ -1661,8 +1694,8 @@ def whose_loss():
             ("under-the-watch", books(95000, first, off(6000, purpose="watch"), sell("sale", 5000, 4000, 6000)), rules, {
                 **ends(-5000, 1000, 1000), "verdicts/pays:purpose:order-1/elsewhere": 6000, "verdicts/pays:purpose:order-1/friendly": 0, "verdicts/pays:purpose:order-1/firm": False,
                 "purposes/order-1/inherited": 0, "purposes/order-1/elsewhere": 6000, "purposes/order-1/toDate/elsewhere": 6000, "purposes/watch/net": -6000}),
-            ("never-counted", books(96000, first, rest), rules, {**ends(-4000, 1000, 1000), **share(-5000, "uncounted")}),
-            ("not-written-off", [*books(96000, first, rest), count("count-crates", 7, 5, "item:crate", "aurora")], rules, {**ends(1000 - (5000 - 5 * 400), 1000, 1000), **share(-3000, "impairment-indicated")})]
+            ("never-counted", books(96000, first, rest), rules, {**ends(1000, 1000, 1000), "verdicts/earned/low": 1000 - 5000}),
+            ("not-written-off", [*books(96000, first, rest), count("count-crates", 7, 5, "item:crate", "aurora")], rules, {**ends(1000, 1000, 1000), "doubts/impairment-indicated|aurora|crate/amount": 5000 - 5 * 400})]
 
 
 @case
