@@ -71,15 +71,14 @@ class Recall:
 
     def take(self, late, fact, spot, amount):
         rows, left, up = [], abs(amount), amount > 0
-        for pair in self.pairs[fact.id]:
+        for pair in sorted(self.pairs[fact.id], key=lambda pair: pair.word == GUESSED):
             part = min(left, pair.amount) if self.shows(late, fact, pair, spot, up) else 0
             left -= part
-            if part and (pair.source if up else pair.sink).held:
+            if (pair.source if up else pair.sink).held:
                 nobody = self.at(NOBODY if pair.unit == "cr" else f"{NOBODY}:{pair.unit[5:]}", pair.unit, fact, fact.pilot)
                 rows.append(pair._replace(amount=part, word=None, **{"sink" if up else "source": nobody}))
-            if pair.amount > part:
-                rows.append(pair._replace(amount=pair.amount - part))
-        self.pairs[fact.id] = rows
+            rows.append(pair._replace(amount=pair.amount - part))
+        self.pairs[fact.id] = [pair for pair in rows if pair.amount]
 
     def legs(self, late):
         for number, (unit, source, sink, amount) in enumerate(self.due(late)):

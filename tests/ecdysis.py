@@ -2595,6 +2595,28 @@ class Said(Small):
             self.assertEqual((self.ends(world), self.noted()), ({**sums, "equity:opening": -10_000}, noted))
             self.assertEqual(self.early(), {("hold:pilot-1", "item:water"): -2} if noted else {})
 
+    def test_an_offer_that_only_its_target_heard_of_leaves_the_trade_open(self):
+        world = self.stocked("pilot-1", "pilot-2")
+        self.hears(world, "pilot-2", "trade_offer_received", detail={"tradeId": "trade-1", "offererId": "pilot-1", "offerCredits": 0, "requestCredits": 28})
+        self.hears(world, "pilot-1", "trade_complete", 2800, detail={"tradeId": "trade-1"})
+        self.assertEqual((self.ends(world)["equity:unidentified"], self.noted()), (-2800, {"somebody accepted an offer of ours, and no file says what it was": 1}))
+
+    def test_fuel_that_burned_beside_a_trade_is_no_part_of_it(self):
+        world = self.stocked()
+        world.fact("pilot-1", "command", world.command("spacemolt", "refuel", item_id="fuel", quantity=10), [
+            ("expense:fuel_purchase", PAID, "cr", 1000, "cash_realized"), (TANK, "revenue:purchase_volume:fuel", "item:fuel", 10, "cash_realized")])
+        self.hears(world, "pilot-1", "trade_offer_received", detail={"tradeId": "trade-1", "offererId": "vega"})
+        accepted = self.accepts(world, "pilot-1", cr=2800, water=-2)
+        world.post(accepted, accepted, world.at, "pilot-1", [("expense:fuel_burn:fuel", TANK, "item:fuel", 3, "cash_realized")])
+        self.assertEqual((self.ends(world), self.noted()), (
+            {"asset:cash": 9800, "asset:stock": 1200 + 700, "revenue:goods": -2800, "expense:goods": 800, "expense:fuel": 300, "equity:opening": -10_000}, {}))
+
+    def test_money_that_shows_in_the_treasury_is_no_bounty_of_the_pilot(self):
+        world = World(["pilot-1"], 10_000)
+        world.fact("pilot-1", "command", {**world.command("spacemolt_faction", "info"), "events": [{"name": "pirate_destroyed", "detail": {"creditsEarned": 25}}]}, [
+            ("asset:faction_treasury", "revenue:faction_treasury_unattributed", "cr", 2500, "audit_adjustment")])
+        self.assertEqual((self.ends(world), self.noted()), ({"asset:cash": 12_500, "equity:opening": -10_000, "equity:unidentified": -2500}, {self.SILENT: 1}))
+
     def test_an_offer_without_terms_leaves_the_trade_open(self):
         for made, detail, note in (
             (lambda world: None, {"tradeId": "trade-1"}, "somebody accepted an offer of ours, and no file says what it was"),
@@ -3454,6 +3476,19 @@ class Late(Small):
             between = START + 4500
             self.journal, self.left_out = self.booked(world.tables(until=between, snapshot=between), world.tables(begin=between))
             self.assertEqual((disagreed(self.journal), self.noted(), self.times(world, "sell")), ({}, {}, [(4, 6, 6)]))
+
+    def test_goods_that_only_changed_their_place_beside_a_late_sale_stay_together(self):
+        stored = (self.LOCKER, "equity:unattributed:ore", "item:ore", 3, "audit_adjustment")
+        for sold, sums, found in (
+            (2, {"asset:cash": 49_800, "asset:stock": 600, "revenue:goods": -800, "expense:goods": 400}, []),
+            (4, {"asset:cash": 50_600, "asset:stock": 200, "revenue:goods": -1600, "expense:goods": 800}, ["2"]),
+        ):
+            world = self.stocked()
+            asked = world.ask("spacemolt/sell")
+            world.fact("pilot-1", "observed", {}, [*Said.loose("pilot-1", 400 * sold, ore=-5), stored])
+            world.fact("pilot-1", "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": {"item_id": "ore", "quantity_sold": sold, "total_earned": 4 * sold}}}, [], seen=False)
+            self.stands(world, sums, {"ore locker:aurora": 3})
+            self.assertEqual([part["units"] for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "gap" for part in event["data"]["goods"]], found)
 
     def test_messages_beside_a_late_answer_are_told_once_and_not_with_its_trade(self):
         world = self.stocked()

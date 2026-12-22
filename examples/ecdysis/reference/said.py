@@ -101,7 +101,7 @@ class Hearing:
                            for unit, amount in sorted(net.items())))
 
     def meant(self, name, at, came, money, toll, both):
-        if name and not self.export.member(name, at):
+        if not self.export.member(name, at):
             if toll:
                 return "earn:passage" if came else "spend:fee:toll"
             if not both:
@@ -115,8 +115,8 @@ class Hearing:
             return made
         toll, rows = fact.proven("pass_until_tick") is not None, []
         for pair in made:
-            own, word = self.market(fact, pair)
-            if own and word in MARKET:
+            _, word = self.market(fact, pair)
+            if word in MARKET:
                 money = pair.unit == "cr"
                 pair = pair._replace(deal=(offer.by, None, id), word=self.meant(offer.by, fact.at, (word == "sell") == money, money, toll, True))
             rows.append(pair)
