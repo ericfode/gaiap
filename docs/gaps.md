@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 536 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 74 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 71 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -719,6 +719,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E61 | Goods in a job of another purpose that runs, `flow` | They went on with their cost, so the purpose that made them `feeds` | The same in `close`. The mine digs 25 ore with fuel for 50 cr, and at the close a job of the foundry runs with them. `flow` says that the mine used nothing, or that it needs a goal, until the plates are there | [607], [305] | settled, needs code |
 | E62 | An entry that was taken back or changed without a record, beside deals that undo each other, `close` and `flow` | At worst the old entry stands, and is matched like any other deal | In the case of T94 both are sure of at least +45 cr: the plates leave at their average. If they went back to Vega as a gift and that is typed away, `close` is sure of 0 cr, although −210 cr is possible. In other orders it finds no end, or a wrong one. Where nothing undoes another deal it has every end | [805], [204], [317] | settled, needs code |
 | E63 | Goods sold to an independent party at one place and bought from it at another, `close` | Both deals stand, and nothing about them is open | The same in `book` and `flow`. The shop's ten plates cost 100 cr. Vega buys them at Aurora for 200 cr, and two days later the shop buys ten from Vega at Borealis for 210 cr. The shop has +100 cr and `pays`. `close` takes the two for one return at worst, which would leave −10 cr, so the verdict is open | [317], [805] | settled, needs code |
+| E64 | Which of two bids is the better one, `close` | What the units bring decides, in whole amounts | It compares prices per unit that are rounded after the fee. 1,000 plates that cost 7,000 cr lie at Quarry, where the bid is 7.18 cr and the last sale paid 10 %: they bring 7,180 − 718 = 6,462 cr. Borealis bids 6.46 cr, which is 6,460 cr. `close` takes Borealis and writes off 540 cr, not 538 cr | [306], [103.2] | settled, needs code |
 
 <details><summary><b>121 more rows, all settled</b></summary>
 
