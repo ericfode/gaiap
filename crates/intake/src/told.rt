@@ -1,0 +1,223 @@
+use std::collections::BTreeMap;
+use wire::{J, R, Sheet, View};
+use crate::read::{centi, units, word};
+
+pub struct Told {
+    pub did: String,
+    pub done: bool,
+    pub late: bool,
+    pub lost: bool,
+    pub request: String,
+    pub since: i64,
+    pub room: String,
+    pub args: J,
+    pub details: J,
+    pub heard: Vec<(String, J)>,
+}
+
+pub type Bag = BTreeMap<String, i128>;
+
+const PEERS: [&str; 9] = ["seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier"];
+
+impl Told {
+    pub fn silent() -> Told {
+        Told {
+            did: String::new(), done: true, late: false, lost: false, request: String::new(), since: 0, room: String::new(),
+            args: J::Null, details: J::Null, heard: Vec::new(),
+        }
+    }
+
+    pub fn read(sheet: &mut Sheet, line: &str) -> R<Told> {
+        let row = sheet.read(line)?;
+        let Some(load) = row.get("payload_json") else { return Ok(Told::silent()) };
+        let signal = word(load, "signal");
+        let late = signal == "command_resolved" && load.get("tool").is_none();
+        let from = if late { load.get("detail").unwrap_or(load) } else { load };
+        let part = |key: &str| from.get(key).map(|v| v.tree()).unwrap_or(J::Null);
+        let tool = word(from, "tool");
+        let mut told = Told {
+            did: if tool.is_empty() { String::new() } else { format!("{tool}/{}", word(from, "action")) },
+            done: matches!(word(from, "outcome"), "" | "ok" | "acknowledged"),
+            late, lost: signal == "command_uncertain",
+            request: word(from, "requestId").to_string(),
+            since: from.get("decisionAtMs").and_then(|v| v.int().ok()).unwrap_or(0) as i64,
+            room: word(from, "requestBaseId").to_string(),
+            args: part("args"), details: part("details"), heard: heard(load),
+        };
+        if told.message("passenger_arrivals").is_none() {
+            if let Some(came) = told.details.get("passenger_arrivals") {
+                let fare = wire::obj(vec![("fareCollected", field(came, "fare_collected")), ("reserveBonus", field(came, "reserve_bonus"))]);
+                told.heard.push(("passenger_arrivals".to_string(), fare));
+            }
+        }
+        Ok(told)
+    }
+
+    pub fn ok(&self, did: &str) -> bool { self.done && self.did == did }
+
+    pub fn message(&self, name: &str) -> Option<&J> {
+        let mut last = None;
+        for (own, detail) in &self.heard { if own.as_str() == name { last = Some(detail); } }
+        last
+    }
+
+    pub fn messages(&self, name: &str) -> Vec<&J> {
+        let mut all = Vec::new();
+        for (own, detail) in &self.heard { if own.as_str() == name { all.push(detail); } }
+        all
+    }
+
+    pub fn results(&self) -> Vec<J> {
+        let mut rows = Vec::new();
+        match self.details.get("results") {
+            Some(J::Arr(items)) if !items.is_empty() => {
+                for one in items { if succeeded(one) { rows.push(listing(one)); } }
+            }
+            _ => if matches!(&self.details, J::Obj(_)) && succeeded(&self.details) { rows.push(listing(&self.details)); }
+        }
+        rows
+    }
+
+    pub fn proven(&self, key: &str) -> Option<J> {
+        for one in self.results() { if let Some(found) = filled(&one, key) { return Some(found.clone()); } }
+        if let Some(found) = filled(&self.details, key) { return Some(found.clone()); }
+        for (_, detail) in &self.heard { if let Some(found) = filled(detail, key) { return Some(found.clone()); } }
+        None
+    }
+
+    pub fn named(&self, keys: &[&str]) -> String {
+        for key in keys {
+            let found = self.proven(key).or_else(|| filled(&self.args, key).cloned());
+            if let Some(found) = found { return text(&found); }
+        }
+        String::new()
+    }
+
+    pub fn other(&self, keys: &[&str], but: &str) -> String {
+        for key in keys.iter().chain(&PEERS) {
+            let named = self.named(&[*key]);
+            if !named.is_empty() && named != but { return named; }
+        }
+        String::new()
+    }
+
+    pub fn total(&self, key: &str) -> i128 {
+        let mut sum = 0;
+        for one in self.results() { sum += centi(&field(&one, key)); }
+        sum
+    }
+
+    pub fn wanted(&self, key: &str) -> i128 { filled(&self.args, key).map(centi).unwrap_or(0) }
+}
+
+pub fn field(row: &J, key: &str) -> J { row.get(key).cloned().unwrap_or(J::Null) }
+
+pub fn filled<'a>(row: &'a J, key: &str) -> Option<&'a J> { row.get(key).filter(|v| !v.is_null()) }
+
+pub fn text(value: &J) -> String {
+    match value {
+        J::Str(text) => text.clone(),
+        J::Num(n) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+pub fn list<'a>(row: &'a J, key: &str) -> &'a [J] {
+    match row.get(key) { Some(J::Arr(items)) => items.as_slice(), _ => &[] }
+}
+
+pub fn bag(items: &[J], runs: i128) -> Bag {
+    let mut held = Bag::new();
+    for one in items {
+        let name = [field(one, "item_id"), field(one, "itemId")].iter().map(text).find(|name| !name.is_empty());
+        if let Some(name) = name { *held.entry(format!("item:{name}")).or_default() += units(&field(one, "quantity")) * runs; }
+    }
+    held
+}
+
+fn heard(load: View) -> Vec<(String, J)> {
+    let mut all = Vec::new();
+    if let Some(events) = load.get("events") {
+        if let Ok(items) = events.list() {
+            for one in items {
+                all.push((word(one, "name").to_string(), one.get("detail").map(|v| v.tree()).unwrap_or(J::Null)));
+            }
+        }
+    }
+    all
+}
+
+fn succeeded(one: &J) -> bool { !matches!(one.get("success"), Some(J::Bool(false))) }
+
+fn listing(one: &J) -> J {
+    let Some(J::Obj(rest)) = one.get("auto_listed") else { return one.clone() };
+    let mut fields = rest.clone();
+    fields.push(("quantity_filled".to_string(), field(one, if one.get("quantity_sold").is_some() { "quantity_sold" } else { "quantity" })));
+    for (key, own) in rest {
+        if key.as_str() == "quantity" { fields.push(("quantity_listed".to_string(), own.clone())); }
+        if key.as_str() == "escrow" { fields.push(("remaining_escrowed".to_string(), own.clone())); }
+    }
+    if let J::Obj(own) = one {
+        for (key, value) in own {
+            if fields.iter().all(|(old, _)| old != key) { fields.push((key.clone(), value.clone())); }
+        }
+    }
+    J::Obj(fields)
+}
+
+#[derive(Debug, Clone)]
+pub struct Fill {
+    pub own: bool,
+    pub buys: bool,
+    pub unit: String,
+    pub units: i128,
+    pub worth: i128,
+    pub bonus: i128,
+    pub party: String,
+}
+
+const DESK: &str = "spacemolt_faction_commerce/";
+
+impl Told {
+    pub fn commission(&self) -> String {
+        let named = self.named(&["commission_id"]);
+        if named.is_empty() && self.did.ends_with("_commission") { self.named(&["id"]) } else { named }
+    }
+
+    pub fn fills(&self) -> Vec<Fill> {
+        let mut all = Vec::new();
+        let action = self.did.split('/').nth(1).unwrap_or("");
+        let (buys, sells) = (action.contains("buy"), action.contains("sell"));
+        let rows = if buys || sells { self.results() } else { Vec::new() };
+        let own = !self.did.starts_with(DESK);
+        let several = rows.iter().any(|one| text(&field(one, "item_id")) != text(&field(&rows[0], "item_id")));
+        for one in &rows {
+            let unit = format!("item:{}", text(&field(one, "item_id")));
+            let fills = list(one, "fills");
+            for fill in fills {
+                let units = units(&field(fill, "quantity"));
+                all.push(Fill {
+                    own, buys, unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
+                    party: text(&field(fill, "counterparty")),
+                });
+            }
+            let worth = filled(one, "total_spent").or_else(|| filled(one, "total_earned"));
+            if let Some(worth) = worth {
+                if fills.is_empty() && sold(one) > 0 && (several || !own) {
+                    all.push(Fill { own, buys, unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
+                }
+            }
+        }
+        for one in self.messages("exchange_fill") {
+            let units = units(&field(one, "quantity"));
+            all.push(Fill {
+                own: !matches!(one.get("factionOrder"), Some(J::Bool(true))), buys: text(&field(one, "side")) == "buy",
+                unit: format!("item:{}", text(&field(one, "itemId"))), units, worth: units * centi(&field(one, "priceEach")), bonus: 0,
+                party: text(&field(one, "counterpartyPilotId")),
+            });
+        }
+        all
+    }
+}
+
+pub fn sold(one: &J) -> i128 { units(&filled(one, "quantity_sold").or_else(|| filled(one, "quantity_filled")).cloned().unwrap_or(J::Null)) }

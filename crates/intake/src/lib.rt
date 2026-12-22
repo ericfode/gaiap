@@ -1,7 +1,29 @@
 #![dialect(Rust)]
 
-use wire::R;
+mod accounts;
+mod fact;
+mod flow;
+mod read;
+mod told;
+
+use ledger::model::Names;
+use wire::{R, Sheet, file};
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("intake is not built yet, {} arguments given", args.len()))
+    let rows = read::Rows::new(file(&args[0])?)?;
+    let mut names = Names::new();
+    let mut register = accounts::Register::new();
+    let facts = fact::Facts::read(&rows, &mut names)?;
+    let mut out = String::new();
+    let mut sheet = Sheet::new();
+    for fact in &facts.all {
+        let told = match fact.line { Some(at) => told::Told::read(&mut sheet, rows.line("events", at))?, None => told::Told::silent() };
+        let flows = flow::Pairing { names: &mut names, register: &mut register, fact, told: &told }.flows();
+        out.push_str(&format!("{} {} {} {}\n", names.text(fact.id), names.text(fact.kind), told.did, names.text(fact.pilot)));
+        for flow in flows {
+            let side = |spot: flow::Spot| format!("{:?}/{}", spot.kind, names.text(spot.name));
+            out.push_str(&format!("    {} {} {} -> {} [{}] {}\n", names.text(flow.unit), flow.amount, side(flow.from), side(flow.to), flow.word, flow.root));
+        }
+    }
+    Ok(out)
 }

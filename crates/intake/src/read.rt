@@ -1,0 +1,157 @@
+use std::collections::BTreeMap;
+use wire::{J, R, Sheet, View};
+
+pub struct Rows {
+    text: String,
+    spare: String,
+    tables: BTreeMap<String, Vec<Span>>,
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    spare: bool,
+    from: usize,
+    to: usize,
+}
+
+const OPENS: &str = "{\"table\":\"";
+const ROW: &str = "\",\"row\":";
+const FORMAT: &str = "gaiap-ecdysis/1";
+
+impl Rows {
+    pub fn new(text: String) -> R<Rows> {
+        let mut rows = Rows { text, spare: String::new(), tables: BTreeMap::new() };
+        let (mut from, mut number, mut last) = (0, 0, String::new());
+        while from < rows.text.len() {
+            let to = rows.text[from..].find('\n').map(|at| from + at).unwrap_or(rows.text.len());
+            number += 1;
+            if to > from { last = rows.keep(from, to).map_err(|e| format!("line {number}: {e}"))?; }
+            if number == 1 && last != "export" { return Err("the file does not start with its export line".to_string()); }
+            from = to + 1;
+        }
+        if last != "end" { return Err("the file has no end line, so it is cut short. Export it again".to_string()); }
+        rows.complete()?;
+        Ok(rows)
+    }
+
+    fn keep(&mut self, from: usize, to: usize) -> R<String> {
+        let line = &self.text[from..to];
+        let wrong = || "not a line of rows.sql".to_string();
+        let rest = line.strip_prefix(OPENS).ok_or_else(wrong)?;
+        let named = rest.find('"').ok_or_else(wrong)?;
+        let table = rest[..named].to_string();
+        if !rest[named..].starts_with(ROW) || !line.ends_with('}') { return Err(wrong()); }
+        let from = from + OPENS.len() + named + ROW.len();
+        let span = match quoted(&self.text[from..to - 1]) {
+            None => Span { spare: false, from, to: to - 1 },
+            Some(text) => {
+                let at = self.spare.len();
+                self.spare.push_str(&text);
+                Span { spare: true, from: at, to: self.spare.len() }
+            }
+        };
+        self.tables.entry(table.clone()).or_default().push(span);
+        Ok(table)
+    }
+
+    fn complete(&self) -> R<()> {
+        let mut sheet = Sheet::new();
+        let head = sheet.read(self.first("export"))?;
+        if word(head, "format") != FORMAT { return Err(format!("the file is no {FORMAT}")); }
+        let ends = wire::parse(self.first("end"))?;
+        if let J::Obj(counts) = &ends {
+            for (table, count) in counts {
+                let (count, held) = (count.text()?, self.count(table));
+                if table.as_str() == "postings_in_other_epochs" && count != "0" {
+                    return Err("the export leaves out postings of other epochs. Export every epoch".to_string());
+                }
+                if !table.ends_with("_in_other_epochs") && count != held.to_string() {
+                    return Err(format!("{table}: {held} rows, but the end line says {count}. Export the file again"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn count(&self, table: &str) -> usize { self.tables.get(table).map(|rows| rows.len()).unwrap_or(0) }
+
+    pub fn first(&self, table: &str) -> &str { if self.count(table) == 0 { "null" } else { self.line(table, 0) } }
+
+    pub fn line(&self, table: &str, at: usize) -> &str {
+        let span = self.tables[table][at];
+        if span.spare { &self.spare[span.from..span.to] } else { &self.text[span.from..span.to] }
+    }
+
+    pub fn all(&self, table: &str) -> Vec<&str> {
+        let mut lines = Vec::with_capacity(self.count(table));
+        for at in 0..self.count(table) { lines.push(self.line(table, at)); }
+        lines
+    }
+}
+
+fn quoted(line: &str) -> Option<String> {
+    let bytes = line.as_bytes();
+    let (mut out, mut clean, mut at, mut inside) = (String::new(), 0, 0, false);
+    while at < bytes.len() {
+        let c = bytes[at];
+        if inside {
+            at += if c == b'\\' { 2 } else { 1 };
+            if c == b'"' { inside = false; }
+        } else if c == b'"' {
+            inside = true;
+            at += 1;
+        } else if c.is_ascii_digit() || c == b'-' {
+            let (from, mut broken) = (at, false);
+            while at < bytes.len() && (bytes[at].is_ascii_digit() || matches!(bytes[at], b'-' | b'+' | b'.' | b'e' | b'E')) {
+                broken |= matches!(bytes[at], b'.' | b'e' | b'E');
+                at += 1;
+            }
+            if broken {
+                out.push_str(&line[clean..from]);
+                wire::quote(&mut out, &line[from..at]);
+                clean = at;
+            }
+        } else {
+            at += 1;
+        }
+    }
+    if clean == 0 { return None; }
+    out.push_str(&line[clean..]);
+    Some(out)
+}
+
+pub fn word<'a>(row: View<'a>, key: &str) -> &'a str { row.get(key).and_then(|v| v.text().ok()).unwrap_or("") }
+
+pub fn whole(row: View, key: &str) -> i128 { word(row, key).parse::<i128>().unwrap_or(0) }
+
+pub fn moment(row: View, key: &str) -> i64 { whole(row, key) as i64 }
+
+pub fn units(value: &J) -> i128 {
+    match value {
+        J::Num(n) => *n,
+        J::Str(text) => text.split('.').next().unwrap_or("").parse::<i128>().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+pub fn centi(value: &J) -> i128 {
+    match value {
+        J::Num(n) => *n * 100,
+        J::Str(text) => decimal(text, 2),
+        _ => 0,
+    }
+}
+
+pub fn decimal(text: &str, places: usize) -> i128 {
+    let (below, digits) = match text.strip_prefix('-') { Some(rest) => (true, rest), None => (false, text) };
+    let (whole, part) = digits.split_once('.').unwrap_or((digits, ""));
+    let mut value = whole.parse::<i128>().unwrap_or(0);
+    let part = part.as_bytes();
+    for at in 0..places { value = value * 10 + digit(part, at); }
+    if digit(part, places) >= 5 { value += 1; }
+    if below { -value } else { value }
+}
+
+fn digit(part: &[u8], at: usize) -> i128 {
+    if at < part.len() && part[at].is_ascii_digit() { (part[at] - b'0') as i128 } else { 0 }
+}

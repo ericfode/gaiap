@@ -1,0 +1,196 @@
+use std::collections::BTreeSet;
+use ledger::model::{NONE, Names, Sym};
+use crate::accounts::{Kind, Register};
+use crate::fact::{Fact, Leg};
+use crate::told::Told;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Spot {
+    pub kind: Kind,
+    pub name: Sym,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Flow {
+    pub unit: Sym,
+    pub amount: i128,
+    pub from: Spot,
+    pub to: Spot,
+    pub word: &'static str,
+    pub root: i64,
+    pub deal: usize,
+    pub teller: Option<usize>,
+}
+
+struct Cell {
+    left: i128,
+    spot: Spot,
+    came: &'static str,
+    gone: &'static str,
+    root: i64,
+}
+
+pub const FOUND: &str = "found";
+pub const MISSING: &str = "missing";
+pub const GUESSED: &str = "guessed";
+
+pub struct Pairing<'a> {
+    pub names: &'a mut Names,
+    pub register: &'a mut Register,
+    pub fact: &'a Fact,
+    pub told: &'a Told,
+}
+
+impl Flow {
+    pub fn comes(&self) -> bool { self.from.kind == Kind::Cause }
+
+    pub fn goes(&self) -> bool { self.to.kind == Kind::Cause }
+
+    pub fn own(&self) -> Spot { if self.comes() { self.to } else { self.from } }
+
+    pub fn signed(&self) -> i128 { if self.comes() { self.amount } else { -self.amount } }
+
+    pub fn loose(&self) -> bool { self.word == FOUND || self.word == MISSING }
+}
+
+impl Pairing<'_> {
+    pub fn flows(&mut self) -> Vec<Flow> {
+        let causes = self.causes();
+        let again = self.fact.legs.iter().any(|leg| leg.again);
+        let (mut made, mut run, mut key) = (Vec::new(), Vec::new(), (NONE, NONE));
+        let fact = self.fact;
+        for unit in units(fact) {
+            for leg in &fact.legs {
+                if leg.unit != unit { continue; }
+                let Some(cell) = self.cell(leg, &causes) else { continue };
+                if !again && key != (leg.group, unit) { self.finish(unit, &mut run, &mut made); }
+                key = (leg.group, unit);
+                if again { net(&mut run, cell); } else { run.push(cell); }
+                if !again && run.iter().map(|one| one.left).sum::<i128>() == 0 { self.finish(unit, &mut run, &mut made); }
+            }
+            self.finish(unit, &mut run, &mut made);
+        }
+        let offered = self.fact.line.is_none() || causes.iter().any(|cause| cause.contains("order"));
+        let mut linked = self.linked(made, offered);
+        linked.retain(|flow| flow.from != flow.to);
+        linked
+    }
+
+    fn causes(&self) -> Vec<String> {
+        let mut all = vec![self.names.text(self.fact.kind).to_string(), self.told.did.clone()];
+        for (name, _) in &self.told.heard { all.push(name.clone()); }
+        all
+    }
+
+    fn cell(&mut self, leg: &Leg, causes: &[String]) -> Option<Cell> {
+        let goods = self.names.text(leg.unit) != "cr";
+        let account = self.register.find(self.names, leg.account, goods);
+        if account.kind == Kind::Estimate { return None; }
+        let (came, gone) = self.register.words(&account, causes);
+        let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg, (leg.amount > 0) != (account.kind == Kind::Guest)) };
+        Some(Cell { left: leg.amount, spot: Spot { kind: account.kind, name }, came, gone, root: leg.root })
+    }
+
+    fn filled(&mut self, holes: &str, leg: &Leg, new: bool) -> Sym {
+        let mut name = holes.to_string();
+        let from = holes.find('{').unwrap_or(0);
+        let hole = &holes[from + 1..holes.find('}').unwrap_or(from + 1)];
+        let known = match hole {
+            "by" => self.names.text(leg.pilot.or(self.fact.pilot)).to_string(),
+            "base_id" => {
+                let said = self.told.named(&["base_id"]);
+                if said.is_empty() { self.names.text(leg.base.or(self.fact.place)).to_string() } else { said }
+            }
+            "commission_id" => self.told.commission(),
+            _ => self.told.named(&[hole]),
+        };
+        let value = if !known.is_empty() { known } else if new { self.names.text(self.fact.id).to_string() } else { "?".to_string() };
+        name = name.replace(&holes[from..from + hole.len() + 2], &value);
+        self.names.intern(&name)
+    }
+
+    fn finish(&mut self, unit: Sym, run: &mut Vec<Cell>, made: &mut Vec<Flow>) {
+        let left = run.iter().map(|one| one.left).sum::<i128>();
+        if left != 0 {
+            let nobody = self.names.intern("equity:unattributed");
+            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, root: 0 });
+        }
+        for (gives, takes) in [(false, true), (true, true), (true, false), (false, false)] {
+            for give in 0..run.len() {
+                for take in 0..run.len() {
+                    let amount = (-run[give].left).min(run[take].left);
+                    if amount <= 0 || (run[give].spot.kind != Kind::Cause) != gives || (run[take].spot.kind != Kind::Cause) != takes { continue; }
+                    run[give].left += amount;
+                    run[take].left -= amount;
+                    self.pair(unit, amount, &run[give], &run[take], made);
+                }
+            }
+        }
+        run.clear();
+    }
+
+    fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
+        let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
+        let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, root: 0, deal: 0, teller: None };
+        if !flow.comes() || !flow.goes() {
+            made.push(flow);
+        } else if give.root + take.root != 0 && (give.came == FOUND || take.gone == MISSING) {
+            made.push(Flow { root: give.root.max(take.root), word: if take.gone == MISSING { give.came } else { take.gone }, ..flow });
+        } else {
+            let purse = self.purse(unit);
+            made.push(Flow { to: purse, ..flow });
+            made.push(Flow { from: purse, word: take.gone, ..flow });
+        }
+    }
+
+    fn purse(&mut self, unit: Sym) -> Spot {
+        let (pilot, base) = (self.names.text(self.fact.pilot).to_string(), self.names.text(self.fact.place).to_string());
+        if self.names.text(unit) == "cr" {
+            Spot { kind: Kind::Cash, name: self.names.intern(&if pilot.is_empty() { "treasury".to_string() } else { format!("wallet:{pilot}") }) }
+        } else {
+            Spot { kind: Kind::Goods, name: self.names.intern(&if pilot.is_empty() { base } else { format!("hold:{pilot}") }) }
+        }
+    }
+
+    fn linked(&mut self, mut made: Vec<Flow>, offered: bool) -> Vec<Flow> {
+        let mut ways = BTreeSet::new();
+        for flow in &made {
+            if flow.goes() && !flow.comes() && made.iter().any(|other| other.unit == flow.unit && other.from == flow.to) { ways.insert((flow.unit, flow.to)); }
+        }
+        for (unit, cause) in ways {
+            let word = if self.names.text(cause.name).starts_with("equity:unattributed") { GUESSED } else { "" };
+            let mut joined = Vec::new();
+            for into in 0..made.len() {
+                for from in 0..made.len() {
+                    let (a, b) = (made[into], made[from]);
+                    if a.unit != unit || b.unit != unit || a.to != cause || b.from != cause || a.comes() || b.goes() { continue; }
+                    if !offered && (a.from.kind.offered() || b.to.kind.offered()) { continue; }
+                    let amount = a.amount.min(b.amount);
+                    if amount == 0 { continue; }
+                    made[into].amount -= amount;
+                    made[from].amount -= amount;
+                    joined.push(Flow { amount, to: b.to, word, ..a });
+                }
+            }
+            made.retain(|flow| flow.amount != 0);
+            made.append(&mut joined);
+        }
+        made
+    }
+}
+
+fn units(fact: &Fact) -> Vec<Sym> {
+    let mut all: Vec<Sym> = Vec::new();
+    for leg in &fact.legs { if !all.contains(&leg.unit) { all.push(leg.unit); } }
+    all
+}
+
+fn net(run: &mut Vec<Cell>, cell: Cell) {
+    for old in run.iter_mut() {
+        if old.spot == cell.spot {
+            old.left += cell.left;
+            return;
+        }
+    }
+    run.push(cell);
+}

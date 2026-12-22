@@ -1,0 +1,116 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Names, Sym};
+use wire::{R, Sheet};
+use crate::read::{Rows, moment, whole, word};
+
+pub struct Leg {
+    pub group: Sym,
+    pub again: bool,
+    pub line: i64,
+    pub account: Sym,
+    pub unit: Sym,
+    pub amount: i128,
+    pub order: Sym,
+    pub base: Sym,
+    pub pilot: Sym,
+    pub root: i64,
+}
+
+pub struct Fact {
+    pub id: Sym,
+    pub seq: i64,
+    pub at: i64,
+    pub received: i64,
+    pub witness: Sym,
+    pub also: Sym,
+    pub kind: Sym,
+    pub pilot: Sym,
+    pub order: Sym,
+    pub base: Sym,
+    pub place: Sym,
+    pub line: Option<usize>,
+    pub legs: Vec<Leg>,
+}
+
+pub struct Facts {
+    pub all: Vec<Fact>,
+    pub number: BTreeMap<Sym, usize>,
+    pub received: BTreeMap<i64, i64>,
+    pub snapshot: i64,
+}
+
+const NO_BOOKS: [&str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"];
+
+pub fn seq(id: &str) -> i64 {
+    let from = id.rfind(|c: char| !c.is_ascii_digit()).map(|at| at + 1).unwrap_or(0);
+    id[from..].parse::<i64>().unwrap_or(0)
+}
+
+impl Facts {
+    pub fn read(rows: &Rows, names: &mut Names) -> R<Facts> {
+        let mut sheet = Sheet::new();
+        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), received: BTreeMap::new(), snapshot: moment(sheet.read(rows.first("export"))?, "snapshot_ms") };
+        for line in rows.all("game_facts") {
+            let row = sheet.read(line)?;
+            facts.received.insert(moment(row, "seq"), moment(row, "received_at_ms"));
+        }
+        for (at, line) in rows.all("events").iter().enumerate() {
+            let row = sheet.read(line)?;
+            let id = names.intern(word(row, "event_id"));
+            let own = facts.open(names, id, id, moment(row, "at_ms"));
+            let place = ["base_id", "poi_id", "system_id"].iter().map(|key| word(row, key)).find(|name| !name.is_empty()).unwrap_or("");
+            let fact = &mut facts.all[own];
+            fact.line = Some(at);
+            fact.kind = names.intern(word(row, "kind"));
+            fact.pilot = names.intern(word(row, "pilot_id"));
+            fact.order = names.intern(word(row, "order_id"));
+            fact.base = names.intern(word(row, "base_id"));
+            fact.place = names.intern(place);
+        }
+        for line in rows.all("postings") { facts.post(sheet.read(line)?, names); }
+        let all = &mut facts.all;
+        all.sort_by_key(|fact| (fact.at, fact.seq, fact.id));
+        for (at, fact) in all.iter_mut().enumerate() {
+            facts.number.insert(fact.id, at);
+            fact.legs.sort_by_key(|leg| (leg.again, leg.group, leg.unit, leg.line));
+        }
+        Ok(facts)
+    }
+
+    fn post(&mut self, row: wire::View, names: &mut Names) {
+        if NO_BOOKS.contains(&word(row, "basis")) { return; }
+        let group = word(row, "group_id");
+        let (head, tail) = group.split_once('|').unwrap_or((group, ""));
+        let id = names.intern(head);
+        let source = head.rfind("postgres:").map(|at| &head[at..]).filter(|_| head.starts_with("postgres:") || head.starts_with("station-storage:"));
+        let witness = source.map(|id| names.intern(id)).unwrap_or(NONE);
+        let own = self.open(names, id, witness, moment(row, "at_ms"));
+        let root = word(row, "suspense_root_id");
+        let leg = Leg {
+            group: names.intern(group), again: tail.starts_with('v') || head.starts_with("late:"), line: moment(row, "line_no"),
+            account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
+            order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
+            root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0),
+        };
+        let fact = &mut self.all[own];
+        if tail.starts_with("postgres:") { fact.also = names.intern(tail); }
+        fact.order = fact.order.or(leg.order);
+        fact.base = fact.base.or(leg.base);
+        fact.place = fact.place.or(leg.base);
+        fact.pilot = fact.pilot.or(leg.pilot);
+        fact.legs.push(leg);
+    }
+
+    fn open(&mut self, names: &Names, id: Sym, witness: Sym, at: i64) -> usize {
+        if let Some(own) = self.number.get(&id) { return *own; }
+        let received = if witness.is_none() { self.snapshot } else { self.heard(names, witness) };
+        self.all.push(Fact {
+            id, seq: seq(names.text(id)), at, received: received.max(at), witness, also: NONE, kind: NONE, pilot: NONE, order: NONE, base: NONE, place: NONE,
+            line: None, legs: Vec::new(),
+        });
+        self.number.insert(id, self.all.len() - 1);
+        self.all.len() - 1
+    }
+
+    pub fn heard(&self, names: &Names, id: Sym) -> i64 { self.received.get(&seq(names.text(id))).copied().unwrap_or(self.snapshot) }
+}
