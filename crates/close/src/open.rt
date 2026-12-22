@@ -4,6 +4,7 @@ use ledger::model::{Basis, Entry, NONE, NOWHERE, Sym};
 use ledger::write::{big, clock, maybe};
 use wire::{J, obj, s};
 use crate::frame::{Frame, ends, good, places};
+use crate::later::Later;
 use crate::lines::top;
 use crate::trust::real;
 use crate::values::{number, share};
@@ -46,6 +47,7 @@ pub struct Open {
     pub evidence: Option<u64>,
     pub runs: u64,
     pub idle: u64,
+    pub came: i128,
     pub late: i128,
     pub renewed: i128,
     pub cost: Option<i128>,
@@ -53,13 +55,21 @@ pub struct Open {
     pub ages: [i128; 5],
     pub pieces: Vec<usize>,
     pub rests: Vec<usize>,
-    parts: Vec<(usize, i128)>,
+    parts: Vec<Piece>,
+}
+
+struct Piece {
+    at: usize,
+    amount: i128,
+    came: i128,
+    late: bool,
 }
 
 pub struct Root {
     pub at: usize,
     pub index: usize,
     pub rest: i128,
+    pub came: i128,
     pub inward: bool,
     pub open: usize,
     pub end: usize,
@@ -144,7 +154,7 @@ pub fn errands(f: &Frame) -> BTreeMap<Sym, Sym> {
 
 fn flip(kind: &'static str) -> &'static str { if kind == OURS { THEIRS } else if kind == THEIRS { OURS } else { kind } }
 
-pub fn roots(f: &Frame, now: &View) -> Vec<Root> {
+pub fn roots(f: &Frame, now: &View, later: &Later) -> Vec<Root> {
     let mut cleared: BTreeMap<Sym, i128> = BTreeMap::new();
     for at in 0..f.order.len() {
         if !now.visible(at) { continue; }
@@ -158,16 +168,17 @@ pub fn roots(f: &Frame, now: &View) -> Vec<Root> {
             let (from, to) = (m.from as usize, m.to as usize);
             let inward = f.open(from);
             if !m.clears.is_none() || inward == f.open(to) { continue; }
-            let used = match f.j.names.find(&format!("{}:{index}", f.text(e.id))) { Some(key) => cleared.get(&key).copied().unwrap_or(0), None => 0 };
-            let rest = m.amount as i128 - used;
+            let key = f.j.names.find(&format!("{}:{index}", f.text(e.id)));
+            let rest = m.amount as i128 - key.and_then(|key| cleared.get(&key)).copied().unwrap_or(0);
             let (open, end) = if inward { (from, to) } else { (to, from) };
-            if rest > 0 { out.push(Root { at, index, rest, inward, open, end }); }
+            if rest <= 0 { continue; }
+            out.push(Root { at, index, rest, came: later.cleared(key, rest), inward, open, end });
         }
     }
     out
 }
 
-pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> (Vec<Open>, Settled) {
+pub fn gather(f: &Frame, now: &View, roots: &[Root], later: &mut Later) -> (Vec<Open>, Settled) {
     let mut shelf = Shelf::new(f);
     let since = now.period.to.saturating_sub(f.p.limits.idle);
     for at in 0..f.order.len() { if now.visible(at) { shelf.read(f, at, since); } }
@@ -182,10 +193,15 @@ pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> (Vec<Open>, Settled) {
         let lot = f.cell(cell).at.lot;
         let told = if strict(f, cell, normal) { shelf.shown.get(&lot) } else { shelf.lots.get(&lot) };
         if let Some(parts) = shelf.parts.get(&cell) { for (key, part) in parts { row.take(f, now, *key, part.amount.abs(), part.seen.max(told.copied())); } }
-        if row.renewed > 0 { for list in [&mut row.pieces, &mut row.rests] { list.sort(); list.dedup(); } }
+        if row.renewed > 0 {
+            row.pieces.sort();
+            row.pieces.dedup();
+        }
+        if !row.wrong && RESTS.contains(&row.kind) { row.settle(later.came(f, cell, row.amount)); }
         out.push(row);
     }
     out.extend(unexplained(f, now, roots));
+    for row in out.iter_mut() { row.wait(); }
     (out, shelf.paid)
 }
 
@@ -203,6 +219,7 @@ fn unexplained(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
         let row = sides.entry((f.key(root.open), !root.inward)).or_insert_with(|| Open::new(if root.inward { FOUND } else { MISSING }, root.open, false));
         let e = f.entry(root.at);
         row.take(f, now, (e.effective.unwrap_or(0), root.at as u32), root.rest, if outside(f, e) { e.effective } else { None });
+        if let Some(piece) = row.parts.last_mut() { piece.came = root.came; }
     }
     sides.into_values().collect()
 }
@@ -211,22 +228,43 @@ fn strict(f: &Frame, cell: usize, kind: &str) -> bool { matches!(kind, OURS | CL
 
 impl Open {
     fn new(kind: &'static str, cell: usize, wrong: bool) -> Open {
-        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, cost: None, gone: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new(), parts: Vec::new() }
+        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, came: 0, late: 0, renewed: 0, cost: None, gone: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new(), parts: Vec::new() }
     }
 
     pub fn past(&self) -> bool { self.late > 0 }
 
     fn spent(&self) -> Option<i128> { if self.cost.is_some() { Some(self.gone) } else { None } }
 
-    pub fn newest(&self, amount: i128) -> Vec<(usize, i128)> {
-        let mut settled = self.amount - amount;
+    pub fn slice(&self, skip: i128, most: i128) -> Vec<(usize, i128)> {
+        let (mut before, mut left) = (skip, most);
         let mut out = Vec::new();
-        for (at, part) in &self.parts {
-            let gone = settled.min(*part);
-            settled -= gone;
-            if *part > gone { out.push((*at, *part - gone)); }
+        for piece in &self.parts {
+            let gone = before.min(piece.amount);
+            before -= gone;
+            let part = (piece.amount - gone).min(left);
+            left -= part;
+            if part > 0 { out.push((piece.at, part)); }
         }
         out
+    }
+
+    fn settle(&mut self, came: i128) {
+        let mut left = came;
+        for piece in self.parts.iter_mut() {
+            piece.came = piece.amount.min(left);
+            left -= piece.came;
+        }
+    }
+
+    fn wait(&mut self) {
+        for piece in &self.parts {
+            self.came += piece.came;
+            if !piece.late || piece.came == piece.amount { continue; }
+            self.late += piece.amount - piece.came;
+            self.rests.push(piece.at);
+        }
+        self.rests.sort();
+        self.rests.dedup();
     }
 
     fn take(&mut self, f: &Frame, now: &View, (since, at): Key, part: i128, seen: Option<u64>) {
@@ -240,12 +278,9 @@ impl Open {
         if runs < self.runs { (self.runs, self.idle, self.evidence) = (runs, idle, shown); }
         if self.since.is_none() || self.since > Some(booked) { self.since = Some(booked); }
         self.amount += part;
-        self.parts.push((at, part));
+        self.parts.push(Piece { at, amount: part, came: 0, late: RESTS.contains(&self.kind) && !self.wrong && idle > f.p.limits.idle });
         self.ages[bucket(now.period.to, Some(since))] += part;
         if self.pieces.last() != Some(&at) { self.pieces.push(at); }
-        if !RESTS.contains(&self.kind) || self.wrong || idle <= f.p.limits.idle { return; }
-        self.late += part;
-        if self.rests.last() != Some(&at) { self.rests.push(at); }
     }
 }
 
@@ -484,7 +519,7 @@ fn folded(f: &Frame, now: &View, part: &[&Open]) -> J {
     row.extend([("amount", big(part.iter().map(|o| o.amount).sum::<i128>())), ("wrongSide", J::Bool(first.wrong)), ("sinceMs", clock(since)),
         ("ageMs", age(now.period.to, since)), ("dueMs", J::Null), ("evidenceMs", J::Null), ("runsFromMs", clock(part.iter().map(|o| o.runs).min())),
         ("idleMs", clock(part.iter().map(|o| o.idle).max())),
-        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("renewed", big(part.iter().map(|o| o.renewed).sum::<i128>())),
+        ("came", big(part.iter().map(|o| o.came).sum::<i128>())), ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("renewed", big(part.iter().map(|o| o.renewed).sum::<i128>())),
         ("cost", number(part.iter().filter_map(|o| o.cost).reduce(|a, b| a + b))), ("pastCost", number(part.iter().filter_map(|o| o.spent()).reduce(|a, b| a + b))), ("count", J::Null), ("entries", J::Arr(Vec::new())),
         ("merged", big(part.len() as i128))]);
     obj(row)
@@ -495,7 +530,7 @@ fn show(f: &Frame, now: &View, o: &Open) -> J {
     let mut row = vec![("kind", s(o.kind)), ("line", s(f.class(o.cell).line)), ("account", maybe(f.j, c.account)), ("unit", maybe(f.j, c.unit))];
     row.extend(places(f, c.at));
     row.extend([("amount", big(o.amount)), ("wrongSide", J::Bool(o.wrong)), ("sinceMs", clock(o.since)), ("ageMs", age(now.period.to, o.since)),
-        ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("runsFromMs", clock(Some(o.runs))), ("idleMs", clock(Some(o.idle))), ("past", J::Bool(o.past())),
+        ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("runsFromMs", clock(Some(o.runs))), ("idleMs", clock(Some(o.idle))), ("came", big(o.came)), ("past", J::Bool(o.past())),
         ("pastAmount", big(o.late)), ("renewed", big(o.renewed)), ("cost", number(o.cost)), ("pastCost", number(o.spent()))]);
     row.extend(ids(f, &o.pieces));
     obj(row)

@@ -95,8 +95,8 @@ fn holds<'a>(check: &mut Check, row: &'a J, books: &mut Books<'a>) -> R<()> {
     let unpaid = rows(row, "unpaid")?;
     for part in unpaid { check.same(&format!("{party}:{}:fair", word(part, "line")?), yes(0 <= num(part, "fair")? && num(part, "fair")? <= num(part, "amount")? && num(part, "amount")? > 0), 1); }
     check.same(&format!("{party}:unpaid"), yes(sum(unpaid, "amount")? <= billed), 1);
-    let (all, money, above) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?);
-    check.same(&format!("{party}:paid"), yes(0 <= money && money <= all && above >= 0), 1);
+    let (all, money, above, soon) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?, num(row, "paidAboveMoney")?);
+    check.same(&format!("{party}:paid"), yes(0 <= money && money <= all && 0 <= soon && soon <= above), 1);
     Ok(())
 }
 
@@ -117,10 +117,10 @@ fn owes<'a>(row: &'a J, steady: &BTreeMap<&str, bool>, trees: &[(&str, &str, BTr
 
 fn paid<'a>(row: &'a J) -> R<Reach<'a>> {
     let mut out = Reach::new();
-    let (all, money, above) = (num(row, "paidIn")?, num(row, "paidInMoney")?, num(row, "paidAbove")?);
+    let (all, above) = (num(row, "paidIn")?, num(row, "paidAbove")?);
     out.late = all + above;
     out.lows.insert("solvent".to_string(), all + above);
-    out.lows.insert("pays-debts".to_string(), money + above);
+    out.lows.insert("pays-debts".to_string(), num(row, "paidInMoney")? + num(row, "paidAboveMoney")?);
     out.lines.insert("contributed", all);
     out.lines.insert("borrowings", all + above);
     Ok(out)

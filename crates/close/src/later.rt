@@ -1,0 +1,67 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{Basis, Move, Sym};
+use crate::frame::{Frame, Stage, ends};
+use crate::open::{CLAIMED, FOUND, MISSING, OURS, TIED, WORK, kind};
+use crate::trust::real;
+use crate::view::View;
+
+pub struct Later {
+    fell: BTreeMap<usize, i128>,
+    again: BTreeMap<(Sym, Sym), i128>,
+    cleared: BTreeMap<Sym, i128>,
+}
+
+pub fn after(f: &Frame, now: &View, at: usize) -> bool {
+    let e = f.entry(at);
+    now.stages[at] == Stage::Hidden && e.effective.is_some_and(|time| time > now.period.to) && e.admitted.is_some_and(|told| told <= now.period.known)
+}
+
+fn recorded(f: &Frame, now: &View, at: usize) -> bool { f.links(at).into_iter().any(|link| f.shown(link) && (now.stages[link] != Stage::Hidden || after(f, now, link))) }
+
+fn settles(f: &Frame, cell: usize, other: usize) -> bool {
+    match kind(f, cell) {
+        Some(OURS | TIED) => real(f, other) && kind(f, other) != kind(f, cell),
+        Some(MISSING) => real(f, other),
+        Some(CLAIMED | WORK | FOUND) => true,
+        _ => false,
+    }
+}
+
+fn dealt(f: &Frame, cell: usize) -> bool { match kind(f, cell) { Some(OURS) => true, Some(TIED) => !f.cell(cell).at.party.is_none(), _ => false } }
+
+impl Later {
+    pub fn new(f: &Frame, now: &View) -> Later {
+        let mut out = Later { fell: BTreeMap::new(), again: BTreeMap::new(), cleared: BTreeMap::new() };
+        for at in 0..f.order.len() { if after(f, now, at) { out.read(f, at, recorded(f, now, at)); } }
+        for (cell, amount) in &out.fell { if *amount < 0 && dealt(f, *cell) { *out.again.entry((f.cell(*cell).at.party, f.cell(*cell).unit)).or_insert(0) -= *amount; } }
+        out
+    }
+
+    fn read(&mut self, f: &Frame, at: usize, shown: bool) {
+        for m in &f.entry(at).moves {
+            let sure = shown && m.basis != Basis::Asserted;
+            if sure && !m.clears.is_none() { self.clear(f, m); }
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let fall = if f.class(cell).element == Element::In { delta } else { -delta };
+                if (sure || fall < 0) && settles(f, cell, other) { *self.fell.entry(cell).or_insert(0) += fall; }
+            }
+        }
+    }
+
+    fn clear(&mut self, f: &Frame, m: &Move) {
+        let to = m.to as usize;
+        if f.open(to) || real(f, to) { *self.cleared.entry(m.clears).or_insert(0) += m.amount as i128; }
+    }
+
+    pub fn came(&mut self, f: &Frame, cell: usize, most: i128) -> i128 {
+        let fell = self.fell.get(&cell).copied().unwrap_or(0).max(0);
+        if fell == 0 || !dealt(f, cell) { return fell.min(most); }
+        let again = self.again.entry((f.cell(cell).at.party, f.cell(cell).unit)).or_insert(0);
+        let returned = fell.min(*again);
+        *again -= returned;
+        (fell - returned).min(most)
+    }
+
+    pub fn cleared(&self, key: Option<Sym>, most: i128) -> i128 { key.and_then(|key| self.cleared.get(&key)).copied().unwrap_or(0).min(most) }
+}

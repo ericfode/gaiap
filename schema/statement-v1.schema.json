@@ -355,7 +355,7 @@
       "additionalProperties": false,
       "required": ["activity", "line", "element", "amount", "in", "out", "prior", "basis", "evidenced", "count", "entries", "detail"],
       "properties": {
-        "activity": {"enum": ["operating", "investing", "financing", "unidentified"]},
+        "activity": {"enum": ["operating", "investing", "financing", "unidentified", "brought-in"]},
         "line": {"allOf": [{"anyOf": [{"$ref": "#/$defs/balance-line"}, {"$ref": "#/$defs/performance-line"}]}, {"not": {"enum": ["cash", "restricted"]}}]},
         "element": {"enum": ["asset", "liability", "equity", "revenue", "expense"]},
         "amount": {"$ref": "#/$defs/signed"},
@@ -954,7 +954,7 @@
     "trust": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["party", "kind", "owes", "rest", "unpaid", "paidIn", "paidInMoney", "paidAbove", "count", "entries"],
+      "required": ["party", "kind", "owes", "rest", "unpaid", "paidIn", "paidInMoney", "paidAbove", "paidAboveMoney", "count", "entries"],
       "properties": {
         "party": {"$ref": "#/$defs/name-or-none"},
         "kind": {"enum": ["related", "unknown"]},
@@ -986,6 +986,7 @@
         "paidIn": {"$ref": "#/$defs/count"},
         "paidInMoney": {"$ref": "#/$defs/count"},
         "paidAbove": {"$ref": "#/$defs/count"},
+        "paidAboveMoney": {"$ref": "#/$defs/count"},
         "count": {"$ref": "#/$defs/count"},
         "entries": {"$ref": "#/$defs/entries"}
       }
@@ -1120,7 +1121,7 @@
       "additionalProperties": false,
       "required": [
         "kind", "line", "account", "unit", "place", "item", "lot", "purpose", "actor", "party", "amount", "wrongSide", "sinceMs", "ageMs", "dueMs", "evidenceMs",
-        "runsFromMs", "idleMs", "past", "pastAmount", "renewed", "cost", "pastCost", "count", "entries"
+        "runsFromMs", "idleMs", "came", "past", "pastAmount", "renewed", "cost", "pastCost", "count", "entries"
       ],
       "properties": {
         "kind": {
@@ -1146,6 +1147,7 @@
         "evidenceMs": {"$ref": "#/$defs/count-or-none"},
         "runsFromMs": {"$ref": "#/$defs/count"},
         "idleMs": {"$ref": "#/$defs/count"},
+        "came": {"$ref": "#/$defs/count"},
         "past": {"$ref": "#/$defs/flag"},
         "pastAmount": {"$ref": "#/$defs/count"},
         "renewed": {"$ref": "#/$defs/count"},

@@ -185,9 +185,11 @@ fn ages(doc: &J) -> R<Check> {
         check.same(&format!("{own}:age"), maybe(row, "ageMs")?.unwrap_or(-1), since.map(|time| (end - time).max(0)).unwrap_or(-1));
         let (runs, idle, amount, late) = (num(row, "runsFromMs")?, num(row, "idleMs")?, num(row, "amount")?, num(row, "pastAmount")?);
         check.same(&format!("{own}:idle"), idle, (end - runs).max(0));
-        let past = RESTS.contains(&word(row, "kind")?) && !row.at("wrongSide")?.flag()? && idle > still;
-        check.same(&format!("{own}:past"), yes(row.at("past")?.flag()?), yes(past));
-        check.same(&format!("{own}:past-part"), yes(if past { 0 < late && late <= amount } else { late == 0 }), 1);
+        let (came, rests) = (num(row, "came")?, RESTS.contains(&word(row, "kind")?) && !row.at("wrongSide")?.flag()?);
+        let past = rests && idle > still;
+        check.same(&format!("{own}:came"), yes(0 <= came && came <= amount && (came == 0 || rests && num(period, "knownByMs")? > end)), 1);
+        check.same(&format!("{own}:past"), yes(row.at("past")?.flag()?), yes(late > 0));
+        check.same(&format!("{own}:past-part"), yes(0 <= late && late <= amount - came && if past { late > 0 || came > 0 } else { late == 0 }), 1);
         let renewed = num(row, "renewed")?;
         check.same(&format!("{own}:renewed"), yes(renewed == 0 || word(row, "line")? == "loans" && 0 < renewed && renewed <= amount), 1);
         let goods = word(row, "kind")? == "tied-up" && word(row, "unit")?.starts_with("item:");
@@ -198,7 +200,7 @@ fn ages(doc: &J) -> R<Check> {
         let from = seen.or(if alone && renewed == 0 { since } else { None });
         if let Some(from) = from { check.same(&format!("{own}:runs-from"), runs, match due { Some(due) => due.min(from + FAR as i128), None => from }); }
         if due.is_none() { check.same(&format!("{own}:not-before"), yes(since.is_some_and(|time| time <= runs)), yes(renewed == 0 || seen.is_some())); }
-        if alone && past && renewed == 0 { check.same(&format!("{own}:past-whole"), late, amount); }
+        if alone && past && renewed == 0 { check.same(&format!("{own}:past-whole"), late, amount - came); }
         if due.is_none() && since.is_some_and(|time| end - time <= still) { check.same(&format!("{own}:past-renewed"), yes(late <= renewed), 1); }
     }
     for row in rows(doc, "values")? {

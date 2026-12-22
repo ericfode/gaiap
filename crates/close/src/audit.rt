@@ -464,16 +464,19 @@ fn identified(doc: &J) -> R<Check> {
     }
     check.same("opening", opening, line_of(doc, "equity", "unidentified", "opening")?);
     check.main("closing", closing, line_of(doc, "equity", "unidentified", "closing")?);
-    let (mut items, mut doubted) = ([0; 2], [0; 2]);
+    let (mut items, mut doubted, mut back) = ([0; 2], [0; 2], 0);
     for row in rows(doc, "open")? {
-        if word(row, "line")? == "unidentified" { items[(word(row, "kind")? == "missing") as usize] += num(row, "amount")?; }
+        if word(row, "line")? != "unidentified" { continue; }
+        let missing = word(row, "kind")? == "missing";
+        items[missing as usize] += num(row, "amount")?;
+        if missing { back += num(row, "came")?; }
     }
     for row in rows(doc, "doubts")? {
         match word(row, "kind")? { "unidentified-receipt" => doubted[0] += num(row, "amount")?, "unidentified-payment" | "missing-goods" => doubted[1] += num(row, "amount")?, _ => {} }
     }
     for (i, side) in ["in", "out"].iter().enumerate() {
         check.same(&format!("{side}:items"), told[i], items[i]);
-        check.same(&format!("{side}:doubts"), told[i], doubted[i]);
+        check.same(&format!("{side}:doubts"), if i == 0 { told[i] } else { told[i] - back }, doubted[i]);
     }
     Ok(check)
 }

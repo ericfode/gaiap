@@ -297,12 +297,15 @@ class Judged(Lists, Lately, Dearly, Trusting, Deals, Close):
             place = r.open.place or r.end.place
             kind = "unidentified-receipt" if r.inward else "missing-goods" if of(r.end).line in ("stock", "plant") else "unidentified-payment"
             about = {"place": place, "item": r.open.item, "lot": r.open.lot, "purpose": r.entry.at["purpose"], "party": r.entry.at["party"]}
+            rest = r.rest if r.inward else r.rest - min(r.rest, self.afterwards()[2][f"{r.entry.id}:{r.index}"])
+            if not rest:
+                continue
             d = groups.setdefault((ORDER.index(kind), *about.values()), Doubt(kind, **about))
-            d.amount += r.rest
-            d.touch(BY_CODE["equity:unidentified"].at, r.rest)
+            d.amount += rest
+            d.touch(BY_CODE["equity:unidentified"].at, rest)
             d.saw(r.entry)
-            income = (0, r.rest) if r.inward else (-r.rest, 0)
-            claim = (-r.rest, 0) if r.inward else (0, r.rest)
+            income = (0, rest) if r.inward else (-rest, 0)
+            claim = (-rest, 0) if r.inward else (0, rest)
             for v in self.named(about["purpose"], place) if r.entry.effective > self.now.start else self.orders(about["purpose"]):
                 d.push(v, *income)
             d.push("solvent", *claim)

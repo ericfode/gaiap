@@ -13,7 +13,8 @@ Rest = collections.namedtuple("Rest", "line cells amount entries")
 class Party:
     def __init__(self):
         self.owes, self.came, self.rests, self.bills, self.losses = collections.Counter(), collections.Counter(), [], collections.defaultdict(list), []
-        self.paid = self.money = self.above = 0
+        self.paid = self.money = self.above = self.soon = 0
+        self.after = collections.Counter()
         self.trail, self.late = [], []
 
     def rest(self):
@@ -23,12 +24,18 @@ class Party:
         return sum(amount for _, amount in self.bills.get(start, []))
 
 
-def without_oldest(parts, gone):
-    for e, amount in parts:
-        less = min(gone, amount)
-        gone -= less
-        if amount > less:
-            yield e, amount - less
+def oldest_first(parts, *sizes):
+    out, parts = [], list(parts)
+    for size in sizes:
+        out.append([])
+        while size and parts:
+            e, amount = parts.pop(0)
+            part = min(size, amount)
+            out[-1].append((e, part))
+            size -= part
+            if amount > part:
+                parts.insert(0, (e, amount - part))
+    return out
 
 
 class Trusting:
@@ -63,14 +70,7 @@ class Trusting:
         return dict(sorted(told.items(), key=lambda x: (self.kind_of(x[0]) == "unknown", x[0])))
 
     def what_they_owe(self, out):
-        fell, again, less = collections.Counter(), collections.Counter(), collections.Counter()
-        for e in self.now.later:
-            for m in e.moves:
-                for (c, d), other in zip(ends(m), (m.b, m.a)):
-                    if self.rests_on_them(c) and self.solid(other):
-                        fell[c] -= d
-        for c, amount in fell.items():
-            again[c.party, c.unit] += max(0, -amount)
+        less = collections.Counter()
         for c in self.book.cells:
             if of(c).code == "asset:allowance":
                 less[c.lot, c.party] -= self.now.last[c]
@@ -83,10 +83,7 @@ class Trusting:
                 given_up = min(left, max(0, less[c.lot, c.party]))
                 less[c.lot, c.party] -= given_up
                 left -= given_up
-            back = max(0, fell[c])
-            returned = min(back, again[c.party, c.unit])
-            again[c.party, c.unit] -= returned
-            came = min(back - returned, left)
+            came = min(o.came, left)
             row, goods = out[c.party], of(c).element == "held"
             cells, units = self.cost_cells(c) if goods else ([c], 1)
             cost = sum(self.now.last[x] for x in cells)
@@ -94,8 +91,10 @@ class Trusting:
             line = "stock" if goods else of(c).line
             row.owes[line] += worth(left)
             row.came[line] += worth(left) - worth(left - came)
-            parts = list(without_oldest(o.parts, o.amount - left + came))
+            _, later, parts = oldest_first(o.parts, o.amount - left, came, left - came)
             row.trail += parts
+            for e, amount in [] if goods else later:
+                row.after[self.book.starts[e.id]] += amount
             for e, amount in [] if goods else parts:
                 row.bills[self.book.starts[e.id]].append((c, amount))
             if worth(left - came):
@@ -114,8 +113,9 @@ class Trusting:
         for party, (whole, money, seen) in levels.items():
             if whole:
                 row = out[party]
-                with_them = sum(row.owed(start) for start in {self.book.starts[e.id] for e, _ in seen})
-                row.paid, row.money = max(0, whole - with_them), max(0, min(whole, money) - with_them)
+                starts = {self.book.starts[e.id] for e, _ in seen}
+                with_them, later = sum(map(row.owed, starts)), sum(row.after[start] for start in starts)
+                row.paid, row.money = max(0, whole - with_them), max(0, min(whole, money) - with_them - later)
                 if row.paid:
                     row.trail += seen
                     row.late += [e for e, _ in seen]
@@ -137,10 +137,12 @@ class Trusting:
                     out[party].losses.append(Loss(whole, self.friendly(first), line, place, purpose, part, max(0, part - above), out[party].bills[start]))
             if whole == (first.effective > self.now.start):
                 continue
-            above = min(sum(x for _, _, x in pieces) - owed, self.arrived(party, start, price))
-            if above > 0:
-                out[party].above += above
-                out[party].trail.append((first, above))
+            above, before = max(0, sum(x for _, _, x in pieces) - owed), self.arrived(party, start, price)
+            back = min(above, before + (out[party].after[start] if party in out else 0))
+            if back > 0:
+                out[party].above += back
+                out[party].soon += min(above, before)
+                out[party].trail.append((first, back))
                 out[party].late.append(first)
 
     def arrived(self, party, start, price):
@@ -164,7 +166,7 @@ class Trusting:
                         "owes": [{"line": line, "amount": str(row.owes[line]), "came": str(row.came[line])} for line in sorted(row.owes, key=order) if row.owes[line]], "rest": str(row.rest()),
                         "unpaid": [{"line": CHART[at].line, "place": word(place), "purpose": word(purpose), "amount": str(amount), "fair": str(fair)}
                                    for (at, place, purpose), (amount, fair) in sorted(unpaid.items())],
-                        "paidIn": str(row.paid), "paidInMoney": str(row.money), "paidAbove": str(row.above), **followed(row.trail)})
+                        "paidIn": str(row.paid), "paidInMoney": str(row.money), "paidAbove": str(row.above), "paidAboveMoney": str(row.soon), **followed(row.trail)})
         return out
 
     def drawn(self, owed, amount):
@@ -203,7 +205,7 @@ class Trusting:
 
     def may_go_back(self, d, row):
         d.push("solvent", -row.paid - row.above, 0)
-        d.push("pays-debts", -row.money - row.above, 0)
+        d.push("pays-debts", -row.money - row.soon, 0)
         d.touch(line_at("contributed"), row.paid)
         d.touch(line_at("borrowings"), row.paid + row.above)
         d.saw(*row.late)

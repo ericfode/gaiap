@@ -1410,6 +1410,38 @@ def no_record():
                 "doubts/suspected-repeat|-|-|-|-|-/entries/0": "rent-2", "notes/suspected-repeat|-|-|-/count": 1})]
 
 
+@case
+def paid_by_the_cutoff():
+    purse, parties = "asset:cash place=treasury", [*PARTIES, {"id": "pilot-5", "kind": "related"}]
+    vega = {"lot": "bill-1", "party": "vega"}
+    sold = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 8000, "aurora")),
+            entry("sell", "sell", DAY, [mv(20000, "cr", "revenue:goods item=plate", "asset:receivable"), mv(8000, "cr", "asset:stock item=plate lot=-", "expense:goods item=plate", "allocated"),
+                                        mv(10, "item:plate", "held:free lot=-", "out:sold")], place="aurora", **vega),
+            count("count-cash", 14, 100000, "cr", "treasury")]
+    paid = lambda **more: entry("paid", "receive", 15 * DAY, [mv(15000, "cr", "asset:receivable", purse)], **vega, **more)
+    lent = entry("lent", "lend", 15 * DAY, [mv(15000, "cr", purse, "asset:lent")], lot="loan-1", party="vega")
+    rules = policy(14 * DAY, known=16 * DAY, start=7 * DAY, places=PLACES, parties=parties)
+    row, doubt = "open/owed-to-us|receivables|bill-1|vega/", "doubts/sits-still|-|-|-|vega|bill-1/"
+    waits = lambda came: {"position/receivables/closing": 20000, row + "amount": 20000, row + "came": came, row + "pastAmount": 20000 - came, row + "past": True,
+                          doubt + "amount": 20000 - came, "verdicts/earned/value": 0, "verdicts/earned/low": came - 20000, "verdicts/solvent/value": 120000,
+                          "verdicts/solvent/low": 100000 + came, "verdicts/pays-debts/value": 100000}
+    ship = "asset:plant item=hauler lot=ship-1"
+    friend = {"lot": "bill-1", "party": "pilot-5"}
+    dear = [entry("open", "open", 0, cash(10000) + [mv(8000, "cr", "equity:opening", ship + " place=aurora"), mv(1, "item:hauler", "in:opening lot=ship-1 place=aurora", "held:service lot=ship-1 place=aurora"),
+                                                    mv(30000, "cr", "liability:borrowed lot=loan-1 party=kestrel", "equity:opening")]),
+            entry("sell", "sell", 7 * DAY - HOUR, [mv(8000, "cr", ship, "asset:receivable"), mv(42000, "cr", "revenue:gain item=hauler lot=ship-1", "asset:receivable"),
+                                                   mv(1, "item:hauler", "held:service lot=ship-1", "out:sold lot=ship-1")], place="aurora", **friend),
+            entry("paid", "receive", 7 * DAY + HOUR, [mv(50000, "cr", "asset:receivable", purse)], **friend), count("count-cash", 7, 10000, "cr", "treasury")]
+    asked = policy(7 * DAY, known=8 * DAY, places=PLACES, parties=parties, quotes=[quote("hauler", "aurora", "bid", 9000, 1, 7)])
+    owes = "trust/pilot-5/"
+    return [("part", [*sold, paid()], rules, waits(15000)), ("only-said", [*sold, paid(evidence=[])], rules, waits(0)), ("lent-again", [*sold, paid(), lent], rules, waits(0)),
+            ("dear-ship", dear, asked, {
+                owes + "owes/receivables/amount": 50000, owes + "owes/receivables/came": 50000, owes + "rest": 0, owes + "paidAbove": 50000 - 9000, owes + "paidAboveMoney": 0,
+                "doubts/friend-paid|-|-|-|pilot-5/amount": 41000, "doubts/friend-owes|-|-|-|pilot-5": None, "result/withoutFriends": 42000 - 42000, "verdicts/pays:place:aurora/low": 42000 - 41000,
+                "verdicts/earned/value": 42000, "verdicts/earned/low": 42000, "verdicts/solvent/value": 10000 + 50000 - 30000, "verdicts/solvent/low": 30000 - 41000,
+                "verdicts/pays-debts/value": -20000, "verdicts/pays-debts/low": -20000})]
+
+
 def files():
     out = {}
     for name, make in CASES.items():

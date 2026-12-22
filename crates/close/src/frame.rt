@@ -24,6 +24,7 @@ pub struct Frame<'a> {
     heads: Vec<usize>,
     chains: Vec<u32>,
     later: BTreeMap<u32, Vec<u32>>,
+    shown: Vec<bool>,
     proven: Vec<bool>,
     related: Vec<bool>,
 }
@@ -70,7 +71,7 @@ impl<'a> Frame<'a> {
         }
         let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
         let heads = CHART.iter().map(|c| first(c)).collect();
-        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), proven: Vec::new(), related: Vec::new() };
+        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), related: Vec::new() };
         frame.link();
         frame
     }
@@ -84,20 +85,20 @@ impl<'a> Frame<'a> {
         for at in &revised { chains[*at] = chains[spots[self.entry(*at).corrects.0 as usize] as usize]; }
         for at in revised { self.later.entry(chains[at]).or_insert_with(Vec::new).push(at as u32); }
         let record = |sym: Sym| spots.get(sym.0 as usize).copied().unwrap_or(u32::MAX) == u32::MAX;
+        let shown: Vec<bool> = (0..self.order.len()).map(|at| self.entry(at).evidence.iter().any(|x| record(*x))).collect();
         let mut proven = vec![false; self.order.len()];
-        for at in 0..self.order.len() {
-            let e = self.entry(at);
-            if stage(e, &self.p.period) != Stage::Hidden && e.evidence.iter().any(|x| record(*x)) { proven[chains[at] as usize] = true; }
-        }
+        for at in 0..self.order.len() { if shown[at] && stage(self.entry(at), &self.p.period) != Stage::Hidden { proven[chains[at] as usize] = true; } }
         let tied: Vec<bool> = (0..self.j.cells.len()).map(|cell| earning(self.class(cell)) && self.dealing(cell) == RELATED).collect();
         self.related = (0..self.order.len()).map(|at| self.entry(at).moves.iter().any(|m| tied[m.from as usize] || tied[m.to as usize])).collect();
-        self.proven = proven;
+        (self.shown, self.proven) = (shown, proven);
         self.chains = chains;
     }
 
     pub fn chain(&self, at: usize) -> usize { self.chains[at] as usize }
 
     pub fn alone(&self, at: usize) -> bool { !self.later.contains_key(&self.chains[at]) }
+
+    pub fn shown(&self, at: usize) -> bool { self.shown[at] }
 
     pub fn bare(&self, at: usize) -> bool { !self.proven[self.chain(at)] }
 

@@ -235,7 +235,7 @@ impl Doubt {
 
     fn pay(&mut self, board: &Board, trust: &Trust) {
         self.push(board.solvent, Some(-trust.paid - trust.above), Some(0));
-        self.push(board.debts, Some(-trust.cash - trust.above), Some(0));
+        self.push(board.debts, Some(-trust.cash - trust.soon), Some(0));
         self.touch(line("contributed"), Some(trust.paid));
         self.touch(line("borrowings"), Some(trust.paid + trust.above));
         self.entries.extend(&trust.lately);
@@ -442,6 +442,8 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
     let (f, now) = (scene.f, scene.now);
     let mut groups: BTreeMap<(Kind, [u32; 5]), Doubt> = BTreeMap::new();
     for root in scene.roots {
+        let rest = if root.inward { root.rest } else { root.rest - root.came };
+        if rest == 0 { continue; }
         let e = f.entry(root.at);
         let own = f.cell(root.open).at;
         let place = own.place.or(f.cell(root.end).at.place);
@@ -454,10 +456,10 @@ fn unidentified(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
             (fresh.place, fresh.lot, fresh.purpose, fresh.party) = (place, own.lot, f.text(e.at.purpose).to_string(), e.at.party);
             fresh
         });
-        doubt.amount += root.rest;
-        doubt.touch(line("unidentified"), Some(root.rest));
+        doubt.amount += rest;
+        doubt.touch(line("unidentified"), Some(rest));
         doubt.seen(root.at);
-        let (down, up) = if root.inward { (0, root.rest) } else { (-root.rest, 0) };
+        let (down, up) = if root.inward { (0, rest) } else { (-rest, 0) };
         let touched = if now.during(root.at) { board.named(scene, f.text(e.at.purpose), f.text(place)) } else { board.orders(scene, f.text(e.at.purpose)) };
         for v in touched { doubt.push(v, Some(down), Some(up)); }
         doubt.push(board.solvent, Some(-up), Some(-down));

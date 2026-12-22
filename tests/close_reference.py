@@ -26,7 +26,7 @@ Move = collections.namedtuple("Move", "amount a b basis clears")
 Post = collections.namedtuple("Post", "entry move cell delta basis")
 Root = collections.namedtuple("Root", "entry index rest inward open end")
 Count = collections.namedtuple("Count", "entry time seen before after")
-Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle late renewed ages pieces rests parts cost gone")
+Open = collections.namedtuple("Open", "kind cell amount wrong since due evidence runs idle came late renewed ages pieces rests parts cost gone")
 GROUPS = {"revenue": "sales services", "support": "support grants", "cost-of-sales": "cost-of-sales",
           "operating-cost": "fuel supplies upkeep labor fees freight insurance depreciation idle-capacity waste uncollectible penalties aid-given other-costs",
           "impairment": "impairment", "loss": "casualties shrinkage", "recovery": "recoveries", "windfall": "disposal-gains",
@@ -1385,27 +1385,66 @@ class Close:
         return "owed-by-us" if of(c).element == "liability" else None
 
     @functools.lru_cache(None)
+    def afterwards(self):
+        fell, again, back = (collections.Counter() for _ in range(3))
+        for e in self.now.later:
+            known = [x for x in [*self.now.loose, *self.now.all, *self.now.later] if self.book.starts[x.id] == self.book.starts[e.id]]
+            recorded = any(proof not in self.book.by_id for x in known for proof in x.evidence)
+            for m in e.moves:
+                sure = recorded and m.basis != "asserted"
+                if sure and m.clears and (is_open(m.b) or self.solid(m.b)):
+                    back[m.clears] += m.amount
+                for (c, delta), other in zip(ends(m), (m.b, m.a)):
+                    kind, falls = self.kind(c), delta if of(c).element == "in" else -delta
+                    returns = self.solid(other) and (kind == "missing" or self.kind(other) != kind)
+                    settles = returns if kind in ("owed-to-us", "tied-up", "missing") else kind in RESTING
+                    if settles and (sure or falls < 0):
+                        fell[c] += falls
+        for c, falls in fell.items():
+            if self.held_by(c):
+                again[c.party, c.unit] += max(0, -falls)
+        return fell, again, back
+
+    def held_by(self, c):
+        return self.kind(c) == "owed-to-us" or self.kind(c) == "tied-up" and bool(c.party)
+
+    @functools.lru_cache(None)
     def waiting(self):
         return Waiting(self.now.all, self.kind, lambda c: of(c).code, self.solid, self.now.end, self.idle, sort_key)
 
     @functools.lru_cache(None)
     def opens(self):
         now, out, waiting = self.now, [], self.waiting()
+        fell, again, back = self.afterwards()
+        again = again.copy()
         once = lambda entries: sorted({e.id: e for e in entries}.values(), key=lambda e: e.key())
 
-        def finish(kind, c, wrong, due, pieces):
+        def came_back(c, amount):
+            came = max(0, fell[c])
+            if self.held_by(c):
+                gone = min(came, again[c.party, c.unit])
+                again[c.party, c.unit] -= gone
+                came -= gone
+            return min(came, amount)
+
+        def finish(kind, c, wrong, due, pieces, settled=None):
             ages, late, rests = collections.Counter(), 0, []
             cost = self.set_aside(now).get(c) if kind == "tied-up" and not wrong else None
-            for e, start, part, spoken in pieces:
+            if settled is None:
+                left, settled = came_back(c, sum(part for _, _, part, _ in pieces)) if kind in RESTING and not wrong else 0, []
+                for _, _, part, _ in pieces:
+                    settled.append(min(part, left))
+                    left -= settled[-1]
+            for (e, start, part, spoken), came in zip(pieces, settled):
                 ages[next(name for name, limit in AGES if limit is None or now.end - start < limit)] += part
-                if kind in RESTING and not wrong and now.end - runs_from(start, spoken, due) > self.idle:
-                    late += part
+                if kind in RESTING and not wrong and now.end - runs_from(start, spoken, due) > self.idle and part > came:
+                    late += part - came
                     rests.append(e)
             runs, _, evidence = min((runs_from(start, spoken, due), i, spoken) for i, (_, start, _, spoken) in enumerate(pieces))
             renewed = sum(part for e, start, part, _ in pieces if start < e.effective)
-            out.append(Open(kind, c, sum(part for _, _, part, _ in pieces), wrong, min(e.effective for e, _, _, _ in pieces), due, evidence, runs, max(now.end - runs, 0), late, renewed, ages,
+            out.append(Open(kind, c, sum(part for _, _, part, _ in pieces), wrong, min(e.effective for e, _, _, _ in pieces), due, evidence, runs, max(now.end - runs, 0), sum(settled), late, renewed, ages,
                             once(e for e, _, _, _ in pieces), once(rests), [(e, part) for e, _, part, _ in pieces], cost, share(cost or 0, late, abs(now.last[c]))))
-        for c in self.book.cells:
+        for c in sorted(self.book.cells, key=sort_key):
             kind, closing = self.kind(c), now.last[c]
             if not kind or not closing:
                 continue
@@ -1417,14 +1456,16 @@ class Close:
             mine = [r for r in self.roots() if (r.open, not r.inward) == (c, outward)]
             sums = {}
             for r in mine:
-                sums.setdefault(r.entry.id, [r.entry, 0])[1] += r.rest
-            finish("missing" if outward else "found", c, False, None, [(e, e.effective, part, e.effective if waiting.is_record(e) else None) for e, part in sums.values()])
+                row = sums.setdefault(r.entry.id, [r.entry, 0, 0])
+                row[1] += r.rest
+                row[2] += min(r.rest, back[f"{r.entry.id}:{r.index}"])
+            finish("missing" if outward else "found", c, False, None, [(e, e.effective, part, e.effective if waiting.is_record(e) else None) for e, part, _ in sums.values()], [came for _, _, came in sums.values()])
         return sorted(out, key=lambda o: (o.kind, of(o.cell).at, o.cell.unit))
 
     def open(self):
         return [{"kind": o.kind, "line": of(o.cell).line, "account": o.cell.account, "unit": o.cell.unit, **dims(o.cell), "amount": str(o.amount), "wrongSide": o.wrong,
                  "sinceMs": big(o.since), "ageMs": big(None if o.since is None else self.now.end - o.since), "dueMs": big(o.due), "evidenceMs": big(o.evidence),
-                 "runsFromMs": str(o.runs), "idleMs": str(o.idle), "past": o.late > 0, "pastAmount": str(o.late), "renewed": str(o.renewed), "cost": big(o.cost), "pastCost": None if o.cost is None else str(o.gone), "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
+                 "runsFromMs": str(o.runs), "idleMs": str(o.idle), "came": str(o.came), "past": o.late > 0, "pastAmount": str(o.late), "renewed": str(o.renewed), "cost": big(o.cost), "pastCost": None if o.cost is None else str(o.gone), "count": str(len(o.pieces)), "entries": [e.id for e in o.pieces]} for o in self.opens()]
 
     def ageing(self):
         out = []

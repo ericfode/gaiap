@@ -1,0 +1,20 @@
+{
+ "journal": "dear-ship.journal.ndjson",
+ "values": {
+  "trust/pilot-5/owes/receivables/amount": "50000",
+  "trust/pilot-5/owes/receivables/came": "50000",
+  "trust/pilot-5/rest": "0",
+  "trust/pilot-5/paidAbove": "41000",
+  "trust/pilot-5/paidAboveMoney": "0",
+  "doubts/friend-paid|-|-|-|pilot-5/amount": "41000",
+  "doubts/friend-owes|-|-|-|pilot-5": null,
+  "result/withoutFriends": "0",
+  "verdicts/pays:place:aurora/low": "1000",
+  "verdicts/earned/value": "42000",
+  "verdicts/earned/low": "42000",
+  "verdicts/solvent/value": "30000",
+  "verdicts/solvent/low": "-11000",
+  "verdicts/pays-debts/value": "-20000",
+  "verdicts/pays-debts/low": "-20000"
+ }
+}
