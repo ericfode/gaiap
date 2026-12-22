@@ -1616,13 +1616,16 @@ class Reports(Books):
         works = [purpose("shop", "standing", "earn"), purpose("station", "standing", "support", days=1)]
         shares = [{**line("upkeep", 25), "purpose": "shop"}, {**line("upkeep", 75), "purpose": "station"}]
         bill = lambda name, *into: event(name, "spend", 2 * DAY, {"by": [CASH], "into": list(into)}, party="yard", place="aurora")
-        bare = lambda row: {key: bare(value) for key, value in row.items() if key not in ("entries", "count")} if isinstance(row, dict) else [bare(value) for value in row] if isinstance(row, list) else row
+        share = lambda name: int(next(row for row in self.flows["purposes"] if row["id"] == name)["shared"]["amount"])
         said = []
         for bills in ([bill("rent", *shares)], [bill("rent-1", shares[0]), bill("rent-2", shares[1])]):
             self.close(begins(1000, goods("water", 4, 45, place="aurora")), sell("s", DAY, "water", 4, 60, purpose="shop"), *bills, purposes=works)
             self.assertEqual(self.both_ways("shop"), ("costs", [-10, -10], [-10, -10]))
-            said.append(bare(next(row for row in self.flows["purposes"] if row["id"] == "shop")))
-        self.settles("E38", said[0] != said[1], True)
+            said.append(share("shop"))
+        self.close(begins(1000), event("r", "begin", HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mine"), {**bill("rent", {**line("upkeep", 25), "to": "run-1"}, shares[1]), "effectiveMs": str(2 * HOUR)},
+                   lands("y", 3 * HOUR, "run-1", "aurora", goods("ore", 25), purpose="mine"), sell("s", DAY, "ore", 10, 80, purpose="shop"), purposes=[*works, purpose("mine", "standing", "make")])
+        said += [share("shop"), share("station")]
+        self.settles("E38", said, [cr(25), 0, cr(25 * 10 // 25), cr(75)])
 
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
