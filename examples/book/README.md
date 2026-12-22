@@ -34,7 +34,7 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 305 | A smelter makes 8 plates from ore for 48 cr and spoils ore for 6 cr | Plates 48 − 6 = 42, waste 6 | [305-waste](cases/305-waste.ndjson) |
 | 305 | 10 crystals, of which 3 have no cost, and 10 plates, of which 1 has none, become 20 lamps in two halves | The lamps cost 7 + 18 = 25. The worst part counts: 20 × 3 ÷ 10 = 6 of them are unpriced | [305-unpriced-input](cases/305-unpriced-input.ndjson) |
 | 305 | A job took 10 ore for 10 cr and a fee of 2 cr. It has used 4 ore when it is cancelled | 6 ore for 6 cr come back. Waste 4 + 2 = 6 | [305-cancelled](cases/305-cancelled.ndjson) |
-| 306 | 10 old plates cost 30 cr and will only bring 10. Then 5 are sold for 8 cr | Written down 30 − 10 = 20. Profit 8 − 5 = 3 | [306-write-down](cases/306-write-down.ndjson) |
+| 306 | 10 old plates cost 30 cr and will only bring 10. A relic cost 2 cr and will bring nothing. Then 5 plates are sold for 8 cr | Written down 30 − 10 = 20 and 2 − 0 = 2. Profit 8 − 5 = 3 | [306-write-down](cases/306-write-down.ndjson) |
 | 307 | A yard builds a hauler from plates for 40 cr and takes 10 cr | 40 + 10 = 50 cr. No cost before it is sold, lost or written down | [307-built](cases/307-built.ndjson) |
 | 307 | Two scanners of 5 cr are fitted to a hauler of 70 cr. One is taken out. The ship is sold for 80 cr | The ship cost 70 + 5 = 75. Gain 80 − 75 = 5. One scanner is back on the shelf | [307-modules](cases/307-modules.ndjson) |
 | 307 | A smelter of 40 cr is taken apart. It gives 5 plates that will bring 25 cr | The plates cost 25, the rest is a loss: 40 − 25 = 15 | [307-scrapped](cases/307-scrapped.ndjson) |

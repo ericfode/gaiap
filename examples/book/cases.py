@@ -181,10 +181,10 @@ case("305", "305-cancelled", "A job took 10 ore for 10 cr and a fee of 2 cr. It 
      ("use", {"goods": [good("ore", 4)], "from": {"lot": "smelt-1"}}, {**FOUNDRY, "lot": "smelt-1"}),
      ("close", {"to": FOUNDRY, "into": [line("waste")]}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}))
 
-case("306", "306-write-down", "10 old plates cost 30 cr and will only bring 10. Then 5 are sold for 8 cr", "Written down 30 − 10 = 20. Profit 8 − 5 = 3",
-     {"equity:opening": -30_00, "asset:cash": 8_00, "asset:stock": 5_00, "expense:impairment:old": 20_00, "revenue:goods": -8_00, "expense:goods": 5_00},
-     start(0, [good("plate", 10, 30_00, **AURORA)]),
-     ("impair", {"cause": "old", "goods": [good("plate", 10, 20_00)]}, AURORA),
+case("306", "306-write-down", "10 old plates cost 30 cr and will only bring 10. A relic cost 2 cr and will bring nothing. Then 5 plates are sold for 8 cr", "Written down 30 − 10 = 20 and 2 − 0 = 2. Profit 8 − 5 = 3",
+     {"equity:opening": -32_00, "asset:cash": 8_00, "asset:stock": 5_00, "expense:impairment:old": 22_00, "revenue:goods": -8_00, "expense:goods": 5_00},
+     start(0, [good("plate", 10, 30_00, **AURORA), good("relic", 1, 2_00, **AURORA)]),
+     ("impair", {"cause": "old", "goods": [good("plate", 10, 20_00), good("relic", 1, 2_00)]}, AURORA),
      ("sell", {"goods": [good("plate", 5, 8_00)], "by": [cash()]}, VEGA))
 
 case("307", "307-built", "A yard builds a hauler from plates for 40 cr and takes 10 cr", "40 + 10 = 50 cr. No cost before it is sold, lost or written down",

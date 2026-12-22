@@ -25,6 +25,10 @@ def bill(name, party="yard", amount=5_00):
     return "spend", {"by": [line("payable", amount, lot=name)], "into": FEE}, {"party": party}
 
 
+def contributed(amount):
+    return "gain", {"how": "contributed", "goods": [good("ore", 1, amount)]}, AURORA
+
+
 def ore(units=1, **more):
     return [good("ore", units, **more)]
 
@@ -41,7 +45,7 @@ EVENTS = [
     ("e3: job-1 is no ship or machine", JOB, begin("trip-1", "run", **{"with": "job-1"})),
     ("e2: Say in to where hauler-1 goes, or in into what it cost", ("close", {}, {"lot": "hauler-1"})),
     ("e2: asset:stock stands at 1000, not at 1001 or more", ("impair", {"goods": ore(10, amount=10_01)}, FOUNDRY)),
-    ("e3: equity:contributed would pass the largest number the books can keep", *[("gain", {"how": "contributed", "goods": [good("ore", 1, HUGE), good("ore", 1, HUGE // 2)]}, FOUNDRY)] * 2),
+    ("e3: equity:contributed would pass the largest number the books can keep", *[contributed(HUGE)] * 2),
     ("e2: So much ore would cost more than the books can keep", ("count", {"goods": ore(HUGE)}, FOUNDRY)),
     ("e2: trip-9 has not begun", spend(5, into("trip-9"))),
     ("e4: trip-1 has ended", TRIP, ("close", {}, {"lot": "trip-1"}), spend(5, into("trip-1"))),

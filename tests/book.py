@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, POLICIES, START, TRIP, asset, begin, cash, good, into, ore, quote, spend, till
+from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, POLICIES, START, TRIP, asset, begin, cash, contributed, good, into, ore, quote, spend, till
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -299,6 +299,10 @@ class Refusals(Case):
         for words in ([], ["events"], ["events", "policy", "more"], ["--after", "prior", "events", "policy"]):
             self.assertEqual(gaiap("book", *words), ("", use))
         self.assertEqual(gaiap("book", "events", "policy"), ("", "Cannot read events"))
+
+    def test_the_largest_number_fits(self):
+        for amounts in ([HUGE, HUGE - 1], [HUGE - 1 + HUGE - 1]):
+            self.assertEqual(book(make.written([START, *map(contributed, amounts)]))[1], "")
 
     def test_events_that_come_to_nothing(self):
         bought = {"known": 20_000}
