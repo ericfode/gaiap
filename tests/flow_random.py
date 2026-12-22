@@ -732,6 +732,24 @@ def docked(seed, journal, rules):
         row["at"] = {**row["at"], "place": harbour.setdefault(events[row["id"]], r.choice((*ports, *ports, ship, None)))}
 
 
+def guarded(seed, journal, rules):
+    r = random.Random(f"guarded {seed}")
+    for row in rules["purposes"]:
+        row["aim"] = "defend" if r.random() < 0.4 else row["aim"]
+    for row in journal.rows:
+        lost = [move for move in row["moves"] if move["to"]["account"] == "out:lost" and r.random() < 0.4]
+        row["moves"] += [{**move, "unit": move["unit"].replace("item:", "unpriced:"), "amount": str(r.randint(1, int(move["amount"]))), "basis": "allocated"} for move in lost]
+    if r.random() < 0.5:
+        return
+    rules["places"].append({"id": "ring", "parent": None, "kind": "system"})
+    for row in r.sample(rules["places"][:-1], 3):
+        row["parent"] = row["parent"] or "ring"
+    for row in journal.rows:
+        for move in row["moves"]:
+            if move["to"]["account"].startswith(("expense:loss", "time:")) and r.random() < 0.3:
+                move["to"]["place"] = r.choice(("ring", None))
+
+
 def book(seed, size=60, only=None, weeks=True):
     world, journal = World(seed), Journal()
     r, stop = world.r, 100

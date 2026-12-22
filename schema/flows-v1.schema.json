@@ -682,6 +682,42 @@
         "range": {"$ref": "#/$defs/range"}
       }
     },
+    "turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ownMs", "used", "lost", "unpriced", "placeless", "count", "entries", "stake"],
+      "properties": {
+        "ownMs": {"$ref": "#/$defs/signed"},
+        "used": {"$ref": "#/$defs/signed"},
+        "lost": {"$ref": "#/$defs/signed"},
+        "unpriced": {"$ref": "#/$defs/sums"},
+        "placeless": {"$ref": "#/$defs/signed"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"},
+        "stake": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["place", "amount"],
+              "properties": {"place": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/count"}}
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "watch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["places", "count", "before", "now"],
+      "properties": {
+        "places": {"type": "array", "items": {"$ref": "#/$defs/name"}, "uniqueItems": true},
+        "count": {"$ref": "#/$defs/count"},
+        "before": {"anyOf": [{"$ref": "#/$defs/turn"}, {"type": "null"}]},
+        "now": {"$ref": "#/$defs/turn"}
+      }
+    },
     "authority": {
       "type": "object",
       "additionalProperties": false,
@@ -783,7 +819,7 @@
       "required": [
         "id", "parent", "title", "kind", "level", "known", "setMs", "begunMs", "older", "endsMs", "in", "lost", "unexplained", "back", "into", "made",
         "moved", "waiting", "spent", "full", "unpriced", "forgone", "shared", "capital", "average", "holds", "ownMs", "fullMs", "result", "perHour",
-        "perUnit", "whole", "range", "span", "toDate", "verdict", "because", "authority"
+        "perUnit", "whole", "range", "span", "toDate", "verdict", "because", "watch", "authority"
       ],
       "properties": {
         "id": {"$ref": "#/$defs/name"},
@@ -838,6 +874,7 @@
         "toDate": {"anyOf": [{"$ref": "#/$defs/to-date"}, {"type": "null"}]},
         "verdict": {"$ref": "#/$defs/verdict"},
         "because": {"$ref": "#/$defs/reason"},
+        "watch": {"anyOf": [{"$ref": "#/$defs/watch"}, {"type": "null"}]},
         "authority": {"anyOf": [{"$ref": "#/$defs/authority"}, {"type": "null"}]}
       }
     },

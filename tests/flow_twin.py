@@ -647,6 +647,39 @@ class Twin:
     def station(self, entry, cell):
         return self.berth(entry.dim(cell, "place")) or self.berth(entry.at["place"])
 
+    def over(self, place):
+        parents, out = {row["id"]: row["parent"] for row in self.policy["places"]}, [place]
+        while out[-1] in parents and len(out) <= len(parents):
+            out.append(parents[out[-1]])
+        return set(out)
+
+    def watches(self):
+        early, out = 2 * self.start - self.stop, {}
+        turns = {"now": (self.start, self.stop), **({"before": (early, self.start)} if early >= 0 and self.entries and self.entries[0].time <= early else {})}
+        ended = {when: [(entry, cell, sign * move.amount) for entry in self.entries if low < entry.time <= high for move in entry.moves
+            for cell, sign in ((move.source, -1), (move.target, 1))] for when, (low, high) in turns.items()}
+        for name in (row["id"] for row in self.policy["purposes"] if row["aim"] == "defend"):
+            ours = {when: [row for row in rows if spot(row[1]) == "end" and row[0].dim(row[1], "purpose") and name in self.path(row[0].dim(row[1], "purpose"))] for when, rows in ended.items()}
+            places = {self.station(entry, cell) for rows in ours.values() for entry, cell, _ in rows} - {None}
+            covers = lambda place: not places or bool(self.over(place) & places)
+            out[name] = {"places": places}
+            for when, (_, high) in turns.items():
+                harms = [(entry, cell, amount, self.station(entry, cell)) for entry, cell, amount in ended[when] if code(cell) == "expense:loss" or code(cell) == "out:lost" and unit(cell).startswith("unpriced:")]
+                near, stands, bare = [row for row in harms if covers(row[3])], defaultdict(int), defaultdict(int)
+                for _, cell, amount, _ in near:
+                    bare[unit(cell)] += amount
+                for move in (move for entry in self.entries if entry.time <= high for move in entry.moves):
+                    for cell, sign in ((move.source, -1), (move.target, 1)):
+                        if spot(cell) in ("stock", "job", "plant") and cell.place and covers(self.berth(cell.place) or cell.place):
+                            stands[self.berth(cell.place) or cell.place] += sign * move.amount
+                most = max(stands.values(), default=0)
+                out[name][when] = {"ownMs": sum(amount for _, cell, amount in ours[when] if code(cell) in EFFORT),
+                    "used": sum(amount for _, cell, amount in ours[when] if unit(cell) == "cr" and about(cell).element == "Expense" and END.get(code(cell), "used") not in ("lost", "wasted", "unexplained")),
+                    "lost": bare.pop("cr", 0), "unpriced": {what.replace("unpriced:", "item:"): amount for what, amount in bare.items() if amount},
+                    "placeless": sum(row[2] for row in harms if unit(row[1]) == "cr" and row[3] is None and places), "entries": {row[0].id for row in near},
+                    "stake": (min(place for place, amount in stands.items() if amount == most), most) if most > 0 else None}
+        return out
+
     def hold(self, cell):
         return (unit(cell), cell.place) if spot(cell) == "goods" and cell.place and self.berth(cell.place) is None else None
 
@@ -1827,7 +1860,7 @@ class Twin:
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
-            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(), "ties": self.owned.averages(),
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(), "ties": self.owned.averages(), "watches": self.watches(),
             "waiting": self.waiting(), **self.fleet(), "toDate": life, "again": {**{(name, "period", what): found for (name, what), found in Again(self).found().items()}, **again}, "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works),
             "astray": {**{(name, "period", what): found for (name, what), found in strays.found().items()}, **ever}, "friends": strays.friends}
 
@@ -2771,6 +2804,10 @@ def told(page):
             **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")},
             "toOfficer": {fee["officer"]: (int(fee["amount"]), int(fee["timeMs"])) for fee in row["authority"]["toOfficer"]}} for name, row in works.items() if row["authority"]},
         "ties": {**{(name, "own"): int(row["average"]) for name, row in works.items()}, **{(name, "whole"): int(row["whole"]["average"]) for name, row in works.items() if row["whole"]}},
+        "watches": {name: {"places": set(row["watch"]["places"]), **{when: {**{key: int(row["watch"][when][key]) for key in ("ownMs", "used", "lost", "placeless")},
+            "unpriced": {more["unit"]: int(more["amount"]) for more in row["watch"][when]["unpriced"]}, "entries": set(row["watch"][when]["entries"]),
+            "stake": (row["watch"][when]["stake"] or None) and (row["watch"][when]["stake"]["place"], int(row["watch"][when]["stake"]["amount"]))} for when in ("before", "now") if row["watch"][when]}}
+            for name, row in works.items() if row["watch"]},
         "results": {(name, line["unit"]): tuple(clock(line[key]) for key in ("amount", "total", "claimed", "wholeAmount", "wholeTotal", "wholeBefore", "goal", "lowered"))
             for name, row in works.items() for line in row["back"] if line["unit"].startswith("metric:")}}
 

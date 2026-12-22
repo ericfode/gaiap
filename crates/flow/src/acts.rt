@@ -17,6 +17,7 @@ use crate::scope::{Kind, Registry, Scope, metric};
 use crate::shadows::{Carry, Landed};
 use crate::spending::{self, said};
 use crate::totals::family;
+use crate::watch::{Watches, guards};
 
 pub const HOUR: i128 = 3_600_000;
 
@@ -242,7 +243,7 @@ fn cut(scope: &Scope, mut items: Vec<Item>, most: usize) -> Vec<J> {
     }).collect()
 }
 
-pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, gaps: &Found, verdicts: &[Verdict], mandates: &[Mandate], most: usize, ends: usize) -> J {
+pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, gaps: &Found, verdicts: &[Verdict], mandates: &[Mandate], watches: &Option<Watches>, most: usize, ends: usize) -> J {
     let mut out = Vec::new();
     for at in 0..all.deeds.len() {
         let listed = registry.rows.get(at);
@@ -281,6 +282,7 @@ pub fn list(scope: &Scope, registry: &Registry, lives: &Lives, all: &Purposes, g
         row.push(("toDate", match (all.life(at), gaps.life(at)) { (Some(life), Some(gaps)) => ever(scope, life, gaps), _ => J::Null }));
         row.push(("verdict", s(verdict.word)));
         row.push(("because", s(verdict.because)));
+        row.push(("watch", match watches { Some(watches) if at < registry.rows.len() && guards(registry, at) => watches.row(scope, registry, at, most), _ => J::Null }));
         row.push(("authority", match (purpose, mandates.get(at)) { (Some(purpose), Some(mandate)) => mandate.row(scope, purpose), _ => J::Null }));
         out.push(obj(row));
     }
@@ -416,7 +418,7 @@ fn made<'a>(scope: &Scope<'a>, nature: &'static str, unit: Sym, landed: &Landed)
     Item { order: (0, vec![nature, scope.text(unit)]), unit, amount: landed.units, refs: landed.refs.clone(), row }
 }
 
-fn amounts(scope: &Scope, all: &BTreeMap<Sym, i128>) -> J {
+pub fn amounts(scope: &Scope, all: &BTreeMap<Sym, i128>) -> J {
     let mut rows: Vec<(&str, i128)> = all.iter().filter(|row| *row.1 != 0).map(|(unit, amount)| (scope.text(*unit), *amount)).collect();
     rows.sort();
     J::Arr(rows.iter().map(|(unit, amount)| obj(vec![("unit", s(unit)), ("amount", big(*amount))])).collect())

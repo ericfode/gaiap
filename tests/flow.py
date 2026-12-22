@@ -23,7 +23,7 @@ if TESTS not in sys.path:
 
 from flow_audit import Broken, audit
 from flow_journals import Journal, policy, purpose
-from flow_random import DEBTS, HARMS, SHARES, TRADES, book, named, wanted
+from flow_random import DEBTS, HARMS, SHARES, TRADES, book, guarded, named, wanted
 from flow_twin import AGAIN, UNSAID, Twin, differences
 
 BINARY = None
@@ -3564,6 +3564,96 @@ class Owners(Case):
         self.assertEqual({row["lot"]: row["atLeast"] for row in self.purpose(page, "shop")["waiting"]}, {"claim-1": True, "claim-2": False})
 
 
+WATCHES = [purpose("defence", None, "defend"), purpose("quarry-watch", "defence", "defend", goals=[("days", 7)]), purpose("patrol", "defence", "defend", "order"), purpose("shop", None, "earn")]
+
+
+class Watches(Case):
+    def told(self, page, name="quarry-watch"):
+        watch = self.purpose(page, name)["watch"]
+        turn = lambda row: row and (int(row["ownMs"]) // HOURS, int(row["used"]), int(row["lost"]), int(row["placeless"]), row["stake"] and (row["stake"]["place"], int(row["stake"]["amount"])), sorted(row["entries"]))
+        return watch["places"], turn(watch["before"]), turn(watch["now"])
+
+    def raids(self):
+        books = Store(1000, ("ore", 129, 129, "quarry"), ("fuel", 20, 20, "quarry"), ("ore", 50, 50, "aurora"))
+        books.lose("r1", 48, "ore", 40, 40, "place=quarry")
+        books.lose("r2", 120, "ore", 24, 24, "place=quarry")
+        books.lose("r3", 144, "ore", 30, 30)
+        books.add("r4", 150, "lose", "", "cr 5 asset:stock item=ore place=aurora > expense:loss:raid item=ore place=- allocated\nitem:ore 5 held:free place=aurora > out:lost place=-")
+        books.burn("f", 192, 20, 20, "place=quarry purpose=quarry-watch")
+        books.lose("r5", 216, "ore", 9, 9, "place=quarry")
+        self.guard(books, "h", 240, 12, "place=quarry")
+        books.buy("m", 250, "ore", 34, 34, "place=quarry purpose=shop")
+        books.add("d", 260, "result", "purpose=quarry-watch", "metric:days 3 outcome:measured > outcome:achieved")
+        return books
+
+    def guard(self, books, name, hour, hours, at, purpose="quarry-watch"):
+        books.add(name, hour, "work", f"purpose={purpose} actor=pilot-1 {at}", f"ms {hours * HOURS} time:available > time:work")
+
+    def test_what_was_lost_where_a_watch_stands_is_told_now_and_before(self):
+        page = self.flows(self.raids(), policy(WATCHES, start=168, stop=336))
+        left = 129 + 20 - 40 - 24
+        watched = ["quarry"], (0, 0, 40 + 24, 5, ("quarry", left), ["r1", "r2"]), (12, 20, 9, 0, ("quarry", left - 20 - 9 + 34), ["r5"])
+        self.assertEqual([self.told(page, name) for name in ("quarry-watch", "defence")], [watched, watched])
+        self.assertEqual(self.told(page, "patrol"), ([], (0, 0, 40 + 24 + 30 + 5, 0, ("quarry", left), ["r1", "r2", "r3", "r4"]), (0, 0, 9, 0, ("quarry", left - 20 - 9 + 34), ["r5"])))
+        self.assertIsNone(self.purpose(page, "shop")["watch"])
+        self.assertEqual(self.judged(page, "quarry-watch"), ("costs", "goal-missed"))
+
+    def test_the_week_before_is_what_the_report_of_that_week_said(self):
+        books = self.raids()
+        self.guard(books, "h0", 100, 3, "place=quarry")
+        before, after = (self.told(self.flows(books, policy(WATCHES, start=start, stop=start + 168))) for start in (0, 168))
+        self.assertEqual((before[0], before[2]), (after[0], after[1]))
+        self.assertEqual(before[2][:3], (3, 0, 40 + 24))
+
+    def test_a_watch_over_a_system_covers_the_stations_in_it(self):
+        rules = policy(WATCHES, start=168, stop=336)
+        kinds = {"rim": (None, "space"), "ring": ("rim", "system"), "quarry": ("ring", "station"), "aurora": (None, "station"), "locker": ("quarry", "storage"), "hold": (None, "ship")}
+        rules["places"] = [{"id": name, "parent": parent, "kind": kind} for name, (parent, kind) in kinds.items()]
+        for at, near in (("rim", {"ring", "quarry", "locker", "docked"}), ("ring", {"ring", "quarry", "locker", "docked"}), ("quarry", {"quarry", "locker", "docked"}), ("locker", {"quarry", "locker", "docked"})):
+            books, lost = Store(1000, ("ore", 100, 100, "ring"), ("ore", 100, 100, "quarry"), ("ore", 100, 100, "locker"), ("ore", 100, 100, "hold"), ("ore", 100, 100, "aurora")), {}
+            for number, (name, place, station) in enumerate((("ring", "ring", "ring"), ("quarry", "quarry", "quarry"), ("locker", "locker", "locker"), ("docked", "hold", "quarry"), ("sailing", "hold", "-"), ("aurora", "aurora", "aurora"))):
+                lost[name] = 1 << number
+                sides = [f"{account} place={place}" for account in ("asset:stock item=ore", "expense:loss:raid item=ore", "held:free", "out:lost")]
+                books.add(name, 200 + number, "lose", f"place={station}", f"cr {lost[name]} {sides[0]} > {sides[1]} allocated\nitem:ore {lost[name]} {sides[2]} > {sides[3]}")
+            self.guard(books, "h", 240, 12, f"place={at}")
+            page = self.flows(books, rules)
+            with self.subTest(at):
+                places, _, now = self.told(page)
+                self.assertEqual((places, now[2], now[3]), ([{"locker": "quarry"}.get(at, at)], sum(lost[name] for name in near), lost["sailing"]))
+
+    def test_a_week_that_the_books_do_not_hold_is_unknown(self):
+        for first, start, known in ((0, 168, True), (0, 100, False), (1, 168, False)):
+            books = Journal()
+            books.add("open", first, "open", "", "cr 100 equity:opening > asset:cash place=treasury\ncr 40 equity:opening > asset:stock item=ore place=quarry\nitem:ore 4 in:opening > held:free place=quarry")
+            self.guard(books, "h", start + 10, 1, "place=quarry")
+            page = self.flows(books, policy(WATCHES, start=start, stop=start + 168))
+            self.assertEqual(self.told(page), (["quarry"], (0, 0, 0, 0, ("quarry", 40), []) if known else None, (1, 0, 0, 0, ("quarry", 40), [])))
+
+    def test_goods_without_a_price_that_were_lost_are_told_in_units(self):
+        books = Store(1000)
+        books.add("m", 10, "mine", "place=quarry purpose=shop", "item:ore 30 in:mined > held:free\nunpriced:ore 30 in:mined > held:free")
+        books.add("r", 200, "lose", "place=quarry", "item:ore 12 held:free > out:lost\nunpriced:ore 12 held:free > out:lost allocated")
+        books.add("r/r2", 200, "lose", "place=quarry", "item:ore 2 out:lost > held:free\nunpriced:ore 2 out:lost > held:free allocated", known=220, corrects="r")
+        page = self.flows(books, policy(WATCHES, start=168, stop=336))
+        now = self.purpose(page, "patrol")["watch"]["now"]
+        self.assertEqual((now["lost"], now["unpriced"], now["count"], now["entries"], now["stake"]), ("0", [{"unit": "item:ore", "amount": "10"}], "1", ["r"], None))
+
+    def test_what_one_raid_could_cost_is_all_that_stands_at_one_place(self):
+        books = Store(1000, ("ore", 40, 40, "quarry"), ("ore", 90, 90, "aurora"))
+        books.add("off", 10, "impair", "place=quarry", "cr 15 asset:writedown item=ore > expense:impairment:price item=ore estimated")
+        books.add("job", 20, "begin", "place=aurora purpose=shop", "cr 30 asset:stock item=ore > asset:wip:goods lot=job-1 allocated\nitem:ore 30 held:free > held:job lot=job-1")
+        books.add("ship", 30, "buy", "place=quarry purpose=shop party=kestrel", "cr 160 asset:cash place=treasury > asset:plant item=hauler lot=ship-1\nitem:hauler 1 in:bought > held:service lot=ship-1")
+        books.add("wear", 40, "wear", "place=quarry purpose=shop", "cr 20 asset:wear item=hauler lot=ship-1 > expense:wear allocated")
+        books.add("right", 50, "begin", "place=quarry purpose=shop party=kestrel", "cr 300 asset:cash place=treasury > asset:right lot=berth-1")
+        books.add("owed", 60, "sell", "place=quarry purpose=shop party=vega", "cr 500 revenue:service > asset:receivable lot=claim-1")
+        page = self.flows(books, policy(WATCHES))
+        self.assertEqual(self.told(page, "patrol")[2][4], ("quarry", 40 - 15 + 160 - 20))
+        books.buy("more", 70, "ore", 80, 80, "purpose=shop")
+        self.assertEqual(self.told(self.flows(books, policy(WATCHES)), "patrol")[2][4], ("aurora", 90 + 80))
+        books.buy("tie", 80, "ore", 5, 5, "place=quarry purpose=shop")
+        self.assertEqual(self.told(self.flows(books, policy(WATCHES)), "patrol")[2][4], ("aurora", 40 - 15 + 160 - 20 + 5))
+
+
 def berths(*rows, upkeep, level="standing", **span):
     books = Desk()
     for index, change in enumerate(rows):
@@ -4117,6 +4207,19 @@ class RandomOrders(Case):
                 seen["of-others"] += any(line["purpose"] != row["id"] for row in page["purposes"] for line in row["forgone"])
                 seen.update(row["kind"] for row in page["findings"])
         self.assertGreater(min(seen[what] for what in ("books", "of-others", "better-as-it-was", "dear-fetch")), 2, seen)
+
+    def test_random_watches_agree_with_the_second_calculation(self):
+        seen = Counter()
+        for seed in range(3420, 3500):
+            with self.subTest(seed):
+                journal, rules = book(seed, only=(None, HARMS)[seed % 2])
+                guarded(seed, journal, rules)
+                for row in self.flows(journal, rules)["purposes"]:
+                    watch = row["watch"]
+                    turns = [turn for turn in (watch["before"], watch["now"]) if turn] if watch else []
+                    seen.update({"everywhere": bool(watch) and not watch["places"], "somewhere": bool(watch and watch["places"]), "before": len(turns) == 2, "ring": bool(watch) and "ring" in watch["places"],
+                        "lost": any(turn["lost"] != "0" for turn in turns), "unpriced": any(turn["unpriced"] for turn in turns), "placeless": any(turn["placeless"] != "0" for turn in turns)})
+        self.assertGreater(min(seen[word] for word in ("everywhere", "somewhere", "before", "ring", "lost", "unpriced", "placeless")), 3, seen)
 
 
 class RandomShares(Case):

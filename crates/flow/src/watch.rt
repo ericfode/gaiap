@@ -1,0 +1,115 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::acts::amounts;
+use crate::graph::Sums;
+use crate::refs::{Refs, name};
+use crate::roles::{End, Spot, end, toil};
+use crate::scope::{Registry, Scope};
+
+#[derive(Debug, Clone, Default)]
+struct Duty {
+    own: i128,
+    used: i128,
+    places: BTreeSet<Sym>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Harm {
+    amount: i128,
+    bare: BTreeMap<Sym, i128>,
+    refs: Refs,
+}
+
+#[derive(Default)]
+struct Turn {
+    duties: Vec<Duty>,
+    harms: BTreeMap<Sym, Harm>,
+    stands: BTreeMap<Sym, i128>,
+}
+
+pub struct Watches {
+    now: Turn,
+    before: Option<Turn>,
+}
+
+impl Harm {
+    fn join(&mut self, other: &Harm, most: usize) {
+        self.amount += other.amount;
+        for (unit, amount) in &other.bare { *self.bare.entry(*unit).or_insert(0) += amount; }
+        self.refs.join(&other.refs, most);
+    }
+}
+
+impl Turn {
+    fn new(count: usize) -> Turn { Turn { duties: vec![Duty::default(); count], ..Turn::default() } }
+
+    fn take(&mut self, scope: &Scope, registry: &Registry, rank: usize) {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let (class, place, amount) = (scope.class(cell), scope.station(cell, entry), sign * m.amount as i128);
+                let bare = class.code == "out:lost" && !scope.blank(cell).is_none();
+                if let (Spot::End, Some(at)) = (scope.spot(cell), registry.find(scope.dim(cell, entry, 'q'))) {
+                    let duty = &mut self.duties[at];
+                    if !place.is_none() { duty.places.insert(place); }
+                    if toil(class.code) { duty.own += amount; }
+                    if class.element == Element::Expense && !matches!(end(class), End::Lost | End::Wasted | End::Unexplained) { duty.used += amount; }
+                }
+                if class.code != "expense:loss" && !bare { continue; }
+                let harm = self.harms.entry(place).or_default();
+                if bare { *harm.bare.entry(scope.blank(cell)).or_insert(0) += amount; } else { harm.amount += amount; }
+                harm.refs.note(rank, m.amount, scope.most);
+            }
+        }
+    }
+
+    fn stand(&mut self, scope: &Scope, cell: u32, amount: i128) {
+        if amount == 0 || !matches!(scope.spot(cell), Spot::Stock | Spot::Job | Spot::Plant) { return; }
+        let place = scope.own(cell, 'p');
+        if !place.is_none() { *self.stands.entry(scope.stations.of(place).or(place)).or_insert(0) += amount; }
+    }
+
+    fn row(&self, scope: &Scope, under: &[usize], places: &BTreeSet<Sym>) -> J {
+        let covers = |place: Sym| places.is_empty() || scope.stations.within(place, places);
+        let (mut harm, mut nowhere) = (Harm::default(), 0);
+        for (place, more) in &self.harms { if covers(*place) { harm.join(more, scope.most); } else if place.is_none() { nowhere += more.amount; } }
+        let most = self.stands.iter().filter(|row| covers(*row.0) && *row.1 > 0).map(|(place, amount)| (*amount, std::cmp::Reverse(scope.text(*place)), *place)).max();
+        let sum = |of: fn(&Duty) -> i128| big(under.iter().map(|at| of(&self.duties[*at])).sum());
+        let mut out = vec![("ownMs", sum(|duty| duty.own)), ("used", sum(|duty| duty.used)), ("lost", big(harm.amount)), ("unpriced", amounts(scope, &harm.bare)), ("placeless", big(nowhere))];
+        out.extend(harm.refs.shown(scope));
+        out.push(("stake", match most { Some((amount, _, place)) => obj(vec![("place", name(scope, place)), ("amount", big(amount))]), None => J::Null }));
+        obj(out)
+    }
+}
+
+pub fn gather(scope: &Scope, registry: &Registry, sums: &[Sums]) -> Option<Watches> {
+    if !(0..registry.rows.len()).any(|at| guards(registry, at)) { return None; }
+    let first = scope.policy.period.from.checked_sub(scope.length()).filter(|first| scope.reaches(Some(*first)));
+    let mut out = Watches { now: Turn::new(registry.rows.len()), before: first.map(|_| Turn::new(registry.rows.len())) };
+    for rank in 0..scope.order.len() {
+        if scope.inside(rank) { out.now.take(scope, registry, rank); continue; }
+        if let (Some(before), Some(first)) = (&mut out.before, first) { if scope.time(rank) > first { before.take(scope, registry, rank); } }
+    }
+    for cell in 0..sums.len() {
+        out.now.stand(scope, cell as u32, sums[cell].closing());
+        if let Some(before) = &mut out.before { before.stand(scope, cell as u32, sums[cell].opening); }
+    }
+    Some(out)
+}
+
+pub fn guards(registry: &Registry, at: usize) -> bool { registry.rows[at].known.is_some_and(|purpose| purpose.aim == "defend") }
+
+impl Watches {
+    pub fn row(&self, scope: &Scope, registry: &Registry, at: usize, most: usize) -> J {
+        let under: Vec<usize> = (0..registry.rows.len()).filter(|one| registry.path(*one).contains(&at)).collect();
+        let turns = || std::iter::once(&self.now).chain(&self.before);
+        let places: BTreeSet<Sym> = turns().flat_map(|turn| under.iter().flat_map(|one| turn.duties[*one].places.iter().copied())).collect();
+        let mut names: Vec<&str> = places.iter().map(|place| scope.text(*place)).collect();
+        names.sort();
+        obj(vec![("places", J::Arr(names.iter().take(most).map(|place| s(place)).collect())), ("count", big(names.len() as i128)),
+            ("before", match &self.before { Some(turn) => turn.row(scope, &under, &places), None => J::Null }), ("now", self.now.row(scope, &under, &places))])
+    }
+}

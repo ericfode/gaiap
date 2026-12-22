@@ -123,6 +123,7 @@ def purposes_add_up(page):
         ranged(key, row, number((whole or row)["result"]))
         lasted(key, row, rows)
         allowed(key, row["authority"])
+        guarded(key, row, whole or {"ownMs": row["ownMs"], "used": str(sum(number(line["amount"]) for line in row["in"] if line["unit"] == "cr"))})
 
 
 def settled_since(page):
@@ -156,6 +157,19 @@ def ranged(key, row, result):
 def allowed(key, row):
     if row and row["ceiling"] is not None:
         need(number(row["ceiling"]) - number(row["charged"]) - number(row["committed"]) == number(row["remaining"]), "the authority of", key)
+
+
+def guarded(key, row, whole):
+    watch = row["watch"]
+    need((watch is not None) == (row["kind"] == "defend"), key, "is a watch without its losses, or the other way round")
+    if not watch:
+        return
+    need(number(watch["count"]) >= len(watch["places"]) and watch["places"] == sorted(set(watch["places"])), "the places of", key, watch)
+    need(all(watch["now"][name] == whole[name] for name in ("ownMs", "used")), "a watch that did something else than its purpose:", key, watch["now"], whole)
+    for turn in (watch["before"], watch["now"]):
+        need(turn is None or number(watch["count"]) or turn["placeless"] == "0", "a watch over everything that leaves something out:", key, turn)
+        if turn:
+            cited(turn)
 
 
 def cuts_agree(page):

@@ -41,6 +41,7 @@ pub mod replay;
 pub mod gaps;
 pub mod authority;
 pub mod acts;
+pub mod watch;
 pub mod pilots;
 pub mod fleet;
 pub mod cuts;
