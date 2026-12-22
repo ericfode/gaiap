@@ -102,11 +102,11 @@ Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would 
 
 ```mermaid
 flowchart LR
-  V["Vega"] -- "1,200" --> S["Sell plates"]
-  S -- 200 --> F["Fuel"]
-  S -- 200 --> O["Bring ore"] -- 200 --> F
-  S -- 100 --> M["Make plates"] -- 100 --> K["Smelter fee"]
-  S -- 700 --> H["One more hauler"]
+  V["Vega"] -- "1,200<br/>Sell plates" --> P["Purse"]
+  P -- "200<br/>Sell plates" --> F["Fuel"]
+  P -- "200<br/>Bring ore" --> F
+  P -- "100<br/>Make plates" --> K["Smelter fee"]
+  P -- "700" --> H["One more hauler"]
 ```
 
 **Do:** Follow the thickest arrow. A third of all receipts went into fuel, so cheaper fuel beats any haggling over the smelter's fee.

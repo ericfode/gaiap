@@ -18,7 +18,7 @@ DAY = 24 * HOUR
 NUMBER = r"[+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 OUTSIDE = {"vega": "independent", "kestrel": "independent", "yard": "autonomous", "insurer": "autonomous"}
 PEOPLE = {"pilot-1": "member", "pilot-2": "member", "pilot-5": "member", **OUTSIDE}
-EXAMPLES, CASES, TABLES, COLUMNS = {}, {}, {}, {}
+EXAMPLES, CASES, TABLES, SENTENCES = {}, {}, {}, {}
 FREE = {"202": [9], "203": [5, 62, 6], "306": [Fraction(12, 5)], "311": [12, 2], "312": [100], "314": [70, 9], "315": [50], "317": [10]}
 
 
@@ -30,9 +30,12 @@ def case(number):
     return lambda run: CASES.setdefault(number, run)
 
 
-def drawn(title, columns=None):
-    COLUMNS[title] = columns
+def drawn(title):
     return lambda run: TABLES.setdefault(title, run)
+
+
+def told(start):
+    return lambda run: SENTENCES.setdefault(start, run)
 
 
 def number(text):
@@ -56,8 +59,8 @@ def answers(cell):
     return [word or number(figure) for word, figure in re.findall(rf"`([^`]*)`|({NUMBER})", cell.split(" = ")[-1])]
 
 
-def table(title, columns=None):
-    return {row[0]: [found for cell in row[1:columns] for found in answers(cell)] for row in rows(title)}
+def table(title):
+    return {row[0]: [found for cell in row[1:] for found in answers(cell)] for row in rows(title)}
 
 
 def examples():
@@ -395,8 +398,9 @@ def budget(allowed, aside, spent, *rest):
     story = Faction(purposes=[purpose("smelt", "Make plates", ceiling=str(cr(allowed)))]).buy("ore", 2, "ore", spent / 2, spent, purpose="smelt")
     story.tell("order", 1, "begin", at={"lot": "bid-1", "place": "foundry", "party": "kestrel", "purpose": "smelt"}, cash=[{"place": "treasury", "amount": str(cr(aside))}],
                committed=str(cr(aside)), **{"as": "bid", "from": {"place": "treasury"}})
-    left = story.report("flows")["purposes"][0]["authority"]
-    same([int(left[name]) for name in ("ceiling", "committed", "charged", "remaining")], [cr(amount) for amount in rest])
+    order, row = story.report("close")["purposes"][0], story.report("report")["jobs"]["rows"][0]
+    left = [int(order["ceiling"]), int(order["committed"]), int(row["spent"])]
+    same([*left, left[0] - left[1] - left[2]], [cr(amount) for amount in rest])
 
 
 @example("1008")
@@ -566,11 +570,44 @@ def three_moves():
     return {next(label for label in table("| What | From | To |") if label.startswith(amount)): accounts for amount, accounts in found.items()}
 
 
+def worth(**sold):
+    policy = json.loads(json.dumps(POLICIES[1]))
+    for quote in policy["quotes"]:
+        if quote["side"] == "sold" and quote["item"] in sold:
+            quote["price"] = str(cr(sold[quote["item"]]))
+    return json.loads(PROGRAM.run("value", WEEK, PROGRAM.save("policy.json", json.dumps(policy)), "hauler=750"))
+
+
+@drawn("| Week 1, each | Ore at Foundry |")
+def three_words():
+    found = {(row["item"], row["place"]): row for row in worth()["prices"]}
+    goods = [("ore", "foundry"), ("plate", "foundry"), ("plate", "aurora")]
+    return {f"`{word}`": [Fraction(found[good][word]["amount"]) / 100 for good in goods] for word in ("gets", "brings", "full")}
+
+
+@drawn("| 100 plates | Week 1 |")
+def crafted():
+    both = [worth()["crafts"][0], worth(ore=3)["crafts"][0]]
+    each = lambda name, sign=1: [sign * amount for row in both for amount in money(row, name)]
+    return {"The plates bring, at 5.60": each("brings"), "Their 200 ore would have brought": [-amount for row in both for amount in money(row["parts"][0], "brings")],
+            "Fee of the smelter": each("fees", -1), "Crafting adds": each("adds")}
+
+
+@told("`saves` answers another question")
+def make_or_buy(units, bought, made):
+    row = worth()["crafts"][0]
+    same([int(row["units"]), *money(row, "saves", "cost")], [units, bought - made, made])
+
+
+@told('  V["Vega"]')
+def arrows(sold, *paid):
+    rows = {(row["job"], row["use"]): money(row, "amount")[0] for row in REPORT["went"]["credits"]["out"]["rows"]}
+    same([*money(REPORT["went"]["credits"]["in"]["rows"][0], "amount"), *(rows.pop(use) for use in (("sell-plates", "fuel"), ("bring-ore", "fuel"), ("smelt", "fee"))), *rows.values()], [sold, *paid])
+
+
 def station(price):
     quotes = [{"item": "water", "place": "aurora", "side": "ask", "price": str(cr(price)), "depth": "100", "atMs": str(14 * DAY)}]
-    story = Faction(days=14, turnMs=str(7 * DAY), quotes=quotes)
-    for week in range(2):
-        story.buy(f"water-{week}", 7 * week + 1, "water", 4, 40, place="aurora")
+    story = Faction(days=14, turnMs=str(7 * DAY), quotes=quotes).tell("water", 0, "open", at={"place": "aurora"}, goods=[good("water", 8, 80)])
     for week in range(2):
         story.tell(f"used-{week}", 7 * week + 3, "use", at={"place": "aurora"}, goods=[good("water", 4)], into=[{"as": "supplies"}])
         story.tell(f"guests-{week}", 7 * week + 4, "earn", at={"place": "aurora", "party": "vega"}, services=[{"as": "docking"}], by=[cash(52)])
@@ -596,6 +633,27 @@ def four_turns():
             "Put into a hauler": each("putIn", "amount"), "Kept": each("kept", "amount"), "More than the turn before": each("more", "amount"),
             "of it more ship hours, at the old pace": each("more", "hours"), "of it better or worse use": each("more", "use"),
             "What holds it back": [WHEELS[week]["turns"][-1]["holdsBack"]["by"] for week in WEEKS], "Verdict": [turn["verdict"] for turn in turns]}
+
+
+@told("The first new hauler paid for itself")
+def paybacks(*shown):
+    more = [turn["more"] and money(turn["more"], "amount")[0] for turn in WHEELS[4]["turns"]]
+    lot = [money(row, "amount")[0] for turn in WHEELS[4]["turns"] for row in turn["putIn"]["rows"]]
+    back = [Fraction(turn["payback"]) / 10_000 for turn in WHEELS[4]["turns"] if turn["payback"]]
+    same([lot[0], more[1], back[0], lot[1], more[2], back[1]], [*shown])
+
+
+@told("Lantern saves for a second smelter")
+def target(purse, reserve, saved, price, week):
+    kept = cr(reserve) + sum(WEEKS[at].moved("asset:cash") for at in range(1, int(week) + 1))
+    same([*money(WHEELS[week]["target"], "saved", "price"), Fraction(kept, 100)], [saved, price, purse])
+    same(int(POLICIES[week]["reserve"]), cr(reserve))
+
+
+@told("**508 · For each good you make and use yourself")
+def loops(rule, whole, *shown):
+    ore = {week: next(row for row in WHEELS[week]["loops"] if row["item"] == "ore") for week in (1, 2, 3)}
+    same([figure for row in ore.values() for figure in (int(row["made"]), int(row["used"]), Fraction(row["ratio"]) / 10_000)], [figure for at, figure in enumerate(shown[:12]) if at % 4 != 3])
 
 
 @case(6)
@@ -669,7 +727,12 @@ class Examples(unittest.TestCase):
     def test_each_table(self):
         for title, run in TABLES.items():
             with self.subTest(table=title):
-                self.assertEqual(table(title, COLUMNS[title]), run())
+                self.assertEqual(table(title), run())
+
+    def test_each_sentence_with_numbers_of_the_program(self):
+        for start, run in SENTENCES.items():
+            with self.subTest(sentence=start):
+                run(*numbers(TEXT[TEXT.index(start):].split("\n\n")[0]))
 
 
 if __name__ == "__main__":
