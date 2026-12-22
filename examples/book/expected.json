@@ -229,8 +229,8 @@
  },
  "305-unpriced-input": {
   "end": {
-   "asset:stock": "2700",
-   "equity:opening": "-2700",
+   "asset:stock": "2500",
+   "equity:opening": "-2500",
    "unpriced:lamp held:free": "6"
   }
  },
@@ -246,9 +246,9 @@
   "end": {
    "asset:cash": "800",
    "asset:stock": "500",
-   "equity:opening": "-3000",
+   "equity:opening": "-3200",
    "expense:goods": "500",
-   "expense:impairment:old": "2000",
+   "expense:impairment:old": "2200",
    "revenue:goods": "-800"
   }
  },
