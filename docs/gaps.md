@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 526 |
+| settled | The text decides, and nothing else is missing | 527 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 72 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
@@ -569,7 +569,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L44 | A trading order earns 20 cr with a hauler that is never long at one station. Do its credits earn more than those in the shop? | Leader | What each purpose ties up on average stands beside its result, too. Things stand with the purpose that bought or began them | [602], [607] | settled, needs code |
 | L46 | We pay for a watch at Quarry. Does it help? | Leader | Nobody can show what it prevented, so that is no result. Beside its cost and its hours stand what was lost at its places now and before, and what one raid there could cost | [607], [507], [707] | settled, needs code |
 
-<details><summary><b>33 more rows, all settled</b></summary>
+<details><summary><b>34 more rows, all settled</b></summary>
 
 | Id | Question | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -606,6 +606,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L43 | 200 things are open. Which of them should we find out first? | Leader | Under each open verdict stands first what moves it furthest, with what would settle it and whom to ask. What cannot change it needs no search | [805], [607] | settled |
 | L45 | The shop bought plates from Vega and sold them back to Vega for 40 cr more. The report says that nothing was sold, so the shop `costs`. Did it not earn them? | Leader | It did. A gain from outside on what went to and fro counts as a sale when a purpose is judged. The line of sales stays without it | [607], [317] | settled |
 | L47 | Who gets our money, and does a pilot whom we pay ever fly? | Leader | Every line can be cut by party. Pay and hours of each pilot stand in one row | [602], [1009] | settled |
+| L48 | Whose work pays? | Leader | Each purpose names the officer who answers for it, beside its verdict, what is left of the ceiling and what went to that officer | [607], [1001], [1003] | settled |
 
 </details>
 
