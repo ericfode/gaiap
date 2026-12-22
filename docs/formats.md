@@ -124,7 +124,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 ```json
 {"format":"gaiap-flows/1","entity":"lantern","source":"books","epoch":"s1",
  "period":{"fromMs":"0","toMs":"604800000","knownByMs":"691200000"},"pools":"place","materiality":"10000",
- "limits":{"freshMs":"86400000","idleMs":"604800000","lookBackMs":"604800000","perHour":null,"reason":null},"entries":"3","corrections":"0","undated":{"count":"0","entries":[]},
+ "limits":{"freshMs":"86400000","idleMs":"604800000","lookBackMs":"604800000","perHour":null,"reason":null},"statement":null,"entries":"3","corrections":"0","undated":{"count":"0","entries":[]},
  "nodes":[
   {"id":"n2","role":"holding","account":"asset:stock","line":"stock","unit":"cr","place":"aurora","item":"water","lot":null,"party":null,"in":"0","out":"4000","opening":"10000","closing":"6000"},
   {"id":"n4","role":"destination","account":"expense:goods","line":"cost-of-sales","unit":"cr","place":"aurora","item":"water","lot":null,"party":"vega","in":"4000","out":"0","opening":"0","closing":"0"}],
@@ -153,7 +153,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
     {"nature":"sold","word":null,"unit":"item:water","item":"water","amount":"4","native":null,"places":null,"count":"1","entries":["e42"]},
     {"nature":"working","word":null,"unit":"ms","item":null,"amount":"3600000","native":null,"places":null,"count":"1","entries":["e43"]}],
    "back":[
-    {"nature":"sales","word":null,"unit":"cr","item":"water","amount":"6000","native":{"unit":"item:water","amount":"4"},"places":[{"place":"aurora","amount":"6000","native":"4"}],"goal":null,"count":"1","entries":["e42"]},
+    {"nature":"sales","word":null,"unit":"cr","item":"water","amount":"6000","native":{"unit":"item:water","amount":"4"},"places":[{"place":"aurora","amount":"6000","native":"4"}],"byOrigin":"0","goal":null,"count":"1","entries":["e42"]},
     {"nature":"guests","word":null,"unit":"metric:guests","item":null,"amount":"4","native":null,"places":null,"goal":"4","total":"4","wholeAmount":"4","wholeTotal":"4","wholeBefore":null,"lowered":null,"claimed":"0","count":"1","entries":["e44"]}],
    "lost":[],"unexplained":[],"into":[],"made":[],"moved":[],"waiting":[],"unpriced":[],
    "spent":{"unit":"cr","amount":"200","ends":[
@@ -162,8 +162,8 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
     {"purpose":null,"unit":"cr","amount":"4000","count":"1","entries":["e42"]},
     {"purpose":"guest-water","unit":"cr","amount":"200","count":"1","entries":["e42"]},
     {"purpose":"guest-water","unit":"ms","amount":"3600000","count":"1","entries":["e43"]}],
-   "capital":"0","holds":"0","ownMs":"3600000","fullMs":"3600000","result":"1800","perHour":"1800","perUnit":[{"metric":"guests","cost":"1050","result":"450"}],
-   "whole":null,"range":{"low":"1800","high":"1800","gaps":[]},"span":"period","toDate":null,"verdict":"serves","because":"goal-reached",
+   "forgone":[],"shared":{"unit":"cr","amount":"0","count":"0","entries":[]},"capital":"0","average":"0","holds":"0","ownMs":"3600000","fullMs":"3600000","result":"1800","perHour":"1800","perUnit":[{"metric":"guests","cost":"1050","result":"450"}],
+   "whole":null,"range":{"low":"1800","high":"1800","gaps":[]},"span":"period","toDate":null,"verdict":"serves","because":"goal-reached","watch":null,
    "authority":{"revision":"1","status":"active","officer":"steward","authority":"vote-1","fromMs":"0","first":{"revision":"1","officer":"steward","authority":"vote-1","ceiling":"500000","fromMs":"0"},
     "ceiling":"500000","delegated":"0","charged":"200","committed":"0","remaining":"499800","direct":{"charged":"200","committed":"0"},"inPeriod":{"charged":"200","committed":"0"},"toOfficer":[],"exceptions":[]}}],
  "pilots":[
@@ -200,6 +200,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 |---|---|
 | `entries` `corrections` | Entries that took effect in the period, and how many of them correct an older one |
 | `undated` | Entries without a time. They are in no amount, but they can make a verdict `unknown` |
+| `statement` | The statement whose verdicts were taken with `--statement`: the hashes of its `journal` and `policy`, how many purposes it `judged`, and for how many its range was `wider` than the one found here. `null` without that option. [One verdict in both reports](flows.md#one-verdict-in-both-reports) |
 | `pools` `materiality` `limits` | What the policy says and this report used. `pools` is one average cost for each `place`, or for the whole `entity`. `perHour` is `null` if the policy asks for nothing. Where the report looks back, each period before it is `lookBackMs` long: as long as this one, and at least 7 days |
 | `detail` | The limits of this print, and what it joined: `edges.keeps` names what still sets two edges apart, `rest` has the exact sums of what is not shown |
 | `count` | All entries behind a row. `entries` lists the largest of them, 8 unless `--refs` says more |
@@ -225,22 +226,25 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 
 | Field | Meaning |
 |---|---|
-| `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `way` says if an unexplained amount came `in` or went `out`, and `settled` how much of it was explained after the end |
-| `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that |
+| `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `byOrigin` is the part whose entry names no purpose: it stands here [because the goods or the lot were its own](flows.md#costs-that-name-no-purpose). `way` says if an unexplained amount came `in` or went `out`, and `settled` how much of it was explained after the end |
+| `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that. `byOrigin` is as in `lost` |
 | `into` | Credits it put into jobs, trips and buildings |
 | `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
-| `waiting` | What is open. `side` is `ours`, `owed-to-us`, `owed-by-us`, `promised` (what the group is to pay or deliver), `expected` (claimed and not booked, such as from an insurer), `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised. `settled`: how much of the amount was paid, came back or was released after the end and was known by the cutoff. Findings ask about the rest |
+| `waiting` | What is open. `side` is `ours`, `owed-to-us`, `owed-by-us`, `promised` (what the group is to pay or deliver), `expected` (claimed and not booked, such as from an insurer), `at-risk` or `unknown`. An amount below zero: more came back, or was released, than the books ever sent or promised. `settled`: how much of the amount was paid, came back or was released after the end and was known by the cutoff. Findings ask about the rest. `atLeast`: it was there when the books were opened, so it has waited since `sinceMs` or longer |
 | `spent` | Where everything ended that it put in |
 | `full` | Whose money, hours and tokens are in what ended in its name |
 | `unpriced` | The same for goods without a price and for what friends took off |
-| `capital` `holds` | What it put in and is still there, and what it holds now |
+| `forgone` | [What others bid for the goods in it as they were](flows.md#goods-that-others-want), above what they stood at. `purpose` is who used, made or carried them |
+| `shared` | [Its part of bills for several purposes](flows.md#a-bill-for-several-purposes) |
+| `capital` `average` `holds` | What it put in and is still there at the end, [what stood with it on average](flows.md#what-it-ties-up) over the period, and what a running order or project holds that can still close its gap |
 | `ownMs` `fullMs` `perHour` | Hours it worked. Hours behind what it sold, used and lost, [also those of others](flows.md#what-travels-with-the-goods). Its result for one of these |
 | `result` `perUnit` | Credits back less used, lost and unexplained, and the same for one unit of each result |
-| `whole` | The same sums with all that is below it. `null` without children. In its `goals`, `total` is what counts against the goal: all since the first entry or only the period, as `span` says. `before` is what `wholeBefore` is in `back` |
-| `range` | The least and the greatest result that the `gaps` allow. `null` is no limit |
+| `whole` | The same sums with all that is below it, `forgone`, `shared` and `average` too. `null` without children. In its `goals`, `total` is what counts against the goal: all since the first entry or only the period, as `span` says. `before` is what `wholeBefore` is in `back` |
+| `range` | The least and the greatest result that the `gaps` allow, each with its own `low` and `high`. `null` is no limit |
 | `span` | What the verdict looks at. `start`: all since the first entry, for an order or a project. `period`: the period alone, for an initiative or a standing service |
 | `toDate` | The sums of `whole` since the first entry, with their own `range`. `null` if `span` is `period`, or if nothing came before the period |
 | `verdict` `because` | `pays`, `costs`, `serves` (it reached a goal in native units), `feeds` (its cost went on to others), `unfinished`, `quiet` or `unknown`, and [why](flows.md#how-a-purpose-is-judged) |
+| `watch` | Only for a purpose that is to `defend`: [what happened where it stands](flows.md#a-watch). `places`, and how many there are. `before` and `now`, each with `ownMs`, `used`, `lost`, `unpriced`, `placeless` and `stake` |
 | `setMs` `begunMs` `endsMs` | When its goal was set, its first entry, and the end of an order or a project |
 | `older` | The work is older than the books: its sums start where the books start |
 | `authority` | The revision in force, with its `status` `active` `paused` or `closed`, the first one, what was used of the ceiling, `toOfficer`, the cash that went to the officer who answers for it, and `exceptions` |
@@ -250,40 +254,46 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 ```json
 {"kind":"route-loss","purpose":"far-run",
  "place":null,"item":null,"lot":null,"party":null,"unit":"cr","amount":"60000",
- "share":{"of":"fuel","amount":"90000"},"weight":"5187","cases":"1","sinceMs":"39600000","timeMs":"0","stillRunning":"0","span":"period","count":"2","entries":["far-fuel","spice-sold"],
+ "share":{"of":"fuel","amount":"90000"},"weight":"5129","cases":"1","sinceMs":"39600000","atLeast":false,"timeMs":"0","stillRunning":"0","span":"period","count":"2","entries":["far-fuel","spice-sold"],
  "asks":"Why does this route burn more fuel than it brings home?"}
 ```
 
 | `kind` | Has also |
 |---|---|
-| `loss` `waste` | `cause`. In credits also `native`, and for a loss `recovered` |
+| `loss` `waste` | `cause`. In credits also `native`, and for a loss `recovered`. `purposes` with the part of each, if more than one bears it |
 | `unexplained` | `way`, and in credits `native` |
 | `below-zero` `crossed-trades` | `native` |
 | `idle-time` | `pilots` |
 | `still-stock` | `native`, and for goods declared for use `forUse` |
 | `idle-asset` | `lots`: at most ten ships or machines, each with its cost and `sinceMs`, the time of its last use |
-| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` `overdue-promise` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit` |
-| `route-loss` `losing` `goal-missed` `no-result` | `span`, and `timeMs` if it is in credits. `stillRunning`, but not for `no-result`: how much of the amount belongs to unfinished orders below it. `goals` for a missed goal |
+| `unfinished-job` `late-shipment` `old-claim` `overdue-debt` `overdue-promise` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit`, and for a claim `givenUp`: what was written off or stands behind an allowance, and is not in the amount |
+| `route-loss` `losing` `goal-missed` `no-result` | `span`, and `timeMs` if it is in credits. `stillRunning`, but not for `no-result`: how much of the amount belongs to unfinished orders below it. `goals` for a missed goal. `shared` for the first two: the part of its cost that stays if it stops |
 | `unproven-result` | `span` `goals` |
 | `unpriced-input` | `span`. `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
 | `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: how much of the amount the friends had not paid by the cutoff, without what is given up or past its limit |
+| `friend-owes` | `span` `result` `withoutIt` `parties` |
+| `only-with-help` | `span` `result` `withoutIt`, and `help` by `nature`: `support`, `grants`, or `recoveries` above its own losses |
+| `better-as-it-was` | `span` `result` `withIt`. `goods`: each `item` with its amount and the best bid as `quote` |
+| `loss-elsewhere` | `span` `result` `withIt` `purposes`: where the losses stand |
 | `unknown-party` | `parties` `unpaid` `unjudged` |
-| `no-evidence` `same-receipt` `no-time` `late-receipts` | `unjudged` |
+| `no-evidence` `same-receipt` `no-time` `late-receipts` `no-purpose` | `unjudged`: the purposes whose verdict this leaves open, unless it counts hours. `costsOfOthers` for the first three: how much the costs of other purposes move if these entries never were |
 | `uncertain` | `purposes` |
-| `dear-make` `dear-fetch` | `native` `quote` |
-| `low-per-hour` | `timeMs` `perHour` `least` |
+| `dear-make` `dear-fetch` | `native` `quote` `forgone` |
+| `low-per-hour` | `span` `timeMs` `perHour` `least` |
 | `officer-paid` | `timeMs` `perHour` |
 | any, joined | `rest`, and none of the others. `cases` says how many. `purpose`, `place` and so on are what all of them share |
 
-These keys are left out where they do not apply. The same holds for `merged`, the number of rows that a last row `rest` stands for. Every other key is always there. A `quote` is the best `ask` that was fresh: its `side`, `place`, `price`, `depth` in units and `atMs`.
+These keys are left out where they do not apply. The same holds for `merged`, the number of rows that a last row `rest` stands for. Every other key is always there. A `quote` is the best fresh `ask`, or in `better-as-it-was` the best `bid`: its `side`, `place`, `price`, `depth` in units and `atMs`. `result`, `withoutIt` and `withIt` are what the purpose earned, without the amount and with it. `null` is no limit. `atLeast` is as in `waiting`.
 
 | `share.of` | The amount is a part of |
 |---|---|
 | `everything-put-in` | all of its unit that was there or came in, and what the books missed |
 | `all-stock` `all-in-service` | the cost of all stock, or of all ships and machines |
-| `cost-of-the-purpose` `fuel` | what the purpose used and lost, or the fuel and freight in it |
+| `cost-of-the-purpose` `cost-of-these-purposes` `fuel` | what the purpose used and lost, what all purposes used and lost that bear it, or the fuel and freight in it |
+| `cost-with-these-losses` `cost-with-what-others-bid` | the cost of the purpose with the amount added |
+| `all-that-came-back` | all credits that came back to the purpose |
 | `charged-to-the-purpose` `budgets-and-own-charges` | all that was ever charged to the purpose or promised for it, or the ceilings it handed down and its own charges |
-| `all-that-was-used` `all-spending` `all-cash-paid` | what all purposes used, were charged, or paid in cash |
+| `all-that-was-used` `all-costs` `all-cash-paid` | what all purposes used in credits. With what was bought without a purpose and still lies unused. Or all cash that was paid |
 | `time-worked` `time-online` | the hours of all pilots |
 | `sales` `sales-and-favors` `sales-and-costs` | what was sold. With what friends gave below the price, or with all costs |
 | `all-open-jobs` `all-goods-away` `all-open-claims` `all-noted-claims` `all-we-owe` `all-we-promised` `all-we-owe-and-promised` | everything of this kind that is open |
@@ -305,7 +315,7 @@ The share is never smaller than the amount. If so much came back that less than 
 
 ### gaiap-change/1
 
-`gaiap flows --compare FLOWS.json LATER.json`. A row has `before`, `after` and `change`. An amount is `null` if one of the reports did not list it.
+`gaiap flows --compare FLOWS.json LATER.json`. A row has `before`, `after` and `change`. An amount is `null` if one of the reports did not list it. Both reports must be made with a statement, or both without one.
 
 | Key | Meaning |
 |---|---|

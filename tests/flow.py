@@ -3771,6 +3771,12 @@ class Watches(Case):
         self.assertIsNone(self.purpose(page, "shop")["watch"])
         self.assertEqual(self.judged(page, "quarry-watch"), ("costs", "goal-missed"))
 
+    def test_the_table_of_a_watch_is_what_the_program_says(self):
+        told = lambda *quotes: self.told(self.flows(self.raids(), policy(WATCHES, start=168, stop=336, quotes=quotes)))[1:]
+        plain, asked = told(), told(("ore", "quarry", "ask", 2, 200, 330))
+        shown = [[int(cell) for cell in cells] for _, *cells in Docs.table("| `watch` of `quarry-watch` |")]
+        self.assertEqual(shown, [*([turn[at] for turn in plain] for at in range(4)), *([turn[4][1] for turn in turns] for turns in (plain, asked))])
+
     def test_the_week_before_is_what_the_report_of_that_week_said(self):
         books = self.raids()
         self.guard(books, "h0", 100, 3, "place=quarry")
@@ -4243,6 +4249,15 @@ class Schema(Case):
 class Docs(Case):
     PAGES = [(ROOT / "docs" / name).read_text() for name in ("formats.md", "flows.md")]
 
+    @classmethod
+    def table(cls, header):
+        [text] = re.findall(rf"^{re.escape(header)}.*?\n\n", cls.PAGES[1], re.M | re.S)
+        return [[cell.strip() for cell in line.strip("|").split("|")] for line in text.strip().splitlines()[2:]]
+
+    @staticmethod
+    def last(cell):
+        return int(re.search(r"−?\d+(?= less$|$)", cell)[0].replace("−", "-"))
+
     def published(self):
         blocks = [json.loads(text) for text in re.findall(r"```json\n(.*?)\n```", self.PAGES[0], re.S)]
         return {block.get("format") or block.get("kind"): block for block in blocks}
@@ -4281,7 +4296,7 @@ class Docs(Case):
         self.assertEqual(sorted({part for word in words | fields for part in word.split()} - {name for names in named for name in names}), [])
 
     def test_every_option_is_explained(self):
-        for option in (*Sizes.LIMITS, "--all", "--trace", "--origin", "--end", "--purpose", "--compare"):
+        for option in (*Sizes.LIMITS, "--all", "--trace", "--origin", "--end", "--purpose", "--compare", "--statement"):
             self.assertRegex(self.PAGES[1], rf"`(gaiap flows )?{option}[ `]", option)
 
     def test_the_steps_between_two_weeks_are_those_of_the_file(self):
@@ -4289,6 +4304,32 @@ class Docs(Case):
         change = json.loads((STORIES / "weeks.change.json").read_text())["result"]["parts"]
         hundredths = {part: int(Decimal(amount.replace(",", "").replace("−", "-")) * 100) for part, amount in steps}
         self.assertEqual(hundredths, {part["part"]: int(part["amount"]) for part in change})
+
+    def test_every_sum_in_the_pages_is_right(self):
+        number, sums = r"\d[\d,.]*", []
+        value = lambda text: Decimal(text.replace(",", "").replace("−", "-").rstrip("."))
+        for page in self.PAGES:
+            for terms, total in re.findall(rf"(?<![\w.,])({number}(?: [+−×] {number})+) = (?:<b>|\*\*)?([+−]?{number})", page):
+                worked, sign, product = Decimal(0), 1, Decimal(1)
+                for mark, part in re.findall(rf"(?:([+−×]) )?({number})", terms):
+                    if mark in ("+", "−"):
+                        worked, sign, product = worked + sign * product, -1 if mark == "−" else 1, Decimal(1)
+                    product *= value(part)
+                sums.append((terms, worked + sign * product, value(total)))
+        self.assertEqual([row for row in sums if row[1] != row[2]], [])
+        self.assertGreater(len(sums), 30)
+
+    def test_the_tables_beside_a_verdict_are_what_the_program_says(self):
+        lens = self.purpose(story("leaks"), "lens-shop")
+        result, forgone = int(lens["result"]) // 100, sum(int(row["amount"]) for row in lens["forgone"]) // 100
+        self.assertEqual([self.last(row[1]) for row in self.table("| | Cr |")], [result, forgone, result - forgone])
+        books = Store(1000, ("water", 4, 45, "aurora"))
+        books.sell("sold", 24, "water", 4, 45, 60, "purpose=shop party=guest")
+        books.add("rent", 48, "spend", "place=aurora", "cr 25 asset:cash place=treasury > expense:upkeep purpose=shop\ncr 75 asset:cash place=treasury > expense:upkeep purpose=station")
+        page = self.flows(books, policy([purpose("home", None, "support"), purpose("shop", "home", "earn"), purpose("station", "home", "support")]))
+        shop = self.purpose(page, "shop")
+        result, shared = int(shop["result"]), int(shop["shared"]["amount"])
+        self.assertEqual(([self.last(row[1]) for row in self.table("| | Shop, cr |")], shop["verdict"], self.purpose(page, "home")["whole"]["shared"]), ([result, shared, result + shared], "costs", "0"))
 
     def test_the_table_of_one_receipt_for_two_entries_is_what_the_program_says(self):
         [table] = re.findall(r"^\| Second entry with the same receipt .*?\n\n", self.PAGES[1], re.M | re.S)
