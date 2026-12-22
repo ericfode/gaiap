@@ -3,7 +3,7 @@ use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require, valid};
 use ledger::policy::Policy;
 use ledger::read::{before, clock, name, natural, optional};
 use wire::{J, R, parse};
-use crate::words::{ACTIVITIES, KINDS, Kind, Table, account, find};
+use crate::words::{ACTIVITIES, KINDS, Kind, LOOKS, Table, account, find};
 
 pub struct Event {
     pub id: Sym,
@@ -175,6 +175,7 @@ impl Desk<'_> {
         let (observed, admitted) = (clock(row, "observedMs")?, natural(row.at("admittedMs")?)?);
         require(before(Some(effective), observed) && before(observed, Some(admitted)) && effective <= admitted, "Impossible clocks")?;
         let revision = row.at("revision")?.nat()?;
+        row.at("corrects")?;
         let corrects = optional(self.j, row, "corrects")?;
         require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
         let mut evidence = Vec::new();
@@ -228,7 +229,7 @@ impl Desk<'_> {
             by: self.list(data, if settles { "from" } else { "by" }, |desk, row| desk.line(row, Table::Money))?,
             back: self.list(data, if settles { "to" } else { "back" }, |desk, row| desk.line(row, Table::Money))?,
             into: self.list(data, "into", |desk, row| desk.line(row, Table::Cost))?,
-            cash: self.list(data, "cash", |desk, row| desk.till(row))?,
+            cash: self.list(data, "cash", |desk, row| desk.till(row, kind.rank > LOOKS))?,
             with: optional(self.j, data, "with")?,
             recipe: optional(self.j, data, "recipe")?,
             from: if settles { None } else { self.hold(data, "from")? },
@@ -303,8 +304,9 @@ impl Desk<'_> {
         Ok(Line { aim, account: self.j.names.intern(&account), word, to, amount: price, weight, due, own })
     }
 
-    fn till(&mut self, row: &J) -> R<Line> {
+    fn till(&mut self, row: &J, looked: bool) -> R<Line> {
         row.only(&["place", "lot", "amount"])?;
+        if looked { row.at("amount")?; }
         let own = self.dims(row)?;
         let price = match row.get("amount") { Some(value) if value.is_null() => None, _ => amount(row, "amount")? };
         Ok(Line { aim: Aim::Account, account: self.j.names.intern("asset:cash"), word: self.j.names.intern("cash"), to: NONE, amount: price, weight: None, due: None, own })

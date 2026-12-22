@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::policy::WHOLE;
 use ledger::write::big;
 use wire::{J, R, obj, s};
+use crate::hours::ACTS;
 use crate::rows::{list, shared};
 use crate::statement::FORMAT;
 
@@ -14,7 +15,7 @@ const DETAILED: [(&str, &[&str]); 4] = [
 ];
 const TURN: [&str; 4] = ["opening", "debits", "credits", "closing"];
 const ACTIVITIES: [&str; 5] = ["operating", "investing", "financing", "unidentified", "brought-in"];
-const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
+const LARGEST: u128 = 1 << 100;
 
 pub struct Check {
     pub id: &'static str,
@@ -81,8 +82,8 @@ pub fn again(doc: &J, print: &str) -> R<J> {
 
 pub fn num(row: &J, key: &str) -> R<i128> {
     let text = row.at(key)?.text()?;
-    let amount = text.parse::<i128>().ok().filter(|amount| amount.to_string() == text);
-    amount.ok_or_else(|| format!("{key} is not a plain whole number"))
+    let amount = text.parse::<i128>().ok().filter(|amount| amount.to_string() == text && amount.unsigned_abs() < LARGEST);
+    amount.ok_or_else(|| format!("{key} is too large or not a plain whole number"))
 }
 
 fn nums<const N: usize>(row: &J, keys: [&str; N]) -> R<[i128; N]> {
@@ -300,10 +301,8 @@ fn share(doc: &J) -> R<Check> {
     check.same("paid", paid, sum(cash, "out")?);
     match maybe(trust, "share")? {
         None => check.same("nothing-moved", moved, 0),
-        Some(share) => {
-            check.most("share", part, share * moved);
-            if share > 0 { check.most("share", (share - 1) * moved + 1, part); }
-        }
+        Some(share) if moved > 0 => check.same("share", share, (part + moved - 1) / moved),
+        Some(share) => for amount in [share, gaps] { check.same("nothing-moved", amount, 0); }
     }
     check.same("limit", num(trust, "limit")?, num(doc.at("rules")?.at("limits")?, "unexplained")?);
     Ok(check)

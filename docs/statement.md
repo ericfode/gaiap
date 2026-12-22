@@ -261,4 +261,4 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 | `gaiap close --check` | Prints `holds`, the `status` that follows from the numbers and what the file `says`. `journal` names the checks that need the journal |
 | The statement of an earlier day | Name that day as `knownByMs` in the policy. What came later is left out, and the note `later` names it |
 
-More cases, one question each, are in [examples/close](../examples/close/README.md). All fields are in the [schema](../schema/statement-v1.schema.json).
+More cases, one question each, are in [examples/close](../examples/close/README.md). The rules behind the page are 601 to 609 of the [standard](../STANDARD.md). All fields are in the [schema](../schema/statement-v1.schema.json).

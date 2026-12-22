@@ -145,21 +145,21 @@ pub const MEASURES: [&str; 6] = ["result", "received", "spent", "hours", "units:
 pub const DAY: u64 = 86_400_000;
 pub const WHOLE: u64 = 10_000;
 
-pub fn read(text: &str) -> R<Policy> {
-    let row = parse(text)?;
+pub fn read(given: &str) -> R<Policy> {
+    let row = parse(given)?;
     row.only(&["format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
         "quotes", "ways", "keep", "reserve", "turnMs", "target", "haircut", "public"])?;
-    require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
+    require(text(&row, "format")? == "gaiap-policy/1", "Unknown policy version")?;
     let policy = Policy {
         entity: word(&row, "entity")?,
-        period: period(row.at("period")?)?,
-        prior: given(&row, "prior").map(period).transpose()?,
-        pools: match given(&row, "pools").map(|v| v.text()).transpose()? {
+        period: period(&row, "period")?,
+        prior: said(&row, "prior").map(|_| period(&row, "prior")).transpose()?,
+        pools: match said(&row, "pools").map(|_| text(&row, "pools")).transpose()? {
             None | Some("place") => Pools::Place,
             Some(other) => return Err(format!("Each place has its own average cost. There is no pool of {other}")),
         },
         materiality: some(&row, "materiality")?.unwrap_or(0),
-        limits: limits(given(&row, "limits"))?,
+        limits: limits(said(&row, "limits"))?,
         purposes: each(&row, "purposes", purpose)?,
         places: each(&row, "places", |p| {
             p.only(&["id", "parent", "kind"])?;
@@ -178,7 +178,7 @@ pub fn read(text: &str) -> R<Policy> {
         keep: each(&row, "keep", goods)?,
         reserve: some(&row, "reserve")?.unwrap_or(0),
         turn: some(&row, "turnMs")?,
-        target: given(&row, "target").map(target).transpose()?,
+        target: said(&row, "target").map(target).transpose()?,
         haircut: some(&row, "haircut")?.unwrap_or(WHOLE / 5),
         public: row.get("public").cloned().unwrap_or(J::Null),
     };
@@ -190,11 +190,12 @@ pub fn read(text: &str) -> R<Policy> {
     Ok(policy)
 }
 
-pub fn period(v: &J) -> R<Period> {
-    v.only(&["fromMs", "toMs", "knownByMs"])?;
-    let p = Period { from: natural(v.at("fromMs")?)?, to: natural(v.at("toMs")?)?, known: natural(v.at("knownByMs")?)? };
-    require(p.from <= p.to && p.to <= p.known, "Impossible period")?;
-    Ok(p)
+fn period(row: &J, key: &str) -> R<Period> {
+    let row = row.at(key)?;
+    row.only(&["fromMs", "toMs", "knownByMs"])?;
+    let out = Period { from: whole(row, "fromMs")?, to: whole(row, "toMs")?, known: whole(row, "knownByMs")? };
+    require(out.from <= out.to && out.to <= out.known, "").map_err(|_| format!("{key}: it goes from fromMs to toMs, and knownByMs is not before its end"))?;
+    Ok(out)
 }
 
 fn limits(row: Option<&J>) -> R<Limits> {
@@ -202,7 +203,7 @@ fn limits(row: Option<&J>) -> R<Limits> {
     let Some(row) = row else { return Ok(usual) };
     row.only(&["freshMs", "idleMs", "perHour", "unexplained", "reason"])?;
     let out = Limits { fresh: some(row, "freshMs")?.unwrap_or(usual.fresh), idle: some(row, "idleMs")?.unwrap_or(usual.idle), hourly: some(row, "perHour")?,
-        unexplained: some(row, "unexplained")?.unwrap_or(usual.unexplained), reason: given(row, "reason").map(|v| v.text().map(|text| text.to_string())).transpose()? };
+        unexplained: some(row, "unexplained")?.unwrap_or(usual.unexplained), reason: said(row, "reason").map(|_| text(row, "reason").map(|why| why.to_string())).transpose()? };
     require(out.fresh > 0 && out.idle > 0, "limits: a time limit is above zero")?;
     require(out.unexplained <= WHOLE, "limits: unexplained is at most the whole, 10000")?;
     Ok(out)
@@ -212,9 +213,9 @@ fn purpose(p: &J) -> R<Purpose> {
     p.only(&["id", "parent", "title", "level", "aim", "goals", "plan", "revisions"])?;
     let goals = each(p, "goals", |g| {
         g.only(&["metric", "amount"])?;
-        Ok(Goal { metric: word(g, "metric")?, amount: natural(g.at("amount")?)? })
+        Ok(Goal { metric: word(g, "metric")?, amount: whole(g, "amount")? })
     })?;
-    let out = Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(), level: listed(p, "level", &LEVELS)?,
+    let out = Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: text(p, "title")?.to_string(), level: listed(p, "level", &LEVELS)?,
         aim: listed(p, "aim", &AIMS)?, goals, plan: each(p, "plan", plan)?, revisions: each(p, "revisions", revision)? };
     let ordered = out.revisions.iter().enumerate().all(|(at, r)| r.revision == at as u64 + 1)
         && out.revisions.windows(2).all(|pair| pair[0].effective < pair[1].effective && pair[0].admitted <= pair[1].admitted);
@@ -224,40 +225,40 @@ fn purpose(p: &J) -> R<Purpose> {
 
 fn plan(row: &J) -> R<Plan> {
     row.only(&["measure", "amount"])?;
-    let (measure, text) = (word(row, "measure")?, row.at("amount")?.text()?);
+    let (measure, said) = (word(row, "measure")?, text(row, "amount")?);
     let named = MEASURES.iter().any(|known| match known.split_once('<') {
         Some((head, _)) => measure.strip_prefix(head).is_some_and(|name| !name.is_empty()),
         None => measure == *known,
     });
     require(named, "").map_err(|_| format!("measure is one of {}, not {measure}", MEASURES.join(", ")))?;
-    let amount = text.parse::<i128>().map_err(|_| "A plan needs a whole number".to_string())?;
-    require(amount.to_string() == text && amount.unsigned_abs() <= i64::MAX as u128, "A plan needs a plain whole number")?;
+    let amount = said.parse::<i128>().map_err(|_| "A plan needs a whole number".to_string())?;
+    require(amount.to_string() == said && amount.unsigned_abs() <= i64::MAX as u128, "A plan needs a plain whole number")?;
     require(amount >= 0 || measure == "result", "Only a result can be planned below zero")?;
     Ok(Plan { measure, amount })
 }
 
 fn revision(r: &J) -> R<Revision> {
     r.only(&["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"])?;
-    Ok(Revision { revision: r.at("revision")?.nat()?, effective: natural(r.at("effectiveMs")?)?, admitted: natural(r.at("admittedMs")?)?,
+    Ok(Revision { revision: r.at("revision")?.nat()?, effective: whole(r, "effectiveMs")?, admitted: whole(r, "admittedMs")?,
         status: listed(r, "status", &STATES)?, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling: some(r, "ceiling")? })
 }
 
 fn quote(q: &J) -> R<Quote> {
     q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
-    let out = Quote { item: word(q, "item")?, place: word(q, "place")?, side: listed(q, "side", &SIDES)?, price: natural(q.at("price")?)?, depth: some(q, "depth")?,
-        at: natural(q.at("atMs")?)? };
+    let out = Quote { item: word(q, "item")?, place: word(q, "place")?, side: listed(q, "side", &SIDES)?, price: whole(q, "price")?, depth: some(q, "depth")?, at: whole(q, "atMs")? };
     require(out.side != "sold" || out.depth.is_some_and(|units| units > 0), "sold needs in depth how many units outsiders took at this mean price")?;
     Ok(out)
 }
 
 fn goods(row: &J) -> R<Goods> {
     row.only(&["item", "place", "units"])?;
-    Ok(Goods { item: word(row, "item")?, place: word(row, "place")?, units: natural(row.at("units")?)? })
+    Ok(Goods { item: word(row, "item")?, place: word(row, "place")?, units: whole(row, "units")? })
 }
 
 fn way(w: &J) -> R<Way> {
     w.only(&["id", "gives", "needs", "fees", "ship", "hoursMs", "most"])?;
-    let out = Way { id: word(w, "id")?, gives: goods(w.at("gives")?)?, needs: each(w, "needs", goods)?, fees: some(w, "fees")?.unwrap_or(0), ship: maybe(w, "ship")?,
+    w.at("needs")?;
+    let out = Way { id: word(w, "id")?, gives: goods(w.at("gives")?)?, needs: each(w, "needs", goods)?, fees: whole(w, "fees")?, ship: maybe(w, "ship")?,
         hours: some(w, "hoursMs")?.unwrap_or(0), most: some(w, "most")? };
     let spot = |goods: &Goods| (goods.item.clone(), goods.place.clone());
     require(out.gives.units > 0 && out.needs.iter().all(|need| need.units > 0), "A run gives and needs at least one unit of each good")?;
@@ -270,14 +271,14 @@ fn way(w: &J) -> R<Way> {
 
 fn target(row: &J) -> R<Target> {
     row.only(&["title", "price"])?;
-    let out = Target { title: row.at("title")?.text()?.to_string(), price: natural(row.at("price")?)? };
+    let out = Target { title: text(row, "title")?.to_string(), price: whole(row, "price")? };
     require(out.price > 0, "target: it has a price above zero")?;
     Ok(out)
 }
 
 fn each<T>(row: &J, key: &str, read: impl Fn(&J) -> R<T>) -> R<Vec<T>> {
     let mut out = Vec::new();
-    let Some(rows) = given(row, key) else { return Ok(out) };
+    let Some(rows) = said(row, key) else { return Ok(out) };
     for (at, row) in rows.list().map_err(|why| format!("{key}: {why}"))?.iter().enumerate() {
         let name = ["id", "item", "measure", "metric"].iter().filter_map(|key| row.get(key)).find_map(|name| name.text().ok());
         let name = name.map(|name| format!(" {name}")).unwrap_or_default();
@@ -286,16 +287,20 @@ fn each<T>(row: &J, key: &str, read: impl Fn(&J) -> R<T>) -> R<Vec<T>> {
     Ok(out)
 }
 
-fn given<'a>(row: &'a J, key: &str) -> Option<&'a J> { row.get(key).filter(|v| !v.is_null()) }
+fn said<'a>(row: &'a J, key: &str) -> Option<&'a J> { row.get(key).filter(|v| !v.is_null()) }
 
-fn some(row: &J, key: &str) -> R<Option<u64>> { given(row, key).map(|v| natural(v).map_err(|why| format!("{key}: {why}"))).transpose() }
+fn some(row: &J, key: &str) -> R<Option<u64>> { said(row, key).map(|_| whole(row, key)).transpose() }
 
-fn maybe(row: &J, key: &str) -> R<Option<String>> { given(row, key).map(|_| word(row, key)).transpose() }
+fn maybe(row: &J, key: &str) -> R<Option<String>> { said(row, key).map(|_| word(row, key)).transpose() }
+
+fn whole(row: &J, key: &str) -> R<u64> { natural(row.at(key)?).map_err(|why| format!("{key}: {why}")) }
+
+fn text<'a>(row: &'a J, key: &str) -> R<&'a str> { row.at(key)?.text().map_err(|why| format!("{key}: {why}")) }
 
 fn word(row: &J, key: &str) -> R<String> {
-    let text = row.at(key)?.text().map_err(|why| format!("{key}: {why}"))?;
-    require(valid(text), "").map_err(|_| format!("{key}: Invalid public identifier"))?;
-    Ok(text.to_string())
+    let name = text(row, key)?;
+    require(valid(name), "").map_err(|_| format!("{key}: Invalid public identifier"))?;
+    Ok(name.to_string())
 }
 
 fn listed(row: &J, key: &str, names: &[&str]) -> R<String> {

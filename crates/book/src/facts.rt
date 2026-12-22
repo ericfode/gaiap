@@ -171,22 +171,18 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         }
         let (from, to) = (b.cell(raw.unit, &ends[0].0, ends[0].1)?, b.cell(raw.unit, &ends[1].0, ends[1].1)?);
         require(from != to, "A move needs two different cells")?;
-        require(family(b.j.element(from)) == family(b.j.element(to)), "A move cannot turn one kind of thing into another")?;
+        let kinds = [from, to].map(|cell| family(b.j.element(cell)));
+        require(!kinds.contains(&Element::Held), "Goods move with the other kinds of events")?;
+        require(kinds[0] == kinds[1], "A move cannot turn one kind of thing into another")?;
         b.step(raw.amount, from, to, raw.basis.unwrap_or(b.basis));
-        let bare = b.j.element(from) == Element::Held && b.owes(from) > 0;
-        require(!bare, "").map_err(|_| format!("{} holds less than this takes", b.account(from)))?;
     }
     Ok(())
 }
 
-fn family(element: Element) -> u8 {
+fn family(element: Element) -> Element {
     match element {
-        Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => 0,
-        Element::Held | Element::In | Element::Out => 1,
-        Element::Custody => 2,
-        Element::Time => 3,
-        Element::Operator => 4,
-        Element::Outcome => 5,
-        Element::Register => 6,
+        Element::Liability | Element::Equity | Element::Revenue | Element::Expense => Element::Asset,
+        Element::In | Element::Out | Element::Custody => Element::Held,
+        one => one,
     }
 }
