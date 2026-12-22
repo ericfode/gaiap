@@ -63,6 +63,20 @@ ANSWERS = [
         "gets": "31.00 = 5 ask 15.00 + 4 ask 16.00"}),
     ("an offer as old as the limit still counts", "ask 9 ore 1.00 24h ago; ask 9 coal 1.00 25h ago", "9 ore", {"gets": "9.00 = 9 ask 9.00"}),
     ("an empty shelf hides what stood there before", "ask 9 ore 1.00 2h ago; ask 0 ore 1.00 1h ago", "9 ore", {"gets": "nobody, short 9"}),
+    ("plates go where they bring most", LANTERN, "250 plate", {
+        "brings": "1400.00 = 250 sold 1400.00", "best": "2040.00 = 50 sold@foundry 280.00 + 100 bid@aurora 1200.00 + 100 sold@aurora 960.00, the way 400.00"}),
+    ("ore that no way carries off", LANTERN, "200 ore", {"best": "320.00 = 200 sold@foundry 320.00"}),
+    ("hardly a buyer where it was made", "ask 99 fuel 5.00; bid 5 crate 0.10; bid 60 crate@aurora 12.00; carry: 10 crate + 4 fuel > 10 crate@aurora", "100 crate", {
+        "brings": "0.50 = 5 bid 0.50, short 95", "best": "600.50 = 5 bid@foundry 0.50 + 60 bid@aurora 720.00, the way 120.00, short 35"}),
+    ("a way that takes more than the buyer pays", "ask 99 fuel 5.00; bid 60 crate@aurora 1.00; carry: 10 crate + 4 fuel > 10 crate@aurora", "100 crate", {"best": "nobody, short 100"}),
+    ("the cheap way is soon full", "bid 90 crate@aurora 9.00; quick: 10 crate > 10 crate@aurora, fee 10.00, most 20; slow: 10 crate > 10 crate@aurora, fee 40.00", "50 crate", {
+        "best": "310.00 = 50 bid@aurora 450.00, the way 140.00"}),
+    ("one way after the other", "bid 5 crate@treasury 9.00; first: 1 crate > 1 crate@aurora, fee 1.00; then: 1 crate@aurora > 1 crate@treasury, fee 2.00", "5 crate", {
+        "best": "30.00 = 5 bid@treasury 45.00, the way 15.00"}),
+    ("fuel that burns on its own way", "ask 500 fuel 5.00; bid 100 fuel@aurora 9.00; carry: 11 fuel > 10 fuel@aurora", "55 fuel", {
+        "brings": "275.00 = 55 gets 275.00", "best": "450.00 = 50 bid@aurora 450.00"}),
+    ("what is left brings nothing, for it takes nothing", "bid 4 ore@aurora 3.00; gather: > 1 ore; haul: 1 ore > 1 ore@aurora, fee 1.00", "10 ore", {
+        "brings": "0.00 = 10 gets 0.00", "best": "8.00 = 6 gets@foundry 0.00 + 4 bid@aurora 12.00, the way 4.00"}),
 ]
 
 OPENINGS = [
@@ -83,10 +97,10 @@ OPENINGS = [
 
 WEEKS = {
     1: ({"plate@aurora": "5.00 10.00 12.00", "plate@foundry": "3.00 5.00 5.60", "ore@foundry": "1.00 2.00 1.60", "fuel@foundry": "5.00 5.00 5.00", "hauler@foundry": "700.00 700.00 700.00"},
-        "100 plate: 200 ore 320.00, fees 100.00, cost 300.00, brings 560.00, adds 140.00, raises 13333, saves 300.00"),
-    2: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 800.00, brings 1120.00, adds 280.00, raises 13333, saves 400.00"),
-    3: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 600.00, brings 1120.00, adds 280.00, raises 13333, saves 600.00"),
-    4: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 600.00, brings 1120.00, adds 280.00, raises 13333, saves 600.00"),
+        "100 plate: 200 ore 320.00, fees 100.00, cost 300.00, brings 560.00, adds 140.00, raises 13333, saves 300.00, best 1000.00 adds 580.00"),
+    2: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 800.00, brings 1120.00, adds 280.00, raises 13333, saves 400.00, best 1520.00 adds 680.00"),
+    3: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 600.00, brings 1120.00, adds 280.00, raises 13333, saves 600.00, best 1520.00 adds 680.00"),
+    4: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 600.00, brings 1120.00, adds 280.00, raises 13333, saves 600.00, best 1520.00 adds 680.00"),
 }
 
 MISTAKES = [
@@ -94,10 +108,10 @@ MISTAKES = [
     ("prices", "end - quote.at <= policy.limits.fresh", "end - quote.at < policy.limits.fresh", "an offer as old as the limit is left out"),
     ("prices", "end - quote.at <= policy.limits.fresh", "true", "an old offer counts"),
     ("prices", "&& last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at)", "", "an older offer of the same place counts"),
-    ("prices", "ways.iter().filter(carries).collect()", "ways.iter().collect()", "what we make counts as bought outside"),
-    ("prices", "(whole - self.policy.haircut as u128)", "whole", "the haircut is forgotten"),
-    ("prices", "(b.0 * a.1).cmp(&(a.0 * b.1))", "(a.0 * b.1).cmp(&(b.0 * a.1))", "the lowest bid is taken first"),
-    ("prices", "(got.amount as u128).min(most) as u64", "got.amount", "the rest brings more than the block before"),
+    ("prices", ".filter(|way| carries(way))", "", "what we make counts as bought outside"),
+    ("prices", "(whole - policy.haircut as u128)", "whole", "the haircut is forgotten"),
+    ("prices", "(b.up * a.down).cmp(&(a.up * b.down))", "(a.up * b.down).cmp(&(b.up * a.down))", "the lowest bid is taken first"),
+    ("prices", "got.amount.min(most)", "got.amount", "the rest brings more than the block before"),
     ("prices", " || policy.inside(party)", "", "a deal inside the group sets a price"),
     ("prices", " || entry.effective <= Some(policy.period.from)", "", "a sale of an earlier period counts"),
     ("prices", "if goods { row.1 -= sign * m.amount as i128; }", "if goods { row.1 += 1; }", "a sale of many units weighs like one"),
@@ -105,17 +119,26 @@ MISTAKES = [
     ("market", "most: Some(ask.depth.unwrap_or(1))", "most: ask.depth", "an unknown depth has no end"),
     ("market", "fees.checked_add(way.hours.checked_mul(*hourly)?)", "fees.checked_add(way.hours.checked_mul(*hourly)? / 2)", "half of the hours count"),
     ("market", "costs, most: way.most }", "costs, most: None }", "the limit of a way is forgotten"),
-    ("market", "if starts { it.add(source, origin); }", "if starts || true { it.add(source, origin); }", "a loop starts from nothing"),
+    ("market", "if starts { self.add(source, origin); }", "if starts || true { self.add(source, origin); }", "a way counts although a part is missing"),
+    ("market", "prices[*good] == UNKNOWN && picks[*good] != NOBODY", "false", "a loop that feeds itself has no price"),
+    ("market", "self.exact(&moved, costs, up, prices, picks);", "", "a slow loop is not solved"),
+    ("market", "let rest = whole(1).minus(row.remove(&good).unwrap_or(NONE));", "let rest = whole(1).minus(row.remove(&good).map_or(NONE, |_| NONE));", "a loop goes round only once"),
+    ("market", "if !inside.contains(&good) { inside.push(good); }", "", "scarce goods keep their first price"),
     ("prices", "amount: part[0]", "amount: part[0] + part[1]", "the hours of a ship are printed as credits"),
     ("market", "(parts + WHOLE - 1 - SLACK) / WHOLE", "parts / WHOLE", "the units of a chain are rounded down"),
     ("search", "let Some(most) = market.sources[*source].most else { continue; };", "let Some(most) = market.sources[*source].most.filter(|most| *most > 9) else { continue; };", "small limits are not seen"),
-    ("search", "let rest = whole(1).minus(row.remove(good).unwrap_or(NONE));", "let rest = whole(1).minus(row.remove(good).map_or(NONE, |_| NONE));", "a loop goes round only once"),
-    ("search", "if !inside.contains(&good) { inside.push(good); }", "", "scarce goods keep their first price"),
+    ("best", "most: Some(units) }, Origin::Pile", "most: None }, Origin::Pile", "more is sold than there is"),
+    ("best", "way.gives.item == item && carries(way)", "way.gives.item == item", "new goods are sold with the old ones"),
+    ("best", "if there != place { buyers.extend", "if true { buyers.extend", "buyers at home pay twice"),
+    ("best", "costs: way.fees * FINE", "costs: 0", "the fees of the way are forgotten"),
+    ("best", "let earned = amount + best.chain.iter().map(|row| row.amount).sum::<u64>();", "let earned = amount;", "the way is taken off twice"),
+    ("best", "best.short = left - idle;", "best.short = 0;", "units that nobody wants are not told"),
     ("crafts", "amount > 0 && entry.effective > Some(period.from)", "amount > 0", "a job of an earlier period counts"),
     ("crafts", "(work.done, work.job) = (amount > 0 &&", "(work.done, work.job) = (", "a job counts before it is done"),
     ("crafts", ".map(|parts| parts + row.fees)", "", "the fees are forgotten"),
     ("crafts", "+= shares[at] as i128; }", "+= shares.iter().sum::<u64>() as i128; }", "each product carries all the parts"),
-    ("crafts", "known(&self.outside(item, place, units)?)", "known(&self.gets(item, place, units)?)", "our own way counts as buying"),
+    ("crafts", "self.outside(item, place, units)?", "self.gets(item, place, units)?", "our own way counts as buying"),
+    ("crafts", "into(&|part| part.best)", "into(&|part| part.brings)", "the parts stay where they are"),
     ("openings", "None => opening(&mut gets, bid, usual, cash)?", "None => None", "an opening below the usual pace is hidden"),
     ("openings", "proof.runs.last().copied().unwrap_or(0).div_ceil(WHOLE)", "(proof.runs.last().copied().unwrap_or(0) / WHOLE)", "part of a unit counts as served"),
     ("openings", "if first as i128 > cash", "if first as i128 > cash * 1000", "missing credits are not told"),
@@ -181,8 +204,9 @@ def policy(text, changes="", base=WEEK):
 
 
 def told(row):
-    steps = " + ".join(f"{step['units']} {step['source']} {credits(step['amount'])}" for step in row["steps"])
-    return ("nobody" if row["amount"] is None else f"{credits(row['amount'])} = {steps}") + (f", short {row['short']}" if row["short"] != "0" else "")
+    steps = " + ".join(f"{step['units']} {step['source']}{'@' + step['place'] if 'place' in step else ''} {credits(step['amount'])}" for step in row.get("steps") or row.get("sales", []))
+    way = sum(int(use["amount"]) for use in row["chain"]) if "sales" in row else 0
+    return ("nobody" if row["amount"] is None else f"{credits(row['amount'])} = {steps}") + f", the way {credits(way)}" * (way > 0) + (f", short {row['short']}" if row["short"] != "0" else "")
 
 
 def offered(row):
@@ -194,7 +218,7 @@ def offered(row):
 def crafted(row):
     parts = ", ".join(f"{part['units']} {part['item']} {credits(part['brings'])}" for part in row["parts"])
     return (f"{row['units']} {row['item']}: {parts}, fees {credits(row['fees'])}, cost {credits(row['cost'])}, brings {credits(row['brings'])}, adds {credits(row['adds'])}, "
-            f"raises {row['raises'] or 'null'}, saves {credits(row['saves'])}" + ", at a loss" * row["loses"])
+            f"raises {row['raises'] or 'null'}, saves {credits(row['saves'])}, best {credits(row['best']['amount'])} adds {credits(row['best']['adds'])}" + ", at a loss" * row["loses"])
 
 
 def fresh(rules, side):
@@ -254,19 +278,45 @@ def answer(sources, target, units):
     return int(given), cost
 
 
-def second(rules, target, units):
-    carries = lambda way: any(need["item"] == way["gives"]["item"] for need in way["needs"])
-    found = {name: answer(given, target, units) for name, given in (("gets", sources(rules)), ("full", sources(rules, PACE)), ("outside", sources(rules, 0, carries)))}
-    blocks = [(Fraction(price), depth) for place, price, depth in fresh(rules, "bid") if place == target and depth]
-    paid = [(price * depth, depth) for place, price, depth in fresh(rules, "sold") if place == target]
-    if paid:
-        blocks.append((Fraction(sum(row[0] for row in paid), sum(row[1] for row in paid)) * 4 / 5, sum(row[1] for row in paid)))
-    rest, amount, last = units, 0, None
-    for price, depth in sorted(blocks, reverse=True):
-        amount, rest, last = amount + (price * min(depth, rest)).__floor__(), rest - min(depth, rest), price
+def buyers(rules, item):
+    blocks = {}
+    for (name, place), price, depth in fresh(rules, "bid"):
+        if name == item and depth:
+            blocks.setdefault(place, []).append((Fraction(price), depth))
+    paid = [(place, price * depth, depth) for (name, place), price, depth in fresh(rules, "sold") if name == item]
+    for place in {row[0] for row in paid}:
+        amount, depth = (sum(row[at] for row in paid if row[0] == place) for at in (1, 2))
+        blocks.setdefault(place, []).append((Fraction(amount, depth) * 4 / 5, depth))
+    return {place: sorted(rows, reverse=True) for place, rows in blocks.items()}
+
+
+def brought(rules, target, units):
+    rest, steps, last = units, [], None
+    for price, depth in buyers(rules, target[0]).get(target[1], []):
+        steps, rest, last = [*steps, (min(depth, rest), (price * min(depth, rest)).__floor__())], rest - min(depth, rest), price
     given, cost = answer(sources(rules), target, rest) if rest else (0, Fraction(0))
-    found["brings"] = (units - rest + given, amount + (cost.__ceil__() if last is None else min(cost.__ceil__(), (last * given).__floor__())))
-    return {name: (given, cost.__ceil__()) for name, (given, cost) in found.items()}
+    return [step for step in [*steps, (given, cost.__ceil__() if last is None else min(cost.__ceil__(), (last * given).__floor__()))] if step[0]]
+
+
+def carried(rules, target, units):
+    (item, place), end, home = target, ("sold", ""), brought(rules, target, units)
+    own = lambda spot: ("pile", spot[1]) if spot[0] == item else spot
+    ways = [way for way in rules["ways"] if way["gives"]["item"] == item and carries(way)]
+    given = sources(rules) + [{**way, "gives": (own(way["gives"][0]), way["gives"][1]), "needs": [(own(need), count) for need, count in way["needs"]]} for way in sources({**rules, "quotes": [], "ways": ways})]
+    given += [{"gives": (own(target), 1), "needs": [], "costs": 0, "most": units}, {"gives": (end, 1), "needs": [], "costs": 0, "most": None}]
+    elsewhere = [(there, depth, Fraction((price * min(depth, units)).__floor__(), min(depth, units))) for there, rows in buyers(rules, item).items() if there != place for price, depth in rows]
+    given += [{"gives": (end, 1), "needs": [(own((item, there)), 1)], "costs": -price, "most": depth} for there, depth, price in [(place, count, Fraction(amount, count)) for count, amount in home] + elsewhere]
+    return max(sum(step[1] for step in home), -least(given, end, units)[1].__ceil__())
+
+
+def carries(way):
+    return any(need["item"] == way["gives"]["item"] for need in way["needs"])
+
+
+def second(rules, target, units):
+    found = {name: answer(given, target, units) for name, given in (("gets", sources(rules)), ("full", sources(rules, PACE)), ("outside", sources(rules, 0, carries)))}
+    home = brought(rules, target, units)
+    return {**{name: (given, cost.__ceil__()) for name, (given, cost) in found.items()}, "brings": (sum(step[0] for step in home), sum(step[1] for step in home))}
 
 
 def invented(draw, tag, large):
@@ -368,9 +418,11 @@ class Worked(Case):
 
     def test_crafting_can_lose_and_what_nobody_prices_stays_unknown(self):
         row = lambda market: [crafted(row) for row in self.value(policy(market))["crafts"]]
-        self.assertEqual(row("ask 200 plate 6.00; sold 300 plate 7.00; sold 500 ore 3.00"),
-                         ["100 plate: 200 ore 480.00, fees 100.00, cost 300.00, brings 560.00, adds -20.00, raises 9655, saves 300.00, at a loss"])
-        self.assertEqual(row("sold 300 plate 7.00"), ["100 plate: 200 ore null, fees 100.00, cost 300.00, brings 560.00, adds null, raises null, saves null"])
+        market, told = "ask 200 plate 6.00; sold 300 plate 7.00; sold 500 ore 3.00", "100 plate: 200 ore 480.00, fees 100.00, cost 300.00, brings 560.00, adds -20.00, raises 9655, saves 300.00"
+        self.assertEqual(row(market), [f"{told}, best 560.00 adds -20.00, at a loss"])
+        self.assertEqual(row(market + "; haul: 20 plate > 20 plate@aurora, fee 5.00"), [f"{told}, best 935.00 adds 355.00, at a loss"])
+        self.assertEqual(row(market + "; haul: 20 ore > 20 ore@aurora, fee 10.00; bid 200 ore@aurora 5.00"), [f"{told}, best 560.00 adds -440.00, at a loss"])
+        self.assertEqual(row("sold 300 plate 7.00"), ["100 plate: 200 ore null, fees 100.00, cost 300.00, brings 560.00, adds null, raises null, saves null, best 560.00 adds null"])
 
     def test_a_job_with_two_products_shares_its_parts_and_fees_by_cost_and_an_open_one_waits(self):
         start = (PLATES / "events.ndjson").read_text().splitlines()[0]
@@ -391,8 +443,8 @@ class Worked(Case):
         path.write_text("\n".join(lines) + "\n")
         page = self.value(policy("sold 100 steel 10.00; sold 100 slag 1.00; sold 100 coal 1.50; ask 99 steel 4.00"), journal=self.book(path))
         self.assertEqual([crafted(row) for row in page["crafts"]], [
-            "20 slag: 20 coal 24.00, fees 20.00, cost 60.00, brings 16.00, adds -28.00, raises 3636, saves null, at a loss",
-            "10 steel: 10 coal 12.00, fees 10.00, cost 30.00, brings 80.00, adds 58.00, raises 36363, saves 10.00"])
+            "20 slag: 20 coal 24.00, fees 20.00, cost 60.00, brings 16.00, adds -28.00, raises 3636, saves null, best 16.00 adds -28.00, at a loss",
+            "10 steel: 10 coal 12.00, fees 10.00, cost 30.00, brings 80.00, adds 58.00, raises 36363, saves 10.00, best 80.00 adds 58.00"])
 
     def test_what_the_rules_cannot_handle_is_an_error_with_a_name(self):
         for market, words, message in (("ask 9 ore 1.00", ["hauler=fast"], "hauler=fast: a whole number belongs after ="), ("ask 9 ore 1.00", ["hauler"], "Usage: gaiap value"),
@@ -409,26 +461,35 @@ class Twice(Case):
         return draw, [invented(draw, tag, tag >= small) for tag in range(small + large)]
 
     def adds_up(self, row, units):
+        sum_of = lambda rows, key: sum(int(step[key]) for step in rows)
         for name in ("gets", "full", "outside", "brings"):
-            sum_of = lambda rows, key: sum(int(step[key]) for step in rows)
             answer, steps, chain = row[name], row[name]["steps"], row[name].get("chain", [])
             amount = int(answer["amount"] or 0)
             self.assertEqual((sum_of(steps, "units"), sum_of(steps, "amount")), (units - int(answer["short"]), amount))
             self.assertEqual(answer["amount"] is None, not steps)
+            for step in steps:
+                each = Fraction(int(step["amount"]), int(step["units"]))
+                self.assertEqual(int(step["each"]), each.__floor__() if name == "brings" else each.__ceil__())
             if name != "brings":
                 self.assertTrue(sum_of(chain, "amount") <= amount if name == "full" else sum_of(chain, "amount") == amount)
+        best, here = row["best"], row["brings"]
+        self.assertEqual(sum_of(best["sales"], "amount") - sum_of(best["chain"], "amount"), int(best["amount"] or 0))
+        self.assertGreaterEqual((int(best["amount"] or 0), -int(best["short"])), (int(here["amount"] or 0), -int(here["short"])))
 
     def test_random_markets_agree_with_the_second_method(self):
         draw, markets = self.draw("answers", 120, 25)
         asked = [(rules, place, draw.choice([1, draw.randint(1, 50), draw.randint(1, 2000)])) for goods, rules in markets for place in draw.sample(goods, 2)]
         page = self.value(together(markets), f"hauler={PACE}", *[f"{item}@{place}={units}" for _, (item, place), units in asked])
-        seen = {name: set() for name in ("gets", "full", "outside", "brings")}
+        seen = {name: set() for name in ("gets", "full", "outside", "brings", "best")}
         for (rules, target, units), row in zip(asked, page["prices"], strict=True):
             self.adds_up(row, units)
             for name, (given, cost) in second(rules, target, units).items():
                 with self.subTest(name=name, target=target, units=units):
                     self.assertEqual((units - int(row[name]["short"]), int(row[name]["amount"] or 0)), (given, cost))
                 seen[name].add("all" if given == units else "some" if given else "none")
+            with self.subTest(name="best", target=target, units=units):
+                self.assertEqual(int(row["best"]["amount"] or 0), carried(rules, target, units))
+            seen["best"].add("here" if row["best"]["amount"] == row["brings"]["amount"] else "with a way" if any(int(use["amount"]) for use in row["best"]["chain"]) else "for nothing")
         self.assertEqual(set(map(len, seen.values())), {3})
 
     def test_random_openings_take_every_unit_that_brings_more_than_it_takes(self):
