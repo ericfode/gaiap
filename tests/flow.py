@@ -268,7 +268,7 @@ class Leaks(Case):
         ("low-per-hour", "courier-desk", "cr"): 300, ("low-per-hour", "border-run", "cr"): 560, ("crossed-trades", None, "cr"): 200, ("no-result", "survey", "cr"): 450,
         ("goal-missed", "ferry", "cr"): 150, ("no-purpose", None, "cr"): 260, ("no-purpose", None, "ms"): 10 * HOURS, ("over-budget", "dock", "cr"): 600,
         ("over-allocated", "expansion", "cr"): 2000, ("after-close", "old-dock", "cr"): 120, ("while-paused", "outpost", "cr"): 75, ("without-authority", "new-wing", "cr"): 90,
-        ("closed-with-duties", "old-lease", "cr"): 330}
+        ("officer-paid", "wing-b", "cr"): 100, ("closed-with-duties", "old-lease", "cr"): 330}
     JUDGED = {
         "border-run": ("costs", "cost-exceeds-revenue", -1900), "berth-service": ("pays", "revenue-covers-cost", 1200), "guest-water": ("pays", "revenue-covers-cost", 1200),
         "far-run": ("costs", "cost-exceeds-revenue", -600), "guest-berths": ("costs", "cost-exceeds-revenue", -500), "ice-sales": ("unknown", "unpriced-input", 700),
@@ -300,6 +300,7 @@ class Leaks(Case):
         self.assertEqual(kinds["unknown-party"]["parties"], [{"party": "drifter", "amount": cr("300"), "count": "1"}])
         self.assertEqual(kinds["idle-time"]["pilots"], [{"pilot": "pilot-7", "idleMs": str(28 * HOURS)}])
         self.assertEqual(kinds["goal-missed"]["goals"], [{"metric": "passengers", "amount": "12", "claimed": "0", "goal": "20"}])
+        self.assertEqual([kinds["officer-paid"][key] for key in ("party", "timeMs", "perHour", "entries")], ["pilot-5", str(4 * HOURS), cr("25"), ["plan-b"]])
 
     def test_no_leak_tells_a_leader_what_to_do(self):
         orders = ("should", "must", "stop ", "sell ", "buy ", "cancel", "raise", "lower", "please", "we recommend")
@@ -821,6 +822,22 @@ class Verdicts(Case):
             self.assertEqual({row["nature"]: row["goal"] for row in self.purpose(page, "watch")["back"] if row["unit"].startswith("metric:")},
                 {"watches": None} | {metric: str(goal) for metric, goal in goals if goal})
 
+    def test_beside_a_goal_stands_what_was_reached_before(self):
+        journal = Desk()
+        journal.add("pay", 170, "spend", "place=quarry purpose=run-north", "cr 20 asset:cash place=treasury > expense:fuel")
+        for name, hour, amount, way in (("too-early", 0, 90, "outcome:achieved"), ("week-one", 100, 12, "outcome:achieved"), ("told", 110, 50, "outcome:claimed"), ("last-hour", 168, 8, "outcome:achieved"),
+                ("week-two", 200, 6, "outcome:achieved")):
+            journal.add(name, hour, "achieve", "place=quarry purpose=run-north actor=pilot-1", f"metric:crates {amount} outcome:measured > {way}")
+        for goal, start, before, lowered in ((5, 168, 20, 15), (20, 168, 20, None), (30, 168, 20, None), (5, 160, None, None), (5, 176, 20, 15)):
+            rules = policy([purpose("borealis", None, "move", goals=[("crates", goal)]), purpose("run-north", "borealis", "move", goals=[("crates", goal)])], start=start, stop=start + 168)
+            page = self.flows(journal, rules)
+            text = lambda amount: None if amount is None else str(amount)
+            [row] = of(self.purpose(page, "run-north")["back"], nature="crates")
+            self.assertEqual((row["wholeBefore"], row["lowered"]), (text(before), text(lowered)), (goal, start))
+            [above] = self.purpose(page, "borealis")["whole"]["goals"]
+            self.assertEqual((above["before"], above["lowered"]), (text(before), text(lowered)), (goal, start))
+            self.assertEqual(self.judged(page, "run-north"), ("serves", "goal-reached") if goal <= int(row["amount"]) else ("costs", "goal-missed"))
+
     def test_a_result_that_somebody_only_tells_is_open(self):
         journal = Desk()
         journal.add("told", 5, "achieve", "place=quarry purpose=watch actor=pilot-1", "metric:watches 3 outcome:measured > outcome:claimed")
@@ -875,6 +892,16 @@ class Standard(Case):
         self.assertEqual(cuts["place"], {"aurora": (40, 2000), "borealis": (15, 300), "treasury": (0, 5), None: (0, 155)})
         self.assertEqual({name: cuts["item"][name][1] for name in ("dock", "water")}, {"dock": 1500, "water": 800})
         self.assertEqual(cuts["party"], {"guest": (155, 155), None: (-100, 2305)})
+
+    def test_work_that_only_one_pilot_does_is_marked(self):
+        books = Desk()
+        for name, hour, about, hours in (("old-help", 20, "purpose=watch actor=pilot-2", 5), ("watch", 30, "purpose=watch actor=pilot-1", 4), ("haul", 31, "purpose=haul actor=pilot-1", 3),
+                ("errand", 33, "actor=pilot-2", 2)):
+            books.add(name, hour, "work", "place=quarry " + about, f"ms {hours * HOURS} time:available > time:work")
+        books.add("toll", 34, "spend", "place=quarry purpose=haul actor=pilot-2", "cr 10 asset:cash place=treasury > expense:fee")
+        page = self.flows(books, policy([purpose("watch", None, "defend"), purpose("haul", None, "move")], start=24))
+        self.assertEqual({row["pilot"]: [(work["purpose"], int(work["amount"]) // HOURS, work["alone"]) for work in row["purposes"]] for row in page["pilots"]},
+            {"pilot-1": [("watch", 4, True), ("haul", 3, False)], "pilot-2": [(None, 2, True)]})
 
     def test_the_leaks_of_the_week_of_section_607(self):
         page = self.flows(*self.week())
@@ -1168,6 +1195,35 @@ class Authority(Case):
         row, _ = self.reviewed(books, policy([purpose("store", None, "support", revisions=[(0, None, "active", 100), (10, 30, "active", 40)])]))
         self.assertEqual([(gone["kind"], gone["amount"]) for gone in row["exceptions"]], [("late-revision", "50"), ("over-budget", "10")])
         self.assertEqual((row["revision"], row["ceiling"], row["first"]["ceiling"], row["remaining"]), ("2", "40", "100", "-10"))
+
+    def test_a_payment_to_the_officer_who_answers_for_it_is_asked_about(self):
+        books = Desk(5000)
+
+        def pay(name, hour, party, amount, work="survey", way="asset:cash place=treasury > expense:labor"):
+            books.add(name, hour, "spend", f"place=quarry purpose={work} party={party}", f"cr {amount} {way}")
+
+        pay("last-week", 20, "pilot-2", 900)
+        books.add("toil", 30, "work", "place=quarry purpose=survey actor=pilot-2", f"ms {5 * HOURS} time:available > time:work")
+        books.add("north-toil", 31, "work", "place=quarry purpose=north actor=pilot-2", f"ms {1 * HOURS} time:available > time:travel")
+        books.add("helper", 31, "work", "place=quarry purpose=survey actor=pilot-3", f"ms {7 * HOURS} time:available > time:work")
+        pay("wage", 32, "pilot-2", 700)
+        pay("helper-wage", 32, "pilot-3", 650)
+        pay("north-wage", 33, "pilot-2", 200, "north")
+        pay("bill", 34, "pilot-2", 300, "survey", "liability:payable lot=bill-1 party=pilot-2 > expense:labor")
+        pay("bill-paid", 40, "pilot-2", 300, "survey", "asset:cash place=treasury > liability:payable lot=bill-1 party=pilot-2")
+        pay("sold-to-them", 41, "pilot-2", 80, "survey", "revenue:service > asset:cash place=treasury")
+        pay("loan-back", 42, "pilot-2", 60, "survey", "asset:lent lot=loan-1 party=pilot-2 > asset:cash place=treasury")
+        pay("south-wage", 43, "pilot-2", 40, "south")
+        pay("next-officer", 60, "pilot-2", 500)
+        pay("nobody", 61, "pilot-2", 70, "store")
+        officers = [(0, None, "active", 9000, "pilot-2"), (48, None, "active", 9000, "pilot-4")]
+        rules = policy([purpose("survey", None, "explore", revisions=officers), purpose("north", "survey", "explore"), purpose("south", "survey", "explore", revisions=[(0, None, "active", 100, "pilot-3")]),
+            purpose("store", None, "support")], start=24, parties=[("pilot-2", "member"), ("pilot-3", "member")])
+        row, found = self.reviewed(books, rules, "survey")
+        self.assertEqual(row["toOfficer"], [{"officer": "pilot-2", "amount": "1200", "timeMs": str(6 * HOURS), "perHour": "200", "count": "3", "entries": ["wage", "north-wage", "bill-paid"]}])
+        self.assertEqual([one for one in found if one[0] == "officer-paid"], [("officer-paid", "1200", ["wage", "north-wage", "bill-paid"])])
+        self.assertEqual(row["exceptions"], [])
+        self.assertEqual(self.reviewed(books, rules, "south")[0]["toOfficer"], [])
 
     def test_a_closed_purpose_with_a_debt_and_a_closed_parent(self):
         books = Desk()

@@ -311,7 +311,8 @@ class Twin:
         self.raw = [entry for chain in timed for entry in chain]
         self.chains = timed
         self.entries = [fold(chain) for chain in timed]
-        self.undated = sorted(fold(chain).id for name, chain in chains.items() if not whole[name])
+        self.loose = [fold(chain) for name, chain in chains.items() if not whole[name]]
+        self.undated = sorted(entry.id for entry in self.loose)
         self.corrections = sum(len(chain) - 1 for chain in timed if chain[0].time > self.start)
 
     def toil(self, entry):
@@ -326,7 +327,8 @@ class Twin:
 
     def purposes(self):
         self.known_as = {row["id"]: row for row in self.policy["purposes"]}
-        named = {entry.at["purpose"] for entry in self.entries} | {cell.purpose for cell in self.cells}
+        named = {entry.at["purpose"] for entry in self.entries + self.loose} | {cell.purpose for cell in self.cells}
+        named |= {cell.purpose for entry in self.loose for move in entry.moves for cell in (move.source, move.target)}
         self.ids = sorted(self.known_as.keys() | {name for name in named if name})
 
     def path(self, name):
@@ -1106,8 +1108,10 @@ class Twin:
 
     def pilots(self):
         out = defaultdict(lambda: {"back": 0, "cost": 0, "recordedMs": 0, "idleMs": 0, "purposes": defaultdict(int), "entries": set()})
+        crews = defaultdict(set)
         for entry in filter(self.inside, self.entries):
             for move in entry.moves:
+                crews[entry.whose(move.source, move.target, "purpose")] |= {entry.whose(move.source, move.target, "actor")} - {None}
                 for cell, sign in ((move.source, -1), (move.target, 1)):
                     element, pilot = about(cell).element, entry.dim(cell, "actor")
                     counted = element == "Revenue" or spot(cell) == "end" and element in ("Expense", "Time", "Operator", "Outcome")
@@ -1122,7 +1126,31 @@ class Twin:
                         row["idleMs"] += sign * move.amount if code(cell) in REST else 0
                         if code(cell) not in REST:
                             row["purposes"][entry.dim(cell, "purpose")] += sign * move.amount
-        return {pilot: {**row, "purposes": filled(row["purposes"])} for pilot, row in out.items()}
+        return {pilot: {**row, "purposes": {name: (amount, crews[name] == {pilot}) for name, amount in filled(row["purposes"]).items()}} for pilot, row in out.items()}
+
+    def results(self):
+        sums = defaultdict(lambda: [0, 0, 0, 0])
+        for entry in self.entries:
+            for move in entry.moves:
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    if kind(cell) != "metric" or spot(cell) != "end":
+                        continue
+                    shown = code(cell) == "outcome:achieved" and entry.evidence and move.basis != "asserted"
+                    counts = (shown and self.inside(entry), shown, shown and self.start - (self.stop - self.start) < entry.time <= self.start, not shown and self.inside(entry))
+                    row = sums[entry.dim(cell, "purpose"), unit(cell)]
+                    for at, counted in enumerate(counts):
+                        row[at] += sign * move.amount * bool(counted)
+        reaches = bool(self.entries) and self.entries[0].time <= self.start - (self.stop - self.start)
+        goals = {(name, f"metric:{goal['metric']}"): int(goal["amount"]) for name, row in self.known_as.items() for goal in row["goals"] if int(goal["amount"])}
+        out = {}
+        for name, metric in {*sums, *goals}:
+            below = [row for (other, same), row in sums.items() if same == metric and (name == other if name is None or other is None else name in self.path(other))]
+            amount, total, before = (sum(row[at] for row in below) for at in range(3))
+            before, goal = before if reaches else None, goals.get((name, metric))
+            lowered = before - goal if goal and before is not None and before > goal else None
+            own, ever, _, told_only = sums.get((name, metric), (0, 0, 0, 0))
+            out[name, metric] = own, ever, told_only, amount, total, before, goal, lowered
+        return out
 
     def cuts(self):
         out = {name: defaultdict(lambda: defaultdict(int)) for name in CUTS}
@@ -1172,8 +1200,29 @@ class Twin:
         found = [row for row in self.known_as.get(name, {}).get("revisions", []) if int(row["effectiveMs"]) <= self.stop and int(row["admittedMs"]) <= self.known]
         return found[-1] if found else None
 
+    def answers(self, name, entry):
+        for up in self.path(name) if name else []:
+            rules = [row for row in self.known_as.get(up, {}).get("revisions", []) if int(row["effectiveMs"]) <= entry.time and int(row["admittedMs"]) <= entry.known]
+            if rules:
+                return up, rules[-1]["officer"]
+        return None, None
+
+    def fees(self):
+        paid, hours = defaultdict(int), defaultdict(int)
+        purse = lambda cell: code(cell) in ("asset:cash", "asset:restricted")
+        for entry in filter(self.inside, self.entries):
+            for move in entry.moves:
+                up, officer = self.answers(entry.whose(move.source, move.target, "purpose"), entry)
+                if up and kind(move.target) == "money" and purse(move.source) and not purse(move.target) and entry.whose(move.source, move.target, "party") == officer:
+                    paid[up, officer] += move.amount
+                for cell, sign in ((move.source, -1), (move.target, 1)):
+                    up, officer = self.answers(entry.dim(cell, "purpose"), entry)
+                    if up and code(cell) in EFFORT and entry.dim(cell, "actor") == officer:
+                        hours[up, officer] += sign * move.amount
+        return {key: (amount, hours[key]) for key, amount in paid.items()}
+
     def mandates(self):
-        direct, early = self.charges()
+        (direct, early), fees = self.charges(), self.fees()
         out = {}
         for name in self.known_as:
             rule = self.in_force(name)
@@ -1186,7 +1235,8 @@ class Twin:
             handed = [self.in_force(child) for child, row in self.known_as.items() if row["parent"] == name]
             out[name] = {
                 "charged": whole[0], "committed": whole[1], "remaining": None if ceiling is None else ceiling - sum(whole),
-                "delegated": sum(clock(row["ceiling"]) or 0 for row in handed if row), "direct": tuple(direct[name]), "inPeriod": (whole[0] - opening[0], whole[1] - opening[1])}
+                "delegated": sum(clock(row["ceiling"]) or 0 for row in handed if row), "direct": tuple(direct[name]), "inPeriod": (whole[0] - opening[0], whole[1] - opening[1]),
+                "toOfficer": {officer: sums for (up, officer), sums in fees.items() if up == name}}
         return out
 
     def report(self):
@@ -1195,7 +1245,7 @@ class Twin:
         return {
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
-            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates()}
+            "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results()}
 
 
 ROLLED = ("back", "used", "lost", "unexplained", "result", "capital", "ownMs", "idleMs", "fullMs")
@@ -1231,11 +1281,14 @@ def told(page):
             **{key: int(row[key]) for key in ("result", "ownMs", "fullMs", "capital")}} for name, row in works.items()},
         "whole": {name: filled({**{key: int(row["whole"][key]) for key in ROLLED}, "purposes": int(row["whole"]["purposes"]),
             **{("unpriced", more["unit"]): int(more["amount"]) for more in row["whole"]["unpriced"]}}) for name, row in works.items() if row["whole"]},
-        "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: int(part["amount"])
+        "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
         "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital")}) for row in cut["rows"]} for cut in page["cuts"]},
         "authority": {name: {**{key: clock(row["authority"][key]) for key in ("charged", "committed", "remaining", "delegated")},
-            **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")}} for name, row in works.items() if row["authority"]}}
+            **{key: tuple(int(row["authority"][key][part]) for part in ("charged", "committed")) for key in ("direct", "inPeriod")},
+            "toOfficer": {fee["officer"]: (int(fee["amount"]), int(fee["timeMs"])) for fee in row["authority"]["toOfficer"]}} for name, row in works.items() if row["authority"]},
+        "results": {(name, line["unit"]): tuple(clock(line[key]) for key in ("amount", "total", "claimed", "wholeAmount", "wholeTotal", "wholeBefore", "goal", "lowered"))
+            for name, row in works.items() for line in row["back"] if line["unit"].startswith("metric:")}}
 
 
 def differences(page, twin):

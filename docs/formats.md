@@ -154,7 +154,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
     {"nature":"working","word":null,"unit":"ms","item":null,"amount":"3600000","native":null,"places":null,"count":"1","entries":["e43"]}],
    "back":[
     {"nature":"sales","word":null,"unit":"cr","item":"water","amount":"6000","native":{"unit":"item:water","amount":"4"},"places":[{"place":"aurora","amount":"6000","native":"4"}],"goal":null,"count":"1","entries":["e42"]},
-    {"nature":"guests","word":null,"unit":"metric:guests","item":null,"amount":"4","native":null,"places":null,"goal":"4","total":"4","wholeAmount":"4","wholeTotal":"4","claimed":"0","count":"1","entries":["e44"]}],
+    {"nature":"guests","word":null,"unit":"metric:guests","item":null,"amount":"4","native":null,"places":null,"goal":"4","total":"4","wholeAmount":"4","wholeTotal":"4","wholeBefore":null,"lowered":null,"claimed":"0","count":"1","entries":["e44"]}],
    "lost":[],"unexplained":[],"into":[],"made":[],"moved":[],"waiting":[],"unpriced":[],
    "spent":{"unit":"cr","amount":"200","ends":[
     {"end":"used","line":"fees","word":null,"item":null,"place":null,"lot":null,"purpose":"guest-water","amount":"200","count":"1","entries":["e42"]}]},
@@ -165,9 +165,9 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
    "capital":"0","holds":"0","ownMs":"3600000","fullMs":"3600000","result":"1800","perHour":"1800","perUnit":[{"metric":"guests","cost":"1050","result":"450"}],
    "whole":null,"range":{"low":"1800","high":"1800","gaps":[]},"verdict":"serves","because":"goal-reached",
    "authority":{"revision":"1","status":"active","officer":"steward","authority":"vote-1","fromMs":"0","first":{"revision":"1","officer":"steward","authority":"vote-1","ceiling":"500000","fromMs":"0"},
-    "ceiling":"500000","delegated":"0","charged":"200","committed":"0","remaining":"499800","direct":{"charged":"200","committed":"0"},"inPeriod":{"charged":"200","committed":"0"},"exceptions":[]}}],
+    "ceiling":"500000","delegated":"0","charged":"200","committed":"0","remaining":"499800","direct":{"charged":"200","committed":"0"},"inPeriod":{"charged":"200","committed":"0"},"toOfficer":[],"exceptions":[]}}],
  "pilots":[
-  {"pilot":"pilot-3","recordedMs":"3600000","idleMs":"0","notRecordedMs":"601200000","time":{"working":"3600000"},"purposes":[{"purpose":"guest-water","amount":"3600000"}],"back":"6000","cost":"4200","operator":[],"results":[{"unit":"metric:guests","amount":"4"}],"count":"3","entries":["e42","e43","e44"]}],
+  {"pilot":"pilot-3","recordedMs":"3600000","idleMs":"0","notRecordedMs":"601200000","time":{"working":"3600000"},"purposes":[{"purpose":"guest-water","amount":"3600000","alone":true}],"back":"6000","cost":"4200","operator":[],"results":[{"unit":"metric:guests","amount":"4"}],"count":"3","entries":["e42","e43","e44"]}],
  "cuts":[
   {"by":"item","rows":[
     {"id":"water","back":"6000","used":"4000","lost":"0","unexplained":"0","result":"2000","capital":"6000","workMs":"0","count":"1","entries":["e42"]},
@@ -190,7 +190,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `sources` `ends` | unit, nature or end, and line | For each unit both lists have the same sum |
 | `origins` | way in, item, place, purpose and party | `id` is what `--origin` takes. `opening` was there, `added` came in. `amount` is both and equals the sum of `ends` |
 | `purposes` | purpose in the policy or in the journal. `unassigned` is what names none | See below |
-| `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `back` and `cost` are of the entries that name the pilot |
+| `pilots` | `actor` | `time` for each activity: `working` `travelling` `waiting` `idle` `offline`. `purposes` are those it worked for. `alone` means that nobody else is named in the entries of that purpose. `back` and `cost` are of the entries that name the pilot |
 | `cuts` | `by` place, pilot, item and party | Each cut has the same `result` as the whole. `capital` is what the group has there at the end, at cost. `id` is `null` for what names none |
 | `findings` | leak, the largest share first | See below |
 | `attributed` | `costs`, `hours` and `sales` | How much of it is `known`: costs and hours that name a purpose, sales to a party of a known kind |
@@ -226,7 +226,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | Field | Meaning |
 |---|---|
 | `in` `lost` `unexplained` | What ended in its name: used, lost, not known. `nature` is the line of the statement for credits, the end for goods and the activity for hours, and `word` is the detail after it, such as `rent` in `other-costs`. `way` says if an unexplained amount came `in` or went `out` |
-| `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told |
+| `back` | What came back: credits, and results in their own unit against `goal`, which is `null` if none above zero was set. `total` counts from the first entry, `whole…` adds the children, `claimed` is only told. `wholeBefore` was reached in the period before, for as many days, and is `null` if the books begin later. `lowered` is how far the goal is below that |
 | `into` | Credits it put into jobs, trips and buildings |
 | `made` `moved` | Goods it brought onto a shelf, and ships and buildings it put into service, with what they cost. Goods it carried to another place. `restsOn` names units without a price inside |
 | `waiting` | What is open: `side` is `ours` `owed-to-us` `owed-by-us` `promised` `expected` `at-risk` or `unknown` |
@@ -236,11 +236,11 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `capital` `holds` | What it put in and is still there, and what it holds now |
 | `ownMs` `fullMs` `perHour` | Hours it worked. Hours behind what it sold, used and lost, [also those of others](flows.md#what-travels-with-the-goods). Its result for one of these |
 | `result` `perUnit` | Credits back less used, lost and unexplained, and the same for one unit of each result |
-| `whole` | The same sums with all that is below it. `null` without children |
+| `whole` | The same sums with all that is below it. `null` without children. In its `goals`, `before` is what `wholeBefore` is in `back` |
 | `range` | The least and the greatest result that the `gaps` allow. `null` is no limit |
 | `verdict` `because` | `pays`, `costs`, `serves` (it reached a goal in native units), `feeds` (its cost went on to others), `unfinished`, `quiet` or `unknown`, and [why](flows.md#how-a-purpose-is-judged) |
 | `setMs` `begunMs` `endsMs` | When its goal was set, its first entry, and the end of an order or a project |
-| `authority` | The revision in force, with its `status` `active` `paused` or `closed`, the first one, what was used of the ceiling, and `exceptions` |
+| `authority` | The revision in force, with its `status` `active` `paused` or `closed`, the first one, what was used of the ceiling, `toOfficer`, the cash that went to the officer who answers for it, and `exceptions` |
 
 ### A finding
 
@@ -267,6 +267,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `uncertain` | `purposes` |
 | `dear-make` `dear-fetch` | `native` `quote` |
 | `low-per-hour` | `timeMs` `perHour` `least` |
+| `officer-paid` | `timeMs` `perHour` |
 | any, joined | `rest`, and none of the others. `cases` says how many. `purpose`, `place` and so on are what all of them share |
 
 These keys are left out where they do not apply. The same holds for `merged`, the number of rows that a last row `rest` stands for. Every other key is always there. A `quote` is the best `ask` that was fresh: its `side`, `place`, `price`, `depth` in units and `atMs`.

@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 use ledger::chart::{Class, Element};
+use ledger::model::{Entry, Move, Sym};
 use ledger::policy::{Purpose, Revision};
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::acts::{HOUR, maybe, near};
 use crate::open::Open;
 use crate::refs::{Refs, time};
-use crate::roles::{Spot, harmful};
+use crate::roles::{Spot, harmful, toil};
 use crate::scope::{Registry, Scope};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -23,7 +25,16 @@ pub struct Breach {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct Fee {
+    pub since: u64,
+    pub amount: i128,
+    pub time: i128,
+    pub refs: Option<Refs>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Mandate {
+    pub fees: BTreeMap<Sym, Fee>,
     direct: Use,
     whole: Use,
     opening: Use,
@@ -74,6 +85,34 @@ pub fn charge(scope: &Scope, from: u32, to: u32, amount: u64) -> i128 {
     if scope.spot(from) == Spot::End && bears(scope, from, to) && pays(scope, to) { -(amount as i128) } else { 0 }
 }
 
+fn answers<'a>(registry: &Registry<'a>, at: usize, now: u64, known: u64) -> Option<(usize, &'a str)> {
+    registry.path(at).into_iter().find_map(|up| in_force(registry.rows[up].known?, now, known).map(|rule| (up, rule.officer.as_str())))
+}
+
+fn leaves(scope: &Scope, m: &Move) -> bool {
+    let ours = |cell: u32| matches!(scope.class(cell).code, "asset:cash" | "asset:restricted");
+    scope.money(m.to) && ours(m.from) && !ours(m.to)
+}
+
+fn fees(scope: &Scope, registry: &Registry, entry: &Entry, rank: usize, known: u64, out: &mut [Mandate]) {
+    for m in &entry.moves {
+        let paid = leaves(scope, m);
+        for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
+            let worked = toil(scope.class(cell).code);
+            if !worked && !(paid && sign > 0) { continue; }
+            let whose = if worked { scope.dim(cell, entry, 'q') } else { scope.whose(m.from, m.to, entry, 'q') };
+            let who = if worked { scope.dim(cell, entry, 'a') } else { scope.whose(m.from, m.to, entry, 'w') };
+            let Some((up, officer)) = registry.find(whose).and_then(|at| answers(registry, at, scope.time(rank), known)) else { continue };
+            if who.is_none() || scope.text(who) != officer { continue; }
+            let fee = out[up].fees.entry(who).or_default();
+            if worked { fee.time += sign * m.amount as i128; continue; }
+            if fee.amount == 0 { fee.since = scope.time(rank); }
+            fee.amount += m.amount as i128;
+            fee.refs.get_or_insert_with(Refs::new).note(rank, m.amount, scope.most);
+        }
+    }
+}
+
 pub fn duty(scope: &Scope, row: &Open) -> bool { row.unit == scope.credits && matches!(row.side, "owed-by-us" | "promised") }
 
 pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate> {
@@ -85,6 +124,7 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
         let entry = scope.entry(rank);
         let admitted = entry.admitted.unwrap_or(period.known);
         let mut used: BTreeMap<usize, Use> = BTreeMap::new();
+        if scope.inside(rank) { fees(scope, registry, entry, rank, admitted, &mut out); }
         for m in &entry.moves {
             let Some(at) = registry.find(scope.whose(m.from, m.to, entry, 'q')) else { continue };
             let slot = used.entry(at).or_default();
@@ -152,6 +192,10 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
     out
 }
 
+impl Fee {
+    pub fn hourly(&self) -> J { maybe(near(self.amount.saturating_mul(HOUR), self.time)) }
+}
+
 impl Mandate {
     fn trip(&mut self, kind: &'static str, at: u64, amount: i128, rank: usize, weight: u64, most: usize) {
         let place = match self.breaches.iter().position(|b| b.kind == kind) {
@@ -188,8 +232,13 @@ impl Mandate {
             out.extend(breach.refs.shown(scope));
             obj(out)
         }).collect();
+        let fees = self.fees.iter().filter_map(|(officer, fee)| {
+            let mut out = vec![("officer", s(scope.text(*officer))), ("amount", big(fee.amount)), ("timeMs", big(fee.time)), ("perHour", fee.hourly())];
+            out.extend(fee.refs.as_ref()?.shown(scope));
+            Some((scope.text(*officer), obj(out)))
+        }).collect::<BTreeMap<&str, J>>().into_values().collect();
         obj(vec![("revision", big(rule.revision as i128)), ("status", s(&rule.status)), ("officer", s(&rule.officer)), ("authority", s(&rule.authority)),
             ("fromMs", time(Some(rule.effective))), ("first", first), ("ceiling", most(rule)), ("delegated", big(self.delegated)), ("charged", big(self.whole.charged)), ("committed", big(self.whole.committed)),
-            ("remaining", left), ("direct", split(&self.direct)), ("inPeriod", split(&changed)), ("exceptions", J::Arr(breaches))])
+            ("remaining", left), ("direct", split(&self.direct)), ("inPeriod", split(&changed)), ("toOfficer", J::Arr(fees)), ("exceptions", J::Arr(breaches))])
     }
 }

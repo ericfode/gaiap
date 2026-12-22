@@ -142,6 +142,8 @@ pub fn role(class: &Class) -> &'static str {
     }
 }
 
+pub fn toil(code: &str) -> bool { matches!(code, "time:work" | "time:travel" | "time:wait") }
+
 pub fn harmful(class: &Class) -> bool {
     matches!(class.code, "expense:loss" | "expense:impairment" | "expense:credit" | "expense:shrinkage")
 }

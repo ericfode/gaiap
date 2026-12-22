@@ -14,14 +14,14 @@ use crate::pilots::Pilot;
 use crate::prices::{Level, Prices, Side as Way};
 use crate::purposes::{Purposes, Trips};
 use crate::refs::{Refs, name, time};
-use crate::roles::{End, Nature, Spot, end};
+use crate::roles::{End, Nature, Spot, end, toil};
 use crate::scope::{Kind, Registry, Scope};
 use crate::shadows::{Carry, cost};
 use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
 
-pub const ASKS: [(&str, &str); 33] = [
+pub const ASKS: [(&str, &str); 34] = [
     ("loss", "What happened here, and is anything still to be recovered?"),
     ("waste", "What was wasted, and what was different when it was not?"),
     ("unexplained", "Which receipt, count or counterparty explains this amount?"),
@@ -54,6 +54,7 @@ pub const ASKS: [(&str, &str); 33] = [
     ("after-close", "Why was this booked after the purpose was closed?"),
     ("while-paused", "Why was this booked while the purpose was paused?"),
     ("without-authority", "Who allowed this before the purpose was approved?"),
+    ("officer-paid", "Who else agreed to pay the officer who answers for this?"),
     ("closed-with-duties", "Who settles what this closed purpose still owes?"),
 ];
 
@@ -338,7 +339,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             _ => None,
         };
         let past = self.scope.policy.period.to.checked_sub(3 * scope.length());
-        let known = past.is_some_and(|past| scope.order.len() > 0 && scope.time(0) <= past);
+        let known = scope.reaches(2);
         let mut shelves: BTreeMap<(Sym, Sym), Shelf> = BTreeMap::new();
         for rank in 0..scope.order.len() {
             let early = scope.time(rank) <= scope.rested();
@@ -754,6 +755,14 @@ impl<'a, 'b> Finder<'a, 'b> {
                 found.since = Some(breach.at);
                 out.push(found);
             }
+            for (officer, fee) in &self.mandates[at].fees {
+                let Some(refs) = &fee.refs else { continue };
+                let mut found = self.new("officer-paid", Dims { purpose: row.sym, party: *officer, ..NOWHERE }, self.scope.credits, fee.amount, "all-spending", self.spending, refs.clone());
+                found.since = Some(fee.since);
+                found.more.push(("timeMs", big(fee.time)));
+                found.more.push(("perHour", fee.hourly()));
+                out.push(found);
+            }
         }
     }
 
@@ -819,8 +828,6 @@ impl<'a, 'b> Finder<'a, 'b> {
         obj(out)
     }
 }
-
-fn toil(code: &str) -> bool { matches!(code, "time:work" | "time:travel" | "time:wait") }
 
 pub fn spending(scope: &Scope) -> i128 {
     (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).map(|m| charge(scope, m.from, m.to, m.amount)).sum()

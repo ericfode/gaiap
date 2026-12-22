@@ -241,6 +241,11 @@ class World:
             "asset:wear lot=ship-1 > expense:wear", "asset:cash place=treasury > asset:plant:building:goods lot=job-3", "expense:labor > asset:cash place=treasury", "asset:cash place=treasury > expense:credit", "asset:receivable lot=bill-1 > expense:credit")
         return "pay", self.at(party=self.pick(PARTIES)), f"cr {self.r.randint(1, 500)} {self.pick(ways)}"
 
+    def wage(self):
+        way = self.pick(("asset:cash place=treasury > expense:labor", "asset:cash place=treasury > liability:payable lot=bill-1", "asset:cash place=treasury > asset:restricted", "liability:payable lot=bill-1 > expense:labor",
+            "expense:labor > asset:cash place=treasury"))
+        return "pay", self.at(party=self.pick(PILOTS[:3])), f"cr {self.r.randint(1, 500)} {way}"
+
     def results(self):
         way = self.pick(("outcome:measured > outcome:achieved", "outcome:measured > outcome:claimed", "outcome:claimed > outcome:achieved"))
         return "achieve", self.at(), f"metric:{self.pick(METRICS)} {self.r.randint(1, 9)} {way}"
@@ -277,7 +282,7 @@ class World:
 
 
 ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "work", "work",
-    "work", "purse", "purse", "results", "register", "shell", "custody", "receipt")
+    "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt")
 
 
 def distinct(row):
@@ -331,8 +336,9 @@ def book(seed, size=60):
             if not distinct(journal.rows[-1]):
                 journal.rows.pop()
     corrected(journal, world, stop)
-    revisions = lambda: [(0, None, "active", r.choice((None, 500, 5000)))] + [(40, 45, r.choice(("active", "paused", "closed")), 9000)] * (r.random() < 0.4)
-    rules = policy([purpose("trading", None, "earn", revisions=revisions()), purpose("mining", "trading", revisions=revisions()), purpose("hauling", "trading", "move"),
+    revisions = lambda: [(r.choice((0, 0, 20)), None, "active", r.choice((None, 500, 5000)), r.choice(PILOTS[:3]))] + [(40, 45, r.choice(("active", "paused", "closed")), 9000, r.choice(PILOTS[:3]))] * (r.random() < 0.4)
+    goals = lambda: [(metric, r.choice((0, 1, 2, 9))) for metric in METRICS if r.random() < 0.5]
+    rules = policy([purpose("trading", None, "earn", goals=goals(), revisions=revisions()), purpose("mining", "trading", goals=goals(), revisions=revisions()), purpose("hauling", "trading", "move"),
         purpose("selling", "trading", "earn", revisions=revisions()), purpose("upkeep", None, "support", goals=[("visits", 5)])], start=start, stop=stop, known=r.choice((stop, stop + 5, stop + 60)))
     rules["pools"] = r.choice(("place", "place", "entity"))
     return journal, rules

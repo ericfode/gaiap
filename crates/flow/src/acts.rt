@@ -32,6 +32,11 @@ pub struct Aimed {
     pub claimed: i128,
     pub goal: i128,
     pub seen: bool,
+    pub before: Option<i128>,
+}
+
+impl Aimed {
+    fn lowered(&self) -> Option<i128> { self.before.map(|before| before - self.goal).filter(|less| *less > 0) }
 }
 
 pub fn near(amount: i128, by: i128) -> Option<i128> {
@@ -57,9 +62,13 @@ pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aime
         };
         let (amount, total) = counted(&whole.results);
         let claimed = counted(&whole.claims).1;
-        out.push(Aimed { unit, amount, total, claimed, goal: goal.amount as i128, seen: total != 0 || claimed != 0 });
+        out.push(Aimed { unit, amount, total, claimed, goal: goal.amount as i128, seen: total != 0 || claimed != 0, before: early(scope, whole, unit) });
     }
     out
+}
+
+fn early(scope: &Scope, whole: &Whole, unit: Sym) -> Option<i128> {
+    if scope.reaches(1) { Some(whole.early.get(&unit).copied().unwrap_or(0)) } else { None }
 }
 
 pub fn set(purpose: Option<&Purpose>) -> Option<u64> {
@@ -355,15 +364,16 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
     }
     for (unit, told) in &deed.told { results.insert(metric(scope.text(*unit)).unwrap_or(""), told.clone()); }
     let goals = goals(purpose);
+    let aims = aims(scope, purpose, whole);
     for goal in &goals { results.entry(goal.metric.as_str()).or_insert_with(Told::new); }
     for (metric, told) in results {
-        let goal = goals.iter().find(|g| g.metric.as_str() == metric);
+        let aim = goals.iter().position(|goal| goal.metric.as_str() == metric).map(|at| aims[at]);
         let unit = format!("metric:{metric}");
         let sym = scope.journal.names.find(&unit).unwrap_or(NONE);
         let below = whole.results.get(&sym).copied().unwrap_or((0, 0));
         let row = vec![("nature", s(metric)), ("word", J::Null), ("unit", s(&unit)), ("item", J::Null), ("amount", big(told.amount)), ("native", J::Null),
-            ("places", J::Null), ("goal", maybe(goal.map(|g| g.amount as i128))), ("total", big(told.total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
-            ("claimed", big(told.claimed))];
+            ("places", J::Null), ("goal", maybe(aim.map(|aim| aim.goal))), ("total", big(told.total)), ("wholeAmount", big(below.0)), ("wholeTotal", big(below.1)),
+            ("wholeBefore", maybe(early(scope, whole, sym))), ("lowered", maybe(aim.and_then(|aim| aim.lowered()))), ("claimed", big(told.claimed))];
         out.push(Item { order: (CHART.len(), metric, "", ""), unit: sym, amount: if told.amount == 0 { told.claimed } else { told.amount }, refs: told.refs, row });
     }
     out
@@ -434,7 +444,8 @@ fn per_unit(scope: &Scope, whole: &Whole) -> J {
 
 fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
     let goals = aims(scope, purpose, whole).iter().zip(goals(purpose)).map(|(aim, goal)| {
-        obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])
+        obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal)),
+            ("before", maybe(aim.before)), ("lowered", maybe(aim.lowered()))])
     }).collect();
     obj(vec![("purposes", big(whole.purposes as i128)), ("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)),
         ("unexplained", big(whole.unexplained)), ("result", big(whole.result())), ("capital", big(whole.capital)), ("holds", big(whole.holds())), ("ownMs", big(whole.own)),

@@ -28,7 +28,9 @@ gaiap flows --compare week-1.json week-2.json
 | What changed since last week, and why? | `--compare`. [Two weeks](#compare-two-weeks) |
 | Which station, pilot, item or party brings it in, and which uses it up? | `cuts` |
 | Where does a credit earn most? | `result` beside `capital` in `cuts` |
-| Who may spend, and how much is left? | `authority` of a purpose. [Authority](#who-may-spend) |
+| Who may spend, how much is left, and what did the officer get? | `authority` of a purpose. [Authority](#who-may-spend) |
+| Is this goal lower than what we did before? | `lowered` beside each goal |
+| What stops when one pilot leaves? | `alone` beside each purpose in `pilots` |
 | What do we not know? | `range` of a purpose, `attributed`, `undated` and `detail` |
 
 Every row names its entries, so every answer leads back to a receipt. The names of all fields are in [formats](formats.md#gaiap-flows1) and in the [schema](../schema/flows-v1.schema.json).
@@ -190,7 +192,7 @@ The tree is in [607](../STANDARD.md#607--destinations-and-outcomes). `because` n
 | `quiet` | Nothing happened, or nothing was used | `nothing-happened` `nothing-used` |
 | `unknown` | The books do not say enough | `no-goal-set` `goal-set-late` `no-result-recorded` `result-not-proven` `no-purpose-named` `not-in-the-policy`, or the gap that could turn the answer |
 
-A goal of zero is no goal. A parent is judged with everything below it. Its row shows its own amounts, and `whole` adds the children, each posting once. An order or a project runs for 30 days from its first entry, because the policy has no field for its end. `endsMs` shows that date.
+A goal of zero is no goal. Beside a goal stands what the same purpose reached in the period before, for as many days ([1001](../STANDARD.md#1001--responsibility)). If the goal is below that, `lowered` says by how much. The verdict stays as it is. A parent is judged with everything below it. Its row shows its own amounts, and `whole` adds the children, each posting once. An order or a project runs for 30 days from its first entry, because the policy has no field for its end. `endsMs` shows that date.
 
 ### What could change the answer
 
@@ -244,6 +246,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | Past its authority | `over-budget` `over-allocated` | more was spent and promised than the ceiling, or more was handed down |
 | | `without-authority` `while-paused` `after-close` | something was spent before the approval, during a pause or after the end |
 | | `closed-with-duties` | a closed purpose still owes something |
+| | `officer-paid` | cash went to the officer who answers for the purpose. `timeMs` and `perHour` show for how much work |
 | The books do not say | `no-evidence` `same-receipt` | entries without a receipt turn a verdict, or one receipt stands under two like entries |
 | | `no-time` `uncertain` | entries have no time, or nobody could confirm that something happened |
 
@@ -291,6 +294,8 @@ flowchart LR
 > `remaining` = `ceiling` − `charged` (spent or used up) − `committed` (promised to pay)
 
 `authority` counts from the first entry, with everything below the purpose, each posting once. `direct` is the purpose alone, `inPeriod` this period alone, and `delegated` is the sum of the ceilings handed down.
+
+`toOfficer` is the cash that went to the officer who answers for the purpose in the period, with the hours they worked for it. Nobody else agreed to it ([1003](../STANDARD.md#1003--appropriations-and-spending)). For 12 cr and 6 hours, `perHour` is 2 cr.
 
 What went wrong stands in `exceptions` and is asked about in `findings`. Two words stand only in `exceptions`: `late-revision` (something was spent before the revision that covers it was known) and `closed-parent` (it is open, but the purpose above it is closed).
 
@@ -346,6 +351,9 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Hours and tokens without a job | Shared over what the purpose mined, made, salvaged, looted, finished building or brought to another place in the same period, by the cost it arrived with, or by units if nothing has a cost. Time before the report is cut into periods of the same length. Goods that come back to the place they left count for nothing. A purpose that the policy does not list counts as one that makes |
 | Goods without a price | Goods that no credits reached in the entry that brought them, except from their own stock. A later bill for goods that were bought takes the mark off. Books that count `unpriced:` units are taken at their word |
 | Ships and buildings | What came straight into service cost what its line took in with that entry, for the same lot. Its hours, and what it rests on, came with that money |
+| Reached before | Results with a receipt that took effect in the time of the same length before the report, of the purpose and all below it. Unknown, `null`, if the books begin later |
+| Paid to an officer | Cash that left the faction to the officer in force at that time, as far as it was known when the entry was booked. A purpose without a revision has the officer of the next one above it. Nothing is set off against it. The hours are those that the officer worked in the period for the same purpose, or for one below it without a revision of its own |
+| Alone | Nobody else is named in an entry of that purpose in the period |
 | Entries of an end | Those that put something in, and those that took something back out |
 | Cuts and rest rows | The largest rows stay. The others are summed, one row for each kind of unit |
 

@@ -363,7 +363,7 @@
      "effectiveMs": "0",
      "admittedMs": "0",
      "status": "active",
-     "officer": "steward",
+     "officer": "pilot-5",
      "authority": "vote-1",
      "ceiling": "400000"
     }
@@ -540,6 +540,10 @@
   {
    "id": "pal",
    "kind": "related"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "member"
   }
  ],
  "uses": [],

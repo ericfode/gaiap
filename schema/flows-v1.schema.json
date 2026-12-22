@@ -349,8 +349,8 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "nature", "word", "unit", "item", "amount", "native", "places", "goal", "total", "wholeAmount", "wholeTotal", "claimed", "count",
-            "entries"
+            "nature", "word", "unit", "item", "amount", "native", "places", "goal", "total", "wholeAmount", "wholeTotal", "wholeBefore", "lowered",
+            "claimed", "count", "entries"
           ],
           "properties": {
             "nature": {"allOf": [{"$ref": "#/$defs/name"}, {"not": {"const": "rest"}}]},
@@ -364,6 +364,8 @@
             "total": {"$ref": "#/$defs/signed"},
             "wholeAmount": {"$ref": "#/$defs/signed"},
             "wholeTotal": {"$ref": "#/$defs/signed"},
+            "wholeBefore": {"$ref": "#/$defs/signed-or-none"},
+            "lowered": {"$ref": "#/$defs/count-or-none"},
             "claimed": {"$ref": "#/$defs/signed"},
             "count": {"$ref": "#/$defs/count"},
             "entries": {"$ref": "#/$defs/entries"}
@@ -535,13 +537,15 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["metric", "amount", "total", "claimed", "goal"],
+            "required": ["metric", "amount", "total", "claimed", "goal", "before", "lowered"],
             "properties": {
               "metric": {"$ref": "#/$defs/name"},
               "amount": {"$ref": "#/$defs/signed"},
               "total": {"$ref": "#/$defs/signed"},
               "claimed": {"$ref": "#/$defs/signed"},
-              "goal": {"$ref": "#/$defs/count"}
+              "goal": {"$ref": "#/$defs/count"},
+              "before": {"$ref": "#/$defs/signed-or-none"},
+              "lowered": {"$ref": "#/$defs/count-or-none"}
             }
           }
         }
@@ -582,7 +586,7 @@
       "additionalProperties": false,
       "required": [
         "revision", "status", "officer", "authority", "fromMs", "first", "ceiling", "delegated", "charged", "committed", "remaining", "direct",
-        "inPeriod", "exceptions"
+        "inPeriod", "toOfficer", "exceptions"
       ],
       "properties": {
         "revision": {"$ref": "#/$defs/count"},
@@ -623,6 +627,22 @@
           "additionalProperties": false,
           "required": ["charged", "committed"],
           "properties": {"charged": {"$ref": "#/$defs/signed"}, "committed": {"$ref": "#/$defs/signed"}}
+        },
+        "toOfficer": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["officer", "amount", "timeMs", "perHour", "count", "entries"],
+            "properties": {
+              "officer": {"$ref": "#/$defs/name"},
+              "amount": {"$ref": "#/$defs/count"},
+              "timeMs": {"$ref": "#/$defs/signed"},
+              "perHour": {"$ref": "#/$defs/count-or-none"},
+              "count": {"$ref": "#/$defs/count"},
+              "entries": {"$ref": "#/$defs/entries"}
+            }
+          }
         },
         "exceptions": {
           "type": "array",
@@ -732,10 +752,20 @@
         "purposes": {
           "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["purpose", "amount"],
-            "properties": {"purpose": {"$ref": "#/$defs/name-or-none"}, "amount": {"$ref": "#/$defs/signed"}, "merged": {"$ref": "#/$defs/count"}}
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["purpose", "amount", "alone"],
+                "properties": {"purpose": {"$ref": "#/$defs/name-or-none"}, "amount": {"$ref": "#/$defs/signed"}, "alone": {"type": "boolean"}}
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["purpose", "amount", "merged"],
+                "properties": {"purpose": {"type": "null"}, "amount": {"$ref": "#/$defs/signed"}, "merged": {"$ref": "#/$defs/count"}}
+              }
+            ]
           }
         },
         "back": {"$ref": "#/$defs/signed"},
@@ -823,7 +853,8 @@
                 "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
                 "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
                 "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
-                "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
+                "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
+                "closed-with-duties"
               ]
             },
             "rest": {"const": true}
@@ -966,6 +997,15 @@
             "timeMs": {"$ref": "#/$defs/count"},
             "perHour": {"$ref": "#/$defs/signed"},
             "least": {"$ref": "#/$defs/count"},
+            "rest": false
+          }
+        },
+        {
+          "required": ["timeMs", "perHour"],
+          "properties": {
+            "kind": {"enum": ["officer-paid"]},
+            "timeMs": {"$ref": "#/$defs/signed"},
+            "perHour": {"$ref": "#/$defs/count-or-none"},
             "rest": false
           }
         },
@@ -1478,7 +1518,8 @@
                   "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
                   "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
                   "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
-                  "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
+                  "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "officer-paid",
+                  "closed-with-duties"
                 ]
               },
               "purpose": {"$ref": "#/$defs/name-or-none"},

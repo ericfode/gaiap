@@ -9,7 +9,7 @@ use crate::open::{Open, Opened};
 use crate::origins::{NOTHING, Path, Row};
 use crate::pots::Parts;
 use crate::refs::Refs;
-use crate::roles::{End, Nature, Spot, end};
+use crate::roles::{End, Nature, Spot, end, toil};
 use crate::scope::{Kind, Registry, Scope};
 use crate::shadows::{Balance, Carry, Landed, Shadows, Shop};
 
@@ -33,6 +33,7 @@ pub struct Input {
 pub struct Told {
     pub amount: i128,
     pub total: i128,
+    pub early: i128,
     pub claimed: i128,
     pub hoped: i128,
     pub refs: Refs,
@@ -80,6 +81,7 @@ pub struct Whole {
     pub cheap: i128,
     pub results: BTreeMap<Sym, (i128, i128)>,
     pub claims: BTreeMap<Sym, (i128, i128)>,
+    pub early: BTreeMap<Sym, i128>,
     pub capital: i128,
     pub stock: i128,
     pub shelf: i128,
@@ -182,6 +184,7 @@ impl Whole {
         for (unit, amount) in &other.operator { *self.operator.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.unpriced { *self.unpriced.entry(*unit).or_insert(0) += amount; }
         for (unit, amount) in &other.friendly { *self.friendly.entry(*unit).or_insert(0) += amount; }
+        for (unit, amount) in &other.early { *self.early.entry(*unit).or_insert(0) += amount; }
         self.cheap += other.cheap;
         for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.claims, &other.claims)] {
             for (unit, amount) in theirs {
@@ -252,12 +255,13 @@ impl<'a, 'b> Shelves<'a, 'b> {
 }
 
 impl Told {
-    pub fn new() -> Told { Told { amount: 0, total: 0, claimed: 0, hoped: 0, refs: Refs::new(), bare: Refs::new() } }
+    pub fn new() -> Told { Told { amount: 0, total: 0, early: 0, claimed: 0, hoped: 0, refs: Refs::new(), bare: Refs::new() } }
 
     fn add(&mut self, scope: &Scope, rank: usize, proven: bool, amount: i128) {
         let inside = scope.inside(rank);
         let (now, all) = if proven { (&mut self.amount, &mut self.total) } else { (&mut self.claimed, &mut self.hoped) };
         *all += amount;
+        if proven && scope.term(rank) == 1 { self.early += amount; }
         if !inside { return; }
         *now += amount;
         let size = amount.unsigned_abs().min(u64::MAX as u128) as u64;
@@ -362,7 +366,7 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], 
             let deed = &mut deeds[of(if shop.lot.is_none() { shop.purpose } else { owner })];
             let mut refs = Refs::new();
             for ((class, _, unit, _), line) in &deed.lines {
-                let effort = if about.carry == Carry::Time { matches!(CHART[*class].code, "time:work" | "time:travel" | "time:wait") }
+                let effort = if about.carry == Carry::Time { toil(CHART[*class].code) }
                     else { CHART[*class].code == "operator:spent" };
                 if effort && *unit == about.unit && amount != 0 && about.carry.effort() { refs.join(&line.refs, scope.most); }
             }
@@ -477,6 +481,7 @@ pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
     for (unit, told) in &deed.told {
         out.stirred |= told.amount != 0 || told.claimed != 0;
         out.results.insert(*unit, (told.amount, told.total));
+        out.early.insert(*unit, told.early);
         out.claims.insert(*unit, (told.claimed, told.hoped));
     }
     for path in &deed.paths {

@@ -5,7 +5,7 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::graph::Sums;
 use crate::refs::{Refs, name};
-use crate::roles::{End, end};
+use crate::roles::{End, end, toil};
 use crate::scope::Scope;
 use crate::totals::Check;
 
@@ -57,12 +57,12 @@ pub fn gather(scope: &Scope, sums: &[Sums]) -> Cuts {
         for m in &entry.moves {
             for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
                 let class = scope.class(cell);
-                let toil = matches!(class.code, "time:work" | "time:travel" | "time:wait");
-                if !toil && !matches!(class.element, Element::Revenue | Element::Expense) { continue; }
+                let works = toil(class.code);
+                if !works && !matches!(class.element, Element::Revenue | Element::Expense) { continue; }
                 let amount = sign * m.amount as i128;
                 for at in 0..SIDES.len() {
                     let slice = sides[at].entry(scope.dim(cell, entry, SIDES[at].2)).or_insert_with(Slice::new);
-                    if toil { slice.worked += amount; }
+                    if works { slice.worked += amount; }
                     else if class.element == Element::Revenue { slice.back -= amount; }
                     else {
                         match end(class) {

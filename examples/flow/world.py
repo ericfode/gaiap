@@ -69,8 +69,8 @@ def purpose(name, parent=None, aim="make", level="standing", title=None, goals=(
     return {"id": name, "parent": parent, "title": title or name.replace("-", " ").capitalize(), "level": level, "aim": aim,
             "goals": [{"metric": metric, "amount": str(amount)} for metric, amount in goals],
             "revisions": [{"revision": at + 1, "effectiveMs": text(start * HOUR), "admittedMs": text((known or start) * HOUR), "status": status,
-                           "officer": "steward", "authority": f"vote-{at + 1}", "ceiling": text(ceiling)}
-                          for at, (start, known, status, ceiling) in enumerate(revisions)]}
+                           "officer": (*officer, "steward")[0], "authority": f"vote-{at + 1}", "ceiling": text(ceiling)}
+                          for at, (start, known, status, ceiling, *officer) in enumerate(revisions)]}
 
 
 def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=(), parties=(), hourly=None):
@@ -325,7 +325,8 @@ def week(right):
     sell("map-sold", 91, maps, "map", 1, 90, sure=right)
 
     spend("plan-a", 50, place("wing-a"), 100, "fee")
-    spend("plan-b", 51, place("wing-b"), 100, "fee")
+    spend("plan-b", 51, place("wing-b"), 100, "fee", "kestrel" if right else "pilot-5")
+    books.work("plan-hours", 50, f"{place('wing-b')} actor=pilot-5", "work", 4)
     spend("old-dock-bill", 45 if right else 90, place("old-dock"), 120, "upkeep")
     reach("old-dock-ships", 40, place("old-dock"), "ships-docked", 2)
     spend("outpost-bill", 35 if right else 60, place("outpost", "borealis"), 75, "upkeep")
@@ -350,12 +351,12 @@ def week(right):
         purpose("dock", None, "build", "project", goals=[("docks-open", 1)], revisions=active),
         purpose("expansion", None, "build", "initiative", goals=[("rooms", 8)], revisions=[(0, None, "active", cr(10000))]),
         purpose("wing-a", "expansion", "build", "project", goals=[("rooms", 4)], revisions=active),
-        purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", cr(4000 if right else 7000))]),
+        purpose("wing-b", "expansion", "build", "project", goals=[("rooms", 4)], revisions=[(0, None, "active", cr(4000 if right else 7000), "pilot-5")]),
         purpose("old-dock", None, "serve", "project", goals=[("ships-docked", 2)], revisions=[(0, None, "active", cr(1000)), (50, None, "closed", cr(1000))]),
         purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", cr(1000)), (40, None, "paused", cr(1000))]),
         purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", cr(1000))]),
         purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", cr(1000)), (60, None, "closed", cr(1000))])],
-        quotes=[("gears", "foundry", "ask", cr(100), 50, 100), ("salt", "aurora", "ask", cr(25), 10, 55), ("oxygen", "aurora", "bid", cr(3), 100, 46)], parties=[("pal", "related")], hourly=cr(20))
+        quotes=[("gears", "foundry", "ask", cr(100), 50, 100), ("salt", "aurora", "ask", cr(25), 10, 55), ("oxygen", "aurora", "bid", cr(3), 100, 46)], parties=[("pal", "related"), ("pilot-5", "member")], hourly=cr(20))
 
 
 def leaks():
