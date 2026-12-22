@@ -74,13 +74,14 @@ pub fn told(e: &Event) -> Vec<Sym> {
 
 pub fn used(j: &Journal, e: &Event) -> Vec<(Sym, Sym)> {
     let (kind, d) = (KINDS[e.kind].name, &e.deed);
-    if ["open", "count", "gap", "post", "void"].contains(&kind) { return Vec::new(); }
+    if ["open", "gap", "post", "void"].contains(&kind) { return Vec::new(); }
+    let there = |units: u64| kind != "count" || units > 0;
     let whole = ["use", "spend"].contains(&kind) && d.into.is_empty();
     let own = if kind != "begin" && (KINDS[e.kind].about || whole) { e.at.lot } else { NONE };
     let start = d.from.map(|hold| hold.place).unwrap_or(NONE);
     let rows = d.plant.iter().filter(|_| !fresh(kind)).chain(&d.traded).map(|p| (p.lot, p.goods.own.place.or(start)));
-    let holds = d.goods.iter().chain(&d.used).filter(|g| g.of.is_none()).filter_map(|g| g.hold).chain(d.from).chain(d.to);
-    let tills = d.cash.iter().map(|line| Hold { place: line.own.place, lot: line.own.lot }).chain(d.cash.iter().filter_map(|line| line.onward));
+    let holds = d.goods.iter().chain(&d.used).filter(|g| g.of.is_none() && there(g.units.unwrap_or(0))).filter_map(|g| g.hold).chain(d.from).chain(d.to);
+    let tills = d.cash.iter().filter(|line| there(line.price.known())).map(|line| Hold { place: line.own.place, lot: line.own.lot }).chain(d.cash.iter().filter_map(|line| line.onward));
     let escrow = d.by.iter().chain(&d.back).filter(|line| j.text(line.account) == "asset:restricted").map(|line| line.own.lot.or(e.at.lot));
     let bare = [own, d.with].into_iter().chain(d.pledged.iter().flatten().copied()).chain(d.into.iter().map(|line| line.to)).chain(escrow);
     let named = rows.chain(holds.chain(tills).map(|hold| (hold.lot, hold.place))).chain(bare.map(|lot| (lot, NONE)));

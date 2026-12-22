@@ -272,7 +272,7 @@ Every open job, trip, order and shipment leaves a mark in `memo:open`, so that t
 
 | `begin` can also say | Example | The mark | It goes |
 |---|---|---|---|
-| What a job gives if all goes well | `"makes":[{"item":"plate","units":"10"}]` | 10 plates in `memo:open:product` | With each `yield`, and at the end |
+| What a job or a building site gives if all goes well | `"makes":[{"item":"plate","units":"10"}]` | 10 plates in `memo:open:product` | With each `yield`, and at the end. A [count](#count-a-job) sets it to what is still to come |
 | By which recipe | `"recipe":"plate-2"` | The plates wait in `memo:open:product:plate-2` | With the plates |
 | What it still costs | `"committed":"500"` | 5.00 cr in `memo:committed` | With each payment that names the lot in `at`, and at the end |
 | Which ship or machine does it | `"with":"ship-1"` | One for `ship-1` in `memo:open:busy` | When the job or trip ends, or the ship is lost |
@@ -419,9 +419,11 @@ What waits for an order, a contract or a job stays in the pool of its place ([30
 | Price of a right or a policy | `asset:cash` | `asset:right`, `asset:advance` | |
 | Goods of others | `custody:owner` | `held:custody` | |
 | Mark of an open lot | `memo:contra` | `memo:open` | 1 lot |
-| Goods that a job will give, `makes` | `memo:contra` | `memo:open` | 10 plate |
+| What a job or a building site will give, `makes` | `memo:contra` | `memo:open` | 10 plate |
 | Mark of the ship or machine, `with` | `memo:contra` | `memo:open` | |
 | Stated promises and exposures | `memo:contra` | `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | |
+
+Goods that lie on a shelf under the name of the new lot go into it, such as a drone that is put to use: `"goods":[{"item":"drone","units":"1","lot":"drone-1"}]`.
 
 ### `use`
 
@@ -639,8 +641,8 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 
 | What | From | To | Here |
 |---|---|---|---|
-| Goods missing | *state* | `out:missing` | 1 water |
-| Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 10.00 cr |
+| Goods missing | *state*, `held:job` | `out:missing` | 1 water |
+| Their cost, and that of a job or a site that is gone | `asset:stock`, `asset:plant`, `asset:wip` | `equity:unidentified` | 10.00 cr |
 | Goods found | `in:found` | *state* | |
 | A ship or machine seen at another place, with its cost and its wear | `held:service`, `asset:plant`, `asset:wear` | `held:service`, `asset:plant`, `asset:wear` | |
 | Money missing | *till* | `equity:unidentified` | |
@@ -649,6 +651,8 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | Less than at the last count | `memo:counted` | `memo:contra` | |
 | Nobody could count | `memo:contra` | `memo:unknown` | |
 | Somebody counted after all | `memo:unknown` | `memo:contra` | |
+| More is still to come out of a job than the books had | `memo:contra` | `memo:open` | |
+| Less is still to come | `memo:open` | `memo:contra` | |
 
 | The count has | Its marks are | So the amount |
 |---|---|---|
@@ -660,6 +664,7 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | A purse, a store, a hold | `{"place":"treasury","amount":"93700"}`, `{"item":"water","units":"20"}` | |
 | What an order, a job, a reserve or a posted mission holds | `{"lot":"bid-1","amount":"90000"}`, `{"item":"ore","units":"20","lot":"job-1"}` | It can be [cancelled and taken](../examples/book/cases/302-order-that-is-gone.ndjson), and the purse still agrees ([302](../STANDARD.md)) |
 | Ships, facilities, rights and policies, one by one, by their number | `{"item":"hauler","units":"1","lot":"ship-1"}` | |
+| [A job in work, a ship under construction](#count-a-job): what is still to come of it | `{"item":"plate","units":"10","lot":"job-1"}`, `{"item":"hauler","units":"1","lot":"slip-1"}` | The game lists what it still makes, not what has gone into it ([203](../STANDARD.md)) |
 
 ```mermaid
 flowchart LR
@@ -680,6 +685,31 @@ flowchart LR
 
 A count without a `place` has looked everywhere. A right stays at its place, and one that has ended is not found again: a new one is a `begin`.
 
+#### Count a job
+
+```mermaid
+flowchart LR
+  C["a count names<br/>a job or a building site"] --> K{{"What does<br/>the line name?"}}
+  K -- "what it makes" --> N{{"Is anything<br/>still to come?"}}
+  N -- yes --> L["it is on the list,<br/>with what is to come"]
+  N -- no --> G["it is gone"]
+  K -- "what waits in it" --> S["goods, as on a shelf"]
+  K -- "what is in work" --> A["all of it,<br/>or refused"]
+```
+
+| `job-1` still has to give 5 plates. A count says | So |
+|---|---|
+| `5` plates | Both agree |
+| `4` plates | It is there, and 4 are still to come |
+| `0` plates, and nothing else is to come | It is [gone](../examples/book/cases/203-job-that-is-gone.ndjson). What waited in it, what was in work, its money and what it had cost are [missing](#what-nobody-can-explain) |
+| `0` plates, and slag is still to come | It is there, and only slag is to come |
+| `1` hauler at `slip-1`, [where a yard builds it](../examples/book/cases/203-ship-in-the-yard.ndjson) | It is there, under construction |
+| The ore that waits in it | It is counted like goods on a shelf |
+| Ore that is in work | Only all of it can be counted. No list of the game shows it |
+| Something that nobody said it holds or makes | Refused. Say it first in `makes` of a `begin` or an `amend` |
+
+A missing job comes back as it was, with its cost, its goods and its money: when a count sees it again, when a `gap` finds all of it, or when an event uses it. This needs `evidence`.
+
 ### `gap`
 
 A difference that came to light without a count.
@@ -690,8 +720,8 @@ A difference that came to light without a count.
 
 | What | From | To | Here |
 |---|---|---|---|
-| Goods missing | *state* | `out:missing` | 3 fuel |
-| Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 1.50 cr |
+| Goods missing | *state*, `held:job` | `out:missing` | 3 fuel |
+| Their cost, and that of a job or a site that is gone | `asset:stock`, `asset:plant`, `asset:wip` | `equity:unidentified` | 1.50 cr |
 | Goods found | `in:found` | *state* | |
 | A ship or machine found at another place, with its cost and its wear | `held:service`, `asset:plant`, `asset:wear` | `held:service`, `asset:plant`, `asset:wear` | |
 | Money missing | *till* | `equity:unidentified` | |
@@ -732,8 +762,8 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | Goods leave a pool that was written down | `asset:stock`, `asset:writedown` | `asset:writedown` |
 | A worn asset leaves | `asset:plant` | `asset:wear` |
 | Goods come back to a station they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
-| A [missing](#count) ship, facility or right is used after all: its old cost | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance` |
-| The asset | `out:missing` | `held:service` |
+| A [missing](#count) ship, facility, right or job is used after all: its old cost and its money | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance`, `asset:wip`, `asset:stock`, `asset:restricted` |
+| The asset, and what the job holds | `out:missing` | `held:service`, `held:reserved`, `held:job` |
 | What it had lost by wear | `asset:wear` | `asset:plant` |
 | A ship or machine is used that [nobody saw come](#what-nobody-saw-begin). A count may have put it on a shelf | `in:found`, `held:free` | `held:service` |
 | A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark, and so does a job that [nobody saw begin](#what-nobody-saw-begin) | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
@@ -999,7 +1029,8 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 | Found goods were bought or mined | `buy` or `gain`, `of` on the goods |
 | Missing goods were used, sold, moved or stolen | `use`, `sell`, `move` or `lose`, `of` on the goods. For modules also the `lot` of their ship |
 | A missing ship, facility or right was sold, moved, used or lost | [The event itself](../examples/book/cases/203-ship-notice.ndjson), with its `lot` and without `of`. If it is later than the count, the thing was there all along: first it comes back |
-| Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods. For a ship the same with its `lot` |
+| A missing job had ended, or was cancelled | [Its `yield` or `close`](../examples/book/cases/203-job-had-ended.ndjson), with its time |
+| Nobody will ever know where it went | `spend`, `by` a `gap`, `into` `shrinkage`. For goods `lose`, `cause` `shrinkage`, `of` on the goods. For a ship the same with its `lot`. For a job `close`, `into` `shrinkage`, and before it `lose` for what still waited in it |
 
 | Who says what it was | The open line |
 |---|---|
@@ -1047,6 +1078,7 @@ flowchart LR
 | [Its receipt arrives](../examples/book/cases/203-ship-receipt.ndjson), with its time | A correction takes the finding back, and the sale gets its cost |
 | It leaves once more, although it was sold, given away or lost before | It came back unseen and is found again, unpriced |
 | 0.70 cr were paid into the found job, and it makes 10 plates | 10 unpriced plates that cost 0.70 cr. Nobody knows what else went in |
+| A [count](#count-a-job) names the job before anybody said what it makes | Refused. An `amend` can say it, at the time of the count |
 
 An order, a contract, a right, an insurance claim or a store of goods of others is never found: nobody knows what it was about. Its `begin` is missing, and the event is refused. What you owe and what others owe you needs no `begin`. A payment above it is [unexplained](#moves-that-any-kind-can-add).
 
@@ -1145,6 +1177,12 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | Something for a job, a ship or an order that nobody began, and [no event says what it is](#what-nobody-saw-begin) | `job-1 has not begun` |
 | A ship that is used before the day on which it was bought | `ship-1 has not begun` |
 | A ship that is bought while it is there | `ship-1 exists already` |
+| A ship or a job that somebody counted before it came or began | `A shelf holds 1 hauler as ship-1 already. Nothing can be counted before it begins` |
+| A count of something that a job neither holds nor makes | `job-1 holds no slag, and nobody said that any is to come. Say it in makes` |
+| A count of a part of what is in work | `job-1 has 4 ore in work. Count all 10, or what is still to come` |
+| A job that is counted as gone, with something in it | `This count says that job-1 is gone and that something is in it` |
+| A part of a job that is missing or found | `job-1 is missing or back as a whole: all 5 plate, or none` |
+| A `gap` that finds a job in work | `job-1 is not missing. Count what is still to come, or tell with yield what it has made` |
 | A ship that flies after it was sold | `ship-1 is closed` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |

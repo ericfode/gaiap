@@ -174,6 +174,30 @@ case("203", "203-ship-receipt", "On day 4 Lantern sells a hauler for 100 cr, and
      start(), ("sell", {"plant": [asset("ship-1", 100_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "vega"}, {"t": 345_600_000}),
      ("buy", {"plant": [asset("ship-1", 80_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "kestrel"}, {"id": "receipt", "t": 172_800_000, "known": 518_400_000}))
 
+JOB = [("begin", {"as": "job", "goods": [good("ore", 10)], "from": FOUNDRY, "makes": [good("plate", 5)]}, {**FOUNDRY, "lot": "job-1"}),
+       ("use", {"goods": [good("ore", 4)], "from": {"lot": "job-1"}}, {"lot": "job-1"}), ("spend", {"by": [cash(3_00)], "into": [into("job-1", "fee")]}),
+       ("count", {"goods": [good("plate", 0, lot="job-1")]}, {}, {"t": 172_800_000})]
+
+case("203", "203-job-that-is-gone", "A job is to make five plates. It has used four of the ten ore that cost 10 cr, and a fee of 3 cr. The list of the game no longer shows it",
+     "The six ore that waited cost 10 × 6 ÷ 10 = 6 cr, the job 4 + 3 = 7 cr. 6 + 7 = 13 cr are missing, and stay open until somebody finds out",
+     {"cr equity:opening": -110_00, "cr asset:cash place=treasury": 97_00, "cr equity:unidentified place=foundry item=ore lot=job-1": 6_00,
+      "cr equity:unidentified place=foundry item=plate lot=job-1": 7_00},
+     start(goods=[good("ore", 10, 10_00, **FOUNDRY)]), *JOB)
+
+case("203", "203-job-had-ended", "The log of the game turns up: the job had given its five plates the day before", "The plates cost 10 + 3 = 13 cr, on their own day. The count agrees, and nothing is open",
+     {"cr equity:opening": -110_00, "cr asset:cash place=treasury": 97_00, "cr asset:stock place=foundry item=plate": 13_00},
+     start(goods=[good("ore", 10, 10_00, **FOUNDRY)]), *JOB,
+     ("yield", {"used": [good("ore", 6)], "goods": [good("plate", 5)], "final": True}, {"lot": "job-1"}, {"id": "log", "t": 86_400_000, "known": 259_200_000}))
+
+case("203", "203-ship-in-the-yard", "A yard builds a hauler from plates for 40 cr and labor for 10 cr. The list of the game shows it, with one hauler still to come", "It is there. 40 + 10 = 50 cr stay under construction",
+     {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 90_00, "cr asset:plant:building place=aurora lot=slip-1": 40_00, "cr asset:plant:building:labor place=aurora lot=slip-1": 10_00,
+      "item:hauler memo:open:product place=aurora lot=slip-1 purpose=fleet": 1, "item:hauler memo:contra lot=slip-1": -1},
+     start(goods=[good("plate", 10, 40_00, **AURORA)]),
+     ("begin", {"as": "build", "makes": [good("hauler", 1)]}, {**AURORA, "lot": "slip-1", "purpose": "fleet"}),
+     ("use", {"goods": [good("plate", 10)], "from": AURORA, "into": [into("slip-1")]}),
+     ("spend", {"by": [cash(10_00)], "into": [into("slip-1", "labor")]}, {"party": "yard"}),
+     ("count", {"goods": [good("hauler", 1, lot="slip-1")]}))
+
 case("204", "204-late-receipt", "A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives", "12 as known then, 12 − 3 = 9 as known now",
      {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 149_00, "cr revenue:service:guest place=aurora party=guests": -52_00,
       "cr expense:supplies place=aurora item=water": 40_00, "cr expense:fuel": 3_00},

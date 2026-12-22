@@ -3301,6 +3301,206 @@ class Things(Case):
                 self.assertEqual([move["to"]["account"] for move in after[-1]["moves"]], ["memo:unknown" if name.endswith("count") else "memo:counted"])
 
 
+class Works(Case):
+    FOUNDRY, JOB, SITE = {"place": "foundry"}, {"lot": "job-1"}, {"lot": "slip-1"}
+    BUY = event("b", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "foundry"})
+    USE = event("u", "use", 3, {"goods": [goods("ore", 4)], "from": {"lot": "job-1"}}, {"lot": "job-1"})
+    PAY = event("f", "spend", 3, {"by": [{**CASH, "amount": "70"}], "into": [{"to": "job-1", "as": "labor"}]})
+    WAITS, INSIDE, LOST = "item:ore held:reserved foundry job-1", "item:ore held:job foundry job-1", "item:ore out:missing foundry job-1"
+    HERE = {"cr asset:stock foundry ore": 600, "cr asset:wip foundry job-1": 400, "cr asset:wip:labor foundry job-1": 70}
+    GONE = {"cr equity:unidentified foundry ore job-1": 600, "cr equity:unidentified foundry plate job-1": 400 + 70}
+
+    def begin(self, *makes, cash=()):
+        return event("j", "begin", 2, {"as": "job", "goods": [goods("ore", 10)], "from": self.FOUNDRY, "makes": [*makes] or [goods("plate", 5)],
+                                       **({"cash": list(cash)} if cash else {})}, {**self.JOB, **self.FOUNDRY})
+
+    def runs(self, *rows, first=None):
+        return self.book([START, self.BUY, first or self.begin(), self.USE, self.PAY, *rows])
+
+    def seen(self, name, time, *rows, lot="job-1", **more):
+        return event(name, "count", time, {"goods": [goods(item, units, lot=lot) for item, units in rows]}, **more)
+
+    def gap(self, name, time, how, *rows, lot="job-1", **more):
+        return event(name, "gap", time, {"how": how, "goods": [goods(item, units, lot=lot) for item, units in rows]}, **more)
+
+    def money(self, entries):
+        return {key: value for key, value in balances(entries, {"cr"}).items() if not key.startswith(("cr equity:opening", "cr asset:cash", "cr memo:"))}
+
+    def units(self, entries, item="ore"):
+        return {key: value for key, value in balances(entries, {f"item:{item}"}).items() if "memo:" not in key and "in:bought" not in key}
+
+    def marks(self, entries, word):
+        return {key.replace(f"memo:{word}", "").replace("  ", " "): value for key, value in balances(entries).items() if f" memo:{word}" in key}
+
+    def test_a_count_of_a_job_says_what_is_still_to_come(self):
+        once = lambda *items: {f"count foundry {item} job-1": 1 for item in items}
+        for name, rows, plates, seen in (
+                ("as many as the books expect", [("plate", 5)], 5, once("plate")),
+                ("fewer", [("plate", 3)], 3, once("plate")),
+                ("more", [("plate", 7)], 7, once("plate")),
+                ("all that went into it", [("ore", 10)], 5, {**once("ore"), "item:ore foundry ore job-1": 10}),
+                ("both", [("ore", 10), ("plate", 4)], 4, {**once("ore", "plate"), "item:ore foundry ore job-1": 10})):
+            with self.subTest(count=name):
+                entries = self.runs(self.seen("n", 9, *rows))
+                self.assertEqual((self.money(entries), self.units(entries), open_items(entries)), (self.HERE, {self.WAITS: 6, self.INSIDE: 4}, {}))
+                self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": plates})
+                self.assertEqual(self.marks(entries, "counted"), seen)
+        blind = self.runs(self.seen("n", 9, ("plate", None)))
+        self.assertEqual((self.marks(blind, "unknown"), self.marks(blind, "open")["item:plate :product foundry job-1"]), (once("plate"), 5))
+
+    def test_a_job_that_is_gone_leaves_all_it_held_and_cost_on_open_lines(self):
+        by_ore = {"cr equity:unidentified foundry ore job-1": 600 + 400 + 70}
+        for name, row, money, marks in (
+                ("nothing is still to come", self.seen("n", 9, ("plate", 0)), self.GONE, 1),
+                ("nothing goes in and nothing comes out", self.seen("n", 9, ("ore", 0), ("plate", 0)), self.GONE, 2),
+                ("somebody misses it", self.gap("n", 9, "missing", ("plate", 5)), self.GONE, 0),
+                ("somebody misses all of it", self.gap("n", 9, "missing", ("plate", 5), ("ore", 10)), self.GONE, 0),
+                ("somebody misses the ore", self.gap("n", 9, "missing", ("ore", 10), ("plate", 5)), by_ore, 0)):
+            with self.subTest(event=name):
+                entries = self.runs(row)
+                self.assertEqual((self.money(entries), self.units(entries)), (money, {self.LOST: 10}))
+                self.assertEqual((self.marks(entries, "open"), sum(self.marks(entries, "counted").values())), ({}, marks))
+                self.assertEqual(sorted(open_items(entries).values()), [("missing", 70), ("missing", 400), ("missing", 600)])
+                self.assertEqual({move["basis"] for move in entries[-1]["moves"] if "memo:" not in move["from"]["account"]}, {"unexplained"})
+        self.expect(self.runs(self.seen("n", 9, ("plate", 0)), self.seen("m", 12, ("plate", 0))), self.GONE | {"cr equity:opening": -100000, "cr asset:cash treasury": 100000 - 1000 - 70})
+
+    def test_a_missing_job_comes_back_as_it_was(self):
+        gone, held = self.seen("n", 9, ("plate", 0)), {self.WAITS: 6, self.INSIDE: 4}
+        more = {**self.HERE, "cr asset:wip:labor foundry job-1": 70 + 30}
+        made, spent = {"cr asset:stock foundry plate": 600 + 400 + 70}, {"item:ore out:spent foundry job-1": 10}
+        ends = lambda time, **rest: event("m", "yield", time, {"used": [goods("ore", 6)], "goods": [goods("plate", 5)], "final": True}, self.JOB, **rest)
+        waste = {"cr asset:stock foundry ore": 600, "cr expense:waste foundry job-1": 470}
+        for name, row, money, units, plates in (
+                ("it is on the list again", self.seen("m", 12, ("plate", 4)), self.HERE, held, 4),
+                ("its ore is seen", self.seen("m", 12, ("ore", 10)), self.HERE, held, 5),
+                ("somebody finds it", self.gap("m", 12, "found", ("plate", 5)), self.HERE, held, 5),
+                ("somebody finds all of it", self.gap("m", 12, "found", ("ore", 10), ("plate", 5)), self.HERE, held, 5),
+                ("somebody finds it and more", self.gap("m", 12, "found", ("plate", 5), ("steel", 2)), self.HERE, held, 5),
+                ("more is paid into it", event("m", "spend", 12, {"by": [{**CASH, "amount": "30"}], "into": [{"to": "job-1", "as": "labor"}]}), more, held, 5),
+                ("it ends", ends(12), made, spent, None),
+                ("it had ended before", ends(6, known=20), made, spent, None),
+                ("it is cancelled", event("m", "close", 12, {"to": self.FOUNDRY, "into": [{"as": "waste"}]}, self.JOB), waste, {"item:ore held:free foundry": 6, "item:ore out:lost foundry job-1": 4}, None)):
+            with self.subTest(event=name):
+                entries = self.runs(gone, row)
+                self.assertEqual((self.money(entries), self.units(entries), open_items(entries)), (money, units, {}))
+                self.assertEqual(self.marks(entries, "open"), {} if plates is None else {"count :job foundry job-1": 1, "item:plate :product foundry job-1": plates})
+                if int(row["effectiveMs"]) > 9:
+                    self.refuse([START, self.BUY, self.begin(), self.USE, self.PAY, gone, {**row, "evidence": []}], "m: job-1 is missing since n. Only a record brings it back")
+        self.assertEqual(self.units(self.runs(gone, self.gap("m", 12, "found", ("plate", 5), ("steel", 2))), "steel"), {"item:steel in:found foundry job-1": -2, "item:steel held:reserved foundry job-1": 2})
+
+    def test_money_set_aside_for_a_job_goes_and_comes_with_it(self):
+        first, purse = self.begin(cash=[{"place": "treasury", "amount": "900"}]), "cr asset:restricted foundry job-1"
+        gone = self.runs(self.seen("n", 9, ("plate", 0)), first=first)
+        self.assertEqual(self.money(gone), {**self.GONE, "cr equity:unidentified foundry job-1": 900})
+        back = self.runs(self.seen("n", 9, ("plate", 0)), event("m", "count", 12, {"cash": [{"lot": "job-1", "amount": "850"}]}), first=first)
+        self.assertEqual(self.money(back), {**self.HERE, purse: 850, "cr equity:unidentified foundry job-1": 50})
+        self.assertEqual(self.marks(back, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": 5})
+
+    def test_a_job_with_several_products_is_there_as_long_as_one_is_still_to_come(self):
+        first, both = self.begin(goods("plate", 5), goods("slag", 2)), {"count :job foundry job-1": 1, "item:slag :product foundry job-1": 2}
+        for name, rows, marks in (("one of them", [("plate", 0)], both), ("the other is there", [("plate", 0), ("slag", 2)], both),
+                                  ("nobody could see the other", [("plate", 0), ("slag", None)], both), ("none", [("plate", 0), ("slag", 0)], {})):
+            with self.subTest(count=name):
+                entries = self.runs(self.seen("n", 9, *rows), first=first)
+                self.assertEqual((self.marks(entries, "open"), self.money(entries)), (marks, self.HERE if marks else self.GONE))
+        later = self.runs(self.seen("n", 9, ("plate", 0)), self.seen("m", 12, ("slag", 0)), first=first)
+        self.assertEqual((self.marks(later, "open"), self.money(later)), ({}, {"cr equity:unidentified foundry ore job-1": 600, "cr equity:unidentified foundry slag job-1": 470}))
+
+    def test_a_job_whose_goods_have_all_arrived_may_still_have_more_to_come(self):
+        done = event("y", "yield", 5, {"goods": [goods("plate", 5)], "left": "2"}, self.JOB)
+        for units, plates in ((2, 2), (0, None)):
+            entries = self.runs(done, self.seen("n", 9, ("plate", units)))
+            self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, **({"item:plate :product foundry job-1": plates} if plates else {})})
+            self.assertEqual((self.units(entries)[self.WAITS], open_items(entries)), (6, {}))
+
+    def test_a_ship_under_construction_is_counted_by_its_site(self):
+        site = [event("s", "begin", 2, {"as": "build", "goods": [goods("ore", 4)], "from": self.FOUNDRY, "makes": [goods("hauler", 1)]}, {**self.SITE, **self.FOUNDRY}),
+                event("p", "spend", 3, {"by": [{**CASH, "amount": "500"}], "into": [{"to": "slip-1", "as": "labor"}]})]
+        built = event("y", "yield", 12, {"used": [goods("ore", 4)], "plant": [{"lot": "ship-1", "item": "hauler"}], "final": True}, self.SITE)
+        rest, look = {"cr asset:stock foundry ore": 600}, lambda units: self.seen("n", 9, ("hauler", units), lot="slip-1")
+        there = {"cr asset:stock foundry ore": 1000, "cr asset:plant:building:labor foundry slip-1": 500}
+        for units, money in ((1, there), (0, {**rest, "cr equity:unidentified foundry ore slip-1": 400, "cr equity:unidentified foundry hauler slip-1": 500})):
+            with self.subTest(units=units):
+                self.assertEqual(self.money(self.book([START, self.BUY, *site, look(units)])), money)
+                ready = self.book([START, self.BUY, *site, look(units), built])
+                self.assertEqual((self.money(ready), self.units(ready, "hauler")), ({**rest, "cr asset:plant foundry hauler ship-1": 900}, {"item:hauler in:made foundry ship-1": -1, "item:hauler held:service foundry ship-1": 1}))
+                self.assertEqual((self.marks(ready, "open"), open_items(ready)), ({}, {}))
+
+    def test_a_missing_job_is_given_up_without_a_record(self):
+        gone, typed = self.seen("n", 9, ("plate", 0)), {"evidence": False}
+        close = event("g", "close", 20, {"into": [{"as": "shrinkage"}]}, self.JOB, **typed)
+        waiting = event("a", "lose", 20, {"cause": "shrinkage", "goods": [goods("ore", 6)], "from": self.JOB}, **typed)
+        entries = self.runs(gone, waiting, close)
+        self.assertEqual((self.money(entries), open_items(entries)), ({"cr expense:shrinkage ore": 600, "cr expense:shrinkage foundry job-1": 470}, {}))
+        self.assertEqual(self.units(entries), {"item:ore out:lost foundry": 6, "item:ore out:lost foundry job-1": 4})
+        lines = [event("a", "lose", 20, {"cause": "shrinkage", "goods": [goods("ore", 10, of="n", lot="job-1", place="foundry")]}, **typed),
+                 event("g", "spend", 20, {"by": [{"as": "gap", "of": "n", "lot": "job-1", "item": "plate", "place": "foundry", "amount": "470"}], "into": [{"as": "shrinkage"}]}, **typed)]
+        entries = self.runs(gone, *lines)
+        self.assertEqual((self.money(entries), open_items(entries)), ({"cr expense:shrinkage foundry ore job-1": 600, "cr expense:shrinkage": 470}, {}))
+
+    def test_a_job_that_nobody_saw_begin_is_counted_once_somebody_says_what_it_makes(self):
+        ends = event("y", "yield", 12, {"goods": [goods("plate", 5)], "final": True}, {**self.JOB, **self.FOUNDRY})
+        plan = event("a", "amend", 9, {"makes": [goods("plate", 5)]}, {**self.JOB, **self.FOUNDRY})
+        look = self.seen("n", 9, ("plate", 4), at=self.FOUNDRY)
+        self.refuse([START, look, ends], "n: job-1 holds no plate, and nobody said that any is to come. Say it in makes")
+        entries = self.book([START, look, plan, ends])
+        self.assertEqual(self.units(entries, "plate"), {"item:plate in:made foundry job-1": -5, "item:plate held:free foundry": 5})
+        self.assertEqual(([entry["id"] for entry in entries], self.marks(entries, "open")), (["start", "n", "a", "n/r2", "y"], {}))
+        self.assertEqual(self.marks(entries, "counted"), {"count foundry plate job-1": 1})
+        purse = self.book([START, event("n", "count", 9, {"cash": [{"lot": "job-1", "amount": "80"}]}, self.FOUNDRY), {**ends, "data": {"goods": [goods("plate", 5)], "left": "1"}}])
+        self.assertEqual(self.money(purse), {"cr asset:restricted foundry job-1": 80, "cr equity:unidentified foundry job-1": -80})
+
+    def test_what_a_count_of_a_job_cannot_say(self):
+        bare = event("j", "begin", 2, {"as": "build"}, {**self.JOB, **self.FOUNDRY})
+        rows = [START, self.BUY, self.begin(), self.USE]
+        for name, before, row, words in (
+                ("a part of what is in work", rows, self.seen("n", 9, ("ore", 6)), "job-1 has 4 ore in work. Count all 10, or what is still to come"),
+                ("none of what is in work", rows, self.seen("n", 9, ("ore", 0)), "job-1 has 4 ore in work. Count all 10"),
+                ("something that it does not make", rows, self.seen("n", 9, ("slag", 1)), "job-1 holds no slag, and nobody said that any is to come. Say it in makes"),
+                ("a site that says nothing", [START, bare], self.seen("n", 9, ("hauler", 1)), "job-1 holds no hauler, and nobody said"),
+                ("a site that says nothing, gone", [START, bare], self.seen("n", 9, ("hauler", 0)), "job-1 holds no hauler, and nobody said"),
+                ("a site that says nothing, missed", [START, bare], self.gap("n", 9, "missing", ("hauler", 1)), "job-1 holds no hauler, and nobody said"),
+                ("gone with something in it", rows, self.seen("n", 9, ("plate", 0), ("ore", 10)), "This count says that job-1 is gone and that something is in it"),
+                ("gone with money in it", rows, event("n", "count", 9, {"goods": [goods("plate", 0, lot="job-1")], "cash": [{"lot": "job-1", "amount": "5"}]}), "This count says that job-1 is gone"),
+                ("a part of it is missing", rows, self.gap("n", 9, "missing", ("plate", 3)), "job-1 is missing or back as a whole: all 5 plate, or none"),
+                ("more than waits is missing", rows, self.gap("n", 9, "missing", ("ore", 7)), "job-1 is missing or back as a whole: all 10 ore, or none"),
+                ("two stories in one gap", rows, self.gap("n", 9, "missing", ("plate", 5), ("ore", 9)), "job-1 is missing or back as a whole: all 10 ore, or none"),
+                ("a part of it is back", [*rows, self.gap("m", 8, "missing", ("plate", 5))], self.gap("n", 9, "found", ("plate", 4)), "job-1 is missing or back as a whole: all 5 plate, or none"),
+                ("found although it runs", rows, self.gap("n", 9, "found", ("plate", 5)), "job-1 is not missing. Count what is still to come, or tell with yield what it has made")):
+            with self.subTest(mistake=name):
+                self.refuse([*before, row], f"n: {words}")
+
+    def test_what_waits_in_a_job_is_missed_and_found_like_goods_on_a_shelf(self):
+        for name, row, left in (("missing", self.gap("n", 9, "missing", ("ore", 5)), 1), ("found", self.gap("n", 9, "found", ("ore", 5)), 11)):
+            with self.subTest(gap=name):
+                entries = self.runs(row)
+                self.assertEqual({key: value for key, value in self.units(entries).items() if "held:" in key}, {self.WAITS: left, self.INSIDE: 4})
+                self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": 5})
+
+    def test_goods_under_the_name_of_what_begins_go_into_it(self):
+        store, named = {"place": "foundry"}, lambda item, units, lot: goods(item, units, 300, lot=lot)
+        drone = [event("b", "buy", 1, {"goods": [named("drone", 1, "drone-1")], "by": [CASH]}, store),
+                 event("d", "begin", 2, {"as": "plant", "goods": [goods("drone", 1, lot="drone-1")], "from": store}, {"lot": "drone-1", **store})]
+        self.assertEqual(self.money(self.book([START, *drone])), {"cr asset:plant foundry drone drone-1": 300})
+        kit = [event("b", "buy", 1, {"goods": [named("ore", 10, "job-1"), goods("ore", 2, 90)], "by": [CASH]}, store),
+               event("j", "begin", 2, {"as": "job", "goods": [goods("ore", 6, lot="job-1")], "from": store}, {**self.JOB, **store})]
+        entries = self.book([START, *kit])
+        self.assertEqual(self.units(entries), {"item:ore held:free foundry job-1": 4, "item:ore held:reserved foundry job-1": 6, "item:ore held:free foundry": 2})
+        self.assertEqual(self.money(entries), {"cr asset:stock foundry ore job-1": 120, "cr asset:stock foundry ore": 180 + 90})
+
+    def test_nothing_is_counted_before_it_begins(self):
+        look = lambda item, units, lot: event("n", "count", 1, {"goods": [goods(item, units, lot=lot)]}, self.FOUNDRY)
+        ship, by = {"lot": "ship-1", "item": "hauler"}, {"by": [CASH]}
+        for name, count, row, words in (
+                ("a job", look("plate", 5, "job-1"), event("x", "begin", 5, {"as": "job", "makes": [goods("plate", 5)]}, {**self.JOB, **self.FOUNDRY}), "5 plate as job-1"),
+                ("a ship", look("hauler", 1, "ship-1"), event("x", "buy", 5, {"plant": [{**ship, "amount": "500"}], **by}, self.FOUNDRY), "1 hauler as ship-1"),
+                ("a drone from another shelf", look("drone", 1, "drone-1"), event("x", "begin", 5, {"as": "plant", "goods": [goods("drone", 1)], "from": self.FOUNDRY}, {"lot": "drone-1", **self.FOUNDRY}), "1 drone as drone-1")):
+            with self.subTest(thing=name):
+                self.refuse([START, count, row], f"x: A shelf holds {words} already. Nothing can be counted before it begins")
+        undated = event("x", "buy", None, {"plant": [{**ship, "amount": "500"}], **by}, self.FOUNDRY, seen=5)
+        self.assertEqual(open_items(self.book([START, look("hauler", 1, "ship-1"), undated])), {})
+
+
 class Unseen(Case):
     AURORA, BOREALIS, FOUNDRY, JOB = {"place": "aurora"}, {"place": "borealis"}, {"place": "foundry"}, {"lot": "job-1"}
     FEE, BROUGHT = [{**CASH, "amount": "70"}], {"goods": [goods("plate", 10)], "final": True}
@@ -4212,8 +4412,8 @@ class Refused(Case):
             "money set aside somewhere else": (event("x", "begin", 5, {"as": "bid", "cash": [{"place": "treasury", "amount": "9", "to": {"place": "aurora"}}]}, {"lot": "bid-2"}), "cash: Unexpected field to"),
             "several uses": (event("x", "use", 5, {"goods": [goods("ore", 1)], "into": [{"as": "fuel"}, {"as": "aid"}]}, {"place": "foundry"}), "several uses need weights"),
             "no stock to carry it": (self.spend(into={"as": "stock", "item": "gas", "place": "foundry"}), "No gas is left there to carry this cost"),
-            "a trip that promises goods": (event("x", "begin", 5, {"as": "run", "makes": [goods("ore", 9)]}, {"lot": "run-2"}), "Only a job says what it makes"),
-            "a trip that promises goods later": (event("x", "amend", 5, {"makes": [goods("ore", 9)]}, {"lot": "run-1"}), "Only a job says what it makes"),
+            "a trip that promises goods": (event("x", "begin", 5, {"as": "run", "makes": [goods("ore", 9)]}, {"lot": "run-2"}), "Only a job or a building site says what it makes"),
+            "a trip that promises goods later": (event("x", "amend", 5, {"makes": [goods("ore", 9)]}, {"lot": "run-1"}), "Only a job or a building site says what it makes"),
             "goods to come that cost something": (event("x", "amend", 5, {"makes": [goods("plate", 1, 9)]}, at), "makes: Unexpected field amount"),
             "goods to come without a number": (event("x", "amend", 5, {"makes": [goods("plate", None)]}, at), "Goods need at least one unit"),
             "no goods to come": (event("x", "amend", 5, {"makes": [goods("plate", 0)]}, at), "Goods need at least one unit"),
@@ -4221,7 +4421,7 @@ class Refused(Case):
             "a job as a ship": (event("x", "begin", 5, {"as": "run", "with": "job-1"}, {"lot": "run-2"}), "job-1 is no ship or machine of these books"),
             "an order with a ship": (event("x", "begin", 5, {"as": "bid", "with": "job-1"}, {"lot": "bid-2"}), "Only a job, a trip or a building site has a ship or a machine"),
             "a ship named later": (event("x", "amend", 5, {"with": "ship-1", "committed": "1"}, at), "Unexpected field with"),
-            "a trip by a recipe": (event("x", "begin", 5, {"as": "run", "recipe": "plate-2", "makes": [goods("plate", 1)]}, {"lot": "run-2"}), "Only a job says what it makes"),
+            "a trip by a recipe": (event("x", "begin", 5, {"as": "run", "recipe": "plate-2", "makes": [goods("plate", 1)]}, {"lot": "run-2"}), "Only a job or a building site says what it makes"),
             "a recipe for nothing": (event("x", "begin", 5, {"as": "job", "recipe": "plate-2"}, {"lot": "job-2", "place": "foundry"}), "Say in makes what this recipe gives")},
             [ore, job, bid, run, guest])
 
@@ -4989,7 +5189,7 @@ class Page(Case):
 
     def test_every_move_of_every_test_stands_in_the_table_of_its_kind(self):
         MADE.clear()
-        for case in (Kinds, MinimumCases, Back, Friends, Holds, Prices, Unknown, Things, Unseen, Time, Examples):
+        for case in (Kinds, MinimumCases, Back, Friends, Holds, Prices, Unknown, Things, Works, Unseen, Time, Examples):
             unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
         heads = ("When", "The first entry now says", "On the day it comes back", "What was a loan", "What goes back to its seller or giver")
         shared, kept, home, lent, forth = (self.rows(self.text, (head, "From", "To")) for head in heads)
@@ -5137,7 +5337,7 @@ class Page(Case):
 class Heard(Case):
     def test_every_refusal_has_a_planted_mistake(self):
         HEARD.clear()
-        for case in (Kinds, Unknown, Time, Refused):
+        for case in (Kinds, Unknown, Works, Time, Refused):
             unittest.defaultTestLoader.loadTestsFromTestCase(case).run(unittest.TestResult())
         said = "\n".join(HEARD)
         missing = []

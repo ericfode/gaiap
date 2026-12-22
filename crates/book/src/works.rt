@@ -1,0 +1,90 @@
+use ledger::model::{Basis, Dims, NONE, Sym, require};
+use wire::R;
+use crate::books::{Books, Lot, Missed};
+use crate::event::Event;
+use crate::facts::{drift, vanish};
+use crate::making::{awaited, end, pots, product, whole_of};
+use crate::shape::{Goods, Hold};
+use crate::trade::held;
+use crate::words::{ASIDE, BUILD, JOB};
+
+struct Work {
+    waits: u64,
+    inside: u64,
+    comes: Option<u32>,
+    due: u64,
+    nameless: bool,
+}
+
+fn work(b: &Books, g: &Goods) -> Option<Work> {
+    let id = held(b, g, None).lot;
+    let lot = b.lot(id).filter(|lot| lot.open && [JOB, BUILD].contains(&lot.shell))?;
+    let own = |cell: &u32| b.j.cells[*cell as usize].unit == g.unit;
+    let sum = |code: &str| b.cells(id).into_iter().filter(own).filter(|cell| b.code(*cell) == code).map(|cell| b.has(cell)).sum();
+    let comes = if lot.makes.contains(&g.unit) { b.cells(id).into_iter().filter(own).find(|cell| product(b, *cell)) } else { None };
+    Some(Work { waits: sum(ASIDE), inside: sum("held:job"), comes, due: comes.map(|cell| b.has(cell)).unwrap_or(0), nameless: lot.makes.is_empty() })
+}
+
+pub fn there(b: &Books, g: &Goods) -> bool { work(b, g).is_none_or(|work| work.waits + work.inside > 0) }
+
+pub fn listed(b: &mut Books, e: &Event, id: Sym, g: &Goods, units: u64) -> R<Option<u64>> {
+    let Some(work) = work(b, g) else { return Ok(Some(0)) };
+    let (name, item, there) = (b.j.text(id), b.j.text(g.item), work.waits + work.inside);
+    require(work.inside == 0 || units == there, "").map_err(|_| format!("{name} has {} {item} in work. Count all {there}, or what is still to come", work.inside))?;
+    if there > 0 { return Ok(Some(work.inside)); }
+    let Some(cell) = work.comes else { return require(units == 0 && !work.nameless, "").map(|_| Some(0)).map_err(|_| nobody(name, item)) };
+    if units > 0 || work.due == 0 || !over(b, e, id) { return b.set(cell, units).map(|_| None); }
+    let goods = e.deed.goods.iter().any(|g| g.units.unwrap_or(0) > 0 && held(b, g, None).lot == id);
+    require(!goods && !e.deed.cash.iter().any(|line| line.own.lot == id && line.price.known() > 0), "").map_err(|_| format!("This count says that {name} is gone and that something is in it"))?;
+    gone(b, id, g.item).map(|_| None)
+}
+
+fn over(b: &Books, e: &Event, id: Sym) -> bool {
+    let none = |cell: u32| e.deed.goods.iter().any(|g| g.unit == b.j.cells[cell as usize].unit && g.units == Some(0) && held(b, g, None).lot == id);
+    awaited(b, id).into_iter().all(none)
+}
+
+pub fn whole(b: &mut Books, id: Sym, g: &Goods, found: bool, back: bool) -> R<bool> {
+    let (units, mut all) = (g.units.unwrap_or(0), told(b, id, g));
+    if let Some(work) = work(b, g) {
+        let (there, name) = (work.waits + work.inside, b.j.text(id));
+        let sum = if there > 0 { there } else { work.due };
+        require(found || sum > 0, "").map_err(|_| nobody(name, b.j.text(g.item)))?;
+        require(!found || back || there > 0 || sum == 0, "").map_err(|_| format!("{name} is not missing. Count what is still to come, or tell with yield what it has made"))?;
+        let goods = if found { !back || sum == 0 } else { units <= work.waits || work.waits > 0 && work.inside == 0 };
+        if goods { return Ok(false); }
+        all = Some(sum);
+    }
+    let Some(all) = all else { return Ok(false) };
+    require(units == all, "").map_err(|_| format!("{} is missing or back as a whole: all {all} {}, or none", b.j.text(id), b.j.text(g.item)))?;
+    if !found && b.lot(id).is_some_and(|lot| lot.open) { gone(b, id, g.item)?; }
+    Ok(true)
+}
+
+fn told(b: &Books, id: Sym, g: &Goods) -> Option<u64> {
+    let missed = b.lot(id).and_then(|lot| lot.missed.as_ref()).filter(|missed| missed.gap == b.id)?;
+    Some(missed.steps.iter().filter(|step| b.j.cells[step.from as usize].unit == g.unit).map(|step| step.amount).sum())
+}
+
+fn nobody(name: &str, item: &str) -> String { format!("{name} holds no {item}, and nobody said that any is to come. Say it in makes") }
+
+fn gone(b: &mut Books, id: Sym, item: Sym) -> R<()> {
+    let (lot, first) = (b.live(id)?, b.steps.len());
+    let at = Dims { item, lot: id, ..lot.at };
+    for cell in b.holds(id).into_iter().filter(|cell| b.code(*cell) == ASIDE).collect::<Vec<u32>>() {
+        let g = whole_of(b, b.j.cells[cell as usize].unit, b.has(cell));
+        let pool = b.pool(Hold { place: NONE, lot: id }, g.item, g.unit, g.blank)?;
+        vanish(b, &pool, &g, b.has(cell))?;
+    }
+    for cell in b.cells(id).into_iter().filter(|cell| b.code(*cell) == "held:job").collect::<Vec<u32>>() {
+        let to = b.cell(b.j.cells[cell as usize].unit, "out:missing", at)?;
+        b.step(b.has(cell), cell, to, Basis::Unexplained, NONE);
+    }
+    let (purse, gap) = (b.money("asset:restricted", Dims { lot: id, ..lot.at })?, b.money("equity:unidentified", at)?);
+    drift(b, purse, b.has(purse), false)?;
+    for pot in pots(b, id) { b.step(b.has(pot), pot, gap, Basis::Unexplained, NONE); }
+    end(b, id)?;
+    let missed = Missed { gap: b.id, steps: b.steps[first..].to_vec() };
+    b.put(id, Lot { open: false, missed: Some(missed), ..lot });
+    Ok(())
+}

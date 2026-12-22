@@ -29,6 +29,7 @@ pub struct Lot {
     pub open: bool,
     pub fed: bool,
     pub found: bool,
+    pub makes: Vec<Sym>,
     pub at: Dims,
     pub with: Sym,
     pub recipe: Sym,
@@ -396,7 +397,7 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, found: false, at, with: NONE, recipe: NONE, life: NONE, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
+        Lot { shell, open: true, fed: false, found: false, makes: Vec::new(), at, with: NONE, recipe: NONE, life: NONE, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
     }
 }
 

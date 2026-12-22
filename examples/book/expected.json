@@ -172,6 +172,25 @@
   "item:hauler in:bought place=aurora lot=ship-1 party=kestrel": "-1",
   "item:hauler out:sold place=aurora lot=ship-1 party=vega": "1"
  },
+ "203-job-that-is-gone": {
+  "cr asset:cash place=treasury": "9700",
+  "cr equity:opening": "-11000",
+  "cr equity:unidentified place=foundry item=ore lot=job-1": "600",
+  "cr equity:unidentified place=foundry item=plate lot=job-1": "700"
+ },
+ "203-job-had-ended": {
+  "cr asset:cash place=treasury": "9700",
+  "cr asset:stock place=foundry item=plate": "1300",
+  "cr equity:opening": "-11000"
+ },
+ "203-ship-in-the-yard": {
+  "cr asset:cash place=treasury": "9000",
+  "cr asset:plant:building place=aurora lot=slip-1": "4000",
+  "cr asset:plant:building:labor place=aurora lot=slip-1": "1000",
+  "cr equity:opening": "-14000",
+  "item:hauler memo:contra lot=slip-1": "-1",
+  "item:hauler memo:open:product place=aurora lot=slip-1 purpose=fleet": "1"
+ },
  "204-late-receipt": {
   "cr asset:cash place=treasury": "14900",
   "cr equity:opening": "-14000",

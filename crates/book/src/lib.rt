@@ -22,6 +22,7 @@ mod shape;
 mod trade;
 mod trail;
 mod words;
+mod works;
 
 use std::collections::BTreeSet;
 use ledger::model::{Journal, Sym, require};

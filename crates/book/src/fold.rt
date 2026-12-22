@@ -8,7 +8,7 @@ use crate::issue::{Issue, change};
 use crate::kin::{self, Kin};
 use crate::order::{Moment, Queue, turn};
 use crate::trail::Trail;
-use crate::words::KINDS;
+use crate::words::{BUILD, JOB, KINDS};
 use crate::{facts, folk, making, money, plant, proof, trade};
 
 pub struct Chain {
@@ -194,7 +194,8 @@ impl<'a> Fold<'a> {
                 if known.is_some_and(|lot| lot.open) || !seen.insert(lot) { continue; }
                 let kin = self.kin(lot);
                 let leaves = events.iter().any(|e| kin::leaves(&self.books.j, e, lot));
-                let unseen = kin.as_ref().is_some_and(|kin| kin.unseen(known.is_some(), leaves, e.effective));
+                let stands = |kin: &Kin| turn(e) < 2 || [JOB, BUILD].contains(&kin.shell);
+                let unseen = kin.as_ref().is_some_and(|kin| stands(kin) && kin.unseen(known.is_some(), leaves, e.effective));
                 out.push(Search { lot, time: e.effective, kin, unseen });
             }
         }
@@ -255,7 +256,7 @@ impl<'a> Fold<'a> {
 
     fn attempt(&mut self, chain: usize, strict: bool, looped: bool) -> R<()> {
         let e = self.event(chain);
-        let unseen = if strict || e.deed.doubt { Vec::new() } else { self.unseen(&[e]) };
+        let unseen = if strict && turn(e) < 2 || e.deed.doubt { Vec::new() } else { self.unseen(&[e]) };
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.root, e.at, basis, strict);
         self.books.looped = looped;

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Pool};
@@ -7,9 +8,10 @@ use crate::plant::{absent, again, berth, returned, same};
 use crate::shape::{Goods, Price};
 use crate::trade::{held, source, till};
 use crate::words::PLANT;
+use crate::works::{listed, there, whole};
 
 pub fn gap(b: &mut Books, e: &Event) -> R<()> {
-    let found = b.j.text(e.deed.word) == "found";
+    let (found, mut back) = (b.j.text(e.deed.word) == "found", BTreeSet::new());
     for g in &e.deed.goods {
         if let Some(id) = thing(b, g) {
             let here = matches!(b.lot(id), Some(lot) if lot.open);
@@ -20,8 +22,11 @@ pub fn gap(b: &mut Books, e: &Event) -> R<()> {
             }
             continue;
         }
+        let (id, units) = (held(b, g, None).lot, g.units.unwrap_or(0));
+        if found && b.lot(id).is_some_and(|lot| lot.shell < PLANT) && returned(b, id)? { back.insert(id); }
+        if whole(b, id, g, found, back.contains(&id))? { continue; }
         let pool = source(b, g, None)?;
-        if found { b.find(&pool, g.units.unwrap_or(0))?; } else { vanish(b, &pool, g, g.units.unwrap_or(0))?; }
+        if found { b.find(&pool, units)?; } else { vanish(b, &pool, g, units)?; }
     }
     for line in &e.deed.cash {
         let cell = till(b, Some(line), None)?;
@@ -31,8 +36,9 @@ pub fn gap(b: &mut Books, e: &Event) -> R<()> {
 }
 
 pub fn count(b: &mut Books, e: &Event) -> R<()> {
-    let (things, goods): (Vec<&Goods>, Vec<&Goods>) = e.deed.goods.iter().partition(|g| thing(b, g).is_some());
+    let (things, mut goods): (Vec<&Goods>, Vec<&Goods>) = e.deed.goods.iter().partition(|g| thing(b, g).is_some());
     for g in things { look(b, g.own.lot, g)?; }
+    goods.sort_by_key(|g| there(b, g));
     for g in goods {
         let hold = held(b, g, None).lot;
         if g.units.unwrap_or(0) > 0 { returned(b, hold)?; }
@@ -43,7 +49,11 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
         let pool = source(b, g, None)?;
         let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
         if let Some(units) = g.units {
-            let has = b.has(pool.units);
+            let Some(inside) = listed(b, e, hold, g, units)? else {
+                times(b, at, true)?;
+                continue;
+            };
+            let has = b.has(pool.units) + inside;
             if units > has { b.find(&pool, units - has)?; }
             if units < has { vanish(b, &pool, g, has - units)?; }
         }
@@ -51,6 +61,7 @@ pub fn count(b: &mut Books, e: &Event) -> R<()> {
     }
     for line in &e.deed.cash {
         let units = match line.price { Price::Is(v) => Some(v), _ => None };
+        if units.unwrap_or(0) > 0 { returned(b, line.own.lot)?; }
         if let Some(at) = ended(b, line.own.lot, units) {
             mark(b, at, b.cr, units)?;
             continue;
@@ -122,7 +133,7 @@ fn look(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
     if whole { mark(b, at, g.unit, g.units) } else { times(b, at, g.units.is_some()) }
 }
 
-fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
+pub fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
     let load = b.lift(pool, units)?;
     let at = Dims { item: g.item, ..b.j.cells[pool.units as usize].at };
     let cost = b.money("equity:unidentified", at)?;
@@ -135,7 +146,7 @@ fn vanish(b: &mut Books, pool: &Pool, g: &Goods, units: u64) -> R<()> {
     Ok(())
 }
 
-fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
+pub fn drift(b: &mut Books, cell: u32, amount: u64, found: bool) -> R<()> {
     let at = b.j.cells[cell as usize].at;
     let gap = b.money("equity:unidentified", at)?;
     if found {

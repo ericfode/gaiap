@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-TESTS = "Kinds MinimumCases Back Friends Holds Prices Unknown Unseen Things Time Refused Heard Examples Lantern Page Random".split()
+TESTS = "Kinds MinimumCases Back Friends Holds Prices Unknown Unseen Things Works Time Refused Heard Examples Lantern Page Random".split()
 MUTANTS = (
     ("who counts is blamed for what is missing", "shape", "Ok(if self.looks { Dims { actor: NONE, ..dims } } else { dims })", "Ok(dims)"),
     ("who gives goods up has lost them", "event", "lost(data, \"cause\") || !into.is_empty()", "!into.is_empty()"),

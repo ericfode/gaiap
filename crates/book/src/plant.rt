@@ -6,7 +6,7 @@ use crate::event::Event;
 use crate::forth::{self, Leg};
 use crate::gift::{give, gives, hand, shares};
 use crate::kin::{Kin, used};
-use crate::making::{pots, whole_of};
+use crate::making::{early, pots, whole_of};
 use crate::money::{End, aim, aims, amounts, costs, deal, due, purse_of, sink};
 use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
@@ -29,6 +29,7 @@ pub struct Thing {
 
 pub fn install(b: &mut Books, p: &Plant, to: Option<Hold>) -> R<(Pool, Goods)> {
     require(b.vacant(p.lot), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
+    if b.time(b.id).is_some() { early(b, p.lot, &p.goods)?; }
     let g = Goods { own: Dims { lot: p.lot, ..p.goods.own }, ..p.goods.clone() };
     require(!g.item.is_none(), "").map_err(|_| format!("Say which item {} is", b.j.text(p.lot)))?;
     let there = to.map(|hold| hold.place).unwrap_or(NONE);

@@ -12,8 +12,8 @@ use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks
 use crate::plant::{KEPT, install, last, leaves, level, scrap, stow, vacate};
 use crate::price::{Bid, Taker, brings, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
-use crate::trade::{bring, carry, freight, pay, place, source, till};
-use crate::words::{BUSY, CUSTODY, JOB, PARCEL, PLANT, PLEDGE, PRODUCT, RUN, SHELLS, YIELDS, shell};
+use crate::trade::{bring, carry, freight, held, pay, place, source, till};
+use crate::words::{BUILD, BUSY, CUSTODY, JOB, PARCEL, PLANT, PLEDGE, PRODUCT, RUN, SHELLS, YIELDS, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
@@ -21,7 +21,10 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     require(b.lot(id).is_none() || shell > PLANT && b.vacant(id), "").map_err(|_| format!("{} has begun already", b.j.text(id)))?;
     require(e.deed.with.is_none() || shell < PARCEL, "Only a job, a trip or a building site has a ship or a machine")?;
     require(e.deed.recipe.is_none() || !e.deed.makes.is_empty(), "Say in makes what this recipe gives")?;
-    if shell == PLANT { return launch(b, e); }
+    let from = if shell == CUSTODY { Some(Hold { place: NONE, lot: NONE }) } else { e.deed.from };
+    let mut shelves = Vec::new();
+    for g in &e.deed.goods { shelves.push(if shell != CUSTODY && held(b, g, from).lot == id { Some(source(b, g, from)?) } else { None }); }
+    if shell == PLANT { return launch(b, e, &shelves); }
     let at = Dims { item: NONE, ..b.at };
     let at = if shell > PLANT { b.at } else { at };
     b.put(id, Lot { with: e.deed.with, recipe: e.deed.recipe, ..Lot::new(shell, at) });
@@ -33,10 +36,8 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     }
     amend(b, e)?;
     let into = Some(Hold { place: NONE, lot: id });
-    for g in &e.deed.goods {
-        let from = if shell == CUSTODY { Some(Hold { place: NONE, lot: NONE }) } else { e.deed.from };
-        carry(b, g, from, into)?;
-    }
+    for (g, shelf) in e.deed.goods.iter().zip(shelves) { load(b, g, shelf, from, into)?; }
+    for g in &e.deed.makes { early(b, id, g)?; }
     if shell > PLANT { return secure(b, e); }
     for line in &e.deed.cash {
         let from = till(b, Some(line), e.deed.from)?;
@@ -71,12 +72,25 @@ fn mark(b: &mut Books, account: &str, at: Dims, starts: bool) -> R<()> {
     b.set(cell, if starts { b.has(cell) + 1 } else { b.has(cell).saturating_sub(1) })
 }
 
-fn launch(b: &mut Books, e: &Event) -> R<()> {
+fn load(b: &mut Books, g: &Goods, shelf: Option<Pool>, from: Option<Hold>, into: Option<Hold>) -> R<()> {
+    let (Some(shelf), Some(into)) = (shelf, into) else { return carry(b, g, from, into) };
+    let to = b.pool(into, g.item, g.unit, g.blank)?;
+    bring(b, g, &shelf, &to, 0).map(|_| ())
+}
+
+pub fn early(b: &Books, id: Sym, g: &Goods) -> R<()> {
+    let here = b.holds(id).into_iter().find(|cell| b.code(*cell) == "held:free" && b.j.cells[*cell as usize].unit == g.unit);
+    let Some(cell) = here else { return Ok(()) };
+    Err(format!("A shelf holds {} {} as {} already. Nothing can be counted before it begins", b.has(cell), b.j.text(g.item), b.j.text(id)))
+}
+
+fn launch(b: &mut Books, e: &Event, shelves: &[Option<Pool>]) -> R<()> {
     let (id, d) = (b.at.lot, &e.deed);
     require(d.goods.len() == 1 && d.goods[0].units == Some(1) && d.cash.is_empty(), "A plant asset begins as one unit of one item")?;
     let at = Dims { place: b.at.place, item: d.goods[0].item, lot: id, ..NOWHERE };
     b.put(id, Lot { fed: true, ..Lot::new(PLANT, at) });
-    carry(b, &d.goods[0], d.from, Some(Hold { place: NONE, lot: id }))?;
+    load(b, &d.goods[0], shelves[0], d.from, Some(Hold { place: NONE, lot: id }))?;
+    early(b, id, &d.goods[0])?;
     amend(b, e)
 }
 
@@ -136,7 +150,7 @@ fn pledge(b: &mut Books, at: Dims, things: &[Sym]) -> R<()> {
 
 fn plan(b: &mut Books, makes: &[Goods]) -> R<()> {
     let lot = b.live(b.at.lot)?;
-    require(lot.shell == JOB, "Only a job says what it makes")?;
+    require([JOB, BUILD].contains(&lot.shell), "Only a job or a building site says what it makes")?;
     let account = if lot.recipe.is_none() { PRODUCT.to_string() } else { format!("{PRODUCT}:{}", b.j.text(lot.recipe)) };
     let mut wanted: Vec<(u32, u64)> = awaited(b, b.at.lot).into_iter().map(|cell| (cell, 0)).collect();
     for g in makes {
@@ -144,12 +158,14 @@ fn plan(b: &mut Books, makes: &[Goods]) -> R<()> {
         match wanted.iter_mut().find(|row| row.0 == cell) { Some(row) => row.1 += units, None => wanted.push((cell, units)) }
     }
     for (cell, units) in wanted { b.set(cell, units)?; }
+    let told = lot.makes.iter().copied().chain(makes.iter().map(|g| g.unit)).collect();
+    b.put(b.at.lot, Lot { makes: told, ..lot });
     Ok(())
 }
 
-fn awaited(b: &Books, id: Sym) -> Vec<u32> {
-    b.cells(id).into_iter().filter(|cell| b.j.text(b.j.cells[*cell as usize].account).starts_with(PRODUCT) && b.has(*cell) > 0).collect()
-}
+pub fn awaited(b: &Books, id: Sym) -> Vec<u32> { b.cells(id).into_iter().filter(|cell| product(b, *cell) && b.has(*cell) > 0).collect() }
+
+pub fn product(b: &Books, cell: u32) -> bool { b.j.text(b.j.cells[cell as usize].account).starts_with(PRODUCT) }
 
 fn arrived(b: &mut Books, id: Sym, g: &Goods) -> R<()> {
     for cell in awaited(b, id) {
@@ -414,7 +430,7 @@ pub fn whole_of(b: &mut Books, unit: Sym, units: u64) -> Goods {
     Goods::named(&mut b.j, &named, Some(units), NOWHERE)
 }
 
-fn end(b: &mut Books, id: Sym) -> R<()> {
+pub fn end(b: &mut Books, id: Sym) -> R<()> {
     let lot = b.live(id)?;
     if let Some(cell) = b.holds(id).first() {
         return Err(format!("{} still holds {} of {}", b.j.text(id), b.has(*cell), b.j.text(b.j.cells[*cell as usize].unit)));
