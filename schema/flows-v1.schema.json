@@ -1488,7 +1488,8 @@
               "unit": {"$ref": "#/$defs/name"},
               "way": {"anyOf": [{"enum": ["in", "out"]}, {"type": "null"}]},
               "before": {"$ref": "#/$defs/signed-or-none"},
-              "after": {"$ref": "#/$defs/signed-or-none"}
+              "after": {"$ref": "#/$defs/signed-or-none"},
+              "rest": {"const": true}
             }
           }
         },

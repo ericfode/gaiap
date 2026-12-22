@@ -502,10 +502,12 @@ fn findings(a: &Page, b: &Page) -> R<J> {
         let rows = page.doc.at("findings")?.list()?;
         short[at] = num(page.doc.at("detail")?, "findings")? > rows.len() as i128;
         for row in rows {
+            let joined = row.get("rest").is_some();
             let mut key = Vec::new();
-            for name in KEYS { key.push(word(row, name)?); }
+            for name in KEYS { key.push(if joined && !matches!(name, "kind" | "unit") { "" } else { word(row, name)? }); }
             key.push(match row.get("way") { Some(way) => way.text()?, None => "" });
-            if num(row, "cases")? > 1 && key[1..6].iter().all(|part| part.is_empty()) { folded.insert((at, key[0], key[6])); }
+            key.push(if joined { "rest" } else { "" });
+            if joined { folded.insert((at, key[0], key[6])); }
             *sums.entry(key).or_insert([None; 2])[at].get_or_insert(0) += num(row, "amount")?;
         }
     }
@@ -520,6 +522,7 @@ fn findings(a: &Page, b: &Page) -> R<J> {
         let mut row = vec![("status", s(status))];
         for at in 0..KEYS.len() { row.push((KEYS[at], or(key[at]))); }
         row.extend([("way", or(key[7])), ("before", maybe(amounts[0])), ("after", maybe(amounts[1]))]);
+        if !key[8].is_empty() { row.push(("rest", J::Bool(true))); }
         out.push(obj(row));
     }
     Ok(J::Arr(out))

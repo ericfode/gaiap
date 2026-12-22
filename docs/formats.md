@@ -293,7 +293,7 @@ These keys are left out where they do not apply. The same holds for `merged`, th
 | `sources` `ends` `cuts` | The rows of both reports side by side |
 | `restated` | Closing amounts that are not the opening of the next report |
 | `purposes` | `status` is `started`, `stopped` or `continued`. `lines` have the `effect` of each line on the result, and its `parts`. `made` has `costPerUnit` and `timePerUnit`. `folded` names lists that one of the reports had cut |
-| `findings` | `status`: `new` `gone` `still`, or `not-listed-before` and `not-listed-after` if a report had cut its list |
+| `findings` | `status`: `new` `gone` `still`, or `not-listed-before` and `not-listed-after` if a report had cut its list. `rest` marks the row for all small ones of a kind |
 
 ## gaiap-verdict/1
 

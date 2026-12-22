@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
@@ -234,6 +235,18 @@ class Weeks(Case):
         self.assertEqual(cuts["place"], cr({"borealis": ("3150", "5400"), "aurora": ("2860", "3960"), "foundry": ("0", "300")}))
         self.assertEqual(cuts["item"], cr({"water": ("6000", "9360"), "plates": ("0", "300"), "oxygen": ("160", "320"), "scrap": ("150", "0"), None: ("-300", "-350"), "ice": ("0", "30")}))
         self.assertEqual(cuts["party"], cr({"guest": ("6310", "10010"), "kestrel": ("-300", "-350")}))
+
+    def test_a_small_loss_that_was_joined_with_others_is_not_called_new(self):
+        books = Journal()
+        books.add("open", 0, "open", "", OPENING)
+        for name, hour, amount in (("south", 10, 300), ("north", 11, 200), ("north", 170, 5000), ("east", 171, 7000)):
+            books.add(f"raid-{hour}", hour, "lose", f"place=aurora purpose={name}", f"cr {amount} asset:cash place=treasury > expense:loss:piracy")
+        rules = {**policy([purpose(name, None, "defend") for name in ("north", "south", "east")]), "materiality": "1000"}
+        pages = [self.flows(books, {**rules, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(336 * HOURS)}}) for start, stop in ((0, 168), (168, 336))]
+        page = json.loads(answer("--compare", *(self.write("page.json", json.dumps(one)) for one in pages)))
+        FITS.validate(page)
+        self.assertEqual([(row["status"], row["purpose"], row["place"], row["before"], row["after"], row.get("rest")) for row in page["findings"] if row["kind"] == "loss"],
+            [("gone", None, None, "500", None, True), ("not-listed-before", "east", "aurora", None, "7000", None), ("not-listed-before", "north", "aurora", None, "5000", None)])
 
     def test_a_late_bill_restates_the_first_week(self):
         page = self.compared("week-1", "week-1-again")
@@ -1324,6 +1337,29 @@ class Random(Case):
                         amount = tuple(int(amount[name]) for name in ("amount", "cost", "timeMs")) if isinstance(amount, dict) else int(amount)
                         self.assertEqual(amount, whole[at].get(key, none), (key, at))
         self.assertGreater(hidden, 50)
+
+    def test_a_question_is_new_or_gone_only_if_the_other_report_would_have_shown_it(self):
+        said = Counter()
+        keys = ("kind", "purpose", "place", "item", "lot", "party", "unit")
+        for seed in range(770, 810):
+            with self.subTest(seed):
+                journal, rules = book(seed)
+                period = lambda start, stop, least: {**rules, "materiality": least, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
+                halves = ((0, 40), (40, 100))
+                whole = [json.loads(answer(*self.files(journal, period(*half, "0")), "--findings", "all"))["findings"] for half in halves]
+                known = [{(*(row[key] for key in keys), row.get("way")) for row in rows} for rows in whole]
+                joined = {(row["kind"], row["unit"]) for rows in whole for row in rows if "rest" in row}
+                page = json.loads(answer("--compare", *(self.write("page.json", answer(*self.files(journal, period(*half, "60")), "--findings", "9")) for half in halves)))
+                FITS.validate(page)
+                for row in page["findings"]:
+                    said[row["status"]] += 1
+                    said["rest"] += "rest" in row
+                    if "rest" in row or (row["kind"], row["unit"]) in joined:
+                        continue
+                    there = [(*(row[key] for key in keys), row["way"]) in rows for rows in known]
+                    self.assertIn(there, {"new": [[False, True]], "gone": [[True, False]], "still": [[True, True]], "not-listed-before": [[False, True], [True, True]],
+                        "not-listed-after": [[True, False], [True, True]]}[row["status"]], row)
+        self.assertGreater(min(said.values()), 9, said)
 
     def test_two_halves_of_random_books_can_be_compared(self):
         for seed in range(700, 725):
