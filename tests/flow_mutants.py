@@ -69,8 +69,10 @@ MUTANTS = (
     ("what a trip brought still lies where it took it", "labels", "self.lay(turn.lot, turn.gets, turn.lands)", "self.lay(turn.lot, turn.gets, turn.takes)"),
     ("a trip takes goods where it brings them", "labels", '("stock", turn.takes)', '("stock", turn.lands)'),
     ("goods are handed over where they go", "labels", "item: turn.gives, place: turn.takes", "item: turn.gives, place: turn.lands"),
-    ("a new delivery does not wake a shelf", "labels", "if step.to != NO && step.fresh { self.shelves[step.to as usize].last = step.rank; }", ""),
-    ("a loss counts as use", "labels", " || turn.end.is_some_and(End::loses) { return; }", " { return; }"),
+    ("a new delivery does not wake a shelf", "labels", "if step.to != NO && step.fresh { self.last[step.to as usize] = step.rank; }", ""),
+    ("a loss counts as use", "went", " && !end(scope.class(cell)).loses()", ""),
+    ("goods set aside are used", "went", "if shelf(from) == shelf(to) { return; }", ""),
+    ("a correction does not give back what was used", "went", "(None, Some(at)) if gone(from) => (at, -(m.amount as i128)),", ""),
     ("a bill is goods that were bought", "labels", 'Spot::Stock | Spot::Plant | Spot::Right) { "bought" } else { "paid" }', 'Spot::Stock | Spot::Plant | Spot::Right) { "bought" } else { "bought" }'),
     ("a correction changes nothing", "scope", "if chain.len() == 1 { continue; }", "if !chain.is_empty() { continue; }"),
     ("what was learned too late is used", "scope", " || entry.admitted.is_some_and(|time| time > period.known)", ""),
@@ -90,11 +92,18 @@ MUTANTS = (
     ("a module is a ship of its own", "table", 'else { (key.lot, "", NONE) }', "else { (key.lot, key.item, NONE) }"),
     ("a ship keeps a trip that has ended", "table", "if work.ended.is_none() { row.0 = row.0.max(Some((work.first, *lot))); }", "row.0 = row.0.max(Some((work.first, *lot)));"),
     ("goods that were found are missing", "table", "(true, false) => &mut out.goods_found", "(true, false) => &mut out.goods_missing"),
-    ("goods set aside cost what the shelf cost", "table", "rows.get_mut(&(key.item, key.place, key.lot))", "rows.get_mut(&(key.item, key.place, NONE))"),
+    ("goods set aside cost what the shelf cost", "table", "piles.entry((key.item, key.place, key.lot))", "piles.entry((key.item, key.place, if cost { NONE } else { key.lot }))"),
     ("waste is a cost and no loss", "table", "Element::Expense if end(class) == End::Lost || end(class) == End::Wasted =>", "Element::Expense if end(class) == End::Lost =>"),
     ("trips from before the period are listed", "table", "row.1.ended.is_none_or(|time| time > from)", "row.1.ended.is_none_or(|time| time > from || from > 0)"),
     ("a trip earns what it lost", "table", "batch.received - batch.sold.cost - batch.used.cost - batch.lost.cost", "batch.received - batch.sold.cost - batch.used.cost"),
-    ("the smallest holder owns the shelf", "table", "let best = rows.values().max()?;", "let best = rows.values().min()?;"),
+    ("the smallest holder owns the shelf", "table", "let best = rows.values().max()", "let best = rows.values().min()"),
+    ("each shelf of a place tells its use again", "table", "first && (row.0.0, row.0.1) == (item, place)", "(row.0.0, row.0.1) == (item, place)"),
+    ("nobody knows what free goods had cost", "table", "if pile.cost == 0 && pile.unpriced >= pile.units { None }", "if pile.cost == 0 { None }"),
+    ("goods of unknown cost were free", "table", "if pile.cost == 0 && pile.unpriced >= pile.units { None } else { Some(pile.cost) }", "Some(pile.cost)"),
+    ("a cost without goods is not told", "table", "piles.into_iter().map(|", "piles.into_iter().filter(|row| row.1.units > 0).map(|"),
+    ("a right is no asset", "table", "if cost { right || key.spot == Spot::Plant }", "if cost { key.spot == Spot::Plant }"),
+    ("a new cost of a ship is a visit to it", "table", "if !cost || *bare {", "{"),
+    ("a ship that is gone rests", "findings", " && ship.units > 0", ""),
     ("goods without a cost earn", "verdict", 'if whole.unpriced && result >= 0 { return ("unknown", "It sold goods, and nobody knows what they had cost"); }', ""),
     ("a job does not answer for those below it", "verdict", "next.extend(id.and_then(|id| under.get(id)).into_iter().flatten().map(|id| Some(*id)));", ""),
     ("a closed order is unfinished", "verdict", "let ends = !closed && ", "let ends = "),
@@ -103,7 +112,7 @@ MUTANTS = (
     ("nobody measured it, so it is zero", "report", "if row.told { big(row.achieved) } else { J::Null }", "big(row.achieved)"),
     ("a job that is to earn needs its goals", "verdict", 'job.aim != "earn" && goals.count() > 0', "goals.count() > 0"),
     ("who gives less than it used feeds", "verdict", "if whole.given > 0 && whole.given >= whole.used {", "if whole.given > 0 {"),
-    ("a ship on a trip rests", "findings", "if works && ship.trip.is_none() && ", "if works && "),
+    ("a ship on a trip rests", "findings", "ship.units > 0 && ship.trip.is_none() && ", "ship.units > 0 && "),
     ("a hall that never flew is an idle ship", "findings", 'kinds.contains(ship.kind.as_str()) || ship.id.starts_with("ship:")', "true"),
     ("goods of a running trip lie still", "findings", "if waits || row.units <= 0", "if row.units <= 0"),
     ("what is to be kept lies still", "findings", "let spare = row.units - keep as i128;", "let spare = row.units - keep as i128 / i128::MAX;"),
@@ -175,6 +184,8 @@ def plant(rows):
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "copy"
         workshop(folder)
+        if by := caught(folder):
+            sys.exit(f"{by} fails without a mistake")
         for name, module, old, new in rows:
             path = folder / "crates" / "flow" / "src" / f"{module}.rt"
             text = path.read_text()

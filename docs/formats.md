@@ -242,7 +242,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
    "gave":[{"item":"plate","place":"aurora","units":"100","unpriced":"0","cost":"50000","received":"120000","sold":{"units":"100","unpriced":"0","cost":"50000"}}]}],"rest":null},
  "hours":{"rows":[{"job":"sell-plates","ship":"ship:hauler-2","kind":"hauler","state":"work","ms":"144000000"}],"rest":null},
  "stock":{"rows":[],"rest":null},
- "assets":{"rows":[{"id":"ship:hauler-2","kind":"hauler","place":"foundry","cost":"70000","job":null,"trip":null,"sinceMs":"1793977200000","last":"sale-1-2-land","workedMs":"144000000"}],"rest":null},
+ "assets":{"rows":[{"id":"ship:hauler-2","kind":"hauler","place":"foundry","units":"1","cost":"70000","job":null,"trip":null,"sinceMs":"1793977200000","last":"sale-1-2-land","workedMs":"144000000"}],"rest":null},
  "origins":{"rows":[
   {"key":"cr,paid,fees,foundry,smelt,yard","opening":"0","added":"10000",
    "ends":{"rows":[{"end":"sold","name":"cost-of-sales","what":"plate","item":"plate","job":"sell-plates","place":null,"lot":null,"amount":"10000","count":"1","entries":["sale-1-2-paid"]}],"rest":null},
