@@ -1471,6 +1471,15 @@ class Reports(Books):
         self.assertEqual(found[:2], [[cr(100)] * 3, [0, cr(100), cr(100)]])
         self.settles("D93", found[2:], [[0, cr(100), cr(100)]] * 2)
 
+    def test_805_the_same_money_in_two_places(self):
+        self.says(805, "| Unexplained receipt, or more counted than booked | It must go back | It was a sale |")
+        counted = lambda time, place: event(place, "count", time, {"cash": [{"place": place, "amount": str(cr(500))}]})
+        first = event("start", "open", 0, {"balances": [cash(500), line("borrowed", 600, lot="loan-1", party="vega")]})
+        advice = lambda party, **about: {**event("s", "earn", 7 * DAY - 11 * HOUR, {"services": [{"as": "advice"}], "by": [{"as": "cash", "amount": str(cr(500)), "place": "purse"}]}, party=party), **about}
+        for told in ([], [advice("vega", evidence=[])], [advice("stranger-1")]):
+            self.close(first, counted(7 * DAY - 12 * HOUR, "treasury"), *told, counted(7 * DAY - 10 * HOUR, "purse"))
+            self.assertEqual([int(self.answer("solvent")[end]) for end in ("low", "value")], [cr(500 - 600), cr(500 + 500 - 600)])
+
     def test_203_a_lost_ship(self):
         self.says(203, "240 − 2 × 80 = 80 cr are missing, and stay open until the notice of the loss turns up. Had nobody looked, the report would say that 240 cr were not checked.")
         first = event("start", "open", 0, {"balances": [cash(100)], "plant": [{"lot": f"ship-{name}", "item": "hauler", "place": "aurora", "amount": str(cr(80))} for name in "123"]})

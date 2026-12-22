@@ -64,7 +64,7 @@ Use the faction profile as soon as people share the result, outside money is rai
 | You see | It means |
 |---|---|
 | **A bold line** under a heading | The rule in one sentence |
-| Numbered sentences | Binding. "[205] (3)" is rule 205, sentence 3 |
+| Numbered sentences and the tables between them | Binding. "[205] (3)" is rule 205, sentence 3 |
 | Needs, Gives, If missing | What a program reads, what it writes, and what it does without the input |
 | *New in 0.3* or *Changed in 0.3* | [Annex C](#annex-c--from-draft-02-to-draft-03) says how to switch |
 | Unknown | Nobody can say. Never zero |

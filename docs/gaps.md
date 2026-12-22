@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 431 |
+| settled | The text decides, and nothing else is missing | 432 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 24 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 17 |
@@ -357,6 +357,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T36 | A report calls its plates "price not tested" and shows no loss, although others paid half of their cost that very day | Buyer of shares, lender | What others paid is public. A verifier prints the price that was left out, and the test with it | [1106], [403] | settled, needs a format |
 | T37 | A friend does not sell the dear ship. The friend gives it, with a receipt for 500 cr. Others offer such ships for 90 cr | Lender | What a friend brings in is tested like what a friend sells | [805], [101] | settled, needs code |
 | T38 | The policy cannot call a friend `independent` any more, so it calls the friend a station of the game | Lender | Every kind that counts as an outsider needs a record that shows it | [101] | settled, needs a format |
+| T39 | 500 cr are counted in the treasury, carried away and counted again in a wallet | Lender | The books have nothing in that wallet. Only a record of an independent party explains the difference. Without one the money goes back at worst | [203], [201], [805] | settled |
 
 ## The standard asks, no program can answer
 
