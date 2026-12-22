@@ -106,7 +106,7 @@ class Wheel(unittest.TestCase):
             self.assertEqual(told[name][2], ", ".join(f"`{turn['verdict']}`" for turn in turns[1:] or turns))
 
     def test_what_holds_it_back(self):
-        self.assertEqual(self.pages["weeks"]["turns"][1]["holdsBack"], HOLDS["dearer"])
+        self.assertEqual([self.pages[name]["turns"][turn]["holdsBack"] for name, turn in (("weeks", 1), ("made", 0))], [HOLDS["dearer"], HOLDS["job"]])
         for name, (case, more) in held().items():
             with self.subTest(case=name):
                 self.assertEqual(self.page("held", case.events, case.policy(**more))["turns"][0]["holdsBack"], HOLDS[name])

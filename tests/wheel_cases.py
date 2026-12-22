@@ -410,7 +410,7 @@ def hold(by, item, place, units, each, gets=None, way=None, ship=None, idle=None
 
 HAUL = ("plate", "aurora", 500, 1200, 800, "carry-plates", "hauler")
 HOLDS = {"ships": hold("ships", *HAUL, "0"), "room": hold("ships", *HAUL, "0"), "idle": hold("ships", *HAUL, "1"), "credits": hold("credits", *HAUL, "0"), "places": hold("places", *HAUL, "0"),
-         "goods": hold("goods", "lamp", "foundry", 10, 2000), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
+         "goods": hold("goods", "lamp", "foundry", 10, 2000), "job": hold("goods", "beam", "foundry", 10, 10000, 7000, "beam-1"), "dearer": hold("goods", "ore", "foundry", 200, 200, 100, "mine-ore", "hauler", "0"),
          "buyers": hold("buyers", "plate", "aurora", 100, 1200), "unquoted": None}
 
 
