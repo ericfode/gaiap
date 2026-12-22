@@ -2,7 +2,7 @@
 
 import collections
 
-from close_reference import good, head, of, real, share
+from close_reference import good, head, natural, of, real, share
 
 LISTS = {
     "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"]),
@@ -12,7 +12,7 @@ LISTS = {
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
     "friends": ("102 317", "parties friends favors", []),
-    "open-items": ("302 308 310 318", "open ageing", ["collateral"]),
+    "open-items": ("302 308 310 318", "open ageing", ["what a thing is worth that others pledged"]),
     "exposure": ("310 313 316 507", "custody", ["dependence on rights and treaties"]),
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),
     "tax-and-penalties": ("311 315", "", ["the taxable result", "fines that nobody collected"]),
@@ -23,7 +23,7 @@ LISTS = {
     "withheld": ("608", "", [])}
 PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-at-most policy-gap:bid-without-depth",
           "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
-          "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims",
+          "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims pledged",
           "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",
           "purposes": "attribution other-purpose policy-gap:purpose-not-listed policy-gap:purpose-without-goal policy-gap:purpose-without-date "
                       "policy-gap:goal-without-result policy-gap:goal-set-late",
@@ -127,6 +127,19 @@ class Lists:
         away = self.opened(lambda o: of(o.cell).code == "held:away")
         return [self.open_note("with-others", None, None, party or None, unit, [o for o in away if (o.cell.party, o.cell.unit) == (party, unit)],
                                "their return, or what became of them" if party else "who holds them") for party, unit in sorted({(o.cell.party, o.cell.unit) for o in away})]
+
+    def pledge_notes(self):
+        out, last = [], self.now.last
+        for code, side, owes, needs in (("memo:exposed", "behind-our-debts", "owed-by-us", "payment of the debts it stands behind"), ("memo:claimed", "behind-claims", "owed-to-us", "payment of the claims it stands behind")):
+            marks = self.opened(lambda o: o.kind == "pledged" and not o.wrong and of(o.cell).code == code)
+            for thing in sorted({o.cell.lot for o in marks}):
+                mine = [o for o in marks if o.cell.lot == thing]
+                debts = sorted({":".join(o.cell.account.split(":")[3:]) for o in mine})
+                owed = sum(natural(of(c).element, last[c]) for c in self.book.cells if self.kind(c) == owes and c.lot in debts)
+                worth = sum(last[c] for c in self.book.cells if of(c).element == "asset" and c.lot == thing) if owes == "owed-by-us" else None
+                out.append(self.note("pledged", side, None, thing or None, "cr", owed, worth, len(debts), min(o.since for o in mine), needs, [e for o in mine for e in o.pieces],
+                                     names=debts, uncovered=None if worth is None else str(max(0, owed - max(worth, 0)))))
+        return out
 
     def handed_notes(self):
         moved = [(e, m) for e in self.now.during for m in e.moves if m.a.unit == "cr" and m.a.account == m.b.account and m.a.purpose != m.b.purpose]

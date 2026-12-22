@@ -214,7 +214,7 @@
         "unit": {"const": "cr"},
         "group": {"enum": ["revenue", "support", "cost-of-sales", "operating-cost", "impairment", "loss", "recovery", "windfall", "finance", "tax"]},
         "repeats": {"$ref": "#/$defs/flag"},
-        "repeatsBy": {"enum": ["history", "chart"]},
+        "repeatsBy": {"enum": ["history", "together", "chart"]},
         "before": {"anyOf": [{"type": "array", "items": {"$ref": "#/$defs/signed"}, "minItems": 3, "maxItems": 3}, {"type": "null"}]},
         "amount": {"$ref": "#/$defs/signed"},
         "related": {"$ref": "#/$defs/signed"},
@@ -251,7 +251,7 @@
     "result": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repeatable", "once", "net", "withoutFriends", "friends", "groups", "paidBy", "prior"],
+      "required": ["repeatable", "once", "net", "withoutFriends", "friends", "groups", "paidBy", "together", "prior"],
       "properties": {
         "repeatable": {"$ref": "#/$defs/signed"},
         "once": {"$ref": "#/$defs/signed"},
@@ -290,6 +290,34 @@
             "authority": {"$ref": "#/$defs/signed"},
             "unknown": {"$ref": "#/$defs/signed"}
           }
+        },
+        "together": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["amount", "before", "repeats", "lines"],
+              "properties": {
+                "amount": {"$ref": "#/$defs/signed"},
+                "before": {"type": "array", "items": {"$ref": "#/$defs/signed"}, "minItems": 3, "maxItems": 3},
+                "repeats": {"$ref": "#/$defs/flag"},
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["line", "amount", "before"],
+                    "properties": {
+                      "line": {"$ref": "#/$defs/performance-line"},
+                      "amount": {"$ref": "#/$defs/signed"},
+                      "before": {"type": "array", "items": {"$ref": "#/$defs/signed"}, "minItems": 3, "maxItems": 3}
+                    }
+                  }
+                }
+              }
+            },
+            {"type": "null"}
+          ]
         },
         "prior": {
           "anyOf": [
@@ -1010,8 +1038,8 @@
       "properties": {
         "kind": {
           "enum": [
-            "allowance", "claimed", "exposed", "found", "held-for-others", "missing", "owed-by-us", "owed-to-us", "promised-to-deliver", "promised-to-pay", "tied-up",
-            "work"
+            "allowance", "claimed", "exposed", "found", "held-for-others", "missing", "owed-by-us", "owed-to-us", "pledged", "promised-to-deliver", "promised-to-pay",
+            "tied-up", "work"
           ]
         },
         "line": {"$ref": "#/$defs/line"},
@@ -1049,8 +1077,8 @@
       "properties": {
         "kind": {
           "enum": [
-            "allowance", "claimed", "exposed", "found", "held-for-others", "missing", "owed-by-us", "owed-to-us", "promised-to-deliver", "promised-to-pay", "tied-up",
-            "work"
+            "allowance", "claimed", "exposed", "found", "held-for-others", "missing", "owed-by-us", "owed-to-us", "pledged", "promised-to-deliver", "promised-to-pay",
+            "tied-up", "work"
           ]
         },
         "line": {"$ref": "#/$defs/line"},
@@ -1644,6 +1672,28 @@
             "oldestMs": {"$ref": "#/$defs/count-or-none"},
             "needs": {"$ref": "#/$defs/text-or-none"},
             "entries": {"$ref": "#/$defs/entries"}
+          }
+        },
+        {
+          "title": "a thing behind a debt",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "side", "about", "line", "subject", "unit", "amount", "of", "count", "oldestMs", "needs", "entries", "names", "uncovered"],
+          "properties": {
+            "kind": {"const": "pledged"},
+            "side": {"enum": ["behind-our-debts", "behind-claims"]},
+            "about": {"const": "open-items"},
+            "line": {"type": "null"},
+            "subject": {"$ref": "#/$defs/name-or-none"},
+            "unit": {"$ref": "#/$defs/name-or-none"},
+            "amount": {"$ref": "#/$defs/signed-or-none"},
+            "of": {"$ref": "#/$defs/signed-or-none"},
+            "count": {"$ref": "#/$defs/count-or-none"},
+            "oldestMs": {"$ref": "#/$defs/count-or-none"},
+            "needs": {"$ref": "#/$defs/text-or-none"},
+            "entries": {"$ref": "#/$defs/entries"},
+            "names": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+            "uncovered": {"$ref": "#/$defs/count-or-none"}
           }
         },
         {

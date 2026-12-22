@@ -13,7 +13,7 @@ use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, end
 use crate::lines::{Lines, Past, element, line};
 use crate::goods::{AWAY, SERVICE};
 use crate::jobs::Job;
-use crate::open::{BUILDING, CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, Open, PAY, WORK, under};
+use crate::open::{self, BUILDING, CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, OURS, Open, PAY, PLEDGED, THEIRS, WORK, under};
 use crate::statement::STANDARD;
 use crate::trips::Trip;
 use crate::values::{Offer, Worth};
@@ -159,7 +159,7 @@ pub const TOPICS: [Topic; 16] = [
     Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["records that disagree", "items at the edge of the period", "circles in one tick"] },
     Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
     Topic { name: "friends", rules: &["102", "317"], sections: &["parties", "friends", "favors"], unkept: &[] },
-    Topic { name: "open-items", rules: &["302", "308", "310", "318"], sections: &["open", "ageing"], unkept: &["collateral"] },
+    Topic { name: "open-items", rules: &["302", "308", "310", "318"], sections: &["open", "ageing"], unkept: &["what a thing is worth that others pledged"] },
     Topic { name: "exposure", rules: &["310", "313", "316", "507"], sections: &["custody"], unkept: &["dependence on rights and treaties"] },
     Topic { name: "equipment", rules: &["307", "314"], sections: &[], unkept: &["repair bills", "upkeep that was needed and not delivered"] },
     Topic { name: "tax-and-penalties", rules: &["311", "315"], sections: &[], unkept: &["the taxable result", "fines that nobody collected"] },
@@ -176,7 +176,7 @@ fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
         ("count" | "stale-price" | "clock-missing" | "no-evidence" | "suspected-repeat" | "repeated-lines" | "uncertain", _) => "evidence",
         ("estimated" | "asserted" | "unexplained", _) => "judgment",
         ("related-party" | "both-ways" | "round-trip" | "with-others", _) => "friends",
-        ("sits-still" | "wrong-side" | "insurance-claims", _) => "open-items",
+        ("sits-still" | "wrong-side" | "insurance-claims" | "pledged", _) => "open-items",
         ("commitments" | "exposure" | "concentration" | "deposits", _) => "exposure",
         ("attribution" | "other-purpose", _) => "purposes",
         ("policy-gap", side) => if side.starts_with("purpose-") || side.starts_with("goal-") { "purposes" } else if side == "party-not-listed" { "boundary" } else { "choices" },
@@ -222,6 +222,7 @@ pub fn rows(scene: &Scene, papers: &Papers) -> R<Vec<J>> {
     notes.extend(paired(scene, papers));
     notes.extend(returned(f, papers.trips));
     notes.extend(lent(f, papers.opens));
+    notes.extend(pledged(scene, papers.opens));
     notes.extend(attributed(scene));
     notes.extend(handed(scene));
     notes.extend(deposits(scene, papers.opens));
@@ -408,6 +409,39 @@ fn promised(scene: &Scene, opens: &[Open]) -> Vec<Note> {
         sums.entry((f.j.classes[o.cell], f.rank(c.account), f.rank(c.unit))).or_insert_with(|| Note::new(kind).side(side).about(f.text(c.account)).unit(f.text(c.unit)).needs(needs)).open(o);
     }
     sums.into_values().chain(wrong.into_values()).collect()
+}
+
+fn pledged(scene: &Scene, opens: &[Open]) -> Vec<Note> {
+    let (f, now) = (scene.f, scene.now);
+    let mut things: BTreeMap<(bool, u32), (Note, Sym, BTreeMap<String, bool>)> = BTreeMap::new();
+    for o in opens {
+        if o.kind != PLEDGED || o.wrong { continue; }
+        let (thing, theirs) = (f.cell(o.cell).at.lot, f.class(o.cell).code == "memo:claimed");
+        let row = things.entry((theirs, f.rank(thing))).or_insert_with(|| {
+            let fresh = Note::new("pledged").side(if theirs { "behind-claims" } else { "behind-our-debts" }).about(f.text(thing));
+            (fresh.needs(if theirs { "payment of the claims it stands behind" } else { "payment of the debts it stands behind" }), thing, BTreeMap::new())
+        });
+        row.0.entries.extend(o.pieces.iter().copied());
+        row.0.older(o.since);
+        row.2.insert(open::secured(f, o.cell).unwrap_or("").to_string(), true);
+    }
+    let mut owed: BTreeMap<(bool, &str), i128> = BTreeMap::new();
+    let mut worth: BTreeMap<Sym, i128> = BTreeMap::new();
+    for cell in 0..f.j.cells.len() {
+        let lot = f.cell(cell).at.lot;
+        match open::kind(f, cell) {
+            Some(OURS) => *owed.entry((true, f.text(lot))).or_insert(0) += now.closing(cell),
+            Some(THEIRS) => *owed.entry((false, f.text(lot))).or_insert(0) -= now.closing(cell),
+            _ => {}
+        }
+        if f.class(cell).element == Element::Asset { *worth.entry(lot).or_insert(0) += now.closing(cell); }
+    }
+    things.into_iter().map(|((theirs, _), (note, thing, debts))| {
+        let sum: i128 = debts.keys().map(|debt| owed.get(&(theirs, debt.as_str())).copied().unwrap_or(0)).sum();
+        let own = worth.get(&thing).copied().unwrap_or(0);
+        let note = note.amount(sum).named(f, debts.into_keys().collect());
+        if theirs { note.with("uncovered", J::Null) } else { note.of(own).with("uncovered", big((sum - own.max(0)).max(0))) }
+    }).collect()
 }
 
 fn unstated(f: &Frame, opens: &[Open]) -> Option<Note> {

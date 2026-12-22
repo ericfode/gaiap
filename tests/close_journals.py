@@ -310,7 +310,7 @@ class Story(Maker):
     def __init__(self, seed):
         super().__init__(seed)
         self.stock, self.cash, self.clock = {(item, place): [0, 0, 0] for item in ITEMS for place in PLACES[:2]}, 0, 0
-        self.jobs, self.sales, self.loans, self.assets, self.asks = [], [], [], [], []
+        self.jobs, self.sales, self.loans, self.assets, self.asks, self.debts, self.pledged = [], [], [], [], [], [], []
         if self.r.random() < 0.3:
             self.span = self.r.choice((20, 40)) * HALF
             self.start = self.r.choice((0, 1, 3)) * self.span
@@ -637,6 +637,34 @@ class Story(Maker):
             if principal + interest:
                 self.put("receive", [move(principal, "cr", body, purse), move(interest, "cr", rent, purse)], at=at)
 
+    def borrows(self):
+        r, purse, live = self.r, end("asset:cash", place="treasury"), [debt for debt in self.debts if debt["owed"]]
+        if live and self.cash and r.random() < 0.4:
+            debt = r.choice(live)
+            back = min(r.choice((debt["owed"], r.randrange(1, debt["owed"] + 1))), self.cash)
+            debt["owed"], self.cash = debt["owed"] - back, self.cash - back
+            return self.put("repay", [move(back, "cr", purse, end("liability:borrowed"))], at={"lot": debt["lot"], "party": debt["party"]})
+        debt = {"lot": f"debt-{len(self.rows)}", "party": r.choice(self.crowd), "owed": r.randrange(1, 90)}
+        self.debts.append(debt)
+        self.cash += debt["owed"]
+        self.put("borrow", [move(debt["owed"], "cr", end("liability:borrowed"), purse)], at={"lot": debt["lot"], "party": debt["party"]})
+        self.pledges()
+
+    def pledges(self):
+        r, contra = self.r, end("memo:contra")
+        if self.pledged and r.random() < 0.3:
+            account, at = self.pledged.pop(r.randrange(len(self.pledged)))
+            return self.put("release", [move(1, "count", end(account), contra, "agreed")], at=at)
+        behind, word = (self.debts, "exposed") if r.random() < 0.6 else (self.loans, "claimed")
+        if not behind:
+            return self.borrows()
+        debt = r.choice(behind[-2:])
+        own = [asset["lot"] for asset in self.assets] or [f"ship:lamp-{len(self.rows)}"]
+        thing = r.choice(own) if word == "exposed" else r.choice(("skiff-1", "skiff-2"))
+        account, at = f"memo:{word}:pledge:{debt['lot']}" if r.random() < 0.95 else f"memo:{word}:pledge", {"lot": thing, "party": debt["party"]}
+        self.pledged.append((account, at))
+        self.put("pledge", [move(1, "count", contra, end(account), "agreed")], at=at)
+
     def writes_down(self):
         r, live = self.r, [job for job in self.jobs if job["cost"] and job["stands"] == "held:job"]
         if live and r.random() < 0.4:
@@ -683,7 +711,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.equips, self.equips, self.lists, self.clocks)
+                 self.serves, self.spends, self.promises, self.looks, self.writes_down, self.sets_aside, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.borrows, self.pledges, self.equips, self.equips, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()

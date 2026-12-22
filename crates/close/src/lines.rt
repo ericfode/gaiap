@@ -191,7 +191,7 @@ impl Line {
         let head = first(self.class);
         let before = view.habits.before(head);
         vec![("group", s(group(self.class.line))), ("repeats", J::Bool(view.habits.repeats(head))),
-            ("repeatsBy", s(if before.is_some() { "history" } else { "chart" })),
+            ("repeatsBy", s(view.habits.by(head))),
             ("before", match before { Some(three) => J::Arr(three.iter().map(|amount| big(*amount)).collect()), None => J::Null })]
     }
 

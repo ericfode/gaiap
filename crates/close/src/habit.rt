@@ -1,5 +1,7 @@
-use ledger::chart::CHART;
+use ledger::chart::{CHART, Element};
 use ledger::policy::{DAY, Period};
+use ledger::write::big;
+use wire::{J, obj, s};
 use crate::frame::{Frame, earning, ends, natural};
 
 pub const WEEK: u64 = 7 * DAY;
@@ -12,10 +14,18 @@ pub struct Habits {
     earliest: Option<u64>,
     sums: Vec<[i128; 3]>,
     this: Vec<i128>,
+    joint: Option<Joint>,
+}
+
+struct Joint {
+    lines: Vec<usize>,
+    before: [i128; 3],
+    amount: i128,
+    repeats: bool,
 }
 
 impl Habits {
-    pub fn new(period: &Period) -> Habits { Habits { span: stretch(period), from: period.from, earliest: None, sums: vec![[0; 3]; CHART.len()], this: vec![0; CHART.len()] } }
+    pub fn new(period: &Period) -> Habits { Habits { span: stretch(period), from: period.from, earliest: None, sums: vec![[0; 3]; CHART.len()], this: vec![0; CHART.len()], joint: None } }
 
     pub fn note(&mut self, f: &Frame, at: usize) {
         let e = f.entry(at);
@@ -36,10 +46,34 @@ impl Habits {
 
     pub fn before(&self, head: usize) -> Option<[i128; 3]> { if self.known() { Some(self.sums[head]) } else { None } }
 
-    pub fn repeats(&self, head: usize) -> bool {
-        match self.before(head) { Some(three) => habit(&three, self.this[head]), None => CHART[head].repeats }
+    pub fn repeats(&self, head: usize) -> bool { if self.known() { self.alone(head) || self.joined(head) } else { CHART[head].repeats } }
+
+    pub fn by(&self, head: usize) -> &'static str { if !self.known() { "chart" } else if !self.alone(head) && self.joined(head) { "together" } else { "history" } }
+
+    pub fn settle(&mut self) {
+        if !self.known() { return; }
+        let lines: Vec<usize> = (0..CHART.len()).filter(|head| cost(*head) && (self.this[*head] != 0 || self.sums[*head] != [0; 3]) && !self.alone(*head)).collect();
+        let (mut before, mut amount) = ([0; 3], 0);
+        for head in &lines {
+            amount += self.this[*head];
+            for (sum, part) in before.iter_mut().zip(&self.sums[*head]) { *sum += *part; }
+        }
+        self.joint = Some(Joint { repeats: habit(&before, amount), lines, before, amount });
     }
+
+    pub fn together(&self) -> J {
+        let three = |amounts: &[i128; 3]| J::Arr(amounts.iter().map(|amount| big(*amount)).collect());
+        let Some(joint) = &self.joint else { return J::Null };
+        let lines = joint.lines.iter().map(|head| obj(vec![("line", s(CHART[*head].line)), ("amount", big(self.this[*head])), ("before", three(&self.sums[*head]))])).collect();
+        obj(vec![("amount", big(joint.amount)), ("before", three(&joint.before)), ("repeats", J::Bool(joint.repeats)), ("lines", J::Arr(lines))])
+    }
+
+    fn alone(&self, head: usize) -> bool { habit(&self.sums[head], self.this[head]) }
+
+    fn joined(&self, head: usize) -> bool { cost(head) && self.joint.as_ref().is_some_and(|joint| joint.repeats) }
 }
+
+fn cost(head: usize) -> bool { CHART[head].element == Element::Expense }
 
 pub fn habit(before: &[i128], this: i128) -> bool {
     before.iter().filter(|amount| **amount != 0 && if this < 0 { **amount * 10 <= this } else { this == 0 || **amount * 10 >= this }).count() > 1

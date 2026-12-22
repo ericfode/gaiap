@@ -181,22 +181,26 @@ fn result(doc: &J) -> R<Check> {
     let mut check = Check::new("result-equals-performance");
     let (mut repeatable, mut once) = (0, 0);
     let mut groups: BTreeMap<&str, i128> = BTreeMap::new();
+    let total = doc.at("result")?;
+    let mut joint = together(total, &mut check)?;
     for row in rows(doc, "performance")? {
         let signed = -sign(word(row, "element")?) * num(row, "amount")?;
         if row.at("repeats")?.flag()? { repeatable += signed; } else { once += signed; }
         *groups.entry(word(row, "group")?).or_insert(0) += signed;
         let line = word(row, "line")?;
-        let again = match word(row, "repeatsBy")? {
-            "history" => {
-                let mut before = Vec::new();
-                for x in rows(row, "before")? { before.push(decimal(x).ok_or_else(|| "before is not a list of decimal strings".to_string())?); }
-                habit(&before, num(row, "amount")?)
-            }
-            _ => CHART.iter().any(|c| c.line == line && c.repeats),
-        };
+        let (cost, mut by) = (word(row, "element")? == "expense", "chart");
+        let mut again = CHART.iter().any(|c| c.line == line && c.repeats);
+        if let Some((repeats, lines)) = &mut joint {
+            let own = (num(row, "amount")?, three(row)?);
+            let alone = habit(&own.1, own.0);
+            if cost && !alone { check.same(&format!("{line}:together"), (lines.remove(line) == Some(own)) as i128, 1); }
+            by = if cost && !alone && *repeats { "together" } else { "history" };
+            again = alone || cost && *repeats;
+        }
         check.same(&format!("{line}:repeats"), row.at("repeats")?.flag()? as i128, again as i128);
+        check.same(&format!("{line}:repeats-by"), (word(row, "repeatsBy")? == by) as i128, 1);
     }
-    let total = doc.at("result")?;
+    for (line, (amount, _)) in joint.map(|x| x.1).unwrap_or_default() { check.same(&format!("{line}:together"), amount, 0); }
     check.same("repeatable", num(total, "repeatable")?, repeatable);
     check.same("once", num(total, "once")?, once);
     check.main("net", num(total, "net")?, repeatable + once);
@@ -209,6 +213,32 @@ fn result(doc: &J) -> R<Check> {
     for row in rows(doc, "performance")? { if word(row, "element")? == "revenue" { earned += num(row, "amount")?; } }
     check.same("paid-by", fields(total, "paidBy")?, earned);
     Ok(check)
+}
+
+type Joint<'a> = (bool, BTreeMap<&'a str, (i128, Vec<i128>)>);
+
+fn together<'a>(total: &'a J, check: &mut Check) -> R<Option<Joint<'a>>> {
+    let joint = total.at("together")?;
+    if joint.is_null() { return Ok(None); }
+    let (mut amount, mut before, mut lines) = (0, vec![0; 3], BTreeMap::new());
+    for row in rows(joint, "lines")? {
+        let own = (num(row, "amount")?, three(row)?);
+        amount += own.0;
+        for (sum, part) in before.iter_mut().zip(&own.1) { *sum += *part; }
+        check.same(&format!("together:{}", word(row, "line")?), habit(&own.1, own.0) as i128, 0);
+        lines.insert(word(row, "line")?, own);
+    }
+    check.same("together:amount", num(joint, "amount")?, amount);
+    check.same("together:before", (three(joint)? == before) as i128, 1);
+    let repeats = joint.at("repeats")?.flag()?;
+    check.same("together:repeats", repeats as i128, habit(&before, amount) as i128);
+    Ok(Some((repeats, lines)))
+}
+
+fn three(row: &J) -> R<Vec<i128>> {
+    let mut out = Vec::new();
+    for x in rows(row, "before")? { out.push(decimal(x).ok_or_else(|| "before is not a list of decimal strings".to_string())?); }
+    Ok(out)
 }
 
 fn liquidity(doc: &J) -> R<Check> {

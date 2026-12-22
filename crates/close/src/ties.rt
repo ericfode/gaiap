@@ -1053,6 +1053,17 @@ fn told(doc: &J) -> R<Check> {
         }
     }
     let sales = sold(doc)?;
+    let (mut lots, mut full): (BTreeMap<(&str, &str), i128>, bool) = (BTreeMap::new(), true);
+    for line in rows(doc, "position")? {
+        if word(line, "line")? == "result" { continue; }
+        full = full && whole(line)?;
+        for part in rows(line, "detail")? {
+            if folded(part) { continue; }
+            let (account, lot) = (word(part, "account")?, word(part, "lot")?);
+            let side = match code(account) { "asset:receivable" | "asset:advance" | "asset:lent" => "claim", _ => "" };
+            for key in [word(line, "element")?, side] { *lots.entry((key, lot)).or_insert(0) += num(part, "closing")?; }
+        }
+    }
     let net = num(doc.at("result")?, "net")?;
     let (mut spent, mut tax) = (0, 0);
     for row in rows(doc, "cash")? { if word(row, "activity")? == "operating" && word(row, "line")? == "tax" { spent -= num(row, "amount")?; } }
@@ -1111,6 +1122,14 @@ fn told(doc: &J) -> R<Check> {
                     if side == "unknown" && matches!(key, "revenue" | "above" | "gained" | "lost") { for party in rows(doc, "parties")? { if party.at("id")?.is_null() { told += num(party, key)?; } } }
                     check.same(&format!("{own}:{key}"), num(row, key)?, told);
                 }
+            }
+            "pledged" => {
+                let (ours, names) = (side == "behind-our-debts", rows(row, "names")?);
+                let mut owed = 0;
+                for name in names { owed += lots.get(&(if ours { "liability" } else { "claim" }, name.text()?)).copied().unwrap_or(0); }
+                if full && names.len() as i128 == num(row, "count")? { check.same(&own, amount, owed); }
+                if full && ours { check.same(&format!("{own}:of"), of, lots.get(&("asset", subject)).copied().unwrap_or(0)); }
+                check.same(&format!("{own}:uncovered"), yes(maybe(row, "uncovered")? == if ours { Some((amount - of.max(0)).max(0)) } else { None }), 1);
             }
             "count" => check.same(&own, num(row, "count")?, states.remove(side).unwrap_or(0)),
             "both-ways" => {

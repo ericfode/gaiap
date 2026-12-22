@@ -20,6 +20,7 @@ pub const PAY: &str = "promised-to-pay";
 pub const DELIVER: &str = "promised-to-deliver";
 pub const CLAIMED: &str = "claimed";
 pub const EXPOSED: &str = "exposed";
+pub const PLEDGED: &str = "pledged";
 pub const KEPT: &str = "held-for-others";
 pub const ALLOWED: &str = "allowance";
 pub const WORK: &str = "work";
@@ -97,11 +98,16 @@ pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
         "out:missing" => if goods { Some(MISSING) } else { None },
         "memo:committed" => Some(PAY),
         "memo:promised" => Some(DELIVER),
-        "memo:claimed" => Some(CLAIMED),
-        "memo:exposed" => Some(EXPOSED),
+        "memo:claimed" => Some(if secured(f, cell).is_some() { PLEDGED } else { CLAIMED }),
+        "memo:exposed" => Some(if secured(f, cell).is_some() { PLEDGED } else { EXPOSED }),
         "memo:open" => if contract(f, cell) { Some(WORK) } else { None },
         _ => if class.element == Element::Liability { Some(THEIRS) } else { None },
     }
+}
+
+pub fn secured<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    let rest = f.text(f.cell(cell).account).strip_prefix(f.class(cell).code)?.strip_prefix(":pledge")?;
+    if rest.is_empty() { Some("") } else { rest.strip_prefix(':') }
 }
 
 pub fn under(account: &str, name: &str) -> bool { account.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(':')) }

@@ -68,6 +68,7 @@ impl View {
                 }
             }
         }
+        view.habits.settle();
         Ok(view)
     }
 

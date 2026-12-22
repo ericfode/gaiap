@@ -556,7 +556,7 @@ class Judged(Lists, Deals, Close):
 
     def notes(self):
         return [*self.unidentified_notes(), *self.goods_notes(), *self.count_notes(), *self.price_notes(), *self.soft_notes(), *self.promise_notes(), *self.weight_notes(),
-                *self.related_notes(), *self.both_notes(), *self.trip_notes(), *self.lent_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
+                *self.related_notes(), *self.both_notes(), *self.trip_notes(), *self.lent_notes(), *self.pledge_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
                 *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.unsaid_notes(), *self.clock_notes(), *self.outside_notes(),
                 *self.limit_notes(), *self.gap_notes()]
 

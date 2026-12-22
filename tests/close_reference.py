@@ -232,11 +232,38 @@ class Look:
         return sums
 
     @functools.lru_cache(None)
+    def this(self, at):
+        return natural(CHART[at].element, sum(self.turn(c) for c in self.book.cells if earning(c) and head(c) == at))
+
+    @functools.lru_cache(None)
+    def together(self):
+        heads = {}
+        for c in CHART:
+            if c.element == "expense":
+                heads.setdefault(c.line, c.at)
+        rows = [(line, self.this(at), self.before_this(at)) for line, at in heads.items()]
+        if any(past is None for _, _, past in rows):
+            return None
+        rows = [(line, this, past) for line, this, past in rows if (this or any(past)) and not regular(past, this)]
+        this, past = sum(row[1] for row in rows), [sum(row[2][i] for row in rows) for i in range(3)]
+        told = lambda this, past: {"amount": str(this), "before": [str(v) for v in past]}
+        return {**told(this, past), "repeats": regular(past, this), "lines": [{"line": line, **told(mine, own)} for line, mine, own in rows]}
+
+    @functools.lru_cache(None)
+    def rhythm(self, at):
+        past, joint = self.before_this(at), self.together()
+        if past is None:
+            return "chart", CHART[at].repeats
+        if CHART[at].element == "expense" and joint["repeats"] and not regular(past, self.this(at)):
+            return "together", True
+        return "history", regular(past, self.this(at))
+
     def repeats(self, at):
-        past = self.before_this(at)
-        this = natural(CHART[at].element, sum(self.turn(c) for c in self.book.cells if earning(c) and head(c) == at))
-        enough = lambda amount: amount and (not this or 10 * amount // this >= 1)
-        return CHART[at].repeats if past is None else sum(1 for amount in past if enough(amount)) >= 2
+        return self.rhythm(at)[1]
+
+
+def regular(past, this):
+    return sum(1 for amount in past if amount and (not this or 10 * amount // this >= 1)) >= 2
 
 
 class Book:
@@ -405,7 +432,7 @@ class Close:
                 if c.element in ("revenue", "expense"):
                     past = now.before_this(at)
                     part = lambda kind: str(sign * sum(now.turn(x) for x in cells if self.dealing(x) == kind))
-                    row.update(group=GROUP[c.line], repeats=now.repeats(at), repeatsBy="chart" if past is None else "history",
+                    row.update(group=GROUP[c.line], repeats=now.repeats(at), repeatsBy=now.rhythm(at)[0],
                                before=None if past is None else [str(v) for v in past], related=part("related"), unknown=part("unknown"))
             else:
                 contra = sum(now.last[x] for x in cells if of(x).contra) if any(x.contra and x.line == c.line for x in CHART) else None
@@ -466,7 +493,7 @@ class Close:
         for c in self.book.cells:
             if of(c).element == "revenue":
                 paid[self.dealing(c)] -= self.now.turn(c)
-        return {**brief(self.now), "groups": [{"group": g, "amount": str(self.net(self.now)[g])} for g in GROUPS], "paidBy": {kind: str(paid[kind]) for kind in PARTIES},
+        return {**brief(self.now), "groups": [{"group": g, "amount": str(self.net(self.now)[g])} for g in GROUPS], "paidBy": {kind: str(paid[kind]) for kind in PARTIES}, "together": self.now.together(),
                 "prior": {"then": brief(self.then), "now": brief(self.again)} if self.then else None}
 
     def flows(self, look):
@@ -1198,6 +1225,8 @@ class Close:
             return "tied-up" if c.lot else None
         if code == "memo:open":
             return "work" if is_contract(c) else None
+        if code in ("memo:claimed", "memo:exposed") and c.account.split(":")[2:3] == ["pledge"]:
+            return "pledged"
         if code in KINDS:
             return KINDS[code] if of(c).element not in ("held", "custody", "in", "out") or real(c) else None
         return "owed-by-us" if of(c).element == "liability" else None
