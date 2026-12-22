@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 373 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
+| settled | The text decides, and nothing else is missing | 377 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 42 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -214,6 +214,7 @@ Every command of the public API description of 21 December 2026 was held against
 | M50 | A tank or a store is full, and the plan pours more into it | Leader, implementer | Nothing holds more than the game lets it. The step that would is the one that fails | [503], [501] | settled, needs a format |
 | M51 | An officer cuts one order into ten, each below the ceiling | Members | The ceilings of the parts use up the ceiling above them | [1003] | settled |
 | M52 | After a restart the credits of a purchase are back, and the goods are still there | Implementer, leader | The other side stays. What came back is a one-time grant, what went is a loss, if log and count show it | [207], [203] | settled |
+| M53 | Most bids only hope for a bargain. On 21 December 2026 the best bid for 447 of 702 goods was below half of the lowest ask | Everybody | Such a bid is no price | [403], [306] | settled |
 
 ## A cheat with a clean report
 
@@ -340,6 +341,8 @@ Every command of the public API description of 21 December 2026 was held against
 | T20 | The good deals of a pilot are the group's. The bad ones are called private afterwards, or the other way round | Buyer of shares, members | Private is only what a record from before the deal says | [101], [1101] | settled, needs a format |
 | T21 | Cheap plates are set aside, and sold first when a profit is needed | Buyer of shares | What is set aside stays in the pool of its place | [303], [302] | settled, needs code |
 | T22 | Money for one night need not be a gift. A friend pays 500 cr for a ship that is worth 90, and sells it back after the report. The debts seem covered | Lender | At worst what a friend paid above the independent price goes back, too | [805], [403] | settled, needs code |
+| T23 | A rival bids 0.10 cr for 1,000 plates, and every honest group has to write off its own | Everybody who reports | A bid below half of what others ask is no price | [403], [306] | settled |
+| T24 | Plates that nobody wants stand at the 1,000 cr they cost, and the debts seem covered | Lender | At worst nobody ever buys them, and they are worth nothing | [805], [306] | settled, needs code |
 
 ## The standard asks, no program can answer
 
@@ -507,7 +510,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 
 | Id | Where | The text says | The program or page says | Section | Status |
 |---|---|---|---|---|---|
-| D01 | A party nobody classified, `ledger` | `unknown` | The shared policy reader answers `independent`. `close` and `flow` ask their own table and say `unknown` | [101] | settled, needs code |
+| D01 | A party nobody classified, `ledger` | `unknown` | The same: the shared policy reader says `unknown` too | [101] | settled |
 | D02 | An entry without a time, `flow` | Listed and left out of the totals | The same, since 1209302 | [202] | settled |
 | D03 | A failing sum, `close` | Do not issue the report | The same, since c1294c1 | [801] | settled |
 | D04 | A round trip nobody named, `book` | No sale. The difference in price is another cost | The same, since d572885. A purchase from a named party first takes back what was sold to it, the oldest sale first | [317] | settled |
@@ -587,6 +590,9 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D78 | Goods that are set aside for an order, a contract or a job, `book` | They stay in the pool of their place | They keep the cost of the moment when they were set aside. The issuer chooses which cost leaves: +30 cr instead of −20 cr | [303], [302] | settled, needs code |
 | D79 | What a friend paid above the independent price shortly before the end, `close` | At worst it goes back. The result stays | "Are the assets worth at least the debts" and "does free cash cover every debt" stay a plain yes | [805], [403] | settled, needs code |
 | D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
+| D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
+| D82 | Stock for sale whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | It counts at its full cost, and the answer stays a plain yes | [805], [306] | settled, needs code |
+| D83 | The second books in `tests/book.py` | They share by the same prices as the program | They count such a bid, so 6 of the random worlds differ since the shared policy reader leaves it out | [403] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

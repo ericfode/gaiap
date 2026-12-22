@@ -810,6 +810,19 @@ class Reports(Books):
         self.close(begins(1000), buy("a", HOUR, "ore", 10, 100), buy("q", HOUR, "ore", 90, 100, place="quarry"), quotes=[quote("ore", "bid", 6, 10, 6 * DAY)])
         self.settles("D54", self.short("ore"), cr(100 - 10 * 6))
 
+    def test_403_a_bargain_hunter(self):
+        self.says(403, "Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]).", "If none was known, the bid counts.")
+        bid, ask, week = quote("plate", "bid", "0.10", 1000, 6 * DAY), quote("plate", "ask", 9, 50, 6 * DAY), 7 * DAY
+        cheap, far = quote("plate", "ask", "0.20", 1, 6 * DAY, "quarry"), quote("plate", "ask", "0.20", 1000, 6 * DAY, "quarry")
+        late, old = quote("plate", "ask", 9, 50, 6 * DAY + HOUR), quote("plate", "ask", 9, 50, 5 * DAY - HOUR)
+        found = []
+        for quotes in ([bid], [bid, ask], [bid, cheap, ask], [bid, far, ask], [bid, far], [bid, late], [bid, old], [quote("plate", "bid", "4.50", 10, 6 * DAY), ask], [quote("plate", "bid", "4.49", 10, 6 * DAY), ask]):
+            self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), quotes=quotes)
+            [row] = [row for row in self.statement["values"] if row["item"] == "plate"]
+            found.append((self.short("plate"), row["untested"]))
+        counts, hopes = (cr(80 - 1), "0"), (0, "10")
+        self.assertEqual(found, [counts, hopes, hopes, hopes, counts, counts, counts, (cr(80 - 45), "0"), hopes])
+
     def test_306_a_job_is_tested_like_its_product(self):
         self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.", "42 cr they cost, and 42 − 33 = 9 cr are written off.")
         terms = {"as": "job", "goods": [goods("ore", 35)], "from": {"place": "foundry"}, "makes": [goods("plate", 10)], "committed": str(cr(5))}
@@ -1239,6 +1252,15 @@ class Reports(Books):
         self.close(first, kept, count("c", 7 * DAY, 100))
         self.assertEqual([self.net(), self.pile("plate")["states"]["away"], int(self.answer("solvent")["value"])], [0, "10", cr(100 + 100 - 150)])
         self.settles("D75", int(self.answer("solvent")["low"]), cr(100 - 150))
+
+    def test_805_nobody_bids(self):
+        self.says(805, "At worst that stays so, 100 − 150 = −50 cr, and the answer is open.")
+        first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})
+        self.close(first, count("c", 7 * DAY, 100), quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
+        self.assertEqual([int(self.answer("solvent")[end]) for end in ("low", "value")], [cr(50)] * 2)
+        self.close(first, count("c", 7 * DAY, 100))
+        self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [0, cr(100 + 100 - 150)])
+        self.settles("D82", int(self.answer("solvent")["low"]), cr(100 - 150))
 
     def one_night(self, *more, known=8):
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")]})

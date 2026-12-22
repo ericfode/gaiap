@@ -1295,9 +1295,11 @@ flowchart TD
   A -- yes --> B{{"Who stands behind it?"}}
   B --> B1(["The group itself, a friend,<br/>a treaty, a forecast"]) --> N
   B --> B2(["Players nobody<br/>has classified"]) --> C{{"At least three different<br/>pairs of buyer and seller?"}}
-  B --> B3(["A station of the game,<br/>or a party known<br/>to be independent"]) --> Y["Counts, up to its depth"]
+  B --> B3(["A station of the game,<br/>or a party known<br/>to be independent"]) --> H{{"Is it a bid below half<br/>of what others ask?"}}
   C -- no --> N
-  C -- "yes, up to what<br/>they traded" --> Y
+  C -- "yes, up to what<br/>they traded" --> H
+  H -- yes --> N
+  H -- no --> Y["Counts, up to its depth"]
 ```
 
 1. Use bids for what you would sell and asks for what you would buy. Go down the order book to the quantity you need.
@@ -1310,6 +1312,7 @@ flowchart TD
 8. Each place has its own price. The table says which places count. The best price comes first, each for as many units as its depth.
 9. When an event is booked ([403.1]), take the newest price seen up to its time. Nothing seen later changes it. For a test, take the one nearest to the deal, or to the end of the period, before or after. Of two equally near, the earlier counts. Neither may be further away than [206] allows.
 10. What the way to another place costs comes off a bid there, and on top of an ask there. If nobody knows it, print the bid with "at most" and the ask with "at least".
+11. Many bids only hope for a bargain. A bid below half of what independent sellers want for as many units is no price. Take the asks at its place first, and those of other places for the units that are left, as they were known when the bid was seen, up to a day old. If none was known, the bid counts.
 
 | Who needs it | For what | Which prices |
 |---|---|---|
@@ -1326,6 +1329,8 @@ flowchart TD
 > **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water. If Vega had only 4, the other 6 would take the far price: 4 × 6 + 6 × 2 − 10 = 26 cr, and the report says "at least".
 
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
+
+> **Example, a bargain hunter.** Lantern holds 10 plates that cost 80 cr. The best bid is 0.10 cr for 1,000 plates. Kestrel sells plates for 9 cr. Half of that is 4.50 cr, so the bid is no price, and the price of the plates stays untested ([306]). If the bid counted, 80 − 10 × 0.10 = 79 cr would be written off. For 1,000 × 0.10 = 100 cr a rival could do that to every group.
 
 #### 403.1 · Sharing by price
 
@@ -2140,6 +2145,7 @@ flowchart TD
 | Unexplained payment, missing goods, or less counted than booked | It was a cost of this period | It comes back |
 | Unpriced units used or sold | They cost the independent ask of what came in without a price. For a product that is the input, and the known part of its cost stays. Without an ask their cost has no limit | They cost nothing |
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
+| Stock for sale whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
@@ -2178,6 +2184,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
 > **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr.
+
+> **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
 
 > **Example, lost only once.** 10 crates that cost 100 cr have been on the way for nine days, and bids would bring 60 cr for them. [318] doubts all 100 cr, so nothing is left to compare with the bids. At worst the crates cost 100 cr, not 100 + 100 − 60 = 140 cr.
 
@@ -3127,7 +3135,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [400](#400--what-a-resource-is-worth) | Five questions | The same, and "total wealth" kept apart | Shown only | Goods at market prices make a poor faction look rich |
 | [402] | Declare an order | One fixed order of six steps | Shown only | The same +29 cr is mostly price in one report and mostly quantity in the next |
-| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, which place and moment count, and what the way does to a price | Forward | A friend's high bid keeps a stock from being written down |
+| [403] | Reachable demand | Who may set a price, how many pairs it takes, for how many units, which place and moment count, what the way does to a price, and that a bid below half of the asks is none | Forward | A friend's high bid keeps a stock from being written down |
 | [403.1] | none | One way to share an amount over things with and without a price, also when they come in parts | Forward | 40 gravel take 40 of the 50 cr of a trip, and 10 crystals look cheap |
 | [404] | none | Two lowest prices for what is for sale: one returns its cost, one pays for the next unit | Shown only | A sale at 11 cr shows 0.96 cr of profit and cannot pay for the next unit at 12 cr |
 | [500](#500--statement-of-replacement-and-growth) | Verdicts in a table | The path to each verdict. A row for each operation and one for the group | Shown only | Two readers give "unknown" and "draws on capital" to the same plan |
@@ -3155,7 +3163,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, and of what friends sold too dear, owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of stock that nobody bids for, and of what friends sold too dear, owe, hold or paid at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |

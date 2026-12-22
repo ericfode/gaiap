@@ -272,6 +272,14 @@ def cheapest(offers, units):
     return taken, units
 
 
+def hopes(bid, place, units, asks):
+    brings = costs = 0
+    for _, ask, depth in sorted((spot != place, ask, depth) for spot, ask, depth in asks if ask):
+        taken = min(depth, units)
+        units, brings, costs = units - taken, brings + taken * bid, costs + taken * ask
+    return 2 * brings < costs
+
+
 def buy_back(week, floors):
     held, steps = collections.Counter(week.closing), []
     left = {spot: dict(asks) for spot, asks in week.asks.items()}
@@ -1325,6 +1333,24 @@ class Examples(Text):
         trades, bid = [1, 1, 1], 1000
         self.has("403", f"Three pairs of unknown parties traded one plate each this week. One of these parties now bids for {bid:,} plates. The bid counts for {min(bid, sum(trades))}.")
 
+    def test_403_a_bargain_hunter(self):
+        held, cost, bid, wanted, ask = 10, 8000, 10, 1000, 900
+        here, far = ("aurora", ask, 50), ("quarry", 2 * bid, wanted)
+        self.assertEqual([hopes(bid, "aurora", wanted, asks) for asks in ([], [here], [here, far], [far], [("aurora", 0, 5)])], [False, True, True, False, False])
+        self.assertEqual([hopes(price, "aurora", 10, [here]) for price in (449, 450)], [True, False])
+        self.has("403", f"Lantern holds {held} plates that cost {cr(cost)} cr. The best bid is {cr(bid)} cr for {wanted:,} plates. Kestrel sells plates for {cr(ask)} cr. "
+                 f"Half of that is {cr(ask // 2)} cr, so the bid is no price, and the price of the plates stays untested ([306]). "
+                 f"If the bid counted, {cr(cost)} − {held} × {cr(bid)} = {cr(cost - held * bid)} cr would be written off. "
+                 f"For {wanted:,} × {cr(bid)} = {cr(wanted * bid)} cr a rival could do that to every group.",
+                 "A bid below half of what independent sellers want for as many units is no price.", "If none was known, the bid counts.")
+        pick = random.Random(4031)
+        for _ in range(500):
+            asks = [(pick.choice(["aurora", "quarry", "foundry"]), pick.randrange(1, 40), pick.randrange(1, 9)) for _ in range(pick.randrange(1, 6))]
+            answers = [hopes(price, "aurora", 12, asks) for price in range(1, 45)]
+            self.assertEqual(answers, sorted(answers, reverse=True))
+            self.assertFalse(answers[-1])
+            self.assertEqual(answers[4], hopes(15, "aurora", 12, [(spot, 3 * ask, depth) for spot, ask, depth in asks]))
+
     def test_4031_known_prices_come_first(self):
         trip = by_price(5000, {}, {"ore": 24, "gas": 16})
         self.row("403.1", "A trip, and nothing has a price", 50, "", "24 ore, 16 gas", f"50 × 24 ÷ 40 = {cr(trip['ore'])} and 50 × 16 ÷ 40 = {cr(trip['gas'])}")
@@ -2132,6 +2158,14 @@ class Examples(Text):
         self.has("805", f"Lantern has {held} cr and owes {owed} cr. On day 7 a friend pays {paid} cr in cash for a hauler that Vega would have bought for {bid} cr. "
                  f"The assets are {held} + {paid} = {held + paid} cr, and {held + paid} − {owed} = {up(net)} cr. "
                  f"At worst {paid} − {bid} = {above} cr go back, and {net} − {above} = {up(net - above)} cr.")
+
+    def test_805_nobody_bids(self):
+        held, plates, owed = 100, 100, 150
+        best, worst = held + plates - owed, held - owed
+        self.assertLess(worst, 0)
+        self.row("805", "Stock for sale whose price nobody tested ([306])", "Nobody buys it, so it is worth nothing. The result stays", "It is worth its cost")
+        self.has("805", f"Lantern has {held} cr and 10 plates that cost {plates} cr, and owes {owed} cr. The assets are worth {held} + {plates} − {owed} = {up(best)} cr more than the debts. "
+                 f"Nobody bids for plates. At worst that stays so, {held} − {owed} = {up(worst)} cr, and the answer is open.")
 
     def test_805_always_a_little_late(self):
         shown, late = 20, [-25, -30, -28]
