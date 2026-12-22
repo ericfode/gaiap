@@ -179,7 +179,7 @@ impl<'a> Moment<'a> {
             if !fresh(KINDS[e.kind].name) { continue; }
             for p in &d.plant { berths.insert(p.lot, Berth { shell: PLANT, at: Dims { place: berthed(e, p), item: p.goods.item, ..NOWHERE } }); }
         }
-        for (lot, kin) in unseen.iter().filter(|(lot, _)| books.lot(*lot).is_none()) { berths.entry(*lot).or_insert(Berth { shell: kin.shell, at: kin.at }); }
+        for (lot, kin) in unseen.iter().filter(|(lot, _)| books.lot(*lot).is_none()) { berths.insert(*lot, Berth { shell: kin.shell, at: kin.at }); }
         let mut moment = Moment { wishes: Vec::new(), books, berths, aboard, fed: BTreeSet::new(), wished: BTreeMap::new() };
         let fed: BTreeSet<Well> = events.iter().flat_map(|e| moment.deals(e).0).collect();
         moment.fed = fed;

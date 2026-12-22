@@ -653,6 +653,7 @@ class Kinds(Case):
         self.assertEqual([(move["amount"], move["from"]["account"], move["to"]["account"], move["basis"]) for move in anew],
                          [("900", "memo:life:evenly", "memo:contra", "agreed"), ("900", "memo:contra", "memo:life:evenly", "agreed")])
         self.assertEqual(self.terms(story[0], event("z", "amend", 500, {"dueMs": "0", "evenly": "0"}, note)), {})
+        self.assertEqual(self.terms(story[0], event("z", "amend", 1200, {"dueMs": "900"}, note)), stands(900, 900))
 
     def test_time_that_is_sold_and_pay_for_staying_build_up_evenly_too(self):
         berth, stay = {"party": "vega", "lot": "berth-1"}, {"party": "pilot-2", "lot": "stay-2"}
@@ -2373,6 +2374,15 @@ class Holds(Case):
         used = event("u", "use", 4, {**plates(4, of="n", place=self.HOLD), "into": [{"as": "supplies"}]}, there)
         self.assertEqual(self.left(*rows, gone, used, found(6)), {"asset:cash treasury": 89200, "expense:supplies borealis plate": 4320, "asset:stock aurora plate": 6000, "expense:freight aurora plate": 480})
 
+    def test_a_part_that_comes_back_brings_its_part_of_what_the_trips_added(self):
+        rows = [self.own(self.HOLD), *self.trip("out-1", 2, 800, self.HOLD, self.HOLD, "aurora", "borealis"), self.trade("s", "sell", 4, 10, 20000, "borealis", self.HOLD)]
+        back = lambda name, time, units, amount, party="vega": self.trade(name, "buy", time, units, amount, "borealis", self.HOLD, party)
+        shown = lambda units, *more: {key: amount for key, amount in self.left(*rows, *more, self.carry("h", 9, self.HOLD, "aurora", units)).items() if "stock" in key or "freight" in key}
+        half = [back("t", 5, 5, 10000), back("k", 6, 5, 9000, "kestrel")]
+        self.assertEqual(shown(10, *half), {"asset:stock aurora plate": 5000 + 9000, "expense:freight aurora plate": 400})
+        both = [back("t", 5, 5, 10000), back("u", 6, 5, 10000), back("k", 7, 10, 30000, "kestrel")]
+        self.assertEqual(shown(20, *both), {"asset:stock aurora plate": 10000 + 800 + 30000 - 400, "expense:freight aurora plate": 400})
+
     def test_what_is_sold_at_the_station_never_left_it(self):
         haul = [self.trade("more", "buy", 3, 10, 12000, "borealis", party="kestrel"), *self.trip("haul-1", 4, 800, "borealis", "aurora", "borealis")]
         left = lambda place, *rows: self.left(*rows, self.trade("s", "sell", 2, 10, 20000, place, self.HOLD), *haul)
@@ -3416,6 +3426,8 @@ class Works(Case):
                 self.assertEqual((self.money(entries), self.units(entries), open_items(entries)), (self.HERE, {self.WAITS: 6, self.INSIDE: 4}, {}))
                 self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": plates})
                 self.assertEqual(self.marks(entries, "counted"), seen)
+        plan = event("a", "amend", 4, {"makes": [goods("gear", 2)]}, self.JOB)
+        self.assertEqual(self.marks(self.runs(plan, self.seen("n", 9, ("plate", 3))), "open"), {"count :job foundry job-1": 1, "item:gear :product foundry job-1": 2, "item:plate :product foundry job-1": 3})
         blind = self.runs(self.seen("n", 9, ("plate", None)))
         self.assertEqual((self.marks(blind, "unknown"), self.marks(blind, "open")["item:plate :product foundry job-1"]), (once("plate"), 5))
 
@@ -3458,6 +3470,11 @@ class Works(Case):
                 if int(row["effectiveMs"]) > 9:
                     self.refuse([START, self.BUY, self.begin(), self.USE, self.PAY, gone, {**row, "evidence": []}], "m: job-1 is missing since n. Only a record brings it back")
         self.assertEqual(self.units(self.runs(gone, self.gap("m", 12, "found", ("plate", 5), ("steel", 2))), "steel"), {"item:steel in:found foundry job-1": -2, "item:steel held:reserved foundry job-1": 2})
+        steel = event("s", "buy", 1, {"goods": [goods("steel", 3, 90)], "by": [CASH]}, self.FOUNDRY)
+        both = event("n", "gap", 9, {"how": "missing", "goods": [goods("steel", 2, place="foundry"), goods("plate", 5, lot="job-1")]})
+        entries = self.runs(steel, both, self.seen("m", 12, ("plate", 4)))
+        self.assertEqual(self.money(entries), {**self.HERE, "cr asset:stock foundry steel": 30, "cr equity:unidentified foundry steel": 60})
+        self.assertEqual(self.units(entries, "steel"), {"item:steel held:free foundry": 1, "item:steel out:missing foundry": 2})
 
     def test_money_set_aside_for_a_job_goes_and_comes_with_it(self):
         first, purse = self.begin(cash=[{"place": "treasury", "amount": "900"}]), "cr asset:restricted foundry job-1"
@@ -3534,6 +3551,9 @@ class Works(Case):
         self.assertEqual(self.units(entries, "plate"), {"item:plate in:made foundry job-1": -5, "item:plate held:free foundry": 5})
         self.assertEqual(([entry["id"] for entry in entries], self.marks(entries, "open")), (["start", "n", "a", "n/r2", "y"], {}))
         self.assertEqual(self.marks(entries, "counted"), {"count foundry plate job-1": 1})
+        nothing = self.book([START, self.seen("n", 5, ("plate", 0), at=self.FOUNDRY), ends])
+        self.assertEqual(([entry["id"] for entry in nothing], self.marks(nothing, "counted")), (["start", "n", "y"], {"count foundry plate job-1": 1}))
+        self.assertEqual(self.units(nothing, "plate"), {"item:plate in:made foundry job-1": -5, "item:plate held:free foundry": 5})
         purse = self.book([START, event("n", "count", 9, {"cash": [{"lot": "job-1", "amount": "80"}]}, self.FOUNDRY), {**ends, "data": {"goods": [goods("plate", 5)], "left": "1"}}])
         self.assertEqual(self.money(purse), {"cr asset:restricted foundry job-1": 80, "cr equity:unidentified foundry job-1": -80})
 
@@ -3572,6 +3592,8 @@ class Works(Case):
                 entries = self.runs(row)
                 self.assertEqual({key: value for key, value in self.units(entries).items() if "held:" in key}, {self.WAITS: left, self.INSIDE: 4})
                 self.assertEqual(self.marks(entries, "open"), {"count :job foundry job-1": 1, "item:plate :product foundry job-1": 5})
+        entries = self.book([START, self.BUY, self.begin(), self.gap("n", 9, "missing", ("ore", 12))])
+        self.assertEqual((self.units(entries), self.marks(entries, "open")), ({"item:ore in:found foundry job-1": -2, self.LOST: 12}, {"count :job foundry job-1": 1, "item:plate :product foundry job-1": 5}))
 
     def test_what_once_waited_in_a_job_can_be_seen_there_again(self):
         none, some = self.seen("n", 9, ("ore", 0)), self.seen("m", 12, ("ore", 7))
@@ -3583,6 +3605,10 @@ class Works(Case):
                 self.assertEqual(self.units(self.book([START, self.BUY, self.begin(), row, some])), wanted)
                 never = event("j", "begin", 2, {"as": "job", "makes": [goods("plate", 5)]}, {**self.JOB, **self.FOUNDRY})
                 self.refuse([START, self.BUY, never, some], "m: job-1 holds no ore, and nobody said that any is to come. Say it in makes")
+        put = event("x", "move", 3, {"goods": [goods("ore", 7)], "from": self.FOUNDRY, "to": self.JOB})
+        self.assertEqual(self.units(self.book([START, self.BUY, never, put, some])), {"item:ore held:free foundry": 3, self.WAITS: 7})
+        taken_back = event("no", "void", 3, {}, known=20, revision=2, corrects="x")
+        self.refuse([START, self.BUY, never, put, taken_back, {**some, "admittedMs": "30"}], "m: job-1 holds no ore, and nobody said that any is to come")
 
     def test_goods_under_the_name_of_what_begins_go_into_it(self):
         store, named = {"place": "foundry"}, lambda item, units, lot: goods(item, units, 300, lot=lot)
