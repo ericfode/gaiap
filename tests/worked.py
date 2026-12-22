@@ -1542,6 +1542,20 @@ class Reports(Books):
         self.assertEqual([self.net(), self.holds("receivables")], [cr(420), cr(500)])
         self.settles("D75", [int(self.answer(name)["low"]) for name in ("earned", "solvent")], [cr(420 - 500), cr(1000 + 500 - 1300 - 500)])
 
+    def test_805_a_sale_on_own_money(self):
+        self.says(805, "The sale brought nothing, the loan does not come back, and 420 − 500 = −80 cr. With a loan of 100 cr it would be 420 − 100 = +320 cr, and the answer would stand.",
+                  "What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first.")
+        plates, sold = goods("plate", 10, 80, place="aurora"), sell("s", 3 * DAY, "plate", 10, 500, party="vega", purpose="shop")
+        repaid = event("r", "collect", 6 * DAY, {"from": [{"as": "lent", "lot": "claim-1"}], "to": [cash(500)]}, party="vega")
+        found = []
+        for word, much, day, *more in (("lent", 500, DAY), ("right", 500, DAY), ("lent", 500, 5 * DAY), ("lent", 100, DAY), ("lent", 500, DAY, repaid)):
+            given = event("l", "pay", day, {"from": [CASH], "to": [line(word, much, lot="claim-1")]}, party="vega")
+            self.close(begins(1000, plates), given, sold, *more, count("c", 7 * DAY, 1000 + 500 - (0 if more else much)), purposes=[purpose("shop", "standing", "earn")])
+            self.assertEqual(self.net(), cr(500 - 80))
+            found.append([*self.both_ways("shop")[1:], *([int(self.answer(name)[end]) // 100 for end in ("low", "high")] for name in ("earned", "solvent"))])
+        self.assertEqual(found[4], [[420, 420]] * 3 + [[1500, 1500]])
+        self.settles("E17", found[:4], [[[-80, 420]] * 3 + [[1000, 1500]]] * 3 + [[[320, 420]] * 3 + [[1400, 1500]]])
+
     def test_805_plates_with_a_friend(self):
         self.says(805, "| What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes.")
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})

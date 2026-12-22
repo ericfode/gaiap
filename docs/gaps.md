@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 468 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 38 |
+| settled | The text decides, and nothing else is missing | 469 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 40 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 8 |
@@ -282,8 +282,9 @@ Every command of the public API description of 21 December 2026 was held against
 | T58 | A pilot burns fuel for the way out, names no purpose, and makes the first entry of the order only then | Leader | An order begins with its approval if that came first. What its pilots did since then may belong to it | [607], [805] | settled, needs code |
 | T59 | An officer counts every store and also works for two orders. Whatever is missing anywhere opens the verdict of both, and a list by pilot blames the one who counted | Pilots, leader | Who counts or writes down did not do it. The actor is the pilot whose own place it is, or nobody | [108], [805] | settled, needs code |
 | T60 | Somebody types that Lantern bought the water back. The sale of last week is gone, and its gain with it, as if that were certain | Leader | If the purchase did not happen, the sale stands. What follows from an entry is open with it | [805], [317] | settled, needs code |
+| T61 | Lantern lends an independent customer 500 cr, and the customer pays 500 cr for plates that cost 80 cr. No price is a friend's price, nothing comes back, and 420 cr of profit are certain | Lender, buyer of shares | At worst the customer paid with the group's own money, as far as it still holds some | [805] | settled, needs code |
 
-<details><summary><b>120 more rows, all settled</b></summary>
+<details><summary><b>121 more rows, all settled</b></summary>
 
 | Id | Hole | Who is hurt | Rule | Section | Status |
 |---|---|---|---|---|---|
@@ -407,6 +408,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T52 | An officer leaves the pilot off the fuel receipt too, and nobody seems to have burned it | Leader, lender | An entry without a pilot belongs to the pilot whose wallet, locker or ship it took from | [108], [1009], [805] | settled |
 | T53 | An officer types one line that takes back a bill of 50 cr. The bill has a receipt, so the pair looks proven, and the shop `pays` | Lender, leader | A correction needs a record too, and one that only takes back needs another one than the bill. Without it the bill stands at worst | [204], [805] | settled |
 | T54 | A friend sells the water for 0 cr instead of giving it. Its cost is known, zero, and the margin is a plain number | Lender, leader | What came for a price of zero is a gift, and unpriced | [303] | settled |
+| T62 | Lantern buys a third of Vega and sells it plates at any price. Vega holds no part of Lantern, so it counts as `independent` | Buyer of shares | A right to part of what is left is a tie, whichever of the two holds it | [101] | settled |
 
 </details>
 
@@ -632,6 +634,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E14 | An entry that counts something or writes it down, `flow` and `close` | Whoever wrote it is not its actor | It opens every purpose for which that pilot worked: in `flow` missing goods, write-downs and money that was found, in `close` the last two. `flow` also counts the write-down among the costs of the pilot | [108], [805] | settled, needs code |
 | E15 | Goods without a price that are lost, missing, or sold without a purpose, `close` | At worst they cost the independent ask, and the purpose that got them pays for it | Missing ones cost nothing. Lost ones, and a sale of them, say nothing about the purpose that got them | [805], [607] | settled, needs code |
 | E16 | The parts of a loss that several purposes share, `close` | The whole is rounded first. Then the parts follow by running totals over what each of them holds, by name | It rounds each part down, in the order in which they bought, and the last one takes the rest. 35 crates for 135 cr lose 19, which is 73.29 cr. The parts are 32.57 and 40.72 cr, as `flow` says. `close` says 32.58 and 40.71 | [103.2], [607] | settled, needs code |
+| E17 | A customer that holds money of the group, `close` and `flow` | At worst it paid with that money. The sale brought nothing, and the money does not come back | Nothing is said. Vega borrows 500 cr and pays 500 cr for plates that cost 80 cr. Every answer is a sure "yes", and it stays one if the money was the price of a right | [805] | settled, needs code |
 
 <details><summary><b>93 more rows, all settled</b></summary>
 

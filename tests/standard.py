@@ -701,6 +701,21 @@ class Examples(Text):
         self.has("101", f"{roster} names stand on Lantern's public roster. {inside} are inside. {left_out} keep what they earn and stand on the list: {inside} + {left_out} = {roster}.")
         self.row("1109", "Who runs which pilot", "That the boundary is complete", "The roster. Everybody on it is inside or listed as left out ([101] (5))")
 
+    def test_805_a_sale_on_own_money(self):
+        lent, price, cost, less = 500, 500, 80, 100
+        gain = price - cost
+        self.has("805", f"On day 1 Lantern lends Vega {lent} cr, and on day 3 Vega pays {price} cr for plates that cost {cost} cr. The cash is as before, and the books show {price} − {cost} = {up(gain)} cr. "
+                 f"Vega is independent, so no other row fits. At worst it paid with Lantern's own money. The sale brought nothing, the loan does not come back, and {gain} − {min(price, lent)} = {up(gain - min(price, lent))} cr. "
+                 f"With a loan of {less} cr it would be {gain} − {less} = {up(gain - min(price, less))} cr, and the answer would stand.")
+        self.assertTrue(gain - min(price, lent) < 0 <= gain - min(price, less))
+        self.row("805", "A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share",
+                 "What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back",
+                 "It paid with money of its own")
+
+    def test_101_a_tie_has_two_ends(self):
+        self.row("101", "related", "Outside, but with a tie: shares an operator, an officer or the public roster with the group, has a right to part of what is left in it, or passes goods on to someone who does. "
+                 "The same if the group has a right to part of what is left in them", "Count, on their own line. Never set a price ([403])")
+
     def test_101_the_end_of_a_group(self):
         workshop, people, each = 40, 3, 30
         cash = people * each

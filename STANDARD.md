@@ -169,11 +169,27 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 12. A report about a part of a group says so in its first line. It treats the rest of the group as `related`, and prints the result and the net assets of the whole beside its own.
 13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. Everything else is the group's, whether it went well or badly. The private side of a pilot is a related party: its money in a wallet of the group is a deposit ([310]), and its goods in a store of the group are held for others ([102]). Print the number and the sum of the private deals.
 
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  P(["A party, on the day<br/>of the deal"]) --> A{{"Does the group decide<br/>what it does, and keep<br/>what it earns?"}}
+  A -- both --> M["member"]
+  A -- not both --> G{{"Does the game run it,<br/>by the game's own lists?"}}
+  G -- "it taxes, fines<br/>or licenses" --> L["authority"]
+  G -- "it buys, sells<br/>or serves" --> S["autonomous"]
+  G -- no --> T{{"Does it have a tie<br/>to the group?"}}
+  T -- yes --> R["related"]
+  T -- "one begins or ended<br/>within 7 days" --> U["unknown"]
+  T -- no --> I{{"Does a record show<br/>that it has none?"}}
+  I -- yes --> N["independent"]
+  I -- no --> U
+```
+
 | Kind | Who | Dealings with them |
 |---|---|---|
 | `self` | The entity's own treasuries and accounts | Cancel ([317]) |
 | `member` | Pilots, ships and units inside | Cancel ([317]) |
-| `related` | Outside, but shares an operator, an officer or the public roster with the group, has a right to part of what is left, or passes goods on to someone who does | Count, on their own line. Never set a price ([403]) |
+| `related` | Outside, but with a tie: shares an operator, an officer or the public roster with the group, has a right to part of what is left in it, or passes goods on to someone who does. The same if the group has a right to part of what is left in them | Count, on their own line. Never set a price ([403]) |
 | `authority` | Empires and others who tax, fine or license, as the game's own lists show | Count |
 | `autonomous` | Stations, buyers and sellers run by the game, as its own lists show | Count. Can set a price |
 | `independent` | A player or organization with none of the ties above, as a record shows: its own faction on a public roster, or its trades with others | Count. Can set a price |
@@ -877,6 +893,18 @@ flowchart LR
 10. Used at a place is what was consumed there, went into a job or into service, or was carried on and not brought back. No place counts more than the whole group used up: ore that is carried away and sold was not used.
 11. Products for use count toward the limit of (1) after the goods on the shelf. A job with such a product is not written down before it ends. Print as "price not tested" the share of its cost that its least covered product leaves open. What the group builds to keep, such as a ship, is no such job but under construction ([307] (1)).
 
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  S(["One pool<br/>at the close"]) --> U{{"How much is for use,<br/>as three periods or<br/>the floor show?"}}
+  U -- that part --> K["Keeps its cost"]
+  U -- the rest --> B{{"How many of these units<br/>do independent bids cover?"}}
+  B -- these --> C{{"Would they bring less<br/>than they cost?"}}
+  B -- the others --> N["Keep their cost, printed<br/>as price not tested"]
+  C -- yes --> W["The difference is written off<br/>and never taken back"]
+  C -- no --> D["Keep their cost"]
+```
+
 | 10 plates for sale, cost 80 cr | Units | Cost, cr | Would bring, cr |
 |---|---:|---:|---:|
 | Covered by bids | 6 | 48 | 36 |
@@ -1172,6 +1200,17 @@ flowchart LR
 7. A party that only passes goods or money on to a related party is itself related.
 8. What is sold with an agreement to take it back was not sold either, however late that is. Nor was what the buyer may still return. The money is a loan ([310]).
 9. Print every party that both bought from the group and sold to it in the period, with both sums. Two prices that are too high pay for each other, and both sides show a profit.
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
+flowchart TD
+  I(["Goods, a ship or a right<br/>come in from somebody"]) --> S{{"Did the same kind go<br/>to them within<br/>the idle limit?"}}
+  S -- no --> B["A purchase"]
+  S -- yes --> M["Match the oldest<br/>deal first"]
+  M --> O["What is back was<br/>never sold. It keeps<br/>its old cost"]
+  M --> D["The difference in price is<br/>a cost or a one-time gain"]
+  M --> R["What stays away was sold<br/>and is tested alone"]
+```
 
 | It comes back | Then |
 |---|---|
@@ -2271,6 +2310,7 @@ flowchart TD
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer, a high one is tested below | It is independent |
 | Thing still held for use above the independent price ([403]). Credits that an independent party took for it are not in doubt | It is worth that price. Without one, the part of its cost that a related party took, at whatever step, is worth nothing, and so is what anybody brought in. The rest keeps its cost, printed as "price not tested". What the group gave above that was a cost of the period in which the thing came in | It is worth its cost |
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
+| A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share | What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back | It paid with money of its own |
 | What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
@@ -2310,6 +2350,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A ship from a stranger | 500 | 90 | 410 less at worst | A ship |
 | A friend's help | 520 | 80 | 440 less at worst | 10 plates |
 | A swap in between | 500 | 90 | 410 less at worst | A ship |
+| A sale on own money | +420 | −80 | open | The result |
 | Sold on the last day | +420 | −80 | open | The result |
 | A dear ship for one night | +300 | −110 | open | Assets less debts |
 | A pilot for one night | +300 | −200 | open | Assets less debts |
@@ -2338,7 +2379,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 </details>
 
-<details><summary><b>A friend or a stranger made the price</b>: 5 cases</summary>
+<details><summary><b>A friend, a stranger or own money made the price</b>: 6 cases</summary>
 
 > **Example, two rows at once.** A friend pays the shop 152 cr for 10 crates that cost 80 cr. Nobody else bids for crates, and the sale has no record. The shop shows 152 − 80 = 72 cr. If the friend's price is worth nothing, it made 0 − 80 = −80 cr. If there was no sale, it made 0 cr. At worst it is −80 cr. To add both would count the same 152 cr twice: 72 − 152 − 72 = −152 cr.
 
@@ -2349,6 +2390,8 @@ What each kind of open item does to an answer. The sums stand in the folds below
 > **Example, a friend's help.** Lantern makes 10 plates for its own use from ore for 20 cr, and pays a friend 500 cr for help with it. The plates stand at 20 + 500 = 520 cr, and Vega asks 8 cr each. At worst they are worth 10 × 8 = 80 cr, and the assets and the result are 520 − 80 = 440 cr lower.
 
 > **Example, a swap in between.** A friend sells Lantern 10 crates for 500 cr. Lantern swaps them with Vega for a hauler, so the hauler stands at 500 cr. Others offer such ships for 90 cr. Vega took no credits for it. At worst it is worth 90 cr, and the assets are 500 − 90 = 410 cr lower. So are they if the hauler stands at 500 cr in the opening of the books.
+
+> **Example, a sale on own money.** On day 1 Lantern lends Vega 500 cr, and on day 3 Vega pays 500 cr for plates that cost 80 cr. The cash is as before, and the books show 500 − 80 = +420 cr. Vega is independent, so no other row fits. At worst it paid with Lantern's own money. The sale brought nothing, the loan does not come back, and 420 − 500 = −80 cr. With a loan of 100 cr it would be 420 − 100 = +320 cr, and the answer would stand.
 
 </details>
 
@@ -3364,7 +3407,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
 | [803] | List what to publish | Three kinds of switch | Forward | Two groups switch on the same day in two ways |
 | [804] | Ten cases | Twenty-two | Forward | Two programs agree on ten cases and differ on unpriced goods |
-| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
+| [805] | Could it change a decision? | Compute the verdict at both ends of all that is open, also of receipts that always come late, of entries without a purpose, of stock that nobody bids for, of things for use that stand above the independent price, of what friends owe or hold, of sales that the group paid for itself, and of what came in at the last moment | Forward | 5 unexplained cr of 52 turn −1 into +4, and the report calls them small |
 | [806] | none | Fixed length and cutoff, look-backs of at least 7 days for each period, lowest cash, events after the end, what was settled by the cutoff and what was seen and not said | Forward | 100 at the start, 152 at the end, 4 in between |
 | [902] | Shares are capital, notes are debts | Shares count when paid for. Own shares are no asset, also when two groups hold each other's. What was ever paid out stands beside what was ever earned | Opening. Take own and unpaid shares out of the assets | Two groups buy shares of each other for 500 cr, and each shows 500 cr more |
 | [904] | Four kinds of support, kept apart | Also who checked, and of which kind they are | Shown only | "Checked", says the report, and the checker is the issuer's second pilot |
