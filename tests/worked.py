@@ -217,6 +217,9 @@ class Books(unittest.TestCase):
     def answer(self, name):
         return next(row for row in self.statement["verdicts"] if row["id"].startswith(name))
 
+    def both_ends(self, name):
+        return [None if self.answer(name)[end] is None else int(self.answer(name)[end]) // 100 for end in ("low", "high")]
+
     def cut(self, dimension):
         sums = {}
         for row in self.statement["performance"]:
@@ -1302,10 +1305,13 @@ class Reports(Books):
         waste = use("u", 3 * DAY, "water", 10, "waste")
         self.assertEqual(self.ten_water(cheap, use("u", 3 * DAY, "water", 10, "supplies", purpose="shop"), cashed=-10, ask=10), ("unknown", [-80, 10], [-80, 10]))
         self.assertEqual(self.ten_water(cheap, sale, cashed=40, ask=10), ("unknown", [-30, 60], [-30, 60]))
-        found = [self.ten_water(cheap, *rows, cashed=cashed, ask=ask) for rows, cashed, ask in (((waste,), -10, 10), ((), -10, 10), ((), -10, 0), ((sale,), 40, 0))]
-        want = [[-80, 10], [-80, 20], [None, 20], [None, 60]]
+        want, found, third = [[-80, 10], [-80, 20], [None, 20], [None, 60]], [], []
+        for rows, cashed, ask in (((waste,), -10, 10), ((), -10, 10), ((), -10, 0), ((sale,), 40, 0)):
+            found.append(self.ten_water(cheap, *rows, cashed=cashed, ask=ask))
+            third.append(self.both_ends("without-friends"))
         self.assertEqual([flow for _, flow, _ in found], want)
-        self.settles("E24", [*(close for _, _, close in found), self.ten_water(cheap, cashed=-10, ask=10, left=None)[2]], [*want, [-80, 20]])
+        self.assertEqual([third[0], third[3]], [[-80, -80], [None, 60]])
+        self.settles("E24", [*(close for _, _, close in found), self.ten_water(cheap, cashed=-10, ask=10, left=None)[2], third[1]], [*want, [-80, 20], [-80, 20]])
 
     def test_805_an_open_sale_of_goods_without_a_price(self):
         cheap, sale = buy("f", DAY, "water", 10, 10, party="pilot-5", purpose="shop"), sell("s", 3 * DAY, "water", 10, 50, purpose="shop")
@@ -1313,6 +1319,41 @@ class Reports(Books):
         back = {**buy("b", 5 * DAY, "water", 10, 55, purpose="shop"), "evidence": []}
         found = [self.ten_water(mined, undated, cashed=0, ask=10, left=10), self.ten_water(cheap, undated, cashed=-10, ask=10, left=10), self.ten_water(cheap, sale, back, cashed=-15, ask=10, left=10)]
         self.settles("E25", found, [("unknown", [-30, high], [-30, high]) for high in (70, 60, 60)])
+
+    def test_602_from_friend_to_friend(self):
+        self.says(602, "Without both deals there was no water, and the third answer is 0. If Vega buys them for 50 cr, the third answer counts the 60 cr that others ask: 50 − 60 = −10 cr.")
+        cheap, mined = buy("f", DAY, "water", 10, 10, party="pilot-5"), event("f", "gain", DAY, {"how": "mined", "goods": [goods("water", 10, None)]}, place="aurora")
+        found = {}
+        for name, came, party, price in (("friend", cheap, "pilot-5", 80), ("vega", cheap, "vega", 50), ("stranger", cheap, "stranger-1", 80), ("mined", mined, "pilot-5", 80)):
+            self.close(begins(1000), came, sell("s", 3 * DAY, "water", 10, price, party=party), count("c", 7 * DAY, 1000 + price - (10 if came is cheap else 0)), shelf(water=0),
+                       quotes=[quote("water", side, each, 50, day * DAY) for side, each in (("ask", 6), ("bid", 4)) for day in (1, 3, 7)])
+            found[name] = self.both_ends("without-friends")
+        self.assertEqual([found["friend"], found["vega"]], [[0, 0], [-10, -10]])
+        self.settles("E27", [found["stranger"], found["mined"]], [[0, 20], [-20, 0]])
+
+    def test_805_brought_in_and_not_counted(self):
+        self.says(805, "A thing can be lost only once: together its open items take at most its carrying amount. What the group may owe for it comes on top.")
+        brings = event("f", "gain", 6 * DAY, {"how": "contributed", "goods": [goods("water", 10, 10)]}, place="aurora", party="pilot-5")
+        found = []
+        for told in ([shelf(water=10)], [shelf(water=0)], []):
+            self.close(begins(1000), brings, count("c", 7 * DAY, 1000), *told)
+            found.append(self.both_ends("solvent"))
+        self.assertEqual(found[:2], [[1000, 1010], [990, 1010]])
+        self.settles("E28", found[2], [990, 1010])
+
+    def test_805_a_cheap_ship_for_one_day(self):
+        self.says(805, "At worst the friend still wants the rest of the price, 500 − 10 = 490 cr, and 270 − 490 = −220 cr.")
+        owing = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 300, lot="loan-1", party="vega")]})
+        bought = event("b", "buy", 7 * DAY - 2 * HOUR, {"plant": [{"lot": "ship-1", "item": "hauler", "amount": str(cr(10))}], "by": [CASH]}, place="aurora", party="pilot-5")
+        resold = event("s", "sell", 7 * DAY - HOUR, {"plant": [{"lot": "ship-1", "amount": str(cr(480))}], "by": [CASH]}, place="aurora", party="vega")
+        self.close(owing, bought, resold, count("c", 7 * DAY, 570), quotes=[quote("hauler", "ask", 500, 1, 7 * DAY)])
+        found = [self.both_ends(name) for name in ("solvent", "pays-debts")]
+        water = buy("f", 6 * DAY, "water", 10, 10, party="pilot-5")
+        asks = [quote("water", "ask", 6, 50, 6 * DAY)]
+        self.close(begins(1000), water, count("c", 7 * DAY, 990), shelf(water=10), quotes=[*asks, quote("water", "bid", 4, 50, 7 * DAY)])
+        self.assertEqual(self.both_ends("solvent"), [1000, 1000])
+        self.close(begins(1000), water, sell("s", 6 * DAY + HOUR, "water", 10, 50), count("c", 7 * DAY, 1040), shelf(water=0), quotes=asks)
+        self.settles("E29", [*found, self.both_ends("solvent")], [[-220, 270], [-220, 270], [990, 1040]])
 
     def test_805_the_only_purchase(self):
         self.says(805, "Others ask 6 cr each, so at worst it is 50 − 10 × 6 = −10 cr.", "If a pool then holds too little, the rest came in without a price ([203] (7)).")
@@ -1634,7 +1675,7 @@ class Reports(Books):
         return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
 
     def test_805_paid_in_at_the_last_moment(self):
-        self.says(805, "| What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) |",
+        self.says(805, "| What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]). A friend's low price counts once the goods are sold, used or lost |",
                   "At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr.")
         found = {giver: self.one_night(party=giver) for giver in ("pilot-5", "stranger-1", "pilot-2", "lantern")}
         self.says(805, "The same goes for 500 cr that a friend pays as insurance.")

@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 480 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 47 |
+| settled | The text decides, and nothing else is missing | 481 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 52 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 64 |
 | refused | No rule, on purpose | 17 |
 | open | Nobody can settle it with what is known | 9 |
@@ -290,6 +290,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T69 | Somebody types an older sale to the same buyer. What comes back later undoes that one, and the real sale stands with its profit | Leader, implementer | Without the typed sale, what comes back undoes the real one | [805], [317] | settled, needs code |
 | T70 | A friend sells the shop ten water for 10 cr, and the water is gone. So little was lost that the shop `pays`, though others ask 100 cr for it | Leader, lender | What a friend sold too cheap counts at the independent ask, whether it was sold, used or lost | [607], [805] | settled, needs code |
 | T71 | The shelf is empty. Somebody types that the shop bought ten water for 1 cr, and the shop sells them for 50 cr. It is sure to `pay`, though others ask 60 cr | Leader, lender | Without that purchase the water came in without a price, and at worst it cost what others ask | [805], [203] | settled, needs code |
+| T72 | On the last day a friend sells the group a hauler for 10 cr, and Vega buys it for 480 cr. Others ask 500 cr for such ships. The report says that the assets cover every debt, and nothing about the friend | Lender | What a friend gave up on a price is tested like what a friend paid, once the thing is sold, used or lost | [805], [403] | settled, needs code |
 
 <details><summary><b>123 more rows, all settled</b></summary>
 
@@ -438,8 +439,9 @@ Every command of the public API description of 21 December 2026 was held against
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
 | P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E05, E10, E12, E18, E19, E20, E22 to E26 | [607], [801] | settled, needs code |
+| P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 
-<details><summary><b>68 more rows, all settled</b></summary>
+<details><summary><b>69 more rows, all settled</b></summary>
 
 | Id | Missing input | Who is hurt | Where it now comes from | Section | Status |
 |---|---|---|---|---|---|
@@ -511,6 +513,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P79 | Two rows of the table of worst cases fit one deal. Do I add them? | Implementer | No. The worst of all of them, once | [805] | settled |
 | P80 | Half of what a friend bought comes back. Which units does the independent price test? | Implementer | Those that stay away, as a sale of their own | [317], [403] | settled |
 | P81 | A friend sells to us twice in one day. Vega offers as many units as one of the two deals. Does that price test both? | Implementer | Only as many units as Vega has, the earlier deal first | [401], [403] | settled |
+| P83 | One friend sells the group water, and another one buys it. What does the third answer say about it? | Implementer | Nothing, because both deals go. A friend's low price is replaced only for what was used, lost or sold to others | [602] | settled |
 
 </details>
 
@@ -644,9 +647,12 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E21 | A gain on what a friend sold back, `close` and `flow` | It is "at most" | Both take it for certain. Vega pays 10 cr for water that cost 30 cr. A friend buys 10 crates for 100 cr and sells them back for 60 cr. Both say +20 cr and `pays`, though the shop has −20 cr without the friend | [607], [317] | settled, needs code |
 | E22 | Several open items for one purpose, `close` and `flow` | They are turned together, in rounds | Both turn one at a time and add up what each changes. In `flow`, 90 plates for 9 cr, typed at once, give the shop −50 cr at worst. Typed in two halves they give +22.90 cr, and it `pays`. Ten water that a friend sold for 10 cr go to Vega for 50 cr, and that sale has no record. Others ask 60 cr, so the worst is 50 − 60 = −10 cr. `flow` says −50 cr. The shop bought ten water for 100 cr, and bids would bring 40 cr. A receipt says that they brought 50 cr, but not when. So they are sold with a loss of 50 cr, or still there and worth 60 cr less. `close` says −110 cr | [805] | settled, needs code |
 | E23 | A purchase that undid a sale which nobody can show, `flow` | Without that sale it undoes the next one | It undoes nothing then. The shop sells ten crates that cost 80 cr for 200 cr and buys ten back for 250 cr, so it has −50 cr. With a typed sale for 250 cr in front, `flow` is sure of +120 cr | [805], [317] | settled, needs code |
-| E24 | Goods that a friend sold too cheap, `close` | They cost the independent ask in every case, and without an ask they have no limit | The same in `flow`. `close` asks for it only if the goods were sold or used for a purpose, and forgets it if they were wasted, are missing or were not counted, or if their sale names no purpose and nobody else offers them. A friend sells the shop ten water for 10 cr, others ask 100 cr, and guests pay 20 cr. If the water is gone, the shop has 20 − 100 = −80 cr at worst. `close` is sure of +10 cr | [607], [805] | settled, needs code |
+| E24 | Goods that a friend sold too cheap, `close` | They cost the independent ask in every case, and without an ask they have no limit | The same in `flow`. `close` asks for it only if the goods were sold or used for a purpose, and forgets it if they were wasted, are missing or were not counted, or if their sale names no purpose and nobody else offers them. A friend sells the shop ten water for 10 cr, others ask 100 cr, and guests pay 20 cr. If the water is gone, the shop has 20 − 100 = −80 cr at worst. `close` is sure of +10 cr, and its third answer ([602]) has the same hole | [607], [805] | settled, needs code |
 | E25 | A sale that has no time, or that is back because nobody can show what undid it, `close` and `flow` | Its goods cost the independent ask if they came without a price, or if a friend sold them too cheap | Both take what the books say, or nothing. Guests pay the shop 20 cr. Ten water without a price go to Vega for 50 cr, and nobody noted the day. Others ask 100 cr, so the worst is 20 + 50 − 100 = −30 cr. Both are sure of 20 to 70 cr | [805], [607] | settled, needs code |
 | E26 | The only purchase of some goods, without a record or without a time, `close` and `flow` | Without it they came in without a price. With it they came from the purpose that bought them | Both keep its price if the pool holds nothing without it. Somebody types that the shop bought ten water for 1 cr, and the shop sells them for 50 cr. Others ask 60 cr, so the worst is −10 cr. Both are sure of +49 cr. If the purchase has no time and the water is wasted, both forget who had bought it | [805], [203], [607] | settled, needs code |
+| E27 | The third answer, for goods without a price or from a friend that go to a friend or a stranger, `close` | The sale goes with its cost. Only what that cost is above other bids stays | It takes the cost once more. Ten water without a price go to a friend for 80 cr. Others ask 60 cr and bid 40 cr, so at worst 60 − 40 = 20 cr stay. `close` says 60. If a friend had sold that water for 10 cr and a stranger buys it, the worst is 0 cr, and `close` says −50 cr | [602], [805] | settled, needs code |
+| E28 | Goods that a friend brought in shortly before the end and nobody counted, `close` | At worst they are gone and still owed | It takes one of the two. On day 6 a friend brings ten water for 10 cr. The assets are 1,010 cr, and 990 at worst. `close` says 1,000. If somebody counts and finds none, it says 990 | [805] | settled, needs code |
+| E29 | A friend's low price shortly before the end, `close` | At worst the group owes the rest of the price, once the goods are sold, used or lost | Nothing is said. On day 6 a friend sells ten water for 10 cr, others ask 60 cr, and Vega pays 50 cr. The assets are 1,040 cr, and 990 at worst. `close` is sure of 1,040 | [805], [403] | settled, needs code |
 
 <details><summary><b>100 more rows, all settled</b></summary>
 

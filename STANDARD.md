@@ -1800,7 +1800,7 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price. If nobody else offers it, the third answer is open.
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others. If nobody else offers it, the third answer is open.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
@@ -1815,6 +1815,8 @@ flowchart LR
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no. They are the same if there was no such sale, but a friend asked 3 cr for fuel that Vega sells for 17 cr: 12 + 3 − 17 = −2 cr.
 
 > **Example, old stock for a friend.** 10 plates cost 80 cr, and bids would bring 10 cr for them. A friend pays 80 cr. The sale brings 80 − 80 = 0 cr. The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss. If others bid 1 cr each for only 4 of them, 4 × 8 − 4 × 1 = 28 cr stay. If nobody else bids, nothing stays.
+
+> **Example, from friend to friend.** A friend sells Lantern 10 water for 10 cr, and another friend pays 80 cr for them: 80 − 10 = +70 cr. Without both deals there was no water, and the third answer is 0. If Vega buys them for 50 cr, the third answer counts the 60 cr that others ask: 50 − 60 = −10 cr.
 
 | The week of [607], cut by place | Came back, cr | Used, cr | Result, cr |
 |---|---:|---:|---:|
@@ -2285,7 +2287,7 @@ flowchart TD
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
 3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
-4. Do the same with all open items together, once all at their worst and once all at their best, in the rounds of (11). A thing can be lost only once: together its open items take at most its carrying amount.
+4. Do the same with all open items together, once all at their worst and once all at their best, in the rounds of (11). A thing can be lost only once: together its open items take at most its carrying amount. What the group may owe for it comes on top.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
 7. Unexplained cash and dealings with related or unknown parties are printed at any size.
@@ -2326,7 +2328,7 @@ flowchart LR
 | What a related or unknown party owes the group or holds for it, as far as nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing, even if the goods are back | All of it comes |
 | A customer that the game does not run holds money of the group at the close, or gets some by the cutoff: a loan, an advance, or what the group paid for a right or a share | What it paid since it got that money, and within the idle limit ([318]) before that, came out of it, up to its sum and the earliest sale first. These sales brought nothing, and that money does not come back | It paid with money of its own |
 | Aid in credits to a customer that the game does not run, less than the idle limit ([318]) before or after it paid for something | It paid with that money, the earliest sale first. The sale brought nothing, and the aid cost nothing | It paid with money of its own |
-| What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
+| What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]). A friend's low price counts once the goods are sold, used or lost | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry, correction ([204]) or result without a record, or that somebody only asserts | It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since | It happened |
 | Entry that names no purpose and gets none from [607] (5), in the time for which a purpose is judged ([607] (8)): by a pilot ([108]) who then also worked for it, or of goods that came from it | It was for that purpose, if that makes the answer worse | It was for that purpose, if that makes the answer better |
 | Two entries with the same receipt that differ in nothing but id, time or purpose | The later one did not happen | Both happened |
@@ -2374,6 +2376,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 | A friend owes for what is back | +40 | −60 | open | The result |
 | Sold on the last day | +420 | −80 | open | The result |
 | A dear ship for one night | +300 | −110 | open | Assets less debts |
+| A cheap ship for one day | +270 | −220 | open | Assets less debts |
 | A pilot for one night | +300 | −200 | open | Assets less debts |
 | Nobody bids | +50 | −50 | open | Assets less debts |
 | An input without a price | +40 | +10 | yes, at both ends | The shop |
@@ -2428,11 +2431,13 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 </details>
 
-<details><summary><b>It came at the last moment</b>: 3 cases</summary>
+<details><summary><b>It came at the last moment</b>: 4 cases</summary>
 
 > **Example, sold on the last day.** On day 7 a friend buys a hauler that cost 80 cr for 500 cr and promises to pay. The books show a gain of 500 − 80 = 420 cr and a claim of 500 cr. At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.
 
 > **Example, a dear ship for one night.** Lantern has 100 cr and owes 300 cr. On day 7 a friend pays 500 cr in cash for a hauler that Vega would have bought for 90 cr. The assets are 100 + 500 = 600 cr, and 600 − 300 = +300 cr. At worst 500 − 90 = 410 cr go back, and 300 − 410 = −110 cr. A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.
+
+> **Example, a cheap ship for one day.** Lantern has 100 cr and owes 300 cr. On day 7 a friend sells it a hauler for 10 cr, and Vega buys that hauler for 480 cr. Others ask 500 cr for such ships. The assets are 100 − 10 + 480 = 570 cr, and 570 − 300 = +270 cr. At worst the friend still wants the rest of the price, 500 − 10 = 490 cr, and 270 − 490 = −220 cr.
 
 > **Example, a pilot for one night.** Lantern has 100 cr and owes 300 cr. On day 7 `pilot-7` joins with 500 cr, and the assets are 100 + 500 = 600 cr. At worst the pilot leaves after the report and takes the money along. Then 100 − 300 = −200 cr. The same goes for 500 cr that a friend pays as insurance.
 

@@ -1378,7 +1378,7 @@ class Examples(Text):
                  f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
                  f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
                  "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
-        self.row("805", "What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403])",
+        self.row("805", "What came within the idle limit ([318]) before the end, or after it up to the cutoff to pay a claim: all that anybody paid in ([312]), also who joined, and all that a related or unknown party paid or gave up beyond independent prices ([403]). A friend's low price counts once the goods are sold, used or lost",
                  "It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
@@ -2151,6 +2151,15 @@ class Examples(Text):
                  f"If others bid {bids // 10} cr each for only {wanted} of them, {wanted} × {cost // 10} − {wanted} × {bids // 10} = {wanted * cost // 10 - wanted * bids // 10} cr stay. If nobody else bids, nothing stays.")
         self.has("602", "Units that nobody else bids for leave with all of their cost.", "If nobody else offers it, the third answer is open.")
 
+    def test_602_from_friend_to_friend(self):
+        asked, resold, vega, fair = 10, 80, 50, 60
+        without = lambda buyer: 0 if buyer == "friend" else at_worst([("independent", vega, None)], [("related", asked, fair)])
+        self.assertEqual([without("friend"), without("vega")], [0, -10])
+        self.has("602", "What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others.")
+        self.has("602", f"A friend sells Lantern 10 water for {asked} cr, and another friend pays {resold} cr for them: {resold} − {asked} = {up(resold - asked)} cr. "
+                 f"Without both deals there was no water, and the third answer is {without('friend')}. "
+                 f"If Vega buys them for {vega} cr, the third answer counts the {fair} cr that others ask: {vega} − {fair} = {up(without('vega'))} cr.")
+
     def test_602_a_cut_by_place_has_the_total_of_the_purposes(self):
         water, run, watch, loose, sales, bonus = 42, 35, 20, 11, 60, 5
         self.row("602", "Aurora", sales, f"{water} + {loose} = {water + loose}", f"{sales} − {water + loose} = {sales - water - loose}")
@@ -2770,6 +2779,15 @@ class Examples(Text):
                  f"The assets are {held} + {paid} = {held + paid} cr, and {held + paid} − {owed} = {up(net)} cr. "
                  f"At worst {paid} − {bid} = {above} cr go back, and {net} − {above} = {up(net - above)} cr. "
                  "A promise on day 7 that is paid on day 8, before the cutoff, changes nothing in that.")
+
+    def test_805_a_cheap_ship_for_one_day(self):
+        held, owed, asked, brings, fair = 100, 300, 10, 480, 500
+        assets, rest = held - asked + brings, fair - asked
+        self.assertLess(assets - owed - rest, 0)
+        self.has("805", f"Lantern has {held} cr and owes {owed} cr. On day 7 a friend sells it a hauler for {asked} cr, and Vega buys that hauler for {brings} cr. Others ask {fair} cr for such ships. "
+                 f"The assets are {held} − {asked} + {brings} = {assets} cr, and {assets} − {owed} = {up(assets - owed)} cr. "
+                 f"At worst the friend still wants the rest of the price, {fair} − {asked} = {rest} cr, and {assets - owed} − {rest} = {up(assets - owed - rest)} cr.")
+        self.has("805", "A thing can be lost only once: together its open items take at most its carrying amount. What the group may owe for it comes on top.")
 
     def test_805_nobody_bids(self):
         held, plates, owed = 100, 100, 150
