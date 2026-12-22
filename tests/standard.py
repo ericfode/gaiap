@@ -2431,6 +2431,28 @@ class Examples(Text):
                  f"If the friend's price is worth nothing, it made 0 − {cost} = {up(-cost)} cr. If there was no sale, it made 0 cr. At worst it is {up(min(histories))} cr. "
                  f"To add both would count the same {price} cr twice: {shown} − {price} − {shown} = {up(added)} cr.")
 
+    def test_805_a_purchase_that_nobody_can_show(self):
+        def cost(steps):
+            units, held, costs = 0, 0, []
+            for kind, amount, paid in steps:
+                if kind == "in":
+                    units, held = units + amount, held + paid
+                else:
+                    costs.append(round_alone(held * amount, units))
+                    units, held = units - amount, held - costs[-1]
+            return costs
+
+        old, more, cheap, sold, price = 10, 90, 9, 10, 50
+        shown, worst = cost([("in", old, old * 1000), ("in", more, cheap * 100), ("out", sold, 0)])[0], cost([("in", old, old * 1000), ("out", sold, 0)])[0]
+        self.assertEqual((shown, worst), (1090, 10000))
+        self.has("805", f"The shop holds {old} plates that cost {old * 10} cr. Somebody books {more} more for {cheap} cr, without a record. "
+                 f"Now ten plates cost {sold} × {old * 10 + cheap} ÷ {old + more} = {exact(shown)} cr, and the shop sells ten for {price} cr: {price} − {exact(shown)} = +{exact(price * 100 - shown)} cr. "
+                 f"At worst that purchase did not happen, and they cost {worst // 100} cr: {price} − {worst // 100} = {up(price - worst // 100)} cr. The verdict of the shop is unknown, whatever purpose the purchase names.")
+        row = next(row for head, rows in tables(self.rules["805"]) if head[0] == "Open item" for row in rows if row[0].startswith("Entry, correction"))
+        self.assertIn("It did not happen. Work out again what left its pools later ([303]), without it.", row[1])
+        dear, brings = [("in", 10, 10000), ("out", 10, 0), ("in", 10, 1000), ("out", 10, 0)], 3000
+        self.assertEqual([brings - cost(dear)[-1], brings - cost(dear[:1] + dear[2:])[-1]], [2000, -2500])
+
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
         self.assertEqual(for_use(ask, related=back)[0], ask)
@@ -2487,7 +2509,7 @@ class Examples(Text):
         worst = lambda counted: (cash if counted else 0) - loan
         self.assertEqual([worst(True), worst(False)], [-200, -300])
         self.row("805", "Entry, correction ([204]) or result without a record, or that somebody only asserts",
-                 "It did not happen. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
+                 "It did not happen. Work out again what left its pools later ([303]), without it. Of an opening, every debt was there, and of the assets only the money that was counted since", "It happened")
         self.has("805", f"The first entry of the books names {cash} cr, a hauler of {ship} cr and a loan of {loan} cr. No record stands behind it, and later somebody counts the {cash} cr. "
                  f"The books show {cash} + {ship} − {loan} = {cash + ship - loan} cr. At worst there was no hauler, and the loan is real: {cash} − {loan} = {up(worst(True))} cr.")
 
