@@ -423,6 +423,32 @@ The share is never smaller than the amount. If so much came back that less than 
 | `purposes` | `status` is `started`, `stopped` or `continued`. `lines` have the `effect` of each line on the result, and its `parts`. `made` has `costPerUnit` and `timePerUnit`. `folded` names lists that one of the reports had cut |
 | `findings` | `status`: `new` `gone` `still`, or `not-listed-before` and `not-listed-after` if a report had cut its list. `rest` marks the row for all small ones of a kind |
 
+## gaiap-report/1
+
+`gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]`. The page for the one who decides what every ship does. [The report](report.md) explains every field and rule and reads one week aloud. This is the same week, shortened. The [whole page](../examples/manager/plates/week-1.json) and [its text](../examples/manager/plates/week-1.txt) lie beside it.
+
+```json
+{"format":"gaiap-report/1","entity":"lantern","source":"books","epoch":"s1","period":{"fromMs":"1793577600000","toMs":"1794182400000","knownByMs":"1794182400000"},"turnMs":"604800000",
+ "trust":{"status":"sound","share":"0","limit":"100","gaps":"0","moved":"240000"},
+ "result":{"status":"sound","result":"70000","repeats":"70000","once":"0","before":null,"credits":{"start":"200000","received":"120000","paid":"120000","unexplained":"0","end":"200000","setAside":"0","reserve":"200000","free":"0"}},
+ "went":{"credits":{"in":{"rows":[{"source":"sales","item":"plate","job":"sell-plates","amount":"120000","count":"1"}],"rest":null}}},
+ "jobs":{"status":"sound","usual":[{"kind":"hauler","ships":"2","hoursMs":"288000000","ofMs":"1238400000","result":"60000","perHour":"750"}],
+  "rows":[{"id":"sell-plates","received":"120000","spent":"20000","lost":"0","gave":{"rows":[],"rest":null},"kept":"0","books":"70000","result":"40000","perHour":"1000","usual":"750","above":"10000","verdict":"earns","reason":"above-usual",
+    "took":{"rows":[{"from":"smelt","item":"plate","place":"foundry","units":"100","cost":"30000","price":"60000","source":"outside"}],"rest":null}}],"rest":null},
+ "crafts":{"adds":"14000","saves":"30000"},
+ "levers":{"rows":[{"kind":"open","name":"open plate aurora at 12.00","units":"100","adds":"50000","per":"turn","once":"0","needs":{"credits":"70000","ships":[{"kind":"hauler","ships":"1","idle":"1","from":[],"buy":"0"}]},"ends":"bid"}],
+  "plan":{"levers":[{"lever":"open plate aurora at 12.00","units":"100","of":"100","adds":"50000","per":"turn"}],"adds":"50000","once":"0","result":"120000"}},
+ "ask":{"rows":[{"kind":"no-result","says":"Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.","worth":null}]}}
+```
+
+| Rule | |
+|---|---|
+| Sections | `trust` `result` `went` `jobs` `crafts` `stock` `stuck` `levers` `wheel` `ask` `checks`, always all of them |
+| Lists | `rows` in falling order, and `rest` with the `count` and the sums of what is not shown. 25 rows without `--rows`. If a list is cut, the largest amounts above and below zero stay |
+| Estimates | Every price names its `source`, or `from`, or stands in `evidence`. A price that nobody knows is `null`, and a row of `ask` says so |
+| `status` | `sound` or `unsure`, the same on every section with results |
+| `checks` | Nine sums, each with a `left` and a `right`. If one does not hold, the program names it and prints no page |
+
 ## gaiap-wheel/1
 
 `gaiap wheel JOURNAL.ndjson POLICY.json`. The rules behind each field, with worked cases: [wheel](wheel.md). `turns` go from the oldest to the newest, at most 60. Lists show 25 rows, the largest first. `rest` has the `count` and the `amount` of the others.

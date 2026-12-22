@@ -1,0 +1,191 @@
+{
+ "format":"gaiap-report/1",
+ "entity":"pilot-1",
+ "source":"books",
+ "epoch":"s1",
+ "period":{"fromMs":"1793577600000","toMs":"1794182400000","knownByMs":"1794182400000"},
+ "turnMs":"604800000",
+ "trust":{
+  "status":"sound",
+  "share":"0",
+  "limit":"100",
+  "gaps":"0",
+  "credits":{"found":"0","missing":"0"},
+  "goods":{"found":"0","missing":"0"},
+  "unknown":"0",
+  "moved":"200000",
+  "counted":[{"what":"credits","books":"80000","counted":"80000","firstMs":"1794182400000","lastMs":"1794182400000"},{"what":"goods","books":"0","counted":"0","firstMs":"1794182400000","lastMs":"1794182400000"}],
+  "failing":[]
+ },
+ "result":{
+  "status":"sound",
+  "result":"40000",
+  "repeats":"40000",
+  "once":"0",
+  "before":null,
+  "more":null,
+  "credits":{"start":"40000","received":"120000","paid":"80000","unexplained":"0","end":"80000","setAside":"0","reserve":"0","free":"80000"},
+  "owns":{"start":"110000","result":"40000","owners":"0","unexplained":"0","end":"150000"},
+  "stock":{"cost":"0","brings":"0","unknown":"0"}
+ },
+ "went":{
+  "credits":{"in":{"rows":[{"source":"sales","item":"ore","job":"mine","amount":"120000","count":"10"}],"rest":null},"out":{"rows":[{"job":"mine","use":"fuel","item":null,"amount":"80000","count":"10"}],"rest":null}},
+  "goods":[{"item":"ore","start":"0","in":{"rows":[{"source":"mined","job":"mine","units":"600"}],"rest":null},"between":{"rows":[],"rest":null},"out":{"rows":[{"use":"sold","job":"mine","units":"600"}],"rest":null},"end":"0"}]
+ },
+ "jobs":{
+  "status":"sound",
+  "usual":[{"kind":"hauler","ships":"1","hoursMs":"576000000","ofMs":"604800000","result":"40000","perHour":"250"}],
+  "rows":[
+   {
+    "id":"mine",
+    "title":"Mine ore",
+    "parent":null,
+    "aim":"earn",
+    "ships":[{"kind":"hauler","ships":"1","hoursMs":"576000000"}],
+    "pilots":"1",
+    "hoursMs":"576000000",
+    "received":"120000",
+    "receivedFor":[{"what":"ore","amount":"120000"}],
+    "spent":"80000",
+    "spentOn":[{"what":"fuel","amount":"80000"}],
+    "lost":"0",
+    "lostBy":[],
+    "lostGoods":[],
+    "gave":{"rows":[],"rest":null},
+    "took":{"rows":[],"rest":null},
+    "kept":"0",
+    "books":"40000",
+    "result":"40000",
+    "perHour":"250",
+    "usual":"250",
+    "above":"0",
+    "plan":[],
+    "goals":[],
+    "trip":{"count":"10","hoursMs":"57600000","result":"40000","each":"4000","steps":[{"place":"foundry","what":"fuel","as":"spent","afterMs":"0","amount":"-80000","each":"-8000"},{"place":"foundry","what":"ore","as":"received","afterMs":"57600000","amount":"120000","each":"12000"}]},
+    "trips":{
+     "rows":[
+      {"id":"trip-1","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-10","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-2","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-3","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-4","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-5","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-6","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-7","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-8","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"},
+      {"id":"trip-9","ship":"ship:hauler-1","hoursMs":"57600000","received":"12000","spent":"8000","gave":"0","took":"0","lost":"0","kept":"0","result":"4000"}
+     ],
+     "rest":null,
+     "apart":"0"
+    },
+    "whole":null,
+    "verdict":"earns",
+    "reason":"above-usual"
+   }
+  ],
+  "rest":null
+ },
+ "crafts":{"status":"sound","adds":null,"saves":null,"unknown":"0","rows":[],"rest":null},
+ "stock":{"rows":[],"rest":null},
+ "stuck":{"ships":[],"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
+ "levers":{
+  "status":"sound",
+  "rows":[
+   {
+    "kind":"open",
+    "name":"open plate aurora at 12.00 with new ships",
+    "says":"sell 60 more plates at Aurora for 12.00 each. Buy 60 plates at Foundry for it. It takes 1 more hauler, and nobody knows the price. It needs 520.00 for goods and fees first, and ends when the bid is filled.",
+    "job":null,
+    "item":"plate",
+    "place":"aurora",
+    "units":"60",
+    "adds":"20000",
+    "per":"turn",
+    "once":null,
+    "needs":{"credits":"52000","ships":[{"kind":"hauler","ships":"1","idle":"0","from":[],"buy":"1"}]},
+    "hoursMs":"115200000",
+    "perHour":"625",
+    "ends":"bid",
+    "after":[],
+    "shares":[{"lever":"move mine to plate aurora at 12.00","what":"bid"}],
+    "evidence":[
+     {"what":"bid","item":"plate","place":"aurora","units":"60","amount":"72000"},
+     {"what":"ask","item":"fuel","place":"foundry","units":"32","amount":"-16000"},
+     {"what":"ask","item":"plate","place":"foundry","units":"60","amount":"-36000"},
+     {"what":"carry-plates","item":"plate","place":"aurora","units":"60","amount":"0"}
+    ]
+   },
+   {
+    "kind":"move",
+    "name":"move mine to plate aurora at 12.00",
+    "says":"take hauler-1 off Mine ore for 32 hours, which earned 80.00 there, and sell 60 more plates at Aurora for 12.00 each. Buy 60 plates at Foundry for it. It needs 520.00 for goods and fees first, and ends when the bid is filled.",
+    "job":"mine",
+    "item":"plate",
+    "place":"aurora",
+    "units":"60",
+    "adds":"12000",
+    "per":"turn",
+    "once":"0",
+    "needs":{"credits":"52000","ships":[{"kind":"hauler","ships":"1","idle":"0","from":[{"job":"mine","ships":"1"}],"buy":"0"}]},
+    "hoursMs":"115200000",
+    "perHour":"375",
+    "ends":"bid",
+    "after":[],
+    "shares":[{"lever":"open plate aurora at 12.00 with new ships","what":"bid"}],
+    "evidence":[
+     {"what":"bid","item":"plate","place":"aurora","units":"60","amount":"72000"},
+     {"what":"ask","item":"fuel","place":"foundry","units":"32","amount":"-16000"},
+     {"what":"ask","item":"plate","place":"foundry","units":"60","amount":"-36000"},
+     {"what":"carry-plates","item":"plate","place":"aurora","units":"60","amount":"0"},
+     {"what":"job","item":"mine","place":null,"units":null,"amount":"-8000"}
+    ]
+   }
+  ],
+  "rest":null,
+  "plan":{"levers":[{"lever":"move mine to plate aurora at 12.00","units":"60","of":"60","adds":"12000","per":"turn"}],"adds":"12000","once":"0","result":"52000"}
+ },
+ "wheel":{
+  "turns":[
+   {
+    "fromMs":"1793577600000",
+    "toMs":"1794182400000",
+    "verdict":"unknown",
+    "reason":"first",
+    "missing":[],
+    "received":{"amount":"120000","rows":[{"line":"goods","item":"ore","place":"foundry","units":"600","amount":"120000"}],"rest":null},
+    "paid":{"amount":"80000","rows":[{"line":"fuel","item":null,"place":"foundry","units":null,"amount":"80000"}],"rest":null},
+    "stock":{"amount":"0","rows":[],"rest":null},
+    "lost":{"amount":"0","rows":[],"rest":null},
+    "left":"40000",
+    "once":{"amount":"0","rows":[],"rest":null},
+    "outside":{"amount":"0","rows":[],"rest":null},
+    "putIn":{"amount":"0","own":"0","saved":"0","pushed":"0","unpaid":"0","ready":"0","rows":[]},
+    "paidOut":"0",
+    "kept":{"amount":"40000","credits":"40000","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
+    "hoursMs":"576000000",
+    "more":null,
+    "payback":null,
+    "forecast":null,
+    "holdsBack":{"by":"ships","item":"plate","place":"aurora","units":"60","each":"1200","gets":"867","way":"carry-plates","ship":"hauler","idle":"0"},
+    "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"0"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
+    "idle":[],
+    "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
+   }
+  ],
+  "loops":[],
+  "target":null,
+  "lots":[]
+ },
+ "ask":{"rows":[{"kind":"no-price","says":"Nobody knows what a hauler costs. 1 more hauler would add 200.00 a week.","worth":null,"place":null,"names":["hauler"],"sinceMs":null,"whom":[]}],"rest":null},
+ "checks":[
+  {"says":"The jobs together earned what you earned","left":"40000","right":"40000"},
+  {"says":"What one job gives, another takes at the same price","left":"0","right":"0"},
+  {"says":"Above and below the usual hour cancel out","left":"0","right":"0"},
+  {"says":"Credits at the start, in, out and unexplained make the credits at the end","left":"80000","right":"80000"},
+  {"says":"What you owned, earned, shared out and cannot explain makes what you own","left":"150000","right":"150000"},
+  {"says":"Goods at the start, in and out make the goods on the shelves and in service","left":"0","right":"0"},
+  {"says":"The shelves cost what their trail says","left":"0","right":"0"},
+  {"says":"What nobody can explain is the same in the trail","left":"0","right":"0"},
+  {"says":"The plan uses nothing twice","left":"0","right":"0"}
+ ]
+}

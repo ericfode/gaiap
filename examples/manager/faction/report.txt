@@ -1,0 +1,60 @@
+Lantern, 2 to 9 November 2026.
+
+35,728.85 earned this week. Without 87,150.00 that need not come again it would be 122,878.85. There is no
+earlier week to compare with.
+240,000.00 in the purse, 34,510.40 more than at the start. 120,000.00 is free above your reserve of
+120,000.00.
+5,904,600.00 is what you own at cost, 34,510.40 more than at the start.
+You can rely on this page. 1,218.45 in credits is missing, and nobody knows why. That is 0.13% of all that
+moved, and up to 1.00% is fine.
+
+WHERE THE CREDITS WENT
+  493,545.85 came in: 214,842.75 for plates, 61,296.80 for rooms, 61,211.30 for fares, 40,020.00 for parcels,
+  36,800.00 for bar and 79,375.00 for other things.
+  457,817.00 went out: 146,012.35 for fuel, 76,800.00 for ore, 60,474.65 for fees, 49,800.00 for freighters,
+  32,140.00 for upkeep and 92,590.00 for other things.
+
+WHAT EACH JOB EARNED
+   84,082.35  Exchange   65 haulers     7.97 an hour, 0.94 above the usual hour
+              That counts 12,450.00 for 1 lost hauler.
+   21,306.15  Freight    52 freighters  2.50 an hour, 5.85 above the usual hour
+   12,676.60  Guests     38 liners      2.23 an hour
+   10,478.65  Salvage    22 cutters     2.98 an hour
+   10,227.35  Deep ice   30 drillers    2.99 an hour
+   -3,000.00  Vega       6 haulers      -3.03 an hour, 10.06 below the usual hour
+  -24,900.00  Guard      29 corvettes   -5.44 an hour
+              212 trips escorted for 117.45 each, the goal was 200.
+              That counts 24,900.00 for 1 lost corvette.
+  -75,142.25  Outer run  48 freighters  -9.97 an hour, 6.61 below the usual hour
+              That counts 49,800.00 for 2 lost freighters.
+  Goods that one job hands to the next count at what they would have cost outside.
+  What an hour usually earned: corvette -5.44, cutter 2.98, driller 2.99, freighter -3.35, hauler 7.03 and
+  liner 2.23.
+  At work, of 168 hours: corvette 158, cutter 160, driller 114, freighter 161, hauler 163 and liner 150.
+
+DO WE CRAFT AT A LOSS?
+  No. 19,200 plates at Foundry added 33,280.00: they bring 122,880.00, the ore in them would have brought
+  76,800.00, and the fees were 12,800.00.
+
+WHAT STANDS IDLE
+  26 haulers without work, for 7 days each.
+
+WHAT TO DO NEXT
+  1. +75,142.25 a week: stop Outer run. It lost 75,142.25, 49,800.00 of it with 2 lost freighters. That frees
+     46 freighters.
+  2. +21,120.00 a week: sell 7,200 more plates at Aurora for 9.10 each. Buy 14,400 ore at Quarry for it. Send
+     24 idle haulers. It needs 44,400.00 for goods and fees first, and ends when the bid is filled.
+  3. +15,600.00 a week: sell 4,800 more fares at Borealis for 9.25 each. Take 40 freighters from Outer run
+     once you stop it. It needs 28,800.00 for goods and fees first, and ends when the bid is filled.
+  4. +3,000.00 a week: stop Vega. It lost 3,000.00. That frees 6 haulers.
+  Do 1, 2, 3 and 4. Together: +114,862.25 a week. This week would have ended at 150,591.10 instead of
+  35,728.85.
+
+DOES IT GROW BY ITSELF?
+  Nobody can say yet: this is the first week. 35,728.85 was left over.
+  Ships without work hold you back: 26 haulers stand idle while a bid for 7,200 more plates at Aurora waits.
+  Second Foundry costs 480,000.00, and 120,000.00 of it is saved. The rest takes 11 more weeks like this one,
+  if nothing else is bought.
+
+WHAT TO FIND OUT FIRST
+  1,218.45 is missing at Treasury. Nobody had counted there before. Who took it, or which record is missing?

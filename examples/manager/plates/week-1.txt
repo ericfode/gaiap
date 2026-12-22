@@ -1,34 +1,42 @@
 Lantern, 2 to 9 November 2026.
 
-700.00 earned in this week. All of it can come again. There is no earlier week to compare with.
+700.00 earned this week. All of it can come again. There is no earlier week to compare with.
 2,000.00 in the purse, as much as at the start. Nothing is free above your reserve of 2,000.00.
 6,100.00 is what you own at cost, 700.00 more than at the start.
-You can rely on this page. Everything was counted at the end, and nothing is missing.
+You can rely on this page. Everything was counted, and nothing is missing.
 
 WHERE THE CREDITS WENT
   1,200.00 came in for plates.
-  700.00 went into a hauler, 400.00 into fuel, 100.00 into fees.
+  1,200.00 went out: 700.00 for a hauler, 400.00 for fuel and 100.00 for fees.
 
 WHAT EACH JOB EARNED
-  400.00  Sell plates at Aurora  1 hauler   10.00 an hour, 2.50 above the usual hour
-  200.00  Bring ore to Foundry   1 hauler    5.00 an hour, 2.50 below the usual hour
+  400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above the usual hour
+  200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below the usual hour
   100.00  Make plates            no ships
   Goods that one job hands to the next count at what they would have cost outside.
   A hauler usually earned 7.50 an hour. It was at work for 40 of 168 hours.
 
 DO WE CRAFT AT A LOSS?
-  No. Making 100 plates at Foundry added 140.00: they bring 560.00, the ore would have brought 320.00, the fees were 100.00.
+  No. 100 plates at Foundry added 140.00: they bring 560.00, the ore in them would have brought 320.00, and
+  the fees were 100.00. Buying them would have cost 300.00 more.
 
 WHAT STANDS IDLE
   1 hauler without work: hauler-3, for 8 hours.
 
 WHAT TO DO NEXT
-  1. +500.00 a week: sell 100 more plates to Vega at Aurora, from ore you buy at Foundry. Send hauler-3. It needs 700.00 until the plates are sold, and ends when the bid is filled.
-  2. +300.00 a week: or take hauler-1 off Bring ore to Foundry for it. It needs the same bid as 1.
-  Do 1. Together: +500.00 a week.
+  1. +500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Send
+     hauler-3. It needs 700.00 for goods and fees first, and ends when the bid is filled. It needs the same
+     bid as 2.
+  2. +300.00 a week: take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell
+     100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It needs 700.00 for goods and
+     fees first, and ends when the bid is filled. It needs the same bid as 1.
+  Do 1. This week would have ended at 1,200.00 instead of 700.00.
 
 DOES IT GROW BY ITSELF?
-  Nobody can say yet: this is the first week. 700.00 was left over, and all of it went into a hauler. Ships hold you back.
+  Nobody can say yet: this is the first week. 700.00 was left over.
+  700.00 went into a hauler. Ships hold you back: a bid for 100 more plates at Aurora waits.
+  Second smelter costs 4,000.00, and nothing of it is saved. The rest takes 6 more weeks like this one, if
+  nothing else is bought.
 
 WHAT TO FIND OUT FIRST
-  Nobody recorded plates-sold for Sell plates at Aurora. The goal is 100.
+  Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.

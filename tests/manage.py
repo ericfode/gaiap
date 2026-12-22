@@ -122,12 +122,12 @@ def whole(value):
     return None if value is None else int(value)
 
 
-def laid(node, room=170, pad=""):
-    text = json.dumps(node, ensure_ascii=False)
+def laid(node, room=300, pad=""):
+    text = json.dumps(node, ensure_ascii=False, separators=(",", ":"))
     if len(pad) + len(text) <= room or not isinstance(node, (dict, list)) or not node:
         return text
     more = pad + " "
-    parts = [f"{json.dumps(key)}: {laid(value, room, more)}" for key, value in node.items()] if isinstance(node, dict) else [laid(value, room, more) for value in node]
+    parts = [f"{json.dumps(key)}:{laid(value, room, more)}" for key, value in node.items()] if isinstance(node, dict) else [laid(value, room, more) for value in node]
     return "{["[isinstance(node, list)] + "\n" + ",\n".join(more + part for part in parts) + "\n" + pad + "}]"[isinstance(node, list)]
 
 
@@ -348,6 +348,19 @@ class Finished(unittest.TestCase):
             self.same(EXAMPLES / "manager" / name, text)
         shown = f"```text\n{brief(plates['plates/week-1'])}```"
         self.same(GUIDE, re.sub(r"```text\n.*?```", lambda _: shown, GUIDE.read_text(), count=1, flags=re.S))
+
+    def test_the_guide_explains_every_field(self):
+        names, seen = set(re.findall(r"`(\w+)`", GUIDE.read_text())), set()
+
+        def look(node):
+            for key, value in node.items() if isinstance(node, dict) else enumerate(node) if isinstance(node, list) else ():
+                seen.update([key] if isinstance(key, str) else [])
+                look({} if key == "wheel" else value)
+        for path in sorted((EXAMPLES / "manager").glob("*/*.json")):
+            if not path.name.startswith("policy"):
+                look(loaded(path))
+        self.assertGreater(len(seen), 100)
+        self.assertEqual(sorted(seen - names), [])
 
     def same(self, path, text):
         if WRITE:
