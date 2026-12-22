@@ -18,7 +18,7 @@ class Judge:
         self.page, self.twin, self.least, self.out, self.now = page, twin, rounding(twin), tables(twin), twin.period["toMs"]
         self.idle = int((twin.policy.get("limits") or {}).get("idleMs") or 7 * DAY)
         self.rest = min(self.idle, self.now - twin.period["fromMs"])
-        self.kinds, self.routes, self.found = {}, defaultdict(list), []
+        self.kinds, self.routes, self.found, self.vague = {}, defaultdict(list), [], set()
         for row in twin.rows.values():
             for cell in [cell for move in moves(row) for cell in (move.near, move.far)]:
                 if cell.lot and good(cell) and (code(cell) == "held:service" or spot(cell) == "plant"):
@@ -299,8 +299,11 @@ class Judge:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
             rank = max(self.out.last[one] for one in ((*way[:-1], sort) for sort in ("units", "cost", "unpriced")) if one in self.out.last)
-            if units > 2 + len(self.twin.entries) and cost > self.least and rank >= self.twin.start:
-                yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
+            if cost > self.least and rank >= self.twin.start:
+                if units > 2 + len(self.twin.entries):
+                    yield rank, item, False, self.twin.works[lot]["job"], place, units, cost
+                else:
+                    self.vague.add((item, self.station(place)))
 
 
 def followed(twin):
@@ -418,6 +421,8 @@ def differ(page, judge):
         for way, amount, since, loose in found:
             rows[way][side].append((amount, since, loose))
     for way, sides in rows.items():
+        if way[0] == "cheaper-source" and (way[4], judge.station(way[5])) in judge.vague:
+            continue
         one, other = (sorted(side, key=lambda row: (row[1] or 0, row[0] or 0)) for side in sides)
         near = lambda a, b: a[1] == b[1] and (a[0] is b[0] or a[0] is not None and b[0] is not None and abs(a[0] - b[0]) <= least + b[2])
         if len(one) != len(other) and max(row[0] or 0 for row in one + other) > 2 * least or len(one) == len(other) and not all(map(near, one, other)):

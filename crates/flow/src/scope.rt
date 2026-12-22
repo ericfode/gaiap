@@ -176,11 +176,10 @@ impl<'a> Scope<'a> {
             let m = self.entry(rank).moves[index];
             let missing = self.spot(m.to) == Spot::Gap;
             if missing == (self.spot(m.from) == Spot::Gap) { continue; }
-            let mut gap = Gap { m, root: Some((rank, index)), missing, back: false };
+            let mut gap = Gap { m, root: self.first(rank, m.from, m.to).or(Some((rank, index))), missing, back: false };
             if !m.clears.is_none() {
                 let ((entry, old), _) = root(self.journal, m.clears)?;
-                let same = |m: &Move| m.clears.is_none() && [(m.from, m.to), (m.to, m.from)].contains(&(old.from, old.to));
-                let root = self.ranks.get(&stem(self.journal, entry).id).and_then(|rank| self.entry(*rank).moves.iter().position(same).map(|index| (*rank, index)));
+                let root = self.ranks.get(&stem(self.journal, entry).id).and_then(|rank| self.first(*rank, old.from, old.to).or_else(|| self.first(*rank, old.to, old.from)));
                 let old = root.map(|(rank, index)| self.entry(rank).moves[index]).unwrap_or(*old);
                 let lost = self.spot(old.to) == Spot::Gap;
                 if lost != missing { gap = Gap { m: old, root, missing: lost, back: true }; }
@@ -188,6 +187,10 @@ impl<'a> Scope<'a> {
             self.gaps.insert((rank, index), gap);
         }
         Ok(())
+    }
+
+    fn first(&self, rank: usize, from: u32, to: u32) -> Option<(usize, usize)> {
+        self.entry(rank).moves.iter().position(|m| m.clears.is_none() && (m.from, m.to) == (from, to)).map(|index| (rank, index))
     }
 
     fn follow(&mut self, rank: usize) {

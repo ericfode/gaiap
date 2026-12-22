@@ -244,10 +244,11 @@ class World:
         place, item = self.shelf()
         units, cost = self.lift(place, item)
         lot = self.pick((*self.works, None))
-        self.doubt(self.say("gap", self.at(place, lot=lot), *self.pick(((f"cr {self.size(90)} {CASH} > equity:unidentified",), (f"cr {self.size(90)} equity:unidentified > {CASH}",),
+        lines = self.pick(((f"cr {self.size(90)} {CASH} > equity:unidentified",), (f"cr {self.size(90)} equity:unidentified > {CASH}",),
             (f"cr {cost} asset:stock item={item} lot=- > equity:unidentified item={item}", f"item:{item} {units} held:free lot=- > out:missing"), (f"item:{item} {units} held:free lot=- > out:missing",),
             (f"cr {self.size(90)} equity:unidentified item={item} > asset:stock item={item} lot=-", f"item:{item} {units} in:found > held:free lot=-"), (f"cr {self.size(50)} asset:wip:fuel > equity:unidentified",),
-            (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-")))))
+            (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-")))
+        self.doubt(self.say("gap", self.at(place, lot=lot), *lines, *(self.pick((str, self.back))(line) for line in lines[-1:] if self.often(.2))))
 
     def doubt(self, row):
         for index, one in enumerate(row["moves"] if row else ()):
@@ -281,15 +282,14 @@ class World:
         self.say("guard", self.at(purpose="guarding"), self.often(.5) and f"cr {self.size(9)} {CASH} > expense:upkeep", reached)
 
     def nonsense(self):
-        units = {"cost": "cr", "units": f"item:{self.pick(ITEMS)}"}
-        money = self.often(.5)
-        group = ("Asset", "Liability", "Equity", "Revenue", "Expense") if money else ("Held", "In", "Out")
-        codes = [code for code, row in CHART.items() if row.element in group and code != "equity:unidentified"]
         side = lambda code: f"{code} " + " ".join(f"{name}={self.pick(options)}" for name, mark, options in (("place", "p", PLACES), ("item", "i", ITEMS), ("lot", "l", (*self.works, "ship:1", "set-1", "-")),
             ("purpose", "q", (*JOBS, "-"))) if mark in CHART[code].takes and self.often(.7))
-        for _ in range(self.pick((1, 1, 3))):
-            one, other = self.r.sample(codes, 2)
-            self.say("odd", self.at(self.pick(PLACES)), f"{units['cost' if money else 'units']} {self.size(60)} {side(one)} > {side(other)}")
+        lines = []
+        for _ in range(self.pick((1, 1, 2, 4))):
+            unit, group = self.pick((("cr", ("Asset", "Liability", "Equity", "Revenue", "Expense")), (self.pick(("item:", "item:", "unpriced:")) + self.pick(ITEMS), ("Held", "In", "Out"))))
+            one, other = self.r.sample([code for code, row in CHART.items() if row.element in group], 2)
+            lines.append(f"{unit} {self.size(60)} {side(one)} > {side(other)}")
+        self.doubt(self.say("odd", self.at(self.pick(PLACES), lot=self.pick((*self.works, None, None))), *lines))
 
     def correct(self):
         named = {row["corrects"] for row in self.book.rows}

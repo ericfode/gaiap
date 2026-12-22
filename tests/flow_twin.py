@@ -178,7 +178,8 @@ class Twin:
             return own
         name, _, index = move.clears.rpartition(":")
         raw, at = moves(self.rows[name])[int(index)], self.ranks.get(self.root(self.rows[name])["id"])
-        old = next((one for one in self.entries[at].moves if not one.clears and {one.near, one.far} == {raw.near, raw.far}), None) if at is not None else None
+        here = [one for one in self.entries[at].moves if not one.clears] if at is not None else []
+        old = next((one for way in ((raw.near, raw.far), (raw.far, raw.near)) for one in here if (one.near, one.far) == way), None)
         first = old or raw
         return own if (spot(first.far) == "gap") == own.missing else Gap(at if old else None, first, not own.missing, True)
 

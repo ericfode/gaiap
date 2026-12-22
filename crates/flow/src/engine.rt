@@ -49,7 +49,7 @@ impl<'a> Tanks<'a> {
             if at == next { tanks.keys.push(key); }
             tanks.of.push(at);
         }
-        for (at, gap) in scope.gaps.iter().filter(|row| row.1.missing && !row.1.back) {
+        for (at, gap) in scope.gaps.iter().filter(|row| row.1.missing && row.1.root == Some(*row.0)) {
             let (cell, element) = (gap.m.to, scope.class(gap.m.to).element);
             if tanks.of[gap.m.from as usize] == NO && element != Element::Out { continue; }
             let class = if element == Element::In { base("out:missing") } else { scope.journal.classes[cell as usize] };

@@ -266,6 +266,14 @@ class Rules(Case):
         made.add("e5/r2", 4, "place=aurora", "cr 30 expense:shrinkage item=ore > equity:unidentified:missing item=ore", "item:ore 3 out:lost > out:missing", corrects="e5", known=6)
         self.assertEqual({name: self.job(self.flows(made, policy("a", "b")), name)["missing"] for name in "ab"}, {"a": "40", "b": "50"})
 
+    def test_lines_of_one_entry_between_the_same_shelves_are_one_gap_each_way(self):
+        lines = "item:ore 4 held:free > out:missing", "item:ore 5 held:free > out:missing", f"cr 50 {CASH} > equity:unidentified", f"cr 30 equity:unidentified > {CASH}"
+        page = self.flows(books((0, "", OPEN), (1, "purpose=a place=aurora", *bought("ore", 10, 100)), (2, "place=aurora", *lines),
+            (3, "place=aurora", "item:ore 3 out:missing > out:lost clears=e3:1", "item:ore 4 out:missing > held:free clears=e3:0", "cr 30 revenue:service > equity:unidentified clears=e3:3")), policy("a"))
+        self.assertEqual({way: units for way, units in self.went(page, "item:ore").items() if way[0] == "stock"}, {("stock", "lost", None, "a"): 3, ("stock", "unexplained", None, "a"): 2, ("stock", "kept", None, None): 5})
+        self.assertEqual(page["gaps"], {"creditsFound": "0", "creditsMissing": "50", "goodsFound": "0", "goodsMissing": "0"})
+        self.assertEqual(self.went(page), {("opening", "credits", None, None): 100000, ("credits", "stock", "ore", "a"): 100, ("credits", "unexplained", None, None): 50, ("services", "credits", None, None): 30, ("credits", "kept", None, None): 99880})
+
     def test_a_receipt_for_what_was_found_says_where_the_credits_went(self):
         rows = (1, "place=aurora", "cr 90 equity:unidentified:found item=ore > asset:stock item=ore", "item:ore 9 in:found > held:free"), (2, "purpose=a place=aurora", f"cr 90 {CASH} > equity:unidentified:found item=ore clears=e1:0", "item:ore 9 in:bought > in:found clears=e1:1")
         page = self.flows(books(rows[0]), policy("a"))
