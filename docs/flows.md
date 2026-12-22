@@ -127,7 +127,7 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 | `loss` | Something was destroyed, stolen or wasted | Its cost | What happened, and can any of it still be recovered? |
 | `losing-route` | All trips of a job on one way together received something, but less than they cost. Accidents are left out | The difference | Is it the price, the load or the way that makes this route lose? |
 | `better-bid` | The bids at the same station would have given more for a sale | The difference | Why was it not sold to this bid? |
-| `cheaper-source` | Goods that were bought, brought or made had cost more than the asks at the same station | The difference | What does it give to bring or make it here, when it is sold here for less? |
+| `cheaper-source` | Goods that were brought or made had cost more than the asks at the same station | The difference | What does it give to bring or make it here, when it is sold here for less? |
 | `still-stock` | Goods rest, above what `keep` in the policy wants | Their cost, else units | Who is this for, and by when? |
 | `still-credits` | Credits that are set aside rest | The credits | Would these credits do more elsewhere? |
 | `idle-ship` | A ship rests: no trip, no work | Its cost | Which job needs it, or what would it bring if you sold it? |

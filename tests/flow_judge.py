@@ -292,12 +292,10 @@ class Judge:
             rows = {}
             for turn in self.twin.turns(rank):
                 (near, far), sort = self.twin.real(turn), turn.kind
-                sells, buys = code(far) == "out:sold" or code(near) == "revenue:goods", code(near) == "in:bought" or spot(near) == "purse" and spot(far) in ("stock", "plant")
-                if (sells or buys) and sort != "unpriced":
-                    item = good(near) if sort == "cost" and sells else good(far)
-                    row = rows.setdefault((item, sells), [turn.job, where(entry, near if sells else far), 0, 0])
+                if (code(far) == "out:sold" or code(near) == "revenue:goods") and sort != "unpriced":
+                    row = rows.setdefault(good(near), [turn.job, where(entry, near), 0, 0])
                     row[3 if sort == "cost" else 2] += turn.move.amount
-            yield from ((rank, item, sells, *row) for (item, sells), row in rows.items() if row[2] and row[3])
+            yield from ((rank, item, True, *row) for item, row in rows.items() if row[2] and row[3])
         for way in [way for way in self.out if way[0] == "lot" and way[-2:] == ("out", "units")]:
             lot, item, place = way[1], way[3], way[4]
             units, cost = (self.out[(*way[:-1], sort)] for sort in ("units", "cost"))
