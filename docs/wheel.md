@@ -149,7 +149,7 @@ gaiap wheel journal.ndjson FOLDER/loan.policy.json
 
 ## What holds it back
 
-The best open bid is the one with the most `(bid − gets) × units`, if that is more than materiality. What lies there already is not missing: it serves the highest bid first. Credits in open orders are not free.
+The best open bid is the one with the most `(bid − gets) × units`, if that is more than materiality. What lies there already, beyond what `keep` wants, is not missing: it serves the highest bid first. Credits in open orders are not free.
 
 ```mermaid
 flowchart LR

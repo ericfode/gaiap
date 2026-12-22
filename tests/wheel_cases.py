@@ -394,7 +394,7 @@ def held():
     lamps.make("lamp", 5, 5 * CR, ("crystal", 5))
     lamps.sell("lamp", 5, 12 * CR, "lamps", place="foundry")
     cases = {"ships": (base(), wide, {}), "idle": (two, wide, {}), "credits": (tied, wide, {"reserve": str(4400 * CR)}), "places": (base(), wide, {"most": (60, 40)}), "room": (base(), wide, {"most": (60, 41)}),
-             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 120, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
+             "goods": (lamps, [("lamp", "foundry", 20 * CR, 10)], {}), "spot": (base(stock=[("plate", 150, 6 * CR)]), [("plate", "foundry", 850, 200), ("plate", "foundry", 9 * CR, 100)], {"keep": [{"item": "plate", "units": "30", **FOUNDRY}]}), "buyers": (base(), [("plate", "aurora", 802, 500)], {}), "unsold": (base(), [("plate", "aurora", 12 * CR, 100)], {"each": None}), "unquoted": (base(), wide, {"quotes": []})}
     for case, bids, more in cases.values():
         case.trips(1, each=more.pop("each", 12 * CR))
         case.close(bids=bids)

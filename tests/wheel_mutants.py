@@ -65,6 +65,7 @@ MUTANTS = (
     ("a way has no most", "holds", "most(way).is_none_or(|most| done(way) < most)", "most(way).is_none_or(|most| done(way) < most + 1)"),
     ("the highest price is the best offer", "holds", "let adds = (each - gets.unwrap_or(0)) * units;", "let adds = each - gets.unwrap_or(0);"),
     ("what lies there already is still missing", "holds", "(depth - taken, bid.price", "(depth, bid.price"),
+    ("goods to keep serve a bid", "holds", "-= goods.units as i128", "-= 0 * goods.units as i128"),
     ("an open bid looks like what we paid", "holds", "side: \"bid\"", "side: \"ask\""),
     ("an idle ship is not seen", "holds", "works(past, policy, **lot, flow) == Some(false)", "works(past, policy, **lot, flow) == None"),
     ("an offer that costs more than it brings counts", "holds", "adds <= least ||", "adds == 0 ||"),

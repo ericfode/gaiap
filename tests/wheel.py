@@ -144,10 +144,9 @@ class Wheel(unittest.TestCase):
         self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
-        folder = Path(self.home.name) / "weeks"
-        self.assertEqual(run("wheel", folder / "journal", folder / "policy"), run("wheel", folder / "journal", folder / "policy"))
-        done = subprocess.run([PROGRAM, "wheel", folder / "journal"], text=True, capture_output=True)
-        self.assertEqual((done.returncode != 0, "Usage: gaiap wheel JOURNAL.ndjson POLICY.json" in done.stderr), (True, True))
+        words = [Path(self.home.name) / "weeks" / name for name in ("journal", "policy")]
+        self.assertEqual(run("wheel", *words), run("wheel", *words))
+        self.assertRaisesRegex(AssertionError, "Usage: gaiap wheel JOURNAL.ndjson POLICY.json", run, "wheel", words[0])
 
     def adds_up(self, page):
         before, savings = None, 0
