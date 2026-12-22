@@ -16,9 +16,9 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 487 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 61 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 63 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
-| refused | No rule, on purpose | 19 |
+| refused | No rule, on purpose | 20 |
 | open | Nobody can settle it with what is known | 9 |
 
 In each table below, rows that still need something come first. The settled ones stand in the fold.
@@ -538,6 +538,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L38 | Ore that cost 320 cr becomes plates that sell for 600, and the refinery `pays`. Nobody says that Vega bid 800 for the ore | Leader | For two leaks goods count at what independent bids would have brought for them as they were | [607], [403] | settled, needs code |
 | L39 | How much can we pay out tonight? | Leader | Once what the lowest cash on the way leaves above the floor, every period the surplus | [504] | settled, needs a format |
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
+| L42 | The shop `costs` 10 cr, because it carries 25 cr of the rent. What do we save if we close it? | Leader | Its share of a divided cost stands beside what it used. That share stays | [607], [1004] | settled, needs code |
 
 <details><summary><b>29 more rows, all settled</b></summary>
 
@@ -598,6 +599,7 @@ Every command of the public API description of 21 December 2026 was held against
 | N17 | Letting each cost without a purpose open every verdict | Leader | One forgotten rent would open 300 verdicts that have nothing to do with it. Only what the pilots of a purpose spent counts, and what became of its goods | [805], [607] | refused |
 | N18 | A result for each ship and each route | Leader | What a trip brings is shared by ship, pilot and goods, and any split is invented. A purpose for each route or kind of ship answers it | [1001], [607] | refused |
 | N19 | Where else the goods that we sold would have brought more | Leader | The way, its time and its risk are guesses, and a full hold moves the price there. A trip that was made is judged | [607], [402] | refused |
+| N20 | The best product for a slot, the best cargo for a hold | Leader | One plan can be tested, all plans cannot. Two plans can be compared | [503], [505] | refused |
 
 ## Open
 
@@ -670,6 +672,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E35 | Entries of one moment, `close` and `flow` | A name decides only whose unit or offer comes first | A purchase that nobody can show and a sale in one tick: `flow` works the sale out again without the purchase only if the name of the purchase stands first. The shop has +9.50 cr for certain or −10 cr at worst. A friend buys on credit and pays 40 cr at once: `close` takes the 40 cr back at worst only if the name of the sale stands first. A purchase that is taken back a day later, beside a loss in the same tick: the purpose that bought the rest of the goods has 120 cr at risk, or 78.69 cr. Vega owes 150 cr for plates that cost 100 cr, and the claim is written off in the same tick: `flow` says −100 cr, or +50 cr if the name of the write-off stands first | [205], [805] | settled, needs code |
 | E36 | The verdict of a purpose that sold and used nothing, beside support that nobody can show, `close` | At worst the support did not come. The purpose is `quiet` with it and without it, so that is certain | The same in `flow`, since bb7fadb. `close` says `quiet` and calls it not firm, because at worst it books the support as a cost. Vega gives the shop 5 cr, and that has no record. Nothing else happens | [607], [805] | settled, needs code |
 | E37 | Goods that others would have paid more for, `flow` | For two leaks they count at the bid that they would have got. Books and verdict keep the cost | It asks nothing. 40 ore that cost 320 cr become plates for a fee of 80 cr, and these sell for 600 cr. Vega bid 800 cr for the ore, so a sale of it would have brought 280 cr more. Kestrel sells such plates for 180 cr each, 160 cr below what these four really took | [607], [403] | settled, needs code |
+| E38 | The share of a common cost in what a purpose used, `flow` | What one entry divides between a purpose and others stands beside what it used, also when it came with goods | No field says it. A shop that carries 25 of 100 cr of rent has the same row as one with a bill of its own for 25 cr. To close the first one saves nothing | [607], [1004], [305] | settled, needs code |
 
 <details><summary><b>103 more rows, all settled</b></summary>
 

@@ -1977,7 +1977,7 @@ flowchart LR
 
 If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
 
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Every report that names the verdict of a purpose gives this one.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops. Every report that names the verdict of a purpose gives this one.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -2025,7 +2025,7 @@ The 20 crates belong to an ally, so the cost of their trip does not go on with g
 | A gain on goods that went to and fro with a related or unknown party ([317] (6)) | The price of the first of the two deals | There is no gain |
 | Losses of its own goods and lots that stand under another purpose (5) | These losses too | The cost has no limit |
 
-Twelve ways in which a purpose looks better or worse than it is:
+Thirteen ways in which a purpose looks better or worse than it is:
 
 | Case | It looks like | It is | Verdict |
 |---|---|---|---|
@@ -2040,6 +2040,7 @@ Twelve ways in which a purpose looks better or worse than it is:
 | The way out | +20 cr | −5 cr with the fuel | `unknown` |
 | A patron | +5 cr | −10 cr without the patron | `pays`, and a leak |
 | Ore that others want | +200 cr | −280 cr beside a sale of the ore | `pays`, and a leak |
+| A share of the rent | −10 cr | +15 cr for a group that pays the rent anyway | `costs`, and closing it saves nothing |
 | Hours in goods | 40 cr an hour | 10 cr an hour | Better work? |
 
 <details><summary><b>The sums of these cases</b></summary>
@@ -2066,6 +2067,8 @@ Twelve ways in which a purpose looks better or worse than it is:
 
 > **Example, ore that others want.** The refinery makes 4 plates from 40 ore that cost 320 cr, for a fee of 80 cr. The plates sell for 600 cr: 600 − 320 − 80 = +200 cr, so it `pays`. That day Vega bid 20 cr for each ore. Sold as it was, it would have brought 40 × 20 = 800 cr. Beside that the plates made 600 − 800 − 80 = −280 cr, so the refinery stands among the leaks as one that looks good. If Kestrel sells such plates for 180 cr each, they were dear to make as well: 800 + 80 − 4 × 180 = 160 cr. With a bid of 12 cr nothing leaks: 600 − 40 × 12 − 80 = +40 cr.
 
+> **Example, a share of the rent.** Guests pay the shop 60 cr for water that cost 45 cr. The station costs 100 cr of rent, and the shop carries 25 of them: 60 − 45 − 25 = −10 cr, so it `costs`. Beside that stand the 25 cr. If the shop closes, the rent stays, and the group lacks 60 − 45 = 15 cr.
+
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
 </details>
@@ -2078,7 +2081,7 @@ Twelve ways in which a purpose looks better or worse than it is:
 | Unexplained | A line of [203] is open | Which receipt or count explains it? |
 | No purpose | Costs or hours name none ([108]) | What was it for? |
 | No result | A purpose with the verdict `costs` missed its goal, or nobody can show what came of what it used | What came of it? Who can show it? |
-| Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price or the input? |
+| Uses more than it brings | An `earn` purpose has the verdict `costs` | Is it the route, the price, the input or its share of a common cost? |
 | Looks good | A purpose would pay, and no longer does once its margin is worked out again (sentences 10 and 12), or once support, grants ([312]) and recoveries above its own losses ([309]) are taken off | What would the margin be at an independent price, or without help? Would the goods have brought more as they were? |
 | Dear to make or fetch | Goods that were made at a place, or brought there, cost more than the lowest independent ask at that place ([403]) | What does it give that buying does not? |
 | Against each other | Members bought an item at a place for more than other members sold it there ([317]) | Do they know of each other? |
@@ -2098,6 +2101,7 @@ Twelve ways in which a purpose looks better or worse than it is:
 | Which station, pilot or good brings it in, and which uses it up? | [602] (8) |
 | Where does a credit earn most? After how long has it earned itself? | [602] (10) |
 | Would our goods have brought more as they were? | The leaks, sentence 12 |
+| What do we save if we stop it? | What it used, less its share of divided costs, sentence 6 |
 | What became of the fuel we bought on day 2? | Its origin, sentence 3 |
 | Where does it leak? | The leaks, sentence 11 |
 | Why is this month different? | [402] |

@@ -1518,6 +1518,19 @@ class Reports(Books):
                           [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")]])
         self.settles("E37", leaks, [[1, []], [0, []], [1, [str(cr(160))]], [0, []]])
 
+    def test_607_a_share_of_the_rent(self):
+        self.says(607, "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops.")
+        works = [purpose("shop", "standing", "earn"), purpose("station", "standing", "support", days=1)]
+        shares = [{**line("upkeep", 25), "purpose": "shop"}, {**line("upkeep", 75), "purpose": "station"}]
+        bill = lambda name, *into: event(name, "spend", 2 * DAY, {"by": [CASH], "into": list(into)}, party="yard", place="aurora")
+        bare = lambda row: {key: bare(value) for key, value in row.items() if key not in ("entries", "count")} if isinstance(row, dict) else [bare(value) for value in row] if isinstance(row, list) else row
+        said = []
+        for bills in ([bill("rent", *shares)], [bill("rent-1", shares[0]), bill("rent-2", shares[1])]):
+            self.close(begins(1000, goods("water", 4, 45, place="aurora")), sell("s", DAY, "water", 4, 60, purpose="shop"), *bills, purposes=works)
+            self.assertEqual(self.both_ways("shop"), ("costs", [-10, -10], [-10, -10]))
+            said.append(bare(next(row for row in self.flows["purposes"] if row["id"] == "shop")))
+        self.settles("E38", said[0] != said[1], True)
+
     def mine(self, *waste):
         rows = [begins(1000), buy("b", HOUR, "fuel", 9, 90), event("r", "begin", 2 * HOUR, {"as": "run"}, lot="run-1", place="quarry", purpose="mining"),
                 fuel("f", 3 * HOUR, 5, "run-1", purpose="mining"), *waste, lands("y", 4 * HOUR, "run-1", "aurora", goods("ore", 25), purpose="mining"),

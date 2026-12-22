@@ -2543,6 +2543,25 @@ class Examples(Text):
             later = lambda n: sum(more for _, more in steps[n:])
             self.assertEqual(stands, max([cost + later(0), *(brings + later(n) for n, (brings, _) in enumerate(steps))]))
 
+    def test_607_a_share_of_the_rent(self):
+        guests, water, rent, carries = 60, 45, 100, 25
+        parts = dict(zip(("shop", "rest"), share(rent, [carries, rent - carries])))
+        self.assertEqual(parts["shop"], carries)
+        self.has("607", f"Guests pay the shop {guests} cr for water that cost {water} cr. The station costs {rent} cr of rent, and the shop carries {carries} of them: "
+                 f"{guests} − {water} − {carries} = {up(guests - water - carries)} cr, so it costs. Beside that stand the {carries} cr. "
+                 f"If the shop closes, the rent stays, and the group lacks {guests} − {water} = {guests - water} cr.",
+                 "Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). That share stays when the work stops.")
+        chance = random.Random(305)
+        for _ in range(200):
+            works = [f"work-{n}" for n in range(chance.randint(1, 5))]
+            came, own = ({work: chance.randint(0, 90) for work in works} for _ in range(2))
+            bill, weights = chance.randint(0, 200), [chance.randint(0, 9) for _ in works]
+            carried = lambda staying: dict(zip(staying, share(bill, [weights[works.index(work)] or 1 for work in staying]))) if staying else {}
+            group = lambda staying: sum(came[work] - own[work] - carried(staying)[work] for work in staying) - (0 if staying else bill)
+            for work in works:
+                staying = [other for other in works if other != work]
+                self.assertEqual(group(works) - group(staying), came[work] - own[work])
+
     def test_607_one_verdict_everywhere(self):
         sales, used = 52, 40
         self.has("607", "Every report that names the verdict of a purpose gives this one.")
