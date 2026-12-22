@@ -4,9 +4,10 @@ use ledger::model::Move;
 use ledger::write::{big, clock};
 use wire::{J, R, obj};
 use crate::counts::Counts;
-use crate::frame::{Frame, Trail, ends, good, natural};
+use crate::frame::{Frame, ends, good, natural};
 use crate::gaps::Shelf;
 use crate::rows::{Fields, given, heaviest, known, shared, sums};
+use crate::trail::Trail;
 use crate::view::{Past, View};
 
 pub struct Goods<'a> {

@@ -3,9 +3,7 @@ use std::ops::Range;
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Period, Policy};
-use ledger::write::big;
 use wire::R;
-use crate::rows::{Fields, list};
 
 pub const ALL: usize = usize::MAX;
 const CIRCLE: [&str; 3] = ["self", "member", "related"];
@@ -193,49 +191,4 @@ fn ranks(j: &Journal) -> Vec<u32> {
     used.sort_by(|a, b| j.text(*a).cmp(j.text(*b)));
     for (rank, name) in used.iter().enumerate() { out[name.0 as usize] = rank as u32; }
     out
-}
-
-#[derive(Clone, Default)]
-pub struct Trail {
-    count: u64,
-    at: Option<u32>,
-    moved: i128,
-    kept: Vec<(u128, u32)>,
-}
-
-impl Trail {
-    pub fn add(&mut self, at: usize, amount: i128, limit: usize) {
-        if self.at != Some(at as u32) {
-            self.settle(limit);
-            self.at = Some(at as u32);
-        }
-        self.moved += amount;
-    }
-
-    pub fn show(&self, f: &Frame) -> Fields {
-        let done = self.settled(f);
-        vec![("count", big(done.count as i128)), ("entries", list(done.kept(f)))]
-    }
-
-    pub fn names<'a>(&self, f: &Frame<'a>) -> Vec<&'a str> { self.settled(f).kept(f).collect() }
-
-    fn kept<'a>(&self, f: &Frame<'a>) -> impl Iterator<Item = &'a str> { self.kept.iter().map(|entry| f.id(entry.1 as usize)) }
-
-    fn settled(&self, f: &Frame) -> Trail {
-        let mut done = self.clone();
-        done.settle(f.refs);
-        done.kept.sort_by_key(|entry| entry.1);
-        done
-    }
-
-    fn settle(&mut self, limit: usize) {
-        let size = self.moved.unsigned_abs();
-        self.moved = 0;
-        if size == 0 { return; }
-        self.count += 1;
-        let Some(at) = self.at else { return };
-        if self.kept.len() < limit { return self.kept.push((size, at)); }
-        let least = self.kept.iter_mut().min_by_key(|entry| (entry.0, u32::MAX - entry.1));
-        if let Some(least) = least.filter(|least| least.0 < size) { *least = (size, at); }
-    }
 }
