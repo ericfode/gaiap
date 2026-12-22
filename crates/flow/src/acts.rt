@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
 use ledger::model::{NONE, Sym};
-use ledger::policy::Purpose;
+use ledger::policy::{Goal, Purpose};
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::authority::{Mandate, in_force};
@@ -42,11 +42,14 @@ pub fn near(amount: i128, by: i128) -> Option<i128> {
 
 pub fn maybe(amount: Option<i128>) -> J { match amount { Some(value) => big(value), None => J::Null } }
 
+pub fn goals(purpose: Option<&Purpose>) -> Vec<&Goal> {
+    match purpose { Some(purpose) => purpose.goals.iter().filter(|goal| goal.amount > 0).collect(), None => Vec::new() }
+}
+
 pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aimed> {
-    let Some(purpose) = purpose else { return Vec::new() };
-    let standing = purpose.level == "standing";
+    let standing = purpose.is_some_and(|purpose| purpose.level == "standing");
     let mut out = Vec::new();
-    for goal in &purpose.goals {
+    for goal in goals(purpose) {
         let unit = scope.journal.names.find(&format!("metric:{}", goal.metric)).unwrap_or(NONE);
         let counted = |all: &BTreeMap<Sym, (i128, i128)>| {
             let (amount, total) = if unit.is_none() { (0, 0) } else { all.get(&unit).copied().unwrap_or((0, 0)) };
@@ -60,8 +63,7 @@ pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aime
 }
 
 pub fn set(purpose: Option<&Purpose>) -> Option<u64> {
-    let purpose = purpose?;
-    if purpose.goals.is_empty() { None } else { purpose.revisions.first().map(|r| r.admitted) }
+    if goals(purpose).is_empty() { None } else { purpose?.revisions.first().map(|r| r.admitted) }
 }
 
 pub fn begun(purpose: Option<&Purpose>, whole: &Whole) -> Option<u64> {
@@ -159,7 +161,7 @@ impl<'a> Facts<'a> {
     fn answer(&self, case: &Case) -> Verdict {
         if !case.stirred { return say("quiet", "nothing-happened"); }
         let Some(purpose) = self.purpose else { return say("unknown", "not-in-the-policy") };
-        if purpose.goals.is_empty() && self.whole.went && case.sales == 0 && case.cost == Some(0) { return say("feeds", "goods-went-on"); }
+        if self.aims.is_empty() && self.whole.went && case.sales == 0 && case.cost == Some(0) { return say("feeds", "goods-went-on"); }
         if purpose.aim == "earn" { self.earned(case) } else { self.served(case) }
     }
 
@@ -352,8 +354,8 @@ fn back<'a>(scope: &Scope<'a>, purpose: Option<&'a Purpose>, deed: &Deed, whole:
         out.push(Item { order: (*at, scope.text(*unit), scope.text(*item), scope.word(*detail, *at)), unit: *unit, amount: line.amount, refs: line.refs.clone(), row });
     }
     for (unit, told) in &deed.told { results.insert(metric(scope.text(*unit)).unwrap_or(""), told.clone()); }
-    let goals = purpose.map(|p| p.goals.as_slice()).unwrap_or(&[]);
-    for goal in goals { results.entry(goal.metric.as_str()).or_insert_with(Told::new); }
+    let goals = goals(purpose);
+    for goal in &goals { results.entry(goal.metric.as_str()).or_insert_with(Told::new); }
     for (metric, told) in results {
         let goal = goals.iter().find(|g| g.metric.as_str() == metric);
         let unit = format!("metric:{metric}");
@@ -431,7 +433,7 @@ fn per_unit(scope: &Scope, whole: &Whole) -> J {
 }
 
 fn rolled(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> J {
-    let goals = aims(scope, purpose, whole).iter().zip(purpose.map(|p| p.goals.as_slice()).unwrap_or(&[])).map(|(aim, goal)| {
+    let goals = aims(scope, purpose, whole).iter().zip(goals(purpose)).map(|(aim, goal)| {
         obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.amount)), ("total", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])
     }).collect();
     obj(vec![("purposes", big(whole.purposes as i128)), ("back", big(whole.revenue)), ("used", big(whole.used)), ("lost", big(whole.lost)),

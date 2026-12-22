@@ -12,6 +12,8 @@ BASES = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplaine
 EFFORT = ("time:work", "time:travel", "time:wait")
 REST = ("time:idle", "time:offline")
 WON = ("in:made", "in:mined", "in:salvaged", "in:looted")
+UNDERWAY = ("held:transit", "held:away")
+PRODUCERS = ("build", "make", "move")
 SHELLS = {"job": True, "run": True, "build": True, "parcel": True, "bid": False, "ask": False, "reserve": False, "contract": False, "claim": False}
 WORKSHOPS = WON + ("held:transit", "held:job", "memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel")
 
@@ -414,7 +416,8 @@ class Twin:
         self.births, self.left = defaultdict(set), defaultdict(set)
         self.carried, self.shops, self.fresh, self.moment = defaultdict(dict), defaultdict(lambda: defaultdict(int)), None, None
         self.owners, self.landed, self.firsts = {}, defaultdict(lambda: defaultdict(int)), None
-        self.early = None
+        self.early, self.stays = None, defaultdict(int)
+        self.divide()
         at = 0
         while at < len(self.entries):
             group = [entry for entry in self.entries if entry.time == self.entries[at].time]
@@ -431,6 +434,48 @@ class Twin:
         self.early = {tank: parts for tank, parts in holds.items() if tank.spot == "end"}
         self.carried_before = {tank: dict(marks) for tank, marks in self.carried.items()}
         self.shops_before = {shop: dict(marks) for shop, marks in self.shops.items()}
+        self.stays_before = dict(self.stays)
+
+    def term(self, entry):
+        return 0 if self.inside(entry) else 1 + (self.start - entry.time) // max(1, self.stop - self.start)
+
+    def divide(self):
+        keepers = {None} | {row["id"] for row in self.policy["purposes"] if row["aim"] not in PRODUCERS}
+        worked, outputs, origin = defaultdict(int), defaultdict(list), defaultdict(set)
+        for entry in self.entries:
+            for move in entry.moves:
+                if spot(move.source) == "goods" and code(move.source) not in UNDERWAY and code(move.target) in UNDERWAY and move.source.place:
+                    origin[unit(move.target), move.target.lot].add(move.source.place)
+            for at, move in enumerate(entry.moves):
+                for cell, sign in ((move.target, 1), (move.source, -1)):
+                    mark, shop = self.toiled(cell) or (None, None)
+                    if mark and not shop[0] and mark.purpose not in keepers:
+                        worked[self.term(entry), mark] += sign * move.amount
+                if self.tank(move.source) == self.tank(move.target):
+                    continue
+                purpose = None
+                if code(move.source) in WON and spot(move.target) == "goods" or (spot(move.source), spot(move.target)) == ("job", "plant"):
+                    purpose = entry.whose(move.source, move.target, "purpose")
+                elif self.brought(move, origin):
+                    purpose = entry.dim(move.source, "purpose")
+                if purpose:
+                    goods = kind(move.target) == "goods"
+                    outputs[self.term(entry), purpose].append((entry.id, at, self.cost(entry, at) if goods else move.amount, move.amount if goods else 0))
+        self.presents, self.divided = defaultdict(dict), set()
+        for (term, mark), amount in worked.items():
+            made = outputs[term, mark.purpose]
+            if amount > 0 and made:
+                column = 2 if any(row[2] for row in made) else 3
+                self.divided.add((term, mark))
+                for row, part in zip(made, split(amount, [row[column] for row in made])):
+                    if part:
+                        self.presents[row[:2]][mark] = part
+
+    def brought(self, move, origin):
+        if (spot(move.source), spot(move.target)) != ("goods", "goods") or code(move.target) in UNDERWAY or not move.target.place:
+            return False
+        known = origin.get((unit(move.source), move.source.lot)) if code(move.source) in UNDERWAY else None
+        return any(place != move.target.place for place in known or {move.source.place})
 
     def change(self, entry):
         out = defaultdict(int)
@@ -638,9 +683,11 @@ class Twin:
             if move.source.unit.startswith("unpriced:") and about(move.target).element == "In":
                 self.explain(move)
             for cell, sign in ((move.target, 1), (move.source, -1)):
-                known = self.toiled(cell)
-                if known:
-                    self.credit(known[1], known[0], sign * move.amount)
+                mark, shop = self.toiled(cell) or (None, None)
+                if mark and shop[0]:
+                    self.credit(shop, mark, sign * move.amount)
+                elif mark and (self.term(entry), mark) not in self.divided:
+                    self.stays[mark] += sign * move.amount
         for lot in {move.source.lot for move in entry.moves if spot(move.source) == "job"}:
             inner = lambda cell: spot(cell) == "job" and cell.lot == lot
             self.bases[lot] = sum(pot.total for tank, pot in self.pots.items() if tank.spot == "job" and tank.lot == lot) \
@@ -685,6 +732,7 @@ class Twin:
         if shop:
             self.hand_out(entry, shop)
             parts = merge(parts, self.gifts.pop(at, {}))
+        parts = merge(parts, self.presents.pop((entry.id, at), {}))
         if goods and left == "outside":
             near, purpose = nature(move.source, right), entry.whose(move.source, move.target, "purpose")
             through = code(move.source) in WON and any(mark.carry == "unpriced" for mark in parts)
@@ -978,6 +1026,9 @@ class Twin:
                 for mark, amount in marks.items() if lot is None or lot not in running else ():
                     owner = purpose if lot is None else mark.purpose if mark.carry != "unpriced" else self.owners.get(lot)
                     out[owner, mark] += sign * amount
+        for stays, sign in ((self.stays, 1), (self.stays_before, -1)):
+            for mark, amount in stays.items():
+                out[mark.purpose, mark] += sign * amount
         return {key: amount for key, amount in out.items() if amount}
 
     def into(self):

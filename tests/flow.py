@@ -137,7 +137,7 @@ class Chain(Case):
             ("lost", "casualties"): 500, ("used", "fees"): 90}))
         self.assertEqual(amounts(of(page["ends"], unit="item:plates"), "end"), {"sold": 25, "lost": 5, "held": 10})
         self.assertEqual(amounts(of(page["ends"], unit="item:ore"), "end"), {"made-into": 400})
-        self.assertEqual(amounts(of(page["sources"], unit="ms"), "nature"), {"available": 8.5 * HOURS})
+        self.assertEqual(amounts(of(page["sources"], unit="ms"), "nature"), {"available": 9.5 * HOURS})
 
     def test_mined_ore_becomes_plates_and_the_plates_are_sold_lost_and_kept(self):
         page = story("plates")
@@ -155,15 +155,15 @@ class Chain(Case):
         page = story("plates")
         made = {name: [row for row in self.purpose(page, name)["made"] if row["nature"] != "bought"] for name in ("mine-ore", "make-plates")}
         self.assertEqual([(row["amount"], row["cost"]) for rows in made.values() for row in rows], [("400", cr("3000")), ("40", cr("4000"))])
-        self.assertEqual(made["make-plates"][0]["perUnit"], {"cost": cr("100"), "timeMs": "630000"})
+        self.assertEqual(made["make-plates"][0]["perUnit"], {"cost": cr("100"), "timeMs": "720000"})
         into = {name: amounts(self.purpose(page, name)["into"], "nature") for name in ("mine-ore", "haul-ore", "make-plates")}
         self.assertEqual(into, cr({"mine-ore": {"fuel": 2000, "labor": 1000}, "haul-ore": {"fuel": 200}, "make-plates": {"goods": 3200, "fee": 800}}))
         self.assertEqual(amounts(self.purpose(page, "haul-ore")["moved"], "unit"), {"item:ore": 400})
         sale = self.purpose(page, "sell-plates")
-        self.assertEqual([sale[key] for key in ("result", "ownMs", "fullMs", "perHour")], [cr("1410"), "5400000", "23400000", "21692"])
+        self.assertEqual([sale[key] for key in ("result", "ownMs", "fullMs", "perHour")], [cr("1410"), "5400000", "27000000", cr("188")])
         hours, tokens = (amounts(of(sale["full"], unit=unit), "purpose") for unit in ("ms", "tokens"))
-        self.assertEqual(hours, {"mine-ore": 10800000, "haul-ore": 5400000, "make-plates": 2700000, "sell-plates": 4500000})
-        self.assertEqual(tokens, {"mine-ore": 30000, "haul-ore": 15000, "make-plates": 7500, "sell-plates": 10000})
+        self.assertEqual(hours, {"mine-ore": 10800000, "haul-ore": 8100000, "make-plates": 2700000, "sell-plates": 5400000})
+        self.assertEqual(tokens, {"mine-ore": 30000, "haul-ore": 15000, "make-plates": 7500, "sell-plates": 12000})
         self.assertEqual({name: self.judged(page, name)[0] for name in ("mine-ore", "haul-ore", "make-plates", "sell-plates", "plates")},
             {"mine-ore": "feeds", "haul-ore": "feeds", "make-plates": "feeds", "sell-plates": "pays", "plates": "pays"})
         self.assertEqual([self.purpose(page, "plates")["whole"][key] for key in ("purposes", "back", "used", "lost", "result", "capital")], ["5", *cr(["4500", "2590", "500", "1410", "1200"])])
@@ -513,6 +513,67 @@ class Rules(Case):
         self.assertEqual({name: self.purpose(page, name)["fullMs"] for name in ("shop", "store")}, {"shop": str(HOURS // 2), "store": str(HOURS)})
         self.assertEqual({name: self.purpose(page, name)["ownMs"] for name in ("shop", "store")}, {"shop": str(HOURS * 3 // 2), "store": "0"})
 
+    def yard(self):
+        return [purpose("store", None, "earn"), purpose("mine", None, "make"), purpose("haul", None, "move"), purpose("dock", None, "build"), purpose("watch", None, "defend")]
+
+    def shift(self, books, name, hour, work, hours):
+        books.add(name, hour, "work", f"purpose={work} actor=pilot-1", f"ms {hours * HOURS} time:available > time:work")
+
+    def hours(self, books, start=0, stop=168):
+        page = self.flows(books, policy(self.yard(), start=start, stop=stop))
+        return {row["id"]: int(row["fullMs"]) / HOURS for row in page["purposes"] if int(row["ownMs"]) or int(row["fullMs"])}
+
+    def take(self, books, name, hour, item, units, how="store", way="out:sold"):
+        books.add(name, hour, "sell", f"place=quarry purpose={how} party=vega", f"cr 90 revenue:goods item={item} > asset:cash place=treasury\nitem:{item} {units} held:free > {way}")
+
+    def test_hours_that_name_no_job_are_shared_over_all_that_the_work_made(self):
+        books = Desk()
+        for day, (units, hours) in enumerate(((30, 3), (10, 1))):
+            books.add(f"dig-{day}", 24 * day + 5, "yield", f"place=quarry purpose=mine lot=run-{day}", f"item:ore {units} in:mined > held:free lot=-")
+            self.shift(books, f"shift-{day}", 24 * day + 20, "mine", hours)
+        self.take(books, "sold", 6, "ore", 20)
+        self.shift(books, "stall", 21, "store", 1)
+        self.assertEqual(self.hours(books), {"mine": 0, "store": 2 + 1})
+
+    def test_such_hours_are_shared_within_the_period_of_the_report(self):
+        books = Desk()
+        for day, hours in enumerate((10, 5)):
+            books.add(f"dig-{day}", 24 * day + 5, "yield", "place=quarry purpose=mine", "item:ore 10 in:mined > held:free")
+            self.shift(books, f"shift-{day}", 24 * day + 20, "mine", hours)
+        self.take(books, "sold", 26, "ore", 10)
+        self.shift(books, "idle-dig", 60, "mine", 2)
+        self.assertEqual(self.hours(books, 24, 48), {"mine": 0, "store": 10})
+        self.assertEqual(self.hours(books, 0, 48), {"mine": 0, "store": 15 / 2})
+        self.assertEqual(self.hours(books, 48, 72), {"mine": 2})
+
+    def test_such_hours_follow_the_cost_of_what_was_brought_and_not_what_came_back(self):
+        books = Desk()
+        for item, cost in (("ore", 300), ("water", 100)):
+            books.buy(f"buy-{item}", 1, item, 5, cost)
+            books.add(f"ship-{item}", 4, "move", "purpose=haul", f"cr {cost} asset:stock item={item} place=aurora > asset:stock item={item} place=quarry allocated\nitem:{item} 5 held:free place=aurora > held:free place=quarry")
+        books.buy("buy-ice", 1, "ice", 5, 800)
+        books.add("ice-leaves", 5, "begin", "purpose=haul lot=trip-1", "item:ice 5 held:free lot=- place=aurora > held:transit place=-")
+        books.add("ice-returns", 9, "yield", "purpose=haul lot=trip-1", "item:ice 5 held:transit place=- > held:free lot=- place=aurora")
+        self.shift(books, "flights", 20, "haul", 4)
+        self.take(books, "sold", 30, "ore", 5)
+        self.take(books, "drunk", 30, "water", 5, "watch", "out:used")
+        self.assertEqual(self.hours(books), {"haul": 0, "store": 3, "watch": 1})
+
+    def test_a_guard_who_finds_a_plate_keeps_the_hours_of_the_watch(self):
+        books = Desk()
+        books.add("wreck", 5, "yield", "place=quarry purpose=watch", "item:plates 1 in:looted > held:free")
+        self.shift(books, "patrol", 20, "watch", 9)
+        self.take(books, "sold", 30, "plates", 1)
+        self.assertEqual(self.hours(books), {"watch": 9})
+
+    def test_the_hours_of_builders_go_into_what_they_built(self):
+        books = Desk()
+        books.add("pay", 1, "spend", "purpose=dock lot=dock-1", "cr 800 asset:cash place=treasury lot=- > asset:plant:building:labor")
+        books.add("ready", 8, "yield", "purpose=dock lot=dock-1", "cr 800 asset:plant:building:labor > asset:plant")
+        self.shift(books, "shift", 20, "dock", 6)
+        books.add("raid", 30, "lose", "purpose=watch lot=dock-1", "cr 200 asset:plant > expense:loss:raid")
+        self.assertEqual(self.hours(books), {"dock": 0, "watch": 1.5})
+
     def test_part_of_a_job_takes_the_same_part_of_its_hours(self):
         books = Desk()
         make = "place=foundry purpose=shop lot=job-1"
@@ -698,6 +759,16 @@ class Verdicts(Case):
         for goal, wanted in ((3, ("serves", "goal-reached")), (6, ("unknown", "same-receipt")), (7, ("costs", "goal-missed"))):
             page = self.flows(journal, policy([purpose("watch", None, "defend", goals=[("watches", goal)])]))
             self.assertEqual(self.judged(page, "watch"), wanted)
+
+    def test_a_goal_of_zero_is_no_goal(self):
+        journal = Desk()
+        journal.add("pay", 5, "spend", "place=quarry purpose=watch", "cr 20 asset:cash place=treasury > expense:upkeep")
+        journal.add("stood", 5, "achieve", "place=quarry purpose=watch actor=pilot-1", "metric:watches 3 outcome:measured > outcome:achieved")
+        for goals, wanted in (([("watches", 0)], ("unknown", "no-goal-set")), ([("watches", 0), ("visits", 2)], ("unknown", "no-result-recorded")), ([("visits", 0), ("watches", 3)], ("serves", "goal-reached"))):
+            page = self.flows(journal, policy([purpose("watch", None, "defend", goals=goals)]))
+            self.assertEqual(self.judged(page, "watch"), wanted)
+            self.assertEqual({row["nature"]: row["goal"] for row in self.purpose(page, "watch")["back"] if row["unit"].startswith("metric:")},
+                {"watches": None} | {metric: str(goal) for metric, goal in goals if goal})
 
     def test_a_result_that_somebody_only_tells_is_open(self):
         journal = Desk()

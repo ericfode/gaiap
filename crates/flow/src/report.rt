@@ -56,7 +56,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let sums = graph::sums(scope);
     let totals = Totals::new(scope, &sums)?;
     let tanks = Tanks::new(scope);
-    let mut books = Books::new(scope, &tanks, limits.apart);
+    let mut books = Books::new(scope, &tanks, limits.apart)?;
     let pots = run(scope, &tanks, &mut books)?;
     let rows = books.origins.finish(&pots);
     let graph = graph::build(scope, &sums, limits.edges);

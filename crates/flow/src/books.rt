@@ -11,8 +11,10 @@ pub struct Books<'a, 'b> {
 }
 
 impl<'a, 'b> Books<'a, 'b> {
-    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, apart: usize) -> Books<'a, 'b> {
-        Books { origins: Origins::new(scope, tanks, apart), shadows: Shadows::new(scope, tanks) }
+    pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, apart: usize) -> R<Books<'a, 'b>> {
+        let mut shadows = Shadows::new(scope, tanks);
+        shadows.spread()?;
+        Ok(Books { origins: Origins::new(scope, tanks, apart), shadows })
     }
 }
 

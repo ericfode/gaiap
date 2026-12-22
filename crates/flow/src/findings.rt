@@ -3,7 +3,7 @@ use ledger::chart::{CHART, Class, Element};
 use ledger::model::{NONE, NOWHERE, Dims, Entry, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::acts::{HOUR, Verdict, aims, maybe, near};
+use crate::acts::{HOUR, Verdict, aims, goals, maybe, near};
 use crate::authority::{Mandate, charge, duty};
 use crate::gaps::{Doubt, Found, range};
 use crate::graph::Sums;
@@ -382,9 +382,8 @@ impl<'a, 'b> Finder<'a, 'b> {
         for at in 0..self.registry.rows.len() {
             let row = &self.registry.rows[at];
             let whole = &self.all.wholes[at];
-            let Some(purpose) = row.known else { continue };
             if self.verdicts[at].because != "result-not-proven" { continue; }
-            for (aim, goal) in aims(scope, row.known, whole).iter().zip(&purpose.goals) {
+            for (aim, goal) in aims(scope, row.known, whole).iter().zip(goals(row.known)) {
                 if aim.total >= aim.goal { continue; }
                 let unit = scope.journal.names.find(&format!("metric:{}", goal.metric)).unwrap_or(NONE);
                 let mut refs = Refs::new();
@@ -528,8 +527,7 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn short(&self, at: usize) -> J {
         let known = self.registry.rows[at].known;
-        let goals = known.map(|p| p.goals.as_slice()).unwrap_or(&[]);
-        J::Arr(aims(self.scope, known, &self.all.wholes[at]).iter().zip(goals).filter(|(aim, _)| aim.total < aim.goal)
+        J::Arr(aims(self.scope, known, &self.all.wholes[at]).iter().zip(goals(known)).filter(|(aim, _)| aim.total < aim.goal)
             .map(|(aim, goal)| obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])).collect())
     }
 

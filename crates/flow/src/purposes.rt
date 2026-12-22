@@ -11,7 +11,7 @@ use crate::pots::Parts;
 use crate::refs::Refs;
 use crate::roles::{End, Nature, Spot, end};
 use crate::scope::{Kind, Registry, Scope};
-use crate::shadows::{Carry, Landed, Shadows, Shop};
+use crate::shadows::{Balance, Carry, Landed, Shadows, Shop};
 
 #[derive(Debug, Clone)]
 pub struct Line {
@@ -346,11 +346,15 @@ pub fn gather(scope: &Scope, registry: &Registry, tanks: &Tanks, sums: &[Sums], 
     }
     let mut shops: BTreeSet<Shop> = shadows.shops.keys().copied().collect();
     shops.extend(shadows.shut.keys().copied());
+    shops.extend(shadows.stays.keys().map(|purpose| Shop { lot: NONE, purpose: *purpose }));
     for shop in shops {
         let mut marks: BTreeMap<u32, i128> = BTreeMap::new();
-        if !opened.jobs.now.contains(&shop.lot) || shop.lot.is_none() { if let Some(now) = shadows.shops.get(&shop) { marks = now.clone(); } }
-        if !opened.jobs.before.contains(&shop.lot) || shop.lot.is_none() {
-            if let Some(before) = shadows.shut.get(&shop) { for (mark, amount) in before { *marks.entry(*mark).or_insert(0) -= amount; } }
+        let mut add = |balance: Option<&Balance>, sign: i128| for (mark, amount) in balance.into_iter().flatten() { *marks.entry(*mark).or_insert(0) += sign * amount; };
+        if !opened.jobs.now.contains(&shop.lot) || shop.lot.is_none() { add(shadows.shops.get(&shop), 1); }
+        if !opened.jobs.before.contains(&shop.lot) || shop.lot.is_none() { add(shadows.shut.get(&shop), -1); }
+        if shop.lot.is_none() {
+            add(shadows.stays.get(&shop.purpose), 1);
+            add(shadows.stayed.get(&shop.purpose), -1);
         }
         for (mark, amount) in marks {
             let about = shadows.marks[mark as usize];

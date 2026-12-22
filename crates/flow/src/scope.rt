@@ -310,6 +310,11 @@ impl<'a> Scope<'a> {
 
     pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
 
+    pub fn term(&self, rank: usize) -> u64 {
+        let (time, from) = (self.time(rank), self.policy.period.from);
+        if time > from { 0 } else { 1 + (from - time) / self.length().max(1) }
+    }
+
     pub fn rested(&self) -> u64 {
         let period = self.policy.period;
         (period.from + self.length() / 2).min(period.to.saturating_sub(self.policy.limits.idle / 2))

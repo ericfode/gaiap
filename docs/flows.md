@@ -57,18 +57,18 @@ flowchart LR
 | Fuel | 120 bought | used 110, held 10 |
 | Ore | 400 mined | made into plates 400 |
 | Plates | 40 made | sold 25, lost 5, held 10 |
-| Hours | 8.5 | worked 5.5, travelled 3 |
+| Hours | 9.5 | worked 5.5, travelled 4 |
 | Tokens | 82,000 | used 82,000 |
 
 | Purpose | Used, cr | Came back | Own hours | Hours in what it sold and lost | Verdict |
 |---|---|---|---:|---:|---|
 | `mine-ore` | 3,000 went on with the ore | | 4 | | feeds |
-| `haul-ore` | 200 went on with the ore | | 2 | | feeds |
+| `haul-ore` | 200 went on with the ore | | 3 | | feeds |
 | `make-plates` | 800 went on with the plates | | 1 | | feeds |
-| `sell-plates` | 2,500 + 90 + 500 lost = 3,090 | 4,500 cr, 25 of 30 plates | 1.5 | 6.5 | pays: 4,500 − 3,090 = 1,410 |
-| `plates`, all of it | 3,090 | 4,500 cr | 8.5 | 6.5 | pays: 1,410, or 216.92 cr an hour |
+| `sell-plates` | 2,500 + 90 + 500 lost = 3,090 | 4,500 cr, 25 of 30 plates | 1.5 | 7.5 | pays: 4,500 − 3,090 = 1,410 |
+| `plates`, all of it | 3,090 | 4,500 cr | 9.5 | 7.5 | pays: 1,410, or 188 cr an hour |
 
-The cost of mining is no loss of the mine, and it is not counted again at the refinery. It ends where the plates end. `full` in the row of `sell-plates` says whose money that was: 2,400 cr of `mine-ore`, 600 of `make-plates` and 90 of its own. The other 2 of the 8.5 hours are in the 10 plates that are still there.
+The cost of mining is no loss of the mine, and it is not counted again at the refinery. It ends where the plates end. `full` in the row of `sell-plates` says whose money that was: 2,400 cr of `mine-ore`, 600 of `make-plates` and 90 of its own. The other 2 of the 9.5 hours are in the 10 plates that are still there.
 
 ## Where things end
 
@@ -159,7 +159,21 @@ The cost of goods is in credits. Four other things travel beside it, always in t
 | Goods without a price | `unpriced`, `restsOn` | a margin that rests on them is marked and never looks free |
 | What a friend took off the price | `friend-price` | the margin is known at a stranger's price |
 
-`ownMs` are the hours that a purpose worked. `fullMs` are the hours in what it sold, used and lost, also those of others.
+**An hour goes where its work went.** Tokens go the same way.
+
+```mermaid
+flowchart LR
+  H["an hour<br/>of work"] --> J{{"Does its entry<br/>name a job?"}}
+  J -- yes --> A["into what<br/>the job gives"]
+  J -- no --> P{{"Is the aim to make,<br/>move or build?"}}
+  P -- yes --> B["into all that the purpose<br/>made, built or brought<br/>somewhere in the period"]
+  P -- no --> C["stays with<br/>the purpose"]
+  B -. "nothing came of it" .-> C
+```
+
+So the hours of the mine end with whoever sells the plates. Hours of selling, guarding and serving are in no goods. Name the job in the entry, and the hours of each lot are exact.
+
+`ownMs` are the hours that a purpose worked. `fullMs` are those of them that stayed, and the hours in what it sold, used and lost, also those of others.
 
 ## How a purpose is judged
 
@@ -175,7 +189,7 @@ The tree is in [607](../STANDARD.md#607--destinations-and-outcomes). `because` n
 | `quiet` | Nothing happened, or nothing was used | `nothing-happened` `nothing-used` |
 | `unknown` | The books do not say enough | `no-goal-set` `goal-set-late` `no-result-recorded` `result-not-proven` `no-purpose-named` `not-in-the-policy`, or the gap that could turn the answer |
 
-A parent is judged with everything below it. Its row shows its own amounts, and `whole` adds the children, each posting once. An order or a project runs for 30 days from its first entry, because the policy has no field for its end. `endsMs` shows that date.
+A goal of zero is no goal. A parent is judged with everything below it. Its row shows its own amounts, and `whole` adds the children, each posting once. An order or a project runs for 30 days from its first entry, because the policy has no field for its end. `endsMs` shows that date.
 
 ### What could change the answer
 
@@ -309,7 +323,7 @@ Each limit takes a number or `all`. **What is cut is never dropped.** It stands 
 | What caused the result at Aurora? | A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Judge work by purpose ([602](../STANDARD.md#602--performance)) |
 | What will it cost to finish? | The policy has no estimate |
 | Is there more stock than the floor? | The policy has no floors. Stock declared for use is held against what was used |
-| Did a friend post this quote? | A quote in the policy does not name who posted it. Each one counts as independent |
+| Did a friend post this quote, and what shows it? | A quote in the policy names neither its sender nor a record. Each one counts as independent |
 | Does this work bring enough for an hour? | Only if the policy sets `limits.perHour`. The report repeats the limits it used |
 
 ## The exact rules
@@ -327,6 +341,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | More than there is | The missing part gets the origin `overdrawn`. What comes in later fills that hole first and ends as `overdrawn` |
 | Refunds | What goes back to the purse or to a seller takes its own origin first, then a share of the others |
 | Jobs | What travels beside the cost waits in the job. It is shared over what leaves by cost, or by units if no cost leaves |
+| Hours and tokens without a job | Shared over what the purpose mined, made, salvaged, looted, finished building or brought to another place in the same period, by the cost it arrived with, or by units if nothing has a cost. Time before the report is cut into periods of the same length. Goods that come back to the place they left count for nothing. A purpose that the policy does not list counts as one that makes |
 | Entries of an end | Those that put something in, and those that took something back out |
 | Cuts and rest rows | The largest rows stay. The others are summed, one row for each kind of unit |
 
