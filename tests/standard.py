@@ -2073,6 +2073,11 @@ class Examples(Text):
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 
+    def test_805_sold_on_the_last_day(self):
+        cost, price = 80, 500
+        self.has("805", f"On day 7 a friend buys a hauler that cost {cost} cr for {price} cr and promises to pay. The books show a gain of {price} − {cost} = {price - cost} cr and a claim of {price} cr. "
+                 f"At worst nobody pays: the gain becomes {price - cost} − {price} = {up(-cost)} cr, and the assets are {price} cr lower.")
+
     def test_805_always_a_little_late(self):
         shown, late = 20, [-25, -30, -28]
         def ends(shown, late):

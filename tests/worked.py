@@ -1210,6 +1210,15 @@ class Reports(Books):
         said = self.answer("solvent")
         self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
 
+    def test_805_sold_on_the_last_day(self):
+        self.says(805, "At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.")
+        first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 1300, lot="loan-1", party="vega")],
+                                           "plant": [{"lot": "ship-1", "item": "hauler", "place": "aurora", "amount": str(cr(80))}]})
+        promised = event("s", "sell", 6 * DAY, {"plant": [{"lot": "ship-1", "amount": str(cr(500))}], "by": [line("receivable", 500, lot="bill-1")]}, place="aurora", party="pilot-5")
+        self.close(first, promised, count("c", 7 * DAY, 1000))
+        self.assertEqual([self.net(), self.holds("receivables")], [cr(420), cr(500)])
+        self.settles("D75", [int(self.answer(name)["low"]) for name in ("earned", "solvent")], [cr(420 - 500), cr(1000 + 500 - 1300 - 500)])
+
     def test_805_always_a_little_late(self):
         self.says(805, "At worst this week will be corrected like the last one, 20 − 28 = −8 cr, and the answer is open.")
         week, rows = 7 * DAY, [begins(1000)]
