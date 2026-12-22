@@ -9,7 +9,7 @@ from close_reference import ends, good, is_contract, of, real
 MONTH = 30 * 86_400_000
 SELLS = ("revenue:goods", "revenue:service", "revenue:interest")
 WORKS = ("memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel")
-Part = collections.namedtuple("Part", "low high fewer more stuck wakes loud", defaults=(0, 0, 0, 0, 0, None, True))
+Part = collections.namedtuple("Part", "low high fewer more stuck wakes loud counted", defaults=(0, 0, 0, 0, 0, None, True, True))
 
 
 def below(account, name):
@@ -29,15 +29,18 @@ class Aim:
         sold, cost, holds, awake, worked = self.sales, self.cost, self.holds, self.happened, self.worked
         for part in parts:
             shift = part.low if side == "low" else part.high
-            result = added(result, shift)
             if side == "low":
-                sold, holds, worked = sold - part.fewer, holds - part.stuck, worked or part.wakes == "hours"
-                cost = None if cost is None or shift is None else cost + max(0, -shift - part.fewer)
+                holds, worked = holds - part.stuck, worked or part.wakes == "hours"
                 awake = awake or part.loud and (shift != 0 or bool(part.wakes))
             else:
-                sold += part.more
-                cost = None if cost is None else cost - max(0, (shift or 0) - part.more)
                 awake = awake or part.loud and (shift is None or shift > 0 or part.more > 0 or bool(part.wakes))
+            if not part.counted:
+                continue
+            result = added(result, shift)
+            if side == "low":
+                sold, cost = sold - part.fewer, None if cost is None or shift is None else cost + max(0, -shift - part.fewer)
+            else:
+                sold, cost = sold + part.more, None if cost is None else cost - max(0, (shift or 0) - part.more)
         if side == "low" and spare and cost is not None:
             result, cost = result + spare, max(self.cost, cost - spare)
         covered = result is not None and result >= 0 or side == "high" and result is None

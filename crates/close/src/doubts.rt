@@ -404,7 +404,6 @@ pub struct Findings<'a, 'b> {
     pub lates: &'b Lates,
     pub blanks: &'b Blanks<'a>,
     pub bought: &'b [Purchase<'a>],
-    pub begun: &'b [Option<u64>],
 }
 
 pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>, Vec<(usize, &'static str)>) {
@@ -424,7 +423,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>
     nameless(scene, board, found, &mut ladder, &mut rest);
     late(board, found.lates, &mut rest);
     let items: Vec<Item> = scene.weak.starts.iter().map(|start| weigh(scene, board, found.counts, &held, *start)).collect();
-    let mut rounds = Rounds::new(scene, board, &held, gifts(found.bought), found.begun, items);
+    let mut rounds = Rounds::new(scene, board, &held, gifts(found.bought), items);
     let aside = unsupported(scene, board, &mut rounds, &ladder, &held, &mut odd, &mut out);
     overlooked(scene, board, found.counts, &mut out);
     out.extend(odd.into_values().filter_map(|odd| odd.show(scene, board)));

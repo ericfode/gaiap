@@ -200,13 +200,13 @@ impl<'a, 'b> Deck<'a, 'b> {
         let mut out = Deck { f, now, gifts, homes: vec![NO; size], names: Vec::new(), works: Vec::new(), nets: BTreeMap::new(), leads: BTreeMap::new(), watched: BTreeSet::new(), shelves: Vec::new(), turns: Vec::new() };
         let own: BTreeSet<(Sym, Sym)> = (0..size).filter(|cell| stock(f, *cell)).map(|cell| (f.cell(cell).at.item, f.cell(cell).at.lot)).collect();
         let mut jobs: BTreeMap<Sym, usize> = BTreeMap::new();
-        let mut index: BTreeMap<[Sym; 3], usize> = BTreeMap::new();
+        let mut index: BTreeMap<(bool, [Sym; 3]), usize> = BTreeMap::new();
         for cell in f.sorted((0..size).collect()) {
             let (at, class) = (f.cell(cell).at, f.class(cell));
             let works = class.line == WORK && class.element == Element::Asset;
             if works || class.code == JOB {
                 if at.lot.is_none() && !works { continue; }
-                let key = [NONE, if at.lot.is_none() { at.place } else { NONE }, at.lot];
+                let key = (true, [NONE, if at.lot.is_none() { at.place } else { NONE }, at.lot]);
                 let home = match index.get(&key) { Some(home) => *home, None => out.grow(NONE, true) };
                 index.insert(key, home);
                 if !at.lot.is_none() { jobs.insert(at.lot, home); }
@@ -214,7 +214,7 @@ impl<'a, 'b> Deck<'a, 'b> {
             } else if stock(f, cell) || class.element == Element::Held && !matches!(class.code, SERVICE | "held:custody") {
                 let Some(name) = subject(f, cell).and_then(|name| f.j.names.find(name)) else { continue };
                 let lot = if own.contains(&(name, at.lot)) || RIDES.contains(&class.code) { at.lot } else { NONE };
-                let key = [name, if !lot.is_none() || f.p.pools == Pools::Entity { NONE } else { at.place }, lot];
+                let key = (false, [name, if !lot.is_none() || f.p.pools == Pools::Entity { NONE } else { at.place }, lot]);
                 let home = match index.get(&key) { Some(home) => *home, None => out.grow(name, false) };
                 index.insert(key, home);
                 out.homes[cell] = home;
@@ -325,7 +325,7 @@ impl<'a, 'b> Deck<'a, 'b> {
                     if self.pours(m.to as usize) { fed.push(from); }
                 } else if back != NO { out.entry(back).or_insert_with(BTreeSet::new).insert(to); } else if self.crafts(m) { made.push(to); }
             }
-            for from in fed { for to in &made { out.entry(from).or_insert_with(BTreeSet::new).insert(*to); } }
+            for from in &fed { for to in &made { for (one, other) in [(*from, *to), (*to, *from)] { out.entry(one).or_insert_with(BTreeSet::new).insert(other); } } }
         }
         out
     }
@@ -682,6 +682,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             (out.parts, out.tags) = (land.parts.clone(), land.tags.clone());
             return out;
         }
+        if self.reach.is_some() && deck.home(m.from) != NO { return out; }
         let own = self.of[deck.home(m.to)];
         let stored = self.own != NO || own != NO;
         if !f.alone(at) || deck.watched.contains(&at) { self.recall((f.chain(at), from)); }
@@ -799,7 +800,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             let to = self.deck.home(self.deck.mover(*key).to);
             if to == NO { steps.push((true, 0, to, *amount)); } else { steps.extend(self.deck.pieces(*key, *amount, |key| self.stands(key)).into_iter().map(|(step, some)| (false, step, to, some))); }
         }
-        steps.sort();
+        steps.sort_by_key(|step| (step.0, step.1));
         let steps: Vec<(usize, i128)> = steps.into_iter().map(|row| (row.2, row.3)).collect();
         let (before, now) = (release(sum(&out.paid), &steps), release(cost, &steps));
         let parts: BTreeMap<usize, i128> = booked.iter().map(|(way, had)| (*way, had + now[way] - before[way])).collect();

@@ -412,17 +412,28 @@ class Close:
         self.chains = collections.defaultdict(list)
         for e in self.now.loose + self.now.all:
             self.chains[self.book.starts[e.id]].append(e)
+        self.causes = {e.id: causes for e in self.book.entries if (causes := self.caused(e))}
         for e in self.book.entries:
             e.proven = bool(self.records(e))
-        for links in map(self.booked, list(self.chains)):
+        for links in map(self.own_links, list(self.chains)):
             for e in links:
                 e.proven = self.proved(links) == len(links)
+        for name, causes in self.causes.items():
+            self.book.by_id[name].proven = all(self.book.by_id[start].proven for start in (self.book.starts[name], *causes))
 
     def records(self, e):
         return {proof for proof in e.evidence if proof not in self.book.by_id}
 
     def booked(self, start):
         return sorted((e for e in self.chains[start] if e.id in self.now.ids), key=lambda e: e.revision)
+
+    def own_links(self, start):
+        return [e for e in self.booked(start) if e.id not in self.causes]
+
+    def caused(self, e):
+        others = [self.book.by_id[name] for name in e.evidence if name in self.now.ids and self.book.starts[name] != self.book.starts[e.id]]
+        named = {name for other in others for name in (other.id, *other.evidence)}
+        return sorted({self.book.starts[other.id] for other in others}) if e.corrects and set(e.evidence) <= named else []
 
     def proved(self, links):
         left, named, last = collections.Counter(), set(), 0

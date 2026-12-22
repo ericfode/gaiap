@@ -40,7 +40,9 @@ fn count<K: Ord>(sums: &mut BTreeMap<K, i128>, key: K, amount: i128) { if amount
 
 impl Follow {
     pub fn verdicts(&self) -> BTreeSet<usize> {
-        self.gains.keys().chain(self.lost.keys()).chain(self.sold.keys()).copied().chain(self.blind.keys().chain(self.bare.keys()).map(|key| key.0)).chain(self.cases.iter().flat_map(|case| case.verdicts())).collect()
+        let sums = [&self.gains, &self.lost, &self.sold].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| *sum.0);
+        let goods = [&self.blind, &self.bare].into_iter().flatten().filter(|sum| *sum.1 != 0).map(|sum| sum.0.0);
+        sums.chain(goods).chain(self.cases.iter().flat_map(|case| case.verdicts())).collect()
     }
 
     pub fn read(&mut self, scene: &Scene, board: &Board, deck: &Deck, (at, index): (usize, usize), was: Option<&Land>, is: &Land) {

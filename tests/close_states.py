@@ -5,11 +5,10 @@ import functools
 
 from close_deals import THINGS, Deal, waiver
 from close_reference import CHART, earning, ends, of, share, sort_key
+from close_rounds import Case, Rounds, World
 
 FIRM = ("solvent", "pays-debts")
 UNDOES = ("no-clock", "asserted", "no-evidence", "suspected-repeat")
-World = collections.namedtuple("World", "kind posts sign sold kept")
-Case = collections.namedtuple("Case", "kind entries lines wakes low high")
 told = lambda m: m.basis == "asserted"
 
 
@@ -38,13 +37,14 @@ class States:
     def doubted(self):
         twins = {e.id for e in self.twins()}
         for start, chain in self.chains.items():
-            links = self.booked(start)
+            links = self.own_links(start)
             if any(e in self.now.loose for e in chain) or start in twins or links and (not links[0].proven or any(told(m) for e in links for m in e.moves)):
                 yield start
 
     @functools.lru_cache(None)
     def beside(self):
         weak, out, mends = set(self.doubted()), collections.defaultdict(Beside), collections.Counter()
+        weak |= {self.book.starts[name] for name, causes in self.causes.items() if name in self.now.ids and weak & set(causes)}
         for deals, whole in ((self.trades(), False), (self.ever_sold(), True)):
             for key, deal in deals.items():
                 _, _, party, _, place, purpose = key
@@ -101,68 +101,90 @@ class States:
                 out[start, "pays-debts"].lost += soon
 
     def worlds(self, start):
-        chain, links = self.chains[start], self.booked(start)
-        loose = sorted((e for e in chain if e in self.now.loose), key=lambda e: e.revision)
-        every, sure = [(e, m) for e in links for m in e.moves], self.proved(links)
-        if loose:
-            yield self.world("no-clock", loose, lambda e, m: True, 1, every + [(e, m) for e in loose for m in e.moves])
-        said = any(told(m) for _, m in every)
-        if links and (said or not links[0].proven):
-            kind, first = "asserted" if said else "no-evidence", links[:sure]
-            for k in range(sure, len(links) + 1):
-                yield self.without(kind, links, lambda e, m, gone=links[k:]: e in gone and not self.certain(e, m))
-                if k == sure and self.left_over(first):
-                    yield self.without(kind, links, lambda e, m: (e not in first or told(m)) and not self.certain(e, m))
+        own, every, added = self.own_links(start), self.booked(start), sorted((e for e in self.chains[start] if e in self.now.loose), key=lambda e: e.revision)
+        sure, said = self.proved(own), any(told(m) for e in own for m in e.moves)
+        if added:
+            yield self.world(start, "no-clock", every, lambda e, m: False, added)
+        if own and (said or not own[0].proven):
+            for k in range(sure, len(own) + 1):
+                yield self.world(start, "asserted" if said else "no-evidence", every, lambda e, m, gone=own[k:]: e in gone and not self.certain(e, m))
+                if k == sure and self.left_over(own[:sure]):
+                    yield self.world(start, "asserted" if said else "no-evidence", every, lambda e, m: (e not in own[:sure] or told(m)) and not self.certain(e, m))
         if start in {e.id for e in self.twins()}:
-            yield self.without("suspected-repeat", links, lambda e, m: True)
+            yield self.world(start, "suspected-repeat", every, lambda e, m: True)
 
-    def without(self, kind, links, gone):
-        return self.world(kind, links, gone, -1, [(e, m) for e in links for m in e.moves if not gone(e, m)])
+    def freed(self, start, links):
+        return self.world(start, "", self.booked(start), lambda e, m: e.id in links, tied=False)
 
-    def world(self, kind, entries, wanted, sign, kept):
-        posts = [touch for e in entries for touch in self.touches(e, lambda m, e=e: wanted(e, m))]
-        return World(kind, posts, sign, self.sold_by(entries, wanted), kept)
+    def world(self, start, kind, links, gone, added=(), tied=True):
+        follow = [e for e in links if tied and e.id in self.causes]
+        kept = [(e, m) for e in links if e not in follow for m in e.moves if not gone(e, m)]
+        stands = lambda e, m: bool(kept) if e in follow else not gone(e, m)
+        cuts = {(e.id, i) for e in links for i, m in enumerate(e.moves) if not stands(e, m)}
+        kept = [(e, m) for e in (*(e for e in links if e not in follow), *follow, *added) for m in e.moves if (e.id in {x.id for x in added} or stands(e, m))]
+        lost = [touch for e in links for touch in self.touches(e, {i for name, i in cuts if name == e.id})]
+        more = [touch for e in added for touch in self.touches(e)]
+        verdicts, lines, (beside, mends) = collections.Counter(), collections.Counter(), self.beside()
+        for posts, sign in ((lost, -1), (more, 1)):
+            for sums, found in zip((verdicts, lines), self.effects(posts, sign)):
+                sums.update({key: amount if sums is verdicts else sign * amount for key, amount in found.items()})
+        stays = any(of(m.b).element == "out" for _, m in kept)
+        verdicts["without-friends"] += 0 if stays else mends[start]
+        sold = collections.Counter(self.sold_by(added, lambda e, m: True))
+        sold.subtract(self.sold_by(links, lambda e, m: not stands(e, m)))
+        stakes, order = self.stakes(start, links, kept), self.order_of_things()
+        gains, lows, takes = {}, {}, {}
+        for v in {*verdicts, *sold, *stakes, *(v for name, v in beside if name == start)} & set(self.board):
+            books = beside[start, v].worst(order) if (start, v) in beside else (0, 0, 0, {})
+            (risk, unsold, owed), (gain, price) = stakes.get(v, (0, 0, {})), (verdicts[v], sold[v])
+            if (gain, price) != (0, 0):
+                gains[v] = gain, price
+            left = books[1] if stays else 0
+            lows[v] = None if books[0] is None or left is None else (gain - risk - left + books[0], price - unsold + books[2])
+            takes[v] = owed, books[3]
+        things = collections.Counter()
+        for posts, sign in ((lost, 1), (more, -1)):
+            for c, delta, _, _, owner in posts:
+                if of(c).element == "asset" and owner is None:
+                    things[self.thing_of(c)] += sign * delta
+        return World(kind, cuts, tuple(added), not kept, gains, lows, functools.partial(self.took, things, takes), lines)
+
+    def took(self, things, takes, v):
+        out = collections.Counter()
+        if self.pays(v):
+            return out
+        more, less = takes.get(v, ({}, {}))
+        for part, sign in ((things, 1), (more, 1), (less, -1)):
+            for thing, amount in part.items():
+                out[thing] += sign * amount if v != "pays-debts" or thing[0] == "cash" else 0
+        return out
+
+    @functools.lru_cache(None)
+    def rounds(self):
+        return Rounds(self)
 
     def cases(self, start):
-        links, worlds = self.booked(start), list(self.worlds(start))
-        beside, mends = self.beside()
-        sure = self.proved(links)
-        entries = {"no-clock": [e for e in self.chains[start] if e in self.now.loose], "suspected-repeat": links,
-                   **{kind: [e for k, e in enumerate(links) if k >= sure or any(map(told, e.moves))] for kind in ("asserted", "no-evidence")}}
-        out = {w.kind: Case(w.kind, entries[w.kind], {}, self.verdicts_named(entries[w.kind]) if w.kind == "no-clock" else {}, {}, {}) for w in worlds}
-        found = []
-        for w in worlds:
-            verdicts, lines = self.effects(w.posts, w.sign)
-            for at, delta in lines.items():
-                out[w.kind].lines[at] = max(out[w.kind].lines.get(at, 0), abs(delta))
-            stays = any(of(m.b).element == "out" for _, m in w.kept)
-            if not stays and mends[start]:
-                verdicts["without-friends"] = verdicts.get("without-friends", 0) + mends[start]
-            found.append((w, verdicts, {v: w.sign * price for v, price in w.sold.items()}, stays, self.stakes(start, links, w.kept)))
-        order = self.order_of_things()
-        for v in {v for _, verdicts, sold, _, stakes in found for v in (*verdicts, *sold, *stakes)} & set(self.board):
-            lost, leaves, sold, takes = beside[start, v].worst(order) if (start, v) in beside else (0, 0, 0, {})
-            lows, highs = [], []
-            for w, verdicts, sales, stays, stakes in found:
-                gain, price = verdicts.get(v, 0), sales.get(v, 0)
-                highs.append((gain, price))
-                risk, unsold, _ = stakes.get(v, (0, 0, {}))
-                kept = leaves if stays else 0
-                lows.append(None if lost is None or kept is None else (gain - risk - kept + lost, price - unsold + sold))
-            best, worst = max(highs), min((low for low in lows if low is not None), default=(0, 0))
-            if best > (0, 0):
-                out[found[highs.index(best)][0].kind].high[v] = max(best[0], 0), max(best[1], 0)
-            if worst < (0, 0):
-                w, _, _, _, stakes = found[lows.index(worst)]
-                more = collections.Counter()
-                if not self.pays(v):
-                    for c, delta, _, _, owner in w.posts:
-                        if of(c).element == "asset" and owner is None and (v != "pays-debts" or of(c).line == "cash"):
-                            more[self.thing_of(c)] -= w.sign * delta
-                    for part, sign in ((stakes.get(v, (0, 0, {}))[2], 1), (takes, -1)):
-                        for thing, amount in part.items():
-                            more[thing] += sign * amount if v != "pays-debts" or thing[0] == "cash" else 0
-                out[w.kind].low[v] = worst[0], max(-worst[1], 0), trimmed(dict(sorted(more.items(), key=lambda x: order[x[0]])), -worst[0])
+        rounds, own, out = self.rounds(), self.own_links(start), {}
+        for world in rounds.worlds[start]:
+            sure = self.proved(own) if world.kind in ("asserted", "no-evidence") else 0
+            entries = world.adds or [e for k, e in enumerate(own) if k >= sure or any(map(told, e.moves))]
+            case = out.setdefault(world.kind, Case(world.kind, list(entries), {}, {}, {}, {}))
+            for at, delta in world.lines.items():
+                case.lines[at] = max(case.lines.get(at, 0), abs(delta))
+        if "no-clock" in out:
+            way = next(i + 1 for i, (world, _) in enumerate(rounds.ways[start]) if world.adds)
+            out["no-clock"].wakes.update({v: hours for v, hours in self.verdicts_named(out["no-clock"].entries).items() if rounds.allows(start, way, v)})
+        first, wide = next(iter(out.values())), rounds.left.get(start, ())
+        for v in self.board:
+            (low, k), (high, n) = rounds.found(start, v) if v not in wide else ((None, None), (None, None))
+            if v in wide:
+                first.low[v], first.high[v] = (None, 0, {}), (None, 0)
+            if n is not None:
+                out[rounds.ways[start][n][0].kind].high[v] = max(high[1], 0), max(high[2], 0)
+            if k is not None:
+                takes = rounds.tally(v, "low", {start: k + 1})[2] if low[0] else {}
+                takes = trimmed(dict(sorted(((thing, amount) for thing, amount in takes.items()), key=lambda x: self.order_of_things()[x[0]])), -low[1])
+                out[rounds.ways[start][k][0].kind].low[v] = low[1] if low[0] else None, max(-low[2], 0), takes
         return list(out.values())
 
     @functools.lru_cache(None)
@@ -275,7 +297,8 @@ class States:
 
     def without_them(self, party):
         mine = [case for start, cases in self.weighed().items() if self.facing().get(start) == party for case in cases]
-        return sum(case.low["without-friends"][0] for case in mine if "without-friends" in case.low), sum(case.high["without-friends"][0] for case in mine if "without-friends" in case.high)
+        low, high = ([case_side["without-friends"][0] for case_side in sides if "without-friends" in case_side] for sides in ([case.low for case in mine], [case.high for case in mine]))
+        return None if None in low else sum(low), None if None in high else sum(high)
 
     def sells(self, line):
         return CHART[line].code in ("revenue:goods", "revenue:service", "revenue:interest") or CHART[line].line == "disposal-gains"

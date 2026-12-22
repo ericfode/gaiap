@@ -100,7 +100,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let backs = Backs::new(f, &now);
     let dears = dear::gather(f, &now, &Shelves { goods: &goods, stores: &stores, worths: &worths, works: &works }, &bought);
     let lates = late::gather(&scene, &board);
-    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, bought: &bought, begun: &begun };
+    let found = doubts::Findings { counts: &counts, worths: &worths, works: &works, trips: &trips, opens: &opens, trusts: &trusts, dears: &dears, lates: &lates, blanks: &blanks, bought: &bought };
     let (items, unfollowed) = doubts::gather(&scene, &mut board, &found);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);

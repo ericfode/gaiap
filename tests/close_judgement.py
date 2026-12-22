@@ -47,14 +47,14 @@ class Verdict:
     def __init__(self, name, unit, value, subject=None, bar=0, strict=True, blind=False, friendly=0, span="period", elsewhere=0, aim=None, runs=False):
         self.name, self.unit, self.value, self.subject, self.bar, self.strict, self.blind = name, unit, value, subject, bar, strict, blind
         self.friendly, self.span, self.elsewhere, self.aim, self.runs = friendly, span, elsewhere, aim, runs
-        self.parts, self.spare, self.alone = [], 0, False
+        self.parts, self.spare, self.alone, self.rows, self.together = [], 0, False, 0, (0, 0, 0, 0)
 
     def friends(self):
         above = self.aim.fromFriends if self.aim else 0
         return Part(plus(None if self.friendly is None else -self.friendly, -self.elsewhere), 0, above, loud=False)
 
     def total(self, side, parts, spare=0):
-        low = functools.reduce(plus, (part.low if side == "low" else part.high for part in parts), spare if side == "low" else 0)
+        low = functools.reduce(plus, (part.low if side == "low" else part.high for part in parts if part.counted), spare if side == "low" else 0)
         return max(low, min(0, -self.value)) if low is not None and self.name.startswith("in-stock:") else low
 
     def answer(self, side="low", parts=(), spare=0):
@@ -82,7 +82,8 @@ class Verdict:
         return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "span": self.span, "value": str(self.value), "friendly": big(self.friendly), "elsewhere": str(self.elsewhere),
                 "low": big(plus(self.value, worst)), "high": big(plus(self.value, self.total("high", self.parts))), "bar": str(self.bar), "answer": self.answer(),
                 "atLow": self.answer("low", [*self.parts, self.friends()], self.spare), "atHigh": self.answer("high", self.parts),
-                "firm": not self.blind and not self.alone and not self.leans() and not self.turned(self.parts, self.spare), "doubts": str(len(self.parts))}
+                "firm": not self.blind and not self.alone and not self.leans() and not self.turned(self.parts, self.spare), "doubts": str(self.rows),
+                "together": dict(zip(("low", "high", "fewer", "more"), map(big, self.together)))}
 
 
 class Doubt:
@@ -247,8 +248,9 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
     def gather(self):
         self.ladder = Ladder(self.dearest)
         self.bare_ones = self.unpriced_doubts(Doubt)
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(Doubt), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.bare_ones, *self.price_doubts(), *self.untested_doubts(),
-               *self.still_doubts(), *self.claim_doubts(), *self.nameless_doubts(Doubt), *self.late_doubts()]
+        counted, nameless = self.count_doubts(), self.nameless_doubts(Doubt)
+        out = [*self.unidentified_doubts(), *counted, *self.weak_doubts(Doubt), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.bare_ones, *self.price_doubts(), *self.untested_doubts(),
+               *self.still_doubts(), *self.claim_doubts(), *nameless, *self.late_doubts()]
         for d in out:
             for v, takes in d.takes.items():
                 if d.kind in UNDOES and v not in FIRM:
@@ -257,14 +259,18 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
                 d.shifts[v] = (low if low is None else min(0, low + self.twice(takes)), high)
                 d.takes[v] = {thing: min(amount, self.held(thing)) for thing, amount in takes.items()}
             d.shifts = {v: d.shifts.get(v, (0, 0)) for v in d.moved() if v in self.board}
+            for v in set(d.takes) - set(d.shifts):
+                del d.takes[v]
         out = [d for d in out if d.kind == "round-trip" and not d.earlier or d.shifts or d.lines]
         for d in out:
             if d.kind in UNDOES:
                 d.amount = max(self.worth(d) or 0, *(amount or 0 for amount in d.lines.values()), 0)
             if d.kind == "unknown-party":
                 d.amount = max([abs(x) for s in d.shifts.values() for x in s] + [*d.lines.values()], default=0)
+        self.join_up(out)
         for name, v in self.board.items():
             mine = [d for d in out if name in d.shifts]
+            v.rows, v.weak = len(mine), sum(1 for d in mine if d.kind in UNDOES)
             v.parts, v.spare = self.reach(name, mine)
         self.judge(out)
         for name in {name for d in out for name in d.turns}:
@@ -278,15 +284,41 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
                 (others if d.kind not in UNDOES else gone if amount > 0 else back)[thing] += abs(amount)
         return gone, back, others
 
-    def reach(self, name, doubts):
+    def spared(self, name, thing, undone, others):
+        there = self.held(thing)
+        rest = max(0, there - undone)
+        return others - (rest if others and others >= there else min(others, rest)) + (max(0, undone - there) if name in FIRM else 0)
+
+    def saved(self, name, doubts, apart=False):
         gone, back, others = self.taken(name, doubts)
-        spare = 0
-        for thing in {*gone, *back, *others}:
-            there, undone = self.held(thing), gone[thing] - back[thing]
-            left = max(0, there - undone)
-            spare += others[thing] - (left if others[thing] and others[thing] >= there else min(others[thing], left))
-            spare += max(0, undone - there) if name in FIRM else 0
-        return [d.part(name) for d in doubts], spare
+        return sum(self.spared(name, thing, 0 if apart else gone[thing] - back[thing], others[thing]) for thing in {*gone, *back, *others})
+
+    def join_up(self, doubts):
+        for name, v in self.board.items():
+            rows = [d for d in doubts if name in d.shifts]
+            weak = [d for d in rows if d.kind in UNDOES]
+            joint = self.rounds().together(name, self.taken(name, rows)[2], set(self.facing())) if v.unit == "cr" else None
+            if joint is None:
+                continue
+            (starts, low, high, *sold), told = joint, [functools.reduce(plus, (d.shifts[name][i] for d in weak), 0) for i in (0, 1)]
+            fewer, more = (sold[i] - sum(d.sales[name][i] for d in weak if name in d.sales) for i in (0, 1))
+            spare = self.saved(name, rows, True) - self.saved(name, rows)
+            low, fewer = (0 if told[0] is None else None, 0) if low is None or told[0] is None else (low - told[0] + spare, fewer)
+            high, more = (0 if told[1] is None else None, 0) if high is None or told[1] is None else (high - told[1], more)
+            if (low, high, fewer, more) == (0, 0, 0, 0):
+                continue
+            v.together = low, high, fewer, more
+            for d in doubts:
+                if d.kind in UNDOES and any(self.book.starts[e.id] in starts for e in d.entries):
+                    d.shifts.setdefault(name, (0, 0))
+
+    def reach(self, name, doubts):
+        parts, weak, v = [d.part(name) for d in doubts], [d.part(name) for d in doubts if d.kind in UNDOES], self.board[name]
+        if weak and len(weak) == v.weak:
+            parts = [d.part(name)._replace(counted=d.kind not in UNDOES) for d in doubts]
+            sums = [functools.reduce(plus, (part[i] for part in weak), v.together[i]) for i in range(4)]
+            parts.append(Part(*sums, loud=False))
+        return parts, self.saved(name, doubts)
 
     def shared(self):
         out = set()
@@ -330,7 +362,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
         for name, v in self.board.items():
             d_all = [d for d in doubts if name in d.shifts]
             for d in d_all:
-                if v.turned([d.part(name)]):
+                if v.turned(*self.reach(name, [d])):
                     d.turns.append(name)
             size = lambda d: float("inf") if None in d.shifts[name] else max(map(abs, d.shifts[name]))
             rest = sorted((d for d in d_all if name not in d.turns), key=lambda d: -size(d))
@@ -746,7 +778,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
     def notes(self):
         return [*self.unidentified_notes(), *self.goods_notes(), *self.count_notes(), *self.price_notes(), *self.soft_notes(), *self.promise_notes(), *self.weight_notes(),
                 *self.related_notes(), *self.both_notes(), *self.trip_notes(), *self.lent_notes(), *self.pledge_notes(), *self.known_notes(), *self.handed_notes(), *self.deposit_notes(), *self.due_notes(),
-                *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.unsaid_notes(), *self.clock_notes(), *self.outside_notes(),
+                *self.wear_notes(), *self.help_notes(), self.tax_note(), *self.correction_notes(), *self.unsaid_notes(), *self.clock_notes(), *self.unfollowed_notes(), *self.outside_notes(),
                 *self.limit_notes(), *self.gap_notes()]
 
     def unidentified_notes(self):
@@ -1025,6 +1057,9 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
 
     def weights(self, entries):
         return {e.id: e.credits() + 1 for e in entries}
+
+    def unfollowed_notes(self):
+        return list(self.batch("not-followed", [self.book.by_id[start] for start in self.rounds().left], "a record for the entry, its effect on later entries is not worked out", "late-sale"))
 
     def clock_notes(self):
         shown = [e for e in self.book.entries if e not in self.now.hidden]

@@ -293,7 +293,7 @@ impl<'b> State<'b> {
 }
 
 impl Case {
-    pub fn verdicts(&self) -> impl Iterator<Item = usize> + '_ { self.gains.keys().chain(self.lows.keys()).copied() }
+    pub fn verdicts(&self) -> impl Iterator<Item = usize> + '_ { self.gains.keys().copied().chain(self.lows.iter().filter(|low| low.1.is_none_or(|low| low != (0, 0))).map(|low| *low.0)) }
 
     pub fn takes(&self, board: &Board, verdict: usize) -> Takes {
         let mut out = Takes::new();

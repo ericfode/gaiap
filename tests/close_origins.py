@@ -179,10 +179,10 @@ class Owning:
     def shares_of(self, look, e, i):
         return self.origin(look).shares.get((e.id, i), ())
 
-    def touches(self, e, wanted=lambda m: True):
+    def touches(self, e, wanted=None):
         during, friendly = e in self.now.loose or e.effective > self.now.start, self.friendly(e)
         for i, m in enumerate(e.moves):
-            if wanted(m):
+            if wanted is None or i in wanted:
                 yield from (Touch(c, d, during, friendly) for c, d in ends(m))
                 yield from (Touch(c, part, during, friendly, owner) for c, parts in self.shares_of(self.now, e, i) if carried(c) for owner, part in parts.items())
 
@@ -251,13 +251,14 @@ class Owning:
         return next(iter(keepers)) if len(keepers) == 1 else self.keeper(m.a)
 
     @functools.lru_cache(None)
-    def judged_since(self, name):
-        if not self.lives(name):
-            return None
+    def began(self, name):
         about = lambda purpose: purpose and name in self.up("purpose", purpose)
         first = next((e.effective for e in self.now.all if about(e.at["purpose"]) or e.touches(lambda c: about(c.purpose))), None)
         approved = [int(r["effectiveMs"]) for p in self.listed("purpose") if about(p["id"]) for r in p["revisions"] if r["status"] == "active" and int(r["admittedMs"]) <= self.now.known]
         return first if first is None else min([first, *approved])
+
+    def judged_since(self, name):
+        return self.began(name) if self.lives(name) else None
 
     def judged(self, name):
         return self.now.all if self.lives(name) else self.now.during

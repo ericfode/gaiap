@@ -253,7 +253,7 @@ class Deals:
         return out
 
     @functools.lru_cache(None)
-    def favored(self, look):
+    def gifts(self, look):
         gifts = collections.defaultdict(collections.Counter)
         for b in self.purchases(look):
             if b.kind not in TIED or b.units <= 0 or b.paid <= 0:
@@ -264,7 +264,11 @@ class Deals:
                 for e, i, units in b.arrivals:
                     gifts[e.id, i][name] += upto(amount, came + units, whole) - (upto(amount, came, whole) if came else 0)
                     came += units
-        rows = {}
+        return dict(gifts)
+
+    @functools.lru_cache(None)
+    def favored(self, look):
+        rows, gifts = {}, self.gifts(look)
         for e, cell, units, bag, _ in Favoring(self, look, gifts).run() if any(any(bag.values()) for bag in gifts.values()) else []:
             if any(bag.values()):
                 way = WAYS.get(of(cell).code, "used")

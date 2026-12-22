@@ -18,7 +18,7 @@ use crate::view::View;
 pub struct Crew<'a> {
     keepers: Vec<Option<&'a str>>,
     worked: BTreeSet<(&'a str, usize)>,
-    since: Vec<Option<u64>>,
+    pub since: Vec<Option<u64>>,
 }
 
 pub struct Stray {
