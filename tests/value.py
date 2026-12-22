@@ -331,6 +331,13 @@ class Shared(Case):
                 self.assertEqual([crafted(row) for row in page["crafts"]], [craft])
                 self.assertEqual([offered(row) for row in page["openings"]], OPENINGS[0][3] if week == 1 else [])
 
+    def test_the_page_of_formats_shows_what_the_program_prints(self):
+        shown = json.loads(re.search(r"## gaiap-value/1\n.*?```json\n(.*?)```", (ROOT / "docs/formats.md").read_text(), re.S)[1])
+        page = self.value(WEEK, f"hauler={PACE}")
+        page["prices"] = [row for row in page["prices"] if spot(row) == ("plate", "aurora")]
+        part = lambda one, other: {key: part(one[key], other[key]) for key in one} if isinstance(one, dict) else [part(*pair) for pair in zip(one, other, strict=True)] if isinstance(one, list) else other
+        self.assertEqual(shown, part(shown, page))
+
     def test_a_chain_is_told_in_plain_steps_that_add_up(self):
         [row] = self.value(WEEK, f"hauler={PACE}", "plate@aurora=100")["prices"]
         chain = lambda name: [(step["source"], step["units"], step["item"], credits(step["amount"]), int(step["hoursMs"]) / HOUR) for step in row[name]["chain"]]
