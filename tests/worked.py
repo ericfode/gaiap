@@ -698,6 +698,13 @@ class Reports(Books):
         rows = {row["id"]: (row["net"], row["holds"]) for row in self.statement["places"]}
         self.assertEqual([rows["aurora"], rows["borealis"]], [(str(cr(40)), str(cr(2000))), (str(cr(15)), str(cr(300)))])
 
+    def test_602_an_empty_shelf(self):
+        self.says(602, "On average it was 1,000 × 9 ÷ 10 = 900 cr")
+        self.close(begins(1000, goods("crate", 100, 1000, place="borealis")), sell("s", 9 * DAY, "crate", 100, 1018, place="borealis"), days=10)
+        row, = (row for row in self.statement["places"] if row["id"] == "borealis")
+        self.assertEqual((row["net"], row["holds"]), (str(cr(18)), "0"))
+        self.settles("D61", row.get("average"), str(cr(900)))
+
     def test_602_a_cent_makes_nothing_repeat(self):
         self.says(602, "| Support | 0.01, 0.01, 0 | 100 | 10 | One-time: 0 of 3 |")
         rows, week = [begins(1000)], 7 * DAY
@@ -820,6 +827,27 @@ class Reports(Books):
                    purposes=[purpose("crate-order", "order", "earn"), purpose("still", "standing", "earn")])
         self.assertEqual([self.verdict("crate-order"), self.verdict("still")], ["unfinished", "quiet"])
         self.settles("D31", [self.answer(f"pays:purpose:{name}")["answer"] == "quiet" for name in ("crate-order", "still")], [False, True])
+
+    def second_week(self, level, aim, *rows, **goals):
+        self.close(begins(1000), *rows, period={"fromMs": str(7 * DAY), "toMs": str(14 * DAY), "knownByMs": str(15 * DAY)}, purposes=[purpose("haul", level, aim, **goals)])
+        return self.verdict("haul")
+
+    def test_607_an_order_over_two_weeks(self):
+        self.says(607, "An order or a project is judged by all it used, brought back and reached since its first entry", "All of it is 130 − 100 − 40 = −10 cr, and the verdict is `costs`")
+        rows = [buy("b", DAY, "crate", 10, 100, purpose="haul"), spend("f", 2 * DAY, "fee", 40, purpose="haul"), sell("s", 8 * DAY, "crate", 10, 130, purpose="haul")]
+        self.assertEqual(self.second_week("standing", "earn", *rows), "pays")
+        self.settles("D59", [self.second_week("order", "earn", *rows), int(self.answer("pays:purpose:haul")["low"])], ["costs", -cr(10)])
+
+    def test_607_a_goal_over_two_weeks(self):
+        self.says(607, "200 + 100 = 300, so it `serves`")
+        rows = [result("haul", 2 * DAY, "plates", 200), {**result("haul", 9 * DAY, "plates", 100), "id": "later"}, spend("f", 9 * DAY, "fuel", 20, purpose="haul")]
+        self.assertEqual([self.second_week(level, "move", *rows, plates=300) for level in ("order", "standing")], ["serves", "costs"])
+
+    def test_607_an_initiative_has_no_end(self):
+        self.says(607, "An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`")
+        rows = [spend("f", 9 * DAY, "fuel", 20, purpose="haul"), result("haul", 9 * DAY, "plates", 100)]
+        self.assertEqual([self.second_week(level, "move", *rows, plates=300) for level in ("order", "standing")], ["unfinished", "costs"])
+        self.settles("D60", self.second_week("initiative", "move", *rows, plates=300), "costs")
 
     def test_607_goods_set_aside_count_as_held(self):
         self.says(607, "jobs, trips, shipments, assets under construction and goods set aside for it")

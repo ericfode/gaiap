@@ -1687,6 +1687,12 @@ class Examples(Text):
         most = lambda worth: max(week, key=lambda place: worth(*week[place]))
         self.has("602", f"{most(lambda result, held: result)} earns more. A credit at {most(lambda result, held: Fraction(result, held))} earns more.")
 
+    def test_602_an_empty_shelf(self):
+        cost, days, length, gain = 1000, 9, 10, 18
+        tied = Fraction(cost * days, length)
+        self.has("602", f"Crates for {cost:,} cr lie at Borealis for {days} of {length} days. On the last day they are sold, {gain} cr above their cost. At the end nothing is tied up there. "
+                 f"On average it was {cost:,} × {days} ÷ {length} = {tied} cr, and 100 cr brought {gain} × 100 ÷ {tied} = {gain * 100 // tied} cr.")
+
     def test_604_nothing_left_out(self):
         opening, result, correction, gap = 200, 12, -3, -2
         self.row("604", "Station of the first section, with a late fuel receipt of 3 cr and 2 cr missing", "cr")
@@ -1778,6 +1784,15 @@ class Examples(Text):
         self.assertTrue(gap + brings[0] >= 0 > gap + brings[1])
         self.has("607", f"At the same margin the rest brings {held} × ({sold} − {cost}) ÷ {cost} = {brings[0]} cr. That covers the {-gap}, so it is unfinished. "
                  f"With {held // 2} cr of goods left it would bring {held // 2} × ({sold} − {cost}) ÷ {cost} = {brings[1]} cr, and the verdict is costs.")
+
+    def test_607_an_order_over_two_weeks(self):
+        bought, search, sold, goal, reached = 100, 40, 130, 300, [200, 100]
+        weeks = [(0, search), (sold, bought)]
+        last, whole = [back - used for back, used in (weeks[1], map(sum, zip(*weeks)))]
+        self.assertTrue(last >= 0 > whole and max(reached) < goal <= sum(reached))
+        self.has("607", f"In the first week an order buys 10 crates for {bought} cr and pays {search} cr for a search that finds no buyer. In the second it sells the crates for {sold} cr. "
+                 f"The second week alone shows {sold} − {bought} = {up(last)} cr. All of it is {sold} − {bought} − {search} = {up(whole)} cr, and the verdict is costs. "
+                 f"Another order has to bring {goal} plates. It brings {reached[0]} in the first week and {reached[1]} in the second: {reached[0]} + {reached[1]} = {sum(reached)}, so it serves.")
 
     def test_607_a_price_of_a_friend(self):
         cost, friend, bid, better = 40, 60, 35, 45

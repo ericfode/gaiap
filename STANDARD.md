@@ -1650,7 +1650,7 @@ flowchart LR
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What such a party sold to the group below the independent price ([403]) costs that price.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
-10. Beside each place print what it ties up: all that the group has there at the end, at cost. The result ÷ that amount shows where a credit earns most.
+10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
 
 | Line | Three periods before | This period | A tenth | Label |
 |---|---|---:|---:|---|
@@ -1668,12 +1668,14 @@ flowchart LR
 | No place recorded | 5 | 0 | 5 |
 | Together | 65 | 108 | 65 − 108 = −43 |
 
-| Another week | Result, cr | Ties up, cr | For 100 cr |
+| Another week | Result, cr | Ties up on average, cr | For 100 cr |
 |---|---:|---:|---:|
 | Aurora | 40 | 2,000 | 40 × 100 ÷ 2,000 = 2 |
 | Borealis | 15 | 300 | 15 × 100 ÷ 300 = 5 |
 
 Aurora earns more. A credit at Borealis earns more.
+
+> **Example, an empty shelf.** Crates for 1,000 cr lie at Borealis for 9 of 10 days. On the last day they are sold, 18 cr above their cost. At the end nothing is tied up there. On average it was 1,000 × 9 ÷ 10 = 900 cr, and 100 cr brought 18 × 100 ÷ 900 = 2 cr.
 
 ### 603 · Cash flows
 
@@ -1820,7 +1822,7 @@ flowchart TD
 | Together | | 42 + 35 + 20 + 11 = 108 | 60 + 5 = 65 cr | 19 | |
 
 7. An order or project that misses its aim while it still runs ([1001] (8)) is `unfinished` only if what it holds could close the gap. It holds the cost of everything in its open lots: jobs, trips, shipments, assets under construction and goods set aside for it. For `earn` the test is the margin made so far. With nothing sold yet it is enough that it holds something or has used no credits. For any other aim it is `unfinished` as long as it runs.
-8. A standing purpose is judged per period, against the goal of that period. It is never `unfinished`. A purpose that brought nothing and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
+8. An order or a project is judged by all it used, brought back and reached since its first entry, with its hours and its gaps. Print these sums beside those of the period. An initiative or a standing service is judged for the period alone, against the goal of that period, and is never `unfinished`. A purpose that missed its aim and used neither credits nor hours is `quiet`, if no gap could change that. One that used only hours is not.
 9. An aim other than `earn` needs a goal above zero, set before the work. Without one, print the results and answer `unknown`. A result that nobody can show is a gap ([805]).
 10. A margin is "at most" when it rests on something in the next table. Work it out again as the table says. If the purpose then no longer pays, the verdict is `unknown`.
 
@@ -1832,13 +1834,15 @@ flowchart TD
 
 > **Example.** An order still runs. It sold goods that cost 20 cr for 30 cr, burned 25 cr of fuel and holds goods that cost 40 cr. So far 30 − 20 − 25 = −15 cr. At the same margin the rest brings 40 × (30 − 20) ÷ 20 = 20 cr. That covers the 15, so it is `unfinished`. With 20 cr of goods left it would bring 20 × (30 − 20) ÷ 20 = 10 cr, and the verdict is `costs`.
 
+> **Example, an order over two weeks.** In the first week an order buys 10 crates for 100 cr and pays 40 cr for a search that finds no buyer. In the second it sells the crates for 130 cr. The second week alone shows 130 − 100 = +30 cr. All of it is 130 − 100 − 40 = −10 cr, and the verdict is `costs`. Another order has to bring 300 plates. It brings 200 in the first week and 100 in the second: 200 + 100 = 300, so it `serves`.
+
 > **Example, a friend's price.** Water that cost 40 cr goes to a friend for 60 cr. Vega bids 35 cr for it. 60 − 40 = +20 cr is "at most", because at Vega's price it is 35 − 40 = −5 cr. The verdict is `unknown`. If Vega had bid 45 cr, 45 − 40 = +5 cr would still pay.
 
 > **Example, a friend's favor.** A friend sells Lantern 10 water for 10 cr, and guests pay 50 cr for it. Vega asks 6 cr for each. 50 − 10 = +40 cr is "at most", because at Vega's price it is 50 − 10 × 6 = −10 cr. The verdict is `unknown`. With an ask of 4 cr, 50 − 10 × 4 = +10 cr would still pay.
 
 > **Example, hours in goods.** The mine works 4 hours, and the refinery 2 hours to turn all the ore into 10 plates. The shop needs 1 hour to sell 5 of them, 40 cr above their cost. Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr. With the hour of the shop alone it would look like 40 cr.
 
-11. List the leaks below with amount and entries. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
+11. List the leaks below with amount and entries. For a purpose take the sums of sentence 8. A leak is a question to the leader, never an instruction ([802]). Leaks below the limit of [805] may stand in one row, with their number and sum. A program may split a row into finer kinds. It leaves none out.
 
 | Leak | Found when | Question |
 |---|---|---|
@@ -1877,7 +1881,7 @@ flowchart TD
 
 | Needs | Gives | If missing |
 |---|---|---|
-| Moves with purposes, goals set before the work, results | Ends, purposes, leaks | No purpose: "no purpose". No goal where one is needed: `unknown`, with the results. Not priced: "at most" |
+| Moves with purposes, goals set before the work, results | Ends, purposes, leaks | No purpose: "no purpose". No goal where one is needed: `unknown`, with the results. The books begin after the work: the sums run from there, and the report says so. Not priced: "at most" |
 
 ### 608 · What may be withheld
 
@@ -2240,7 +2244,7 @@ flowchart TD
 
 **Every piece of work has an aim, a goal, an officer and a limit, set before it starts.**
 
-1. Keep a dated register of initiatives, projects, orders and standing services. A standing service has no end date and is judged per period.
+1. Keep a dated register of initiatives, projects, orders and standing services. Initiatives and standing services have no end date and are judged per period ([607] (8)).
 2. For each name the aim (`earn`, `make`, `move`, `build`, `defend`, `serve`, `explore` or `support`), the goals in their own unit, the end date, the accountable officer, the authority, the effective revision, the status, the ceiling for spending and the target.
 3. Set aim and goals before the work starts. The report prints when they were set. What was set or changed afterwards is printed as such and cannot support the verdict "serves" ([607]).
 4. Each piece of work has one parent for the period. No circles. Other ties are cross-references.
@@ -3066,7 +3070,7 @@ A group without earlier books starts the same way. Its first report has no compa
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
-| [607] | none | Ends, purposes, verdicts, leaks | Shown only | 11 of 108 cr have no purpose, and nobody notices |
+| [607] | none | Ends, purposes, verdicts, leaks. An order counts from its first entry | Shown only | 11 of 108 cr have no purpose, and nobody notices |
 | [608] | Routes and sites may be redacted | What may be hidden and what may not | Shown only | A report without its unexplained line looks clean |
 | [609] | One log and two counts | A worked page | Shown only | A single pilot can copy it |
 | [801] | Material gaps limit claims | Status computed from sums and [805]. What the close finds is booked with the time of the end. A report names each rule it departs from | Forward | "Closed" means what the issuer wants |
