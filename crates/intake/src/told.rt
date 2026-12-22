@@ -38,7 +38,7 @@ impl Told {
         let mut told = Told {
             did: if tool.is_empty() { String::new() } else { format!("{tool}/{}", word(from, "action")) },
             done: matches!(word(from, "outcome"), "" | "ok" | "acknowledged"),
-            late, lost: signal == "command_uncertain" || word(from, "outcome") == "ambiguous",
+            late, lost: word(from, "outcome") == "ambiguous",
             request: word(from, "requestId").to_string(),
             since: from.get("decisionAtMs").and_then(|v| v.int().ok()).unwrap_or(0) as i64,
             room: word(from, "requestBaseId").to_string(),
@@ -195,7 +195,7 @@ pub struct Fill {
     pub said: bool,
     pub own: bool,
     pub buys: bool,
-    pub order: String,
+    pub base: String,
     pub unit: String,
     pub units: i128,
     pub worth: i128,
@@ -224,21 +224,21 @@ impl Told {
             for fill in fills {
                 let units = units(&field(fill, "quantity"));
                 all.push(Fill {
-                    said: false, own, buys, order: String::new(), unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
+                    said: false, own, buys, base: String::new(), unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
                     party: text(&field(fill, "counterparty")),
                 });
             }
             let worth = filled(one, "total_spent").or_else(|| filled(one, "total_earned"));
             if let Some(worth) = worth {
                 if fills.is_empty() && sold(one) > 0 && (several || !own) {
-                    all.push(Fill { said: false, own, buys, order: String::new(), unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
+                    all.push(Fill { said: false, own, buys, base: String::new(), unit, units: sold(one), worth: centi(worth), bonus: 0, party: String::new() });
                 }
             }
         }
         for one in self.messages("exchange_fill") {
             let units = units(&field(one, "quantity"));
             all.push(Fill {
-                said: true, order: text(&field(one, "orderId")), own: !matches!(one.get("factionOrder"), Some(J::Bool(true))), buys: text(&field(one, "side")) == "buy",
+                said: true, base: text(&field(one, "baseId")), own: !matches!(one.get("factionOrder"), Some(J::Bool(true))), buys: text(&field(one, "side")) == "buy",
                 unit: format!("item:{}", text(&field(one, "itemId"))), units, worth: units * centi(&field(one, "priceEach")), bonus: 0,
                 party: text(&field(one, "counterpartyPilotId")),
             });

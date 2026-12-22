@@ -91,7 +91,7 @@ impl Flow {
 
     pub fn signed(&self) -> i128 { if self.comes() { self.amount } else { -self.amount } }
 
-    pub fn loose(&self) -> bool { self.word == FOUND || self.word == MISSING }
+    pub fn loose(&self) -> bool { [FOUND, MISSING, GUESSED].contains(&self.word) }
 }
 
 impl Pairing<'_> {
@@ -127,9 +127,11 @@ impl Pairing<'_> {
         let account = self.register.find(self.names, leg.account);
         if account.kind == Kind::Estimate { return None; }
         let (came, gone) = self.register.words(&account, causes);
+        let nobody = leg.root != 0 && (came, gone) == (FOUND, MISSING);
         let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg) };
         let kind = if account.kind == Kind::Guest { Kind::Cause } else { account.kind };
-        Some(Cell { left: leg.amount, spot: Spot { kind, name }, came, gone, root: leg.root, job: leg.job })
+        let spot = if nobody { self.purse(leg.unit, self.names.text(leg.account).contains("treasury")) } else { Spot { kind, name } };
+        Some(Cell { left: leg.amount, spot, came, gone, root: if !nobody { 0 } else if leg.amount < 0 { leg.root } else { -leg.root }, job: leg.job })
     }
 
     fn filled(&mut self, holes: &str, leg: &Leg) -> Sym {
@@ -172,26 +174,23 @@ impl Pairing<'_> {
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
         let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
-        let flow = Flow { word, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
-        if flow.comes() && flow.goes() && give.came == take.gone { return; }
-        if !flow.comes() || !flow.goes() {
-            made.push(flow);
-        } else if give.root + take.root != 0 && (give.came == FOUND || take.gone == MISSING) {
-            made.push(Flow { root: give.root.max(take.root), word: if take.gone == MISSING { give.came } else { take.gone }, ..flow });
-        } else {
-            let purse = self.purse(unit);
-            made.push(Flow { to: purse, ..flow });
-            made.push(Flow { from: purse, word: take.gone, ..flow });
-        }
+        let flow = Flow { word, root: give.root + take.root, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
+        if !flow.comes() || !flow.goes() { return made.push(flow); }
+        if give.came == take.gone { return; }
+        let purse = self.purse(unit, false);
+        made.push(Flow { to: purse, ..flow });
+        made.push(Flow { from: purse, word: take.gone, ..flow });
     }
 
-    fn purse(&mut self, unit: Sym) -> Spot {
+    fn purse(&mut self, unit: Sym, treasury: bool) -> Spot {
         let (pilot, base) = (self.names.text(self.fact.pilot).to_string(), self.names.text(self.fact.place).to_string());
-        if self.names.text(unit) == "cr" {
-            Spot { kind: Kind::Cash, name: self.names.intern(&if pilot.is_empty() { "treasury".to_string() } else { format!("wallet:{pilot}") }) }
-        } else {
-            Spot { kind: Kind::Goods, name: self.names.intern(&if pilot.is_empty() { base } else { format!("hold:{pilot}") }) }
-        }
+        let (kind, name) = match (self.names.text(unit) == "cr", pilot.is_empty() || treasury) {
+            (true, true) => (Kind::Cash, "treasury".to_string()),
+            (true, false) => (Kind::Cash, format!("wallet:{pilot}")),
+            (false, true) => (Kind::Goods, base),
+            (false, false) => (Kind::Goods, format!("hold:{pilot}")),
+        };
+        Spot { kind, name: self.names.intern(&name) }
     }
 
     fn linked(&mut self, mut made: Vec<Flow>, offered: bool) -> Vec<Flow> {

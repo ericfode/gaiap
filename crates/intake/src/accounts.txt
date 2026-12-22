@@ -104,6 +104,7 @@ revenue:exploration:{item} cause gain:given missing
 revenue:arena_prize cause earn:arena missing
 revenue:arena_prize:{item} cause gain:given missing
 revenue:insurance_payout cause collect:recovery:insurance missing
+ player_died found missing
  spacemolt_battle/self_destruct found missing
 expense:fuel_burn:{item} cause found use:fuel
 expense:combat_ammo:{item} cause found use:supplies:ammo
@@ -120,6 +121,7 @@ expense:casualty_or_disposal:{item} cause gain:given lose:casualty
  spacemolt_ship/scrap_ship gain:salvaged lose:casualty
  spacemolt_battle/self_destruct found missing
 expense:casualty_or_disposal cause found lose:casualty
+ player_died found missing
  spacemolt_battle/self_destruct found missing
 expense:combat cause found spend:other:combat
 expense:hull_repair cause found spend:upkeep:repair
