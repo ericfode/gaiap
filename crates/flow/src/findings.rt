@@ -25,7 +25,7 @@ use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
 
-pub const ASKS: [(&str, &str); 36] = [
+pub const ASKS: [(&str, &str); 37] = [
     ("loss", "What happened here, and is anything still to be recovered?"),
     ("waste", "What was wasted, and what was different when it was not?"),
     ("unexplained", "Which receipt, count or counterparty explains this amount?"),
@@ -47,6 +47,7 @@ pub const ASKS: [(&str, &str); 36] = [
     ("no-evidence", "Where are the receipts for these entries?"),
     ("same-receipt", "Is this one event or two?"),
     ("no-time", "When did these happen?"),
+    ("late-receipts", "Why do receipts for this work keep coming after the report?"),
     ("uncertain", "Did these happen after all?"),
     ("dear-make", "What does making it here give that buying it here does not?"),
     ("dear-fetch", "What does bringing it here give that buying it here does not?"),
@@ -756,6 +757,21 @@ impl<'a, 'b> Finder<'a, 'b> {
                 else { self.new(kind, NOWHERE, scope.each, deals.cases as i128, "all-entries", entries, deals.refs.clone()) };
             found.cases = deals.cases;
             found.more.push(named(&turned));
+            out.push(found);
+        }
+        let late = self.lowest(Doubt::Late.name());
+        let (mut amount, mut refs) = (0, Refs::new());
+        for gap in late.iter().filter_map(|at| self.gaps.judged(*at).get(&Doubt::Late)) {
+            amount += gap.size();
+            refs.join(&gap.refs, scope.most);
+        }
+        if !refs.none() {
+            let cases = refs.count();
+            let gross = late.iter().fold(gross, |sum, at| self.wider(*at, sum, |whole| whole.revenue + whole.cost()));
+            let mut found = if amount > 0 { self.new("late-receipts", NOWHERE, scope.credits, amount, "sales-and-costs", gross, refs) }
+                else { self.new("late-receipts", NOWHERE, scope.each, cases as i128, "all-entries", (scope.order.len() - scope.start + cases) as i128, refs) };
+            found.cases = cases;
+            found.more.push(named(&late));
             out.push(found);
         }
         let mut open: Option<Finding> = None;

@@ -1441,6 +1441,47 @@ class Twin:
         shown = {"trips": tuple(trips), "assets": (sum(worth[lot] for lot in ships) + loose, known)}
         return {"parked": parked, "idle": {unit: tuple(row) for unit, row in sums.items()}, "known": {what: row for what, row in shown.items() if any(row)}}
 
+    def stirred(self, works):
+        names = {name for name, row in works.items() if any(found[0] for found in row["lines"].values())}
+        for move, entry in ((move, entry) for entry in filter(self.inside, self.entries) for move in entry.moves):
+            names |= {entry.whose(move.source, move.target, "purpose")} | {cell.purpose for cell in (move.source, move.target) if cell.purpose}
+        spent = {origin for origin, amount in self.added.items() if amount} | {origin for origin, way in self.ways() if way.end != "held"}
+        names |= {origin.purpose for origin in spent if origin.unit == "cr"}
+        return {up for name in names for up in (self.path(name) if name else [None])}
+
+    def later(self):
+        length, stretch, first = self.stop - self.start, max(self.stop - self.start, WEEK), min((entry.known for entry in self.said if entry.known is not None), default=None)
+        prior = self.policy.get("prior")
+        for chain, event in zip(self.chains, self.entries):
+            turns, back = (max(self.start - event.time, 0) // max(1, span) for span in (length, stretch))
+            end = self.start - turns * length
+            cutoff = int(prior["knownByMs"]) if prior and not turns and int(prior["toMs"]) == end else end + self.known - self.stop
+            if not self.inside(event) and back < 3 and end >= 0 and first <= cutoff:
+                yield from ((entry, event.id, back) for entry in chain if entry.known > cutoff)
+
+    def late(self, works):
+        sums, seen = defaultdict(lambda: [0, 0, 0]), defaultdict(set)
+        for entry, name, back in self.later():
+            changes = defaultdict(int)
+            for move in entry.moves:
+                for cell, sign in ((move.source, 1), (move.target, -1)):
+                    if about(cell).element in ("Revenue", "Expense"):
+                        changes[entry.dim(cell, "purpose"), "cr"] += sign * move.amount
+                    if code(cell) == "outcome:achieved" and entry.evidence and move.basis != "asserted":
+                        changes[entry.dim(cell, "purpose"), unit(cell)] -= sign * move.amount
+            for (purpose, what), amount in changes.items():
+                for up in self.path(purpose) if purpose else [None]:
+                    sums[up, what][back] += amount
+                    seen[up] |= {name} if amount and not back else set()
+        out, stirred, length = {}, self.stirred(works), self.stop - self.start
+        for (name, what), parts in sums.items():
+            alike = [part for part in parts if part * parts[0] > 0 and abs(part) * 10 >= abs(parts[0])]
+            amount = nearest(abs(parts[0]), length, max(length, WEEK)) * (1 if parts[0] > 0 else -1)
+            if len(alike) > 1 and amount and name in stirred:
+                low, high = out.get(name, (0, 0, None))[:2]
+                out[name] = (low + min(amount, 0), high + max(amount, 0), frozenset(seen[name])) if what == "cr" else (low, high, frozenset(seen[name]))
+        return out
+
     def report(self):
         sources, ends = self.totals()
         works = self.works()
@@ -1449,7 +1490,7 @@ class Twin:
             "entries": sum(self.inside(entry) for entry in self.entries) + self.corrections, "corrections": self.corrections, "undated": self.undated,
             "sources": sources, "ends": ends, "nodes": self.nodes(), "edges": self.edges(), "origins": self.origins(),
             "purposes": {name: row for name, row in works.items()}, "whole": self.rolled(works), "pilots": self.pilots(), "cuts": self.cuts(), "authority": self.mandates(), "results": self.results(),
-            "waiting": self.waiting(), **self.fleet(), "toDate": self.to_date(judged), "begun": begun, "older": {name: name in older for name in works}}
+            "waiting": self.waiting(), **self.fleet(), "toDate": self.to_date(judged), "begun": begun, "older": {name: name in older for name in works}, "late": self.late(works)}
 
 
 WEEK = 7 * 86_400_000
@@ -1497,6 +1538,7 @@ def told(page):
         "toDate": {name: filled({**{key: int(row["toDate"][key]) for key in ROLLED if key != "capital"}, **{("unpriced", more["unit"]): int(more["amount"]) for more in row["toDate"]["unpriced"]}})
             for name, row in works.items() if row["toDate"]},
         "begun": {name: clock(row["begunMs"]) for name, row in works.items()}, "older": {name: row["older"] for name, row in works.items()},
+        "late": {name: (int(gap["low"]), int(gap["high"]), frozenset(gap["entries"])) for name, row in works.items() for gap in row["range"]["gaps"] if gap["what"] == "late-receipts"},
         "pilots": {row["pilot"]: {**{key: int(row[key]) for key in ("back", "cost", "recordedMs", "idleMs")}, "purposes": {part["purpose"]: (int(part["amount"]), part["alone"])
             for part in row["purposes"]}, "entries": set(row["entries"])} for row in page["pilots"]},
         "cuts": {cut["by"]: {row["id"]: filled({key: int(row[key]) for key in ("back", "used", "lost", "unexplained", "workMs", "capital", "average")}) for row in cut["rows"]} for cut in page["cuts"]},

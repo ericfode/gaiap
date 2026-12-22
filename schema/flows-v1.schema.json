@@ -554,7 +554,7 @@
     "doubt": {
       "enum": [
         "unexplained-receipt", "unexplained-payment", "missing-goods", "unpriced-input", "no-time", "same-receipt", "no-evidence", "unknown-party",
-        "friend-price", "sits-still"
+        "friend-price", "sits-still", "late-receipts"
       ]
     },
     "range": {
@@ -701,10 +701,10 @@
     "verdict": {"enum": ["costs", "feeds", "pays", "quiet", "serves", "unfinished", "unknown"]},
     "reason": {
       "enum": [
-        "cost-exceeds-revenue", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on", "missing-goods",
-        "no-evidence", "no-goal-set", "no-purpose-named", "no-result-recorded", "no-time", "not-in-the-policy", "nothing-happened", "nothing-sold",
-        "nothing-sold-yet", "nothing-used", "result-not-proven", "revenue-covers-cost", "same-receipt", "sits-still", "unexplained-payment",
-        "unexplained-receipt", "unknown-party", "unpriced-input", "value-still-held"
+        "cost-exceeds-revenue", "friend-price", "goal-missed", "goal-not-reached", "goal-reached", "goal-set-late", "goods-went-on", "late-receipts",
+        "missing-goods", "no-evidence", "no-goal-set", "no-purpose-named", "no-result-recorded", "no-time", "not-in-the-policy", "nothing-happened",
+        "nothing-sold", "nothing-sold-yet", "nothing-used", "result-not-proven", "revenue-covers-cost", "same-receipt", "sits-still",
+        "unexplained-payment", "unexplained-receipt", "unknown-party", "unpriced-input", "value-still-held"
       ]
     },
     "purpose": {
@@ -886,9 +886,9 @@
               "enum": [
                 "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                 "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                "unknown-party", "no-evidence", "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades",
-                "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority",
-                "officer-paid", "closed-with-duties"
+                "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain", "dear-make", "dear-fetch", "low-per-hour",
+                "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused",
+                "without-authority", "officer-paid", "closed-with-duties"
               ]
             },
             "rest": {"const": true}
@@ -1042,7 +1042,7 @@
         {
           "required": ["unjudged"],
           "properties": {
-            "kind": {"enum": ["no-evidence", "same-receipt", "no-time"]},
+            "kind": {"enum": ["no-evidence", "same-receipt", "no-time", "late-receipts"]},
             "unjudged": {"type": "array", "items": {"$ref": "#/$defs/name"}},
             "rest": false
           }
@@ -1595,9 +1595,9 @@
                 "enum": [
                   "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "idle-asset", "unfinished-job", "late-shipment",
                   "old-claim", "overdue-debt", "overdue-promise", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price",
-                  "unknown-party", "no-evidence", "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades",
-                  "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority",
-                  "officer-paid", "closed-with-duties"
+                  "unknown-party", "no-evidence", "same-receipt", "no-time", "late-receipts", "uncertain", "dear-make", "dear-fetch", "low-per-hour",
+                  "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused",
+                  "without-authority", "officer-paid", "closed-with-duties"
                 ]
               },
               "purpose": {"$ref": "#/$defs/name-or-none"},

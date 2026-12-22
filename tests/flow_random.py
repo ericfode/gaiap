@@ -439,7 +439,28 @@ def named(journal, hour, r):
     return out
 
 
-def book(seed, size=60, only=None):
+def slower(seed, journal, rules):
+    r = random.Random(f"weeks {seed}")
+    if r.random() < 0.6:
+        return
+    times = [(row, key) for row in journal.rows for key in ("effectiveMs", "observedMs", "admittedMs")] + [(row, "atMs") for row in rules["quotes"]]
+    times += [(row, key) for one in rules["purposes"] for row in one["revisions"] for key in ("effectiveMs", "admittedMs")]
+    for row, key in times:
+        row[key] = row[key] if row[key] is None else str(int(row[key]) * 10)
+    events = {}
+    for row in journal.rows:
+        events[row["id"]] = events.get(row["corrects"], row["id"])
+    unknown = {events[row["id"]] for row in journal.rows for move in row["moves"] for side in ("from", "to") if "unidentified" in move[side]["account"]}
+    waits = {name: r.choice((0, 0, 100, 300)) * 3_600_000 * (name not in unknown) for name in sorted(set(events.values()))}
+    for row in journal.rows:
+        row["admittedMs"] = row["admittedMs"] and str(int(row["admittedMs"]) + waits[events[row["id"]]])
+    start, length, lag = (r.choice(hours) * 3_600_000 for hours in ((300, 600, 800), (24, 100, 200, 400), (0, 0, 10, 50)))
+    rules["period"] = {"fromMs": str(start), "toMs": str(start + length), "knownByMs": str(start + length + lag)}
+    if r.random() < 0.5:
+        rules["prior"] = {"fromMs": str(max(start - length, 0)), "toMs": str(start), "knownByMs": str(start + r.choice((0, 5, 80)) * 3_600_000)}
+
+
+def book(seed, size=60, only=None, weeks=True):
     world, journal = World(seed), Journal()
     r, stop = world.r, 100
     start, hour = r.choice((0, 0, 30, 60)), 0
@@ -473,4 +494,6 @@ def book(seed, size=60, only=None):
         row["kind"] = r.choice(("independent", "independent", "related", "unknown"))
     offers = lambda: [(item, r.choice(PLACES), r.choice(("ask", "bid")), r.randint(0, 60), r.randint(1, 40), r.randint(0, stop)) for item in ITEMS + THINGS for _ in range(r.randint(0, 3))]
     rules["quotes"] = policy([], quotes=offers() if r.random() < 0.8 else [])["quotes"]
+    if weeks:
+        slower(seed, journal, rules)
     return journal, rules

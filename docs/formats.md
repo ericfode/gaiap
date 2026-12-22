@@ -268,7 +268,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `unpriced-input` | `span`. `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
 | `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: what the friends had not paid by the cutoff |
 | `unknown-party` | `parties` `unpaid` `unjudged` |
-| `no-evidence` `same-receipt` `no-time` | `unjudged` |
+| `no-evidence` `same-receipt` `no-time` `late-receipts` | `unjudged` |
 | `uncertain` | `purposes` |
 | `dear-make` `dear-fetch` | `native` `quote` |
 | `low-per-hour` | `timeMs` `perHour` `least` |

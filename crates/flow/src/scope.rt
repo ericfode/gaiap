@@ -37,6 +37,7 @@ pub struct Scope<'a> {
     wares: BTreeMap<Sym, Sym>,
     items: BTreeMap<Sym, Sym>,
     apart: BTreeSet<(Sym, Sym, Sym)>,
+    kept: Option<u64>,
 }
 
 pub struct Registry<'a> {
@@ -203,7 +204,8 @@ impl<'a> Scope<'a> {
         }
         let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
         let mut scope = Scope { journal, policy, order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"), counted: false, corrections, undated, folded, chains,
-            spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new() };
+            spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(),
+            kept: journal.entries.iter().filter_map(|entry| entry.admitted).min() };
         for cell in 0..journal.cells.len() { scope.settle(cell as u32); }
         Ok(scope)
     }
@@ -341,6 +343,15 @@ impl<'a> Scope<'a> {
     pub fn term(&self, rank: usize) -> u64 {
         let (time, from) = (self.time(rank), self.policy.period.from);
         if time > from { 0 } else { 1 + (from - time) / self.length().max(1) }
+    }
+
+    pub fn stretches(&self, rank: usize) -> u64 { self.policy.period.from.saturating_sub(self.time(rank)) / self.stretch() }
+
+    pub fn cutoff(&self, term: u64) -> Option<u64> {
+        let period = self.policy.period;
+        let end = period.from.checked_sub(self.length().checked_mul(term.checked_sub(1)?)?)?;
+        let known = match &self.policy.prior { Some(last) if term == 1 && last.to == end => last.known, _ => end.saturating_add(period.known.saturating_sub(period.to)) };
+        self.kept.filter(|first| *first <= known).map(|_| known)
     }
 
     pub fn reaches(&self, first: Option<u64>) -> bool { first.is_some_and(|first| !self.order.is_empty() && self.time(0) <= first) }

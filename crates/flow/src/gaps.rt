@@ -3,6 +3,7 @@ use ledger::chart::Element;
 use ledger::model::{Basis, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::acts::near;
 use crate::deals::{sells, trade};
 use crate::graph::Sums;
 use crate::lives::Lives;
@@ -27,6 +28,7 @@ pub enum Doubt {
     Stranger,
     Friend,
     Still,
+    Late,
 }
 
 #[derive(Debug, Clone)]
@@ -93,6 +95,13 @@ struct Sale {
     unpaid: i128,
 }
 
+#[derive(Default)]
+struct Later {
+    sums: [Part; 3],
+    results: BTreeMap<Sym, [i128; 3]>,
+    refs: Vec<(usize, u64)>,
+}
+
 struct Facts<'b> {
     roots: &'b [Root],
     all: &'b Purposes,
@@ -118,6 +127,7 @@ impl Doubt {
             Doubt::Stranger => "unknown-party",
             Doubt::Friend => "friend-price",
             Doubt::Still => "sits-still",
+            Doubt::Late => "late-receipts",
         }
     }
 }
@@ -130,7 +140,7 @@ impl Gap {
     pub fn size(&self) -> i128 { match self.low { None => i128::MAX, Some(low) => low.abs().max(self.high) } }
 
     pub fn open(&self) -> bool {
-        self.low != Some(0) || [self.high, self.fewer, self.more, self.stuck] != [0; 4] || self.stirs || self.toil || !self.doubtful.is_empty()
+        self.low != Some(0) || [self.high, self.fewer, self.more, self.stuck] != [0; 4] || self.stirs || self.toil || !self.doubtful.is_empty() || !self.likely.is_empty()
     }
 
     fn stirred(&self) -> [bool; 2] { [self.stirs || self.low != Some(0), self.stirs || self.high > 0 || self.more > 0] }
@@ -193,6 +203,12 @@ impl Found {
     pub fn life(&self, at: usize) -> Option<&Gaps> { self.lives[at].as_ref() }
 
     pub fn judged(&self, at: usize) -> &Gaps { self.lives[at].as_ref().unwrap_or(&self.gaps[at]) }
+}
+
+fn again(sums: [i128; 3]) -> i128 {
+    let last = sums[0];
+    let alike = sums.iter().filter(|sum| **sum != 0 && (**sum > 0) == (last > 0) && sum.saturating_mul(10).unsigned_abs() >= last.unsigned_abs()).count();
+    if alike >= 2 { last } else { 0 }
 }
 
 pub fn size(scope: &Scope, entry: &Entry) -> i128 {
@@ -258,6 +274,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         self.capped();
         self.unpriced(facts.all, &prices);
         self.still(facts.open, &stuck);
+        self.late(facts.all);
     }
 
     fn gap(&mut self, at: usize, doubt: Doubt) -> Option<&mut Gap> {
@@ -400,6 +417,61 @@ impl<'a, 'b> Finder<'a, 'b> {
                 gap.refs.join(&row.refs, scope.most);
             }
         }
+    }
+
+    fn late(&mut self, all: &Purposes) {
+        let scope = self.scope;
+        let mut later: BTreeMap<usize, Later> = BTreeMap::new();
+        for rank in (0..scope.start).rev() {
+            let back = scope.stretches(rank) as usize;
+            if back > 2 { break; }
+            let Some(cutoff) = scope.cutoff(scope.term(rank)) else { continue };
+            for entry in scope.raws(rank) {
+                if entry.admitted.is_none_or(|time| time <= cutoff) { continue; }
+                for (at, part) in self.effect(entry, |_| true) {
+                    for up in self.above(at) {
+                        let row = later.entry(up).or_default();
+                        row.sums[back].result += part.result;
+                        row.sums[back].sales += part.sales;
+                        if back == 0 && part.result != 0 { row.refs.push((rank, part.result.unsigned_abs().min(u64::MAX as u128) as u64)); }
+                    }
+                }
+                for ((at, unit), amount) in self.reached(entry) {
+                    for up in self.above(at) {
+                        let row = later.entry(up).or_default();
+                        row.results.entry(unit).or_insert([0; 3])[back] += amount;
+                        if back == 0 && amount != 0 { row.refs.push((rank, 0)); }
+                    }
+                }
+            }
+        }
+        for (at, row) in later {
+            if !all.wholes[at].stirred { continue; }
+            let part = self.lately(again(row.sums.map(|part| part.result)));
+            let sales = if part == 0 { 0 } else { self.lately(row.sums[0].sales) };
+            let results: BTreeMap<Sym, i128> = row.results.iter().map(|(unit, sums)| (*unit, self.lately(again(*sums)))).filter(|row| row.1 != 0).collect();
+            if part == 0 && results.is_empty() { continue; }
+            let Some(gap) = self.gap(at, Doubt::Late) else { continue };
+            (gap.low, gap.high, gap.fewer, gap.more) = (Some(part.min(0)), part.max(0), (-sales).max(0), sales.max(0));
+            for (unit, amount) in results { if amount > 0 { gap.likely.insert(unit, amount); } else { gap.doubtful.insert(unit, amount); } }
+            for (rank, amount) in row.refs { gap.refs.note(rank, amount, scope.most); }
+        }
+    }
+
+    fn reached(&self, entry: &Entry) -> BTreeMap<(usize, Sym), i128> {
+        let mut out = BTreeMap::new();
+        for m in &entry.moves {
+            for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
+                if self.scope.class(cell).code != "outcome:achieved" || !proven(entry, m.basis) { continue; }
+                *out.entry((self.of(self.scope.dim(cell, entry, 'q')), self.scope.unit(cell))).or_insert(0) += sign * m.amount as i128;
+            }
+        }
+        out
+    }
+
+    fn lately(&self, amount: i128) -> i128 {
+        let (length, stretch) = (self.scope.length() as i128, self.scope.stretch() as i128);
+        if length == stretch { amount } else { near(amount * length, stretch).unwrap_or(0) }
     }
 
     fn owed(&mut self, rank: usize, m: &Move) -> i128 {

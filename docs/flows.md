@@ -234,12 +234,13 @@ flowchart LR
 | `no-evidence`, `same-receipt` | what the entry brought | what it cost |
 | `no-time` | what the entries cost | what they brought |
 | `sits-still` | jobs and claims past their limit ([318](../STANDARD.md#318--nothing-sits-still)) | |
+| `late-receipts` | what came too late for the last report, if that happened again and again ([805](../STANDARD.md#805--materiality)) | the same, if it was income |
 
 An event marked `uncertain` moves nothing and widens no range. It is a question in `findings`. An entry without a time that was known before the period began belongs to an earlier report. It counts only for an order that is judged since its first entry.
 
 ## Where it leaks
 
-A finding is a question to the leader, never an instruction ([802](../STANDARD.md#802--decision-rights)). It has an amount, a share of something named, and entries. A week with [everything in order](../examples/flow/clean.ndjson) gives none. The [same week with leaks](../examples/flow/leaks.flows.json) gives every kind in the table but `below-zero`, which needs books that are broken.
+A finding is a question to the leader, never an instruction ([802](../STANDARD.md#802--decision-rights)). It has an amount, a share of something named, and entries. A week with [everything in order](../examples/flow/clean.ndjson) gives none. The [same week with leaks](../examples/flow/leaks.flows.json) gives every kind in the table but two: `below-zero` needs books that are broken, and `late-receipts` needs earlier weeks.
 
 | Leak of 607 | `kind` | Asks when |
 |---|---|---|
@@ -267,6 +268,7 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | | `officer-paid` | cash went to the officer who answers for the purpose. `timeMs` and `perHour` show for how much work |
 | The books do not say | `no-evidence` `same-receipt` | entries without a receipt turn a verdict, or one receipt stands under two like entries |
 | | `no-time` `uncertain` | entries have no time, or nobody could confirm that something happened |
+| | `late-receipts` | receipts keep coming after the report, and as much again would turn a verdict |
 
 | To keep the list short and honest | |
 |---|---|
@@ -377,6 +379,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | A ship, a machine or a building that is sold | A sale. Its price is all that the buyer paid: the part that gives back what it cost, and the gain. `back` shows the gain alone. The price is what is tried against an independent bid |
 | Reached before | Results with a receipt that took effect in the time of the same length before the report, of the purpose and all below it. Unknown, `null`, if the books begin later |
 | Looking back | "For use" is held against three periods before the end of the report, each as long as the report and at least 7 days: `lookBackMs` |
+| Receipts that keep coming | Looks at the three periods of `lookBackMs` before the report. An entry came late if the report of its own time could not know it: it came after `prior.knownByMs`, or longer after the end than this report waits. If at least two of the three changed the result the same way, each by at least a tenth of the last one, this report may still change by as much as the last one. If it is shorter than those periods, by the same part of it. Nothing is expected of a purpose that did nothing in the period, and nothing counts from before the books were kept. Results in native units follow the same rule |
 | First entry of a purpose | The first that names it or something below it |
 | On average | Each amount times the time it lay there, ÷ the length of the period. Each row is rounded for itself, to the nearest unit, halves up |
 | Not paid by the cutoff | What is still open of the claim that the sale made. The oldest claim is paid first. A payment after the end counts if it was known by the cutoff. A new name or a loan is no payment. A claim past its limit is doubted for that alone |

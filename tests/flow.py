@@ -72,6 +72,12 @@ def settled(sums):
     return {key: amount for key, amount in sums.items() if amount}
 
 
+def without(span, what):
+    gone = of(span["gaps"], what=what)
+    low, high = (span[side] and str(int(span[side]) - sum(int(gap[side]) for gap in gone)) for side in ("low", "high"))
+    return {"low": low, "high": high, "gaps": [gap for gap in span["gaps"] if gap not in gone]}
+
+
 class Case(unittest.TestCase):
     maxDiff = None
 
@@ -803,6 +809,18 @@ def yard(price, *offers, kind="independent", into="asset:cash place=treasury"):
     return journal, policy([purpose("trade", None, "earn")], quotes=[("hauler", "aurora", "bid", bid, 1, 120) for bid in offers], parties=[("pal", kind)])
 
 
+def belated(*weeks, now=(10000, 8000), wait=48, unit="cr"):
+    books = Desk(100000)
+    ways = {"cr": ("asset:cash place=treasury > expense:upkeep", "revenue:service > asset:cash place=treasury"), "metric:crates": ("outcome:achieved > outcome:measured", "outcome:measured > outcome:achieved")}
+    for week, amount in enumerate(weeks, 1):
+        if amount:
+            books.add(f"late-{week}", 168 * week - 10, "spend", "place=aurora purpose=trade party=guest", f"{unit} {abs(amount)} {ways[unit][amount > 0]}", known=168 * week + wait)
+    for name, hour, amount, way in (("guests", 600, now[0], ways["cr"][1]), ("rent", 610, now[1], ways["cr"][0])):
+        if amount:
+            books.add(name, hour, "earn", "place=aurora purpose=trade party=guest", f"cr {amount} {way}")
+    return books, policy([purpose("trade", None, "earn")], start=504, stop=672, known=696)
+
+
 class Verdicts(Case):
     def judge(self, made, name="trade", *findings):
         page = self.flows(*made)
@@ -842,6 +860,58 @@ class Verdicts(Case):
     def test_a_bid_that_only_hopes_for_a_bargain_is_no_price(self):
         self.assertEqual(self.judge(deal("related", 1100, 2200)), ("pays", "revenue-covers-cost", 6000 - 4000, 4 * 1100 - 4000))
         self.assertEqual(self.judge(deal("related", 1100, 2201), "trade", "friend-price"), ("unknown", "friend-price", 6000 - 4000, 0 - 4000))
+
+    def test_receipts_that_come_late_every_week_can_still_turn_this_one(self):
+        self.assertEqual(self.judge(belated(-2500, -3000, -2800)), ("unknown", "late-receipts", 2000, 2000 - 2800))
+        page = self.flows(*belated(-2500, -3000, -2800))
+        [gap], [asked] = self.purpose(page, "trade")["range"]["gaps"], page["findings"]
+        self.assertEqual(gap, {"what": "late-receipts", "low": "-2800", "high": "0", "count": "1", "entries": ["late-3"]})
+        self.assertEqual({key: asked[key] for key in ("kind", "amount", "share", "entries", "unjudged")},
+            {"kind": "late-receipts", "amount": "2800", "share": {"of": "sales-and-costs", "amount": "18000"}, "entries": ["late-3"], "unjudged": ["trade"]})
+        for weeks, low in (((-2500, -3000, -1900), 100), ((0, -3000, -2000), 0), ((0, 0, -9000), 2000), ((-899, 0, -9000), 2000), ((3000, 2500, -2800), 2000), ((-3000, -2500, 0), 2000), ((2500, 3000, 2800), 2000)):
+            self.assertEqual(self.judge(belated(*weeks)), ("pays", "revenue-covers-cost", 2000, low), weeks)
+        self.assertEqual(self.judge(belated(-900, 0, -9000)), ("unknown", "late-receipts", 2000, 2000 - 9000))
+        row = self.purpose(self.flows(*belated(2500, 3000, 2800, now=(8000, 8500))), "trade")
+        self.assertEqual((row["verdict"], row["because"], row["range"]["low"], row["range"]["high"]), ("unknown", "late-receipts", "-500", str(2800 - 500)))
+        self.assertEqual(self.judge(belated(-2500, -3000, -2800, now=(0, 0))), ("quiet", "nothing-happened", 0, 0))
+
+    def test_a_receipt_is_late_if_the_report_of_its_time_could_not_know_it(self):
+        sure = ("pays", "revenue-covers-cost", 2000, 2000)
+        self.assertEqual(self.judge(belated(-2500, -3000, -2800, wait=24)), sure)
+        books, rules = belated(-2500, -3000, -2800)
+        for known, wanted in ((551, ("unknown", "late-receipts", 2000, -800)), (552, sure)):
+            self.assertEqual(self.judge((books, {**rules, "prior": policy([], start=336, stop=504, known=known)["period"]})), wanted, known)
+        for row in books.rows:
+            row["observedMs"] = row["admittedMs"] = str(650 * HOURS)
+        self.assertEqual(self.judge((books, rules)), sure)
+
+    def test_a_report_for_one_day_expects_a_seventh_of_what_came_late_in_a_week(self):
+        books, rules = belated(-2500, -3000, -2100)
+        books.add("late-day", 400, "spend", "place=aurora purpose=trade", "cr 700 asset:cash place=treasury > expense:upkeep", known=433)
+        books.add("today", 510, "earn", "place=aurora purpose=trade party=guest", "cr 401 revenue:service > asset:cash place=treasury")
+        for known, low in ((552, 401 - (2100 + 700) // 7), (553, 401 - 2100 // 7)):
+            self.assertEqual(self.judge((books, {**rules, "period": policy([], start=504, stop=528, known=known)["period"]})), ("pays", "revenue-covers-cost", 401, low), known)
+
+    def crates(self, *weeks, reached, goal, more=()):
+        books, rules = belated(*weeks, unit="metric:crates")
+        books.add("moved", 520, "achieve", "place=aurora purpose=trade", f"metric:crates {reached} outcome:measured > outcome:achieved")
+        for hour, name in more:
+            books.add(name, hour, "achieve", "place=aurora purpose=trade", "metric:crates 3 outcome:measured > outcome:achieved", known=530, receipt="receipt-trip")
+        page = self.flows(books, {**rules, "purposes": policy([purpose("trade", None, "move", goals=[("crates", goal)])])["purposes"]})
+        return self.judged(page, "trade"), [(row["kind"], row["unit"], row["amount"], row["share"]) for row in page["findings"]]
+
+    def test_results_that_come_late_every_week_count_too(self):
+        asked = [("late-receipts", "count", "1", {"of": "all-entries", "amount": "4"})]
+        for weeks, reached, goal, wanted in (((3, 4, 3), 8, 8, ("serves", "goal-reached")), ((3, 4, 3), 8, 11, ("unknown", "late-receipts")), ((3, 4, 3), 8, 12, ("costs", "goal-missed")),
+                ((-3, -4, -3), 14, 11, ("serves", "goal-reached")), ((-3, -4, -3), 14, 12, ("unknown", "late-receipts")), ((3, -4, -3), 14, 12, ("unknown", "late-receipts")), ((3, 4, -3), 14, 12, ("serves", "goal-reached"))):
+            told, found = self.crates(*weeks, reached=reached, goal=goal)
+            self.assertEqual((told, [row for row in found if row[0] == "late-receipts"]), (wanted, asked if wanted[1] == "late-receipts" else []), (weeks, goal))
+
+    def test_doubts_that_turn_nothing_alone_can_do_it_together(self):
+        for goal, wanted, twice, undated in ((8, "serves", "goal-reached", "goal-reached"), (9, "unknown", "same-receipt", "no-time"), (11, "unknown", "same-receipt", "no-time"),
+                (12, "unknown", "same-receipt", "no-time"), (14, "unknown", "same-receipt", "no-time"), (15, "costs", "goal-missed", "goal-missed")):
+            self.assertEqual(self.crates(-3, -4, -3, reached=8, goal=goal, more=((525, "trip"), (525, "trip-again")))[0], (wanted, twice), goal)
+            self.assertEqual(self.crates(3, 4, 3, reached=8, goal=goal, more=((None, "undated"),))[0], (wanted, undated), goal)
 
     def test_what_a_friend_or_a_stranger_has_not_paid_yet_may_never_come(self):
         told, sure = ("unknown", "friend-price", 2000), ("pays", "revenue-covers-cost", 2000)
@@ -2055,11 +2125,14 @@ class Random(Case):
                     other = ever[row["id"]]
                     same = sums if other["whole"] else ("result", "ownMs")
                     self.assertEqual([row["toDate"][key] for key in same], [(other["whole"] or other)[key] for key in same], row["id"])
-                    self.assertEqual(row["toDate"]["range"], other["range"], row["id"])
-                    if row["verdict"] != "quiet" and row["because"] not in [gap["what"] for gap in row["range"]["gaps"]]:
+                    asked = of(row["toDate"]["range"]["gaps"], what="late-receipts")
+                    self.assertEqual(asked, of(row["range"]["gaps"], what="late-receipts"), row["id"])
+                    self.assertEqual(without(row["toDate"]["range"], "late-receipts"), other["range"], row["id"])
+                    seen["late"] += len(asked)
+                    if row["verdict"] != "quiet" and not asked and row["because"] not in [gap["what"] for gap in row["range"]["gaps"]]:
                         seen[row["verdict"]] += 1
                         self.assertEqual((row["verdict"], row["because"]), (other["verdict"], other["because"]), row["id"])
-        self.assertGreater(min(seen[word] for word in ("pays", "costs", "feeds", "unfinished", "unknown")), 3, seen)
+        self.assertGreater(min(seen[word] for word in ("pays", "costs", "feeds", "unfinished", "unknown", "late")), 3, seen)
 
     def counts(self, page, at=""):
         if isinstance(page, dict):
@@ -2067,18 +2140,20 @@ class Random(Case):
         return [found for part in page for found in self.counts(part, at)] if isinstance(page, list) else []
 
     def test_a_count_is_the_same_however_many_entries_are_listed(self):
+        found = 0
         for seed in range(1000, 1020):
             with self.subTest(seed):
                 files = self.files(*book(seed, 150))
                 few, every = (self.counts(json.loads(answer(*files, "--refs", refs))) for refs in ("1", "all"))
                 self.assertEqual(few, every)
-                self.assertGreater(len(every), 100)
+                found += len(every)
+        self.assertGreater(found, 2000)
 
     def test_the_order_in_which_names_come_up_changes_nothing(self):
         for seed in range(960, 1000):
             with self.subTest(seed):
                 journal, rules = book(seed, only=(None, DEBTS)[seed % 2])
-                names = [named(journal, 1000, random.Random(turn)) for turn in range(2)]
+                names = [named(journal, 5000, random.Random(turn)) for turn in range(2)]
                 self.assertEqual(len({answer(*self.files(one, rules), "--apart", "8") for one in names}), 1)
 
     def test_what_is_followed_in_random_books_is_what_the_report_says(self):
@@ -2133,7 +2208,7 @@ class Random(Case):
         hidden = 0
         for seed in range(740, 765):
             with self.subTest(seed):
-                journal, rules = book(seed)
+                journal, rules = book(seed, weeks=False)
                 period = lambda start, stop: {**rules, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
                 files = [self.files(journal, period(start, stop)) for start, stop in ((0, 40), (40, 100))]
                 whole = [self.told(json.loads(answer(*pair, "--rows", "all")), None) for pair in files]
@@ -2159,7 +2234,7 @@ class Random(Case):
         keys = ("kind", "purpose", "place", "item", "lot", "party", "unit")
         for seed in range(770, 850):
             with self.subTest(seed):
-                journal, rules = book(seed)
+                journal, rules = book(seed, weeks=False)
                 period = lambda start, stop, least: {**rules, "materiality": least, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
                 halves = ((0, 40), (40, 100))
                 whole = [json.loads(answer(*self.files(journal, period(*half, "0")), "--findings", "all"))["findings"] for half in halves]

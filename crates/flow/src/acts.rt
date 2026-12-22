@@ -104,8 +104,8 @@ struct Facts<'a> {
     late: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Case<'a> {
+#[derive(Debug, Clone)]
+struct Case {
     result: Option<i128>,
     cost: Option<i128>,
     sales: i128,
@@ -113,15 +113,16 @@ struct Case<'a> {
     stirred: bool,
     toiled: bool,
     claimed: bool,
-    results: Option<&'a BTreeMap<Sym, i128>>,
+    results: BTreeMap<Sym, i128>,
 }
 
 fn judge(facts: &Facts, gaps: &Gaps) -> Verdict {
     let known = Case::known(facts.whole);
     let now = facts.answer(&known);
     let turned = |low: &Case, high: &Case| facts.answer(low).word != now.word || facts.answer(high).word != now.word;
-    let (mut worst, mut best) = (known, Case { claimed: true, ..known });
-    let mut doubts: Vec<(bool, i128, &'static str)> = vec![(turned(&known, &best), 0, "result-not-proven")];
+    let (mut worst, mut best) = (known.clone(), Case { claimed: true, ..known.clone() });
+    let mut doubts: Vec<(bool, i128, &'static str)> = Vec::new();
+    if facts.aims.iter().any(|aim| aim.claimed != 0) { doubts.push((turned(&known, &best), 0, "result-not-proven")); }
     for (doubt, gap) in gaps {
         if !gap.open() { continue; }
         doubts.push((turned(&known.low(gap), &known.high(gap)), gap.size(), doubt.name()));
@@ -132,25 +133,30 @@ fn judge(facts: &Facts, gaps: &Gaps) -> Verdict {
     say("unknown", doubts[0].2)
 }
 
-impl<'a> Case<'a> {
-    fn known(whole: &Whole) -> Case<'a> {
-        Case { result: Some(whole.result()), cost: Some(whole.cost()), sales: whole.sales(), holds: whole.holds(), stirred: whole.stirred, toiled: whole.toiled(), claimed: false, results: None }
+impl Case {
+    fn known(whole: &Whole) -> Case {
+        Case { result: Some(whole.result()), cost: Some(whole.cost()), sales: whole.sales(), holds: whole.holds(), stirred: whole.stirred, toiled: whole.toiled(), claimed: false, results: BTreeMap::new() }
     }
 
-    fn low(&self, gap: &'a Gap) -> Case<'a> {
+    fn low(&self, gap: &Gap) -> Case {
         let dearer = gap.low.map(|low| (-low - gap.fewer).max(0));
         Case {
             result: self.result.zip(gap.low).map(|(sum, low)| sum + low), cost: self.cost.zip(dearer).map(|(sum, more)| sum + more), sales: self.sales - gap.fewer, holds: self.holds - gap.stuck,
-            stirred: self.stirred || gap.wakes[0], toiled: self.toiled || gap.toil, results: if gap.doubtful.is_empty() { self.results } else { Some(&gap.doubtful) }, ..*self
+            stirred: self.stirred || gap.wakes[0], toiled: self.toiled || gap.toil, results: self.with(&gap.doubtful), ..*self
         }
     }
 
-    fn high(&self, gap: &'a Gap) -> Case<'a> {
+    fn high(&self, gap: &Gap) -> Case {
         Case {
             result: self.result.map(|sum| sum + gap.high), cost: self.cost.map(|sum| sum - (gap.high - gap.more).max(0)), sales: self.sales + gap.more,
-            stirred: self.stirred || gap.wakes[1],
-            results: if gap.likely.is_empty() { self.results } else { Some(&gap.likely) }, ..*self
+            stirred: self.stirred || gap.wakes[1], results: self.with(&gap.likely), ..*self
         }
+    }
+
+    fn with(&self, more: &BTreeMap<Sym, i128>) -> BTreeMap<Sym, i128> {
+        let mut out = self.results.clone();
+        for (unit, amount) in more { *out.entry(*unit).or_insert(0) += amount; }
+        out
     }
 
     fn covers(&self) -> bool { self.result.is_some_and(|sum| sum >= 0) }
@@ -187,7 +193,7 @@ impl<'a> Facts<'a> {
     fn served(&self, case: &Case) -> Verdict {
         if self.aims.is_empty() { return say("unknown", "no-goal-set"); }
         if self.late { return say("unknown", "goal-set-late"); }
-        let more = |aim: &Aimed| case.results.and_then(|results| results.get(&aim.unit)).copied().unwrap_or(0) + if case.claimed { aim.claimed } else { 0 };
+        let more = |aim: &Aimed| case.results.get(&aim.unit).copied().unwrap_or(0) + if case.claimed { aim.claimed } else { 0 };
         if self.aims.iter().all(|aim| aim.total + more(aim) >= aim.goal) { return say("serves", "goal-reached"); }
         if self.running { return say("unfinished", "goal-not-reached"); }
         if !case.used() { return say("quiet", "nothing-used"); }
