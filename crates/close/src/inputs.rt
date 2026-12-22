@@ -4,6 +4,7 @@ use ledger::model::{Entry, NONE, Sym};
 use ledger::policy::Pools;
 use crate::frame::{Frame, ends, good};
 use crate::goods::{Goods, LEFT, SERVICE};
+use crate::open::contract;
 use crate::purchases::tied;
 use crate::values::share;
 use crate::view::View;
@@ -137,7 +138,7 @@ impl<'a, 'b> Tracker<'a, 'b> {
                 for (cell, _) in ends(m) {
                     let lot = self.lot(cell);
                     if lot.is_none() { continue; }
-                    if self.code(cell) == "memo:open" { self.works.insert(lot, at); } else if self.makes(cell) { self.works.entry(lot).or_insert(0); }
+                    if contract(self.f, cell) { self.works.insert(lot, at); } else if self.makes(cell) { self.works.entry(lot).or_insert(0); }
                 }
             }
         }
@@ -257,7 +258,7 @@ impl<'a, 'b> Tracker<'a, 'b> {
 
     fn finish(mut self) -> Vec<Gone<'a>> {
         let mut open: BTreeMap<Sym, bool> = BTreeMap::new();
-        for cell in 0..self.f.j.cells.len() { if self.code(cell) == "memo:open" && self.now.closing(cell) != 0 { open.insert(self.lot(cell), true); } }
+        for cell in 0..self.f.j.cells.len() { if contract(self.f, cell) && self.now.closing(cell) != 0 { open.insert(self.lot(cell), true); } }
         for (lot, waits) in std::mem::take(&mut self.pots) {
             if open.contains_key(&lot) { continue; }
             let end = self.works.get(&lot).copied().unwrap_or(0);

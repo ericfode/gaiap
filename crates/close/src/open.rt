@@ -28,6 +28,11 @@ pub const MISSING: &str = "missing";
 
 pub const RESTS: [&str; 6] = [OURS, TIED, CLAIMED, WORK, FOUND, MISSING];
 
+pub const BUILDING: &str = "asset:plant:building";
+pub const PRODUCT: &str = "memo:open:product";
+const BUSY: &str = "memo:open:busy";
+const LENT: &str = "asset:lent";
+
 pub struct Open {
     pub kind: &'static str,
     pub cell: usize,
@@ -39,6 +44,7 @@ pub struct Open {
     pub runs: u64,
     pub idle: u64,
     pub late: i128,
+    pub renewed: i128,
     pub ages: [i128; 5],
     pub pieces: Vec<usize>,
     pub rests: Vec<usize>,
@@ -58,9 +64,17 @@ struct Part {
     seen: Option<u64>,
 }
 
+type Key = (u64, u32);
+
+struct Friendly {
+    given: BTreeMap<(Key, [u32; 9]), (usize, i128)>,
+    repaid: BTreeMap<(Key, u64), i128>,
+}
+
 struct Shelf {
     kinds: Vec<Option<&'static str>>,
-    parts: BTreeMap<usize, BTreeMap<(u64, u32), Part>>,
+    parts: BTreeMap<usize, BTreeMap<Key, Part>>,
+    loans: BTreeMap<u32, Friendly>,
     claims: BTreeMap<Sym, Vec<usize>>,
     levels: BTreeMap<usize, i128>,
     dues: BTreeMap<(Sym, Sym), i128>,
@@ -75,7 +89,7 @@ pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
         "asset:receivable" | "asset:advance" | "asset:lent" => Some(OURS),
         "asset:allowance" => Some(ALLOWED),
         "asset:restricted" | "asset:wip" => Some(TIED),
-        "asset:plant" => if building(f.text(c.account)) { Some(TIED) } else { None },
+        "asset:plant" => if under(f.text(c.account), BUILDING) { Some(TIED) } else { None },
         "asset:stock" => if c.at.lot.is_none() { None } else { Some(TIED) },
         "held:reserved" | "held:transit" | "held:job" | "held:away" => if goods { Some(TIED) } else { None },
         "held:custody" => if goods { Some(KEPT) } else { None },
@@ -85,12 +99,28 @@ pub fn kind(f: &Frame, cell: usize) -> Option<&'static str> {
         "memo:promised" => Some(DELIVER),
         "memo:claimed" => Some(CLAIMED),
         "memo:exposed" => Some(EXPOSED),
-        "memo:open" => Some(WORK),
+        "memo:open" => if contract(f, cell) { Some(WORK) } else { None },
         _ => if class.element == Element::Liability { Some(THEIRS) } else { None },
     }
 }
 
-pub fn building(account: &str) -> bool { account == "asset:plant:building" || account.starts_with("asset:plant:building:") }
+pub fn under(account: &str, name: &str) -> bool { account.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(':')) }
+
+pub fn contract(f: &Frame, cell: usize) -> bool {
+    let account = f.text(f.cell(cell).account);
+    f.class(cell).code == "memo:open" && !under(account, PRODUCT) && !under(account, BUSY)
+}
+
+pub fn errands(f: &Frame) -> BTreeMap<Sym, Sym> {
+    let mut out: BTreeMap<Sym, Sym> = BTreeMap::new();
+    for cell in 0..f.j.cells.len() {
+        let at = f.cell(cell).at;
+        if !contract(f, cell) || at.purpose.is_none() { continue; }
+        let first = out.entry(at.lot).or_insert(at.purpose);
+        if f.rank(at.purpose) < f.rank(*first) { *first = at.purpose; }
+    }
+    out
+}
 
 fn flip(kind: &'static str) -> &'static str { if kind == OURS { THEIRS } else if kind == THEIRS { OURS } else { kind } }
 
@@ -130,7 +160,8 @@ pub fn gather(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
         row.due = shelf.due(f, cell);
         let lot = f.cell(cell).at.lot;
         let told = if strict(f, cell, normal) { shelf.shown.get(&lot) } else { shelf.lots.get(&lot) };
-        if let Some(parts) = shelf.parts.get(&cell) { for ((_, at), part) in parts { row.take(f, now, *at as usize, part.amount.abs(), part.seen.max(told.copied())); } }
+        if let Some(parts) = shelf.parts.get(&cell) { for (key, part) in parts { row.take(f, now, *key, part.amount.abs(), part.seen.max(told.copied())); } }
+        if row.renewed > 0 { for list in [&mut row.pieces, &mut row.rests] { list.sort(); list.dedup(); } }
         out.push(row);
     }
     out.extend(unexplained(f, now, roots));
@@ -142,7 +173,7 @@ fn unexplained(f: &Frame, now: &View, roots: &[Root]) -> Vec<Open> {
     for root in roots {
         let row = sides.entry((f.key(root.open), !root.inward)).or_insert_with(|| Open::new(if root.inward { FOUND } else { MISSING }, root.open, false));
         let e = f.entry(root.at);
-        row.take(f, now, root.at, root.rest, if outside(f, e) { e.effective } else { None });
+        row.take(f, now, (e.effective.unwrap_or(0), root.at as u32), root.rest, if outside(f, e) { e.effective } else { None });
     }
     sides.into_values().collect()
 }
@@ -151,19 +182,21 @@ fn strict(f: &Frame, cell: usize, kind: &str) -> bool { matches!(kind, OURS | CL
 
 impl Open {
     fn new(kind: &'static str, cell: usize, wrong: bool) -> Open {
-        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new() }
+        Open { kind, cell, amount: 0, wrong, since: None, due: None, evidence: None, runs: u64::MAX, idle: 0, late: 0, renewed: 0, ages: [0; 5], pieces: Vec::new(), rests: Vec::new() }
     }
 
     pub fn past(&self) -> bool { self.late > 0 }
 
-    fn take(&mut self, f: &Frame, now: &View, at: usize, part: i128, seen: Option<u64>) {
-        let since = f.entry(at).effective.unwrap_or(0);
-        let shown = seen.filter(|time| *time >= since);
+    fn take(&mut self, f: &Frame, now: &View, (since, at): Key, part: i128, seen: Option<u64>) {
+        let at = at as usize;
+        let booked = f.entry(at).effective.unwrap_or(0);
+        let shown = seen.filter(|time| *time >= booked);
+        if since < booked { self.renewed += part; }
         let from = shown.unwrap_or(since);
         let runs = match self.due { Some(due) => due.min(from + FAR), None => from };
         let idle = now.period.to.saturating_sub(runs);
         if runs < self.runs { (self.runs, self.idle, self.evidence) = (runs, idle, shown); }
-        if self.since.is_none() || self.since > Some(since) { self.since = Some(since); }
+        if self.since.is_none() || self.since > Some(booked) { self.since = Some(booked); }
         self.amount += part;
         self.ages[bucket(now.period.to, Some(since))] += part;
         if self.pieces.last() != Some(&at) { self.pieces.push(at); }
@@ -171,6 +204,10 @@ impl Open {
         self.late += part;
         if self.rests.last() != Some(&at) { self.rests.push(at); }
     }
+}
+
+impl Friendly {
+    fn new() -> Friendly { Friendly { given: BTreeMap::new(), repaid: BTreeMap::new() } }
 }
 
 impl Shelf {
@@ -181,7 +218,7 @@ impl Shelf {
             let lot = f.cell(cell).at.lot;
             if !lot.is_none() && kind.is_some_and(|name| strict(f, cell, name)) { claims.entry(lot).or_insert_with(Vec::new).push(cell); }
         }
-        Shelf { kinds, parts: BTreeMap::new(), claims, levels: BTreeMap::new(), dues: BTreeMap::new(), lots: BTreeMap::new(), shown: BTreeMap::new() }
+        Shelf { kinds, parts: BTreeMap::new(), loans: BTreeMap::new(), claims, levels: BTreeMap::new(), dues: BTreeMap::new(), lots: BTreeMap::new(), shown: BTreeMap::new() }
     }
 
     fn read(&mut self, f: &Frame, at: usize) {
@@ -200,11 +237,77 @@ impl Shelf {
                 if self.kinds[from] != self.kinds[to] { *nets.entry(cell).or_insert(0) += delta; }
             }
         }
-        for (cell, delta) in nets { self.settle(cell, delta, (time, at as u32), seen); }
+        let loans = self.lending(f, e);
+        for (cell, delta) in nets {
+            let gone = self.settle(cell, delta, (time, at as u32), seen);
+            let loan = loans.get(&cell).copied().unwrap_or(0);
+            if loan > 0 { self.lend(f, cell, (time, at as u32), loan); } else if loan < 0 && e.corrects.is_none() { self.repay(f, cell, (time, at as u32), -loan, gone); }
+        }
+        for party in self.borrowers(f, e) { self.renew(f, party, time); }
         if seen.is_some() { self.witness(f, e, time); }
     }
 
-    fn hand(&mut self, f: &Frame, from: usize, to: usize, amount: i128, key: (u64, u32), seen: Option<u64>) {
+    fn lending(&self, f: &Frame, e: &Entry) -> BTreeMap<usize, i128> {
+        let mut out = BTreeMap::new();
+        for m in &e.moves {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let real = matches!(f.class(other).element, Element::Asset | Element::Liability) && self.kinds[other] != Some(OURS);
+                if real && f.class(cell).code == LENT && !f.cell(cell).at.party.is_none() { *out.entry(cell).or_insert(0) += delta; }
+            }
+        }
+        out
+    }
+
+    fn borrowers(&self, f: &Frame, e: &Entry) -> Vec<u32> {
+        let mut out: Vec<u32> = e.moves.iter().flat_map(|m| [m.from as usize, m.to as usize]).filter(|cell| f.class(*cell).code == LENT).map(|cell| f.rank(f.cell(cell).at.party)).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn lend(&mut self, f: &Frame, cell: usize, key: Key, amount: i128) {
+        let party = f.rank(f.cell(cell).at.party);
+        self.loans.entry(party).or_insert_with(Friendly::new).given.entry((key, f.key(cell))).or_insert((cell, 0)).1 += amount;
+    }
+
+    fn repay(&mut self, f: &Frame, cell: usize, key: Key, amount: i128, gone: Vec<(Key, Part)>) {
+        let told = self.told(f, cell);
+        let friend = self.loans.entry(f.rank(f.cell(cell).at.party)).or_insert_with(Friendly::new);
+        let mut rest = amount;
+        for (own, part) in gone {
+            let back = part.amount.min(rest);
+            if back <= 0 { continue; }
+            let shown = part.seen.max(told).filter(|time| *time >= f.entry(own.1 as usize).effective.unwrap_or(0));
+            *friend.repaid.entry((key, shown.unwrap_or(own.0))).or_insert(0) += back;
+            rest -= back;
+        }
+    }
+
+    fn renew(&mut self, f: &Frame, party: u32, time: u64) {
+        let Some(friend) = self.loans.get_mut(&party) else { return };
+        let idle = f.p.limits.idle;
+        friend.given.retain(|((lent, _), _), _| *lent + idle >= time);
+        friend.repaid.retain(|((paid, _), _), _| *paid + idle >= time);
+        for (((paid, _), from), back) in friend.repaid.iter_mut() {
+            for ((key, _), (cell, given)) in friend.given.iter_mut() {
+                if key.0 <= *from || key.0.abs_diff(*paid) > idle { continue; }
+                let Some(parts) = self.parts.get_mut(cell) else { continue };
+                let Some(part) = parts.get_mut(key) else { continue };
+                let amount = (*back).min(*given).min(part.amount);
+                if amount <= 0 { continue; }
+                part.amount -= amount;
+                let seen = part.seen.filter(|shown| *shown > key.0);
+                if part.amount == 0 { parts.remove(key); }
+                parts.entry((*from, key.1)).or_insert(Part { amount: 0, seen }).amount += amount;
+                *back -= amount;
+                *given -= amount;
+            }
+        }
+        friend.given.retain(|_, (_, given)| *given > 0);
+        friend.repaid.retain(|_, back| *back > 0);
+    }
+
+    fn hand(&mut self, f: &Frame, from: usize, to: usize, amount: i128, key: Key, seen: Option<u64>) {
         let gives = self.parts.get(&from).is_some_and(|parts| parts.values().next().is_some_and(|part| part.amount > 0));
         let (cell, other, sign) = if gives { (from, to, 1) } else { (to, from, -1) };
         let claims = [cell, other].iter().all(|end| self.kinds[*end].is_some_and(|name| strict(f, *end, name)));
@@ -212,6 +315,7 @@ impl Shelf {
         let mut rest = amount;
         for (own, part) in self.draw(cell, -sign * amount) {
             rest -= part.amount.abs();
+            if part.amount > 0 && f.class(other).code == LENT && own.0 == f.entry(own.1 as usize).effective.unwrap_or(0) { self.lend(f, other, own, part.amount); }
             self.settle(other, part.amount, own, part.seen.max(told));
         }
         if rest > 0 {
@@ -225,7 +329,7 @@ impl Shelf {
         if self.kinds[cell].is_some_and(|name| strict(f, cell, name)) { self.shown.get(&lot).copied() } else { self.lots.get(&lot).copied() }
     }
 
-    fn draw(&mut self, cell: usize, delta: i128) -> Vec<((u64, u32), Part)> {
+    fn draw(&mut self, cell: usize, delta: i128) -> Vec<(Key, Part)> {
         let mut out = Vec::new();
         let parts = self.parts.entry(cell).or_insert_with(BTreeMap::new);
         let mut rest = delta;
@@ -239,13 +343,15 @@ impl Shelf {
         out
     }
 
-    fn settle(&mut self, cell: usize, delta: i128, key: (u64, u32), seen: Option<u64>) {
-        let mut rest = delta;
-        for (_, part) in self.draw(cell, delta) { rest += part.amount; }
-        if rest == 0 { return; }
-        let part = self.parts.entry(cell).or_insert_with(BTreeMap::new).entry(key).or_insert(Part { amount: 0, seen });
-        part.amount += rest;
-        part.seen = part.seen.max(seen);
+    fn settle(&mut self, cell: usize, delta: i128, key: Key, seen: Option<u64>) -> Vec<(Key, Part)> {
+        let gone = self.draw(cell, delta);
+        let rest = delta + gone.iter().map(|x| x.1.amount).sum::<i128>();
+        if rest != 0 {
+            let part = self.parts.entry(cell).or_insert_with(BTreeMap::new).entry(key).or_insert(Part { amount: 0, seen });
+            part.amount += rest;
+            part.seen = part.seen.max(seen);
+        }
+        gone
     }
 
     fn witness(&mut self, f: &Frame, e: &Entry, time: u64) {
@@ -324,7 +430,7 @@ fn folded(f: &Frame, now: &View, part: &[&Open]) -> J {
     row.extend([("amount", big(part.iter().map(|o| o.amount).sum::<i128>())), ("wrongSide", J::Bool(first.wrong)), ("sinceMs", clock(since)),
         ("ageMs", age(now.period.to, since)), ("dueMs", J::Null), ("evidenceMs", J::Null), ("runsFromMs", clock(part.iter().map(|o| o.runs).min())),
         ("idleMs", clock(part.iter().map(|o| o.idle).max())),
-        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("count", J::Null), ("entries", J::Arr(Vec::new())),
+        ("past", J::Bool(first.past())), ("pastAmount", big(part.iter().map(|o| o.late).sum::<i128>())), ("renewed", big(part.iter().map(|o| o.renewed).sum::<i128>())), ("count", J::Null), ("entries", J::Arr(Vec::new())),
         ("merged", big(part.len() as i128))]);
     obj(row)
 }
@@ -335,7 +441,7 @@ fn show(f: &Frame, now: &View, o: &Open) -> J {
     row.extend(places(f, c.at));
     row.extend([("amount", big(o.amount)), ("wrongSide", J::Bool(o.wrong)), ("sinceMs", clock(o.since)), ("ageMs", age(now.period.to, o.since)),
         ("dueMs", clock(o.due)), ("evidenceMs", clock(o.evidence)), ("runsFromMs", clock(Some(o.runs))), ("idleMs", clock(Some(o.idle))), ("past", J::Bool(o.past())),
-        ("pastAmount", big(o.late))]);
+        ("pastAmount", big(o.late)), ("renewed", big(o.renewed))]);
     row.extend(ids(f, &o.pieces));
     obj(row)
 }

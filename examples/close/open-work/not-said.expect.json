@@ -1,0 +1,18 @@
+{
+ "journal": "not-said.journal.ndjson",
+ "values": {
+  "jobs/job-1/impairment": null,
+  "jobs/job-2/impairment": null,
+  "jobs/job-3/impairment": null,
+  "jobs/job-1/worth": null,
+  "jobs/job-2/worth": null,
+  "jobs/job-3/worth": null,
+  "jobs/job-3/products/plate/use": "supply",
+  "jobs/job-3/products/plate/covered": "0",
+  "jobs/job-2/products/relic/covered": "0",
+  "notes/policy-gap|price-not-tested/count": "3",
+  "notes/policy-gap|price-not-tested/names/0": "lot:job-1",
+  "notes/policy-gap|price-not-tested/amount": "600",
+  "position/work-in-progress/closing": "600"
+ }
+}

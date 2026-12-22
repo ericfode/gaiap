@@ -7,7 +7,7 @@ use crate::open::{FAR, RESTS};
 use crate::public::COUNTED;
 use crate::values::{part, share};
 
-const TRAILED: [&str; 20] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "friends", "favors", "members",
+const TRAILED: [&str; 22] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "favors", "members",
     "effort", "hours", "instruments", "open", "public", "trial"];
 
 const NAMES: [&str; 13] = ["id", "activity", "line", "account", "metric", "subject", "unit", "item", "place", "lot", "party", "pilot", "member"];
@@ -179,12 +179,15 @@ fn ages(doc: &J) -> R<Check> {
         let past = RESTS.contains(&word(row, "kind")?) && !row.at("wrongSide")?.flag()? && idle > still;
         check.same(&format!("{own}:past"), yes(row.at("past")?.flag()?), yes(past));
         check.same(&format!("{own}:past-part"), yes(if past { 0 < late && late <= amount } else { late == 0 }), 1);
+        let renewed = num(row, "renewed")?;
+        check.same(&format!("{own}:renewed"), yes(renewed == 0 || word(row, "line")? == "loans" && 0 < renewed && renewed <= amount), 1);
         if folded(row) { continue; }
         let (seen, due, alone) = (maybe(row, "evidenceMs")?, maybe(row, "dueMs")?, num(row, "count")? == 1);
-        let from = seen.or(if alone { since } else { None });
+        let from = seen.or(if alone && renewed == 0 { since } else { None });
         if let Some(from) = from { check.same(&format!("{own}:runs-from"), runs, match due { Some(due) => due.min(from + FAR as i128), None => from }); }
-        if due.is_none() { check.same(&format!("{own}:not-before"), yes(since.is_some_and(|time| time <= runs)), 1); }
-        if alone && past { check.same(&format!("{own}:past-whole"), late, amount); }
+        if due.is_none() { check.same(&format!("{own}:not-before"), yes(since.is_some_and(|time| time <= runs)), yes(renewed == 0 || seen.is_some())); }
+        if alone && past && renewed == 0 { check.same(&format!("{own}:past-whole"), late, amount); }
+        if due.is_none() && since.is_some_and(|time| end - time <= still) { check.same(&format!("{own}:past-renewed"), yes(late <= renewed), 1); }
     }
     for row in rows(doc, "values")? {
         for side in ["bids", "asks"] {
@@ -448,24 +451,28 @@ fn goals(doc: &J) -> R<Check> {
     Ok(check)
 }
 
-struct Shelf {
+struct Shelf<'a> {
     units: i128,
     free: i128,
     cost: i128,
     sale: i128,
     sale_cost: i128,
+    lies: BTreeMap<&'a str, [i128; 2]>,
 }
 
-fn shelves(doc: &J) -> R<BTreeMap<&str, Shelf>> {
+fn shelves(doc: &J) -> R<BTreeMap<&str, Shelf<'_>>> {
     let mut out: BTreeMap<&str, Shelf> = BTreeMap::new();
     for row in rows(doc, "resources")? {
-        let shelf = out.entry(word(row, "item")?).or_insert(Shelf { units: 0, free: 0, cost: 0, sale: 0, sale_cost: 0 });
+        let shelf = out.entry(word(row, "item")?).or_insert_with(|| Shelf { units: 0, free: 0, cost: 0, sale: 0, sale_cost: 0, lies: BTreeMap::new() });
         let (states, cost) = (row.at("states")?, num(row, "cost")?);
-        let units = num(row, "closing")? - num(states, "service")?;
+        let units = num(row, "closing")? - num(states, "service")? - num(states, "job")?;
         shelf.units += units;
         shelf.free += num(states, "free")?;
         shelf.cost += cost;
+        let lies = shelf.lies.entry(word(row, "place")?).or_insert([0; 2]);
+        lies[0] += num(states, "free")?;
         if word(row, "use")? == "supply" { continue; }
+        lies[1] += units;
         shelf.sale += units;
         shelf.sale_cost += cost;
     }
@@ -491,48 +498,150 @@ fn depots(check: &mut Check, row: &J, shelf: &Shelf) -> R<(i128, i128)> {
     Ok((rest, blind))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sold {
+    units: i128,
+    charges: i128,
+    travels: i128,
+    brings: i128,
+    most: bool,
+}
+
+struct Level<'a> {
+    place: &'a str,
+    price: i128,
+    left: i128,
+}
+
+type Charges<'a> = BTreeMap<&'a str, (i128, i128)>;
+
+fn charges(doc: &J) -> R<Charges<'_>> {
+    let mut out = BTreeMap::new();
+    for row in rows(doc, "rates")? {
+        let sold = num(row, "sold")?;
+        out.insert(word(row, "place")?, ((num(row, "fee")? + num(row, "tax")?).max(0).min(sold), sold));
+    }
+    Ok(out)
+}
+
+fn sell<'a>(levels: &mut [Level<'a>], charges: &Charges<'a>, wanted: i128, keep: bool, lies: impl Fn(&str) -> i128) -> Sold {
+    let mut rest = wanted.max(0);
+    let mut places: BTreeMap<&str, [i128; 2]> = BTreeMap::new();
+    for level in levels.iter_mut() {
+        let units = level.left.min(rest);
+        rest -= units;
+        if units == 0 { continue; }
+        if !keep { level.left -= units; }
+        let sums = places.entry(level.place).or_insert([0; 2]);
+        *sums = [sums[0] + units, sums[1] + units * level.price];
+    }
+    let mut out = Sold { units: 0, charges: 0, travels: 0, brings: 0, most: false };
+    for (place, [units, price]) in places {
+        let less = charges.get(place).map(|(paid, sold)| share(price, *paid, *sold));
+        let travels = (units - lies(place).max(0)).max(0);
+        out = Sold { units: out.units + units, charges: out.charges + less.unwrap_or(0), travels: out.travels + travels, brings: out.brings + price - less.unwrap_or(0),
+            most: out.most || less.is_none() || travels > 0 };
+    }
+    out
+}
+
 fn prices(doc: &J) -> R<Check> {
     let mut check = Check::new("prices-face-the-stock");
     let mut shelves = shelves(doc)?;
-    let none = Shelf { units: 0, free: 0, cost: 0, sale: 0, sale_cost: 0 };
-    let mut short: BTreeMap<&str, i128> = BTreeMap::new();
+    let charges = charges(doc)?;
+    let none = Shelf { units: 0, free: 0, cost: 0, sale: 0, sale_cost: 0, lies: BTreeMap::new() };
+    let mut short: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    let mut books: BTreeMap<&str, Vec<Level>> = BTreeMap::new();
     for row in rows(doc, "values")? {
         let item = word(row, "item")?;
         let own = shelves.remove(item);
         let shelf = own.as_ref().unwrap_or(&none);
         let (bare, blind) = depots(&mut check, row, shelf)?;
-        let (mut free, mut sale) = (shelf.free.max(0), shelf.sale.max(0));
-        let (mut proceeds, mut covered, mut gained) = (0, 0, 0);
-        let mut last: Option<i128> = None;
+        let mut levels = Vec::new();
+        let (mut last, mut free) = (None, shelf.free.max(0));
         for bid in rows(row, "bids")? {
-            let price = num(bid, "price")?;
+            let (place, price) = (word(bid, "place")?, num(bid, "price")?);
+            let net = price - charges.get(place).map(|(paid, sold)| share(price, *paid, *sold)).unwrap_or(0);
             let depth = if bid.at("stale")?.flag()? { 0 } else { maybe(bid, "depth")?.unwrap_or(0) };
-            let (used, sold) = (depth.min(free), depth.min(sale));
-            check.same(&format!("{item}:used:{}", word(bid, "place")?), num(bid, "used")?, used);
-            check.same(&format!("{item}:highest-first:{}", word(bid, "place")?), yes(last.is_some_and(|before| before < price)), 0);
-            last = Some(price);
-            free -= used;
-            sale -= sold;
-            proceeds += used * price;
-            covered += sold;
-            gained += sold * price;
+            check.same(&format!("{item}:net:{place}"), num(bid, "net")?, net);
+            check.same(&format!("{item}:used:{place}"), num(bid, "used")?, depth.min(free));
+            check.same(&format!("{item}:best-first:{place}"), yes(last.is_some_and(|before: i128| before < net)), 0);
+            last = Some(net);
+            free -= depth.min(free);
+            levels.push(Level { place, price, left: depth });
         }
-        let reached = shelf.free.max(0) - free;
-        for (key, wanted) in [("units", shelf.units), ("free", shelf.free), ("cost", shelf.cost), ("reachable", reached), ("proceeds", proceeds), ("unmatched", shelf.free - reached),
-            ("forSale", shelf.sale), ("forSaleCost", shelf.sale_cost), ("covered", covered), ("untested", (shelf.sale - covered).max(0) + bare),
-            ("untestedCost", if shelf.sale > covered { shelf.sale_cost - share(shelf.sale_cost, covered, shelf.sale) + blind } else { blind })] {
+        let lies = |place: &str, part: usize| shelf.lies.get(place).map(|units| units[part]).unwrap_or(0);
+        let loose = sell(&mut levels, &charges, shelf.free, true, |place| lies(place, 0));
+        let sold = sell(&mut levels, &charges, shelf.sale, false, |place| lies(place, 1));
+        for (key, wanted) in [("units", shelf.units), ("free", shelf.free), ("cost", shelf.cost), ("reachable", loose.units), ("proceeds", loose.brings), ("unmatched", shelf.free - loose.units),
+            ("forSale", shelf.sale), ("forSaleCost", shelf.sale_cost), ("covered", sold.units), ("charges", sold.charges), ("travels", sold.travels), ("brings", sold.brings),
+            ("untested", (shelf.sale - sold.units).max(0) + bare),
+            ("untestedCost", if shelf.sale > sold.units { shelf.sale_cost - share(shelf.sale_cost, sold.units, shelf.sale) + blind } else { blind })] {
             check.same(&format!("{item}:{key}"), num(row, key)?, wanted);
         }
-        let loss = if covered > 0 && shelf.sale_cost >= 0 { Some((share(shelf.sale_cost, covered, shelf.sale) - gained).max(0)) } else { None };
+        check.same(&format!("{item}:atMost"), yes(row.at("atMost")?.flag()?), yes(loose.most || sold.most));
+        let loss = if sold.units > 0 && shelf.sale_cost >= 0 { Some((share(shelf.sale_cost, sold.units, shelf.sale) - sold.brings).max(0)) } else { None };
         check.same(&format!("{item}:impairment"), yes(maybe(row, "impairment")? == loss), 1);
-        if loss.unwrap_or(0) > 0 { short.insert(item, loss.unwrap_or(0)); }
+        if loss.unwrap_or(0) > 0 { short.insert((item, ""), loss.unwrap_or(0)); }
+        books.insert(item, levels);
     }
     for (item, shelf) in &shelves { check.same(&format!("{item}:not-listed"), shelf.sale.max(0), 0); }
+    works(doc, &mut check, &mut books, &charges, &mut short)?;
     for row in rows(doc, "doubts")? {
-        if word(row, "kind")? == "impairment-indicated" { check.same(&format!("{}:doubt", word(row, "item")?), num(row, "amount")?, short.remove(word(row, "item")?).unwrap_or(0)); }
+        if word(row, "kind")? != "impairment-indicated" { continue; }
+        let own = if row.at("lot")?.is_null() { (word(row, "item")?, "") } else { ("", word(row, "lot")?) };
+        check.same(&format!("{}{}:doubt", own.0, own.1), num(row, "amount")?, short.remove(&own).unwrap_or(0));
     }
-    for (item, loss) in short { check.same(&format!("{item}:doubt"), 0, loss); }
+    for ((item, lot), loss) in short { check.same(&format!("{item}{lot}:doubt"), 0, loss); }
     Ok(check)
+}
+
+fn works<'a>(doc: &'a J, check: &mut Check, books: &mut BTreeMap<&'a str, Vec<Level<'a>>>, charges: &Charges<'a>, short: &mut BTreeMap<(&'a str, &'a str), i128>) -> R<()> {
+    let mut line = 0;
+    for row in rows(doc, "position")? { if word(row, "line")? == "work-in-progress" && word(row, "unit")? == "cr" { line += num(row, "closing")?; } }
+    let mut waits: BTreeMap<(&str, &str), [i128; 2]> = BTreeMap::new();
+    let mut whole = true;
+    for row in rows(doc, "open")? {
+        let part = match (word(row, "kind")?, word(row, "line")?) { ("tied-up", "work-in-progress") => "cost", ("tied-up", "stock") => "aside", ("promised-to-pay", _) => "toPay", _ => continue };
+        whole = whole && !folded(row);
+        if folded(row) || word(row, "unit")? != "cr" { continue; }
+        let sign = if row.at("wrongSide")?.flag()? { -1 } else { 1 };
+        let sums = waits.entry((word(row, "lot")?, part)).or_insert([0; 2]);
+        *sums = [sums[0] + sign * num(row, "amount")?, sums[1] + num(row, "pastAmount")?];
+    }
+    for row in rows(doc, "jobs")? {
+        let lot = word(row, "lot")?;
+        let part = |key: &str| waits.get(&(lot, key)).copied().unwrap_or([0; 2]);
+        let (cost, aside, owed, past) = (num(row, "cost")?, num(row, "aside")?, num(row, "toPay")?, num(row, "pastAmount")?);
+        line -= cost;
+        if whole { for (key, found, wanted) in [("cost", cost, part("cost")[0]), ("aside", aside, part("aside")[0]), ("toPay", owed, part("toPay")[0]), ("pastAmount", past, part("cost")[1])] {
+            check.same(&format!("{lot}:{key}"), found, wanted);
+        } }
+        let (mut worth, mut brings, mut most) = (Some(0), 0, false);
+        for product in rows(row, "products")? {
+            let (item, home, units) = (word(product, "item")?, word(product, "place")?, num(product, "units")?);
+            let sold = match books.get_mut(item) {
+                Some(levels) if word(product, "use")? != "supply" => sell(levels, charges, units, false, |place| if place == home { units } else { 0 }),
+                _ => Sold { units: 0, charges: 0, travels: 0, brings: 0, most: false },
+            };
+            for (key, wanted) in [("covered", sold.units), ("charges", sold.charges), ("travels", sold.travels), ("brings", sold.brings)] { check.same(&format!("{lot}:{item}:{key}"), num(product, key)?, wanted); }
+            worth = match worth { Some(sum) if sold.units > 0 => Some(sum + (sold.brings * units + sold.units / 2) / sold.units), _ => None };
+            brings += sold.brings;
+            most = most || sold.most;
+        }
+        if rows(row, "products")?.is_empty() { worth = None; }
+        let loss = worth.map(|worth| {
+            let less = (cost + aside + owed - worth).min(cost).max(0);
+            if worth == 0 { less } else { share(less, brings, worth) }
+        });
+        check.same(&format!("{lot}:worth"), yes(maybe(row, "worth")? == worth), 1);
+        check.same(&format!("{lot}:impairment"), yes(maybe(row, "impairment")? == loss), 1);
+        check.same(&format!("{lot}:atMost"), yes(row.at("atMost")?.flag()?), yes(most));
+        let open = loss.unwrap_or(0).min(cost - past).max(0);
+        if open > 0 { short.insert(("", lot), open); }
+    }
+    check.same("work-in-progress", line, 0);
+    Ok(())
 }
 
 fn climb<'a>(ups: &BTreeMap<&'a str, &'a str>, start: &'a str) -> Vec<&'a str> {
@@ -563,6 +672,8 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         if let (Some(units), Some(priced), true) = (units, priced, kind != "unknown" && num(row, "count")? == 1) {
             if units > 0 { check.same(&format!("{own}:compared"), compared.unwrap_or(0), share(got, priced, units)); }
         }
+        let far = maybe(row, "elsewhere")?;
+        check.same(&format!("{own}:elsewhere"), yes(far.is_some() == (priced.is_some() && !sold) && 0 <= far.unwrap_or(0) && far.unwrap_or(0) <= known), 1);
         let (better, worse) = (gained.unwrap_or(0), lost.unwrap_or(0));
         let gap = compared.unwrap_or(0) - independent.unwrap_or(0);
         check.same(&format!("{own}:difference"), better - worse, if sold { gap } else { -gap });
@@ -749,6 +860,7 @@ fn told(doc: &J) -> R<Check> {
     for row in rows(doc, "counts")? { *states.entry(word(row, "state")?).or_insert(0) += 1; }
     let (mut stale, mut blind) = ([0, 0], 0);
     for row in rows(doc, "values")? { blind += num(row, "untestedCost")?; }
+    for row in rows(doc, "jobs")? { if row.at("impairment")?.is_null() { blind += num(row, "cost")?; } }
     for row in rows(doc, "values")? { for (i, side) in ["bids", "asks"].iter().enumerate() { for offer in rows(row, side)? { stale[i] += yes(offer.at("stale")?.flag()?); } } }
     let mut past: BTreeMap<(&str, &str, &str), i128> = BTreeMap::new();
     for row in rows(doc, "ageing")? { past.insert((word(row, "kind")?, word(row, "line")?, word(row, "unit")?), num(row, "past")?); }

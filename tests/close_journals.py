@@ -40,8 +40,9 @@ FAMILIES = {
     "outcome": (("outcome:measured", "outcome:achieved", "outcome:claimed"), tuple(f"metric:{m}" for m in METRICS)),
     "shares": (("holder:outstanding", "holder:register", "memo:contra"), ("share:lantern-a",)),
     "promise": (("memo:contra", "memo:committed", "memo:promised", "memo:claimed", "memo:exposed"), ("cr", "item:plate")),
-    "work": (("memo:contra", "memo:open:job", "memo:open:claim", "memo:open:ask"), ("count",)), "due": (("memo:contra", "memo:due"), ("clock",))}
-WEIGHTS = {"money": 12, "goods": 8, "blank": 2, "custody": 1, "time": 2, "operator": 1, "outcome": 3, "shares": 1, "promise": 2, "work": 1, "due": 1}
+    "work": (("memo:contra", "memo:open:job", "memo:open:claim", "memo:open:ask"), ("count",)),
+    "product": (("memo:contra", "memo:open:product", "memo:open:product", "memo:open:busy"), tuple(f"item:{i}" for i in ITEMS)), "due": (("memo:contra", "memo:due"), ("clock",))}
+WEIGHTS = {"money": 12, "goods": 8, "blank": 2, "custody": 1, "time": 2, "operator": 1, "outcome": 3, "shares": 1, "promise": 2, "work": 1, "product": 1, "due": 1}
 
 
 class Maker:
@@ -400,28 +401,62 @@ class Story(Maker):
         keys = [key for key in self.filled() if key[1] == place]
         if not keys:
             return self.buys()
-        job = {"lot": f"job:{len(self.rows)}", "place": place, "cost": 0, "inputs": [], "purpose": r.choice(PURPOSES), "blank": False}
-        moves = [move(1, "count", end("memo:contra"), end("memo:open:job"))]
+        job = {"lot": f"job:{len(self.rows)}", "place": place, "cost": 0, "inputs": [], "purpose": r.choice(PURPOSES), "stands": r.choice(("held:reserved", "held:job", "aside", "aside")),
+               "makes": [(item, r.choice((1, 1, 2, 3, 9))) for item in r.sample(ITEMS, r.choice((0, 1, 1, 2)))], "owed": r.choice((0, 0, r.randrange(1, 30))), "busy": r.choice((None, None, f"ship-{len(self.rows)}"))}
+        stands = end("held:reserved" if job["stands"] == "aside" else job["stands"], place=place)
+        moves = [move(1, "count", end("memo:contra"), end("memo:open:job")), *self.marks(job, end("memo:contra"), True)]
         for key in r.sample(keys, min(len(keys), r.choice((1, 2)))):
             units = r.randrange(1, self.stock[key][0] + 1)
             cost, blank = self.take(key, units)
             shelf, stock = self.shelf(key)
-            moves += [*self.goods(key[0], units, blank, shelf, end("held:reserved", place=place)), move(cost, "cr", stock, end("asset:wip", place=place))]
-            job["inputs"].append((key[0], units, blank))
+            keeps = end("asset:stock", place=place, item=key[0]) if job["stands"] == "aside" else end("asset:wip", place=place)
+            moves += [*self.goods(key[0], units, blank, shelf, stands), move(cost, "cr", stock, keeps)]
+            job["inputs"].append((key[0], units, blank, cost))
             job["cost"] += cost
         self.jobs.append(job)
         self.put("begin", moves, at={k: job[k] for k in ("lot", "place", "purpose")})
+
+    def marks(self, job, contra, begins):
+        said = [(1, "count", f"memo:open:busy lot={job['busy']}")] if job["busy"] else []
+        said += [(units, f"item:{item}", "memo:open:product") for item, units in job["makes"]] + [(job["owed"], "cr", "memo:committed")]
+        out = []
+        for size, unit, word in said:
+            account, _, lot = word.partition(" lot=")
+            mine = {"lot": lot} if lot else {}
+            a, b = {**contra, **mine}, end(account, **mine)
+            out.append(move(size, unit, *((a, b) if begins else (b, a)), "agreed"))
+        return out
+
+    def feeds(self):
+        r, ready = self.r, [job for job in self.jobs if job["stands"] == "aside"]
+        if not ready:
+            return self.begins()
+        self.feed(r.choice(ready))
+
+    def feed(self, job):
+        r, place, moves = self.r, job["place"], []
+        for item, units, blank, cost in job["inputs"]:
+            moves += [*self.goods(item, units, blank, end("held:reserved", place=place), end("held:job", place=place)), move(cost, "cr", end("asset:stock", place=place, item=item), end("asset:wip", place=place))]
+        paid = min(r.randrange(0, job["owed"] + 1), self.cash)
+        if paid:
+            moves += [move(paid, "cr", end("asset:cash", place="treasury", lot=None), end("asset:wip:fee", place=place)), move(paid, "cr", end("memo:committed"), end("memo:contra"), "agreed")]
+        self.cash, job["owed"], job["cost"], job["stands"], job["paid"] = self.cash - paid, job["owed"] - paid, job["cost"], "held:job", paid
+        self.put("use", moves, at={k: job[k] for k in ("lot", "place", "purpose")})
 
     def yields(self):
         r = self.r
         if not self.jobs:
             return self.begins()
-        job = self.jobs.pop(r.randrange(len(self.jobs)))
-        place, cost, moves = job["place"], job["cost"], []
-        for item, units, blank in job["inputs"]:
-            moves += self.goods(item, units, blank, end("held:reserved", place=place), end("out:spent", place=place))
+        job = r.choice(self.jobs)
+        if job["stands"] == "aside":
+            self.feed(job)
+        self.jobs.remove(job)
+        place, cost, moves = job["place"], job["cost"], self.marks(job, end("memo:contra"), False)
+        moves.append(move(job.get("paid", 0), "cr", end("asset:wip:fee", place=place), end("expense:waste", place=place)))
+        for item, units, blank, _ in job["inputs"]:
+            moves += self.goods(item, units, blank, end(job["stands"], place=place), end("out:spent", place=place))
         made = r.sample(ITEMS, r.choice((0, 1, 1, 1, 2)))
-        whole = max((-(-10 * blank // units) for _, units, blank in job["inputs"]), default=0)
+        whole = max((-(-10 * blank // units) for _, units, blank, _ in job["inputs"]), default=0)
         for i, item in enumerate(made):
             units, part = r.randrange(1, 10), cost if i == len(made) - 1 else cost // 2
             blank = -(-units * whole // 10)
@@ -441,7 +476,9 @@ class Story(Maker):
         units, price, at = r.randrange(1, self.stock[key][0] + 1), r.randrange(1, 40), {**self.about(), **({"lot": lot} if lot else {})}
         cost, blank = self.take(key, units)
         self.cash += units * price
-        row = self.put("sell", self.sale(key, units, price * units, cost, blank), at=at)
+        dues = [move(due, "cr", end("asset:cash", place="treasury", lot=None), end(f"expense:{word}", place=key[1])) for word in ("fee", "tax") if (due := r.choice((0, 0, r.randrange(0, 1 + units * price // 3))))]
+        self.cash -= sum(int(m["amount"]) for m in dues)
+        row = self.put("sell", self.sale(key, units, price * units, cost, blank) + dues, at=at)
         self.sales.append([row, key, units, price * units, cost, blank, at])
 
     def sale(self, key, units, paid, cost, blank, back=False):
@@ -542,10 +579,27 @@ class Story(Maker):
             return self.goes_on(r.choice(live), paid, purse)
         if not paid:
             return self.serves()
-        loan = {"lot": f"loan-{len(self.rows)}", "party": r.choice(self.crowd), "owed": paid, "charged": 0, "account": r.choice(("asset:lent", "asset:lent", "asset:advance"))}
+        settled = [loan["party"] for loan in self.loans if not loan["owed"] and loan["party"]]
+        loan = {"lot": f"loan-{len(self.rows)}", "party": r.choice(settled if settled and r.random() < 0.7 else self.crowd), "owed": paid, "charged": 0, "account": r.choice(("asset:lent", "asset:lent", "asset:advance"))}
         self.cash -= paid
         self.loans.append(loan)
         self.put("lend", [move(paid, "cr", purse, end(loan["account"])), *self.falls_due(0.6)], at={"lot": loan["lot"], "party": loan["party"]})
+
+    def lends_again(self):
+        r, purse = self.r, end("asset:cash", place="treasury")
+        live = [loan for loan in self.loans if loan["owed"] and loan["account"] == "asset:lent"]
+        if not live:
+            return self.lends()
+        old, fresh = r.choice(live), min(r.randrange(1, 60), self.cash)
+        back = r.randrange(1, old["owed"] + 1)
+        new = {**old, "lot": f"loan-{len(self.rows)}", "owed": fresh, "charged": 0}
+        give = lambda: fresh and self.put("lend", [move(fresh, "cr", purse, end("asset:lent"))], at={"lot": new["lot"], "party": new["party"]})
+        take = lambda: self.put("receive", [move(back, "cr", end("asset:lent"), purse)], at={"lot": old["lot"], "party": old["party"]})
+        for step in r.sample((give, take), 2):
+            step()
+            self.clock += r.choice((0, 1, 5, 8)) * DAY // 4
+        old["owed"], self.cash = old["owed"] - back, self.cash + back - fresh
+        self.loans += [new] if fresh else []
 
     def falls_due(self, chance):
         if self.r.random() > chance:
@@ -601,8 +655,8 @@ class Story(Maker):
             moves += [*self.goods(key[0], units, blank, end("in:opening", place=key[1]), shelf), move(units * 4, "cr", end("equity:opening"), stock)]
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
-        steps = (self.buys, self.buys, self.buys, self.begins, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
-                 self.serves, self.spends, self.promises, self.looks, self.lends, self.lends, self.lends, self.equips, self.equips, self.lists, self.clocks)
+        steps = (self.buys, self.buys, self.buys, self.begins, self.begins, self.feeds, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
+                 self.serves, self.spends, self.promises, self.looks, self.lends, self.lends, self.lends, self.lends_again, self.lends_again, self.equips, self.equips, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()
@@ -616,8 +670,13 @@ class Story(Maker):
         kinds = ("related", "related", "related", "independent", "member", "member", "authority", "unknown")
         policy["parties"] = [{"id": p, "kind": r.choice(kinds)} for p in PARTIES if p and r.random() < 0.8]
         policy["quotes"] = [{"item": r.choice(ITEMS), "place": r.choice(PLACES[:2]), "side": r.choice(("bid", "ask")), "price": str(r.randrange(1, 40)),
-                             "depth": r.choice(("2", "5", "50", None)), "atMs": str(r.randrange(0, self.end + HALF))} for _ in range(r.randrange(5, 40))] + self.nearby()
+                             "depth": r.choice(("2", "5", "50", None)), "atMs": str(r.randrange(0, self.end + HALF))} for _ in range(r.randrange(5, 40))] + self.nearby() + self.last_bids()
         return json.dumps(policy) + "\n"
+
+    def last_bids(self):
+        r = self.r
+        return [{"item": item, "place": place, "side": "bid", "price": str(r.randrange(1, 15)), "depth": r.choice(("2", "5", "50")), "atMs": str(self.end - r.randrange(0, HALF))}
+                for item in ITEMS for place in PLACES[:2] if r.random() < 0.4]
 
     def nearby(self):
         r = self.r

@@ -8,7 +8,7 @@ LISTS = {
     "boundary": ("101 1009", "parties members hours", ["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"]),
     "choices": ("303 318 803", "rules", []),
     "purposes": ("108 501 1001 1002", "purposes outcomes", []),
-    "gaps": ("203 303 306", "values", ["what an open job will give and still cost"]),
+    "gaps": ("203 303 306", "values jobs", ["what the way to another place costs"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
     "friends": ("102 317", "parties friends favors", []),
@@ -21,7 +21,7 @@ LISTS = {
     "capital": ("901 902 903 904", "instruments", ["terms", "disputes"]),
     "joint-work": ("1003 1005 1007", "purposes outcomes", ["shared charges"]),
     "withheld": ("608", "", [])}
-PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-without-depth",
+PLACED = {"gaps": "unidentified unexplained-goods unpriced policy-gap:price-not-tested policy-gap:bid-at-most policy-gap:bid-without-depth",
           "evidence": "count stale-price clock-missing no-evidence suspected-repeat repeated-lines uncertain", "judgment": "estimated asserted unexplained",
           "friends": "related-party both-ways round-trip with-others", "open-items": "sits-still wrong-side insurance-claims",
           "exposure": "commitments exposure concentration deposits", "boundary": "policy-gap:party-not-listed",

@@ -101,7 +101,9 @@ def purchase_and_sale():
         "resources/meal|aurora/closing": 6, "resources/meal|aurora/earned": 6000, "resources/meal|aurora/released": 4000,
         "resources/meal|aurora/value/added": 10000, "resources/meal|aurora/value/released": 4000,
         "values/meal/asks/0/price": 1400, "values/meal/asks/0/stale": True, "values/meal/bids/0/stale": False, "notes/stale-price|ask/names/0": "meal:aurora",
-        "counts/item:meal|aurora/ageMs": DAY, "values/meal/covered": 6, "values/meal/untested": 0, "values/meal/reachable": 6, "values/meal/proceeds": 8700, "values/meal/impairment": 0,
+        "counts/item:meal|aurora/ageMs": DAY, "values/meal/covered": 6, "values/meal/untested": 0, "values/meal/reachable": 6, "values/meal/proceeds": 8410, "values/meal/impairment": 0,
+        "rates/aurora/sold": 6000, "rates/aurora/fee": 200, "rates/aurora/tax": 0, "rates/aurora/atMs": 2 * DAY, "values/meal/bids/0/net": 1450 - 48, "values/meal/charges": 290,
+        "values/meal/brings": 8410, "values/meal/travels": 0, "values/meal/atMost": False,
         "public/trades_completed|faction:lantern/amount": 2, "public/exchange_credits_earned|faction:lantern/amount": 6000,
         "public/posted_purchases|faction:lantern/amount": 10000}
     return [("", books, rules, expect)]
@@ -826,16 +828,103 @@ def long_loans():
         count("count-cash", 60, 38308, "cr", "treasury")]
     rules = policy(60 * DAY, start=40 * DAY, places=PLACES, parties=PARTIES)
     ours, still = "open/owed-to-us|loans|", "doubts/sits-still|-|-|-|"
-    expect = {"status": "provisional", "result/net": 300, "ageing/owed-to-us|loans|cr/amount": 61992, "ageing/owed-to-us|loans|cr/past": 37992, "ageing/owed-to-us|loans|cr/contracts": 6,
-              "ageing/owed-to-us|loans|cr/ages/week": 4000, "ageing/owed-to-us|loans|cr/ages/older": 57992, "notes/sits-still|owed-to-us|loans/amount": 37992,
+    expect = {"status": "provisional", "result/net": 300, "ageing/owed-to-us|loans|cr/amount": 61992, "ageing/owed-to-us|loans|cr/past": 38992, "ageing/owed-to-us|loans|cr/contracts": 6,
+              "ageing/owed-to-us|loans|cr/ages/week": 3000, "ageing/owed-to-us|loans|cr/ages/older": 58992, "notes/sits-still|owed-to-us|loans/amount": 38992,
+              ours + "twice|vega/renewed": 1000, ours + "pays-interest|kestrel/renewed": 2, ours + "open-end|vega/renewed": 0,
               "notes/sits-still|owed-to-us|loans/count": 5, "notes/sits-still|owed-to-us|loans/oldestMs": DAY, "notes/sits-still|owed-to-us|receivables/amount": None,
-              still + "vega/amount": 28000, still + "kestrel/amount": 9992, "verdicts/earned/value": 300, "verdicts/earned/low": -37692, "verdicts/earned/atLow": "no"}
+              still + "vega/amount": 29000, still + "kestrel/amount": 9992, "verdicts/earned/value": 300, "verdicts/earned/low": -38692, "verdicts/earned/atLow": "no"}
     told = {"open-end|vega": (10000, 1, None, 1, 1, 59, 10000), "far-date|vega": (10000, 1, 300, 1, 31, 29, 10000), "cent-a-week|kestrel": (9992, 1, None, 1, 1, 59, 9992),
-            "pays-interest|kestrel": (20000, 10, 62, 56, 62, 0, 0), "new-name|vega": (5000, 2, 90, 2, 32, 28, 5000), "twice|vega": (7000, 3, None, 3, 3, 57, 3000)}
+            "pays-interest|kestrel": (20000, 10, 62, 56, 62, 0, 0), "new-name|vega": (5000, 2, 90, 2, 32, 28, 5000), "twice|vega": (7000, 3, None, 3, 3, 57, 4000)}
     for name, (amount, since, due, seen, runs, idle, late) in told.items():
         expect.update({f"{ours}{name}/amount": amount, f"{ours}{name}/sinceMs": since * DAY, f"{ours}{name}/dueMs": None if due is None else due * DAY,
                        f"{ours}{name}/evidenceMs": seen * DAY, f"{ours}{name}/runsFromMs": runs * DAY, f"{ours}{name}/idleMs": idle * DAY,
                        f"{ours}{name}/past": late > 0, f"{ours}{name}/pastAmount": late})
+    return [("", books, rules, expect)]
+
+
+@case
+def bid_less_fee():
+    sale = [{"item": "plate", "place": None, "designation": "sale"}]
+    sell = lambda key, day, units, price, fee, cost, place: entry(key, "sell", day * DAY, [
+        mv(price, "cr", "revenue:goods item=plate", "asset:cash place=treasury"), *([mv(fee, "cr", "asset:cash place=treasury", "expense:fee item=plate")] if fee else []),
+        mv(cost, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"), mv(units, "item:plate", "held:free", "out:sold")], place=place, party="vega")
+    rules = lambda *quotes: policy(7 * DAY, places=PLACES, parties=PARTIES, uses=sale, quotes=list(quotes))
+    count_plates = lambda units, place: count("count-plate", 7, units, "item:plate", place)
+    same_place = [entry("open", "open", 0, cash(100000) + stock("plate", 11, 8800, "aurora")), sell("sold", 1, 1, 1000, 50, 800, "aurora"),
+                  count("count-cash", 7, 100950, "cr", "treasury"), count_plates(10, "aurora")]
+    here = {"rates/aurora/sold": 1000, "rates/aurora/fee": 50, "values/plate/bids/0/net": 820 - 41, "values/plate/covered": 10, "values/plate/charges": 410, "values/plate/brings": 8200 - 410,
+            "values/plate/travels": 0, "values/plate/atMost": False, "values/plate/impairment": 8000 - 7790, "doubts/impairment-indicated|-|plate|-|-|-/amount": 210,
+            "verdicts/earned/value": 1000 - 50 - 800, "verdicts/earned/low": 150 - 210, "verdicts/earned/atLow": "no", "performance/impairment/amount": None, "status": "provisional"}
+    elsewhere = [entry("open", "open", 0, cash(100000) + stock("plate", 10, 8000, "quarry") + stock("plate", 1, 800, "aurora")), sell("sold", 1, 1, 1000, 50, 800, "aurora"),
+                 count("count-cash", 7, 100950, "cr", "treasury"), count_plates(10, "quarry")]
+    there = {"values/plate/charges": 450, "values/plate/brings": 9000 - 450, "values/plate/travels": 10, "values/plate/atMost": True, "values/plate/impairment": 0, "notes/policy-gap|bid-at-most/names/0": "plate",
+             "doubts/impairment-indicated|-|plate|-|-|-/amount": None}
+    dear = [entry("open", "open", 0, cash(100000) + stock("plate", 12, 9600, "aurora") + stock("plate", 1, 800, "borealis")), sell("sold-1", 1, 1, 1000, 100, 800, "aurora"),
+            sell("sold-2", 2, 1, 1000, 200, 800, "aurora"), sell("sold-3", 2, 1, 900, 0, 800, "borealis"), entry("sold-2-back", "correct", 2 * DAY, [
+                mv(1000, "cr", "asset:cash place=treasury", "revenue:goods item=plate"), mv(200, "cr", "expense:fee item=plate", "asset:cash place=treasury"),
+                mv(800, "cr", "expense:goods item=plate", "asset:stock item=plate", "allocated"), mv(1, "item:plate", "out:sold", "held:free")], place="aurora", party="vega", known=3 * DAY,
+                corrects="sold-2", revision=2), sell("sold-4", 3, 1, 500, 100, 800, "aurora")]
+    best = {"rates/aurora/sold": 500, "rates/aurora/fee": 100, "rates/borealis/sold": 900, "rates/borealis/fee": 0, "values/plate/bids/0/place": "borealis", "values/plate/bids/0/net": 900,
+            "values/plate/bids/1/place": "aurora", "values/plate/bids/1/net": 1000 - 200, "values/plate/covered": 10, "values/plate/charges": 6 * 200, "values/plate/brings": 4 * 900 + 6 * 800,
+            "values/plate/travels": 4, "values/plate/atMost": True, "values/plate/impairment": 0}
+    return [("", same_place, rules(quote("plate", "aurora", "bid", 820, 10, 6)), here), ("elsewhere", elsewhere, rules(quote("plate", "aurora", "bid", 900, 10, 6)), there),
+            ("best-after-fee", dear, rules(quote("plate", "aurora", "bid", 1000, 20, 6), quote("plate", "borealis", "bid", 900, 4, 6)), best)]
+
+
+@case
+def open_work():
+    def begin(lot, day, cost, units, makes, owed=0, aside=0, purpose=None):
+        said = [mv(owed, "cr", "memo:contra", "memo:committed", "agreed")] if owed else []
+        kept = [mv(aside, "cr", "asset:stock item=ore lot=-", "asset:stock item=ore", "allocated"), mv(1, "item:ore", "held:free lot=-", "held:reserved")] if aside else []
+        return entry(f"{lot}-begins", "begin", day * DAY, [
+            mv(cost, "cr", "asset:stock item=ore lot=-", "asset:wip", "allocated"), mv(units, "item:ore", "held:free lot=-", "held:job"), mv(1, "count", "memo:contra", "memo:open:job", "agreed"),
+            *(mv(n, f"item:{name}", "memo:contra", "memo:open:product", "agreed") for name, n in makes), *said, *kept], place="foundry", lot=lot, purpose=purpose)
+    ore = lambda units, cost: entry("open", "open", 0, cash(100000) + stock("ore", units, cost, "foundry"))
+    counted = lambda day: [count("count-cash", day, 100000, "cr", "treasury")]
+    rules = lambda end, *quotes, uses=(): policy(end * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("plates", level="order", aim="earn")], quotes=list(quotes), uses=list(uses))
+    row, odd = "jobs/job-1/", "doubts/impairment-indicated|foundry|plate|plates|-|job-1/"
+    one = lambda day: [ore(35, 7000), begin("job-1", 1, 7000, 35, [("plate", 10)], owed=500, purpose="plates"), *counted(day)]
+    bid = lambda day: quote("plate", "foundry", "bid", 600, 10, day)
+    tested = {row + "place": "foundry", row + "purpose": "plates", row + "cost": 7000, row + "aside": 0, row + "toPay": 500, row + "products/plate/covered": 10, row + "products/plate/brings": 6000,
+              row + "worth": 6000, row + "impairment": 1500, row + "pastAmount": 0, row + "atMost": True, row + "count": 1, odd + "amount": 1500, odd + "lines/0/line": "work-in-progress",
+              "verdicts/earned/value": 0, "verdicts/earned/low": -1500, "verdicts/pays:purpose:plates/low": -1500, "position/work-in-progress/closing": 7000, "performance/impairment/amount": None,
+              "open/work|open-work|job-1|-/count": 1, "notes/policy-gap|bid-at-most/names/0": "lot:job-1", "notes/policy-gap|price-not-tested/count": None}
+    two = [entry("open", "open", 0, cash(100000) + stock("ore", 19, 10000, "foundry") + stock("scrap", 6, 60, "foundry")),
+           entry("sold", "sell", DAY, [mv(100, "cr", "revenue:goods item=scrap", "asset:cash place=treasury"), mv(10, "cr", "asset:cash place=treasury", "expense:tax item=scrap"),
+                 mv(10, "cr", "asset:stock item=scrap", "expense:goods item=scrap", "allocated"), mv(1, "item:scrap", "held:free", "out:sold")], place="foundry", party="vega"),
+           begin("job-1", 2, 9000, 18, [("lamp", 4), ("scrap", 10)], aside=1000)]
+    bids = [quote("lamp", "foundry", "bid", 1500, 2, 6), quote("scrap", "foundry", "bid", 100, 6, 6), quote("scrap", "foundry", "bid", 50, 9, 6)]
+    shared = {"values/scrap/forSale": 5, "values/scrap/charges": 50, "values/scrap/brings": 450, row + "cost": 9000, row + "aside": 1000, row + "toPay": 0,
+              row + "products/lamp/covered": 2, row + "products/lamp/charges": 300, row + "products/lamp/brings": 2700, row + "products/scrap/covered": 10, row + "products/scrap/charges": 55,
+              row + "products/scrap/brings": 495, row + "worth": 2 * 2700 + 495, row + "impairment": 2225, row + "atMost": False,
+              "doubts/impairment-indicated|foundry|-|-|-|job-1/amount": 2225}
+    blind = [ore(6, 600), *counted(7), begin("job-1", 1, 300, 3, []), begin("job-2", 1, 200, 2, [("relic", 1)]), begin("job-3", 1, 100, 1, [("plate", 4)])]
+    untold = {f"jobs/job-{n}/impairment": None for n in (1, 2, 3)} | {f"jobs/job-{n}/worth": None for n in (1, 2, 3)} | {
+        "jobs/job-3/products/plate/use": "supply", "jobs/job-3/products/plate/covered": 0, "jobs/job-2/products/relic/covered": 0, "notes/policy-gap|price-not-tested/count": 3,
+        "notes/policy-gap|price-not-tested/names/0": "lot:job-1", "notes/policy-gap|price-not-tested/amount": 600, "position/work-in-progress/closing": 600}
+    old = {row + "impairment": 1500, row + "pastAmount": 7000, "doubts/sits-still|foundry|-|plates|-|job-1/amount": 7000, odd + "amount": None, "verdicts/earned/low": -7000}
+    plates = [{"item": "plate", "place": "foundry", "designation": "supply"}]
+    return [("", one(7), rules(7, bid(6)), tested), ("two-products", two, rules(7, *bids), shared), ("not-said", blind, rules(7, bid(6), uses=plates), untold), ("waits-too-long", one(12), rules(12, bid(11)), old)]
+
+
+@case
+def loan_again():
+    purse, loan = "asset:cash place=treasury", "asset:lent"
+    lend = lambda key, day, amount, party: entry(f"{key}-lent", "lend", day * DAY, [mv(amount, "cr", purse, loan)], lot=key, party=party)
+    back = lambda key, day, amount, party: entry(f"{key}-paid", "receive", day * DAY, [mv(amount, "cr", loan, purse)], lot=key, party=party)
+    books = [
+        entry("open", "open", 0, cash(100000)), lend("first", 1, 10000, "vega"), back("first", 6, 10000, "vega"), lend("second", 7, 15000, "vega"),
+        lend("old", 2, 4000, "kestrel"), lend("new", 8, 3000, "kestrel"), back("old", 10, 4000, "kestrel"),
+        lend("one", 1, 2000, "pilot-1"), back("one", 3, 2000, "pilot-1"), lend("two", 4, 2000, "pilot-1"), back("two", 5, 2000, "pilot-1"), lend("three", 6, 2000, "pilot-1"),
+        lend("early", 1, 500, "yard"), back("early", 2, 500, "yard"), lend("late", 10, 500, "yard"), count("count-cash", 12, 100000 - 15000 - 3000 - 2000 - 500, "cr", "treasury")]
+    rules = policy(12 * DAY, places=PLACES, parties=[*PARTIES, {"id": "yard", "kind": "independent"}])
+    expect = {"ageing/owed-to-us|loans|cr/amount": 20500, "ageing/owed-to-us|loans|cr/past": 10000 + 3000 + 2000, "ageing/owed-to-us|loans|cr/ages/older": 0,
+              "ageing/owed-to-us|loans|cr/ages/month": 10000 + 3000 + 2000, "ageing/owed-to-us|loans|cr/ages/week": 5000, "ageing/owed-to-us|loans|cr/ages/three-days": 500}
+    told = {"second|vega": (15000, 7, 1, 11, 10000, 10000), "new|kestrel": (3000, 8, 2, 10, 3000, 3000), "three|pilot-1": (2000, 6, 1, 11, 2000, 2000), "late|yard": (500, 10, 10, 2, 0, 0)}
+    for name, (amount, since, runs, idle, late, renewed) in told.items():
+        row = f"open/owed-to-us|loans|{name}/"
+        expect.update({row + "amount": amount, row + "sinceMs": since * DAY, row + "runsFromMs": runs * DAY, row + "idleMs": idle * DAY, row + "past": late > 0, row + "pastAmount": late,
+                       row + "renewed": renewed, row + "count": 1})
     return [("", books, rules, expect)]
 
 

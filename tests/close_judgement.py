@@ -5,7 +5,7 @@ import itertools
 
 from close_deals import Deals
 from close_lists import Lists, about
-from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_open, line_at, natural, of, netted, pair, real,
+from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_contract, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
 BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
@@ -15,7 +15,7 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
 AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "other")
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "friends", "favors", "members", "effort", "hours",
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "rates", "jobs", "outcomes", "purposes", "places", "parties", "friends", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
@@ -380,13 +380,21 @@ class Judged(Lists, Deals, Close):
         return out
 
     def price_doubts(self):
-        out = []
+        out, common = [], ("earned", "without-friends", "solvent", *(["repeats"] if self.now.repeats(line_at("impairment")) else []))
         for item, w in self.worths().items():
             if w["impairment"]:
                 d = Doubt("impairment-indicated", "cr", w["impairment"], item=item)
                 d.touch(line_at("stock"), w["impairment"])
-                for v in ("earned", "without-friends", "solvent", *(["repeats"] if self.now.repeats(line_at("impairment")) else [])):
+                for v in common:
                     d.push(v, -w["impairment"], 0)
+                out.append(d)
+        for j in self.works():
+            short = max(0, min(j["loss"] or 0, j["cost"] - j["late"]))
+            if short:
+                d = Doubt("impairment-indicated", "cr", short, item=j["products"][0]["item"] if len(j["products"]) == 1 else "", place=j["place"], lot=j["lot"], purpose=j["purpose"])
+                d.touch(line_at("work-in-progress"), short)
+                for v in [*common, *self.paying(j["purpose"], j["place"])]:
+                    d.push(v, -short, 0)
                 out.append(d)
         return out
 
@@ -396,7 +404,7 @@ class Judged(Lists, Deals, Close):
         for c in self.book.cells:
             if of(c).code == "asset:allowance":
                 allowed[(c.lot, c.party)] -= now.last[c]
-            if of(c).code == "memo:open" and c.purpose:
+            if is_contract(c) and c.purpose:
                 work[c.lot] = min(work.get(c.lot, c.purpose), c.purpose)
         for o in self.opens():
             if not o.late or o.kind not in ("owed-to-us", "tied-up") or o.cell.unit != "cr":
@@ -792,8 +800,12 @@ class Judged(Lists, Deals, Close):
             out += gap(side, [f"{name}:{metric}" for (name, metric), g in goals if g["row"]["state"] == state], needs)
         loose = [f"{item}:{place}" for (item, place), cells in self.piles().items() if self.stocked(cells) > 0 and self.usage(item, place) is None]
         out += gap("stock-without-use", loose, "a designation, until then it is for sale")
-        out += gap("price-not-tested", [item for item, w in self.worths().items() if w["untested"] > 0],
-                   "an independent bid for what is for sale, three periods of use or a floor for what is for use", sum(w["blind"] for w in self.worths().values()))
+        blind = [j for j in self.works() if j["loss"] is None]
+        out += gap("price-not-tested", [item for item, w in self.worths().items() if w["untested"] > 0] + ["lot:" + j["lot"] for j in blind],
+                   "an independent bid for what is for sale, three periods of use or a floor for what is for use, what an open job will give",
+                   sum(w["blind"] for w in self.worths().values()) + sum(j["cost"] for j in blind))
+        out += gap("bid-at-most", [item for item, w in self.worths().items() if w["loose"]["most"] or w["sold"]["most"]] + ["lot:" + j["lot"] for j in self.works() if j["most"]],
+                   "the fee and tax at the place of the bid, and what the way there costs")
         out += gap("bid-without-depth", [item for item, w in self.worths().items() if any(q.get("depth") is None for q in w["bids"])], "the units each bid takes")
         for side, absent, needs in (("no-materiality", self.limit == 0, "an amount, until then every open amount is material"),
                                     ("no-baseline", self.p.get("baseline") is None, "the service to maintain"),

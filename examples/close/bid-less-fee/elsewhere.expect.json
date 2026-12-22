@@ -1,0 +1,12 @@
+{
+ "journal": "elsewhere.journal.ndjson",
+ "values": {
+  "values/plate/charges": "450",
+  "values/plate/brings": "8550",
+  "values/plate/travels": "10",
+  "values/plate/atMost": true,
+  "values/plate/impairment": "0",
+  "notes/policy-gap|bid-at-most/names/0": "plate",
+  "doubts/impairment-indicated|-|plate|-|-|-/amount": null
+ }
+}

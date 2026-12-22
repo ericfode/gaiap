@@ -7,8 +7,9 @@ use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::counts::Counts;
 use crate::frame::{Frame, Stage, UNKNOWN, earning, ends, good, latest, natural};
 use crate::inputs;
+use crate::jobs::Job;
 use crate::lines::{line, top};
-use crate::open::{Open, OURS, TIED};
+use crate::open::{Open, OURS, TIED, errands};
 use crate::trips::Trip;
 use crate::values::{Worth, dearest, share};
 
@@ -196,7 +197,7 @@ fn owner(scene: &Scene, purpose: &str) -> J {
     J::Null
 }
 
-pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth], trips: &[Trip], opens: &[Open]) -> Vec<Doubt> {
+pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth], works: &[Job], trips: &[Trip], opens: &[Open]) -> Vec<Doubt> {
     let mut out = Vec::new();
     unidentified(scene, board, &mut out);
     uncounted(scene, board, counts, &mut out);
@@ -204,7 +205,7 @@ pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth
     strangers(scene, board, &mut out);
     returned(scene, board, trips, &mut out);
     unpriced(scene, board, worths, &mut out);
-    impaired(scene, board, worths, &mut out);
+    impaired(scene, board, worths, works, &mut out);
     still(scene, board, opens, &mut out);
     claimed(scene, board, &mut out);
     out.retain(|doubt: &Doubt| doubt.kind == Kind::Returned || !doubt.shifts.is_empty() || !doubt.lines.is_empty());
@@ -593,15 +594,22 @@ fn unpriced(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>
     }
 }
 
-fn impaired(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>) {
-    for w in worths {
-        let short = w.shortfall();
-        if short == 0 { continue; }
-        let mut doubt = Doubt::new(Kind::Impaired, "cr", short);
-        doubt.item = w.item.to_string();
-        doubt.touch(line("stock"), Some(short));
-        let again = if scene.now.habits.repeats(line("impairment")) { board.repeats } else { NOWHERE };
-        for v in [board.earned, again, board.apart, board.solvent] { doubt.push(v, Some(-short), Some(0)); }
+fn impaired(scene: &Scene, board: &Board, worths: &[Worth], works: &[Job], out: &mut Vec<Doubt>) {
+    let again = if scene.now.habits.repeats(line("impairment")) { board.repeats } else { NOWHERE };
+    let short = |item: &str, at: &'static str, amount: i128| {
+        let mut doubt = Doubt::new(Kind::Impaired, "cr", amount);
+        doubt.item = item.to_string();
+        doubt.touch(line(at), Some(amount));
+        for v in [board.earned, again, board.apart, board.solvent] { doubt.push(v, Some(-amount), Some(0)); }
+        doubt
+    };
+    out.extend(worths.iter().filter(|w| w.shortfall().unwrap_or(0) > 0).map(|w| short(w.item, "stock", w.shortfall().unwrap_or(0))));
+    for job in works {
+        let amount = job.open_loss();
+        if amount == 0 { continue; }
+        let mut doubt = short(job.item(), "work-in-progress", amount);
+        (doubt.place, doubt.lot, doubt.purpose) = (job.place, job.lot, scene.f.text(job.purpose).to_string());
+        for v in board.cuts(scene, &doubt.purpose, scene.f.text(job.place)) { doubt.push(v, Some(-amount), Some(0)); }
         out.push(doubt);
     }
 }
@@ -609,15 +617,11 @@ fn impaired(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>
 fn still(scene: &Scene, board: &Board, opens: &[Open], out: &mut Vec<Doubt>) {
     let f = scene.f;
     let mut allowed: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
-    let mut work: BTreeMap<Sym, Sym> = BTreeMap::new();
     for cell in 0..f.j.cells.len() {
         let at = f.cell(cell).at;
-        match f.class(cell).code {
-            "asset:allowance" => *allowed.entry((at.lot, at.party)).or_insert(0) -= scene.now.closing(cell),
-            "memo:open" => if !at.purpose.is_none() && !matches!(work.get(&at.lot), Some(old) if f.rank(*old) <= f.rank(at.purpose)) { work.insert(at.lot, at.purpose); },
-            _ => {}
-        }
+        if f.class(cell).code == "asset:allowance" { *allowed.entry((at.lot, at.party)).or_insert(0) -= scene.now.closing(cell); }
     }
+    let work = errands(f);
     let mut groups: BTreeMap<(usize, [u32; 3]), Doubt> = BTreeMap::new();
     for o in opens {
         if !o.past() || !matches!(o.kind, OURS | TIED) || f.text(f.cell(o.cell).unit) != "cr" { continue; }

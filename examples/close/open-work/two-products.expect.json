@@ -1,0 +1,21 @@
+{
+ "journal": "two-products.journal.ndjson",
+ "values": {
+  "values/scrap/forSale": "5",
+  "values/scrap/charges": "50",
+  "values/scrap/brings": "450",
+  "jobs/job-1/cost": "9000",
+  "jobs/job-1/aside": "1000",
+  "jobs/job-1/toPay": "0",
+  "jobs/job-1/products/lamp/covered": "2",
+  "jobs/job-1/products/lamp/charges": "300",
+  "jobs/job-1/products/lamp/brings": "2700",
+  "jobs/job-1/products/scrap/covered": "10",
+  "jobs/job-1/products/scrap/charges": "55",
+  "jobs/job-1/products/scrap/brings": "495",
+  "jobs/job-1/worth": "5895",
+  "jobs/job-1/impairment": "2225",
+  "jobs/job-1/atMost": false,
+  "doubts/impairment-indicated|foundry|-|-|-|job-1/amount": "2225"
+ }
+}

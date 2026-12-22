@@ -3,13 +3,13 @@ use ledger::chart::Element;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::frame::Frame;
-use crate::goods::{Goods, SERVICE, blank, physical};
+use crate::goods::{Goods, JOB, SERVICE, blank, physical};
 use crate::values::share;
 use crate::view::View;
 
 pub const SPANS: i128 = 3;
 
-const USED: [&str; 3] = ["out:used", "out:spent", SERVICE];
+const USED: [&str; 4] = ["out:used", "out:spent", SERVICE, JOB];
 
 pub struct Depot<'a> {
     pub item: &'a str,
@@ -34,7 +34,7 @@ pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Depot<'a>
     }
     if depots.is_empty() { return depots; }
     let spots: Vec<usize> = (0..f.j.cells.len()).map(|cell| if physical(f, cell) && !blank(f, cell) { goods.of[cell] } else { usize::MAX }).collect();
-    let stored = |cell: usize| spots[cell] != usize::MAX && f.class(cell).element == Element::Held && f.class(cell).code != SERVICE;
+    let stored = |cell: usize| spots[cell] != usize::MAX && f.class(cell).element == Element::Held && !matches!(f.class(cell).code, SERVICE | JOB);
     let start = now.period.from as i128 - (SPANS - 1) * (now.period.to - now.period.from) as i128;
     let mut sent: BTreeMap<(usize, usize), i128> = BTreeMap::new();
     for at in 0..f.order.len() {

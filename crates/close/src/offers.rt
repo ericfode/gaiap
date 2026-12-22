@@ -6,6 +6,15 @@ struct Level {
     left: i128,
 }
 
+#[derive(Clone, Copy)]
+pub struct Match {
+    pub units: i128,
+    pub price: i128,
+    pub far: i128,
+}
+
+pub const NONE_FOUND: Match = Match { units: 0, price: 0, far: 0 };
+
 pub struct Offers<'a> {
     fresh: u64,
     bids: bool,
@@ -25,22 +34,25 @@ impl<'a> Offers<'a> {
         out
     }
 
-    pub fn take(&mut self, item: &str, place: Option<&str>, time: u64, units: i128) -> (i128, i128) {
-        let mut found: Vec<(i128, usize, usize)> = Vec::new();
-        for (spot, (key, times)) in self.by.range((item, place.unwrap_or(""))..).enumerate() {
-            if key.0 != item || place.is_some_and(|wanted| wanted != key.1) { break; }
-            for at in self.near(times, time) { found.push((if self.bids { -self.levels[at].price } else { self.levels[at].price }, spot, at)); }
+    pub fn take(&mut self, item: &str, home: &str, time: u64, units: i128) -> Match {
+        let mut found: Vec<(bool, i128, usize, usize)> = Vec::new();
+        for (spot, ((name, place), times)) in self.by.range((item, "")..).enumerate() {
+            if *name != item { break; }
+            let far = *place != home;
+            if far && self.bids { continue; }
+            for at in self.near(times, time) { found.push((far, if self.bids { -self.levels[at].price } else { self.levels[at].price }, spot, at)); }
         }
         found.sort();
-        let (mut rest, mut fair) = (units, 0);
-        for (_, _, at) in found {
+        let mut out = NONE_FOUND;
+        for (far, _, _, at) in found {
             let level = &mut self.levels[at];
-            let part = level.left.min(rest);
+            let part = level.left.min(units - out.units);
             level.left -= part;
-            rest -= part;
-            fair += part * level.price;
+            out.units += part;
+            out.price += part * level.price;
+            if far { out.far += part; }
         }
-        (units - rest, fair)
+        out
     }
 
     fn near(&self, times: &BTreeMap<u64, Vec<usize>>, time: u64) -> Vec<usize> {

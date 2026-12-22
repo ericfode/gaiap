@@ -6,8 +6,25 @@ RECORDS = ("observed", "agreed", "unexplained")
 
 
 class Part:
-    def __init__(self, entry, amount, seen):
+    def __init__(self, entry, amount, seen, start=None):
         self.entry, self.amount, self.seen = entry, amount, seen
+        self.start = entry.effective if start is None else start
+
+    def fresh(self):
+        return self.start == self.entry.effective
+
+
+class PaidBack:
+    def __init__(self, entry, start, amount):
+        self.entry, self.start, self.amount = entry, start, amount
+
+    def fits(self, loan, limit):
+        return self.start < loan.entry.effective and abs(loan.entry.effective - self.entry.effective) <= limit
+
+
+class Loan:
+    def __init__(self, entry, cell, amount):
+        self.entry, self.cell, self.amount = entry, cell, amount
 
 
 def later(*times):
@@ -15,8 +32,9 @@ def later(*times):
 
 
 class Waiting:
-    def __init__(self, entries, kind, code):
-        self.kind, self.code = kind, code
+    def __init__(self, entries, kind, code, element, limit, order):
+        self.kind, self.code, self.element, self.limit, self.order = kind, code, element, limit, order
+        self.loans, self.returns = collections.defaultdict(list), collections.defaultdict(list)
         self.parts = collections.defaultdict(list)
         self.level, self.due_at = collections.Counter(), collections.Counter()
         self.touched, self.vouched = {}, {}
@@ -42,11 +60,44 @@ class Waiting:
             else:
                 change[m.a] -= m.amount
                 change[m.b] += m.amount
+        lent = self.lent_in(e)
         for c, delta in change.items():
             if self.kind(c):
-                self.add(c, delta, e, when)
+                gone = self.add(c, delta, e, when)
+                if lent[c] > 0:
+                    self.loans[c.party].append(Loan(e, c, lent[c]))
+                elif lent[c] < 0 and not e.corrects:
+                    self.paid_back(c, e, -lent[c], gone)
+        for party in {c.party for m in e.moves for c in (m.a, m.b) if self.code(c) == "asset:lent"}:
+            self.renew(party)
         if when is not None:
             self.vouch(e, when)
+
+    def lent_in(self, e):
+        out = collections.Counter()
+        for m in e.moves:
+            for c, other, delta in ((m.a, m.b, -m.amount), (m.b, m.a, m.amount)):
+                if self.code(c) == "asset:lent" and c.party and self.element(other) in ("asset", "liability") and self.kind(other) != "owed-to-us":
+                    out[c] += delta
+        return out
+
+    def paid_back(self, c, e, amount, gone):
+        for p in gone:
+            size = min(p.amount, amount)
+            if size > 0:
+                self.returns[c.party].append(PaidBack(e, self.since(c, p.entry, p.seen) or p.start, size))
+                amount -= size
+
+    def renew(self, party):
+        for old in sorted(self.returns[party], key=lambda r: (r.entry.key(), r.start)):
+            for new in sorted((x for x in self.loans[party] if old.fits(x, self.limit)), key=lambda x: (x.entry.key(), self.order(x.cell))):
+                part = next((p for p in self.parts[new.cell] if p.entry is new.entry and p.fresh()), None)
+                size = min(old.amount, new.amount, part.amount) if part else 0
+                if size > 0:
+                    old.amount, new.amount, part.amount = old.amount - size, new.amount - size, part.amount - size
+                    self.keep(new.cell, new.entry, size, part.seen if (part.seen or 0) > new.entry.effective else None, old.start)
+        for pile in (self.loans, self.returns):
+            pile[party] = [x for x in pile[party] if x.amount > 0]
 
     def remove(self, c, amount):
         gone, sign = [], 1 if amount > 0 else -1
@@ -54,31 +105,36 @@ class Waiting:
         while left and self.parts[c] and self.parts[c][0].amount * sign < 0:
             oldest = self.parts[c][0]
             size = min(abs(oldest.amount), left)
-            gone.append(Part(oldest.entry, -sign * size, oldest.seen))
+            gone.append(Part(oldest.entry, -sign * size, oldest.seen, oldest.start))
             oldest.amount += sign * size
             left -= size
             if not oldest.amount:
                 self.parts[c].pop(0)
         return gone, sign * left
 
-    def add(self, c, amount, entry, seen):
-        _, left = self.remove(c, amount)
-        if not left:
-            return
-        same = next((p for p in self.parts[c] if p.entry is entry), None)
+    def add(self, c, amount, entry, seen, start=None):
+        gone, left = self.remove(c, amount)
+        if left:
+            self.keep(c, entry, left, seen, entry.effective if start is None else start)
+        return gone
+
+    def keep(self, c, entry, amount, seen, start):
+        same = next((p for p in self.parts[c] if p.entry is entry and p.start == start), None)
         if same:
-            same.amount += left
+            same.amount += amount
             same.seen = later(same.seen, seen)
         else:
-            self.parts[c].append(Part(entry, left, seen))
-            self.parts[c].sort(key=lambda p: p.entry.key())
+            self.parts[c].append(Part(entry, amount, seen, start))
+        self.parts[c] = sorted((p for p in self.parts[c] if p.amount), key=lambda p: (p.start, p.entry.key()))
 
     def carry(self, a, b, amount, entry, when):
         source, target, sign = (a, b, 1) if self.parts[a] and self.parts[a][0].amount > 0 else (b, a, -1)
         spoken = later(self.word_on(source), None if self.is_claim(a) and self.is_claim(b) else when)
         gone, left = self.remove(source, -sign * amount)
         for p in gone:
-            self.add(target, p.amount, p.entry, later(p.seen, spoken))
+            if self.code(target) == "asset:lent" and p.amount > 0 and p.fresh():
+                self.loans[target.party].append(Loan(p.entry, target, p.amount))
+            self.add(target, p.amount, p.entry, later(p.seen, spoken), p.start)
         if left:
             self.add(source, left, entry, when)
             self.add(target, -left, entry, when)

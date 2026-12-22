@@ -22,19 +22,19 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
-    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "outcomes": ("purpose", "metric"),
+    "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "rates": ("place",), "jobs": ("lot",), "products": ("item",), "outcomes": ("purpose", "metric"),
     "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
-    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"favors/unpriced/units", r"friends/(bought/(paid|units)|sold/units)",
+    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|units)|sold/units)",
     r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",
     r"notes/(admitted-late|after-the-period|commitments|count|exposure|high-limit|insurance-claims|known-later|other-purpose|seen-and-not-said|without-wear)\|.*/(amount|of)",
     r"notes/(concentration\|revenue-by-place|prior-needs-restating\|verdict)/(amount|of)", r"notes/policy-change\|period-\w+/(amount|of|then|now)", r"notes/both-ways\|\w+/bought",
-    r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before",
-    r"purposes/(ceiling|committed)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
+    r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|renewed|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before",
+    r"purposes/(ceiling|committed)", r"rates/(atMs|fee|sold|tax)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
 
 
 class Program:
@@ -402,7 +402,7 @@ def kind_of(doc, path):
 
 def every_number_is_tied(program):
     kinds, seen, tried = set(), collections.Counter(), 0
-    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use", "public-bridge", "favors", "after-the-end"):
+    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use", "public-bridge", "favors", "after-the-end", "bid-less-fee", "loan-again", "open-work"):
         journal, policy = case(name)
         doc = json.loads(program.close(program.save("journal.ndjson", journal), program.save("policy.json", policy)))
         assert program.check(doc)["holds"] == all(holds(doc).values()), name

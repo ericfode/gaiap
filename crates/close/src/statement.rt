@@ -18,6 +18,7 @@ use crate::goods::{Goods, custody, plant};
 use crate::holders;
 use crate::hours;
 use crate::issued;
+use crate::jobs;
 use crate::lines::{Lines, Past};
 use crate::members;
 use crate::notes;
@@ -25,6 +26,7 @@ use crate::open;
 use crate::outcomes::Outcomes;
 use crate::public;
 use crate::purchases;
+use crate::rates;
 use crate::trial;
 use crate::tree::Axis;
 use crate::trips;
@@ -64,11 +66,13 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let places = Cut::new(f, &now, before, &deals, &favors, Axis::Place)?;
     let parties = Cut::new(f, &now, before, &deals, &favors, Axis::Party)?;
     let outcomes = Outcomes::gather(f, &now, before, &purposes.tree);
-    let worths = values::gather(f, &now, &goods);
+    let charged = rates::gather(f, &now);
+    let mut worths = values::gather(f, &now, &goods, &charged);
+    let works = jobs::gather(f, &now, &opens, &charged, &mut worths);
     let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, deals: &deals };
     let mut board = Board::new(&scene);
     let trips = trips::round(f, &now);
-    let items = doubts::gather(&scene, &mut board, &counts, &worths, &trips, &opens);
+    let items = doubts::gather(&scene, &mut board, &counts, &worths, &works, &trips, &opens);
     let mut lines = position.show(f, &now, before);
     lines.push(equity::accumulated(f, &now, before)?);
     for row in lines.iter_mut() {
@@ -81,6 +85,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("cash", J::Arr(cash::lines(f, &now, before))), ("liquidity", cash::summary(f, &now, before)),
         ("funds", J::Arr(cash::funds(f, &now, &position.trails, &counts))), ("equity", J::Arr(equity::rows(f, &now, before)?)),
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(&now, &worths))),
+        ("rates", J::Arr(rates::rows(f, &charged))), ("jobs", J::Arr(jobs::rows(f, &works))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))), ("friends", J::Arr(friends::rows(f, &deals))),
         ("favors", J::Arr(favors.iter().map(|favor| favor.show(f)).collect())),
@@ -90,7 +95,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())),
     ];
     let empty = body.iter().filter(|part| matches!(&part.1, J::Arr(list) if list.is_empty())).map(|part| part.0).collect();
-    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, trips: &trips, past: before, last: source.prior.as_ref().map(|x| &x.0), empty };
+    let papers = notes::Papers { lines: vec![&position, &performance, &effort], counts: &counts, opens: &opens, parties: &parties, worths: &worths, works: &works, trips: &trips, past: before, last: source.prior.as_ref().map(|x| &x.0), empty };
     let told = notes::rows(&scene, &papers)?;
     body.push(("lists", J::Arr(notes::topics(&body, &told))));
     body.push(("notes", J::Arr(told)));

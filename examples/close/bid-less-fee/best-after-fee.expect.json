@@ -1,0 +1,19 @@
+{
+ "journal": "best-after-fee.journal.ndjson",
+ "values": {
+  "rates/aurora/sold": "500",
+  "rates/aurora/fee": "100",
+  "rates/borealis/sold": "900",
+  "rates/borealis/fee": "0",
+  "values/plate/bids/0/place": "borealis",
+  "values/plate/bids/0/net": "900",
+  "values/plate/bids/1/place": "aurora",
+  "values/plate/bids/1/net": "800",
+  "values/plate/covered": "10",
+  "values/plate/charges": "1200",
+  "values/plate/brings": "8400",
+  "values/plate/travels": "4",
+  "values/plate/atMost": true,
+  "values/plate/impairment": "0"
+ }
+}

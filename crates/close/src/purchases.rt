@@ -4,7 +4,7 @@ use ledger::model::Sym;
 use crate::frame::{Frame, UNKNOWN, earning, ends, good};
 use crate::friends::Step;
 use crate::goods::SERVICE;
-use crate::offers::Offers;
+use crate::offers::{Match, NONE_FOUND, Offers};
 use crate::values::{part, share};
 use crate::view::View;
 
@@ -17,8 +17,7 @@ pub struct Purchase<'a> {
     pub purpose: Sym,
     pub units: i128,
     pub paid: i128,
-    pub priced: i128,
-    pub fair: i128,
+    pub offers: Match,
     pub here: bool,
     pub arrivals: Vec<(usize, usize, i128)>,
     pub seen: Vec<Step>,
@@ -99,17 +98,15 @@ impl<'a> Basket<'a> {
             before.0 += units;
             let paid = part(line.seen.iter().map(|x| x.1).sum(), before.0, line.units) - before.1;
             before.1 += paid;
-            let mut row = Purchase { kind: f.party(party), plant: line.plant, item, party, place, purpose, units, paid, priced: 0, fair: 0, here: now.during(at),
+            let mut row = Purchase { kind: f.party(party), plant: line.plant, item, party, place, purpose, units, paid, offers: NONE_FOUND, here: now.during(at),
                 arrivals: line.arrivals.clone(), seen: line.seen.clone() };
             if !watched(row.kind) || row.kind == UNKNOWN && !row.here { continue; }
-            if units > 0 && paid > 0 { (row.priced, row.fair) = asks[tied(row.kind) as usize].take(item, None, time, units); }
+            if units > 0 && paid > 0 { row.offers = asks[tied(row.kind) as usize].take(item, f.text(place), time, units); }
             out.push(row);
         }
     }
 }
 
 impl Purchase<'_> {
-    pub fn compared(&self) -> i128 { share(self.paid, self.priced, self.units) }
-
-    pub fn favor(&self) -> i128 { (self.fair - self.compared()).max(0) }
+    pub fn favor(&self) -> i128 { (self.offers.price - share(self.paid, self.offers.units, self.units)).max(0) }
 }

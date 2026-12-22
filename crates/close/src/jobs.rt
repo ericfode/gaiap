@@ -1,0 +1,175 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+use ledger::write::{big, maybe};
+use wire::{J, obj, s};
+use crate::frame::{Frame, Trail, ends, good};
+use crate::goods::stock;
+use crate::open::{Open, PRODUCT, TIED, errands, under};
+use crate::rates::Rates;
+use crate::values::{NOTHING, SUPPLY, Sold, Worth, sell, share};
+use crate::view::View;
+
+pub struct Job<'a> {
+    pub lot: Sym,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub cost: i128,
+    pub late: i128,
+    aside: i128,
+    owed: i128,
+    stands: Vec<Sym>,
+    products: Vec<Product<'a>>,
+    trail: Trail,
+}
+
+struct Product<'a> {
+    item: &'a str,
+    place: Sym,
+    units: i128,
+    usage: Option<&'a str>,
+    sold: Sold,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Cost,
+    Aside,
+    Owed,
+    Product,
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View, opens: &[Open], rates: &Rates, worths: &mut [Worth<'a>]) -> Vec<Job<'a>> {
+    let parts: Vec<Option<Part>> = (0..f.j.cells.len()).map(|cell| part(f, cell)).collect();
+    let mut jobs: BTreeMap<u32, Job<'a>> = BTreeMap::new();
+    for cell in 0..parts.len() {
+        let live = matches!(parts[cell], Some(Part::Cost | Part::Product)) && now.closing(cell) != 0;
+        if live { jobs.entry(f.rank(f.cell(cell).at.lot)).or_insert_with(|| Job::new(f.cell(cell).at.lot)); }
+    }
+    if jobs.is_empty() { return Vec::new(); }
+    let works = errands(f);
+    for cell in f.sorted((0..parts.len()).collect()) {
+        let Some(part) = parts[cell] else { continue };
+        if let Some(job) = jobs.get_mut(&f.rank(f.cell(cell).at.lot)) { job.read(f, now, cell, part); }
+    }
+    for at in 0..f.order.len() {
+        if !now.visible(at) { continue; }
+        for m in &f.entry(at).moves {
+            for (cell, delta) in ends(m) {
+                if parts[cell].is_none() { continue; }
+                if let Some(job) = jobs.get_mut(&f.rank(f.cell(cell).at.lot)) { job.trail.add(at, delta.abs(), f.refs); }
+            }
+        }
+    }
+    for open in opens {
+        if open.kind != TIED || parts[open.cell] != Some(Part::Cost) { continue; }
+        if let Some(job) = jobs.get_mut(&f.rank(f.cell(open.cell).at.lot)) { job.late += open.late; }
+    }
+    let mut out = Vec::new();
+    for (_, mut job) in jobs {
+        job.purpose = works.get(&job.lot).copied().unwrap_or(NONE);
+        job.place = job.home();
+        for product in job.products.iter_mut() { product.offer(f, rates, worths); }
+        out.push(job);
+    }
+    out
+}
+
+fn part(f: &Frame, cell: usize) -> Option<Part> {
+    let c = f.cell(cell);
+    match f.class(cell).code {
+        "asset:wip" => Some(Part::Cost),
+        "memo:committed" => if f.text(c.unit) == "cr" { Some(Part::Owed) } else { None },
+        "memo:open" => if under(f.text(c.account), PRODUCT) && matches!(good(f.text(c.unit)), Some((_, false))) { Some(Part::Product) } else { None },
+        _ => if stock(f, cell) && !c.at.lot.is_none() { Some(Part::Aside) } else { None },
+    }
+}
+
+impl<'a> Job<'a> {
+    fn new(lot: Sym) -> Job<'a> { Job { lot, place: NONE, purpose: NONE, cost: 0, late: 0, aside: 0, owed: 0, stands: Vec::new(), products: Vec::new(), trail: Trail::new() } }
+
+    fn read(&mut self, f: &Frame<'a>, now: &View, cell: usize, part: Part) {
+        let (closing, at) = (now.closing(cell), f.cell(cell).at);
+        if closing == 0 { return; }
+        match part {
+            Part::Cost => {
+                self.stands.push(at.place);
+                self.cost += closing;
+            }
+            Part::Aside => self.aside += closing,
+            Part::Owed => self.owed += closing,
+            Part::Product => {
+                let item = good(f.text(f.cell(cell).unit)).map(|found| found.0).unwrap_or("");
+                match self.products.iter_mut().find(|product| product.item == item && product.place == at.place) {
+                    Some(product) => product.units += closing,
+                    None => self.products.push(Product { item, place: at.place, units: closing, usage: f.usage(item, f.text(at.place)), sold: NOTHING }),
+                }
+            }
+        }
+    }
+
+    fn home(&self) -> Sym {
+        let places: Vec<Sym> = if self.stands.is_empty() { self.products.iter().map(|product| product.place).collect() } else { self.stands.clone() };
+        match places.first() { Some(first) if places.iter().all(|place| place == first) => *first, _ => NONE }
+    }
+
+    fn worth(&self) -> Option<i128> {
+        if self.products.is_empty() { return None; }
+        let mut out = 0;
+        for product in &self.products { out += product.worth()?; }
+        Some(out)
+    }
+
+    pub fn most(&self) -> bool { self.products.iter().any(|product| product.sold.most) }
+
+    pub fn loss(&self) -> Option<i128> {
+        let worth = self.worth()?;
+        let short = (self.cost + self.aside + self.owed - worth).min(self.cost).max(0);
+        let brings: i128 = self.products.iter().map(|product| product.sold.brings).sum();
+        Some(if worth == 0 { short } else { share(short, brings, worth) })
+    }
+
+    pub fn open_loss(&self) -> i128 { self.loss().unwrap_or(0).min(self.cost - self.late).max(0) }
+
+    pub fn name(&self, f: &Frame) -> String { format!("lot:{}", f.text(self.lot)) }
+
+    pub fn item(&self) -> &'a str { match self.products.as_slice() { [only] => only.item, _ => "" } }
+
+    fn show(&self, f: &Frame) -> J {
+        let number = |amount: Option<i128>| match amount { Some(amount) => big(amount), None => J::Null };
+        let mut row = vec![("lot", maybe(f.j, self.lot)), ("place", maybe(f.j, self.place)), ("purpose", maybe(f.j, self.purpose)), ("cost", big(self.cost)), ("pastAmount", big(self.late)),
+            ("aside", big(self.aside)), ("toPay", big(self.owed)), ("products", J::Arr(self.products.iter().map(|product| product.show(f)).collect())), ("worth", number(self.worth())),
+            ("impairment", number(self.loss())), ("atMost", J::Bool(self.most()))];
+        row.extend(self.trail.show(f));
+        obj(row)
+    }
+}
+
+impl<'a> Product<'a> {
+    fn offer(&mut self, f: &Frame, rates: &Rates, worths: &mut [Worth<'a>]) {
+        if self.usage == Some(SUPPLY) || self.units <= 0 { return; }
+        let Some(worth) = worths.iter_mut().find(|worth| worth.item == self.item) else { return };
+        let mut rest = self.units;
+        let mut taken = Vec::new();
+        for bid in worth.bids.iter_mut() {
+            let units = bid.left.min(rest);
+            bid.left -= units;
+            rest -= units;
+            taken.push(units);
+        }
+        let home = f.text(self.place);
+        self.sold = sell(&worth.bids, &taken, rates, |place| if place == home { self.units } else { 0 });
+    }
+
+    fn worth(&self) -> Option<i128> {
+        let covered = self.sold.units;
+        if covered <= 0 { return None; }
+        Some((self.sold.brings * self.units + covered / 2) / covered)
+    }
+
+    fn show(&self, f: &Frame) -> J {
+        obj(vec![("item", s(self.item)), ("place", maybe(f.j, self.place)), ("units", big(self.units)), ("use", match self.usage { Some(word) => s(word), None => J::Null }),
+            ("covered", big(self.sold.units)), ("charges", big(self.sold.charges)), ("travels", big(self.sold.travels)), ("brings", big(self.sold.brings))])
+    }
+}
+
+pub fn rows(f: &Frame, jobs: &[Job]) -> Vec<J> { jobs.iter().map(|job| job.show(f)).collect() }

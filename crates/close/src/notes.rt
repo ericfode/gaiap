@@ -12,7 +12,8 @@ use crate::doubts::repeats;
 use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
 use crate::lines::{Lines, Past, element, line};
 use crate::goods::{AWAY, SERVICE};
-use crate::open::{CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, Open, PAY, WORK, building};
+use crate::jobs::Job;
+use crate::open::{BUILDING, CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, Open, PAY, WORK, under};
 use crate::statement::STANDARD;
 use crate::trips::Trip;
 use crate::values::{Offer, Worth};
@@ -39,6 +40,7 @@ pub struct Papers<'c, 'd> {
     pub opens: &'c [Open],
     pub parties: &'c Cut,
     pub worths: &'c [Worth<'d>],
+    pub works: &'c [Job<'d>],
     pub trips: &'c [Trip<'d>],
     pub past: Option<&'c Past>,
     pub last: Option<&'c J>,
@@ -153,7 +155,7 @@ pub const TOPICS: [Topic; 16] = [
     Topic { name: "boundary", rules: &["101", "1009"], sections: &["parties", "members", "hours"], unkept: &["the dates of membership", "who is on the roster and left out", "the group that most pilots came from"] },
     Topic { name: "choices", rules: &["303", "318", "803"], sections: &["rules"], unkept: &[] },
     Topic { name: "purposes", rules: &["108", "501", "1001", "1002"], sections: &["purposes", "outcomes"], unkept: &[] },
-    Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values"], unkept: &["what an open job will give and still cost"] },
+    Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values", "jobs"], unkept: &["what the way to another place costs"] },
     Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["records that disagree", "items at the edge of the period", "circles in one tick"] },
     Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
     Topic { name: "friends", rules: &["102", "317"], sections: &["parties", "friends", "favors"], unkept: &[] },
@@ -170,7 +172,7 @@ pub const TOPICS: [Topic; 16] = [
 
 fn list_of(kind: &str, side: Option<&str>) -> Option<&'static str> {
     Some(match (kind, side.unwrap_or("")) {
-        ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-without-depth") => "gaps",
+        ("unidentified" | "unexplained-goods" | "unpriced", _) | ("policy-gap", "price-not-tested" | "bid-at-most" | "bid-without-depth") => "gaps",
         ("count" | "stale-price" | "clock-missing" | "no-evidence" | "suspected-repeat" | "repeated-lines" | "uncertain", _) => "evidence",
         ("estimated" | "asserted" | "unexplained", _) => "judgment",
         ("related-party" | "both-ways" | "round-trip" | "with-others", _) => "friends",
@@ -654,7 +656,7 @@ fn unworn(scene: &Scene) -> Option<Note> {
     let mut names: BTreeMap<String, bool> = BTreeMap::new();
     let mut cost = 0;
     for cell in 0..f.j.cells.len() {
-        if f.class(cell).code != "asset:plant" || now.closing(cell) == 0 || worn.contains_key(&key(cell)) || building(f.text(f.cell(cell).account)) { continue; }
+        if f.class(cell).code != "asset:plant" || now.closing(cell) == 0 || worn.contains_key(&key(cell)) || under(f.text(f.cell(cell).account), BUILDING) { continue; }
         let at = f.cell(cell).at;
         kept.insert(cell, true);
         names.insert(f.text(at.lot.or(at.item).or(at.place)).to_string(), true);
@@ -921,8 +923,11 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
     }
     out.extend(gap("stock-without-use", unused, "a designation, until then it is for sale"));
     let named = |pick: &dyn Fn(&Worth) -> bool| papers.worths.iter().filter(|w| pick(*w)).map(|w| w.item.to_string()).collect::<Vec<String>>();
-    let blind = papers.worths.iter().map(|w| w.untested_cost()).sum();
-    out.extend(gap("price-not-tested", named(&|w| w.untested() > 0), "an independent bid for what is for sale, three periods of use or a floor for what is for use").map(|note| note.amount(blind)));
+    let lots = |pick: &dyn Fn(&Job) -> bool| papers.works.iter().filter(|job| pick(*job)).map(|job| job.name(f)).collect::<Vec<String>>();
+    let blind = papers.worths.iter().map(|w| w.untested_cost()).sum::<i128>() + papers.works.iter().filter(|job| job.loss().is_none()).map(|job| job.cost).sum::<i128>();
+    out.extend(gap("price-not-tested", [named(&|w| w.untested() > 0), lots(&|job| job.loss().is_none())].concat(),
+        "an independent bid for what is for sale, three periods of use or a floor for what is for use, what an open job will give").map(|note| note.amount(blind)));
+    out.extend(gap("bid-at-most", [named(&|w| w.most()), lots(&|job| job.most())].concat(), "the fee and tax at the place of the bid, and what the way there costs"));
     out.extend(gap("bid-without-depth", named(&|w| w.bids.iter().any(|b| b.quote.depth.is_none())), "the units each bid takes"));
     let mut missing = |absent: bool, side: &'static str, needs: &'static str| if absent { out.extend(gap(side, vec!["policy".to_string()], needs)); };
     missing(f.p.materiality == 0, "no-materiality", "an amount, until then every open amount is material");

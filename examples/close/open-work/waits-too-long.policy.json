@@ -1,0 +1,72 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "1036800000",
+  "knownByMs": "1036800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "10000",
+ "purposes": [
+  {
+   "id": "plates",
+   "parent": null,
+   "title": "plates",
+   "level": "order",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "guests",
+   "kind": "autonomous"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "plate",
+   "place": "foundry",
+   "side": "bid",
+   "price": "600",
+   "depth": "10",
+   "atMs": "950400000"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

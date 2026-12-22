@@ -8,11 +8,12 @@ use crate::counts::Counts;
 use crate::frame::{Amount, Frame, Trail, ends, good, natural};
 use crate::lines::Past;
 use crate::low::{Low, lows};
-use crate::open::building;
+use crate::open::{BUILDING, under};
 use crate::values::share;
 use crate::view::View;
 
 pub const SERVICE: &str = "held:service";
+pub const JOB: &str = "held:job";
 pub const FREE: &str = "held:free";
 pub const AWAY: &str = "held:away";
 pub const LEFT: [&str; 4] = ["out:sold", "out:used", "out:lost", "out:given"];
@@ -49,6 +50,7 @@ pub struct Cost {
 pub struct Figures {
     pub closing: i128,
     pub service: i128,
+    job: i128,
     pub aside: i128,
     pub cost: i128,
     pub aside_cost: i128,
@@ -180,7 +182,7 @@ impl<'a> Goods<'a> {
             let name = self.piles[at].name;
             if self.marked.contains_key(name) { continue; }
             let cost = if f.p.pools == Pools::Entity { worth.get(name).copied().unwrap_or(0) } else { row.cost };
-            row.unpriced = if cost == 0 { (row.closing - row.service).max(0) } else { 0 };
+            row.unpriced = if cost == 0 { (row.closing - row.service - row.job).max(0) } else { 0 };
         }
         out
     }
@@ -192,7 +194,7 @@ impl<'a> Goods<'a> {
         let mut gone: BTreeMap<(&str, Sym), bool> = BTreeMap::new();
         let mut pools: BTreeMap<(&str, &str), [i128; 3]> = BTreeMap::new();
         for cell in 0..self.of.len() {
-            if f.class(cell).element != Element::Held || self.of[cell] == usize::MAX || blank(f, cell) || f.class(cell).code == SERVICE { continue; }
+            if f.class(cell).element != Element::Held || self.of[cell] == usize::MAX || blank(f, cell) || matches!(f.class(cell).code, SERVICE | JOB) { continue; }
             let (away, lot, units) = (f.class(cell).code == AWAY, f.cell(cell).at.lot, view.closing(cell));
             if lot.is_none() {
                 let pool = pools.entry(scope(self.of[cell])).or_insert([0; 3]);
@@ -243,7 +245,7 @@ pub fn plant(f: &Frame, view: &View) -> J {
     let mut parts = [0i128; 3];
     for cell in 0..f.j.cells.len() {
         if f.class(cell).line != "plant" { continue; }
-        parts[if f.class(cell).contra { 2 } else { building(f.text(f.cell(cell).account)) as usize }] += view.closing(cell);
+        parts[if f.class(cell).contra { 2 } else { under(f.text(f.cell(cell).account), BUILDING) as usize }] += view.closing(cell);
     }
     pieces(&["in-service", "under-construction", "wear"], &parts)
 }
@@ -294,7 +296,7 @@ impl<'a> Pile<'a> {
         sum
     }
 
-    pub fn stocked(&self) -> i128 { self.units.closing - self.state(SERVICE) }
+    pub fn stocked(&self) -> i128 { self.units.closing - self.state(SERVICE) - self.state(JOB) }
 
     fn idle(&self) -> bool {
         let c = &self.cost;
@@ -310,7 +312,7 @@ impl Cost {
 }
 
 impl Figures {
-    fn new() -> Figures { Figures { closing: 0, service: 0, aside: 0, cost: 0, aside_cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 } }
+    fn new() -> Figures { Figures { closing: 0, service: 0, job: 0, aside: 0, cost: 0, aside_cost: 0, sold: 0, earned: 0, released: 0, unpriced: 0 } }
 
     fn add(&mut self, f: &Frame, view: &View, cell: usize) {
         let class = f.class(cell);
@@ -323,6 +325,7 @@ impl Figures {
             (Element::Held, false) => {
                 self.closing += view.closing(cell);
                 match class.code { SERVICE => self.service += view.closing(cell), FREE => {} _ => self.aside += view.closing(cell) }
+                if class.code == JOB { self.job += view.closing(cell); }
             }
             _ => {}
         }
