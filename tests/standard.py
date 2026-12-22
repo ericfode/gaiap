@@ -291,7 +291,7 @@ def judged(week, floors):
     after = follow(week.closing, 0, plan, floors, week.deadline)
     if not after.works:
         most = lambda spot: week.closing.get(spot, 0) + sum(depth for _, depth in week.asks.get(spot, [])) + week.reach.get(spot, 0)
-        return "unknown" if all(most(spot) >= floor for spot, floor in floors.items()) else "physically-short", None, None, None
+        return "unknown" if all(most(spot) >= floor for spot, floor in floors.items()) else "physically-short", None, None, None, None
     short = by_item({spot: max(0, floor - week.opening.get(spot, 0)) for spot, floor in floors.items()})
     came = {item: week.bought.get(item, (0, 0))[0] + week.given.get(item, 0) for item in need}
     gone = {item: by_item(week.opening)[item] + came[item] - now[item] + short[item] for item in need}
@@ -313,14 +313,14 @@ def judged(week, floors):
     opening, closing, floor = week.cash
     near = [debt for debt in week.debts if debt.due is None or debt.due <= week.deadline]
     surplus = earned - sum(week.running) - cost - sum(debt.amount for debt in near if not debt.counted) - max(0, floor - opening)
-    left = lowest = closing - support
+    left = lowest = closing
     for _, amount in sorted([(step.start, step.pays) for step in plan] + [(debt.due or 0, debt.amount) for debt in near]):
         left -= amount
         lowest = min(lowest, left)
     back = all(by_item(after.stock)[item] >= units for item, units in need.items())
     low, high = surplus - gifts, surplus + unsure - (0 if gifts == math.inf else gifts)
     word = "draws-on-capital" if not back or high < 0 or lowest < floor else "unknown" if low < 0 else "self-maintaining"
-    return word, low, high, lowest
+    return word, low, high, lowest, surplus + support
 
 
 def continued(week):
@@ -1236,23 +1236,28 @@ class Examples(Text):
     def test_500_the_text_as_a_program_judges_the_station(self):
         words = {14: "draws-on-capital", 13: "self-maintaining", 12: "self-maintaining", 10: "growth-funded"}
         for price, word in words.items():
-            self.assertEqual(self.station(price), (word, 52 - 4 * price, 52 - 4 * price, 152 - 4 * price))
+            self.assertEqual(self.station(price), (word, 52 - 4 * price, 52 - 4 * price, 152 - 4 * price, 52 - 4 * price))
         self.assertEqual(self.station(8, 3)[0], "physically-short")
         self.assertEqual(self.station(14, 0, reach={("aurora", "water"): 4})[0], "unknown")
 
     def test_504_surplus(self):
         opening, sales, other, units, price, bonus, floor = 100, 52, 0, 4, 14, 5, 100
         cost, closing = units * price, opening + sales
-        self.row("504", f"Station, four replacements at {price} cr", "Without support", f"With a Reserve bonus of {bonus} cr")
-        self.row("504", "Repeatable collections", sales, f"{sales} + {bonus} = {sales + bonus}")
+        surplus = sales - other - cost
+        self.row("504", f"Station, four replacements at {price} cr", "A week without support", f"The same week with a Reserve bonus of {bonus} cr")
+        self.row("504", "Repeatable collections", sales, sales)
         self.row("504", "Other cash needs", other, other)
         self.row("504", f"Cash needed for replacement: {units} × {price}", cost, cost)
-        self.row("504", "Surplus", *[f"{receipts} − {other} − {cost} = {up(receipts - other - cost)}" for receipts in (sales, sales + bonus)])
+        self.row("504", "Surplus without support", *[f"{sales} − {other} − {cost} = {up(surplus)}"] * 2)
+        self.row("504", "Surplus with support", *[f"{up(surplus)} + {support} = {up(surplus + support)}" for support in (0, bonus)])
         self.row("504", "Free cash at the close", f"{opening} + {sales} = {closing}", f"{closing} + {bonus} = {closing + bonus}")
         self.row("504", "Lowest cash on the way, replacement paid before the next guests pay", *[f"{cash} − {cost} = {cash - cost}" for cash in (closing, closing + bonus)])
         self.row("504", f"Against the cash floor of {floor}", *[f"{cash - cost} − {floor} = {up(cash - cost - floor)}" for cash in (closing, closing + bonus)])
-        got = self.station(price, cash=(opening, closing + bonus, floor), receipts=[Paid("customer", sales), Paid("support", bonus)])
-        self.assertEqual(got, ("draws-on-capital", sales - cost, sales - cost, closing - cost))
+        plain = self.station(price)
+        helped = self.station(price, cash=(opening, closing + bonus, floor), receipts=[Paid("customer", sales), Paid("support", bonus)])
+        self.assertEqual(plain, ("draws-on-capital", surplus, surplus, closing - cost, surplus))
+        self.assertEqual(helped, ("draws-on-capital", surplus, surplus, closing + bonus - cost, surplus + bonus))
+        self.row("504", "Verdict", plain[0], f"{helped[0]}. The bonus helps the cash and is no collection")
 
     def test_504_the_same_station_in_other_weeks(self):
         spot, sales, used, close = ("aurora", "water"), 52, 4, 152
@@ -1272,16 +1277,20 @@ class Examples(Text):
         fair = used * others
         self.row("504", f"A patron. A friend pays the {sales} cr. Other guests pay {others} cr for one service. Water costs {cheap} cr", f"{used} × {others} − {used * cheap} = {up(fair - used * cheap)}",
                  f"{sales} − {fair} = {sales - fair} cr are support. With them it is {up(fair - used * cheap)} + {sales - fair} = {up(sales - used * cheap)}")
-        self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "friend")])[:2], ("draws-on-capital", fair - used * cheap))
+        self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "friend")]), ("draws-on-capital", *[fair - used * cheap] * 2, close - used * cheap, sales - used * cheap))
         self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "unknown")])[:3], ("unknown", fair - used * cheap, sales - used * cheap))
         self.row("504", f"Free water. An ally brings the {used} water for nothing, so nothing is missing at the close. Water costs {dear} cr", f"{sales} − {used} × {dear} = {up(sales - used * dear)}",
                  f"Without the ally the plan has to buy them. With the gift {sales} cr are left")
-        self.assertEqual(self.station(dear, closing={spot: 10}, given={"water": used})[:2], ("draws-on-capital", sales - used * dear))
+        self.assertEqual(self.station(dear, closing={spot: 10}, given={"water": used}), ("draws-on-capital", *[sales - used * dear] * 2, close, sales))
         shuttle, floor = 60, 100
         least = close - shuttle - used * cheap
         self.row("504", f"The money is spent. Water costs {cheap} cr, and the station bought a shuttle for {shuttle} cr", f"{sales} − {used * cheap} = {up(sales - used * cheap)}",
                  f"The cash falls to {close} − {shuttle} − {used * cheap} = {least} cr. The floor is {floor}, so {floor} − {least} = {floor - least} cr of new money are needed: draws-on-capital")
-        self.assertEqual(self.station(cheap, cash=(100, close - shuttle, floor)), ("draws-on-capital", sales - used * cheap, sales - used * cheap, least))
+        self.assertEqual(self.station(cheap, cash=(100, close - shuttle, floor)), ("draws-on-capital", *[sales - used * cheap] * 2, least, sales - used * cheap))
+        self.row("504", f"A gift is spent. Water costs {cheap} cr. An empire gives {shuttle} cr, and the station buys the shuttle with it", f"{sales} − {used * cheap} = {up(sales - used * cheap)}",
+                 f"The cash falls to {close} + {shuttle} − {shuttle} − {used * cheap} = {close - used * cheap} cr and stays above the floor: self-maintaining. The gift paid for the shuttle and not for the water")
+        self.assertEqual(self.station(cheap, cash=(100, close, floor), receipts=[Paid("customer", sales), Paid("support", shuttle)]),
+                         ("self-maintaining", *[sales - used * cheap] * 2, close - used * cheap, sales - used * cheap + shuttle))
 
     def test_504_one_plan_for_two_operations(self):
         receipts, steps, shared = {"guests": 52, "rescue": 30}, {"guests": 40, "rescue": 20}, 30
@@ -1317,7 +1326,8 @@ class Examples(Text):
             self.assertEqual((stocked[1:3], stocked[3] or 0), (got[1:3], (got[3] or 0) - extra * price))
             gift = continued(week._replace(closing=full, given={"water": early}))
             coin = continued(week._replace(cash=(start, cash + early * price, floor), receipts=[*week.receipts, Paid("support", early * price)]))
-            self.assertEqual((gift[0], *gift[1:3]), (coin[0], *coin[1:3]))
+            self.assertEqual(gift, coin)
+            same("a gift that is spent", week._replace(receipts=[*week.receipts, Paid("support", extra)]))
             if sale == sold * price:
                 same("never sold", week._replace(closing={**closing, here: closing[here] + sold}, receipts=[Paid("customer", guests)], cash=(start, cash - sale, floor)))
             moved = pick.randrange(closing[here] + 1)

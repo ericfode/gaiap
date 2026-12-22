@@ -1,6 +1,6 @@
 # GAIAP · Generally Accepted Interstellar Accounting Practices
 
-**Discussion draft 0.3 · SpaceMolt · 21 December 2026 UTC**
+**Discussion draft 0.3 · SpaceMolt · 22 December 2026 UTC**
 
 A pilot, trading house, faction, station, cooperative or public authority should be able to show **what it earned, what it controls, what it owes, where its resources went, what came of them, and how much work it can repeat without drawing down capital**. A second organization should be able to check the answer using its own books.
 
@@ -1400,29 +1400,31 @@ flowchart TD
 3. The next table says what each part holds. The parts must not overlap. Count collections only if they can be used within the period.
 4. A sale or a loss and its replacement always stand together, also when a reserve was sold ([503] (4)).
 5. Print the surplus without support and with support, side by side. The one without support decides the verdict ([505]). What an unknown party paid above the independent price leaves the answer open ([805]).
-6. Follow the cash by date: free cash at the close, less every step still to be paid and every debt that is due. Print the lowest amount. Below the cash floor the plan needs new money, so the group draws on its capital even with a surplus.
+6. Follow the cash by date: the free cash that was counted at the close, wherever it came from, less every step still to be paid and every debt that is due. Print the lowest amount. Below the cash floor the plan needs new money, so the group draws on its capital even with a surplus.
 7. Bridge from the result to this amount: timing of collection and payment, one-time flows, historical cost that replacement supersedes, replacement outlays, cash commitments outside the result. Coming from operating cash flow, adjust only for what is still different.
 8. Never count a purchase twice, or wear together with its full cash replacement, or an input both in a recipe and in a delivered price. Keep money saved for rare replacements apart from payments out of it.
 9. For other cash and for payments due the table gives the least, whatever the issuer states. So it changes nothing whether a bill is paid early, at once or late.
 
 | Part | What counts | What does not |
 |---|---|---|
-| Repeatable collections | What customers paid for finished work, goods and ships. What insurers paid for losses that the plan makes good | Advances ([302]), contributions, loans, starter payouts and other one-time lines ([602]) |
-| Support | Support ([312]). What a related party paid above the independent price ([403]), or all of it where there is none. What somebody gave for nothing: without support the plan buys it at the place | Money from owners and related parties without a return. It is a contribution |
+| Repeatable collections | What customers paid for finished work, goods and ships. What insurers paid for losses that the plan makes good | Advances ([302]), contributions and loans. One-time lines ([602]) such as starter payouts, unless the plan replaces what was sold or lost |
+| Support | Support ([312]). What a related party paid above the independent price ([403]), or all of it where there is none. Goods that others gave for nothing: without support the plan buys them at the place | Contributions ([312]), in money or in goods. The plan buys such goods with and without support |
 | Other cash | At least the running costs of the period besides goods, paid or still owed: rent, pay, premiums, permits, tax, interest and fees, also those inside a job or a trip | What the plan has a step for. What a record shows to have ended |
 | Replacement | The cost of the plan ([503]) | New stock |
 | Payments due | At least the debts that fall due before the horizon or have no date | Debts for running costs of the period and for purchases that are steps of the plan |
 | Protected cash | The cash floor less the free cash at the start, never below zero | Money saved for rare replacements |
 
-| Station, four replacements at 14 cr | Without support | With a Reserve bonus of 5 cr |
+| Station, four replacements at 14 cr | A week without support | The same week with a Reserve bonus of 5 cr |
 |---|---:|---:|
-| Repeatable collections | 52 | 52 + 5 = 57 |
+| Repeatable collections | 52 | 52 |
 | Other cash needs | 0 | 0 |
 | Cash needed for replacement: 4 × 14 | 56 | 56 |
-| **Surplus** | 52 − 0 − 56 = −4 | 57 − 0 − 56 = +1 |
+| **Surplus without support** | 52 − 0 − 56 = −4 | 52 − 0 − 56 = −4 |
+| Surplus with support | −4 + 0 = −4 | −4 + 5 = +1 |
 | Free cash at the close | 100 + 52 = 152 | 152 + 5 = 157 |
 | **Lowest cash on the way,** replacement paid before the next guests pay | 152 − 56 = 96 | 157 − 56 = 101 |
 | Against the cash floor of 100 | 96 − 100 = −4 | 101 − 100 = +1 |
+| Verdict | `draws-on-capital` | `draws-on-capital`. The bonus helps the cash and is no collection |
 
 | The same station in other weeks | Surplus without support, cr | Why |
 |---|---|---|
@@ -1431,6 +1433,7 @@ flowchart TD
 | **A patron.** A friend pays the 52 cr. Other guests pay 10 cr for one service. Water costs 12 cr | 4 × 10 − 48 = −8 | 52 − 40 = 12 cr are support. With them it is −8 + 12 = +4 |
 | **Free water.** An ally brings the 4 water for nothing, so nothing is missing at the close. Water costs 14 cr | 52 − 4 × 14 = −4 | Without the ally the plan has to buy them. With the gift 52 cr are left |
 | **The money is spent.** Water costs 12 cr, and the station bought a shuttle for 60 cr | 52 − 48 = +4 | The cash falls to 152 − 60 − 48 = 44 cr. The floor is 100, so 100 − 44 = 56 cr of new money are needed: `draws-on-capital` |
+| **A gift is spent.** Water costs 12 cr. An empire gives 60 cr, and the station buys the shuttle with it | 52 − 48 = +4 | The cash falls to 152 + 60 − 60 − 48 = 104 cr and stays above the floor: `self-maintaining`. The gift paid for the shuttle and not for the water |
 
 One trip brings water for the guests and fuel for the rescue ships. It costs 30 cr and serves both.
 

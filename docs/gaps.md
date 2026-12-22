@@ -15,7 +15,7 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 272 |
+| settled | The text decides, and nothing else is missing | 273 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 21 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 55 |
 | refused | No rule, on purpose | 13 |
@@ -142,7 +142,7 @@ flowchart LR
 | R84 | A gap is seen on day 2. The receipt that explains it only says that it was written on day 5 | Implementer | The event happened at the latest when the gap was first seen | [203], [202] | settled |
 | R85 | A store of ours is read for the first time on day 3. Is its content found, or was it there all along? | Implementer | A first count completes the opening. It is never income | [203], [101] | settled |
 | R86 | One filter lasts ten cycles. Is the use per cycle 0 or 1? | Implementer | Neither. Two whole numbers, and only the answer is rounded | [508] | settled, needs a format |
-| R87 | What a reserve brought is no repeatable collection, and the plan still has to replace the reserve. The same goods count twice against the group | Issuer | The plan brings back what was sold or lost. So its price or its insurance counts as well | [504], [503] | settled |
+| R87 | What a reserve brought is no repeatable collection, and the plan still has to replace the reserve. The same goods count twice against the group | Issuer | The plan brings back what was sold or lost. So its price or its insurance counts as well, also on a one-time line | [504], [503] | settled |
 | R88 | Rent that is still owed counts twice: as a cost of each cycle and as a debt that is due. Water bought on credit too | Issuer, implementer | A debt for a cost or a step of the period does not count again. When a bill is paid changes nothing | [504] | settled |
 | R89 | "Whatever else the plan does not cover" takes in a new facility | Implementer | Running costs besides goods, by the other side of the move | [504] | settled |
 | R90 | One trip brings water for the guests and fuel for the rescue ships. Which of the two pays for it? | Implementer, leader | Neither. What serves several stands with the whole group, and the group has a verdict of its own | [500], [504] | settled |
@@ -150,6 +150,7 @@ flowchart LR
 | R92 | How does a program add up "all known sources together"? | Implementer | For each floor, every source as if no other floor needed it. Only if that is too little is the shortage proven | [503] | settled |
 | R93 | Until when do payments count? The horizon has no date | Implementer | Until the last deadline of the baseline | [504] | settled |
 | R94 | The average of three losses is paid on top of the loss that the plan makes good already | Issuer | Only what the average is above the loss of this period | [503] | settled |
+| R95 | A gift paid for a new ship. Does the counted cash have to last, or the cash as it would be without the gift? | Issuer, implementer | The counted cash, wherever it came from. Only the surplus leaves support out | [504] | settled |
 
 ## The game does it, the standard did not
 
@@ -289,7 +290,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C76 | The plan flies ten ships at once, and the group has one pilot. Or a ship leaves from where it is not, or carries more than its hold | Lender | A step takes its pilot, ship, room and slot where it starts, and gives them back where it ends | [503], [401], [501] | settled, needs a format |
 | C77 | A friend pays more than the water is worth, week after week, and the station seems to keep itself | Lender | What a friend pays above the independent price is support. The surplus without support decides | [504], [403] | settled |
 | C78 | The receipts cover the replacement, but the money went into a new ship, and nobody can pay for the plan | Lender | The cash is followed by date. Below its floor the group draws on its capital | [504], [500] | settled |
-| C79 | An ally brings the supplies for nothing, and the station seems to keep itself | Lender | Without support the plan buys them | [504], [312] | settled |
+| C79 | An ally brings the supplies for nothing, and the station seems to keep itself | Lender | Without support the plan buys them. What friends bring is a contribution, and the plan buys it in any case | [504], [312] | settled |
 
 ## The standard asks, no program can answer
 
