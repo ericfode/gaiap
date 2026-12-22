@@ -1,6 +1,6 @@
 use ledger::chart::code;
 use ledger::model::{Basis, Dims, NONE, Sym, require};
-use tally::split;
+use tally::{release, split};
 use wire::R;
 use crate::assets::{dismiss, install};
 use crate::books::{Books, Lot};
@@ -146,7 +146,10 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let all = pots.iter().map(|pot| b.has(*pot)).sum();
     let now = match d.left {
         None => all,
-        Some(left) => split(all, &[takers.iter().filter_map(|taker| taker.1).sum(), left]).ok_or_else(|| "The weights add up to zero".to_string())?[0],
+        Some(left) => {
+            let come: u64 = takers.iter().filter_map(|taker| taker.1).sum();
+            release(all, come + left, come).unwrap_or(all)
+        }
     };
     require(!takers.is_empty() || now == 0, "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
     let parts = if all == 0 { vec![0; takers.len()] } else { share(&takers, Some(now))? };

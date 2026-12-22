@@ -44,8 +44,10 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 310 | Lantern borrows 70 cr, pays 3 of interest and 20 back | Only the 3 cr are a cost. Still owed 70 − 20 = 50 | [310-loan](cases/310-loan.ndjson) |
 | 313 | A permit costs 10 cr for 10 days. It becomes a cost evenly, on day 3 and at its end | 10 × 3 ÷ 10 = 3, then 7 | [313-permit](cases/313-permit.ndjson) |
 | 314 | A rent of 7 cr for the week is owed on day 7 and paid on day 9 | A cost of day 7. Nothing is owed after day 9 | [314-rent](cases/314-rent.ndjson) |
-| 316 | Lantern promises to buy water for 100 cr and carries a package. Losing it would cost 300 cr | No debt. Two notes: 100 promised, 300 at risk | [316-promise](cases/316-promise.ndjson) |
+| 316 | Lantern promises to buy water for 100 cr, and later for only 60. It carries a package, and losing that would cost 300 cr | No debt. Two notes: 60 promised, 300 at risk | [316-promise](cases/316-promise.ndjson) |
 | 317 | `pilot-1` hands 5 plates for 15 cr to `pilot-2`, who gives 20 cr back | No sale and no profit. 20 cr and 5 plates change their place | [317-own-hands](cases/317-own-hands.ndjson) |
+| 902 | Vega pays 50 cr for 100 shares of Lantern. Later 20 cr are declared for the holders | Paid in, never earned. A debt of 20 from the day it is declared | [902-shares](cases/902-shares.ndjson) |
+| 1001 | `guest-water` wants guests. 4 come and drink water for 4 cr | 4 guests reached, at a cost of 4 cr. A goal earns nothing | [1001-goal](cases/1001-goal.ndjson) |
 
 `expected.json` holds the balances at the end of each story, and `then` what the books said before a late receipt came. All of them were worked out by hand. Another program can test itself against them.
 

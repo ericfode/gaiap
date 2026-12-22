@@ -252,14 +252,28 @@ case("314", "314-rent", "A rent of 7 cr for the week is owed on day 7 and paid o
      ("pay", {"from": [cash(7_00)], "to": [line("payable", lot="rent-1")]}, {"party": "yard"}, {"t": 9 * DAY}),
      then={7 * DAY: {"equity:opening": -100_00, "asset:cash": 100_00, "liability:payable": -7_00, "expense:upkeep": 7_00}})
 
-case("316", "316-promise", "Lantern promises to buy water for 100 cr and carries a package. Losing it would cost 300 cr", "No debt. Two notes: 100 promised, 300 at risk",
-     {"equity:opening": -100_00, "asset:cash": 100_00, "cr memo:committed": 100_00, "cr memo:exposed": 300_00},
+case("316", "316-promise", "Lantern promises to buy water for 100 cr, and later for only 60. It carries a package, and losing that would cost 300 cr", "No debt. Two notes: 60 promised, 300 at risk",
+     {"equity:opening": -100_00, "asset:cash": 100_00, "cr memo:committed": 60_00, "cr memo:exposed": 300_00},
      start(),
      ("begin", {"as": "contract", "committed": "10000"}, {**AURORA, "lot": "contract-1", "party": "kestrel"}),
-     ("begin", {"as": "custody", "goods": [good("package", 1)], "exposed": "30000"}, {**AURORA, "lot": "package-1", "party": "kestrel"}))
+     ("begin", {"as": "custody", "goods": [good("package", 1)], "exposed": "30000"}, {**AURORA, "lot": "package-1", "party": "kestrel"}),
+     ("amend", {"committed": "6000"}, {"lot": "contract-1"}))
 
 case("317", "317-own-hands", "`pilot-1` hands 5 plates for 15 cr to `pilot-2`, who gives 20 cr back", "No sale and no profit. 20 cr and 5 plates change their place",
      {"equity:opening": -35_00, "asset:cash place=wallet:pilot-1": 20_00, "asset:cash place=wallet:pilot-2": 0, "asset:stock place=hold:pilot-2": 15_00},
      ("open", {"balances": [cash(20_00, "wallet:pilot-2")], "goods": [good("plate", 5, 15_00, place="hold:pilot-1")]}, {}, {"t": 0}),
      ("move", {"goods": [good("plate", 5)], "from": {"place": "hold:pilot-1"}, "to": {"place": "hold:pilot-2"}}),
      ("move", {"cash": [till(20_00, "wallet:pilot-2")], "to": {"place": "wallet:pilot-1"}}))
+
+case("902", "902-shares", "Vega pays 50 cr for 100 shares of Lantern. Later 20 cr are declared for the holders", "Paid in, never earned. A debt of 20 from the day it is declared",
+     {"equity:opening": -100_00, "asset:cash": 150_00, "equity:contributed": -50_00, "equity:distributed": 20_00, "liability:declared": -20_00, "share:lantern holder:register party=vega": 100, "share:lantern holder:outstanding": -100},
+     start(),
+     ("collect", {"from": [line("contributed", 50_00)], "to": [cash()]}, {"party": "vega"}),
+     ("post", {"moves": [{"unit": "share:lantern", "amount": "100", "from": {"account": "holder:outstanding"}, "to": {"account": "holder:register", "party": "vega"}}]}, {"lot": "lantern"}),
+     ("apply", {"from": [line("declared", 20_00, lot="payout-1")], "to": [line("distributed")]}, {"party": "vega"}))
+
+case("1001", "1001-goal", "`guest-water` wants guests. 4 come and drink water for 4 cr", "4 guests reached, at a cost of 4 cr. A goal earns nothing",
+     {"equity:opening": -10_00, "asset:stock": 6_00, "expense:supplies purpose=guest-water": 4_00, "metric:guests outcome:achieved purpose=guest-water": 4},
+     start(0, [good("water", 10, 10_00, **AURORA)]),
+     ("use", {"goods": [good("water", 4)], "into": [line("supplies")]}, {**AURORA, "purpose": "guest-water"}),
+     ("achieve", {"results": [{"metric": "guests", "amount": "4"}]}, {**AURORA, "purpose": "guest-water"}))

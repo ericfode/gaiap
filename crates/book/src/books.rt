@@ -50,7 +50,7 @@ pub struct Load {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wait {
-    Cell(u32),
+    Goods(u32, Sym),
     Lot(Sym),
     Other,
 }
@@ -107,7 +107,7 @@ impl Books {
     }
 
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis) {
-        if amount == 0 { return; }
+        if amount == 0 || from == to { return; }
         self.sums[from as usize] -= amount as i128;
         self.sums[to as usize] += amount as i128;
         self.steps.push(Step { amount, from, to, basis });
@@ -225,12 +225,11 @@ impl Books {
 
     pub fn take(&mut self, pool: &Pool, units: u64) -> R<Load> {
         let has = self.has(pool.units);
-        if has < units {
-            self.wait = Wait::Cell(pool.units);
-            let place = if pool.at.lot.is_none() { pool.at.place } else { pool.at.lot };
-            require(!self.strict, "").map_err(|_| format!("{} holds {has} {}, not {units}", self.text(place), self.text(pool.item)))?;
-            self.find(pool, units - has)?;
+        if has < units && self.strict {
+            self.wait = Wait::Goods(pool.units, pool.at.lot);
+            return Err(String::new());
         }
+        self.find(pool, units.saturating_sub(has))?;
         let all = self.has(pool.units);
         let part = |cell: u32| release(self.has(cell), all, units).unwrap_or(0);
         Ok(Load { units, blank: part(pool.blank), cost: part(pool.cost) })
@@ -280,6 +279,7 @@ impl Books {
     }
 
     pub fn find(&mut self, pool: &Pool, units: u64) -> R<()> {
+        if units == 0 { return Ok(()); }
         let worth = self.worth(pool, units)?;
         let basis = std::mem::replace(&mut self.basis, Basis::Unexplained);
         self.gap(pool.cost, worth.unwrap_or(0), true)?;
