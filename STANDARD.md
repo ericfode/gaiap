@@ -306,7 +306,7 @@ One list holds every open question, the most expensive first (203): what is miss
 
 ## Keeping the books
 
-A program does this part: `gaiap import` reads the database of a fleet, `gaiap book` works out every cost. Read on when a number surprises you, or when you write such a program. The [event guide](docs/events.md) shows how to say each thing.
+A program does this part: `gaiap import` reads the database of a fleet, `gaiap book` works out every cost. Read on when a number surprises you, or when you write such a program. The [event guide](docs/events.md) shows how to say each thing, and [small cases](examples/book/README.md) show what the books make of it.
 
 ### 100 · The record
 
