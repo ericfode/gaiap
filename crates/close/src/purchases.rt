@@ -114,7 +114,7 @@ impl<'a> Basket<'a> {
             let mut row = Purchase { kind: f.party(party), given, plant: line.plant, item, party, place, purpose, units, paid, parts: parts(units, paid, backs), here: now.during(at),
                 arrivals: line.arrivals.clone(), seen: line.seen.clone() };
             if !watched(row.kind) { continue; }
-            if units > 0 && paid > 0 { row.ask(&mut asks[tied(row.kind) as usize], f.chain(at), f.text(place), time); }
+            if units > 0 && paid > 0 { row.ask(&mut asks[tied(row.kind) as usize], f.chain(at), f.text(f.port(&[place], f.chain(at))), time); }
             row.seen.extend(row.parts.iter().filter_map(|part| part.by.map(|by| (by, -part.paid, -part.units))));
             out.push(row);
         }

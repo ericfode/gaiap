@@ -61,6 +61,8 @@ type Key = [u32; 6];
 
 type Deals<'a> = BTreeMap<Key, Deal<'a>>;
 
+const PLACE: usize = 4;
+
 type Basket<'a> = BTreeMap<Key, (Deal<'a>, Piece)>;
 
 pub struct Market<'a> {
@@ -134,7 +136,7 @@ fn sales<'a>(f: &Frame<'a>, market: &mut Market<'a>, weak: Option<&Weak>, within
         let (start, time) = (f.chain(at), f.entry(at).effective.unwrap_or(0));
         let kept = weak.is_some_and(|weak| weak.near(start));
         for (key, (draft, [paid, units, cost])) in market.basket(f, &moves) {
-            let (item, place) = (f.text(draft.item), f.text(draft.place));
+            let (item, place) = (f.text(draft.item), f.text(f.port(&[draft.place], start)));
             let offers = if units <= 0 { NONE_FOUND } else if kept { market.bids.lend(start, item, place, time, units) } else { market.bids.take(item, place, time, units) };
             let deal = out.entry(key).or_insert_with(|| Deal::new(draft.kind, draft.way, draft.line, [draft.party, draft.item, draft.place, draft.purpose]));
             deal.seen.extend(draft.seen);
@@ -152,7 +154,7 @@ impl<'a> Market<'a> {
     }
 
     pub fn turns(&self, f: &Frame<'a>, moves: &[(usize, &Move)], after: u64, upto: u64) -> Vec<u64> {
-        let sold = self.basket(f, moves).into_values().filter(|row| row.1[1] > 0).map(|row| (row.0.item, row.0.place)).collect::<Vec<(Sym, Sym)>>();
+        let sold = self.basket(f, moves).into_values().filter(|row| row.1[1] > 0).map(|row| (row.0.item, f.port(&[row.0.place], f.chain(moves[0].0)))).collect::<Vec<(Sym, Sym)>>();
         sold.into_iter().flat_map(|(item, place)| self.bids.turns(f.text(item), f.text(place), after, upto)).collect()
     }
 
@@ -162,7 +164,7 @@ impl<'a> Market<'a> {
         let mut rows = self.basket(f, moves);
         for (item, terms) in &anew.terms { terms.fit(f, *item, anew.spot, &mut rows); }
         for (_, (mut deal, [paid, units, cost])) in rows {
-            let offers = if units > 0 { self.bids.look(&mut back, f.text(deal.item), f.text(deal.place), anew.time, units) } else { NONE_FOUND };
+            let offers = if units > 0 { self.bids.look(&mut back, f.text(deal.item), f.text(f.port(&[deal.place], start)), anew.time, units) } else { NONE_FOUND };
             let stays = deal.release(cost, units, &offers);
             deal.trade(paid, units, offers);
             out.push(Odd { line: deal.line, party: deal.party, place: deal.place, purpose: deal.purpose, paid: paid.max(0), above: deal.above(), stays });
@@ -185,11 +187,11 @@ impl<'a> Market<'a> {
         for (at, m) in moves {
             for (cell, delta) in ends(m) {
                 if f.class(cell).code == "expense:goods" {
-                    if let Some(row) = out.get_mut(&key(f, sales, cell, f.cell(cell).at.item)) { row.1[2] += delta; }
+                    if let Some(row) = beside(f, &out, key(f, sales, cell, f.cell(cell).at.item), cell, *at).and_then(|own| out.get_mut(&own)) { row.1[2] += delta; }
                 }
                 if f.class(cell).code != "out:sold" { continue; }
                 let Some(item) = real(f, cell) else { continue };
-                if let Some(row) = out.get_mut(&key(f, sales, cell, item)) {
+                if let Some(row) = beside(f, &out, key(f, sales, cell, item), cell, *at).and_then(|own| out.get_mut(&own)) {
                     row.0.seen.push((*at, 0, delta));
                     row.1[1] += delta;
                 }
@@ -263,6 +265,13 @@ pub fn handover(f: &Frame, now: &View, at: usize, cell: usize) -> bool {
     let own = f.cell(cell).at;
     let same = |thing: usize| if own.lot.is_none() { f.cell(thing).at.lot.is_none() && real(f, thing) == Some(own.item) } else { f.cell(thing).at.lot == own.lot };
     f.links(at).into_iter().any(|link| now.visible(link) && f.entry(link).moves.iter().any(|m| handed(f, m.from, m.to).is_some_and(|(thing, _)| same(thing))))
+}
+
+fn beside(f: &Frame, rows: &Basket, own: Key, cell: usize, at: usize) -> Option<Key> {
+    if rows.contains_key(&own) { return Some(own); }
+    let station = f.port(&[f.cell(cell).at.place], at);
+    let near = |(key, row): &(&Key, &(Deal, Piece))| (0..own.len()).all(|k| k == PLACE || key[k] == own[k]) && f.port(&[row.0.place], at) == station;
+    if station.is_none() { None } else { rows.iter().find(near).map(|row| *row.0) }
 }
 
 fn key(f: &Frame, line: usize, cell: usize, item: Sym) -> Key {

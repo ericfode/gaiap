@@ -287,7 +287,7 @@ class States:
                     key = next((key for key in sorted(pieces) if key[3] == item and CHART[key[1]].line in lines), ("sold", head_of(lines[0], own), anew.party, item, anew.place, anew.purpose))
                     pieces[key] = [had + part for had, part in zip(pieces.get(key, [0, 0, 0]), more)]
         for key, (paid, units, cost) in sorted(pieces.items()):
-            deal, offers = Deal("sold"), bids.take(key[3], anew.time, units, key[4], False) if units > 0 else (0, 0, 0)
+            deal, offers = Deal("sold"), bids.take(key[3], anew.time, units, self.port(self.book.by_id[start], key[4]), False) if units > 0 else (0, 0, 0)
             stays = deal.release(cost, units, *offers[:2])
             deal.book(paid, units, *offers)
             out.append((key, max(paid, 0), deal.above(), stays))

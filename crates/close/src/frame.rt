@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym};
-use ledger::policy::{Period, Policy};
+use ledger::policy::{Period, Place, Policy};
 use ledger::write::{big, maybe};
 use wire::{J, R, obj, s};
 use crate::habit::WEEK;
@@ -22,6 +22,7 @@ pub struct Frame<'a> {
     rank: Vec<u32>,
     uses: BTreeMap<(&'a str, &'a str), &'a str>,
     parties: BTreeMap<&'a str, &'a str>,
+    stations: BTreeMap<Sym, Sym>,
     heads: Vec<usize>,
     chains: Vec<u32>,
     later: BTreeMap<u32, Vec<u32>>,
@@ -59,6 +60,25 @@ pub struct Amount {
 
 pub const BARE: usize = 3;
 
+fn stations(j: &Journal, p: &Policy) -> BTreeMap<Sym, Sym> {
+    let places: BTreeMap<&str, &Place> = p.places.iter().map(|place| (place.id.as_str(), place)).collect();
+    let named = |id: &str| j.names.find(id).unwrap_or(NONE);
+    p.places.iter().map(|place| (named(&place.id), station(p, &places, place).map(named).unwrap_or(NONE))).collect()
+}
+
+fn station<'a>(p: &'a Policy, places: &BTreeMap<&'a str, &'a Place>, place: &'a Place) -> Option<&'a str> {
+    let mut at = place;
+    for _ in 0..places.len() {
+        if at.kind == "ship" { return None; }
+        if at.kind == "station" { return Some(at.id.as_str()); }
+        let Some(above) = at.parent.as_deref() else { break };
+        if p.parties.iter().any(|party| party.kind == "member" && party.id == above) { return None; }
+        let Some(next) = places.get(above) else { break };
+        at = *next;
+    }
+    Some(place.id.as_str())
+}
+
 impl<'a> Frame<'a> {
     pub fn new(j: &'a Journal, p: &'a Policy, refs: usize, rows: usize) -> Frame<'a> {
         let mut order: Vec<u32> = (0..j.entries.len() as u32).collect();
@@ -74,9 +94,14 @@ impl<'a> Frame<'a> {
         }
         let parties = p.parties.iter().map(|x| (x.id.as_str(), x.kind.as_str())).collect();
         let heads = CHART.iter().map(|c| first(c)).collect();
-        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), sure: BTreeMap::new(), causes: BTreeMap::new(), related: Vec::new() };
+        let mut frame = Frame { j, p, refs, rows, order, rank: ranks(j), uses, parties, stations: stations(j, p), heads, chains: Vec::new(), later: BTreeMap::new(), shown: Vec::new(), proven: Vec::new(), sure: BTreeMap::new(), causes: BTreeMap::new(), related: Vec::new() };
         frame.link();
         frame
+    }
+
+    pub fn port(&self, places: &[Sym], at: usize) -> Sym {
+        let station = |place: Sym| self.stations.get(&place).copied().unwrap_or(place);
+        places.iter().copied().chain([self.entry(at).at.place]).map(station).find(|station| !station.is_none()).unwrap_or(NONE)
     }
 
     fn link(&mut self) {

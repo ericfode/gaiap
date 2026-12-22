@@ -105,7 +105,7 @@ pub fn cli(args: &[String]) -> R<String> {
     let rules = ledger::policy::read(&policy)?;
     let hopes = left_out(&parse(&policy)?, &rules)?;
     let source = Source { journal: sha256(journal.as_bytes()), policy: sha256(policy.as_bytes()), issued, prior, hopes };
-    page(statement::close(&every_item_named(ledger::read::journal(&journal)?), &rules, refs, rows, &source)?)
+    page(statement::close(&every_name_known(ledger::read::journal(&journal)?, &rules), &rules, refs, rows, &source)?)
 }
 
 fn left_out(policy: &J, rules: &Policy) -> R<Vec<String>> {
@@ -122,9 +122,10 @@ fn left_out(policy: &J, rules: &Policy) -> R<Vec<String>> {
     Ok(out)
 }
 
-fn every_item_named(mut journal: Journal) -> Journal {
+fn every_name_known(mut journal: Journal, rules: &Policy) -> Journal {
     let items: Vec<String> = journal.cells.iter().filter_map(|cell| good(journal.names.text(cell.unit))).map(|(item, _)| item.to_string()).collect();
     for item in items { journal.names.intern(&item); }
+    for place in &rules.places { journal.names.intern(&place.id); }
     journal
 }
 

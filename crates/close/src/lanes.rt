@@ -236,10 +236,11 @@ impl Lanes {
     }
 
     fn divide(&mut self, f: &Frame) {
-        let mut index: BTreeMap<(Sym, Sym), usize> = BTreeMap::new();
+        let anywhere: BTreeSet<(Sym, Sym)> = self.deals.iter().filter(|deal| deal.place.is_none() || !NEAR.contains(&f.party(deal.party))).map(|deal| (deal.party, deal.item)).collect();
+        let mut index: BTreeMap<(Sym, Sym, Sym), usize> = BTreeMap::new();
         for deal in &self.deals {
-            let next = index.len();
-            self.keys.push(*index.entry((deal.party, deal.item)).or_insert(next));
+            let (next, place) = (index.len(), if anywhere.contains(&(deal.party, deal.item)) { NONE } else { deal.place });
+            self.keys.push(*index.entry((deal.party, deal.item, place)).or_insert(next));
         }
         let mut roots: Vec<usize> = (0..index.len()).collect();
         for pair in &self.pairs {
@@ -413,7 +414,7 @@ impl Lanes {
                 let (other, Some(then), (had, paid)) = (&self.deals[*of], self.seat(*of, moved), open.left(*of)) else { continue };
                 if rest <= 0 { break; }
                 if had <= 0 || (other.lot == deal.lot) != own || !(deal.out || deal.loose || other.loose || then.time < seat.time) || seat.time.saturating_sub(then.time) > self.idle { continue; }
-                if near && other.place != deal.place || other.plant != deal.plant || deal.out && other.gift && !deal.gift { continue; }
+                if near && apart(other.place, deal.place) || other.plant != deal.plant || deal.out && other.gift && !deal.gift { continue; }
                 let some = rest.min(had);
                 rest -= some;
                 out.push(Back { of: *of, units: some, price: if some == had { paid } else { share(paid, some, had) } });
@@ -423,6 +424,8 @@ impl Lanes {
         out
     }
 }
+
+fn apart(one: Sym, other: Sym) -> bool { !one.is_none() && !other.is_none() && one != other }
 
 fn sums(rows: &[Back]) -> (i128, i128) { rows.iter().fold((0, 0), |sum, back| (sum.0 + back.units, sum.1 + back.price)) }
 
@@ -510,7 +513,7 @@ fn read(f: &Frame, now: &View, start: usize, tied: bool) -> Vec<Deal> {
                 }
                 let deal = out.entry((left, item)).or_insert_with(|| Deal::new(start, left, item, if away { e.at.party } else { own.party }));
                 deal.units += if left { delta } else { -delta };
-                deal.place = deal.place.or(f.cell(other).at.place).or(own.place).or(e.at.place);
+                deal.place = deal.place.or(f.port(&[f.cell(other).at.place, own.place], *at));
                 deal.gift |= code == if left { "out:given" } else { "in:given" };
                 if f.class(other).code == SERVICE { (deal.plant, deal.lot) = (true, f.cell(other).at.lot); }
                 if f.class(other).element == Element::Held { deal.cells.insert(other); }

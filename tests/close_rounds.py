@@ -80,6 +80,7 @@ class Deal:
         self.place, self.lot, self.plant, self.loose, self.gift, self.swap = "", "", False, False, False, False
         self.units, self.paid, self.plain, self.blank, self.sent, self.sends = 0, 0, 0, 0, 0, (0, 0)
         self.takes, self.ends, self.cells, self.giver, self.pairs, self.seat, self.fixed = collections.Counter(), collections.Counter(), set(), None, [], None, False
+        self.lane = party, item, ""
 
     def pay(self, c, d, other):
         cls, beside = of(c), of(other)
@@ -175,7 +176,7 @@ class Returns:
                 continue
             deal = out.setdefault((left, item), Deal(start, left, item, e.at["party"] if away else c.party))
             deal.units += d if left else -d
-            deal.place = deal.place or other.place or c.place or e.at["place"]
+            deal.place = deal.place or close.port(e, other.place, c.place)
             deal.gift |= code == ("out:given" if left else "in:given")
             if of(other).code == "held:service":
                 deal.plant, deal.lot = True, other.lot
@@ -223,20 +224,24 @@ class Returns:
         return out
 
     def join(self):
-        self.part = {(deal.party, deal.item): (deal.party, deal.item) for deal in self.every}
+        apart = lambda deal: deal.place and self.close.kind_of(deal.party) in NEAR
+        anywhere = {(deal.party, deal.item) for deal in self.every if not apart(deal)}
+        for deal in self.every:
+            deal.lane = deal.party, deal.item, "" if (deal.party, deal.item) in anywhere else deal.place
+        self.part = {deal.lane: deal.lane for deal in self.every}
         for pair in (pair for deal in self.every for pair in deal.pairs):
-            old, new = self.part[pair.by.party, pair.by.item], self.part[pair.of.party, pair.of.item]
+            old, new = self.part[pair.by.lane], self.part[pair.of.lane]
             self.part = {lane: new if part == old else part for lane, part in self.part.items()}
         self.knots = {self.part_of(deal) for start in self.late for deal in self.deals.get(start, ())}
         priced = lambda deal: not deal.out and deal.gift and not deal.blank and any(map(money, deal.cells))
         for lane in self.part:
-            mine = [deal for deal in self.every if (deal.party, deal.item) == lane]
+            mine = [deal for deal in self.every if deal.lane == lane]
             swapped = any(deal.out and deal.swap for deal in mine) and not all(deal.out for deal in mine)
             lent = any(deal.out and deal.gift for deal in mine) and any(map(priced, mine))
             self.knots |= {self.part_of(mine[0])} if swapped or lent else set()
 
     def part_of(self, deal):
-        return "lane", *self.part[deal.party, deal.item]
+        return "lane", *self.part[deal.lane]
 
     def beside(self, start):
         return {self.part_of(deal) for deal in self.deals.get(start, ())}
@@ -246,7 +251,7 @@ class Returns:
 
     def scattered(self, home):
         for deal in (deal for deal in self.every if deal.out and len({home(c) for c in deal.cells} - {None}) > 1):
-            if any(not other.out and (other.party, other.item) == (deal.party, deal.item) for other in self.every):
+            if any(not other.out and other.lane == deal.lane for other in self.every):
                 self.knots.add(self.part_of(deal))
 
     def in_order(self, backs):
@@ -260,7 +265,7 @@ class Returns:
         for spot, deal in enumerate(sorted((deal for deal in self.every if not deal.loose), key=lambda deal: (time(deal), deal.out, self.rank[deal]))):
             deal.seat = spot, time(deal)
         kept = collections.defaultdict(lambda: (0, 0))
-        for pair in (pair for deal in self.every for pair in deal.pairs if (deal.party, deal.item) != (pair.of.party, pair.of.item)):
+        for pair in (pair for deal in self.every for pair in deal.pairs if deal.lane != pair.of.lane):
             pair.by.fixed = True
             kept[pair.of] = kept[pair.of][0] + pair.units, kept[pair.of][1] + pair.price
         seat = lambda deal: deal.seat
@@ -292,7 +297,7 @@ class Returns:
         shelf.put(deal, deal.units - units, deal.paid - share(deal.paid, units, deal.units))
 
     def seated(self, lane, seat):
-        return sorted((deal for deal in self.every if (deal.party, deal.item) == lane and seat(deal)), key=lambda deal: (*seat(deal), deal.out, self.rank[deal]))
+        return sorted((deal for deal in self.every if deal.lane == lane and seat(deal)), key=lambda deal: (*seat(deal), deal.out, self.rank[deal]))
 
     def draw(self, shelf, by, units, seat):
         found, now, near = [], seat(by)[1], self.close.kind_of(by.party) in NEAR
@@ -302,7 +307,7 @@ class Returns:
         for other in sorted(others, key=lambda other: other.lot != by.lot):
             then, (had, paid) = seat(other)[1], shelf.left[other]
             strictly = by.out or by.loose or other.loose or then < now
-            if not strictly or now - then > self.close.idle or near and other.place != by.place or other.plant != by.plant or by.out and other.gift and not by.gift:
+            if not strictly or now - then > self.close.idle or near and other.place and by.place and other.place != by.place or other.plant != by.plant or by.out and other.gift and not by.gift:
                 continue
             some = min(units, had)
             if some > 0:
@@ -502,14 +507,14 @@ class Rounds:
         out, close = set(), self.close
         for deal in (deal for deal in self.returns.deals.get(start, ()) if deal.loose):
             for other in self.returns.every:
-                if (other.party, other.item, other.out, other.loose) == (deal.party, deal.item, not deal.out, False):
+                if (other.lane, other.out, other.loose) == (deal.lane, not deal.out, False):
                     then = self.book.by_id[other.start].effective
                     out |= {then - close.idle, then + close.idle + 1}
             out |= close.friendly_asks(close.now).turns(deal.item, None, after, upto) if self.priced(deal) else set()
         close.ever_sold()
         moves = [(e, m) for e in adds for m in e.moves]
         for key, (_, units, _) in close.pieces(close.sides_of(moves), sent_in(m for _, m in moves))[0].items():
-            out |= close.ever_bids.turns(key[3], key[4], after, upto) if units > 0 else set()
+            out |= close.ever_bids.turns(key[3], close.port(self.book.by_id[start], key[4]), after, upto) if units > 0 else set()
         return sorted(limit for limit in out if after < limit <= upto)
 
     def priced(self, deal):

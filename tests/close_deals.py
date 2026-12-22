@@ -187,6 +187,22 @@ class Deals:
     def kind_of(self, party):
         return self.kinds.get(party, "unknown")
 
+    def station(self, place):
+        places = {p["id"]: p for p in self.p["places"]}
+        at = places.get(place)
+        for _ in places if at else ():
+            if at["kind"] == "ship" or at["kind"] != "station" and at["parent"] and self.kinds.get(at["parent"]) == "member":
+                return ""
+            if at["kind"] == "station":
+                return at["id"]
+            if not places.get(at["parent"]):
+                break
+            at = places[at["parent"]]
+        return place
+
+    def port(self, e, *places):
+        return next((station for station in map(self.station, [*places, e.at["place"]]) if station), "")
+
     def odd(self, cell, codes):
         return of(cell).code in codes and self.dealing(cell) in ("related", "unknown")
 
@@ -244,7 +260,7 @@ class Deals:
                 self.row(out, key).trail.append(step)
             for key in sorted(pieces):
                 paid, units, cost = pieces[key]
-                before, offers = out[key].above(), bids.take(key[3], e.effective, units, key[4], False) if units > 0 else (0, 0, 0)
+                before, offers = out[key].above(), bids.take(key[3], e.effective, units, self.port(self.book.by_id[start], key[4]), False) if units > 0 else (0, 0, 0)
                 stays = out[key].release(cost, units, *offers[:2])
                 out[key].book(paid, units, *offers)
                 out[key].bills.append((start, paid, out[key].above() - before, stays))
@@ -265,12 +281,13 @@ class Deals:
                 ships[(c.lot, "" if c.lot else key[3])] = key
         for x, _, c, d, other in parts:
             if of(c).code == "out:sold" and real(c):
-                key = ("sold", goods, c.party, good(c.unit)[0], c.place, c.purpose)
+                key = self.same_station(pieces, x, ("sold", goods, c.party, good(c.unit)[0], c.place, c.purpose))
                 if key in pieces:
                     pieces[key][1] += d
                     steps.append((key, (x, 0, d)))
-            if of(c).code == "expense:goods" and ("sold", goods, c.party, c.item, c.place, c.purpose) in pieces:
-                pieces["sold", goods, c.party, c.item, c.place, c.purpose][2] += d
+            cost = self.same_station(pieces, x, ("sold", goods, c.party, c.item, c.place, c.purpose)) if of(c).code == "expense:goods" else None
+            if cost in pieces:
+                pieces[cost][2] += d
             key = ships.get((c.lot, "" if c.lot else c.item))
             if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant":
                 pieces[key][2] -= d if of(c).line == "plant" else 0
@@ -278,6 +295,11 @@ class Deals:
                     pieces[key][0] -= d
                     steps.append((key, (x, -d, 0)))
         return pieces, steps
+
+    def same_station(self, pieces, e, key):
+        station, apart = self.port(e, key[4]), lambda k: (*k[:4], *k[5:])
+        near = [other for other in sorted(pieces) if apart(other) == apart(key) and self.port(e, other[4]) == station]
+        return key if key in pieces or not station or not near else near[0]
 
     def services(self, out):
         settles = lambda c: of(c).element in ("asset", "liability", "equity") and of(c).line not in THINGS
@@ -322,11 +344,11 @@ class Deals:
                 if kind not in KINDS:
                     continue
                 if units > 0 and price > 0:
-                    pool = pools[kind in TIED]
+                    pool, station = pools[kind in TIED], self.port(self.book.by_id[start], place)
                     pool.whose = start
-                    parts[0] = parts[0]._replace(**dict(zip(("priced", "fair", "far"), pool.take(item, e.effective, parts[0].units, place, True))))
+                    parts[0] = parts[0]._replace(**dict(zip(("priced", "fair", "far"), pool.take(item, e.effective, parts[0].units, station, True))))
                     aside = copy.deepcopy(pool) if len(parts) > 1 else None
-                    parts[1:] = [part._replace(**dict(zip(("priced", "fair", "far"), aside.take(item, e.effective, part.units, place, True)))) for part in parts[1:]]
+                    parts[1:] = [part._replace(**dict(zip(("priced", "fair", "far"), aside.take(item, e.effective, part.units, station, True)))) for part in parts[1:]]
                 home = [(self.book.by_id[part.by], -part.paid, -part.units) for part in parts[1:]]
                 out.append(Purchase(kind, given, item in plant, item, party, place, purpose, units, price, parts, here, arrivals[item], trails[item] + home))
         vars(self).setdefault("left_by_friends", {})[look] = pools[True]
