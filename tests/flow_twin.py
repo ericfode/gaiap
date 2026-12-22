@@ -2040,7 +2040,6 @@ class Again:
         ways = [summed(*({up: amount} for name, amount in way.items() for up in self.twin.path(name))) for way in ways]
         cells = [(entry, cell) for entry in entries for move in entry.moves for cell in (move.source, move.target)]
         sales = [(entry, *(price(entry, move) or ())) for entry in entries for move in entry.moves]
-        sales += [(entry, move.source) for entry in entries for move in entry.moves if regained(move)]
         blurred = any(code(cell) in OWED_US for _, cell in cells) or any(row[1:] and row[0].dim(row[1], "party") not in self.trusted for row in sales)
         for up in {up for way in ways for up in way if counts(up)}:
             low, high = self.out[up, what]
@@ -2431,11 +2430,11 @@ class Astray:
             sales = sum(sign * amount for cell, sign, amount in ends if code(cell) in SALES and free(cell))
             cell, sign = thing(entry, move) or (None, 0)
             sales += sign * move.amount if cell and free(cell) else 0
+            sales += move.amount if regained(entry, move) and free(move.source) else 0
             cell, sign = price(entry, move) or (None, 0)
             if cell and free(cell) and self.risky(entry.dim(cell, "party")):
-                risky, maybe = (0, max(0, sign) * move.amount) if self.testable(entry, cell) else (sign * move.amount, 0)
-            if regained(move) and free(move.source) and self.risky(entry.dim(move.source, "party")):
-                risky, maybe = (risky, maybe + move.amount) if self.credited(entry.dim(move.target, "lot")) else (risky + move.amount, maybe)
+                vague = code(move.target) in CLAIMS or self.credited(entry.dim(move.target, "lot")) if regained(entry, move) else self.testable(entry, cell)
+                risky, maybe = (0, max(0, sign) * move.amount) if vague else (sign * move.amount, 0)
         return Heap(result, sales, risky, maybe, Counter(), results)
 
     def credited(self, deal):
@@ -2479,20 +2478,22 @@ def thing(entry, move):
     back = [other.target.lot for other in entry.moves if code(other.source) == "out:sold" and code(other.target) == IN_SERVICE]
     sells = any(code(other.target) == "out:sold" and about(other.source).element == "Held" for other in entry.moves)
     undoes = any(code(other.source) == "out:sold" and about(other.target).element == "Held" for other in entry.moves)
-    if spot(move.target) == "purse" and (sells and code(move.source) == "revenue:gain" or spot(move.source) == "plant" and move.source.lot in out):
+    if spot(move.target) == "purse" and (sells and code(move.source) == "revenue:gain" and not regained(entry, move) or spot(move.source) == "plant" and move.source.lot in out):
         return move.source, 1
     if spot(move.source) == "purse" and (undoes and code(move.target) == "revenue:gain" or spot(move.target) == "plant" and move.target.lot in back):
         return move.target, -1
     return None
 
 
-def regained(move):
-    return (code(move.source), code(move.target)) == ("revenue:gain", "liability:borrowed")
+def regained(entry, move):
+    kept = lambda cell: about(cell).element == "Held" and code(cell) != "held:away"
+    back = {item_of(unit(other.target)) for other in entry.moves if kept(other.source) and code(other.target) in ("in:bought", "in:given") or code(other.source) == "held:away" and kept(other.target)}
+    return code(move.source) == "revenue:gain" and spot(move.target) == "purse" and move.source.item in back
 
 
 def price(entry, move):
     gives, takes = code(move.source) in SALES, code(move.target) in SALES
-    return None if gives and takes else (move.source, 1) if gives else (move.target, -1) if takes else thing(entry, move)
+    return None if gives and takes else (move.source, 1) if gives or regained(entry, move) else (move.target, -1) if takes else thing(entry, move)
 
 
 DAY, WEEK, UNSAID = 86_400_000, 7 * 86_400_000, "a friend's price or a lost claim decides"

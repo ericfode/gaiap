@@ -359,7 +359,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for index in 0..entry.moves.len() {
             let m = &entry.moves[index];
             if !scope.money(m.to) || !picks(index) { continue; }
-            if let Some((cell, sign)) = trade.thing(scope, m) { out.entry(self.of(scope.dim(cell, entry, 'q'))).or_default().back.sales += sign * m.amount as i128; }
+            if let Some((cell, sign)) = trade.beside(scope, m) { out.entry(self.of(scope.dim(cell, entry, 'q'))).or_default().back.sales += sign * m.amount as i128; }
             for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
                 if !earns(scope, cell) { continue; }
                 let part = out.entry(self.of(scope.dim(cell, entry, 'q'))).or_default();
@@ -404,7 +404,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for turn in self.turns.of(rank).filter(|turn| counts(turn.by)) {
             for (purpose, gain) in &turn.gains {
                 let sum = out.entry(self.of(*purpose)).or_default();
-                (sum.result, sum.back.all) = (sum.result - gain, sum.back.all - (*gain).max(0));
+                (sum.result, sum.back) = (sum.result - gain, sum.back.plus(Back { sales: *gain, all: *gain }.gained().minus()));
             }
         }
         out
@@ -712,9 +712,9 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
     }
 
-    fn worse(&self, sale: &Sale) -> Back { self.short(sale, sale.above()) }
+    fn worse(&self, sale: &Sale) -> Back { self.short(sale.above()) }
 
-    fn short(&self, sale: &Sale, above: i128) -> Back { Back { sales: if sale.gained(self.scope) { 0 } else { -above }, all: -above } }
+    fn short(&self, above: i128) -> Back { Back { sales: -above, all: -above } }
 
     fn beyond(&self, sale: &Sale, up: usize) -> i128 {
         sale.above() + sale.covered.iter().filter(|part| !self.above(*part.0).contains(&up)).map(|part| *part.1).sum::<i128>()
@@ -729,7 +729,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for up in self.above(at) {
             let above = self.beyond(sale, up);
             if above == 0 { continue; }
-            self.push(up, doubt, -above, 0, [self.short(sale, above), Back::default()], &ranks);
+            self.push(up, doubt, -above, 0, [self.short(above), Back::default()], &ranks);
             if let Some(gap) = self.gap(up, doubt) { gap.unpaid += sale.open; }
         }
         for (other, amount) in &sale.lost {

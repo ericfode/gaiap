@@ -408,7 +408,7 @@ impl Teller<'_, '_> {
     }
 
     fn trade(&self, page: &mut Page, entry: &Entry, m: &Move, trade: &Trade) {
-        let (scope, price) = (self.scope, trade.thing(self.scope, m));
+        let (scope, price) = (self.scope, trade.beside(self.scope, m));
         let (paid, cost) = (price.map(|price| price.1 * m.amount as i128).unwrap_or(0), trade.worth(scope, m));
         if paid == 0 && cost == 0 { return; }
         let cell = if let Some((cell, _)) = price { cell } else if cost > 0 { m.from } else { m.to };

@@ -347,7 +347,7 @@ impl<'a, 'b> Sorter<'a, 'b> {
                     if scope.class(cell).element == Element::Revenue { part.back.all += sign * m.amount as i128; }
                     if sells(scope.class(cell).code) { part.back.sales += sign * m.amount as i128; }
                 }
-                if let Some((cell, sign)) = trade.thing(scope, m) { if free(cell) { part.back.sales += sign * m.amount as i128; } }
+                if let Some((cell, sign)) = trade.beside(scope, m) { if free(cell) { part.back.sales += sign * m.amount as i128; } }
                 if let Some((cell, sign)) = trade.price(scope, m) {
                     if rank >= scope.order.len() && free(cell) && self.risky(scope.dim(cell, entry, 'w')) { part.risky += sign * m.amount as i128; }
                 }

@@ -87,11 +87,6 @@ pub fn doubted(scope: &Scope, parties: &BTreeMap<&str, &str>, party: Sym) -> Opt
     match parties.get(scope.text(party)).copied().unwrap_or("unknown") { "unknown" => Some(Doubt::Stranger), kind => if tied(kind) { Some(Doubt::Friend) } else { None } }
 }
 
-fn gain(scope: &Scope, m: &Move) -> Option<(u32, i128)> {
-    let (from, to) = (scope.class(m.from).code, scope.class(m.to).code);
-    if from == "revenue:gain" && to == "liability:borrowed" { Some((m.from, 1)) } else if to == "revenue:gain" && from == "liability:borrowed" { Some((m.to, -1)) } else { None }
-}
-
 impl Sale {
     fn new(rank: usize, key: Key, doubt: Doubt, unsure: bool) -> Sale {
         Sale { rank, key, doubt, open: 0, lost: BTreeMap::new(), loose: false, backs: Vec::new(), vias: BTreeSet::new(), covered: BTreeMap::new(), unsure, amount: 0, units: 0, offer: Offer::default(), moves: Vec::new() }
@@ -104,8 +99,6 @@ impl Sale {
         let parts = tally::split(whole.clamp(0, u64::MAX as i128) as u64, &weights).unwrap_or_default();
         self.moves.iter().zip(parts).map(|((index, _), part)| (*index, part as i128)).collect()
     }
-
-    pub fn gained(&self, scope: &Scope) -> bool { self.key.unit == scope.credits }
 
     fn over(&self, amount: i128, fair: i128) -> i128 { amount - fair.min(amount - self.open - self.lost.values().sum::<i128>()) }
 
@@ -227,7 +220,7 @@ impl<'a> Market<'a, '_> {
         let trade = trade(scope, entry);
         let mut out: BTreeMap<Key, Line> = BTreeMap::new();
         for (index, m) in entry.moves.iter().enumerate() {
-            let gain = gain(scope, m);
+            let gain = trade.gained(scope, m);
             let Some((cell, sign)) = gain.or_else(|| trade.price(scope, m)) else { continue };
             let key = self.key(cell, entry, if gain.is_some() { scope.credits } else { self.sold(cell, entry) });
             if doubted(scope, self.parties, key.party).is_none() { continue; }

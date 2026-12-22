@@ -2012,6 +2012,11 @@ class Store(Journal):
             cr {cost} asset:stock item={item} > expense:goods item={item} allocated
             item:{item} {units} held:free > out:sold{written}""", **rest)
 
+    def forth(self, name, hour, item, units, cost, price, at="", into="asset:cash place=treasury", more=(), **rest):
+        lines = [f"cr {min(cost, price)} asset:stock item={item} > {into}", f"item:{item} {units} held:free > in:bought", *more]
+        lines += [f"cr {price - cost} revenue:gain item={item} > {into}"] * (price > cost) + [f"cr {cost - price} asset:stock item={item} > expense:other item={item}"] * (cost > price)
+        self.add(name, hour, "sell", f"place=aurora party=guest {at}", "\n".join(lines), **rest)
+
     def lose(self, name, hour, item, units, cost, at="", **rest):
         self.add(name, hour, "lose", f"place=aurora {at}", f"cr {cost} asset:stock item={item} > expense:loss:raid item={item} allocated\nitem:{item} {units} held:free > out:lost", **rest)
 
@@ -2673,7 +2678,7 @@ class Owners(Case):
             return books
         self.assertEqual(self.friendly(again(("r", 5, 50, 30), ("q", 5, 50, 30)))[1], [("unknown", 10 - 30, 10 - 30 + 40)])
         books = again(("r", 10, 100, 60))
-        books.add("more", 90, "pay", "purpose=shop party=ally", "cr 20 liability:borrowed lot=s > revenue:gain item=crate\ncr 20 asset:cash place=treasury > liability:borrowed lot=s")
+        books.add("more", 72, "buy", "place=aurora purpose=shop party=ally", "cr 20 liability:borrowed lot=s > revenue:gain item=crate\ncr 20 asset:cash place=treasury > liability:borrowed lot=s", known=90, corrects="r")
         self.assertEqual(self.friendly(books)[1], [("unknown", 10 - 30 + 70 - 60 - 20, 10 - 30 + 40 - 20)])
 
     def test_a_claim_is_lost_where_it_began_and_a_gain_where_it_was_made(self):
@@ -2689,6 +2694,24 @@ class Owners(Case):
         self.assertEqual(told("order-1", cash), [(50 - 40, 50 - 40), (0, 50 - 30), (10, 30)])
         self.assertEqual(told("shop", claim), [(30 - 100, 30), (0, 0), (30 - 100, 30)])
         self.assertEqual(told("order-1", claim, 60), [(50 - 40 - 100, 50 - 40), (50 - 60, 50 - 60), (-100, 0)])
+
+    def test_a_gain_on_what_went_to_and_fro_is_a_sale_of_its_purpose(self):
+        def shop(party, *more, price=120, into="asset:cash place=treasury", rent=5, evidence=None):
+            books = Store(1000)
+            books.buy("b", 24, "plate", 10, 80, f"purpose=shop party={party}")
+            books.forth("s", 72, "plate", 10, 80, price, f"purpose=shop party={party}", into=into, **({} if evidence is None else {"evidence": evidence}))
+            if rent:
+                books.add("rent", 80, "pay", "purpose=shop", f"cr {rent} asset:cash place=treasury > expense:upkeep")
+            for add in more:
+                add(books)
+            return self.friendly(books)[1]
+        self.assertEqual(shop("vega"), [("pays", 40 - 5, 40 - 5)])
+        self.assertEqual(shop("vega", rent=0), [("pays", 40, 40)])
+        self.assertEqual(shop("ally"), [("unknown", -5, 40 - 5)])
+        self.assertEqual(shop("ally", price=70), [("costs", -10 - 5, -10 - 5)])
+        self.assertEqual(shop("vega", rent=50), [("costs", 40 - 50, 40 - 50)])
+        self.assertEqual(shop("vega", evidence=False), [("unknown", -5, 40 - 5)])
+        self.assertEqual(shop("ally", into="asset:receivable lot=claim-1"), [("unknown", -80 - 5, 40 - 5)])
 
     def test_a_gain_without_a_purpose_loses_what_its_claim_does_not_lose_already(self):
         claim = "asset:receivable lot=claim-1"
@@ -2763,7 +2786,7 @@ class Owners(Case):
         books.sell("s", 24, "crate", 10, 80, 100, "party=ally actor=pilot-1", into=claim)
         books.back("r", 72, "s", "crate", 10, 80, 100, 60, "party=ally actor=pilot-1", purse=claim)
         books.rows[-1]["moves"].append({"unit": "cr", "amount": "10", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:fee"}, "basis": "observed", "clears": None})
-        self.assertEqual(shop(books), [("costs", -10 - 5, 40 - 10 - 5)])
+        self.assertEqual(shop(books), [("unknown", -10 - 5, 40 - 10 - 5)])
 
     def test_a_loan_to_a_friend_counts_where_it_was_given(self):
         books = Store(1000)
@@ -2941,7 +2964,7 @@ class Owners(Case):
         for start in (0, 12):
             self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=start)), "shop"), [("unknown", 30 - 55, 90 + 30 - 100)], start)
         books.rows.pop()
-        self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=12)), "shop"), [("quiet", 0, 90)])
+        self.assertEqual(self.ends(self.flows(books, policy(SHOPS, start=12)), "shop"), [("unknown", 0, 90)])
         books = Store(1000, ("plate", 10, 100, "aurora"))
         books.sell("x", 1, "plate", 10, 100, 100, "purpose=order-1 party=vega", evidence=False)
         books.back("b", 24, "x", "plate", 10, 100, 100, 0, "purpose=shop party=vega")
@@ -3595,7 +3618,7 @@ class RandomOrders(Case):
         seen = Counter()
         sums = ("back", "used", "lost", "unexplained", "result", "ownMs", "idleMs", "operator", "unpriced")
         later = lambda row, keys: {key: str(int(value) + HOURS) if key in keys and value is not None else value for key, value in row.items()}
-        for seed in range(2000, 2300):
+        for seed in range(2000, 2360):
             journal, rules = book(seed, only=(None, TRADES)[seed % 2])
             if rules["period"]["fromMs"] == "0":
                 continue
@@ -3631,7 +3654,7 @@ class RandomOrders(Case):
 
     def test_random_bids_agree_with_the_second_calculation(self):
         seen = Counter()
-        for seed in range(3200, 3280):
+        for seed in range(3190, 3290):
             with self.subTest(seed):
                 journal, rules = book(seed, only=(None, HARMS)[seed % 2])
                 wanted(seed, rules)

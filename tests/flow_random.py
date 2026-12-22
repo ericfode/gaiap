@@ -35,7 +35,7 @@ class World:
         self.jobs = {lot: 0 for lot in LOTS["job"] + LOTS["run"]}
         self.receipts, self.blank = {}, self.r.random() < 0.3
         self.claims, self.lacking = {}, {}
-        self.bought, self.free, self.things, self.tours, self.aside, self.shared = [], [], {}, {}, [], []
+        self.bought, self.free, self.things, self.tours, self.aside, self.shared, self.deals = [], [], {}, {}, [], [], []
         self.odd = self.r.choice((0, 0.05, 0.4))
 
     def pick(self, options):
@@ -68,8 +68,10 @@ class World:
         self.put(place, item, units, cost)
         purse = self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "liability:payable lot=bill-1", "asset:advance lot=bill-2"))
         extra = f"\ncr {self.r.randint(1, 40)} asset:cash place=treasury > {self.pick(('expense:fee', f'asset:stock item={item}'))}" if self.r.random() < 0.3 else ""
-        at = self.at(place, party=self.pick(PARTIES))
+        party = self.pick(PARTIES)
+        at = self.at(place, party=party)
         self.bought.append((place, item, at))
+        self.deals.append([place, item, units, cost, party])
         return "buy", at, f"cr {cost} {purse} > asset:stock item={item}\nitem:{item} {units} in:bought > held:free{extra}"
 
     def gain(self):
@@ -208,6 +210,27 @@ class World:
         money = self.paid(cost, f"cr {cost} asset:stock item={item} > expense:goods item={item} allocated\n")
         purse = self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "asset:receivable lot=bill-1"))
         return "sell", self.at(place, party=self.pick(PARTIES)), f"cr {self.r.randint(1, 900)} revenue:goods item={item} > {purse}\n{money}item:{item} {units} held:free > out:sold"
+
+    def resell(self):
+        deals = [deal for deal in self.deals if self.stock[deal[0], deal[1]][0]]
+        if not deals:
+            return self.sell()
+        deal = self.pick(deals)
+        place, item, units, cost, party = deal
+        held, worth = self.stock[place, item]
+        most = min(units, held)
+        part = most if self.r.random() < 0.6 else self.r.randint(1, most)
+        came = worth if part == held else min(worth, (2 * cost * part + units) // (2 * units))
+        self.stock[place, item] = [held - part, worth - came]
+        deal[2:4] = [units - part, cost - min(cost, came)]
+        self.deals = [other for other in self.deals if other[2]]
+        price, purse = self.r.randint(0, 2 * came + 9), self.pick(("asset:cash place=treasury", "asset:cash place=treasury", "asset:receivable lot=bill-1"))
+        lines = [self.paid(min(price, came), f"cr {min(price, came)} asset:stock item={item} > {purse}"), self.paid(price > came, f"cr {price - came} revenue:gain item={item} > {purse}"),
+            self.paid(came > price, f"cr {came - price} asset:stock item={item} > expense:other item={item}"), f"item:{item} {part} held:free > in:bought"]
+        if held > part and self.r.random() < 0.3:
+            more, dear = self.take(place, item)
+            lines += [f"cr {self.r.randint(1, 900)} revenue:goods item={item} > {purse}", self.paid(dear, f"cr {dear} asset:stock item={item} > expense:goods item={item} allocated"), f"item:{item} {more} held:free > out:sold"]
+        return "sell", self.at(place, party=party), "\n".join(line for line in lines if line)
 
     def lose(self):
         place, item = self.shelf()
@@ -500,13 +523,13 @@ class World:
         return "gap", self.at(), f"cr {amount} equity:unidentified > asset:cash place=treasury" if name.startswith("gift") else f"cr {amount} asset:cash place=treasury > equity:unidentified"
 
 
-ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "lose", "found", "refund", "refund", "swap", "swap", "reserve", "reserve", "earmark", "hand", "hand", "work", "work",
+ACTS = ("buy", "buy", "barter", "launch", "launch", "retire", "fly", "fly", "gain", "bill", "carry", "carry", "depart", "arrive", "feed", "feed", "burn", "pay", "make", "make", "scrap", "sell", "sell", "resell", "lose", "found", "refund", "refund", "swap", "swap", "reserve", "reserve", "earmark", "hand", "hand", "work", "work",
     "work", "purse", "purse", "wage", "wage", "wage", "results", "results", "register", "shell", "custody", "receipt", "lend", "lend", "lend", "rename")
 
 
 DEBTS = ("lend", "lend", "lend", "rename", "purse", "wage")
-HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
-TRADES = ("buy", "sell", "sell", "sell", "burn", "work", "results")
+HARMS = ("buy", "buy", "buy", "bill", "gain", "carry", "sell", "sell", "sell", "resell", "feed", "burn", "make", "scrap", "launch", "retire", "work", "results", "refund", "purse", "spoil", "spoil", "mark", "mark", "regain", "trust", "forgive", "forgive", "lacks", "lacks", "owe", "owe")
+TRADES = ("buy", "sell", "sell", "sell", "resell", "burn", "work", "results")
 SHARES = ("buy", "buy", "rent", "rent", "rent", "rebate", "allot", "hire", "hire", "shareout", "shareout", "make", "make", "feed", "burn", "carry", "sell", "sell", "sell", "lose", "scrap", "refund", "launch", "retire", "fly", "work", "results")
 SAID = ("receipt", "lacks")
 
