@@ -92,7 +92,6 @@ MISTAKES = [
     ("prices", "end - quote.at <= policy.limits.fresh", "end - quote.at < policy.limits.fresh", "an offer as old as the limit is left out"),
     ("prices", "end - quote.at <= policy.limits.fresh", "true", "an old offer counts"),
     ("prices", "&& last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at)", "", "an older offer of the same place counts"),
-    ("prices", " && need.place != way.gives.place", "", "a way that takes the same good counts as carrying"),
     ("prices", "ways.iter().filter(carries).collect()", "ways.iter().collect()", "what we make counts as bought outside"),
     ("prices", "(whole - self.policy.haircut as u128)", "whole", "the haircut is forgotten"),
     ("prices", "(b.0 * a.1).cmp(&(a.0 * b.1))", "(a.0 * b.1).cmp(&(b.0 * a.1))", "the lowest bid is taken first"),
@@ -105,7 +104,10 @@ MISTAKES = [
     ("market", "fees.checked_add(way.hours.checked_mul(*hourly)?)", "fees.checked_add(way.hours.checked_mul(*hourly)? / 2)", "half of the hours count"),
     ("market", "costs, most: way.most }", "costs, most: None }", "the limit of a way is forgotten"),
     ("market", "if starts { it.add(source, origin); }", "if starts || true { it.add(source, origin); }", "a loop starts from nothing"),
-    ("search", "let Some(most) = market.sources[source].most else { continue; };", "let Some(most) = market.sources[source].most.filter(|most| *most > 9) else { continue; };", "small limits are not seen"),
+    ("prices", "amount: part[0]", "amount: part[0] + part[1]", "the hours of a ship are printed as credits"),
+    ("market", "(parts + WHOLE - 1 - SLACK) / WHOLE", "parts / WHOLE", "the units of a chain are rounded down"),
+    ("search", "let Some(most) = market.sources[*source].most else { continue; };", "let Some(most) = market.sources[*source].most.filter(|most| *most > 9) else { continue; };", "small limits are not seen"),
+    ("search", "let rest = whole(1).minus(row.remove(good).unwrap_or(NONE));", "let rest = whole(1).minus(row.remove(good).map_or(NONE, |_| NONE));", "a loop goes round only once"),
     ("search", "if !inside.contains(&good) { inside.push(good); }", "", "scarce goods keep their first price"),
     ("crafts", "amount > 0 && entry.effective > Some(period.from)", "amount > 0", "a job of an earlier period counts"),
     ("crafts", "(work.done, work.job) = (amount > 0 &&", "(work.done, work.job) = (", "a job counts before it is done"),
@@ -113,6 +115,7 @@ MISTAKES = [
     ("crafts", "+= shares[at] as i128; }", "+= shares.iter().sum::<u64>() as i128; }", "each product carries all the parts"),
     ("crafts", "known(&self.outside(item, place, units)?)", "known(&self.gets(item, place, units)?)", "our own way counts as buying"),
     ("openings", "None => opening(&mut gets, bid, usual, cash)?", "None => None", "an opening below the usual pace is hidden"),
+    ("openings", "proof.runs.last().copied().unwrap_or(0).div_ceil(WHOLE)", "(proof.runs.last().copied().unwrap_or(0) / WHOLE)", "part of a unit counts as served"),
     ("openings", "if first as i128 > cash", "if first as i128 > cash * 1000", "missing credits are not told"),
     ("openings", "usual.get(ship).copied().unwrap_or(0) as u128 * *hours as u128", "0 * usual.get(ship).copied().unwrap_or(0) as u128 * *hours as u128", "the usual pace is not taken off"),
     ("openings", "bid.price as u128 * units as u128", "bid.price as u128 * left as u128", "units that nobody serves are paid"),
@@ -363,15 +366,16 @@ class Worked(Case):
                          ["100 plate: 200 ore 480.00, fees 100.00, cost 300.00, brings 560.00, adds -20.00, raises 9655, saves 300.00, at a loss"])
         self.assertEqual(row("sold 300 plate 7.00"), ["100 plate: 200 ore null, fees 100.00, cost 300.00, brings 560.00, adds null, raises null, saves null"])
 
-    def test_a_job_with_two_products_shares_its_parts_and_fees_by_cost(self):
+    def test_a_job_with_two_products_shares_its_parts_and_fees_by_cost_and_an_open_one_waits(self):
         start = (PLATES / "events.ndjson").read_text().splitlines()[0]
         spent = {"by": [{"as": "cash", "place": "treasury", "amount": "3000"}], "into": [{"to": "melt-1", "as": "fee"}]}
         goods = lambda **units: [{"item": item, "units": str(count)} for item, count in units.items()]
         begin = lambda coal, **makes: {"as": "job", "goods": goods(coal=coal), "from": {"place": "foundry"}, "makes": goods(**makes), "recipe": "steel-from-coal", "with": "smelter-1"}
         story = [("coal", "buy", {"party": "kestrel"}, {"goods": [{"item": "coal", "units": "35", "amount": "7000"}], "by": [{"as": "cash", "place": "treasury"}]}),
-                 ("melt-1-start", "begin", {"lot": "melt-1"}, begin(30, steel=10, slag=20)), ("melt-2-start", "begin", {"lot": "melt-2"}, begin(5, steel=1)),
+                 ("melt-1-start", "begin", {"lot": "melt-1"}, begin(30, steel=10, slag=20)), ("melt-2-start", "begin", {"lot": "melt-2"}, begin(5, steel=2)),
                  ("fee-typed-wrong", "spend", {"party": "yard"}, {**spent, "by": [{**spent["by"][0], "amount": "9000"}]}), ("fee", "spend", {"party": "yard"}, spent),
-                 ("melt-1-done", "yield", {"lot": "melt-1"}, {"used": goods(coal=30), "goods": goods(steel=10, slag=20), "to": {"place": "foundry"}, "final": True})]
+                 ("melt-1-done", "yield", {"lot": "melt-1"}, {"used": goods(coal=30), "goods": goods(steel=10, slag=20), "to": {"place": "foundry"}, "final": True}),
+                 ("melt-2-part", "yield", {"lot": "melt-2"}, {"used": goods(coal=2), "goods": goods(steel=1), "to": {"place": "foundry"}, "left": "1"})]
         lines = [start]
         for hour, (name, kind, at, data) in enumerate(story, 1):
             when = str(int(WEEK["period"]["fromMs"]) + (4 if name == "fee" else hour) * HOUR)
