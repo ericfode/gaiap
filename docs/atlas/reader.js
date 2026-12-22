@@ -97,18 +97,24 @@ globalThis.G ??= {}
   }
 
   const hundredth = value => Math.round(value * 100) / 100
+  const together = told => [...told.reduce((all, one) => {
+    const key = one.who.map(who => who.toLowerCase()).toSorted().join(), was = all.get(key)
+    const sums = amounts.filter(part => was?.[part] != null || one[part] != null).map(part => [part, (was?.[part] ?? 0) + (one[part] ?? 0)])
+    return all.set(key, { who: was?.who ?? one.who, ...Object.fromEntries(sums) })
+  }, new Map()).values()]
   const gather = rows => {
     const jobs = new Map(), flown = new Map(), notes = []
     for (const row of rows) {
-      const name = row.job || nobody, key = name.toLowerCase()
-      const job = jobs.get(key) ?? { name, lines: 0, ships: [], days: false, crew: new Set(), out: null, back: null, lost: null, kept: null, open: new Set() }
+      const name = row.job || nobody, key = name.toLowerCase(), crew = (row.pilot ?? '').split(/\s*[,&+/]\s*|\s+and\s+/i).filter(Boolean)
+      const job = jobs.get(key) ?? { name, lines: 0, ships: [], days: false, crew: new Set(), told: [], out: null, back: null, lost: null, kept: null, open: new Set() }
       jobs.set(key, job)
       job.lines++
       for (const part of amounts) if (row[part] != null) job[part] = (job[part] ?? 0) + row[part]
       for (const part of row.open ?? []) job.open.add(part)
       if (row.day) job.days = true
       if (row.ships != null) job.ships.push(row.ships)
-      for (const pilot of (row.pilot ?? '').split(/\s*[,&+/]\s*|\s+and\s+/i).filter(Boolean)) {
+      if (crew.length) job.told.push({ who: crew, ...Object.fromEntries(amounts.filter(part => row[part] != null).map(part => [part, row[part]])) })
+      for (const pilot of crew) {
         const who = pilot.toLowerCase()
         job.crew.add(who)
         flown.set(who, (flown.get(who) ?? new Map([['', pilot]])).set(key, true))
@@ -121,7 +127,7 @@ globalThis.G ??= {}
       if (job.ships.length > 1) notes.push(job.days ? `${job.name} stands on several days, so its largest number of ships counts: ${all}.` : `${job.name} stands on ${G.word(job.ships.length)} lines, so their ships were added up: ${all}.`)
       return all
     }
-    const list = [...jobs.values()].map(job => ({ name: job.name, ships: job.open.has('ships') ? null : ships(job), ...Object.fromEntries(amounts.map(part => [part, job.open.has(part) ? null : job[part]])), ...job.open.size > 0 && { open: [...job.open] } }))
+    const list = [...jobs.values()].map(job => ({ name: job.name, ships: job.open.has('ships') ? null : ships(job), ...Object.fromEntries(amounts.map(part => [part, job.open.has(part) ? null : job[part]])), ...job.open.size > 0 && { open: [...job.open] }, ...job.told.length > 0 && !job.ships.length && !job.open.has('ships') && { crew: together(job.told) } }))
     const split = [...flown.values()].filter(work => work.size > 2)
     if (split.length && list.some(job => job.ships % 1)) notes.push(split.length > 1 ? `${G.capital(G.word(split.length))} pilots flew several jobs and count as part of a ship on each.` : `${split[0].get('')} flew ${G.word(split[0].size - 1)} jobs and counts as part of a ship on each.`)
     return { jobs: list, notes, problems: [] }
@@ -346,7 +352,7 @@ globalThis.G ??= {}
   const named = /^([^:,;|\t\d]{2,24}): +(?=[^\d\s])/gm
   const read = (text, chosen, more) => {
     const table = worded(text)
-    if (table) return { ...take(table, chosen, more), headed: false }
+    if (table) return { ...take(table, chosen, more), headed: false, top: 0 }
     const plainly = take(text, chosen, more), spoken = plainly?.asks && !plainly.columns.some(({ name }) => name) && text.replace(named, '$1, ')
     const again = spoken && spoken !== text ? take(spoken, chosen, more) : null
     return again && !again.asks ? again : plainly
@@ -500,7 +506,7 @@ globalThis.G ??= {}
     const paid = signed || has('out') && has('back') || has('check') && (has('out') || has('back')), spare = range(width).some(i => !role[i] && kindOf(rows, i).numbers && !['day', 'none'].includes(sense[i].key) && !sense[i].why)
     return {
       columns: names.map((name, i) => ({ name, sample: rows.map(parts => parts[i]).find(text => text) ?? '', role: role[i] })),
-      jobs: jobs.map(full), wallet, lines: now.length, left, notes: [...notes, ...more], problems, doubts, slips, headed: start >= 0,
+      jobs: jobs.map(full), wallet, lines: now.length, left, notes: [...notes, ...more], problems, doubts, slips, headed: start >= 0, top: start < 0 ? 0 : lines[start].at,
       weeks: weeks ? { list: weeks.list, now: weeks.list[turn].id } : null, last: then.length ? gather(earlier).jobs.map(full) : null,
       asks: !chosen && (!has('job') || !sure || !paid && spare || doubts.length > 0),
     }
@@ -516,5 +522,5 @@ globalThis.G ??= {}
     'Pilot, Job, Went out, Came back, Lost ships, Unsold goods',
   ].join('\n')
 
-  G.reader = { money, count, cell, cells, gather, read, worded, roles, pilots }
+  G.reader = { money, count, cell, cells, gather, together, read, worded, roles, pilots }
 }

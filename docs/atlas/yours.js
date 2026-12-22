@@ -3,6 +3,7 @@ globalThis.G ??= {}
   const G = globalThis.G
   const { h, ledger, reader } = G
   const { titles, accounts, amounts } = ledger
+  const { lower, filled, crewOf, write, role, linesIn } = G.sheet
 
   const example = {
     rows: [
@@ -27,11 +28,10 @@ globalThis.G ??= {}
     otherOut: 'Stations, loans paid back, money that owners took out. Tax and rent are a line of their own',
   }
   const nameless = 'No job named', store = 'gaiap-own-books', most = 60
-  const strict = ['ships', 'out', 'back', 'lost'], signedOnes = ['before', 'after', 'bought']
+  const strict = ['ships', 'out', 'back', 'lost']
 
   let sheet = structuredClone(example), past = [], future = [], pastes = {}, draft = null, live = null, other = null
 
-  const filled = row => Object.values(row).some(text => String(text ?? '').trim())
   const same = (a, b) => ['job', 'ships', ...amounts].every(key => (a[key] ?? '') === (b[key] ?? ''))
   const borrowed = () => !!sheet.example && sheet.rows.some(row => example.rows.some(one => same(one, row)))
   const open = () => !!sheet.wide || sheet.rows.some(row => String(row.kept ?? '').trim())
@@ -60,9 +60,6 @@ globalThis.G ??= {}
     }
   }
 
-  const crewOf = value => Number.isInteger(value) ? G.num(value) : String(Math.round(value * 10) / 10)
-  const role = key => signedOnes.includes(key) ? 'kept' : key in accounts ? 'out' : key
-  const write = (key, value) => value == null ? '' : key === 'job' ? value : key === 'ships' ? crewOf(value) : G.amount(value)
   const tidy = (key, text) => {
     const { value } = reader.cell(role(key), text)
     return value === null || key === 'job' ? text.trim() : write(key, value)
@@ -146,15 +143,6 @@ globalThis.G ??= {}
   const intro = () => `${borrowed() ? 'Type over this example, or paste a table from your own sheet into any cell.' : 'One line for each job. Or paste a table from your own sheet into any cell.'} It stays in this browser.`
   const help = h`<details class="help"><summary>What goes where?</summary><dl>${Object.entries(hints).map(([key, text]) => h`<div><dt>${titles[key] ?? accounts[key]}</dt><dd>${ended(text)}</dd></div>`)}</dl></details>`
 
-  const linesIn = text => text.split(/\r?\n/).map(line => line.trim().replace(/\s+/g, ' ').toLowerCase()).filter(line => /\d/.test(line) && !/^for example/.test(line))
-  const textsOf = job => Object.fromEntries(['job', 'ships', ...amounts].map(key => [key, key === 'job' ? job.name : write(key, job[key])]))
-  const lower = text => String(text ?? '').trim().toLowerCase()
-  const join = (rows, jobs) => jobs.reduce((all, job) => {
-    const at = all.findIndex(row => lower(row.job) === lower(job.name)), row = all[at], parts = ['ships', ...amounts]
-    if (!row || parts.some(key => reader.cell(key, row[key]).wrong)) return [...all, textsOf(job)]
-    const sums = parts.filter(key => job[key] != null).map(key => [key, reader.cell(key, row[key]).value]).filter(([key, value]) => value !== null || key !== 'lost' || !row.out && !row.back)
-    return all.with(at, { ...row, ...Object.fromEntries(sums.map(([key, value]) => [key, write(key, (value ?? 0) + job[key])])), ...Object.fromEntries((job.open ?? []).map(key => [key, ''])) })
-  }, rows.filter(filled))
   const verdict = found => {
     const { state, word, figure, note } = G.figures.own.sign({ ...G.figures.own.state, step: 0, look: '', week: found.week })
     return h`<button type="button" class="verdict" data-do="see" data-state="${state}"><b>${word}</b>${figure && h`<b>${figure}</b>`}<span>${note}</span></button>`
@@ -233,16 +221,8 @@ globalThis.G ??= {}
       at.swap({ ...sheet, promise: { from, to, ships, each } }, 'the planned move', `Written down: ${G.count(ships, 'ship')} from ${from} to ${to}. Next week shows whether it paid.`, {})
     },
     week(at) {
-      const { jobs, wallet } = digest(), { promise = null } = sheet
-      const crew = job => job.ships === null ? null : job.ships + (promise?.to === job.name ? promise.ships : promise?.from === job.name ? -promise.ships : 0)
-      const shelf = Object.fromEntries(jobs.map(job => [job.name, shelfOf(job.name) + (job.kept ?? 0)]).filter(([, value]) => value > 0))
-      at.swap({
-        rows: jobs.map(job => ({ job: job.name, ships: write('ships', crew(job)) })).filter(row => row.ships !== '0' || shelf[row.job]),
-        wide: Object.keys(shelf).length > 0,
-        wallet: wallet.after == null ? {} : { before: G.amount(wallet.after) },
-        last: { jobs, wallet, promise, shelf },
-        ...sheet.guards && { guards: sheet.guards },
-      }, 'the new week', `A new week, with the same jobs${promise ? ' and the move you wrote down' : ''}. Fill in what went out, what came back and the wallet at the end.`)
+      const fresh = G.sheet.next(sheet, digest()), { promise } = fresh.last, open = promise && !sheet.promise
+      at.swap(fresh, 'the new week', `A new week, with the same jobs${sheet.promise ? ' and the move you wrote down' : ''}. ${open ? `The move of ${G.count(promise.ships, 'ship')} from ${promise.from} to ${promise.to} stays open. ` : ''}Fill in what went out, what came back and the wallet at the end.`)
       at.cell('0:out')?.focus()
     },
     ask: at => at.copy(reader.pilots, 'Copied. Send it to your pilots, then paste the message with their answers into any cell.'),
@@ -324,55 +304,49 @@ globalThis.G ??= {}
 
       const fill = (found, base, source) => ({
         ...base,
-        rows: source.base ? join(source.base, found.jobs) : found.jobs.map(textsOf),
+        rows: source.base ? G.sheet.join(source.base, found.jobs, source) : found.jobs.map(G.sheet.texts),
         wallet: { ...base.wallet, ...Object.fromEntries(Object.entries(found.wallet).filter(([key]) => !source.base || !found.jobs.length || !String(base.wallet?.[key] ?? '').trim()).map(([key, value]) => [key, G.amount(value)])) },
         ...found.weeks && !source.base && { last: found.last ? { jobs: found.last, wallet: {}, promise: null, shelf: {} } : null },
         source,
       })
       const sourceOf = (found, paste, columns = found.columns ?? []) => {
         const { left = [], notes = [], problems = [], doubts = [], slips = [], weeks = null } = found, plain = columns.every(one => (reader.roles.find(([id]) => id === one.role)?.[1] ?? '').toLowerCase() === String(one.name).toLowerCase())
-        return { paste, columns, left, notes, problems, doubts, slips, weeks, open: !!needed(columns) || found.headed && !plain || left.length + notes.length + problems.length + doubts.length + slips.length > 0 || !!weeks }
+        return { paste, columns, left, notes, problems, doubts, slips, weeks, open: !!needed(columns) || found.headed && !plain || left.filter(({ text }) => found.headed || /\d/.test(text)).length + notes.length + problems.length + doubts.length + slips.length > 0 || !!weeks }
       }
-      const count = found => `${G.capital(G.count(found.lines, 'line'))} read, ${G.count(found.jobs.length, 'job')} found.`
+      const ownTable = found => found.headed && !found.columns.some(one => one.role === 'pilot')
       const chosenWay = (found, text) => {
         const rows = sheet.rows.filter(filled), names = new Set(rows.map(row => lower(row.job))), shared = found.jobs.filter(job => names.has(lower(job.name))).length
         const heard = sheet.heard ?? [], lines = linesIn(text), again = heard.length > 0 && lines.length > 0
         if (borrowed() || !rows.length) return 'new'
         if (again && lines.every(line => heard.includes(line))) return 'known'
-        if (again && heard.every(line => lines.includes(line))) return 'replace'
-        return found.headed && !found.columns.some(one => one.role === 'pilot') && shared * 2 > Math.min(names.size, found.jobs.length) ? 'replace' : 'add'
+        return ownTable(found) && (again && heard.every(line => lines.includes(line)) || shared * 2 > Math.min(names.size, found.jobs.length)) ? 'replace' : 'add'
       }
-      const tale = (found, how, rows, wallet) => {
-        const cash = Object.keys(found.wallet), stay = cash.filter(key => String(wallet[key] ?? '').trim() && reader.cell(role(key), wallet[key]).value !== found.wallet[key]), named = list => G.list(list.map(key => accounts[key]))
-        if (how !== 'replace' && !found.jobs.length) return `${named(cash)} filled in.`
-        if (how === 'new') return count(found)
-        if (how === 'replace') return `Replaced your table. ${count(found)}`
-        const names = rows.map(row => lower(row.job)), [old, fresh] = [true, false].map(there => found.jobs.filter(job => names.includes(lower(job.name)) === there).map(job => job.name)), some = list => list.length > 3 ? G.count(list.length, 'job') : G.list(list)
-        return `Added ${G.count(found.lines, 'line')}.${old.length ? ` ${some(old)} ${old.length > 1 ? 'were' : 'was'} there already, so the numbers were added up.` : ''}${fresh.length ? ` ${some(fresh)} ${fresh.length > 1 ? 'are' : 'is'} new.` : ''}${stay.length ? ` ${named(stay)} ${stay.length > 1 ? 'stay' : 'stays'} as you wrote it.` : ''}`
-      }
+      const holds = found => !!found && (found.jobs.length > 0 || Object.keys(found.wallet).length > 0 || found.problems.length > 0)
       const take = (text, what, way) => {
         const rows = borrowed() ? [] : sheet.rows.filter(filled), values = rows.map(row => Object.fromEntries(['ships', ...amounts].map(key => [key, reader.cell(key, row[key]).value]))), plain = reader.read(text)
         if (plain?.left.length && !plain.jobs.length && !Object.keys(plain.wallet).length) {
           note(`Left out: ${plain.left.slice(0, 2).map(({ text, why }) => `\u201c${text}\u201d ${why}`).join(', ')}.`)
           return true
         }
-        if (!plain || !plain.jobs.length && !Object.keys(plain.wallet).length && !plain.problems.length) return false
-        const how = way ?? chosenWay(plain, text), found = how === 'add' ? reader.read(text, null, { above: values }) : plain, was = sheet
-        if (how === 'known') {
-          const table = plain.headed && !plain.columns.some(one => one.role === 'pilot')
-          note('You pasted this before, so nothing was added.', ['instead', table ? 'Replace everything with it' : 'Add it again'])
-          other = () => take(text, what, table ? 'replace' : 'add')
+        if (!holds(plain)) return false
+        const { rows: _, example: __, source, heard = [], ...kept } = borrowed() ? { wallet: {} } : sheet, was = sheet
+        const how = way ?? chosenWay(plain, text), adds = ['add', 'correct', 'again'].includes(how), part = adds && how !== 'again' ? G.sheet.unheard(text, heard, plain.top) : text
+        const found = adds ? reader.read(part, null, { above: values }) : plain
+        if (how === 'known' || !holds(found)) {
+          if (way) refresh()
+          note('You pasted this before, so nothing was added.', ['instead', ownTable(plain) ? 'Replace everything with it' : 'Add it again'])
+          other = () => take(text, what, ownTable(plain) ? 'replace' : 'again')
           return true
         }
-        const paste = String(Date.now()), { rows: _, example: __, source, heard = [], ...kept } = borrowed() ? { wallet: {} } : sheet
-        pastes[paste] = text
-        const base = how === 'add' ? { ...kept, heard: [...heard, ...linesIn(text)] } : { ...kept, heard: linesIn(text) }
-        swap(fill(found, base, { ...sourceOf(found, paste), ...how === 'add' && { base: rows } }), what, '')
-        note(tale(found, how, rows, kept.wallet), how === 'new' ? null : !found.jobs.length ? ['undo', 'Undo'] : ['instead', how === 'add' ? 'Replace everything instead' : 'Add it instead'])
+        const paste = String(Date.now()), twice = adds ? G.sheet.answered(rows, found.jobs) : [], skipped = linesIn(text).length - linesIn(part).length
+        pastes[paste] = part
+        swap(fill(found, { ...kept, heard: [...adds ? heard : [], ...linesIn(part)] }, { ...sourceOf(found, paste), ...adds && { base: rows, instead: how === 'correct' } }), what, '')
+        const [next, offer] = how === 'replace' ? ['add', 'Add it instead'] : how === 'correct' ? ['add', 'Count both'] : twice.length ? ['correct', `Count only the new ${twice.length > 1 ? 'ones' : 'one'}`] : ['replace', 'Replace everything instead']
+        note(G.sheet.tale(found, how, { rows, wallet: kept.wallet }, sheet, skipped), how === 'new' ? null : how === 'again' || !found.jobs.length ? ['undo', 'Undo'] : ['instead', offer])
         other = how === 'new' ? null : () => {
           sheet = was
           past = past.slice(0, -1)
-          take(text, what, how === 'add' ? 'replace' : 'add')
+          take(text, what, next)
         }
         return true
       }
@@ -380,9 +354,9 @@ globalThis.G ??= {}
         const { source } = sheet, turned = box.dataset.week != null, at = Number(box.dataset.role), columns = turned ? source.columns : source.columns.map((one, i) => i === at ? { ...one, role: box.value } : one)
         const week = turned ? Number(box.value) : source.weeks?.now ?? null, what = turned ? 'the other week' : `how \u201c${columns[at].name || `Column ${at + 1}`}\u201d was read`
         const found = reader.read(pastes[source.paste], columns.map(one => one.role ?? ''), { week })
-        step(found ? fill(found, sheet, { ...sourceOf(found, source.paste, columns), ...source.base && { base: source.base }, open: true }) : { ...sheet, source: { ...source, columns } }, what)
+        step(found ? fill(found, sheet, { ...sourceOf(found, source.paste, columns), ...source.base && { base: source.base, instead: source.instead }, open: true }) : { ...sheet, source: { ...source, columns } }, what)
         refresh(600)
-        note(found ? `${count(found)}${source.touched ? ' What you typed since is gone, Undo brings it back.' : ''}` : '')
+        note(found ? `${G.sheet.count(found)}${source.touched ? ' What you typed since is gone, Undo brings it back.' : ''}` : '')
       }
       const spread = (box, all, text = '') => {
         const [row, key] = box.dataset.cell.split(':'), columns = keys(), from = columns.indexOf(key), left = text && key === 'job' ? reader.read(text, columns)?.left ?? [] : []

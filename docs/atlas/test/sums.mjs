@@ -1,14 +1,12 @@
-import { createRequire } from 'node:module'
+import { open } from './browser.mjs'
 
-const { chromium } = createRequire(import.meta.url)('playwright')
-const base = process.argv[2] ?? 'http://127.0.0.1:4801/index.html'
+const { browser, base, close } = await open()
 const pages = ['push', 'worked', 'trust', 'goal', 'wheel', 'ship', 'today', 'levers', 'make', 'job-exchange', 'job-guests', 'job-salvage', 'job-freight', 'job-ice', 'job-vega', 'job-outer']
-const browser = await chromium.launch()
 
 const read = async width => {
   const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
   page.on('pageerror', error => { throw error })
-  await page.goto(base)
+  await page.goto(`${base}/index.html`)
   await page.waitForFunction(() => 'ready' in document.documentElement.dataset)
   const all = await page.evaluate(async ({ pages, wide }) => {
     const out = {}, wait = () => new Promise(done => setTimeout(done, 40))
@@ -164,6 +162,6 @@ for (const width of [1440, 390]) {
     for (const i of [2, 3]) same(at(`${id} table ${i}`), table.slice(0, end).map(row => first(row[i])), first(table[end][i]))
   }
 }
-await browser.close()
+await close()
 console.log(bad ? `${bad} sums do not add up, ${good} do` : `All ${good} sums add up`)
 process.exitCode = bad ? 1 : 0

@@ -9,7 +9,7 @@
   const money = value => num(value / 100, { sign: true })
   const toneOf = value => value < 0 ? 'short' : 'trade'
   const height = (bar, s) => lerp(s.week.mean, bar.each, s.split)
-  const result = bar => `${bar.lost === null ? 'at most ' : ''}${money(bar.value)}`
+  const result = bar => `${bar.lost === null ? 'at most ' : ''}${bar.ships ? `${money(bar.each)} a ship` : money(bar.value)}`
 
   const missing = { name: 'Unexplained' }
   const flown = week => Object.values(week.bars).filter(bar => bar.ships && !bar.guard)
@@ -39,9 +39,12 @@
       const peak = side => Math.max(each * side > 0 ? long : 0, (mark(s, bar) ?? 0) * side * scale * split)
       return { bar, each, x: bar.start * unit + bar.at * space, own: Math.max(bar.units * unit, 2), wide: Math.max((bar.units + bar.arrives) * unit, 2), top: each >= 0 ? -long : 0, long, peak }
     })
-    const place = (one, side, placed) => {
+    const near = one => shapes.filter(two => two !== one && two.each < 0 === one.each < 0)
+    const room = one => one.each < 0 ? one.x + one.wide - Math.max(0, ...near(one).filter(two => two.x < one.x).map(two => two.x + two.wide)) - 10 : Math.min(v.w, ...near(one).filter(two => two.x > one.x).map(two => two.x)) - one.x - 10
+    const place = (one, side, placed, tight) => {
       const { bar } = one, lost = bar.name === missing.name, right = side < 0 || lost
-      const lines = [bar.name, lost ? money(bar.value) : result(bar), ...third(bar, lost)]
+      const value = lost ? money(bar.value) : result(bar), brief = tight && bar.at > 0 && G.width(value, size, 600) > room(one)
+      const lines = [bar.name, brief ? value.replace(' a ship', '') : value, ...third(bar, lost)]
       const wide = Math.max(...lines.map((text, i) => G.width(text, size, i ? 600 : 800))), high = lines.length * line
       const x = clamp(right ? one.x + one.wide - wide : one.x, 0, Math.max(0, v.w - wide))
       const over = two => two.x < x + wide + 10 && two.x + two.wide > x - 10, long = one.peak(side)
@@ -50,13 +53,17 @@
       for (let two = hit(away); two; two = hit(away)) away = two.away + two.high + 10
       return { bar, lines, high, wide, away, side, x, right, long, edge: right ? one.x + one.wide - 1 : one.x + 1 }
     }
-    const lift = (list, side) => list.reduce((placed, one) => [...placed, place(one, side, placed)], [])
     const own = shapes.filter(one => one.bar.name !== missing.name), gone = shapes.find(one => one.bar.name === missing.name)
-    const up = lift(own.filter(one => one.each >= 0).toReversed(), 1), down = lift(own.filter(one => one.each < 0), -1)
-    if (gone) [[up, 1], [down, -1]].map(([list, side]) => [list, place(gone, side, list)]).toSorted(([, a], [, b]) => a.away - b.away).slice(0, 1).forEach(([list, one]) => list.push(one))
+    const settle = tight => {
+      const lift = (list, side) => list.reduce((placed, one) => [...placed, place(one, side, placed, tight)], [])
+      const up = lift(own.filter(one => one.each >= 0).toReversed(), 1), down = lift(own.filter(one => one.each < 0), -1)
+      if (gone) [[up, 1], [down, -1]].map(([list, side]) => [list, place(gone, side, list)]).toSorted(([, a], [, b]) => a.away - b.away).slice(0, 1).forEach(([list, one]) => list.push(one))
+      return [up, down]
+    }
+    const free = settle(false), [up, down] = free.flat().some(one => one.away > one.long + 20) ? settle(true) : free
     const deep = list => Math.max(0, ...list.map(one => one.away + one.high))
     const far = side => Math.max(0, ...shapes.map(one => one.peak(side))) + 4, zero = 96 + Math.max(week.up * scale + 4, far(1), deep(up))
-    return { size, line, shapes, placed: [...up, ...down], zero, scale, h: zero + Math.max(week.down * scale + 4, far(-1), deep(down)) + 8 }
+    return { size, line, shapes, placed: [...up, ...down].toSorted((a, b) => a.bar.at - b.bar.at), zero, scale, h: zero + Math.max(week.down * scale + 4, far(-1), deep(down)) + 8 }
   }
 
   const slots = (total, first, many, x, y, wide, high, way) => {
@@ -92,7 +99,6 @@
     return {
       h: p.h,
       body: [
-        measure(s, v, p),
         p.shapes.map(one => G.group(solid(one, one.x, p.zero + one.top, one.own, one.long, 'h'), { fade: one.bar.name === missing.name ? seen : dim(one), k: `bar-${one.bar.name}` })),
         G.rule(0, p.zero, v.w, p.zero, { tone: 'ink', size: 2 }),
         p.shapes.filter(one => mark(s, one.bar) != null).map(one => {
@@ -108,22 +114,14 @@
         }),
         s.split === 1 && p.placed.filter(one => one.bar.name !== missing.name).map(one => {
           const shape = p.shapes.find(two => two.bar === one.bar), left = Math.min(shape.x, one.x) - 3, right = Math.max(shape.x + shape.wide, one.x + one.wide) + 3, reach = one.away + one.high
-          return G.box(left, one.side > 0 ? p.zero - reach : p.zero, right - left, reach, { fill: 'transparent', tap: `look:${one.bar.name}`, on: one.bar.name === chosen(s), label: `${one.bar.name}, ${result(one.bar)}` })
+          return G.box(left, one.side > 0 ? p.zero - reach : p.zero, right - left, reach, { fill: 'transparent', tap: `look:${one.bar.name}`, on: one.bar.name === chosen(s), label: called(one.bar) })
         }),
       ],
     }
   }
 
   const chosen = s => trip(s)?.to ?? s.look
-
-  const rounds = [1, 2, 5].flatMap(first => G.range(9, 2).map(power => first * 10 ** power)).toSorted((a, b) => a - b)
-  const measure = (s, v, p) => {
-    const mark = rounds.find(each => each * p.scale > 46)
-    if (!mark || mark > s.week.up * 1.02 || s.week.flat) return null
-    const y = p.zero - mark * p.scale, words = `${num(mark / 100)} cr a ship`, wide = G.width(words, 14)
-    const beside = one => one.x + one.wide > v.w - wide - 8, free = !p.placed.some(one => one.side > 0 && beside(one) && p.zero - one.away > y - 26 && p.zero - one.away - one.high < y + 4) && !p.shapes.some(one => beside(one) && p.zero + one.top < y + 4)
-    return G.group([G.rule(0, y, v.w, y, { tone: 'rule', size: 1 }), free && G.text(v.w, y - 7, words, { size: 14, tone: 'soft', at: 'end' })], { fade: part(s.split, 0.6, 1), k: 'measure' })
-  }
+  const called = bar => `${bar.name}, ${bar.ships ? `${G.count(bar.ships, 'ship')}, ` : ''}${result(bar)}${bar.ships ? `, ${money(bar.value)} in all` : ''}`
 
   const lying = (s, v) => {
     const { week, split } = s, bars = listed(s), size = 16, thick = 210 / (week.units + (week.gap ? week.spare : 0) || 1)
@@ -162,10 +160,10 @@
           const right = one.bar.each < 0, x = right ? p.zero + 9 : p.zero - 9, at = right ? 'start' : 'end', value = under(one.bar)
           return G.group([
             G.text(x, one.mid - 3, shorter(one.bar.name), { size: p.size, weight: 800, at, room: right ? v.w - x : x, halo: true }),
-            G.text(x, one.mid + 15, [value, value.replace('at most ', '\u2264'), money(one.bar.value)], { size: 15, weight: 600, at, room: right ? v.w - x : x, tone: right && !one.lost && !one.bar.guard ? 'short' : 'ink', halo: true }),
+            G.text(x, one.mid + 15, [value, value.replace('at most ', '\u2264'), value.replace(' a ship', ''), money(one.bar.ships ? one.bar.each : one.bar.value)], { size: 15, weight: 600, at, room: right ? v.w - x : x, tone: right && !one.lost && !one.bar.guard ? 'short' : 'ink', halo: true }),
           ], { fade: seen * dim(one), k: `name-${one.bar.name}` })
         }),
-        s.split === 1 && p.rows.filter(one => !one.lost).map(one => G.box(0, one.mid - Math.max(one.tall, 44) / 2, v.w, Math.max(one.tall, 44), { fill: 'transparent', tap: `look:${one.bar.name}`, on: one.bar.name === chosen(s), label: `${one.bar.name}, ${result(one.bar)}` })),
+        s.split === 1 && p.rows.filter(one => !one.lost).map(one => G.box(0, one.mid - Math.max(one.tall, 44) / 2, v.w, Math.max(one.tall, 44), { fill: 'transparent', tap: `look:${one.bar.name}`, on: one.bar.name === chosen(s), label: called(one.bar) })),
       ],
     }
   }
@@ -238,6 +236,7 @@
 
   const kept = ({ from, to, ships, moved, stay, sits, blank, change, due, lost, before, tide, came, old }) => {
     if (blank) return { sign: { state: 'unknown', word: 'Did the ships move?', note: `Write the ships of ${blank}.`, act: [`fix:${blank}:ships`, 'Go there'] }, say: `You wrote down ${G.count(ships, 'ship')} from ${from} to ${to}.` }
+    if (!moved && !stay) return { sign: { state: 'unknown', word: `${from} has no ships left`, note: `${to} got none of them.`, act: ['forget', 'Drop this plan'] }, say: `You wrote down ${G.count(ships, 'ship')} from ${from} to ${to}.` }
     if (!moved) return { sign: { state: 'unknown', word: 'Not done yet', note: `${from} still has ${G.count(stay, 'ship')}, ${to} has ${num(sits)}.`, act: ['forget', 'Drop this plan'] }, say: `You wrote down ${G.count(ships, 'ship')} from ${from} to ${to}.` }
     const part = moved < ships && `${num(moved)} of ${G.count(ships, 'ship')} moved.`, note = said(part, `Promised: ${whole(due)}${lost.length || before.length ? ', lost ships aside' : ''}.`), figure = whole(change)
     const gone = [...lost.map(one => `the ship lost on ${one.name}, ${bare(one.value)}`), ...before.map(name => `last week\u2019s lost ship on ${name}`)], aside = gone.length > 0 && `Left out: ${G.list(gone)}.`
