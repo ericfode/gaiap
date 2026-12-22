@@ -309,7 +309,7 @@ pub fn feed(b: &mut Books, id: Sym, word: Sym) -> R<u32> {
     require(!base.is_empty(), "").map_err(|_| format!("{} collects no cost", b.j.text(id)))?;
     let plain = word.is_none() || lot.shell >= PLANT;
     let account = if plain { base.to_string() } else { format!("{base}:{}", b.j.text(word)) };
-    if !lot.fed { b.put(id, Lot { fed: true, ..lot.clone() }); }
+    if !lot.fed && !lot.found { b.put(id, Lot { fed: true, ..lot.clone() }); }
     b.money(&account, Dims { lot: id, ..lot.at })
 }
 

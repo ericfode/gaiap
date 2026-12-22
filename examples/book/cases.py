@@ -161,6 +161,19 @@ case("203", "203-unknown-purse", "On day 3 an officer reads 500 cr in a wallet t
      ("count", {"cash": [till(500_00, "wallet:pilot-1")]}, {}, {"t": 259_200_000}),
      ("open", {"balances": [cash(40_00, "wallet:pilot-1")]}, {}, {"id": "log-1", "t": 0, "known": 259_300_000}))
 
+case("203", "203-ship-nobody-saw", "Lantern sells a hauler for 100 cr. The receipt of its purchase for 80 cr has no time", "The hauler was found at that moment, without a price: 100 − 0 = 100 cr of gain, \"at most\". The receipt is listed and in no total",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 200_00, "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": -100_00,
+      "item:hauler in:found place=aurora lot=ship-1": -1, "item:hauler out:sold place=aurora lot=ship-1 party=vega": 1,
+      "unpriced:hauler in:found place=aurora lot=ship-1": -1, "unpriced:hauler out:sold place=aurora lot=ship-1 party=vega": 1},
+     start(), ("buy", {"plant": [asset("ship-1", 80_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "kestrel"}, {"timeless": True}),
+     ("sell", {"plant": [asset("ship-1", 100_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "vega"}))
+
+case("203", "203-ship-receipt", "On day 4 Lantern sells a hauler for 100 cr, and nobody knows how it came. On day 6 its receipt turns up: 80 cr on day 2", "It was bought and not found: 100 − 80 = 20 cr of gain on day 4",
+     {"cr equity:opening": -100_00, "cr asset:cash place=treasury": 120_00, "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": -20_00,
+      "item:hauler in:bought place=aurora lot=ship-1 party=kestrel": -1, "item:hauler out:sold place=aurora lot=ship-1 party=vega": 1},
+     start(), ("sell", {"plant": [asset("ship-1", 100_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "vega"}, {"t": 345_600_000}),
+     ("buy", {"plant": [asset("ship-1", 80_00, item="hauler")], "by": [cash()]}, {**AURORA, "party": "kestrel"}, {"id": "receipt", "t": 172_800_000, "known": 518_400_000}))
+
 case("204", "204-late-receipt", "A week closed with a profit of 12 cr. A fuel receipt of 3 cr for that week arrives", "12 as known then, 12 − 3 = 9 as known now",
      {"cr equity:opening": -140_00, "cr asset:cash place=treasury": 149_00, "cr revenue:service:guest place=aurora party=guests": -52_00,
       "cr expense:supplies place=aurora item=water": 40_00, "cr expense:fuel": 3_00},

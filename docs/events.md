@@ -642,6 +642,7 @@ The books hold 21 water and 929 cr. `null` units mean that nobody could count.
 | Goods missing | *state* | `out:missing` | 1 water |
 | Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 10.00 cr |
 | Goods found | `in:found` | *state* | |
+| A ship or machine seen at another place, with its cost and its wear | `held:service`, `asset:plant`, `asset:wear` | `held:service`, `asset:plant`, `asset:wear` | |
 | Money missing | *till* | `equity:unidentified` | |
 | Money found | `equity:unidentified` | *till* | 8.00 cr |
 | What was counted, and how often | `memo:contra` | `memo:counted` | 2 times, 20 water, 937.00 cr |
@@ -688,6 +689,7 @@ A difference that came to light without a count.
 | Goods missing | *state* | `out:missing` | 3 fuel |
 | Their cost | `asset:stock`, `asset:plant` | `equity:unidentified` | 1.50 cr |
 | Goods found | `in:found` | *state* | |
+| A ship or machine found at another place, with its cost and its wear | `held:service`, `asset:plant`, `asset:wear` | `held:service`, `asset:plant`, `asset:wear` | |
 | Money missing | *till* | `equity:unidentified` | |
 | Money found | `equity:unidentified` | *till* | |
 
@@ -728,7 +730,9 @@ Finished work can get [another purpose](../examples/book/cases/1001-another-purp
 | Goods come back to a station they left, dearer by the trips | `asset:stock`, `asset:wip` | `expense:freight` |
 | A [missing](#count) ship, facility or right is used after all: its old cost | `equity:unidentified` | `asset:plant`, `asset:right`, `asset:advance` |
 | The asset | `out:missing` | `held:service` |
-| A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
+| What it had lost by wear | `asset:wear` | `asset:plant` |
+| A ship or machine is used that [nobody saw come](#what-nobody-saw-begin). A count may have put it on a shelf | `in:found`, `held:free` | `held:service` |
+| A claim or debt gets a due date, an asset a life, a promise its amount, an uncertain result its mark, and so does a job that [nobody saw begin](#what-nobody-saw-begin) | `memo:contra` | `memo:due`, `memo:life`, `memo:open` |
 | It is settled, used up or over | `memo:due`, `memo:life`, `memo:open`, `memo:committed`, `memo:promised`, `memo:claimed`, `memo:exposed` | `memo:contra` |
 
 ## What comes back, and what goes back
@@ -1007,6 +1011,39 @@ The 8 cr of `count-1` were a guest who paid at the bar. The event has the time o
 
 What an event does not explain stays open and keeps its age. If several gaps fit alike, name the oldest ([203](../STANDARD.md)).
 
+### What nobody saw begin
+
+No event says how a ship came or when a job began, and yet an event uses it. The books find it at that moment, like goods that nobody saw come ([203](../STANDARD.md)), and go on.
+
+```mermaid
+flowchart LR
+  U["an event uses<br/>ship-1 or job-1"] --> B{{"Did it begin?"}}
+  B -- yes --> O["an ordinary event"]
+  B -- no --> W{{"Does any event<br/>say what it is?"}}
+  W -- "a ship or a machine" --> S["it is found<br/>in:found → held:service"]
+  W -- "a job, a trip or<br/>a building site" --> J["it is open from now on<br/>memo:contra → memo:open"]
+  W -- no --> R(["refused"])
+  S --> P["basis unexplained,<br/>price unknown"]
+  J --> P
+```
+
+| Some event | So it is | It is found |
+|---|---|---|
+| Sells, moves, loses or gives it away, flies `with` it, wears it, gives it a `life`, or brings it [without a time](#late-wrong-and-doubtful). One of them names its `item` | A ship or machine | Where a count had seen it, else where it is first used |
+| Its `yield` builds a `plant` | A building site | At the place and for the purpose of the first event about it |
+| Its `yield` brings goods that came in any other way than `made` | A trip | At no place. It has the purpose of the first event about it |
+| Any other `yield` of it | A job | At the place and for the purpose of the first event about it |
+
+| Then | The books show |
+|---|---|
+| The [found ship](../examples/book/cases/203-ship-nobody-saw.ndjson) is sold for 100.00 cr | A gain of 100.00 cr, "at most": one unpriced hauler left |
+| It flies, and nobody has told its `life` | No wear ([307](../STANDARD.md)) |
+| [Its receipt arrives](../examples/book/cases/203-ship-receipt.ndjson), with its time | A correction takes the finding back, and the sale gets its cost |
+| It leaves once more, although it was sold, given away or lost before | It came back unseen and is found again, unpriced |
+| 0.70 cr were paid into the found job, and it makes 10 plates | 10 unpriced plates that cost 0.70 cr. Nobody knows what else went in |
+
+An order, a contract, a right, an insurance claim or a store of goods of others is never found: nobody knows what it was about. Its `begin` is missing, and the event is refused. What you owe and what others owe you needs no `begin`. A payment above it is [unexplained](#moves-that-any-kind-can-add).
+
 ## What only a record can show
 
 An event without `evidence`, or with `"basis":"asserted"`, is somebody's word. Most of them are booked all the same: the entry is `asserted`, and a report judges with it and without it ([805](../STANDARD.md)). These are refused, because the standard says what the books show until a record comes:
@@ -1034,7 +1071,7 @@ Goods of others and rights that are there at the moment when the books begin nee
 | An amount, a price or a purpose was wrong | The event again, `revision` + 1 | One correction with the difference. If who, where or what for changed, all of it back and again |
 | It never happened, or its time or kind was wrong | `void`, and a new event | All of it back |
 | It was given up, and then its cause turns up | `void`, and the event that explains it, with `of` | All of it back, then the cause. One more correction joins the two, if the cause arrives later |
-| Nobody knows when it happened | `"effectiveMs":null` | An entry without a time, listed and in no total |
+| Nobody knows when it happened | `"effectiveMs":null` | An entry without a time, listed and in no total. Its job may have ended since, or its ship be gone: nobody knows what was there then, so the books do not ask |
 | The server does not know whether it happened | `"basis":"uncertain"` | One mark in `memo:open:uncertain`, no value |
 | Two records of one event disagree | What both support, with both in `evidence`. The rest is an event of its own, `"basis":"uncertain"` | [The sure part, and one open mark](../examples/book/cases/201-two-records.ndjson) |
 | Many small sales are alike, and nothing else touched those goods and that money in between | One event at the time of the last, with every receipt in `evidence` | [One entry. Its receipts say how many](../examples/book/cases/201-summed.ndjson) |
@@ -1099,7 +1136,10 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | Something else than a fee, a tax or freight as a charge of a purchase | `Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend` |
 | Some assets or costs with a weight and some without | `Lines without an amount need weights` |
 | Goods without a place or a lot | `Goods need a place` |
-| Goods in a lot that nobody began | `job-1 has not begun` |
+| Something for a job, a ship or an order that nobody began, and [no event says what it is](#what-nobody-saw-begin) | `job-1 has not begun` |
+| A ship that is used before the day on which it was bought | `ship-1 has not begun` |
+| A ship that is bought while it is there | `ship-1 exists already` |
+| A ship that flies after it was sold | `ship-1 is closed` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |
 | A sale to an own pilot | `pilot-1 belongs to the same books. Move goods instead of trading them` |
 | Support from somebody of your own circle | `pilot-5 belongs to your own circle. What it gives is a contribution` |

@@ -10,6 +10,7 @@ mod folk;
 mod forth;
 mod gift;
 mod issue;
+mod kin;
 mod making;
 mod money;
 mod order;

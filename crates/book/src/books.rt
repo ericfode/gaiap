@@ -28,6 +28,7 @@ pub struct Lot {
     pub shell: usize,
     pub open: bool,
     pub fed: bool,
+    pub found: bool,
     pub at: Dims,
     pub with: Sym,
     pub recipe: Sym,
@@ -35,6 +36,12 @@ pub struct Lot {
     pub worn: Worn,
     pub handed: bool,
     pub missed: Option<Missed>,
+}
+
+pub struct Hidden {
+    id: Sym,
+    lot: Lot,
+    sums: Vec<(u32, i128)>,
 }
 
 #[derive(Debug, Clone)]
@@ -167,6 +174,7 @@ pub enum Old {
 pub enum Mark {
     Cell(u32),
     Lot(Sym),
+    Kin(Sym),
     Deal(Sym, Sym),
     Came(Sym, Sym),
     Trip(Sym, Sym, When),
@@ -397,7 +405,7 @@ impl Pool {
 
 impl Lot {
     pub fn new(shell: usize, at: Dims) -> Lot {
-        Lot { shell, open: true, fed: false, at, with: NONE, recipe: NONE, life: NONE, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
+        Lot { shell, open: true, fed: false, found: false, at, with: NONE, recipe: NONE, life: NONE, worn: Worn { base: 0, residual: 0, span: 0, used: 0, charged: 0 }, handed: false, missed: None }
     }
 }
 
@@ -483,10 +491,7 @@ impl Books {
     pub fn start(&mut self, id: Sym, at: Dims, basis: Basis, strict: bool) {
         self.id = id;
         self.here = self.ports.of(at.place);
-        self.at = match self.lots.get(&at.lot) {
-            None => at,
-            Some(Lot { at: own, .. }) => Dims { place: at.place.or(own.place), purpose: at.purpose.or(own.purpose), party: at.party.or(own.party), ..at },
-        };
+        self.stand(at);
         self.basis = basis;
         self.strict = strict;
         self.moving = false;
@@ -498,6 +503,24 @@ impl Books {
         self.saved = if at.lot.is_none() { Vec::new() } else { vec![Old::Seen(Mark::Lot(at.lot))] };
         self.full = None;
         self.grow();
+    }
+
+    pub fn stand(&mut self, at: Dims) {
+        self.at = match self.lots.get(&at.lot) {
+            None => at,
+            Some(Lot { at: own, .. }) => Dims { place: at.place.or(own.place), purpose: at.purpose.or(own.purpose), party: at.party.or(own.party), ..at },
+        };
+    }
+
+    pub fn hide(&mut self, id: Sym) -> Option<Hidden> {
+        let lot = self.lots.remove(&id)?;
+        let sums = self.cells(id).into_iter().map(|cell| (cell, std::mem::take(&mut self.sums[cell as usize]))).collect();
+        Some(Hidden { id, lot, sums })
+    }
+
+    pub fn show(&mut self, hidden: Hidden) {
+        self.lots.insert(hidden.id, hidden.lot);
+        for (cell, sum) in hidden.sums { self.sums[cell as usize] = sum; }
     }
 
     pub fn room(&self) -> R<()> {

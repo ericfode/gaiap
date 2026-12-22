@@ -9,7 +9,7 @@ use crate::event::{Deed, Event};
 use crate::forth;
 use crate::gift::{give, gives, tests};
 use crate::money::{End, Sink, aim, aims, amounts, bonds, deal, feed, pair, sinks};
-use crate::plant::{install, last, leaves, level, scrap, stow, vacate};
+use crate::plant::{KEPT, install, last, leaves, level, scrap, stow, vacate};
 use crate::price::{Bid, Taker, brings, open, rest, weigh};
 use crate::shape::{Goods, Hold, Line, Price, Sort};
 use crate::trade::{bring, carry, freight, pay, place, source, till};
@@ -423,7 +423,7 @@ fn end(b: &mut Books, id: Sym) -> R<()> {
     require(b.has(purse) == 0, "").map_err(|_| format!("{} still holds escrow", b.j.text(id)))?;
     require(pots(b, id).is_empty(), "").map_err(|_| format!("{} still carries cost", b.j.text(id)))?;
     for cell in b.cells(id) {
-        if b.code(cell).starts_with("memo:") && b.code(cell) != "memo:contra" { b.set(cell, 0)?; }
+        if b.code(cell).starts_with("memo:") && !KEPT.contains(&b.code(cell)) { b.set(cell, 0)?; }
     }
     if !lot.with.is_none() { mark(b, BUSY, Dims { lot: lot.with, ..lot.at }, false)?; }
     b.put(id, Lot { open: false, ..lot });

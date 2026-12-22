@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
-use crate::books::{Books, Old, Step};
+use crate::books::{Books, Hidden, Mark, Old, Step};
 use crate::event::Event;
 use crate::issue::{Issue, change};
+use crate::kin::{self, Kin};
 use crate::order::{Moment, Queue, turn};
 use crate::trail::Trail;
 use crate::words::KINDS;
@@ -38,13 +39,23 @@ pub struct Fold<'a> {
     owner: BTreeMap<Sym, usize>,
     applied: Vec<Applied>,
     held: BTreeMap<usize, String>,
+    tellers: BTreeMap<Sym, BTreeSet<usize>>,
+    sought: BTreeMap<Sym, (u64, Option<Kin>)>,
+    waits: BTreeMap<String, (usize, String)>,
+}
+
+struct Search {
+    lot: Sym,
+    time: Option<u64>,
+    kin: Option<Kin>,
+    unseen: bool,
 }
 
 pub fn run(books: Books, events: &[Event]) -> R<Books> {
     let mut order: Vec<usize> = (0..events.len()).collect();
     order.sort_by_key(|i| (events[*i].admitted, events[*i].effective, events[*i].revision, books.j.text(events[*i].id).to_string()));
     let mut fold = Fold { books, chains: Vec::new(), events, issue: Issue::new(), times: BTreeMap::new(), owner: BTreeMap::new(),
-        applied: Vec::new(), held: BTreeMap::new() };
+        applied: Vec::new(), held: BTreeMap::new(), tellers: BTreeMap::new(), sought: BTreeMap::new(), waits: BTreeMap::new() };
     let mut at = 0;
     while at < order.len() {
         let now = events[order[at]].admitted;
@@ -59,44 +70,65 @@ pub fn run(books: Books, events: &[Event]) -> R<Books> {
 
 impl<'a> Fold<'a> {
     fn batch(&mut self, new: &[usize], now: u64) -> R<()> {
-        let mut since = u64::MAX;
-        let mut timeless = BTreeMap::new();
+        let (mut since, mut told) = (u64::MAX, Vec::new());
         for i in new {
             let e = &self.events[*i];
             let mut chain = self.chains.len();
+            let mut lots = kin::told(e);
             if e.corrects.is_none() {
                 if let Some(time) = e.effective { self.times.entry(time).or_insert_with(Vec::new).push(chain); }
                 self.chains.push(Chain { own: chain, event: *i, fresh: true, booked: Vec::new(), at: NOWHERE, entry: NONE, revision: 0 });
             } else {
                 chain = self.owner.get(&e.corrects).copied().ok_or_else(|| "The corrected event is missing".to_string())?;
+                lots.extend(kin::told(self.event(chain)));
                 self.chains[chain].event = *i;
                 self.chains[chain].fresh = true;
             }
             self.owner.insert(e.id, chain);
+            for lot in lots {
+                self.tellers.entry(lot).or_insert_with(BTreeSet::new).insert(chain);
+                let known = self.sought.get(&lot).and_then(|(_, known)| known.as_ref());
+                if !e.corrects.is_none() || !known.is_some_and(|known| known.settled(&self.books.j, e, lot)) { told.push((chain, lot)); }
+            }
             match e.effective {
                 Some(time) => since = since.min(time),
-                None => { timeless.insert(self.books.j.text(e.root).to_string(), chain); }
+                None => { self.waits.insert(self.books.j.text(e.root).to_string(), (chain, String::new())); }
             }
         }
         self.books.dawn = self.times.keys().next().copied();
+        let mut news = Vec::new();
+        for (chain, lot) in told {
+            let Some((time, old)) = self.sought.get(&lot) else { continue };
+            let new = self.kin(lot);
+            if *old == new { continue; }
+            since = since.min(*time);
+            news.push((chain, lot, old.as_ref().zip(new.as_ref()).is_some_and(|(old, new)| old.alike(new))));
+        }
+        for (_, lot, _) in &news { self.sought.remove(lot); }
         let known = self.rewind(since);
         let first = self.applied.len();
         let times: Vec<u64> = self.times.range(since..).map(|(time, _)| *time).collect();
         for time in times { self.instant(time)?; }
-        self.publish(first, known, now)?;
-        for chain in timeless.values() { self.aside(*chain)?; }
+        self.publish(first, known, now, &news)?;
+        for (root, (chain, _)) in std::mem::take(&mut self.waits) {
+            if let Err(why) = self.aside(chain) { self.waits.insert(root, (chain, why)); }
+        }
         Ok(())
     }
 
     fn aside(&mut self, chain: usize) -> R<()> {
         let e = self.event(chain);
-        self.attempt(chain, false, false).map_err(|why| format!("{}: {why}", self.books.j.text(e.id)))?;
+        let shut = |lot: &Sym| self.books.lot(*lot).is_some_and(|lot| !lot.open);
+        let away: Vec<Sym> = kin::begun(e).into_iter().chain(kin::used(&self.books.j, e).into_iter().map(|(lot, _)| lot).filter(shut)).collect();
+        let hidden: Vec<Hidden> = away.into_iter().filter_map(|lot| self.books.hide(lot)).collect();
+        let mut done = self.attempt(chain, false, false);
         self.books.watched.clear();
-        if let Some(last) = self.applied.pop() {
+        if let Some(last) = if done.is_ok() { self.applied.pop() } else { None } {
             self.books.undo(&last.steps, &last.saved);
-            self.issue.entry(&mut self.books.j, e, &mut self.chains[chain], last.at, last.steps)?;
+            done = self.issue.entry(&mut self.books.j, e, &mut self.chains[chain], last.at, last.steps);
         }
-        Ok(())
+        for lot in hidden { self.books.show(lot); }
+        done
     }
 
     fn rewind(&mut self, since: u64) -> Known {
@@ -147,6 +179,38 @@ impl<'a> Fold<'a> {
 
     fn event(&self, chain: usize) -> &'a Event { &self.events[self.chains[chain].event] }
 
+    fn kin(&self, lot: Sym) -> Option<Kin> {
+        let mut events: Vec<&Event> = self.tellers.get(&lot)?.iter().map(|chain| self.event(*chain)).collect();
+        events.sort_by_key(|e| (e.effective, self.books.j.text(e.root).to_string()));
+        kin::kin(&self.books.j, lot, &events)
+    }
+
+    fn search(&self, events: &[&Event]) -> Vec<Search> {
+        let begun: BTreeSet<Sym> = if events.len() > 1 { events.iter().flat_map(|e| kin::begun(e)).collect() } else { BTreeSet::new() };
+        let (mut out, mut seen) = (Vec::new(), begun);
+        for e in events {
+            for (lot, _) in kin::used(&self.books.j, e) {
+                let known = self.books.lot(lot);
+                if known.is_some_and(|lot| lot.open) || !seen.insert(lot) { continue; }
+                let kin = self.kin(lot);
+                let leaves = events.iter().any(|e| kin::leaves(&self.books.j, e, lot));
+                let unseen = kin.as_ref().is_some_and(|kin| kin.unseen(known.is_some(), leaves, e.effective));
+                out.push(Search { lot, time: e.effective, kin, unseen });
+            }
+        }
+        out
+    }
+
+    fn unseen(&mut self, events: &[&Event]) -> Vec<(Sym, Kin)> {
+        let searches = self.search(events);
+        for search in &searches {
+            let Some(time) = search.time else { continue };
+            let since = self.sought.get(&search.lot).map(|old| old.0.min(time)).unwrap_or(time);
+            self.sought.insert(search.lot, (since, search.kin.clone()));
+        }
+        found(searches)
+    }
+
     fn alone(&mut self, chain: usize) {
         match self.attempt(chain, true, false).or_else(|_| self.attempt(chain, false, false)) {
             Ok(()) => { self.held.remove(&chain); }
@@ -156,7 +220,8 @@ impl<'a> Fold<'a> {
 
     fn together(&mut self, group: Vec<usize>) {
         let events: Vec<&Event> = group.iter().map(|c| self.event(*c)).collect();
-        let moment = Moment::new(&self.books, &events);
+        let unseen = self.unseen(&events);
+        let moment = Moment::new(&self.books, &events, &unseen);
         let ties = events.iter().map(|e| moment.ties(e)).collect();
         let wishes = moment.wishes;
         self.books.wishes = wishes;
@@ -190,12 +255,13 @@ impl<'a> Fold<'a> {
 
     fn attempt(&mut self, chain: usize, strict: bool, looped: bool) -> R<()> {
         let e = self.event(chain);
+        let unseen = if strict || e.deed.doubt { Vec::new() } else { self.unseen(&[e]) };
         let basis = e.deed.basis.unwrap_or(if e.evidence.is_empty() { Basis::Asserted } else { Basis::Observed });
         self.books.start(e.root, e.at, basis, strict);
         self.books.looped = looped;
         self.books.proven = e.deed.proven;
         self.books.late = e.deed.given_up;
-        let done = act(&mut self.books, e).and_then(|_| self.books.room());
+        let done = act(&mut self.books, e, &unseen).and_then(|_| self.books.room());
         let steps = std::mem::take(&mut self.books.steps);
         let saved = std::mem::take(&mut self.books.saved);
         if let Err(why) = done {
@@ -206,10 +272,10 @@ impl<'a> Fold<'a> {
         Ok(())
     }
 
-    fn publish(&mut self, first: usize, known: Known, now: u64) -> R<()> {
+    fn publish(&mut self, first: usize, known: Known, now: u64, news: &[(usize, Sym, bool)]) -> R<()> {
         self.issue.open(now);
         let stirred = self.stirred(first);
-        if !known.is_empty() || !stirred.is_empty() { self.issue.trail = self.trace(first, &stirred, &known, now); }
+        if !known.is_empty() || !stirred.is_empty() { self.issue.trail = self.trace(first, &stirred, &known, now, news); }
         let mut done = BTreeSet::new();
         for at in stirred.into_iter().chain(first..self.applied.len()) {
             let chain = self.applied[at].chain;
@@ -224,13 +290,14 @@ impl<'a> Fold<'a> {
         self.issue.join(&mut self.books.j, self.events, &mut self.chains)
     }
 
-    fn trace(&self, first: usize, stirred: &[usize], known: &Known, now: u64) -> Trail {
+    fn trace(&self, first: usize, stirred: &[usize], known: &Known, now: u64, news: &[(usize, Sym, bool)]) -> Trail {
         let (mut trail, none) = (Trail::new(), Applied { chain: 0, at: NOWHERE, steps: Vec::new(), saved: Vec::new() });
         let here: BTreeSet<usize> = self.applied[first..].iter().map(|a| a.chain).collect();
         let gone = known.keys().filter(|chain| !here.contains(chain)).map(|chain| (*chain, &none));
         let mut rows: Vec<(usize, &Applied)> = gone.chain(self.applied[first..].iter().map(|a| (a.chain, a))).collect();
         let old = |chain: usize| self.event(chain).admitted != now;
         rows.sort_by_key(|(chain, _)| (self.event(*chain).effective, old(*chain)));
+        for (chain, lot, alike) in news { if !alike { trail.tell(self.event(*chain), true, vec![Mark::Kin(*lot)]); } }
         for (chain, a) in rows { self.compare(&mut trail, chain, a, known.get(&chain).unwrap_or(&none), old(chain)); }
         for chain in stirred.iter().map(|at| self.applied[*at].chain).chain(here).filter(|chain| old(*chain)) { trail.lend(chain, self.event(chain).root); }
         trail
@@ -256,20 +323,28 @@ impl<'a> Fold<'a> {
 
     fn settled(&self) -> R<()> {
         let rank = |chain: &usize| (self.event(*chain).effective, turn(self.event(*chain)));
-        let Some(least) = self.held.keys().map(rank).min() else { return Ok(()) };
+        let Some(least) = self.held.keys().map(rank).min() else {
+            let Some((chain, why)) = self.waits.values().next() else { return Ok(()) };
+            return Err(format!("{}: {why}", self.books.j.text(self.event(*chain).id)));
+        };
         let group: Vec<usize> = self.held.keys().copied().filter(|chain| rank(chain) == least).collect();
         let events: Vec<&Event> = group.iter().map(|chain| self.event(*chain)).collect();
-        let moment = Moment::new(&self.books, &events);
+        let moment = Moment::new(&self.books, &events, &found(self.search(&events)));
         let mut queue = Queue::new(group.clone(), events.iter().map(|e| moment.ties(e)).collect());
         let first = queue.next().or_else(|| queue.circle().first().copied()).unwrap_or(0);
         Err(format!("{}: {}", self.books.j.text(events[first].id), self.held.get(&group[first]).cloned().unwrap_or_default()))
     }
 }
 
-fn act(b: &mut Books, e: &Event) -> R<()> {
+fn found(searches: Vec<Search>) -> Vec<(Sym, Kin)> {
+    searches.into_iter().filter(|search| search.unseen).filter_map(|search| search.kin.map(|kin| (search.lot, kin))).collect()
+}
+
+fn act(b: &mut Books, e: &Event, unseen: &[(Sym, Kin)]) -> R<()> {
     if e.deed.doubt { return facts::doubt(b, e.root); }
     if !e.told { folk::fair(b, e)?; }
     if !["count", "gap", "post"].contains(&KINDS[e.kind].name) { plant::wake(b, e)?; }
+    plant::emerge(b, e, unseen)?;
     match KINDS[e.kind].name {
         "open" => trade::open(b, e)?,
         "begin" => making::begin(b, e)?,

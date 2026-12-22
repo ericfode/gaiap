@@ -5,6 +5,7 @@ use ledger::policy::Pools;
 use tally::split;
 use crate::books::{Books, Spot, Want, Wish, spot};
 use crate::event::Event;
+use crate::kin::{Kin, fresh};
 use crate::money::{GIVERS, GIVES};
 use crate::shape::{Goods, Hold, Line, Plant, Sort};
 use crate::words::{ASIDE, CUSTODY, KINDS, PLANT, RIGHT, SHELLS, shell};
@@ -163,7 +164,7 @@ pub fn turn(e: &Event) -> u8 {
 }
 
 impl<'a> Moment<'a> {
-    pub fn new(books: &'a Books, events: &[&Event]) -> Moment<'a> {
+    pub fn new(books: &'a Books, events: &[&Event], unseen: &[(Sym, Kin)]) -> Moment<'a> {
         let (mut berths, mut aboard) = (BTreeMap::new(), BTreeMap::new());
         let events: Vec<&Event> = events.iter().copied().filter(|e| !e.deed.doubt).collect();
         for e in &events {
@@ -178,6 +179,7 @@ impl<'a> Moment<'a> {
             if !fresh(KINDS[e.kind].name) { continue; }
             for p in &d.plant { berths.insert(p.lot, Berth { shell: PLANT, at: Dims { place: berthed(e, p), item: p.goods.item, ..NOWHERE } }); }
         }
+        for (lot, kin) in unseen.iter().filter(|(lot, _)| books.lot(*lot).is_none()) { berths.entry(*lot).or_insert(Berth { shell: kin.shell, at: kin.at }); }
         let mut moment = Moment { wishes: Vec::new(), books, berths, aboard, fed: BTreeSet::new(), wished: BTreeMap::new() };
         let fed: BTreeSet<Well> = events.iter().flat_map(|e| moment.deals(e).0).collect();
         moment.fed = fed;
@@ -392,8 +394,6 @@ impl<'a> Moment<'a> {
         fresh.or(known.map(|lot| Berth { shell: lot.shell, at: lot.at }))
     }
 }
-
-fn fresh(kind: &str) -> bool { ["open", "buy", "gain", "yield"].contains(&kind) }
 
 fn berthed(e: &Event, p: &Plant) -> Sym { p.goods.own.place.or(e.deed.to.map(|hold| hold.place).unwrap_or(NONE)).or(e.at.place) }
 

@@ -156,6 +156,22 @@
   "cr equity:opening": "-14000",
   "cr equity:unidentified place=wallet:pilot-1": "-46000"
  },
+ "203-ship-nobody-saw": {
+  "cr asset:cash place=treasury": "20000",
+  "cr equity:opening": "-10000",
+  "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": "-10000",
+  "item:hauler in:found place=aurora lot=ship-1": "-1",
+  "item:hauler out:sold place=aurora lot=ship-1 party=vega": "1",
+  "unpriced:hauler in:found place=aurora lot=ship-1": "-1",
+  "unpriced:hauler out:sold place=aurora lot=ship-1 party=vega": "1"
+ },
+ "203-ship-receipt": {
+  "cr asset:cash place=treasury": "12000",
+  "cr equity:opening": "-10000",
+  "cr revenue:gain place=aurora item=hauler lot=ship-1 party=vega": "-2000",
+  "item:hauler in:bought place=aurora lot=ship-1 party=kestrel": "-1",
+  "item:hauler out:sold place=aurora lot=ship-1 party=vega": "1"
+ },
  "204-late-receipt": {
   "cr asset:cash place=treasury": "14900",
   "cr equity:opening": "-14000",
