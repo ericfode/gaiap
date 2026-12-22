@@ -2813,6 +2813,13 @@ class Examples(Text):
         self.has("1110", f'"{parts["Verified"]} of {line} cr of sales are verified')
         inside = 12
         self.has("1106", f"With {inside} cr sold between members the files would allow {least} − {inside} = {least - inside} to {greatest} − {inside} = {greatest - inside} cr.")
+        for stated in range(0, 12):
+            for low in range(0, 12):
+                for high in [None, *range(low, 14)]:
+                    found = split(stated, low, high)
+                    real = [min(stated, amount) for amount in range(low, 40 if high is None else high + 1)]
+                    self.assertEqual(sum(found.values()), stated)
+                    self.assertEqual((min(real), max(real)), (found["Verified"], stated - found["Contradicted"]))
 
     def test_1106_a_price_that_was_left_out(self):
         plates, cost, paid, traded = 10, 8000, 360, 30
@@ -2821,13 +2828,6 @@ class Examples(Text):
         self.has("1106", "Look for prices that were left out, too. The list of fills shows what others paid ([403] (12)).")
         self.has("1106", f"Lantern calls {plates} plates that cost {cr(cost)} cr \"price not tested\", so its result shows no loss. The list shows that Vega paid {cr(paid)} cr each for {traded} plates at the same station an hour before the close. "
                  f"{cr(cost)} − {plates} × {cr(paid)} = {cr(loss)} cr should have been written off.")
-        for stated in range(0, 12):
-            for low in range(0, 12):
-                for high in [None, *range(low, 14)]:
-                    found = split(stated, low, high)
-                    real = [min(stated, amount) for amount in range(low, 40 if high is None else high + 1)]
-                    self.assertEqual(sum(found.values()), stated)
-                    self.assertEqual((min(real), max(real)), (found["Verified"], stated - found["Contradicted"]))
 
     def test_1107_sample(self):
         part, miss = Fraction(5, 100), Fraction(5, 100)
