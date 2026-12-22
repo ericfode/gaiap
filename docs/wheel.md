@@ -169,7 +169,7 @@ flowchart LR
 |---|---|
 | Leaks | Losses, fees, tolls, tax, gaps, and additions that stood idle, for each turn |
 | Loops | For each good that we make and use ourselves: made ÷ used, what was bought beside it and at which price, and how many units one unit of it brings back. The weakest first |
-| Target | Credits above the reserve and above what `keep` still needs. What is missing for the price, with what the reserve lacks. How many turns that takes at the present speed. A projection |
+| Target | Credits above the reserve and above what `keep` still needs. What is missing for the price, with what reserve and shelves lack. How many turns that takes at the present speed. A projection |
 | Lots | Each ship, module and station that was added: its price, its hours, and what all turns since then left more than the turn in which it came into use |
 
 ## Borders and rounding

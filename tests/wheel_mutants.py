@@ -85,11 +85,10 @@ MUTANTS = (
 )
 
 
-def run(folder, *words):
-    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, capture_output=True)
 
 
-def refused(folder, words, module, old, new):
+def tried(folder, words, module, old, new):
     path = folder / f"crates/wheel/src/{module}.rt"
     text = path.read_text()
     if text.count(old) != 1:
@@ -98,23 +97,25 @@ def refused(folder, words, module, old, new):
     built = run(folder, "tc", "build")
     if built.returncode:
         sys.exit(f"{words}: {built.stderr}")
-    tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap", "20")
-    proven = module != "laws" or run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
+    tested = run(folder, sys.executable, "-B", "tests/wheel.py", "build/inside/gaiap")
+    proven = module == "laws" and run(folder, "tc", "trial", "wheel", "--only", "laws-").returncode == 0
     path.write_text(text)
-    return tested.returncode != 0 and not (module == "laws" and proven), ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)} or re.findall(r"^(?:FAIL|ERROR): (\w+)", tested.stderr, re.M)))
+    return tested.returncode == 0, proven, ", ".join(sorted({case or "a random week" for case, _ in re.findall(r"case='([^']+)'|(seed)=", tested.stderr)} or re.findall(r"^(?:FAIL|ERROR): (\w+)", tested.stderr, re.M)))
 
 
 if __name__ == "__main__":
     part, parts = map(int, (sys.argv[1] if sys.argv[1:] else "1/1").split("/"))
     with tempfile.TemporaryDirectory() as home:
         folder = Path(home) / "gaiap"
-        for name in ("crates", "toolchain", "tests", "examples"):
+        for name in ("crates", "toolchain", "tests", "examples", "docs"):
             shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "crates.toml", folder)
         run(folder, "git", "init", "-q")
-        seen = [refused(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[0]]
+        if tried(folder, "nothing", "laws", "pub enum Verdict", "pub enum Verdict")[:2] != (True, True):
+            sys.exit("The program as it is does not pass its own tests and proofs")
+        seen = []
         for mutant in MUTANTS[part - 1::parts]:
-            fine, cases = refused(folder, *mutant)
-            seen.append(not fine)
-            print("ok  " if fine else "FAIL", f"{mutant[0]}: {cases}", flush=True)
+            passed, proven, cases = tried(folder, *mutant)
+            seen.append(passed or proven)
+            print("FAIL" if seen[-1] else "ok  ", f"{mutant[0]}: {cases}", flush=True)
     sys.exit(any(seen))

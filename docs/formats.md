@@ -449,7 +449,7 @@ The share is never smaller than the amount. If so much came back that less than 
 | Beside the turns | Holds |
 |---|---|
 | `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
-| `target` | `title`, `price`, `saved`: credits above the reserve and after the `refill` of `policy.keep`, below zero while the reserve is not full, `missing` = `price` − `saved`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
+| `target` | `title`, `price`, `saved`: credits above the reserve and after the `refill` of `policy.keep`, below zero while they do not cover both, `missing` = `price` − `saved`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
 | `lots` | Each ship, module or station added: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
 
 ## gaiap-verdict/1
