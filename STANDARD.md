@@ -167,7 +167,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 10. When two groups become one, sentence 6 holds for everyone who joins.
 11. If most of its pilots came from one other group in the same epoch, the report names that group, its last report and what it still owed.
 12. A report about a part of a group says so in its first line. It treats the rest of the group as `related`, and prints the result and the net assets of the whole beside its own.
-13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. With that side of them the group deals as with a related party. Everything else is the group's, whether it went well or badly. Print the number and the sum of the private deals.
+13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. Everything else is the group's, whether it went well or badly. The private side of a pilot is a related party: its money in a wallet of the group is a deposit ([310]), and its goods in a store of the group are held for others ([102]). Print the number and the sum of the private deals.
 
 | Kind | Who | Dealings with them |
 |---|---|---|
@@ -815,7 +815,7 @@ flowchart LR
 1. Queued goods and fees are only set aside. Each run that starts moves its share into work in progress.
 2. The products of a run take over its cost. With several products, share by [403.1]. They also take over the largest unpriced share among the inputs, rounded up to whole units.
 3. Costs that run whether or not the facility works are charged per normal run: fixed cost ÷ normal runs. The rest is idle capacity, a cost of the period. If more runs were done than normal, divide by the runs done.
-4. The number of normal runs stands in the policy, with a date and a reason. It is never below the average of the last three periods ([806] (6)), rounded up. Without it, all fixed cost is upkeep of the period and none goes into goods.
+4. The number of normal runs stands in the policy, with a date and a reason. It is never below the average of the periods before, up to three of them ([806] (6)), rounded up. Without it, all fixed cost is upkeep of the period and none goes into goods.
 5. Loss that the recipe already includes is part of the cost. Anything used beyond the recipe is waste.
 6. What a cancellation gives back returns at its cost. What it does not give back is waste.
 7. A forecast never makes stock. A job that is not finished at the close is work in progress, with its age ([318]).
