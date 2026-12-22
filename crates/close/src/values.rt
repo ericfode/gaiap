@@ -23,6 +23,7 @@ pub struct Offer<'a> {
     pub stale: bool,
     pub used: i128,
     pub net: i128,
+    kept: [i128; 2],
     pub left: i128,
 }
 
@@ -105,6 +106,8 @@ pub fn sell(bids: &[Offer], taken: &[i128], rates: &Rates, lies: impl Fn(&str) -
     out
 }
 
+fn more(a: [i128; 2], b: [i128; 2]) -> Ordering { (a[0] / a[1]).cmp(&(b[0] / b[1])).then((a[0] % a[1] * b[1]).cmp(&(b[0] % b[1] * a[1]))) }
+
 pub fn draw(bids: &mut [Offer], units: i128) -> Vec<i128> {
     let mut rest = units.max(0);
     bids.iter_mut().map(|bid| {
@@ -125,7 +128,7 @@ fn quoted<'a>(f: &Frame<'a>, now: &View, side: &str) -> Vec<Offer<'a>> {
         *nearest = near.min(*nearest);
     }
     known().filter(|quote| best.get(&(quote.item.as_str(), quote.place.as_str())).is_some_and(|near| near.1 == quote.at))
-        .map(|quote| Offer { quote, stale: quote.at.abs_diff(end) > f.p.limits.fresh, used: 0, net: quote.price as i128, left: 0 }).collect()
+        .map(|quote| Offer { quote, stale: quote.at.abs_diff(end) > f.p.limits.fresh, used: 0, net: quote.price as i128, kept: [quote.price as i128, 1], left: 0 }).collect()
 }
 
 pub fn dearest(worths: &[Worth], item: &str, units: i128) -> Option<i128> {
@@ -300,10 +303,10 @@ impl<'a> Worth<'a> {
 
     fn walk(&mut self, rates: &Rates) {
         for bid in self.bids.iter_mut() {
-            if let Some(rate) = rates.get(bid.quote.place.as_str()) { bid.net -= rate.charge(bid.net); }
+            if let Some(rate) = rates.get(bid.quote.place.as_str()) { (bid.net, bid.kept) = (bid.net - rate.charge(bid.net), rate.kept(bid.net)); }
             bid.left = bid.depth();
         }
-        self.bids.sort_by(|a, b| (b.net, &a.quote.place, b.quote.price, a.quote.depth).cmp(&(a.net, &b.quote.place, a.quote.price, b.quote.depth)));
+        self.bids.sort_by(|a, b| more(b.kept, a.kept).then_with(|| (&a.quote.place, b.quote.price, a.quote.depth).cmp(&(&b.quote.place, a.quote.price, b.quote.depth))));
         self.asks.sort_by(|a, b| (a.quote.price, &a.quote.place, a.quote.depth).cmp(&(b.quote.price, &b.quote.place, b.quote.depth)));
         self.pools.sort_by(|a, b| a.dearer(b));
         let taken = draw(&mut self.bids, self.free);

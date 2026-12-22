@@ -57,7 +57,11 @@ fn charged(f: &Frame, at: usize, links: &[usize]) -> Vec<Rate> {
 }
 
 impl Rate {
-    pub fn charge(&self, amount: i128) -> i128 { share(amount, (self.fee + self.tax).max(0).min(self.sold), self.sold) }
+    fn paid(&self) -> i128 { (self.fee + self.tax).max(0).min(self.sold) }
+
+    pub fn charge(&self, amount: i128) -> i128 { share(amount, self.paid(), self.sold) }
+
+    pub fn kept(&self, price: i128) -> [i128; 2] { [price * (self.sold - self.paid()), self.sold] }
 
     fn show(&self, f: &Frame) -> J {
         let mut row = vec![("place", maybe(f.j, self.place)), ("atMs", clock(self.at)), ("sold", big(self.sold)), ("fee", big(self.fee)), ("tax", big(self.tax))];

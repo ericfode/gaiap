@@ -992,7 +992,7 @@ class Close:
             for q in self.quotes(side):
                 items.setdefault(q["item"], fresh())[side + "s"].append(q)
         for item, w in items.items():
-            w["bids"] = sorted(w["bids"], key=lambda q: (-self.left_of(q), q["place"], -int(q["price"])))
+            w["bids"] = sorted(w["bids"], key=lambda q: (-self.kept_of(q), q["place"], -int(q["price"])))
             loose = {place: sum(self.now.last[c] for c in cells if of(c).code == "held:free" and real(c)) for (name, place), cells in self.piles().items() if name == item}
             w["used"] = [n for _, n in self.fill([[q, self.depth(q)] for q in w["bids"]], max(w["free"], 0))]
             w["loose"] = self.brings(zip(w["bids"], w["used"]), loose)
@@ -1087,6 +1087,10 @@ class Close:
             wanted -= part
             out.append((level[0], part))
         return out
+
+    def kept_of(self, q):
+        rate = self.tariffs().get(q["place"])
+        return int(q["price"]) * (1 - fractions.Fraction(rate["paid"], rate["sold"]) if rate else 1)
 
     def left_of(self, q):
         rate = self.tariffs().get(q["place"])

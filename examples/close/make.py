@@ -909,7 +909,13 @@ def bid_less_fee():
     best = {"rates/aurora/sold": 500, "rates/aurora/fee": 100, "rates/borealis/sold": 900, "rates/borealis/fee": 0, "values/plate/bids/0/place": "borealis", "values/plate/bids/0/net": 900,
             "values/plate/bids/1/place": "aurora", "values/plate/bids/1/net": 1000 - 200, "values/plate/covered": 10, "values/plate/charges": 6 * 200, "values/plate/brings": 4 * 900 + 6 * 800,
             "values/plate/travels": 4, "values/plate/atMost": True, "values/plate/impairment": 0}
+    many = [entry("open", "open", 0, cash(100000) + stock("plate", 1000, 700000, "quarry") + stock("gas", 10, 1000, "quarry")), entry("sold", "sell", DAY, [
+        mv(10000, "cr", "revenue:goods item=gas", "asset:cash place=treasury"), mv(1000, "cr", "asset:cash place=treasury", "expense:fee item=gas"),
+        mv(1000, "cr", "asset:stock item=gas", "expense:goods item=gas", "allocated"), mv(10, "item:gas", "held:free", "out:sold")], place="quarry", party="kestrel")]
+    nearly = {"rates/quarry/sold": 10000, "rates/quarry/fee": 1000, "values/plate/bids/0/place": "quarry", "values/plate/bids/0/net": 718 - 72, "values/plate/bids/1/place": "borealis", "values/plate/bids/1/net": 646,
+              "values/plate/charges": 71800, "values/plate/brings": 718000 - 71800, "values/plate/impairment": 700000 - 646200}
     return [("", same_place, rules(quote("plate", "aurora", "bid", 820, 10, 6)), here), ("elsewhere", elsewhere, rules(quote("plate", "aurora", "bid", 900, 10, 6)), there),
+            ("nearly-as-good", many, rules(quote("plate", "quarry", "bid", 718, 1000, 6), quote("plate", "borealis", "bid", 646, 1000, 6)), nearly),
             ("best-after-fee", dear, rules(quote("plate", "aurora", "bid", 1000, 20, 6), quote("plate", "borealis", "bid", 900, 4, 6)), best)]
 
 

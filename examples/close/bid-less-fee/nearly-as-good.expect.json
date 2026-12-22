@@ -1,0 +1,14 @@
+{
+ "journal": "nearly-as-good.journal.ndjson",
+ "values": {
+  "rates/quarry/sold": "10000",
+  "rates/quarry/fee": "1000",
+  "values/plate/bids/0/place": "quarry",
+  "values/plate/bids/0/net": "646",
+  "values/plate/bids/1/place": "borealis",
+  "values/plate/bids/1/net": "646",
+  "values/plate/charges": "71800",
+  "values/plate/brings": "646200",
+  "values/plate/impairment": "53800"
+ }
+}
