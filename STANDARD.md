@@ -2150,7 +2150,7 @@ flowchart TD
 | Missing or stale count | 0 units are there | The last count and all that came in since are there |
 | Stock whose price nobody tested ([306]) | Nobody buys it, so it is worth nothing. The result stays | It is worth its cost |
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
-| Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
+| Thing still held for use that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
 | What a related or unknown party paid within the idle limit ([318]) before the end: all that it paid in, and of a price what is above the independent one ([403]) | It was a loan, and the group owes it back. The result stays: its third answer leaves the deal out | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |

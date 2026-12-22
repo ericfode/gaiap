@@ -15,8 +15,8 @@ flowchart LR
 
 | Status | Means | Count |
 |---|---|---:|
-| settled | The text decides, and nothing else is missing | 407 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 15 |
+| settled | The text decides, and nothing else is missing | 409 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 13 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
@@ -334,7 +334,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T13 | A leader shows ore of the group as held for Vega, so nobody asks for a share of it | Members | Goods are held for others only if a record shows whose they are. If not, they are found | [102], [203] | settled |
 | T14 | Each week a third of the fuel receipts comes a day after the cutoff. Every week looks good, and the corrections stand further down | Lender | If corrections repeat, this week is at worst corrected like the last one | [805], [602] | settled, needs code |
 | T15 | A raid, a fine, missing goods, a write-off: each week something else is lost, and each time it is called one-time | Buyer of shares | Costs whose lines do not repeat are tested together | [602] | settled |
-| T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled, needs code |
+| T16 | The ship comes back from the friend on the eighth day, for 500 cr. The debts seem covered | Lender | The gain is a deal with a friend, and at worst the ship is worth its independent price | [805], [317] | settled |
 | T17 | A friend buys on the last day and promises to pay, or keeps plates of the group. The report shows a gain and sound assets | Lender | At worst a friend neither pays nor gives back | [805], [317] | settled |
 | T18 | On the last day a friend pays in 500 cr, and two days later gets it back. The debts seem covered | Lender | What goes back within the idle limit was a loan. At worst all that friends paid in so late goes back | [312], [805] | settled |
 | T19 | The policy calls every friend `independent`, and no test for friends applies | Lender | Nobody is independent without a record that shows it | [101] | settled, needs a format |
@@ -585,7 +585,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D71 | A claim on a friend that is given up, `book` | A cost. A gift of the claim is refused | The same, since e5c53e3 | [310], [312] | settled |
 | D72 | Receipts that come late every week, `close` | At worst this period is corrected like the last one, if corrections repeat | The answer stays a plain yes, and the corrections stand on their own line | [805], [602] | settled, needs code |
 | D73 | Costs that never fall on the same line twice, `close` | Tested together too | The same, since 8226ed2, with the lines that were added up | [602] | settled |
-| D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The list of friends shows what it cost too much, and the answer stays a plain yes | [805], [601] | settled, needs code |
+| D74 | A thing that a friend sold above the independent price, `close` | At worst worth that price. It can turn "are the assets worth at least the debts" | The same, since fa8b990 | [805], [601] | settled |
 | D75 | What a related or unknown party owes the group or holds for it, `close` | At worst it never comes, and a sale of this period that it comes from brought nothing | The same, since 82c0324 | [805], [601] | settled |
 | D76 | What a friend paid in shortly before the end, `close` | At worst it was a loan and goes back | The same, since 82c0324 | [805], [312] | settled |
 | D77 | What a friend paid in and got back within the idle limit, `book` | A loan from the start, so a debt at a close in between | The same, since e5c53e3 | [312], [318] | settled |

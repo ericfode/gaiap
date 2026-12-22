@@ -2173,6 +2173,7 @@ class Examples(Text):
 
     def test_805_back_on_the_eighth_day(self):
         cost, sold, back, ask = 80, 500, 500, 90
+        self.row("805", "Thing still held for use that a related party sold above the independent price ([403])", "It is worth that price, or nothing if there is none", "It is worth what was paid")
         self.has("805", f"A friend buys a hauler that cost {cost} cr for {sold} cr, and sells it back for {back} cr after the limit of [317] (6). The gain of {sold} − {cost} = {sold - cost} cr is a deal with a friend. "
                  f"Vega asks {ask} cr for such a ship. At worst the assets are {back} − {ask} = {back - ask} cr lower.")
 

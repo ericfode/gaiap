@@ -1248,6 +1248,19 @@ class Reports(Books):
         said = self.answer("solvent")
         self.settles("D74", [int(said["low"]), said["firm"]], [cr(1000 + 500 - 1300 - 410), False])
 
+    def test_805_dear_plates(self):
+        self.says(805, "| Thing still held for use that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none |")
+        first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 700, lot="loan-1", party="vega")]})
+        rows = [first, buy("b", DAY, "plate", 20, 400, party="pilot-5"), use("u", 2 * DAY, "plate", 10, "supplies"),
+                count("c", 7 * DAY, 600), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
+        asked, wanted = quote("plate", "ask", 8, 20, DAY), quote("plate", "bid", 6, 10, 7 * DAY)
+        found = {}
+        for word, quotes in (("supply", [asked]), ("sale", [asked, wanted]), ("sale", [asked])):
+            self.close(*rows, quotes=quotes, uses=[{"item": "plate", "place": "aurora", "designation": word}])
+            found[word, len(quotes)] = [int(self.answer("solvent")[end]) for end in ("low", "value")]
+        value = 600 + 10 * 20 - 700
+        self.assertEqual(found, {("supply", 1): [cr(value - 10 * (20 - 8)), cr(value)], ("sale", 2): [cr(value - 10 * (20 - 6)), cr(value)], ("sale", 1): [cr(value - 10 * 20), cr(value)]})
+
     def test_805_sold_on_the_last_day(self):
         self.says(805, "At worst nobody pays: the gain becomes 420 − 500 = −80 cr, and the assets are 500 cr lower.")
         first = event("start", "open", 0, {"balances": [cash(1000), line("borrowed", 1300, lot="loan-1", party="vega")],
