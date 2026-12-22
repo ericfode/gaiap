@@ -288,10 +288,13 @@ class Worlds(Case):
         self.assertEqual(books.told(), LATE.strip().splitlines())
         self.assertEqual(books.asked(), ["1800 wallet:pilot-1: a message or a late answer names a sum that no reading shows: 900"])
 
-    def test_the_same_rows_give_the_same_bytes(self):
-        one, two = (self.world("every rule")[0].folder for _ in range(2))
+    def test_the_same_rows_give_the_same_bytes_in_whatever_order_the_events_stand(self):
+        rows = (WORLDS / "every-rule/rows.ndjson").read_text()
+        events = [row for row in rows.splitlines(True) if row.startswith('{"table":"events"')]
+        one, two, turned = (self.books(text).folder for text in (rows, rows, rows.replace("".join(events), "".join(events[::-1]))))
         for name in ("events.ndjson", "policy.json", "questions.json"):
-            self.assertEqual((one / name).read_bytes(), (two / name).read_bytes())
+            for other in (two, turned):
+                self.assertEqual((one / name).read_bytes(), (other / name).read_bytes())
 
     def test_orders_and_market_books_become_the_policy(self):
         books = self.books(World(ORE_RUN).rows())
