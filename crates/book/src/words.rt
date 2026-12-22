@@ -112,6 +112,7 @@ const INCOME: [(&str, &str); 5] = [
 ];
 
 pub const GAINS: [&str; 6] = ["mined", "salvaged", "looted", "given", "contributed", "recovered"];
+pub const LANDS: [&str; 3] = ["fee", "tax", "freight"];
 pub const YIELDS: [&str; 6] = ["made", "mined", "salvaged", "looted", "given", "landed"];
 pub const TIMED: [&str; 8] = ["open", "begin", "amend", "gap", "wear", "yield", "close", "count"];
 pub const LOOKS: [&str; 3] = ["gap", "impair", "count"];

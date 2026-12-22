@@ -7,7 +7,7 @@ use crate::books::{Books, Given, Gone, Load, Pool, share};
 use crate::event::Event;
 use crate::making::unsure;
 use crate::money::{End, aim, amounts, due, ends, escrow, lower, pair, sum};
-use crate::plant::{berth, install, known, retire, vacate, weighed};
+use crate::plant::{berth, install, known, retire, same, vacate, weighed};
 use crate::price::{Part, Taker, rest};
 use crate::shape::{Goods, Hold, Line, Price};
 use crate::words::SHELLS;
@@ -48,7 +48,7 @@ pub fn open(b: &mut Books, e: &Event) -> R<()> {
         b.step(g.price.known(), opening, to.cost, b.basis, NONE);
     }
     for p in &e.deed.plant {
-        let (to, g) = install(b, p)?;
+        let (to, g) = install(b, p, None)?;
         arrive(b, &to, &g, "in:opening", bare(&g))?;
         b.step(g.price.known(), opening, to.cost, b.basis, NONE);
         b.step(p.wear, to.written, opening, b.basis, NONE);
@@ -81,8 +81,10 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     };
     let parts = b.fair(&lines, rest(&lines, total, false)?, false)?;
     let added = spread(b, &lines, &parts, extras)?;
-    let (mut to, mut fresh) = (Vec::new(), Vec::new());
-    for (i, (pool, g)) in homes(b, e)?.into_iter().enumerate() {
+    let (mut to, mut fresh, homes) = (Vec::new(), Vec::new(), homes(b, e)?);
+    let costs: Vec<u32> = homes.iter().flat_map(|(pool, _)| [pool.cost, pool.units]).collect();
+    for line in &d.charges { b.keeps(line.own, &costs)?; }
+    for (i, (pool, g)) in homes.into_iter().enumerate() {
         let units = g.units.unwrap_or(0);
         let (back, of) = returned(b, &g, g.price != Price::Unknown && trade.doubt.0 == 0)?;
         let same = units_of(&back);
@@ -112,7 +114,7 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
 
 fn homes(b: &mut Books, e: &Event) -> R<Vec<(Pool, Goods)>> {
     let (mut ships, mut homes) = (Vec::new(), Vec::new());
-    for p in &e.deed.plant { ships.push(install(b, p)?); }
+    for p in &e.deed.plant { ships.push(install(b, p, e.deed.to)?); }
     for g in &e.deed.goods { homes.push((place(b, g, e.deed.to)?, g.clone())); }
     homes.extend(ships);
     Ok(homes)
@@ -251,7 +253,9 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
     for p in &d.plant { from.extend(retire(b, p, next.next().unwrap_or(0))?); }
     for (line, amount) in d.services.iter().zip(next) {
         let account = b.j.text(line.account).to_string();
-        from.push(End { cell: b.money(&account, b.fill(line.own))?, amount, basis, gap: NONE });
+        let cell = b.money(&account, b.fill(line.own))?;
+        b.keeps(line.own, &[cell])?;
+        from.push(End { cell, amount, basis, gap: NONE });
     }
     let to = ends(b, &d.by, Some(gross))?;
     let first = to[0];
@@ -276,7 +280,10 @@ pub fn sell(b: &mut Books, e: &Event) -> R<()> {
 pub fn shift(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     for g in &d.goods { carry(b, g, d.from, d.to)?; }
-    for p in &d.plant { berth(b, p.lot, d.to.map(|h| h.place).unwrap_or(b.at.place))?; }
+    for p in &d.plant {
+        same(b, p.lot, p.goods.own)?;
+        berth(b, p.lot, d.to.map(|h| h.place).unwrap_or(b.at.place))?;
+    }
     for line in &d.cash {
         let from = till(b, Some(line), d.from)?;
         let to = till(b, None, line.onward.or(d.to))?;
@@ -294,12 +301,11 @@ pub fn pay(b: &mut Books, from: u32, to: u32, amount: u64) -> R<()> {
 pub fn till(b: &mut Books, line: Option<&Line>, hold: Option<Hold>) -> R<u32> {
     let own = match line { Some(l) if !l.own.place.is_none() || !l.own.lot.is_none() => Some(Hold { place: l.own.place, lot: l.own.lot }), _ => None };
     let hold = own.or(hold).unwrap_or(Hold { place: b.at.place, lot: NONE });
-    if !hold.lot.is_none() {
-        let at = escrow(b, hold.lot)?;
-        return b.money("asset:restricted", at);
-    }
-    require(!hold.place.is_none(), "Cash needs a place")?;
-    b.money("asset:cash", Dims { place: hold.place, ..NOWHERE })
+    require(!hold.lot.is_none() || !hold.place.is_none(), "Cash needs a place")?;
+    let (account, at) = if hold.lot.is_none() { ("asset:cash", Dims { place: hold.place, ..NOWHERE }) } else { ("asset:restricted", escrow(b, hold.lot)?) };
+    let cell = b.money(account, at)?;
+    b.keeps(Dims { place: hold.place, lot: hold.lot, ..NOWHERE }, &[cell])?;
+    Ok(cell)
 }
 
 pub fn carry(b: &mut Books, g: &Goods, from: Option<Hold>, to: Option<Hold>) -> R<()> {
@@ -326,6 +332,7 @@ pub fn bring(b: &mut Books, g: &Goods, from: &Pool, to: &Pool, fare: u64) -> R<u
 pub fn freight(b: &mut Books, g: &Goods, to: &Pool) -> R<u32> { b.money("expense:freight", to.near(b.fill(g.own))) }
 
 fn entrust(b: &mut Books, g: &Goods, out: Hold, into: Hold) -> R<()> {
+    require(g.of.is_none(), "Goods of others explain no gap")?;
     let units = g.units.unwrap_or(0);
     for (hold, leaving) in [(out, true), (into, false)] {
         if !b.guest(hold) { continue; }

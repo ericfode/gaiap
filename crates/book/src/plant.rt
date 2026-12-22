@@ -5,7 +5,7 @@ use crate::books::{Books, Gone, Lot, Missed, Pool, Step, Worn, share, whole};
 use crate::event::Event;
 use crate::gift::{give, gives, hand, refund, shares};
 use crate::making::{pots, whole_of};
-use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sink};
+use crate::money::{End, aim, aims, amounts, costs, deal, due, purse_of, sink};
 use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
@@ -23,11 +23,12 @@ pub struct Thing {
     pub out: Option<(u32, u32)>,
 }
 
-pub fn install(b: &mut Books, p: &Plant) -> R<(Pool, Goods)> {
+pub fn install(b: &mut Books, p: &Plant, to: Option<Hold>) -> R<(Pool, Goods)> {
     require(b.vacant(p.lot), "").map_err(|_| format!("{} exists already", b.j.text(p.lot)))?;
     let g = Goods { own: Dims { lot: p.lot, ..p.goods.own }, ..p.goods.clone() };
     require(!g.item.is_none(), "").map_err(|_| format!("Say which item {} is", b.j.text(p.lot)))?;
-    let at = Dims { place: b.fill(g.own).place, item: g.item, lot: p.lot, ..NOWHERE };
+    let there = to.map(|hold| hold.place).unwrap_or(NONE);
+    let at = Dims { place: g.own.place.or(there).or(b.at.place), item: g.item, lot: p.lot, ..NOWHERE };
     b.put(p.lot, Lot { fed: true, life: p.life.map(|l| l.unit).unwrap_or(NONE), ..Lot::new(PLANT, at) });
     if let Some(life) = p.life { last(b, p.lot, Some(life))?; }
     if p.residual > 0 { leaves(b, p.lot, p.residual)?; }
@@ -54,7 +55,7 @@ fn expect(b: &mut Books, unit: Sym, account: &str, lot: Sym, now: u64) -> R<()> 
 
 pub fn known(b: &Books, p: &Plant) -> R<Dims> {
     let lot = same(b, p.lot, p.goods.own)?;
-    Ok(Dims { item: lot.at.item, lot: p.lot, place: lot.at.place, ..b.fill(p.goods.own) })
+    Ok(Dims { item: lot.at.item.or(p.goods.own.item), lot: p.lot, place: lot.at.place, ..b.fill(p.goods.own) })
 }
 
 pub fn same(b: &Books, id: Sym, stated: Dims) -> R<Lot> {
@@ -103,11 +104,10 @@ pub fn weighed(things: &[Thing]) -> Vec<Taker> {
 pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
     let item = b.live(id)?.at.item;
-    let mut into = e.deed.into.clone();
-    for line in &mut into { line.own.item = line.own.item.or(item); }
+    let into = &e.deed.into;
     let (_, out, at) = aim(b, &into[0], item)?;
     let mut things = vacate(b, id, out, at)?;
-    let mut parts = amounts(&into, Some(things.iter().map(|thing| thing.net).sum()))?;
+    let mut parts = amounts(into, Some(things.iter().map(|thing| thing.net).sum()))?;
     let alone = into.iter().all(|line| gives(b, line) && b.fill(line.own).party == at.party);
     for thing in &mut things {
         if !alone || thing.item.is_none() { continue; }
@@ -125,7 +125,7 @@ pub fn scrap(b: &mut Books, e: &Event) -> R<()> {
     let mut costs = vec![Vec::new(); things.len()];
     for (line, part) in into.iter().zip(parts) {
         if !shares(b, line) {
-            let sink = sink(b, line)?;
+            let sink = sink(b, line, item)?;
             for (at, cell, amount) in deal(b, &pots, &[sink], &[part], Basis::Allocated)? { costs[at].push((cell, amount)); }
             continue;
         }
@@ -304,9 +304,9 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
     let cause = if e.deed.word.is_none() { String::new() } else { format!(":{}", b.j.text(e.deed.word)) };
     let expense = format!("expense:impairment{cause}");
     for g in &e.deed.goods {
-        let pool = source(b, g, None)?;
-        let net = whole(b.balance(pool.cost) + b.balance(pool.written));
-        fits(net, g.price.known())?;
+        let (pool, units) = (source(b, g, None)?, g.units.unwrap_or(0));
+        require(units <= b.stock(&pool), "").map_err(|_| format!("Only {} of {} are there to impair", b.stock(&pool), b.j.text(g.item)))?;
+        fits(b.value(&pool, units), g.price.known())?;
         let to = b.money(&expense, b.fill(g.own))?;
         b.step(g.price.known(), pool.written, to, Basis::Estimated, NONE);
     }
@@ -328,10 +328,11 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
         let end = purse_of(b, line)?;
         let allowance = b.money("asset:allowance", b.fill(line.own))?;
         fits(whole(b.balance(end) + b.balance(allowance)), line.price.known())?;
-        let to = b.money("expense:credit", b.fill(line.own))?;
+        let to = b.money(&format!("expense:credit{cause}"), b.fill(line.own))?;
+        b.keeps(line.own, &[end, to])?;
         b.step(line.price.known(), allowance, to, Basis::Estimated, NONE);
     }
-    Ok(())
+    due(b, &e.deed.claims)
 }
 
 fn fits(net: u64, amount: u64) -> R<()> { require(amount <= net, "").map_err(|_| format!("Only {net} is left to impair")) }

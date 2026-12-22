@@ -186,7 +186,7 @@ class Kinds(Case):
 
     def test_buy_lands_charges_in_the_cost(self):
         data = {"goods": [goods("ore", 10, 600), goods("gas", 5, 300)],
-                "charges": [{"as": "fee", "amount": "30"}, {"as": "freight", "party": "kestrel", "amount": "60"}],
+                "charges": [{"as": "fee", "amount": "30"}, {"as": "freight", "amount": "60"}],
                 "by": [{**CASH, "amount": "400"}, {"as": "payable", "lot": "bill-1", "amount": "500", "dueMs": "900"},
                        {"as": "payable:retained", "lot": "bill-1", "amount": "90"}]}
         entries = self.book([START, event("b", "buy", 10, data, {"place": "aurora", "party": "vega"})])
@@ -608,14 +608,35 @@ class Kinds(Case):
         self.assertEqual(worn(fleet({"life": {"in": "jumps", "units": "10"}}, wear("x", 4))), -(50 + 25))
         self.expect(fleet({"life": {"in": "days", "units": "30"}}), {"life:days memo:life ship-1": 30, "life:days memo:contra ship-1": -30}, "life:days", "life:jumps")
 
-    def test_a_debt_is_agreed_a_payment_is_observed_and_the_earliest_due_date_counts(self):
-        bill = lambda name, time, due: event(name, "spend", time, {"by": [{"as": "payable", "lot": "bill-1", "amount": "40", "dueMs": str(due)}], "into": [{"as": "upkeep"}]}, {"party": "kestrel"})
-        paid = event("p", "pay", 4, {"from": [{**CASH, "amount": "50"}], "to": [{"as": "payable", "lot": "bill-1"}]}, {"party": "kestrel"})
-        entries = self.book([START, bill("a", 1, 900), bill("b", 2, 500), bill("c", 3, 700), paid])
+    def test_a_debt_is_agreed_a_payment_is_observed_and_one_lot_has_one_due_date(self):
+        bill = lambda name, time, due, lot="bill-1": event(name, "spend", time, {"by": [{"as": "payable", "lot": lot, "amount": "40", "dueMs": str(due)}], "into": [{"as": "upkeep"}]}, {"party": "kestrel"})
+        pay = lambda name, time, amount: event(name, "pay", time, {"from": [{**CASH, "amount": amount}], "to": [{"as": "payable", "lot": "bill-1"}]}, {"party": "kestrel"})
+        first, moved = [START, bill("a", 1, 900)], event("m", "amend", 2, {"dueMs": "500"}, {"lot": "bill-1"})
+        entries = self.book([*first, bill("b", 2, 900), bill("c", 3, 700, "bill-2"), pay("p", 4, "50")])
         self.assertEqual([[move["basis"] for move in entry["moves"] if move["unit"] == "cr"] for entry in entries[1:]], [["agreed"], ["agreed"], ["agreed"], ["observed"]])
         self.expect(entries, {
-            "cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr liability:payable bill-1 kestrel": -70, "cr expense:upkeep kestrel": 120,
-            "clock memo:due bill-1 kestrel": 500, "clock memo:contra bill-1": -500})
+            "cr equity:opening": -100000, "cr asset:cash treasury": 99950, "cr liability:payable bill-1 kestrel": -30, "cr liability:payable bill-2 kestrel": -40, "cr expense:upkeep kestrel": 120,
+            "clock memo:due bill-1 kestrel": 900, "clock memo:contra bill-1": -900, "clock memo:due bill-2 kestrel": 700, "clock memo:contra bill-2": -700})
+        for between in ([pay("p", 2, "40")], [moved]):
+            self.expect(self.book([*first, *between, bill("b", 3, 500)]), {"clock memo:due bill-1 kestrel": 500, "clock memo:contra bill-1": -500})
+        for due in (899, 901):
+            self.refuse([*first, bill("b", 2, due)], "b: bill-1 falls due at 900. Give this part a lot of its own, or change the date with amend")
+
+    def test_a_new_ship_stands_where_the_event_says_it_goes(self):
+        aurora, borealis = {"place": "aurora"}, {"to": {"place": "borealis"}}
+        ship = [{"lot": "ship-1", "item": "hauler", "amount": "8000"}]
+        dock = [event("s", "begin", 1, {"as": "build"}, {"lot": "site-1", **aurora}), event("f", "spend", 2, {"by": [{**CASH, "amount": "8000"}], "into": [{"to": "site-1", "as": "fee"}]})]
+        for before, kind, data, at, cost, source in (
+                ([], "buy", {"plant": ship, "by": [CASH]}, {**aurora, "party": "vega"}, "cr asset:cash treasury", "item:hauler in:bought borealis ship-1 vega"),
+                ([], "gain", {"how": "contributed", "plant": ship}, {**aurora, "party": "pilot-6"}, "cr equity:contributed pilot-6", "item:hauler in:given borealis ship-1 pilot-6"),
+                (dock, "yield", {"plant": [{"lot": "ship-1", "item": "hauler"}], "final": True}, {"lot": "site-1"}, "cr asset:cash treasury", "item:hauler in:made borealis ship-1")):
+            with self.subTest(kind):
+                there = balances(self.book([START, *before, event("x", kind, 3, {**data, **borealis}, at)]))
+                paid = {**there, "cr asset:cash treasury": there["cr asset:cash treasury"] - 100000}
+                self.assertEqual({key: paid[key] for key in (cost, source, "cr asset:plant borealis hauler ship-1", "item:hauler held:service borealis ship-1")},
+                                 {cost: -8000, source: -1, "cr asset:plant borealis hauler ship-1": 8000, "item:hauler held:service borealis ship-1": 1})
+                own = {**data, **borealis, "plant": [{**data["plant"][0], "place": "quarry"}]}
+                self.assertEqual(balances(self.book([START, *before, event("x", kind, 3, own, at)]))["item:hauler held:service quarry ship-1"], 1)
 
     def test_reserves_keep_cash_and_stock_apart(self):
         rows = [
@@ -1068,13 +1089,13 @@ class Kinds(Case):
         rows = [START, event("b", "buy", 1, {"goods": [goods("ore", 25, 5000)], "by": [CASH]}, at),
                 event("o", "begin", 2, {"as": "job", "goods": [goods("ore", 25)], "from": at}, {**inside, **at, "purpose": "plates"}),
                 event("u", "use", 3, {"goods": [goods("ore", 25)], "from": inside}, inside), event("f", "spend", 3, {"by": [{**CASH, "amount": "2000"}], "into": [{"as": "fee"} | {"to": "job-1"}]}),
-                event("d", "impair", 4, {"plant": [{"lot": "job-1", "amount": "1500"}], "cause": "price"}),
+                event("d", "impair", 4, {"plant": [{"lot": "job-1", "item": "plate", "amount": "1500"}], "cause": "price"}),
                 event("l", "spend", 5, {"by": [{**CASH, "amount": "500"}], "into": [{"to": "job-1"}]}),
                 event("y", "yield", 6, {"goods": [goods("plate", 10)], "final": True}, inside)]
         entries = self.book(rows)
         self.assertEqual([(move["amount"], move["from"]["account"], move["basis"]) for entry in entries if entry["id"] == "d" for move in entry["moves"]],
                          [("1071", "asset:wip", "estimated"), ("429", "asset:wip:fee", "estimated")])
-        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 92500, "cr expense:impairment:price foundry job-1 plates": 1500, "cr asset:stock foundry plate": 6000})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 92500, "cr expense:impairment:price foundry plate job-1 plates": 1500, "cr asset:stock foundry plate": 6000})
         self.refuse([*rows[:5], event("x", "impair", 4, {"plant": [{"lot": "job-1", "amount": "7001"}]})], "x: Only 7000 is left to impair")
 
     def test_support_forgiveness_and_what_a_leaver_takes(self):
@@ -1511,7 +1532,7 @@ class Friends(Case):
         self.assertEqual(self.left(*rows), {"asset:cash treasury": 103000, "revenue:gain permit permit-1 vega": -3000})
         self.assertEqual(self.left(*rows, permit("b", 3, 9500, "permit-2", "vega")), {"asset:cash treasury": 93500, "asset:right permit-2 vega": 6000, "expense:other permit permit-2 vega": 500})
         self.assertEqual(self.left(*rows, permit("b", 3, 9500, "permit-2", "kestrel")), {"asset:cash treasury": 93500, "asset:right permit-2 kestrel": 9500, "revenue:gain permit permit-1 vega": -3000})
-        paid = event("b", "pay", 3, {"from": [{**CASH, "amount": "9500"}], "to": [{"as": "right", "lot": "permit-2", "item": "permit"}]}, {"party": "vega"})
+        paid = event("b", "pay", 3, {"from": [{**CASH, "amount": "9500"}], "to": [{"as": "right", "lot": "permit-2"}]}, {"item": "permit", "party": "vega"})
         self.assertEqual(self.left(*rows, paid), {"asset:cash treasury": 93500, "asset:right permit-2 vega": 6000, "expense:other permit permit-2 vega": 500})
 
     def test_a_buyer_who_joins_paid_the_price_in(self):
@@ -2385,6 +2406,23 @@ class Unknown(Case):
             "cr equity:opening": -100000, "cr asset:cash treasury": 99100, "cr asset:stock aurora ore": 500, "cr asset:writedown aurora ore": -100,
             "cr asset:stock borealis ore": 300, "cr asset:writedown borealis ore": -60, "cr expense:impairment aurora ore": 200,
             "cr expense:goods borealis ore": 160, "cr revenue:goods borealis ore": -100})
+
+    def test_a_write_off_is_no_more_than_the_named_units_carry(self):
+        aurora, less = {"place": "aurora"}, lambda name, units, amount: event(name, "impair", 5, {"cause": "price", "goods": [goods("plate", units, amount)]}, {"place": "aurora"})
+        rows = [START, event("b", "buy", 1, {"goods": [goods("plate", 10, 8000)], "by": [CASH]}, aurora), event("r", "begin", 2, {"as": "reserve", "goods": [goods("plate", 3)], "from": aurora}, {"lot": "kept-1", **aurora})]
+        left = lambda *told: {key[3:]: amount for key, amount in balances(self.book([*rows, *told]), {"cr"}).items() if "plate" in key}
+        self.assertEqual(left(less("i", 6, 4800)), {"asset:stock aurora plate": 8000, "asset:writedown aurora plate": -4800, "expense:impairment:price aurora plate": 4800})
+        self.assertEqual(left(less("i", 10, 1000), less("k", 6, 4200)), {"asset:stock aurora plate": 8000, "asset:writedown aurora plate": -5200, "expense:impairment:price aurora plate": 5200})
+        self.refuse([*rows, less("i", 6, 4801)], "i: Only 4800 is left to impair")
+        self.refuse([*rows, less("i", 10, 1000), less("k", 6, 4201)], "k: Only 4200 is left to impair")
+        self.refuse([*rows, less("i", 11, 4800)], "i: Only 10 of plate are there to impair")
+
+    def test_a_claim_says_why_it_is_worth_less(self):
+        lent = event("l", "pay", 1, {"from": [CASH], "to": [{"as": "lent", "lot": "note-1", "amount": "4000"}]}, {"party": "vega"})
+        less = event("i", "impair", 5, {"cause": "bankrupt", "claims": [{"as": "lent", "lot": "note-1", "amount": "60", "dueMs": "900", "purpose": "guest-water"}]}, {"party": "vega"})
+        self.expect(self.book([START, lent, less]), {
+            "cr equity:opening": -100000, "cr asset:cash treasury": 96000, "cr asset:lent note-1 vega": 4000, "cr asset:allowance note-1 vega": -60, "cr expense:credit:bankrupt note-1 guest-water vega": 60,
+            "clock memo:due note-1 vega": 900, "clock memo:contra note-1": -900})
 
     def test_one_pool_for_the_whole_entity(self):
         rows = [START, event("a", "buy", 1, {"goods": [goods("ore", 10, 1000)], "by": [CASH]}, {"place": "aurora"}),
@@ -3455,7 +3493,7 @@ class Refused(Case):
         self.refuses({
             "amount and weight": (self.spend(into={"as": "fee", "amount": "9", "weight": "1"}), "Say an amount or a weight, not both"),
             "cost that falls due": (self.spend(into={"as": "fee", "dueMs": "9"}), "into: ", "Only a claim or a debt falls due"),
-            "cash that falls due": (self.spend({**cash, "lot": "bill-1", "dueMs": "9"}), "Only a claim or a debt falls due"),
+            "cash that falls due": (self.spend({**cash, "dueMs": "9"}), "Only a claim or a debt falls due"),
             "cost that explains": (self.spend(into={"as": "fee", "of": "b"}), "Only a gap names another event"),
             "cash into a lot": (self.spend({**cash, "to": "job-1"}), "by: Only a cost goes to a lot"),
             "cost to its own kind": (self.spend(into={"as": "kind"}), "Only the cost of a lot goes to its own kind"),
@@ -3481,6 +3519,58 @@ class Refused(Case):
             "evidence twice": (self.spend(evidence=["receipt-1", "receipt-1"]), "Repeated evidence reference")}, [ore])
         self.refuse([event("x", "spend", 5, {"by": [cash], "into": [{"as": "fee"}]}, known=9), event("y", "void", 5, {}, known=9, revision=2, corrects="x")],
                     "These events change nothing")
+
+    def test_names_that_nothing_would_keep(self):
+        aurora, cash = {"place": "aurora"}, {**CASH, "amount": "9"}
+        ship = [{"lot": "ship-2", "item": "hauler", "amount": "9"}]
+        before = [event("b", "buy", 1, {"goods": [goods("ore", 9, 90)], "plant": [{"lot": "ship-1", "item": "hauler", "amount": "90"}], "by": [CASH]}, aurora),
+                  event("j", "begin", 2, {"as": "job", "goods": [goods("ore", 2)], "from": aurora}, {"lot": "job-1", "purpose": "plates", **aurora}),
+                  event("m", "move", 3, {"cash": [{"place": "treasury", "amount": "9"}], "to": {"lot": "job-1"}}),
+                  event("t", "begin", 3, {"as": "custody", "goods": [goods("glass", 6)]}, {"lot": "theirs-1", "party": "vega", **aurora})]
+        buy = lambda charge: event("x", "buy", 5, {"goods": [goods("gas", 1, 9)], "charges": [{"as": "freight", "amount": "3", **charge}], "by": [CASH]}, aurora)
+        move = lambda data, at=None: event("x", "move", 5, data, at)
+        no = lambda account, word, name: f"{account} has no room for the {word} {name}. Say it in at"
+        free = {"unit": "cr", "amount": "1", "from": {"account": "asset:cash", "place": "treasury", "party": "kestrel"}, "to": {"account": "asset:stock", "place": "aurora", "item": "ore"}}
+        self.refuses({
+            "who got the cash": (self.spend({**cash, "party": "kestrel"}), no("asset:cash", "party", "kestrel")),
+            "where a bill stands": (self.spend({"as": "payable", "lot": "bill-1", "amount": "9", "place": "aurora"}), no("liability:payable", "place", "aurora")),
+            "another place of an escrow": (self.spend({"as": "escrow", "lot": "job-1", "amount": "9", "place": "quarry"}), no("asset:restricted", "place", "quarry")),
+            "who carried what was bought": (buy({"party": "kestrel"}), no("asset:stock", "party", "kestrel")),
+            "what the cost of a job is for": (self.spend(into={"to": "job-1", "as": "fee", "purpose": "guest-water"}), no("asset:wip", "purpose", "guest-water")),
+            "what the cost of stock is for": (self.spend(into={"as": "stock", "item": "ore", "purpose": "guest-water"}, at=aurora), no("asset:stock", "purpose", "guest-water")),
+            "where interest was paid": (self.spend(into={"as": "interest", "place": "aurora"}), no("expense:interest", "place", "aurora")),
+            "where interest was earned": (event("x", "earn", 5, {"services": [{"as": "interest", "item": "ore", "amount": "9"}], "by": [CASH]}), no("revenue:interest", "item", "ore")),
+            "what the used goods were for": (event("x", "use", 5, {"goods": [goods("ore", 1, purpose="guest-water")], "into": [{"as": "fuel"}]}, aurora), no("asset:stock", "purpose", "guest-water")),
+            "who moved the goods": (move({"goods": [goods("ore", 1, actor="pilot-1")], "to": {"place": "quarry"}}, aurora), no("asset:stock", "actor", "pilot-1")),
+            "with whom a ship moved": (move({"plant": [{"lot": "ship-1", "party": "kestrel"}], "to": {"place": "quarry"}}), no("asset:plant", "party", "kestrel")),
+            "two places of one till": (move({"cash": [{"lot": "job-1", "place": "treasury", "amount": "1"}], "to": {"place": "treasury"}}), no("asset:restricted", "place", "treasury")),
+            "a free move": (event("x", "post", 5, {"moves": [free]}), no("asset:cash", "party", "kestrel")),
+            "the place of a trip of time": (event("x", "work", 5, {"time": [{"as": "work", "amount": "9", "item": "ore"}]}, {"actor": "pilot-1"}), no("time:available", "item", "ore")),
+            "the kind of a right": (event("x", "pay", 5, {"from": [CASH], "to": [{"as": "right", "lot": "berth-1", "item": "berth", "amount": "9"}]}, {"party": "vega"}), no("asset:right", "item", "berth")),
+            "a job elsewhere": (event("x", "use", 5, {"goods": [goods("ore", 1)], "from": {"lot": "job-1", "place": "quarry"}, "into": [{"as": "fuel"}]}, aurora), "job-1 is at aurora, not at quarry"),
+            "a ship of another kind": (move({"plant": [{"lot": "ship-1", "item": "scout"}], "to": {"place": "quarry"}}), "ship-1 is hauler, not scout"),
+            "a ship from elsewhere": (move({"plant": [{"lot": "ship-1"}], "from": {"place": "quarry"}, "to": {"place": "borealis"}}), "Nothing here comes from quarry"),
+            "a trip that takes nothing": (event("x", "begin", 5, {"as": "run", "from": {"place": "quarry"}}, {"lot": "trip-1", **aurora}), "Nothing here comes from quarry"),
+            "goods of others from a shelf": (event("x", "begin", 5, {"as": "custody", "goods": [goods("glass", 6)], "from": {"place": "quarry"}}, {"lot": "theirs-2", "party": "vega", **aurora}), "Nothing here comes from quarry"),
+            "a ship into a lot": (event("x", "buy", 5, {"plant": ship, "by": [CASH], "to": {"lot": "job-1"}}, aurora), "Nothing here goes to job-1"),
+            "goods of others that explain": (move({"goods": [goods("glass", 1, lot="theirs-1", of="b")]}, aurora), "Goods of others explain no gap"),
+            "a ship with a recipe": (event("x", "begin", 5, {"as": "plant", "goods": [goods("ore", 1)], "recipe": "melt"}, {"lot": "ore-1", **aurora}), "Say in makes what this recipe gives"),
+            "a ship with a ship": (event("x", "begin", 5, {"as": "plant", "goods": [goods("ore", 1)], "with": "ship-1"}, {"lot": "ore-1", **aurora}), "Only a job, a trip or a building site has a ship or a machine"),
+            **{f"{word} on a purchase": (buy({"as": word}), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend") for word in ("premium", "distributed", "kind", "stock", "loss")},
+            "a charge for a job": (buy({"to": "job-1"}), "Only fees, taxes and freight join the cost of what you buy")}, before)
+
+    def test_what_one_line_cannot_keep_the_entry_does(self):
+        aurora, whom = {"place": "aurora"}, {"party": "kestrel", "actor": "pilot-2", "purpose": "guest-water"}
+        rows = [START, event("b", "buy", 1, {"goods": [goods("gas", 5, 300)], "by": [CASH]}, {**aurora, "party": "vega"}),
+                event("f", "spend", 1, {"by": [{**CASH, "amount": "60"}], "into": [{"as": "stock", "item": "gas"}]}, {**aurora, **whom})]
+        entries = self.book(rows)
+        self.assertEqual(entries[-1]["at"], {**aurora, **whom})
+        self.expect(entries, {"cr equity:opening": -100000, "cr asset:cash treasury": 99640, "cr asset:stock aurora gas": 360})
+        used = lambda line, at: event("x", "use", 2, {"goods": [goods("gas", 5)], "into": [{"as": "fuel", **line}]}, {**aurora, **at})
+        lost = lambda line, at: event("x", "lose", 2, {"cause": "raid", "goods": [goods("gas", 5, **line)]}, {**aurora, **at})
+        for account, tell in (("expense:fuel", used), ("expense:loss:raid", lost)):
+            for line, at in ((whom, {}), ({}, whom)):
+                self.assertEqual(balances(self.book([*rows, tell(line, at)]))[f"cr {account} aurora gas guest-water pilot-2 kestrel"], 360)
 
     def test_assets_that_end_or_begin_wrongly(self):
         at = {"place": "aurora"}
@@ -3600,7 +3690,7 @@ class Schema(Case):
         table = lambda name: re.findall(r'\("(\w+)", "', body(name))
         words = lambda name: re.match(r"\^\((.*?)\)", SCHEMA["$defs"][name]["properties"]["as"]["pattern"])[1].split("|")
         listed = lambda name: re.findall(r'"(\w+)"', body(name))
-        self.assertEqual((words("money"), words("cost")), (table("MONEY"), table("COST") + ["stock", "kind"]))
+        self.assertEqual((words("money"), words("cost"), words("charge")), (table("MONEY"), table("COST") + ["stock", "kind"], listed("LANDS")))
         self.assertEqual(SCHEMA["$defs"]["begin"]["properties"]["as"]["enum"], re.findall(r'Shell \{ name: "(\w+)"', WORDS))
         self.assertEqual(SCHEMA["$defs"]["gain"]["properties"]["how"]["enum"], listed("GAINS"))
         self.assertEqual(SCHEMA["$defs"]["yield"]["properties"]["how"]["enum"], listed("YIELDS"))
@@ -3616,6 +3706,7 @@ class Schema(Case):
         for wrong in ({**good, "colour": "red"}, {**good, "kind": "teleport"}, {**good, "data": {"into": [{"as": "fee"}]}},
                       {**good, "data": {**good["data"], "colour": "red"}}, {**good, "data": {"by": []}}, {**good, "effectiveMs": 5},
                       {**good, "data": {"by": [{"as": "wallet"}]}}, {**good, "data": {"by": [{**CASH, "amount": "0"}]}},
+                      *({**good, "kind": "buy", "data": {"goods": [goods("ore", 1)], "charges": [charge]}} for charge in ({"as": "premium", "amount": "9"}, {"to": "job-1", "as": "fee", "amount": "9"}, {"as": "fee"})),
                       {**good, "kind": "yield", "data": {"final": True}}):
             self.assertFalse(SHAPE.is_valid(wrong), wrong)
 
@@ -4887,6 +4978,7 @@ class Bazaar:
         lot, at = self.name("claim"), {"party": "insurer", "purpose": "haul"}
         self.add("lose", t(), {"cause": "raid", "goods": [goods("kit", 2)]}, {"place": self.place(), "purpose": "haul"})
         self.add("begin", t(), {"as": "claim", "claimed": "300", "dueMs": "99"}, {"lot": lot, **at})
+        self.add("amend", t(), {"dueMs": "80"}, {"lot": lot, **at}, solid=True)
         self.add("apply", t(), {"from": [{"as": "recovery"}], "to": [{"as": "receivable", "amount": self.some(290), "dueMs": "80"}]}, {"lot": lot, **at})
         self.add("collect", t(), {"from": [{"as": "receivable"}], "to": [CASH | {"amount": self.some(300)}]}, {"lot": lot, **at})
 

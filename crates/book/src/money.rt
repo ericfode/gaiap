@@ -96,7 +96,9 @@ pub fn ends(b: &mut Books, lines: &[Line], total: Option<u64>) -> R<Vec<End>> {
     let mut out = Vec::new();
     for (line, amount) in lines.iter().zip(parts) {
         let basis = if line.price == Price::Silent && line.weight.is_some() { Basis::Allocated } else { b.basis };
-        out.push(purse(b, line, amount, basis)?);
+        let end = purse(b, line, amount, basis)?;
+        b.keeps(line.own, &[end.cell])?;
+        out.push(end);
     }
     Ok(out)
 }
@@ -226,6 +228,7 @@ pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)
     require(line.sort != Sort::Kind, "Only the cost of a lot goes to its own kind")?;
     if line.sort == Sort::Lot {
         let cell = feed(b, line.to, line.word)?;
+        b.keeps(line.own, &[cell])?;
         let lot = b.live(line.to)?;
         let used = SHELLS[lot.shell].used;
         let place = if used == "held:job" { lot.at.place } else { own.place };
@@ -233,18 +236,22 @@ pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)
     }
     if line.sort == Sort::Stock {
         let pool = stocked(b, line)?;
+        b.keeps(line.own, &[pool.cost, pool.units])?;
         b.moving = true;
         return Ok((pool.cost, "out:spent", Dims { lot: line.own.lot, ..own }));
     }
     let at = Dims { item: line.own.item.or(item).or(own.item), ..own };
     let account = b.j.text(line.account).to_string();
     let head = ledger::chart::code(&account);
+    let said = if head == "expense:shrinkage" { Dims { actor: NONE, ..line.own } } else { line.own };
     let out = match head {
         "expense:aid" | "expense:labor" | "equity:distributed" => "out:given",
         "expense:waste" | "expense:loss" | "expense:shrinkage" => "out:lost",
         _ => "out:used",
     };
-    Ok((b.money(&account, at)?, out, at))
+    let cell = b.money(&account, at)?;
+    b.keeps(said, &[cell])?;
+    Ok((cell, out, at))
 }
 
 pub fn deal(b: &mut Books, pots: &[u32], into: &[Sink], parts: &[u64], basis: Basis) -> R<Vec<(usize, u32, u64)>> {
@@ -264,13 +271,14 @@ pub fn deal(b: &mut Books, pots: &[u32], into: &[Sink], parts: &[u64], basis: Ba
     Ok(dealt)
 }
 
-pub fn sink(b: &mut Books, line: &Line) -> R<Sink> {
-    Ok(match line.sort { Sort::Kind => Sink::Kind(b.fill(line.own)), Sort::Stock => Sink::Fare(aim(b, line, NONE)?.0), _ => Sink::Cell(aim(b, line, NONE)?.0) })
+pub fn sink(b: &mut Books, line: &Line, item: Sym) -> R<Sink> {
+    let own = Dims { item: line.own.item.or(item), ..line.own };
+    Ok(match line.sort { Sort::Kind => Sink::Kind(b.fill(own)), Sort::Stock => Sink::Fare(aim(b, line, item)?.0), _ => Sink::Cell(aim(b, line, item)?.0) })
 }
 
 pub fn sinks(b: &mut Books, into: &[Line]) -> R<Vec<Sink>> {
     let mut out = Vec::new();
-    for line in into { out.push(sink(b, line)?); }
+    for line in into { out.push(sink(b, line, NONE)?); }
     Ok(out)
 }
 
@@ -321,10 +329,8 @@ pub fn due(b: &mut Books, lines: &[Line]) -> R<()> {
             let mark = b.cell(clock, "memo:due", at)?;
             let contra = b.cell(clock, "memo:contra", at)?;
             let old = b.has(mark);
-            if old == 0 || time < old {
-                b.note(old, mark, contra);
-                b.note(time, contra, mark);
-            }
+            require([0, time].contains(&old), "").map_err(|_| format!("{} falls due at {old}. Give this part a lot of its own, or change the date with amend", b.j.text(at.lot)))?;
+            b.note(time - old, contra, mark);
         }
     }
     Ok(())

@@ -72,6 +72,7 @@ pub fn record(b: &mut Books, e: &Event) -> R<()> {
         let from = b.j.cell(raw.unit, raw.from.0, b.fill(raw.from.1))?;
         let to = b.j.cell(raw.unit, raw.to.0, b.fill(raw.to.1))?;
         b.grow();
+        for said in [raw.from.1, raw.to.1] { b.keeps(said, &[from, to])?; }
         require(b.loose(from) || b.loose(to) || raw.of.is_none(), "Only an unexplained amount names another event")?;
         b.proven = e.deed.proven && basis != Basis::Asserted;
         b.explains([raw.of, NONE], ["expense:shrinkage", "out:lost"].contains(&b.code(to)))?;

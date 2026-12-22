@@ -70,7 +70,7 @@ flowchart LR
 | `revision`, `corrects` | 1 and `null` at first. A correction counts up and names the version before it |
 | `evidence` | Receipts. Without one, the entry is `asserted` and closes no [open line](#what-nobody-can-explain) |
 | `at` | Where, for what, by whom, with whom, and which lot. It holds for every line that says nothing else. A `count`, a `gap`, an `impair` and `shrinkage` name no `actor`: who looks, or gives up looking, did not do it ([108](../STANDARD.md)) |
-| `data` | The lines of this kind. Every kind also takes `basis` and `note` |
+| `data` | The lines of this kind. Every kind also takes `basis` and `note`. A note stays with the event: the journal does not carry it |
 
 Amounts are whole centi-credits, units are whole numbers, both as text. `basis` is a word of the [journal format](formats.md) or `uncertain`. Without a receipt nothing is `observed` or `agreed`.
 
@@ -128,6 +128,18 @@ Amounts are whole centi-credits, units are whole numbers, both as text. `basis` 
 | `weight` on goods | Refused. What you think goods are worth is no price |
 | `"of":"count-1"` | This explains part of what `count-1` could not |
 | `"of":"fill-2"` on goods or a ship | They [come back](#it-comes-back) from that sale, gift or loss |
+
+### Names on a line
+
+A line may name its own place, item, lot, purpose, actor and party, as far as its [accounts](../STANDARD.md) take them. A name without room is refused.
+
+| You want to say | Write |
+|---|---|
+| Two costs of one event had two purposes | `{"as":"fuel","purpose":"safety"}` on the line |
+| With whom, by whom or what for cash moved | The name in `at`. Cash has only a place, and the entry keeps all of `at` |
+| Somebody else carried what you bought | The freight as a [`spend`](#spend) `into` `stock`, with that party in `at` |
+| A debt has parts that fall due on two days | Two lots. One lot has one `dueMs`, and [`amend`](#amend) changes it |
+| Where something comes from or goes to | `from` and `to`, for all lines without a place of their own. If nothing leaves or reaches there, the event is refused |
 
 ### Money words
 
@@ -257,7 +269,7 @@ The examples leave out the header. Each happens after the one before, and togeth
 
 ### `buy`
 
-Charges of the purchase are part of the cost ([303](../STANDARD.md)).
+Charges of the purchase are part of the cost ([303](../STANDARD.md)): `fee`, `tax` and `freight`. Tell any other cost as [`spend`](#spend).
 
 ```json
 {"id":"fill-1","kind":"buy","at":{"place":"aurora","party":"vega","purpose":"guest-water"},"data":{"goods":[{"item":"water","units":"10","amount":"9600"}],"charges":[{"as":"fee","amount":"100"},{"as":"tax","amount":"300"}],"by":[{"as":"cash","place":"treasury"}]}}
@@ -544,6 +556,8 @@ An insurance payment is a `collect` from `recovery`. It never makes the loss sma
 | An asset | `asset:wear` | `expense:impairment` | |
 | A job, trip or building site, named in `plant` | `asset:wip`, `asset:plant` | `expense:impairment` | |
 | A claim | `asset:allowance` | `expense:credit` | |
+
+What the named units lose is no more than they carry: 6 of 10 plates that cost 80.00 cr can lose 48.00 cr.
 
 ### `work`
 
@@ -974,6 +988,11 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 | Two stories under one id | `Line 5: s: the same identity tells two stories` |
 | Lines that do not add up | `The lines add up to 90, not to 100` |
 | Goods with a weight | `Goods share by price or by units. Leave the weight out` |
+| A name that the line has no room for | `asset:cash has no room for the party kestrel. Say it in at` |
+| A place or a lot that nothing leaves or reaches | `Nothing here goes to borealis` |
+| A lot that is somewhere else | `job-1 is at aurora, not at quarry` |
+| A second due date for one debt | `bill-1 falls due at 900. Give this part a lot of its own, or change the date with amend` |
+| Something else than a fee, a tax or freight as a charge of a purchase | `Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend` |
 | Some assets or costs with a weight and some without | `Lines without an amount need weights` |
 | Goods in a lot that nobody began | `job-1 has not begun` |
 | A lot that ends with cost inside | `job-1 has collected cost. Say in into where it goes` |

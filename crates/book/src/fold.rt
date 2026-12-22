@@ -284,6 +284,7 @@ fn act(b: &mut Books, e: &Event) -> R<()> {
         _ => return require(KINDS[e.kind].name == "void", "Unhandled kind of event"),
     }
     proof::shown(b, e)?;
+    proof::kept(b, e)?;
     money::settled(b)?;
     b.learn();
     Ok(())

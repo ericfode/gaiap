@@ -1,14 +1,39 @@
 use ledger::chart::code;
-use ledger::model::Basis;
+use ledger::model::{Basis, Dims, NONE, NOWHERE};
 use wire::R;
 use crate::books::{Books, Step};
 use crate::event::Event;
-use crate::shape::{Line, Price};
+use crate::shape::{Hold, Line, Plant, Price};
 use crate::words::{BUILD, CONTRACT, JOB, KINDS, RESERVE, RIGHT, RUN, SHELLS};
 
 const SAID: [&str; 7] = ["begin", "amend", "move", "yield", "close", "lose", "post"];
 const LOSS: &str = "Only a record shows a loss. Write a gap, or name a receipt in evidence";
 const DUTY: &str = "Only a record ends a duty. Name a receipt in evidence";
+
+pub fn kept(b: &Books, e: &Event) -> R<()> {
+    let d = &e.deed;
+    let assets = d.plant.iter().chain(&d.traded).map(|p| (p.lot, &p.goods));
+    for (lot, g) in d.goods.iter().chain(&d.used).map(|g| (NONE, g)).chain(assets) {
+        let said = Dims { item: NONE, ..g.own };
+        if said == NOWHERE { continue; }
+        let about = |cell: &u32| { let c = b.j.cells[*cell as usize]; if lot.is_none() { [g.unit, g.blank].contains(&c.unit) || c.at.item == g.item } else { c.at.lot == lot } };
+        let cells: Vec<u32> = b.steps.iter().flat_map(|step| [step.from, step.to]).filter(about).collect();
+        if !cells.is_empty() { b.keeps(said, &cells)?; }
+    }
+    let (own, there) = (|at: Dims| !at.place.is_none() || !at.lot.is_none(), |p: &Plant| !p.goods.own.place.is_none());
+    let apart: Vec<bool> = d.goods.iter().map(|g| own(g.own)).chain(d.plant.iter().map(there)).chain(d.cash.iter().map(|line| own(line.own))).collect();
+    if b.steps.is_empty() || KINDS[e.kind].name == "close" || !apart.is_empty() && !apart.contains(&false) { return Ok(()); }
+    reaches(b, d.from, |step| step.from).map_err(|name| format!("Nothing here comes from {name}"))?;
+    reaches(b, d.to, |step| step.to).map_err(|name| format!("Nothing here goes to {name}"))
+}
+
+fn reaches(b: &Books, hold: Option<Hold>, side: fn(&Step) -> u32) -> R<()> {
+    let Some(hold) = hold else { return Ok(()) };
+    let sides: Vec<Dims> = b.steps.iter().map(|step| b.j.cells[side(step) as usize].at).chain([b.at]).collect();
+    let place = hold.place.is_none() || sides.iter().any(|at| at.place == hold.place);
+    let lot = hold.lot.is_none() || sides.iter().any(|at| at.lot == hold.lot);
+    if place && lot { Ok(()) } else { Err(b.j.text(if lot { hold.place } else { hold.lot }).to_string()) }
+}
 
 pub fn shown(b: &Books, e: &Event) -> R<()> {
     let (proven, says) = (e.deed.proven, SAID.contains(&KINDS[e.kind].name));

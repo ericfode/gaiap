@@ -337,6 +337,18 @@ impl Books {
 
     pub fn fill(&self, own: Dims) -> Dims { own.or(self.at) }
 
+    pub fn keeps(&self, said: Dims, cells: &[u32]) -> R<()> {
+        let kept: Vec<Dims> = cells.iter().map(|cell| self.j.cells[*cell as usize].at).chain([self.at]).collect();
+        let named: [(&str, fn(&Dims) -> Sym); 6] = [("place", |at| at.place), ("item", |at| at.item), ("lot", |at| at.lot),
+            ("purpose", |at| at.purpose), ("actor", |at| at.actor), ("party", |at| at.party)];
+        for (word, name) in named {
+            let own = name(&said);
+            require(own.is_none() || kept.iter().any(|at| name(at) == own), "")
+                .map_err(|_| format!("{} has no room for the {word} {}. Say it in at", cells.first().map(|cell| self.code(*cell)).unwrap_or_default(), self.j.text(own)))?;
+        }
+        Ok(())
+    }
+
     pub fn balance(&self, cell: u32) -> i128 { self.sums[cell as usize] }
 
     pub fn has(&self, cell: u32) -> u64 { whole(self.balance(cell)) }
@@ -746,6 +758,8 @@ impl Books {
     pub fn shelf(&self, hold: Hold) -> R<(&'static str, Dims)> {
         if self.lots.contains_key(&hold.lot) {
             let lot = self.live(hold.lot)?;
+            require([NONE, lot.at.place].contains(&hold.place) || lot.at.place.is_none(), "")
+                .map_err(|_| format!("{} is at {}, not at {}", self.j.text(hold.lot), self.j.text(lot.at.place), self.j.text(hold.place)))?;
             let held = SHELLS[lot.shell].held;
             require(!held.is_empty(), "").map_err(|_| format!("{} holds no goods", self.j.text(hold.lot)))?;
             return Ok((held, Dims { lot: hold.lot, ..lot.at }));

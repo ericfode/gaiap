@@ -211,6 +211,24 @@
       },
       "anyOf": [{"required": ["as"]}, {"required": ["to"]}]
     },
+    "charge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["as", "amount"],
+      "properties": {
+        "as": {
+          "type": "string",
+          "pattern": "^(fee|tax|freight)(:[A-Za-z0-9:_./-]+)?$"
+        },
+        "amount": {"$ref": "#/$defs/positive"},
+        "place": {"$ref": "#/$defs/maybe"},
+        "item": {"$ref": "#/$defs/maybe"},
+        "lot": {"$ref": "#/$defs/maybe"},
+        "purpose": {"$ref": "#/$defs/maybe"},
+        "actor": {"$ref": "#/$defs/maybe"},
+        "party": {"$ref": "#/$defs/maybe"}
+      }
+    },
     "income": {
       "type": "object",
       "additionalProperties": false,
@@ -381,7 +399,7 @@
         "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
         "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/plant"}},
         "give": {"type": "array", "minItems": 1, "items": {"anyOf": [{"$ref": "#/$defs/goods"}, {"$ref": "#/$defs/plant"}]}},
-        "charges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}},
+        "charges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/charge"}},
         "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
         "back": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
         "to": {"$ref": "#/$defs/hold"},

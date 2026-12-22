@@ -18,18 +18,18 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
     let id = b.at.lot;
     let shell = shell(b.j.text(e.deed.word))?;
     require(b.lot(id).is_none() || shell > PLANT && b.vacant(id), "").map_err(|_| format!("{} has begun already", b.j.text(id)))?;
+    require(e.deed.with.is_none() || shell < PARCEL, "Only a job, a trip or a building site has a ship or a machine")?;
+    require(e.deed.recipe.is_none() || !e.deed.makes.is_empty(), "Say in makes what this recipe gives")?;
     if shell == PLANT { return launch(b, e); }
     let at = Dims { item: NONE, ..b.at };
     let at = if shell > PLANT { b.at } else { at };
     b.put(id, Lot { with: e.deed.with, recipe: e.deed.recipe, ..Lot::new(shell, at) });
     if shell < PLANT { mark(b, &format!("memo:open:{}", SHELLS[shell].name), at, true)?; }
     if !e.deed.with.is_none() {
-        require(shell < PARCEL, "Only a job, a trip or a building site has a ship or a machine")?;
         let known = b.lot(e.deed.with).map(|lot| lot.open && lot.shell == PLANT).unwrap_or(false);
         require(known, "").map_err(|_| format!("{} is no ship or machine of these books", b.j.text(e.deed.with)))?;
         mark(b, BUSY, Dims { lot: e.deed.with, ..at }, true)?;
     }
-    require(e.deed.recipe.is_none() || !e.deed.makes.is_empty(), "Say in makes what this recipe gives")?;
     amend(b, e)?;
     let into = Some(Hold { place: NONE, lot: id });
     for g in &e.deed.goods {
@@ -260,7 +260,7 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     let origin = came(b, d.word, "made")?;
     require(d.plant.is_empty() || origin != "landed", "A plant asset cannot be landed. Use move")?;
     let mut ships = Vec::new();
-    for p in &d.plant { ships.push(install(b, p)?); }
+    for p in &d.plant { ships.push(install(b, p, d.to)?); }
     into.extend(ships.iter().map(|ship| Sink::Cell(ship.0.cost)));
     into.extend(sinks(b, &d.into)?);
     deal(b, &pots, &into, &dealt, Basis::Allocated)?;
