@@ -1,0 +1,31 @@
+{
+ "journal": "no-price.journal.ndjson",
+ "values": {
+  "status": "closed",
+  "result/net": "8500",
+  "result/withoutFriends": null,
+  "result/friends/favors": "1000",
+  "verdicts/without-friends/value": "7500",
+  "verdicts/without-friends/friendly": null,
+  "verdicts/without-friends/low": null,
+  "verdicts/without-friends/answer": "yes",
+  "verdicts/without-friends/atLow": "no",
+  "verdicts/without-friends/firm": false,
+  "verdicts/pays:purpose:tap-alone/value": "4000",
+  "verdicts/pays:purpose:tap-alone/low": null,
+  "verdicts/pays:purpose:tap-alone/firm": false,
+  "friends/related|pilot-5|stock|gas|bought/priced": "0",
+  "friends/related|pilot-5|stock|gas|bought/independent": null,
+  "friends/related|pilot-5|stock|gas|bought/gained": null,
+  "friends/related|pilot-5|stock|crate|bought/priced": "4",
+  "friends/related|pilot-5|stock|crate|bought/compared": "400",
+  "friends/related|pilot-5|stock|crate|bought/independent": "2400",
+  "friends/related|pilot-5|stock|crate|bought/gained": "2000",
+  "favors/sold|gas|aurora|tap-alone/amount": "0",
+  "favors/sold|gas|aurora|tap-alone/unpriced/0/units": "10",
+  "favors/sold|crate|aurora|tap-half/amount": "1000",
+  "favors/sold|crate|aurora|tap-half/unpriced/0/units": "3",
+  "places/aurora/friendly": null,
+  "purposes/tap-half/friendly": null
+ }
+}

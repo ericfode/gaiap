@@ -154,7 +154,8 @@ impl Net {
     pub fn total(&self) -> i128 { self.repeatable + self.once }
 
     fn brief(&self, view: &View) -> Vec<(&'static str, J)> {
-        vec![("repeatable", big(self.repeatable)), ("once", big(self.once)), ("net", big(self.total())), ("withoutFriends", big(self.total() - view.aided))]
+        vec![("repeatable", big(self.repeatable)), ("once", big(self.once)), ("net", big(self.total())), ("withoutFriends", if view.endless { J::Null } else { big(self.total() - view.aided - view.favors) }),
+            ("friends", obj(vec![("deals", big(view.aided)), ("favors", big(view.favors))]))]
     }
 }
 

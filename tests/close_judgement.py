@@ -5,7 +5,7 @@ import itertools
 
 from close_deals import Deals
 from close_lists import Lists, about
-from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_open, line_at, natural, of, netted, pair, real,
+from close_reference import (ACTS, BASES, BY_CODE, CHART, KINDS, MONEY, NEEDS, Close, big, earning, ends, first, good, head, is_cash, is_open, line_at, natural, of, netted, pair, real,
                              share, sort_key, weak_parts, word)
 
 BASICS = ("earned", "repeats", "without-friends", "solvent", "pays-debts")
@@ -14,7 +14,8 @@ ASKS = {"earned": "Did the period add to net assets?", "repeats": "Would it with
         "pays-debts": "Does free cash cover every debt?", "pays:purpose": "Does this purpose bring back what it uses?",
         "pays:place": "Does this place bring back what it uses?", "reached": "Is the goal reached?", "in-stock": "Is any of this supply left?"}
 ORDER = tuple(NEEDS)
-SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "friends", "members", "effort", "hours",
+AFTER = ("asset-lost", "loan-repaid", "came-back", "went-back", "other")
+SECTIONS = ("position", "performance", "cash", "funds", "equity", "resources", "custody", "values", "outcomes", "purposes", "places", "parties", "friends", "favors", "members", "effort", "hours",
             "instruments", "open", "ageing", "counts", "public")
 TRADES = {"in:bought": "bought", "out:sold": "sold", "in:given": "received", "out:given": "given"}
 SOFT = {"estimated": "the method behind the estimate", "asserted": "a game record in place of the statement", "unexplained": "the cause", "no-evidence": "a record for each entry"}
@@ -46,19 +47,22 @@ class Verdict:
             return "quiet"
         return "yes" if value > self.bar or value == self.bar and not self.strict else "even" if value == self.bar else "no"
 
+    def less(self, low):
+        return None if self.friendly is None else plus(low, -self.friendly)
+
     def leans(self):
-        return self.answer(-self.friendly) != self.answer(0)
+        return self.answer(self.less(0), "no") != self.answer(0)
 
     def turned(self, low, high):
-        worst = low if self.leans() else plus(low, -self.friendly)
+        worst = low if self.leans() else self.less(low)
         return {self.answer(worst, "no"), self.answer(high, "yes")} != {self.answer(0)}
 
     def show(self):
         parts = self.name.split(":")
         kind = ":".join(parts[:2]) if parts[0] == "pays" else parts[0]
-        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "value": str(self.value), "friendly": str(self.friendly),
-                "low": big(plus(self.value - self.friendly, self.low)), "high": big(plus(self.value, self.high)), "bar": str(self.bar), "answer": self.answer(0),
-                "atLow": self.answer(plus(self.low, -self.friendly), "no"), "atHigh": self.answer(self.high, "yes"),
+        return {"id": self.name, "asks": ASKS[kind], "subject": self.subject, "unit": self.unit, "value": str(self.value), "friendly": big(self.friendly),
+                "low": big(plus(self.value, self.less(self.low))), "high": big(plus(self.value, self.high)), "bar": str(self.bar), "answer": self.answer(0),
+                "atLow": self.answer(self.less(self.low), "no"), "atHigh": self.answer(self.high, "yes"),
                 "firm": not self.blind and not self.leans() and not self.turned(self.low, self.high), "doubts": str(self.doubts)}
 
 
@@ -118,16 +122,18 @@ class Judged(Lists, Deals, Close):
 
     def build_board(self):
         now, value = self.now, self.weigh(self.posts_of(self.now.all))
-        board = [Verdict(name, "cr", value[name], strict=name not in ("solvent", "pays-debts")) for name in BASICS]
+        favors, endless = self.favor(now)
+        value["without-friends"] -= favors
+        board = [Verdict(name, "cr", value[name], strict=name not in ("solvent", "pays-debts"), friendly=None if endless and name == "without-friends" else 0) for name in BASICS]
         cuts = {axis: {p["id"]: p for p in self.parts(axis) if p["known"]} for axis in ("purpose", "place")}
         for name, part in cuts["purpose"].items():
             if part["known"]["aim"] == "earn":
                 quiet = not any(now.moved(c) if earning(c) else now.turn(c) if of(c).element == "time" else False for c in part["under"])
                 quiet = quiet and (part["known"]["level"] == "standing" or not self.active(name))
-                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if part["revenue"] > 0 else 1, strict=False, quiet=quiet, friendly=part["above"]))
+                board.append(Verdict(f"pays:purpose:{name}", "cr", value[f"pays:purpose:{name}"], name, bar=0 if part["revenue"] > 0 else 1, strict=False, quiet=quiet, friendly=self.leaning("purpose", name)))
         for name, part in cuts["place"].items():
             if part["revenue"]:
-                board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False, friendly=part["above"]))
+                board.append(Verdict(f"pays:place:{name}", "cr", value[f"pays:place:{name}"], name, strict=False, friendly=self.leaning("place", name)))
         for (name, metric), g in self.goals().items():
             if g["goal"] is not None and (g["recorded"] or g["told"]):
                 key = f"reached:{name}:{metric}"
@@ -308,11 +314,11 @@ class Judged(Lists, Deals, Close):
                 about(min(parties)).saw(*mine)
         for party, worse in lost.items():
             about(party).push("without-friends", min(worse, 0), max(worse, 0))
-        for (at, party, _, place, purpose), deal in self.friendly_sales().items():
-            if deal.above() and self.kinds.get(party, "unknown") == "unknown":
+        for (_, at, party, _, place, purpose), deal in self.trades().items():
+            if deal.above() and self.kind_of(party) == "unknown":
                 for v in self.paying(purpose, place):
                     about(party).push(v, -deal.above(), 0)
-                about(party).touch(at, deal.above())
+                about(party).touch(line_at("disposal-gains") if CHART[at].line == "plant" else at, deal.above())
                 about(party).saw(*(e for e, _ in deal.trail))
         for d in groups.values():
             d.amount = max([abs(x) for v, s in d.shifts.items() if v in self.board for x in s] + [*d.lines.values()], default=0)
@@ -606,6 +612,7 @@ class Judged(Lists, Deals, Close):
             kind = part["known"]["kind"] if part["known"] else "unknown"
             goods = self.dealt_goods(own if name else [])
             sums = {k: part[k] for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")} if name else {k: part[k] for k in ("revenue", "above")}
+            sums.update(zip(("gained", "lost"), self.prices(name)))
             sums["count"] = 0
             if name:
                 nets = collections.Counter()
@@ -648,7 +655,7 @@ class Judged(Lists, Deals, Close):
     def tie(self, side, name, sums, goods):
         rows = self.goods_rows(goods)
         return self.note("related-party", side, None, name, amount=sums["revenue"] - sums.get("cost", 0), count=sums["count"],
-                         **{k: str(sums.get(k, 0)) for k in ("revenue", "cost", "above", "owedToUs", "owedByUs", "tied")}, goods=rows)
+                         **{k: str(sums.get(k, 0)) for k in ("revenue", "cost", "above", "gained", "lost", "owedToUs", "owedByUs", "tied")}, goods=rows)
 
     def trip_notes(self):
         groups, out = collections.defaultdict(list), []
@@ -712,7 +719,7 @@ class Judged(Lists, Deals, Close):
             total = lambda wanted: sum(look.last[c] for c in self.book.cells if wanted(of(c)))
             debts = total(lambda k: k.element == "liability")
             net = sums["repeatable"] + sums["once"]
-            return net, sums["repeatable"], net - self.aided(look), total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
+            return net, sums["repeatable"], net - self.aided(look) - self.favor(look)[0], total(lambda k: k.element == "asset") + debts, total(lambda k: k.line == "cash") + debts
         sign = lambda v: (v > 0) - (v < 0)
         answers = lambda look: [sign(v) if i < 3 else v >= 0 for i, v in enumerate(basics(look))]
         names = [n for n, a, b in zip(BASICS, answers(self.then), answers(self.again)) if a != b]
@@ -742,10 +749,22 @@ class Judged(Lists, Deals, Close):
         yield from self.batch("suspected-repeat", self.twins(), "proof that these are two events and not one")
         yield from self.batch("admitted-late", [e for e in now.during if e.admitted > now.end], "nothing, they are counted")
         unseen = [e for e in now.hidden if e.admitted is not None and e.admitted > now.known]
-        yield from self.batch("after-the-period", [e for e in now.hidden if e not in unseen], "a look, the next report counts them")
+        sides = {e.id: self.aftermath(e) for e in now.hidden if e not in unseen}
+        for side in AFTER:
+            yield from self.batch("after-the-period", [e for e in now.hidden if sides.get(e.id) == side], "a look, the next report counts them", side)
         yield from self.batch("known-later", unseen, "a later report, these arrived after the cutoff")
         if self.book.repeats:
             yield self.note("repeated-lines", count=self.book.repeats, needs="nothing, each was read once")
+
+    def aftermath(self, e):
+        code, line = (lambda c: of(c).code), (lambda c: of(c).line)
+        dealt = lambda c, way: bool(c.party) and any(code(x) == way and (x.unit, x.party) == (c.unit, c.party) and self.now.turn(x) for x in self.book.cells)
+        tests = {
+            "asset-lost": lambda a, b: line(a) == "plant" and code(b) == "expense:loss" or (code(a), code(b)) == ("held:service", "out:lost"),
+            "loan-repaid": lambda a, b: line(a) == "loans" and is_cash(b) or is_cash(a) and line(b) == "borrowings",
+            "came-back": lambda a, b: of(b).element == "held" and (code(a) in ("out:sold", "out:given") or code(a) == "held:away" != code(b) or code(a) == "in:bought" and dealt(a, "out:sold")),
+            "went-back": lambda a, b: of(a).element == "held" and (code(b) in ("in:bought", "in:given") or code(b) == "out:sold" and dealt(b, "in:bought")) or (code(a), code(b)) == ("held:custody", "custody:owner")}
+        return next((side for side, test in tests.items() if any(test(m.a, m.b) for m in e.moves)), "other")
 
     def limit_notes(self):
         worth = sum(v for c, v in self.now.first.items() if of(c).element in ("asset", "liability"))
@@ -767,7 +786,7 @@ class Judged(Lists, Deals, Close):
             known = {x["id"] for x in self.listed(axis)}
             out += gap(f"{axis}-not-listed", [name for name in self.tree(axis) if name not in known], "a row in the policy")
         purposes, goals = self.listed("purpose"), self.goals().items()
-        out += gap("purpose-without-goal", [p["id"] for p in purposes if not p["goals"] and p["aim"] != "earn"], "a goal in native units")
+        out += gap("purpose-without-goal", [p["id"] for p in purposes if not any(int(g["amount"]) for g in p["goals"]) and p["aim"] != "earn"], "a goal above zero, in native units")
         out += gap("purpose-without-date", [p["id"] for p in purposes if not p["revisions"]], "the time its aim and goals were set")
         for side, state, needs in (("goal-without-result", "unknown", "a recorded result"), ("goal-set-late", "set-late", "a goal set before the work")):
             out += gap(side, [f"{name}:{metric}" for (name, metric), g in goals if g["row"]["state"] == state], needs)

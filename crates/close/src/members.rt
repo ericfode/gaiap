@@ -4,6 +4,7 @@ use ledger::write::big;
 use wire::{J, obj, s};
 use crate::cuts::Cut;
 use crate::frame::{Frame, Trail, ends};
+use crate::friends::Deal;
 use crate::open::{OURS, kind};
 use crate::view::View;
 
@@ -17,6 +18,7 @@ enum Tie {
 
 struct Member<'a> {
     sums: [i128; 4],
+    prices: [i128; 2],
     purposes: BTreeMap<&'a str, bool>,
     trail: Trail,
 }
@@ -31,9 +33,9 @@ fn tie(f: &Frame, cell: usize) -> Option<Tie> {
     }
 }
 
-pub fn rows(f: &Frame, now: &View, places: &Cut) -> Vec<J> {
+pub fn rows(f: &Frame, now: &View, places: &Cut, deals: &[Deal]) -> Vec<J> {
     let mut members: BTreeMap<&str, Member> = BTreeMap::new();
-    for p in &f.p.parties { if p.kind == "member" { members.insert(p.id.as_str(), Member { sums: [0; 4], purposes: BTreeMap::new(), trail: Trail::new() }); } }
+    for p in &f.p.parties { if p.kind == "member" { members.insert(p.id.as_str(), Member { sums: [0; 4], prices: [0; 2], purposes: BTreeMap::new(), trail: Trail::new() }); } }
     for cell in 0..f.j.cells.len() {
         let own = match tie(f, cell) { Some(own) => own, None => continue };
         if let Some(member) = members.get_mut(f.text(f.cell(cell).at.party)) {
@@ -51,12 +53,15 @@ pub fn rows(f: &Frame, now: &View, places: &Cut) -> Vec<J> {
             }
         }
     }
+    for deal in deals {
+        if let Some(member) = members.get_mut(f.text(deal.party)) { for (sum, part) in member.prices.iter_mut().zip([deal.gained(), deal.lost()]) { *sum += part; } }
+    }
     let mut out = Vec::new();
     for (name, member) in members {
-        let [paid, taken, work, owed] = member.sums;
+        let ([paid, taken, work, owed], [gained, lost]) = (member.sums, member.prices);
         let holds = places.tree.up(places.tree.find(name)).first().map(|at| places.parts[*at].holds).unwrap_or(0);
         let mut row = vec![("member", s(name)), ("paidIn", big(-paid)), ("takenOut", big(taken)), ("net", big(-paid - taken)), ("paidForWork", big(work)),
-            ("owed", big(-owed)), ("holds", big(holds)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
+            ("owed", big(-owed)), ("holds", big(holds)), ("gained", big(gained)), ("lost", big(lost)), ("purposes", J::Arr(member.purposes.keys().map(|x| s(x)).collect()))];
         row.extend(member.trail.show(f));
         out.push(obj(row));
     }

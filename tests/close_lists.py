@@ -11,7 +11,7 @@ LISTS = {
     "gaps": ("203 303 306", "values", ["what an open job will give and still cost"]),
     "evidence": ("201 202 205 206", "counts", ["records that disagree", "items at the edge of the period", "circles in one tick"]),
     "judgment": ("106 403 803", "values", ["the method behind each estimate"]),
-    "friends": ("102 317", "parties", []),
+    "friends": ("102 317", "parties friends favors", []),
     "open-items": ("302 308 310 318", "open ageing", ["collateral"]),
     "exposure": ("310 313 316 507", "custody", ["dependence on rights and treaties"]),
     "equipment": ("307 314", "", ["repair bills", "upkeep that was needed and not delivered"]),
@@ -48,7 +48,7 @@ class Lists:
             holds = sum(now.last[c] for c in self.book.cells if of(c).element == "asset" and name in self.up("place", c.place))
             worked = {c.purpose for e in now.during for m in e.moves for c in (m.a, m.b) if c.actor == name and c.purpose}
             out.append({"member": name, "paidIn": str(paid), "takenOut": str(taken), "net": str(paid - taken), "paidForWork": str(turned("expense:labor")),
-                        "owed": str(-sum(now.last[c] for c in owed)), "holds": str(holds), "purposes": sorted(worked), **self.trail_of(now.during, tied)})
+                        "owed": str(-sum(now.last[c] for c in owed)), "holds": str(holds), **dict(zip(("gained", "lost"), map(str, self.prices(name)))), "purposes": sorted(worked), **self.trail_of(now.during, tied)})
         return out
 
     def within(self, line):

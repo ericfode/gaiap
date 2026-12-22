@@ -13,7 +13,7 @@
   "notes/clock-missing|effective|-|-/amount": "550",
   "notes/clock-missing|admitted|-|-/count": "1",
   "notes/clock-missing|observed|-|-/count": "1",
-  "notes/after-the-period|-|-|-/count": "1",
+  "notes/after-the-period|other|-|-/count": "1",
   "notes/suspected-repeat|-|-|-/count": "1",
   "notes/asserted|revenue|services|-/amount": "900",
   "notes/no-evidence|revenue|services|-/amount": "400",

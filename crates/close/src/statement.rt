@@ -11,6 +11,7 @@ use crate::counts::Counts;
 use crate::cuts::Cut;
 use crate::doubts;
 use crate::equity;
+use crate::favors;
 use crate::frame::{ALL, Frame};
 use crate::friends;
 use crate::goods::{Goods, custody, plant};
@@ -23,6 +24,7 @@ use crate::notes;
 use crate::open;
 use crate::outcomes::Outcomes;
 use crate::public;
+use crate::purchases;
 use crate::trial;
 use crate::tree::Axis;
 use crate::trips;
@@ -44,7 +46,10 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let frame = Frame::new(j, p, refs, rows);
     let f = &frame;
     if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
-    let now = View::new(f, p.period)?;
+    let mut now = View::new(f, p.period)?;
+    let bought = purchases::gather(f, &now);
+    let favors = favors::gather(f, &now, &bought);
+    now.face(&favors);
     let past = history(f)?;
     let before = past.as_ref();
     let position = Lines::gather(f, &now, &[Element::Asset, Element::Liability, Element::Equity], false)?;
@@ -54,10 +59,10 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let goods = Goods::gather(f, &now);
     let roots = open::roots(f, &now);
     let opens = open::gather(f, &now, &roots);
-    let deals = friends::gather(f, &now);
-    let purposes = Cut::new(f, &now, before, &deals, Axis::Purpose)?;
-    let places = Cut::new(f, &now, before, &deals, Axis::Place)?;
-    let parties = Cut::new(f, &now, before, &deals, Axis::Party)?;
+    let deals = friends::gather(f, &now, &bought);
+    let purposes = Cut::new(f, &now, before, &deals, &favors, Axis::Purpose)?;
+    let places = Cut::new(f, &now, before, &deals, &favors, Axis::Place)?;
+    let parties = Cut::new(f, &now, before, &deals, &favors, Axis::Party)?;
     let outcomes = Outcomes::gather(f, &now, before, &purposes.tree);
     let worths = values::gather(f, &now, &goods);
     let scene = Scene { f, now: &now, purposes: &purposes, places: &places, outcomes: &outcomes, goods: &goods, roots: &roots, deals: &deals };
@@ -78,7 +83,8 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
         ("resources", J::Arr(goods.show(f, &now, before, &counts))), ("custody", J::Arr(custody(f, &now))), ("values", J::Arr(values::rows(&now, &worths))),
         ("replacement", restore::schedule(j, p)?), ("outcomes", J::Arr(outcomes.show(f, before, &purposes.tree))),
         ("purposes", J::Arr(purposes.show(f, before))), ("places", J::Arr(places.show(f, before))), ("parties", J::Arr(parties.show(f, before))), ("friends", J::Arr(friends::rows(f, &deals))),
-        ("members", J::Arr(members::rows(f, &now, &places))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
+        ("favors", J::Arr(favors.iter().map(|favor| favor.show(f)).collect())),
+        ("members", J::Arr(members::rows(f, &now, &places, &deals))), ("effort", J::Arr(effort.show(f, &now, before))), ("hours", J::Arr(hours::rows(f, &now))), ("instruments", J::Arr(holders::rows(f, &now))),
         ("open", J::Arr(open::rows(f, &now, &opens))), ("ageing", J::Arr(open::ageing(f, &opens))), ("counts", J::Arr(counts.show(f))),
         ("public", J::Arr(public::rows(f, &now)?)), ("verdicts", J::Arr(board.verdicts.iter().map(|v| v.show()).collect())),
         ("doubts", J::Arr(items.iter().enumerate().map(|(i, d)| d.show(&scene, &board, i)).collect())),
@@ -122,7 +128,8 @@ fn history(f: &Frame) -> R<Option<Past>> {
     if last.known > now.known { return Err("The prior report knew more than this one".to_string()); }
     if same && last.known == now.known { return Err("The prior report is this report".to_string()); }
     if !same && last.to > now.from { return Err("The prior period overlaps this period".to_string()); }
-    let then = View::new(f, last)?;
-    let again = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;
+    let mut then = View::new(f, last)?;
+    let mut again = View::new(f, Period { from: last.from, to: last.to, known: now.known })?;
+    for view in [&mut then, &mut again] { favors::face(f, view); }
     Ok(Some(Past { then, now: again, same, meets: last.to == now.from }))
 }

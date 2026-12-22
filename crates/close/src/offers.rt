@@ -1,0 +1,53 @@
+use std::collections::BTreeMap;
+use crate::frame::Frame;
+
+struct Level {
+    price: i128,
+    left: i128,
+}
+
+pub struct Offers<'a> {
+    fresh: u64,
+    bids: bool,
+    levels: Vec<Level>,
+    by: BTreeMap<(&'a str, &'a str), BTreeMap<u64, Vec<usize>>>,
+}
+
+impl<'a> Offers<'a> {
+    pub fn new(f: &Frame<'a>, side: &str, known: u64) -> Offers<'a> {
+        let mut out = Offers { fresh: f.p.limits.fresh, bids: side == "bid", levels: Vec::new(), by: BTreeMap::new() };
+        for quote in &f.p.quotes {
+            let depth = quote.depth.unwrap_or(0) as i128;
+            if quote.side != side || depth == 0 || quote.at > known { continue; }
+            out.by.entry((quote.item.as_str(), quote.place.as_str())).or_insert_with(BTreeMap::new).entry(quote.at).or_insert_with(Vec::new).push(out.levels.len());
+            out.levels.push(Level { price: quote.price as i128, left: depth });
+        }
+        out
+    }
+
+    pub fn take(&mut self, item: &str, place: Option<&str>, time: u64, units: i128) -> (i128, i128) {
+        let mut found: Vec<(i128, usize, usize)> = Vec::new();
+        for (spot, (key, times)) in self.by.range((item, place.unwrap_or(""))..).enumerate() {
+            if key.0 != item || place.is_some_and(|wanted| wanted != key.1) { break; }
+            for at in self.near(times, time) { found.push((if self.bids { -self.levels[at].price } else { self.levels[at].price }, spot, at)); }
+        }
+        found.sort();
+        let (mut rest, mut fair) = (units, 0);
+        for (_, _, at) in found {
+            let level = &mut self.levels[at];
+            let part = level.left.min(rest);
+            level.left -= part;
+            rest -= part;
+            fair += part * level.price;
+        }
+        (units - rest, fair)
+    }
+
+    fn near(&self, times: &BTreeMap<u64, Vec<usize>>, time: u64) -> Vec<usize> {
+        let before = times.range(..=time).next_back().map(|x| *x.0);
+        let after = times.range(time..).next().map(|x| *x.0);
+        let at = match (before, after) { (Some(a), Some(b)) => if time - a <= b - time { a } else { b }, (Some(one), None) | (None, Some(one)) => one, (None, None) => return Vec::new() };
+        if at.abs_diff(time) > self.fresh { return Vec::new(); }
+        times.get(&at).cloned().unwrap_or(Vec::new())
+    }
+}

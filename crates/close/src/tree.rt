@@ -45,7 +45,7 @@ impl Tree {
         let mut ids = Vec::new();
         let listed = axis.listed(f.p);
         for (id, _) in &listed {
-            if index.insert(id.clone(), ids.len()).is_some() { return Err(format!("The policy lists the {} {id} twice", axis.name())); }
+            index.insert(id.clone(), ids.len());
             ids.push(id.clone());
         }
         let mut parents = Vec::new();

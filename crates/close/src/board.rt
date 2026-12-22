@@ -25,7 +25,7 @@ pub struct Verdict {
     pub timed: bool,
     pub quiet: bool,
     pub blind: bool,
-    pub friendly: i128,
+    pub friendly: Option<i128>,
     pub down: Option<i128>,
     pub up: Option<i128>,
     pub doubts: usize,
@@ -53,12 +53,12 @@ pub struct Scene<'a, 'b> {
     pub outcomes: &'b Outcomes,
     pub goods: &'b Goods<'a>,
     pub roots: &'b [Root],
-    pub deals: &'b [Deal],
+    pub deals: &'b [Deal<'a>],
 }
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, quiet: false, blind: false, friendly: 0, down: Some(0), up: Some(0), doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, timed: true, quiet: false, blind: false, friendly: Some(0), down: Some(0), up: Some(0), doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -91,11 +91,13 @@ impl Verdict {
 
     fn beyond(&self, up: Option<i128>) -> &'static str { self.answer(up, "yes") }
 
-    fn leans(&self) -> bool { self.below(Some(-self.friendly)) != self.now() }
+    fn less(&self) -> Option<i128> { self.friendly.map(|amount| -amount) }
+
+    fn leans(&self) -> bool { self.below(self.less()) != self.now() }
 
     pub fn turned(&self, down: Option<i128>, up: Option<i128>) -> bool {
-        let friendly = if self.leans() { 0 } else { self.friendly };
-        self.below(down.map(|d| d - friendly)) != self.now() || self.beyond(up) != self.now()
+        let less = if self.leans() { Some(0) } else { self.less() };
+        self.below(plus(down, less)) != self.now() || self.beyond(up) != self.now()
     }
 
     pub fn shift(&mut self, down: Option<i128>, up: Option<i128>) {
@@ -106,9 +108,9 @@ impl Verdict {
 
     pub fn show(&self) -> J {
         let bound = |shift: Option<i128>| match shift { Some(d) => big(self.value + d), None => J::Null };
-        let down = self.down.map(|d| d - self.friendly);
+        let down = plus(self.down, self.less());
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)),
-            ("value", big(self.value)), ("friendly", big(self.friendly)), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
+            ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("low", bound(down)), ("high", bound(self.up)), ("bar", big(self.bar)), ("answer", s(self.now())),
             ("atLow", s(self.below(down))), ("atHigh", s(self.beyond(self.up))), ("firm", J::Bool(!self.blind && !self.leans() && !self.turned(self.down, self.up))),
             ("doubts", big(self.doubts as i128))])
     }
@@ -128,7 +130,7 @@ pub fn basics(f: &Frame, view: &View) -> [i128; 5] {
         }
         if f.free(cell) { free += closing; }
     }
-    [sums.total(), sums.repeatable, sums.total() - view.aided, assets - debts, free - debts]
+    [sums.total(), sums.repeatable, sums.total() - view.aided - view.favors, assets - debts, free - debts]
 }
 
 pub fn plus(a: Option<i128>, b: Option<i128>) -> Option<i128> { match (a, b) { (Some(x), Some(y)) => Some(x + y), _ => None } }
@@ -144,6 +146,7 @@ impl Board {
             let verdict = Verdict::new(name.to_string(), asks[i], "cr", sums[i]);
             verdicts.push(if i < 3 { verdict } else { verdict.at_least(0).standing() });
         }
+        if now.endless { verdicts[2].friendly = None; }
         let mut board = Board { verdicts: Vec::new(), earned: 0, repeats: 1, apart: 2, solvent: 3, debts: 4, purposes: vec![NOWHERE; scene.purposes.parts.len()],
             places: vec![NOWHERE; scene.places.parts.len()], goals: BTreeMap::new(), supplies: BTreeMap::new(), shelves: BTreeMap::new() };
         for i in 0..scene.purposes.tree.known {
@@ -154,7 +157,7 @@ impl Board {
                 .at_least(if scene.purposes.parts[i].revenue > 0 { 0 } else { 1 });
             let part = &scene.purposes.parts[i];
             verdict.quiet = !part.used && !part.busy && (!part.active || f.p.purposes[i].level == "standing");
-            verdict.friendly = scene.purposes.parts[i].above;
+            verdict.friendly = part.friendly();
             verdicts.push(verdict);
         }
         for i in 0..scene.places.tree.known {
@@ -162,12 +165,12 @@ impl Board {
             board.places[i] = verdicts.len();
             let id = &scene.places.tree.ids[i];
             let mut verdict = Verdict::new(format!("pays:place:{id}"), "Does this place bring back what it uses?", "cr", scene.places.parts[i].net()).about(id).at_least(0);
-            verdict.friendly = scene.places.parts[i].above;
+            verdict.friendly = scene.places.parts[i].friendly();
             verdicts.push(verdict);
         }
         for i in scene.outcomes.order() {
             let row = &scene.outcomes.rows[i];
-            let goal = match row.goal { Some(goal) if row.recorded() || row.told() != 0 => goal, _ => continue };
+            let goal = match row.aim() { Some(goal) if row.recorded() || row.told() != 0 => goal, _ => continue };
             board.goals.insert(i, verdicts.len());
             let id = &scene.purposes.tree.ids[row.node];
             let mut verdict = Verdict::new(format!("reached:{id}:{}", row.metric), "Is the goal reached?", &format!("metric:{}", row.metric), row.measure())

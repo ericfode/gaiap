@@ -2,6 +2,7 @@
 
 import collections
 
+GOODS = ("asset:stock", "asset:writedown")
 EARNS = ("fare", "mission", "rescue", "salvage")
 FOUGHT = ("battle", "fight", "pirates", "raid", "war")
 TAKEN = ("boarding", "capture", "given-up", "robbery", "seizure", "theft")
@@ -78,7 +79,7 @@ class Public:
                     revenue[near] += signed if kind == "revenue:goods" else 0
                     missions += signed if kind == "revenue:service" and suffix(near) == "mission" else 0
                     price += signed if kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) else 0
-                    cash += signed if kind in ("asset:cash", "asset:restricted") and other != "asset:stock" else 0
+                    cash += signed if kind in ("asset:cash", "asset:restricted") and other not in GOODS else 0
                     bought[near] += signed if kind == "in:bought" and other != "held:service" else 0
                     sold[near] -= signed if kind == "out:sold" and other != "held:service" else 0
                     asset = asset or kind in ("asset:plant", "asset:wear") or (kind, other) == ("out:sold", "held:service")
@@ -103,7 +104,7 @@ class Public:
 
     def bill(self, m):
         paid = lambda c: code(c) in ("asset:cash", "asset:restricted")
-        stock = lambda c: code(c) == "asset:stock"
+        stock = lambda c: code(c) in GOODS
         if not m.clears:
             return m.amount * ((paid(m.a) and stock(m.b)) - (stock(m.a) and paid(m.b)))
         source, _, index = m.clears.rpartition(":")

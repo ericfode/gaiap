@@ -5,7 +5,7 @@ use crate::frame::Frame;
 use crate::view::View;
 
 const SALES: [&str; 2] = ["revenue:goods", "revenue:service"];
-const THINGS: [&str; 4] = ["stock", "work-in-progress", "plant", "rights"];
+pub const THINGS: [&str; 4] = ["stock", "work-in-progress", "plant", "rights"];
 const SERVICES: [&str; 7] = ["expense:fuel", "expense:supplies", "expense:upkeep", "expense:labor", "expense:fee", "expense:freight", "expense:premium"];
 
 pub struct Both {

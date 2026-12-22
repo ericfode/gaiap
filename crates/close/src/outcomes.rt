@@ -121,7 +121,7 @@ impl Outcomes {
                 ("goal", match row.goal { Some(g) => big(g as i128), None => J::Null }), ("span", s(if row.standing { "period" } else { "start" })),
                 ("achieved", known(row.achieved, row.seen)), ("direct", known(row.direct, row.seen)), ("claimed", big(row.claimed)),
                 ("toDate", known(row.to_date, row.ever)), ("claimedToDate", big(row.claimed_to_date)),
-                ("missing", match (row.goal, row.recorded()) { (Some(g), true) => big((g as i128 - row.measure()).max(0)), _ => J::Null }),
+                ("missing", match (row.aim(), row.recorded()) { (Some(g), true) => big((g as i128 - row.measure()).max(0)), _ => J::Null }),
                 ("state", s(row.state())), ("cost", big(row.cost)), ("costToDate", big(row.cost_to_date)),
                 ("setMs", clock(row.set)), ("begunMs", clock(row.begun)),
                 ("prior", if past.is_none() { J::Null } else { pair(row.then, row.now) })];
@@ -148,10 +148,12 @@ impl Outcome {
 
     pub fn recorded(&self) -> bool { if self.standing { self.seen } else { self.ever } }
 
-    pub fn afterwards(&self) -> bool { self.goal.is_some() && matches!((self.set, self.begun), (Some(set), Some(begun)) if set > begun) }
+    pub fn aim(&self) -> Option<u64> { self.goal.filter(|goal| *goal > 0) }
+
+    pub fn afterwards(&self) -> bool { self.aim().is_some() && matches!((self.set, self.begun), (Some(set), Some(begun)) if set > begun) }
 
     pub fn state(&self) -> &'static str {
-        match self.goal {
+        match self.aim() {
             None => "no-goal",
             Some(goal) => if self.afterwards() { "set-late" } else if !self.recorded() { "unknown" } else if self.measure() >= goal as i128 { "reached" } else { "short" },
         }

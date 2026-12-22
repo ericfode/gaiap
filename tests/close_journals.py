@@ -270,7 +270,7 @@ class Maker:
             prior = {**period, "knownByMs": str(self.end)}
         if shape == "gap" and self.start > self.span:
             prior = {"fromMs": "0", "toMs": str(self.span), "knownByMs": str(self.span)}
-        goals = lambda: [{"metric": m, "amount": str(r.choice((1, 5, 20)))} for m in METRICS if r.random() < 0.5]
+        goals = lambda: [{"metric": m, "amount": str(r.choice((0, 1, 5, 20)))} for m in METRICS if r.random() < 0.5]
         tree = [("guest-water", None), ("borealis-run", "guest-water"), ("plates", None), ("unused", "plates")]
         purposes = [{"id": name, "parent": up, "title": name, "level": r.choice(("initiative", "project", "order", "standing")),
                      "aim": r.choice(("earn", "make", "serve")), "goals": goals(), "revisions": self.revisions()} for name, up in tree]
@@ -281,10 +281,11 @@ class Maker:
         places = [p for p in places if r.random() < 0.8]
         kinds = ("self", "member", "related", "independent", "autonomous", "authority", "unknown")
         parties = [{"id": p, "kind": r.choice(kinds)} for p in PARTIES if p and r.random() < 0.7]
-        uses = [{"item": i, "place": r.choice((None, "aurora", "borealis", "treasury")), "designation": r.choice(("supply", "sale"))} for i in ITEMS for _ in range(2) if r.random() < 0.6]
+        uses = [{"item": i, "place": place, "designation": r.choice(("supply", "sale"))} for i in ITEMS for place in r.sample((None, "aurora", "borealis", "treasury"), 2) if r.random() < 0.6]
         quotes = [{"item": r.choice(ITEMS), "place": r.choice(("aurora", "borealis")), "side": r.choice(("bid", "ask")), "price": str(r.randrange(0, 30)),
                    "depth": r.choice((None, "0", "5", "50")), "atMs": str(max(self.end - r.randrange(-2, r.choice((3, 7, 40))) * HALF // 2, 0))} for _ in range(r.randrange(0, 25))]
-        limits = r.choice((None, None, {"freshMs": str(HALF), "idleMs": str(DAY)}, {"freshMs": "0", "idleMs": "0"}, {"idleMs": str(20 * DAY), "reason": "slow lanes"}))
+        limits = r.choice((None, None, {"freshMs": str(HALF), "idleMs": str(DAY)}, {"freshMs": "0", "idleMs": "0"}, {"idleMs": str(20 * DAY), "reason": "slow lanes"},
+                           {"freshMs": str(r.choice((2, 3)) * DAY), "reason": "few traders"}))
         subjects = [{"id": "faction:lantern"}, {"id": "player:pilot-1", "actor": "pilot-1"}, {"id": "station:aurora", "place": "aurora"}, {"id": "player:pilot-9", "actor": "pilot-9"}]
         out = {"format": "gaiap-policy/1", "entity": "lantern", "period": period, "prior": prior, "pools": r.choice(("place", "place", "entity")),
                "materiality": r.choice(("0", "10", "100", "1000", "100000")), "purposes": purposes, "places": places, "parties": parties, "uses": uses, "quotes": quotes,
@@ -303,7 +304,7 @@ def end(account, **at):
 
 
 class Story(Maker):
-    sloppy = 0.01
+    sloppy, bare, crowd = 0.01, 0.02, PARTIES
 
     def __init__(self, seed):
         super().__init__(seed)
@@ -318,7 +319,7 @@ class Story(Maker):
     def put(self, kind, moves, at=None, late=(0, 0, 0, HALF), after=0, **more):
         moves = [m for m in moves if m["amount"] != "0"]
         row = self.add(kind, moves, at={k: v for k, v in (at or {}).items() if v}, time=more.pop("time", self.clock), admitted=max(self.clock + self.r.choice(late), after),
-                       evidence=[] if self.r.random() < 0.02 else [f"proof-{len(self.rows)}"], **more)
+                       evidence=[] if self.r.random() < self.bare else [f"proof-{len(self.rows)}"], **more)
         self.note_open(row)
         return row
 
@@ -338,7 +339,7 @@ class Story(Maker):
         return end("held:free", place=key[1], lot=None), end("asset:stock", place=key[1], item=key[0], lot=None)
 
     def about(self):
-        return {"purpose": self.r.choice(PURPOSES), "party": self.r.choice(PARTIES), "actor": self.r.choice(ACTORS)}
+        return {"purpose": self.r.choice(PURPOSES), "party": self.r.choice(self.crowd), "actor": self.r.choice(ACTORS)}
 
     def buys(self, key=None, party=None, most=12):
         r, key = self.r, key or self.r.choice(list(self.stock))
@@ -350,6 +351,32 @@ class Story(Maker):
         self.give(key, units, units * price, 0)
         at = {**self.about(), **({"party": party} if party else {})}
         self.put("buy", [move(units * price, "cr", end("asset:cash", place="treasury"), stock), *self.goods(key[0], units, 0, end("in:bought", place=key[1]), shelf)], at=at)
+
+    def spreads(self):
+        r, key = self.r, self.r.choice(self.filled() or [None])
+        if key is None:
+            return self.buys()
+        (item, place), units = key, r.randrange(1, self.stock[key][0] + 1)
+        (cost, blank), (shelf, stock) = self.take(key, units), self.shelf(key)
+        way = r.choice(("carry", "carry", "use", "lose", "give", "share", "send-back"))
+        if way == "carry":
+            there = (item, r.choice(PLACES[:2]))
+            self.give(there, units, cost, blank)
+            shelves = self.shelf(there)
+            self.put("carry", [*self.goods(item, units, blank, shelf, end("held:transit", place="hold:kestrel")), *self.goods(item, units, blank, end("held:transit", place="hold:kestrel"), shelves[0]),
+                               move(cost, "cr", stock, shelves[1], "allocated")])
+        elif way == "send-back":
+            self.cash += cost
+            self.put("send-back", [*self.goods(item, units, blank, shelf, end("in:bought", place=place)), move(cost, "cr", stock, end("asset:cash", place="treasury"))], at=self.about())
+        else:
+            gone, booked = {"use": ("out:used", "expense:supplies"), "lose": ("out:lost", "expense:loss"), "give": ("out:given", "expense:aid"), "share": ("out:given", "equity:distributed")}[way]
+            self.put(way, [*self.goods(item, units, blank, shelf, end(gone, place=place)), move(cost, "cr", stock, end(booked, place=place, item=item), "allocated")], at=self.about())
+
+    def passes_on(self):
+        key = self.r.choice(list(self.stock))
+        self.buys(key, self.r.choice([p for p in self.crowd if p]), most=6)
+        for _ in range(self.r.choice((1, 2, 3))):
+            self.r.choice((self.spreads, self.begins, self.yields, lambda: self.sells(key if self.stock[key][0] else None)))()
 
     def loots(self, key, units):
         self.give(key, units, 0, units)
@@ -473,7 +500,7 @@ class Story(Maker):
             self.cash += price
             covered = min(price, whole)
             return self.put("sell", [move(1, f"item:{asset['item']}", kept, end("out:sold")), move(covered, "cr", end("asset:plant"), purse), move(price - covered, "cr", end("revenue:gain"), purse),
-                                     move(whole - covered, "cr", end("asset:plant"), end("expense:impairment"))], at={**at, "party": r.choice(PARTIES)})
+                                     move(whole - covered, "cr", end("asset:plant"), end("expense:impairment"))], at={**at, "party": r.choice(self.crowd)})
         fate = r.choice(FATES)
         loss = end("expense:loss" + (f":{fate}" if fate else ""))
         self.put("lose", [move(1, f"item:{asset['item']}", kept, end("out:lost")), move(whole, "cr", end("asset:plant"), loss)], at=at)
@@ -515,7 +542,7 @@ class Story(Maker):
             return self.goes_on(r.choice(live), paid, purse)
         if not paid:
             return self.serves()
-        loan = {"lot": f"loan-{len(self.rows)}", "party": r.choice(PARTIES), "owed": paid, "charged": 0, "account": r.choice(("asset:lent", "asset:lent", "asset:advance"))}
+        loan = {"lot": f"loan-{len(self.rows)}", "party": r.choice(self.crowd), "owed": paid, "charged": 0, "account": r.choice(("asset:lent", "asset:lent", "asset:advance"))}
         self.cash -= paid
         self.loans.append(loan)
         self.put("lend", [move(paid, "cr", purse, end(loan["account"])), *self.falls_due(0.6)], at={"lot": loan["lot"], "party": loan["party"]})
@@ -532,12 +559,14 @@ class Story(Maker):
             self.cash -= paid
             loan["owed"] += paid
             self.put("lend", [move(paid, "cr", purse, body)], at=at)
+        elif step == "more":
+            self.serves()
         elif step == "charge":
             rate = r.randrange(1, 9)
             loan["charged"] += rate
             self.put("charge", [move(rate, "cr", end("revenue:interest"), rent, "agreed")], at=at)
         elif step == "rename":
-            fresh = {**loan, "lot": f"loan-{len(self.rows)}", "party": r.choice((loan["party"], r.choice(PARTIES)))}
+            fresh = {**loan, "lot": f"loan-{len(self.rows)}", "party": r.choice((loan["party"], r.choice(self.crowd)))}
             loan["owed"], loan["charged"] = 0, 0
             self.loans.append(fresh)
             other = {"lot": fresh["lot"], "party": fresh["party"]}
@@ -552,8 +581,8 @@ class Story(Maker):
             if principal + interest:
                 self.put("receive", [move(principal, "cr", body, purse), move(interest, "cr", rent, purse)], at=at)
 
-    def looks(self):
-        key = self.r.choice([None, *self.stock])
+    def looks(self, key="any"):
+        key = self.r.choice([None, *self.stock]) if key == "any" else key
         size = self.stock[key][0] if key else self.cash
         place, unit = (key[1], f"item:{key[0]}") if key else ("treasury", "cr")
         before = self.level.get(key, 0)
@@ -572,8 +601,8 @@ class Story(Maker):
             moves += [*self.goods(key[0], units, blank, end("in:opening", place=key[1]), shelf), move(units * 4, "cr", end("equity:opening"), stock)]
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
-        steps = (self.buys, self.buys, self.begins, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.serves, self.spends, self.promises,
-                 self.looks, self.lends, self.lends, self.lends, self.equips, self.equips, self.lists, self.clocks)
+        steps = (self.buys, self.buys, self.buys, self.begins, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.spreads, self.passes_on, self.passes_on,
+                 self.serves, self.spends, self.promises, self.looks, self.lends, self.lends, self.lends, self.equips, self.equips, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()
@@ -584,15 +613,44 @@ class Story(Maker):
 
     def policy(self):
         r, policy = self.r, json.loads(super().policy())
-        kinds = ("related", "related", "independent", "independent", "member", "authority", "unknown")
+        kinds = ("related", "related", "related", "independent", "member", "member", "authority", "unknown")
         policy["parties"] = [{"id": p, "kind": r.choice(kinds)} for p in PARTIES if p and r.random() < 0.8]
         policy["quotes"] = [{"item": r.choice(ITEMS), "place": r.choice(PLACES[:2]), "side": r.choice(("bid", "ask")), "price": str(r.randrange(1, 40)),
-                             "depth": r.choice(("2", "5", "50", None)), "atMs": str(r.randrange(0, self.end + HALF))} for _ in range(r.randrange(5, 40))]
+                             "depth": r.choice(("2", "5", "50", None)), "atMs": str(r.randrange(0, self.end + HALF))} for _ in range(r.randrange(5, 40))] + self.nearby()
+        return json.dumps(policy) + "\n"
+
+    def nearby(self):
+        r = self.r
+        trades = [(m["unit"][5:], int(row["effectiveMs"])) for row in self.rows if row["effectiveMs"] and row["kind"] in ("buy", "sell", "equip") for m in row["moves"] if m["unit"].startswith("item:")]
+        return [{"item": item, "place": r.choice(PLACES[:2]), "side": r.choice(("bid", "ask", "ask")), "price": str(r.randrange(1, 40)), "depth": r.choice(("1", "3", "50")),
+                 "atMs": str(max(0, time + r.randrange(-3, 4) * HALF // 2))} for item, time in trades if r.random() < 0.5]
+
+
+class Tidy(Story):
+    sloppy, bare, crowd = 0, 0, PARTIES[:4]
+
+    def looks(self, key="any"):
+        for key in (None, *self.stock):
+            super().looks(key)
+
+    def loots(self, key, units):
+        self.cash += units
+        self.put("receive", [move(units, "cr", end("equity:contributed"), end("asset:cash", place="treasury"))], at={"party": "pilot-1"})
+        self.buys(key)
+
+    def policy(self):
+        r, policy = self.r, json.loads(super().policy())
+        policy["parties"] = [{"id": p, "kind": "member" if p == "pilot-1" else r.choice(("independent", "independent", "autonomous", "authority", "related"))} for p in PARTIES if p]
+        policy["quotes"] += [{"item": item, "place": place, "side": side, "price": str(price), "depth": "500", "atMs": str(self.end - 1)}
+                             for item in ITEMS for place in PLACES[:2] for side, price in (("bid", r.randrange(15, 40)), ("ask", r.randrange(1, 15)))]
+        policy["materiality"] = r.choice(("100", "10000"))
+        for purpose in policy["purposes"]:
+            purpose["goals"] = []
         return json.dumps(policy) + "\n"
 
 
 def make(seed):
-    maker = (Maker, Story)[seed % 2](seed)
+    maker = (Maker, Story, Maker, Tidy)[seed % 4](seed)
     return maker.journal(), maker.policy()
 
 

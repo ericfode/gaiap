@@ -1,0 +1,16 @@
+{
+ "journal": "journal.ndjson",
+ "values": {
+  "result/net": "1000",
+  "position/cash/closing": "50500",
+  "notes/after-the-period|asset-lost|-|-/amount": "8000",
+  "notes/after-the-period|loan-repaid|-|-/amount": "2000",
+  "notes/after-the-period|came-back|-|-/amount": "2100",
+  "notes/after-the-period|went-back|-|-/amount": "3000",
+  "notes/after-the-period|other|-|-/amount": "50",
+  "notes/after-the-period|other|-|-/count": "1",
+  "notes/known-later|-|-|-/amount": "70",
+  "notes/round-trip|undone-after-the-end|-|vega/amount": "4",
+  "notes/round-trip|undone-after-the-end|-|vega/change": "-1000"
+ }
+}

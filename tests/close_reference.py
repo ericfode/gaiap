@@ -448,7 +448,9 @@ class Close:
         def brief(look):
             sums = self.net(look)
             net = sums["repeatable"] + sums["once"]
-            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(net), "withoutFriends": str(net - self.aided(look))}
+            deals, (favors, endless) = self.aided(look), self.favor(look)
+            return {"repeatable": str(sums["repeatable"]), "once": str(sums["once"]), "net": str(net), "withoutFriends": None if endless else str(net - deals - favors),
+                    "friends": {"deals": str(deals), "favors": str(favors)}}
         paid = collections.Counter({kind: 0 for kind in PARTIES})
         for c in self.book.cells:
             if of(c).element == "revenue":
@@ -865,7 +867,7 @@ class Close:
             live = any(now.moved(c) for c in under if earning(c)) or any(self.net_of(look, under) for look in self.looks())
             busy = any(now.turn(c) for c in under if of(c).element == "time")
             committed = sum(now.last[c] for c in under if of(c).code == "memo:committed" and c.unit == "cr")
-            live = live or {"purpose": busy or committed != 0, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied"))}[axis]
+            live = live or {"purpose": busy or committed != 0, "place": part["holds"] != 0, "party": any(part[k] for k in ("owedToUs", "owedByUs", "tied")) or axis == "party" and any(self.prices(name))}[axis]
             if known is None and not live:
                 continue
             row = {"id": name}
@@ -883,7 +885,10 @@ class Close:
                     sums[head(c)] -= now.turn(c)
             row.update(listed=known is not None, lines=[{"line": CHART[at].line, "amount": str(v)} for at, v in sorted(sums.items()) if v], revenue=str(part["revenue"]),
                        cost=str(part["cost"]), net=str(self.net_of(now, under)), direct=str(self.net_of(now, part["own"])))
-            row["above" if axis == "party" else "friendly"] = str(part["above"])
+            if axis == "party":
+                row.update(zip(("above", "gained", "lost"), map(str, (part["above"], *self.prices(name)))))
+            else:
+                row["friendly"] = big(self.leaning(axis, name))
             row.update({k: str(part[k]) for k in {"purpose": (), "place": ("holds", "directHolds"), "party": ("owedToUs", "owedByUs", "tied")}[axis]})
             if axis == "purpose":
                 row.update(committed=str(committed), active=self.active(name))
@@ -922,7 +927,8 @@ class Close:
             turn, last = (lambda look, cells: sum(look.turn(c) for c in cells)), (lambda cells: sum(now.last[c] for c in cells))
             standing, seen = self.standing(name), any(now.moved(c) for c in done)
             ever = seen or any(now.first[c] for c in done)
-            goal, recorded = goals.get((name, metric)), seen if standing else ever
+            stated, recorded = goals.get((name, metric)), seen if standing else ever
+            goal = stated or None
             measure, told = (turn(now, done), turn(now, said)) if standing else (last(done), last(said))
             costs = [c for c in self.book.cells if of(c).element == "expense" and name in self.up("purpose", c.purpose)]
             about = lambda purpose: purpose and name in self.up("purpose", purpose)
@@ -930,7 +936,7 @@ class Close:
             late = goal is not None and name in sets and begun is not None and sets[name] > begun
             state = "no-goal" if goal is None else "set-late" if late else "unknown" if not recorded else "reached" if measure >= goal else "short"
             own = [c for c in done if (c.purpose or None) == name]
-            row = {"purpose": name, "metric": metric, "goal": big(goal), "span": "period" if standing else "start",
+            row = {"purpose": name, "metric": metric, "goal": big(stated), "span": "period" if standing else "start",
                    "achieved": str(turn(now, done)) if seen else None, "direct": str(turn(now, own)) if seen else None, "claimed": str(turn(now, said)),
                    "toDate": str(last(done)) if ever else None, "claimedToDate": str(last(said)),
                    "missing": str(max(goal - measure, 0)) if goal is not None and recorded else None, "state": state, "cost": str(turn(now, costs)),

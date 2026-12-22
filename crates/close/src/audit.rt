@@ -669,7 +669,7 @@ fn verdicts(doc: &J) -> R<Check> {
                 continue;
             }
             "repeats" => num(doc.at("result")?, "repeatable")?,
-            "without-friends" => num(doc.at("result")?, "withoutFriends")?,
+            "without-friends" => num(doc.at("result")?, "net")? - fields(doc.at("result")?, "friends")?,
             "solvent" => of(doc, &["asset"], "closing")? - owed,
             "pays-debts" => num(doc.at("liquidity")?, "free")? - owed,
             _ => if id.starts_with("pays:purpose:") { cut(doc, "purposes", subject)? } else if id.starts_with("pays:place:") { cut(doc, "places", subject)? }

@@ -79,6 +79,7 @@ pub struct Doubt {
     pub since: Option<u64>,
     pub count: usize,
     pub merged: usize,
+    pub share: i128,
     pub entries: Vec<usize>,
     pub inputs: BTreeMap<String, i128>,
     pub lines: BTreeMap<usize, Option<i128>>,
@@ -91,7 +92,7 @@ pub struct Doubt {
 
 impl Doubt {
     fn new(kind: Kind, unit: &str, amount: i128) -> Doubt {
-        Doubt { kind, unit: unit.to_string(), amount, item: String::new(), place: NONE, lot: NONE, purpose: String::new(), party: NONE, since: None, count: 0, merged: 0,
+        Doubt { kind, unit: unit.to_string(), amount, item: String::new(), place: NONE, lot: NONE, purpose: String::new(), party: NONE, since: None, count: 0, merged: 0, share: 0,
             entries: Vec::new(), inputs: BTreeMap::new(), lines: BTreeMap::new(), shifts: Vec::new(), turns: Vec::new(), over: Vec::new(), joint: false, large: false }
     }
 
@@ -102,6 +103,7 @@ impl Doubt {
     }
 
     pub fn worth(&self, board: &Board) -> Option<i128> {
+        if self.merged > 0 { return Some(self.share); }
         let mut most = 0;
         for shift in &self.shifts {
             if board.verdicts[shift.verdict].unit != "cr" || self.kind == Kind::Stranger && shift.verdict == board.apart { continue; }
@@ -121,11 +123,28 @@ impl Doubt {
     }
 
     fn settle(&mut self, f: &Frame) {
-        if self.merged > 0 { return; }
         self.entries.sort();
         self.entries.dedup();
         self.count = self.entries.len();
         self.since = self.entries.first().and_then(|at| latest(f.entry(*at)));
+    }
+
+    fn take(&mut self, board: &Board, small: Doubt) {
+        self.share += small.worth(board).unwrap_or(0);
+        self.merged += 1;
+        self.amount += small.amount;
+        self.count += small.count;
+        self.since = match (self.since, small.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
+        for shift in small.shifts { self.push(shift.verdict, shift.down, shift.up); }
+        for (line, amount) in small.lines { self.touch(line, amount); }
+        for name in small.over { if !self.over.contains(&name) { self.over.push(name); } }
+    }
+
+    fn sort(&mut self) {
+        self.shifts.sort_by_key(|x| x.verdict);
+        let found = std::mem::take(&mut self.over);
+        let kind = format!("kind:{}", self.kind.name());
+        self.over = std::iter::once(kind).chain(self.lines.keys().map(|line| format!("line:{}", CHART[*line].line))).filter(|name| found.contains(name)).collect();
     }
 
     fn widest(&self) -> i128 { self.lines.values().map(|amount| amount.unwrap_or(0)).max().unwrap_or(0) }
@@ -192,9 +211,32 @@ pub fn gather(scene: &Scene, board: &mut Board, counts: &Counts, worths: &[Worth
     for doubt in out.iter_mut() {
         doubt.settle(scene.f);
         doubt.shifts.sort_by_key(|x| x.verdict);
-        for shift in &doubt.shifts { board.verdicts[shift.verdict].shift(shift.down, shift.up); }
     }
     judge(scene, board, &mut out);
+    let out = fold(scene.f, board, out);
+    for doubt in &out { for shift in &doubt.shifts { board.verdicts[shift.verdict].shift(shift.down, shift.up); } }
+    out
+}
+
+fn fold(f: &Frame, board: &Board, doubts: Vec<Doubt>) -> Vec<Doubt> {
+    let mut known: BTreeMap<u32, usize> = BTreeMap::new();
+    for doubt in &doubts { if !doubt.party.is_none() { *known.entry(f.rank(doubt.party)).or_insert(0) += 1; } }
+    let strangers = (0..doubts.len()).filter(|i| doubts[*i].kind == Kind::Stranger).collect();
+    let mut small = vec![false; doubts.len()];
+    for i in top(strangers, f.rows, |i| doubts[i].amount).1 {
+        let doubt = &doubts[i];
+        small[i] = !doubt.large && !doubt.joint && doubt.turns.is_empty() && known.get(&f.rank(doubt.party)).copied().unwrap_or(0) < 2;
+    }
+    let mut rest = Doubt::new(Kind::Stranger, "cr", 0);
+    let mut out: Vec<Doubt> = Vec::new();
+    let mut last = 0;
+    for (doubt, small) in doubts.into_iter().zip(small) {
+        let stranger = doubt.kind == Kind::Stranger;
+        if small { rest.take(board, doubt); } else { out.push(doubt); }
+        if stranger { last = out.len(); }
+    }
+    rest.sort();
+    if rest.merged > 0 { out.insert(last, rest); }
     out
 }
 
@@ -468,35 +510,19 @@ fn strangers(scene: &Scene, board: &Board, out: &mut Vec<Doubt>) {
     }
     for deal in scene.deals {
         let above = deal.above();
-        if deal.known || above == 0 { continue; }
+        if deal.known() || above == 0 { continue; }
         let doubt = sums.entry(f.rank(deal.party)).or_insert_with(|| fresh(deal.party));
         for v in board.cuts(scene, f.text(deal.purpose), f.text(deal.place)) { doubt.push(v, Some(-above), Some(0)); }
-        doubt.touch(deal.line, Some(above));
+        doubt.touch(if CHART[deal.line].line == "plant" { line("disposal-gains") } else { deal.line }, Some(above));
         doubt.entries.extend(deal.entries());
     }
-    let mut found = Vec::new();
     for mut doubt in sums.into_values() {
         doubt.either();
         if doubt.shifts.is_empty() && doubt.lines.is_empty() { continue; }
         doubt.settle(f);
         doubt.amount = doubt.reach();
-        found.push(doubt);
+        out.push(doubt);
     }
-    let (_, merged) = top((0..found.len()).collect(), f.rows, |i| found[i].amount);
-    let mut folded = vec![false; found.len()];
-    for i in &merged { folded[*i] = true; }
-    let mut rest = Doubt::new(Kind::Stranger, "cr", 0);
-    let mut last = Vec::new();
-    for (doubt, away) in found.into_iter().zip(folded) { if away { last.push(doubt); } else { out.push(doubt); } }
-    for doubt in last {
-        rest.amount += doubt.amount;
-        rest.count += doubt.count;
-        rest.since = match (rest.since, doubt.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
-        for shift in &doubt.shifts { rest.push(shift.verdict, shift.down, shift.up); }
-        for (line, amount) in &doubt.lines { rest.touch(*line, *amount); }
-    }
-    rest.merged = merged.len();
-    if rest.merged > 0 { out.push(rest); }
 }
 
 fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) {
@@ -532,7 +558,7 @@ fn returned(scene: &Scene, board: &Board, trips: &[Trip], out: &mut Vec<Doubt>) 
 fn unpriced(scene: &Scene, board: &Board, worths: &[Worth], out: &mut Vec<Doubt>) {
     let (f, now, goods) = (scene.f, scene.now, scene.goods);
     let mut groups: BTreeMap<(String, u32, u32), (Doubt, BTreeMap<usize, i128>)> = BTreeMap::new();
-    for gone in inputs::gather(f, now, goods) {
+    for gone in inputs::unpriced(f, now, goods) {
         let e = f.entry(gone.at);
         let item = goods.piles[goods.of[gone.cell]].name;
         let own = f.cell(gone.cell).at;

@@ -233,7 +233,7 @@ fn role(f: &Frame, cell: usize) -> Role {
     let class = f.class(cell);
     let word = after(f, cell);
     match class.code {
-        "asset:stock" => Role::Stock,
+        "asset:stock" | "asset:writedown" => Role::Stock,
         "asset:plant" | "asset:wear" => Role::Plant,
         "revenue:goods" => Role::Goods,
         "revenue:service" => Role::Service(match word { None => Plain, Some(word) if COUNTED.contains(&word) => Named, _ => Others }),

@@ -1,0 +1,113 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::Sym;
+use crate::frame::{Frame, UNKNOWN, earning, ends, good};
+use crate::goods::SERVICE;
+use crate::offers::Offers;
+use crate::values::{part, share};
+use crate::view::View;
+
+pub struct Purchase<'a> {
+    pub kind: &'a str,
+    pub plant: bool,
+    pub item: &'a str,
+    pub party: Sym,
+    pub place: Sym,
+    pub purpose: Sym,
+    pub units: i128,
+    pub paid: i128,
+    pub priced: i128,
+    pub fair: i128,
+    pub here: bool,
+    pub arrivals: Vec<(usize, usize, i128)>,
+    pub seen: Vec<(usize, i128)>,
+}
+
+struct Lines {
+    plant: bool,
+    units: i128,
+    arrivals: Vec<(usize, usize, i128)>,
+    seen: Vec<(usize, i128)>,
+}
+
+struct Basket<'a> {
+    rows: BTreeMap<(&'a str, [u32; 3]), ([Sym; 3], i128)>,
+    lines: BTreeMap<&'a str, Lines>,
+}
+
+pub fn tied(kind: &str) -> bool { matches!(kind, "self" | "member" | "related") }
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View) -> Vec<Purchase<'a>> {
+    let came: Vec<bool> = (0..f.j.cells.len()).map(|cell| bought(f, cell).is_some()).collect();
+    let odd: Vec<bool> = (0..came.len()).map(|cell| came[cell] && watched(f.party(f.cell(cell).at.party))).collect();
+    if !odd.contains(&true) { return Vec::new(); }
+    let mut asks = [Offers::new(f, "ask", now.period.known), Offers::new(f, "ask", now.period.known)];
+    let mut read: BTreeMap<usize, bool> = BTreeMap::new();
+    let mut out = Vec::new();
+    for at in 0..f.order.len() {
+        if !now.visible(at) || !f.entry(at).moves.iter().any(|m| odd[m.from as usize] || odd[m.to as usize]) { continue; }
+        if !f.alone(at) && read.insert(f.chain(at), true).is_some() { continue; }
+        let mut basket = Basket { rows: BTreeMap::new(), lines: BTreeMap::new() };
+        for link in f.links(at) { if now.visible(link) { basket.read(f, &came, link); } }
+        basket.bill(f, now, at, &mut asks, &mut out);
+    }
+    out
+}
+
+fn watched(kind: &str) -> bool { tied(kind) || kind == UNKNOWN }
+
+fn bought<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
+    if f.class(cell).code != "in:bought" { return None; }
+    match good(f.text(f.cell(cell).unit)) { Some((item, false)) => Some(item), _ => None }
+}
+
+fn thing(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).line, "stock" | "plant") }
+
+impl<'a> Basket<'a> {
+    fn line(&mut self, item: &'a str) -> &mut Lines {
+        self.lines.entry(item).or_insert_with(|| Lines { plant: false, units: 0, arrivals: Vec::new(), seen: Vec::new() })
+    }
+
+    fn read(&mut self, f: &Frame<'a>, came: &[bool], link: usize) {
+        for (index, m) in f.entry(link).moves.iter().enumerate() {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                let own = f.cell(cell).at;
+                if came[cell] {
+                    let item = bought(f, cell).unwrap_or("");
+                    let line = self.line(item);
+                    line.units -= delta;
+                    if delta < 0 && f.class(other).element == Element::Held {
+                        line.arrivals.push((link, index, -delta));
+                        line.plant = line.plant || f.class(other).code == SERVICE;
+                    }
+                    self.rows.entry((item, [f.rank(own.party), f.rank(own.place), f.rank(own.purpose)])).or_insert(([own.party, own.place, own.purpose], 0)).1 -= delta;
+                }
+                if !thing(f, cell) || earning(f.class(other)) || thing(f, other) && f.cell(other).at.item == own.item { continue; }
+                self.line(f.text(own.item)).seen.push((link, delta));
+            }
+        }
+    }
+
+    fn bill(self, f: &Frame<'a>, now: &View, at: usize, asks: &mut [Offers<'a>; 2], out: &mut Vec<Purchase<'a>>) {
+        let time = f.entry(at).effective.unwrap_or(0);
+        let mut told: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
+        for ((item, _), ([party, place, purpose], units)) in self.rows {
+            let Some(line) = self.lines.get(item) else { continue };
+            let before = told.entry(item).or_insert((0, 0));
+            before.0 += units;
+            let paid = part(line.seen.iter().map(|x| x.1).sum(), before.0, line.units) - before.1;
+            before.1 += paid;
+            let mut row = Purchase { kind: f.party(party), plant: line.plant, item, party, place, purpose, units, paid, priced: 0, fair: 0, here: now.during(at),
+                arrivals: line.arrivals.clone(), seen: line.seen.clone() };
+            if !watched(row.kind) || row.kind == UNKNOWN && !row.here { continue; }
+            if units > 0 && paid > 0 { (row.priced, row.fair) = asks[tied(row.kind) as usize].take(item, None, time, units); }
+            out.push(row);
+        }
+    }
+}
+
+impl Purchase<'_> {
+    pub fn compared(&self) -> i128 { share(self.paid, self.priced, self.units) }
+
+    pub fn favor(&self) -> i128 { (self.fair - self.compared()).max(0) }
+}

@@ -1,12 +1,16 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Entry, NONE, Sym};
+use ledger::policy::Pools;
 use crate::frame::{Frame, ends, good};
-use crate::goods::{Goods, LEFT, blank};
+use crate::goods::{Goods, LEFT, SERVICE};
+use crate::purchases::tied;
 use crate::values::share;
 use crate::view::View;
 
 pub type Bag<'a> = BTreeMap<&'a str, i128>;
+
+pub type Gifts<'a> = BTreeMap<(usize, usize), Bag<'a>>;
 
 const MAKES: [&str; 4] = ["in:made", "in:mined", "in:salvaged", "in:looted"];
 
@@ -25,6 +29,9 @@ struct Shelf<'a> {
 struct Tracker<'a, 'b> {
     f: &'b Frame<'a>,
     now: &'b View,
+    gifts: Option<Gifts<'a>>,
+    own: Vec<bool>,
+    homes: Vec<usize>,
     shelves: BTreeMap<usize, Shelf<'a>>,
     works: BTreeMap<Sym, usize>,
     pots: BTreeMap<Sym, Vec<Gone<'a>>>,
@@ -32,22 +39,18 @@ struct Tracker<'a, 'b> {
     gone: Vec<Gone<'a>>,
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Gone<'a>> {
-    let mut tracker = Tracker { f, now, shelves: BTreeMap::new(), works: BTreeMap::new(), pots: BTreeMap::new(), fed: BTreeMap::new(), gone: Vec::new() };
-    let bare: Vec<bool> = (0..f.j.cells.len()).map(|cell| blank(f, cell)).collect();
-    if bare.iter().any(|b| *b) { tracker.follow(); }
+pub fn unpriced<'a>(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Vec<Gone<'a>> {
+    let mut tracker = Tracker::new(f, now, None);
     for at in 0..f.order.len() {
-        if !now.visible(at) { continue; }
-        let e = f.entry(at);
-        if now.during(at) {
-            for (cell, units) in goods.unsupported(f, e) {
-                if !bare[cell] { tracker.gone.push(Gone { at, cell, units, inputs: only(goods.piles[goods.of[cell]].name, units) }); }
-            }
+        if !now.during(at) { continue; }
+        for (cell, units) in goods.unsupported(f, f.entry(at)) {
+            if !tracker.own[cell] { tracker.gone.push(Gone { at, cell, units, inputs: only(goods.piles[goods.of[cell]].name, units) }); }
         }
-        if e.moves.iter().any(|m| bare[m.from as usize]) { tracker.read(at, e); }
     }
-    tracker.finish()
+    tracker.run()
 }
+
+pub fn favors<'a>(f: &Frame<'a>, now: &View, gifts: Gifts<'a>) -> Vec<Gone<'a>> { Tracker::new(f, now, Some(gifts)).run() }
 
 pub fn put<'a>(bag: &mut Bag<'a>, name: &'a str, units: i128) { if units != 0 { *bag.entry(name).or_insert(0) += units; } }
 
@@ -69,7 +72,54 @@ fn draw<'a>(bag: &mut Bag<'a>, units: i128, held: i128) -> Bag<'a> {
     out
 }
 
-impl<'a> Tracker<'a, '_> {
+fn homes(f: &Frame) -> Vec<usize> {
+    let mut first: BTreeMap<(Sym, Sym, Sym, bool), usize> = BTreeMap::new();
+    (0..f.j.cells.len()).map(|cell| {
+        let (at, unit) = (f.cell(cell).at, f.cell(cell).unit);
+        if f.class(cell).element != Element::Held { return cell; }
+        let place = if at.lot.is_none() && f.p.pools == Pools::Entity { NONE } else { at.place };
+        *first.entry((unit, place, at.lot, f.class(cell).code == SERVICE)).or_insert(cell)
+    }).collect()
+}
+
+impl<'a, 'b> Tracker<'a, 'b> {
+    fn new(f: &'b Frame<'a>, now: &'b View, gifts: Option<Gifts<'a>>) -> Tracker<'a, 'b> {
+        let size = f.j.cells.len();
+        let own = (0..size).map(|cell| matches!(good(f.text(f.cell(cell).unit)), Some((_, blank)) if blank == gifts.is_none())).collect();
+        let homes = if gifts.is_none() { (0..size).collect() } else { homes(f) };
+        Tracker { f, now, gifts, own, homes, shelves: BTreeMap::new(), works: BTreeMap::new(), pots: BTreeMap::new(), fed: BTreeMap::new(), gone: Vec::new() }
+    }
+
+    fn run(mut self) -> Vec<Gone<'a>> {
+        if self.own.iter().any(|own| *own) {
+            self.follow();
+            for at in self.turns() { self.read(at, self.f.entry(at)); }
+        }
+        self.finish()
+    }
+
+    fn turns(&self) -> Vec<usize> {
+        let mut out: Vec<(Option<u64>, usize, usize)> = Vec::new();
+        for at in 0..self.f.order.len() {
+            let e = self.f.entry(at);
+            if self.now.visible(at) && e.moves.iter().any(|m| self.own[m.from as usize]) { out.push((e.effective, self.turn(e), at)); }
+        }
+        out.sort();
+        out.into_iter().map(|x| x.2).collect()
+    }
+
+    fn turn(&self, e: &Entry) -> usize {
+        let mut turn = 3;
+        for m in &e.moves {
+            let (from, to) = (m.from as usize, m.to as usize);
+            if !self.own[from] { continue; }
+            let made = self.makes(from);
+            if self.f.class(from).element == Element::In && !made { return 0; }
+            if self.pot(to, false).is_some_and(|lot| !lot.is_none()) { turn = 1; } else if made { turn = turn.min(2); }
+        }
+        turn
+    }
+
     fn code(&self, cell: usize) -> &'static str { self.f.class(cell).code }
 
     fn lot(&self, cell: usize) -> Sym { self.f.cell(cell).at.lot }
@@ -107,15 +157,15 @@ impl<'a> Tracker<'a, '_> {
         let mut shares: BTreeMap<usize, Bag<'a>> = BTreeMap::new();
         for (index, m) in e.moves.iter().enumerate() {
             let (from, to, units) = (m.from as usize, m.to as usize, m.amount as i128);
-            if !blank(self.f, from) { continue; }
+            if !self.own[from] || self.homes[from] == self.homes[to] { continue; }
             let name = self.name(from);
-            if self.keeps(from) && self.makes(to) {
+            if self.keeps(from) && (self.makes(to) || self.unbuys(e, to)) {
                 self.unmake(from, units);
                 continue;
             }
             let (source, target) = (self.pot(from, loose), self.pot(to, loose));
             let bag = if self.makes(from) { self.product(e, index, &mut shares) } else {
-                match source { Some(lot) => self.back(lot, from, units, name), None => if self.keeps(from) { self.take(from, units, name) } else { only(name, units) } }
+                match source { Some(lot) => self.back(lot, from, units, name), None => if self.keeps(from) { self.take(from, units, name) } else { self.fresh(at, index, name, units) } }
             };
             if source.is_none() && LEFT.contains(&self.code(from)) { self.leave(at, from, -units, bag.iter().map(|x| (*x.0, -*x.1)).collect()); }
             match target {
@@ -133,26 +183,34 @@ impl<'a> Tracker<'a, '_> {
         for wait in self.pots.remove(&NONE).unwrap_or(Vec::new()) { self.leave(at, wait.cell, wait.units, wait.inputs); }
     }
 
-    fn leave(&mut self, at: usize, cell: usize, units: i128, inputs: Bag<'a>) { if self.now.during(at) { self.gone.push(Gone { at, cell, units, inputs }); } }
+    fn leave(&mut self, at: usize, cell: usize, units: i128, inputs: Bag<'a>) {
+        if self.now.during(at) && (self.gifts.is_none() || !inputs.is_empty()) { self.gone.push(Gone { at, cell, units, inputs }); }
+    }
+
+    fn unbuys(&self, e: &Entry, cell: usize) -> bool { self.gifts.is_some() && self.f.class(cell).element == Element::In && !e.corrects.is_none() }
+
+    fn fresh(&self, at: usize, index: usize, name: &'a str, units: i128) -> Bag<'a> {
+        match &self.gifts { None => only(name, units), Some(gifts) => gifts.get(&(at, index)).cloned().unwrap_or(Bag::new()) }
+    }
 
     fn unmake(&mut self, cell: usize, units: i128) {
-        let shelf = self.shelves.entry(cell).or_insert(Shelf { units: 0, bag: Bag::new() });
+        let shelf = self.shelves.entry(self.homes[cell]).or_insert(Shelf { units: 0, bag: Bag::new() });
         shelf.units -= units;
         if shelf.units <= 0 { shelf.bag = Bag::new(); }
     }
 
     fn take(&mut self, cell: usize, units: i128, name: &'a str) -> Bag<'a> {
-        let shelf = self.shelves.entry(cell).or_insert(Shelf { units: 0, bag: Bag::new() });
+        let shelf = self.shelves.entry(self.homes[cell]).or_insert(Shelf { units: 0, bag: Bag::new() });
         let held = shelf.units.max(0);
         let part = units.min(held);
         let mut out = draw(&mut shelf.bag, part, held);
         shelf.units -= units;
-        put(&mut out, name, units - part);
+        if self.gifts.is_none() { put(&mut out, name, units - part); }
         out
     }
 
     fn place(&mut self, cell: usize, units: i128, bag: &Bag<'a>) {
-        let shelf = self.shelves.entry(cell).or_insert(Shelf { units: 0, bag: Bag::new() });
+        let shelf = self.shelves.entry(self.homes[cell]).or_insert(Shelf { units: 0, bag: Bag::new() });
         shelf.units += units;
         if shelf.units <= 0 { return; }
         for (name, amount) in bag { put(&mut shelf.bag, name, share(*amount, shelf.units, units)); }
@@ -170,19 +228,19 @@ impl<'a> Tracker<'a, '_> {
                 left -= part;
             }
         }
-        put(&mut out, name, left);
+        if self.gifts.is_none() { put(&mut out, name, left); }
         out
     }
 
     fn product(&mut self, e: &Entry, index: usize, shares: &mut BTreeMap<usize, Bag<'a>>) -> Bag<'a> {
         let m = &e.moves[index];
         let lot = self.lot(m.from as usize);
-        if !self.fed.contains_key(&lot) { return only(self.name(m.from as usize), m.amount as i128); }
+        if !self.fed.contains_key(&lot) { return if self.gifts.is_none() { only(self.name(m.from as usize), m.amount as i128) } else { Bag::new() }; }
         let mut bag = Bag::new();
         for wait in self.pots.remove(&lot).unwrap_or(Vec::new()) { for (name, amount) in &wait.inputs { put(&mut bag, name, *amount); } }
         let outs: Vec<usize> = (index..e.moves.len()).filter(|i| {
             let from = e.moves[*i].from as usize;
-            blank(self.f, from) && self.makes(from) && self.lot(from) == lot
+            self.own[from] && self.makes(from) && self.lot(from) == lot
         }).collect();
         let costs: Vec<u64> = outs.iter().map(|i| self.cost(e, self.name(e.moves[*i].from as usize))).collect();
         let weights = if costs.iter().all(|cost| *cost > 0) { costs } else { outs.iter().map(|i| e.moves[*i].amount).collect() };
@@ -205,6 +263,8 @@ impl<'a> Tracker<'a, '_> {
             let end = self.works.get(&lot).copied().unwrap_or(0);
             for wait in waits { if wait.units > 0 { self.leave(wait.at.max(end), wait.cell, wait.units, wait.inputs); } }
         }
+        let f = self.f;
+        self.gone.retain(|gone| !(f.class(gone.cell).code == "out:given" && tied(f.party(f.cell(gone.cell).at.party))));
         self.gone.sort_by_key(|gone| (gone.at, gone.cell));
         self.gone
     }

@@ -11,7 +11,7 @@ use crate::cuts::Cut;
 use crate::doubts::repeats;
 use crate::frame::{ALL, Amount, BARE, Frame, Stage, Trail, UNKNOWN, earning, ends, good, natural, weak};
 use crate::lines::{Lines, Past, element, line};
-use crate::goods::AWAY;
+use crate::goods::{AWAY, SERVICE};
 use crate::open::{CLAIMED, DELIVER, EXPOSED, FOUND, KEPT, MISSING, Open, PAY, WORK, building};
 use crate::statement::STANDARD;
 use crate::trips::Trip;
@@ -156,7 +156,7 @@ pub const TOPICS: [Topic; 16] = [
     Topic { name: "gaps", rules: &["203", "303", "306"], sections: &["values"], unkept: &["what an open job will give and still cost"] },
     Topic { name: "evidence", rules: &["201", "202", "205", "206"], sections: &["counts"], unkept: &["records that disagree", "items at the edge of the period", "circles in one tick"] },
     Topic { name: "judgment", rules: &["106", "403", "803"], sections: &["values"], unkept: &["the method behind each estimate"] },
-    Topic { name: "friends", rules: &["102", "317"], sections: &["parties"], unkept: &[] },
+    Topic { name: "friends", rules: &["102", "317"], sections: &["parties", "friends", "favors"], unkept: &[] },
     Topic { name: "open-items", rules: &["302", "308", "310", "318"], sections: &["open", "ageing"], unkept: &["collateral"] },
     Topic { name: "exposure", rules: &["310", "313", "316", "507"], sections: &["custody"], unkept: &["dependence on rights and treaties"] },
     Topic { name: "equipment", rules: &["307", "314"], sections: &[], unkept: &["repair bills", "upkeep that was needed and not delivered"] },
@@ -523,23 +523,23 @@ fn related(scene: &Scene, papers: &Papers) -> Vec<Note> {
 }
 
 struct Tie<'a> {
-    sums: [i128; 6],
+    sums: [i128; 8],
     entries: i128,
     parties: i128,
     goods: BTreeMap<&'a str, [i128; 5]>,
 }
 
 impl<'a> Tie<'a> {
-    fn new() -> Tie<'a> { Tie { sums: [0; 6], entries: 0, parties: 0, goods: BTreeMap::new() } }
+    fn new() -> Tie<'a> { Tie { sums: [0; 8], entries: 0, parties: 0, goods: BTreeMap::new() } }
 
     fn add(&mut self, cut: &Cut, i: usize) {
         let part = &cut.parts[i];
-        self.sums = [part.revenue, part.cost, part.ours, part.theirs, part.tied, part.above];
+        self.sums = [part.revenue, part.cost, part.ours, part.theirs, part.tied, part.above, part.gained, part.lost];
         self.entries = part.trail.total();
     }
 
     fn nobody(&mut self) {
-        self.sums = [self.sums[0], 0, 0, 0, 0, self.sums[5]];
+        for i in 1..5 { self.sums[i] = 0; }
         self.entries = 0;
         self.goods.clear();
     }
@@ -550,7 +550,7 @@ impl<'a> Tie<'a> {
     }
 
     fn join(&mut self, other: &Tie<'a>, named: bool) {
-        for i in 0..6 { self.sums[i] += other.sums[i]; }
+        for i in 0..8 { self.sums[i] += other.sums[i]; }
         self.entries += other.entries;
         self.parties += (named && other.live()) as i128;
         for (item, units) in &other.goods { self.trade(item, units); }
@@ -574,8 +574,8 @@ impl<'a> Tie<'a> {
 
     fn note(self, worths: &[Worth], side: &'static str) -> Note {
         let goods = self.rows(worths);
-        let [revenue, cost, ours, theirs, tied, above] = self.sums;
-        Note::new("related-party").side(side).amount(revenue - cost).count(self.entries).with("revenue", big(revenue)).with("cost", big(cost)).with("above", big(above))
+        let [revenue, cost, ours, theirs, tied, above, gained, lost] = self.sums;
+        Note::new("related-party").side(side).amount(revenue - cost).count(self.entries).with("revenue", big(revenue)).with("cost", big(cost)).with("above", big(above)).with("gained", big(gained)).with("lost", big(lost))
             .with("owedToUs", big(ours)).with("owedByUs", big(theirs)).with("tied", big(tied)).with("goods", goods)
     }
 }
@@ -819,20 +819,45 @@ fn clocks(scene: &Scene) -> Vec<Note> {
     out
 }
 
+const AFTER: [&str; 5] = ["asset-lost", "loan-repaid", "came-back", "went-back", "other"];
+
+fn dealt(f: &Frame, now: &View, code: &str) -> BTreeMap<(Sym, Sym), bool> {
+    (0..f.j.cells.len()).filter(|cell| f.class(*cell).code == code && now.turnover(*cell) != 0 && !f.cell(*cell).at.party.is_none()).map(|cell| ((f.cell(cell).unit, f.cell(cell).at.party), true)).collect()
+}
+
+fn aftermath(f: &Frame, sold: &BTreeMap<(Sym, Sym), bool>, bought: &BTreeMap<(Sym, Sym), bool>, at: usize) -> usize {
+    let mut found = AFTER.len() - 1;
+    for m in &f.entry(at).moves {
+        let (from, to) = (m.from as usize, m.to as usize);
+        let (a, b) = (f.class(from), f.class(to));
+        let known = |cell: usize, deals: &BTreeMap<(Sym, Sym), bool>| deals.contains_key(&(f.cell(cell).unit, f.cell(cell).at.party));
+        let side = if a.line == "plant" && b.code == "expense:loss" || a.code == SERVICE && b.code == "out:lost" { 0 }
+            else if a.line == "loans" && f.cash(to) || f.cash(from) && b.line == "borrowings" { 1 }
+            else if b.element == Element::Held && (matches!(a.code, "out:sold" | "out:given") || a.code == AWAY && b.code != AWAY || a.code == "in:bought" && known(from, sold)) { 2 }
+            else if a.element == Element::Held && (matches!(b.code, "in:bought" | "in:given") || b.code == "out:sold" && known(to, bought)) || a.code == "held:custody" && b.code == "custody:owner" { 3 }
+            else { 4 };
+        found = found.min(side);
+    }
+    found
+}
+
 fn outside(scene: &Scene) -> Vec<Note> {
     let (f, now) = (scene.f, scene.now);
-    let (mut twice, mut late, mut after, mut unseen) = (Batch::new(), Batch::new(), Batch::new(), Batch::new());
+    let (mut twice, mut late, mut unseen) = (Batch::new(), Batch::new(), Batch::new());
+    let mut after: Vec<Batch> = AFTER.iter().map(|_| Batch::new()).collect();
+    let (sold, bought) = (dealt(f, now, "out:sold"), dealt(f, now, "in:bought"));
     for (later, _) in repeats(scene) { twice.add(f, later); }
     for at in 0..f.order.len() {
         let told = f.entry(at).admitted.unwrap_or(0);
         if now.during(at) && told > now.period.to { late.add(f, at); }
         if now.stages[at] != Stage::Hidden { continue; }
-        if told > now.period.known { unseen.add(f, at); } else { after.add(f, at); }
+        if told > now.period.known { unseen.add(f, at); } else { after[aftermath(f, &sold, &bought, at)].add(f, at); }
     }
     let same = Note::new("repeated-lines").count(f.j.repeats as i128).needs("nothing, each was read once");
-    let found = [twice.note(f, "suspected-repeat", "proof that these are two events and not one"), late.note(f, "admitted-late", "nothing, they are counted"),
-        after.note(f, "after-the-period", "a look, the next report counts them"), unseen.note(f, "known-later", "a later report, these arrived after the cutoff"),
-        if f.j.repeats > 0 { Some(same) } else { None }];
+    let mut found = vec![twice.note(f, "suspected-repeat", "proof that these are two events and not one"), late.note(f, "admitted-late", "nothing, they are counted")];
+    for (side, batch) in AFTER.iter().zip(after) { found.push(batch.note(f, "after-the-period", "a look, the next report counts them").map(|note| note.side(side))); }
+    found.push(unseen.note(f, "known-later", "a later report, these arrived after the cutoff"));
+    if f.j.repeats > 0 { found.push(Some(same)); }
     found.into_iter().flatten().collect()
 }
 
@@ -883,7 +908,7 @@ fn gaps(scene: &Scene, papers: &Papers) -> Vec<Note> {
         out.extend(gap(side, cut.tree.ids[cut.tree.known..].to_vec(), "a row in the policy"));
     }
     let listed = |pick: &dyn Fn(usize) -> bool| (0..scene.purposes.tree.known).filter(|i| pick(*i)).map(|i| scene.purposes.tree.ids[i].clone()).collect::<Vec<String>>();
-    out.extend(gap("purpose-without-goal", listed(&|i| f.p.purposes[i].goals.is_empty() && f.p.purposes[i].aim != "earn"), "a goal in native units"));
+    out.extend(gap("purpose-without-goal", listed(&|i| f.p.purposes[i].goals.iter().all(|goal| goal.amount == 0) && f.p.purposes[i].aim != "earn"), "a goal above zero, in native units"));
     out.extend(gap("purpose-without-date", listed(&|i| f.p.purposes[i].revisions.is_empty()), "the time its aim and goals were set"));
     let goals = |state: &str| scene.outcomes.order().into_iter().map(|i| &scene.outcomes.rows[i]).filter(|r| r.state() == state)
         .map(|r| format!("{}:{}", scene.purposes.tree.ids[r.node], r.metric)).collect::<Vec<String>>();

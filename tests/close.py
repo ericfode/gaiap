@@ -23,7 +23,7 @@ CASES = ROOT / "examples" / "close"
 KEYS = {
     "position": ("line",), "performance": ("line",), "cash": ("activity", "line"), "equity": ("line",), "funds": ("fund", "place", "lot"),
     "resources": ("item", "place"), "custody": ("item", "place", "lot", "party"), "values": ("item",), "outcomes": ("purpose", "metric"),
-    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item"), "effort": ("line", "unit"), "instruments": ("unit",),
+    "purposes": ("id",), "places": ("id",), "parties": ("id",), "friends": ("kind", "party", "line", "item", "way", "place", "purpose"), "favors": ("way", "item", "place", "purpose", "toFriend"), "effort": ("line", "unit"), "instruments": ("unit",),
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "doubts": ("kind", "place", "item", "purpose", "party", "lot"), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
@@ -70,7 +70,7 @@ def find(doc, path):
             here = here[int(part)]
         else:
             wanted = part.split("|")
-            rows = [row for row in here if ["-" if row[k] is None else row[k] for k in KEYS[name]][:len(wanted)] == wanted]
+            rows = [row for row in here if ["-" if row[k] is None else str(row[k]) for k in KEYS[name]][:len(wanted)] == wanted]
             if not rows:
                 return None
             assert len(rows) == 1, f"{path} names {len(rows)} rows"
@@ -177,7 +177,15 @@ def outline(doc):
     out = {k: bare(v) for k, v in doc.items() if k not in ("open", "lists", "reasons")}
     out["notes"] = [n for n in out["notes"] if n["kind"] != "folded"]
     out["verdicts"] = [{k: v for k, v in row.items() if k != "doubts"} for row in out["verdicts"]]
-    out["doubts"] = [{k: v for k, v in row.items() if k not in ("id", "why")} for row in out["doubts"] if row["kind"] != "unknown-party"]
+    strangers = [row for row in out["doubts"] if row["kind"] == "unknown-party"]
+    out["doubts"] = [{k: v for k, v in row.items() if k != "id"} for row in out["doubts"] if row["kind"] != "unknown-party"]
+    out["strangers"] = collections.Counter()
+    for row in strangers:
+        out["strangers"].update({key: int(row[key]) for key in ("amount", "worth", "count")})
+        out["strangers"].update({f"over {name}": 0 for name in row["over"] if not name.startswith("party:")})
+        out["strangers"].update({f"{shift['verdict']} {end}": int(shift[end]) for shift in row["shifts"] for end in ("low", "high")})
+        out["strangers"].update({line["line"]: int(line["amount"]) for line in row["lines"]})
+        out["strangers"]["material"] = max(out["strangers"]["material"], row["material"])
     return out
 
 
