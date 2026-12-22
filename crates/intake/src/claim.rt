@@ -254,7 +254,7 @@ impl<'a> Teller<'a> {
         flows.extend(self.offered(tale, at, told, &who));
         flows.extend(self.sums(tale, told, &who));
         claim(claims, at, [now - TICK, now + TICK], flows);
-        if !told.late || !told.done { return; }
+        if !told.late { return; }
         let since = if told.since > 0 { told.since } else { first.map(|at| tale.facts.all[at].at).unwrap_or(0) };
         let late = self.late(told, &who);
         claim(claims, at, [since, i64::MAX], self.shares(tale, at, &who, &shared, late));

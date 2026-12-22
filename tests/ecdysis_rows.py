@@ -21,6 +21,7 @@ PLACES = {
     "asset:escrow:pilot:W": "bids:W", "asset:escrow:faction": "bids:faction", "asset:ship_buy_order_escrow": "ship-bids", "asset:shipping_escrow": "shipment", "asset:faction_mission_escrow": "mission",
     "asset:ship_commission": "commission", "asset:tax_prepayment": "tax-ahead", "asset:faction_tax_prepaid": "tax-ahead", "liability:payable:tax_and_bounty": "bounties",
 }
+USUAL = (("@", "place", "aurora", "-"), ("#", "purpose", "trade", "-"), ("", "actor", "pilot-1", "nobody"))
 OURS = ("asset:cash", "asset:restricted", "asset:advance:tax", "liability:payable", "held:")
 ORDER = ("export", "game_epochs", "balances", "pilot_checkpoints", "sights", "storage_observation_latest", "orders", "order_revisions", "postings", "events", "rollup_revision_pilot_hourly",
          "order_cycles", "rollup_base_hourly", "combat_conflicts", "market_books", "end")
@@ -263,6 +264,7 @@ def second(text):
 
 def short(event):
     at, seen = event["at"], event["evidence"]
-    words = [second(event["effectiveMs"]), event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
+    where = [] if event["id"].startswith("opening") else [mark + at.get(key, none) for mark, key, usual, none in USUAL if at.get(key) != usual]
+    words = [second(event["effectiveMs"]), *where, event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
     data = {**event["data"], **({"seen": [*seen, second(event["observedMs"])]} if len(seen) > 1 else {})}
     return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])
