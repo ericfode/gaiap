@@ -327,7 +327,8 @@ class World:
         for name in (*JOBS[:-1], "guarding"):
             goals = [(metric, r.randint(1, 9)) for metric in r.sample(("bars", "visits"), r.choice((0, 0, 1, 2)))]
             rows.append(purpose(name, r.choice((None, rows[-1]["id"], "fleet")), r.choice(("earn", "make", "move", "build", "defend", "support")), r.choice(("standing", "order", "project", "initiative")), goals, state()))
-        quotes = [(item, r.choice(PLACES), side, r.randint(1, 40), self.size(30), r.randint(0, last)) for item in ITEMS for side in [r.choice(("bid", "ask"))] for _ in range(r.randint(0, 4))]
+        looks = [r.randint(0, last) for _ in range(3)]
+        quotes = [(item, place, side, r.randint(1, 40), self.size(30), r.choice(looks)) for item in ITEMS for place in PLACES for side in ("bid", "ask") for _ in range(r.choice((0, 0, 1, 3)))]
         return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)))
 
 

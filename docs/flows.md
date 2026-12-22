@@ -126,8 +126,8 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 | `unexplained` | A count found something, or missed it. One row for each place and good | Credits, goods at cost, else units | Which receipt or count explains this? |
 | `loss` | Something was destroyed, stolen or wasted | Its cost | What happened, and can any of it still be recovered? |
 | `losing-route` | All trips of a job on one way together received something, but less than they cost. Accidents are left out | The difference | Is it the price, the load or the way that makes this route lose? |
-| `better-bid` | A sale was below a fresh bid at the same station, for as many units as the bid had | The difference | Why was it not sold to this bid? |
-| `cheaper-source` | Goods came in above a fresh ask at the same station, bought or brought | The difference | What does it give to bring or make it here, when it is sold here for less? |
+| `better-bid` | The bids at the same station would have given more for a sale | The difference | Why was it not sold to this bid? |
+| `cheaper-source` | Goods that were brought or made had cost more than the asks at the same station | The difference | What does it give to bring or make it here, when it is sold here for less? |
 | `still-stock` | Goods rest, above what `keep` in the policy wants | Their cost, else units | Who is this for, and by when? |
 | `still-credits` | Credits that are set aside rest | The credits | Would these credits do more elsewhere? |
 | `idle-ship` | A ship rests: no trip, no work | Its cost | Which job needs it, or what would it bring if you sold it? |
@@ -135,11 +135,13 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 | `old-claim` | A claim is past its date. Without a date: it is older than `idleMs` | What is owed | Why has this not come in yet, and who asks for it? |
 | `unresolved` | An order had no answer (201) | What is set aside for it | Did this happen? Which record or count would show it? |
 | `unfinished-job` | A trip, craft or building runs for `idleMs`, or for more than twice the longest of at least three others | What it holds | What does it still need before it can finish? |
-| `no-purpose` | Credits, hours or tokens went to no job | The amount | What was this for? |
+| `no-purpose` | Credits, hours or tokens were spent for no job. A loan or a payout is not spent | The amount | What was this for? |
 | `over-budget` | A job and those below it used and set aside more than its ceiling | What is above it | Who agreed to go past the ceiling? |
 | `unpriced-input` | Goods without a known cost were sold, used or made into something | The units | What had these cost? |
 
-`limits` in the policy says what is fresh and what rests: `freshMs`, a day if it is missing, and `idleMs`, 7 days. In a shorter period, ships, goods and credits rest when nobody touched them in all of it.
+`limits` in the policy says what rests: `idleMs`, 7 days if it is missing. In a shorter period, ships, goods and credits rest when nobody touched them in all of it.
+
+For a deal, the look at the market counts that is nearest in time, at most `freshMs` away, a day if it is missing. The best offers count first, each for the units it had. 10 plates brought 95. The bids were 5 at 10 and 20 at 9, so they would have given 50 + 45 = 95 too: no question.
 
 ## Every field
 
