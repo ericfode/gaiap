@@ -119,7 +119,7 @@ flowchart LR
 | The receipt names 4 steel, and only 3 came | 4 bought, and 1 is missing |
 | ecdysis cannot sort the receipt either | The amount stays open |
 
-ecdysis leaves some late answers aside: about a sale, about an offer, and about an offer that was called off. The importer reads them as if they had come in time.
+ecdysis leaves some late answers aside: about a sale, about an offer, about an offer that was called off, and about money that left a wallet in space for the treasury or another pilot. The importer reads them as if they had come in time.
 
 ```mermaid
 flowchart LR
@@ -131,7 +131,7 @@ flowchart LR
 | Case | In the books |
 |---|---|
 | One reading between the command and the next look after the answer shows the money, and one shows the goods | The trade, at the earliest of these moments |
-| Nobody has looked into the locker yet | The trade too. `booked_before_seen` lists the goods until somebody looks |
+| Nobody has looked into the locker, the store or the treasury yet | The trade or the move too. `booked_before_seen` lists it until somebody looks |
 | A reading shows more than the answer says | What the answer says. The rest stays open |
 | The same, but the command is older than the books | Nothing from the answer. The trade may be in the opening |
 | A reading shows less, or nothing | Nothing from the answer. What moved stays open, and `notes` counts it |

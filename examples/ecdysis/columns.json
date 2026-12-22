@@ -131,6 +131,8 @@
         "total_earned": "credits",
         "total_spent": "credits",
         "returned_credits": "credits",
+        "credits_sent": "credits",
+        "amount": "credits",
         "listing_fee": "credits",
         "cost": "credits",
         "reward": "credits",

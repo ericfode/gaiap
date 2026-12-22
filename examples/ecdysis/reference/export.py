@@ -16,6 +16,7 @@ SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_sh
 BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
 FLIGHTS = {*BOARDED, SCRAPPED, REFITTED, SOLD}
 CANCELLED, LISTED = "spacemolt_facility/job_cancel", "spacemolt_facility/job_list"
+GIVES, TAKES = "spacemolt_storage/deposit", "spacemolt_storage/withdraw"
 SALE, BID, ASK, CANCEL = "spacemolt/sell", "spacemolt_market/create_buy_order", "spacemolt_market/create_sell_order", "spacemolt_market/cancel_order"
 RECEIPTS = {"command_uncertain", "command_resolved", "cancel_reconciled"}
 SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spacemolt_battle/self_destruct"}
@@ -81,8 +82,12 @@ class Fact:
                 self.landed[one.get("storage") or "station", f"item:{part['itemId']}"] += int(part["quantity"])
 
     @property
+    def handed(self):
+        return bool(self.causes & {GIVES, TAKES}) and self.args.get("target") is not None
+
+    @property
     def unread(self):
-        if not (self.late and self.done and self.causes & {SALE, BID, ASK, CANCEL}) or self.details.get("faction_order"):
+        if not (self.late and self.done and (self.handed or self.causes & {SALE, BID, ASK, CANCEL})) or self.details.get("faction_order"):
             return False
         sums = [one.get("total_spent" if BID in self.causes else "total_earned") for one in self.results() if self.filled(one)]
         return None not in sums and not any(leg["suspense_root_id"] for _, leg in self.legs)

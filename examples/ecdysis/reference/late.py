@@ -1,7 +1,7 @@
 """Books an answer that came too late for ecdysis as if it had come in time, if the readings around it show what it says."""
 import collections
 
-from export import BID, CANCEL, RECEIPTS, WALLET, Fact
+from export import BID, CANCEL, GIVES, RECEIPTS, WALLET, Fact
 from pairs import GUESSED, NOBODY, pairs
 from rows import centi
 
@@ -19,11 +19,13 @@ class Recall:
 
     def recalled(self, late):
         made, near = pairs(self.export.register, late, list(self.legs(late)), collections.Counter()), self.around(late)
+        if late.handed and self.booked(made, [fact for fact in near if fact.order() <= late.order()]):
+            return False
         older = self.export.since(late) <= self.export.start
         moved, cells, spots = collections.Counter(), collections.defaultdict(list), {}
         for pair in made:
             for where, way in (pair.sink, 1), (pair.source, -1):
-                if where.held:
+                if where.place:
                     moved[where.key, pair.unit] += way * pair.amount
                     cells[where.key, pair.unit].append(where)
         moved = {spot: amount for spot, amount in moved.items() if amount}
@@ -32,8 +34,9 @@ class Recall:
             fits = [(fact is not late, total != abs(amount), fact.order(), fact) for total, fact in shown if total == abs(amount) or total > abs(amount) and not older]
             if fits:
                 spots[spot] = min(fits)[-1]
-            elif not cells[spot][0].place.startswith("locker:"):
-                self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
+            elif cells[spot][0].place.startswith(("wallet:", "hold:")):
+                if not late.handed:
+                    self.notes["an answer that came late states a trade that the readings around it do not show"] += 1
                 return False
         first = min([late, *spots.values()], key=Fact.order)
         new = late if first is late else self.again(late, first)
@@ -43,11 +46,19 @@ class Recall:
                 self.travels.append((cells[spot][0].place, spot[1], new.at, spots[spot].at))
             for where in cells[spot]:
                 where.early = spot not in spots
+        for pair in made if late.handed and self.export.member(late.args["target"], late.at) else ():
+            self.ahead[("between", None, "gift"), pair.unit] += pair.amount
         self.rests[new.id] += spots.values()
         if new is not late:
             self.facts.append(new)
         self.pairs[new.id] = self.dealt(new, made) + self.pairs.get(new.id, [])
         return True
+
+    def booked(self, made, near):
+        def way(pair):
+            return pair.unit, pair.amount, pair.source.key, pair.sink.key
+        done = {way(pair) for fact in near for pair in self.pairs[fact.id]}
+        return any(way(pair) in done for pair in made)
 
     @staticmethod
     def again(late, first):
@@ -81,10 +92,26 @@ class Recall:
         self.pairs[fact.id] = [pair for pair in rows if pair.amount]
 
     def legs(self, late):
-        for number, (unit, source, sink, amount) in enumerate(self.due(late)):
+        for number, (unit, source, sink, amount) in enumerate(self.moves(late) if late.handed else self.due(late)):
             for account, change in (source, -amount), (sink, amount):
                 yield {"group_id": f"{late.id}/{number}", "unit": unit, "account_id": account, "amount": change,
                        "order_id": late.event.get("order_id"), "base_id": late.place, "pilot_id": late.pilot}
+
+    @staticmethod
+    def moves(late):
+        gives, target, source, purse = late.did(GIVES), late.args["target"], late.args.get("source") or "cargo", f"{WALLET}{late.pilot}"
+        if source == "cargo":
+            if target == "faction":
+                yield ("cr", purse, "asset:transfer_control_out:treasury", late.total("amount")) if gives else ("cr", "asset:transfer_control_in:treasury", purse, late.total("amount"))
+            else:
+                yield "cr", purse, "asset:transfer_control_out:fleet", late.total("credits_sent")
+        for one in late.results():
+            item = one.get("item_id")
+            hold, locker, store = f"stock:pilot_cargo:{late.pilot}:{item}", f"stock:pilot_storage:{late.pilot}:{late.place}:{item}", f"stock:lockbox:{late.place}:{item}"
+            spots = {"cargo": hold, "storage": locker, "self": locker, "faction": store}
+            far = spots.get(target, f"stock:gift_transit:{late.place}:{item}")
+            if item not in (None, "credits", "fuel"):
+                yield f"item:{item}", *((spots[source], far) if gives else (far if source == "cargo" else spots[source], hold)), int(one.get("quantity") or 0)
 
     @staticmethod
     def due(late):

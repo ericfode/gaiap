@@ -3873,6 +3873,100 @@ class Late(Small):
         self.assertEqual({entry["at"]["party"]: sum(int(move["amount"]) for move in entry["moves"] if move["unit"] == "item:ore") for entry in self.journal if entry["kind"] == "sell"}, {"vega": 2, "kestrel": 3})
 
 
+class Handed(Small):
+    GIVE, TAKE, CHEST = "spacemolt_storage/deposit", "spacemolt_storage/withdraw", "asset:faction_treasury"
+    STORE, LOCKER = "stock:lockbox:aurora:ore", "stock:pilot_storage:pilot-1:aurora:ore"
+    ONE, TWO, SHELF, BOX = "wallet:pilot-1", "wallet:pilot-2", "aurora", "locker:aurora:pilot-1"
+    HELD = {"asset:cash": 24_000, "asset:stock": 1000, "equity:opening": -25_000}
+    late, times = Late.late, Late.times
+
+    def full(self):
+        world = World(["pilot-1", "pilot-2"], 10_000)
+        world.fact(None, "command", {}, [(self.CHEST, "equity:opening_balance", "cr", 5000, "starter_capital")], seen=False)
+        self.bought(world, "ore", 5, 200)
+        world.fact("pilot-1", "command", world.command("spacemolt_storage", "deposit"), [(self.LOCKER, ORE, "item:ore", 2, "internal_transfer")])
+        return world
+
+    def moved(self):
+        told = [event for event in read_lines(self.folder / "events.ndjson") if event["kind"] == "move"][1:]
+        return [(int(part.get("units") or part["amount"]), part["place"], event["data"]["to"]["place"])
+                for event in told for part in (*event["data"].get("goods", ()), *event["data"].get("cash", ()))]
+
+    def stands(self, world, moves, hidden=None, sums=None, notes=None):
+        self.assertEqual(self.ends(world), sums or self.HELD)
+        self.assertEqual((self.moved(), self.early(), self.noted(), disagreed(self.journal)), (moves, hidden or {}, notes or {}, {}))
+
+    def test_what_a_late_answer_moves_is_one_move_from_place_to_place(self):
+        ore, cash = {"item_id": "ore", "quantity": 1}, {"item_id": "credits", "quantity": 5}
+        parts = {"items": [ore, ore]}, {"results": [ore, {**ore, "quantity": 9, "success": False}, ore]}
+        cases = [
+            (self.GIVE, {"target": "faction", **cash}, {"amount": 5}, {"cr": -500}, ((500,), self.ONE, "treasury")),
+            (self.TAKE, {"target": "faction", **cash}, {"amount": 5}, {"cr": 500}, ((500,), "treasury", self.ONE)),
+            (self.GIVE, {"target": "faction", **ore}, ore, {"ore": -1}, ((1,), "hold:pilot-1", self.SHELF)),
+            (self.GIVE, {"target": "self", "source": "cargo", **ore}, ore, {"ore": -1}, ((1,), "hold:pilot-1", self.BOX)),
+            (self.GIVE, {"target": "self", **parts[0]}, parts[1], {"ore": -2}, ((1, 1), "hold:pilot-1", self.BOX)),
+            (self.TAKE, {"target": "self", **ore}, ore, {"ore": 1}, ((1,), self.BOX, "hold:pilot-1")),
+            (self.GIVE, {"target": "faction", "source": "storage", **ore}, ore, {}, ((1,), self.BOX, self.SHELF)),
+        ]
+        for name, args, details, shown, (units, giver, taker) in cases:
+            unit = "cr" if "cr" in shown else "item:ore"
+            hidden = {(place, unit): way * sum(units) for place, way in ((giver, -1), (taker, 1)) if place in ("treasury", self.SHELF, self.BOX)}
+            for look in ("before", "with", "after") if shown else (None,):
+                with self.subTest(name=name, args=args, look=look):
+                    world = self.full()
+                    self.late(world, name, details, look, *Said.loose("pilot-1", **shown), **args)
+                    self.stands(world, [(part, giver, taker) for part in units], hidden)
+
+    def test_a_later_look_at_the_other_place_finds_nothing_new(self):
+        for name, way, account in (self.GIVE, 1, "revenue"), (self.TAKE, -1, "expense"):
+            world = self.full()
+            self.late(world, name, {"amount": 5}, "before", *Said.loose("pilot-1", -500 * way), target="faction", item_id="credits", quantity=5)
+            ends = (self.CHEST, f"{account}:faction_treasury_unattributed")[::way]
+            world.fact("pilot-1", "command", world.command("spacemolt_faction", "info"), [(*ends, "cr", 500, "audit_adjustment")])
+            self.stands(world, [(500, *(self.ONE, "treasury")[::way])])
+
+    def test_a_late_gift_to_a_pilot_of_ours_is_one_move_and_to_others_it_is_aid(self):
+        ore = {"item_id": "ore", "quantity": 1}
+        money, goods = ({"credits_sent": 5}, {"cr": -500}, {"credits": 5}), ({**ore, "source": "cargo"}, {"ore": -1}, ore)
+        for (details, shown, args), sums, ends in (money, {"asset:cash": 23_500, "expense:aid": 500}, (500, self.ONE, self.TWO)), (goods, {"asset:stock": 800, "expense:aid": 200}, (1, "hold:pilot-1", "hold:pilot-2")):
+            for look in "before", "with", "after":
+                world = self.full()
+                self.late(world, self.GIVE, details, look, *Said.loose("pilot-1", **shown), target="vega", **args)
+                self.stands(world, [], sums={**self.HELD, **sums})
+                world = self.full()
+                self.late(world, self.GIVE, details, look, *Said.loose("pilot-1", **shown), target="pilot-2", **args)
+                into, transit = (("asset:pilot_wallet:pilot-2", "asset:transfer_control_in:fleet"), ("cr", 500)) if "cr" in shown else (("stock:pilot_cargo:pilot-2:ore", "stock:gift_transit:aurora:ore"), ("item:ore", 1))
+                world.fact("pilot-2", "gift_received", {"events": [{"name": "gift_received", "detail": {"senderId": "pilot-1"}}]}, [(*into, *transit, "internal_transfer")])
+                self.stands(world, [ends], {("gift", transit[0]): transit[1]})
+
+    def test_a_move_that_ecdysis_explained_itself_is_told_once(self):
+        cash, ore = {"item_id": "credits", "quantity": 5}, {"item_id": "ore", "quantity": 1}
+        for args, details, leg, ends in (cash, {"amount": 5}, ("asset:transfer_control_out:treasury", PAID, "cr", 500), (500, self.ONE, "treasury")), (ore, ore, (self.STORE, ORE, "item:ore", 1), (1, "hold:pilot-1", self.SHELF)):
+            for look, rule in ("with", []), (None, [leg]):
+                world = self.full()
+                self.late(world, self.GIVE, details, look, (*leg, "internal_transfer"), rule=rule, last=Said.loose("pilot-1", -700, ore=-2), target="faction", **args)
+                self.stands(world, [ends], sums={"asset:cash": 23_300, "asset:stock": 600, "equity:opening": -25_000, "equity:unidentified": 1100})
+
+    def test_an_equal_move_after_the_answer_is_another_move(self):
+        world, ore = self.full(), {"item_id": "ore", "quantity": 1}
+        self.late(world, self.GIVE, ore, "with", *Said.loose("pilot-1", ore=-1), last=[(self.STORE, ORE, "item:ore", 1, "internal_transfer")], target="faction", **ore)
+        self.stands(world, [(1, "hold:pilot-1", self.SHELF)] * 2, {(self.SHELF, "item:ore"): 1})
+
+    def test_a_late_answer_explains_no_more_than_what_moved(self):
+        for shown, left in ((-300, 300), (-500, 0), (-800, 300), (500, -500)):
+            world = self.full()
+            self.late(world, self.GIVE, {"amount": 5}, "before", *Said.loose("pilot-1", shown), target="faction", item_id="credits", quantity=5)
+            moves = [(500, self.ONE, "treasury")] if shown in (-500, -800) else []
+            sums = some({**self.HELD, "asset:cash": 24_000 - left, "equity:unidentified": left})
+            self.stands(world, moves, {("treasury", "cr"): 500} if moves else {}, sums)
+
+    def test_an_answer_that_names_no_target_or_was_refused_moves_nothing(self):
+        for args, outcome in ({}, "acknowledged"), ({"target": "faction"}, "refused"):
+            world = self.full()
+            self.late(world, self.GIVE, {"amount": 5}, "before", *Said.loose("pilot-1", -500), outcome=outcome, item_id="credits", quantity=5, **args)
+            self.stands(world, [], sums={**self.HELD, "asset:cash": 23_500, "equity:unidentified": 500})
+
+
 class Pairs(unittest.TestCase):
     ASK, BID, COGS, FLEET = "stock:market_escrow:pilot-1:aurora:water", "asset:escrow:pilot:pilot-1", "expense:cogs_volume:water", "asset:escrow:faction"
     LOCKER, STORE, TILL = "stock:pilot_storage:pilot-1:aurora:water", "stock:lockbox:aurora:water", "asset:faction_treasury"
@@ -4741,13 +4835,13 @@ class Random(World):
         self.dice, self.pace, self.soon = random.Random(seed), pace, 0
         super().__init__([f"pilot-{number}" for number in range(1, self.dice.randint(2, 5))])
         self.at -= early
-        self.gaps, self.results, self.spent, self.found, self.away, self.waiting, self.unread = [], Counter(), 0, 0, [], [], []
+        self.gaps, self.results, self.spent, self.found, self.away, self.waiting, self.unread, self.hidden = [], Counter(), 0, 0, [], [], [], Counter()
         for pilot in self.pilots:
             self.fact(pilot, "command", {}, [
                 (f"asset:pilot_wallet:{pilot}", "equity:opening_balance", "cr", self.dice.randint(50_000, 90_000), "starter_capital"),
                 (f"stock:ship_tank:{pilot}:fuel", "equity:opening_balance:fuel", "item:fuel", self.dice.randint(20, 90), "starter_capital")])
         acts = (self.buy, self.sell, self.refuel, self.travel, self.mine, self.deposit, self.withdraw, self.stray, self.stray, self.gift, self.gift,
-                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn)
+                self.arrive, self.bank, self.audit, self.inspect, self.whistle, self.whistle, self.hear, self.hear, self.reread_one, self.bounty, self.deal, self.tardy, self.learn, self.slip)
         for _ in range(self.dice.randint(30, 90)):
             self.dice.choice(acts)(self.dice.choice(self.pilots))
         while self.away:
@@ -4933,6 +5027,33 @@ class Random(World):
             self.found -= total
             self.results["revenue:goods"] -= total if (self.at if late else at) >= START else 0
 
+    def slip(self, pilot):
+        target, look = self.dice.choice(["faction", *(one for one in self.pilots if one != pilot)]), self.dice.choice(("before", "with", "after"))
+        unit, has = self.dice.choice([("cr", min(self.cash(pilot), 3000) // 100), *(self.stock(f"hold:{pilot}") if target == "faction" and self.at >= START else [])])
+        if has:
+            told, item = self.dice.randint(1, has), unit[5:]
+            amount, asked = 100 * told if unit == "cr" else told, self.ask("spacemolt_storage/deposit", target=target)
+            shown = Said.loose(pilot, **{"cr" if unit == "cr" else item: -amount})
+            details = {"item_id": item, "quantity": told} if item else {"amount" if target == "faction" else "credits_sent": told}
+            if look == "before":
+                self.fact(pilot, "observed", {}, shown)
+            at = self.at
+            self.unclear(pilot, asked, *(shown if look == "with" else []))
+            at = at if look == "before" else self.at
+            self.fact(pilot, "signal", {"signal": "command_resolved", "detail": {**asked, "outcome": "acknowledged", "details": details}}, [], seen=False)
+            if look == "after":
+                at = self.at
+                self.fact(pilot, "observed", {}, shown)
+            if target == "faction":
+                self.hidden[unit, "treasury" if unit == "cr" else "aurora"] += amount
+            else:
+                self.held["cr", "gift"] -= amount if at >= START else 0
+                self.away.append((pilot, target, amount))
+
+    def inspect(self, pilot):
+        inside = Counter({unit: amount for unit, amount in self.stock("aurora")}) + Counter({unit: amount for (unit, place), amount in self.hidden.items() if place == "aurora"})
+        super().inspect(pilot, {unit[5:]: str(amount) for unit, amount in sorted(inside.items())})
+
     def bank(self, pilot):
         amount = self.dice.randint(1, 5000)
         if self.cash(pilot) >= amount:
@@ -4944,7 +5065,8 @@ class Random(World):
         extra = self.dice.choice((0, 0, self.dice.randint(1, 500)))
         self.found += extra
         moves = [("asset:faction_treasury", cause, "cr", amount, basis) for cause, amount, basis in (
-            ("asset:transfer_control_in:treasury", unread, "internal_transfer"), ("revenue:faction_treasury_unattributed", extra, "audit_adjustment")) if amount]
+            ("asset:transfer_control_in:treasury", unread, "internal_transfer"),
+            ("revenue:faction_treasury_unattributed", extra + self.hidden.pop(("cr", "treasury"), 0), "audit_adjustment")) if amount]
         self.fact(pilot, "command", self.command("spacemolt_faction", "info"), moves)
         self.audits.append((self.known, {"at_ms": str(self.at)}))
 
