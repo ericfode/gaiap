@@ -2913,9 +2913,13 @@ class Examples(Text):
     def test_805_a_sale_that_nobody_can_show(self):
         cost, price, units = 80, 200, 10
         pays = lambda back, used: back > 0 and back >= used
+        patron, poor = 5, 76
         self.assertEqual([pays(price, cost), pays(0, 0)], [True, False])
+        self.assertTrue(patron + poor - cost >= 0 and patron > patron + poor - cost)
         self.has("805", f"A shop buys {units} plates for {cost} cr and books their sale for {price} cr, without a record. The books show {price} − {cost} = {up(price - cost)} cr. "
-                 "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is unknown.")
+                 "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is unknown. "
+                 f"So it is if the sale brought {poor} cr and a patron gave {patron} cr: {patron} + {poor} − {cost} = {up(patron + poor - cost)} cr. Without the sale the shop has {patron} cr, which is more, but it sold nothing.",
+                 "If one verdict differs, the item is material. The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)).")
 
     def test_805_one_receipt_twice(self):
         rent = 50

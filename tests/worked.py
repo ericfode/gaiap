@@ -1966,6 +1966,17 @@ class Reports(Books):
             found.append(self.verdict("shop"))
         self.assertEqual(found, ["pays", "costs", "unknown", "unknown"])
 
+    def test_805_the_only_sale_and_a_patron(self):
+        self.says(805, "The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)).", "Without the sale the shop has 5 cr, which is more, but it sold nothing.")
+        bought, sold = buy("b", HOUR, "plate", 10, 80, purpose="shop"), sell("s", 2 * DAY, "plate", 10, 76, purpose="shop")
+        gift = event("h", "collect", DAY, {"from": [line("support", 5)], "to": [CASH]}, party="vega", purpose="shop")
+        found = []
+        for rows, left in (([sold], 0), ([], 10), ([{**sold, "evidence": []}], 0)):
+            self.close(begins(1000), bought, gift, *rows, shelf(plate=left), purposes=[purpose("shop", "standing", "earn")])
+            found.append((self.verdict("shop"), self.both_ways("shop")[1], self.answer("pays:purpose:shop")["firm"]))
+        self.assertEqual([row[:2] for row in found], [("pays", [1, 1]), ("quiet", [5, 5]), ("unknown", [1, 5])])
+        self.settles("E54", [firm for *_, firm in found], [True, True, False])
+
     def test_103_2_the_parts_of_a_loss(self):
         self.says("103.2", "An amount made of parts, such as the kinds of cost in a job, is shared as a whole first. Then its parts follow, by running totals over what each of them still holds.")
         self.close(begins(1000), buy("b1", HOUR, "crate", 15, 75, purpose="shop"), buy("b2", 2 * HOUR, "crate", 20, 60, purpose="order-1"),

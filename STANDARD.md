@@ -2334,7 +2334,7 @@ flowchart TD
 
 1. Everything is booked and shown, whatever its size. Materiality only decides the status of the report ([801]) and which verdicts are blocked.
 2. For each open item find the worst and the best value it could have for the group (table below). If several rows fit, take the worst and the best of all of them, never their sum. What was paid, came back or was finished by the knowledge cutoff is open no more ([806] (4)).
-3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
+3. Recompute every verdict of the report (second table) with the worst value, then with the best. If one verdict differs, the item is material. The verdict counts, not the amount: a purpose that may have sold nothing does not surely pay ([607] (6)). Where a side has no limit, take the answer that holds beyond every number: a cost without a limit turns each "yes" and leaves each "no".
 4. Do the same with all open items together, once all at their worst and once all at their best, in the rounds of (11). A thing can be lost only once: together its open items take at most its carrying amount. What the group may owe for it comes on top.
 5. Also add up the open items of each statement line, each party and each kind. A sum above the limit in the policy is material, and so is a sum without a limit. A policy without a limit has a limit of zero. What nobody tested does not count here: its cost is certain, and only its worth is open.
 6. A sensible limit is 1 % of opening net assets. A higher one is printed with its reason.
@@ -2467,7 +2467,7 @@ What each kind of open item does to an answer. The sums stand in the folds below
 
 > **Example, seven days between two deals.** A report covers two weeks. The shop holds 10 plates that cost 100 cr, and on day 12 it sells ten to Vega for 200 cr: 200 − 100 = +100 cr. A receipt seen on day 11 says that it had bought ten from Vega for 210 cr, but not when. If that was before day 12 − 7 = 5, ten plates cost 10 × 310 ÷ 20 = 155 cr, and 200 − 155 = +45 cr. If it was later, the plates went back to Vega ([317] (6)), and 200 − 210 = −10 cr. Whoever tries only the start calls the shop sure to pay. The verdict is `unknown`.
 
-> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
+> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`. So it is if the sale brought 76 cr and a patron gave 5 cr: 5 + 76 − 80 = +1 cr. Without the sale the shop has 5 cr, which is more, but it sold nothing.
 
 > **Example, a return that nobody can show.** The shop sells Vega 5 water that cost 20 cr for 50 cr: 50 − 20 = +30 cr. Somebody books that the shop bought 5 water from Vega for 55 cr, without a record. That undoes the sale, and 50 − 55 = −5 cr is left. If the purchase did not happen, the sale stands, and so do the 30 cr. The verdict is `unknown`.
 

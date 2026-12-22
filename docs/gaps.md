@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 506 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 75 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -297,6 +297,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T80 | Somebody types a cheap purchase from Vega in front of a real sale to Vega. The plates seem to go back at that price, and a loss of 10 cr becomes a sure gain of 80 | Leader, implementer | Without the typed purchase the shop sold plates of its own, at their cost | [805], [317] | settled, needs code |
 | T82 | The time is missing on two receipts: a dear purchase and a sale. Alone neither hurts, so the shop is sure to `pay`. Together, after others took most of the stock, they make a loss | Lender, implementer | Each round also tries every two together. Up to five open entries are tried in every combination | [805] | settled, needs code |
 | T83 | The shop sells Vega ten plates. It had bought ten from Vega before, and that receipt has no time. Did they only go back? That hangs on the seven days between the two deals, and nobody asks | Lender, implementer | One moment is tried in each stretch in which nothing changes: no entry, no limit, no price and no kind of party | [805], [317], [403] | settled, needs code |
+| T84 | The only sale of a shop is typed, and it brought less than the goods had cost. A patron covers that. Without the sale the shop has more, so nobody doubts that it pays | Lender, leader | The verdict counts, not the amount. Without the sale the shop sold nothing, and does not pay | [805], [607] | settled, needs code |
 
 <details><summary><b>130 more rows, all settled</b></summary>
 
@@ -451,7 +452,7 @@ Every command of the public API description of 21 December 2026 was held against
 | P54 | Somebody gives credits and joins the group a week later. Was that a gift of a friend? | Implementer, members | The kind on the day of the event counts. In the 7 days before and after a tie it is `unknown` | [101], [312] | settled, needs a format |
 | P74 | An unknown seller took 500 cr for a ship that others offer for 90. What is it worth? | Implementer, lender | At worst the independent price. Without one it keeps its cost, or nearly every ship would be worth nothing | [805], [403] | settled, needs code |
 | P76 | The market moved between the purchase of a ship and the end of the period. Which price tests it? | Implementer | The one nearest to its arrival. The one at the end only if there was none | [403], [805] | settled, needs code |
-| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46 to E49, E51 | [607], [801] | settled, needs code |
+| P78 | The statement and the flow report both judge the shop. May they differ? | Reader, implementer | Never. There is one verdict, with one worst and one best. What still sets them apart are E12, E18, E20, E22 to E26, E30, E31, E35, E36, E40 to E42, E46 to E49, E51, E53, E54 | [607], [801] | settled, needs code |
 | P82 | A friend brings in goods on the last day, and nobody counts them. Are they gone at worst, or owed? | Implementer | Both. A thing can be lost only once, and what the group may owe for it comes on top | [805] | settled, needs code |
 | P84 | A ship is sold, and no entry says how it came. Does the report stop there? | Big group, implementer | No. The ship is found at that moment, without a price, and stands among the gaps | [203] | settled, needs code |
 | P87 | The shop sells to a friend on credit, an order buys half of it back, and the friend never pays. Who loses the claim? | Leader, implementer | The shop, all of it, because the claim began with its sale. What the order gained is "at most" | [805], [607] | settled, needs code |
@@ -697,6 +698,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E51 | A friend owes for goods that went back to the friend, `close` | The friend may never pay, and that is a loss of the period and of the purpose, as in the other order (E05) | It lowers only the assets. The shop buys plates from a friend for 100 cr and gives them back for 60 cr, payable later. That is −40 cr, at worst −100 cr. `flow` says so, and `close` is sure of −40 cr | [805], [317] | settled, needs code |
 | E52 | Two open entries that only hurt together, `close` and `flow` | Each round tries every two together, next to each one alone | Both try each one alone, and `close` then all that hurt at once. The shop made 10 cr with crates. On its shelf lie 90 water that cost 90 cr, and the mine takes 80 of them on day 2. Two receipts have no time: the shop bought 10 water for 110 cr, and it sold 10 for 40 cr. If both are later, it has 10 + 40 − 60 = −10 cr. Both are sure of +10 cr | [805] | settled, needs code |
 | E53 | An entry without a time beside a limit in days or a price that changes, `close` and `flow` | One moment is tried in each stretch between two changes | They try the start and the moment after each entry. A report covers two weeks. The shop holds 10 plates that cost 100 cr and sells ten to Vega for 200 cr on day 12. A receipt seen on day 11 says that it had bought ten from Vega for 210 cr, but not when. From day 5 on that was a return: 200 − 210 = −10 cr. Both are sure of at least +45 cr. A friend took crates that cost 80 cr, nobody knows when, and on some days nobody bid for any. So the worst is −80 cr. `close` says −50 | [805], [317], [403] | settled, needs code |
+| E54 | The only sale of a purpose, typed, for less than its goods had cost, `close` | Without it the purpose sold nothing, so it does not surely pay | The shop buys plates for 80 cr and has 5 cr of support. Somebody types that it sold them for 76 cr. With that sale it has +1 cr, without it +5 cr, and both are above zero. `close` is sure that it pays. `flow` says `unknown` | [805], [607] | settled, needs code |
 
 <details><summary><b>110 more rows, all settled</b></summary>
 
