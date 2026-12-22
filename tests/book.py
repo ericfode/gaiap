@@ -3068,7 +3068,7 @@ class Oracle:
         site = lambda place: "" if self.entity else place
         free = lambda place: {(site(place), item) for item in items}
         lots = {line["to"] for line in d.get("into", []) if "to" in line} | ({at["lot"]} if "lot" in at else set())
-        feeds, draws, firm, last = {e["id"]}, set(), {line["of"] for line in d.get("by", []) if "of" in line}, set()
+        feeds, draws, firm, last = {e["id"]}, set(), {line["of"] for line in [*d.get("by", []), *d.get("goods", [])] if "of" in line}, set()
         if kind in ("buy", "gain") or kind == "gap" and d["how"] == "found":
             feeds |= free(at.get("place"))
         if kind in ("sell", "use", "lose") or kind == "gap" and d["how"] == "missing":
@@ -3156,23 +3156,23 @@ class Oracle:
         self.pay("treasury", total)
         for g, (paid, blank) in zip(d["goods"], self.fair(e, d["goods"], total, "ask", [None] * len(d["goods"]))):
             units, mine = int(g["units"]), [at["place"], g["item"], at.get("party")]
-            same, worth = self.unsell(int(e["effectiveMs"]), at, g["item"], units)
+            same, worth = self.unsell(int(e["effectiveMs"]), at, g["item"], units, g.get("of"))
             spent, empty = near(paid, units, same), near(blank, units, same)
             self.put("cr", "expense:other" if spent > worth else "revenue:gain", spent - worth, *mine)
             self.give(at["place"], g["item"], units - same, blank - empty, paid - spent)
             self.out(g["item"], same - units, empty - blank, "in:bought", at["place"], at.get("party"))
 
-    def unsell(self, now, at, item, units):
-        same = worth = 0
-        for sale in sorted(self.sold, key=lambda sale: sale[:2]) if at.get("party") else ():
-            time, _, party, kind, place, left, *whole = sale
+    def unsell(self, now, at, item, units, named):
+        same, worth, party = 0, 0, at.get("party")
+        for sale in sorted(self.sold, key=lambda sale: (sale[1] != named, *sale[:2])):
+            time, name, buyer, kind, place, left, *whole = sale
             some = min(left, units - same)
-            if (party, kind) == (at["party"], item) and now - WEEK <= time < now and some:
+            if kind == item and some and (name == named or party and buyer == party and now - WEEK <= time < now):
                 price, blank, cost = (near(amount, left, some) for amount in whole)
                 sale[5:] = [left - some, whole[0] - price, whole[1] - blank, whole[2] - cost]
-                self.put("cr", "revenue:goods", price, place, item, party)
-                self.put("cr", "expense:goods", -cost, place, item, party)
-                self.out(item, -some, -blank, "out:sold", place, party)
+                self.put("cr", "revenue:goods", price, place, item, buyer)
+                self.put("cr", "expense:goods", -cost, place, item, buyer)
+                self.out(item, -some, -blank, "out:sold", place, buyer)
                 self.give(at["place"], item, some, blank, cost)
                 same, worth = same + some, worth + price
         return same, worth
@@ -3355,6 +3355,27 @@ def world(pick, size):
             void = pick.random() < 0.3
             rows.append(event(name + "v", "void" if void else kind, time, {} if void else json.loads(text), {} if void else at,
                               known=known + pick.randint(0, 50), revision=2, corrects=name))
+    return rows + relays(random.Random(json.dumps(rows)))
+
+
+PALS = [(f"pal-{index}a", f"pal-{index}b") for index in range(2)]
+TIES = [{"id": name, "kind": "related"} for pair in PALS for name in pair] + [{"id": name, "kind": "independent"} for name in ("vega", "kestrel")]
+
+
+def relays(pick):
+    rows = []
+    for index, (buyer, friend) in enumerate(PALS[:pick.choice([0, 1, 1, 2])]):
+        time, item, units = pick.randint(1, 40), pick.choice(["ore", "gas", "plate"]), pick.randint(1, 12)
+        known, left = time + pick.choice([0, 3, 30]), units
+        trade = lambda name, kind, at, count, party, **more: rows.append(event(f"{name}{index}", kind, at, {
+            "goods": [goods(item, count, pick.randint(1, 3000), **more)], "by": [CASH]}, {"place": pick.choice(["aurora", "quarry", "foundry"]), "party": party}, known=max(at, known)))
+        trade("relay-s", "sell", time, units, buyer)
+        for name in ("relay-t", "relay-r"):
+            some = pick.randint(0, left)
+            if some:
+                known += pick.choice([0, 5])
+                trade(name, "buy", time + pick.randint(0, 30), some, pick.choice([buyer, friend]), of=f"relay-s{index}")
+                left -= some
     return rows
 
 
@@ -3629,14 +3650,14 @@ class Random(Case):
             pools = pick.choice(["place", "entity"])
             rows, quotes = (slower(some, factor) for factor in [pick.choice([1, WEEK // 9])] for some in (world(pick, pick.randint(3, 40)), market(pick)))
             with self.subTest(seed=seed, pools=pools):
-                self.assertEqual(self.money_and_goods(self.raw(rows, pools=pools, quotes=quotes)), Oracle(pools == "entity", quotes).run(standing(rows)))
+                self.assertEqual(self.money_and_goods(self.raw(rows, pools=pools, quotes=quotes, parties=TIES)), Oracle(pools == "entity", quotes).run(standing(rows)))
 
     def test_prior_plus_appended_equals_a_fresh_replay(self):
         for seed in range(200):
             pick = random.Random(1000 + seed)
             pools = pick.choice(["place", "entity"])
             rows, quotes = (slower(some, factor) for factor in [pick.choice([1, WEEK // 9])] for some in (world(pick, pick.randint(3, 40)), market(pick)))
-            rules = {"pools": pools, "quotes": quotes}
+            rules = {"pools": pools, "quotes": quotes, "parties": TIES}
             with self.subTest(seed=seed, pools=pools):
                 full = self.book(rows, **rules)
                 text = lines(full).replace(" ", "")
