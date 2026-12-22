@@ -3,78 +3,67 @@
  "entity": "lantern",
  "period": {
   "fromMs": "0",
-  "toMs": "864000000",
-  "knownByMs": "950400000"
+  "toMs": "2592000000",
+  "knownByMs": "2592000000"
  },
- "prior": null,
- "pools": "place",
  "materiality": "1000",
  "purposes": [
   {
-   "id": "trade",
+   "id": "plates",
    "parent": null,
-   "title": "Trade",
+   "title": "Plates",
    "level": "standing",
-   "aim": "earn",
-   "goals": [],
-   "revisions": []
+   "aim": "earn"
+  },
+  {
+   "id": "bring-ore",
+   "parent": null,
+   "title": "Bring ore",
+   "level": "standing",
+   "aim": "make"
+  },
+  {
+   "id": "smelt",
+   "parent": null,
+   "title": "Smelt",
+   "level": "standing",
+   "aim": "make"
+  },
+  {
+   "id": "sell-plates",
+   "parent": null,
+   "title": "Sell plates",
+   "level": "standing",
+   "aim": "earn"
   },
   {
    "id": "guest-water",
    "parent": null,
    "title": "Guest water",
    "level": "standing",
-   "aim": "serve",
-   "goals": [],
-   "revisions": []
-  },
-  {
-   "id": "mining",
-   "parent": null,
-   "title": "Mining",
-   "level": "standing",
-   "aim": "make",
-   "goals": [],
-   "revisions": []
-  },
-  {
-   "id": "refining",
-   "parent": null,
-   "title": "Refining",
-   "level": "standing",
-   "aim": "make",
-   "goals": [],
-   "revisions": []
-  },
-  {
-   "id": "haul",
-   "parent": null,
-   "title": "Haul",
-   "level": "standing",
-   "aim": "move",
-   "goals": [],
-   "revisions": []
-  },
-  {
-   "id": "fleet",
-   "parent": null,
-   "title": "Fleet",
-   "level": "standing",
-   "aim": "build",
-   "goals": [],
-   "revisions": []
+   "aim": "serve"
   },
   {
    "id": "search",
    "parent": null,
    "title": "Search",
    "level": "standing",
-   "aim": "explore",
-   "goals": [],
-   "revisions": []
+   "aim": "explore"
+  },
+  {
+   "id": "fleet",
+   "parent": null,
+   "title": "Fleet",
+   "level": "standing",
+   "aim": "build"
   }
  ],
  "places": [
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
   {
    "id": "aurora",
    "parent": null,
@@ -82,11 +71,6 @@
   },
   {
    "id": "borealis",
-   "parent": null,
-   "kind": "station"
-  },
-  {
-   "id": "foundry",
    "parent": null,
    "kind": "station"
   },
@@ -101,44 +85,34 @@
    "kind": "account"
   },
   {
-   "id": "hold:pilot-1",
-   "parent": null,
-   "kind": "ship"
-  },
-  {
    "id": "wallet:pilot-1",
-   "parent": null,
+   "parent": "pilot-1",
    "kind": "account"
   },
   {
-   "id": "hold:pilot-2",
-   "parent": null,
+   "id": "hold:pilot-1",
+   "parent": "pilot-1",
    "kind": "ship"
   },
   {
    "id": "wallet:pilot-2",
-   "parent": null,
+   "parent": "pilot-2",
    "kind": "account"
   },
   {
-   "id": "hold:pilot-3",
-   "parent": null,
+   "id": "hold:pilot-2",
+   "parent": "pilot-2",
    "kind": "ship"
   },
   {
    "id": "wallet:pilot-3",
-   "parent": null,
+   "parent": "pilot-3",
    "kind": "account"
   },
   {
-   "id": "hold:pilot-4",
-   "parent": null,
+   "id": "hold:pilot-3",
+   "parent": "pilot-3",
    "kind": "ship"
-  },
-  {
-   "id": "wallet:pilot-4",
-   "parent": null,
-   "kind": "account"
   }
  ],
  "parties": [
@@ -155,35 +129,19 @@
    "kind": "member"
   },
   {
-   "id": "pilot-4",
-   "kind": "member"
-  },
-  {
-   "id": "lantern",
-   "kind": "self"
-  },
-  {
-   "id": "pilot-5",
-   "kind": "related"
-  },
-  {
-   "id": "pilot-6",
-   "kind": "related"
+   "id": "vega",
+   "kind": "independent"
   },
   {
    "id": "kestrel",
    "kind": "independent"
   },
   {
-   "id": "vega",
-   "kind": "independent"
+   "id": "yard",
+   "kind": "autonomous"
   },
   {
    "id": "bank",
-   "kind": "independent"
-  },
-  {
-   "id": "reserve",
    "kind": "autonomous"
   },
   {
@@ -191,120 +149,8 @@
    "kind": "autonomous"
   },
   {
-   "id": "yard",
-   "kind": "autonomous"
-  },
-  {
    "id": "empire",
    "kind": "authority"
   }
- ],
- "uses": [],
- "quotes": [
-  {
-   "item": "crystal",
-   "place": "aurora",
-   "side": "bid",
-   "price": "1000",
-   "depth": "10",
-   "atMs": "0"
-  },
-  {
-   "item": "pearl",
-   "place": "aurora",
-   "side": "bid",
-   "price": "1000",
-   "depth": "4",
-   "atMs": "0"
-  },
-  {
-   "item": "lamp",
-   "place": "borealis",
-   "side": "bid",
-   "price": "800",
-   "depth": "100",
-   "atMs": "0"
-  },
-  {
-   "item": "plate",
-   "place": "foundry",
-   "side": "bid",
-   "price": "750",
-   "depth": "100",
-   "atMs": "0"
-  },
-  {
-   "item": "scrap",
-   "place": "foundry",
-   "side": "bid",
-   "price": "200",
-   "depth": "100",
-   "atMs": "0"
-  },
-  {
-   "item": "silver-ore",
-   "place": "aurora",
-   "side": "bid",
-   "price": "600",
-   "depth": "100",
-   "atMs": "0"
-  },
-  {
-   "item": "wreck",
-   "place": "aurora",
-   "side": "bid",
-   "price": "5000",
-   "depth": "5",
-   "atMs": "0"
-  },
-  {
-   "item": "module",
-   "place": "aurora",
-   "side": "bid",
-   "price": "5000",
-   "depth": "20",
-   "atMs": "0"
-  },
-  {
-   "item": "old-plate",
-   "place": "aurora",
-   "side": "bid",
-   "price": "100",
-   "depth": "10",
-   "atMs": "0"
-  },
-  {
-   "item": "amber",
-   "place": "aurora",
-   "side": "bid",
-   "price": "10",
-   "depth": "1000",
-   "atMs": "0"
-  },
-  {
-   "item": "amber",
-   "place": "aurora",
-   "side": "ask",
-   "price": "900",
-   "depth": "50",
-   "atMs": "0"
-  },
-  {
-   "item": "water",
-   "place": "aurora",
-   "side": "ask",
-   "price": "1000",
-   "depth": "1000",
-   "atMs": "0"
-  },
-  {
-   "item": "tea",
-   "place": "aurora",
-   "side": "ask",
-   "price": "2000",
-   "depth": "100",
-   "atMs": "0"
-  }
- ],
- "public": null
+ ]
 }

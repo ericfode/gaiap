@@ -6,7 +6,7 @@ use crate::assets::{dismiss, install};
 use crate::books::{Books, Lot};
 use crate::event::{Aim, Event, Hold, TERMS, Thing};
 use crate::facts::give_back;
-use crate::money::{End, aim, aims, balance, deal, goods, kind, lines, pot, share, till};
+use crate::money::{End, aim, aims, balance, deal, kind, pot, share, shares, takers, till};
 use crate::trade::{bare, carry, entrust, lift, worst};
 use crate::words::{BUILD, BUSY, CLAIMS, CUSTODY, PLANT, PRODUCT, RUN, SHELLS, UNRESOLVED, YIELDS, shell};
 
@@ -140,9 +140,9 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
             doubt = worst(doubt, load);
         }
     }
+    let pots = if lot.shell == PLANT { apart(b, id, &mut doubt)? } else { b.pots(id) };
     taint(b, id, doubt)?;
-    let pots = if lot.shell == PLANT { apart(b, id)? } else { b.pots(id) };
-    let takers = goods(&d.things, true).into_iter().chain(lines(&d.into)).collect::<Vec<_>>();
+    let takers = takers(&d.things, &d.into, true);
     let all = pots.iter().map(|pot| b.has(*pot)).sum();
     let now = match d.left {
         None => all,
@@ -174,11 +174,12 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
-fn apart(b: &mut Books, id: Sym) -> R<Vec<u32>> {
+fn apart(b: &mut Books, id: Sym, doubt: &mut (u64, u64)) -> R<Vec<u32>> {
     let mut pots = Vec::new();
     for pool in b.inside(id)? {
         let load = b.take(&pool, b.has(pool.units))?;
         b.out(&pool, load, "out:spent", Dims { lot: id, ..b.at })?;
+        *doubt = worst(*doubt, load);
         pots.push(pool.cost);
     }
     Ok(pots)
@@ -215,7 +216,7 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
     let pots = b.pots(id);
     if !pots.is_empty() {
         require(!d.into.is_empty(), "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
-        let parts = share(&lines(&d.into), Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
+        let parts = share(&shares(&d.into), Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
         for (line, part) in d.into.iter().zip(parts) { sink(b, line, &pots, part)?; }
     }
     end(b, id)
