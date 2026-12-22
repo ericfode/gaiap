@@ -82,7 +82,7 @@ class Judge:
                 (ship["kind"], ship["trip"], self.time(ship["last"]), self.twin.entries[ship["last"]].id, ship["worked"], True))
         purposes = {row["id"]: row for row in self.twin.policy["purposes"]}
         for row in page["jobs"]:
-            says = purposes.get(row["id"], {"parent": None, "title": row["id"] or "No purpose", "level": "", "aim": "", "goals": []})
+            says = purposes.get(row["id"], {"parent": None, "title": row["id"] or "No purpose", "level": None, "aim": None, "goals": []})
             same(row["id"], ([row[name] for name in ("parent", "title", "level", "aim")], {one["metric"]: one["goal"] for one in row["reached"] if one["goal"]}),
                 ([says[name] for name in ("parent", "title", "level", "aim")], {goal["metric"]: goal["amount"] for goal in says["goals"]}))
             same((row["id"], "verdict"), row["verdict"], self.verdict(row))
