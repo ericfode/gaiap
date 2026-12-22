@@ -34,15 +34,15 @@ impl Told {
         let late = signal == "command_resolved" && load.get("tool").is_none();
         let from = if late { load.get("detail").unwrap_or(load) } else { load };
         let part = |key: &str| from.get(key).map(|v| v.tree()).unwrap_or(J::Null);
-        let tool = word(from, "tool");
+        let (tool, done) = (word(from, "tool"), matches!(word(from, "outcome"), "" | "ok" | "acknowledged"));
         let mut told = Told {
             did: if tool.is_empty() { String::new() } else { format!("{tool}/{}", word(from, "action")) },
-            done: matches!(word(from, "outcome"), "" | "ok" | "acknowledged"),
+            done,
             late, lost: word(from, "outcome") == "ambiguous",
             request: word(from, "requestId").to_string(),
             since: from.get("decisionAtMs").and_then(|v| v.int().ok()).unwrap_or(0) as i64,
             room: word(from, "requestBaseId").to_string(),
-            args: part("args"), details: part("details"), heard: heard(load),
+            args: part("args"), details: if done { part("details") } else { J::Null }, heard: heard(load),
         };
         if told.message("passenger_arrivals").is_none() {
             if let Some(came) = told.details.get("passenger_arrivals") {

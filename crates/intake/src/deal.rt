@@ -149,8 +149,15 @@ impl Story<'_> {
             let party = self.outsider(named);
             let cr = self.cr;
             if deal != 0 && party.is_none() && !named.is_none() { self.ask(HALF, self.now.place, cr, sum(&flows, |flow| flow.unit == cr)); }
+            let here = self.now.place;
+            self.now.place = self.venue(&flows, here);
             self.trade(flows, party);
+            self.now.place = here;
         }
+    }
+
+    pub fn venue(&self, flows: &[Flow], here: Sym) -> Sym {
+        flows.iter().map(|flow| self.station(flow.own().name)).find(|name| !name.is_empty()).and_then(|name| self.names.find(name)).unwrap_or(here)
     }
 
     fn trade(&mut self, flows: Vec<Flow>, party: Sym) {

@@ -218,7 +218,7 @@ impl Story<'_> {
         }
     }
 
-    fn tell(&mut self, word: &'static str, deal: usize, flows: &[Flow]) {
+    pub fn tell(&mut self, word: &'static str, deal: usize, flows: &[Flow]) {
         let (cash, into) = (flows[0].unit == self.cr, flows[0].comes());
         let tail = if word == CASUALTY { self.cause() } else { word.split_once(':').map(|parts| parts.1).unwrap_or("other").to_string() };
         let party = match PAYERS.iter().find(|row| row.0 == word && deal == 0) {

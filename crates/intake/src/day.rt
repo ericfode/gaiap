@@ -4,8 +4,8 @@ use wire::{J, R, Sheet, obj, s};
 use crate::accounts::Kind;
 use crate::claim::{Tale, Teller, personal, pilots, told};
 use crate::cross::cross;
-use crate::fact::{Facts, NO_BOOKS, STORE};
-use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick};
+use crate::fact::{Fact, Facts, NO_BOOKS, STORE};
+use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
 use crate::read::{Rows, moment, units, whole, word};
 use crate::story::{Gap, Now, Story, stored, txt, with};
 use crate::told::{Told, field, text};
@@ -196,12 +196,12 @@ impl Story<'_> {
             let deals: BTreeSet<(usize, &'static str)> = flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY).map(|flow| (flow.deal, flow.word)).collect();
             for (deal, word) in deals {
                 if self.pilots.contains_key(&self.deals[deal]) { continue; }
-                let (mut goods, mut worth, mut units) = (BTreeSet::new(), 0, 0);
-                for flow in flows.iter().filter(|flow| flow.word == word && flow.deal == deal) {
-                    if flow.unit == self.cr { worth += flow.amount; } else { units += flow.amount; goods.insert(flow.unit); }
-                }
-                if goods.len() != 1 || units == 0 || worth == 0 { continue; }
-                for unit in goods { self.market.deal(tale.facts.all[at].base, unit, Deal { units, worth, at: tale.facts.all[at].at }, word == SELL); }
+                let part: Vec<Flow> = flows.iter().filter(|flow| flow.word == word && flow.deal == deal).copied().collect();
+                let (goods, fact): (BTreeSet<Sym>, &Fact) = (part.iter().map(|flow| flow.unit).filter(|unit| *unit != self.cr).collect(), &tale.facts.all[at]);
+                let (worth, units) = (sum(&part, |flow| flow.unit == self.cr), sum(&part, |flow| flow.unit != self.cr));
+                if goods.len() != 1 || worth == 0 { continue; }
+                let base = self.venue(&part, fact.base);
+                for unit in goods { self.market.deal(base, unit, Deal { units, worth, at: fact.at }, word == SELL); }
             }
         }
     }
