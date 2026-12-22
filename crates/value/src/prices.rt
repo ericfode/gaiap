@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{Journal, NONE};
 use ledger::policy::{Policy, Quote, WHOLE, Way};
 use wire::R;
-use crate::market::{Market, Origin};
-use crate::plan::{FINE, GRID, Proof, accept, near};
+use crate::market::{Market, Origin, near};
+use crate::plan::{Answer, FINE, GRID, Proof, accept, outlay};
 use crate::search::search;
+use crate::shares::share;
 
 #[derive(Debug, Clone)]
 pub struct Step {
@@ -143,26 +144,23 @@ impl<'a> Market<'a> {
 pub fn settle(market: &Market, target: usize, units: u64) -> Option<Sum> {
     let proof = search(market, target, units)?;
     let found = accept(&market.sources, market.goods.len(), target, units, &proof)?;
-    sum(market, target, units, &proof, found.amount, found.units)
+    if found.units == 0 { return Some(Sum { amount: 0, short: units, steps: Vec::new(), chain: Vec::new() }); }
+    Some(Sum { amount: found.amount, short: units - found.units, steps: steps(market, target, &proof, &found)?, chain: chain(market, &proof, found.amount)? })
 }
 
-fn sum(market: &Market, target: usize, units: u64, proof: &Proof, amount: u64, given: u64) -> Option<Sum> {
-    let direct: Vec<usize> = market.givers[target].iter().copied().filter(|source| proof.runs[*source] > 0).collect();
-    let weights: Vec<u128> = direct.iter().map(|source| proof.runs[*source].checked_mul(market.sources[*source].gives as u128)).collect::<Option<Vec<u128>>>()?;
-    let direct: Vec<(usize, u64)> = direct.into_iter().zip(share(given, &weights)).filter(|(_, units)| *units > 0).collect();
-    let (mut rest, mut owed, mut weights) = (amount, Vec::new(), Vec::new());
-    for (at, _) in &direct {
-        let source = &market.sources[*at];
+fn steps(market: &Market, target: usize, proof: &Proof, found: &Answer) -> Option<Vec<Step>> {
+    let used: Vec<usize> = market.givers[target].iter().copied().filter(|source| proof.runs[*source] > 0).collect();
+    let weights: Vec<u128> = used.iter().map(|source| proof.runs[*source].checked_mul(market.sources[*source].gives as u128)).collect::<Option<Vec<u128>>>()?;
+    let parts: Vec<(usize, u64)> = used.into_iter().zip(share(found.units, &vec![0; weights.len()], &weights)?).filter(|(_, units)| *units > 0).collect();
+    let (mut paid, mut weights) = (Vec::new(), Vec::new());
+    for (at, _) in &parts {
+        let (source, run) = (&market.sources[*at], proof.runs[*at]);
         let bought = matches!(market.origins[*at], Origin::Ask(_));
-        owed.push(if bought { near(proof.runs[*at].checked_mul(source.costs as u128)? / FINE as u128).min(rest) } else { 0 });
-        rest -= owed.last()?;
-        let mut costs = source.costs as u128 * GRID;
-        for need in &source.needs { costs = costs.checked_add(proof.prices[need.good].checked_mul(need.units as u128)?)?; }
-        weights.push(if bought { 0 } else { (proof.runs[*at] / GRID).checked_mul(costs)? });
+        paid.push(if bought { near(run.checked_mul(source.costs as u128)? / FINE as u128) } else { 0 });
+        weights.push(if bought { 0 } else { (run / GRID).checked_mul(outlay(source, &proof.prices, GRID)?)? });
     }
-    for (owed, part) in owed.iter_mut().zip(share(rest, &weights)) { *owed += part; }
-    let steps = direct.iter().zip(&owed).map(|((source, units), amount)| step(&name(market, *source), *units, *amount, true)).collect();
-    Some(Sum { amount, short: units - given, steps, chain: chain(market, proof, amount)? })
+    let amounts = share(found.amount, &paid, &weights)?;
+    Some(parts.iter().zip(&amounts).map(|((source, units), amount)| step(&name(market, *source), *units, *amount, true)).collect())
 }
 
 fn chain(market: &Market, proof: &Proof, amount: u64) -> Option<Vec<Use>> {
@@ -172,7 +170,7 @@ fn chain(market: &Market, proof: &Proof, amount: u64) -> Option<Vec<Use>> {
         let credits = match market.origins[*at] { Origin::Ask(ask) => ask.price, Origin::Way(way) => way.fees } as u128 * FINE as u128;
         for costs in [credits, market.sources[*at].costs as u128 - credits] { weights.push(proof.runs[*at].checked_mul(costs)?); }
     }
-    let parts = share(amount, &weights);
+    let parts = share(amount, &vec![0; weights.len()], &weights)?;
     let mut out = Vec::new();
     for (at, part) in used.into_iter().zip(parts.chunks(2)) {
         let (source, run) = (&market.sources[at], proof.runs[at]);
@@ -181,12 +179,6 @@ fn chain(market: &Market, proof: &Proof, amount: u64) -> Option<Vec<Use>> {
             ship: way.and_then(|way| way.ship.clone()), hours: near(run.checked_mul(way.map_or(0, |way| way.hours) as u128)?) });
     }
     Some(out)
-}
-
-fn share(total: u64, weights: &[u128]) -> Vec<u64> {
-    let scale = weights.iter().max().map_or(1, |most| (*most >> 62) + 1);
-    let weights: Vec<u64> = weights.iter().map(|weight| (*weight / scale) as u64).collect();
-    tally::shares::split(total, &weights).unwrap_or_else(|| weights.iter().enumerate().map(|(at, _)| if at == 0 { total } else { 0 }).collect())
 }
 
 fn name(market: &Market, source: usize) -> String {

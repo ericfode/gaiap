@@ -1,15 +1,17 @@
-use std::collections::BTreeMap;
-use crate::market::{Market, UNKNOWN};
+use std::collections::{BTreeMap, VecDeque};
+use crate::market::{Market, UNKNOWN, near};
 use crate::number::{NONE, Number, whole};
-use crate::plan::{FINE, GRID, Proof, WHOLE, near};
+use crate::plan::{FINE, GRID, Proof, WHOLE};
 
 struct Column {
     cells: Vec<(usize, Number)>,
     costs: Number,
+    size: Number,
     picks: BTreeMap<usize, usize>,
 }
 
 struct Board {
+    units: u64,
     columns: Vec<Column>,
     rows: Vec<usize>,
     level: Vec<Number>,
@@ -22,11 +24,11 @@ const DEMAND: usize = 0;
 const LACKING: usize = 1;
 const TURNS: usize = 5_000;
 const PATIENCE: usize = 100;
-const TINY: Number = Number::exact(1, -20);
-const TRIFLE: Number = Number::exact(1, -50);
+const TRIFLE: Number = Number::exact(1, -60);
+const NOISE: Number = Number::exact(1, -70);
 
 pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
-    let mut board = Board::new(whole(units as u128));
+    let mut board = Board::new(units);
     let mut inside = vec![target];
     let scarce = board.fill(market, target, &mut inside, false)?;
     let short = near(board.at(NOBODY).times(whole(WHOLE)).floor());
@@ -39,35 +41,34 @@ pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
         if picks.is_empty() { continue; }
         for (source, run) in market.runs(target, level.times(whole(WHOLE)).floor(), picks)? { runs[source] += run; }
     }
-    for (run, source) in runs.iter_mut().zip(&market.sources) { *run = source.most.map_or(*run, |most| (*run).min(most as u128 * WHOLE)); }
+    for (run, source) in runs.iter_mut().zip(&market.sources) { *run = source.most.map_or(*run, |most| (*run).min(most as u128 * WHOLE / source.gives as u128)); }
     Some(Proof { runs, prices, scarce })
 }
 
 impl Board {
-    fn new(units: Number) -> Board {
-        let one = whole(1);
-        let columns = vec![Column { cells: vec![(DEMAND, one), (LACKING, one)], costs: NONE, picks: BTreeMap::new() }, Column { cells: vec![(LACKING, one)], costs: NONE, picks: BTreeMap::new() }];
-        Board { columns, rows: vec![NOBODY, 1], level: vec![units, NONE], shares: vec![vec![one, NONE], vec![one.less(), one]], capped: vec![usize::MAX, usize::MAX] }
+    fn new(units: u64) -> Board {
+        let (one, all) = (whole(1), whole(units as u128));
+        let columns = vec![Column { cells: vec![(DEMAND, one), (LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }, Column { cells: vec![(LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }];
+        Board { units, columns, rows: vec![NOBODY, 1], level: vec![all, NONE], shares: vec![vec![one, NONE], vec![one.less(), one]], capped: vec![usize::MAX, usize::MAX] }
     }
 
     fn fill(&mut self, market: &Market, target: usize, inside: &mut Vec<usize>, paid: bool) -> Option<Vec<u128>> {
         let grid = if paid { FINE as u128 * GRID } else { WHOLE };
         for _ in 0..TURNS {
-            let worth = self.improve(paid)?;
+            let (worth, all) = self.improve(paid)?;
             let rents: BTreeMap<usize, u128> = self.capped.iter().zip(&worth).skip(2).map(|(source, worth)| (*source, worth.less().times(whole(grid)).floor())).collect();
-            let costs = |source: usize| rents.get(&source).copied().unwrap_or(0) + if paid { market.sources[source].costs as u128 * GRID } else { 0 };
+            let costs = |source: usize| rents.get(&source).map_or(0, |rent| *rent * market.sources[source].gives as u128) + if paid { market.sources[source].costs as u128 * GRID } else { 0 };
             let base = if paid { market.least.clone() } else { vec![0; market.goods.len()] };
             let (mut prices, picks) = loop {
                 let (mut prices, mut choice) = (base.clone(), market.picks.clone());
                 for good in inside.iter() { prices[*good] = UNKNOWN; }
                 market.settle(inside, &costs, true, &mut prices, &mut choice)?;
-                let picks = follow(market, target, &choice);
                 let known = inside.len();
-                for good in picks.keys() { if !inside.contains(good) { inside.push(*good); } }
+                let picks = follow(market, target, &choice, inside);
                 if inside.len() == known { break (prices, picks); }
             };
             let gain = worth[DEMAND].minus(whole(prices[target]).over(whole(grid)));
-            if gain.against(worth[DEMAND].times(TRIFLE)).is_le() || self.columns.iter().any(|column| column.picks == picks) {
+            if gain.times(whole(self.units as u128)).against(all.times(TRIFLE)).is_le() || self.columns.iter().any(|column| column.picks == picks) {
                 market.settle(inside, &costs, false, &mut prices, &mut vec![0; market.goods.len()])?;
                 return Some(prices);
             }
@@ -77,15 +78,15 @@ impl Board {
     }
 
     fn add(&mut self, market: &Market, target: usize, picks: BTreeMap<usize, usize>) -> Option<()> {
-        let (mut cells, mut costs) = (vec![(DEMAND, whole(1))], NONE);
-        for (source, run) in market.runs(target, WHOLE, &picks)? {
-            let run = whole(run).over(whole(WHOLE));
+        let (mut cells, mut costs, all) = (vec![(DEMAND, whole(1))], NONE, self.units as u128 * WHOLE);
+        for (source, run) in market.runs(target, all, &picks)? {
+            let run = whole(run).over(whole(all));
             costs = costs.plus(run.times(whole(market.sources[source].costs as u128).over(whole(FINE as u128))));
             let Some(most) = market.sources[source].most else { continue; };
             let row = self.capped.iter().position(|capped| *capped == source).unwrap_or_else(|| self.cap(source, most));
-            cells.push((row, run));
+            cells.push((row, run.times(whole(market.sources[source].gives as u128))));
         }
-        self.columns.push(Column { cells, costs, picks });
+        self.columns.push(Column { cells, costs, size: whole(self.units as u128), picks });
         Some(())
     }
 
@@ -95,29 +96,32 @@ impl Board {
         self.shares.push((0..=row).map(|at| if at == row { whole(1) } else { NONE }).collect());
         self.level.push(whole(most as u128));
         self.rows.push(self.columns.len());
-        self.columns.push(Column { cells: vec![(row, whole(1))], costs: NONE, picks: BTreeMap::new() });
+        self.columns.push(Column { cells: vec![(row, whole(1))], costs: NONE, size: whole(most as u128), picks: BTreeMap::new() });
         self.capped.push(source);
         row
     }
 
     fn at(&self, column: usize) -> Number { self.rows.iter().position(|row| *row == column).map_or(NONE, |row| self.level[row]) }
 
-    fn improve(&mut self, paid: bool) -> Option<Vec<Number>> {
+    fn improve(&mut self, paid: bool) -> Option<(Vec<Number>, Number)> {
         let mut still = 0;
         loop {
             let costs = |column: usize| if paid { self.columns[column].costs } else if column == NOBODY { whole(1) } else { NONE };
             let worth: Vec<Number> = (0..self.rows.len()).map(|at| sum(self.rows.iter().zip(&self.shares).map(|(column, share)| (costs(*column), share[at])))).collect();
-            let mut best = (NONE, None);
+            let all = sum(self.rows.iter().zip(&self.level).map(|(column, level)| (costs(*column), *level)));
+            let mut best = (all.times(TRIFLE), None);
             for (at, column) in self.columns.iter().enumerate() {
-                let gain = sum(column.cells.iter().map(|(row, units)| (worth[*row], *units))).minus(costs(at));
-                if best.0.against(gain).is_lt() && !self.rows.contains(&at) && gain.against(costs(at).times(TRIFLE)).is_ge() { best = (gain, Some(at)); }
+                let gain = sum(column.cells.iter().map(|(row, units)| (worth[*row], *units))).minus(costs(at)).times(column.size);
+                if (still < PATIENCE || best.1.is_none()) && best.0.against(gain).is_lt() && !self.rows.contains(&at) { best = (gain, Some(at)); }
             }
-            let Some(enters) = best.1.filter(|_| still < PATIENCE) else { return Some(worth); };
+            let Some(enters) = best.1.filter(|_| still < TURNS) else { return Some((worth, all)); };
             let rates: Vec<Number> = self.shares.iter().map(|share| sum(self.columns[enters].cells.iter().map(|(row, units)| (share[*row], *units)))).collect();
-            let ends = |row: &usize| (self.level[*row].over(rates[*row]), self.rows[*row]);
-            let leaves = (0..rates.len()).filter(|row| rates[*row].sign() > 0).min_by(|a, b| ends(a).0.against(ends(b).0).then(ends(a).1.cmp(&ends(b).1)))?;
-            let step = ends(&leaves).0;
-            still = if best.0.times(step).against(TINY).is_gt() { 0 } else { still + 1 };
+            let ends = |row: usize| self.level[row].over(rates[row]);
+            let least = |a: &usize, b: &usize| ends(*a).against(ends(*b)).then(if still < PATIENCE { rates[*b].against(rates[*a]) } else { self.rows[*a].cmp(&self.rows[*b]) });
+            let most = rates.iter().fold(NONE, |most, rate| if most.against(*rate).is_lt() { *rate } else { most }).times(NOISE);
+            let leaves = (0..rates.len()).filter(|row| most.against(rates[*row]).is_lt()).min_by(least)?;
+            let step = ends(leaves);
+            still = if step.against(self.columns[enters].size.times(NOISE)).is_gt() { 0 } else { still + 1 };
             for (level, rate) in self.level.iter_mut().zip(&rates) { *level = level.minus(rate.times(step)); }
             (self.rows[leaves], self.level[leaves]) = (enters, step);
             let turned: Vec<Number> = self.shares[leaves].iter().map(|share| share.over(rates[leaves])).collect();
@@ -130,10 +134,12 @@ impl Board {
     }
 }
 
-fn follow(market: &Market, target: usize, choice: &[usize]) -> BTreeMap<usize, usize> {
-    let (mut picks, mut next) = (BTreeMap::new(), vec![target]);
-    while let Some(good) = next.pop() {
-        if picks.insert(good, choice[good]).is_none() { next.extend(market.sources[choice[good]].needs.iter().map(|need| need.good)); }
+fn follow(market: &Market, target: usize, choice: &[usize], inside: &mut Vec<usize>) -> BTreeMap<usize, usize> {
+    let (mut picks, mut next) = (BTreeMap::new(), VecDeque::from([target]));
+    while let Some(good) = next.pop_front() {
+        if picks.insert(good, choice[good]).is_some() { continue; }
+        if !inside.contains(&good) { inside.push(good); }
+        next.extend(market.sources[choice[good]].needs.iter().map(|need| need.good));
     }
     picks
 }
