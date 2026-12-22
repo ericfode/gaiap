@@ -33,6 +33,8 @@ const orderNamed = (id: string): Order => {
   return found
 }
 
+const fill = (counterparty: string, quantity: number, price: number) => ({ counterparty, quantity, price_each: price, subtotal: quantity * price, source: "exchange" })
+
 const books = new Books()
 const duty = (id: string, revision = 1) => assignmentOf(orderNamed(id), orderNamed(id).parent ?? id, revision)
 
@@ -65,7 +67,7 @@ books.note(stationRead(at(0, 5), "aurora", 4, 0), factionStorageRead(at(0, 5), "
 books.arrive(at(0, 6))
 
 trader.command(at(0, 1), "spacemolt/buy", (seen) => { seen.credits -= cr(200); gain(seen.cargo, "water", 20n) }, {
-  args: { id: "water", quantity: 20 }, details: { item_id: "water", quantity: 20, total_cost: 200 },
+  args: { id: "water", quantity: 20 }, details: { item_id: "water", quantity: 20, total_cost: 200, fills: [fill("Station Market", 20, 10)] },
 })
 trader.command(at(0, 2), "spacemolt/refuel", (seen) => { seen.credits -= cr(20); seen.fuel += 10n }, {
   args: { quantity: 10 }, details: { fuel: 10, cost: 20, source: "station" },
@@ -129,7 +131,7 @@ trader.command(at(0, 50), "spacemolt_storage/deposit", (seen) => { gain(seen.car
   args: { target: "faction", item_id: "water", quantity: 16 },
 })
 trader.command(at(0, 52), "spacemolt/sell", (seen) => { seen.credits += cr(58); gain(seen.cargo, "water", -4n) }, {
-  args: { id: "water", quantity: 4 }, details: { item_id: "water", quantity_sold: 4, total_earned: 60, sales_tax: 2 },
+  args: { id: "water", quantity: 4 }, details: { item_id: "water", quantity_sold: 4, total_earned: 60, sales_tax: 2, fills: [fill("kestrel", 4, 15)] },
 })
 trader.command(at(0, 53), "spacemolt_storage/deposit", (seen) => { gain(seen.cargo, "water", -2n) }, {
   args: { target: "pilot-1", item_id: "water", quantity: 2 },
@@ -189,7 +191,7 @@ guard.command(at(1, 24), "spacemolt/refuel", (seen) => { seen.fuel += 20n }, { a
 trader.command(at(1, 30), "spacemolt/buy", (seen) => { seen.credits -= cr(12) }, {
   args: { id: "module", quantity: 1 }, outcome: "ambiguous", requestId: "request-1",
 })
-trader.resolve(at(1, 35), "spacemolt/buy", "request-1", { item_id: "module", quantity: 1, total_cost: 12 }, (seen) => { gain(seen.cargo, "module", 1n) })
+trader.resolve(at(1, 35), "spacemolt/buy", "request-1", { item_id: "module", quantity: 1, total_cost: 12, fills: [fill("kestrel", 1, 12)] }, (seen) => { gain(seen.cargo, "module", 1n) })
 trader.observe(at(1, 38), (seen) => { seen.credits += cr(8) })
 books.note(bunkerRead(at(1, 40), "aurora", 78))
 trader.command(at(1, 41), "spacemolt/pay_bounty", () => {}, { args: { source: "faction" }, details: { paid_from: "faction", amount_paid: 7 } })
@@ -228,7 +230,7 @@ books.act({ kind: "replay", atMs: at(2, 40), targetVersion: 2 })
 
 miner.open(at(3), "1.0.1")
 miner.command(at(3, 2), "spacemolt/sell", (seen) => { seen.credits += cr(39); gain(seen.cargo, "module", -1n) }, {
-  args: { id: "module", quantity: 1 }, details: { item_id: "module", quantity_sold: 1, total_earned: 40, sales_tax: 1 },
+  args: { id: "module", quantity: 1 }, details: { item_id: "module", quantity_sold: 1, total_earned: 40, sales_tax: 1, fills: [fill("vega-trader", 1, 40)] },
 })
 miner.mark(at(3, 3))
 books.note(treasuryRead(at(3, 5), cr(5244.55)))

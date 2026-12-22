@@ -40,7 +40,8 @@
         "detail",
         "events",
         "name",
-        "results"
+        "results",
+        "fills"
       ],
       "fields": {
         "base_id": "where",
@@ -72,6 +73,7 @@
         "target_id": "who",
         "partner_id": "who",
         "counterparty_id": "who",
+        "counterparty": "who",
         "from_player_id": "who",
         "to_player_id": "who",
         "player_id": "who",
@@ -91,6 +93,7 @@
         "modules_returned": "count",
         "price_each": "credits",
         "priceEach": "credits",
+        "reserve_bonus": "credits",
         "remaining_escrowed": "credits",
         "listing_fee": "credits",
         "cost": "credits",

@@ -8,6 +8,7 @@ from rows import HERE, TABLES, centi, in_order, joined, need, some, summed, whol
 HOUR = 3_600_000
 KEPT = 6 * 24 * HOUR
 NAME = re.compile(r"[A-Za-z0-9:_./-]{1,192}")
+ODD = re.compile(r"[^A-Za-z0-9:_/-]")
 CONTROLS = {"prior_cash": "reclassify_prior_cash", "bounty": "reclassify_detention_bounties"}
 SCRAPPED, REFITTED, SOLD = "spacemolt_ship/scrap_ship", "spacemolt_ship/refit_ship", "spacemolt_ship/sell_ship_to_order"
 BOARDED = {"spacemolt_ship/switch_ship", "spacemolt_ship/buy_listed_ship"}
@@ -16,8 +17,8 @@ SUNK, SCUTTLED = {"ship_lost", "player_died"}, {"spacemolt/self_destruct", "spac
 WALLET, TREASURY = "asset:pilot_wallet:", "asset:faction_treasury"
 STORES = {"lockbox": "{base}", "bunker": "bunker:{base}", "personal_storage": "locker:{base}:{owner}"}
 Look = collections.namedtuple("Look", "at id places")
-Fill = collections.namedtuple("Fill", "side unit units worth party")
-PEERS = ("counterpartyPilotId", "seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
+Fill = collections.namedtuple("Fill", "number own side unit units worth bonus party")
+PEERS = ("seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier")
 
 
 class Register:
@@ -52,7 +53,6 @@ class Fact:
         later = payload.get("detail") or {} if payload.get("signal") == "command_resolved" else {}
         asked = payload if payload.get("tool") else later
         self.seen = {one["name"]: one.get("detail") or {} for one in payload.get("events") or []}
-        self.fills = self.filled([one.get("detail") or {} for one in payload.get("events") or [] if one["name"] == "exchange_fill"])
         self.details = asked.get("details") or {}
         self.args = asked.get("args") or {}
         self.request = asked.get("requestId")
@@ -62,6 +62,8 @@ class Fact:
         self.place = self.event.get("base_id") or self.event.get("poi_id") or self.event.get("system_id")
         self.causes = {self.event.get("kind"), *self.seen, f"{asked.get('tool')}/{asked.get('action')}"}
         self.done = asked.get("outcome") in (None, "ok", "acknowledged")
+        told = [one.get("detail") or {} for one in payload.get("events") or [] if one["name"] == "exchange_fill"]
+        self.fills = [Fill(number, *fill) for number, fill in enumerate((*self.answered(asked.get("action") or ""), *self.heard(told)))]
 
     @property
     def sunk(self):
@@ -69,12 +71,18 @@ class Fact:
             return "casualty"
         return "capture" if self.pilot and (self.seen.get("ship_captured") or {}).get("formerOwnerId") == self.pilot else None
 
-    def filled(self, told):
-        if len(told) > 1:
-            self.seen["exchange_fill"] = {key: value for key, value in told[0].items() if all(one.get(key) == value for one in told)}
-            self.seen["exchange_fill"]["quantity"] = sum(int(one.get("quantity") or 0) for one in told)
-        return [Fill(one.get("side"), f"item:{one.get('itemId')}", int(one.get("quantity") or 0), centi(int(one.get("quantity") or 0) * (one.get("priceEach") or 0)),
-                     one.get("counterpartyPilotId")) for one in told if not one.get("factionOrder")]
+    def answered(self, action):
+        side = next((side for side in ("buy", "sell") if side in action), None)
+        for result in self.results() if side else []:
+            for one in result.get("fills") or []:
+                units, bonus = int(one["quantity"]), centi(one.get("reserve_bonus") or 0)
+                yield True, side, f"item:{result.get('item_id')}", units, units * centi(one["price_each"]), bonus, one.get("counterparty")
+
+    @staticmethod
+    def heard(told):
+        for one in told:
+            units, price = int(one.get("quantity") or 0), centi(one.get("priceEach") or 0)
+            yield not one.get("factionOrder"), one.get("side"), f"item:{one.get('itemId')}", units, units * price, 0, one.get("counterpartyPilotId")
 
     def did(self, name):
         return self.done and name in self.causes
@@ -91,6 +99,11 @@ class Fact:
     def other(self, *keys):
         return self.found((*keys, *PEERS), (*self.results(), self.details, *self.seen.values(), self.args), self.pilot)
 
+    @property
+    def partner(self):
+        named = {fill.party for fill in self.fills if fill.own}
+        return named.pop() if len(named) == 1 else None
+
     @staticmethod
     def found(keys, places, but=None):
         return next((place[key] for key in keys for place in places if place.get(key) not in (None, but)), None)
@@ -98,19 +111,14 @@ class Fact:
     def total(self, key):
         return sum(centi(one[key]) for one in self.results() if one.get(key) is not None)
 
-    def traded(self, *keys):
-        for places in self.results(), [self.seen.get("exchange_fill", {})]:
-            found = [value for value in (self.found(keys, [place]) for place in places) if value is not None]
-            if found:
-                return found
-        return []
-
     def item(self):
-        found = set(self.traded("item_id", "itemId"))
+        found = {one["item_id"] for one in self.results() if one.get("item_id")} or {fill.unit[5:] for fill in self.fills if fill.own}
         return found.pop() if len(found) == 1 else None
 
-    def units(self, *keys):
-        found = self.traded(*keys)
+    def units(self, *keys, item=None):
+        rows = [one for one in self.results() if item is None or one.get("item_id") in (None, item)]
+        found = [value for value in (self.found(keys, [one]) for one in rows) if value is not None]
+        found = found or [fill.units for fill in self.fills if fill.own and "quantity" in keys]
         return sum(map(int, found)) if found else None
 
     def waiting(self):
@@ -209,6 +217,9 @@ class Export:
 
     def member(self, name, at):
         return name in self.pilots and self.joined.get(self.pilots[name], at) <= at
+
+    def spelled(self, name):
+        return self.pilots.get(name) or ODD.sub(lambda odd: "".join(f".{byte:02X}" for byte in odd[0].encode()), name)
 
     def requests(self):
         sent = {}

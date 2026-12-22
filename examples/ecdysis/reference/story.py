@@ -3,12 +3,14 @@ import collections
 
 from export import REFITTED, SCRAPPED, TREASURY, WALLET, Fact
 from fleet import Fleet
-from pairs import HELD, add, cell, line, pairs
+from pairs import HELD, add, cell, line, met, pairs
 from rows import centi, need
 from scene import Gap, Lot, Scene
 
 MARKET = ("sell", "buy")
 FUELED = "fuel from another ship"
+FACTION = "treasury"
+Trade = collections.namedtuple("Trade", "fact side who named goods cash spots")
 
 
 class Story:
@@ -17,7 +19,7 @@ class Story:
         self.events, self.lots, self.jobs, self.gaps = {}, {}, collections.OrderedDict(), []
         self.free, self.ahead, self.marks, self.notes, self.renamed = (collections.Counter() for _ in range(5))
         self.gifts, self.travels, self.doubted, self.counted = collections.defaultdict(list), [], {}, set()
-        self.heard, self.hears, self.inside = collections.Counter(), 0, []
+        self.heard, self.hears = collections.Counter(), 0
         self.fleet = Fleet(self)
         self.facts = sorted(export.facts.values(), key=Fact.order)
         self.pairs = {}
@@ -25,7 +27,9 @@ class Story:
             legs = [leg for known, leg in fact.legs if known is None or known <= now]
             self.pairs[fact.id] = self.dealt(fact, pairs(export.register, fact, legs, self.marks))
         self.open()
+        self.crossed()
         self.between()
+        self.one_sided()
         looks = collections.deque(export.looks)
         for fact in self.facts:
             while looks and looks[0].at < fact.at:
@@ -104,30 +108,72 @@ class Story:
                 Scene(self, fact, job.order, []).call_off(job, job.source, job.purse, True)
 
     def dealt(self, fact, made):
-        if len({(fill.side, fill.unit, fill.party) for fill in fact.fills}) < 2:
-            return made
-        rest, queues, want, have = [], collections.defaultdict(list), collections.Counter(), collections.Counter()
-        for fill in fact.fills:
-            want[fill.side, fill.unit] += fill.units
-            want[fill.side, "cr"] += fill.worth
+        made = self.helped(fact, list(self.listed(fact, made)))
+        for own, fewest in (True, 2), (False, 1):
+            fills = [fill for fill in fact.fills if fill.own == own]
+            if len({self.deal(fact, fill) for fill in fills}) >= fewest:
+                made = self.split(fact, own, fills, made)
+        return made
+
+    @staticmethod
+    def market(fact, pair):
+        if pair.source.held and pair.sink.held:
+            return None, None
+        held, cause, way = (pair.source, pair.sink, "out") if pair.source.held else (pair.sink, pair.source, "in")
+        return not held.held or "{pilot}" in held.row["account"], pair.word or Scene.word(fact, cause, way)
+
+    def listed(self, fact, made):
+        came = {(self.market(fact, pair)[1], pair.unit == "cr") for pair in made}
+        seen = {pair.unit for pair in made if pair.source.held and pair.sink.held and pair.sink.lot}
         for pair in made:
-            cause, way = (pair.sink, "out") if pair.source.held else (pair.source, "in")
-            side = None if cause.held else Scene.word(fact, cause, way)
-            have[side, pair.unit] += pair.amount
-            queues[side, pair.unit].append(pair)
-        if any(have[key] != amount for key, amount in want.items()):
+            if self.market(fact, pair)[1] != "set":
+                yield pair
+                continue
+            if pair.unit == "cr":
+                word, fee, waits = "buy", min(pair.amount, fact.total("listing_fee")), list(fact.waiting())
+                rest = sum(waits) if waits else 0 if ("buy", False) in came else pair.amount
+            else:
+                word, fee, filled = "sell", 0, fact.units("quantity_filled", item=pair.unit[5:])
+                rest = max(pair.amount - filled, 0) if filled is not None else 0 if ("sell", True) in came else pair.amount
+            rest = 0 if pair.unit in seen else min(pair.amount - fee, rest)
+            for amount, said in (fee, "spend:fee"), (rest, "set"), (pair.amount - fee - rest, word):
+                if amount:
+                    yield pair._replace(amount=amount, word=said)
+
+    def helped(self, fact, made):
+        fills = [fill for fill in fact.fills if fill.own and fill.side == "sell"]
+        came = [pair for pair in made if pair.unit == "cr" and self.market(fact, pair) == (True, "sell")]
+        bonus, more = sum(fill.bonus for fill in fills), sum(pair.amount for pair in came) - sum(fill.worth for fill in fills)
+        if fills and all(fill.worth for fill in fills) and more != bonus:
+            self.notes["a sale brought another sum than its price, so a fee or a bonus of the Galactic Reserve may hide in it"] += 1
+        if not bonus or more != bonus:
+            return made
+        whole = next(pair for pair in came if pair.sink.held and pair.amount > bonus)
+        parts = [whole._replace(amount=whole.amount - bonus), whole._replace(amount=bonus, word="collect:support")]
+        return [part for pair in made for part in (parts if pair is whole else [pair])]
+
+    def deal(self, fact, fill):
+        return fill.party, fill.unit, fill.number if self.export.member(fill.party, fact.at) else None
+
+    def split(self, fact, own, fills, made):
+        sides, queues, wants, rest = {fill.side for fill in fills}, collections.defaultdict(list), collections.defaultdict(list), []
+        for pair in made:
+            mine, side = self.market(fact, pair)
+            (queues[side, pair.unit] if mine == own and side in sides else rest).append([pair.amount, pair])
+        worth = sum(fill.worth for fill in fills if fill.side == "buy")
+        tax = max(sum(amount for amount, _ in queues["buy", "cr"]) - worth, 0) if worth else 0
+        passed = shared = 0
+        for fill in fills:
+            wants[fill.side, fill.unit].append([fill.units, fill])
+            passed += fill.worth if fill.side == "buy" else 0
+            share = tax * passed // worth - shared if worth else 0
+            shared += share
+            wants[fill.side, "cr"].append([fill.worth + share, fill])
+        if any(sum(amount for amount, _ in queues[key]) != sum(amount for amount, _ in wants[key]) for key in {*queues, *wants}):
             self.notes["one reading shows several trades, and their messages do not explain what moved"] += 1
             return made
-        for fill in fact.fills:
-            for unit, amount in (fill.unit, fill.units), ("cr", fill.worth):
-                while amount:
-                    pair = queues[fill.side, unit].pop(0)
-                    part = min(amount, pair.amount)
-                    amount -= part
-                    rest.append(pair._replace(amount=part, deal=(fill.party, fill.unit)))
-                    if pair.amount > part:
-                        queues[fill.side, unit].insert(0, pair._replace(amount=pair.amount - part))
-        return rest + [pair for queue in queues.values() for pair in queue]
+        dealt = [pair._replace(amount=amount, deal=self.deal(fact, fill)) for key, queue in queues.items() for amount, (_, fill), (_, pair) in met(wants[key], queue)]
+        return [pair for _, pair in rest] + dealt
 
     def touches(self, pair):
         ends = {pair.source.role, pair.sink.role}
@@ -375,23 +421,92 @@ class Story:
                 self.gaps.append(Gap(id, start.at, how, where, "cr", amount))
         return parts
 
+    def crossed(self):
+        pilots, spots = self.export.pilots, collections.OrderedDict()
+        for fact in self.facts:
+            for at, pair in enumerate(self.pairs[fact.id]):
+                own, side = self.market(fact, pair)
+                if "between" in (pair.source.role, pair.sink.role):
+                    came = pair.source.role == "between"
+                    own, side = "{pilot}" in (pair.sink if came else pair.source).row["account"], "sell" if (pair.unit == "cr") == came else "buy"
+                if side in MARKET and "gap" not in (pair.source.role, pair.sink.role):
+                    spots.setdefault((fact, side, own, pair.deal), []).append((at, pair))
+        trades = []
+        for (fact, side, own, deal), at in spots.items():
+            goods, named = collections.Counter(), self.peer(fact, deal)
+            for _, pair in at:
+                goods[pair.unit] += pair.amount if pair.source.held or pair.sink.held else 0
+            cash = goods.pop("cr", 0)
+            trades.append(Trade(fact, side, fact.pilot if own else FACTION, pilots.get(named, named), tuple(sorted(goods.items())), cash, at))
+        called = {trade.named for trade in trades}
+        sold = collections.defaultdict(list)
+        inside = [trade for trade in trades if trade.who == FACTION or trade.who in called or self.export.member(trade.named, trade.fact.at)]
+        for trade in inside:
+            if trade.side == "sell":
+                sold[trade.goods].append(trade)
+        for buy in inside:
+            fits = [sell for sell in sold[buy.goods] if buy.side == "buy" and self.fits(sell, buy)]
+            if fits:
+                sell = min(fits, key=lambda one: ((one.named != buy.who) + (buy.named != one.who), abs(one.fact.at - buy.fact.at)))
+                sold[buy.goods].remove(sell)
+                self.exchange(sell, buy)
+
+    def one_sided(self):
+        alone = {(fact.id, pair.deal) for fact in self.facts for pair in self.pairs[fact.id]
+                 if pair and self.market(fact, pair)[1] in MARKET and self.export.member(self.peer(fact, pair.deal), fact.at)}
+        if alone:
+            self.notes["only one side of a trade inside the group is known, so it stands as a trade with nobody named"] += len(alone)
+
+    def fits(self, sell, buy):
+        both = (sell, buy), (buy, sell)
+        return (sell.who != buy.who and sell.cash <= buy.cash and (sell.cash == buy.cash or sell.cash and sell.goods)
+                and all(one.named in (None, other.who) or other.who == FACTION for one, other in both)
+                and any(self.export.member(one.named, one.fact.at) for one in (sell, buy)))
+
+    def exchange(self, sell, buy):
+        def queue(trade, held, cash):
+            return [[pair.amount, pair] for _, pair in trade.spots if getattr(pair, held).held and (pair.unit == "cr") == cash]
+        out, into, paid, got = queue(sell, "source", False), queue(buy, "sink", False), queue(buy, "source", True), queue(sell, "sink", True)
+        goods = [(amount, gave, came) for unit, _ in sell.goods for amount, (_, gave), (_, came) in met(*([one for one in side if one[1].unit == unit] for side in (out, into)))]
+        price = [(amount, gave, came) for amount, (_, gave), (_, came) in met(paid, got)]
+        for trade in (sell, buy):
+            for at, _ in trade.spots:
+                self.pairs[trade.fact.id][at] = None
+        self.pairs[buy.fact.id] += [pair._replace(amount=left, word="spend:fee:market", deal=None) for left, pair in paid if left]
+        if goods:
+            self.carry(sell.fact, buy.fact, buy.who if sell.who == FACTION else sell.who, goods, price)
+        else:
+            self.carry(buy.fact, sell.fact, buy.who, price)
+
+    def carry(self, giver, taker, actor, goods, price=()):
+        clocks, first = {"effective": min(giver.at, taker.at), "observed": max(giver.seen_at, taker.seen_at)}, min(giver, taker, key=Fact.order)
+        moved, received, loads = self.gifts[first.id], max(giver.received, taker.received), collections.OrderedDict()
+        for one, two, passes in (giver, taker, goods), (taker, giver, price):
+            for amount, gave, got in passes:
+                moved += [(gave.source, gave.unit, -amount, received), (got.sink, got.unit, amount, received)]
+                self.travels += [(gave.source.place, gave.unit, first.at, one.at), (got.sink.place, got.unit, first.at, two.at)]
+        for amount, gave, got in goods:
+            add(loads.setdefault(got.sink.key, (got.sink, {}))[1], gave.unit, line(gave.unit, amount, gave.source.hold))
+        paid = [{**line("cr", amount, gave.source.hold), "to": got.sink.hold} for amount, gave, got in price]
+        for number, (sink, data) in enumerate(loads.values()):
+            price = {"cash": paid} if paid and number == 0 else {}
+            self.put(giver, f"give/{taker.id}", "move", {**data, **price, "to": sink.hold}, {"actor": actor}, [taker], **clocks)
+
     def between(self):
         gives, gets, pilots = collections.defaultdict(list), [], self.export.pilots
         for fact in self.facts:
             fueled = "spacemolt/refuel" in fact.causes and self.export.member(fact.args.get("target"), fact.at)
             for at, pair in enumerate(self.pairs[fact.id]):
-                left = None if pair.sink.held else Scene.word(fact, pair.sink, "out")
-                came = None if pair.source.held else Scene.word(fact, pair.source, "in")
-                if "gap" in (pair.source.role, pair.sink.role):
+                if pair is None or "gap" in (pair.source.role, pair.sink.role):
                     continue
-                ours = self.export.member(self.peer(fact, pair.deal), fact.at)
-                if pair.sink.role == "between" or pair.source.held and (ours and left in MARKET or fueled and left == "missing"):
-                    other = self.peer(fact, pair.deal, "target")
+                side = self.market(fact, pair)[1]
+                if pair.sink.role == "between" or fueled and side == "missing" and pair.source.held:
+                    other = fact.other("target")
                     gives[pair.unit, pair.amount].append((fact, at, pair, pilots.get(other, other)))
-                if pair.source.role == "between" or pair.sink.held and (ours and came in MARKET):
-                    other = self.peer(fact, pair.deal, "senderId", "sender")
+                if pair.source.role == "between":
+                    other = fact.other("senderId", "sender")
                     gets.append((fact, at, pair, pilots.get(other, other)))
-                elif came == "found" and pair.unit == "item:fuel" and pair.sink.held:
+                elif side == "found" and pair.unit == "item:fuel" and pair.sink.held:
                     gets.append((fact, at, pair, FUELED))
         moves = collections.OrderedDict()
         for get in gets:
@@ -401,31 +516,21 @@ class Story:
                 known = give[3] == taker and give[0].at <= get[0].at if get[3] == FUELED else get[3] in (None, giver) and give[3] in (None, taker)
                 if giver != taker and known:
                     gives[get[2].unit, get[2].amount].remove(give)
-                    moves.setdefault((give[0].id, get[0].id, get[2].sink.key), []).append((give, get))
+                    moves.setdefault((give[0], get[0]), []).append((give[2].amount, give[2], get[2]))
+                    self.pairs[give[0].id][give[1]] = self.pairs[get[0].id][get[1]] = None
                     break
-        for couples in moves.values():
-            (giver, _, _, _), (taker, _, first, _) = couples[0]
-            data, moved, received = {}, self.gifts[min(giver, taker, key=Fact.order).id], max(giver.received, taker.received)
-            for (one, i, gave, _), (two, k, got, _) in couples:
-                self.pairs[one.id][i] = self.pairs[two.id][k] = None
-                add(data, gave.unit, line(gave.unit, gave.amount, gave.source.hold))
-                moved += [(gave.source, gave.unit, -gave.amount, received), (got.sink, got.unit, got.amount, received)]
-            data["to"] = first.sink.hold
-            clocks = {"effective": min(giver.at, taker.at), "observed": max(giver.seen_at, taker.seen_at)}
-            for (one, _, gave, _), (two, _, got, _) in couples:
-                self.travels += [(gave.source.place, gave.unit, clocks["effective"], one.at), (got.sink.place, got.unit, clocks["effective"], two.at)]
-            id = self.put(giver, f"give/{taker.id}", "move", data, {"actor": giver.pilot}, [taker], **clocks)
-            paid = sum(gave.amount for (_, _, gave, _), _ in couples if gave.unit == "cr" and not gave.sink.held)
-            if paid:
-                self.inside.append({"event": id, "place": giver.place, "amount": str(paid)})
+        for (giver, taker), goods in moves.items():
+            self.carry(giver, taker, giver.pilot, goods)
 
     @staticmethod
-    def peer(fact, deal, *keys):
-        return deal[0] if deal else fact.other(*keys)
+    def peer(fact, deal):
+        return deal[0] if deal else fact.other() or fact.partner
 
     def party(self, fact, deal=None):
-        named = self.peer(fact, deal)
-        return None if self.export.member(named, fact.at) else named
+        return self.outsider(self.peer(fact, deal), fact.at)
+
+    def outsider(self, name, at):
+        return None if name is None or self.export.member(name, at) else self.export.spelled(name)
 
     @staticmethod
     def stated(fact, name):

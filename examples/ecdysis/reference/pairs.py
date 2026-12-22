@@ -5,7 +5,7 @@ import re
 from rows import need
 
 HELD = {"cash", "escrow", "claim", "goods", "plant", "between", "guest", "gap"}
-Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot deal", defaults=[None])
+Pair = collections.namedtuple("Pair", "unit amount source sink order base pilot deal word", defaults=[None, None])
 
 
 def line(unit, amount, hold, /, **more):
@@ -96,14 +96,18 @@ def matched(run):
     for amount, leg, at in run:
         sides[at.held, amount > 0].append([abs(amount), leg, at])
     for giving, taking in ((False, True), (True, True), (True, False), (False, False)):
-        for given in sides[giving, False]:
-            for taken in sides[taking, True]:
-                amount = min(given[0], taken[0])
-                if amount:
-                    given[0] -= amount
-                    taken[0] -= amount
-                    one, two = given[1], taken[1]
-                    yield Pair(one["unit"], amount, given[2], taken[2], *(one[key] or two[key] for key in ("order_id", "base_id", "pilot_id")))
+        for amount, (_, one, source), (_, two, sink) in met(sides[giving, False], sides[taking, True]):
+            yield Pair(one["unit"], amount, source, sink, *(one[key] or two[key] for key in ("order_id", "base_id", "pilot_id")))
+
+
+def met(gives, takes):
+    for give in gives:
+        for take in takes:
+            amount = min(give[0], take[0])
+            if amount:
+                give[0] -= amount
+                take[0] -= amount
+                yield amount, give, take
 
 
 def linked(made):
@@ -113,13 +117,7 @@ def linked(made):
         ins = [[pair.amount, pair] for pair in made if (pair.unit, pair.sink.key) == (unit, key)]
         outs = [[pair.amount, pair] for pair in made if (pair.unit, pair.source.key) == (unit, key)]
         rest = [pair for pair in made if all(pair is not one for _, one in ins + outs)]
-        for one in ins:
-            for two in outs:
-                amount = min(one[0], two[0])
-                if amount:
-                    one[0] -= amount
-                    two[0] -= amount
-                    a, b = one[1], two[1]
-                    rest.append(Pair(unit, amount, a.source, b.sink, a.order or b.order, a.base or b.base, a.pilot or b.pilot))
+        for amount, (_, a), (_, b) in met(ins, outs):
+            rest.append(Pair(unit, amount, a.source, b.sink, a.order or b.order, a.base or b.base, a.pilot or b.pilot))
         made = rest + [pair._replace(amount=amount) for amount, pair in ins + outs if amount]
     return made

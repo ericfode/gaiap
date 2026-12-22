@@ -64,7 +64,7 @@ Give the importer all files, old and new, in any order. It tells the old events 
 flowchart LR
   A["first file<br/>57 events"] --> I{{"importer"}}
   B["second file"] --> I
-  I --> E["134 events<br/>the first 57 unchanged"]
+  I --> E["133 events<br/>the first 57 unchanged"]
   E --> K{{"gaiap book<br/>--prior"}}
   O["old journal"] --> K
   K --> N["new entries only"]
@@ -182,6 +182,28 @@ The same happens to all goods. So the two results of the Lantern story differ, a
 | A new policy for seven days | A cost today | One seventh of it each day |
 | A missing box | A cost at a quoted price | Missing until somebody explains it, outside the result |
 
+### A trade
+
+ecdysis books what moved. Who was on the other side stands in the answer to the command, or in the message about a fill. Pilot 2 buys 2 water that pilot 1 offered.
+
+```mermaid
+flowchart LR
+  W["pilot 1<br/>2 water"] -- "same cost as before" --> H["hold of<br/>pilot 2"]
+  P["pilot 2 pays<br/>29.40"] -- "the price, 28.00" --> Q["wallet of<br/>pilot 1"]
+  P -- "1.40" --> T["the station:<br/>a cost"]
+```
+
+| Case | In the books |
+|---|---|
+| A pilot of ours, or an offer of the faction, was on the other side | One move that keeps its price. Nothing is earned |
+| Only one of these two sides is in the file | A trade with nobody. `notes` counts it |
+| One answer names two sellers | Two purchases. The tax is shared by price |
+| The names and prices do not add up to what moved | One trade with nobody. `notes` counts it |
+| The Galactic Reserve added a bonus | Support, on a line of its own |
+| More or less money came than the price, and nobody says why | One sum. `notes` counts it |
+| A new offer finds a taker at once | That part is a trade. The rest waits, together with its tax |
+| The name has a space or another odd sign | `Station Market` becomes `Station.20Market`. Two names never become one |
+
 ### A ship
 
 In ecdysis a ship is a cost on the day it is bought, and its modules stay fitted for ever. In GAIAP it is there until it goes.
@@ -281,6 +303,15 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `expense:casualty_or_disposal` | `jettison`, `scrap_ship` | Goods thrown away, or parts of a scrapped ship |
 | `expense:hull_repair` | `install_mod`, `uninstall_mod`, `switch_ship`, `refit_ship` | A fee for fitting |
 
+**The orders**
+
+| In ecdysis | In the policy |
+|---|---|
+| `orders` | A purpose with its parent, its aim and its budget |
+| `order_revisions` | Its revisions, each with its officer, from the moment it was activated |
+| `ended_at_ms`, `withdrawn_at_ms` | Closed from then on. What the order did before stays right |
+| A draft | Paused. No work belongs to it yet |
+
 **What the receipts are worth**
 
 | Basis in ecdysis | Basis in GAIAP |
@@ -323,7 +354,6 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | `booked_before_seen` | Goods that the receipt shows and ecdysis posts later | The two books differ by them at the end |
 | `held_back` | Reserves and floors of an account | A plan. Nothing moved |
 | `renamed` | Old amounts that ecdysis sorted under another account, too old for any file | No money and no goods moved, and no row says which entry it was |
-| `own_fills` | The price of each exchange trade between our own pilots | The books show a move. Public counters show a sale |
 | `price_levels` | How many offers were ours, the station's, a stranger's or from a list that was cut short | Our own and cut lists are no price |
 | `unfinished_jobs` | Jobs that go on after the window | Their goods and money are still tied up |
 | `versions`, `books_begin_ms` | The epochs in the file, and where the opening ends | |
@@ -334,8 +364,9 @@ A name stands for every account that begins with it. The longer name wins. [acco
 | The books need | The postings say | The receipt says | Else |
 |---|---|---|---|
 | What goods cost | Money and goods in one group, each balanced alone | | Goods that were mined, looted or there at the start have no price |
-| Who was on the other side | Nothing | `counterpartyPilotId`, `seller`, `from_player_id` and others | Nobody. The statement counts the deal among those with strangers |
+| Who was on the other side | Nothing | `fills` with `counterparty`, `counterpartyPilotId`, `seller` and others | Nobody. The statement counts the deal among those with strangers |
 | What a job made, and from what | Goods in and goods out, no link | `job_id`, `produces`, `runs` | The oldest open job that expects these goods. If it delivers in parts, each part takes its share by units |
+| What a job will still give | Nothing | `produces`, `runs` | The job stands without a product |
 | Which ship was lost | Its cargo | `switch_ship`, `buy_listed_ship` | A note in `left-out.json` |
 | Payout, clone and help after a loss | One sum | `insurancePayout`, `cloneCost` | What lifts the wallet to 100 cr is help |
 | Whose goods are on board | Freight only | `accept_mission`, `shipment_id` | |
@@ -411,7 +442,7 @@ The words `self` and `station` in an offer are no names. Keep them.
 
 | Document | Names someone | Names a place | Names a thing | Built from ids |
 |---|---|---|---|---|
-| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
+| `events.payload_json` | `target`, `target_id`, `partner_id`, `counterparty_id`, `counterparty`, `counterpartyPilotId`, `from_player_id`, `to_player_id`, `player_id`, `sender`, `senderId`, `seller`, `shipper`, `carrier`, `formerOwnerId` | `base_id`, `wreckPoiId`, `wreckSystemId` | `ship_id`, `active_ship_id`, `stored_ship_id`, `old_ship_id`, `scrapped_ship_id`, `wreck_id`, `wreckId`, `job_id`, `facility_id`, `shipment_id`, `mission_id`, `commission_id` | `id` |
 | `market_books.book_json` | `ownerTag`, `source` | | | |
 | `audit_actions.args_json` | | | | `sourceGroupId` |
 
@@ -451,6 +482,7 @@ The first command needs a copy of ecdysis with its packages installed. It writes
 | The importer in Rattle, `gaiap import` | The Python one in [examples/ecdysis/reference](../examples/ecdysis/reference) shows every rule and refuses what it does not know |
 | A tool that swaps names for aliases | Keep the rows and all that is made from them to yourself |
 | Rows from the archive of ecdysis | Export in time |
+| Sales that the game lists only when a pilot docks, in `trade_fills` | The money that came in stays unexplained. ecdysis does not read this list either |
 | Books that go on without all the old files | Every import tells the story from its beginning |
 | The cost of a trip, and so of mined goods | They come in without a price, and the statement says how many |
 | A price for the goods at the start | The same |

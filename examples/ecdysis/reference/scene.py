@@ -6,7 +6,7 @@ from pairs import Cell, Pair, add, line
 from rows import centi, need
 
 STAYS = ("bid", "ask", "reserve", "plant")
-PAYERS = {"grant": "reserve", "recovery:insurance": "insurer"}
+PAYERS = {"grant": "reserve", "support": "reserve", "recovery:insurance": "insurer"}
 CLAIMS = {(-1, True): "advance", (-1, False): "payable", (1, True): "unearned", (1, False): "receivable"}
 
 
@@ -50,9 +50,9 @@ class Scene(Losses):
             elif source.held and sink.held:
                 self.passes.append(pair)
             elif sink.held:
-                self.words[self.word(fact, source, "in")].append((pair, sink))
+                self.words[pair.word or self.word(fact, source, "in")].append((pair, sink))
             elif source.held:
-                self.words[self.word(fact, sink, "out")].append((pair, source))
+                self.words[pair.word or self.word(fact, sink, "out")].append((pair, source))
             else:
                 self.words["charge"].append((pair, sink))
 
@@ -114,11 +114,11 @@ class Scene(Losses):
         return [part for part in parts if part[0].unit != "cr"], [part for part in parts if part[0].unit == "cr"]
 
     def goods(self, parts, way, **more):
-        lines = []
+        sums = collections.OrderedDict()
         for pair, where in parts:
             self.story.shift(where, pair.unit, way * pair.amount)
-            lines.append(line(pair.unit, pair.amount, where.hold, **more))
-        return lines
+            sums[pair.unit, where.key] = where, sums.get((pair.unit, where.key), (where, 0))[1] + pair.amount
+        return [line(unit, amount, where.hold, **more) for (unit, _), (where, amount) in sums.items()]
 
     def money(self, parts, way, when=None):
         when = self.fact.at if when is None else when
@@ -183,31 +183,17 @@ class Scene(Losses):
 
     def orders(self):
         story, fact = self.story, self.fact
-        seen = {pair.unit for pair in self.passes if pair.sink.lot}
-        for pair, where in self.words.pop("set", []):
-            left = pair.amount
-            if pair.unit == "cr":
-                fee = min(left, fact.total("listing_fee"))
-                if fee:
-                    self.words["spend:fee"].append((pair._replace(amount=fee), where))
-                left -= fee
-                waits, traded = list(fact.waiting()), any(one.unit != "cr" for one, _ in self.words["buy"])
-                rest = sum(waits) if waits else 0 if traded else left
-                word, account = "buy", f"asset:escrow:pilot:{pair.pilot}"
-            else:
-                filled, traded = fact.units("quantity_filled"), any(one.unit == "cr" for one, _ in self.words["sell"])
-                rest = max(left - filled, 0) if filled is not None else 0 if traded else left
-                word, account = "sell", f"stock:market_escrow:{pair.pilot}:{self.base}:{pair.unit[5:]}"
-            listed = 0 if pair.unit in seen else min(left, rest)
-            if listed:
-                lot = story.at(account, pair.unit, fact, pair.pilot)
-                self.passes.append(pair._replace(amount=listed, sink=lot))
-                story.early(lot, pair.unit, listed)
-            if left > listed:
-                self.words[word].append((pair._replace(amount=left - listed), where))
-        for pair, where in self.words.pop("unset", []):
+
+        def waiting(pair):
             account = f"asset:escrow:pilot:{pair.pilot}" if pair.unit == "cr" else f"stock:market_escrow:{pair.pilot}:{self.base}:{pair.unit[5:]}"
-            lot = story.at(account, pair.unit, fact, pair.pilot)
+            return story.at(account, pair.unit, fact, pair.pilot)
+
+        for pair, _ in self.words.pop("set", []):
+            lot = waiting(pair)
+            self.passes.append(pair._replace(sink=lot))
+            story.early(lot, pair.unit, pair.amount)
+        for pair, where in self.words.pop("unset", []):
+            lot = waiting(pair)
             part = min(pair.amount, story.lots[lot.lot].holds[pair.unit]) if lot.lot in story.lots else 0
             if part:
                 self.passes.append(pair._replace(amount=part, source=lot))
@@ -445,8 +431,8 @@ class Scene(Losses):
     def gifts(self):
         story, fact = self.story, self.fact
         goods, cash = self.split("given")
-        to = fact.other("target")
-        if (goods or cash) and to is not None and not story.export.member(to, fact.at):
+        to = story.outsider(fact.other("target"), fact.at)
+        if (goods or cash) and to:
             word = "distributed" if to in story.export.pilots else "aid"
             if goods:
                 self.put(word, "use", {"goods": self.goods(goods, -1), "into": [{"as": word}]}, party=to)
@@ -456,8 +442,8 @@ class Scene(Losses):
             data, lot = {"as": "parcel", **({"goods": self.goods(goods, -1)} if goods else {})}, f"gift:{fact.id}"
             self.begun("gift", data, cash, {"as": "escrow", "lot": lot}, lot=lot)
         goods, cash = self.split("received")
-        giver = fact.other("senderId", "sender")
-        if giver is None or story.export.member(giver, fact.at):
+        giver = story.outsider(fact.other("senderId", "sender"), fact.at)
+        if giver is None:
             self.words["found"] += goods + cash
             return
         if goods:
