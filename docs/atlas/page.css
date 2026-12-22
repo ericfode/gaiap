@@ -35,7 +35,7 @@
 .gain i { justify-self: stretch; margin-top: 8px; height: calc(var(--share) * 104px); min-height: 3px; background: color-mix(in oklab, var(--build) 40%, var(--ground)); border: 2px solid var(--build); border-bottom: 0 }
 [data-maybe] .gain i { background: none; border-style: dashed }
 
-.checks ol { grid-template-columns: repeat(3, 1fr) }
+.checks ol { grid-template-columns: repeat(4, 1fr) }
 .checks a { display: grid; grid-template-rows: auto 1fr auto; gap: 12px }
 .checks li { display: grid }
 
@@ -90,6 +90,45 @@
 .play:hover svg { scale: 1.1 }
 .play strong { font-size: clamp(1.5625rem, 4vw, 3.125rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.012em; text-wrap: balance }
 .play span { font-size: 1.0625rem; font-weight: 600 }
+
+.yours { padding: clamp(36px, 5vw, 72px) var(--side) 0; scroll-margin-top: 40px }
+.yours > p { max-width: none; font-size: 1.125rem; margin: 10px 0 clamp(18px, 2vw, 28px) }
+.books { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); gap: clamp(28px, 3.4vw, 52px); align-items: start }
+.sheet table { width: 100%; border-collapse: collapse; table-layout: fixed }
+.sheet th { padding: 0 8px 6px; border-bottom: 2px solid var(--ink); font-size: 0.9375rem; font-weight: 700; line-height: 1.15; text-align: end; vertical-align: bottom }
+.sheet th[data-tip] { cursor: help }
+.sheet th[data-key="job"] { width: 25%; text-align: start }
+.sheet th[data-key="ships"] { width: 10% }
+.sheet th:nth-last-child(2) { width: 17% }
+.sheet thead td { width: 32px; border-bottom: 2px solid var(--ink) }
+.sheet tbody td { padding: 2px 1px 0; vertical-align: middle }
+.sheet input { width: 100%; height: 42px; margin: 0; padding: 4px 7px 0; border: 0; border-radius: 0; background: var(--zone); font-size: 1.0625rem; text-align: end }
+.sheet [data-key="job"] input { text-align: start; font-weight: 700 }
+.sheet input:hover { box-shadow: inset 0 -2px 0 var(--soft) }
+.sheet input:focus { outline: 3px solid var(--trade); outline-offset: -3px; border-radius: 0 }
+.sheet [aria-invalid] { box-shadow: inset 0 0 0 2px var(--short) }
+.sheet [data-here] input { background: color-mix(in oklab, var(--trade) 16%, var(--ground)) }
+.sheet [data-new] input { background: none; box-shadow: inset 0 -1px 0 var(--rule) }
+.sheet .result { padding: 6px 7px 0; font-size: 1.0625rem; font-weight: 800; text-align: end; white-space: nowrap }
+.sheet .result[data-low] { color: var(--short) }
+.away button { width: 32px; height: 42px; padding: 4px 0 0; border: 0; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1 }
+.away button:hover { color: var(--ink) }
+.purse { margin-top: 20px }
+.purse h3 { font-size: 1.0625rem; margin-bottom: 6px }
+.purses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px }
+.purses label { display: grid; align-content: end; gap: 4px }
+.purses span { padding: 0 7px; font-size: 0.9375rem; line-height: 1.15; text-align: end }
+.proof { margin: 18px 0 0; padding-top: 8px; border-top: 2px solid var(--ink); font-size: 1.0625rem }
+.proof div { display: flex; justify-content: space-between; padding: 3px 40px 0 0 }
+.proof dd { margin: 0; font-weight: 700 }
+.proof [data-gap] { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--rule); font-weight: 800 }
+.proof [data-gap] dd { font-weight: 800 }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
+.tools button { min-height: 44px; border: 2px solid var(--ink); background: var(--ground); border-radius: 22px; padding: 6px 16px 4px; font-weight: 600; font-size: 1rem; line-height: 1.15 }
+.tools button:hover { background: var(--zone) }
+.tools [aria-pressed="true"] { background: var(--ink); color: var(--ground) }
+.note { min-height: 1.5em; margin-top: 10px; font-weight: 600 }
+.note textarea { display: block; width: 100%; height: 7em; margin-top: 6px; font: 400 0.9375rem/1.35 "Overpass Mono", ui-monospace, monospace; color: inherit; background: var(--zone); border: 0; padding: 10px }
 
 .rails { columns: 330px 3; column-gap: clamp(28px, 4vw, 64px); padding-top: clamp(24px, 3vw, 44px) }
 .rail { break-inside: avoid; padding-bottom: clamp(28px, 3.4vw, 48px) }
@@ -168,7 +207,25 @@
   .way { grid-column: 1 / -1; grid-row: 1 }
   .now { min-width: 0; padding-left: 4px }
 }
+@media (max-width: 60em) {
+  .books { grid-template-columns: 1fr }
+}
 @media (max-width: 40em) {
+  .sheet thead { display: none }
+  .sheet table, .sheet tbody { display: block }
+  .sheet tr { position: relative; display: grid; grid-template-columns: 0.7fr 1fr 1fr 1fr; gap: 2px; padding-bottom: 16px }
+  .sheet tbody td { padding: 0 }
+  .sheet td[data-key]:not([data-key="job"]) { display: grid; align-content: end }
+  .sheet td[data-key]:not([data-key="job"])::before { content: attr(data-name); padding: 4px 5px 0; font-size: 0.9375rem; line-height: 1.15 }
+  .sheet td[data-key="job"] { grid-column: 1 / 3; grid-row: 1 }
+  .sheet .result { grid-column: 3 / 5; grid-row: 1; align-self: center; padding-right: 40px; font-size: 1.25rem }
+  .sheet .away { position: absolute; right: 0; top: 0 }
+  .sheet td[data-key="kept"] { grid-column: 3 / 5 }
+  .sheet input { height: 44px; padding-inline: 4px }
+  .purses { grid-template-columns: repeat(6, 1fr); row-gap: 8px }
+  .purses label { grid-column: span 2 }
+  .purses label:nth-child(n + 4) { grid-column: span 3 }
+  .proof div { padding-right: 30px }
   .chip { padding: 12px 10px 8px; column-gap: 8px }
   .chip span { grid-column: 1 / -1 }
   .bar nav a:nth-child(n + 4) { display: none }
@@ -183,6 +240,10 @@
   .week b { left: 14%; right: 14% }
   .film:not([data-on]) { --high: 66svh }
   .play { padding: 22px 18px 14px; gap: 2px 14px; right: var(--gutter) }
+}
+@media (max-width: 22.5em) {
+  .bar nav a:nth-child(2) { display: none }
+  .strip[data-named] a:not([aria-current]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 }
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-group(*) { animation-duration: 0.32s }

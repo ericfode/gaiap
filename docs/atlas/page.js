@@ -21,11 +21,11 @@
   const check = ({ id, asks, chip = G.figures[id].chip() }) => h`<li><a href="#${id}"><h3>${asks}</h3>${peek(id)}<p class="chip" data-state="${chip.state}">${G.loop(chip.state, 26)}<strong>${chip.figure}</strong><span>${chip.word}</span></p></a></li>`
   const rail = line => h`<section class="rail" data-tone="${line.tone}"><h3>${line.name}</h3><ol>${line.stops.map(id => h`<li><a href="#${id}"><i></i>${claim(id)}</a></li>`)}</ol></section>`
 
-  const lead = h`<section class="lead"><h1>${claim('push')}</h1><p>GAIAP is an accounting standard for factions in SpaceMolt. This is a week of ${L.name}, an invented faction. <a href="#film">Watch the film</a></p><div data-figure="push"></div></section>`
+  const lead = h`<section class="lead"><h1>${claim('push')}</h1><p>GAIAP is an accounting standard for factions in SpaceMolt. This is a week of ${L.name}, an invented faction. <a href="#film">Watch the film</a> or <a href="#yours">open your own books</a>.</p><div data-figure="push"></div></section>`
   const list = h`<section class="orders" id="orders"><h2>${G.capital(G.word(orders.length))} orders, biggest first</h2><ol>${orders.map(order)}</ol></section>`
   const checks = h`<section class="checks"><h2>${G.capital(G.word(G.checks.length))} checks before you push</h2><ol>${G.checks.map(check)}</ol></section>`
   const how = () => h`<details class="how" id="rules"${innerWidth > 640 && h` open`}><summary><h2>How is each number decided?</h2></summary><div class="rails">${G.lines.filter(line => !line.jobs && !line.names).map(rail)}</div></details>`
-  const home = () => h`<div class="view home">${lead}${list}${checks}${G.filmBox}${how()}</div>`
+  const home = () => h`<div class="view home">${lead}${list}${checks}${G.filmBox}${G.yours.html()}${how()}</div>`
 
   const nameOf = id => jobOf(id)?.name ?? lineOf[id]?.names?.[lineOf[id].stops.indexOf(id)] ?? 'The week'
   const back = (line, from) => {
@@ -57,7 +57,7 @@
   }
   const stop = (id, from) => {
     const line = lineOf[id], ours = line.jobs || line.names
-    return h`<div class="view stop">${(line.jobs ? week : strip)(line, id, from)}<h1>${claim(id)}</h1>${ours && whose(id)}<div data-figure="${id}"></div>${onward(id)}</div>`
+    return h`<div class="view stop">${(line.jobs ? week : strip)(line, id, from)}<h1>${claim(id)}</h1>${ours ? whose(id) : h`<p class="whose">A small example with invented numbers. The exact rule stands below the picture.</p>`}<div data-figure="${id}"></div>${onward(id)}</div>`
   }
 
   const opened = new Set()
@@ -78,7 +78,7 @@
     }
   }
 
-  const places = ['orders', 'film', 'rules']
+  const places = ['orders', 'film', 'yours', 'rules']
   const wanted = () => decodeURIComponent(location.hash.slice(1))
   let here = '', left = 0
   const cardTo = id => main.querySelector(`[href="#${id}"]`) ?? main.querySelector(`[data-tap="open:${id.replace(/^job-/, '')}"]`)
@@ -99,7 +99,8 @@
     here = id in lineOf ? id : ''
     main.innerHTML = String(here ? stop(here, before) : home())
     document.title = here ? `${claim(here)} · GAIAP` : 'GAIAP in pictures'
-    for (const el of main.querySelectorAll('[data-figure]')) G.mount(el, el.dataset.figure)
+    const figures = Object.fromEntries([...main.querySelectorAll('[data-figure]')].map(el => [el.dataset.figure, G.mount(el, el.dataset.figure)]))
+    if (figures.own) G.yours.open(main.querySelector('.yours'), figures.own)
     openCards()
     main.querySelectorAll('.film').forEach(G.play)
     if (places.includes(id)) return arrive(id)
@@ -131,6 +132,7 @@
   history.scrollRestoration = 'manual'
   addEventListener('hashchange', travel)
   G.tips()
+  G.answers()
   show(wanted())
   root.dataset.ready = ''
 }

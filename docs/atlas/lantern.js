@@ -125,6 +125,11 @@ globalThis.G ??= {}
     supply: { from: 'ice', to: 'guests', item: 'water', units: 2850, price: 840 },
     escort: { now: { freight: 128, exchange: 84 }, next: { outer: 138, exchange: 74 } },
     room,
+    monday: [
+      { job: 'freight', ships: 12, each: 39000 },
+      { job: 'exchange', ships: 16, each: 88000 },
+      { job: 'outer', ships: 20, each: 60000 },
+    ],
     close,
     pushed: result - sum(booked.filter(job => close.includes(job.id)), job => job.net) + sum(room, spot => spot.ships * spot.each),
     wallet: { opening: 11388960, laps: [1760000, 830000, 1830000, 2610000, 2130000, result], floor: 12000000 },
