@@ -56,7 +56,7 @@ EVENTS = [
     ("e2: A total is an amount above zero", ("buy", {"goods": ore(), "total": "0"}, FOUNDRY)),
     ("e2: A measure is a number above zero", ("work", {"time": [line("work", 0)]})),
     ("e2: Nothing is gained as wished", ("gain", {"how": "wished", "goods": ore()}, FOUNDRY)),
-    ("e2: What nobody paid for costs what its trip cost. Leave the amount out", ("gain", {"how": "mined", "goods": ore(amount=5)}, FOUNDRY)),
+    *[("e2: What nobody paid for costs what its trip cost. Leave the amount out", ("gain", {"how": how, "goods": ore(amount=5)}, FOUNDRY)) for how in ("mined", "salvaged", "looted", "given")],
     ("e2: A gap is found, missing or given-up", ("gap", {"how": "hidden", "goods": ore()}, FOUNDRY)),
     ("e2: Giving up takes all that is still missing there. Say null", ("gap", {"how": "given-up", "goods": ore()}, FOUNDRY)),
     ("e2: Giving up takes all that is still missing there. Say null", ("gap", {"how": "given-up", "cash": [till(5)]})),

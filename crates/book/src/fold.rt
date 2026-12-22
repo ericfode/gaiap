@@ -148,7 +148,7 @@ impl<'a> Fold<'a> {
         }
         self.even(&mut acts)?;
         self.mark(&evened, &acts.iter().flat_map(|act| &act.steps[act.own..]).copied().collect::<Vec<Step>>(), news);
-        for act in acts.iter().filter(|act| act.steps != self.chains[act.chain].booked) { news.moved.push((act.chain, act.steps.clone())); }
+        news.moved.extend(acts.iter().map(|act| (act.chain, act.steps.clone())));
         if !acts.is_empty() { self.rounds.push(Round { time, looks, in_turn, acts }); }
         Ok(())
     }

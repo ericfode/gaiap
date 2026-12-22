@@ -419,14 +419,14 @@ def twice(name, events):
     entries, worked = read(out), journal(events, US)
     for found, row in zip_longest(map(told, entries), worked):
         assert row and found == {key: row[key] for key in (*HEAD, "moves")}, f"{name}: {found} and not {row}"
-    return out, entries, worked
+    return out, entries, explained(entries, {row["id"]: row["root"] for row in worked})
 
 
 def judged(seed):
     world, seen = World(seed, SIZE), Counter()
     for events in (world.events, world.late()):
-        out, entries, worked = twice(seed, events)
-        seen["cleared"] += explained(entries, {row["id"]: row["root"] for row in worked})
+        out, entries, cleared = twice(seed, events)
+        seen["cleared"] += cleared
         seen["corrected"] += sum(entry["revision"] > 1 for entry in entries)
         mixed = [*events, world.one(events)]
         world.pick.shuffle(mixed)
@@ -464,6 +464,10 @@ LATE = {
         ("count", {"goods": ore(12)}, FOUNDRY), (*begin("order-1", "unresolved", cash=[till(5)]), {"corrects": "order", "revision": 2, **LATER})],
     "a trip had brought what was moved on in the same moment": [
         TRIP, ("move", {"goods": ore(3), "from": QUARRY, "to": AURORA}, {}, NOON), ("yield", {"goods": ore(3), "to": QUARRY, "final": True}, {"lot": "trip-1"}, {**NOON, **LATER})],
+    "a gap before the loss that is still open never was": [
+        ("gap", {"how": "missing", "goods": ore(2)}, FOUNDRY, {"id": "seen"}), ("gap", {"how": "given-up", "goods": ore(None)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(5)}, FOUNDRY),
+        ("void", {}, {}, {"corrects": "seen", "revision": 2, **LATER})],
+    "ten receipts arrive after the count": [("count", {"cash": [till(99_00)]}, {}, NOON), *[(*spend(5, *FEE), {"t": 20_000 + number, **LATER}) for number in range(10)]],
     "an unanswered command keeps goods without a price": [
         ("open", {"goods": [good("plate", 6)]}, FOUNDRY), begin("order-1", "unresolved", goods=[good("plate", 4)]), ("count", {"goods": [good("plate", 5)]}, FOUNDRY)],
 }
