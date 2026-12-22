@@ -1,6 +1,6 @@
 from Rattle.tally.specs use IfSome
 from Rattle.value.specs.Plans use Within, Works, asked, made, spent, used
-from Rattle.value.specs.Rents use Free, limit, rent, rents, worth
+from Rattle.value.specs.Rents use Free, limit, outlay, rent, rents, worth
 from Rattle.value.types use plan-Need as Need, plan-Source as Source
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 from RattleGenerated.Prelude use cond, eqb
@@ -95,8 +95,7 @@ margin prices grid parts [] (run ∷ runs) free within = absurd within
 margin prices grid parts (source ∷ sources) [] free within = absurd within
 margin prices grid parts (source ∷ sources) (run ∷ runs) free within =
     let income = get_or prices source.good 0 * source.gives in
-    let outlay = source.costs * grid + worth prices source.needs in
-    let single : income * run ≤ (outlay + rent prices grid source) * run = mul-le-mul_right run omega in
+    let single : income * run ≤ (outlay prices grid source + rent prices grid source) * run = mul-le-mul_right run omega in
     omega (single, rented (rent prices grid source) parts run source.most free.0 within.0,
       margin prices grid parts sources runs free.1 within.1)
 

@@ -11,6 +11,7 @@ struct Column {
 }
 
 struct Board {
+    units: u64,
     columns: Vec<Column>,
     rows: Vec<usize>,
     level: Vec<Number>,
@@ -27,7 +28,7 @@ const TRIFLE: Number = Number::exact(1, -60);
 const NOISE: Number = Number::exact(1, -70);
 
 pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
-    let mut board = Board::new(whole(units as u128));
+    let mut board = Board::new(units);
     let mut inside = vec![target];
     let scarce = board.fill(market, target, &mut inside, false)?;
     let short = near(board.at(NOBODY).times(whole(WHOLE)).floor());
@@ -45,10 +46,10 @@ pub fn search(market: &Market, target: usize, units: u64) -> Option<Proof> {
 }
 
 impl Board {
-    fn new(units: Number) -> Board {
-        let one = whole(1);
-        let columns = vec![Column { cells: vec![(DEMAND, one), (LACKING, one)], costs: NONE, size: units, picks: BTreeMap::new() }, Column { cells: vec![(LACKING, one)], costs: NONE, size: units, picks: BTreeMap::new() }];
-        Board { columns, rows: vec![NOBODY, 1], level: vec![units, NONE], shares: vec![vec![one, NONE], vec![one.less(), one]], capped: vec![usize::MAX, usize::MAX] }
+    fn new(units: u64) -> Board {
+        let (one, all) = (whole(1), whole(units as u128));
+        let columns = vec![Column { cells: vec![(DEMAND, one), (LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }, Column { cells: vec![(LACKING, one)], costs: NONE, size: all, picks: BTreeMap::new() }];
+        Board { units, columns, rows: vec![NOBODY, 1], level: vec![all, NONE], shares: vec![vec![one, NONE], vec![one.less(), one]], capped: vec![usize::MAX, usize::MAX] }
     }
 
     fn fill(&mut self, market: &Market, target: usize, inside: &mut Vec<usize>, paid: bool) -> Option<Vec<u128>> {
@@ -67,7 +68,7 @@ impl Board {
                 if inside.len() == known { break (prices, picks); }
             };
             let gain = worth[DEMAND].minus(whole(prices[target]).over(whole(grid)));
-            if gain.times(self.columns[NOBODY].size).against(all.times(TRIFLE)).is_le() || self.columns.iter().any(|column| column.picks == picks) {
+            if gain.times(whole(self.units as u128)).against(all.times(TRIFLE)).is_le() || self.columns.iter().any(|column| column.picks == picks) {
                 market.settle(inside, &costs, false, &mut prices, &mut vec![0; market.goods.len()])?;
                 return Some(prices);
             }
@@ -77,15 +78,15 @@ impl Board {
     }
 
     fn add(&mut self, market: &Market, target: usize, picks: BTreeMap<usize, usize>) -> Option<()> {
-        let (mut cells, mut costs) = (vec![(DEMAND, whole(1))], NONE);
-        for (source, run) in market.runs(target, WHOLE, &picks)? {
-            let run = whole(run).over(whole(WHOLE));
+        let (mut cells, mut costs, all) = (vec![(DEMAND, whole(1))], NONE, self.units as u128 * WHOLE);
+        for (source, run) in market.runs(target, all, &picks)? {
+            let run = whole(run).over(whole(all));
             costs = costs.plus(run.times(whole(market.sources[source].costs as u128).over(whole(FINE as u128))));
             let Some(most) = market.sources[source].most else { continue; };
             let row = self.capped.iter().position(|capped| *capped == source).unwrap_or_else(|| self.cap(source, most));
             cells.push((row, run));
         }
-        self.columns.push(Column { cells, costs, size: self.columns[NOBODY].size, picks });
+        self.columns.push(Column { cells, costs, size: whole(self.units as u128), picks });
         Some(())
     }
 

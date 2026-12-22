@@ -8,6 +8,7 @@ pub mod openings;
 pub mod plan;
 pub mod prices;
 pub mod search;
+pub mod shares;
 
 use std::collections::BTreeMap;
 use wire::{J, R, file, obj, s};

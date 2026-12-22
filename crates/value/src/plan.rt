@@ -144,11 +144,18 @@ fn bound(sources: &[Source], prices: &[u128], grid: u128, target: usize, units: 
 pub fn rent(source: &Source, prices: &[u128], grid: u128) -> Option<u128>
     ensures { specs.IfSome result λ it. it ≡ specs.rent prices.now grid source.now }
 {
-    let mut costs = (source.costs as u128).checked_mul(grid)?;
+    Some(at(prices, source.good).checked_mul(source.gives as u128)?.saturating_sub(outlay(source, prices, grid)?))
+}
+
+#[total]
+pub fn outlay(source: &Source, prices: &[u128], grid: u128) -> Option<u128>
+    ensures { specs.IfSome result λ it. it ≡ specs.outlay prices.now grid source.now }
+{
+    let mut all = (source.costs as u128).checked_mul(grid)?;
     for need in &source.needs {
-        costs = costs.checked_add(at(prices, need.good).checked_mul(need.units as u128)?)?;
+        all = all.checked_add(at(prices, need.good).checked_mul(need.units as u128)?)?;
     }
-    Some(at(prices, source.good).checked_mul(source.gives as u128)?.saturating_sub(costs))
+    Some(all)
 }
 
 #[total]

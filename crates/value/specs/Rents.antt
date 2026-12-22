@@ -9,8 +9,11 @@ abbrev pub worth : (prices : List ℕ) → List Need → ℕ
 worth _ [] = 0
 worth prices (need ∷ needs) = get_or prices need.good 0 * need.units + worth prices needs
 
+abbrev pub outlay : (prices : List ℕ) (grid : ℕ) (source : Source) → ℕ
+outlay prices grid source = source.costs * grid + worth prices source.needs
+
 abbrev pub rent : (prices : List ℕ) (grid : ℕ) (source : Source) → ℕ
-rent prices grid source = get_or prices source.good 0 * source.gives - (source.costs * grid + worth prices source.needs)
+rent prices grid source = get_or prices source.good 0 * source.gives - outlay prices grid source
 
 abbrev pub limit : Option ℕ → ℕ
 limit none = 0

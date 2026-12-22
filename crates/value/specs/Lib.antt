@@ -3,5 +3,5 @@ pub mod Rents
 pub mod Theorems
 
 pub from Plans use *
-pub from Rents use rent
+pub from Rents use outlay, rent
 pub from Rattle.tally.specs use IfSome, sum
