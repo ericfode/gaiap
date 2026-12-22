@@ -1373,12 +1373,12 @@ flowchart TD
 9. The verdict speaks about the plan that is printed. Compare buying, making and fetching before you choose one. Anybody may hand in a better one.
 10. A plan that fails says nothing about other plans. For each floor add up what lies there, what is offered there, what pilots with ships could bring and what slots could make by the deadline, as if no other floor needed any of it. Only if even that is too little is the service physically short. If the floors hold and the old amounts do not come back, the group draws on its capital.
 
-| The station fetches 4 water from Borealis | Done at | Water | Fuel | Cash, cr |
+| The station fetches 4 water from Borealis | Done at | Water at Aurora | Fuel at Aurora | Cash, cr |
 |---|---|---:|---:|---:|
 | Counted at the close | 0 h | 6 | 20 | 152 |
-| Fly to Borealis with 4 fuel | 2 h | 6 | 16 | 152 |
-| Buy 4 water at 9 cr | 2 h | 6 | 16 | 152 − 36 = 116 |
-| Fly back with 4 fuel | 4 h | 10 | 12 | 116 |
+| Fly to Borealis, with 8 fuel in the tank for both ways | 2 h | 6 | 20 − 8 = 12 | 152 |
+| Buy 4 water at 9 cr | 2 h | 6 | 12 | 152 − 36 = 116 |
+| Fly back | 4 h | 10 | 12 | 116 |
 | Buy 8 fuel at 2 cr | 4 h | 10 | 20 | 116 − 16 = 100 |
 | Floors, before the next run | 5 h | 10 | 20 | 100 |
 

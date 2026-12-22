@@ -1107,18 +1107,20 @@ class Examples(Text):
         self.assertIn(f"a baseline with {spelled[len(rows)]} inputs", GAPS.read_text())
 
     def test_503_two_plans_for_one_station(self):
-        water, fuel, there = ("aurora", "water"), ("aurora", "fuel"), ("hold", "water")
+        water, fuel, there, tank = ("aurora", "water"), ("aurora", "fuel"), ("hold", "water"), ("hold", "fuel")
         crew = ("pilot-1", "hauler")
         stock = {water: 6, fuel: 20, ("borealis", "ask"): 5, **{("aurora", who): 1 for who in crew}}
         floors, cash, sales = {water: 10, fuel: 20}, 152, 52
-        fetch = [staffed(Step("Fly to Borealis with 4 fuel", 0, 2, {fuel: 4}), "aurora", "borealis", *crew), Step("Buy 4 water at 9 cr", 2, 2, {("borealis", "ask"): 4}, {there: 4}, 4 * 9),
-                 staffed(Step("Fly back with 4 fuel", 2, 4, {fuel: 4, there: 4}, {water: 4}), "borealis", "aurora", *crew), Step("Buy 8 fuel at 2 cr", 4, 4, {}, {fuel: 8}, 8 * 2)]
-        self.row("503", "The station fetches 4 water from Borealis", "Done at", "Water", "Fuel", "Cash, cr")
+        fetch = [staffed(Step("Fly to Borealis, with 8 fuel in the tank for both ways", 0, 2, {fuel: 8}, {tank: 4}), "aurora", "borealis", *crew),
+                 Step("Buy 4 water at 9 cr", 2, 2, {("borealis", "ask"): 4}, {there: 4}, 4 * 9),
+                 staffed(Step("Fly back", 2, 4, {tank: 4, there: 4}, {water: 4}), "borealis", "aurora", *crew), Step("Buy 8 fuel at 2 cr", 4, 4, {}, {fuel: 8}, 8 * 2)]
+        self.row("503", "The station fetches 4 water from Borealis", "Done at", "Water at Aurora", "Fuel at Aurora", "Cash, cr")
         self.row("503", "Counted at the close", "0 h", stock[water], stock[fuel], cash)
         before = cash
         for n, step in enumerate(fetch, 1):
             so_far = follow(stock, cash, fetch[:n])
-            self.row("503", step.name, f"{step.end} h", so_far.stock[water], so_far.stock[fuel], f"{before} − {step.pays} = {so_far.cash}" if step.pays else so_far.cash)
+            self.row("503", step.name, f"{step.end} h", so_far.stock[water], f"{stock[fuel]} − {step.takes[fuel]} = {so_far.stock[fuel]}" if fuel in step.takes else so_far.stock[fuel],
+                     f"{before} − {step.pays} = {so_far.cash}" if step.pays else so_far.cash)
             before = so_far.cash
         done = follow(stock, cash, fetch, floors, 5)
         self.assertEqual((done.works, done.lowest), (True, 100))
