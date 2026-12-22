@@ -351,7 +351,7 @@
  "316-promise": {
   "end": {
    "asset:cash": "10000",
-   "cr memo:committed": "10000",
+   "cr memo:committed": "6000",
    "cr memo:exposed": "30000",
    "equity:opening": "-10000"
   }
@@ -362,6 +362,25 @@
    "asset:cash place=wallet:pilot-2": "0",
    "asset:stock place=hold:pilot-2": "1500",
    "equity:opening": "-3500"
+  }
+ },
+ "902-shares": {
+  "end": {
+   "asset:cash": "15000",
+   "equity:contributed": "-5000",
+   "equity:distributed": "2000",
+   "equity:opening": "-10000",
+   "liability:declared": "-2000",
+   "share:lantern holder:outstanding": "-100",
+   "share:lantern holder:register party=vega": "100"
+  }
+ },
+ "1001-goal": {
+  "end": {
+   "asset:stock": "600",
+   "equity:opening": "-1000",
+   "expense:supplies purpose=guest-water": "400",
+   "metric:guests outcome:achieved purpose=guest-water": "4"
   }
  }
 }
