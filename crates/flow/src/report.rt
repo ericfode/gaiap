@@ -96,7 +96,7 @@ fn hours(row: &Hours) -> J {
 }
 
 fn lot(row: &Lot) -> J {
-    obj(vec![("id", s(&row.id)), ("kind", s(&row.kind)), ("job", word(&row.job)), ("ship", word(&row.ship)), ("begunMs", clock(Some(row.begun))), ("endedMs", clock(row.ended)),
+    obj(vec![("id", s(&row.id)), ("kind", s(&row.kind)), ("job", word(&row.job)), ("ship", word(&row.ship)), ("begunMs", clock(Some(row.begun))), ("endedMs", clock(row.ended)), ("route", J::Arr(row.route.iter().map(|place| s(place)).collect())),
         ("received", lines(&row.received, true)), ("costs", lines(&row.costs, true)), ("lost", lines(&row.lost, true)), ("result", big(row.result)), ("holds", big(row.holds)),
         ("took", J::Arr(row.took.iter().map(took).collect())), ("gave", J::Arr(row.gave.iter().map(gave).collect()))])
 }
@@ -114,18 +114,20 @@ fn gave(row: &Gave) -> J {
 
 fn stock(row: &Stock) -> J {
     obj(vec![("item", s(&row.item)), ("place", word(&row.place)), ("lot", word(&row.lot)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", row.cost.map(big).unwrap_or(J::Null)),
-        ("job", word(&row.job)), ("used", big(row.used)), ("by", word(&row.by)), ("sinceMs", clock(Some(row.since)))])
+        ("job", word(&row.job)), ("used", big(row.used)), ("by", word(&row.by)), ("sinceMs", clock(Some(row.since))), ("last", s(&row.last))])
 }
 
 fn asset(row: &Asset) -> J {
     obj(vec![("id", s(&row.id)), ("kind", s(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
-        ("sinceMs", clock(Some(row.since))), ("workedMs", big(row.worked as i128))])
+        ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
 }
 
 fn finding(row: &Finding) -> J {
-    with(vec![("kind", s(&row.kind)), ("job", word(&row.job)), ("item", word(&row.item)), ("place", word(&row.place)), ("lot", word(&row.lot)), ("party", word(&row.party)), ("unit", s(&row.unit)),
-        ("amount", row.amount.map(big).unwrap_or(J::Null)), ("sinceMs", clock(row.since)), ("asks", s(&row.asks))], &row.seen)
+    with(vec![("kind", s(&row.kind)), ("what", word(&row.what)), ("job", word(&row.job)), ("item", word(&row.item)), ("place", word(&row.place)), ("party", word(&row.party)), ("unit", s(&row.unit)),
+        ("amount", row.amount.map(big).unwrap_or(J::Null)), ("sinceMs", clock(row.since)), ("lots", names_of(&row.lots)), ("asks", s(&row.asks))], &row.seen)
 }
+
+fn names_of(lots: &Seen) -> J { if lots.count == 0 { J::Null } else { obj(vec![("count", big(lots.count as i128)), ("names", J::Arr(lots.entries.iter().map(|name| s(name)).collect()))]) } }
 
 fn check(row: &Check) -> J { obj(vec![("id", s(&row.id)), ("holds", J::Bool(row.holds)), ("left", big(row.left)), ("right", big(row.right))]) }
 

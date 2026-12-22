@@ -10,7 +10,7 @@ use crate::refs::{Seen, Sum};
 use crate::roles::{End, Spot, end, line};
 use crate::scope::{Scope, Work};
 use crate::went::{self, Went as Moved};
-use crate::{checks, findings, verdict};
+use crate::{checks, findings, open, verdict};
 
 #[derive(Debug, Clone)]
 pub struct Table {
@@ -113,6 +113,7 @@ pub struct Lot {
     pub ship: Option<String>,
     pub begun: u64,
     pub ended: Option<u64>,
+    pub route: Vec<String>,
     pub received: Vec<Line>,
     pub costs: Vec<Line>,
     pub lost: Vec<Line>,
@@ -172,6 +173,7 @@ pub struct Stock {
     pub used: i128,
     pub by: Option<String>,
     pub since: u64,
+    pub last: String,
 }
 
 #[derive(Debug, Clone)]
@@ -183,6 +185,7 @@ pub struct Asset {
     pub job: Option<String>,
     pub trip: Option<String>,
     pub since: u64,
+    pub last: String,
     pub worked: u64,
 }
 
@@ -197,11 +200,12 @@ pub struct Gaps {
 #[derive(Debug, Clone)]
 pub struct Finding {
     pub kind: String,
+    pub what: Option<String>,
     pub job: Option<String>,
     pub item: Option<String>,
     pub place: Option<String>,
-    pub lot: Option<String>,
     pub party: Option<String>,
+    pub lots: Seen,
     pub unit: String,
     pub amount: Option<i128>,
     pub since: Option<u64>,
@@ -252,6 +256,8 @@ fn maybe(text: &str) -> Option<String> { if text.is_empty() { None } else { Some
 
 impl<'a> Facts<'a, '_> {
     pub fn named(&self, sym: Sym) -> Option<String> { maybe(self.scope.text(sym)) }
+
+    pub fn maybe(&self, text: &str) -> Option<String> { maybe(text) }
 
     fn line(&self, name: &str, what: &str, place: Sym, sum: &Sum) -> Line {
         Line { name: name.to_string(), what: maybe(what), place: self.named(place), amount: sum.amount, seen: sum.refs.seen(self.scope) }
@@ -348,14 +354,18 @@ impl<'a> Facts<'a, '_> {
 
     fn lots(&self) -> Vec<Lot> {
         let from = self.scope.policy.period.from;
+        let routes = open::routes(self.scope);
         let mut batches: BTreeMap<Sym, Vec<&Batch>> = BTreeMap::new();
         for batch in &self.labels.batches { batches.entry(batch.lot).or_default().push(batch); }
         self.scope.works.iter().filter(|row| row.1.ended.is_none_or(|time| time > from))
-            .map(|(lot, work)| self.lot(*lot, work, batches.get(lot).map(|rows| rows.as_slice()).unwrap_or(&[]))).collect()
+            .map(|(lot, work)| {
+                let route = routes.get(lot).into_iter().flatten().filter_map(|place| self.named(*place)).collect();
+                self.lot(*lot, work, route, batches.get(lot).map(|rows| rows.as_slice()).unwrap_or(&[]))
+            }).collect()
     }
 
-    fn lot(&self, id: Sym, work: &Work, batches: &[&Batch]) -> Lot {
-        let mut lot = Lot { id: self.scope.text(id).to_string(), kind: work.kind.to_string(), job: self.named(work.job), ship: self.named(work.ship), begun: work.begun, ended: work.ended,
+    fn lot(&self, id: Sym, work: &Work, route: Vec<String>, batches: &[&Batch]) -> Lot {
+        let mut lot = Lot { id: self.scope.text(id).to_string(), kind: work.kind.to_string(), job: self.named(work.job), ship: self.named(work.ship), begun: work.begun, ended: work.ended, route,
             received: Vec::new(), costs: Vec::new(), lost: Vec::new(), result: 0, holds: 0, took: Vec::new(), gave: Vec::new() };
         for (bill, sum) in self.labels.bills.range(crate::labels::Bill { lot: id, side: Side::Received, name: "", what: "", place: NONE }..).take_while(|row| row.0.lot == id) {
             let line = self.line(bill.name, bill.what, bill.place, sum);
@@ -422,10 +432,11 @@ impl<'a> Facts<'a, '_> {
             if key.spot != Spot::Goods || pot.total == 0 || CHART[key.class].code == "held:service" { continue; }
             let at = (key.item, key.place, key.lot);
             let row = rows.entry(at).or_insert_with(|| Stock { item: key.item.to_string(), place: self.named(key.place), lot: self.named(key.lot), units: 0, unpriced: 0,
-                cost: None, job: None, used: 0, by: None, since: 0 });
+                cost: None, job: None, used: 0, by: None, since: 0, last: String::new() });
             if !self.scope.text(key.unit).starts_with("item:") { row.unpriced += pot.total as i128; continue; }
             row.units += pot.total as i128;
-            row.since = row.since.max(self.labels.shelves[tank].last);
+            let last = self.labels.shelves[tank].last;
+            if row.last.is_empty() || self.scope.time(last) >= row.since { (row.since, row.last) = (self.scope.time(last), self.scope.id(last).to_string()); }
             row.used += self.labels.shelves[tank].used as i128;
             for (colour, amount) in &pot.parts { *owners.entry(at).or_default().entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
             let takers = self.labels.takers.range((tank as u32, NONE)..).take_while(|row| row.0.0 == tank as u32).map(|row| (row.0.1, *row.1));
@@ -440,10 +451,11 @@ impl<'a> Facts<'a, '_> {
     }
 
     fn assets(&self) -> Vec<Asset> {
-        let mut trips: BTreeMap<Sym, (Option<Sym>, u64)> = BTreeMap::new();
+        let mut trips: BTreeMap<Sym, (Option<Sym>, usize)> = BTreeMap::new();
         for (lot, work) in &self.scope.works {
             let row = trips.entry(work.ship).or_default();
-            match work.ended { None => row.0 = Some(*lot), Some(time) => row.1 = row.1.max(time) }
+            row.1 = row.1.max(work.last);
+            if work.ended.is_none() { row.0 = Some(*lot); }
         }
         let mut worked: BTreeMap<Sym, i128> = BTreeMap::new();
         for (hour, ms) in &self.went.hours { if hour.state != "idle" && hour.state != "offline" { *worked.entry(hour.ship).or_insert(0) += ms; } }
@@ -454,9 +466,9 @@ impl<'a> Facts<'a, '_> {
             let pot = &self.pots[tank];
             if CHART[key.class].code != "held:service" || pot.total == 0 || !self.scope.text(key.unit).starts_with("item:") { continue; }
             let trip = trips.get(&key.lot).copied().unwrap_or_default();
-            let since = self.labels.shelves[tank].last.max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0));
+            let last = self.labels.shelves[tank].last.max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0));
             out.push(Asset { id: self.scope.text(key.lot).to_string(), kind: key.item.to_string(), place: self.named(key.place), cost: costs.get(&key.lot).copied().unwrap_or(0),
-                job: pot.parts.first().and_then(|part| self.named(self.labels.label(part.0).owner)), trip: trip.0.and_then(|lot| self.named(lot)), since,
+                job: pot.parts.first().and_then(|part| self.named(self.labels.label(part.0).owner)), trip: trip.0.and_then(|lot| self.named(lot)), since: self.scope.time(last), last: self.scope.id(last).to_string(),
                 worked: worked.get(&key.lot).copied().unwrap_or(0).max(0) as u64 });
         }
         out.sort_by(|a, b| (&a.id, &a.kind, &a.place).cmp(&(&b.id, &b.kind, &b.place)));

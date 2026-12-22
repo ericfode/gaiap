@@ -31,7 +31,8 @@ pub struct Work<'a> {
     pub ship: Sym,
     pub begun: u64,
     pub ended: Option<u64>,
-    pub rank: usize,
+    pub first: usize,
+    pub last: usize,
     marked: bool,
 }
 
@@ -170,7 +171,8 @@ impl<'a> Scope<'a> {
                 let gathers = self.spot(cell) == Spot::Job;
                 if !(mark && WORKS.contains(&word)) && !gathers { continue; }
                 let job = self.whose(&entry, m);
-                let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), rank, marked: false });
+                let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), first: rank, last: rank, marked: false });
+                work.last = rank;
                 if mark { (work.kind, work.marked, work.ended) = (word, true, if opens { None } else { Some(time) }); }
                 else if !work.marked { work.ended = Some(time); }
                 work.job = work.job.or(job);
