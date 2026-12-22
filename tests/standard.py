@@ -1130,7 +1130,7 @@ class Examples(Text):
                  f"At the close of day {day} the assets are {held} + {given} = {held + given} cr and the debts {owed} + {given} = {owed + given} cr, "
                  f"and {held + given} − {owed + given} = {up(held - owed)} cr. As a contribution it would read {held + given} − {owed} = {up(held + given - owed)} cr.",
                  "What goes back to its giver within the idle limit ([318]) was a loan from the start.")
-        self.row("805", "What such a party paid in within the idle limit ([318]) before the end", "It was a loan and goes back", "It stays")
+        self.row("805", "What a related or unknown party paid in within the idle limit ([318]) before the end", "It was a loan and goes back", "It stays")
 
     def test_312_a_gift_of_old_plates(self):
         cost, brings = 80, 10

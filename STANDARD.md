@@ -167,7 +167,7 @@ The purchase changes no net assets: 96 of cash and 116 of stock are still 96 + 1
 10. When two groups become one, sentence 6 holds for everyone who joins.
 11. If most of its pilots came from one other group in the same epoch, the report names that group, its last report and what it still owed.
 12. A report about a part of a group says so in its first line. It treats the rest of the group as `related`, and prints the result and the net assets of the whole beside its own.
-13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. Everything else is the group's, whether it went well or badly. Print the number and the sum of the private deals.
+13. What a pilot inside does for themselves is outside only if a record from before the deal says so, such as an order or a wallet that is named as private. With that side of them the group deals as with a related party. Everything else is the group's, whether it went well or badly. Print the number and the sum of the private deals.
 
 | Kind | Who | Dealings with them |
 |---|---|---|
@@ -2143,7 +2143,7 @@ flowchart TD
 | Unknown party | It is a friend. The third answer of [602] leaves the deal out, and [504] (5) and [607] (10) test what it paid. A low price that it asked opens no answer | It is independent |
 | Thing still held that a related party sold above the independent price ([403]) | It is worth that price, or nothing if there is none | It is worth what was paid |
 | What a related or unknown party owes the group or holds for it, if nothing came by the cutoff | It never comes. If it is the price of a sale of this period, that sale brought nothing | All of it comes |
-| What such a party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |
+| What a related or unknown party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |
 | Entry or result without a record, or that somebody only asserts | It did not happen | It happened |
 | Two entries with the same receipt | One event, booked twice | Two events |
 | Write-off above what its rule says, or a cost for what has not happened | It stays | It is taken back |

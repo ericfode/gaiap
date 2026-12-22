@@ -1234,7 +1234,7 @@ class Reports(Books):
         return [int(self.answer(name)["low"]) for name in ("solvent", "pays-debts")]
 
     def test_805_paid_in_at_the_last_moment(self):
-        self.says(805, "| What such a party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |")
+        self.says(805, "| What a related or unknown party paid in within the idle limit ([318]) before the end | It was a loan and goes back | It stays |")
         self.settles("D76", self.one_night(), [cr(100 + 500 - 300 - 500)] * 2)
 
     def test_312_money_for_one_night(self):
