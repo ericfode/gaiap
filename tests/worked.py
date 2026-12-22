@@ -547,6 +547,15 @@ class Reports(Books):
         self.assertEqual([row["units"], row["cost"]], ["1000", str(cr(3000))])
         self.settles("D37", row["untested"], "940")
 
+    def test_306_a_job_is_tested_like_its_product(self):
+        self.says(306, "That leaves 60 − 5 = 55 cr, and 70 − 55 = 15 cr are written off now, not when the plates are sold.")
+        terms = {"as": "job", "goods": [goods("ore", 35)], "from": {"place": "foundry"}, "makes": [goods("plate", 10)], "committed": str(cr(5))}
+        run = event("run", "use", DAY + HOUR, {"goods": [goods("ore", 35)], "from": {"lot": "job-1"}}, lot="job-1")
+        self.close(begins(1000), buy("b", HOUR, "ore", 35, 70, place="foundry"), event("j", "begin", DAY, terms, lot="job-1", place="foundry"), run,
+                   quotes=[quote("plate", "bid", 6, 10, 6 * DAY, "foundry")])
+        self.assertEqual(self.holds("work-in-progress") + self.earned("impairment"), cr(70))
+        self.settles("D40", self.earned("impairment"), cr(15))
+
     def test_317_who_buys_and_sells(self):
         self.says(317, "The report prints Vega with both sums, 200 and 200, and the independent prices beside them.")
         deals = [begins(1000, goods("plate", 10, 100, place="aurora")), sell("s", DAY, "plate", 10, 200)]
@@ -825,6 +834,14 @@ class Reports(Books):
         for least, short in ((3, [str(cr(5 * 3 - (30 - 20)))]), (2, [])):
             self.close(*rows, purposes=[purpose("shop", "standing", "earn")], limits={"perHour": str(cr(least))})
             self.assertEqual([row["amount"] for row in self.flows["findings"] if row["kind"] == "low-per-hour"], short)
+
+    def test_607_ships_that_never_fly(self):
+        self.says(607, "| Ships that never fly | No trip and no hour of work names the ship since the middle of the period.")
+        ships = [event(name, "buy", HOUR, {"plant": [{"lot": name, "item": "hauler", "amount": str(cr(40))}], "by": [CASH]}, place="aurora", party="vega", purpose="haul") for name in ("ship-1", "ship-2")]
+        trip = [event("go", "begin", 5 * DAY, {"as": "run", "with": "ship-1"}, lot="trip-1", place="aurora", purpose="haul"), event("back", "close", 6 * DAY, {}, lot="trip-1")]
+        self.close(begins(1000), *ships, *trip, purposes=[purpose("haul", "standing", "move")])
+        asked = [json.dumps(row) for row in self.flows["findings"]]
+        self.settles("D49", [any(name in row for row in asked) for name in ("ship-1", "ship-2")], [False, True])
 
     def test_607_hours_in_goods(self):
         self.says(607, "Behind the sale stand (4 + 2) × 5 ÷ 10 + 1 = 4 hours, so an hour brings 40 ÷ 4 = 10 cr.")

@@ -16,8 +16,8 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 309 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 23 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 27 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 66 |
 | refused | No rule, on purpose | 15 |
 | open | Nobody can settle it with what is known | 7 |
 
@@ -292,7 +292,7 @@ Every command of the public API description of 21 December 2026 was held against
 | C72 | A new entry says that it was known long ago, so that nobody draws it | Verifier | What was known before the last cutoff must stand under the last seal | [1107] | settled |
 | C73 | Amounts without a time, or after the end, vanish under the seal | Reader | The first have a line of their own, the others are counted | [1107], [202] | settled |
 | C74 | A partner is shown entries that stand under no seal | Partners | Entries from the published seal, and how many stay closed | [1108] | settled |
-| C75 | Dear inputs go into a long job on the last day, so nobody tests their price | Lender | A job is tested like its product | [306] | settled, needs a format |
+| C75 | Dear inputs go into a long job on the last day, so nobody tests their price | Lender | A job is tested like its product | [306] | settled, needs code |
 | C76 | The plan flies ten ships at once, and the group has one pilot. Or a ship leaves from where it is not, or carries more than its hold | Lender | A step takes its pilot, ship, room and slot where it starts, and gives them back where it ends | [503], [401], [501] | settled, needs a format |
 | C77 | A friend pays more than the water is worth, week after week, and the station seems to keep itself | Lender | What a friend pays above the independent price is support. The surplus without support decides | [504], [403] | settled |
 | C78 | The receipts cover the replacement, but the money went into a new ship, and nobody can pay for the plan | Lender | The cash is followed by date. Below its floor the group draws on its capital | [504], [500] | settled |
@@ -394,7 +394,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L23 | Up to which price may we buy? The break-even price counted the goods and forgot the rent | Leader | What the collections leave for replacement, for each unit | [505] | settled |
 | L24 | One station earned 40 cr, another 15. Which of them should get the next credit? | Leader | The result of each place beside what it ties up | [602] | settled |
 | L25 | Who could empty the treasury tonight? | Members, lender | How many pilots hold the keys, and the most that one of them could take | [507], [606] | settled, needs a format |
-| L26 | Which ships does nobody fly? | Leader | A leak of its own | [607] | settled, needs a format |
+| L26 | Which ships does nobody fly? | Leader | A leak of its own | [607] | settled, needs code |
 | L27 | A report of one day asks about every crate that lay still for half of it | Leader | Stock is still only after half the idle limit too | [607] | settled |
 | L28 | The goal was 5 crates and was reached. Last week it was 20 | Leader | What was reached the period before stands beside each goal | [1001] | settled, needs code |
 | L29 | Do our plans come true? | Leader, lender | The next report says which floors stood, and what the same goods cost in fact | [503], [605] | settled, needs a format |
@@ -497,7 +497,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D37 | Stock declared for use, `close` and `flow` | What three periods of use or the floor do not cover is "not tested", and a leak if it never moves | The same, since 273348b in `close` and cc4e3dd in `flow` | [306], [607] | settled |
 | D38 | The weights of a shared cost, `book` | Independent prices first, what they leave by units | The same, since dc3cbd1. Prices come from the policy | [403.1] | settled |
 | D39 | Two lists of the notes, `close` | Corrections that had been seen before the last cutoff. Parties that both bought and sold | The same, since c1f1fd4 | [806], [317], [606] | settled |
-| D40 | A job at the close, `gaiap-event/1` and `close` | Tested like its product | An event does not say what the job will give or still costs, so only goods on the shelf are tested | [306] | settled, needs a format |
+| D40 | A job at the close, `close` | Tested like its product | Only goods on the shelf are tested. What a job will give and still costs is in the journal since `book` 097b50d | [306] | settled, needs code |
 | D41 | Two leaks, `flow` | Goods that were fetched at more than the ask of the place. Work that brings too little for its hours | The same, since cc4e3dd. The policy states the least for an hour as `perHour` in `limits` | [607] | settled |
 | D42 | `docs/funding.md` | What was sold and what brings it back both count | It leaves out what the sale of assets brought, and its plan still restores the opening stock | [504] | settled, needs code |
 | D43 | Goods without any price, `book` | Shared by units, whatever the issuer thinks they are worth | The same, since ab3b879. An event that states a worth for goods is refused | [403.1] | settled |
@@ -506,7 +506,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D46 | A goal of zero, `flow` | No goal: `unknown` | The same, since 20b9066 | [607] | settled |
 | D47 | A name twice in the policy, `ledger` | Refused, with both meanings | The same, since `close` 12e4a68 changed the shared reader | [801] | settled |
 | D48 | A new loan to a party that has just paid back an old one, `close` | As old as the first loan | It starts a new age | [318] | settled, needs code |
-| D49 | The ship of a trip, `gaiap-event/1` | Named, so that the ships that nobody flies can be found | A trip names its pilot and itself. Nothing says which ship flew | [607], [108] | settled, needs a format |
+| D49 | The ships that nobody flies, `flow` | A leak of their own | Not asked about. The journal names the ship of a trip since `book` 097b50d | [607], [108] | settled, needs code |
 | D50 | A payment to the officer who answers for it, `flow` | Asked about under "past its authority" | Not asked about | [1003], [607] | settled, needs code |
 | D51 | A goal beside the result of the period before, `flow` | Printed for as many days | `--compare` sets two reports beside each other. The report on one period says nothing about the one before | [1001] | settled, needs code |
 | D52 | The price beside a friend's cheap offer, `close` and `flow` | The ask at the place of the purchase. Those of other places only if it has none | The cheapest ask of any place | [403], [607] | settled, needs code |

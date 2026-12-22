@@ -2763,7 +2763,7 @@ The chance is a product with one factor for each entry drawn. With 5 false among
 | Tokens and dollars are used | | `operator:budget → operator:spent`. What a model estimates `operator:budget → operator:imputed` | [103] |
 | A goal is reached | | `outcome:measured → outcome:achieved`. Without a record `outcome:measured → outcome:claimed` | [607] |
 | A due date is agreed | | `memo:contra → memo:due` | [318] |
-| Work begins: a job, trip, shipment or order | | `memo:contra → memo:open`. When it ends, back again | [318] |
+| Work begins: a job, trip, shipment or order | | `memo:contra → memo:open`, also for what a job will give and for the ship it takes. When it ends, back again | [318] |
 | Promise to pay or to deliver | `memo:contra → memo:committed`, `memo:contra → memo:promised`, at the worst `memo:contra → memo:exposed` | | [316] |
 
 ### Gaps and changes of the game
@@ -2943,7 +2943,7 @@ Goods accounts keep two units: `item:water` for every unit, and `unpriced:water`
 |---|---|---|---|---|
 | `holder:register` | Shares and notes by holder | holders | `lw` | [903] |
 | `holder:outstanding` | All shares and notes issued | outstanding | `l` | [903] |
-| `memo:open` (new) | Work that has begun and not ended: jobs, trips, shipments, orders | open-work | `plqw` | [318] |
+| `memo:open` (new) | Work that has begun and not ended: jobs, trips, shipments, orders. Below it `product`, what a job will give, and `busy`, the ship or machine it takes | open-work | `plqw` | [318] |
 | `memo:committed` | What the group has promised to pay | committed | `lqw` | [316] |
 | `memo:promised` (new) | What the group has promised to deliver | promised | `lqw` | [316] |
 | `memo:claimed` (new) | Asked for and not yet certain, such as an insurance claim | claimed | `lqw` | [309] |
