@@ -11,6 +11,8 @@ gaiap close lantern.ndjson examples/close/plates/policy.json --prior week-1.json
 gaiap close --check week-2.json
 ```
 
+A statement is one long line of JSON. `jq .trust week-2.json` shows one part of it.
+
 | Option | Does |
 |---|---|
 | `--prior FILE` | Works the last statement out again from today's journal, and names each line that somebody changed in the file |

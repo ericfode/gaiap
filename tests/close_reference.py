@@ -773,7 +773,7 @@ class Statement:
                 yield {"kind": "no-result", "amount": row["goal"], "item": row["metric"], "purpose": row["purpose"], "whom": [rule["officer"]] if rule else []}
 
     def notes(self):
-        rows, moved = [{"about": "group", "amount": None, "names": sorted_as(self.policy, self.refs)}, {"about": "cost", "amount": None, "names": []}], lambda keep: [
+        rows, moved = [{"about": "group", "amount": None, "names": insiders(self.policy, self.refs)}, {"about": "cost", "amount": None, "names": []}], lambda keep: [
             (entry, m.amount) for entry in self.entries for m in entry.moves if kind(m.source).element in MONEY and keep(entry, m)]
 
         def tell(about, parts):
@@ -819,5 +819,5 @@ class Statement:
         return rows
 
 
-def sorted_as(policy, refs):
+def insiders(policy, refs):
     return [party["id"] for party in policy.get("parties", []) if party["kind"] in ("self", "member")][:refs]
