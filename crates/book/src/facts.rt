@@ -122,8 +122,9 @@ fn mark(b: &mut Books, at: Dims, unit: Sym, seen: Option<u64>) -> R<()> {
 }
 
 fn answered(b: &mut Books, place: Sym, goods: Option<&Thing>, seen: u64) -> R<()> {
-    let here = b.asked.iter().copied().filter(|id| aside(b, *id).iter().any(|cell| b.dims(*cell).place == place));
-    let mut open: Vec<(u64, String, Sym)> = here.map(|id| (b.lot(id).map_or(0, |lot| lot.since), b.text(id).to_string(), id)).collect();
+    let unit = goods.map_or(b.cr, |g| b.units(g.item).0);
+    let here = b.asked(place, unit);
+    let mut open: Vec<(u64, String, Sym)> = here.into_iter().map(|id| (b.lot(id).map_or(0, |lot| lot.since), b.text(id).to_string(), id)).collect();
     open.sort();
     for (_, _, id) in open {
         let hold = Hold { place, lot: id };
