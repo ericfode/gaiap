@@ -208,7 +208,7 @@ impl Story<'_> {
         self.now.purpose = here;
         if left > 0 { return; }
         self.jobs.remove(&lot);
-        self.lots.remove(&lot);
+        self.forget(lot);
     }
 
     fn cancel(&mut self, back: Vec<Flow>) {
@@ -251,7 +251,7 @@ impl Story<'_> {
             let mut data = if goods.is_empty() { vec![("into", J::Arr(vec![obj(vec![("as", s("waste"))])]))] } else { self.shared(&goods, true) };
             if !goods.is_empty() { data.extend(vec![("how", s("salvaged")), ("final", J::Bool(true))]); }
             self.put("cancel", if goods.is_empty() { "close" } else { "yield" }, lot, NONE, data);
-            self.lots.remove(&lot);
+            self.forget(lot);
         }
     }
 
@@ -274,7 +274,7 @@ impl Story<'_> {
             let mut data = vec![("plant", J::Arr(vec![self.vessel(ship, &item)])), ("final", J::Bool(true))];
             if !used.is_empty() { data.push(("used", J::Arr(used))); }
             self.put("built", "yield", lot, NONE, data);
-            self.lots.remove(&lot);
+            self.forget(lot);
             let place = self.names.intern(&base);
             self.lots.insert(ship, Lot { kind: "plant", place, party: NONE });
         }

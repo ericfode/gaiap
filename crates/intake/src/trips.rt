@@ -86,8 +86,7 @@ impl Story<'_> {
         let kind = self.text(self.kind).to_string();
         let old = self.trips.duty(pilot);
         let left = !now.purpose.is_none() && !old.is_none() && old != now.purpose || kind == "released";
-        let home = !now.place.is_none() && self.trips.on.get(&pilot).is_some_and(|trip| trip.from == now.place);
-        if left || home || kind == "cycle_marked" {
+        if left || kind == "cycle_marked" {
             self.now.purpose = old.or(now.purpose);
             let aboard = self.cargo(pilot, now.place);
             if aboard.is_empty() { self.fold(pilot); } else if left { self.lands(pilot, aboard); }
@@ -95,10 +94,23 @@ impl Story<'_> {
         }
         let duty = if kind == "released" { NONE } else { now.purpose.or(old) };
         if duty != old { self.trips.duties.entry(pilot).or_default().push((now.at, duty)); }
-        if now.place.is_none() || self.trips.base.insert(pilot, now.place).is_some() || self.trips.on.contains_key(&pilot) { return; }
+    }
+
+    pub fn returns(&mut self) {
+        let (now, pilot) = (self.now, self.now.actor);
+        if pilot.is_none() || now.place.is_none() { return; }
+        let over = self.trips.on.get(&pilot).map(|trip| trip.from.is_none() || trip.from == now.place);
+        if over == Some(true) && self.cargo(pilot, now.place).is_empty() {
+            self.now.purpose = self.trips.duty(pilot).or(now.purpose);
+            self.fold(pilot);
+            self.now.purpose = now.purpose;
+        }
+        if self.trips.base.insert(pilot, now.place).is_some() || over.is_some() { return; }
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         for (unit, _) in self.inside(hold) { self.trips.loaded.insert((hold, unit), now.place); }
     }
+
+    pub fn served_others(&mut self) { if let Some(trip) = self.trips.on.get_mut(&self.now.actor) { trip.from = NONE; } }
 
     pub fn fold(&mut self, pilot: Sym) {
         if let Some(trip) = self.trips.on.remove(&pilot) { self.put("trip", "close", trip.lot, NONE, vec![("into", J::Arr(vec![obj(vec![("as", s("kind"))])]))]); }

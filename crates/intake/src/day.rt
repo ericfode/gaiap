@@ -159,6 +159,7 @@ impl Story<'_> {
         self.passes();
         self.plain();
         self.rest();
+        self.returns();
     }
 
     fn books(&mut self, rows: &Rows) -> R<()> {

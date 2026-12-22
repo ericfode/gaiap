@@ -264,7 +264,9 @@ impl<'a> Story<'a> {
 
     pub fn forget(&mut self, lot: Sym) {
         for (unit, _) in self.inside(lot) { self.held.remove(&(lot, unit)); }
-        self.lots.remove(&lot);
+        let lasts = self.lots.remove(&lot).is_some_and(|lot| matches!(lot.kind, "bid" | "ask"));
+        let told: Vec<(Sym, Sym)> = self.ahead.range((lot, NONE)..=(lot, Sym(u32::MAX))).filter(|_| !lasts).map(|row| *row.0).collect();
+        for key in told { self.ahead.remove(&key); }
         for lots in self.guests.values_mut() { lots.remove(&lot); }
     }
 
