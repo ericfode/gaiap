@@ -821,8 +821,8 @@
               "enum": [
                 "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
                 "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
-                "same-receipt", "no-time", "uncertain", "dear-make", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
-                "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
+                "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
+                "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
               ]
             },
             "rest": {"const": true}
@@ -951,7 +951,22 @@
         },
         {
           "required": ["native", "quote"],
-          "properties": {"kind": {"enum": ["dear-make"]}, "native": {"$ref": "#/$defs/native"}, "quote": {"$ref": "#/$defs/quote"}, "rest": false}
+          "properties": {
+            "kind": {"enum": ["dear-make", "dear-fetch"]},
+            "native": {"$ref": "#/$defs/native"},
+            "quote": {"$ref": "#/$defs/quote"},
+            "rest": false
+          }
+        },
+        {
+          "required": ["timeMs", "perHour", "least"],
+          "properties": {
+            "kind": {"enum": ["low-per-hour"]},
+            "timeMs": {"$ref": "#/$defs/count"},
+            "perHour": {"$ref": "#/$defs/signed"},
+            "least": {"$ref": "#/$defs/count"},
+            "rest": false
+          }
         },
         {
           "required": [],
@@ -977,8 +992,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "format", "entity", "source", "epoch", "period", "pools", "entries", "corrections", "undated", "nodes", "edges", "sources", "ends", "origins",
-        "purposes", "pilots", "cuts", "findings", "attributed", "checks", "detail"
+        "format", "entity", "source", "epoch", "period", "pools", "materiality", "limits", "entries", "corrections", "undated", "nodes", "edges",
+        "sources", "ends", "origins", "purposes", "pilots", "cuts", "findings", "attributed", "checks", "detail"
       ],
       "properties": {
         "format": {"const": "gaiap-flows/1"},
@@ -987,6 +1002,18 @@
         "epoch": {"$ref": "#/$defs/name"},
         "period": {"$ref": "#/$defs/period"},
         "pools": {"enum": ["place", "entity"]},
+        "materiality": {"$ref": "#/$defs/count"},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["freshMs", "idleMs", "perHour", "reason"],
+          "properties": {
+            "freshMs": {"$ref": "#/$defs/count"},
+            "idleMs": {"$ref": "#/$defs/count"},
+            "perHour": {"$ref": "#/$defs/count-or-none"},
+            "reason": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+          }
+        },
         "entries": {"$ref": "#/$defs/count"},
         "corrections": {"$ref": "#/$defs/count"},
         "undated": {
@@ -1449,8 +1476,8 @@
                 "enum": [
                   "loss", "waste", "unexplained", "below-zero", "idle-time", "still-stock", "unfinished-job", "late-shipment", "old-claim",
                   "overdue-debt", "unproven-result", "route-loss", "losing", "unpriced-input", "friend-price", "unknown-party", "no-evidence",
-                  "same-receipt", "no-time", "uncertain", "dear-make", "crossed-trades", "no-result", "goal-missed", "no-purpose", "over-budget",
-                  "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
+                  "same-receipt", "no-time", "uncertain", "dear-make", "dear-fetch", "low-per-hour", "crossed-trades", "no-result", "goal-missed",
+                  "no-purpose", "over-budget", "over-allocated", "after-close", "while-paused", "without-authority", "closed-with-duties"
                 ]
               },
               "purpose": {"$ref": "#/$defs/name-or-none"},

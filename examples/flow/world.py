@@ -69,10 +69,10 @@ def purpose(name, parent=None, aim="make", level="standing", title=None, goals=(
                           for at, (start, known, status, ceiling) in enumerate(revisions)]}
 
 
-def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=(), parties=()):
+def policy(purposes, start=0, stop=168, known=None, uses=(), quotes=(), parties=(), hourly=None):
     return {"format": "gaiap-policy/1", "entity": "lantern",
             "period": {"fromMs": text(start * HOUR), "toMs": text(stop * HOUR), "knownByMs": text((known or stop) * HOUR)},
-            "prior": None, "pools": "place", "materiality": "0", "purposes": purposes,
+            "prior": None, "pools": "place", "materiality": "0", **({"limits": {"perHour": text(hourly)}} if hourly else {}), "purposes": purposes,
             "places": [{"id": name, "parent": None, "kind": kind} for name, kind in
                        (("quarry", "mine"), ("foundry", "refinery"), ("aurora", "station"), ("borealis", "station"), ("treasury", "account"))],
             "parties": [{"id": name, "kind": "independent"} for name in ("vega", "kestrel", "guest", "insurer")] + [{"id": name, "kind": kind} for name, kind in parties],
@@ -288,6 +288,18 @@ def week(right):
     books.add("gears-done", 100, "yield", f"{gears} lot=gears-1", {"used": [goods("blanks", 8)], "goods": [goods("gears", 8)], "final": True})
     sell("gears-sold", 110, gears, "gears", 8, 1600)
 
+    salt = place("salt-run")
+    buy("salt", 52, place("salt-run", "borealis"), "salt", 10, 100 if right else 300)
+    buy("salt-fuel", 52, place("salt-run", "borealis"), "fuel", 10, 100)
+    books.add("salt-start", 53, "begin", f"{salt} lot=run-6", {"as": "run", "goods": [goods("salt", 10)], "from": spot("borealis")})
+    books.add("salt-burn", 53, "use", f"{salt} lot=run-6", {"goods": [goods("fuel", 10)], "from": spot("borealis"), "into": [cost("run-6", "fuel")]})
+    books.add("salt-land", 55, "yield", f"{salt} lot=run-6", {"how": "landed", "goods": [goods("salt", 10)], "to": spot("aurora"), "final": True})
+    sell("salt-sold", 57, salt, "salt", 10, 500)
+
+    desk = place("courier-desk")
+    books.work("desk-hours", 79, f"{desk} actor=pilot-4", "work", 3 if right else 30)
+    books.add("letters", 80, "earn", f"{desk} party=guest", {"services": [money("courier", 300)], "by": [CASH]})
+
     shop = place("workshop")
     buy("resin", 31, shop, "resin", 100, 400)
     if not right:
@@ -325,7 +337,7 @@ def week(right):
     return books, policy([
         purpose("trading", None, earn, "initiative", "Everything Lantern sells"),
         *(purpose(name, "trading", earn) for name in ("border-run", "guest-water", "berth-service", "far-run", "guest-berths", "ice-sales", "panel-shop", "gear-shop",
-                                                      "pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales")),
+                                                      "salt-run", "courier-desk", "pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales")),
         purpose("smelting", "trading", earn, "order"), purpose("crate-post", "trading", earn, "order"),
         purpose("home", None, "support", "initiative", "Keeping Aurora open", [("station-days", 7)]),
         purpose("station-upkeep", "home", "support", goals=[("station-days", 7)]), purpose("cold-store", "home", "support", goals=[("cold-days", 7)]),
@@ -339,7 +351,7 @@ def week(right):
         purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", 1000), (40, None, "paused", 1000)]),
         purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", 1000)]),
         purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", 1000), (60, None, "closed", 1000)])],
-        quotes=[("gears", "foundry", "ask", 100, 50, 100), ("oxygen", "aurora", "bid", 3, 100, 46)], parties=[("pal", "related")])
+        quotes=[("gears", "foundry", "ask", 100, 50, 100), ("salt", "aurora", "ask", 25, 10, 55), ("oxygen", "aurora", "bid", 3, 100, 46)], parties=[("pal", "related")], hourly=20)
 
 
 def leaks():

@@ -4,7 +4,7 @@ use ledger::model::Sym;
 use ledger::policy::Pools;
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
-use crate::acts;
+use crate::acts::{self, maybe};
 use crate::authority;
 use crate::books::Books;
 use crate::cuts;
@@ -16,7 +16,7 @@ use crate::open;
 use crate::pilots;
 use crate::prices::Prices;
 use crate::purposes::{self, Purposes};
-use crate::refs::{Refs, name};
+use crate::refs::{Refs, name, words};
 use crate::scope::{Registry, Scope};
 use crate::spending;
 use crate::totals::{Check, Side, Totals, balanced};
@@ -86,7 +86,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     checks.sort_by(|a, b| a.id.cmp(&b.id));
     let mut out = head(scope, "gaiap-flows/1");
     out.extend([
-        ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })),
+        ("pools", s(if scope.policy.pools == Pools::Entity { "entity" } else { "place" })), ("materiality", big(scope.policy.materiality as i128)), ("limits", asked(scope)),
         ("entries", big((scope.order.len() - scope.start + scope.corrections) as i128)), ("corrections", big(scope.corrections as i128)),
         ("undated", undated(scope)), ("nodes", graph.nodes), ("edges", graph.edges), ("sources", totals.list(Side::Source)), ("ends", totals.list(Side::End)),
         ("origins", origins), ("purposes", acts::list(scope, &registry, &all, &gaps.gaps, &verdicts, &mandates, room, limits.ends)), ("pilots", pilots::list(scope, &crew, room)),
@@ -96,6 +96,11 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
             vec![("origins", big(count as i128)), ("findings", big(found as i128))]].concat())),
     ]);
     Ok(obj(out))
+}
+
+fn asked(scope: &Scope) -> J {
+    let limits = &scope.policy.limits;
+    obj(vec![("freshMs", big(limits.fresh as i128)), ("idleMs", big(limits.idle as i128)), ("perHour", maybe(limits.hourly.map(|least| least as i128))), ("reason", words(limits.reason.as_deref()))])
 }
 
 fn undated(scope: &Scope) -> J {

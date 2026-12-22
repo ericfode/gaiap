@@ -118,7 +118,7 @@ pub fn sells(code: &str) -> bool { matches!(code, "revenue:goods" | "revenue:ser
 
 pub fn parties<'a>(scope: &Scope<'a>) -> BTreeMap<&'a str, &'a str> { scope.policy.parties.iter().map(|p| (p.id.as_str(), p.kind.as_str())).collect() }
 
-fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
+pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
     let mut low = Some(result);
     let mut high = result;
     for gap in gaps.values() {

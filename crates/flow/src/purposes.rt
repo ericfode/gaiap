@@ -98,7 +98,7 @@ struct Shelves<'a, 'b> {
 }
 
 #[derive(Default)]
-struct Trips {
+pub struct Trips {
     left: BTreeMap<(Sym, Sym), BTreeSet<Sym>>,
 }
 
@@ -192,18 +192,20 @@ impl Whole {
     }
 }
 
+fn rides(scope: &Scope, cell: u32) -> bool { matches!(scope.class(cell).code, "held:transit" | "held:away") }
+
 impl Trips {
-    fn leaves(&mut self, scope: &Scope, m: &Move) {
-        if scope.kind(m.to) != Kind::Goods || scope.spot(m.to) != Spot::Goods || !scope.own(m.to, 'p').is_none() || scope.own(m.from, 'p').is_none() { return; }
-        self.left.entry((scope.unit(m.to), scope.own(m.to, 'l'))).or_default().insert(scope.own(m.from, 'p'));
+    pub fn leaves(&mut self, scope: &Scope, m: &Move) {
+        let place = scope.own(m.from, 'p');
+        if place.is_none() || scope.spot(m.from) != Spot::Goods || rides(scope, m.from) || !rides(scope, m.to) { return; }
+        self.left.entry((scope.unit(m.to), scope.own(m.to, 'l'))).or_default().insert(place);
     }
 
-    fn arrives(&self, scope: &Scope, m: &Move) -> bool {
-        if scope.spot(m.from) != Spot::Goods || scope.spot(m.to) != Spot::Goods { return false; }
-        let (from, to) = (scope.own(m.from, 'p'), scope.own(m.to, 'p'));
-        if to.is_none() || from == to { return false; }
-        if !from.is_none() { return true; }
-        match self.left.get(&(scope.unit(m.from), scope.own(m.from, 'l'))) { Some(places) => places.iter().any(|place| *place != to), None => true }
+    pub fn arrives(&self, scope: &Scope, m: &Move) -> bool {
+        let to = scope.own(m.to, 'p');
+        if to.is_none() || scope.spot(m.from) != Spot::Goods || scope.spot(m.to) != Spot::Goods || rides(scope, m.to) { return false; }
+        let left = if rides(scope, m.from) { self.left.get(&(scope.unit(m.from), scope.own(m.from, 'l'))) } else { None };
+        match left { Some(places) => places.iter().any(|place| *place != to), None => scope.own(m.from, 'p') != to }
     }
 }
 

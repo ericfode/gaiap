@@ -9,6 +9,9 @@
  "prior": null,
  "pools": "place",
  "materiality": "0",
+ "limits": {
+  "perHour": "20"
+ },
  "purposes": [
   {
    "id": "trading",
@@ -86,6 +89,24 @@
    "id": "gear-shop",
    "parent": "trading",
    "title": "Gear shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "salt-run",
+   "parent": "trading",
+   "title": "Salt run",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "courier-desk",
+   "parent": "trading",
+   "title": "Courier desk",
    "level": "standing",
    "aim": "earn",
    "goals": [],
@@ -530,6 +551,14 @@
    "price": "100",
    "depth": "50",
    "atMs": "360000000"
+  },
+  {
+   "item": "salt",
+   "place": "aurora",
+   "side": "ask",
+   "price": "25",
+   "depth": "10",
+   "atMs": "198000000"
   },
   {
    "item": "oxygen",
