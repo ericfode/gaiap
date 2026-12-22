@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, NONE, Sym};
 use ledger::policy::Pools;
+use crate::forth::goes;
 use crate::frame::{Frame, ends, good};
 use crate::goods::{JOB, SERVICE, blank, stock, subject};
 use crate::inputs::{self, Gifts, MAKES};
@@ -44,6 +45,7 @@ pub struct Parting {
     pub back: i128,
     pub price: i128,
     pub cells: [usize; 2],
+    pub own: Tags,
 }
 
 #[derive(Clone, Default)]
@@ -205,6 +207,12 @@ fn take(tags: &mut Tags, units: i128, all: i128) -> Tags {
     out
 }
 
+pub fn marks(f: &Frame, gifts: &inputs::Bag) -> Tags {
+    let mut out = Tags::new();
+    for (name, amount) in gifts { tag(&mut out, if name.is_empty() { (Mark::Favor, NONE, NONE) } else { (Mark::Blind, f.j.names.find(name).unwrap_or(NONE), NONE) }, *amount); }
+    out
+}
+
 fn job(code: &str) -> bool { code == JOB || code == "out:spent" || MAKES.contains(&code) }
 
 impl<'a, 'b> Deck<'a, 'b> {
@@ -309,6 +317,27 @@ impl<'a, 'b> Deck<'a, 'b> {
             }
         }
         out
+    }
+
+    fn own(&self, at: usize, sent: &[(Key, i128)], stands: impl Fn(&Key) -> bool) -> Option<Tags> {
+        let ends = |key: &Key| (self.mover(*key).from, self.mover(*key).to);
+        let returns = |key: &Key| self.links(at).into_iter().any(|link| (0..self.f.entry(link).moves.len()).any(|index| ends(&(link, index)) == ends(key) && self.gifts.contains_key(&(link, index))));
+        if !sent.iter().any(|row| returns(&row.0)) { return None; }
+        let mut out = Tags::new();
+        for (key, _) in sent { for (key, amount) in marks(self.f, &self.given(at, *key, &stands)) { tag(&mut out, key, amount); } }
+        Some(out)
+    }
+
+    pub fn brought(&self, chain: usize, item: Sym) -> (Tags, i128) {
+        let (mut out, mut units) = (inputs::Bag::new(), 0);
+        for link in self.f.links(chain).into_iter().filter(|link| self.now.visible(*link)) {
+            for (index, m) in self.f.entry(link).moves.iter().enumerate() {
+                let Some((_, some)) = goes(self.f, m).filter(|row| row.0 == item) else { continue };
+                units -= some;
+                if some < 0 { for (name, amount) in self.gifts.get(&(link, index)).into_iter().flatten() { inputs::put(&mut out, name, *amount); } }
+            }
+        }
+        (marks(self.f, &out), units)
     }
 
     fn grow(&mut self, name: Sym, works: bool) -> usize {
@@ -501,17 +530,22 @@ impl Load {
         [if units == 0 { if back > 0 { 0 } else { paid.min(whole) } } else if held <= 0 { 0 } else if units >= held { whole } else { share(whole, units, held) }, gone]
     }
 
-    fn send(&mut self, name: Sym, units: i128) {
+    fn send(&mut self, name: Sym, units: i128, own: Option<&Tags>) -> Tags {
         let (held, stays) = (self.units, (self.units - units).max(0));
-        let bare = |key: &(Mark, Sym, Sym)| key.0 == Mark::Bare && key.1 == name;
-        let mut blank: Tags = self.tags.iter().filter(|row| bare(row.0)).map(|(key, amount)| (*key, *amount)).collect();
-        let mut rest: Tags = self.tags.iter().filter(|row| !bare(row.0)).map(|(key, amount)| (*key, *amount)).collect();
+        let pick = |tags: &Tags, wanted: &dyn Fn(&(Mark, Sym, Sym)) -> bool| -> Tags { tags.iter().filter(|row| wanted(row.0)).map(|(key, amount)| (*key, *amount)).collect() };
+        let mut blank = pick(&self.tags, &|key| key.0 == Mark::Bare && key.1 == name);
+        let mut rest = pick(&self.tags, &|key| key.0 == Mark::Bare && key.1 != name);
+        let mut favors = pick(&self.tags, &|key| key.0 != Mark::Bare);
         let all: i128 = blank.values().sum();
         take(&mut blank, all - stays, all);
         take(&mut rest, units, held);
+        for (key, amount) in own.into_iter().flatten() { tag(&mut favors, *key, -*amount); }
         self.units = stays;
         self.tags = blank;
         for (key, amount) in rest { tag(&mut self.tags, key, amount); }
+        if stays == 0 { return if own.is_some() { favors } else { Tags::new() }; }
+        for (key, amount) in favors { tag(&mut self.tags, key, amount); }
+        Tags::new()
     }
 }
 
@@ -763,10 +797,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         }
         let owner = deck.owner(e, m);
         if blank(f, from) { tag(&mut out.tags, (Mark::Bare, deck.name(from), owner), amount); }
-        for (name, given) in deck.given(at, index, |key| self.stands(key)) {
-            let key = if name.is_empty() { (Mark::Favor, NONE, owner) } else { (Mark::Blind, f.j.names.find(name).unwrap_or(NONE), owner) };
-            tag(&mut out.tags, key, given);
-        }
+        for (key, given) in marks(f, &deck.given(at, index, |key| self.stands(key))) { tag(&mut out.tags, key, given); }
         out
     }
 
@@ -787,13 +818,14 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let load = self.load(home);
         load.units += units;
         load.fed = load.fed || works && tags.keys().any(|key| key.0 == Mark::Bare);
-        for ((mark, name, who), units) in tags { tag(&mut load.tags, (mark, name, if owner.is_none() { who } else { owner }), units); }
+        for ((mark, name, who), units) in tags { tag(&mut load.tags, (mark, name, if owner.is_none() || mark != Mark::Bare { who } else { owner }), units); }
         if !owner.is_none() { return put(f, &mut load.cost, owner, total(&parts)); }
         for (who, part) in &parts { put(f, &mut load.cost, *who, *part); }
     }
 
     fn pass(&mut self, at: usize, home: usize, out: &Out, mut cargo: Cargo) {
-        let f = self.deck.f;
+        let deck = self.deck;
+        let f = deck.f;
         let cost = (sum(&out.paid) + total(&cargo.parts) - cargo.booked).max(0);
         let weights: Vec<u64> = out.paid.iter().map(|row| row.1 as u64).collect();
         let mut later: Vec<Leg> = Vec::new();
@@ -807,6 +839,12 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         self.merge(home, cargo);
         self.fix(home, out, &mut later);
         for leg in later { self.land(at, leg, &mut None); }
+        if let Some((key, _)) = out.sent.first() {
+            let own = deck.own(at, &out.sent, |key| self.stands(key));
+            let load = self.load(home);
+            let tags = load.send(deck.names[home], sum(&out.sent), own.as_ref());
+            if self.own != NO || self.kept(home) { self.lands.insert(*key, Land { tags, ..Land::default() }); }
+        }
     }
 
     fn fix(&mut self, home: usize, out: &Out, later: &mut Vec<Leg>) {
@@ -822,9 +860,6 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
             for (who, part) in draw(f, &mut load.cost, *amount - first) { put(f, &mut parts, who, part); }
             later.push(Leg { key: *index, booked: *amount, parts, tags: Tags::new(), units: 0 });
         }
-        if out.sent.is_empty() { return; }
-        load.units = (load.units - sum(&out.sent)).max(0);
-        if load.units == 0 { load.tags.clear(); }
     }
 
     fn cost(&self, at: usize, home: usize, out: &Out, [rule, back]: [i128; 2]) -> [i128; 4] {
@@ -854,7 +889,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         draw(f, &mut load.cost, gone);
         let parts = draw(f, &mut load.cost, all - gone);
         let mut short = (row.back - load.units).max(0);
-        load.send(deck.names[row.home], row.back);
+        let left = load.send(deck.names[row.home], row.back, Some(&row.own));
         let part = units.min(load.units);
         let mut tags = take(&mut load.tags, part, load.units);
         load.units -= part;
@@ -864,7 +899,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         }
         if short != 0 { *self.short.entry(row.home).or_insert(0) += short; }
         self.loads.insert(row.home, load);
-        let lands = [Land { cost: gone, ..Land::default() }, Land { cost: all - gone, parts: parts.clone(), ..Land::default() }, Land { tags: tags.clone(), ..Land::default() }];
+        let lands = [Land { cost: gone, tags: left, ..Land::default() }, Land { cost: all - gone, parts: parts.clone(), ..Land::default() }, Land { tags: tags.clone(), ..Land::default() }];
         for (i, land) in lands.into_iter().enumerate() { self.lands.insert((NO, 3 * row.key + i), land); }
         for (i, stood) in [Stood { home: row.home, key: (NO, 3 * row.key + 1), units: 0, cost: parts, tags: Tags::new() }, Stood { home: row.home, key: (NO, 3 * row.key + 2), units, cost: Bag::new(), tags }].into_iter().enumerate() {
             if row.cells[i] == NO { continue; }
@@ -921,8 +956,8 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         if let Some((key, _)) = out.sent.first() {
             draw(f, &mut load.cost, gone);
             if sent > load.units { *self.short.entry(home).or_insert(0) += sent - load.units; }
-            load.send(deck.names[home], sent);
-            if self.own != NO || self.kept(home) { self.lands.insert(*key, Land { booked: before, cost: gone, ..Land::default() }); }
+            let tags = load.send(deck.names[home], sent, deck.own(at, &out.sent, |key| self.stands(key)).as_ref());
+            if self.own != NO || self.kept(home) { self.lands.insert(*key, Land { booked: before, cost: gone, tags, ..Land::default() }); }
         }
         let mut later: Vec<Leg> = Vec::new();
         let weights = |rows: &[(Key, i128)]| rows.iter().map(|row| row.1 as u64).collect::<Vec<u64>>();

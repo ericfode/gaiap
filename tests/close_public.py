@@ -48,7 +48,10 @@ class Public:
         self.orders = {c.lot for c in close.book.cells if c.account.split(":")[:3] in (["memo", "open", "ask"], ["memo", "open", "bid"])}
         self.lots = {}
         self.lent = {t["link"].id for t in close.taken_out()}
-        self.fetched = {t["ends"][1].id for t in close.taken_out() if len(t["ends"]) > 1 and not t["plant"]}
+        self.fetched = {t["ends"][1].id: t["plant"] for t in close.taken_out() if len(t["ends"]) > 1}
+        gone = close.gone_home(close.now)[1]
+        self.home = {key for key, steps in gone.items() if any(code(e.moves[i].a) != "held:service" for e, i, _ in steps)}
+        self.sending = {(e.id, i) for key in self.home for e, i, _ in gone[key]}
         during = set(e.id for e in close.now.during)
         for deal in close.deals(close.now).values():
             entries = sorted((e for e in deal if e.id in during), key=lambda e: e.revision)
@@ -66,26 +69,31 @@ class Public:
         return True
 
     def read(self, entries):
-        root = entries[0].id
+        root, home = entries[0].id, {item for start, item in self.home if start == self.close.book.starts[entries[0].id]}
         revenue, bought, sold = collections.Counter(), collections.Counter(), collections.Counter()
-        missions = price = cash = waived = refunded = 0
+        missions = price = cash = waived = refunded = went = fetched = 0
         handed = collections.Counter()
-        asset = rests = False
+        asset = rests = sends = False
         for e in entries:
             lent = e.id in self.lent
-            for m in e.moves:
+            for i, m in enumerate(e.moves):
                 if m.a.unit.startswith("unpriced:") or not self.mine(e, m):
                     continue
                 a, b = code(m.a), code(m.b)
                 self.parts["paid"][e.id] += self.bill(m)
                 self.credits(e, m)
                 self.units(e, m)
+                sends = sends or (e.id, i) in self.sending
                 for near, far, signed in ((m.a, m.b, m.amount), (m.b, m.a, -m.amount)):
                     kind, other = code(near), code(far)
                     revenue[near] += signed if kind == "revenue:goods" else 0
                     waived -= signed if lent and kind == "revenue:goods" else 0
                     missions += signed if kind == "revenue:service" and suffix(near) == "mission" else 0
-                    price += signed if kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) else 0
+                    back = kind in (*GOODS, "revenue:gain") and near.item in home and self.claim(far)
+                    went += signed if back else 0
+                    fetched += signed if back and kind in GOODS and other in ("asset:cash", "asset:restricted") else 0
+                    owed = kind == "revenue:gain" and (back or other == "liability:borrowed" and e.id in self.fetched)
+                    price += signed if kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) and not owed else 0
                     refunded -= signed if lent and kind in ("asset:plant", "asset:wear", "revenue:gain") and self.claim(far) else 0
                     cash += signed if kind in ("asset:cash", "asset:restricted") and other not in GOODS else 0
                     bought[near] += signed if kind == "in:bought" and other != "held:service" else 0
@@ -96,14 +104,14 @@ class Public:
                                            "out:sold", "out:lost")) or k in ("asset:cash", "asset:restricted") or self.online(k) or self.claim(c) for k, c in ((a, m.a), (b, m.b)))
                 rests = rests or spoken and bool({m.a.lot, m.b.lot, e.at["lot"]} & self.orders)
         trade = any(v > 0 for v in (bought | sold).values())
-        back = any(v < 0 for v in sold.values()) or any(e.id in self.fetched for e in entries)
-        self.parts["returned"][root] += sum(max(0, -v) for v in revenue.values()) + max(0, waived)
+        back = any(v < 0 for v in sold.values()) or any(self.fetched.get(e.id) is False for e in entries)
+        self.parts["returned"][root] += sum(max(0, -v) for v in revenue.values()) + max(0, waived) + max(0, went)
         self.parts["disposed"][root] += max(0, price) + max(0, refunded) if asset else 0
         self.parts["missions"][root] += missions > 0
         self.parts["trades"][root] += trade
-        self.parts["returns"][root] += (back or any(v > 0 for v in handed.values())) and not trade
+        self.parts["returns"][root] += (back or sends or any(v > 0 for v in handed.values())) and not trade
         self.parts["resting"][root] += trade and rests
-        self.parts["rebought"][root] += cash if back else 0
+        self.parts["rebought"][root] += fetched + (cash if back else 0)
 
     def claim(self, cell):
         return code(cell) in ("asset:cash", "asset:restricted", "asset:receivable", "asset:allowance", "asset:advance", "asset:lent") or cell.account.startswith("liability:")

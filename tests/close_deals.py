@@ -11,10 +11,12 @@ SALES = ("revenue:goods", "revenue:service", "revenue:interest")
 SERVED = tuple(f"expense:{name}" for name in "fuel supplies upkeep labor fee freight premium interest other".split())
 THINGS = ("stock", "work-in-progress", "plant", "rights")
 MAKES = ("in:made", "in:mined", "in:salvaged", "in:looted")
+CAME = ("in:bought", "in:given")
 TIED = ("related", "member", "self")
 KINDS = (*TIED, "unknown")
 WAYS = {"out:sold": "sold", "out:used": "used", "out:lost": "lost", "out:given": "given"}
-Purchase = collections.namedtuple("Purchase", "kind given plant item party place purpose units paid priced fair far here arrivals trail")
+Purchase = collections.namedtuple("Purchase", "kind given plant item party place purpose units paid parts here arrivals trail")
+Part = collections.namedtuple("Part", "by units paid priced fair far", defaults=(0, 0, 0))
 
 
 def divided(amount, weights):
@@ -26,15 +28,59 @@ def upto(amount, units, whole):
     return amount if units == whole else share(amount, units, whole)
 
 
+def goes(m):
+    for here, there, sign in ((m.a, m.b, 1), (m.b, m.a, -1)):
+        if of(here).element == "held" and of(there).code in CAME and real(there):
+            return good(there.unit)[0], sign * m.amount
+    return None, 0
+
+
+def sent_in(moves):
+    nets = collections.Counter()
+    for item, units in map(goes, moves):
+        nets[item] += units
+    return {item for item, units in nets.items() if units > 0}
+
+
+def sent(entries):
+    return sent_in(m for e in entries for m in e.moves)
+
+
+def compared(part):
+    return share(part.paid, part.priced, part.units) if part.priced else 0
+
+
+def in_parts(amount, weights):
+    whole, came, told = sum(weights), 0, 0
+    for weight in weights:
+        came += weight
+        total = upto(amount, came, whole)
+        yield total - told
+        told = total
+
+
+def signed(amount, units, whole):
+    return amount if units >= whole else (1 if amount > 0 else -1) * share(abs(amount), units, whole)
+
+
+def split_up(units, paid, backs):
+    out = []
+    for back in backs:
+        by, left, price = back
+        some = min(left, units)
+        if some > 0:
+            own = upto(price, some, left)
+            back[1:] = left - some, price - own
+            units, paid = units - some, paid - own
+            out.append(Part(by, some, own))
+    return [Part(None, units, paid), *out]
+
+
 def both(steps):
     sums = collections.defaultdict(lambda: [0, 0])
     for e, money, units in steps:
         sums[e] = [sums[e][0] + money, sums[e][1] + units]
     return followed((e, abs(money) + abs(units)) for e, (money, units) in sums.items())
-
-
-def waiver(key):
-    return CHART[key[1]].line == "disposal-gains"
 
 
 class Offers:
@@ -136,9 +182,10 @@ class Deals:
         self.sales(out, self.now.during)
         self.services(out)
         for b in self.purchases(self.now):
-            if b.here:
+            kept = b.parts[0]
+            if b.here and (kept.units or len(b.parts) == 1):
                 row = self.row(out, ("brought-in" if b.given else "bought", head_of("plant" if b.plant else "stock", "asset"), b.party, b.item, b.place, b.purpose))
-                row.book(b.paid, b.units, b.priced, b.fair, b.far)
+                row.book(kept.paid, kept.units, kept.priced, kept.fair, kept.far)
                 row.trail += b.trail
         return dict(out)
 
@@ -155,19 +202,24 @@ class Deals:
     def handed(self, c, other):
         return (of(other).code, of(c).code) == ("held:service", "out:sold") and real(c) and self.kind_of(c.party) in ("related", "unknown")
 
-    def waived(self, c, other):
-        return (of(c).code, of(other).code) == ("revenue:gain", "liability:borrowed") and self.dealing(c) in ("related", "unknown")
+    def gains(self, c):
+        return self.odd(c, ("revenue:gain",))
+
+    def won(self, c, other, home):
+        settles = of(other).element in ("asset", "liability", "equity") and of(other).line not in THINGS
+        return self.gains(c) and (of(other).code == "liability:borrowed" or c.item in home and settles)
 
     def sales(self, out, entries, look=None):
         now = look or self.now
         bids, done = Offers(self, "bid", now.known), set()
         for e in entries:
             start = self.book.starts[e.id]
-            if start in done or not any(self.odd(c, SALES) or self.handed(c, other) or self.waived(c, other) for _, _, c, _, other in self.sides([e])):
+            if start in done or not any(self.odd(c, SALES) or self.handed(c, other) or self.gains(c) for _, _, c, _, other in self.sides([e])):
                 continue
             done.add(start)
             bids.whose = start
-            pieces, steps = self.pieces(self.sides(x for x in self.deals(now)[start] if x in entries))
+            links = [x for x in self.deals(now)[start] if x in entries]
+            pieces, steps = self.pieces(self.sides(links), sent(links))
             for key, step in steps:
                 self.row(out, key).trail.append(step)
             for key in sorted(pieces):
@@ -178,11 +230,11 @@ class Deals:
                 out[key].bills.append((start, paid, out[key].above() - before, stays))
         return bids
 
-    def pieces(self, sides):
+    def pieces(self, sides, home):
         parts, pieces, ships, steps = list(sides), {}, {}, []
         plant, goods = head_of("plant", "asset"), head_of("sales", "revenue")
         for x, _, c, d, other in parts:
-            if self.odd(c, SALES) or self.waived(c, other):
+            if self.odd(c, SALES) or self.won(c, other, home):
                 key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
                 steps.append((key, (x, -d, 0)))
                 pieces.setdefault(key, [0, 0, 0])[0] -= d
@@ -218,7 +270,8 @@ class Deals:
     @functools.lru_cache(None)
     def purchases(self, look):
         pools, done, out = {True: Offers(self, "ask", look.known), False: Offers(self, "ask", look.known)}, set(), []
-        came = lambda c: of(c).code in ("in:bought", "in:given") and real(c)
+        came = lambda c: of(c).code in CAME and real(c)
+        went, _ = self.gone_home(look)
         for e in look.all:
             start = self.book.starts[e.id]
             if start in done or not e.touches(lambda c: came(c) and self.kind_of(c.party) in KINDS):
@@ -240,31 +293,39 @@ class Deals:
             whole = collections.Counter()
             for (item, *_), units in rows.items():
                 whole[item] += units
-            told = collections.Counter()
+            told, backs = collections.Counter(), {item: [[w.by, w.units, w.price] for w in went if (w.of, w.item) == (start, item)] for item in whole}
             for item, given, party, place, purpose in sorted(rows):
                 units, before = rows[item, given, party, place, purpose], upto(paid[item], told[item], whole[item]) if told[item] else 0
                 told[item] += units
                 price = upto(paid[item], told[item], whole[item]) - before
-                kind, here = self.kind_of(party), e.effective > look.start
+                kind, here, parts = self.kind_of(party), e.effective > look.start, split_up(units, price, backs[item])
                 if kind not in KINDS:
                     continue
-                priced, fair, far = pools[kind in TIED].take(item, e.effective, units, place, True) if units > 0 and price > 0 else (0, 0, 0)
-                out.append(Purchase(kind, given, item in plant, item, party, place, purpose, units, price, priced, fair, far, here, arrivals[item], trails[item]))
+                if units > 0 and price > 0:
+                    pool = pools[kind in TIED]
+                    parts[0] = parts[0]._replace(**dict(zip(("priced", "fair", "far"), pool.take(item, e.effective, parts[0].units, place, True))))
+                    aside = copy.deepcopy(pool) if len(parts) > 1 else None
+                    parts[1:] = [part._replace(**dict(zip(("priced", "fair", "far"), aside.take(item, e.effective, part.units, place, True)))) for part in parts[1:]]
+                home = [(self.book.by_id[part.by], -part.paid, -part.units) for part in parts[1:]]
+                out.append(Purchase(kind, given, item in plant, item, party, place, purpose, units, price, parts, here, arrivals[item], trails[item] + home))
         return out
 
     @functools.lru_cache(None)
     def gifts(self, look):
-        gifts = collections.defaultdict(collections.Counter)
+        gifts = self.unmarked(look)
         for b in self.purchases(look):
-            if b.kind not in TIED or b.units <= 0 or b.paid <= 0:
-                continue
-            whole = sum(units for _, _, units in b.arrivals)
-            for name, amount in (("", max(0, b.fair - share(b.paid, b.priced, b.units))), (b.item, b.units - b.priced)):
-                came = 0
-                for e, i, units in b.arrivals:
-                    gifts[e.id, i][name] += upto(amount, came + units, whole) - (upto(amount, came, whole) if came else 0)
-                    came += units
-        return dict(gifts)
+            for part in b.parts if b.kind in TIED and b.units > 0 and b.paid > 0 else ():
+                self.hand(look, gifts, b, part, "", max(0, part.fair - compared(part)))
+                self.hand(look, gifts, b, part, b.item, part.units - part.priced)
+        return gifts
+
+    def unmarked(self, look):
+        return {(e.id, i): collections.Counter() for steps in self.gone_home(look)[1].values() for e, i, _ in steps}
+
+    def hand(self, look, gifts, b, part, name, amount):
+        for steps in (b.arrivals, self.gone_home(look)[1][part.by, b.item] if part.by else ()) if amount else ():
+            for (e, i, _), some in zip(steps, in_parts(amount, [units for _, _, units in steps])):
+                gifts.setdefault((e.id, i), collections.Counter())[name] += some
 
     @functools.lru_cache(None)
     def favored(self, look):
@@ -282,7 +343,13 @@ class Deals:
 
     def favor(self, look):
         mine = [row for key, row in self.favored(look).items() if not key[4] and not key[5]]
-        return sum(row[0] for row in mine), any(units > 0 for row in mine for units in row[1].values())
+        return sum(row[0] for row in mine), self.unlimited(mine)
+
+    def unlimited(self, rows):
+        blind = collections.Counter()
+        for row in rows:
+            blind.update(row[1])
+        return any(units > 0 for units in blind.values())
 
     def favors(self):
         return [{"way": tuple(WAYS.values())[way], "item": item, "place": word(place), "purpose": word(purpose), "toFriend": aside, "amount": str(amount),
@@ -295,10 +362,10 @@ class Deals:
         self.sales(out, look.during, look)
         return sum(deal.stays for key, deal in out.items() if self.kind_of(key[2]) == "related")
 
-    def above(self, axis, name, kind, ever=False, sales=False):
+    def above(self, axis, name, kind, ever=False):
         at = {"party": 2, "place": 4, "purpose": 5}[axis]
         return sum(deal.above() for key, deal in (self.ever_sold() if ever else self.trades()).items()
-                   if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind) and not (sales and waiver(key)))
+                   if name in self.up(axis, key[at]) and (kind is None or self.kind_of(key[2]) == kind))
 
     def prices(self, party):
         mine = [deal.prices() for key, deal in self.trades().items() if (key[2] or None) == party]
@@ -306,7 +373,7 @@ class Deals:
 
     def leaning(self, axis, name, ever=False):
         rows = [row for key, row in self.favored(self.now).items() if name in self.up(axis, key[{"place": 2, "purpose": 3}[axis]]) and (ever or not key[5])]
-        if any(units > 0 for row in rows for units in row[1].values()):
+        if self.unlimited(rows):
             return None
         return self.above(axis, name, "related", ever) + sum(row[0] for row in rows)
 
@@ -465,8 +532,11 @@ class Tracing:
     def missing(self, name, units):
         return collections.Counter({name: units})
 
-    def sent_back(self, e, cell):
+    def sent_back(self, cell):
         return of(cell).code in MAKES
+
+    def came_with(self, e, index):
+        return None
 
     def turn(self, e):
         self.loose = False
@@ -502,9 +572,13 @@ class Tracing:
 
     def step(self, e, index, m):
         name, kept = good(m.a.unit)[0], lambda c: of(c).element in ("held", "out")
-        if kept(m.a) and self.sent_back(e, m.b):
-            units, bag = self.shelf.get(self.home(m.a), (0, {}))
-            self.shelf[self.home(m.a)] = (units - m.amount, bag if units > m.amount else {})
+        if kept(m.a) and self.sent_back(m.b):
+            (units, bag), own = self.shelf.get(self.home(m.a), (0, {})), self.came_with(e, index)
+            left = collections.Counter(bag)
+            left.subtract(own or {})
+            self.shelf[self.home(m.a)] = (units - m.amount, left if units > m.amount else {})
+            if units <= m.amount and own is not None and any(left.values()):
+                self.leave(e, m.b, m.amount, left, (e.id, index))
             return
         source, target = self.pot(m.a), self.pot(m.b)
         if of(m.a).code in MAKES:
@@ -524,13 +598,14 @@ class Tracing:
         if kept(m.b):
             units, had = self.shelf.get(self.home(m.b), (0, {}))
             total = units + m.amount
-            arrived = {k: share(v, total, m.amount) for k, v in bag.items()} if total > 0 else {}
-            self.shelf[self.home(m.b)] = (total, collections.Counter(had) + collections.Counter(arrived))
+            shelf = collections.Counter(had)
+            shelf.update({k: signed(v, total, m.amount) for k, v in bag.items()} if total > 0 else {})
+            self.shelf[self.home(m.b)] = (total, shelf)
         if of(m.b).code in self.ways:
             self.leave(e, m.b, m.amount, bag, (e.id, index))
 
     def cut(self, bag, units, whole):
-        part = collections.Counter({k: share(v, units, whole) for k, v in bag.items()})
+        part = collections.Counter({k: signed(v, units, whole) if units > 0 else 0 for k, v in bag.items()})
         return part, {k: v - part[k] for k, v in bag.items()}
 
     def taken(self, home, units, name):
@@ -592,8 +667,11 @@ class Favoring(Tracing):
     def missing(self, name, units):
         return collections.Counter()
 
-    def sent_back(self, e, cell):
-        return super().sent_back(e, cell) or of(cell).element == "in" and e.corrects is not None
+    def sent_back(self, cell):
+        return super().sent_back(cell) or of(cell).element == "in"
+
+    def came_with(self, e, index):
+        return self.gifts.get((e.id, index))
 
     def run(self):
         return [row for row in super().run() if not (of(row[1]).code == "out:given" and self.close.kind_of(row[1].party) in TIED)]

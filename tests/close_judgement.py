@@ -6,8 +6,9 @@ import itertools
 
 from close_aims import Aiming, Part
 from close_blanks import Bare, Ladder
-from close_deals import Deals, waiver
+from close_deals import Deals
 from close_dear import Dearly
+from close_forth import Returning
 from close_late import Lately
 from close_listed import Listed
 from close_lists import Lists, about
@@ -130,7 +131,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close):
+class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Returning, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -547,7 +548,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
             if deal.above() and self.kind_of(party) == "unknown":
                 for v in self.steady(purpose, place):
                     about(party).push(v, -deal.above(), 0)
-                    about(party).sell(v, deal.above() if self.pays(v) and not waiver(key) else 0, 0)
+                    about(party).sell(v, deal.above() if self.pays(v) else 0, 0)
                 about(party).touch(line_at("disposal-gains") if CHART[at].line == "plant" else at, deal.above())
                 about(party).saw(*(e for e, *_ in deal.trail))
         for key, deal in self.ever_sold().items():
@@ -555,7 +556,7 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
             if deal.above() and self.kind_of(party) == "unknown":
                 for v in self.orders(purpose):
                     about(party).push(v, -deal.above(), 0)
-                    about(party).sell(v, 0 if waiver(key) else deal.above(), 0)
+                    about(party).sell(v, deal.above(), 0)
                     about(party).saw(*(e for e, *_ in deal.trail))
         for party, row in self.trusted().items():
             if self.kind_of(party) == "unknown":
@@ -983,6 +984,10 @@ class Judged(States, Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deal
             groups[((0 if t["done"] else 2) if t["here"] else 1, t["item"], t["plant"], t["party"])].append(t)
         for t in (t for t in self.taken_out() if not t["early"]):
             groups[3, t["item"], t["plant"], t["party"]].append(t)
+        for w in self.gone_home(self.now)[0]:
+            back, came = self.book.by_id[w.by], self.book.by_id[w.of]
+            if back in self.now.during:
+                groups[3, w.item, w.plant, w.party].append({"units": w.units, "sold": w.paid, "cost": w.price, "paid": w.price, "change": 0, "ends": (came, back)})
         for (when, item, plant, party), trips in sorted(groups.items()):
             total = lambda key: sum(t[key] for t in trips)
             seen = {e.id: e for t in trips for e in t["ends"]}

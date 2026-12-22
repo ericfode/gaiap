@@ -4,7 +4,7 @@ import collections
 import functools
 
 from close_aims import Part
-from close_deals import TIED
+from close_deals import CAME, TIED, signed
 from close_origins import Touch, carried
 from close_replay import Came, Change, Deck, Leg, Parting, Run, added, money, told
 from close_reference import GONE, earning, ends, good, is_open, line_at, of, real, share, sort_key
@@ -13,11 +13,11 @@ NEAR = ("independent", "autonomous", "authority")
 LINES = {"out:sold": "cost-of-sales", "out:used": "supplies", "out:lost": "casualties", "out:given": "aid-given"}
 EVEN = True, 0, 0
 AWAY, BORROWED = "held:away", "liability:borrowed"
-CAME, AWAY_FOR_GOOD = ("in:bought", "in:given"), ("out:sold", "out:given")
+AWAY_FOR_GOOD = ("out:sold", "out:given")
 Pair = collections.namedtuple("Pair", "by of units link price")
 Back = collections.namedtuple("Back", "of units price")
 Fresh = collections.namedtuple("Fresh", "by units cost more backs")
-Sent = collections.namedtuple("Sent", "by units price paid")
+Sent = collections.namedtuple("Sent", "by units price paid backs")
 World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines")
 Way = collections.namedtuple("Way", "world spot late", defaults=(None, False))
 Case = collections.namedtuple("Case", "kind entries lines wakes low high")
@@ -106,16 +106,17 @@ class Shelf:
 
 
 class Returns:
-    def __init__(self, close, starts):
+    def __init__(self, close, starts, look=None):
         self.close, self.deals, self.every, self.knots, self.late, self.links, takers = close, {}, [], set(), set(), collections.defaultdict(list), {}
-        now, begins = close.now, close.book.starts
+        self.now, self.undone, begins = look or close.now, [], close.book.starts
+        now = self.now
         for link in (e for e in now.all if e.id in close.causes):
             own, away = begins[link.id], {c for m in link.moves for c in (m.a, m.b) if of(c).code == AWAY}
             self.late |= {own, *close.causes[link.id]} if borrows(link) else set()
             for cause in close.causes[link.id] if away else ():
                 if not lends(link):
                     self.late |= {cause, own}
-                elif any(m.a in away for e in close.booked(cause) for m in e.moves):
+                elif any(m.a in away for e in close.chains[cause] if e.id in now.ids for m in e.moves):
                     self.late |= {takers[link.id], cause, own} if link.id in takers else set()
                     takers[link.id] = cause
                     self.links[cause].append((link, own))
@@ -148,7 +149,7 @@ class Returns:
         return (c.party, good(c.unit)[0]) if of(c).code in (*AWAY_FOR_GOOD, *CAME) and c.party and c.party != "unknown" and good(c.unit) else None
 
     def read(self, start):
-        close, now = self.close, self.close.now
+        close, now = self.close, self.now
         chain = sorted(close.chains[start], key=lambda e: e.revision)
         own = [e for e in chain if e.id not in close.causes]
         links, out, bare = [e for e in own if e.id in now.ids], {}, collections.Counter()
@@ -252,8 +253,11 @@ class Returns:
             for deal in self.seated(lane, seat):
                 if deal.out:
                     found = self.draw(shelf, deal, deal.units - kept[deal][0], seat)
+                    if sums(found)[0] != deal.sent:
+                        self.knots.add(self.part_of(deal))
+                        found = self.draw(shelf, deal, deal.sent, seat)
                     deal.sends = sums(found)
-                    self.knots |= {self.part_of(deal)} if deal.sends[0] != deal.sent else set()
+                    self.undone += [(deal, found)] if found else []
                     self.give(shelf, deal, found, kept[deal])
                 else:
                     deal.fixed |= matched(self.draw(shelf, deal, deal.units, seat)) != matched(self.told(deal))
@@ -264,7 +268,7 @@ class Returns:
         paid = share(deal.paid, units, deal.units)
         shelf.take(found)
         shelf.put(deal, deal.units - units - kept[0], deal.paid - paid - kept[1])
-        return Sent(deal, units, price, paid)
+        return Sent(deal, units, price, paid, found)
 
     def keep(self, shelf, deal, taken, every):
         units, _ = sums(every)
@@ -500,13 +504,22 @@ class Rounds:
             deal, home = row.by, self.home_of(row.by)
             assert home and self.deck.shelves.get(home)
             goods = next(c for c in sorted(deal.cells, key=sort_key) if not money(c))
-            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods)))
+            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods), self.marks(deal.item, row.backs)))
         for row in fresh:
             deal, e = row.by, self.book.by_id[row.by.start]
             tags = {("bare", deal.item, e.at["purpose"]): row.units} if deal.giver and row.units > 0 else {}
             backs = [(sale.start, deal.item, units) for sale, units, _ in row.backs]
             out.fresh[deal.first if deal.loose else deal.start].append(Came(self.home_of(deal), row.units, row.cost, e.at["purpose"], tags, backs))
         return out, lost, fresh, sent
+
+    def marks(self, item, backs):
+        out = {}
+        for back in backs:
+            brought, units = self.deck.brought(back.of.start, item)
+            for key, amount in brought.items():
+                part = signed(amount, back.units, units)
+                added(out, {key: part} if part else {})
+        return out
 
     def home_of(self, deal):
         return next((self.deck.homes[c] for c in sorted(deal.cells, key=sort_key) if self.deck.homes[c]), None)
@@ -608,6 +621,9 @@ class Rounds:
             self.store(out, spot, self.deck.shelves.get(homes[m.a]), -cost)
             self.gain(out, spot, end.party, max(0, price - leg.cost) - max(0, price - leg.booked))
             self.charge(out, spot, "other-costs", max(0, leg.booked - price) - max(0, leg.cost - price))
+            left = dict(leg.tags)
+            added(left, was.tags if was else {}, -1)
+            self.mark(out, spot, "out:used", end.party, spot[2], 1, left)
             return
         missing = code == "out:missing"
         given = code == "out:given" and self.close.kind_of(end.party) in TIED
@@ -673,6 +689,7 @@ class Rounds:
         if not deal.gift or close.kind_of(deal.party) not in TIED:
             self.charge(out, spot, "aid-given" if deal.gift else "cost-of-sales", -plain.cost - (price if deal.gift else 0))
         self.mark(out, spot, "out:given" if deal.gift else "out:sold", deal.party, "", 1, goods.tags)
+        self.mark(out, spot, "out:used", deal.party, "", 1, back.tags)
 
     def trade(self, out, row, parted_too):
         deal, close = row.by, self.close

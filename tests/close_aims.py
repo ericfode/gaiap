@@ -3,6 +3,7 @@
 import collections
 import functools
 
+from close_deals import THINGS, sent
 from close_origins import Pot
 from close_reference import ends, good, is_contract, of, real
 
@@ -185,11 +186,37 @@ class Aiming:
                             out[e.id, i][1] -= d if plant else 0
         return out
 
+    @functools.lru_cache(None)
+    def gains_and_rights(self):
+        fro, rights, bought = collections.Counter(), collections.Counter(), {}
+        settles = lambda c: c.unit == "cr" and of(c).element in ("asset", "liability", "equity") and of(c).line not in THINGS
+        for start in sorted(self.chains, key=lambda start: self.book.by_id[start].key()):
+            sides = [(e, i, c, d, other) for e in self.booked(start) for i, m in enumerate(e.moves) for (c, d), other in zip(ends(m), (m.b, m.a)) if settles(other)]
+            left, home = collections.Counter(), sent(self.booked(start))
+            for _, _, c, d, _ in sides:
+                left[c.lot] += d if of(c).code == "asset:right" else 0
+            for e, i, c, d, other in sides:
+                time, giver = bought.get(c.lot, (0, ""))
+                returned = bool(giver) and giver == e.at["party"] and e.effective - time <= self.idle
+                if of(c).code == "asset:right" and c.lot and left[c.lot] < 0 and not returned:
+                    rights[e.id, i] -= d
+                if of(c).code == "revenue:gain":
+                    right = c.lot in bought and not c.item
+                    if of(other).code == "liability:borrowed" or c.item in home or right and returned:
+                        fro[e.id, i] -= d
+                    elif right:
+                        rights[e.id, i] -= d
+            for e in self.booked(start)[:1]:
+                for m in e.moves:
+                    if of(m.b).code == "asset:right" and m.b.lot:
+                        bought.setdefault(m.b.lot, (e.effective, m.b.party))
+        return fro, rights
+
     def sold_in(self, e, i):
-        m = e.moves[i]
+        m, others = e.moves[i], [self.ship_sales().get((e.id, i), [0])[0], *(rows[e.id, i] for rows in self.gains_and_rights())]
         yield from ((c.purpose, -d) for c, d in ends(m) if of(c).code in SELLS)
-        if (e.id, i) in self.ship_sales():
-            yield m.b.purpose or m.a.purpose or e.at["purpose"], self.ship_sales()[e.id, i][0]
+        if any(others):
+            yield m.b.purpose or m.a.purpose or e.at["purpose"], sum(others)
 
     def sales_of(self, e, wanted=lambda e, m: True, during=None):
         out, during = collections.Counter(), (e in self.now.loose or e.effective > self.now.start) if during is None else during
@@ -251,8 +278,10 @@ class Aiming:
         hours = any(turn(c) for c in part["under"] if of(c).element == "time" and of(c).code not in ("time:idle", "time:offline", "time:available"))
         blank = sum(row.units for row in self.inputs() if of(row.cell).code != "out:missing" and about(row.cell.purpose or row.e.at["purpose"]) and (whole or row.e in now.during))
         price, worth = sum(x[0] for x in ships), sum(x[1] for x in ships)
+        fro, rights = (sum(rows[e.id, i] for e in entries for i, m in enumerate(e.moves) if rows[e.id, i] and about(m.b.purpose or m.a.purpose or e.at["purpose"])) for rows in self.gains_and_rights())
         timed, began = known["level"] in ("order", "project"), self.first_entry(name)
         sums = self.whole_life(name, part["under"], part["own"]) if whole else part
         return Aim(happened=self.active(name), runs=self.runs(name), endsMs=began + MONTH if timed and began is not None else None,
-                   feeds=all(int(goal["amount"]) == 0 for goal in known["goals"]) and self.went(name, whole), worked=hours or blank != 0, cost=sums["cost"], sales=price - total(*SELLS),
-                   goodsSales=price - total("revenue:goods"), goodsCost=worth + total("expense:goods"), holds=self.holdings(name), fromFriends=self.above("purpose", name, "related", whole, sales=True))
+                   feeds=all(int(goal["amount"]) == 0 for goal in known["goals"]) and self.went(name, whole), worked=hours or blank != 0, cost=sums["cost"], sales=price + fro + rights - total(*SELLS),
+                   goodsSales=price - total("revenue:goods"), goodsCost=worth + total("expense:goods"), returnGains=fro, rightsSales=rights, holds=self.holdings(name),
+                   fromFriends=self.above("purpose", name, "related", whole))

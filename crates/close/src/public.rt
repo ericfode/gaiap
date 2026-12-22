@@ -289,7 +289,7 @@ impl<'a, 'b> Scan<'a, 'b> {
 
     fn speaks(&self, links: &[usize]) -> bool {
         let quiet = |cell: u32| matches!(self.roles[cell as usize], Role::Idle | Role::Cash | Role::Claim);
-        links.iter().any(|at| self.f.entry(*at).moves.iter().any(|m| !quiet(m.from) || !quiet(m.to)))
+        links.iter().any(|at| self.backs.fetches(*at) || self.f.entry(*at).moves.iter().any(|m| !quiet(m.from) || !quiet(m.to)))
     }
 
     fn facts(&self, subject: &Subject, links: &[usize], wrecks: &mut BTreeMap<Sym, Wreck<'a>>) -> R<Vec<Fact>> {

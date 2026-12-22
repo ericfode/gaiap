@@ -215,13 +215,19 @@ impl Sales {
         let counted = |cell: u32| matches!(f.class(cell as usize).code, GAIN | RIGHT);
         if !moves().any(|m| counted(m.from) || counted(m.to)) { return; }
         let back = forth::sent(f, moves());
+        let mut kept: BTreeMap<Sym, i128> = BTreeMap::new();
+        for m in moves() {
+            for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
+                if f.class(cell).code == RIGHT && pays(f, other) { *kept.entry(f.cell(cell).at.lot).or_insert(0) += delta; }
+            }
+        }
         for at in links {
             let e = f.entry(*at);
             for (index, m) in e.moves.iter().enumerate() {
                 for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {
                     let (own, gain) = (f.cell(cell).at, f.class(cell).code == GAIN);
                     if !counted(cell as u32) || !pays(f, other) { continue; }
-                    let right = !own.lot.is_none() && (!gain || own.item.is_none() && self.began.contains_key(&own.lot));
+                    let right = !own.lot.is_none() && if gain { own.item.is_none() && self.began.contains_key(&own.lot) } else { kept.get(&own.lot).is_some_and(|net| *net < 0) };
                     let returned = f.class(other).code == BORROWED || back.contains(&own.item) || right && self.returned(f, *at, own.lot);
                     if !right && !returned { continue; }
                     let row = self.things.entry((*at, index)).or_insert(Thing::default());
@@ -233,7 +239,7 @@ impl Sales {
 
     fn returned(&self, f: &Frame, at: usize, lot: Sym) -> bool {
         let e = f.entry(at);
-        self.began.get(&lot).is_some_and(|(time, giver)| !giver.is_none() && *giver == e.at.party && e.effective.is_some_and(|now| now.saturating_sub(*time) <= f.look()))
+        self.began.get(&lot).is_some_and(|(time, giver)| !giver.is_none() && *giver == e.at.party && e.effective.is_some_and(|now| now.saturating_sub(*time) <= f.p.limits.idle))
     }
 
     fn ships(&mut self, f: &Frame, links: &[usize]) {

@@ -2,6 +2,7 @@
 
 import collections
 
+from close_deals import goes, signed
 from close_origins import Pot, carried
 from close_reference import MONEY, good, is_open, of, share
 
@@ -9,7 +10,7 @@ RIDES, MAKES, POURS = ("held:transit", "held:away"), ("in:made", "in:mined", "in
 Row = collections.namedtuple("Row", "at entry index move amount")
 Leg = collections.namedtuple("Leg", "row booked cost parts tags", defaults=(0, 0, {}, {}))
 Came = collections.namedtuple("Came", "home units cost owner tags backs")
-Parting = collections.namedtuple("Parting", "key home start units back price cells")
+Parting = collections.namedtuple("Parting", "key home start units back price cells own")
 
 money = lambda c: c.unit == "cr" and of(c).element in MONEY
 blank = lambda c: bool(good(c.unit)) and good(c.unit)[1]
@@ -25,10 +26,6 @@ def told(c):
     return c.item if money(c) else (good(c.unit) or ("",))[0]
 
 
-def signed(amount, units, whole):
-    return amount if units >= whole else share(abs(amount), units, whole) * (1 if amount > 0 else -1)
-
-
 def added(tags, more, sign=1):
     for key, units in more.items():
         tags[key] = tags.get(key, 0) + sign * units
@@ -37,10 +34,14 @@ def added(tags, more, sign=1):
 
 
 def taken(tags, units, whole):
-    out = {key: amount if units >= whole else share(amount, units, whole) for key, amount in tags.items()} if units > 0 and whole > 0 else {}
+    out = {key: signed(amount, units, whole) for key, amount in tags.items()} if units > 0 and whole > 0 else {}
     out = {key: amount for key, amount in out.items() if amount}
     added(tags, out, -1)
     return out
+
+
+def favors(bag):
+    return {("blind" if name else "favor", name, ""): amount for name, amount in bag.items() if amount}
 
 
 def drawn(pot, amount):
@@ -80,14 +81,17 @@ class Pool:
             return 0 if back else min(paid, cost), gone
         return 0 if held <= 0 else cost if units >= held else share(cost, units, held), gone
 
-    def send(self, name, units):
+    def send(self, name, units, own):
         stays, held = max(0, self.units - units), self.units
         bare = {key: amount for key, amount in self.tags.items() if key[:2] == ("bare", name)}
-        rest = {key: amount for key, amount in self.tags.items() if key not in bare}
+        rest = {key: amount for key, amount in self.tags.items() if key[0] == "bare" and key not in bare}
+        marks = {key: amount for key, amount in self.tags.items() if key[0] != "bare"}
         every = sum(bare.values())
         taken(bare, every - stays, every)
         taken(rest, units, held)
-        self.units, self.tags = stays, {**bare, **rest}
+        added(marks, own or {}, -1)
+        self.units, self.tags = stays, {**bare, **rest, **(marks if stays else {})}
+        return {} if stays or own is None else marks
 
     def add(self, units, parts, tags):
         self.units += units
@@ -174,6 +178,23 @@ class Deck:
                     sums[m.a, m.b] += m.amount
         rows = [Row(*first[ends], units - sums.get(ends[::-1], 0)) for ends, units in list(sums.items())]
         return sorted((row for row in rows if row.amount > 0), key=lambda row: (row.at, row.index))
+
+    def came_with(self, lead, sent, stands):
+        same = lambda x: any((x.a, x.b) == (row.move.a, row.move.b) for row in sent)
+        mine = [(e, i) for e in self.linked(lead) for i, x in enumerate(e.moves) if same(x) and (e.id, i) in self.gifts]
+        out = {}
+        for e, i in mine:
+            added(out, favors(self.gifts[e.id, i]) if stands(e, i) else {})
+        return out if mine else None
+
+    def brought(self, start, item):
+        out, units = {}, 0
+        for e in self.close.booked(start):
+            for i, m in enumerate(e.moves):
+                thing, some = goes(m)
+                units -= some if thing == item else 0
+                added(out, favors(self.gifts.get((e.id, i), {})) if thing == item and some < 0 else {})
+        return out, units
 
     def steps(self, lead, row, stands):
         out = []
@@ -345,8 +366,7 @@ class Run:
             for e in deck.linked(lead):
                 for i, x in enumerate(e.moves):
                     if (x.a, x.b) == (m.a, m.b) and self.stands(e, i):
-                        for name, given in deck.gifts.get((e.id, i), {}).items():
-                            added(tags, {("blind" if name else "favor", name, owner): given} if given else {})
+                        added(tags, favors(deck.gifts.get((e.id, i), {})))
         if not self.books and stood:
             self.came[key] = stood["home"], dict(parts), dict(tags)
         return units, booked, parts, tags
@@ -358,7 +378,7 @@ class Run:
         self.pools[home].fed |= whole and any(mark == "bare" for mark, _, _ in tags)
         moved = {}
         for (mark, name, who), amount in tags.items():
-            added(moved, {(mark, name, owner or who): amount})
+            added(moved, {(mark, name, owner or who if mark == "bare" else who): amount})
         self.pools[home].add(units, {owner: sum(parts.values())} if owner else parts, moved)
 
     def sorted_out(self, rows):
@@ -387,12 +407,10 @@ class Run:
             units -= row.amount
         self.pools[home].add(0, pot.parts, tags)
         self.fix(home, fixed, legs)
-        if sent:
-            pool = self.pools[home]
-            pool.units = max(0, pool.units - amounts(sent))
-            pool.tags = pool.tags if pool.units else {}
         for leg in legs:
             self.land(lead, *leg, None)
+        if sent:
+            self.legs[sent[0][:3:2]] = Leg(sent[0], 0, 0, {}, self.pools[home].send(home[1], amounts(sent), self.deck.came_with(lead, sent, self.stands)))
 
     def fix(self, home, fixed, legs):
         pool = self.pools[home]
@@ -426,14 +444,14 @@ class Run:
         drawn(pool.pot, gone)
         parts = drawn(pool.pot, whole - gone)
         self.short += max(0, row.back - pool.units)
-        pool.send(row.home[1], row.back)
+        rest = pool.send(row.home[1], row.back, row.own)
         ready = min(units, pool.units)
         tags = taken(pool.tags, ready, pool.units)
         pool.units -= ready
         added(tags, {("bare", row.home[1], ""): units - ready} if units > ready else {})
         self.short += units - ready
         keys = [Row(-1 - 3 * row.key - k, None, 0, None, 0) for k in range(3)]
-        for key, leg in zip(keys, (Leg(keys[0], 0, gone, {}, {}), Leg(keys[1], 0, whole - gone, dict(parts), {}), Leg(keys[2], 0, 0, {}, dict(tags)))):
+        for key, leg in zip(keys, (Leg(keys[0], 0, gone, {}, rest), Leg(keys[1], 0, whole - gone, dict(parts), {}), Leg(keys[2], 0, 0, {}, dict(tags)))):
             self.legs[key[:3:2]] = leg
         for key, c, some, cost, own in ((keys[1], row.cells[0], 0, parts, {}), (keys[2], row.cells[1], units, {}, tags)):
             pot = Pot()
@@ -471,8 +489,7 @@ class Run:
         if sent:
             drawn(pool.pot, now)
             self.short += max(0, back - pool.units)
-            pool.send(home[1], back)
-            self.legs[sent[0][:3:2]] = Leg(sent[0], before, now, {}, {})
+            self.legs[sent[0][:3:2]] = Leg(sent[0], before, now, {}, pool.send(home[1], back, self.deck.came_with(lead, sent, self.stands)))
             left, less = max(0, before - amounts(over) - amounts(fixed)), []
             for row in paid:
                 cut = min(left, row.amount) if of(row.move.b).code in ("expense:aid", "equity:distributed") else 0

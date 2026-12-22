@@ -73,6 +73,7 @@ pub struct Sent {
     pub units: i128,
     pub price: i128,
     pub paid: i128,
+    pub backs: Vec<Back>,
 }
 
 #[derive(Default)]
@@ -343,7 +344,7 @@ impl Lanes {
                         let own = kept.get(i).copied().unwrap_or((0, 0));
                         let found = self.look(f, moved, &mut open, *i, deal.units - own.0);
                         let (units, price, paid) = self.give(&mut open, *i, &found, own);
-                        if !deal.plant && (units, price) != self.sends.get(i).copied().unwrap_or((0, 0)) { out.sent.push(Sent { by: *i, units, price, paid }); }
+                        if !deal.plant && (units, price) != self.sends.get(i).copied().unwrap_or((0, 0)) { out.sent.push(Sent { by: *i, units, price, paid, backs: found }); }
                         continue;
                     }
                     let (own, told, fixed) = (held.remove(i).unwrap_or_default(), self.told(*i), self.fixed.contains(i));

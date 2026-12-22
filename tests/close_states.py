@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_deals import THINGS, Deal, waiver
+from close_deals import THINGS, Deal, sent_in
 from close_reference import CHART, earning, ends, of, share, sort_key
 from close_rounds import Case, Rounds, World
 
@@ -53,7 +53,7 @@ class States:
                         continue
                     for v in self.orders(purpose) if whole else self.steady(purpose, place):
                         out[start, v].lost += above
-                        out[start, v].sold += above if self.pays(v) and not waiver(key) else 0
+                        out[start, v].sold += above if self.pays(v) else 0
                     if not whole and self.kind_of(party) == "related":
                         mends[start] += stays
         for (_, _, place, purpose, aside, early), row in self.favored(self.now).items():
@@ -92,6 +92,8 @@ class States:
                 sold = x.fair if self.sells(x.line) else 0
                 for v in self.orders(x.purpose) if x.whole else self.steady(x.purpose, x.place):
                     owes(x.start, v, x.fair, sold if self.pays(v) else 0, self.drawn(x.owed, x.fair))
+                for v in self.claimed_by(x):
+                    owes(x.start, v, x.amount, 0, self.drawn(x.owed, x.amount))
                 if not x.whole:
                     for v in ["earned", *(["repeats"] if self.now.repeats(x.line) else []), *(["without-friends"] if kind == "unknown" and not x.friendly else [])]:
                         owes(x.start, v, x.amount, 0, self.drawn(x.owed, x.amount))
@@ -215,7 +217,7 @@ class States:
             part = (share(min(open_, price), upto, price) if min(open_, price) else 0) - told_
             told_ += part
             for v in self.paying(purpose, place) if during else self.orders(purpose):
-                lose(v, max(above, part), max(above, part) if self.pays(v) and not waiver(key) else 0)
+                lose(v, max(above, part), max(above, part) if self.pays(v) else 0)
             if part and during:
                 for v in ["earned", *(["repeats"] if self.now.repeats(line) else []), *(["without-friends"] if self.kind_of(party) == "unknown" and not self.friendly(first) else [])]:
                     lose(v, part, 0, self.drawn(owed, part))
@@ -226,7 +228,7 @@ class States:
     def odds(self, start, time, kept):
         self.ever_sold()
         bids, out = self.ever_bids.given_back(start), []
-        for key, (paid, units, _) in sorted(self.pieces(self.sides_of(kept))[0].items()):
+        for key, (paid, units, _) in sorted(self.pieces(self.sides_of(kept), sent_in(m for _, m in kept))[0].items()):
             deal = Deal("sold")
             deal.book(paid, units, *(bids.take(key[3], time, units, key[4], False) if units > 0 else (0, 0, 0)))
             out.append((key, max(paid, 0), deal.above()))

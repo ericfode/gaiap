@@ -3,33 +3,26 @@
 import collections
 import functools
 
-from close_deals import Favoring, upto
+from close_deals import Favoring, compared, in_parts
 from close_reference import followed, good, is_contract, is_equipment, line_at, berth, of, on_shelf, share, sort_key, word
 
 
-def in_parts(amount, weights):
-    whole, came, told = sum(weights), 0, 0
-    for weight in weights:
-        came += weight
-        total = upto(amount, came, whole)
-        yield total - told
-        told = total
+def too_much(b, part):
+    return max(0, compared(part) - part.fair) + (part.paid - compared(part) if b.kind == "related" else 0)
 
 
 class Dearly:
     @functools.lru_cache(None)
     def dears(self):
-        gifts, sellers = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+        gifts, sellers = self.unmarked(self.now), collections.defaultdict(collections.Counter)
         for b in self.purchases(self.now):
-            if b.kind in ("related", "unknown") and b.units > 0 and b.paid > 0:
-                compared = share(b.paid, b.priced, b.units)
-                above = max(0, compared - b.fair) + (b.paid - compared if b.kind == "related" else 0)
-                for (e, i, units), part in zip(b.arrivals, in_parts(above, [units for _, _, units in b.arrivals])):
-                    if above:
-                        gifts[e.id, i][b.party, b.item] += part
-                        sellers[b.party, b.item][e] += units
+            if b.kind in ("related", "unknown") and b.units > 0 and b.paid > 0 and any(too_much(b, part) for part in b.parts):
+                for e, _, units in b.arrivals:
+                    sellers[b.party, b.item][e] += units
+                for part in b.parts:
+                    self.hand(self.now, gifts, b, part, (b.party, b.item), too_much(b, part))
         rows = []
-        for thing, bag in sorted(self.still_held(gifts).items(), key=lambda x: (line_at(x[0][0]), x[0])) if gifts else ():
+        for thing, bag in sorted(self.still_held(gifts).items(), key=lambda x: (line_at(x[0][0]), x[0])) if sellers else ():
             sums = collections.Counter()
             for (party, _), amount in bag.items():
                 sums[party] += amount

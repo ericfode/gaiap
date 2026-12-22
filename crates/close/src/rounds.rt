@@ -6,10 +6,11 @@ use crate::board::{Board, NOWHERE, Scene, plus};
 use crate::follow::Follow;
 use crate::frame::{Frame, Stage, latest};
 use crate::inputs::Gifts;
-use crate::lanes::{Deal, Lanes, Seat, Turn};
-use crate::replay::{Again, Arrival, Change, Deck, Land, Mark, NO, Parting, Reach, Tags};
+use crate::lanes::{Back, Deal, Lanes, Seat, Turn};
+use crate::replay::{Again, Arrival, Change, Deck, Land, Mark, NO, Parting, Reach, Tags, tag};
 use crate::states::{Case, Finding, Held, Item, Low, freed, gain, trim};
 use crate::things::{Takes, Things, spared};
+use crate::values::signed;
 
 const STEPS: usize = 8_000_000;
 
@@ -390,6 +391,15 @@ impl<'a, 'b> Rounds<'a, 'b> {
         }
     }
 
+    fn marks(&self, item: Sym, backs: &[Back]) -> Tags {
+        let mut out = Tags::new();
+        for back in backs {
+            let (gifts, units) = self.deck.brought(self.lanes.deals[back.of].start, item);
+            for (key, amount) in gifts { tag(&mut out, key, signed(amount, back.units, units)); }
+        }
+        out
+    }
+
     fn change(&self, g: usize, turned: &[(usize, Way)]) -> (Change, Turn) {
         let f = self.deck.f;
         let mut out = Change::default();
@@ -427,7 +437,7 @@ impl<'a, 'b> Rounds<'a, 'b> {
             if home == NO { continue; }
             self.drop(deal, &mut out.drops);
             let cells = [self.deck.shelves[home], deal.cells.iter().copied().find(|cell| !f.money(*cell)).unwrap_or(NO)];
-            out.sent.entry(if deal.loose { deal.first } else { deal.start }).or_insert_with(Vec::new).push(Parting { key, home, chain: deal.start, units: deal.units, back: sent.units, price: sent.price, cells });
+            out.sent.entry(if deal.loose { deal.first } else { deal.start }).or_insert_with(Vec::new).push(Parting { key, home, chain: deal.start, units: deal.units, back: sent.units, price: sent.price, cells, own: self.marks(deal.item, &sent.backs) });
         }
         out.sort();
         (out, turn)
