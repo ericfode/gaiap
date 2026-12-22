@@ -2034,6 +2034,9 @@ class Examples(Text):
         self.has("403", f"A friend sells Lantern {units} water at Aurora for {paid} cr. Vega asks {here} cr there, and somebody asks {far} cr at the far Quarry. "
                  f"The friend gave {units} × {here} − {paid} = {units * here - paid} cr. Beside the price of the Quarry it would look like {units} × {far} − {paid} = {units * far - paid} cr, "
                  "but somebody would have to fetch that water.")
+        covered = min(4, units)
+        self.has("403", f"If Vega had only {covered}, the other {units - covered} would take the far price: {covered} × {here} + {units - covered} × {far} − {paid} = "
+                 f'{covered * here + (units - covered) * far - paid} cr, and the report says "at least".')
 
     def test_404_two_prices(self):
         cost, renewed, between = 960, 1200, 1100

@@ -803,7 +803,7 @@ class Reports(Books):
         self.settles("D44", [self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], [str(-cr(10)), -cr(10)])
 
     def test_607_a_favor_beside_a_cheaper_place(self):
-        self.says(403, "For a purchase, the asks at its place, and those of other places only if it has none", "The friend gave 10 × 6 − 10 = 50 cr.")
+        self.says(403, "For a purchase, the asks at its place first, and those of other places for the units that are left", "The friend gave 10 × 6 − 10 = 50 cr.")
         self.assertEqual(self.favor("pilot-5", far=[2]), "pays")
         self.settles("D52", [self.favor("pilot-5", 6, far=[2]), self.answer("pays:purpose:guest-water")["low"], self.net("withoutFriends")], ["unknown", str(-cr(10)), -cr(10)])
 

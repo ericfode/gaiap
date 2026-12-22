@@ -511,7 +511,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D49 | The ships that nobody flies, `flow` | A leak of their own | Not asked about. The journal names the ship of a trip since `book` 097b50d | [607], [108] | settled, needs code |
 | D50 | A payment to the officer who answers for it, `flow` | Asked about under "past its authority" | Not asked about | [1003], [607] | settled, needs code |
 | D51 | A goal beside the result of the period before, `flow` | Printed for as many days | `--compare` sets two reports beside each other. The report on one period says nothing about the one before | [1001] | settled, needs code |
-| D52 | The price beside a friend's cheap offer, `close` and `flow` | The ask at the place of the purchase. Those of other places only if it has none | The cheapest ask of any place | [403], [607] | settled, needs code |
+| D52 | The price beside a friend's cheap offer, `close` and `flow` | The asks at the place of the purchase first, then those of other places | The cheapest ask of any place | [403], [607] | settled, needs code |
 | D53 | Stock for sale at the close, `close` | The bids less fee, tax and the way. What nobody knows is left out, and the report says "at most" | It compares the bids as they stand and says nothing | [306], [403] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary

@@ -1253,7 +1253,7 @@ flowchart TD
 |---|---|---|
 | [403.1] | Sharing one amount over several things | Bids at any place. For things that were bought, asks at any place. The way is left out, because everything would travel together |
 | [306] | Write-down of sale stock | Bids at any place |
-| [317], [504], [602], [607] | What a friend's price should have been | For a sale, the bids at its place. For a purchase, the asks at its place, and those of other places only if it has none |
+| [317], [504], [602], [607] | What a friend's price should have been | For a sale, the bids at its place. For a purchase, the asks at its place first, and those of other places for the units that are left |
 | [404] | What the next unit costs | Asks at the place |
 | [503], [505] | Pricing the plan | Asks at the place of the step |
 | [607] | Goods that were dear to make or fetch | Asks at the place |
@@ -1261,7 +1261,7 @@ flowchart TD
 
 > **Example.** Lantern needs 5 water. The asks are 3 at 12 cr from a game station, 10 at 14 cr from Vega and 50 at 9 cr from a pilot on Lantern's roster. The price of five is 3 × 12 + 2 × 14 = 64 cr. The cheap offer is printed as a friend's price and does not count.
 
-> **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water.
+> **Example, two places.** A friend sells Lantern 10 water at Aurora for 10 cr. Vega asks 6 cr there, and somebody asks 2 cr at the far Quarry. The friend gave 10 × 6 − 10 = 50 cr. Beside the price of the Quarry it would look like 10 × 2 − 10 = 10 cr, but somebody would have to fetch that water. If Vega had only 4, the other 6 would take the far price: 4 × 6 + 6 × 2 − 10 = 26 cr, and the report says "at least".
 
 > **Example, three small trades.** Three pairs of unknown parties traded one plate each this week. One of these parties now bids for 1,000 plates. The bid counts for 3.
 
