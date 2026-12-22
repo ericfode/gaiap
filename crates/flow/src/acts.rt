@@ -39,7 +39,7 @@ pub fn near(amount: i128, by: i128) -> Option<i128> {
     Some(if amount < 0 { -size } else { size })
 }
 
-fn maybe(amount: Option<i128>) -> J { match amount { Some(value) => big(value), None => J::Null } }
+pub fn maybe(amount: Option<i128>) -> J { match amount { Some(value) => big(value), None => J::Null } }
 
 pub fn aims(scope: &Scope, purpose: Option<&Purpose>, whole: &Whole) -> Vec<Aimed> {
     let Some(purpose) = purpose else { return Vec::new() };

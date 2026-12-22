@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::write::big;
 use wire::{J, R, obj, parse, s};
-use crate::acts::near;
+use crate::acts::{maybe, near};
 use crate::totals::Check;
 
 const PARTS: [&str; 9] = ["restated", "started", "stopped", "regrouped", "quantity", "mix", "place", "price", "cost"];
@@ -52,6 +52,13 @@ struct Parts {
     amounts: BTreeMap<(usize, String), i128>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Lot {
+    units: i128,
+    cost: i128,
+    time: i128,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Steps {
     quantity: i128,
@@ -65,6 +72,12 @@ struct Change<'a> {
     after: i128,
     parts: Parts,
     lines: Vec<J>,
+}
+
+impl Lot {
+    fn row(&self) -> J {
+        obj(vec![("amount", big(self.units)), ("cost", big(self.cost)), ("timeMs", big(self.time)), ("costPerUnit", maybe(near(self.cost, self.units))), ("timePerUnit", maybe(near(self.time, self.units)))])
+    }
 }
 
 impl Relation {
@@ -166,6 +179,8 @@ fn word<'a>(row: &'a J, key: &str) -> R<&'a str> {
 
 fn or(text: &str) -> J { if text.is_empty() { J::Null } else { s(text) } }
 
+fn told(amount: i128, hidden: bool) -> J { if hidden { J::Null } else { big(amount) } }
+
 fn scaled(value: i128, times: i128, over: i128) -> R<i128> {
     let (times, over) = if over < 0 { (-times, -over) } else { (times, over) };
     value.checked_mul(times).and_then(|product| near(product, over)).ok_or_else(|| "The amounts are too large to split".to_string())
@@ -259,9 +274,10 @@ fn purpose<'a>(a: &Page<'a>, b: &Page<'a>, relation: Relation, id: &'a str) -> R
         } else { own.add(&if name.word.is_empty() { format!("other:{}", name.line) } else { format!("other:{}:{}", name.line, name.word) }, moved); }
         parts.join(&own);
         if moved == 0 && x.units == y.units { continue; }
-        rows.push(obj(vec![("side", s(SIDES[name.side])), ("line", s(name.line)), ("word", or(name.word)), ("item", or(name.item)), ("before", big(x.amount)), ("after", big(y.amount)),
+        let (hid, hides) = (from.is_none() && old.folded[name.side], to.is_none() && new.folded[name.side]);
+        rows.push(obj(vec![("side", s(SIDES[name.side])), ("line", s(name.line)), ("word", or(name.word)), ("item", or(name.item)), ("before", told(x.amount, hid)), ("after", told(y.amount, hides)),
             ("effect", big(moved)), ("native", if x.unit.is_empty() && y.unit.is_empty() { J::Null } else { obj(vec![("unit", s(if x.unit.is_empty() { y.unit } else { x.unit })),
-                ("before", big(x.units)), ("after", big(y.units))]) }), ("parts", own.show())]));
+                ("before", told(x.units, hid)), ("after", told(y.units, hides))]) }), ("parts", own.show())]));
     }
     let shift = mix(&steps)?;
     parts.add("quantity", -shift);
@@ -334,53 +350,96 @@ fn shown<'a>(a: &Page<'a>, b: &Page<'a>, change: Change<'a>, wholes: &BTreeMap<&
     row.push(("lines", J::Arr(change.lines)));
     row.push(("native", native(x, y)?));
     row.push(("made", made(x, y)?));
+    row.push(("folded", hidden(x, y)?));
     Ok(obj(row))
 }
 
+fn folded(page: Option<&J>, list: &str, money: bool) -> R<bool> {
+    let Some(row) = page else { return Ok(false) };
+    for line in row.at(list)?.list()? {
+        if word(line, "nature")? == "rest" && (word(line, "unit")? == "cr") == money { return Ok(true); }
+    }
+    Ok(false)
+}
+
+fn hidden(x: Option<&J>, y: Option<&J>) -> R<J> {
+    let mut out = Vec::new();
+    for list in SIDES.into_iter().chain(["made"]) {
+        let mut cut = false;
+        for page in [x, y] { cut |= folded(page, list, true)? || folded(page, list, false)?; }
+        if cut { out.push(s(list)); }
+    }
+    if merges(x)? || merges(y)? { out.push(s("places")); }
+    Ok(J::Arr(out))
+}
+
+fn merges(page: Option<&J>) -> R<bool> {
+    let Some(row) = page else { return Ok(false) };
+    for side in SIDES {
+        for line in row.at(side)?.list()? {
+            let Some(places) = line.get("places") else { continue };
+            if !places.is_null() && places.list()?.iter().any(|spot| spot.get("merged").is_some()) { return Ok(true); }
+        }
+    }
+    Ok(false)
+}
+
 fn native(x: Option<&J>, y: Option<&J>) -> R<J> {
-    let mut sums: BTreeMap<(usize, &str, &str, &str), (i128, i128)> = BTreeMap::new();
-    for (page, first) in [(x, true), (y, false)] {
+    let mut sums: BTreeMap<(usize, &str, &str, &str), [Option<i128>; 2]> = BTreeMap::new();
+    let mut hides = [[false; 4]; 2];
+    for (at, page) in [x, y].into_iter().enumerate() {
         let Some(row) = page else { continue };
         for side in 0..SIDES.len() {
+            hides[at][side] = folded(page, SIDES[side], false)?;
             for line in row.at(SIDES[side])?.list()? {
                 if line.at("unit")?.is_null() || word(line, "unit")? == "cr" { continue; }
                 let item = match line.get("item") { Some(value) if !value.is_null() => value.text()?, _ => "" };
-                let slot = sums.entry((side, word(line, "nature")?, word(line, "unit")?, item)).or_insert((0, 0));
-                if first { slot.0 += num(line, "amount")?; } else { slot.1 += num(line, "amount")?; }
+                let slot = sums.entry((side, word(line, "nature")?, word(line, "unit")?, item)).or_insert([None; 2]);
+                *slot[at].get_or_insert(0) += num(line, "amount")?;
             }
         }
     }
-    Ok(J::Arr(sums.iter().filter(|row| row.1.0 != row.1.1).map(|((side, nature, unit, item), (before, after))| obj(vec![("side", s(SIDES[*side])),
-        ("nature", s(nature)), ("unit", s(unit)), ("item", or(item)), ("before", big(*before)), ("after", big(*after)), ("change", big(after - before))])).collect()))
-}
-
-fn made(x: Option<&J>, y: Option<&J>) -> R<J> {
-    let mut sums: BTreeMap<(&str, &str), [(i128, i128, i128); 2]> = BTreeMap::new();
-    for (at, page) in [x, y].into_iter().enumerate() {
-        let Some(row) = page else { continue };
-        for line in row.at("made")?.list()? {
-            if word(line, "nature")? == "rest" { continue; }
-            let slot = sums.entry((word(line, "nature")?, word(line, "unit")?)).or_insert([(0, 0, 0); 2]);
-            slot[at] = (num(line, "amount")?, num(line, "cost")?, num(line, "timeMs")?);
-        }
-    }
     let mut out = Vec::new();
-    for ((nature, unit), [old, new]) in sums {
-        if old == new { continue; }
-        let mut parts = Parts::default();
-        if old.0 > 0 && new.0 > 0 {
-            let quantity = scaled(old.1, new.0 - old.0, old.0)?;
-            parts.add("quantity", quantity);
-            parts.add("cost", new.1 - old.1 - quantity);
-        } else { parts.add(if old.0 > 0 { "stopped" } else { "started" }, new.1 - old.1); }
-        let show = |sum: (i128, i128, i128)| obj(vec![("amount", big(sum.0)), ("cost", big(sum.1)), ("timeMs", big(sum.2)),
-            ("costPerUnit", each(sum.1, sum.0)), ("timePerUnit", each(sum.2, sum.0))]);
-        out.push(obj(vec![("nature", s(nature)), ("unit", s(unit)), ("before", show(old)), ("after", show(new)), ("change", big(new.1 - old.1)), ("parts", parts.show())]));
+    for ((side, nature, unit, item), amounts) in sums {
+        let known = |at: usize| if amounts[at].is_none() && hides[at][side] { None } else { Some(amounts[at].unwrap_or(0)) };
+        let (before, after) = (known(0), known(1));
+        if before == after { continue; }
+        out.push(obj(vec![("side", s(SIDES[side])), ("nature", s(nature)), ("unit", s(unit)), ("item", or(item)), ("before", maybe(before)), ("after", maybe(after)),
+            ("change", maybe(before.zip(after).map(|(before, after)| after - before)))]));
     }
     Ok(J::Arr(out))
 }
 
-fn each(amount: i128, by: i128) -> J { match near(amount, by) { Some(value) => big(value), None => J::Null } }
+fn made(x: Option<&J>, y: Option<&J>) -> R<J> {
+    let mut sums: BTreeMap<(&str, &str), [Option<Lot>; 2]> = BTreeMap::new();
+    let mut hides = [false; 2];
+    for (at, page) in [x, y].into_iter().enumerate() {
+        let Some(row) = page else { continue };
+        for line in row.at("made")?.list()? {
+            if word(line, "nature")? == "rest" { hides[at] = true; continue; }
+            let slot = sums.entry((word(line, "nature")?, word(line, "unit")?)).or_insert([None; 2]);
+            slot[at] = Some(Lot { units: num(line, "amount")?, cost: num(line, "cost")?, time: num(line, "timeMs")? });
+        }
+    }
+    let mut out = Vec::new();
+    for ((nature, unit), lots) in sums {
+        let known = |at: usize| if lots[at].is_none() && hides[at] { None } else { Some(lots[at].unwrap_or(Lot { units: 0, cost: 0, time: 0 })) };
+        let (old, new) = (known(0), known(1));
+        if old == new { continue; }
+        let mut parts = Parts::default();
+        if let (Some(old), Some(new)) = (old, new) {
+            if old.units > 0 && new.units > 0 {
+                let quantity = scaled(old.cost, new.units - old.units, old.units)?;
+                parts.add("quantity", quantity);
+                parts.add("cost", new.cost - old.cost - quantity);
+            } else { parts.add(if old.units > 0 { "stopped" } else { "started" }, new.cost - old.cost); }
+        }
+        let show = |lot: Option<Lot>| match lot { Some(lot) => lot.row(), None => J::Null };
+        out.push(obj(vec![("nature", s(nature)), ("unit", s(unit)), ("before", show(old)), ("after", show(new)),
+            ("change", maybe(old.zip(new).map(|(old, new)| new.cost - old.cost))), ("parts", parts.show())]));
+    }
+    Ok(J::Arr(out))
+}
 
 fn totals(a: &Page, b: &Page, list: &str, key: &'static str) -> R<J> {
     let mut sums: BTreeMap<(&str, &str, &str), (i128, i128)> = BTreeMap::new();
@@ -429,9 +488,8 @@ fn cuts(a: &Page, b: &Page) -> R<J> {
         let mut rows: Vec<(&str, Option<i128>, Option<i128>)> = ids.iter().map(|id| (*id, known(&old, less, id), known(&new, more, id))).filter(|row| row.1 != row.2).collect();
         let size = |row: &(&str, Option<i128>, Option<i128>)| row.1.zip(row.2).map(|(before, after)| (after - before).abs());
         rows.sort_by(|x, y| (size(y).is_some(), size(y), x.0).cmp(&(size(x).is_some(), size(x), y.0)));
-        let show = |amount: Option<i128>| match amount { Some(value) => big(value), None => J::Null };
-        out.push(obj(vec![("by", s(by)), ("rows", J::Arr(rows.iter().map(|(id, before, after)| obj(vec![("id", or(id)), ("before", show(*before)), ("after", show(*after)),
-            ("change", show(before.zip(*after).map(|(before, after)| after - before)))])).collect()))]));
+                out.push(obj(vec![("by", s(by)), ("rows", J::Arr(rows.iter().map(|(id, before, after)| obj(vec![("id", or(id)), ("before", maybe(*before)), ("after", maybe(*after)),
+            ("change", maybe(before.zip(*after).map(|(before, after)| after - before)))])).collect()))]));
     }
     Ok(J::Arr(out))
 }
@@ -442,7 +500,7 @@ fn findings(a: &Page, b: &Page) -> R<J> {
     let mut short = [false; 2];
     for (at, page) in [a, b].into_iter().enumerate() {
         let rows = page.doc.at("findings")?.list()?;
-        short[at] = page.doc.at("detail")?.at("findings")?.int()? > rows.len() as i128;
+        short[at] = num(page.doc.at("detail")?, "findings")? > rows.len() as i128;
         for row in rows {
             let mut key = Vec::new();
             for name in KEYS { key.push(word(row, name)?); }
@@ -459,10 +517,9 @@ fn findings(a: &Page, b: &Page) -> R<J> {
             [None, _] => if hidden(0) { "not-listed-before" } else { "new" },
             [_, None] => if hidden(1) { "not-listed-after" } else { "gone" },
         };
-        let known = |amount: Option<i128>| match amount { Some(value) => big(value), None => J::Null };
         let mut row = vec![("status", s(status))];
         for at in 0..KEYS.len() { row.push((KEYS[at], or(key[at]))); }
-        row.extend([("way", or(key[7])), ("before", known(amounts[0])), ("after", known(amounts[1]))]);
+        row.extend([("way", or(key[7])), ("before", maybe(amounts[0])), ("after", maybe(amounts[1]))]);
         out.push(obj(row));
     }
     Ok(J::Arr(out))

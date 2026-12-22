@@ -3,7 +3,7 @@ use ledger::chart::CHART;
 use ledger::model::Sym;
 use ledger::policy::Pools;
 use ledger::write::{big, clock};
-use wire::{J, R, n, obj, s};
+use wire::{J, R, obj, s};
 use crate::acts;
 use crate::authority;
 use crate::books::Books;
@@ -93,7 +93,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
         ("cuts", cuts.list(scope, limits.rows.unwrap_or(ROWS))), ("findings", findings), ("attributed", attributed(scope, &all)),
         ("checks", J::Arr(checks.iter().map(Check::row).collect())),
         ("detail", obj([vec![("refs", limit(limits.refs)), ("rows", limit(room)), ("ends", limit(limits.ends)), ("apart", limit(limits.apart))], graph.detail,
-            vec![("origins", n(count as i128)), ("findings", n(found as i128))]].concat())),
+            vec![("origins", big(count as i128)), ("findings", big(found as i128))]].concat())),
     ]);
     Ok(obj(out))
 }

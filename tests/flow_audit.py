@@ -75,7 +75,7 @@ def nodes_balance(page):
     for side in ("in", "out"):
         passed = by([{"unit": row["unit"], "amount": row[side]} for row in page["nodes"] + unseen], "unit")
         need(settled(passed) == whole, "all nodes", side, settled(passed), "all edges", whole)
-    need(page["detail"]["nodes"]["all"] == len(nodes) + total(unseen, "nodes") and page["detail"]["nodes"]["shown"] == len(nodes), "the number of nodes", page["detail"]["nodes"])
+    need((page["detail"]["nodes"]["all"], page["detail"]["nodes"]["shown"]) == (str(len(nodes) + total(unseen, "nodes")), str(len(nodes))), "the number of nodes", page["detail"]["nodes"])
     if not page["detail"]["edges"]["rest"]:
         for key, row in nodes.items():
             need((into[key], out[key]) == (number(row["in"]), number(row["out"])), "the edges of node", row, into[key], out[key])

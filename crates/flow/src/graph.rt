@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use ledger::write::big;
-use wire::{J, n, obj, s};
+use wire::{J, obj, s};
 use crate::native::{Native, natives};
 use crate::refs::{Tally, name, time};
 use crate::roles::{Spot, role};
@@ -195,7 +195,7 @@ pub fn build(scope: &Scope, sums: &[Sums], most: usize) -> Graph {
     for (_, at) in spare.iter().take(room) { used[*at] = true; }
     let (ids, rows) = numbered(scope, &nodes, &used, true);
     let lines = printed(scope, &mut kept, &keys, &ids, true);
-    let detail = vec![("edges", obj(vec![("keeps", s(LEVELS[level])), ("shown", n(lines.len() as i128)), ("all", n(all as i128)), ("rest", J::Arr(rest))])),
+    let detail = vec![("edges", obj(vec![("keeps", s(LEVELS[level])), ("shown", big(lines.len() as i128)), ("all", big(all as i128)), ("rest", J::Arr(rest))])),
         ("nodes", unseen(scope, &nodes, &used))];
     Graph { nodes: J::Arr(rows), edges: J::Arr(lines), detail }
 }
@@ -214,7 +214,7 @@ fn unseen(scope: &Scope, nodes: &[Node], used: &[bool]) -> J {
     let cut: u64 = sums.values().map(|sum| sum.0).sum();
     let rest = sums.iter().map(|((unit, role), (count, row))| obj(vec![("unit", s(unit)), ("role", s(role)), ("nodes", big(*count as i128)),
         ("in", big(row[0])), ("out", big(row[1])), ("opening", big(row[2])), ("closing", big(row[3]))])).collect();
-    obj(vec![("shown", n(shown as i128)), ("all", n(shown as i128 + cut as i128)), ("rest", J::Arr(rest))])
+    obj(vec![("shown", big(shown as i128)), ("all", big(shown as i128 + cut as i128)), ("rest", J::Arr(rest))])
 }
 
 pub fn path(scope: &Scope, flows: &[Flow], most: usize) -> (J, J) {

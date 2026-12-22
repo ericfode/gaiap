@@ -793,7 +793,7 @@ class Sizes(Case):
             shown, rest = amounts(page["edges"], "unit"), amounts(page["detail"]["edges"]["rest"], "unit")
             self.assertEqual({unit: shown.get(unit, 0) + rest.get(unit, 0) for unit in {*shown, *rest}}, amounts(full["edges"], "unit"))
             self.assertLessEqual(max(len(page["edges"]), len(page["findings"])), int(most))
-            self.assertEqual((page["detail"]["findings"], page["detail"]["refs"]), (len(full["findings"]), most))
+            self.assertEqual((page["detail"]["findings"], page["detail"]["refs"]), (str(len(full["findings"])), most))
             self.assertEqual(amounts(page["origins"], "unit"), amounts(full["origins"], "unit"))
             self.assertLessEqual(max(len(row["entries"]) for row in page["edges"] + page["origins"] + page["ends"] + page["findings"]), int(most))
             for key in ("sources", "ends"):
@@ -918,6 +918,45 @@ class Random(Case):
             self.assertEqual(amounts(follow("--end", "sold", "--purpose", name)["backward"]["origins"], "id"), ended(lambda row, one: one["end"] == "sold" and one["purpose"] == name), name)
             held = amounts([row for row in follow("--end", "held", "--purpose", name)["backward"]["origins"] if "merged" not in row], "id")
             self.assertEqual(held, ended(lambda row, one: one["end"] == "held" and row["origin"]["purpose"] == name), name)
+
+    def told(self, page, by):
+        out = {}
+        for row in page["purposes"]:
+            for side in ("back", "in", "lost", "unexplained"):
+                for line in row[side]:
+                    key = (row["id"], side, line["nature"], line["unit"], line.get("word") if line["unit"] == "cr" else None, line.get("item"))
+                    out[key] = out.get(key, 0) + int(line["amount"])
+            for line in row["made"]:
+                out[row["id"], "made", line["nature"], line["unit"]] = tuple(int(line[key]) for key in ("amount", "cost", "timeMs"))
+        for cut in page["cuts"]:
+            for row in cut["rows"]:
+                out[cut["by"], row["id"]] = int(row["result"])
+        return out
+
+    def test_what_a_cut_report_hides_is_unknown_and_never_zero(self):
+        hidden = 0
+        for seed in range(740, 765):
+            with self.subTest(seed):
+                journal, rules = book(seed)
+                period = lambda start, stop: {**rules, "period": {"fromMs": str(start * HOURS), "toMs": str(stop * HOURS), "knownByMs": str(200 * HOURS)}}
+                files = [self.files(journal, period(start, stop)) for start, stop in ((0, 40), (40, 100))]
+                whole = [self.told(json.loads(answer(*pair, "--rows", "all")), None) for pair in files]
+                page = json.loads(answer("--compare", *(self.write("page.json", answer(*pair, "--rows", "2", "--findings", "3")) for pair in files)))
+                self.assertEqual(of(page["checks"], holds=False), [])
+                said = [((row["id"], line["side"], line["line"], "cr", line["word"], line["item"]), line["before"], line["after"], 0) for row in page["purposes"] for line in row["lines"]]
+                said += [((row["id"], line["side"], line["nature"], line["unit"], None, line["item"]), line["before"], line["after"], 0) for row in page["purposes"] for line in row["native"]]
+                said += [((row["id"], "made", line["nature"], line["unit"]), line["before"], line["after"], (0, 0, 0)) for row in page["purposes"] for line in row["made"]]
+                said += [((cut["by"], row["id"]), row["before"], row["after"], 0) for cut in page["cuts"] for row in cut["rows"]]
+                for key, *amounts, none in said:
+                    if "rest" in key:
+                        continue
+                    for at, amount in enumerate(amounts):
+                        if amount is None:
+                            hidden += 1
+                            continue
+                        amount = tuple(int(amount[name]) for name in ("amount", "cost", "timeMs")) if isinstance(amount, dict) else int(amount)
+                        self.assertEqual(amount, whole[at].get(key, none), (key, at))
+        self.assertGreater(hidden, 50)
 
     def test_two_halves_of_random_books_can_be_compared(self):
         for seed in range(700, 725):
