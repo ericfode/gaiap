@@ -336,7 +336,7 @@ impl<'a> Facts<'a, '_> {
 
     pub fn kinds(&self) -> BTreeMap<Sym, &'a str> {
         let mut out = BTreeMap::new();
-        for key in self.tanks.keys.iter().filter(|key| !key.lot.is_none() && (key.spot == Spot::Plant || CHART[key.class].code == "held:service")) { out.entry(key.lot).or_insert(key.item); }
+        for key in self.tanks.keys.iter().filter(|key| !key.lot.is_none() && !key.item.is_empty() && (key.spot == Spot::Plant || CHART[key.class].code == "held:service")) { out.entry(key.lot).or_insert(key.item); }
         out
     }
 
@@ -487,7 +487,9 @@ impl<'a> Facts<'a, '_> {
             if CHART[key.class].code != "held:service" || pot.total == 0 || !self.scope.text(key.unit).starts_with("item:") { continue; }
             let trip = trips.get(&key.lot).copied().unwrap_or_default();
             let last = self.labels.shelves[tank].last.max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0));
-            let (place, job) = (self.named(key.place), pot.parts.first().and_then(|part| self.named(self.labels.label(part.0).owner)));
+            let mut holds = BTreeMap::new();
+            for (colour, amount) in &pot.parts { *holds.entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
+            let (place, job) = (self.named(key.place), self.most(&holds));
             let kind = kinds.get(&key.lot).copied().unwrap_or(key.item);
             let row = rows.entry(whole(key)).or_insert_with(|| (0, Asset { id: self.scope.text(key.lot).to_string(), kind: kind.to_string(), place: place.clone(), cost: costs.get(&whole(key)).copied().unwrap_or(0),
                 job: job.clone(), trip: trip.0.and_then(|row| self.named(row.1)), since: 0, last: String::new(), worked: worked.get(&key.lot).copied().unwrap_or(0).max(0) as u64 }));

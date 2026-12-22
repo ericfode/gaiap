@@ -172,11 +172,13 @@ impl<'a> Scope<'a> {
                 if !(mark && WORKS.contains(&word)) && !gathers { continue; }
                 let job = self.whose(&entry, m);
                 let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), first: rank, last: rank, marked: false });
-                work.last = rank;
                 if mark { (work.kind, work.marked, work.ended) = (word, true, if opens { None } else { Some(time) }); }
-                else if !work.marked { work.ended = Some(time); }
                 work.job = work.job.or(job);
             }
+        }
+        for m in &entry.moves {
+            let lot = self.lot(&entry, m);
+            if let Some(work) = self.works.get_mut(&lot) { (work.last, work.ended) = (rank, if work.marked { work.ended } else { Some(time) }); }
         }
         if ship.is_none() { return; }
         if let Some(work) = self.works.get_mut(&entry.at.lot) { work.ship = ship; }

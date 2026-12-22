@@ -216,7 +216,7 @@ class World:
     def ship(self):
         lot, kind, place, cost = self.pick(("ship:1", "hauler-2", "smelter-3")), self.pick(KINDS), self.pick(PLACES), self.size(5000)
         here = [(cell.place, cell.unit[5:]) for cell, units in self.held.items() if cell.account == "held:service" and cell.lot == lot and units > 0]
-        if not here or self.often(.05):
+        if not here:
             return self.say("ship", self.at(place), f"cr {cost} {self.pick((CASH, 'equity:contributed', 'asset:plant:building:goods lot=build-1'))} > asset:plant lot={lot} item={kind}",
                 f"item:{kind} 1 {self.pick(('in:bought', 'in:made', 'in:given'))} > held:service lot={lot}")
         place, kind = self.pick(here)

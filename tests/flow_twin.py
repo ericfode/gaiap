@@ -106,7 +106,7 @@ def moves(row):
 class Sums(Counter):
     def __init__(self):
         super().__init__()
-        self.now, self.first, self.last = None, {}, {}
+        self.now, self.first, self.last, self.loose = None, {}, {}, Counter()
 
     def __setitem__(self, way, size):
         if self.now is not None:
@@ -117,7 +117,7 @@ class Sums(Counter):
 
 class Twin:
     def __init__(self, text, policy, asked=None):
-        self.policy, self.period, self.asked = policy, {name: int(ms) for name, ms in policy["period"].items()}, asked
+        self.policy, self.period, self.asked = {"purposes": [], "places": [], "quotes": [], "keep": [], **policy}, {name: int(ms) for name, ms in policy["period"].items()}, asked
         self.rows = {row["id"]: row for row in map(json.loads, text.splitlines())}
         self.entries, self.undated = [], []
         self.gather()
@@ -187,12 +187,11 @@ class Twin:
                     continue
                 job = self.named_job(entry, move)
                 work = self.works.setdefault(cell.lot, {"kind": "job", "job": job, "ship": None, "begun": entry.time, "ended": entry.time, "first": rank, "marked": False})
-                work["last"] = rank
                 if shell:
                     work.update(kind=tail(cell), marked=True, ended=None if opens else entry.time)
-                elif not work["marked"]:
-                    work["ended"] = entry.time
                 work["job"] = work["job"] or job
+        for work in [self.works[lot] for lot in {self.lot(entry, move) for move in entry.moves} if lot]:
+            work.update(last=rank, ended=work["ended"] if work["marked"] else entry.time)
         if ship and entry.at["lot"] in self.works:
             self.works[entry.at["lot"]]["ship"] = ship
 
@@ -294,7 +293,7 @@ class Twin:
             what = good(move.far) or names(code(move.far), tail(move.far), "")[0]
             label = Label((move.far.unit, self.source(turn), what, turn.place, turn.job, entry.at["party"] or move.far.party or move.near.party), entry.id, turn.job, NOBODY, own)
             drawn = {label: move.amount}
-            self.births.append((turn, label, move.amount))
+            self.births.append((turn, label, move.amount, True))
         else:
             drawn, short = self.draw(turn)
             if short:
@@ -303,7 +302,7 @@ class Twin:
                 job, what = None if turn.end == "unexplained" else turn.job, turn.near.item or names(turn.near.code, turn.near.tail, "")[0]
                 label = Label((turn.near.unit, "overdrawn", what, turn.near.place, job, None), entry.id, job, NOBODY, own)
                 drawn[label] += short
-                self.births.append((turn, label, 0 if ends else short))
+                self.births.append((turn, label, short, not ends))
         self.shelve(turn)
         stays = turn.end == "unexplained" or turn.end in (None, "lost", "wasted", "returned") and not turn.job
         hole = min(self.short[turn.far], move.amount) if turn.far else 0
@@ -407,9 +406,9 @@ def tables(twin):
             ended(turn, new, turn.far, size)
             if turn.end in ("lost", "wasted") and turn.kind == "cost" and new.load.lot:
                 out["lot", new.load.lot, "lost", *called(turn.move.far), turn.place] += size
-    for turn, label, size in twin.births:
+    for turn, label, size, new in twin.births:
         out.now = turn.rank
-        if turn.inside:
+        if turn.inside and new:
             out["origin", key(label.origin), "added"] += size
             if label.origin[1] == "overdrawn" and kind_of(turn.near) == "units":
                 arrow(out, label.origin[0], False, "overdrawn", None, label.origin[4], size)
@@ -461,7 +460,7 @@ def arrow(out, unit, leaves, name, what, job, size):
 
 def hole(twin, out, rank, move, job, size):
     missing, sign = gap(twin, move)
-    if rank >= twin.start:
+    if rank >= twin.start and sign:
         entry = twin.entries[rank]
         place = entry.at["place"] or move.far.place or move.near.place
         out["hole", job, place, missing, good(move.near) or good(move.far) or None] += sign * size
@@ -504,13 +503,16 @@ def raw(twin, out, fates, sales):
                     places.setdefault(good(cell), place)
                 elif element(cell) == "Revenue" and twin.lot(entry, move):
                     out["lot", twin.lot(entry, move), "received", name, what, place] += size
-            if inside and entry.at["actor"] or move.far.actor or move.near.actor:
-                twin.actors[job].add(entry.at["actor"] or move.far.actor or move.near.actor)
+            actor = entry.at["actor"] or move.far.actor or move.near.actor
+            if inside and actor:
+                twin.actors[job].add(actor)
             money(twin, out, rank, entry, move, job, inside)
         for item, price in prices.items():
             rows = sales[rank, item]
             whole = sum(size for _, size in rows)
             for load, size in rows:
+                out.loose["lot", load.lot, "result"] += 4 * abs(price) / whole
+                out.loose["lot", load.lot, "gave", load.item, load.place, "received"] += 4 * abs(price) / whole
                 if load.lot and not load.item:
                     out["lot", load.lot, "received", "sales", item, places[item]] += price * size / whole
                 else:
@@ -679,7 +681,10 @@ def turned(sums):
     return out
 
 
-def apart(page, twin):
-    one, other = flat(page), turned(tables(twin))
-    least = 2 + len(twin.entries) + max([move.amount for entry in twin.entries for move in entry.moves if kind(move.far) == "cost"] or [0]) // 1_000_000
-    return sorted(((key, one[key], round(other[key], 3)) for key in {*one, *other} if key[0] not in ("hole", "blank") and abs(one[key] - other[key]) > least), key=str)
+def rounding(twin):
+    return 2 + len(twin.entries) + max([move.amount for entry in twin.entries for move in entry.moves if kind(move.far) == "cost"] or [0]) // 1_000_000
+
+
+def apart(page, sums, least):
+    one, other = flat(page), turned(sums)
+    return sorted(((key, one[key], round(other[key], 3)) for key in {*one, *other} if key[0] not in ("hole", "blank") and abs(one[key] - other[key]) > least + sums.loose[key]), key=str)

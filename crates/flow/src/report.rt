@@ -118,7 +118,8 @@ fn stock(row: &Stock) -> J {
 }
 
 fn asset(row: &Asset) -> J {
-    obj(vec![("id", if row.id.is_empty() { J::Null } else { s(&row.id) }), ("kind", s(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
+    let known = |text: &str| if text.is_empty() { J::Null } else { s(text) };
+    obj(vec![("id", known(&row.id)), ("kind", known(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
         ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
 }
 

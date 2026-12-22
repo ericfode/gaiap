@@ -301,8 +301,8 @@ impl<'a> Finder<'_, 'a, '_> {
             out.extend(rows.into_values().filter(|deal| deal.units > 0 && deal.amount > 0));
         }
         for batch in self.facts.labels.batches.iter().filter(|batch| !batch.item.is_empty() && batch.out.units > 0 && batch.out.cost > 0 && scope.inside(batch.rank)) {
-            out.push(Deal { bid: false, time: scope.time(batch.rank), rank: batch.rank, job: scope.works.get(&batch.lot).map(|work| work.job).unwrap_or(NONE), item: batch.item, place: batch.place,
-                units: batch.out.units, amount: batch.out.cost });
+            let Some(work) = scope.works.get(&batch.lot).filter(|work| work.ended.is_none_or(|time| time > scope.policy.period.from)) else { continue };
+            out.push(Deal { bid: false, time: scope.time(batch.rank), rank: batch.rank, job: work.job, item: batch.item, place: batch.place, units: batch.out.units, amount: batch.out.cost });
         }
         out.sort_by_key(|deal| (deal.rank, deal.item, deal.bid));
         out
