@@ -19,7 +19,7 @@ fn count(text: &str) -> R<usize> {
 }
 
 pub fn read(args: &[String]) -> R<Options> {
-    let mut limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: None, findings: 40, apart: 1000 };
+    let mut limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: None, findings: 50, apart: 1000 };
     let mut files = Vec::new();
     let mut ask = Ask::default();
     let mut asks = 0;

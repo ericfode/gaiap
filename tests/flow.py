@@ -296,7 +296,9 @@ class Leaks(Case):
         ("low-per-hour", "courier-desk", "cr"): 300, ("low-per-hour", "border-run", "cr"): 560, ("crossed-trades", None, "cr"): 200, ("no-result", "survey", "cr"): 450,
         ("goal-missed", "ferry", "cr"): 150, ("no-purpose", None, "cr"): 260, ("no-purpose", None, "ms"): 10 * HOURS, ("over-budget", "dock", "cr"): 600,
         ("over-allocated", "expansion", "cr"): 2000, ("after-close", "old-dock", "cr"): 120, ("while-paused", "outpost", "cr"): 75, ("without-authority", "new-wing", "cr"): 90,
-        ("officer-paid", "wing-b", "cr"): 100, ("closed-with-duties", "old-lease", "cr"): 330, ("idle-asset", None, "cr"): 900}
+        ("officer-paid", "wing-b", "cr"): 100, ("closed-with-duties", "old-lease", "cr"): 330, ("idle-asset", None, "cr"): 900,
+        ("only-with-help", "tea-room", "cr"): 150, ("better-as-it-was", "lens-shop", "cr"): 40 * 20 - 320, ("loss", "guard-gate", "cr"): 150, ("loss-elsewhere", "pottery", "cr"): 150,
+        ("friend-owes", "loan-desk", "cr"): 200}
     JUDGED = {
         "border-run": ("costs", "cost-exceeds-revenue", -1900), "berth-service": ("pays", "revenue-covers-cost", 1200), "guest-water": ("pays", "revenue-covers-cost", 1200),
         "far-run": ("costs", "cost-exceeds-revenue", -600), "guest-berths": ("costs", "cost-exceeds-revenue", -500), "ice-sales": ("unknown", "unpriced-input", 700),
@@ -304,14 +306,15 @@ class Leaks(Case):
         "salt-run": ("pays", "revenue-covers-cost", 100), "courier-desk": ("pays", "revenue-covers-cost", 300), "pal-trade": ("unknown", "friend-price", 300),
         "scrap-sales": ("unknown", "unknown-party", 250), "tool-shop": ("unknown", "no-evidence", 140), "snack-bar": ("pays", "revenue-covers-cost", 120),
         "map-sales": ("quiet", "nothing-used", 0), "smelting": ("unfinished", "nothing-sold-yet", 0), "crate-post": ("unfinished", "nothing-sold-yet", 0),
-        "trading": ("unknown", "unpriced-input", 2070), "station-upkeep": ("serves", "goal-reached", -640), "cold-store": ("serves", "goal-reached", 0),
+        "tea-room": ("pays", "revenue-covers-cost", 300 + 150 - 400), "lens-shop": ("pays", "revenue-covers-cost", 600 - 320 - 80), "pottery": ("unknown", "loss-elsewhere", 200 - 150),
+        "loan-desk": ("unknown", "friend-owes", 50), "trading": ("unknown", "unpriced-input", 2070 + 50 + 200 + 50 + 50), "station-upkeep": ("serves", "goal-reached", -640), "cold-store": ("serves", "goal-reached", 0),
         "workshop": ("serves", "goal-reached", -400), "ferry": ("costs", "goal-missed", -150), "home": ("serves", "goal-reached", -1190),
-        "survey": ("unknown", "no-result-recorded", -450), "guard-gate": ("unknown", "result-not-proven", 0), "dock": ("serves", "goal-reached", 0),
+        "survey": ("unknown", "no-result-recorded", -450), "guard-gate": ("unknown", "result-not-proven", -150), "dock": ("serves", "goal-reached", 0),
         "expansion": ("serves", "goal-reached", -200), "wing-a": ("unfinished", "goal-not-reached", -100), "wing-b": ("unfinished", "goal-not-reached", -100),
         "old-dock": ("serves", "goal-reached", -120), "outpost": ("unfinished", "goal-not-reached", -75), "new-wing": ("unknown", "goal-set-late", -90),
         "old-lease": ("serves", "goal-reached", -330), "unassigned": ("unknown", "no-purpose-named", -260)}
     LOWS = {"ice-sales": None, "trading": None, "pal-trade": -40, "scrap-sales": -50, "tool-shop": 0, "snack-bar": 60, "guest-water": 1060, "home": -1245, "station-upkeep": -695,
-        "unassigned": -560}
+        "pottery": 50 - 150, "loan-desk": 50 - 200, "unassigned": -560}
 
     def test_every_planted_leak_is_found_once_and_nothing_else(self):
         found = self.found(story("leaks"))
@@ -321,10 +324,11 @@ class Leaks(Case):
     def test_every_leak_names_its_entries_its_share_and_a_question(self):
         for row in story("leaks")["findings"]:
             self.assertTrue(row["entries"] and row["asks"].endswith("?") and int(row["share"]["amount"]) >= int(row["amount"]), row)
-        kinds = {row["kind"]: row for row in story("leaks")["findings"]}
+        kinds = {row["kind"]: row for row in reversed(story("leaks")["findings"])}
         self.assertEqual([kinds["loss"][key] for key in ("cause", "recovered", "entries")], ["piracy", cr("1500"), ["raid"]])
         self.assertEqual(kinds["unpriced-input"]["breakEven"], cr("14"))
-        self.assertEqual([kinds["friend-price"][key] for key in ("result", "withoutIt")], cr(["300", "-40"]))
+        margins = {"friend-price": ("300", "-40"), "only-with-help": ("50", "-100"), "better-as-it-was": ("200", "-280"), "loss-elsewhere": ("50", "-100"), "friend-owes": ("50", "-150")}
+        self.assertEqual({name: tuple(kinds[name].get(key) or kinds[name].get("withIt") for key in ("result", "withoutIt")) for name in margins}, {name: tuple(cr(list(pair))) for name, pair in margins.items()})
         self.assertEqual(kinds["unknown-party"]["parties"], [{"party": "drifter", "amount": cr("300"), "count": "1"}])
         self.assertEqual(kinds["idle-time"]["pilots"], [{"pilot": "pilot-7", "idleMs": str(28 * HOURS)}])
         self.assertEqual(kinds["goal-missed"]["goals"], [{"metric": "passengers", "amount": "12", "claimed": "0", "goal": "20"}])
@@ -338,7 +342,7 @@ class Leaks(Case):
         page = story("clean")
         self.assertEqual(page["findings"], [])
         self.assertEqual({row["verdict"] for row in page["purposes"] if row["id"] != "unassigned"} - {"pays", "serves"}, {"unfinished"})
-        self.assertEqual([self.purpose(page, name)["whole"]["result"] for name in ("trading", "home")], cr(["9800", "-2505"]))
+        self.assertEqual([self.purpose(page, name)["whole"]["result"] for name in ("trading", "home")], cr([str(9800 + 250 + 200 + 100 + 50), "-2505"]))
 
     def test_every_purpose_of_the_leaking_week_is_judged(self):
         page = story("leaks")

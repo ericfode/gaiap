@@ -1338,9 +1338,10 @@
           }
         },
         {
-          "required": [],
+          "required": ["unjudged"],
           "properties": {"kind": {"enum": ["no-purpose"]}, "unjudged": {"type": "array", "items": {"$ref": "#/$defs/name"}}, "rest": false}
         },
+        {"required": ["unit"], "properties": {"kind": {"enum": ["no-purpose"]}, "unit": {"const": "ms"}, "rest": false}},
         {
           "required": [],
           "properties": {

@@ -197,7 +197,7 @@ def week(right):
         books.add("raid", 20, "lose", f"{border} actor=pilot-1", {"cause": "piracy", "goods": [goods("plates", 40)]})
         books.add("claim", 21, "begin", f"{border} lot=claim-9 party=insurer", {"as": "claim", "claimed": text(cr(4000))})
         books.add("claim-paid", 40, "collect", f"{border} lot=claim-9 party=insurer", {"from": [money("recovery", 1500)], "to": [cash(1500)]})
-    sell("plates-sold", 60, border, "plates", 50 if right else 10, 8000 if right else 1600)
+    sell("plates-sold", 60, border, "plates", 50 if right else 10, 8000 if right else 1600, "kestrel")
 
     water = place("guest-water")
     buy("water", 30, water, "water", 100, 2000)
@@ -319,16 +319,32 @@ def week(right):
 
     pals, scrap, tools, snacks, maps = (place(name) for name in ("pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales"))
     buy("oxygen", 45, pals, "oxygen", 20, 100)
-    sell("oxygen-sold", 46, pals, "oxygen", 20, 400, "vega" if right else "pal")
+    sell("oxygen-sold", 46, pals, "oxygen", 20, 400, "kestrel" if right else "pal")
     buy("scrap", 45, scrap, "scrap", 10, 50)
-    sell("scrap-sold", 46, scrap, "scrap", 10, 300, "vega" if right else "drifter")
+    sell("scrap-sold", 46, scrap, "scrap", 10, 300, "kestrel" if right else "drifter")
     buy("tools", 45, tools, "tools", 5, 60)
-    sell("tools-sold", 46, tools, "tools", 5, 200, evidence=right)
+    sell("tools-sold", 46, tools, "tools", 5, 200, "kestrel", evidence=right)
     buy("snacks", 45, snacks, "snacks", 10, 80)
     sell("snacks-1", 47, snacks, "snacks", 5, 100, "guest", receipt="receipt-till-1")
     sell("snacks-2", 48 if right else 47, snacks, "snacks", 5, 100, "guest", receipt="receipt-till-2" if right else "receipt-till-1")
     buy("map", 90, maps, "map", 1, 30)
-    sell("map-sold", 91, maps, "map", 1, 90, sure=right)
+    sell("map-sold", 91, maps, "map", 1, 90, "kestrel", sure=right)
+
+    tea, lenses, pots, loans = place("tea-room"), place("lens-shop", "foundry"), place("pottery"), place("loan-desk")
+    buy("tea", 45, tea, "tea", 20, 400)
+    sell("tea-sold", 47, tea, "tea", 20, 500 if right else 300, "guest")
+    books.add("tea-patron", 60, "collect", f"{tea} party=kestrel", {"from": [money("support", 150)], "to": [cash(150)]})
+    buy("glass", 60, lenses, "glass", 40, 320)
+    books.add("lens-start", 61, "begin", f"{lenses} lot=lens-1", {"as": "job", "goods": [goods("glass", 40)], "from": spot("foundry")})
+    books.add("lens-fee", 61, "spend", f"{lenses} lot=lens-1 party=kestrel", {"by": [cash(80)], "into": [cost("lens-1", "fee")]})
+    books.add("lens-done", 64, "yield", f"{lenses} lot=lens-1", {"used": [goods("glass", 40)], "goods": [goods("lenses", 4)], "final": True})
+    sell("lenses-sold", 70, lenses, "lenses", 4, 600)
+    buy("pots", 45, pots, "pots", 10, 300)
+    sell("pots-sold", 48, pots, "pots", 10 if right else 5, 400 if right else 200, "guest")
+    if not right:
+        books.add("pots-gone", 50, "lose", place("guard-gate"), {"cause": "robbery", "goods": [goods("pots", 5)]})
+    books.add("loan", 70, "pay", f"{loans} party={'vega' if right else 'pal'} lot=loan-2", {"from": [cash(200)], "to": [{"as": "lent", "dueMs": text(400 * HOUR)}]})
+    books.add("loan-interest", 90, "earn", f"{loans} party=vega", {"services": [money("interest", 50)], "by": [CASH]})
 
     spend("plan-a", 50, place("wing-a"), 100, "fee")
     spend("plan-b", 51, place("wing-b"), 100, "fee", "kestrel" if right else "pilot-5")
@@ -350,7 +366,7 @@ def week(right):
     return books, policy([
         purpose("trading", None, earn, "initiative", "Everything Lantern sells"),
         *(purpose(name, "trading", earn) for name in ("border-run", "guest-water", "berth-service", "far-run", "guest-berths", "ice-sales", "panel-shop", "gear-shop",
-                                                      "salt-run", "courier-desk", "pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales")),
+                                                      "salt-run", "courier-desk", "pal-trade", "scrap-sales", "tool-shop", "snack-bar", "map-sales", "tea-room", "lens-shop", "pottery", "loan-desk")),
         purpose("smelting", "trading", earn, "order"), purpose("crate-post", "trading", earn, "order"),
         purpose("home", None, "support", "initiative", "Keeping Aurora open", [("station-days", 7)]),
         purpose("station-upkeep", "home", "support", goals=[("station-days", 7)]), purpose("cold-store", "home", "support", goals=[("cold-days", 7)]),
@@ -364,7 +380,7 @@ def week(right):
         purpose("outpost", None, "defend", "project", goals=[("watch-days", 7)], revisions=[(0, None, "active", cr(1000)), (40, None, "paused", cr(1000))]),
         purpose("new-wing", None, "build", "project", goals=[("rooms", 2)], revisions=[(80, None, "active", cr(1000))]),
         purpose("old-lease", None, "support", "project", goals=[("lease-days", 2)], revisions=[(0, None, "active", cr(1000)), (60, None, "closed", cr(1000))])],
-        quotes=[("gears", "foundry", "ask", cr(100), 50, 100), ("salt", "aurora", "ask", cr(25), 10, 55), ("oxygen", "aurora", "bid", cr(3), 100, 46)], parties=[("pal", "related"), ("pilot-5", "member")], hourly=cr(20))
+        quotes=[("gears", "foundry", "ask", cr(100), 50, 100), ("salt", "aurora", "ask", cr(25), 10, 55), ("oxygen", "aurora", "bid", cr(3), 100, 46), ("glass", "foundry", "bid", cr(5 if right else 20), 40, 60)], parties=[("pal", "related"), ("pilot-5", "member")], hourly=cr(20))
 
 
 def leaks():

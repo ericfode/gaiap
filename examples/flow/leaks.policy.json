@@ -158,6 +158,42 @@
    "revisions": []
   },
   {
+   "id": "tea-room",
+   "parent": "trading",
+   "title": "Tea room",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "lens-shop",
+   "parent": "trading",
+   "title": "Lens shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "pottery",
+   "parent": "trading",
+   "title": "Pottery",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "loan-desk",
+   "parent": "trading",
+   "title": "Loan desk",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
    "id": "smelting",
    "parent": "trading",
    "title": "Smelting",
@@ -571,6 +607,14 @@
    "price": "300",
    "depth": "100",
    "atMs": "165600000"
+  },
+  {
+   "item": "glass",
+   "place": "foundry",
+   "side": "bid",
+   "price": "2000",
+   "depth": "40",
+   "atMs": "216000000"
   }
  ],
  "baseline": null,
