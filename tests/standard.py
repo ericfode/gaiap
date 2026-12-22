@@ -2009,12 +2009,14 @@ class Examples(Text):
         self.has("602", f"They are the same if there was no such sale, but a friend asked {asked} cr for fuel that Vega sells for {fair} cr: {result} + {asked} − {fair} = {up(left[2])} cr.")
 
     def test_602_old_stock_for_a_friend(self):
-        cost, bids, price = 80, 10, 80
+        cost, bids, price, wanted = 80, 10, 80, 4
         without = lambda paid, bid: min(0, bid - cost)
         self.assertEqual([without(price, bids), without(price, 200)], [bids - cost, 0])
         self.has("602", "For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss.")
         self.has("602", f"10 plates cost {cost} cr, and bids would bring {bids} cr for them. A friend pays {price} cr. The sale brings {price} − {cost} = {price - cost} cr. "
-                 f"The third answer takes it out, but the {cost} − {bids} = {cost - bids} cr that the plates had lost stay a loss.")
+                 f"The third answer takes it out, but the {cost} − {bids} = {cost - bids} cr that the plates had lost stay a loss. "
+                 f"If others bid {bids // 10} cr each for only {wanted} of them, {wanted} × {cost // 10} − {wanted} × {bids // 10} = {wanted * cost // 10 - wanted * bids // 10} cr stay. If nobody else bids, nothing stays.")
+        self.has("602", "Units that nobody else bids for leave with all of their cost.", "If nobody else offers it, the third answer is open.")
 
     def test_602_a_cut_by_place_has_the_total_of_the_purposes(self):
         water, run, watch, loose, sales, bonus = 42, 35, 20, 11, 60, 5
@@ -2363,6 +2365,13 @@ class Examples(Text):
         self.assertTrue(all(worst(late, brings) <= cost for late in range(units + 1) for brings in range(0, 200, 10)))
         self.has("805", f"{units} crates that cost {cost} cr have been on the way for nine days, and bids would bring {bids} cr for them.",
                  f"At worst the crates cost {cost} cr, not {cost} + {cost} − {bids} = {cost + cost - bids} cr.")
+
+    def test_805_a_sale_that_nobody_can_show(self):
+        cost, price, units = 80, 200, 10
+        pays = lambda back, used: back > 0 and back >= used
+        self.assertEqual([pays(price, cost), pays(0, 0)], [True, False])
+        self.has("805", f"A shop buys {units} plates for {cost} cr and books their sale for {price} cr, without a record. The books show {price} − {cost} = {up(price - cost)} cr. "
+                 "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is unknown.")
 
     def test_805_one_receipt_twice(self):
         rent = 50

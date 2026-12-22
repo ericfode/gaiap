@@ -1727,7 +1727,7 @@ flowchart LR
 4. Without three earlier periods, use the default of the chart ([Annex B](#annex-b--the-standard-chart)) and say so.
 5. The same test holds for good news and bad news. Losses every week are a repeating cost. Support every week is repeating support, and still not a sale. Costs whose lines do not repeat are also added up, for this period and for the three before, and tested together. If they repeat together, none of them is one-time.
 6. Say how much of the revenue the game itself paid, and how much came from players ([105]).
-7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. What such a party sold to the group or brought in below the independent price costs that price.
+7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price. If nobody else offers it, the third answer is open.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
 10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
@@ -1741,7 +1741,7 @@ flowchart LR
 
 > **Example.** The result is 12 cr. Without a one-time grant of 5 cr it is 12 − 5 = 7 cr. Without the sale to a friend, 20 cr for goods that cost 6 cr, it is 12 − 20 + 6 = −2 cr. The three answers are yes, yes, no. They are the same if there was no such sale, but a friend asked 3 cr for fuel that Vega sells for 17 cr: 12 + 3 − 17 = −2 cr.
 
-> **Example, old stock for a friend.** 10 plates cost 80 cr, and bids would bring 10 cr for them. A friend pays 80 cr. The sale brings 80 − 80 = 0 cr. The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss.
+> **Example, old stock for a friend.** 10 plates cost 80 cr, and bids would bring 10 cr for them. A friend pays 80 cr. The sale brings 80 − 80 = 0 cr. The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss. If others bid 1 cr each for only 4 of them, 4 × 8 − 4 × 1 = 28 cr stay. If nobody else bids, nothing stays.
 
 | The week of [607], cut by place | Came back, cr | Used, cr | Result, cr |
 |---|---:|---:|---:|
@@ -2249,6 +2249,8 @@ The verdict changes, so 5 cr are material here.
 > **Example, nobody bids.** Lantern has 100 cr and 10 plates that cost 100 cr, and owes 150 cr. The assets are worth 100 + 100 − 150 = +50 cr more than the debts. Nobody bids for plates. At worst that stays so, 100 − 150 = −50 cr, and the answer is open.
 
 > **Example, an opening that nobody can show.** The first entry of the books names 100 cr, a hauler of 500 cr and a loan of 300 cr. No record stands behind it, and later somebody counts the 100 cr. The books show 100 + 500 − 300 = 300 cr. At worst there was no hauler, and the loan is real: 100 − 300 = −200 cr.
+
+> **Example, a sale that nobody can show.** A shop buys 10 plates for 80 cr and books their sale for 200 cr, without a record. The books show 200 − 80 = +120 cr. At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.
 
 > **Example, one receipt twice.** Lantern rents out a berth for 50 cr, payable later. A second entry books the same deal a minute later, with the same receipt. The books show 50 + 50 = 100 cr. At worst it was one deal, 100 − 50 = 50 cr.
 

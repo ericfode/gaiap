@@ -1069,10 +1069,22 @@ class Reports(Books):
         self.assertEqual([self.answer(name)["answer"] for name in ("earned", "repeats", "without-friends")], ["yes", "yes", "no"])
 
     def test_602_old_stock_for_a_friend(self):
-        self.says(602, "The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss.")
-        self.close(begins(100, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 80, party="pilot-5"), count("c", 7 * DAY, 180), quotes=[quote("plate", "bid", 1, 20, DAY), quote("plate", "ask", "1.90", 20, DAY)])
-        self.assertEqual(self.net(), 0)
-        self.settles("D05", self.net("withoutFriends"), -cr(80 - 10))
+        self.says(602, "The third answer takes it out, but the 80 − 10 = 70 cr that the plates had lost stay a loss. If others bid 1 cr each for only 4 of them, 4 × 8 − 4 × 1 = 28 cr stay. If nobody else bids, nothing stays.")
+        found = []
+        for wanted in (20, 4, 0):
+            bids = [quote("plate", "bid", 1, wanted, DAY)] if wanted else []
+            self.close(begins(100, goods("plate", 10, 80, place="aurora")), sell("s", DAY, "plate", 10, 80, party="pilot-5"), count("c", 7 * DAY, 180), quotes=[*bids, quote("plate", "ask", "1.90", 20, DAY)])
+            self.assertEqual(self.net(), 0)
+            found.append(self.net("withoutFriends"))
+        self.settles("D05", found, [-cr(80 - 10), -cr(4 * 8 - 4 * 1), 0])
+
+    def test_602_nobody_else_offers_it(self):
+        self.says(602, "If nobody else offers it, the third answer is open.")
+        found = []
+        for given in (False, True):
+            self.favor("pilot-5", given=given)
+            found.append((self.statement["result"]["withoutFriends"], *((self.answer(name)["atLow"], self.answer(name)["atHigh"]) for name in ("without-friends", "earned"))))
+        self.assertEqual(found, [(None, ("no", "yes"), ("yes", "yes"))] * 2)
 
     def test_604_changes_in_net_assets(self):
         self.says(604, "| Closing: 200 + 12 − 3 − 2 | 207 |")
@@ -1547,6 +1559,20 @@ class Reports(Books):
         told = {**sell("s", DAY, "plate", 10, 200, party="kestrel"), "evidence": []}
         self.close(begins(1000), buy("b", HOUR, "plate", 10, 80), told, count("c", 7 * DAY, 1000 - 80 + 200))
         self.settles("D91", [int(self.answer("earned")[end]) for end in ("low", "value", "high")], [0, cr(200 - 80), cr(200 - 80)])
+
+    def test_805_a_sale_that_nobody_can_show(self):
+        self.says(805, "At worst the plates are still there, and the shop used 0 cr and sold nothing. A purpose that sold nothing does not pay ([607] (6)), so the verdict is `unknown`.")
+        bought = buy("b", HOUR, "plate", 10, 80, purpose="shop")
+        sold = sell("s", DAY, "plate", 10, 200, purpose="shop")
+        rent = spend("r", DAY, "upkeep", 30, purpose="shop")
+        bare = lambda row: {**row, "evidence": []}
+        found = []
+        for rows, cashed in (([bought, sold], 120), ([rent], -30), ([bought, bare(sold)], 120), ([bare(rent)], -30)):
+            self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("shop", "standing", "earn")])
+            found.append((self.verdict("shop"), self.answer("pays:purpose:shop")["firm"]))
+        self.assertEqual(found[:2], [("pays", True), ("costs", True)])
+        self.assertEqual([verdict for verdict, _ in found[2:]], ["unknown"] * 2)
+        self.settles("E03", [firm for _, firm in found[2:]], [False] * 2)
 
     def test_203_a_count_without_a_record(self):
         self.says(203, "No answer of the game stands behind it, so the 100 cr were not checked.")
