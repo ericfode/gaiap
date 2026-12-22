@@ -17,6 +17,14 @@ pub enum Pools {
 }
 
 #[derive(Debug, Clone)]
+pub struct Limits {
+    pub fresh: u64,
+    pub idle: u64,
+    pub hourly: Option<u64>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct Goal {
     pub metric: String,
     pub amount: u64,
@@ -80,6 +88,7 @@ pub struct Policy {
     pub prior: Option<Period>,
     pub pools: Pools,
     pub materiality: u64,
+    pub limits: Limits,
     pub purposes: Vec<Purpose>,
     pub places: Vec<Place>,
     pub parties: Vec<Party>,
@@ -92,11 +101,14 @@ pub struct Policy {
 pub const AIMS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
 pub const LEVELS: [&str; 4] = ["initiative", "project", "order", "standing"];
 pub const STATES: [&str; 3] = ["active", "paused", "closed"];
-pub const PARTIES: [&str; 6] = ["self", "member", "related", "independent", "autonomous", "authority"];
+pub const PARTIES: [&str; 7] = ["self", "member", "related", "independent", "autonomous", "authority", "unknown"];
+pub const DESIGNATIONS: [&str; 2] = ["supply", "sale"];
+pub const SIDES: [&str; 2] = ["bid", "ask"];
+pub const DAY: u64 = 86_400_000;
 
 pub fn read(text: &str) -> R<Policy> {
     let row = parse(text)?;
-    row.only(&["format", "entity", "period", "prior", "pools", "materiality", "purposes", "places", "parties", "uses",
+    row.only(&["format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
         "quotes", "baseline", "public"])?;
     require(row.at("format")?.text()? == "gaiap-policy/1", "Unknown policy version")?;
     let mut purposes = Vec::new();
@@ -108,9 +120,9 @@ pub fn read(text: &str) -> R<Policy> {
             goals.push(Goal { metric: word(g, "metric")?, amount: natural(g.at("amount")?)? });
         }
         let aim = word(p, "aim")?;
-        require(AIMS.contains(&aim.as_str()), "Unknown aim of a purpose")?;
+        listed(&AIMS, &aim, "An aim")?;
         let level = word(p, "level")?;
-        require(LEVELS.contains(&level.as_str()), "Unknown level of a purpose")?;
+        listed(&LEVELS, &level, "A level")?;
         purposes.push(Purpose { id: word(p, "id")?, parent: maybe(p, "parent")?, title: p.at("title")?.text()?.to_string(),
             level, aim, goals, revisions: revisions(p)? });
     }
@@ -123,19 +135,23 @@ pub fn read(text: &str) -> R<Policy> {
     for p in list(&row, "parties")? {
         p.only(&["id", "kind"])?;
         let kind = word(p, "kind")?;
-        require(PARTIES.contains(&kind.as_str()), "Unknown party kind")?;
+        listed(&PARTIES, &kind, "A kind of party")?;
         parties.push(Party { id: word(p, "id")?, kind });
     }
     let mut uses = Vec::new();
     for u in list(&row, "uses")? {
         u.only(&["item", "place", "designation"])?;
-        uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation: word(u, "designation")? });
+        let designation = word(u, "designation")?;
+        listed(&DESIGNATIONS, &designation, "A designation")?;
+        uses.push(Use { item: word(u, "item")?, place: maybe(u, "place")?, designation });
     }
     let mut quotes = Vec::new();
     for q in list(&row, "quotes")? {
         q.only(&["item", "place", "side", "price", "depth", "atMs"])?;
         let depth = match q.get("depth") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
-        quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side: word(q, "side")?,
+        let side = word(q, "side")?;
+        listed(&SIDES, &side, "A side of a quote")?;
+        quotes.push(Quote { item: word(q, "item")?, place: word(q, "place")?, side,
             price: natural(q.at("price")?)?, depth, at: natural(q.at("atMs")?)? });
     }
     let quotes = prices(quotes);
@@ -150,10 +166,27 @@ pub fn read(text: &str) -> R<Policy> {
     let prior = match row.get("prior") { Some(v) if !v.is_null() => Some(period(v)?), _ => None };
     let materiality = match row.get("materiality") { Some(v) => natural(v)?, None => 0 };
     let policy = Policy { entity: word(&row, "entity")?, period: period(row.at("period")?)?, prior, pools, materiality,
-        purposes, places, parties, uses, quotes,
+        limits: limits(row.get("limits"))?, purposes, places, parties, uses, quotes,
         baseline: row.get("baseline").cloned().unwrap_or(J::Null), public: row.get("public").cloned().unwrap_or(J::Null) };
+    policy.one_meaning()?;
     policy.acyclic()?;
     Ok(policy)
+}
+
+fn limits(row: Option<&J>) -> R<Limits> {
+    let usual = Limits { fresh: DAY, idle: 7 * DAY, hourly: None, reason: None };
+    let row = match row { Some(v) if !v.is_null() => v, _ => return Ok(usual) };
+    row.only(&["freshMs", "idleMs", "perHour", "reason"])?;
+    let time = |key: &str, usual: u64| match row.get(key) { Some(v) if !v.is_null() => natural(v), _ => Ok(usual) };
+    let reason = match row.get("reason") { Some(v) if !v.is_null() => Some(v.text()?.to_string()), _ => None };
+    let hourly = match row.get("perHour") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
+    let out = Limits { fresh: time("freshMs", usual.fresh)?, idle: time("idleMs", usual.idle)?, hourly, reason };
+    require(out.fresh >= DAY, "Evidence stays fresh for a day at least")?;
+    require(out.fresh <= 3 * DAY, "Evidence may not stay fresh for more than 3 days")?;
+    require(out.fresh <= DAY || out.reason.is_some(), "Evidence that stays fresh for more than a day needs a reason")?;
+    require(out.idle <= 30 * DAY, "An open item may not rest longer than 30 days")?;
+    require(out.idle <= 7 * DAY || out.reason.is_some(), "A rest longer than 7 days needs a reason")?;
+    Ok(out)
 }
 
 fn revisions(p: &J) -> R<Vec<Revision>> {
@@ -161,7 +194,7 @@ fn revisions(p: &J) -> R<Vec<Revision>> {
     for r in list(p, "revisions")? {
         r.only(&["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"])?;
         let status = word(r, "status")?;
-        require(STATES.contains(&status.as_str()), "Unknown status of a purpose")?;
+        listed(&STATES, &status, "A status")?;
         let ceiling = match r.get("ceiling") { Some(v) if !v.is_null() => Some(natural(v)?), _ => None };
         let next = Revision { revision: r.at("revision")?.nat()?, effective: natural(r.at("effectiveMs")?)?,
             admitted: natural(r.at("admittedMs")?)?, status, officer: word(r, "officer")?, authority: word(r, "authority")?, ceiling };
@@ -210,6 +243,18 @@ pub fn period(v: &J) -> R<Period> {
     Ok(p)
 }
 
+fn listed(names: &[&str], value: &str, what: &str) -> R<()> {
+    if names.contains(&value) { Ok(()) } else { Err(format!("{what} is one of {}, not {value}", names.join(", "))) }
+}
+
+fn once(what: &str, rows: Vec<(String, String)>) -> R<()> {
+    let mut told: BTreeMap<String, String> = BTreeMap::new();
+    for (name, says) in rows {
+        if let Some(old) = told.insert(name.clone(), says.clone()) { return Err(format!("The policy lists the {what} {name} twice, as {old} and as {says}")); }
+    }
+    Ok(())
+}
+
 fn list<'a>(row: &'a J, key: &str) -> R<&'a [J]> {
     match row.get(key) { None => Ok(&[]), Some(v) => v.list() }
 }
@@ -240,6 +285,15 @@ impl Policy {
     pub fn in_force(&self, id: &str, at: u64, known: u64) -> Option<&Revision> {
         let purpose = self.purpose(id)?;
         purpose.revisions.iter().rev().find(|r| r.effective <= at && r.admitted <= known)
+    }
+
+    fn one_meaning(&self) -> R<()> {
+        once("purpose", self.purposes.iter().map(|p| (p.id.clone(), format!("{} to {}", p.level, p.aim))).collect())?;
+        once("place", self.places.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
+        once("party", self.parties.iter().map(|p| (p.id.clone(), p.kind.clone())).collect())?;
+        for p in &self.purposes { once("goal", p.goals.iter().map(|g| (format!("{} of {}", g.metric, p.id), g.amount.to_string())).collect())?; }
+        let spot = |u: &Use| match &u.place { Some(place) => format!("{} at {place}", u.item), None => u.item.clone() };
+        once("use of", self.uses.iter().map(|u| (spot(u), u.designation.clone())).collect())
     }
 
     fn acyclic(&self) -> R<()> {

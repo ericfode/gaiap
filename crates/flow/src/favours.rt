@@ -1,0 +1,69 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{Move, Sym};
+use wire::R;
+use crate::acts::near;
+use crate::prices::{Prices, Side, tied};
+use crate::purposes::proven;
+use crate::repeats::Repeats;
+use crate::scope::{Kind, Scope};
+use crate::shadows::{paid, priced};
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Favour {
+    pub short: u64,
+    pub bare: u64,
+}
+
+pub type Favours = BTreeMap<(usize, usize), Favour>;
+
+struct Bill {
+    rank: usize,
+    unit: Sym,
+    place: Sym,
+    moves: Vec<usize>,
+}
+
+pub fn gather(scope: &Scope) -> R<Favours> {
+    let friends: BTreeSet<Sym> = scope.policy.parties.iter().filter(|party| tied(&party.kind)).filter_map(|party| scope.journal.names.find(&party.id)).collect();
+    let mut bills = Vec::new();
+    if !friends.is_empty() { for rank in 0..scope.order.len() { bills.extend(billed(scope, &friends, rank)); } }
+    let mut out = Favours::new();
+    if bills.is_empty() { return Ok(out); }
+    let repeats = Repeats::new(scope);
+    let loose = |bill: &Bill| repeats.alike(bill.rank, true).first().is_some_and(|first| *first != bill.rank) || !scope.undone(bill.rank).is_empty()
+        || !bill.moves.iter().all(|index| proven(scope.entry(bill.rank), scope.entry(bill.rank).moves[*index].basis));
+    bills.sort_by_cached_key(|bill| (loose(bill), bill.rank));
+    let mut prices = Prices::new(scope.policy);
+    for bill in &bills { compare(scope, bill, &mut prices, &mut out)?; }
+    Ok(out)
+}
+
+fn billed(scope: &Scope, friends: &BTreeSet<Sym>, rank: usize) -> Vec<Bill> {
+    let entry = scope.entry(rank);
+    let mut out: BTreeMap<(Sym, &str, Sym, Sym, Sym), Vec<usize>> = BTreeMap::new();
+    let whose = |m: &Move, mark: char| scope.whose(m.from, m.to, entry, mark);
+    let free = |unit: Sym| if scope.counted { entry.moves.iter().any(|m| scope.blank(m.to) == unit) } else { !priced(scope, entry, unit) };
+    for (index, m) in entry.moves.iter().enumerate() {
+        let code = scope.class(m.from).code;
+        if !matches!(code, "in:bought" | "in:given") || scope.kind(m.to) != Kind::Goods || scope.class(m.to).element == Element::In || !friends.contains(&whose(m, 'w')) || free(scope.unit(m.to)) { continue; }
+        out.entry((scope.unit(m.to), code, whose(m, 'w'), whose(m, 'q'), scope.stations.of(entry.at.place).or(scope.station(m.to, entry)))).or_default().push(index);
+    }
+    let mut out: Vec<Bill> = out.into_iter().map(|((unit, _, _, _, place), moves)| Bill { rank, unit, place, moves }).collect();
+    out.sort_by_key(|bill| bill.moves[0]);
+    out
+}
+
+fn compare(scope: &Scope, bill: &Bill, prices: &mut Prices, out: &mut Favours) -> R<()> {
+    let entry = scope.entry(bill.rank);
+    let units: Vec<u64> = bill.moves.iter().map(|index| entry.moves[*index].amount).collect();
+    let all: i128 = units.iter().map(|units| *units as i128).sum();
+    let cost: i128 = bill.moves.iter().map(|index| paid(scope, entry, *index) as i128).sum();
+    let count = |amount: i128| amount.clamp(0, u64::MAX as i128) as u64;
+    let offer = prices.take(scope.text(scope.item(bill.unit)), Side::Ask, scope.text(bill.place), scope.time(bill.rank), count(all));
+    let share = |amount: u64| tally::split(amount, &units).ok_or_else(|| format!("{}: no units to share a price over", scope.id(bill.rank)));
+    let short = share(count(offer.price - near(cost.saturating_mul(offer.units as i128), all).unwrap_or(0)))?;
+    let bare = share(count(all - offer.units as i128))?;
+    for (at, index) in bill.moves.iter().enumerate() { out.insert((bill.rank, *index), Favour { short: short[at], bare: bare[at] }); }
+    Ok(())
+}

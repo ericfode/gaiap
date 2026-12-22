@@ -1,0 +1,118 @@
+use std::collections::BTreeMap;
+use wire::R;
+
+pub type Parts = Vec<(u32, u64)>;
+
+#[derive(Debug, Clone)]
+pub struct Pot {
+    pub parts: Parts,
+    pub total: u64,
+    pub hole: u64,
+}
+
+pub fn sum(parts: &[(u32, u64)]) -> u128 {
+    let mut total = 0u128;
+    for (_, amount) in parts { total += *amount as u128; }
+    total
+}
+
+pub fn share(total: u64, parts: &[(u32, u64)]) -> R<Parts> {
+    let weights: Vec<u64> = parts.iter().map(|p| p.1).collect();
+    let cut = tally::split(total, &weights).ok_or_else(|| "Nothing to share an amount over".to_string())?;
+    let mut out = Vec::new();
+    for i in 0..cut.len() {
+        if cut[i] > 0 { out.push((parts[i].0, cut[i])); }
+    }
+    Ok(out)
+}
+
+pub fn portion<K: Ord>(parts: &[(u32, u64)], group: impl Fn(u32) -> Option<K>, size: impl Fn(&K, u64) -> u64) -> R<Parts> {
+    let mut groups: BTreeMap<K, Parts> = BTreeMap::new();
+    for part in parts { if let Some(key) = group(part.0) { groups.entry(key).or_default().push(*part); } }
+    let mut out = Parts::new();
+    for (key, parts) in groups {
+        let whole = u64::try_from(sum(&parts)).map_err(|_| "The amounts held together exceed 64 bits".to_string())?;
+        let gone = size(&key, whole);
+        if gone > 0 { out.extend(share(gone, &parts)?); }
+    }
+    out.sort();
+    Ok(out)
+}
+
+pub fn minus(parts: &mut Parts, less: &[(u32, u64)]) {
+    for (colour, amount) in less {
+        if let Ok(at) = parts.binary_search_by_key(colour, |p| p.0) { parts[at].1 -= *amount; }
+    }
+    parts.retain(|p| p.1 > 0);
+}
+
+pub fn plus(parts: &mut Parts, more: &[(u32, u64)]) -> R<()> {
+    for (colour, amount) in more {
+        match parts.binary_search_by_key(colour, |p| p.0) {
+            Ok(at) => parts[at].1 = grown(parts[at].1, *amount)?,
+            Err(at) => parts.insert(at, (*colour, *amount)),
+        }
+    }
+    Ok(())
+}
+
+pub fn grown(a: u64, b: u64) -> R<u64> {
+    a.checked_add(b).ok_or_else(|| "The amounts held together exceed 64 bits".to_string())
+}
+
+impl Pot {
+    pub fn new() -> Pot { Pot { parts: Vec::new(), total: 0, hole: 0 } }
+
+    pub fn put(&mut self, mut more: Parts) -> R<Parts> {
+        let mut filled = Vec::new();
+        if self.hole > 0 {
+            let size = sum(&more).min(self.hole as u128) as u64;
+            if size > 0 {
+                filled = share(size, &more)?;
+                minus(&mut more, &filled);
+                self.hole -= size;
+            }
+        }
+        for (_, amount) in &more { self.total = grown(self.total, *amount)?; }
+        plus(&mut self.parts, &more)?;
+        Ok(filled)
+    }
+
+    pub fn take(&mut self, amount: u64) -> R<Parts> {
+        if amount == self.total {
+            self.total = 0;
+            return Ok(std::mem::take(&mut self.parts));
+        }
+        let out = share(amount, &self.parts)?;
+        minus(&mut self.parts, &out);
+        self.total -= amount;
+        Ok(out)
+    }
+
+    pub fn first(&mut self, low: u32, high: u32, amount: u64) -> R<Parts> {
+        let start = self.parts.partition_point(|p| p.0 < low);
+        let stop = self.parts.partition_point(|p| p.0 < high);
+        let own = self.parts[start..stop].to_vec();
+        let size = sum(&own).min(amount as u128) as u64;
+        if size == 0 { return Ok(Vec::new()); }
+        let part = share(size, &own)?;
+        minus(&mut self.parts, &part);
+        self.total -= size;
+        Ok(part)
+    }
+
+    pub fn sift(&mut self, amount: u64, own: impl Fn(u32) -> bool) -> R<(u64, Parts)> {
+        let mine: Parts = self.parts.iter().filter(|part| own(part.0)).copied().collect();
+        let all = sum(&mine) as u64;
+        let size = all.min(amount);
+        if size == 0 { return Ok((all, Vec::new())); }
+        let part = share(size, &mine)?;
+        minus(&mut self.parts, &part);
+        self.total -= size;
+        Ok((all, part))
+    }
+
+    pub fn level(&self, colour: u32) -> u64 {
+        match self.parts.binary_search_by_key(&colour, |p| p.0) { Ok(at) => self.parts[at].1, Err(_) => 0 }
+    }
+}

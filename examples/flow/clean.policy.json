@@ -1,0 +1,622 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "604800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "0",
+ "limits": {
+  "perHour": "2000"
+ },
+ "purposes": [
+  {
+   "id": "trading",
+   "parent": null,
+   "title": "Everything Lantern sells",
+   "level": "initiative",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "border-run",
+   "parent": "trading",
+   "title": "Border run",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "guest-water",
+   "parent": "trading",
+   "title": "Guest water",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "berth-service",
+   "parent": "trading",
+   "title": "Berth service",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "far-run",
+   "parent": "trading",
+   "title": "Far run",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "guest-berths",
+   "parent": "trading",
+   "title": "Guest berths",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "ice-sales",
+   "parent": "trading",
+   "title": "Ice sales",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "panel-shop",
+   "parent": "trading",
+   "title": "Panel shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "gear-shop",
+   "parent": "trading",
+   "title": "Gear shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "salt-run",
+   "parent": "trading",
+   "title": "Salt run",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "courier-desk",
+   "parent": "trading",
+   "title": "Courier desk",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "pal-trade",
+   "parent": "trading",
+   "title": "Pal trade",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "scrap-sales",
+   "parent": "trading",
+   "title": "Scrap sales",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tool-shop",
+   "parent": "trading",
+   "title": "Tool shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "snack-bar",
+   "parent": "trading",
+   "title": "Snack bar",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "map-sales",
+   "parent": "trading",
+   "title": "Map sales",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "tea-room",
+   "parent": "trading",
+   "title": "Tea room",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "lens-shop",
+   "parent": "trading",
+   "title": "Lens shop",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "pottery",
+   "parent": "trading",
+   "title": "Pottery",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "loan-desk",
+   "parent": "trading",
+   "title": "Loan desk",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "smelting",
+   "parent": "trading",
+   "title": "Smelting",
+   "level": "order",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "crate-post",
+   "parent": "trading",
+   "title": "Crate post",
+   "level": "order",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "home",
+   "parent": null,
+   "title": "Keeping Aurora open",
+   "level": "initiative",
+   "aim": "support",
+   "goals": [
+    {
+     "metric": "station-days",
+     "amount": "7"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "station-upkeep",
+   "parent": "home",
+   "title": "Station upkeep",
+   "level": "standing",
+   "aim": "support",
+   "goals": [
+    {
+     "metric": "station-days",
+     "amount": "7"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "cold-store",
+   "parent": "home",
+   "title": "Cold store",
+   "level": "standing",
+   "aim": "support",
+   "goals": [
+    {
+     "metric": "cold-days",
+     "amount": "7"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "workshop",
+   "parent": "home",
+   "title": "Workshop",
+   "level": "standing",
+   "aim": "make",
+   "goals": [
+    {
+     "metric": "hulls-mended",
+     "amount": "2"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "ferry",
+   "parent": "home",
+   "title": "Ferry",
+   "level": "standing",
+   "aim": "move",
+   "goals": [
+    {
+     "metric": "passengers",
+     "amount": "20"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "survey",
+   "parent": null,
+   "title": "Survey",
+   "level": "standing",
+   "aim": "explore",
+   "goals": [
+    {
+     "metric": "systems-mapped",
+     "amount": "3"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "guard-gate",
+   "parent": null,
+   "title": "Guard gate",
+   "level": "standing",
+   "aim": "defend",
+   "goals": [
+    {
+     "metric": "watches",
+     "amount": "5"
+    }
+   ],
+   "revisions": []
+  },
+  {
+   "id": "dock",
+   "parent": null,
+   "title": "Dock",
+   "level": "project",
+   "aim": "build",
+   "goals": [
+    {
+     "metric": "docks-open",
+     "amount": "1"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "500000"
+    }
+   ]
+  },
+  {
+   "id": "expansion",
+   "parent": null,
+   "title": "Expansion",
+   "level": "initiative",
+   "aim": "build",
+   "goals": [
+    {
+     "metric": "plans",
+     "amount": "2"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "1000000"
+    }
+   ]
+  },
+  {
+   "id": "wing-a",
+   "parent": "expansion",
+   "title": "Wing a",
+   "level": "project",
+   "aim": "build",
+   "goals": [
+    {
+     "metric": "rooms",
+     "amount": "4"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "500000"
+    }
+   ]
+  },
+  {
+   "id": "wing-b",
+   "parent": "expansion",
+   "title": "Wing b",
+   "level": "project",
+   "aim": "build",
+   "goals": [
+    {
+     "metric": "rooms",
+     "amount": "4"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "pilot-5",
+     "authority": "vote-1",
+     "ceiling": "400000"
+    }
+   ]
+  },
+  {
+   "id": "old-dock",
+   "parent": null,
+   "title": "Old dock",
+   "level": "project",
+   "aim": "serve",
+   "goals": [
+    {
+     "metric": "ships-docked",
+     "amount": "2"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "100000"
+    },
+    {
+     "revision": 2,
+     "effectiveMs": "180000000",
+     "admittedMs": "180000000",
+     "status": "closed",
+     "officer": "steward",
+     "authority": "vote-2",
+     "ceiling": "100000"
+    }
+   ]
+  },
+  {
+   "id": "outpost",
+   "parent": null,
+   "title": "Outpost",
+   "level": "project",
+   "aim": "defend",
+   "goals": [
+    {
+     "metric": "watch-days",
+     "amount": "7"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "100000"
+    },
+    {
+     "revision": 2,
+     "effectiveMs": "144000000",
+     "admittedMs": "144000000",
+     "status": "paused",
+     "officer": "steward",
+     "authority": "vote-2",
+     "ceiling": "100000"
+    }
+   ]
+  },
+  {
+   "id": "new-wing",
+   "parent": null,
+   "title": "New wing",
+   "level": "project",
+   "aim": "build",
+   "goals": [
+    {
+     "metric": "rooms",
+     "amount": "2"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "288000000",
+     "admittedMs": "288000000",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "100000"
+    }
+   ]
+  },
+  {
+   "id": "old-lease",
+   "parent": null,
+   "title": "Old lease",
+   "level": "project",
+   "aim": "support",
+   "goals": [
+    {
+     "metric": "lease-days",
+     "amount": "2"
+    }
+   ],
+   "revisions": [
+    {
+     "revision": 1,
+     "effectiveMs": "0",
+     "admittedMs": "0",
+     "status": "active",
+     "officer": "steward",
+     "authority": "vote-1",
+     "ceiling": "100000"
+    },
+    {
+     "revision": 2,
+     "effectiveMs": "216000000",
+     "admittedMs": "216000000",
+     "status": "closed",
+     "officer": "steward",
+     "authority": "vote-2",
+     "ceiling": "100000"
+    }
+   ]
+  }
+ ],
+ "places": [
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "mine"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "guest",
+   "kind": "independent"
+  },
+  {
+   "id": "insurer",
+   "kind": "independent"
+  },
+  {
+   "id": "pal",
+   "kind": "related"
+  },
+  {
+   "id": "pilot-5",
+   "kind": "member"
+  }
+ ],
+ "uses": [],
+ "quotes": [
+  {
+   "item": "gears",
+   "place": "foundry",
+   "side": "ask",
+   "price": "10000",
+   "depth": "50",
+   "atMs": "360000000"
+  },
+  {
+   "item": "salt",
+   "place": "aurora",
+   "side": "ask",
+   "price": "2500",
+   "depth": "10",
+   "atMs": "198000000"
+  },
+  {
+   "item": "oxygen",
+   "place": "aurora",
+   "side": "bid",
+   "price": "300",
+   "depth": "100",
+   "atMs": "165600000"
+  },
+  {
+   "item": "glass",
+   "place": "foundry",
+   "side": "bid",
+   "price": "500",
+   "depth": "40",
+   "atMs": "216000000"
+  }
+ ],
+ "baseline": null,
+ "public": null
+}

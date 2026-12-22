@@ -1,0 +1,37 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+use crate::graph::Sums;
+use crate::roles::Spot;
+use crate::scope::{Kind, Scope};
+
+pub struct Average<'a, 'b> {
+    scope: &'b Scope<'a>,
+    rows: BTreeMap<(Sym, Sym), (i128, i128)>,
+}
+
+impl<'a, 'b> Average<'a, 'b> {
+    pub fn new(scope: &'b Scope<'a>, sums: &[Sums], takes: impl Fn(u32) -> bool) -> Average<'a, 'b> {
+        let mut rows: BTreeMap<(Sym, Sym), (i128, i128)> = BTreeMap::new();
+        for cell in (0..sums.len() as u32).filter(|cell| takes(*cell)) {
+            let goods = scope.kind(cell) == Kind::Goods;
+            let unit = if goods { scope.unit(cell) } else { scope.ware(scope.own(cell, 'i')) };
+            let row = rows.entry((scope.basin(scope.own(cell, 'p')), unit)).or_insert((0, 0));
+            *(if goods { &mut row.1 } else { &mut row.0 }) += sums[cell as usize].closing();
+        }
+        Average { scope, rows }
+    }
+
+    pub fn pool(scope: &'b Scope<'a>, sums: &[Sums]) -> Average<'a, 'b> {
+        Average::new(scope, sums, |cell| match scope.spot(cell) {
+            Spot::Stock => scope.own(cell, 'l').is_none(),
+            Spot::Goods => scope.shelf(cell) == ("held:free", NONE),
+            _ => false,
+        })
+    }
+
+    pub fn price(&self, place: Sym, unit: Sym, units: i128) -> i128 {
+        let (cost, all) = self.rows.get(&(self.scope.basin(place), unit)).copied().unwrap_or((0, 0));
+        if units <= 0 || cost <= 0 || all < units { return 0; }
+        tally::release(cost as u64, all as u64, units as u64).unwrap_or(0) as i128
+    }
+}

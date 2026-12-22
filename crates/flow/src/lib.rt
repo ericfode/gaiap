@@ -1,7 +1,74 @@
 #![dialect(Rust)]
 
-use wire::R;
+use ledger::{policy, read};
+use wire::{R, file};
+use scope::Scope;
+
+pub mod roles;
+pub mod stations;
+pub mod scope;
+pub mod pots;
+pub mod engine;
+pub mod refs;
+pub mod origins;
+pub mod shadows;
+pub mod native;
+pub mod graph;
+pub mod average;
+pub mod totals;
+pub mod books;
+pub mod owners;
+pub mod commons;
+pub mod places;
+pub mod strays;
+pub mod later;
+pub mod covers;
+pub mod open;
+pub mod moments;
+pub mod lives;
+pub mod trips;
+pub mod purposes;
+pub mod prices;
+pub mod bids;
+pub mod deals;
+pub mod sales;
+pub mod favours;
+pub mod repeats;
+pub mod owed;
+pub mod turns;
+pub mod forth;
+pub mod replay;
+pub mod gaps;
+pub mod authority;
+pub mod acts;
+pub mod watch;
+pub mod rulings;
+pub mod pilots;
+pub mod fleet;
+pub mod cuts;
+pub mod findings;
+pub mod spending;
+pub mod report;
+pub mod trace;
+pub mod compare;
+pub mod options;
+
+pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--trace ENTRY | --origin KEY | --end END | --purpose ID]
+       [--statement STATEMENT.json] [--refs N|all] [--edges N|all] [--origins N|all] [--ends N|all] [--rows N|all] [--findings N|all] [--apart N|all] [--all]
+       gaiap flows --compare FLOWS.json LATER.json";
 
 pub fn cli(args: &[String]) -> R<String> {
-    Err(format!("flow is not built yet, {} arguments given", args.len()))
+    if args.len() == 3 && args[0].as_str() == "--compare" { return Ok(compare::document(&file(&args[1])?, &file(&args[2])?)?.render()); }
+    let options = options::read(args)?;
+    if options.files.len() != 2 { return Err(USAGE.to_string()); }
+    let mut journal = read::journal(&file(&options.files[0])?)?;
+    let policy = policy::read(&file(&options.files[1])?)?;
+    scope::prepare(&mut journal, &policy);
+    let mut scope = Scope::new(&journal, &policy, options.limits.refs)?;
+    moments::settle(&mut scope);
+    let owned = owners::find(&scope)?;
+    scope.give(&owned.gifts)?;
+    let statement = options.statement.as_ref().map(|path| file(path)).transpose()?;
+    let out = match &options.ask { Some(ask) => trace::document(&scope, &options.limits, ask)?, None => report::document(&scope, owned, statement.as_deref(), &options.limits)? };
+    Ok(out.render())
 }

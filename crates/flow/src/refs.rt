@@ -1,0 +1,101 @@
+use ledger::model::{Basis, Entry, Sym};
+use ledger::write::{big, maybe};
+use wire::{J, obj, s};
+use crate::scope::Scope;
+
+#[derive(Debug, Clone, Default)]
+pub struct Refs {
+    all: Vec<u32>,
+    kept: Vec<(u64, usize)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Tally {
+    pub amount: i128,
+    pub evidenced: i128,
+    pub basis: [i128; 6],
+    pub refs: Refs,
+}
+
+impl Refs {
+    pub fn new() -> Refs { Refs { all: Vec::new(), kept: Vec::new() } }
+
+    pub fn none(&self) -> bool { self.all.is_empty() }
+
+    pub fn every(&self) -> impl Iterator<Item = usize> + '_ { self.all.iter().map(|rank| *rank as usize) }
+
+    pub fn count(&self) -> usize {
+        if (1..self.all.len()).all(|at| self.all[at - 1] < self.all[at]) { return self.all.len(); }
+        let mut seen = vec![0u64; self.all.iter().max().map(|rank| *rank as usize / 64 + 1).unwrap_or(0)];
+        for rank in &self.all { seen[*rank as usize / 64] |= 1 << (rank % 64); }
+        seen.iter().map(|word| word.count_ones() as usize).sum()
+    }
+
+    pub fn note(&mut self, rank: usize, amount: u64, most: usize) {
+        if self.all.last() != Some(&(rank as u32)) { self.all.push(rank as u32); }
+        if let Some(at) = self.kept.iter().rposition(|k| k.1 == rank) {
+            self.kept[at].0 = self.kept[at].0.saturating_add(amount);
+            return;
+        }
+        if self.kept.len() < most { self.kept.push((amount, rank)); return; }
+        let mut least = 0;
+        for at in 1..self.kept.len() { if self.kept[at].0 <= self.kept[least].0 { least = at; } }
+        if least < self.kept.len() && self.kept[least].0 < amount { self.kept[least] = (amount, rank); }
+    }
+
+    pub fn join(&mut self, other: &Refs, most: usize) {
+        self.all.extend_from_slice(&other.all);
+        for (amount, rank) in &other.kept {
+            if let Some(at) = self.kept.iter().position(|k| k.1 == *rank) {
+                self.kept[at].0 = self.kept[at].0.saturating_add(*amount);
+            } else { self.kept.push((*amount, *rank)); }
+        }
+        self.kept.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        self.kept.truncate(most);
+    }
+
+    pub fn ranks(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = self.kept.iter().map(|k| k.1).collect();
+        out.sort();
+        out
+    }
+
+    pub fn list(&self, scope: &Scope) -> J { J::Arr(self.ranks().iter().map(|rank| s(scope.id(*rank))).collect()) }
+
+    pub fn shown(&self, scope: &Scope) -> Vec<(&'static str, J)> {
+        vec![("count", big(self.count() as i128)), ("entries", self.list(scope))]
+    }
+}
+
+impl Tally {
+    pub fn new() -> Tally { Tally { amount: 0, evidenced: 0, basis: [0; 6], refs: Refs::new() } }
+
+    pub fn add(&mut self, rank: usize, entry: &Entry, amount: i128, basis: Basis, most: usize) {
+        self.amount += amount;
+        if !entry.evidence.is_empty() { self.evidenced += amount; }
+        self.basis[basis as usize] += amount;
+        self.refs.note(rank, amount.unsigned_abs().min(u64::MAX as u128) as u64, most);
+    }
+
+    pub fn join(&mut self, other: &Tally, most: usize) {
+        self.amount += other.amount;
+        self.evidenced += other.evidenced;
+        for at in 0..6 { self.basis[at] += other.basis[at]; }
+        self.refs.join(&other.refs, most);
+    }
+
+    pub fn proof(&self) -> Vec<(&'static str, J)> {
+        let mut basis = Vec::new();
+        for (name, kind) in ledger::model::BASES {
+            let amount = self.basis[kind as usize];
+            if amount != 0 { basis.push((name, big(amount))); }
+        }
+        vec![("evidenced", big(self.evidenced)), ("basis", obj(basis))]
+    }
+}
+
+pub fn name(scope: &Scope, sym: Sym) -> J { maybe(scope.journal, sym) }
+
+pub fn words(text: Option<&str>) -> J { match text { None => J::Null, Some(t) => s(t) } }
+
+pub fn time(at: Option<u64>) -> J { match at { None => J::Null, Some(t) => big(t as i128) } }

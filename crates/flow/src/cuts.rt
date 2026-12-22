@@ -1,0 +1,145 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::acts::near;
+use crate::graph::Sums;
+use crate::places::Places;
+use crate::refs::{Refs, name};
+use crate::roles::{End, end, toil};
+use crate::scope::Scope;
+use crate::totals::Check;
+
+const SIDES: [(&str, &str, char); 4] = [("place", "cut-by-place", 'p'), ("pilot", "cut-by-pilot", 'a'), ("item", "cut-by-item", 'i'), ("party", "cut-by-party", 'w')];
+const PILOT: usize = 1;
+
+#[derive(Debug, Clone)]
+struct Slice {
+    back: i128,
+    used: i128,
+    lost: i128,
+    unexplained: i128,
+    worked: i128,
+    capital: i128,
+    held: i128,
+    placed: bool,
+    refs: Refs,
+}
+
+pub struct Cuts {
+    sides: Vec<BTreeMap<Sym, Slice>>,
+    tied: i128,
+}
+
+impl Slice {
+    fn new() -> Slice { Slice { back: 0, used: 0, lost: 0, unexplained: 0, worked: 0, capital: 0, held: 0, placed: false, refs: Refs::new() } }
+
+    fn result(&self) -> i128 { self.back - self.used - self.lost - self.unexplained }
+
+    fn join(&mut self, other: &Slice, most: usize) {
+        self.back += other.back;
+        self.used += other.used;
+        self.lost += other.lost;
+        self.unexplained += other.unexplained;
+        self.worked += other.worked;
+        self.capital += other.capital;
+        self.held += other.held;
+        self.placed |= other.placed;
+        self.refs.join(&other.refs, most);
+    }
+
+    fn row(&self, scope: &Scope, id: J, merged: usize) -> J {
+        let known = |amount: i128| if self.placed { big(amount) } else { J::Null };
+        let mut out = vec![("id", id), ("back", big(self.back)), ("used", big(self.used)), ("lost", big(self.lost)), ("unexplained", big(self.unexplained)),
+            ("result", big(self.result())), ("capital", known(self.capital)),
+            ("average", known(near(self.held, span(scope)).unwrap_or(0))), ("workMs", big(self.worked))];
+        if merged > 0 { out.push(("merged", big(merged as i128))); }
+        out.extend(self.refs.shown(scope));
+        obj(out)
+    }
+}
+
+pub fn span(scope: &Scope) -> i128 { scope.length().max(1) as i128 }
+
+fn held(scope: &Scope, sums: &[Sums]) -> Vec<i128> {
+    let owned: Vec<bool> = (0..sums.len()).map(|cell| scope.class(cell as u32).element == Element::Asset).collect();
+    let mut out: Vec<i128> = sums.iter().map(|sum| sum.opening * span(scope)).collect();
+    for rank in scope.start..scope.order.len() {
+        let left = (scope.policy.period.to - scope.time(rank)) as i128;
+        for m in &scope.entry(rank).moves {
+            if owned[m.from as usize] { out[m.from as usize] -= m.amount as i128 * left; }
+            if owned[m.to as usize] { out[m.to as usize] += m.amount as i128 * left; }
+        }
+    }
+    out
+}
+
+pub fn gather(scope: &Scope, sums: &[Sums], places: &Places) -> Cuts {
+    let mut sides: Vec<BTreeMap<Sym, Slice>> = SIDES.iter().map(|_| BTreeMap::new()).collect();
+    for rank in scope.start..scope.order.len() {
+        let entry = scope.entry(rank);
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let class = scope.class(cell);
+                let works = toil(class.code);
+                if !works && !matches!(class.element, Element::Revenue | Element::Expense) { continue; }
+                let amount = sign * m.amount as i128;
+                for at in 0..SIDES.len() {
+                    let named = scope.dim(cell, entry, SIDES[at].2);
+                    let slice = sides[at].entry(if at == PILOT { places.who(scope, rank, m, named) } else { named }).or_insert_with(Slice::new);
+                    if works { slice.worked += amount; }
+                    else if class.element == Element::Revenue { slice.back -= amount; }
+                    else {
+                        match end(class) {
+                            End::Lost | End::Wasted => slice.lost += amount,
+                            End::Unexplained => slice.unexplained += amount,
+                            _ => slice.used += amount,
+                        }
+                    }
+                    slice.refs.note(rank, m.amount, scope.most);
+                }
+            }
+        }
+    }
+    for pilot in &places.pilots { sides[PILOT].entry(*pilot).or_insert_with(Slice::new); }
+    let mut tied = 0;
+    for (cell, held) in held(scope, sums).into_iter().enumerate() {
+        let (class, closing) = (scope.class(cell as u32), sums[cell].closing());
+        if class.element != Element::Asset || closing == 0 && held == 0 { continue; }
+        if class.code != "asset:cash" { tied += held; }
+        for at in 0..SIDES.len() {
+            let own = if at == PILOT { places.owners.get(&scope.own(cell as u32, 'p')).copied().unwrap_or(NONE) } else { scope.own(cell as u32, SIDES[at].2) };
+            let slice = sides[at].entry(own).or_insert_with(Slice::new);
+            slice.capital += closing;
+            slice.held += held;
+        }
+    }
+    for at in 0..SIDES.len() { for (name, slice) in &mut sides[at] { slice.placed = at != PILOT || name.is_none() || places.pilots.contains(name); } }
+    Cuts { sides, tied }
+}
+
+impl Cuts {
+    pub fn checks(&self, result: i128, ties: i128) -> Vec<Check> {
+        (0..SIDES.len()).map(|at| Check::new(SIDES[at].1, result, self.sides[at].values().map(Slice::result).sum()))
+            .chain([Check::new("purposes-tie-up-all-but-cash", self.tied, ties)]).collect()
+    }
+
+    pub fn list(&self, scope: &Scope, most: usize) -> J {
+        J::Arr((0..SIDES.len()).map(|at| obj(vec![("by", s(SIDES[at].0)), ("rows", J::Arr(self.rows(scope, at, most)))])).collect())
+    }
+
+    fn rows(&self, scope: &Scope, at: usize, most: usize) -> Vec<J> {
+        let mut all: Vec<(&str, Sym, &Slice)> = self.sides[at].iter().map(|(sym, slice)| (scope.text(*sym), *sym, slice)).collect();
+        all.sort_by(|a, b| (a.1.is_none(), b.2.result().abs(), b.2.worked, b.2.capital, b.2.held, a.0).cmp(&(b.1.is_none(), a.2.result().abs(), a.2.worked, a.2.capital, a.2.held, b.0)));
+        let room = if all.len() > most { most.saturating_sub(1) } else { all.len() };
+        let rest = all.split_off(room);
+        let mut out: Vec<J> = all.iter().map(|(_, sym, slice)| slice.row(scope, name(scope, *sym), 0)).collect();
+        if !rest.is_empty() {
+            let mut sum = Slice::new();
+            for (_, _, slice) in &rest { sum.join(slice, scope.most); }
+            out.push(sum.row(scope, J::Null, rest.len()));
+        }
+        out
+    }
+}

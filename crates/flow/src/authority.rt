@@ -1,0 +1,255 @@
+use std::collections::BTreeMap;
+use ledger::chart::{Class, Element};
+use ledger::model::{Entry, Move, Sym};
+use ledger::policy::{Purpose, Revision};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::acts::{HOUR, maybe, near};
+use crate::open::Open;
+use crate::refs::{Refs, time};
+use crate::roles::{Spot, harmful, toil};
+use crate::scope::{Registry, Scope};
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Use {
+    charged: i128,
+    committed: i128,
+}
+
+#[derive(Debug, Clone)]
+pub struct Breach {
+    pub kind: &'static str,
+    pub at: u64,
+    pub amount: i128,
+    pub refs: Refs,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Fee {
+    pub since: u64,
+    pub amount: i128,
+    pub time: i128,
+    pub refs: Option<Refs>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Mandate {
+    pub fees: BTreeMap<Sym, Fee>,
+    direct: Use,
+    whole: Use,
+    opening: Use,
+    pub delegated: i128,
+    pub bound: i128,
+    pub breaches: Vec<Breach>,
+    used: Option<Refs>,
+}
+
+impl Use {
+    fn exposure(&self) -> i128 { self.charged + self.committed }
+
+    fn add(&mut self, other: &Use) {
+        self.charged += other.charged;
+        self.committed += other.committed;
+    }
+}
+
+pub fn in_force(purpose: &Purpose, at: u64, known: u64) -> Option<&Revision> {
+    purpose.revisions.iter().rev().find(|r| r.effective <= at && r.admitted <= known)
+}
+
+fn origin(purpose: &Purpose, at: u64, known: u64) -> Option<&Revision> {
+    purpose.revisions.iter().find(|r| r.effective <= at && r.admitted <= known)
+}
+
+fn bears(scope: &Scope, cell: u32, other: u32) -> bool {
+    match scope.spot(cell) {
+        Spot::Stock | Spot::Job | Spot::Plant | Spot::Right => true,
+        Spot::End => {
+            let class: &Class = scope.class(cell);
+            let paid = class.code == "expense:credit" && !owed(scope.class(other));
+            class.element == Element::Expense && (paid || !harmful(class))
+        }
+        _ => false,
+    }
+}
+
+fn owed(class: &Class) -> bool { matches!(class.code, "asset:receivable" | "asset:allowance" | "asset:advance" | "asset:lent") }
+
+fn pays(scope: &Scope, cell: u32) -> bool {
+    let class: &Class = scope.class(cell);
+    scope.spot(cell) == Spot::Purse || (class.code == "equity:unidentified" && scope.spot(cell) == Spot::Outside)
+}
+
+pub fn charge(scope: &Scope, from: u32, to: u32, amount: u64) -> i128 {
+    if !scope.money(to) { return 0; }
+    if pays(scope, from) && bears(scope, to, from) { return amount as i128; }
+    if scope.spot(from) == Spot::End && bears(scope, from, to) && pays(scope, to) { -(amount as i128) } else { 0 }
+}
+
+fn answers<'a>(registry: &Registry<'a>, at: usize, now: u64, known: u64) -> Option<(usize, &'a str)> {
+    registry.path(at).into_iter().find_map(|up| in_force(registry.rows[up].known?, now, known).map(|rule| (up, rule.officer.as_str())))
+}
+
+fn leaves(scope: &Scope, m: &Move) -> bool {
+    let ours = |cell: u32| matches!(scope.class(cell).code, "asset:cash" | "asset:restricted");
+    scope.money(m.to) && ours(m.from) && !ours(m.to)
+}
+
+pub fn outlay(scope: &Scope) -> i128 {
+    (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).filter(|m| leaves(scope, m)).map(|m| m.amount as i128).sum()
+}
+
+fn fees(scope: &Scope, registry: &Registry, entry: &Entry, rank: usize, known: u64, out: &mut [Mandate]) {
+    for m in &entry.moves {
+        let paid = leaves(scope, m);
+        for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
+            let worked = toil(scope.class(cell).code);
+            if !worked && !(paid && sign > 0) { continue; }
+            let whose = if worked { scope.dim(cell, entry, 'q') } else { scope.whose(m.from, m.to, entry, 'q') };
+            let who = if worked { scope.dim(cell, entry, 'a') } else { scope.whose(m.from, m.to, entry, 'w') };
+            let Some((up, officer)) = registry.find(whose).and_then(|at| answers(registry, at, scope.time(rank), known)) else { continue };
+            if who.is_none() || scope.text(who) != officer { continue; }
+            let fee = out[up].fees.entry(who).or_default();
+            if worked { fee.time += sign * m.amount as i128; continue; }
+            if fee.amount == 0 { fee.since = scope.time(rank); }
+            fee.amount += m.amount as i128;
+            fee.refs.get_or_insert_with(Refs::new).note(rank, m.amount, scope.most);
+        }
+    }
+}
+
+pub fn duty(scope: &Scope, row: &Open) -> bool { row.unit == scope.credits && due(row) }
+
+fn due(row: &Open) -> bool { row.amount > 0 && matches!(row.side, "owed-by-us" | "promised") }
+
+pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate> {
+    let count = registry.rows.len();
+    let mut out = vec![Mandate::default(); count];
+    let period = scope.policy.period;
+    for rank in 0..scope.order.len() {
+        if rank == scope.start { for row in &mut out { row.opening = row.whole; } }
+        let entry = scope.entry(rank);
+        let admitted = entry.admitted.unwrap_or(period.known);
+        let mut used: BTreeMap<usize, Use> = BTreeMap::new();
+        if scope.inside(rank) { fees(scope, registry, entry, rank, admitted, &mut out); }
+        for (index, m) in entry.moves.iter().enumerate() {
+            if scope.given(rank, index).is_some() { continue; }
+            let Some(at) = registry.find(scope.whose(m.from, m.to, entry, 'q')) else { continue };
+            let slot = used.entry(at).or_default();
+            slot.charged += charge(scope, m.from, m.to, m.amount);
+            if scope.unit(m.to) != scope.credits { continue; }
+            if scope.class(m.to).code == "memo:committed" { slot.committed += m.amount as i128; }
+            if scope.class(m.from).code == "memo:committed" { slot.committed -= m.amount as i128; }
+        }
+        for (at, more) in used {
+            out[at].direct.add(&more);
+            for up in registry.path(at) {
+                out[up].whole.add(&more);
+                out[up].bound += more.exposure().max(0);
+                if more.exposure() != 0 {
+                    let size = more.exposure().unsigned_abs().min(u64::MAX as u128) as u64;
+                    out[up].used.get_or_insert_with(Refs::new).note(rank, size, scope.most);
+                }
+                let Some(purpose) = registry.rows[up].known else { continue };
+                if purpose.revisions.is_empty() { continue; }
+                let now = scope.time(rank);
+                let weight = more.charged.unsigned_abs().max(more.committed.unsigned_abs()).max(1);
+                let mut trip = |kind: &'static str, amount: i128| out[up].trip(kind, now, amount, rank, weight as u64, scope.most);
+                let Some(active) = in_force(purpose, now, admitted) else { trip("without-authority", more.charged); continue };
+                if active.status == "closed" { trip("after-close", more.charged); }
+                if active.status == "paused" { trip("while-paused", more.charged); }
+                if let Some(latest) = in_force(purpose, now, period.known) {
+                    if latest.revision != active.revision { trip("late-revision", more.charged); }
+                }
+                let over = match active.ceiling { Some(ceiling) => out[up].whole.exposure() - ceiling as i128, None => 0 };
+                if over > 0 && more.exposure() > 0 { out[up].trip("over-budget", now, 0, rank, weight as u64, scope.most); out[up].worst("over-budget", over); }
+            }
+        }
+    }
+    if scope.start == scope.order.len() { for row in &mut out { row.opening = row.whole; } }
+    let ceilings: Vec<Option<(i128, bool)>> = registry.rows.iter().map(|row| row.known.and_then(|p| in_force(p, period.to, period.known))
+        .map(|r| (r.ceiling.unwrap_or(0) as i128, r.status == "closed"))).collect();
+    for at in 0..count {
+        if let (Some(up), Some((ceiling, _))) = (registry.rows[at].parent, ceilings[at]) { out[up].delegated += ceiling; }
+    }
+    let mut duties: Vec<(i128, Refs, bool)> = vec![(0, Refs::new(), false); count];
+    for row in open {
+        if !due(row) { continue; }
+        let Some(at) = registry.find(row.purpose) else { continue };
+        for up in registry.path(at) {
+            if duty(scope, row) { duties[up].0 += row.amount; }
+            duties[up].1.join(&row.refs, scope.most);
+            duties[up].2 = true;
+        }
+    }
+    for at in 0..count {
+        let Some(rule) = registry.rows[at].known.and_then(|p| in_force(p, period.to, period.known)) else { continue };
+        let row = &mut out[at];
+        if let Some(ceiling) = rule.ceiling {
+            let over = row.whole.exposure() - ceiling as i128;
+            if over > 0 { row.fail("over-budget", period.to, over); }
+            let crowded = row.promised() - ceiling as i128;
+            if row.delegated > 0 && crowded > 0 { row.fail("over-allocated", period.to, crowded); }
+        }
+        if rule.status == "closed" && duties[at].2 {
+            row.breaches.push(Breach { kind: "closed-with-duties", at: period.to, amount: duties[at].0, refs: duties[at].1.clone() });
+        }
+        if let Some(up) = registry.rows[at].parent {
+            if matches!(ceilings[up], Some((_, true))) && rule.status != "closed" { row.fail("closed-parent", period.to, 0); }
+        }
+    }
+    out
+}
+
+impl Fee {
+    pub fn hourly(&self) -> J { maybe(near(self.amount.saturating_mul(HOUR), self.time)) }
+}
+
+impl Mandate {
+    pub fn promised(&self) -> i128 { self.delegated + self.direct.exposure() }
+
+    fn trip(&mut self, kind: &'static str, at: u64, amount: i128, rank: usize, weight: u64, most: usize) {
+        let place = match self.breaches.iter().position(|b| b.kind == kind) {
+            Some(place) => place,
+            None => { self.breaches.push(Breach { kind, at, amount: 0, refs: Refs::new() }); self.breaches.len() - 1 }
+        };
+        self.breaches[place].amount += amount;
+        self.breaches[place].refs.note(rank, weight, most);
+    }
+
+    fn worst(&mut self, kind: &'static str, amount: i128) {
+        for breach in &mut self.breaches { if breach.kind == kind { breach.amount = breach.amount.max(amount); } }
+    }
+
+    fn fail(&mut self, kind: &'static str, at: u64, amount: i128) {
+        if self.breaches.iter().any(|b| b.kind == kind) { self.worst(kind, amount); return; }
+        self.breaches.push(Breach { kind, at, amount, refs: self.used.clone().unwrap_or_else(Refs::new) });
+    }
+
+    pub fn row(&self, scope: &Scope, purpose: &Purpose) -> J {
+        let period = scope.policy.period;
+        let Some(rule) = in_force(purpose, period.to, period.known) else { return J::Null };
+        let most = |rule: &Revision| match rule.ceiling { Some(ceiling) => big(ceiling as i128), None => J::Null };
+        let first = match origin(purpose, period.to, period.known) {
+            None => J::Null,
+            Some(old) => obj(vec![("revision", big(old.revision as i128)), ("officer", s(&old.officer)), ("authority", s(&old.authority)), ("ceiling", most(old)),
+                ("fromMs", time(Some(old.effective)))]),
+        };
+        let left = match rule.ceiling { Some(ceiling) => big(ceiling as i128 - self.whole.exposure()), None => J::Null };
+        let split = |used: &Use| obj(vec![("charged", big(used.charged)), ("committed", big(used.committed))]);
+        let changed = Use { charged: self.whole.charged - self.opening.charged, committed: self.whole.committed - self.opening.committed };
+        let breaches = self.breaches.iter().map(|breach| {
+            let mut out = vec![("kind", s(breach.kind)), ("atMs", time(Some(breach.at))), ("amount", big(breach.amount))];
+            out.extend(breach.refs.shown(scope));
+            obj(out)
+        }).collect();
+        let fees = self.fees.iter().filter_map(|(officer, fee)| {
+            let mut out = vec![("officer", s(scope.text(*officer))), ("amount", big(fee.amount)), ("timeMs", big(fee.time)), ("perHour", fee.hourly())];
+            out.extend(fee.refs.as_ref()?.shown(scope));
+            Some((scope.text(*officer), obj(out)))
+        }).collect::<BTreeMap<&str, J>>().into_values().collect();
+        obj(vec![("revision", big(rule.revision as i128)), ("status", s(&rule.status)), ("officer", s(&rule.officer)), ("authority", s(&rule.authority)),
+            ("fromMs", time(Some(rule.effective))), ("first", first), ("ceiling", most(rule)), ("delegated", big(self.delegated)), ("charged", big(self.whole.charged)), ("committed", big(self.whole.committed)),
+            ("remaining", left), ("direct", split(&self.direct)), ("inPeriod", split(&changed)), ("toOfficer", J::Arr(fees)), ("exceptions", J::Arr(breaches))])
+    }
+}

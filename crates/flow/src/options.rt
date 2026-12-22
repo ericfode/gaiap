@@ -1,0 +1,57 @@
+use wire::R;
+use crate::USAGE;
+use crate::report::Limits;
+use crate::trace::Ask;
+
+pub struct Options {
+    pub files: Vec<String>,
+    pub limits: Limits,
+    pub ask: Option<Ask>,
+    pub statement: Option<String>,
+}
+
+fn count(text: &str) -> R<usize> {
+    if text == "all" { return Ok(usize::MAX); }
+    match text.parse::<u32>() {
+        Ok(value) if value > 0 && value.to_string() == text => Ok(value as usize),
+        _ => Err(format!("Expected a positive count or all, not {text}")),
+    }
+}
+
+pub fn read(args: &[String]) -> R<Options> {
+    let mut limits = Limits { refs: 8, edges: 4000, origins: 120, ends: 10, rows: None, findings: 50, apart: 1000 };
+    let mut files = Vec::new();
+    let mut ask = Ask::default();
+    let mut asks = 0;
+    let mut statement = None;
+    let mut at = 0;
+    while at < args.len() {
+        let word = args[at].as_str();
+        at += 1;
+        if !word.starts_with("--") { files.push(word.to_string()); continue; }
+        if word == "--all" {
+            limits = Limits { refs: usize::MAX, edges: usize::MAX, origins: usize::MAX, ends: usize::MAX, rows: Some(usize::MAX), findings: usize::MAX, apart: limits.apart };
+            continue;
+        }
+        let value = || args.get(at).ok_or_else(|| format!("{word} needs a value"));
+        match word {
+            "--refs" => limits.refs = count(value()?)?,
+            "--edges" => limits.edges = count(value()?)?,
+            "--origins" => limits.origins = count(value()?)?,
+            "--ends" => limits.ends = count(value()?)?,
+            "--rows" => limits.rows = Some(count(value()?)?),
+            "--findings" => limits.findings = count(value()?)?,
+            "--apart" => limits.apart = count(value()?)?,
+            "--statement" => statement = Some(value()?.clone()),
+            "--trace" => { ask.entry = Some(value()?.clone()); asks += 4; }
+            "--origin" => { ask.origin = Some(value()?.clone()); asks += 4; }
+            "--end" => { ask.end = Some(value()?.clone()); asks += 1; }
+            "--purpose" => { ask.purpose = Some(value()?.clone()); asks += 1; }
+            _ => return Err(format!("Unknown option {word}\n{USAGE}")),
+        }
+        at += 1;
+    }
+    if asks > 4 { return Err("Ask for one entry, one origin, or an end and a purpose".to_string()); }
+    if asks > 0 && statement.is_some() { return Err("A statement gives verdicts, and a trace shows none. Leave --statement out".to_string()); }
+    Ok(Options { files, limits, ask: if asks > 0 { Some(ask) } else { None }, statement })
+}

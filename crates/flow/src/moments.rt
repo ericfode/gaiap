@@ -1,0 +1,140 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Class;
+use ledger::model::Sym;
+use crate::engine::{NO, Tanks};
+use crate::open::claims;
+use crate::scope::Scope;
+
+struct Turn {
+    rank: usize,
+    change: Vec<(u32, i128)>,
+}
+
+struct Lanes {
+    of: Vec<u32>,
+    held: Vec<i128>,
+}
+
+type Coming = BTreeMap<u32, u32>;
+
+fn spare(class: &Class) -> bool { class.code == "asset:allowance" }
+
+pub fn settle(scope: &mut Scope) {
+    let turns = turns(scope);
+    scope.arrange(&turns);
+}
+
+fn turns(scope: &Scope) -> Vec<usize> {
+    let mut lanes = Lanes::new(scope);
+    let mut out = Vec::new();
+    let mut rank = 0;
+    while rank < scope.order.len() {
+        let mut stop = rank + 1;
+        while stop < scope.order.len() && scope.time(stop) == scope.time(rank) { stop += 1; }
+        let waiting = (rank..stop).map(|rank| Turn { rank, change: lanes.change(scope, rank) }).collect();
+        lanes.moment(waiting, &mut out);
+        rank = stop;
+    }
+    out
+}
+
+impl Lanes {
+    fn new(scope: &Scope) -> Lanes {
+        let tanks = Tanks::new(scope);
+        let mut owed: BTreeMap<(Sym, Sym), u32> = BTreeMap::new();
+        let mut of = tanks.of;
+        for cell in 0..of.len() {
+            let class = scope.class(cell as u32);
+            if !claims(class) && !spare(class) { continue; }
+            let next = (tanks.keys.len() + owed.len()) as u32;
+            of[cell] = *owed.entry((scope.own(cell as u32, 'l'), scope.own(cell as u32, 'w'))).or_insert(next);
+        }
+        Lanes { of, held: vec![0; tanks.keys.len() + owed.len()] }
+    }
+
+    fn change(&self, scope: &Scope, rank: usize) -> Vec<(u32, i128)> {
+        let mut out: BTreeMap<u32, i128> = BTreeMap::new();
+        for m in &scope.entry(rank).moves {
+            let (from, to) = (self.of[m.from as usize], if spare(scope.class(m.to)) { NO } else { self.of[m.to as usize] });
+            if from == to { continue; }
+            for (lane, sign) in [(from, -1), (to, 1)] {
+                if lane != NO { *out.entry(lane).or_insert(0) += sign * m.amount as i128; }
+            }
+        }
+        out.into_iter().filter(|change| change.1 != 0).collect()
+    }
+
+    fn moment(&mut self, mut waiting: Vec<Turn>, out: &mut Vec<usize>) {
+        let mut coming = Coming::new();
+        for (lane, by) in waiting.iter().flat_map(|turn| turn.change.iter()) {
+            if *by > 0 { *coming.entry(*lane).or_insert(0) += 1; }
+        }
+        while !waiting.is_empty() {
+            let count = waiting.len();
+            let mut later = Vec::new();
+            for turn in waiting {
+                if turn.awaits(&coming) { later.push(turn); } else { self.take(&turn, &mut coming, out); }
+            }
+            waiting = if later.len() == count { self.untie(later, &mut coming, out) } else { later };
+        }
+    }
+
+    fn untie(&mut self, waiting: Vec<Turn>, coming: &mut Coming, out: &mut Vec<usize>) -> Vec<Turn> {
+        let circle = circle(&waiting);
+        let able = circle.iter().any(|at| !self.lacks(&waiting[*at]));
+        let mut taken = BTreeSet::new();
+        for at in circle {
+            if able && self.lacks(&waiting[at]) { continue; }
+            taken.insert(at);
+            self.take(&waiting[at], coming, out);
+            if !able { break; }
+        }
+        waiting.into_iter().enumerate().filter(|(at, _)| !taken.contains(at)).map(|(_, turn)| turn).collect()
+    }
+
+    fn take(&mut self, turn: &Turn, coming: &mut Coming, out: &mut Vec<usize>) {
+        for (lane, by) in &turn.change {
+            self.held[*lane as usize] += *by;
+            if *by > 0 { if let Some(count) = coming.get_mut(lane) { *count -= 1; } }
+        }
+        out.push(turn.rank);
+    }
+
+    fn lacks(&self, turn: &Turn) -> bool { turn.change.iter().any(|(lane, by)| self.held[*lane as usize] < -*by) }
+}
+
+impl Turn {
+    fn awaits(&self, coming: &Coming) -> bool { self.change.iter().any(|(lane, by)| *by < 0 && coming.get(lane).copied().unwrap_or(0) > 0) }
+}
+
+fn circle(turns: &[Turn]) -> Vec<usize> {
+    let (mut bring, mut draw): (BTreeMap<u32, Vec<usize>>, BTreeMap<u32, Vec<usize>>) = (BTreeMap::new(), BTreeMap::new());
+    for at in 0..turns.len() {
+        for (lane, by) in &turns[at].change { if *by > 0 { bring.entry(*lane).or_default().push(at); } else { draw.entry(*lane).or_default().push(at); } }
+    }
+    let mut from = 0;
+    let mut ahead = reach(turns, from, &bring, -1, None);
+    loop {
+        let back = reach(turns, from, &draw, 1, Some(&ahead));
+        match ahead.iter().find(|at| !back.contains(at)) {
+            Some(other) => from = *other,
+            None => return ahead.into_iter().collect(),
+        }
+        ahead = reach(turns, from, &bring, -1, None);
+    }
+}
+
+fn reach(turns: &[Turn], from: usize, by: &BTreeMap<u32, Vec<usize>>, sign: i128, within: Option<&BTreeSet<usize>>) -> BTreeSet<usize> {
+    let mut found = BTreeSet::from([from]);
+    let mut seen = BTreeSet::new();
+    let mut open = vec![from];
+    while let Some(at) = open.pop() {
+        for (lane, change) in &turns[at].change {
+            if change.signum() != sign || !seen.insert(*lane) { continue; }
+            for other in by.get(lane).map(|all| all.as_slice()).unwrap_or(&[]) {
+                if within.is_none_or(|set| set.contains(other)) && found.insert(*other) { open.push(*other); }
+            }
+        }
+    }
+    found
+}

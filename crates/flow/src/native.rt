@@ -1,0 +1,150 @@
+use std::collections::BTreeMap;
+use ledger::model::{Entry, NONE, Sym};
+use crate::roles::{End, Spot, end};
+use crate::scope::{Kind, Scope};
+
+pub type Native = Option<(Sym, u64)>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Cost,
+    Price,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Act {
+    In,
+    Move,
+    Out(End),
+    Direct(End),
+    Back,
+}
+
+#[derive(Default)]
+struct Pile {
+    money: Vec<usize>,
+    goods: Vec<usize>,
+}
+
+pub fn natives(scope: &Scope, entry: &Entry) -> Vec<Native> {
+    let mut out: Vec<Native> = vec![None; entry.moves.len()];
+    let mut piles: BTreeMap<Sym, Pile> = BTreeMap::new();
+    let mut time = 0u64;
+    let mut results: Vec<(Sym, u64)> = Vec::new();
+    for at in 0..entry.moves.len() {
+        let m = &entry.moves[at];
+        match scope.kind(m.to) {
+            Kind::Goods => piles.entry(scope.unit(m.to)).or_default().goods.push(at),
+            Kind::Money => {
+                let unit = scope.ware(what(scope, entry, at));
+                if !unit.is_none() { piles.entry(unit).or_default().money.push(at); }
+            }
+            Kind::Time => if scope.spot(m.to) == Spot::End && scope.class(m.to).code != "time:idle" && scope.class(m.to).code != "time:offline" {
+                time = time.saturating_add(m.amount);
+            },
+            Kind::Metric => if scope.class(m.to).code == "outcome:achieved" { results.push((scope.unit(m.to), m.amount)); },
+            Kind::Operator | Kind::Kept | Kind::Paper => {}
+        }
+    }
+    for (unit, pile) in &piles { pair(scope, entry, *unit, pile, &mut out); }
+    if time > 0 { if let Some(at) = largest(entry, &out, |at| labour(scope, entry, at)) { out[at] = Some((scope.hours, time)); } }
+    if results.len() == 1 {
+        if let Some(at) = largest(entry, &out, |at| earned(scope, entry, at)) { out[at] = Some(results[0]); }
+    }
+    out
+}
+
+fn largest(entry: &Entry, taken: &[Native], fits: impl Fn(usize) -> bool) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for at in 0..entry.moves.len() {
+        if taken[at].is_some() || !fits(at) { continue; }
+        if best.is_none_or(|b| entry.moves[at].amount > entry.moves[b].amount) { best = Some(at); }
+    }
+    best
+}
+
+fn labour(scope: &Scope, entry: &Entry, at: usize) -> bool { scope.class(entry.moves[at].to).code == "expense:labor" }
+
+fn earned(scope: &Scope, entry: &Entry, at: usize) -> bool { scope.class(entry.moves[at].from).code.starts_with("revenue:") }
+
+fn what(scope: &Scope, entry: &Entry, at: usize) -> Sym {
+    let m = &entry.moves[at];
+    if scope.spot(m.from) == Spot::Stock { return scope.own(m.from, 'i'); }
+    if scope.spot(m.to) == Spot::Stock { return scope.own(m.to, 'i'); }
+    if scope.takes(m.to, 'i') { return scope.own(m.to, 'i'); }
+    if scope.takes(m.from, 'i') { return scope.own(m.from, 'i'); }
+    NONE
+}
+
+fn part(scope: &Scope, entry: &Entry, at: usize) -> Part {
+    let m = &entry.moves[at];
+    let priced = |cell: u32| matches!(scope.class(cell).code, "revenue:goods" | "revenue:gain");
+    if priced(m.from) || priced(m.to) { Part::Price } else { Part::Cost }
+}
+
+fn act(scope: &Scope, entry: &Entry, at: usize) -> Act {
+    let m = &entry.moves[at];
+    let ending = |cell: u32| if scope.spot(cell) == Spot::Job { End::MadeInto } else { end(scope.class(cell)) };
+    let stays = |cell: u32| matches!(scope.spot(cell), Spot::Stock | Spot::Goods);
+    match (stays(m.from), stays(m.to)) {
+        (true, true) => if scope.spot(m.to) == Spot::Stock && scope.own(m.from, 'i') != scope.own(m.to, 'i') { Act::Out(End::MadeInto) } else { Act::Move },
+        (false, true) => Act::In,
+        (true, false) => if matches!(scope.spot(m.to), Spot::End | Spot::Job) { Act::Out(ending(m.to)) } else { Act::Back },
+        (false, false) => if matches!(scope.spot(m.to), Spot::End | Spot::Job) { Act::Direct(ending(m.to)) } else { Act::Back },
+    }
+}
+
+fn agrees(money: Act, goods: Act) -> bool {
+    match (money, goods) {
+        (Act::In, Act::In | Act::Direct(_)) => true,
+        (Act::Move, Act::Move) | (Act::Back, Act::Back) => true,
+        (Act::Out(a) | Act::Direct(a), Act::Out(b) | Act::Direct(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn pair(scope: &Scope, entry: &Entry, unit: Sym, pile: &Pile, out: &mut [Native]) {
+    let mut lone = Vec::new();
+    for goods in &pile.goods {
+        let act = act(scope, entry, *goods);
+        let mut found = false;
+        for side in [Part::Cost, Part::Price] {
+            let mut best: Option<(u32, u64, usize)> = None;
+            for money in &pile.money {
+                if part(scope, entry, *money) != side { continue; }
+                let fits = if side == Part::Price { matches!(act, Act::Out(End::Sold) | Act::Direct(End::Sold)) }
+                    else { agrees(self::act(scope, entry, *money), act) };
+                if !fits || strange(scope, entry, *money, *goods) { continue; }
+                let score = close(scope, entry, *money, *goods);
+                let amount = entry.moves[*money].amount;
+                if best.is_none_or(|b| (score, amount) > (b.0, b.1)) { best = Some((score, amount, *money)); }
+            }
+            if let Some((_, _, money)) = best {
+                attach(out, money, unit, entry.moves[*goods].amount);
+                if side == Part::Cost { found = true; }
+            }
+        }
+        if !found { lone.push(*goods); }
+    }
+    let spare: Vec<usize> = pile.money.iter().copied().filter(|at| out[*at].is_none() && part(scope, entry, *at) == Part::Cost).collect();
+    if lone.len() == 1 && spare.len() == 1 && !strange(scope, entry, spare[0], lone[0]) { attach(out, spare[0], unit, entry.moves[lone[0]].amount); }
+}
+
+fn strange(scope: &Scope, entry: &Entry, money: usize, goods: usize) -> bool {
+    let whose = |at: usize| scope.whose(entry.moves[at].from, entry.moves[at].to, entry, 'q');
+    !whose(money).is_none() && !whose(goods).is_none() && whose(money) != whose(goods)
+}
+
+fn attach(out: &mut [Native], at: usize, unit: Sym, amount: u64) {
+    let held = match out[at] { Some((_, held)) => held, None => 0 };
+    out[at] = Some((unit, held.saturating_add(amount)));
+}
+
+fn close(scope: &Scope, entry: &Entry, money: usize, goods: usize) -> u32 {
+    let (a, b) = (&entry.moves[money], &entry.moves[goods]);
+    let mut score = 0;
+    for mark in ['q', 'p', 'l', 'w'] {
+        if scope.whose(a.from, a.to, entry, mark) == scope.whose(b.from, b.to, entry, mark) { score += 1; }
+    }
+    score
+}

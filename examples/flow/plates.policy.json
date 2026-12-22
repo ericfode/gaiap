@@ -1,0 +1,119 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "172800000",
+  "knownByMs": "172800000"
+ },
+ "prior": null,
+ "pools": "place",
+ "materiality": "0",
+ "purposes": [
+  {
+   "id": "plates",
+   "parent": null,
+   "title": "Plates from our own ore",
+   "level": "initiative",
+   "aim": "earn",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "mine-ore",
+   "parent": "plates",
+   "title": "Mine ore",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "haul-ore",
+   "parent": "plates",
+   "title": "Haul ore",
+   "level": "standing",
+   "aim": "move",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "make-plates",
+   "parent": "plates",
+   "title": "Make plates",
+   "level": "standing",
+   "aim": "make",
+   "goals": [],
+   "revisions": []
+  },
+  {
+   "id": "sell-plates",
+   "parent": "plates",
+   "title": "Sell plates",
+   "level": "standing",
+   "aim": "earn",
+   "goals": [
+    {
+     "metric": "plates-delivered",
+     "amount": "30"
+    }
+   ],
+   "revisions": []
+  }
+ ],
+ "places": [
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "mine"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  }
+ ],
+ "parties": [
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "guest",
+   "kind": "independent"
+  },
+  {
+   "id": "insurer",
+   "kind": "independent"
+  }
+ ],
+ "uses": [
+  {
+   "item": "fuel",
+   "place": null,
+   "designation": "supply"
+  }
+ ],
+ "quotes": [],
+ "baseline": null,
+ "public": null
+}

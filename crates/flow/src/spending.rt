@@ -1,0 +1,126 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::origins::{Origin, Path, Row, line};
+use crate::refs::{Refs, name, words};
+use crate::roles::{End, Nature};
+use crate::scope::Scope;
+
+pub fn key(scope: &Scope, origin: &Origin) -> String {
+    let class = if let Some(line) = line(origin.class) { line } else { "" };
+    let item = if origin.item.is_none() { scope.item(origin.unit) } else { origin.item };
+    let word = scope.word(origin.detail, origin.class);
+    let class = if word.is_empty() { class.to_string() } else { format!("{class}:{word}") };
+    [scope.text(origin.unit), origin.nature.name(), &class, scope.text(item), scope.text(origin.place), scope.text(origin.purpose),
+        scope.text(origin.party)].join(",")
+}
+
+pub fn source(scope: &Scope, origin: &Origin) -> Vec<(&'static str, J)> {
+    let item = if origin.item.is_none() { scope.item(origin.unit) } else { origin.item };
+    vec![("nature", s(origin.nature.name())), ("line", words(line(origin.class))), ("word", said(scope, origin.detail, origin.class)), ("item", name(scope, item)),
+        ("place", name(scope, origin.place)), ("purpose", name(scope, origin.purpose)), ("party", name(scope, origin.party))]
+}
+
+pub fn list(scope: &Scope, rows: &[Row], most: usize, ends: usize) -> (J, usize) {
+    let mut units: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    let mut count = 0;
+    for row in rows {
+        if row.opening == 0 && row.added == 0 && row.paths.is_empty() { continue; }
+        count += row.merged.max(1);
+        units.entry(scope.text(row.origin.unit)).or_default().push(row);
+    }
+    let mut out = Vec::new();
+    for (_, mut all) in units {
+        let money = all[0].origin.unit == scope.credits;
+        let room = if money { most } else { (most / 10).max(1) };
+        all.sort_by(|a, b| size(b).cmp(&size(a)).then_with(|| key(scope, &a.origin).cmp(&key(scope, &b.origin))));
+        let mut rest: Option<Row> = None;
+        let mut shown = 0;
+        for row in all {
+            if row.origin.nature != Nature::Rest && shown < room {
+                shown += 1;
+                out.push(print(scope, row, ends));
+                continue;
+            }
+            match &mut rest {
+                None => {
+                    let mut first = row.clone();
+                    first.origin = Origin { nature: Nature::Rest, class: crate::origins::NOTHING, detail: NONE, item: NONE, place: NONE, purpose: NONE,
+                        party: NONE, ..row.origin };
+                    first.merged = row.merged.max(1);
+                    rest = Some(first);
+                }
+                Some(sum) => {
+                    sum.merged += row.merged.max(1);
+                    sum.opening += row.opening;
+                    sum.added += row.added;
+                    sum.refs.join(&row.refs, scope.most);
+                    sum.early.join(&row.early, scope.most);
+                    sum.paths.extend(row.paths.iter().cloned());
+                }
+            }
+        }
+        if let Some(sum) = rest { out.push(print(scope, &sum, ends)); }
+    }
+    (J::Arr(out), count)
+}
+
+fn size(row: &Row) -> i128 { row.opening + row.added }
+
+fn print(scope: &Scope, row: &Row, most: usize) -> J {
+    let mut refs = row.refs.clone();
+    if row.opening != 0 { refs.join(&row.early, scope.most); }
+    let mut out = vec![("id", s(&key(scope, &row.origin))), ("unit", name(scope, row.origin.unit)), ("origin", obj(source(scope, &row.origin)))];
+    if row.merged > 0 { out.push(("merged", big(row.merged as i128))); }
+    out.extend([("opening", big(row.opening)), ("added", big(row.added)), ("amount", big(size(row)))]);
+    out.extend(refs.shown(scope));
+    out.push(("ends", ways(scope, &row.paths, most)));
+    obj(out)
+}
+
+pub fn ways(scope: &Scope, paths: &[Path], most: usize) -> J { J::Arr(ended(scope, paths, most, None)) }
+
+pub fn ended(scope: &Scope, paths: &[Path], most: usize, unit: Option<Sym>) -> Vec<J> {
+    let mut merged: BTreeMap<crate::origins::Way, (i128, Refs)> = BTreeMap::new();
+    for path in paths {
+        let slot = merged.entry(path.way).or_insert_with(|| (0, Refs::new()));
+        slot.0 += path.amount;
+        slot.1.join(&path.refs, scope.most);
+    }
+    let mut all: Vec<Path> = merged.into_iter().filter(|row| row.1.0 != 0).map(|(way, (amount, refs))| Path { way, amount, refs }).collect();
+    let words = |p: &Path| [p.way.end.name(), line(p.way.class).unwrap_or(""), scope.word(p.way.detail, p.way.class), scope.text(p.way.item), scope.text(p.way.place),
+        scope.text(p.way.lot), scope.text(p.way.purpose)];
+    all.sort_by(|a, b| b.amount.abs().cmp(&a.amount.abs()).then_with(|| words(a).cmp(&words(b))));
+    let mut out = Vec::new();
+    let room = if all.len() > most { most.saturating_sub(1) } else { all.len() };
+    for path in all.iter().take(room) {
+        let way = path.way;
+        let mut row = vec![("end", s(way.end.name())), ("line", words_of(way.class)), ("word", said(scope, way.detail, way.class)), ("item", name(scope, way.item)), ("place", name(scope, way.place)),
+            ("lot", name(scope, way.lot)), ("purpose", name(scope, way.purpose)), ("amount", big(path.amount))];
+        if let Some(unit) = unit { row.insert(0, ("unit", name(scope, unit))); }
+        row.extend(path.refs.shown(scope));
+        out.push(obj(row));
+    }
+    if room < all.len() {
+        let mut sums: BTreeMap<End, (i128, Refs, usize)> = BTreeMap::new();
+        for path in all.iter().skip(room) {
+            let slot = sums.entry(path.way.end).or_insert_with(|| (0, Refs::new(), 0));
+            slot.0 += path.amount;
+            slot.1.join(&path.refs, scope.most);
+            slot.2 += 1;
+        }
+        for (end, (amount, refs, count)) in sums {
+            let mut row = vec![("end", s(end.name())), ("line", J::Null), ("word", J::Null), ("item", J::Null), ("place", J::Null), ("lot", J::Null), ("purpose", J::Null),
+                ("amount", big(amount)), ("merged", big(count as i128))];
+            row.extend(refs.shown(scope));
+            out.push(obj(row));
+        }
+    }
+    out
+}
+
+fn words_of(class: usize) -> J { words(line(class)) }
+
+pub fn said(scope: &Scope, detail: Sym, class: usize) -> J { if detail.is_none() { J::Null } else { s(scope.word(detail, class)) } }
+

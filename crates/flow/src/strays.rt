@@ -1,0 +1,445 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{Entry, NONE, Sym};
+use crate::acts::{goals, near};
+use crate::deals::{sells, trade};
+use crate::gaps::{Back, Doubt, earns, parties};
+use crate::lives::lasts;
+use crate::owners::{Drawn, Owned};
+use crate::places::Places;
+use crate::prices::{Prices, tied};
+use crate::purposes::{Purposes, proven};
+use crate::refs::Refs;
+use crate::sales::Sales;
+use crate::scope::{Registry, Scope, item, metric};
+use crate::shadows::{Bare, Carry, Mark};
+use crate::totals::Root;
+
+pub struct Strays {
+    drawn: Vec<Drawn>,
+    bare: Vec<Bare>,
+    marks: Vec<Mark>,
+    missing: BTreeMap<(usize, u32), Vec<(Sym, u64)>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Stray {
+    pub low: Option<i128>,
+    pub high: i128,
+    pub fewer: Back,
+    pub more: Back,
+    pub results: BTreeMap<Sym, i128>,
+    pub refs: Refs,
+}
+
+pub type Found = BTreeMap<(usize, Doubt), Stray>;
+
+#[derive(Debug, Clone, Default)]
+struct Burden {
+    units: BTreeMap<Sym, i128>,
+    cheap: i128,
+    friendly: BTreeMap<Sym, i128>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Part {
+    result: i128,
+    back: Back,
+    risky: i128,
+    covered: BTreeMap<usize, i128>,
+    results: BTreeMap<Sym, i128>,
+    burden: Burden,
+}
+
+pub struct Span<'a, 'b> {
+    pub scope: &'b Scope<'a>,
+    pub registry: &'b Registry<'a>,
+    pub places: &'b Places,
+    pub roots: &'b [Root],
+    pub all: &'b Purposes,
+    pub sales: &'b Sales,
+    pub keeps: Option<&'b [bool]>,
+}
+
+struct Sorter<'a, 'b> {
+    span: Span<'a, 'b>,
+    strays: &'b Strays,
+    parties: BTreeMap<&'a str, &'a str>,
+    prices: Prices<'a>,
+    crew: BTreeMap<(u64, Sym), BTreeSet<usize>>,
+    starts: Vec<Option<u64>>,
+    ladders: BTreeMap<Sym, Vec<(u64, u64)>>,
+    taken: BTreeMap<(usize, Sym), i128>,
+    out: Found,
+}
+
+impl Strays {
+    pub fn new(owned: Owned, mut bare: Vec<Bare>, marks: Vec<Mark>) -> Strays {
+        bare.sort_by_key(|bare| (bare.rank, bare.index));
+        Strays { drawn: owned.drawn, bare, marks, missing: owned.missing }
+    }
+
+    pub fn find<'a, 'b>(&'b self, span: Span<'a, 'b>) -> Found {
+        let (parties, prices) = (parties(span.scope), Prices::new(span.scope.policy));
+        let starts = starts(&span);
+        let mut sorter = Sorter { span, strays: self, parties, prices, crew: BTreeMap::new(), starts, ladders: BTreeMap::new(), taken: BTreeMap::new(), out: Found::new() };
+        sorter.works();
+        sorter.gone();
+        sorter.elsewhere();
+        sorter.nameless();
+        sorter.out
+    }
+}
+
+fn starts(span: &Span) -> Vec<Option<u64>> {
+    let rows = &span.registry.rows;
+    let mut out: Vec<Option<u64>> = (0..rows.len()).map(|at| span.all.wholes[at].begun).collect();
+    for at in 0..rows.len() {
+        let first = rows[at].known.and_then(|purpose| purpose.revisions.first()).filter(|first| first.admitted <= span.scope.policy.period.known);
+        let Some(first) = first else { continue };
+        for up in span.registry.path(at) { out[up] = out[up].map(|begun| begun.min(first.effective)); }
+    }
+    out
+}
+
+impl Stray {
+    fn new() -> Stray { Stray { low: Some(0), high: 0, fewer: Back::default(), more: Back::default(), results: BTreeMap::new(), refs: Refs::new() } }
+
+    fn less(&mut self, cost: Option<i128>) { self.low = self.low.zip(cost).map(|(sum, more)| sum - more); }
+}
+
+impl Burden {
+    fn add(&mut self, mark: &Mark, amount: i128) {
+        match mark.carry {
+            Carry::Unpriced => *self.units.entry(mark.unit).or_insert(0) += amount,
+            Carry::Friendly => *self.friendly.entry(mark.unit).or_insert(0) += amount,
+            Carry::Cheap => self.cheap += amount,
+            Carry::Time | Carry::Operator | Carry::Forgone => {}
+        }
+    }
+}
+
+impl<'a, 'b> Sorter<'a, 'b> {
+    fn of(&self, sym: Sym) -> Option<usize> { self.span.registry.find(sym) }
+
+    fn above(&self, at: usize) -> Vec<usize> { self.span.registry.path(at) }
+
+    fn kept(&self, at: usize) -> bool { self.span.keeps.is_none_or(|keeps| keeps[at]) }
+
+    fn sells(&self, at: usize) -> bool { self.kept(at) && self.span.registry.rows[at].known.is_some_and(|purpose| purpose.aim == "earn") }
+
+    fn inside(&self, rank: usize) -> bool { self.span.keeps.is_some() || self.span.scope.inside(rank) }
+
+    fn began(&self, at: usize, time: Option<u64>) -> bool {
+        if !lasts(self.span.registry.rows[at].known) { return true; }
+        time.zip(self.starts[at]).is_none_or(|(time, start)| start <= time)
+    }
+
+    fn who(&self, rank: usize, index: usize) -> Sym {
+        let scope = self.span.scope;
+        let entry = scope.entry(rank);
+        let m = &entry.moves[index];
+        self.span.places.who(scope, rank, m, scope.whose(m.from, m.to, entry, 'a'))
+    }
+
+    fn ranks(&self) -> Vec<usize> {
+        let scope = self.span.scope;
+        let dated = scope.order.len();
+        let first = if self.span.keeps.is_some() { 0 } else { scope.start };
+        (first..dated).chain((dated..dated + scope.undated.len()).filter(|rank| !scope.earlier(*rank))).collect()
+    }
+
+    fn term(&self, rank: usize) -> u64 { if rank < self.span.scope.order.len() { self.span.scope.term(rank) } else { 0 } }
+
+    fn works(&mut self) {
+        let scope = self.span.scope;
+        let mut pairs: BTreeSet<(u64, Sym, usize)> = BTreeSet::new();
+        for rank in self.ranks() {
+            let entry = scope.entry(rank);
+            for (index, m) in entry.moves.iter().enumerate() {
+                if scope.given(rank, index).is_some() { continue; }
+                let named: Vec<usize> = scope.names(m.from, m.to, entry).into_iter().filter_map(|name| self.of(name)).collect();
+                if named.is_empty() { continue; }
+                let who = self.who(rank, index);
+                if who.is_none() { continue; }
+                for at in named { pairs.insert((self.term(rank), who, at)); }
+            }
+        }
+        for (term, who, at) in pairs {
+            for up in self.above(at) { if self.kept(up) { self.crew.entry((term, who)).or_default().insert(up); } }
+        }
+    }
+
+    fn team(&self, rank: usize, who: Sym) -> Vec<usize> {
+        let time = self.span.scope.entry(rank).effective;
+        self.crew.get(&(self.term(rank), who)).into_iter().flatten().copied().filter(|at| self.began(*at, time)).collect()
+    }
+
+    fn stray(&mut self, at: usize, doubt: Doubt) -> &mut Stray { self.out.entry((at, doubt)).or_insert_with(Stray::new) }
+
+    fn held(&self, at: usize, unit: Sym) -> i128 {
+        if let Some(held) = self.taken.get(&(at, unit)) { return *held; }
+        let whole = if self.span.keeps.is_some() { self.span.all.life(at) } else { Some(&self.span.all.wholes[at]) };
+        whole.and_then(|whole| whole.unpriced.get(&unit)).copied().unwrap_or(0).max(0)
+    }
+
+    fn take(&mut self, at: usize, burden: &Burden) {
+        for (unit, amount) in &burden.units {
+            if *amount > 0 { let held = self.held(at, *unit) + amount; self.taken.insert((at, *unit), held); }
+        }
+    }
+
+    fn cost(&mut self, at: usize, unit: Sym, more: i128) -> Option<i128> {
+        let scope = self.span.scope;
+        let from = self.held(at, unit);
+        let to = from + more;
+        let prices = &self.prices;
+        let ladder = self.ladders.entry(unit).or_insert_with(|| item(scope.text(unit)).map(|item| prices.ladder(item, scope.policy.period.to)).unwrap_or_default());
+        let (mut below, mut cost) = (0i128, 0i128);
+        for (price, depth) in ladder.iter() {
+            let top = below + *depth as i128;
+            cost += (to.min(top) - from.max(below)).max(0) * *price as i128;
+            below = top;
+        }
+        if below >= to { Some(cost) } else { None }
+    }
+
+    fn bear(&mut self, at: usize, burden: &Burden) -> Option<i128> {
+        let mut sum = Some(burden.cheap.max(0));
+        if burden.friendly.values().any(|amount| *amount > 0) { sum = None; }
+        for (unit, amount) in &burden.units {
+            if *amount <= 0 { continue; }
+            let cost = self.cost(at, *unit, *amount);
+            sum = sum.zip(cost).map(|(sum, cost)| sum + cost);
+        }
+        sum
+    }
+
+    fn settle(&mut self, doubt: Doubt, burdens: BTreeMap<usize, (Burden, Refs)>) {
+        let most = self.span.scope.most;
+        for (at, (burden, refs)) in burdens {
+            let cost = self.bear(at, &burden);
+            if cost == Some(0) { continue; }
+            self.take(at, &burden);
+            let stray = self.stray(at, doubt);
+            stray.less(cost);
+            stray.refs.join(&refs, most);
+        }
+    }
+
+    fn gone(&mut self) {
+        let scope = self.span.scope;
+        for root in self.span.roots {
+            if root.closing <= 0 || !self.inside(root.rank) { continue; }
+            let doubt = if !root.outward { Doubt::Receipt } else if root.at.item.is_none() { Doubt::Payment } else { Doubt::Missing };
+            let named = self.of(root.at.purpose).map(|at| self.above(at)).unwrap_or_default();
+            let whole = vec![(NONE, 1)];
+            let shares = self.strays.missing.get(&(root.rank, root.cell)).filter(|_| doubt == Doubt::Missing).unwrap_or(&whole);
+            let weights: Vec<u64> = shares.iter().map(|share| share.1).collect();
+            let Some(parts) = tally::split(root.closing.min(u64::MAX as i128) as u64, &weights) else { continue };
+            for ((owner, _), part) in shares.iter().zip(parts) {
+                let ups = match self.of(*owner) { Some(at) => self.above(at), None => if named.is_empty() { self.keepers(root) } else { Vec::new() } };
+                for up in ups {
+                    if part == 0 || named.contains(&up) || !self.kept(up) { continue; }
+                    let stray = self.stray(up, doubt);
+                    let part = part as i128;
+                    if root.outward { stray.less(Some(part)); } else { (stray.high, stray.more) = (stray.high + part, stray.more.plus(Back { sales: part, all: part })); }
+                    stray.refs.note(root.rank, part as u64, scope.most);
+                }
+            }
+        }
+        let mut burdens = BTreeMap::new();
+        for bare in &self.strays.bare {
+            if scope.class(bare.cell).code != "out:missing" || !self.inside(bare.rank) { continue; }
+            let mark = self.strays.marks[bare.mark as usize];
+            let Some(at) = self.of(mark.purpose) else { continue };
+            for up in self.above(at) { if self.kept(up) { self.blame(&mut burdens, up, bare, &mark); } }
+        }
+        self.settle(Doubt::Missing, burdens);
+    }
+
+    fn keepers(&self, root: &Root) -> Vec<usize> {
+        let entry = self.span.scope.entry(root.rank);
+        let index = entry.moves.iter().position(|m| m.from == root.cell || m.to == root.cell);
+        index.map(|index| self.team(root.rank, self.who(root.rank, index))).unwrap_or_default()
+    }
+
+    fn blame(&self, burdens: &mut BTreeMap<usize, (Burden, Refs)>, at: usize, bare: &Bare, mark: &Mark) {
+        let slot = burdens.entry(at).or_insert_with(|| (Burden::default(), Refs::new()));
+        slot.0.add(mark, bare.amount);
+        slot.1.note(bare.rank, bare.amount.unsigned_abs().min(u64::MAX as u128) as u64, self.span.scope.most);
+    }
+
+    fn elsewhere(&mut self) {
+        let scope = self.span.scope;
+        let mut sums: BTreeMap<usize, (i128, Refs)> = BTreeMap::new();
+        let mut burdens = BTreeMap::new();
+        for drawn in &self.strays.drawn {
+            if !scope.money(drawn.cell) || !self.inside(drawn.rank) { continue; }
+            let named = self.of(scope.dim(drawn.cell, scope.entry(drawn.rank), 'q'));
+            let (Some(named), Some(owner)) = (named, self.of(drawn.owner)) else { continue };
+            if self.tested(drawn) { continue; }
+            let there = self.above(named);
+            for up in self.above(owner) {
+                if there.contains(&up) || !self.sells(up) { continue; }
+                let sum = sums.entry(up).or_insert_with(|| (0, Refs::new()));
+                sum.0 += drawn.amount;
+                sum.1.note(drawn.rank, drawn.amount.unsigned_abs().min(u64::MAX as u128) as u64, scope.most);
+            }
+        }
+        for (at, (amount, refs)) in sums {
+            if amount <= 0 { continue; }
+            let stray = self.stray(at, Doubt::Elsewhere);
+            stray.less(Some(amount));
+            stray.refs.join(&refs, scope.most);
+        }
+        for bare in &self.strays.bare {
+            if !self.inside(bare.rank) || scope.class(bare.cell).code == "out:missing" { continue; }
+            let mark = self.strays.marks[bare.mark as usize];
+            let named = self.of(scope.dim(bare.cell, scope.entry(bare.rank), 'q'));
+            let (Some(named), Some(owner)) = (named, self.of(mark.purpose)) else { continue };
+            let there = self.above(named);
+            for up in self.above(owner) { if !there.contains(&up) && self.sells(up) { self.blame(&mut burdens, up, bare, &mark); } }
+        }
+        self.settle(Doubt::Elsewhere, burdens);
+    }
+
+    fn tested(&self, drawn: &Drawn) -> bool {
+        let scope = self.span.scope;
+        let Some((rank, index)) = drawn.claim else { return false };
+        if !self.inside(rank) { return false; }
+        let entry = scope.entry(rank);
+        trade(scope, entry).price(scope, &entry.moves[index]).is_some_and(|(cell, _)| self.risky(scope.dealer(cell, entry)))
+    }
+
+    fn risky(&self, party: Sym) -> bool {
+        let kind = self.parties.get(self.span.scope.text(party)).copied().unwrap_or("unknown");
+        kind == "unknown" || tied(kind)
+    }
+
+    fn nameless(&mut self) {
+        let scope = self.span.scope;
+        let (mut drawn, mut bare) = (0, 0);
+        let (draws, bares) = (&self.strays.drawn, &self.strays.bare);
+        for rank in self.ranks() {
+            while drawn < draws.len() && draws[drawn].rank < rank { drawn += 1; }
+            while bare < bares.len() && bares[bare].rank < rank { bare += 1; }
+            let mine = drawn + draws[drawn..].iter().take_while(|row| row.rank == rank).count();
+            let ours = bare + bares[bare..].iter().take_while(|row| row.rank == rank).count();
+            self.entry(rank, &draws[drawn..mine], &bares[bare..ours]);
+            (drawn, bare) = (mine, ours);
+        }
+    }
+
+    fn entry(&mut self, rank: usize, drawn: &[Drawn], bare: &[Bare]) {
+        let scope = self.span.scope;
+        let entry = scope.entry(rank);
+        let free = |cell: u32| self.of(scope.dim(cell, entry, 'q')).is_none();
+        let loose: Vec<&Bare> = bare.iter().filter(|row| scope.class(row.cell).code != "out:missing" && free(row.cell)).collect();
+        let (trade, [above, covered]) = (trade(scope, entry), self.doubtful(rank));
+        let mut parts: BTreeMap<Sym, Part> = BTreeMap::new();
+        for (index, m) in entry.moves.iter().enumerate() {
+            let mut part = Part::default();
+            if scope.money(m.to) {
+                for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
+                    if !earns(scope, cell) || !free(cell) { continue; }
+                    part.result += sign * m.amount as i128;
+                    if scope.class(cell).element == Element::Revenue { part.back.all += sign * m.amount as i128; }
+                    if sells(scope.class(cell).code) { part.back.sales += sign * m.amount as i128; }
+                }
+                if let Some((cell, sign)) = trade.beside(scope, m) { if free(cell) { part.back.sales += sign * m.amount as i128; } }
+                if let Some((cell, sign)) = trade.price(scope, m) {
+                    if rank >= scope.order.len() && free(cell) && self.risky(scope.dealer(cell, entry)) { part.risky += sign * m.amount as i128; }
+                }
+                part.risky += above.iter().filter(|share| share.1 == index).map(|share| share.2).sum::<i128>();
+                for (from, _, amount) in covered.iter().filter(|share| share.1 == index) { *part.covered.entry(*from).or_insert(0) += *amount; }
+            }
+            for (cell, sign) in [(m.to, 1i128), (m.from, -1i128)] {
+                if scope.class(cell).code != "outcome:achieved" || !free(cell) || !proven(entry, m.basis) { continue; }
+                *part.results.entry(scope.unit(cell)).or_insert(0) += sign * m.amount as i128;
+            }
+            for row in loose.iter().filter(|row| row.index == index) { part.burden.add(&self.strays.marks[row.mark as usize], row.amount); }
+            if part.empty() { continue; }
+            parts.entry(self.who(rank, index)).or_default().join(&part);
+        }
+        if parts.is_empty() { return; }
+        let teams: BTreeMap<Sym, Vec<usize>> = parts.keys().filter(|who| !who.is_none()).map(|who| (*who, self.team(rank, *who))).collect();
+        let owners = drawn.iter().map(|row| row.owner).chain(loose.iter().map(|row| self.strays.marks[row.mark as usize].purpose));
+        let mut names: BTreeSet<usize> = owners.filter_map(|owner| self.of(owner)).flat_map(|at| self.above(at)).filter(|at| self.kept(*at)).collect();
+        names.extend(teams.values().flatten().copied());
+        let mut done: Vec<(usize, Part)> = Vec::new();
+        for at in names {
+            let did = |who: Sym| teams.get(&who).is_some_and(|team| team.contains(&at));
+            let (mut own, mut rest) = (Part::default(), Part::default());
+            for (who, part) in &parts { if did(*who) { own.join(part); } else { rest.join(part); } }
+            let left: Vec<&Drawn> = drawn.iter().filter(|row| free(row.cell) && !did(self.who(rank, row.index))).collect();
+            let other: Vec<&Bare> = loose.iter().copied().filter(|row| !did(self.who(rank, row.index))).collect();
+            own.join(&self.came(at, &left, &other, &rest));
+            done.push((at, own));
+        }
+        for (at, part) in done { self.weigh(rank, at, part); }
+    }
+
+    fn doubtful(&self, rank: usize) -> [Vec<(usize, usize, i128)>; 2] {
+        let none = self.span.registry.rows.len();
+        let mut out = [Vec::new(), Vec::new()];
+        for sale in self.span.sales.of(rank).filter(|sale| sale.key.at == none) {
+            out[0].extend(sale.shares(sale.above()).into_iter().map(|(index, part)| (none, index, part)));
+            for (from, amount) in &sale.covered { out[1].extend(sale.shares(*amount).into_iter().map(|(index, part)| (*from, index, part))); }
+        }
+        out
+    }
+
+    fn came(&self, at: usize, drawn: &[&Drawn], loose: &[&Bare], whole: &Part) -> Part {
+        let scope = self.span.scope;
+        let owns = |owner: Sym| self.of(owner).is_some_and(|own| self.above(own).contains(&at));
+        let valued = drawn.iter().any(|row| scope.money(row.cell));
+        let (mut sum, mut total) = (0i128, 0i128);
+        for row in drawn.iter().filter(|row| scope.money(row.cell) == valued) {
+            total += row.amount;
+            if owns(row.owner) { sum += row.amount; }
+        }
+        let share = |amount: i128| if total == 0 { 0 } else { near(amount.saturating_mul(sum) * total.signum(), total.abs()).unwrap_or(0) };
+        let mut out = Part { result: share(whole.result), back: Back { sales: share(whole.back.sales), all: share(whole.back.all) }, risky: share(whole.risky),
+            covered: whole.covered.iter().map(|(from, amount)| (*from, share(*amount))).collect(), ..Part::default() };
+        for row in loose {
+            let mark = &self.strays.marks[row.mark as usize];
+            if owns(mark.purpose) { out.burden.add(mark, row.amount); }
+        }
+        out
+    }
+
+    fn weigh(&mut self, rank: usize, at: usize, part: Part) {
+        let scope = self.span.scope;
+        let known = goals(self.span.registry.rows[at].known);
+        let wanted: Vec<(Sym, i128)> = part.results.iter().map(|(unit, amount)| (*unit, *amount))
+            .filter(|(unit, amount)| *amount != 0 && known.iter().any(|goal| Some(goal.metric.as_str()) == metric(scope.text(*unit)))).collect();
+        let none = self.span.registry.rows.len();
+        let elsewhere: i128 = part.covered.iter().filter(|(from, _)| **from == none || !self.above(**from).contains(&at)).map(|(_, amount)| *amount).sum();
+        let worst = part.result.min(part.result - part.risky - elsewhere);
+        let (low, high) = (self.bear(at, &part.burden).map(|cost| (worst - cost).min(0)), part.result.max(0));
+        if low == Some(0) && high == 0 && part.back.sales == 0 && wanted.is_empty() { return; }
+        if low != Some(0) { self.take(at, &part.burden); }
+        let stray = self.stray(at, Doubt::Nameless);
+        stray.low = stray.low.zip(low).map(|(sum, low)| sum + low);
+        stray.high += high;
+        (stray.fewer, stray.more) = (stray.fewer.plus(part.back.minus().gained()), stray.more.plus(part.back.gained()));
+        for (unit, amount) in wanted { *stray.results.entry(unit).or_insert(0) += amount; }
+        stray.refs.note(rank, low.map(|low| low.abs().max(high)).unwrap_or(high).min(u64::MAX as i128) as u64, scope.most);
+    }
+}
+
+impl Part {
+    fn empty(&self) -> bool {
+        [self.result, self.back.sales, self.back.all, self.risky, self.burden.cheap] == [0; 5] && [&self.results, &self.burden.units, &self.burden.friendly].iter().all(|sums| sums.values().all(|sum| *sum == 0))
+    }
+
+    fn join(&mut self, other: &Part) {
+        (self.result, self.back, self.risky) = (self.result + other.result, self.back.plus(other.back), self.risky + other.risky);
+        self.burden.cheap += other.burden.cheap;
+        for (from, amount) in &other.covered { *self.covered.entry(*from).or_insert(0) += amount; }
+        for (mine, theirs) in [(&mut self.results, &other.results), (&mut self.burden.units, &other.burden.units), (&mut self.burden.friendly, &other.burden.friendly)] {
+            for (unit, amount) in theirs { *mine.entry(*unit).or_insert(0) += amount; }
+        }
+    }
+}

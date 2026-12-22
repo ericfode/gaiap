@@ -1,0 +1,217 @@
+use ledger::chart::{Class, Element};
+use wire::R;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Spot {
+    Outside,
+    Purse,
+    Stock,
+    Job,
+    Plant,
+    Right,
+    Goods,
+    End,
+    Beside,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum End {
+    Held,
+    Sold,
+    Used,
+    MadeInto,
+    Given,
+    Taxed,
+    PaidOut,
+    Settled,
+    Returned,
+    Wasted,
+    Idle,
+    Offline,
+    Lost,
+    Unexplained,
+    Overdrawn,
+    Imputed,
+    Achieved,
+    Claimed,
+    Pooled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Nature {
+    Opening,
+    Contributed,
+    Lent,
+    Owed,
+    Bought,
+    Paid,
+    Earned,
+    Granted,
+    Recovered,
+    Gained,
+    Mined,
+    Made,
+    Salvaged,
+    Looted,
+    Received,
+    Custody,
+    Available,
+    Budget,
+    Measured,
+    Unexplained,
+    Overdrawn,
+    Rest,
+}
+
+pub fn spot(class: &Class) -> Spot {
+    match class.code {
+        "asset:stock" | "asset:writedown" => Spot::Stock,
+        "asset:wip" => Spot::Job,
+        "asset:plant" | "asset:wear" => Spot::Plant,
+        "asset:right" => Spot::Right,
+        "equity:distributed" => Spot::End,
+        "time:available" | "operator:budget" | "outcome:measured" => Spot::Outside,
+        _ => match class.element {
+            Element::Asset | Element::Liability => Spot::Purse,
+            Element::Equity | Element::Revenue | Element::In => Spot::Outside,
+            Element::Expense | Element::Out | Element::Time | Element::Operator | Element::Outcome => Spot::End,
+            Element::Held => Spot::Goods,
+            Element::Custody | Element::Register => Spot::Beside,
+        }
+    }
+}
+
+pub fn end(class: &Class) -> End {
+    match class.code {
+        "expense:goods" | "out:sold" => End::Sold,
+        "out:spent" => End::MadeInto,
+        "expense:aid" | "out:given" => End::Given,
+        "expense:tax" | "expense:penalty" => End::Taxed,
+        "expense:interest" | "equity:distributed" => End::PaidOut,
+        "expense:idle" | "expense:waste" => End::Wasted,
+        "expense:loss" | "expense:impairment" | "expense:credit" | "out:lost" => End::Lost,
+        "expense:shrinkage" | "out:missing" | "equity:unidentified" => End::Unexplained,
+        "time:idle" => End::Idle,
+        "time:offline" => End::Offline,
+        "operator:imputed" => End::Imputed,
+        "outcome:achieved" => End::Achieved,
+        "outcome:claimed" => End::Claimed,
+        _ => End::Used,
+    }
+}
+
+pub fn nature(from: &Class, to: Spot) -> Nature {
+    match from.code {
+        "equity:opening" | "in:opening" => Nature::Opening,
+        "equity:contributed" => Nature::Contributed,
+        "equity:unidentified" | "in:found" => Nature::Unexplained,
+        "revenue:grant" => Nature::Granted,
+        "revenue:recovery" => Nature::Recovered,
+        "revenue:gain" => Nature::Gained,
+        "in:bought" => Nature::Bought,
+        "in:mined" => Nature::Mined,
+        "in:made" => Nature::Made,
+        "in:salvaged" => Nature::Salvaged,
+        "in:looted" => Nature::Looted,
+        "in:given" => Nature::Received,
+        "time:available" => Nature::Available,
+        "operator:budget" => Nature::Budget,
+        "outcome:measured" => Nature::Measured,
+        _ => match from.element {
+            Element::Revenue => Nature::Earned,
+            Element::Custody => Nature::Custody,
+            _ => if matches!(to, Spot::Stock | Spot::Plant | Spot::Right) { Nature::Bought } else { Nature::Paid },
+        }
+    }
+}
+
+pub fn funding(class: &Class) -> Nature {
+    match class.code {
+        "liability:borrowed" => Nature::Lent,
+        _ => if class.element == Element::Liability { Nature::Owed } else { nature(class, Spot::Purse) },
+    }
+}
+
+pub fn role(class: &Class) -> &'static str {
+    match spot(class) {
+        Spot::End => "destination",
+        Spot::Outside => "source",
+        Spot::Stock | Spot::Job | Spot::Plant | Spot::Right | Spot::Goods => "holding",
+        Spot::Purse => if class.element == Element::Liability { "source" } else { "holding" },
+        Spot::Beside => if class.code == "held:custody" { "holding" } else { "source" },
+    }
+}
+
+pub fn toil(code: &str) -> bool { matches!(code, "time:work" | "time:travel" | "time:wait") }
+
+pub fn spoils(class: &Class) -> bool { spot(class) == Spot::End && matches!(end(class), End::Lost | End::Wasted) }
+
+pub fn falls(class: &Class) -> bool { spoils(class) || class.element == Element::In || class.code == "revenue:recovery" }
+
+pub fn harmful(class: &Class) -> bool {
+    matches!(class.code, "expense:loss" | "expense:impairment" | "expense:credit" | "expense:shrinkage")
+}
+
+pub const ENDS: [End; 19] = [End::Held, End::Sold, End::Used, End::MadeInto, End::Given, End::Taxed, End::PaidOut, End::Settled, End::Returned,
+    End::Wasted, End::Idle, End::Offline, End::Lost, End::Unexplained, End::Overdrawn, End::Imputed, End::Achieved, End::Claimed, End::Pooled];
+
+impl End {
+    pub fn named(text: &str) -> R<End> {
+        for end in ENDS { if end.name() == text { return Ok(end); } }
+        let known: Vec<&str> = ENDS.iter().map(|end| end.name()).collect();
+        Err(format!("Unknown end {text}. Known ends: {}", known.join(", ")))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            End::Held => "held",
+            End::Sold => "sold",
+            End::Used => "used",
+            End::MadeInto => "made-into",
+            End::Given => "given",
+            End::Taxed => "taxed",
+            End::PaidOut => "paid-out",
+            End::Settled => "settled",
+            End::Returned => "returned",
+            End::Wasted => "wasted",
+            End::Idle => "idle",
+            End::Offline => "offline",
+            End::Lost => "lost",
+            End::Unexplained => "unexplained",
+            End::Overdrawn => "overdrawn",
+            End::Imputed => "imputed",
+            End::Achieved => "achieved",
+            End::Claimed => "claimed",
+            End::Pooled => "pooled",
+        }
+    }
+}
+
+impl Nature {
+    pub fn name(self) -> &'static str {
+        match self {
+            Nature::Opening => "opening",
+            Nature::Contributed => "contributed",
+            Nature::Lent => "lent",
+            Nature::Owed => "owed",
+            Nature::Bought => "bought",
+            Nature::Paid => "paid",
+            Nature::Earned => "earned",
+            Nature::Granted => "granted",
+            Nature::Recovered => "recovered",
+            Nature::Gained => "gained",
+            Nature::Mined => "mined",
+            Nature::Made => "made",
+            Nature::Salvaged => "salvaged",
+            Nature::Looted => "looted",
+            Nature::Received => "received",
+            Nature::Custody => "custody",
+            Nature::Available => "available",
+            Nature::Budget => "budget",
+            Nature::Measured => "measured",
+            Nature::Unexplained => "unexplained",
+            Nature::Overdrawn => "overdrawn",
+            Nature::Rest => "rest",
+        }
+    }
+}
