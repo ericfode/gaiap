@@ -107,32 +107,31 @@ impl Told {
         sum
     }
 
-    pub fn waiting(&self) -> (i128, i128) {
-        let (mut worth, mut tax) = (0, 0);
+    pub fn waiting(&self) -> Option<(i128, i128)> {
+        let mut all = None;
         for one in self.results() {
-            let units = match (filled(&one, "quantity_listed"), filled(&one, "quantity"), filled(&one, "order_id")) {
-                (Some(listed), _, _) => units(listed),
-                (None, Some(asked), Some(_)) => units(asked) - units(&field(&one, "quantity_filled")),
-                _ => 0,
-            };
+            let Some(units) = waits(&one) else { continue };
             let price = filled(&one, "price_each").or_else(|| filled(&self.args, "price_each")).map(centi).unwrap_or(0);
             let held = filled(&one, "remaining_escrowed").map(centi).unwrap_or(units * price);
-            worth += held.min(units * price);
-            tax += (held - units * price).max(0);
+            let (worth, tax) = all.unwrap_or((0, 0));
+            all = Some((worth + held.min(units * price), tax + (held - units * price).max(0)));
         }
-        (worth, tax)
+        all
     }
 
     pub fn listed(&self, item: &str) -> Option<i128> {
-        let mut found = None;
+        let mut all = None;
         for one in self.results() {
             if text(&field(&one, "item_id")) != item { continue; }
-            let left = || filled(&one, "order_id").map(|_| units(&field(&one, "quantity")) - units(&field(&one, "quantity_filled")));
-            let listed = filled(&one, "quantity_listed").map(units).or_else(left).unwrap_or(0);
-            found = Some(found.unwrap_or(0) + listed);
+            if let Some(units) = waits(&one) { all = Some(all.unwrap_or(0) + units); }
         }
-        found
+        all
     }
+}
+
+pub fn waits(one: &J) -> Option<i128> {
+    let left = |asked: &J| if filled(one, "order_id").is_some() { units(asked) - units(&field(one, "quantity_filled")) } else { 0 };
+    filled(one, "quantity_listed").or_else(|| filled(one, "remaining")).map(units).or_else(|| filled(one, "quantity").map(left))
 }
 
 pub fn field(row: &J, key: &str) -> J { row.get(key).cloned().unwrap_or(J::Null) }

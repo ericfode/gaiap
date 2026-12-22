@@ -4,6 +4,7 @@ use wire::{J, R, Sheet, obj, s};
 use crate::accounts::Kind;
 use crate::claim::{Tale, Teller, personal, pilots, told};
 use crate::cross::cross;
+use crate::deal::station;
 use crate::fact::{Fact, Facts, NO_BOOKS, STORE};
 use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
 use crate::pass::LENT;
@@ -206,11 +207,7 @@ impl Story<'_> {
         }
     }
 
-    pub fn station(&self, place: Sym) -> &str {
-        let mut parts = self.names.text(place).split(':');
-        let head = parts.next().unwrap_or("");
-        match head { "locker" | "bunker" | "asks" => parts.next().unwrap_or(""), "treasury" | "prior-cash" | "elsewhere" | "drone-bays" | "drones-out" => "", _ => if parts.next().is_none() { head } else { "" } }
-    }
+    pub fn station(&self, place: Sym) -> &str { station(self.names, place) }
 
     fn opening(&mut self, rows: &Rows, tale: &mut Tale, start: i64, [treasury, end]: [i64; 2]) -> R<Vec<Look>> {
         let (mut sheet, mut now, mut later, mut hidden) = (Sheet::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::new());

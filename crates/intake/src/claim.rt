@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 use ledger::model::{NONE, Names, Sym, valid};
 use wire::{J, R, Sheet};
 use crate::accounts::{Kind, Register};
+use crate::deal::placed;
 use crate::fact::{Fact, Facts};
 use crate::flow::{BUY, FOUND, Flow, GUESSED, MISSING, Pairing, SELL, Spot, carve, pick, sum};
 use crate::read::{Rows, centi, units, word};
-use crate::told::{Bag, Fill, Told, bag, field, filled, list, sold, text};
+use crate::told::{Bag, Fill, Told, bag, field, filled, list, sold, text, waits};
 
 const TICK: i64 = 10_000;
 const NOWHERE: usize = usize::MAX;
@@ -235,7 +236,7 @@ impl<'a> Teller<'a> {
 
     fn hear(&mut self, tale: &mut Tale, at: usize, told: &Told, claims: &mut Vec<Claim>) {
         let fact = &tale.facts.all[at];
-        let (now, who) = (fact.at, Person { pilot: self.names.text(fact.pilot).to_string(), base: self.names.text(fact.base).to_string() });
+        let (now, place, who) = (fact.at, fact.base, Person { pilot: self.names.text(fact.pilot).to_string(), base: self.names.text(fact.base).to_string() });
         if told.lost { self.asked.insert(told.request.clone(), at); }
         let first = self.asked.get(&told.request).copied().filter(|_| told.late);
         if let Some(first) = first { tale.lost[first] = false; }
@@ -248,7 +249,7 @@ impl<'a> Teller<'a> {
             if flow.from.kind == Kind::Between || flow.to.kind == Kind::Between { flow.deal = deal; }
         }
         let (said, shared): (Vec<Fill>, Vec<Fill>) = told.fills().into_iter().partition(|fill| fill.said && fill.own);
-        let shown = std::mem::take(&mut tale.flows[at]);
+        let shown = placed(self.names, told, place, std::mem::take(&mut tale.flows[at]));
         tale.flows[at] = self.shares(tale, at, &who, &shared, shown);
         let mut flows = self.filled(tale, at, &said, &who);
         flows.extend(self.offered(tale, at, told, &who));
@@ -417,11 +418,11 @@ impl<'a> Teller<'a> {
                 let stored = units(&field(&one, "from_storage"));
                 let first = stored.min(done);
                 flows.extend([Flow::went(unit, first, locker, SELL), Flow::went(unit, done - first, hold, SELL), Flow::moved(unit, stored - first, locker, asks)]);
-                flows.push(Flow::moved(unit, units(&field(&one, "quantity_listed")) - stored + first, hold, asks));
+                flows.push(Flow::moved(unit, waits(&one).unwrap_or(0) - stored + first, hold, asks));
             }
         }
         if action.contains("buy") {
-            let (worth, tax) = told.waiting();
+            let (worth, tax) = told.waiting().unwrap_or((0, 0));
             flows.extend([Flow::went(cr, told.total("total_spent") + told.total("total_cost"), purse, BUY), Flow::moved(cr, worth, purse, bids), Flow { word: LEVY, ..Flow::moved(cr, tax, purse, bids) }]);
         } else {
             flows.push(Flow::came(cr, told.total("total_earned") + told.fills().iter().map(|fill| fill.bonus).sum::<i128>(), purse, SELL));

@@ -46,7 +46,8 @@ class Morning:
         self.lines.append(f"{second or self.second} {pilot} {did} @{self.base[pilot]} {extra} {json.dumps(details or {})}")
 
     def post(self, amount, unit, source, target, note=""):
-        self.lines.append(f"  {amount} {unit} {source} > {target}{note}")
+        if amount:
+            self.lines.append(f"  {amount} {unit} {source} > {target}{note}")
         for place, sign in ((source, -1), (target, 1)):
             if place.split(":")[0] in ("wallet", "treasury", "hold", "tank", "locker", "shelf", "bids", "asks"):
                 self.have[place, unit] += sign * amount
@@ -76,8 +77,7 @@ class Morning:
             self.fact(pilot, "spacemolt/buy", {"item_id": item, "quantity": units, "fills": fills})
             self.post(units * each + tax, "cr", f"wallet:{pilot}", "expense:market_purchase")
             self.post(units, item, "revenue:purchase_volume", f"hold:{pilot}")
-        self.count("buy", "", "cr", units * each + (tax if item != "fuel" else 0))
-        self.count("buy", "", item, units)
+        self.bought(item, units, units * each + (tax if item != "fuel" else 0))
 
     def sell(self, pilot):
         item, units = self.some(f"hold:{pilot}")
@@ -171,21 +171,31 @@ class Morning:
             return
         name, item, units = f"order-{self.second}", *self.some(f"hold:{pilot}")
         if self.dice.random() < 0.5 and item:
-            self.fact(pilot, "spacemolt_market/create_sell_order", {"item_id": item, "order_id": name, "quantity": units, "price_each": 9, "quantity_filled": 0, "quantity_listed": units})
+            done = self.dice.choice((0, 0, self.dice.randrange(0, units + 1)))
+            self.fact(pilot, "spacemolt_market/create_sell_order", {"item_id": item, "order_id": name, "quantity": units, "price_each": 9, "quantity_filled": done, "quantity_listed": units - done})
             self.post(units, item, f"hold:{pilot}", "expense:cogs_volume")
-            self.post(units, item, "expense:cogs_volume", f"stock:market_escrow:{pilot}:aurora")
-            self.count("move", "", item, units)
-            self.offers[pilot] = ("asks", name, item, units, self.price(item), 0)
+            self.post(units - done, item, "expense:cogs_volume", f"stock:market_escrow:{pilot}:aurora")
+            self.post(done * 900, "cr", "revenue:market_sale", f"wallet:{pilot}")
+            self.count("move", "", item, units - done)
+            self.sold(item, done, done * 900, 0)
+            self.offers[pilot] = ("asks", name, item, units - done, self.price(item), 0) if units > done else None
             return
         item, units = self.dice.choice(ITEMS), self.dice.randrange(1, 30)
-        each, tax, fee = self.price(item), self.dice.choice((0, 3, 11)), self.dice.randrange(0, 90)
-        self.fact(pilot, "spacemolt_market/create_buy_order", {"item_id": item, "order_id": name, "quantity": units, "price_each": each / 100, "listing_fee": fee / 100, "quantity_filled": 0,
-                                                              "quantity_listed": units, "remaining_escrowed": units * (each + tax) / 100})
+        each, tax, fee, done = self.price(item), self.dice.choice((0, 3, 11)), self.dice.randrange(0, 90), self.dice.choice((0, 0, self.dice.randrange(0, units + 1)))
+        fills = [{"quantity": done, "price_each": each / 100, "counterparty": "vega"}] if done else []
+        self.fact(pilot, "spacemolt_market/create_buy_order", {"item_id": item, "order_id": name, "quantity": units, "price_each": each / 100, "listing_fee": fee / 100, "quantity_filled": done,
+                                                              "quantity_listed": units - done, "remaining_escrowed": (units - done) * (each + tax) / 100, "fills": fills})
         self.post(units * (each + tax) + fee, "cr", f"wallet:{pilot}", "expense:market_purchase")
-        self.post(units * each, "cr", "expense:market_purchase", f"bids:{pilot}")
+        self.post((units - done) * each, "cr", "expense:market_purchase", f"bids:{pilot}")
+        self.post(done, item, "revenue:purchase_volume", f"hold:{pilot}")
         self.count("spend", "fee:listing", "cr", fee)
-        self.count("move", "", "cr", units * (each + tax))
-        self.offers[pilot] = ("bids", name, item, units, each, tax)
+        self.count("move", "", "cr", (units - done) * (each + tax))
+        self.bought(item, done, done * (each + tax))
+        self.offers[pilot] = ("bids", name, item, units - done, each, tax) if units > done else None
+
+    def bought(self, item, units, worth):
+        self.count("buy", "", "cr", worth)
+        self.count("buy", "", item, units)
 
     def filled(self, pilot):
         if not self.offers.get(pilot):
@@ -203,8 +213,7 @@ class Morning:
         self.post(part * each, "cr", f"bids:{pilot}", "expense:market_purchase")
         self.post(part, item, "revenue:purchase_volume", f"locker:{pilot}")
         self.lines[-1] = self.lines[-1].replace(f"locker:{pilot}", f"stock:pilot_storage:{pilot}:aurora")
-        self.count("buy", "", "cr", part * (each + tax))
-        self.count("buy", "", item, part)
+        self.bought(item, part, part * (each + tax))
 
     def withdrawn(self, pilot):
         if not self.offers.get(pilot) or self.base[pilot] != "aurora":
@@ -268,6 +277,7 @@ class Morning:
         if self.second > 10_000 or self.dice.random() < 0.3:
             self.second, self.asked[pilot] = first + 10, first
             return self.vanish(pilot, f"wallet:{pilot}", "cr", amount)
+        self.asked.pop(pilot, None)
         self.fact(pilot, "late", extra=f"req=r{first} spacemolt/buy")
         self.post(units, "water", "revenue:purchase_volume", f"hold:{pilot}")
         self.lines.append(f"  in postgres:N|suspense:postgres:{seen}:0")
@@ -313,7 +323,6 @@ class Morning:
         self.post(100 * (bounty + help_), "cr", "nobody", f"wallet:{pilot}")
         self.count("earn", "bounty", "cr", 100 * bounty)
         self.count("collect", "support", "cr", 100 * help_)
-
 
     def left(self):
         sums = Counter()
