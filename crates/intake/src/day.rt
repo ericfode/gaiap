@@ -96,7 +96,7 @@ impl Story<'_> {
             self.ask(doubt.what, doubt.spot.name, doubt.unit, doubt.amount);
         }
         self.notes(rows, start)?;
-        self.expire(end);
+        self.uncover(NONE, end);
         self.periods.push((start, end, self.admitted));
         Ok(())
     }
@@ -376,7 +376,7 @@ impl Story<'_> {
             self.put(&slot, "open", NONE, NONE, with(vec![("balances", balances), ("plant", plant)]));
         }
         self.older("goods", goods);
-        for (_, flows) in lots { self.enter(flows, NONE); }
+        for (_, flows) in lots { self.enter(flows); }
     }
 
     pub fn home(&mut self, spot: Spot, cash: bool) -> Spot {
