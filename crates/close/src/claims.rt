@@ -3,8 +3,9 @@ use ledger::chart::Element;
 use ledger::write::{big, clock};
 use tally::clear;
 use wire::{J, R, obj, s};
-use crate::frame::{At, Frame, Trail, ends, natural};
+use crate::frame::{At, Frame, ends, natural};
 use crate::rows::{heaviest, names, sums};
+use crate::trail::Trail;
 use crate::view::View;
 
 pub const OURS: &str = "owed-to-us";
@@ -92,7 +93,8 @@ pub fn ageing(claims: &[Claim]) -> J {
         let sum = |pick: &dyn Fn(&Claim) -> i128| group.iter().map(|own| pick(own)).sum();
         let ages = AGES.iter().enumerate().map(|(i, age)| (age.0, big(sum(&|own| own.ages[i]))));
         let mut row = vec![("kind", s(kind)), ("line", s(line)), ("unit", s(unit))];
-        row.extend(sums(&[("contracts", group.len() as i128), ("amount", sum(&|own| own.amount)), ("late", sum(&|own| own.late))]));
+        row.push(("contracts", big(group.len() as i128)));
+        row.extend(sums(&[("amount", sum(&|own| own.amount)), ("late", sum(&|own| own.late))]));
         row.push(("ages", obj(ages.collect())));
         obj(row)
     });

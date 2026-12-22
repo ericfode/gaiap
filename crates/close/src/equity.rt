@@ -1,9 +1,10 @@
 use ledger::chart::{Class, Element};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Trail, earning, ends};
+use crate::frame::{Frame, earning, ends};
 use crate::lines::{GROUPS, group};
 use crate::rows::{Fields, pair, sums};
+use crate::trail::Trail;
 use crate::view::{Past, View};
 
 const LINES: [&str; 8] = [

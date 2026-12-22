@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use ledger::chart::{Activity, CHART};
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::frame::{Frame, Stage, Trail};
+use crate::frame::{Frame, Stage};
 use crate::lines::element;
 use crate::rows::{Fields, heaviest, names, pair, sums};
+use crate::trail::Trail;
 use crate::view::{Flow, Past, View};
 
 const ACTIVITIES: [(Activity, &str); 5] = [

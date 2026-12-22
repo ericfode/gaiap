@@ -4,9 +4,10 @@ use ledger::chart::Element;
 use ledger::model::{Basis, Move};
 use wire::{J, obj, s};
 use crate::claims::{DELIVER, PAY};
-use crate::frame::{Frame, Stage, Trail, money};
+use crate::frame::{Frame, Stage, money};
 use crate::rows::{known, list};
 use crate::table::Table;
+use crate::trail::Trail;
 use crate::view::{Past, View};
 
 struct Notes<'a, 'b> {
@@ -17,7 +18,7 @@ struct Notes<'a, 'b> {
 fn text(about: &str) -> &'static str {
     match about {
         "group" => "One set of books for the faction and its members. What they hand to each other is a move, never a sale.",
-        "cost" => "Goods leave at the average cost of the place where they lie. Goods with a lot of their own keep the cost of that lot.",
+        "cost" => "Goods leave at the average cost of the place where they lie. Goods with a lot of their own keep its cost.",
         "estimates" => "These amounts are estimates. Nobody saw a price.",
         "gaps" => "Found and missing so far, both added up. They change net assets on a line of their own, never the result.",
         "once" => "This part of the result does not repeat by itself.",

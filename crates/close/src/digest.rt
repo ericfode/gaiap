@@ -35,7 +35,8 @@ pub fn sha256(bytes: &[u8]) -> String {
 fn block(state: &mut [u32; 8], bytes: &[u8]) {
     let mut w = [0u32; 64];
     for i in 0..16 {
-        w[i] = (bytes[4 * i] as u32) << 24 | (bytes[4 * i + 1] as u32) << 16 | (bytes[4 * i + 2] as u32) << 8 | bytes[4 * i + 3] as u32;
+        let [a, b, c, d] = [0, 1, 2, 3].map(|part| bytes[4 * i + part] as u32);
+        w[i] = a << 24 | b << 16 | c << 8 | d;
     }
     for i in 16..64 {
         let low = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);

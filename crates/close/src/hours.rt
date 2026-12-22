@@ -3,8 +3,9 @@ use ledger::chart::Element;
 use ledger::write::clock;
 use wire::{J, obj};
 use crate::counts::serves;
-use crate::frame::{Frame, Trail, ends, good};
+use crate::frame::{Frame, ends, good};
 use crate::rows::{given, heaviest, list, sums};
+use crate::trail::Trail;
 use crate::view::View;
 
 const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];

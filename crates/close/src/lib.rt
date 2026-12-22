@@ -22,6 +22,7 @@ mod rows;
 mod shares;
 mod statement;
 pub mod table;
+mod trail;
 mod tree;
 mod trial;
 mod trust;

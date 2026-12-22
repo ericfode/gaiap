@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use wire::{J, R, obj, s};
 use crate::cuts::Cut;
-use crate::frame::{Frame, Trail, ends};
+use crate::frame::{Frame, ends};
 use crate::rows::{given, heaviest, known, pair, sums};
+use crate::trail::Trail;
 use crate::tree::Tree;
 use crate::view::{Past, View};
 

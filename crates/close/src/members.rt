@@ -3,8 +3,9 @@ use ledger::chart::Element;
 use wire::{J, obj};
 use crate::claims::{OURS, kind};
 use crate::cuts::Cut;
-use crate::frame::{Frame, Trail, ends};
+use crate::frame::{Frame, ends};
 use crate::rows::{given, heaviest, known, sums};
+use crate::trail::Trail;
 use crate::view::View;
 
 const PAID_IN: usize = 0;
