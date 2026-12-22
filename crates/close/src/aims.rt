@@ -360,7 +360,7 @@ fn went(f: &Frame, now: &View, purposes: &Cut) -> Vec<[bool; 2]> {
         out[node][1] = true;
         out[node][0] |= during;
     };
-    for (who, taker, during) in &passes.gave {
+    for (who, taker, during, _) in passes.gave.iter().filter(|row| *row.1 > 0).map(|row| row.0) {
         let to = tree.over(f.text(*taker));
         for node in tree.over(f.text(*who)) { if !to.contains(node) { mark(*node, *during); } }
     }

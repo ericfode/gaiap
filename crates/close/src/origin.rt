@@ -205,11 +205,12 @@ impl<'a, 'b> Tracer<'a, 'b> {
             }
             let own = named(f, e, m);
             let parts = self.leave(e, m, own);
-            let during = self.now.during(at);
+            let (during, unit) = (self.now.during(at), f.cell(from).unit);
             if a != NO && self.ends_there(to) {
                 self.passes.end(&parts, during);
-                if !spoils(f, to) && !f.open(to) { self.passes.give(&parts, own, during); }
+                if !spoils(f, to) && !f.open(to) { self.passes.give(&parts, own, during, (unit, 1)); }
             }
+            if b != NO && self.ends_there(from) && !spoils(f, from) && !f.open(from) { self.passes.give(&parts, own, during, (unit, -1)); }
             if b != NO && !less { self.place(from, to, own, amount, &parts, during); }
             if self.ends_there(from) { self.note(at, index, from, -1, &parts); }
             if self.ends_there(to) {
@@ -264,7 +265,7 @@ impl<'a, 'b> Tracer<'a, 'b> {
             for (who, part) in parts { put(f, &mut self.held[home], *who, *part); }
             return;
         }
-        self.passes.give(parts, whole, during);
+        self.passes.give(parts, whole, during, (f.cell(from).unit, 1));
         put(f, &mut self.held[home], whole, amount);
     }
 

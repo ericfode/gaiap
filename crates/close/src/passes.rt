@@ -11,7 +11,7 @@ use crate::view::View;
 pub type Net = BTreeMap<(Sym, Sym), i128>;
 
 pub struct Passes {
-    pub gave: BTreeSet<(Sym, Sym, bool)>,
+    pub gave: BTreeMap<(Sym, Sym, bool, Sym), i128>,
     pub ended: BTreeSet<Sym>,
     pub sent: BTreeSet<(Sym, bool)>,
     pub brought: BTreeMap<Sym, Net>,
@@ -21,7 +21,7 @@ pub struct Passes {
     held: Vec<Bag>,
 }
 
-pub const NOWHERE_YET: Passes = Passes { gave: BTreeSet::new(), ended: BTreeSet::new(), sent: BTreeSet::new(), brought: BTreeMap::new(), lies: BTreeMap::new(), left: BTreeMap::new(), homes: Vec::new(), held: Vec::new() };
+pub const NOWHERE_YET: Passes = Passes { gave: BTreeMap::new(), ended: BTreeSet::new(), sent: BTreeSet::new(), brought: BTreeMap::new(), lies: BTreeMap::new(), left: BTreeMap::new(), homes: Vec::new(), held: Vec::new() };
 
 const NO: usize = usize::MAX;
 pub const RIDES: [&str; 2] = ["held:transit", "held:away"];
@@ -36,12 +36,13 @@ struct Walker<'a, 'b> {
     held: Vec<Bag>,
     stood: BTreeMap<usize, Bag>,
     works: BTreeSet<Sym>,
+    deals: BTreeSet<Sym>,
     left: BTreeMap<(Sym, Sym), BTreeSet<Sym>>,
 }
 
 impl Passes {
-    pub fn give(&mut self, bag: &Bag, taker: Sym, during: bool) {
-        for (who, amount) in bag { if *amount > 0 && !who.is_none() && *who != taker { self.gave.insert((*who, taker, during)); } }
+    pub fn give(&mut self, bag: &Bag, taker: Sym, during: bool, (unit, sign): (Sym, i128)) {
+        for (who, amount) in bag { if *amount > 0 && !who.is_none() && *who != taker { *self.gave.entry((*who, taker, during, unit)).or_insert(0) += sign * *amount; } }
     }
 
     pub fn end(&mut self, bag: &Bag, during: bool) {
@@ -53,7 +54,9 @@ impl Passes {
         let size = homes.iter().filter(|home| **home != NO).map(|home| *home + 1).max().unwrap_or(0);
         if size == 0 { return; }
         let works = (0..f.j.cells.len()).filter(|cell| contract(f, *cell) && now.closing(*cell) > 0 && works(f, *cell)).map(|cell| f.cell(cell).at.lot).collect();
-        let mut walker = Walker { f, now, owners, homes, held: vec![Bag::new(); size], stood: BTreeMap::new(), works, left: BTreeMap::new() };
+        let away: BTreeSet<Sym> = (0..f.j.cells.len()).filter(|cell| f.class(*cell).code == "held:away").map(|cell| f.cell(cell).at.lot).collect();
+        let deals = if away.is_empty() { away } else { (0..f.order.len()).map(|at| f.entry(at).id).filter(|id| away.contains(id)).collect() };
+        let mut walker = Walker { f, now, owners, homes, held: vec![Bag::new(); size], stood: BTreeMap::new(), works, deals, left: BTreeMap::new() };
         for at in walker.turns() { walker.read(at, self); }
         for cell in 0..f.j.cells.len() { if let Some(spot) = walker.rack(cell) { *self.lies.entry(spot).or_insert(0) += now.closing(cell); } }
         (self.homes, self.held) = (walker.homes, walker.held);
@@ -131,7 +134,7 @@ impl<'a, 'b> Walker<'a, 'b> {
         let goods = |cell: usize| self.homes[cell] != NO && !matches!(f.class(cell).code, SERVICE | JOB);
         let rides = |cell: usize| RIDES.contains(&f.class(cell).code);
         let (from, to) = (m.from as usize, m.to as usize);
-        if !goods(from) { return false; }
+        if !goods(from) || rides(from) && self.deals.contains(&f.cell(from).at.lot) { return false; }
         let (start, end) = (f.cell(from).at.place, f.cell(to).at.place);
         if !rides(from) && rides(to) && !start.is_none() { self.left.entry((f.cell(to).unit, f.cell(to).at.lot)).or_insert_with(BTreeSet::new).insert(start); }
         if !goods(to) || rides(to) || end.is_none() { return false; }
@@ -167,18 +170,20 @@ impl<'a, 'b> Walker<'a, 'b> {
                 out
             };
             let lost = [from, to].map(|cell| LOST.contains(&f.class(cell).code));
+            let unit = f.cell(from).unit;
             if (back || gone) && (own.is_none() || lost[0] || lost[1]) { passes.left.insert((at, index), parts.clone()); }
+            if back && b != NO && !lost[0] { passes.give(&parts, who, during, (unit, -1)); }
             if gone {
                 let stood = self.stood.entry(to).or_insert_with(Bag::new);
                 for (who, part) in &parts { put(f, stood, *who, *part); }
                 if a == NO { continue; }
                 passes.end(&parts, during);
-                if !lost[1] { passes.give(&parts, who, during); }
+                if !lost[1] { passes.give(&parts, who, during, (unit, 1)); }
             }
             if b == NO { continue; }
             let owner = if matches!(f.class(to).code, SERVICE | JOB) { self.owners.get(&f.cell(to).at.lot).copied().unwrap_or(NONE) } else { NONE };
             if owner.is_none() { for (who, part) in &parts { put(f, &mut self.held[b], *who, *part); } } else {
-                passes.give(&parts, owner, during);
+                passes.give(&parts, owner, during, (unit, 1));
                 put(f, &mut self.held[b], owner, amount);
             }
         }

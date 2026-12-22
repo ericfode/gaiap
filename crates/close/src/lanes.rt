@@ -425,7 +425,7 @@ impl Lanes {
     }
 }
 
-fn apart(one: Sym, other: Sym) -> bool { !one.is_none() && !other.is_none() && one != other }
+pub fn apart(one: Sym, other: Sym) -> bool { !one.is_none() && !other.is_none() && one != other }
 
 fn sums(rows: &[Back]) -> (i128, i128) { rows.iter().fold((0, 0), |sum, back| (sum.0 + back.units, sum.1 + back.price)) }
 

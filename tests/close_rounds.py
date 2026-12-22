@@ -4,12 +4,11 @@ import collections
 import functools
 
 from close_aims import Part
-from close_deals import CAME, TIED, sent_in, signed
+from close_deals import CAME, NEAR, TIED, sent_in, signed
 from close_origins import Touch, carried
 from close_replay import Came, Change, Deck, Leg, Parting, Run, added, blank, money, told
 from close_reference import GONE, earning, ends, good, is_open, line_at, of, real, share, sort_key
 
-NEAR = ("independent", "autonomous", "authority")
 LINES = {"out:sold": "cost-of-sales", "out:used": "supplies", "out:lost": "casualties", "out:given": "aid-given"}
 EVEN = True, 0, 0
 AWAY, BORROWED = "held:away", "liability:borrowed"

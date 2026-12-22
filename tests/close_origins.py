@@ -42,7 +42,7 @@ class Origin:
     def __init__(self, close, look):
         self.close, self.look = close, look
         self.pots, self.stood, self.harm = (collections.defaultdict(Pot) for _ in range(3))
-        self.unknown, self.shares, self.gave, self.ended = {}, collections.defaultdict(list), set(), set()
+        self.unknown, self.shares, self.gave, self.ended = {}, collections.defaultdict(list), collections.Counter(), set()
         self.owners = self.founders()
         for e in sorted(look.all, key=lambda e: (e.effective, self.turn(e))):
             for i, m in enumerate(e.moves):
@@ -93,13 +93,15 @@ class Origin:
         if a and self.is_end(m.b):
             self.ended |= {owner for owner, part in parts.items() if owner and part > 0 and during}
             if of(m.b).line not in LOST and not is_open(m.b):
-                self.pass_on(parts, self.named(e, m), during)
+                self.pass_on(parts, self.named(e, m), during, 1)
+        if b and self.is_end(m.a) and of(m.a).line not in LOST and not is_open(m.a):
+            self.pass_on(parts, self.named(e, m), during, -1)
         if b and not lessens:
             whole = "" if b[0] == "stock" else self.owners.get(m.b.lot, "")
             if not whole and a and a[0] == b[0] == "stock" and m.a.item != m.b.item:
                 whole = self.named(e, m)
             if whole:
-                self.pass_on(parts, whole, during)
+                self.pass_on(parts, whole, during, 1)
             for owner, part in ({whole: m.amount} if whole else parts).items():
                 self.pots[b].add(owner, part)
         if self.is_end(m.a):
@@ -113,8 +115,8 @@ class Origin:
                     pot.add(owner, part)
             self.note(e, i, m, m.b, parts)
 
-    def pass_on(self, parts, taker, during):
-        self.gave |= {(owner, taker, during) for owner, part in parts.items() if owner and part > 0 and owner != taker}
+    def pass_on(self, parts, taker, during, sign, unit="cr"):
+        self.gave.update({(owner, taker, during, unit): sign * part for owner, part in parts.items() if owner and part > 0 and owner != taker})
 
     def leave(self, e, m):
         home, own = self.home(m.a), self.named(e, m)

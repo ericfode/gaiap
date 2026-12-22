@@ -66,7 +66,7 @@ class Aim:
 class Passing:
     def __init__(self, close, look):
         self.close, self.look, self.origin = close, look, close.origin(look)
-        self.gave, self.ended, self.sent = set(self.origin.gave), set(self.origin.ended), set()
+        self.gave, self.ended, self.sent = collections.Counter(self.origin.gave), set(self.origin.ended), set()
         self.brought, self.pots, self.left = collections.defaultdict(collections.Counter), collections.defaultdict(Pot), collections.defaultdict(set)
         self.stood, self.took = collections.defaultdict(Pot), {}
         self.works = {c.lot for c in close.book.cells if any(below(c.account, name) for name in WORKS) and look.last[c] > 0}
@@ -107,7 +107,7 @@ class Passing:
     def arrives(self, m):
         stands = lambda c: self.home(c) and of(c).code not in ("held:service", "held:job")
         rides = lambda c: of(c).code in ("held:transit", "held:away")
-        if not stands(m.a):
+        if not stands(m.a) or rides(m.a) and m.a.lot in self.close.book.by_id:
             return False
         if rides(m.b) and not rides(m.a) and m.a.place:
             self.left[m.b.unit, m.b.lot].add(m.a.place)
@@ -152,17 +152,19 @@ class Passing:
         if self.outside(m.b) and a:
             self.ended |= {owner for owner, part in parts.items() if owner and part > 0 and during}
             if codes[1] not in ("out:lost", "out:missing"):
-                self.pass_on(parts, who, during)
+                self.pass_on(parts, who, during, 1, m.a.unit)
         if not b:
             return
+        if self.outside(m.a) and codes[0] not in ("out:lost", "out:missing"):
+            self.pass_on(parts, who, during, -1, m.a.unit)
         keeper = lot_owner.get(m.b.lot, "") if b[3] else ""
         if keeper:
-            self.pass_on(parts, keeper, during)
+            self.pass_on(parts, keeper, during, 1, m.a.unit)
         for owner, part in ({keeper: m.amount} if keeper else parts).items():
             self.pots[b].add(owner, part)
 
-    def pass_on(self, parts, taker, during):
-        self.gave |= {(owner, taker, during) for owner, part in parts.items() if owner and part > 0 and owner != taker}
+    def pass_on(self, parts, taker, during, sign, unit):
+        self.gave.update({(owner, taker, during, unit): sign * part for owner, part in parts.items() if owner and part > 0 and owner != taker})
 
 
 class Aiming:
@@ -229,7 +231,7 @@ class Aiming:
 
     def went(self, name, whole):
         passes, mine = self.passing(self.now), lambda owner: name in self.up("purpose", owner)
-        return any((whole or during) and mine(owner) and not mine(taker) for owner, taker, during in passes.gave) or any((whole or during) and mine(owner) for owner, during in passes.sent)
+        return any((whole or during) and mine(owner) and not mine(taker) for (owner, taker, during, _), left in passes.gave.items() if left > 0) or any((whole or during) and mine(owner) for owner, during in passes.sent)
 
     def stirred(self, name):
         passes, mine = self.passing(self.now), lambda owner: name in self.up("purpose", owner)
