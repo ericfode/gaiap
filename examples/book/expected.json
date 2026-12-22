@@ -303,6 +303,7 @@
  "309-raid": {
   "end": {
    "asset:cash": "14400",
+   "cr memo:claimed": "1000",
    "equity:opening": "-20000",
    "expense:loss:raid item=hauler": "7000",
    "expense:loss:raid item=plate": "3000",

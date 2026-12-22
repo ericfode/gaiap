@@ -222,14 +222,15 @@ case("308", "308-carrier", "Kestrel carries 10 plates for 30 cr and takes 8 cr o
      ("apply", {"from": [line("recovery", 12_00)], "to": [line("receivable", lot="claim-1")]}, {"party": "kestrel"}),
      ("yield", {"how": "landed", "goods": [good("plate", 8)], "to": AURORA, "final": True}, {"lot": "parcel-1"}))
 
-case("309", "309-raid", "Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr and pays 50", "Lost 70 + 30 = 100, insurance 6, recovered 50",
-     {"equity:opening": -200_00, "asset:cash": 144_00, "expense:loss:raid item=hauler": 70_00, "expense:loss:raid item=plate": 30_00, "expense:premium": 6_00, "revenue:recovery": -50_00},
+case("309", "309-raid", "Raiders take a hauler of 70 cr with 10 plates for 30 cr on board. The insurance cost 6 cr. Lantern asks it for 60 and gets 50 so far", "Lost 70 + 30 = 100, insurance 6, recovered 50. A note says that 60 − 50 = 10 are still claimed",
+     {"equity:opening": -200_00, "asset:cash": 144_00, "expense:loss:raid item=hauler": 70_00, "expense:loss:raid item=plate": 30_00, "expense:premium": 6_00, "revenue:recovery": -50_00, "cr memo:claimed": 10_00},
      start(goods=[good("plate", 10, 30_00, **FOUNDRY)], plant=[asset("hauler-1", 70_00, item="hauler", **FOUNDRY)]),
      ("begin", {"as": "prepaid", "cash": [till(6_00)], "dueMs": str(30 * DAY)}, {"lot": "cover-1", "party": "insurer"}),
      ("begin", {"as": "run", "with": "hauler-1", "goods": [good("plate", 10)]}, {**FOUNDRY, "lot": "trip-1", "purpose": "sell-plates"}),
      ("lose", {"cause": "raid", "goods": [good("plate", 10, lot="trip-1")], "plant": [asset("hauler-1")]}, {"purpose": "sell-plates"}),
      ("close", {}, {"lot": "trip-1"}), ("close", {"into": [line("premium")]}, {"lot": "cover-1"}),
-     ("collect", {"from": [line("recovery")], "to": [cash(50_00)]}, {"party": "insurer"}))
+     ("begin", {"as": "claim", "claimed": "6000"}, {"lot": "claim-1", "party": "insurer"}),
+     ("collect", {"from": [line("recovery")], "to": [cash(50_00)]}, {"lot": "claim-1", "party": "insurer"}))
 
 case("310", "310-loan", "Lantern borrows 70 cr, pays 3 of interest and 20 back", "Only the 3 cr are a cost. Still owed 70 − 20 = 50",
      {"equity:opening": -100_00, "asset:cash": 147_00, "liability:borrowed": -50_00, "expense:interest": 3_00},
