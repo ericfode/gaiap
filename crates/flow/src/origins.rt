@@ -79,7 +79,7 @@ fn face(class: usize) -> usize {
 
 pub fn line(class: usize) -> Option<&'static str> { if class == NOTHING { None } else { Some(CHART[class].line) } }
 
-pub fn born(scope: &Scope, entry: &Entry, from: u32, to: u32, class: usize) -> Origin {
+fn born(scope: &Scope, entry: &Entry, from: u32, to: u32, class: usize) -> Origin {
     let unit = scope.unit(to);
     let nature = nature(scope.class(from), scope.spot(to));
     let goods = scope.kind(to) == Kind::Goods;
