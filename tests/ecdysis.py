@@ -738,6 +738,9 @@ class Ships(Books):
             self.ordered(world, "spacemolt/mine", (hold, "revenue:extraction_volume:ore", "item:ore", 5, "cash_realized"))
             self.ordered(world, "spacemolt_ship/refit_ship", ("expense:ship_fitting:ore", hold, "item:ore", 5, "cash_realized"), **answer, cargo_returned=5)
             self.assertEqual(self.results(world)[1], held)
+        world = self.fitted(ship=False)
+        self.ordered(world, "spacemolt_ship/refit_ship", modules_returned=1)
+        self.assertEqual(self.results(world)[1], {"module locker:aurora": 1})
 
     def test_a_loss_is_booked_where_the_wreck_lies(self):
         for died, place in ({"wreckPoiId": "belt-7", "wreckSystemId": "system-9"}, "belt-7"), ({"wreckSystemId": "system-9"}, "system-9"), ({}, "aurora"):
@@ -745,6 +748,19 @@ class Ships(Books):
             world.fact("pilot-1", "ship_lost", {"events": [{"name": "player_died", "detail": died}]}, [])
             self.results(world)
             self.assertEqual([entry["at"]["place"] for entry in self.journal if entry["kind"] == "lose"], [place])
+
+    def test_a_loss_belongs_to_the_order_that_its_pilot_worked_on(self):
+        for cargo, tagged, purpose in (0, None, "order-1"), (2, "order-2", "order-2"), (2, None, None):
+            world, hold = self.fitted(), "stock:pilot_cargo:pilot-1:ore"
+            if cargo:
+                self.ordered(world, "spacemolt/buy", ("expense:market_purchase", PAID, "cr", 200, "cash_realized"), (hold, "revenue:purchase_volume:ore", "item:ore", cargo, "cash_realized"))
+            id = world.fact("pilot-1", "ship_lost", {}, [("expense:casualty_or_disposal:ore", hold, "item:ore", cargo, "casualty_writeoff")] if cargo else [])
+            world.mark(id, order_id="order-1")
+            for _, row in world.postings:
+                if row["event_id"] == id:
+                    row["order_id"] = tagged
+            self.results(world)
+            self.assertEqual([entry["at"].get("purpose") for entry in self.journal if entry["kind"] == "lose"], [purpose])
 
     def test_what_our_own_wreck_gives_back_is_no_loot(self):
         for named, recovered in (True, 5), (False, 0):
@@ -1106,6 +1122,45 @@ class Receipts(Books):
         journal, _ = self.closed(world)
         self.assertEqual(unexplained(journal), {"postgres:2/missing": 500})
         self.assertEqual(classes(journal), {"asset:cash": 48_300, "equity:opening": -50_000, "equity:unidentified": 500, "expense:upkeep": 1200})
+
+    def test_a_late_answer_gives_back_what_was_set_aside_for_a_shipment(self):
+        for named in {"shipment_id": "shipment-2"}, {}:
+            world = World(["pilot-1"], 50_000)
+            for number, amount in enumerate((900, 1200, 700), 1):
+                world.fact("pilot-1", "command", world.command("spacemolt_shipping", "post", shipment_id=f"shipment-{number}"), [("asset:shipping_escrow", PAID, "cr", amount, "internal_transfer")])
+            asked = world.ask("spacemolt_shipping/cancel")
+            world.unclear("pilot-1", asked, (PAID, "equity:unattributed", "cr", 1200, "audit_adjustment"))
+            world.answer("pilot-1", asked, named, "asset:shipping_escrow", "income", 1200)
+            journal, _ = self.closed(world)
+            self.assertEqual((unexplained(journal), classes(journal)), ({}, {"asset:cash": 48_400, "asset:restricted": 1600, "equity:opening": -50_000}))
+            self.assertEqual([entry["at"]["lot"] for entry in journal if entry["kind"] == "close"], ["shipment:shipment-2"])
+
+    def test_a_late_answer_that_empties_an_order_leaves_it_open(self):
+        for back in 1200, 700:
+            world, waits = World(["pilot-1"], 50_000), ("expense:market_purchase", PAID, "cr", 1200, "cash_realized")
+            world.fact("pilot-1", "command", world.command("spacemolt_market", "create_buy_order", quantity_listed=4, price_each=3), [waits])
+            asked = world.ask("spacemolt_market/cancel_order")
+            world.unclear("pilot-1", asked, (PAID, "equity:unattributed", "cr", back, "audit_adjustment"))
+            world.answer("pilot-1", asked, {}, "revenue:market_sale", "income", back)
+            journal, _ = self.closed(world)
+            self.assertEqual((unexplained(journal), classes(journal)), ({}, some({"asset:cash": 48_800 + back, "asset:restricted": 1200 - back, "equity:opening": -50_000})))
+            self.assertEqual([entry for entry in journal if entry["kind"] == "close"], [])
+
+    def test_a_late_answer_that_gives_back_a_part_leaves_the_shipment_open(self):
+        world = World(["pilot-1"], 50_000)
+        world.fact("pilot-1", "command", world.command("spacemolt_shipping", "post", shipment_id="shipment-1"), [("asset:shipping_escrow", PAID, "cr", 1200, "internal_transfer")])
+        asked = world.ask("spacemolt_shipping/cancel")
+        world.unclear("pilot-1", asked, (PAID, "equity:unattributed", "cr", 700, "audit_adjustment"))
+        world.answer("pilot-1", asked, {"shipment_id": "shipment-1"}, "asset:shipping_escrow", "income", 700)
+        journal, _ = self.closed(world)
+        self.assertEqual((unexplained(journal), classes(journal)), ({}, {"asset:cash": 49_500, "asset:restricted": 500, "equity:opening": -50_000}))
+        self.assertEqual([entry for entry in journal if entry["kind"] == "close"], [])
+
+    def test_tax_that_was_paid_ahead_is_one_claim_from_the_moment_it_was_seen(self):
+        journal, _ = self.closed(self.answered([], 1200, "spacemolt/prepay_tax", {}, COST, "asset:tax_prepayment", "expense"))
+        lots = [(entry["effectiveMs"], end["lot"]) for entry in journal for move in entry["moves"] for end in (move["from"], move["to"]) if end["account"].startswith("asset:advance")]
+        found = next(entry["effectiveMs"] for entry in journal if entry["kind"] == "gap")
+        self.assertEqual(lots, [(found, "tax:pilot-1")])
 
     def test_a_second_answer_gives_the_reason_that_the_first_one_did_not(self):
         world, ends = World(["pilot-1"], 50_000), ("equity:unattributed", PAID, "cr", 1200, "audit_adjustment")
@@ -1528,6 +1583,27 @@ class Rules(Small):
         self.assertEqual((self.ends(world), self.held()), ({"asset:cash": 3600, "asset:restricted": 800, "asset:stock": 600, "equity:opening": -5000}, {"water hold:pilot-1": 5, "water shipment": 3}))
         self.assertEqual((unexplained(self.journal), self.closed()), ({("item:water", "hold:pilot-1"): -2}, ["shipment:shipment-2"]))
 
+    def test_a_shipment_that_comes_back_in_part_stays_open(self):
+        world, ends = World(["pilot-1"], 5000), ("stock:shipping_transit:aurora:water", WATER)
+        self.bought(world, "water", 5, 100)
+        for name, way, units in ("post", 1, 5), ("cancel", -1, 2):
+            world.fact("pilot-1", "command", world.command("spacemolt_shipping", name, shipment_id="shipment-1"), [(*ends[::way], "item:water", units, "internal_transfer")])
+        self.assertEqual((self.ends(world)["asset:stock"], self.held(), self.closed()), (500, {"water hold:pilot-1": 2, "water shipment": 3}, []))
+
+    def test_what_a_receipt_showed_first_meets_what_is_seen_later_in_the_same_direction(self):
+        nobody, locker = "equity:unattributed:steel", "stock:pilot_storage:pilot-1:aurora:steel"
+        for name, place, account, early, seen, gap, left in (
+            ("buy", "locker:aurora:pilot-1", locker, 4, (3, 2), -1, 0), ("buy", "locker:aurora:pilot-1", locker, 4, (-2,), 2, 4),
+            ("sell", "hold:pilot-1", STEEL, -4, (-3, -2), 1, 0), ("sell", "hold:pilot-1", STEEL, -4, (2,), -2, -4),
+        ):
+            world, money = World(["pilot-1"], 5000), ("expense:market_purchase", PAID) if name == "buy" else (PAID, "revenue:market_sale")
+            self.bought(world, "steel", 9, 100)
+            world.fact("pilot-1", "command", world.command("spacemolt", name, item_id="steel", quantity=4), [(*money, "cr", 400, "cash_realized")], seen=False)
+            for change in seen:
+                world.fact("pilot-1", "observed", {}, [(*((account, nobody) if change > 0 else (nobody, account)), "item:steel", abs(change), "audit_adjustment")], seen=False)
+            self.ends(world)
+            self.assertEqual((unexplained(self.journal).get(("item:steel", place), 0), self.early()), (gap, {(place, "item:steel"): left} if left else {}), (name, seen))
+
     def test_an_order_stays_open_when_it_is_empty(self):
         world = World(["pilot-1"], 5000)
         bid, ends = world.command("spacemolt_market", "create_buy_order", quantity_listed=4, price_each=3), ("expense:market_purchase", PAID)
@@ -1588,6 +1664,40 @@ class Rules(Small):
             self.assertEqual((self.ends(world), self.held()), ({"revenue:service": -50, "expense:fee": 50}, {}))
             ends = {end["place"] for entry in self.journal for move in entry["moves"] for end in ({**entry["at"], **move[side]} for side in ("from", "to")) if end["account"] in ("asset:cash", "held:free")}
             self.assertEqual(ends, places)
+
+    def test_a_fee_that_may_come_back_waits_with_the_empire(self):
+        world, ends = World(["pilot-1"], 5000), ("expense:citizenship_fee", PAID)
+        for name, way in ("apply", 1), ("withdraw", -1):
+            world.fact("pilot-1", "command", world.command("spacemolt_citizenship", name), [(*ends[::way], "cr", 700, "cash_realized")])
+            waits = 700 * (way > 0)
+            self.assertEqual(self.ends(world), some({"asset:cash": 5000 - waits, "asset:restricted": waits, "equity:opening": -5000}))
+            self.assertEqual([(entry["at"]["lot"], entry["at"].get("party")) for entry in self.journal if entry["kind"] == "begin"], [("citizenship:pilot-1", "empire")])
+
+    def test_what_has_no_order_belongs_to_the_only_one_of_its_receipt(self):
+        for orders, wants in ((("order-1", None), {"order-1"}), (("order-1", "order-2", None), {"order-1", "order-2", None})):
+            world = World(["pilot-1"], 5000)
+            items = ["water", "ore", "steel"][:len(orders)]
+            id = world.fact("pilot-1", "command", world.command("spacemolt", "mine"), [
+                (f"stock:pilot_cargo:pilot-1:{item}", f"revenue:extraction_volume:{item}", f"item:{item}", 1, "cash_realized") for item in items])
+            for _, row in world.postings:
+                if row["event_id"] == id:
+                    row["order_id"] = dict(zip(items, orders))[row["unit"][5:]]
+            self.ends(world)
+            told = [entry["at"].get("purpose") for entry in self.journal if entry["kind"] == "gain"]
+            self.assertEqual((set(told), len(told)), (wants, len(wants)))
+
+    def test_a_facility_is_bought_or_built(self):
+        for name, seller, kinds in ("buy_listing", {"seller": "vega"}, ["buy"]), ("faction_build", {}, ["begin", "spend", "yield"]):
+            world = World(["pilot-1"], 5000)
+            world.fact("pilot-1", "command", world.command("spacemolt_facility", name, facility_id="smelter-1", **seller), [("asset:ppe:facilities:aurora", PAID, "cr", 700, "cash_realized")])
+            self.assertEqual(self.ends(world), {"asset:cash": 4300, "asset:plant": 700, "equity:opening": -5000})
+            told = [entry for entry in self.journal if entry["id"].startswith("postgres:2/") and entry["kind"] != "count"]
+            self.assertEqual(([entry["kind"] for entry in told], told[0]["at"].get("party")), (kinds, seller.get("seller")))
+            plant = "asset:ppe:facilities:aurora"
+            world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_upgrade", facility_id="smelter-1"), [(plant, PAID, "cr", 200, "cash_realized")])
+            self.assertEqual(self.ends(world), {"asset:cash": 4100, "asset:plant": 900, "equity:opening": -5000})
+            world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1"), [(PAID, plant, "cr", 300, "cash_realized")])
+            self.assertEqual(self.ends(world), {"asset:cash": 4400, "expense:impairment": 900 - 300, "equity:opening": -5000})
 
     def test_goods_may_go_from_one_lot_straight_into_another(self):
         world, waits = World(["pilot-1"], 5000), "stock:market_escrow:pilot-1:aurora:water"
@@ -2445,6 +2555,7 @@ class Fills(Books):
             "asset:cash": 10_155, "asset:restricted": 1575, "asset:stock": 1050, "equity:opening": -10_000, "revenue:goods": -2800, "expense:fee": 20})
         cells = held_by_gaiap(self.journal, {"booked_before_seen": []})
         self.assertEqual((cells["item:water", "asks:aurora:pilot-1"], cells["cr", "bids:pilot-1"]), (3, 1575))
+        self.assertEqual({entry["at"]["lot"]: entry["at"].get("party") for entry in self.journal if entry["kind"] == "begin"}, {"asks:aurora:pilot-1": None, "bids:pilot-1": None})
 
     def test_a_new_order_that_meets_an_own_one_is_a_move_too(self):
         world = self.full("pilot-1", "pilot-2", water=5)
