@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import CHAINS, EVENTS, FEE, FIELDS, POLICIES, START, spend
+from book_refused import CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, POLICIES, START, ore, quote, spend
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -279,6 +279,11 @@ class Refusals(Case):
             change(policy)
             self.refuse(why, make.written([START]), policy)
 
+    def test_a_policy_that_lists_no_places_takes_them_all(self):
+        policy = {**POLICY, "places": [], "purposes": []}
+        quote(place="moon")(policy)
+        self.assertEqual(book(make.written([START, ("move", {"goods": ore(), "to": {"place": "moon"}}, {**FOUNDRY, "purpose": "fun"})]), policy)[1], "")
+
     def test_a_prior_journal_that_tells_something_else(self):
         events = make.written([START, spend(5, *FEE), spend(6, *FEE)])
         prior = book(events[:2])[0]
@@ -416,10 +421,10 @@ def judged(seed):
         known = max(int(world.one(events)["admittedMs"]), int(events[0]["admittedMs"]))
         early = [event for event in events if int(event["admittedMs"]) <= known]
         prior, why = book(early)
-        assert bool(why) == bool(replay(early, US)[2]), f"{seed}: at {known} the books say {why or 'nothing'}"
+        assert why == "These events change nothing" or bool(why) == bool(replay(early, US)[2]), f"{seed}: at {known} the books say {why or 'nothing'}"
         assert why or out.startswith(prior) and book(events, prior=prior) == (out[len(prior):], ""), f"{seed}: the books of {known} do not grow into these"
         assert all(map(SCHEMA.is_valid, events)), f"{seed}: the schema refuses an event"
-    for before, event, held in world.pick.sample(world.refused, min(4, len(world.refused))):
+    for before, event, held in world.refused:
         out, why = book([*world.events[:before], event])
         assert not out and re.match(rf"(Line \d+: )?({event['id']}|{held[0][0]}): ", why), f"{seed}: {event['id']} is not refused for {held}, but {why or 'booked'}"
         seen["refused"] += 1

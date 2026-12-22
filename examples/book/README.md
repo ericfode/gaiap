@@ -32,7 +32,7 @@ gaiap book examples/book/cases/304-mining.ndjson examples/book/policy.json
 | 304 | A trip for 12 cr brings 20 gravel that bring 1 cr each and 2 pearls that bring 20 cr each | By worth and not by units: 12 × 20 ÷ 60 = 4 and 8 | [304-by-worth](cases/304-by-worth.ndjson) |
 | 304 | 5 scrap from a wreck and a gift of 2 lamps are sold for 30 cr | They cost nothing. Profit 30 − 0 = 30, and no doubt about it | [304-loot](cases/304-loot.ndjson) |
 | 305 | A smelter makes 8 plates from ore for 48 cr and spoils ore for 6 cr | Plates 48 − 6 = 42, waste 6 | [305-waste](cases/305-waste.ndjson) |
-| 305 | 10 lamps are made from 10 plates for 20 cr and 10 crystals, of which 3 have no cost | The lamps cost 20 + 7 = 27, and 10 × 3 ÷ 10 = 3 of them are unpriced | [305-unpriced-input](cases/305-unpriced-input.ndjson) |
+| 305 | 10 plates for 20 cr and 10 crystals, of which 3 have no cost, become 20 lamps in two halves | The lamps cost 20 + 7 = 27, and 20 × 3 ÷ 10 = 6 of them are unpriced | [305-unpriced-input](cases/305-unpriced-input.ndjson) |
 | 305 | A job took 10 ore for 10 cr and a fee of 2 cr. It has used 4 ore when it is cancelled | 6 ore for 6 cr come back. Waste 4 + 2 = 6 | [305-cancelled](cases/305-cancelled.ndjson) |
 | 306 | 10 old plates cost 30 cr and will only bring 10. Then 5 are sold for 8 cr | Written down 30 − 10 = 20. Profit 8 − 5 = 3 | [306-write-down](cases/306-write-down.ndjson) |
 | 307 | A yard builds a hauler from plates for 40 cr and takes 10 cr | 40 + 10 = 50 cr. No cost before it is sold, lost or written down | [307-built](cases/307-built.ndjson) |
