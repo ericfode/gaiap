@@ -83,9 +83,14 @@ fn says(facts: &Facts, row: &Question, known: &dyn Fn(&str) -> String) -> String
 }
 
 fn few(facts: &Facts, items: &[&str]) -> String {
-    let single = |item: &str| facts.ships.contains_key(item) || item.ends_with(|last: char| last.is_ascii_digit());
-    let mut names: Vec<String> = items.iter().take(NAMES).map(|item| if *item == "credits" { "the credits".to_string() } else if single(item) { ship(item).to_string() } else { many(ship(item), 2) }).collect();
-    if items.len() > NAMES { names.push(format!("{} more", items.len() - NAMES)); }
+    let goods = |item: &str| facts.shelves.range((item.to_string(), String::new())..).next().is_some_and(|row| row.0.0 == item);
+    let mut names: Vec<String> = Vec::new();
+    for item in items {
+        let name = if *item == "credits" { "the credits".to_string() } else if goods(item) { many(item, 2) } else { ship(item).to_string() };
+        if !names.contains(&name) { names.push(name); }
+    }
+    let others = names.split_off(names.len().min(NAMES)).len();
+    if others > 0 { names.push(format!("{others} more")); }
     listed(&names)
 }
 

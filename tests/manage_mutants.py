@@ -119,6 +119,7 @@ MUTANTS = (
     ("the page is as long as it wants", "brief", "if page.lines.len() <= LINES || most == 1", "if most <= 5"),
     ("nobody hears of the rest of a list", "brief", "if others > 0 { self.say(more(others, what)); }", "if others > 99 { self.say(more(others, what)); }"),
     ("a goal beyond the first few is not told", "brief", "others.push(format!(", "drop(format!("),
+    ("a ship is named once for each of its parts", "ask", "if !names.contains(&name) { names.push(name); }", "names.push(name);"),
     ("a claim on nobody has no name", "words", 'if party.is_empty() { "somebody".to_string() }', 'if party.is_empty() { String::new() }'),
     ("two batteries are batterys", "words", 'format!("{}ies", &word[..word.len() - 1])', 'format!("{word}s")'),
     ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),

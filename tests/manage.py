@@ -29,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)"
+NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted [^.]*\b([\w-]+),[^.]* \2\b"
 
 PLATES = """
 received      1200   2400   2400   2400
