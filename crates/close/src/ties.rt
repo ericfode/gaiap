@@ -5,6 +5,7 @@ use crate::above;
 use crate::aims::{self, Aim, HIGH, LOW, Sway};
 use crate::borne;
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
+use crate::board::BASICS;
 use crate::cash::ACTIVITIES;
 use crate::doubts::WAKES;
 use crate::habit::WEEK;
@@ -1091,26 +1092,67 @@ fn unpriced(doc: &J) -> R<Check> {
     let mut check = Check::new("unpriced-cost-is-the-ask");
     let mut asks: BTreeMap<&str, &[J]> = BTreeMap::new();
     for row in rows(doc, "values")? { asks.insert(word(row, "item")?, rows(row, "asks")?); }
-    for row in rows(doc, "doubts")? {
-        let own = word(row, "id")?;
-        if word(row, "kind")? != "unpriced-cost" {
-            check.same(&format!("{own}:inputs"), rows(row, "inputs")?.len() as i128, 0);
-            continue;
-        }
-        let mut cost = Some(0);
-        for input in rows(row, "inputs")? {
-            let (mut rest, mut sum) = (num(input, "units")?, 0);
-            for ask in asks.get(word(input, "item")?).copied().unwrap_or(&[]) {
-                let part = if ask.at("stale")?.flag()? { 0 } else { maybe(ask, "depth")?.unwrap_or(0).min(rest) };
-                rest -= part;
-                sum += part * num(ask, "price")?;
-            }
-            cost = plus(cost, if rest > 0 { None } else { Some(sum) });
-        }
-        for shift in rows(row, "shifts")? { check.same(&format!("{own}:{}", word(shift, "verdict")?), yes(maybe(shift, "low")? == cost.map(|c| -c) && maybe(shift, "high")? == Some(0)), 1); }
-        for line in rows(row, "lines")? { check.same(&format!("{own}:{}", word(line, "line")?), yes(match (maybe(line, "amount")?, cost) { (Some(part), Some(all)) => part <= all, (part, all) => part == all }), 1); }
-    }
+    let asks = Asks { asks, taken: BTreeMap::new() };
+    let mut doubts: Vec<(usize, &J)> = Vec::new();
+    for row in rows(doc, "doubts")? { doubts.push((match word(row, "kind")? { "unpriced-cost" => 0, "uncounted" | "stale-count" | "count-not-booked" => 1, "no-purpose" => 2, _ => 3 }, row)); }
+    doubts.sort_by_key(|x| x.0);
+    asks.face(&doubts, &mut check)?;
     Ok(check)
+}
+
+struct Asks<'a> {
+    asks: BTreeMap<&'a str, &'a [J]>,
+    taken: BTreeMap<(&'a str, &'a str), i128>,
+}
+
+impl<'a> Asks<'a> {
+    fn face(mut self, doubts: &[(usize, &'a J)], check: &mut Check) -> R<()> {
+        for (turn, row) in doubts {
+            let (own, inputs) = (word(row, "id")?, rows(row, "inputs")?);
+            if *turn == 3 { check.same(&format!("{own}:inputs"), inputs.len() as i128, 0); }
+            if *turn > 1 { continue; }
+            let mut earned = Some(0);
+            let named = |verdict: &str| BASICS[..3].contains(&verdict) || verdict.starts_with("pays:place:");
+            for shift in rows(row, "shifts")? {
+                let verdict = word(shift, "verdict")?;
+                if inputs.is_empty() || !named(verdict) { continue; }
+                let mut cost = Some(0);
+                for input in inputs { cost = plus(cost, self.step(verdict, word(input, "item")?, num(input, "units")?)?); }
+                if verdict == BASICS[0] { earned = cost; }
+                let known = if *turn == 0 { 0 } else { self.beside(row)? };
+                check.same(&format!("{own}:{verdict}"), yes(maybe(shift, "low")? == cost.map(|cost| -cost - known) && maybe(shift, "high")? == Some(0)), 1);
+            }
+            for shift in rows(row, "shifts")? { if *turn == 0 { check.same(&format!("{own}:{}:high", word(shift, "verdict")?), yes(maybe(shift, "high")? == Some(0) && maybe(shift, "low")?.is_none_or(|low| low <= 0)), 1); } }
+            for line in rows(row, "lines")? {
+                let (name, amount) = (word(line, "line")?, maybe(line, "amount")?);
+                let fits = match (amount, earned) { (Some(part), Some(all)) => part <= all, (part, all) => part == all };
+                if *turn == 0 { check.same(&format!("{own}:{name}"), yes(fits), 1); } else if name == "unidentified" { check.same(&format!("{own}:{name}"), yes(amount == earned), 1); }
+            }
+        }
+        Ok(())
+    }
+
+    fn beside(&self, row: &J) -> R<i128> {
+        for shift in rows(row, "shifts")? { if word(shift, "verdict")? == BASICS[3] { return Ok(-num(shift, "low")?); } }
+        Ok(0)
+    }
+
+    fn step(&mut self, verdict: &'a str, item: &'a str, units: i128) -> R<Option<i128>> {
+        let below = self.taken.get(&(verdict, item)).copied().unwrap_or(0);
+        self.taken.insert((verdict, item), below + units);
+        let (upto, told) = (self.upto(item, below + units)?, self.upto(item, below)?);
+        Ok(upto.and_then(|upto| told.map(|told| upto - told)))
+    }
+
+    fn upto(&self, item: &str, units: i128) -> R<Option<i128>> {
+        let (mut rest, mut sum) = (units, 0);
+        for ask in self.asks.get(item).copied().unwrap_or(&[]) {
+            let part = if ask.at("stale")?.flag()? { 0 } else { maybe(ask, "depth")?.unwrap_or(0).min(rest) };
+            rest -= part;
+            sum += part * num(ask, "price")?;
+        }
+        Ok(if rest > 0 { None } else { Some(sum) })
+    }
 }
 
 fn columns(doc: &J) -> R<Check> {

@@ -1,0 +1,16 @@
+{
+ "journal": "never-counted.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "-4000",
+  "verdicts/earned/value": "2000",
+  "verdicts/earned/high": "2000",
+  "verdicts/pays:purpose:shop/low": "-4000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "2000",
+  "doubts/uncounted|aurora|water/amount": "10",
+  "doubts/uncounted|aurora|water/inputs/water/units": "10",
+  "doubts/uncounted|aurora|water/lines/0/line": "unidentified",
+  "doubts/uncounted|aurora|water/lines/0/amount": "6000",
+  "doubts/uncounted|aurora|water/shifts/pays:purpose:shop/low": "-6000"
+ }
+}

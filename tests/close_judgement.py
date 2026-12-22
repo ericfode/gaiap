@@ -5,6 +5,7 @@ import functools
 import itertools
 
 from close_aims import Aiming, Part
+from close_blanks import Bare, Ladder
 from close_deals import Deals
 from close_dear import Dearly
 from close_late import Lately
@@ -126,7 +127,7 @@ class Doubt:
         self.entries = sorted({e.id: e for e in [*self.entries, *entries]}.values(), key=lambda e: e.key())
 
 
-class Judged(Aiming, Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
+class Judged(Aiming, Owning, Bare, Lists, Lately, Dearly, Trusting, Deals, Close):
     def __init__(self, journal, policy):
         super().__init__(journal, policy)
         self.board = self.build_board()
@@ -242,7 +243,9 @@ class Judged(Aiming, Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
         return [e for i, e in enumerate(seen) if any(set(e.evidence) & set(x.evidence) and shape(e) == shape(x) for x in seen[:i])]
 
     def gather(self):
-        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *self.unpriced_doubts(), *self.price_doubts(), *self.untested_doubts(),
+        self.ladder = Ladder(self.dearest)
+        bare = self.unpriced_doubts(Doubt)
+        out = [*self.unidentified_doubts(), *self.count_doubts(), *self.weak_doubts(), *self.late_openings(), *self.stranger_doubts(), *self.friend_doubts(), *self.dear_doubts(), *self.trip_doubts(), *bare, *self.price_doubts(), *self.untested_doubts(),
                *self.still_doubts(), *self.claim_doubts(), *self.nameless_doubts(Doubt), *self.late_doubts()]
         for d in out:
             for v, takes in d.takes.items():
@@ -388,13 +391,18 @@ class Judged(Aiming, Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
                 item = d.about["item"] = unit[5:]
                 if tied != SERVES:
                     d.push(self.shelf(item, place), low, high)
-                low, high = -self.worth_of(key, -low), 0
+                units, low, high = -low, -self.worth_of(key, -low), 0
                 d.touch(line_at("plant" if tied == SERVES else "stock"), low)
             thing = self.thing("cash", "", place, lot, "") if unit == "cr" else self.thing("plant", item, place, lot, "") if tied == SERVES else self.thing("stock", *self.stands(item, place, lot), "")
             for v in touched:
                 d.push(v, low, high)
                 d.take(v, thing, -low)
             self.blame(d, thing, -low)
+            if unit != "cr":
+                bag, owners = self.unpriced_within(key, units)
+                d.inputs = {name: units for name, units in bag.items() if units > 0}
+                d.touch(line_at("unidentified"), self.charge(d, [v for v in self.named("", place) if v in self.board], bag))
+                self.bear(d, owners)
             out.append(d)
         return out
 
@@ -646,36 +654,6 @@ class Judged(Aiming, Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
             cost, units = cost + taken * int(q["price"]), units - taken
         return None if units > 0 else cost
 
-    def unpriced_doubts(self):
-        groups = {}
-        for e, cell, units, bag in self.inputs():
-            item, purpose, place = good(cell.unit)[0], cell.purpose or e.at["purpose"], cell.place or e.at["place"]
-            early = e.effective <= self.now.start
-            if early and not self.orders(purpose):
-                continue
-            d, ways = groups.setdefault((item, purpose, place, early), (Doubt("unpriced-cost", f"item:{item}", item=item, purpose=purpose, place=place), collections.Counter()))
-            d.amount, d.earlier = d.amount + units, early
-            d.inputs.update(bag)
-            ways[of(cell).at] += units
-            d.saw(e)
-        out = []
-        for _, (d, ways) in sorted(groups.items(), key=lambda g: g[0]):
-            if d.amount <= 0:
-                continue
-            d.inputs = {name: units for name, units in d.inputs.items() if units > 0}
-            costs, gone = [self.dearest(name, units) for name, units in d.inputs.items()], 0
-            cost = None if None in costs else sum(costs)
-            for at, units in sorted(ways.items()):
-                before = None if cost is None else share(cost, gone, d.amount)
-                gone += units
-                line = {"out:sold": "cost-of-sales", "out:lost": "casualties", "out:given": "aid-given"}.get(CHART[at].code)
-                if line and not d.earlier:
-                    d.touch(line_at(line), None if cost is None else share(cost, gone, d.amount) - before)
-            for v in self.orders(d.about["purpose"]) if d.earlier else self.named(d.about["purpose"], d.about["place"]):
-                d.push(v, None if cost is None else -cost, 0)
-            out.append(d)
-        return out
-
     def price_doubts(self):
         out, common = [], ("earned", "without-friends", "solvent", *(["repeats"] if self.now.repeats(line_at("impairment")) else []))
         def short(line, amount, item, place, lot, purpose=""):
@@ -833,7 +811,7 @@ class Judged(Aiming, Owning, Lists, Lately, Dearly, Trusting, Deals, Close):
                                      [e for o in opens for e in o.pieces], opening=str(sums[0]), arisen=str(sums[1]), explained=str(sums[2])))
         lost = collections.Counter()
         for e in now.during:
-            for cell, units in self.unsupported(e):
+            for _, cell, units in self.unsupported(e):
                 lost[good(cell.unit)[0]] += units
         for name, group in itertools.groupby(self.piles().items(), key=lambda p: p[0][0]):
             rows = [self.figures(now, name, cells) for _, cells in group]

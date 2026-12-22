@@ -99,7 +99,7 @@ def the_published_page_is_real(program):
 def stories(program, find):
     checked, seen = 0, {}
     for name, head, rows in tables(STATEMENT.read_text()):
-        for row in rows if head[:2] == ["What", "Where"] else ():
+        for row in rows if head[1:2] == ["Where"] else ():
             path = re.fullmatch(r"`([a-z-]+(?:/[^`]+)?)`", row[1])
             assert path and name, f"docs/statement.md: {row} names no place in the statement of a story"
             folder, where = ROOT / "examples" / "close" / name, path[1].replace("\\|", "|")
@@ -109,6 +109,7 @@ def stories(program, find):
                 books = json.loads((folder / f"{part}expect.json").read_text())["journal"] if part else "journal.ndjson"
                 seen[name, part] = json.loads(program.close(folder / books, folder / f"{part}policy.json"))
             found, told = find(seen[name, part], rest if part else where), row[-1]
+            found = json.dumps(found) if found is None or isinstance(found, bool) else found
             wanted = told.strip("`") if told.startswith("`") else str(int(number(told) * (100 if head[-1] == "cr" else 1)))
             assert found == wanted, f"docs/statement.md, {name}, {path[1]}: the page says {told}, the program {found}"
             checked += 1

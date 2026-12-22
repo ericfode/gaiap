@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_reference import MONEY, earning, ends, head, is_cash, is_open, is_write_off, of
+from close_reference import LEAVES, MONEY, earning, ends, good, head, is_cash, is_open, is_write_off, of, real
 
 HOMES = ("stock", "work-in-progress", "plant", "rights")
 LOST = ("casualties", "impairment", "uncollectible", "idle-capacity", "waste")
@@ -274,29 +274,41 @@ class Owning:
         return sum(bill[2] for key, deal in deals.items() if not key[5] for bill in deal.bills if bill[0] == start)
 
     def nameless_doubts(self, doubt):
-        out = {}
+        out, exits = {}, self.bare_exits()
         nameless = lambda c: not c.purpose and (earning(c) or of(c).code == "outcome:achieved")
-        chains = [(start, links) for start, links in ((start, self.booked(start)) for start in self.chains) if any(e.touches(nameless) for e in links)]
+        chains = [(start, links) for start, links in ((start, self.booked(start)) for start in self.chains) if start in exits or any(e.touches(nameless) for e in links)]
         for name in (p["id"] for p in self.listed("purpose")):
-            since = self.judged_since(name)
+            since, judged = self.judged_since(name), self.judged(name)
             for start, links in chains:
                 if since is not None and self.book.by_id[start].effective < since:
                     continue
-                for unit, effect, above, sold in self.meant_for(name, [e for e in links if self.lives(name) or e in self.now.during], nameless, start):
-                    low, high = min(effect - above, 0), max(effect, 0)
+                for unit, effect, above, sold, bag in self.meant_for(name, [e for e in links if e in judged], nameless, start, [row for row in exits.get(start, ()) if row.e in judged]):
                     verdict = f"pays:purpose:{name}" if unit == "cr" else f"reached:{name}:{unit[7:]}"
-                    if (low or high) and verdict in self.board:
+                    cost = self.ladder.cost(verdict, bag)
+                    low, high = None if cost is None else min(effect - above - cost, 0), max(effect, 0)
+                    if (low != 0 or high) and verdict in self.board:
+                        self.ladder.take(verdict, bag if low != 0 else {})
                         d = out.setdefault(verdict, doubt("no-purpose", unit, purpose=name))
-                        d.amount += max(high, -low)
+                        d.amount += max(high, -(low or 0))
                         d.push(verdict, low, high)
                         d.sell(verdict, max(-sold, 0), max(sold, 0))
+                        d.inputs.update(bag)
                         d.saw(*links)
+        for d in out.values():
+            d.inputs = {item: units for item, units in d.inputs.items() if units > 0}
         rank = {p["id"]: i for i, p in enumerate(self.listed("purpose"))}
         return sorted(out.values(), key=lambda d: (rank[d.about["purpose"]], d.unit != "cr", d.unit))
 
-    def meant_for(self, name, links, nameless, start):
-        ours, whole, cost, drawn, results, sold = None, 0, 0, 0, collections.Counter(), [0, 0]
+    def meant_for(self, name, links, nameless, start, exits):
+        ours, whole, cost, drawn, results, sold, left, brought = None, 0, 0, 0, collections.Counter(), [0, 0], 0, 0
         about = lambda purpose: purpose and name in self.up("purpose", purpose)
+        took, bags = self.passing(self.now).took, [collections.Counter(), collections.Counter()]
+        for row in exits:
+            e, m = self.book.move(row.by)
+            bags[1].update(self.borne(took.get(row.by, {}), row.bag)[name])
+            if about(e.at["purpose"]) or self.who(e, m) in self.crew(name):
+                ours = ours or 0
+                bags[0].update(row.bag)
         for e in links:
             for i, m in enumerate(e.moves):
                 mine = about(e.at["purpose"]) or self.who(e, m) in self.crew(name)
@@ -304,6 +316,9 @@ class Owning:
                     if not purpose:
                         sold = [sold[0] + price, sold[1] + (price if mine else 0)]
                 for c, d in ends(m):
+                    if not c.purpose and of(c).code in LEAVES and of(c).code != "out:lost" and good(c.unit) and real(c):
+                        left += d
+                        brought += (1 if d > 0 else -1) * sum(part for owner, part in took.get((e.id, i), {}).items() if about(owner))
                     if not nameless(c):
                         continue
                     if not earning(c):
@@ -319,9 +334,10 @@ class Owning:
                     whole -= d
                     ours = (ours or 0) - d if mine else ours
         above = self.dear_part(name, start)
+        part, base = (drawn, cost) if cost else (brought, left)
+        near = lambda sum_: (2 * abs(sum_ * part) + abs(base)) // (2 * abs(base)) * (1 if (sum_ * part > 0) == (base > 0) else -1) if base else 0
         if ours is not None:
-            yield "cr", ours, above, sold[1]
-        elif cost and drawn:
-            near = lambda sum_: (2 * abs(sum_ * drawn) + abs(cost)) // (2 * abs(cost)) * (1 if (sum_ * drawn > 0) == (cost > 0) else -1)
-            yield "cr", near(whole), above, near(sold[0])
-        yield from ((unit, amount, 0, 0) for unit, amount in results.items() if amount)
+            yield "cr", ours, above, sold[1], bags[0]
+        elif base and part or any(bags[1].values()):
+            yield "cr", near(whole), above, near(sold[0]), bags[1]
+        yield from ((unit, amount, 0, 0, {}) for unit, amount in results.items() if amount)

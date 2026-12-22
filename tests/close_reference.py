@@ -42,6 +42,7 @@ KINDS = {"asset:receivable": "owed-to-us", "asset:advance": "owed-to-us", "asset
 FREE, ASIDE, SERVES = range(3)
 RESTING = ("owed-to-us", "tied-up", "claimed", "work", "found", "missing")
 LEAVES = ("out:sold", "out:used", "out:lost", "out:given")
+GONE = (*LEAVES, "out:missing")
 ACTS = ("working", "travelling", "waiting", "idle", "offline")
 NEEDS = {"unidentified-receipt": "the receipt, or who paid and why", "unidentified-payment": "the receipt, or who was paid and why",
          "missing-goods": "a record that shows where the goods went", "uncounted": "a first count", "stale-count": "a count younger than the age limit",
@@ -305,9 +306,12 @@ class Book:
         for e in sorted(self.entries, key=lambda e: e.revision):
             self.starts[e.id] = self.starts[e.corrects] if e.corrects else e.id
 
+    def move(self, by):
+        return self.by_id[by[0]], self.by_id[by[0]].moves[by[1]]
+
     def root(self, m):
         name, at = m.clears.rsplit(":", 1)
-        return self.by_id[name], self.by_id[name].moves[int(at)]
+        return self.move((name, int(at)))
 
 
 def followed(pairs):
@@ -783,18 +787,13 @@ class Close:
     def marked(self, name):
         return any(of(c).element in ("held", "in", "out") and good(c.unit) == (name, True) for c in self.book.cells)
 
-    def unsupported(self, e):
+    def unsupported(self, e, ways=LEAVES):
         priced = {c.item for m in e.moves for c in (m.a, m.b) if of(c).line in ("stock", "plant")}
-        out = []
-        for m in e.moves:
-            gone, back = of(m.b).code in LEAVES, of(m.a).code in LEAVES
-            if gone == back or not good(m.a.unit):
-                continue
-            cell, sign = (m.b, 1) if gone else (m.a, -1)
-            name, blank = good(cell.unit)
-            if blank if self.marked(name) else name not in priced:
-                out.append((cell, sign * m.amount))
-        return out
+        for i, m in enumerate(e.moves):
+            for cell, units in ends(m):
+                name, blank = good(cell.unit) or (None, False)
+                if name is not None and of(cell).code in ways and (blank if self.marked(name) else name not in priced):
+                    yield i, cell, units
 
     def stocked(self, cells):
         return sum(self.now.last[c] for c in cells if on_shelf(c))
@@ -861,7 +860,7 @@ class Close:
         now, out = self.now, []
         lost = collections.Counter()
         for e in now.during:
-            for cell, units in self.unsupported(e):
+            for _, cell, units in self.unsupported(e):
                 lost[(good(cell.unit)[0], cell.place)] += units
         for (item, place), cells in self.piles().items():
             units = [c for c in cells if of(c).element in ("held", "in", "out") and real(c)]

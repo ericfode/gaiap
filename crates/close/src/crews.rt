@@ -1,11 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Move, NONE, Sym};
-use crate::aims::Sales;
+use crate::blanks::{Ladder, bearers, lost};
+use crate::board::{NOWHERE, Scene, plus};
 use crate::cuts::Cut;
-use crate::frame::{Frame, earning, ends};
-use crate::friends::Deal;
+use crate::frame::{Frame, earning, ends, good};
+use crate::goods::LEFT;
+use crate::inputs::{Bag, Gone, put};
 use crate::origin::{Drawn, inherits};
+use crate::passes::LOST;
 use crate::outcomes::{ACHIEVED, approved};
 use crate::stores::written_off;
 use crate::tree::Tree;
@@ -20,12 +23,13 @@ pub struct Crew<'a> {
 pub struct Stray {
     pub node: usize,
     pub metric: Sym,
-    pub down: i128,
+    pub down: Option<i128>,
     pub up: i128,
     pub fewer: i128,
     pub more: i128,
     pub amount: i128,
     pub entries: Vec<usize>,
+    pub bare: BTreeMap<String, i128>,
 }
 
 type Doer<'a> = (Option<&'a str>, Sym);
@@ -35,10 +39,21 @@ struct Loose<'a> {
     whole: i128,
     cost: i128,
     sold: i128,
+    units: i128,
     owned: BTreeMap<Sym, i128>,
+    brought: BTreeMap<Sym, i128>,
     by: BTreeMap<Doer<'a>, i128>,
     sales: BTreeMap<Doer<'a>, i128>,
     done: BTreeMap<(Doer<'a>, Sym), i128>,
+    bare: BTreeMap<Doer<'a>, Bag<'a>>,
+    bearers: BTreeMap<usize, Bag<'a>>,
+}
+
+struct Effect<'a> {
+    metric: Sym,
+    result: i128,
+    sold: i128,
+    bare: Bag<'a>,
 }
 
 fn keeps(f: &Frame, cell: usize) -> bool { f.cash(cell) || matches!(f.class(cell).line, "stock" | "work-in-progress" | "plant") || f.class(cell).code.starts_with("held:") }
@@ -81,45 +96,70 @@ impl<'a> Crew<'a> {
 
     fn begun(&self, node: usize, time: Option<u64>, purposes: &Cut, f: &Frame) -> bool { !purposes.lives(f, node) || matches!((self.since[node], time), (Some(since), Some(time)) if since <= time) }
 
-    pub fn strays(&self, f: &Frame<'a>, now: &View, purposes: &Cut, deals: [&[Deal<'a>]; 2], priced: &Sales) -> Vec<Stray> {
+    pub fn strays(&self, scene: &Scene<'a, '_>, verdicts: &[usize], gone: &[Gone<'a>], ladder: &mut Ladder<'a, '_>) -> Vec<Stray> {
+        let (f, now, purposes) = (scene.f, scene.now, scene.purposes);
         let loose: Vec<bool> = (0..f.j.cells.len()).map(|cell| f.cell(cell).at.purpose.is_none() && (earning(f.class(cell)) || f.class(cell).code == ACHIEVED)).collect();
-        let above = deals.map(|deals| {
+        let mut bare: BTreeMap<usize, Vec<&Gone<'a>>> = BTreeMap::new();
+        for row in gone { if f.cell(row.cell).at.purpose.is_none() && !lost(f, row) { bare.entry(f.chain(row.by.0)).or_insert_with(Vec::new).push(row); } }
+        let above = [&scene.trade.deals, &scene.trade.ever].map(|deals| {
             let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
             for bill in deals.iter().filter(|deal| deal.purpose.is_none()).flat_map(|deal| deal.bills.iter()) { *sums.entry(bill.start).or_insert(0) += bill.above; }
             sums
         });
         let mut out: BTreeMap<(usize, u32), Stray> = BTreeMap::new();
         for start in 0..f.order.len() {
-            if f.chain(start) != start || f.alone(start) && !f.entry(start).moves.iter().any(|m| loose[m.from as usize] || loose[m.to as usize]) { continue; }
+            if f.chain(start) != start || f.alone(start) && !bare.contains_key(&start) && !f.entry(start).moves.iter().any(|m| loose[m.from as usize] || loose[m.to as usize]) { continue; }
             let links: Vec<usize> = f.links(start).into_iter().filter(|at| now.visible(*at)).collect();
             let mut spans = [Loose::default(), Loose::default()];
-            for at in &links { self.read(f, now, *at, &loose, priced, &mut spans); }
+            for at in &links { self.read(scene, *at, &loose, &mut spans); }
+            for row in bare.get(&start).into_iter().flatten() { self.leave(scene, row, &mut spans); }
             for node in 0..purposes.tree.known {
                 let lives = purposes.lives(f, node);
                 if !self.begun(node, f.entry(start).effective, purposes, f) { continue; }
                 let sums = &spans[lives as usize];
-                for (metric, effect, sold) in self.effects(f, node, purposes, sums) {
+                for Effect { metric, result, sold, bare } in self.effects(f, node, purposes, sums) {
                     let less = if metric.is_none() { above[lives as usize].get(&start).copied().unwrap_or(0) } else { 0 };
-                    let (down, up) = ((effect - less).min(0), effect.max(0));
-                    if down == 0 && up == 0 { continue; }
-                    let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: 0, up: 0, fewer: 0, more: 0, amount: 0, entries: Vec::new() });
+                    let verdict = if metric.is_none() { verdicts[node] } else { NOWHERE };
+                    let (down, up) = (ladder.cost(verdict, &bare).map(|cost| (result - less - cost).min(0)), result.max(0));
+                    if down == Some(0) && up == 0 { continue; }
+                    if down != Some(0) { ladder.take(verdict, &bare); }
+                    let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: Some(0), up: 0, fewer: 0, more: 0, amount: 0, entries: Vec::new(), bare: BTreeMap::new() });
                     row.fewer += (-sold).max(0);
                     row.more += sold.max(0);
-                    row.down += down;
+                    row.down = plus(row.down, down);
                     row.up += up;
-                    row.amount += up.max(-down);
+                    row.amount += up.max(-down.unwrap_or(0));
                     row.entries.extend(&links);
+                    for (name, units) in &bare { *row.bare.entry(name.to_string()).or_insert(0) += *units; }
                 }
             }
         }
         out.into_values().collect()
     }
 
-    fn read(&self, f: &Frame<'a>, now: &View, at: usize, loose: &[bool], priced: &Sales, spans: &mut [Loose<'a>; 2]) {
+    fn leave(&self, scene: &Scene<'a, '_>, row: &Gone<'a>, spans: &mut [Loose<'a>; 2]) {
+        let (f, e) = (scene.f, scene.f.entry(row.by.0));
+        let doer = (self.who(f, row.by.0, &e.moves[row.by.1]), e.at.purpose);
+        let owners = bearers(scene, row);
+        for sums in spans[if scene.now.during(row.at) { 0 } else { 1 }..].iter_mut() {
+            for (name, units) in &row.inputs { put(sums.bare.entry(doer).or_insert_with(Bag::new), name, *units); }
+            for (node, bag) in &owners { for (name, units) in bag { put(sums.bearers.entry(*node).or_insert_with(Bag::new), name, *units); } }
+        }
+    }
+
+    fn read(&self, scene: &Scene<'a, '_>, at: usize, loose: &[bool], spans: &mut [Loose<'a>; 2]) {
+        let (f, now) = (scene.f, scene.now);
         let e = f.entry(at);
         let first = if now.during(at) { 0 } else { 1 };
         for (index, m) in e.moves.iter().enumerate() {
-            for (cell, who, price) in priced.of(f, at, index) {
+            for (cell, units) in ends(m) {
+                if !f.cell(cell).at.purpose.is_none() || !LEFT.contains(&f.class(cell).code) || LOST.contains(&f.class(cell).code) || !matches!(good(f.text(f.cell(cell).unit)), Some((_, false))) { continue; }
+                for sums in spans[first..].iter_mut() {
+                    sums.units += units;
+                    for (who, part) in now.origins.passes.took((at, index)) { *sums.brought.entry(*who).or_insert(0) += units.signum() * *part; }
+                }
+            }
+            for (cell, who, price) in scene.aims.sales.of(f, at, index) {
                 if !cell.map(|cell| f.cell(cell).at.purpose).unwrap_or(who).is_none() { continue; }
                 for sums in spans[first..].iter_mut() {
                     sums.sold += price;
@@ -148,19 +188,26 @@ impl<'a> Crew<'a> {
         }
     }
 
-    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose) -> Vec<(Sym, i128, i128)> {
+    fn effects(&self, f: &Frame, node: usize, purposes: &Cut, sums: &Loose<'a>) -> Vec<Effect<'a>> {
         let ours = |doer: &Doer| doer.0.is_some_and(|who| self.worked.contains(&(who, node))) || !doer.1.is_none() && purposes.tree.over(f.text(doer.1)).contains(&node);
         let mut out = Vec::new();
-        if sums.by.keys().any(|doer| ours(doer)) {
+        if sums.by.keys().any(|doer| ours(doer)) || sums.bare.keys().any(|doer| ours(doer)) {
             let all = |by: &BTreeMap<Doer, i128>| by.iter().filter(|x| ours(x.0)).map(|x| *x.1).sum();
-            out.push((NONE, all(&sums.by), all(&sums.sales)));
-        } else if sums.cost != 0 {
-            let part: i128 = sums.owned.iter().filter(|x| purposes.tree.over(f.text(*x.0)).contains(&node)).map(|x| *x.1).sum();
-            if part != 0 { out.push((NONE, near(sums.whole * part, sums.cost), near(sums.sold * part, sums.cost))); }
+            let mut bare = Bag::new();
+            for (doer, bag) in &sums.bare { if ours(doer) { for (name, units) in bag { put(&mut bare, name, *units); } } }
+            out.push(Effect { metric: NONE, result: all(&sums.by), sold: all(&sums.sales), bare });
+        } else {
+            let (parts, whole) = if sums.cost != 0 { (&sums.owned, sums.cost) } else { (&sums.brought, sums.units) };
+            let part: i128 = parts.iter().filter(|x| purposes.tree.over(f.text(*x.0)).contains(&node)).map(|x| *x.1).sum();
+            let bare = sums.bearers.get(&node).cloned().unwrap_or_default();
+            if whole != 0 && part != 0 || !bare.is_empty() {
+                let near = |amount: i128| if whole == 0 { 0 } else { near(amount * part, whole) };
+                out.push(Effect { metric: NONE, result: near(sums.whole), sold: near(sums.sold), bare });
+            }
         }
         let mut done: BTreeMap<Sym, i128> = BTreeMap::new();
         for ((doer, unit), amount) in &sums.done { if ours(doer) { *done.entry(*unit).or_insert(0) += *amount; } }
-        out.extend(done.into_iter().map(|(unit, amount)| (unit, amount, 0)));
+        out.extend(done.into_iter().map(|(metric, result)| Effect { metric, result, sold: 0, bare: Bag::new() }));
         out
     }
 }

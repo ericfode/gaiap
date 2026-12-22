@@ -1184,7 +1184,7 @@ def gaps():
         "doubts/no-evidence|-|-|-/amount": 400, "doubts/suspected-repeat|-|-|-/amount": 700, "doubts/unpriced-cost|quarry|ore|-/amount": 4,
         "doubts/uncounted|treasury|-|-/amount": 13900, "resources/ore|quarry/unpriced": 2, "resources/ore|quarry/unpricedOut": 4,
         "notes/unpriced|held|-|ore/amount": 2, "notes/unpriced|used|-|ore/amount": 4,
-        "verdicts/earned/value": 4050, "verdicts/earned/high": 4350, "verdicts/earned/low": 4050 - 250 - 900 - 400 - 700 - 2000 - 13900}
+        "verdicts/earned/value": 4050, "verdicts/earned/high": 4350, "verdicts/earned/low": 4050 - 250 - 900 - 400 - 700 - 2000 - 13900 - 2 * 500}
     return [("", books, rules, expect)]
 
 
@@ -1775,13 +1775,14 @@ def forgotten_purpose():
     trip = lambda at: rules(purposes=[purpose("order-1", level="order", aim="earn", revisions=asked(at))])
     goal = lambda low: {f"verdicts/pays:purpose:order-1/{end}": amount for end, amount in (("low", low), ("value", 2000), ("high", 2000))}
     since = rules(purposes=[purpose("shop", level="order", aim="earn")], period={"fromMs": str(7 * DAY), "toMs": str(14 * DAY), "knownByMs": str(14 * DAY)})
+    wanted = [quote("scrap", "aurora", "ask", 100, 2, 7)]
     return [("by-the-shops-pilot", [begin("aurora"), water, burn(actor="pilot-1"), till(106000)], rules(), found),
             ("by-another-pilot", [begin("aurora"), water, burn(actor="pilot-2"), till(106000)], rules(), sure),
             ("with-its-purpose", [begin("aurora"), water, burn(**shop), till(106000)], rules(), {**ends(-500, -500, -500), "doubts/no-purpose": None}),
             ("bought-by-the-shop", [begin(), fetched, water, burn(actor="pilot-2"), till(103500)], rules(), found),
             ("from-the-pilots-ship", [begin("ship-1"), water, burn("ship-1"), till(106000)], rules(), found),
             ("from-another-ship", [begin("ship-2"), water, burn("ship-2"), till(106000)], rules(), sure),
-            ("fuel-and-a-sale", [begin("aurora"), heap, water, burn(actor="pilot-1"), scrap, till(109000)], rules(), {**ends(-500, 2000, 5000), f"{row}/amount": 5500, f"{row}/count": 2}),
+            ("fuel-and-a-sale", [begin("aurora"), heap, water, burn(actor="pilot-1"), scrap, till(109000)], rules(quotes=wanted), {**ends(-500, 2000, 5000), f"{row}/amount": 5500, f"{row}/count": 2, f"{row}/inputs/scrap/units": 2}),
             ("short-in-the-pocket", [begin(), *pocket, water, lost, till(106000)], rules(), {**ends(500, 2000, 2000), "doubts/unidentified-payment|pilot-1/shifts/pays:purpose:shop/low": -1500, "doubts/no-purpose": None}),
             ("a-guest-nobody-wrote-down", [begin(), water, guest("guests-1", 3, **shop), guest("guest-4", 1, actor="pilot-1"), till(106000)], rules(), {
                 "verdicts/reached:shop:guests/value": 3, "verdicts/reached:shop:guests/low": 3, "verdicts/reached:shop:guests/high": 4, "verdicts/reached:shop:guests/firm": False,
@@ -1793,6 +1794,43 @@ def forgotten_purpose():
             ("after-its-first-entry", order(3 * DAY), since, {**ends(-500, 2000, 2000), "verdicts/pays:purpose:shop/span": "start", "verdicts/earned/value": 2000}),
             ("on-the-way-out", way, trip(DAY), {**goal(-500), "verdicts/pays:purpose:order-1/firm": False, "doubts/no-purpose|-|-|order-1/shifts/pays:purpose:order-1/low": -2500}),
             ("approved-after-the-way-out", way, trip(3 * DAY), {**goal(2000), "verdicts/pays:purpose:order-1/firm": True, "doubts/no-purpose": None})]
+
+
+@case
+def lost_without_a_price():
+    purse, shop = "asset:cash place=treasury", {"purpose": "shop"}
+    units = lambda amount, source, target: [mv(amount, f"{word}:water", source, target) for word in ("item", "unpriced")]
+    dug = entry("dug", "mine", DAY, units(10, "in:mined", "held:free"), place="aurora", **shop)
+    start = [entry("open", "open", 0, cash(100000)), entry("guests", "serve", DAY, [mv(2000, "cr", "revenue:service", purse)], place="aurora", party="guests", **shop), dug]
+    goes = lambda key, kind, day, way, amount=5, source="held:free", **who: entry(key, kind, day * DAY, units(amount, source, way), place="aurora", **who)
+    short, raid = goes("short", "count", 3, "out:missing"), goes("raid", "lose", 3, "out:lost")
+    sold = entry("sold", "sell", 3 * DAY, [mv(5000, "cr", "revenue:goods item=water", purse), *units(10, "held:free", "out:sold")], place="aurora", party="vega")
+    crates = entry("bought", "buy", DAY, [mv(4000, "cr", purse, "asset:stock item=water"), mv(10, "item:water", "in:bought", "held:free")], place="aurora", party="vega", purpose="order-1")
+    half = entry("short", "count", 3 * DAY, [mv(2000, "cr", "asset:stock item=water", "equity:unidentified item=water", "unexplained"), mv(10, "item:water", "held:free", "out:missing"), mv(5, "unpriced:water", "held:free", "out:missing")], place="aurora")
+    seen = lambda left, cash_left=102000: [count("count-cash", 7, cash_left, "cr", "treasury"), count("count-water", 7, left, "item:water", "aurora")]
+    one, two = [quote("water", "aurora", "ask", 600, 50, 7)], [quote("water", "aurora", "ask", 600, 5, 7), quote("water", "aurora", "ask", 800, 10, 7)]
+    rules = lambda quotes=one: policy(7 * DAY, places=PLACES, parties=PARTIES, purposes=[purpose("shop", aim="earn"), purpose("order-1", level="order", aim="earn")], quotes=quotes)
+    ends = lambda who, low, value, high: {f"verdicts/{who}/{end}": amount for end, amount in (("low", low), ("value", value), ("high", high))}
+    both = lambda low, value=2000, high=2000: {**ends("earned", low, value, value), **ends("pays:purpose:shop", low, 2000, high)}
+    row = "doubts/unpriced-cost|aurora|water"
+    says = lambda line, amount, count: {f"{row}/amount": count, f"{row}/inputs/water/units": count, f"{row}/lines/0/line": line, f"{row}/lines/0/amount": amount, f"{row}/shifts/pays:purpose:shop/low": -amount, "verdicts/solvent/low": 102000}
+    return [("missing", [*start, short, *seen(5)], rules(), {**both(-1000), **says("unidentified", 3000, 5)}),
+            ("raided", [*start, raid, *seen(5)], rules(), {**both(-1000), **says("casualties", 3000, 5)}),
+            ("missing-and-given-up", [*start, short, goes("given-up", "lose", 5, "out:lost", source="out:missing"), *seen(5)], rules(), {**both(-1000), **says("casualties", 3000, 5), f"{row}/count": 2}),
+            ("missing-and-found", [*start, short, goes("found", "classify", 5, "held:free", source="out:missing"), *seen(10)], rules(), {**both(2000), "doubts/unpriced-cost": None}),
+            ("nobody-asks", [*start, short, *seen(5)], rules([]), {**both(None), f"{row}/worth": None, f"{row}/lines/0/amount": None}),
+            ("never-counted", [*start, seen(0)[0]], rules(), {**both(-4000), "doubts/uncounted|aurora|water/amount": 10, "doubts/uncounted|aurora|water/inputs/water/units": 10, "doubts/uncounted|aurora|water/lines/0/line": "unidentified",
+                "doubts/uncounted|aurora|water/lines/0/amount": 6000, "doubts/uncounted|aurora|water/shifts/pays:purpose:shop/low": -6000}),
+            ("sold-for-nobody", [*start, sold, *seen(0, 107000)], rules(), {
+                **ends("earned", 1000, 7000, 7000), **ends("pays:purpose:shop", 1000, 2000, 7000), f"{row}/lines/0/line": "cost-of-sales", f"{row}/lines/0/amount": 6000, f"{row}/shifts/pays:purpose:shop": None,
+                "doubts/no-purpose|-|-|shop/amount": 5000, "doubts/no-purpose|-|-|shop/inputs/water/units": 10, "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/low": -1000, "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/high": 5000,
+                "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/more": 5000}),
+            ("lost-by-an-order", [*start, goes("raid", "lose", 3, "out:lost", purpose="order-1"), *seen(5)], rules(), {
+                **both(-1000), **ends("pays:purpose:order-1", -3000, 0, 0), "doubts/unpriced-cost|aurora|water|order-1/shifts/pays:purpose:order-1/low": -3000, "doubts/unpriced-cost|aurora|water|order-1/shifts/pays:purpose:shop/low": -3000}),
+            ("two-suppliers", [*start, crates, half, *seen(10, 98000)], rules(), {
+                **both(-1000), **ends("earned", -3000, 2000, 2000), **ends("pays:purpose:order-1", -2000, 0, 0), f"{row}/amount": 5, f"{row}/shifts/pays:purpose:order-1": None, "doubts/missing-goods|aurora|water/shifts/pays:purpose:shop": None}),
+            ("two-asks", [*start, short, goes("used", "use", 5, "out:used", **shop), *seen(0)], rules(two), {
+                **both(-5000), f"{row}|-/shifts/pays:purpose:shop/low": -3000, f"{row}|shop/shifts/pays:purpose:shop/low": -4000, f"{row}|-/shifts/earned/low": -3000, f"{row}|shop/shifts/earned/low": -4000})]
 
 
 def files():

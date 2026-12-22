@@ -82,7 +82,16 @@
   }
  ],
  "uses": [],
- "quotes": [],
+ "quotes": [
+  {
+   "item": "scrap",
+   "place": "aurora",
+   "side": "ask",
+   "price": "100",
+   "depth": "2",
+   "atMs": "604800000"
+  }
+ ],
  "baseline": null,
  "public": null
 }

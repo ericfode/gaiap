@@ -29,7 +29,7 @@ KEYS = {
     "open": ("kind", "line", "lot", "party"), "ageing": ("kind", "line", "unit"), "counts": ("unit", "place", "lot", "kept"), "public": ("metric", "subject"),
     "verdicts": ("id",), "late": ("verdict",), "doubts": ("kind", "place", "item", "purpose", "party", "lot", "earlier"), "things": ("id",), "shifts": ("verdict",), "takes": ("thing",), "hours": ("pilot",), "notes": ("kind", "side", "line", "subject"), "trial": ("account", "unit"),
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
-    "owes": ("line",), "unpaid": ("line", "place", "purpose"), "within": ("part",), "members": ("member",), "lists": ("about",)}
+    "owes": ("line",), "inputs": ("item",), "unpaid": ("line", "place", "purpose"), "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
     r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/(fewer|low|more|stuck)|sinceMs)", r"dear/(above|count|written)", r"favors/unpriced/units", r"friends/(bought/(elsewhere|paid|priced|units)|sold/(cost|units))", r"jobs/(products/units|written)", r"late/before",
     r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",

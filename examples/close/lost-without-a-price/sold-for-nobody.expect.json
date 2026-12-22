@@ -1,0 +1,19 @@
+{
+ "journal": "sold-for-nobody.journal.ndjson",
+ "values": {
+  "verdicts/earned/low": "1000",
+  "verdicts/earned/value": "7000",
+  "verdicts/earned/high": "7000",
+  "verdicts/pays:purpose:shop/low": "1000",
+  "verdicts/pays:purpose:shop/value": "2000",
+  "verdicts/pays:purpose:shop/high": "7000",
+  "doubts/unpriced-cost|aurora|water/lines/0/line": "cost-of-sales",
+  "doubts/unpriced-cost|aurora|water/lines/0/amount": "6000",
+  "doubts/unpriced-cost|aurora|water/shifts/pays:purpose:shop": null,
+  "doubts/no-purpose|-|-|shop/amount": "5000",
+  "doubts/no-purpose|-|-|shop/inputs/water/units": "10",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/low": "-1000",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/high": "5000",
+  "doubts/no-purpose|-|-|shop/shifts/pays:purpose:shop/more": "5000"
+ }
+}

@@ -18,6 +18,7 @@ pub const JOB: &str = "held:job";
 pub const FREE: &str = "held:free";
 pub const AWAY: &str = "held:away";
 pub const LEFT: [&str; 4] = ["out:sold", "out:used", "out:lost", "out:given"];
+pub const GONE: [&str; 5] = ["out:sold", "out:used", "out:lost", "out:given", "out:missing"];
 
 pub struct Roll {
     pub opening: i128,
@@ -122,10 +123,12 @@ impl<'a> Goods<'a> {
                 if view.during(at) { goods.shift(f, m.from as usize, m.to as usize, m.amount as i128); }
             }
             if !view.during(at) { continue; }
-            for (cell, units) in goods.unsupported(f, e) { goods.piles[goods.of[cell]].bare += units; }
+            for (_, cell, units) in goods.unsupported(f, e, &LEFT) { goods.piles[goods.of[cell]].bare += units; }
         }
         goods
     }
+
+    pub fn marked(&self, name: &str) -> bool { self.marked.contains_key(name) }
 
     pub fn find(&self, name: &str, place: &str) -> Option<usize> { self.index.get(&(name, place)).copied() }
 
@@ -146,17 +149,16 @@ impl<'a> Goods<'a> {
         }
     }
 
-    pub fn unsupported(&self, f: &Frame, e: &Entry) -> Vec<(usize, i128)> {
-        let leaves = |cell: u32| LEFT.contains(&f.class(cell as usize).code);
+    pub fn unsupported(&self, f: &Frame, e: &Entry, ways: &[&str]) -> Vec<(usize, usize, i128)> {
         let mut costed: Option<BTreeMap<&str, bool>> = None;
         let mut out = Vec::new();
-        for m in &e.moves {
-            let sign = leaves(m.to) as i128 - leaves(m.from) as i128;
-            if sign == 0 { continue; }
-            let cell = if leaves(m.to) { m.to as usize } else { m.from as usize };
-            let (name, blank) = match good(f.text(f.cell(cell).unit)) { Some(found) => found, None => continue };
-            let bare = if self.marked.contains_key(name) { blank } else { !costed.get_or_insert_with(|| priced(f, e)).contains_key(name) };
-            if bare { out.push((cell, sign * m.amount as i128)); }
+        for (index, m) in e.moves.iter().enumerate() {
+            for (cell, units) in ends(m) {
+                if !ways.contains(&f.class(cell).code) { continue; }
+                let Some((name, blank)) = good(f.text(f.cell(cell).unit)) else { continue };
+                let bare = if self.marked.contains_key(name) { blank } else { !costed.get_or_insert_with(|| priced(f, e)).contains_key(name) };
+                if bare { out.push((index, cell, units)); }
+            }
         }
         out
     }

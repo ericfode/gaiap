@@ -64,11 +64,22 @@ class Passing:
         self.close, self.look, self.origin = close, look, close.origin(look)
         self.gave, self.ended, self.sent = set(self.origin.gave), set(self.origin.ended), set()
         self.brought, self.pots, self.left = collections.defaultdict(collections.Counter), collections.defaultdict(Pot), collections.defaultdict(set)
+        self.stood, self.took = collections.defaultdict(Pot), {}
         self.works = {c.lot for c in close.book.cells if any(below(c.account, name) for name in WORKS) and look.last[c] > 0}
         for e in sorted(look.all, key=lambda e: (e.effective, self.turn(e))):
-            for m in e.moves:
-                if self.home(m.a) or self.home(m.b):
-                    self.follow(e, m)
+            for i, m in enumerate(e.moves):
+                if self.home(m.a) or self.home(m.b) or self.outside(m.a) and self.outside(m.b):
+                    self.follow(e, i, m)
+
+    def outside(self, c):
+        return of(c).element == "out" and bool(good(c.unit))
+
+    def rest(self, cells):
+        out = Pot()
+        for home in dict.fromkeys(map(self.home, cells)):
+            for owner, part in self.pots[home].parts.items() if home else ():
+                out.add(owner, part)
+        return out.parts
 
     def home(self, c):
         code = of(c).code
@@ -101,7 +112,7 @@ class Passing:
         starts = self.left.get((m.a.unit, m.a.lot)) if rides(m.a) else None
         return any(place != m.b.place for place in starts) if starts else m.a.place != m.b.place
 
-    def follow(self, e, m):
+    def follow(self, e, i, m):
         during, own, lot_owner = e in self.look.during, self.origin.named(e, m), self.origin.owners
         if own and self.rack(m.a) != self.rack(m.b):
             for spot, sign in ((self.rack(m.a), -1), (self.rack(m.b), 1)):
@@ -110,10 +121,15 @@ class Passing:
         if self.arrives(m) and own and m.b.lot not in self.works:
             self.sent.add((own, during))
         a, b = self.home(m.a), self.home(m.b)
-        if a == b:
+        if a and a == b:
             return
         who = own or next((lot_owner[lot] for lot in (m.b.lot, m.a.lot, e.at["lot"]) if lot in lot_owner), "")
-        if a:
+        if self.outside(m.a):
+            known, out = min(m.amount, sum(self.stood[m.a].parts.values())), Pot()
+            for owner, part in [*self.stood[m.a].take(known).items(), (who, m.amount - known)]:
+                out.add(owner, part)
+            parts = out.parts
+        elif a:
             first = min(self.pots[a].parts.get(own, 0), m.amount) if of(m.b).element == "in" else 0
             out = Pot()
             out.add(own, first)
@@ -123,11 +139,17 @@ class Passing:
             parts = out.parts
         else:
             parts = {who: m.amount}
+        codes = [of(c).code for c in (m.a, m.b)]
+        if (self.outside(m.a) or self.outside(m.b)) and (not own or "out:lost" in codes or "out:missing" in codes):
+            self.took[e.id, i] = dict(parts)
+        if self.outside(m.b):
+            for owner, part in parts.items():
+                self.stood[m.b].add(owner, part)
+        if self.outside(m.b) and a:
+            self.ended |= {owner for owner, part in parts.items() if owner and part > 0 and during}
+            if codes[1] not in ("out:lost", "out:missing"):
+                self.pass_on(parts, who, during)
         if not b:
-            if of(m.b).element == "out":
-                self.ended |= {owner for owner, part in parts.items() if owner and part > 0 and during}
-                if of(m.b).code not in ("out:lost", "out:missing"):
-                    self.pass_on(parts, who, during)
             return
         keeper = lot_owner.get(m.b.lot, "") if b[3] else ""
         if keeper:
@@ -224,7 +246,7 @@ class Aiming:
         ships = [self.ship_sales()[e.id, i] for e in entries for i, m in enumerate(e.moves) if (e.id, i) in self.ship_sales() and about(m.b.purpose or m.a.purpose or e.at["purpose"])]
         total = lambda *codes: sum(turn(c) for c in part["under"] if of(c).code in codes)
         hours = any(turn(c) for c in part["under"] if of(c).element == "time" and of(c).code not in ("time:idle", "time:offline", "time:available"))
-        blank = sum(units for e, cell, units, _ in self.inputs() if about(cell.purpose or e.at["purpose"]) and (whole or e in now.during))
+        blank = sum(row.units for row in self.inputs() if of(row.cell).code != "out:missing" and about(row.cell.purpose or row.e.at["purpose"]) and (whole or row.e in now.during))
         price, worth = sum(x[0] for x in ships), sum(x[1] for x in ships)
         timed, began = known["level"] in ("order", "project"), self.first_entry(name)
         sums = self.whole_life(name, part["under"], part["own"]) if whole else part

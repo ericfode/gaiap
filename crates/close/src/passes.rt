@@ -16,12 +16,16 @@ pub struct Passes {
     pub sent: BTreeSet<(Sym, bool)>,
     pub brought: BTreeMap<Sym, Net>,
     pub lies: Net,
+    left: BTreeMap<(usize, usize), Bag>,
+    homes: Vec<usize>,
+    held: Vec<Bag>,
 }
 
-pub const NOWHERE_YET: Passes = Passes { gave: BTreeSet::new(), ended: BTreeSet::new(), sent: BTreeSet::new(), brought: BTreeMap::new(), lies: BTreeMap::new() };
+pub const NOWHERE_YET: Passes = Passes { gave: BTreeSet::new(), ended: BTreeSet::new(), sent: BTreeSet::new(), brought: BTreeMap::new(), lies: BTreeMap::new(), left: BTreeMap::new(), homes: Vec::new(), held: Vec::new() };
 
 const NO: usize = usize::MAX;
 const RIDES: [&str; 2] = ["held:transit", "held:away"];
+pub const LOST: [&str; 2] = ["out:lost", "out:missing"];
 const WORKS: [&str; 4] = ["memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel"];
 
 struct Walker<'a, 'b> {
@@ -30,6 +34,7 @@ struct Walker<'a, 'b> {
     owners: &'b BTreeMap<Sym, Sym>,
     homes: Vec<usize>,
     held: Vec<Bag>,
+    stood: BTreeMap<usize, Bag>,
     works: BTreeSet<Sym>,
     left: BTreeMap<(Sym, Sym), BTreeSet<Sym>>,
 }
@@ -48,9 +53,24 @@ impl Passes {
         let size = homes.iter().filter(|home| **home != NO).map(|home| *home + 1).max().unwrap_or(0);
         if size == 0 { return; }
         let works = (0..f.j.cells.len()).filter(|cell| contract(f, *cell) && now.closing(*cell) > 0 && works(f, *cell)).map(|cell| f.cell(cell).at.lot).collect();
-        let mut walker = Walker { f, now, owners, homes, held: vec![Bag::new(); size], works, left: BTreeMap::new() };
+        let mut walker = Walker { f, now, owners, homes, held: vec![Bag::new(); size], stood: BTreeMap::new(), works, left: BTreeMap::new() };
         for at in walker.turns() { walker.read(at, self); }
         for cell in 0..f.j.cells.len() { if let Some(spot) = walker.rack(cell) { *self.lies.entry(spot).or_insert(0) += now.closing(cell); } }
+        (self.homes, self.held) = (walker.homes, walker.held);
+    }
+
+    pub fn took(&self, by: (usize, usize)) -> &[(Sym, i128)] { self.left.get(&by).map(|bag| bag.as_slice()).unwrap_or(&[]) }
+
+    pub fn rest(&self, f: &Frame, cells: &[usize]) -> Bag {
+        let mut seen = Vec::new();
+        let mut out = Bag::new();
+        for cell in cells {
+            let home = self.homes.get(*cell).copied().unwrap_or(NO);
+            if home == NO || seen.contains(&home) { continue; }
+            seen.push(home);
+            for (who, part) in &self.held[home] { put(f, &mut out, *who, *part); }
+        }
+        out
     }
 }
 
@@ -73,7 +93,7 @@ impl<'a, 'b> Walker<'a, 'b> {
         let mut out: Vec<(Option<u64>, usize, usize)> = Vec::new();
         for at in 0..self.f.order.len() {
             let e = self.f.entry(at);
-            if self.now.visible(at) && e.moves.iter().any(|m| self.homes[m.from as usize] != NO || self.homes[m.to as usize] != NO) { out.push((e.effective, self.turn(e), at)); }
+            if self.now.visible(at) && e.moves.iter().any(|m| self.homes[m.from as usize] != NO || self.homes[m.to as usize] != NO || self.outside(m.from as usize)) { out.push((e.effective, self.turn(e), at)); }
         }
         out.sort();
         out.into_iter().map(|x| x.2).collect()
@@ -88,6 +108,17 @@ impl<'a, 'b> Walker<'a, 'b> {
             else if self.homes[from] == NO && self.homes[to] != NO && self.f.class(from).code != "in:made" { return 0; }
         }
         turn
+    }
+
+    fn outside(&self, cell: usize) -> bool { self.f.class(cell).element == Element::Out && good(self.f.text(self.f.cell(cell).unit)).is_some() }
+
+    fn returned(&mut self, cell: usize, who: Sym, amount: i128) -> Bag {
+        let f = self.f;
+        let stood = self.stood.entry(cell).or_insert_with(Bag::new);
+        let known: i128 = stood.iter().map(|part| part.1).sum();
+        let mut out = draw(f, stood, amount.min(known));
+        put(f, &mut out, who, amount - amount.min(known));
+        out
     }
 
     fn rack(&self, cell: usize) -> Option<(Sym, Sym)> {
@@ -112,10 +143,11 @@ impl<'a, 'b> Walker<'a, 'b> {
         let f = self.f;
         let e = f.entry(at);
         let during = self.now.during(at);
-        for m in &e.moves {
+        for (index, m) in e.moves.iter().enumerate() {
             let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
             let (a, b) = (self.homes[from], self.homes[to]);
-            if a == NO && b == NO { continue; }
+            let (back, gone) = (self.outside(from), self.outside(to));
+            if a == NO && b == NO && !(back && gone) { continue; }
             let own = named(f, e, m);
             let (here, there) = (self.rack(from), self.rack(to));
             if here != there && !own.is_none() {
@@ -123,10 +155,10 @@ impl<'a, 'b> Walker<'a, 'b> {
                 for (spot, sign) in [(here, -1), (there, 1)] { if let Some(spot) = spot { *net.entry(spot).or_insert(0) += sign * amount; } }
             }
             if self.arrives(m) && !own.is_none() && !self.works.contains(&f.cell(to).at.lot) { passes.sent.insert((own, during)); }
-            if a == b { continue; }
+            if a == b && a != NO { continue; }
             let keeper = [f.cell(to).at.lot, f.cell(from).at.lot, e.at.lot].iter().find_map(|lot| self.owners.get(lot).copied()).unwrap_or(NONE);
             let who = own.or(keeper);
-            let parts = if a == NO { vec![(who, amount)] } else {
+            let parts = if back { self.returned(from, who, amount) } else if a == NO { vec![(who, amount)] } else {
                 let first = if f.class(to).element == Element::In { self.held[a].iter().find(|part| part.0 == own).map(|part| part.1.min(amount)).unwrap_or(0) } else { 0 };
                 let mut out = Bag::new();
                 put(f, &mut out, own, first);
@@ -134,12 +166,16 @@ impl<'a, 'b> Walker<'a, 'b> {
                 for (who, part) in draw(f, &mut self.held[a], amount - first) { put(f, &mut out, who, part); }
                 out
             };
-            if b == NO {
-                if f.class(to).element != Element::Out { continue; }
+            let lost = [from, to].map(|cell| LOST.contains(&f.class(cell).code));
+            if (back || gone) && (own.is_none() || lost[0] || lost[1]) { passes.left.insert((at, index), parts.clone()); }
+            if gone {
+                let stood = self.stood.entry(to).or_insert_with(Bag::new);
+                for (who, part) in &parts { put(f, stood, *who, *part); }
+                if a == NO { continue; }
                 passes.end(&parts, during);
-                if !matches!(f.class(to).code, "out:lost" | "out:missing") { passes.give(&parts, who, during); }
-                continue;
+                if !lost[1] { passes.give(&parts, who, during); }
             }
+            if b == NO { continue; }
             let owner = if matches!(f.class(to).code, SERVICE | JOB) { self.owners.get(&f.cell(to).at.lot).copied().unwrap_or(NONE) } else { NONE };
             if owner.is_none() { for (who, part) in &parts { put(f, &mut self.held[b], *who, *part); } } else {
                 passes.give(&parts, owner, during);

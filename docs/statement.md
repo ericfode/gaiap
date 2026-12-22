@@ -456,6 +456,21 @@ A cost that names no purpose may belong to the one that its pilot worked for. In
 | The pilot of an order, after its approval and before its first entry | `on-the-way-out/verdicts/pays:purpose:order-1/low` | −5.00 |
 | The order was approved only after that | `approved-after-the-way-out/verdicts/pays:purpose:order-1/low` | 20.00 |
 
+What came for nothing has no price in the books. At worst it costs what others ask, and the purpose that got it pays. In [lost-without-a-price](../examples/close/lost-without-a-price) a shop earns 20 cr and mines 10 units of water. Others ask 6 cr for one.
+
+| What became of the water? | Where | cr |
+|---|---|---:|
+| 5 units are missing: 20 − 30 | `missing/verdicts/pays:purpose:shop/low` | −10.00 |
+| Raiders took 5 units, and the entry names nobody | `raided/verdicts/pays:purpose:shop/low` | −10.00 |
+| Nobody counted any of the 10: 20 − 60 | `never-counted/verdicts/pays:purpose:shop/low` | −40.00 |
+| Somebody sold all of it for 50 cr and did not say for whom: 20 + 50 − 60 | `sold-for-nobody/verdicts/pays:purpose:shop/low` | 10.00 |
+| At best that sale was for the shop: 20 + 50 | `sold-for-nobody/verdicts/pays:purpose:shop/high` | 70.00 |
+| Another 10 units cost an order 40 cr. Of the 20 in the store 10 are missing. The shop loses its half of them | `two-suppliers/verdicts/pays:purpose:shop/low` | −10.00 |
+| and the order its own | `two-suppliers/verdicts/pays:purpose:order-1/low` | −20.00 |
+| The shop used 5 units, and 5 are missing. Others ask 6 cr for five units and 8 cr for more: 20 − 30 − 40 | `two-asks/verdicts/pays:purpose:shop/low` | −50.00 |
+
+If nobody asks a price, `low` is `null`: nobody knows how much was lost.
+
 ### What was reached?
 
 `outcomes` puts what was reached beside the goal, in units of the goal:
@@ -723,7 +738,7 @@ Each open item stands in `doubts` once, with its worst and its best end for ever
 | `paid-in-lately` | What a pilot, an owner or somebody without a tie paid in goes back. It counts only if it turns an answer, whatever its size | It stays | A record, or a later close |
 | `dear-from-friend` | The thing is worth the independent price | It is worth what was paid | An independent price, or a write-down |
 | `round-trip` | Sale and purchase were one return: the gain of the sale is gone | They were two deals | The purchase booked as the return |
-| `unpriced-cost` | The goods cost what others ask, or nobody knows what | They cost nothing | What they cost |
+| `unpriced-cost` | Goods that left or are missing cost what others ask, or nobody knows what | They cost nothing | What they cost |
 | `impairment-indicated` | The bids are right: they bring less than they cost | They bring back their cost | A write-down, or a better price |
 | `price-not-tested` | Nobody wants it: worth nothing | Worth its cost | An independent bid, or use |
 | `sits-still` | What waits past its limit is lost | It comes back | Evidence from outside, or a write-down |
@@ -1063,7 +1078,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
 | Who only looked | A move of something unidentified, missing or found, a write-down, or a claim that is given up. It belongs to the pilot whose own place it is, or to nobody, whatever actor it names |
 | Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged. For an order or project that time begins with its approval, if that came before its first entry |
-| `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used |
+| `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used, by cost, or by units if they cost nothing. Goods without a price bring what others ask |
 | Its worst and best end | Only what costs, and only what earns. What a friend or somebody unknown paid above the independent price is no earning at the worst end |
 
 ### The answer of a purpose
@@ -1100,6 +1115,10 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | An opening without a record | At worst every debt was there, and of the assets only what a count has found since |
 | `late-opening` | Money from `equity:opening` that was seen later after the first entry than evidence stays fresh. A count of that place within the same time, with a record and with nothing missing, clears it |
 | `suspected-repeat` | Same record, same kind, same moves. Another time or another purpose does not matter |
+| `unpriced-cost` | One row for each item, purpose and place: units without a price that were sold, used, lost or given, or are missing, less those that came back. A product stands for its input |
+| What an ask serves | For each answer every unit asked for serves once, the cheapest first: first the rows of `unpriced-cost`, then what nobody counted, then `no-purpose` |
+| Who pays for them | The purpose of the entry. For lost and missing ones also the purpose that they came from, by units |
+| Nobody counted them | The units without a price have the same part in what may be gone as in the store |
 | `unknown-party` | One row for each party. It is tested by itself first. Only what turns nothing and stays below the limit may share a row |
 | `round-trip` | The same goods, sold to a party and bought from it within the idle limit, the oldest sale first. The loss is what the purchase cost more than the goods stood at before |
 | `jointly` | For an answer that no item turns alone: the items by size, until together they turn it. Repeated without them until the rest does not turn it |

@@ -63,9 +63,9 @@ pub fn put(f: &Frame, bag: &mut Bag, who: Sym, amount: i128) {
     if bag[at].1 == 0 { bag.remove(at); }
 }
 
-fn sum(bag: &Bag) -> i128 { bag.iter().map(|part| part.1).sum() }
+fn sum(bag: &[(Sym, i128)]) -> i128 { bag.iter().map(|part| part.1).sum() }
 
-fn cut(bag: &Bag, amount: i128) -> Bag {
+pub fn cut(bag: &[(Sym, i128)], amount: i128) -> Bag {
     let all = sum(bag);
     let (mut upto, mut told) = (0, 0);
     let mut out = Bag::new();

@@ -3,6 +3,7 @@
 mod above;
 mod aims;
 mod audit;
+mod blanks;
 mod board;
 mod books;
 mod borne;

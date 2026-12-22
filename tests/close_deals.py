@@ -4,7 +4,7 @@ import collections
 import functools
 import itertools
 
-from close_reference import CHART, LEAVES, big, earning, ends, followed, good, head, head_of, is_contract, of, real, share, sort_key, word
+from close_reference import CHART, GONE, LEAVES, big, earning, ends, followed, good, head, head_of, is_contract, of, real, share, sort_key, word
 
 SALES = ("revenue:goods", "revenue:service", "revenue:interest")
 SERVED = tuple(f"expense:{name}" for name in "fuel supplies upkeep labor fee freight premium interest other".split())
@@ -243,7 +243,7 @@ class Deals:
                     gifts[e.id, i][name] += upto(amount, came + units, whole) - (upto(amount, came, whole) if came else 0)
                     came += units
         rows = {}
-        for e, cell, units, bag in Favoring(self, look, gifts).run() if any(any(bag.values()) for bag in gifts.values()) else []:
+        for e, cell, units, bag, _ in Favoring(self, look, gifts).run() if any(any(bag.values()) for bag in gifts.values()) else []:
             if any(bag.values()):
                 way = WAYS.get(of(cell).code, "used")
                 key = (list(WAYS.values()).index(way), good(cell.unit)[0], cell.place or e.at["place"], cell.purpose or e.at["purpose"], self.friendly(e, look), e.effective <= look.start)
@@ -399,13 +399,23 @@ class Deals:
                        "worth": c - q if inside else c - p, "change": here * (c - p) + inside * (p - q), "ends": (sale["sale"], back)}
 
     @functools.lru_cache(None)
+    def goods_gone(self):
+        trace = Tracing(self, self.now)
+        trace.rows = trace.run()
+        trace.kept = {cell: bag for cell, (units, bag) in trace.shelf.items() if units > 0 and of(cell).element == "held"}
+        return trace
+
+    @functools.lru_cache(None)
     def inputs(self):
-        gone = [(e, cell, units, collections.Counter({good(cell.unit)[0]: units})) for e in self.now.all for cell, units in self.unsupported(e) if real(cell)]
-        return [row for row in gone + Tracing(self, self.now).run() if not (of(row[1]).code == "out:given" and self.kind_of(row[1].party) in TIED)]
+        gone = [Gone(e, cell, units, collections.Counter({good(cell.unit)[0]: units}), (e.id, i)) for e in self.now.all for i, cell, units in self.unsupported(e, GONE) if real(cell)]
+        return [row for row in gone + self.goods_gone().rows if not (of(row.cell).code == "out:given" and self.kind_of(row.cell.party) in TIED)]
+
+
+Gone = collections.namedtuple("Gone", "e cell units bag by")
 
 
 class Tracing:
-    unit = "unpriced:"
+    unit, ways = "unpriced:", GONE
 
     def __init__(self, close, look):
         self.close, self.now = close, look
@@ -445,22 +455,22 @@ class Tracing:
                 if m.a.unit.startswith(self.unit) and self.home(m.a) != self.home(m.b):
                     self.step(e, i, m)
             self.fed.discard("")
-            for cell, units, bag, _ in self.pots.pop("", []):
-                self.leave(e, cell, units, bag)
+            for cell, units, bag, by in self.pots.pop("", []):
+                self.leave(e, cell, units, bag, by)
         open_lots = {c.lot for c in self.close.book.cells if is_contract(c) and self.now.last[c]}
         for lot, waits in self.pots.items():
-            for cell, units, bag, since in waits if lot not in open_lots else []:
+            for cell, units, bag, by in waits if lot not in open_lots else []:
                 if units:
-                    end = self.ended.get(lot)
-                    self.leave(max((since, end or since), key=lambda e: e.key()), cell, units, bag)
+                    since, end = self.close.book.by_id[by[0]], self.ended.get(lot)
+                    self.leave(max((since, end or since), key=lambda e: e.key()), cell, units, bag, by)
         return self.gone
 
     def pot(self, cell):
         waits = of(cell).code == "out:spent" or of(cell).code == "out:used" and (cell.lot in self.ended if cell.lot else self.loose)
         return cell.lot if waits else None
 
-    def leave(self, e, cell, units, bag):
-        self.gone.append((e, cell, units, bag))
+    def leave(self, e, cell, units, bag, by):
+        self.gone.append(Gone(e, cell, units, bag, by))
 
     def step(self, e, index, m):
         name, kept = good(m.a.unit)[0], lambda c: of(c).element in ("held", "out")
@@ -477,19 +487,19 @@ class Tracing:
             bag = self.taken(self.home(m.a), m.amount, name)
         else:
             bag = self.arrived(e, index, m)
-        if source is None and of(m.a).code in LEAVES:
-            self.leave(e, m.a, -m.amount, collections.Counter({k: -v for k, v in bag.items()}))
+        if source is None and of(m.a).code in self.ways:
+            self.leave(e, m.a, -m.amount, collections.Counter({k: -v for k, v in bag.items()}), (e.id, index))
         if target is not None:
             self.fed.add(target)
-            self.pots[target].append([m.b, m.amount, bag, e])
+            self.pots[target].append([m.b, m.amount, bag, (e.id, index)])
             return
         if kept(m.b):
             units, had = self.shelf.get(self.home(m.b), (0, {}))
             total = units + m.amount
             arrived = {k: share(v, total, m.amount) for k, v in bag.items()} if total > 0 else {}
             self.shelf[self.home(m.b)] = (total, collections.Counter(had) + collections.Counter(arrived))
-        if of(m.b).code in LEAVES:
-            self.leave(e, m.b, m.amount, bag)
+        if of(m.b).code in self.ways:
+            self.leave(e, m.b, m.amount, bag, (e.id, index))
 
     def cut(self, bag, units, whole):
         part = collections.Counter({k: share(v, units, whole) for k, v in bag.items()})
@@ -536,7 +546,7 @@ class Tracing:
 
 
 class Favoring(Tracing):
-    unit = "item:"
+    unit, ways = "item:", LEAVES
 
     def __init__(self, close, look, gifts):
         super().__init__(close, look)

@@ -973,7 +973,7 @@ class Owned(Story):
 
     def __init__(self, seed):
         super().__init__(seed)
-        self.losses, self.gaps = [], []
+        self.losses, self.gaps, self.light = [], [], []
 
     def about(self):
         r = self.r
@@ -983,7 +983,7 @@ class Owned(Story):
         return {"purpose": self.r.choice((None, None, None, *PURPOSES[:2])), "actor": self.r.choice((None, *ACTORS))}
 
     def loses(self):
-        r, keys = self.r, [key for key in self.filled() if self.stock[key][1]]
+        r, keys = self.r, self.filled()
         if not keys:
             return self.buys()
         key = r.choice(keys)
@@ -993,8 +993,13 @@ class Owned(Story):
         booked, went = {"raid": ("expense:loss:raid", "out:lost"), "decay": ("expense:loss", "out:lost"), "gone": ("equity:unidentified", "out:missing"), "waste": ("expense:waste", "out:lost"), "idle": ("expense:idle", "out:lost")}[way]
         moves = [move(cost, "cr", stock, end(booked, place=place, item=key[0]), "allocated"), *self.goods(key[0], units, blank, shelf, end(went, place=place))]
         row = self.put("lose", moves, at=self.aimless())
-        if cost:
-            (self.gaps if way == "gone" else self.losses).append([row, key, cost])
+        (self.light if not cost else self.gaps if way == "gone" else self.losses).append([row, key, cost])
+
+    def digs(self):
+        r, key = self.r, self.r.choice(list(self.stock))
+        units = r.randrange(1, 12)
+        self.give(key, units, 0, units)
+        self.put("mine", self.goods(key[0], units, units, end("in:mined", place=key[1]), self.shelf(key)[0]), at=self.about())
 
     def recovers(self):
         r = self.r
@@ -1024,9 +1029,10 @@ class Owned(Story):
 
     def takes_back(self):
         r = self.r
-        if not self.losses:
+        pile = r.choice((self.losses, self.light))
+        if not pile:
             return self.loses()
-        row, key, cost = self.losses.pop(r.randrange(len(self.losses)))
+        row, key, cost = pile.pop(r.randrange(len(pile)))
         self.put(row["kind"], [{**m, "from": m["to"], "to": m["from"]} for m in row["moves"]], at=row["at"], time=int(row["effectiveMs"]), corrects=row["id"], revision=row["revision"] + 1, after=int(row["admittedMs"]))
         back = {word: sum(int(m["amount"]) for m in row["moves"] if m["unit"].startswith(word)) for word in ("item:", "unpriced:")}
         self.give(key, back["item:"], cost, back["unpriced:"])
@@ -1047,7 +1053,7 @@ class Owned(Story):
 
     def journal(self):
         self.crowd = self.r.choice((PARTIES[:4], PARTIES))
-        chosen = (self.loses, self.recovers, self.finds, self.takes_back, *[self.roams] * 4, self.buys, self.sells)
+        chosen = (self.loses, self.recovers, self.finds, self.takes_back, *[self.roams] * 4, self.buys, self.sells, self.digs, self.digs)
         usual, self.lends = self.lends, lambda: self.r.choice(chosen)()
         self.lends_again = self.borrows = self.pledges = self.promises = self.spends = self.buys_back = self.retypes = self.reopens = self.passes_on = self.lends
         text = super().journal()

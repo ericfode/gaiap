@@ -241,7 +241,7 @@ pub fn gather(f: &Frame, now: &View, purposes: &Cut, goods: &Goods, gone: &[Gone
             for row in &mut sums[*node][first(*at)..] { (row.sold, row.goods, row.moved) = (row.sold + price, row.goods + price, row.moved + worth); }
         }
     }
-    for row in gone {
+    for row in gone.iter().filter(|row| f.class(row.cell).code != "out:missing") {
         for node in tree.over(f.text(f.cell(row.cell).at.purpose.or(f.entry(row.at).at.purpose))) { for sum in &mut sums[*node][first(row.at)..] { sum.blank += row.units; } }
     }
     let holds = held(f, now, purposes, goods);
