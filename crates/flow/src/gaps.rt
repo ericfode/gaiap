@@ -3,6 +3,7 @@ use ledger::chart::Element;
 use ledger::model::{Basis, Entry, Move, Sym};
 use ledger::write::big;
 use wire::{J, obj, s};
+use crate::deals::{sells, trade};
 use crate::graph::Sums;
 use crate::lives::Lives;
 use crate::native::natives;
@@ -147,8 +148,6 @@ impl Deals {
 
 pub fn earns(scope: &Scope, cell: u32) -> bool { matches!(scope.class(cell).element, Element::Revenue | Element::Expense) }
 
-pub fn sells(code: &str) -> bool { matches!(code, "revenue:goods" | "revenue:service" | "revenue:interest") }
-
 pub fn parties<'a>(scope: &Scope<'a>) -> BTreeMap<&'a str, &'a str> { scope.policy.parties.iter().map(|p| (p.id.as_str(), p.kind.as_str())).collect() }
 
 pub fn range(result: i128, gaps: &Gaps) -> (Option<i128>, i128) {
@@ -292,10 +291,12 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn effect(&self, entry: &Entry, picks: impl Fn(usize) -> bool) -> Effect {
         let scope = self.scope;
+        let trade = trade(scope, entry);
         let mut out = Effect::new();
         for index in 0..entry.moves.len() {
             let m = &entry.moves[index];
             if !scope.money(m.to) || !picks(index) { continue; }
+            if let Some((cell, sign)) = trade.thing(scope, m) { out.entry(self.of(scope.dim(cell, entry, 'q'))).or_default().sales += sign * m.amount as i128; }
             for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
                 if !earns(scope, cell) { continue; }
                 let part = out.entry(self.of(scope.dim(cell, entry, 'q'))).or_default();
@@ -428,15 +429,13 @@ impl<'a, 'b> Finder<'a, 'b> {
             }
         }
         let mut native = None;
+        let trade = trade(scope, entry);
         let mut sales: BTreeMap<(usize, Doubt, Sym, bool), Sale> = BTreeMap::new();
         for index in 0..entry.moves.len() {
             let m = &entry.moves[index];
-            let back = sells(scope.class(m.to).code);
-            let cell = if back { m.to } else { m.from };
-            if back == sells(scope.class(m.from).code) { continue; }
-            let party = scope.dim(cell, entry, 'w');
-            let doubt = match self.kind(party) { "unknown" => Doubt::Stranger, kind => if tied(kind) { Doubt::Friend } else { continue } };
-            let mut fair = 0;
+            let Some((cell, sign)) = trade.price(scope, m) else { continue };
+            let Some((doubt, party)) = self.doubted(cell, entry) else { continue };
+            let (back, mut fair) = (sign < 0, 0);
             if scope.class(cell).code == "revenue:goods" {
                 if let Some((unit, units)) = native.get_or_insert_with(|| natives(scope, entry))[index] {
                     let place = scope.text(scope.dim(cell, entry, 'p'));
@@ -447,10 +446,21 @@ impl<'a, 'b> Finder<'a, 'b> {
             let sale = sales.entry((self.of(scope.dim(cell, entry, 'q')), doubt, party, back)).or_default();
             (sale.amount, sale.fair, sale.unpaid) = (sale.amount + m.amount as i128, sale.fair + fair, sale.unpaid + unpaid);
         }
+        for m in &entry.moves {
+            let Some((cell, back)) = trade.leaves(scope, m) else { continue };
+            let Some((doubt, party)) = self.doubted(cell, entry) else { continue };
+            let Some(sale) = sales.get_mut(&(self.of(scope.dim(cell, entry, 'q')), doubt, party, back)) else { continue };
+            if let Some(item) = item(scope.text(scope.unit(cell))) { sale.fair += prices.sale(item, scope.text(scope.dim(cell, entry, 'p')), scope.time(rank), m.amount, back); }
+        }
         for ((at, doubt, party, back), sale) in sales {
             let above = sale.amount - sale.fair.min(sale.amount - sale.unpaid);
             if above > 0 { self.dearer(at, doubt, party, if back { -above } else { above }, sale.unpaid, rank); }
         }
+    }
+
+    fn doubted(&self, cell: u32, entry: &Entry) -> Option<(Doubt, Sym)> {
+        let party = self.scope.dim(cell, entry, 'w');
+        match self.kind(party) { "unknown" => Some((Doubt::Stranger, party)), kind => if tied(kind) { Some((Doubt::Friend, party)) } else { None } }
     }
 
     fn dearer(&mut self, at: usize, doubt: Doubt, party: Sym, above: i128, unpaid: i128, rank: usize) {

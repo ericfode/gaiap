@@ -196,8 +196,8 @@ impl<'a> Facts<'a> {
 }
 
 fn hopeful(whole: &Whole, holds: i128, short: i128) -> bool {
-    let margin = whole.goods - whole.sold;
-    holds > 0 && (whole.goods == 0 || margin > 0 && margin.saturating_mul(holds) >= short.saturating_mul(whole.sold))
+    let margin = whole.margin();
+    holds > 0 && (whole.goods + whole.things == 0 || margin > 0 && margin.saturating_mul(holds) >= short.saturating_mul(whole.moved()))
 }
 
 struct Item<'a> {

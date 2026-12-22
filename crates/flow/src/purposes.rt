@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
 use ledger::model::{Basis, Entry, Move, NONE, Sym};
 use ledger::policy::Pools;
+use crate::deals::{Trade, trade};
 use crate::engine::Tanks;
 use crate::graph::Sums;
 use crate::lives::Lives;
@@ -58,6 +59,7 @@ pub struct Deed {
     pub told: BTreeMap<Sym, Told>,
     pub begun: Option<u64>,
     pub woke: Option<u64>,
+    things: [i128; 3],
     sent: bool,
     brought: Nets,
 }
@@ -68,6 +70,9 @@ pub struct Whole {
     pub revenue: i128,
     pub goods: i128,
     pub services: i128,
+    pub things: i128,
+    pub regained: i128,
+    pub worth: i128,
     pub recovered: i128,
     pub used: i128,
     pub lost: i128,
@@ -188,7 +193,13 @@ impl Whole {
 
     pub fn holds(&self) -> i128 { self.stock.max(self.jobs).max(self.shelf) }
 
-    pub fn sales(&self) -> i128 { self.goods + self.services }
+    pub fn sales(&self) -> i128 { self.goods + self.services + self.things }
+
+    pub fn turnover(&self) -> i128 { self.revenue + self.regained }
+
+    pub fn margin(&self) -> i128 { self.goods + self.things - self.moved() }
+
+    pub fn moved(&self) -> i128 { self.sold + self.worth }
 
     pub fn toiled(&self) -> bool { self.own != 0 || self.unpriced.values().any(|amount| *amount != 0) }
 
@@ -217,6 +228,9 @@ impl Whole {
         self.revenue += other.revenue;
         self.goods += other.goods;
         self.services += other.services;
+        self.things += other.things;
+        self.regained += other.regained;
+        self.worth += other.worth;
         self.recovered += other.recovered;
         self.used += other.used;
         self.lost += other.lost;
@@ -335,7 +349,7 @@ fn change(now: &Parts, before: &Parts) -> BTreeMap<u32, i128> {
 impl Teller<'_, '_> {
     fn of(&self, sym: Sym) -> usize { self.registry.find(sym).unwrap_or(self.registry.rows.len()) }
 
-    fn book(&self, page: &mut Page, rank: usize, index: usize, native: &[Native], arrives: bool) {
+    fn book(&self, page: &mut Page, rank: usize, index: usize, native: &[Native], trade: &Trade, arrives: bool) {
         let scope = self.scope;
         let entry = scope.entry(rank);
         let m = &entry.moves[index];
@@ -367,6 +381,7 @@ impl Teller<'_, '_> {
             let line = deed.lines.entry((scope.journal.classes[cell as usize], scope.detail(cell), scope.unit(cell), item)).or_insert_with(Line::new);
             line.add(scope, rank, scope.dim(cell, entry, 'p'), m.amount, sign, native[index]);
         }
+        if kind == Kind::Money { self.trade(page, entry, m, trade); }
         if kind == Kind::Money && scope.spot(m.to) == Spot::Job && scope.spot(m.from) != Spot::Job {
             let item = if scope.takes(m.from, 'i') { scope.own(m.from, 'i') } else { NONE };
             if let Some(deed) = page.deed(self.of(scope.whose(m.from, m.to, entry, 'q'))) {
@@ -380,6 +395,17 @@ impl Teller<'_, '_> {
         let slot = deed.moved.entry(scope.unit(m.to)).or_insert_with(|| (0, Refs::new()));
         slot.0 += m.amount as i128;
         slot.1.note(rank, m.amount, scope.most);
+    }
+
+    fn trade(&self, page: &mut Page, entry: &Entry, m: &Move, trade: &Trade) {
+        let (scope, price) = (self.scope, trade.thing(self.scope, m));
+        let (paid, cost) = (price.map(|price| price.1 * m.amount as i128).unwrap_or(0), trade.worth(scope, m));
+        if paid == 0 && cost == 0 { return; }
+        let cell = if let Some((cell, _)) = price { cell } else if cost > 0 { m.from } else { m.to };
+        let gain = scope.class(cell).element == Element::Revenue;
+        let Some(deed) = page.deed(self.of(scope.dim(cell, entry, 'q'))) else { return };
+        if gain { deed.things[0] += paid; } else { deed.things[1] += paid; }
+        deed.things[2] += cost;
     }
 
     fn carry(&self, page: &mut Page, tanks: &Tanks, shadows: &Shadows) {
@@ -441,11 +467,11 @@ pub fn gather(scope: &Scope, registry: &Registry, lives: &Lives, tanks: &Tanks, 
         let entry = scope.entry(rank);
         let (inside, lived) = (scope.inside(rank), lived(entry));
         for m in &entry.moves { trips.leaves(scope, m); }
-        let native = if inside || lived { natives(scope, entry) } else { Vec::new() };
+        let (native, trade) = if inside || lived { (natives(scope, entry), trade(scope, entry)) } else { (Vec::new(), Trade::default()) };
         for index in 0..entry.moves.len() {
             let arrives = (inside || lived) && scope.kind(entry.moves[index].to) == Kind::Goods && trips.arrives(scope, &entry.moves[index]);
-            teller.book(&mut now, rank, index, &native, arrives);
-            if lived { teller.book(&mut ever, rank, index, &native, arrives); }
+            teller.book(&mut now, rank, index, &native, &trade, arrives);
+            if lived { teller.book(&mut ever, rank, index, &native, &trade, arrives); }
         }
     }
     for row in rows { spending(scope, row, &mut now.deeds, &of); }
@@ -537,7 +563,8 @@ fn spending(scope: &Scope, row: &Row, deeds: &mut [Deed], of: &impl Fn(Sym) -> u
 }
 
 pub fn sum(scope: &Scope, deed: &Deed) -> Whole {
-    let mut out = Whole { purposes: 1, begun: deed.begun, woke: deed.woke, stirred: deed.woke.is_some(), ..Whole::default() };
+    let mut out = Whole { purposes: 1, begun: deed.begun, woke: deed.woke, stirred: deed.woke.is_some(), things: deed.things[0] + deed.things[1],
+        regained: deed.things[1], worth: deed.things[2], ..Whole::default() };
     for ((class, _, unit, _), line) in &deed.lines {
         let class = &CHART[*class];
         if line.amount != 0 { out.stirred = true; }

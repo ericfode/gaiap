@@ -264,7 +264,7 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | `idle-asset` | `lots`: at most ten ships or machines, each with its cost and `sinceMs`, the time of its last use |
 | `unfinished-job` `late-shipment` `old-claim` `overdue-debt` `overdue-promise` | `what`: its line, such as `loans` or `payables`. `seenMs` `dueMs` `longestMs` `pastLimit` |
 | `route-loss` `losing` `goal-missed` `no-result` | `span`, and `timeMs` if it is in credits. `stillRunning`, but not for `no-result`: how much of the amount belongs to unfinished orders below it. `goals` for a missed goal |
-| `unproven-result` | `span` |
+| `unproven-result` | `span` `goals` |
 | `unpriced-input` | `span`. `unpriced`: the units, each with a `quote` if there is one. `breakEven` if it is one item |
 | `friend-price` | `span` `result` `withoutIt` `noAsk`. `unpaid`: what the friends had not paid by the cutoff |
 | `unknown-party` | `parties` `unpaid` `unjudged` |
@@ -276,6 +276,22 @@ The same edges answer *where did it go* and *what came of it*. [Flows](flows.md)
 | any, joined | `rest`, and none of the others. `cases` says how many. `purpose`, `place` and so on are what all of them share |
 
 These keys are left out where they do not apply. The same holds for `merged`, the number of rows that a last row `rest` stands for. Every other key is always there. A `quote` is the best `ask` that was fresh: its `side`, `place`, `price`, `depth` in units and `atMs`.
+
+| `share.of` | The amount is a part of |
+|---|---|
+| `everything-put-in` | all of its unit that was there or came in, and what the books missed |
+| `all-stock` `all-in-service` | the cost of all stock, or of all ships and machines |
+| `cost-of-the-purpose` `fuel` | what the purpose used and lost, or the fuel and freight in it |
+| `charged-to-the-purpose` `budgets-and-own-charges` | all that was ever charged to the purpose or promised for it, or the ceilings it handed down and its own charges |
+| `all-that-was-used` `all-spending` `all-cash-paid` | what all purposes used, were charged, or paid in cash |
+| `time-worked` `time-online` | the hours of all pilots |
+| `sales` `sales-and-favors` `sales-and-costs` | what was sold. With what friends gave below the price, or with all costs |
+| `all-open-jobs` `all-goods-away` `all-open-claims` `all-noted-claims` `all-we-owe` `all-we-promised` `all-we-owe-and-promised` | everything of this kind that is open |
+| `cost-of-making` `cost-of-fetching` `paid-for-these-goods` | what these goods cost |
+| `asked-for-these-hours` | the hours times `limits.perHour` |
+| `all-that-was-told` `all-entries` | shown and unshown results, or all entries of the period |
+
+The share is never smaller than the amount. If so much came back that less than the amount is left, the amount stands there again.
 
 ### gaiap-trace/1
 

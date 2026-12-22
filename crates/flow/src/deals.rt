@@ -1,0 +1,62 @@
+use ledger::chart::Element;
+use ledger::model::{Entry, Move, Sym};
+use crate::roles::Spot;
+use crate::scope::Scope;
+
+#[derive(Default)]
+pub struct Trade {
+    gone: Vec<Sym>,
+    back: Vec<Sym>,
+    billed: Vec<Sym>,
+    sells: bool,
+    undoes: bool,
+}
+
+pub fn sells(code: &str) -> bool { matches!(code, "revenue:goods" | "revenue:service" | "revenue:interest") }
+
+pub fn trade(scope: &Scope, entry: &Entry) -> Trade {
+    let mut out = Trade::default();
+    for m in &entry.moves {
+        let (from, to) = (scope.class(m.from), scope.class(m.to));
+        for cell in [m.from, m.to] { if scope.class(cell).code == "revenue:goods" { out.billed.push(scope.ware(scope.dim(cell, entry, 'i'))); } }
+        if to.code == "out:sold" && from.element == Element::Held {
+            out.sells = true;
+            if from.code == "held:service" { out.gone.push(scope.own(m.from, 'l')); }
+        }
+        if from.code == "out:sold" && to.element == Element::Held {
+            out.undoes = true;
+            if to.code == "held:service" { out.back.push(scope.own(m.to, 'l')); }
+        }
+    }
+    out
+}
+
+impl Trade {
+    pub fn price(&self, scope: &Scope, m: &Move) -> Option<(u32, i128)> {
+        let (gives, takes) = (sells(scope.class(m.from).code), sells(scope.class(m.to).code));
+        if gives && takes { return None; }
+        if gives { Some((m.from, 1)) } else if takes { Some((m.to, -1)) } else { self.thing(scope, m) }
+    }
+
+    pub fn thing(&self, scope: &Scope, m: &Move) -> Option<(u32, i128)> {
+        let part = |cell: u32, any: bool, lots: &[Sym]| any && scope.class(cell).code == "revenue:gain" || scope.spot(cell) == Spot::Plant && lots.contains(&scope.own(cell, 'l'));
+        if scope.spot(m.to) == Spot::Purse && part(m.from, self.sells, &self.gone) { return Some((m.from, 1)); }
+        if scope.spot(m.from) == Spot::Purse && part(m.to, self.undoes, &self.back) { return Some((m.to, -1)); }
+        None
+    }
+
+    pub fn leaves(&self, scope: &Scope, m: &Move) -> Option<(u32, bool)> {
+        if self.billed.contains(&scope.unit(m.to)) { return None; }
+        match (scope.class(m.from).code, scope.class(m.to).code) {
+            ("held:service", "out:sold") => Some((m.to, false)),
+            ("out:sold", "held:service") => Some((m.from, true)),
+            _ => None,
+        }
+    }
+
+    pub fn worth(&self, scope: &Scope, m: &Move) -> i128 {
+        let ends = |cell: u32| scope.spot(cell) == Spot::Purse || scope.class(cell).element == Element::Expense && scope.class(cell).code != "expense:goods";
+        let plant = |cell: u32, lots: &[Sym]| scope.spot(cell) == Spot::Plant && lots.contains(&scope.own(cell, 'l'));
+        if plant(m.from, &self.gone) && ends(m.to) { m.amount as i128 } else if plant(m.to, &self.back) && ends(m.from) { -(m.amount as i128) } else { 0 }
+    }
+}

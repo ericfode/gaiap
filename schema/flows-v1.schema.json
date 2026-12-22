@@ -859,7 +859,17 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["of", "amount"],
-          "properties": {"of": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/signed"}}
+          "properties": {
+            "of": {
+              "enum": [
+                "everything-put-in", "all-stock", "all-in-service", "cost-of-the-purpose", "fuel", "all-that-was-used", "time-worked", "time-online",
+                "all-spending", "all-cash-paid", "charged-to-the-purpose", "budgets-and-own-charges", "sales", "sales-and-favors", "sales-and-costs",
+                "all-open-jobs", "all-goods-away", "all-open-claims", "all-noted-claims", "all-we-owe", "all-we-promised", "all-we-owe-and-promised",
+                "cost-of-making", "cost-of-fetching", "paid-for-these-goods", "asked-for-these-hours", "all-that-was-told", "all-entries"
+              ]
+            },
+            "amount": {"$ref": "#/$defs/count"}
+          }
         },
         "weight": {"$ref": "#/$defs/count"},
         "cases": {"$ref": "#/$defs/count"},
@@ -1070,7 +1080,15 @@
             "rest": false
           }
         },
-        {"required": ["span"], "properties": {"kind": {"enum": ["unproven-result"]}, "span": {"$ref": "#/$defs/span"}, "rest": false}},
+        {
+          "required": ["goals", "span"],
+          "properties": {
+            "kind": {"enum": ["unproven-result"]},
+            "goals": {"type": "array", "items": {"$ref": "#/$defs/goal"}},
+            "span": {"$ref": "#/$defs/span"},
+            "rest": false
+          }
+        },
         {
           "required": [],
           "properties": {

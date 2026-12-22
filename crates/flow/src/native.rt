@@ -78,7 +78,8 @@ fn what(scope: &Scope, entry: &Entry, at: usize) -> Sym {
 
 fn part(scope: &Scope, entry: &Entry, at: usize) -> Part {
     let m = &entry.moves[at];
-    if scope.class(m.from).code == "revenue:goods" || scope.class(m.to).code == "revenue:goods" { Part::Price } else { Part::Cost }
+    let priced = |cell: u32| matches!(scope.class(cell).code, "revenue:goods" | "revenue:gain");
+    if priced(m.from) || priced(m.to) { Part::Price } else { Part::Cost }
 }
 
 fn act(scope: &Scope, entry: &Entry, at: usize) -> Act {

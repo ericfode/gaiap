@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
 use ledger::model::{NONE, NOWHERE, Dims, Entry, Sym};
+use ledger::policy::Goal;
 use ledger::write::big;
 use wire::{J, obj, s};
-use crate::acts::{HOUR, Verdict, aims, begun, goals, maybe, near};
-use crate::authority::{Mandate, charge, duty};
+use crate::acts::{Aimed, HOUR, Verdict, aims, begun, goals, maybe, near};
+use crate::authority::{Mandate, charge, duty, outlay};
+use crate::deals::trade;
 use crate::gaps::{Doubt, Found, range, size};
 use crate::graph::Sums;
 use crate::lives::lasts;
@@ -18,7 +20,7 @@ use crate::purposes::{Purposes, Trips, Whole};
 use crate::refs::{Refs, name, time};
 use crate::roles::{End, Nature, Spot, end, toil};
 use crate::scope::{Kind, Registry, Scope};
-use crate::shadows::{Carry, cost};
+use crate::shadows::{Carry, paid};
 use crate::totals::{Side, Totals};
 
 const EACH: usize = 5;
@@ -88,6 +90,7 @@ pub struct Finder<'a, 'b> {
     pub crew: &'b BTreeMap<Sym, Pilot>,
     pub fleet: &'b Fleet,
     pub spending: i128,
+    pub missed: BTreeMap<Sym, i128>,
     pub gaps: &'b Found,
     pub verdicts: &'b [Verdict],
 }
@@ -221,6 +224,8 @@ impl<'a, 'b> Finder<'a, 'b> {
         Finding { kind, at, unit, amount, of, whole, since: None, cases: 1, refs, more: Vec::new() }
     }
 
+    fn put(&self, unit: Sym) -> i128 { self.totals.sum(unit, Side::Source) + self.missed.get(&unit).copied().unwrap_or(0) }
+
     fn sum(&self, sym: Sym) -> usize { self.registry.find(sym).unwrap_or(self.registry.rows.len()) }
 
     fn harm(&self, out: &mut Vec<Finding>) {
@@ -253,7 +258,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut causes: BTreeMap<(bool, Dims), usize> = BTreeMap::new();
         for (wasted, at, _, _) in lost.keys() { *causes.entry((*wasted, *at)).or_insert(0) += 1; }
         for ((wasted, at, unit, cause), (amount, refs)) in lost {
-            let whole = if unit == scope.credits { self.all.wholes[self.sum(at.purpose)].cost() } else { self.totals.sum(unit, Side::Source) };
+            let whole = if unit == scope.credits { self.all.wholes[self.sum(at.purpose)].cost() } else { self.put(unit) };
             let of = if unit == scope.credits { "cost-of-the-purpose" } else { "everything-put-in" };
             let mut found = self.new(if wasted { "waste" } else { "loss" }, at, unit, amount, of, whole, refs);
             found.more.push(("cause", if cause.is_empty() { J::Null } else { s(cause) }));
@@ -287,7 +292,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             }
         }
         for ((at, unit, way), (amount, refs)) in gone {
-            let mut found = self.new("unexplained", at, unit, amount, "everything-put-in", self.totals.sum(unit, Side::Source), refs);
+            let mut found = self.new("unexplained", at, unit, amount, "everything-put-in", self.put(unit), refs);
             found.more.push(("way", s(way)));
             if unit == scope.credits { self.native(&mut found, units.get(&at).copied()); }
             out.push(found);
@@ -295,7 +300,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for row in &self.opened.rows {
             if row.what != "unidentified" { continue; }
             let at = Dims { place: row.place, item: row.item, party: row.party, purpose: row.purpose, ..NOWHERE };
-            let mut found = self.new("unexplained", at, row.unit, row.amount, "everything-put-in", self.totals.sum(row.unit, Side::Source), row.refs.clone());
+            let mut found = self.new("unexplained", at, row.unit, row.amount, "everything-put-in", self.put(row.unit), row.refs.clone());
             found.since = Some(row.since);
             found.more.push(("way", s(if row.side == "unknown-in" { "in" } else { "out" })));
             out.push(found);
@@ -317,7 +322,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             for row in rows {
                 let unit = row.origin.unit;
                 if money && unit != scope.credits { continue; }
-                let mut found = self.new("below-zero", at, unit, row.added, "everything-put-in", self.totals.sum(unit, Side::Source), row.refs.clone());
+                let mut found = self.new("below-zero", at, unit, row.added, "everything-put-in", self.put(unit), row.refs.clone());
                 if money { self.native(&mut found, Some(units)); }
                 out.push(found);
             }
@@ -389,7 +394,11 @@ impl<'a, 'b> Finder<'a, 'b> {
                 }
             }
         }
-        let stock: i128 = (0..self.sums.len()).filter(|cell| scope.spot(*cell as u32) == Spot::Stock).map(|cell| self.sums[cell].closing()).sum();
+        let mut piles: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
+        for cell in 0..self.sums.len() as u32 {
+            if scope.spot(cell) == Spot::Stock { *piles.entry((scope.own(cell, 'p'), scope.own(cell, 'i'))).or_insert(0) += self.sums[cell as usize].closing(); }
+        }
+        let stock = piles.values().map(|value| (*value).max(0)).sum();
         for ((place, item), mut row) in shelves {
             row.settle();
             let (all, worth) = (row.units[0].min(row.units[1]), row.value[0].min(row.value[1]));
@@ -402,7 +411,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let unit = scope.ware(item);
             let at = Dims { place, item, ..NOWHERE };
             let mut found = if value > 0 { self.new("still-stock", at, scope.credits, value, "all-stock", stock, row.refs) }
-                else { self.new("still-stock", at, unit, units, "everything-put-in", self.totals.sum(unit, Side::Source), row.refs) };
+                else { self.new("still-stock", at, unit, units, "everything-put-in", self.put(unit), row.refs) };
             found.since = Some(row.since);
             found.more.push(("native", obj(vec![("unit", name(scope, unit)), ("amount", big(units))])));
             if supply { found.more.push(("forUse", big(used))); }
@@ -437,7 +446,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let worth: i128 = crafts.iter().map(|craft| craft.1.worth).sum();
             let (at, unit) = (Dims { place, item, ..NOWHERE }, scope.ware(item));
             let mut found = if worth > 0 { self.new("idle-asset", at, scope.credits, worth, "all-in-service", self.fleet.worth, refs) }
-                else { self.new("idle-asset", at, unit, crafts.len() as i128, "everything-put-in", self.totals.sum(unit, Side::Source), refs) };
+                else { self.new("idle-asset", at, unit, crafts.len() as i128, "everything-put-in", self.put(unit), refs) };
             found.cases = crafts.len();
             found.since = crafts.iter().map(|craft| craft.1.since).min();
             found.more.push(("lots", J::Arr(crafts.iter().take(EACH * 2).map(|(lot, craft)| {
@@ -460,7 +469,8 @@ impl<'a, 'b> Finder<'a, 'b> {
                     if !self.registry.path(below).contains(&at) { continue; }
                     if let Some(told) = self.all.behind(at, below).told.get(&unit) { refs.join(&told.bare, scope.most); }
                 }
-                let mut found = self.new("unproven-result", Dims { purpose: row.sym, ..NOWHERE }, unit, aim.claimed, "goal", aim.goal, refs);
+                let mut found = self.new("unproven-result", Dims { purpose: row.sym, ..NOWHERE }, unit, aim.claimed, "all-that-was-told", aim.total + aim.claimed, refs);
+                found.more.push(("goals", J::Arr(vec![reached(aim, goal)])));
                 found.more.push(("span", self.span(at)));
                 out.push(found);
             }
@@ -496,7 +506,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             if row.unit != scope.credits && rows.iter().copied().any(valued) { continue; }
             let at = Dims { place: row.place, lot: row.lot, party: row.party, purpose: row.purpose, item: row.item, ..NOWHERE };
             let like = |r: &&Open| r.unit == row.unit && r.side == row.side && (matches!(kind, "overdue-debt" | "overdue-promise") || r.what == row.what && away(r) == away(row));
-            let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().copied().filter(like).map(|r| r.amount).sum(), row.refs.clone());
+            let mut found = self.new(kind, at, row.unit, row.amount, of, rows.iter().copied().filter(like).map(|r| r.amount.max(0)).sum(), row.refs.clone());
             found.since = Some(row.since);
             found.more.push(("what", s(row.what)));
             found.more.push(("seenMs", time(Some(row.seen))));
@@ -563,7 +573,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             } else if silent || missed {
                 for (unit, amount) in &mine.goods {
                     let refs = self.gaps.judged(at).get(&Doubt::Unpriced).map(|gap| gap.refs.clone()).unwrap_or_else(Refs::new);
-                    let all = self.wider(at, self.totals.sum(*unit, Side::Source), |whole| whole.unpriced.get(unit).copied().unwrap_or(0));
+                    let all = self.wider(at, self.put(*unit), |whole| whole.unpriced.get(unit).copied().unwrap_or(0));
                     if *amount > 0 { rows.push(self.new(kind, place, *unit, *amount, "everything-put-in", all, refs)); }
                 }
             }
@@ -627,7 +637,7 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn short(&self, at: usize) -> J {
         let known = self.registry.rows[at].known;
         J::Arr(aims(self.scope, known, self.all.judged(at)).iter().zip(goals(known)).filter(|(aim, _)| aim.total < aim.goal)
-            .map(|(aim, goal)| obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])).collect())
+            .map(|(aim, goal)| reached(aim, goal)).collect())
     }
 
     fn used(&self) -> i128 { self.all.owns.iter().map(|own| own.used).sum() }
@@ -650,7 +660,7 @@ impl<'a, 'b> Finder<'a, 'b> {
         for at in self.lowest(Doubt::Unpriced.name()) {
             let whole = self.all.judged(at);
             let refs = self.gaps.judged(at).get(&Doubt::Unpriced).map(|gap| gap.refs.clone()).unwrap_or_else(Refs::new);
-            let mut found = self.new("unpriced-input", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, scope.credits, whole.result(), "sales", whole.revenue, refs);
+            let mut found = self.new("unpriced-input", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, scope.credits, whole.result(), "sales", whole.turnover(), refs);
             let mut units: Vec<(&str, i128)> = whole.unpriced.iter().filter(|u| *u.1 > 0).map(|(unit, amount)| (scope.text(*unit), *amount)).collect();
             units.sort();
             if units.len() == 1 { found.more.push(("breakEven", big(whole.result() / units[0].1))); }
@@ -672,7 +682,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             let Some(gap) = self.gaps.judged(at).get(&Doubt::Friend) else { continue };
             let whole = self.all.judged(at);
             let amount = match gap.low { Some(low) => -low, None => whole.result() };
-            let mut found = self.new("friend-price", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, scope.credits, amount, "sales", whole.revenue, gap.refs.clone());
+            let mut found = self.new("friend-price", Dims { purpose: self.registry.rows[at].sym, ..NOWHERE }, scope.credits, amount, "sales-and-favors", whole.turnover() + whole.cheap.max(0), gap.refs.clone());
             found.more.push(("result", big(whole.result())));
             found.more.push(("withoutIt", match gap.low { Some(low) => big(whole.result() + low), None => J::Null }));
             found.more.push(("unpaid", big(gap.unpaid)));
@@ -706,7 +716,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             }
             let mut parties: Vec<(i128, &str, usize)> = sums.iter().map(|(party, sum)| (sum.0, scope.text(*party), sum.1)).collect();
             parties.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
-            let sales = strange.iter().fold(self.all.owns.iter().map(|own| own.sales()).sum(), |sum, at| self.wider(*at, sum, Whole::sales));
+            let sales = strange.iter().fold(self.all.owns.iter().map(|own| own.sales().max(0)).sum(), |sum, at| self.wider(*at, sum, Whole::sales));
             let mut found = self.new("unknown-party", NOWHERE, scope.credits, parties.iter().map(|p| p.0).sum(), "sales", sales, refs);
             found.cases = parties.len();
             found.more.push(("parties", J::Arr(parties.iter().take(EACH * 2).map(|(amount, party, count)| obj(vec![("party", if party.is_empty() { J::Null } else { s(party) }),
@@ -764,14 +774,15 @@ impl<'a, 'b> Finder<'a, 'b> {
             for index in 0..entry.moves.len() {
                 let m = &entry.moves[index];
                 trips.leaves(scope, m);
-                if rank < scope.start || !matches!(scope.class(m.to).code, "held:free" | "held:reserved") { continue; }
+                let to = scope.class(m.to).code;
+                if rank < scope.start || !matches!(to, "held:free" | "held:reserved" | "held:service") { continue; }
                 let kind = match scope.class(m.from).code {
                     "in:made" => "dear-make",
                     "in:mined" | "in:salvaged" | "in:looted" => "dear-fetch",
-                    _ => if trips.arrives(scope, m) { "dear-fetch" } else { continue },
+                    _ => if to != "held:service" && trips.arrives(scope, m) { "dear-fetch" } else { continue },
                 };
                 let (place, unit) = (scope.own(m.to, 'p'), scope.unit(m.to));
-                let paid = cost(scope, entry, index, NONE);
+                let paid = paid(scope, entry, index);
                 let row = all.entry((kind, self.sum(scope.whose(m.from, m.to, entry, 'q')), place, unit))
                     .or_insert_with(|| Dear { whole: 0, saved: 0, units: 0, best: None, refs: Refs::new() });
                 row.whole += paid as i128;
@@ -836,23 +847,28 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut trades: BTreeMap<(Sym, Sym), Trade> = BTreeMap::new();
         for rank in scope.start..scope.order.len() {
             let entry = scope.entry(rank);
-            if !entry.moves.iter().any(|m| scope.class(m.from).code == "revenue:goods" || scope.class(m.from).code == "in:bought") { continue; }
-            let native = natives(scope, entry);
+            if !entry.moves.iter().any(|m| scope.class(m.to).code == "out:sold" || scope.class(m.from).code == "in:bought") { continue; }
+            let (native, deal) = (natives(scope, entry), trade(scope, entry));
             for at in 0..entry.moves.len() {
                 let m = &entry.moves[at];
-                let Some((unit, units)) = native[at] else { continue };
-                let sells = scope.class(m.from).code == "revenue:goods";
-                let buys = scope.spot(m.from) == Spot::Purse && scope.spot(m.to) == Spot::Stock
-                    && entry.moves.iter().any(|g| scope.unit(g.from) == unit && scope.class(g.from).code == "in:bought");
-                if !sells && !buys { continue; }
+                let bought = |unit: Sym| entry.moves.iter().any(|g| scope.unit(g.from) == unit && scope.class(g.from).code == "in:bought");
+                let (cell, unit, units, value, sells) = if let Some((cell, false)) = deal.leaves(scope, m) { (cell, scope.unit(cell), m.amount, 0, true) }
+                    else if let Some((cell, 1)) = deal.thing(scope, m) { (cell, scope.ware(scope.dim(cell, entry, 'i')), 0, m.amount, true) }
+                    else if let Some((unit, units)) = native[at] {
+                        let sells = scope.class(m.from).code == "revenue:goods";
+                        let buys = scope.spot(m.from) == Spot::Purse && matches!(scope.spot(m.to), Spot::Stock | Spot::Plant) && bought(unit);
+                        if !sells && !buys { continue; }
+                        (if sells { m.from } else { m.to }, unit, units, m.amount, sells)
+                    } else { continue };
+                if unit.is_none() { continue; }
                 let actor = scope.whose(m.from, m.to, entry, 'a');
                 let member = (actor, if actor.is_none() { scope.whose(m.from, m.to, entry, 'q') } else { NONE });
-                let trade = trades.entry((scope.own(if sells { m.from } else { m.to }, 'p'), unit)).or_default();
+                let trade = trades.entry((scope.dim(cell, entry, 'p'), unit)).or_default();
                 *trade.members.entry(member).or_insert(0) += units as i128;
                 trade.refs.get_or_insert_with(Refs::new).note(rank, m.amount, scope.most);
-                let (amount, value) = if sells { (&mut trade.sold, &mut trade.earned) } else { (&mut trade.bought, &mut trade.paid) };
+                let (amount, sum) = if sells { (&mut trade.sold, &mut trade.earned) } else { (&mut trade.bought, &mut trade.paid) };
                 *amount += units as i128;
-                *value += m.amount as i128;
+                *sum += value as i128;
             }
         }
         for ((place, unit), trade) in trades {
@@ -869,18 +885,23 @@ impl<'a, 'b> Finder<'a, 'b> {
 
     fn breaches(&self, out: &mut Vec<Finding>) {
         let owed = self.opened.rows.iter().filter(|row| duty(self.scope, row)).map(|row| row.amount).sum();
+        let cash = outlay(self.scope);
         for at in 0..self.mandates.len() {
             let row = &self.registry.rows[at];
             for breach in &self.mandates[at].breaches {
                 if matches!(breach.kind, "late-revision" | "closed-parent") { continue; }
-                let (of, whole) = if breach.kind == "closed-with-duties" { ("all-we-owe", owed) } else { ("all-spending", self.spending) };
+                let (of, whole) = match breach.kind {
+                    "closed-with-duties" => ("all-we-owe-and-promised", owed),
+                    "over-allocated" => ("budgets-and-own-charges", self.mandates[at].promised()),
+                    _ => ("charged-to-the-purpose", self.mandates[at].bound),
+                };
                 let mut found = self.new(breach.kind, Dims { purpose: row.sym, ..NOWHERE }, self.scope.credits, breach.amount, of, whole, breach.refs.clone());
                 found.since = Some(breach.at);
                 out.push(found);
             }
             for (officer, fee) in &self.mandates[at].fees {
                 let Some(refs) = &fee.refs else { continue };
-                let mut found = self.new("officer-paid", Dims { purpose: row.sym, party: *officer, ..NOWHERE }, self.scope.credits, fee.amount, "all-spending", self.spending, refs.clone());
+                let mut found = self.new("officer-paid", Dims { purpose: row.sym, party: *officer, ..NOWHERE }, self.scope.credits, fee.amount, "all-cash-paid", cash, refs.clone());
                 found.since = Some(fee.since);
                 found.more.push(("timeMs", big(fee.time)));
                 found.more.push(("perHour", fee.hourly()));
@@ -929,7 +950,7 @@ impl<'a, 'b> Finder<'a, 'b> {
             sum.since = match (sum.since, found.since) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
             sum.refs.join(&found.refs, self.scope.most);
         }
-        Some(Finding { of: "everything-put-in", whole: self.totals.sum(sum.unit, Side::Source), more: vec![("rest", J::Bool(true))], ..sum })
+        Some(Finding { of: "everything-put-in", whole: self.put(sum.unit), more: vec![("rest", J::Bool(true))], ..sum })
     }
 
     fn words(&self, found: &Finding) -> [&'a str; 6] {
@@ -943,13 +964,23 @@ impl<'a, 'b> Finder<'a, 'b> {
         let asks = ASKS.iter().find(|a| a.0 == found.kind).map(|a| a.1).unwrap_or("");
         let mut out = vec![("kind", s(found.kind)), ("purpose", name(scope, at.purpose)), ("place", name(scope, at.place)), ("item", name(scope, at.item)),
             ("lot", name(scope, at.lot)), ("party", name(scope, at.party)), ("unit", name(scope, found.unit)), ("amount", big(found.amount)),
-            ("share", obj(vec![("of", s(found.of)), ("amount", big(found.whole))])), ("weight", big(weight)), ("cases", big(found.cases as i128)),
+            ("share", obj(vec![("of", s(found.of)), ("amount", big(found.whole.max(found.amount)))])), ("weight", big(weight)), ("cases", big(found.cases as i128)),
             ("sinceMs", time(found.since))];
         out.extend(found.more.iter().cloned());
         out.extend(found.refs.shown(scope));
         out.push(("asks", s(asks)));
         obj(out)
     }
+}
+
+pub fn missed(rows: &[Row]) -> BTreeMap<Sym, i128> {
+    let mut out = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.origin.nature == Nature::Overdrawn) { *out.entry(row.origin.unit).or_insert(0) += row.opening + row.added; }
+    out
+}
+
+fn reached(aim: &Aimed, goal: &Goal) -> J {
+    obj(vec![("metric", s(&goal.metric)), ("amount", big(aim.total)), ("claimed", big(aim.claimed)), ("goal", big(aim.goal))])
 }
 
 pub fn spending(scope: &Scope) -> i128 {

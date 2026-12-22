@@ -520,7 +520,7 @@ fn agree(scope: &Scope, one: u32, two: u32) -> bool {
     one.is_none() || two.is_none() || one == two
 }
 
-fn paid(scope: &Scope, entry: &Entry, index: usize) -> u64 {
+pub fn paid(scope: &Scope, entry: &Entry, index: usize) -> u64 {
     let goods = &entry.moves[index];
     if !serves(scope, goods) { return cost(scope, entry, index, NONE); }
     let near = |m: &Move| if scope.spot(goods.to) == Spot::Goods { m.to } else { m.from };

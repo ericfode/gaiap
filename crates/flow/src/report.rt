@@ -8,8 +8,9 @@ use crate::acts::{self, maybe};
 use crate::authority;
 use crate::books::Books;
 use crate::cuts;
+use crate::deals::trade;
 use crate::engine::{Tanks, run};
-use crate::findings::{Finder, spending};
+use crate::findings::{Finder, missed, spending};
 use crate::fleet::{self, Fleet};
 use crate::gaps::{self, parties};
 use crate::graph;
@@ -73,7 +74,7 @@ pub fn document(scope: &Scope, limits: &Limits) -> R<J> {
     let crew = pilots::gather(scope);
     let fleet = fleet::gather(scope, &sums);
     let finder = Finder { scope, registry: &registry, sums: &sums, totals: &totals, rows: &rows, all: &all, mandates: &mandates, opened: &opened, crew: &crew, fleet: &fleet,
-        spending: spending(scope), gaps: &gaps, verdicts: &verdicts };
+        spending: spending(scope), missed: missed(&rows), gaps: &gaps, verdicts: &verdicts };
     let (findings, found) = finder.rank(finder.find(), limits.findings);
     let mut checks = totals.checks();
     let mut full: BTreeMap<Sym, (i128, i128)> = BTreeMap::new();
@@ -117,13 +118,13 @@ fn attributed(scope: &Scope, all: &Purposes, fleet: &Fleet) -> J {
     let parties = parties(scope);
     for rank in scope.start..scope.order.len() {
         let entry = scope.entry(rank);
+        let trade = trade(scope, entry);
         for m in &entry.moves {
-            for (cell, sign) in [(m.from, 1i128), (m.to, -1i128)] {
-                if !matches!(scope.class(cell).code, "revenue:goods" | "revenue:service") { continue; }
-                sales += sign * m.amount as i128;
-                let known = parties.get(scope.text(scope.whose(m.from, m.to, entry, 'w'))).is_some_and(|kind| *kind != "unknown");
-                if known { named += sign * m.amount as i128; }
-            }
+            let Some((cell, sign)) = trade.price(scope, m) else { continue };
+            if scope.class(cell).code == "revenue:interest" { continue; }
+            sales += sign * m.amount as i128;
+            let known = parties.get(scope.text(scope.whose(m.from, m.to, entry, 'w'))).is_some_and(|kind| *kind != "unknown");
+            if known { named += sign * m.amount as i128; }
         }
     }
     let cost: i128 = all.owns.iter().map(|own| own.cost()).sum();

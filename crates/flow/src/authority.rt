@@ -39,6 +39,7 @@ pub struct Mandate {
     whole: Use,
     opening: Use,
     pub delegated: i128,
+    pub bound: i128,
     pub breaches: Vec<Breach>,
     used: Option<Refs>,
 }
@@ -94,6 +95,10 @@ fn leaves(scope: &Scope, m: &Move) -> bool {
     scope.money(m.to) && ours(m.from) && !ours(m.to)
 }
 
+pub fn outlay(scope: &Scope) -> i128 {
+    (scope.start..scope.order.len()).flat_map(|rank| scope.entry(rank).moves.iter()).filter(|m| leaves(scope, m)).map(|m| m.amount as i128).sum()
+}
+
 fn fees(scope: &Scope, registry: &Registry, entry: &Entry, rank: usize, known: u64, out: &mut [Mandate]) {
     for m in &entry.moves {
         let paid = leaves(scope, m);
@@ -139,6 +144,7 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
             out[at].direct.add(&more);
             for up in registry.path(at) {
                 out[up].whole.add(&more);
+                out[up].bound += more.exposure().max(0);
                 if more.exposure() != 0 {
                     let size = more.exposure().unsigned_abs().min(u64::MAX as u128) as u64;
                     out[up].used.get_or_insert_with(Refs::new).note(rank, size, scope.most);
@@ -181,7 +187,7 @@ pub fn review(scope: &Scope, registry: &Registry, open: &[Open]) -> Vec<Mandate>
         if let Some(ceiling) = rule.ceiling {
             let over = row.whole.exposure() - ceiling as i128;
             if over > 0 { row.fail("over-budget", period.to, over); }
-            let crowded = row.delegated + row.direct.exposure() - ceiling as i128;
+            let crowded = row.promised() - ceiling as i128;
             if row.delegated > 0 && crowded > 0 { row.fail("over-allocated", period.to, crowded); }
         }
         if rule.status == "closed" && duties[at].2 {
@@ -199,6 +205,8 @@ impl Fee {
 }
 
 impl Mandate {
+    pub fn promised(&self) -> i128 { self.delegated + self.direct.exposure() }
+
     fn trip(&mut self, kind: &'static str, at: u64, amount: i128, rank: usize, weight: u64, most: usize) {
         let place = match self.breaches.iter().position(|b| b.kind == kind) {
             Some(place) => place,

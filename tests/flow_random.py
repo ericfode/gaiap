@@ -22,6 +22,11 @@ OWED = (("asset:receivable", "asset:advance", "asset:lent", "asset:lent"), ("lia
 EFFORT = ("time:available", "time:work", "time:travel", "time:wait", "time:idle", "time:offline")
 
 
+def turned(line):
+    unit, amount, move = line.split(" ", 2)
+    return f"{unit} {amount} {' > '.join(reversed(move.split(' > ')))}"
+
+
 class World:
     def __init__(self, seed):
         self.r = random.Random(seed)
@@ -219,6 +224,15 @@ class World:
             self.things[new] = [thing, there, cost]
             money = self.paid(cost, f"cr {cost} asset:plant {near} > asset:plant item={thing} lot={new} place={there}\n")
             return "buy", self.at(place, party=self.pick(PARTIES)), f"{money}item:{thing} 1 held:service lot={lot} > out:sold\nitem:{thing} 1 in:bought lot={new} place={there} > held:service lot={new} place={there}"
+        if act < 0.7:
+            price, purse = self.r.randint(1, 2 * cost + 9), self.pick(("asset:cash place=treasury", "asset:receivable lot=bill-1"))
+            parts = (min(cost, price), f"asset:plant {near} > {purse}"), (price - cost, f"revenue:gain {near} > {purse}"), (cost - price, f"asset:plant {near} > expense:impairment:disposal {near}")
+            lines = [f"cr {amount} {line}" for amount, line in parts if amount > 0] + [f"item:{thing} 1 held:service lot={lot} > out:sold"]
+            sold = "sell", self.at(place, party=self.pick(PARTIES)), "\n".join(lines)
+            if self.r.random() < 0.8:
+                return sold
+            self.things[lot] = [thing, place, cost]
+            return [sold, ("return", sold[1], "\n".join(turned(line) for line in lines))]
         way, word = self.pick((("out:lost", "expense:loss:raid"), ("out:sold", "expense:goods"), ("in:bought", "asset:cash place=treasury"), ("out:given", "expense:aid")))
         money = self.paid(cost, f"cr {cost} asset:plant {near} > {word}\n")
         return "lose", self.at(place, party=self.pick(PARTIES)), f"{money}item:{thing} 1 held:service lot={lot} > {way}"
@@ -404,4 +418,8 @@ def book(seed, size=60, only=None):
     rules["pools"] = r.choice(("place", "place", "entity"))
     if r.random() < 0.6:
         rules["limits"] = {"idleMs": str(r.choice((1, 3)) * 24 * 3_600_000)}
+    for row in rules["parties"]:
+        row["kind"] = r.choice(("independent", "independent", "related", "unknown"))
+    offers = lambda: [(item, r.choice(PLACES), r.choice(("ask", "bid")), r.randint(0, 60), r.randint(1, 40), r.randint(0, stop)) for item in ITEMS + THINGS for _ in range(r.randint(0, 3))]
+    rules["quotes"] = policy([], quotes=offers() if r.random() < 0.8 else [])["quotes"]
     return journal, rules

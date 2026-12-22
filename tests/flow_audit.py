@@ -165,6 +165,7 @@ def findings_ask(page):
             need(row["sinceMs"] in (None, rows[row["purpose"]]["begunMs"]), "a finding with another start:", row)
         need(number(row.get("stillRunning", "0")) <= number(row["amount"]), "more still runs than is asked about:", row)
         need(number(row["amount"]) > 0 and row["entries"], "a finding without an amount or an entry:", row)
+        need(number(row["amount"]) <= number(row["share"]["amount"]), "a finding larger than what it is a share of:", row)
         need(row["asks"].endswith("?"), "a finding that does not ask:", row)
         cited(row)
 

@@ -254,8 +254,8 @@ A finding is a question to the leader, never an instruction ([802](../STANDARD.m
 | | `losing` | an `earn` purpose has the verdict `costs` for another reason |
 | Looks good | `unpriced-input` | it pays only because an input has no price. `breakEven` is the price per unit up to which it still pays |
 | | `friend-price` `unknown-party` | it pays only because a friend or an unknown party paid more than strangers bid, or a friend sold for less than strangers ask |
-| Dear to make or fetch | `dear-make` `dear-fetch` | goods cost more when they reached a place than an independent ask there |
-| Against each other | `crossed-trades` | pilots bought an item at a place for more than others of the group sold it there. A deal that names no pilot counts as one of its purpose |
+| Dear to make or fetch | `dear-make` `dear-fetch` | goods or a new ship cost more when they reached a place than an independent ask there |
+| Against each other | `crossed-trades` | pilots bought an item or a ship at a place for more than others of the group sold one there. A deal that names no pilot counts as one of its purpose |
 | Idle pilots | `idle-time` | a pilot was idle for a quarter or more of the recorded hours online |
 | Stock that never moves | `still-stock` | none of it left since the middle of the period, and for at least half of `limits.idleMs`. Of goods declared for use only what is above the use of three periods. What was sent on counts as used here, but never more than all of Lantern used up |
 | Ships that never fly | `idle-asset` | a ship or a machine was in use at no time since the middle of the period, and for at least half of `limits.idleMs`. In use means: a trip, a job or an hour of work names it, or it went to another place. Asked only for an item of which the books name at least one |
@@ -372,6 +372,7 @@ For whoever writes a second program. [tests/flow_twin.py](../tests/flow_twin.py)
 | Hours and tokens without a job | Shared over what the purpose mined, made, salvaged, looted, finished building or brought to another place in the same period, by the cost it arrived with, or by units if nothing has a cost. Time before the report is cut into periods of the same length. Goods that come back to the place they left count for nothing. A purpose that the policy does not list counts as one that makes |
 | Goods without a price | Goods that no credits reached in the entry that brought them, except from their own stock. A later bill for goods that were bought takes the mark off. Books that count `unpriced:` units are taken at their word |
 | Ships and buildings | What came straight into service cost what its line took in with that entry, for the same lot. Its hours, and what it rests on, came with that money |
+| A ship, a machine or a building that is sold | A sale. Its price is all that the buyer paid: the part that gives back what it cost, and the gain. `back` shows the gain alone. The price is what is tried against an independent bid |
 | Reached before | Results with a receipt that took effect in the time of the same length before the report, of the purpose and all below it. Unknown, `null`, if the books begin later |
 | Looking back | "For use" is held against three periods before the end of the report, each as long as the report and at least 7 days: `lookBackMs` |
 | First entry of a purpose | The first that names it or something below it |

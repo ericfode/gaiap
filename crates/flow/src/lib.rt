@@ -19,6 +19,7 @@ pub mod open;
 pub mod lives;
 pub mod purposes;
 pub mod prices;
+pub mod deals;
 pub mod gaps;
 pub mod authority;
 pub mod acts;

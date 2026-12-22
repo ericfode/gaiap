@@ -249,6 +249,18 @@ class Weeks(Case):
         self.assertEqual([(row["status"], row["purpose"], row["place"], row["before"], row["after"], row.get("rest")) for row in page["findings"] if row["kind"] == "loss"],
             [("gone", None, None, "500", None, True), ("not-listed-before", "east", "aurora", None, "7000", None), ("not-listed-before", "north", "aurora", None, "5000", None)])
 
+    def test_more_ships_and_dearer_ships_are_told_apart(self):
+        books = Journal()
+        books.add("open", 0, "open", "place=aurora", "\n".join([OPENING, *(f"cr 80000 equity:opening > asset:plant item=hauler lot=ship-{n}\nitem:hauler 1 in:opening > held:service lot=ship-{n}" for n in (1, 2, 3))]))
+        for number, hour, price in ((1, 24, 100000), (2, 192, 105000), (3, 216, 105000)):
+            ship(books, f"sold-{number}", hour, 80000, price, "vega", lot=f"ship-{number}")
+        pages = [self.flows(books, policy([purpose("trade", None, "earn")], start=start, stop=start + 168)) for start in (0, 168)]
+        page = json.loads(answer("--compare", *(self.write("page.json", json.dumps(one)) for one in pages)))
+        [row] = of(page["purposes"], id="trade")
+        self.assertEqual([row["result"][key] for key in ("before", "after", "change")], ["20000", "50000", "30000"])
+        self.assertEqual(settled(amounts(row["result"]["parts"], "part")), {"quantity": 20000, "price": 10000})
+        self.assertEqual([(line["line"], line["item"], line["native"]) for line in row["lines"]], [("disposal-gains", "hauler", {"unit": "item:hauler", "before": "1", "after": "2"})])
+
     def test_a_late_bill_restates_the_first_week(self):
         page = self.compared("week-1", "week-1-again")
         self.assertEqual((page["relation"], page["result"]["change"]), ("restates", cr("-120")))
@@ -726,6 +738,34 @@ def crates(upkeep, level="standing", sale=True):
     return journal, policy([purpose("trade", None, "earn", level)])
 
 
+def ship(journal, name, hour, cost, price, party, lot="ship-9", into="asset:cash place=treasury", back=False):
+    left = [f"cr {min(cost, price)} asset:plant item=hauler lot={lot} > {into} allocated"]
+    if price > cost:
+        left.append(f"cr {price - cost} revenue:gain item=hauler lot={lot} > {into}")
+    if price < cost:
+        left.append(f"cr {cost - price} asset:plant item=hauler lot={lot} > expense:impairment:disposal item=hauler lot={lot} allocated")
+    left.append(f"item:hauler 1 held:service lot={lot} > out:sold")
+    turned = [f"{' '.join(line.split()[:2])} {line.split(' > ')[1].replace(' allocated', '')} > {' '.join(line.split(' > ')[0].split()[2:])}" for line in left]
+    journal.add(name, hour, "return" if back else "sell", f"place=aurora purpose=trade party={party}", "\n".join(turned if back else left))
+
+
+def yard(price, *offers, kind="independent", into="asset:cash place=treasury"):
+    journal = Journal()
+    journal.add("open", 0, "open", "", f"""
+        {OPENING}
+        cr 80000 equity:opening > asset:stock place=aurora item=plate
+        item:plate 10 in:opening place=aurora > held:free place=aurora""")
+    journal.add("frame", 24, "use", "place=aurora purpose=trade lot=hull-1", """
+        cr 80000 asset:stock item=plate lot=- > asset:wip:goods allocated
+        item:plate 10 held:free lot=- > out:spent""")
+    journal.add("weld", 48, "work", "place=aurora purpose=trade lot=hull-1 actor=pilot-1", f"ms {10 * HOURS} time:available > time:work")
+    journal.add("launch", 72, "yield", "place=aurora purpose=trade lot=hull-1", """
+        cr 80000 asset:wip:goods > asset:plant item=hauler lot=ship-9 allocated
+        item:hauler 1 in:made > held:service lot=ship-9""")
+    ship(journal, "sold", 120, 80000, price, "pal", into=into)
+    return journal, policy([purpose("trade", None, "earn")], quotes=[("hauler", "aurora", "bid", bid, 1, 120) for bid in offers], parties=[("pal", kind)])
+
+
 class Verdicts(Case):
     def judge(self, made, name="trade", *findings):
         page = self.flows(*made)
@@ -817,6 +857,52 @@ class Verdicts(Case):
         for ask, wanted, told in ((2000, ("pays", "revenue-covers-cost", 1000, 1000), []), (2600, ("pays", "revenue-covers-cost", 1000, 400), []), (3500, ("unknown", "friend-price", 1000, -500), ["friend-price"])):
             rules = policy([purpose("trade", None, "earn")], quotes=[("hull", "aurora", "ask", ask, 4, 1)], parties=[("pal", "related")])
             self.assertEqual(self.judge((journal, rules), "trade", *told), wanted)
+
+    def test_a_ship_that_is_sold_is_a_sale(self):
+        self.assertEqual(self.judge(yard(100000)), ("pays", "revenue-covers-cost", 20000, 20000))
+        self.assertEqual(self.judge(yard(80000)), ("pays", "revenue-covers-cost", 0, 0))
+        self.assertEqual(self.judge(yard(70000), "trade", "loss"), ("costs", "cost-exceeds-revenue", -10000, -10000))
+        row = self.purpose(self.flows(*yard(100000)), "trade")
+        [gain] = row["back"]
+        self.assertEqual((gain["nature"], gain["amount"], gain["native"]), ("disposal-gains", "20000", {"unit": "item:hauler", "amount": "1"}))
+        self.assertEqual((row["ownMs"], row["fullMs"], row["perHour"]), (str(10 * HOURS), str(10 * HOURS), "2000"))
+
+    def test_a_ship_sold_to_a_friend_or_a_stranger_is_tried_at_the_independent_price(self):
+        for kind, doubt, told in (("related", "friend-price", ["friend-price"]), ("unknown", "unknown-party", [])):
+            self.assertEqual(self.judge(yard(100000, kind=kind), "trade", *told), ("unknown", doubt, 20000, -80000))
+            self.assertEqual(self.judge(yard(100000, 75000, kind=kind), "trade", *told), ("unknown", doubt, 20000, -5000))
+            self.assertEqual(self.judge(yard(100000, 90000, kind=kind)), ("pays", "revenue-covers-cost", 20000, 10000))
+            self.assertEqual(self.judge(yard(100000, 90000, kind=kind, into="asset:receivable lot=bill-1"), "trade", *told), ("unknown", doubt, 20000, -80000))
+            self.assertEqual(self.judge(yard(70000, 60000, kind=kind), "trade", "loss"), ("costs", "cost-exceeds-revenue", -10000, -20000))
+        [found] = self.flows(*yard(100000, 75000, kind="related"))["findings"]
+        self.assertEqual([found[key] for key in ("kind", "amount", "result", "withoutIt", "unpaid", "entries")], ["friend-price", "25000", "20000", "-5000", "0", ["sold"]])
+        self.assertEqual(found["share"], {"of": "sales-and-favors", "amount": "100000"})
+
+    def test_a_dear_ship_that_nobody_has_paid_for_yet(self):
+        journal = Journal()
+        journal.add("open", 0, "open", "", f"""
+            {OPENING}
+            cr 8000 equity:opening > asset:plant place=aurora item=hauler lot=ship-9
+            item:hauler 1 in:opening place=aurora > held:service place=aurora lot=ship-9""")
+        ship(journal, "sold", 167, 8000, 50000, "pal", into="asset:receivable lot=bill-1")
+        rules = policy([purpose("trade", None, "earn")], quotes=[("hauler", "aurora", "bid", 49000, 1, 167)], parties=[("pal", "related")])
+        self.assertEqual(self.judge((journal, rules), "trade", "friend-price"), ("unknown", "friend-price", 42000, -8000))
+
+    def test_a_ship_that_is_booked_like_goods_is_tried_once(self):
+        journal = Journal()
+        journal.add("open", 0, "open", "place=aurora", f"{OPENING}\ncr 2000 equity:opening > asset:plant item=hull lot=hull-1\nitem:hull 1 in:opening > held:service lot=hull-1")
+        journal.add("sold", 3, "sell", "place=aurora purpose=trade party=pal", """
+            cr 3000 revenue:goods item=hull > asset:cash place=treasury
+            cr 2000 asset:plant item=hull lot=hull-1 > expense:goods item=hull allocated
+            item:hull 1 held:service lot=hull-1 > out:sold""")
+        rules = policy([purpose("trade", None, "earn")], quotes=[("hull", "aurora", "bid", 1600, 4, 3)], parties=[("pal", "related")])
+        self.assertEqual(self.judge((journal, rules), "trade", "friend-price"), ("unknown", "friend-price", 1000, 1000 - (3000 - 1600)))
+
+    def test_a_ship_that_came_back_was_not_sold(self):
+        journal, rules = yard(100000, kind="related")
+        ship(journal, "again", 130, 80000, 100000, "pal", back=True)
+        page = self.flows(journal, rules)
+        self.assertEqual((self.judged(page, "trade"), self.purpose(page, "trade")["result"]), (("costs", "nothing-sold"), "0"))
 
     def test_a_gift_stays_visible_until_the_sale_that_rests_on_it(self):
         self.assertEqual(self.judge(gift(), "ore-run", "unpriced-input"), ("unknown", "unpriced-input", 900, None))
@@ -1181,6 +1267,32 @@ class Standard(Case):
         self.assertEqual(self.against(("buy", 10, 100, "purpose=store"), ("sell", 8, 56, "purpose=store")), [])
         self.assertEqual(self.against(bought, ("sell", 8, 88, two)), [])
 
+    def test_a_ship_that_was_built_for_more_than_its_ask_there(self):
+        journal, rules = yard(100000)
+        for ask, wanted in ((("aurora", "ask", 60000, 1, 72), [("dear-make", "trade", "aurora", "hauler", "20000", ["launch"])]), (("aurora", "ask", 80000, 1, 72), []), (("borealis", "ask", 60000, 1, 72), [])):
+            page = self.flows(journal, {**rules, "quotes": policy([], quotes=[("hauler", *ask)])["quotes"]})
+            self.assertEqual([tuple(row[key] for key in ("kind", "purpose", "place", "item", "amount", "entries")) for row in page["findings"]], wanted, ask)
+
+    def test_a_ship_that_flies_somewhere_was_not_fetched(self):
+        journal = Journal()
+        journal.add("open", 0, "open", "place=aurora", f"{OPENING}\ncr 80000 equity:opening > asset:plant item=hauler lot=ship-9\nitem:hauler 1 in:opening > held:service lot=ship-9")
+        journal.add("fly", 5, "move", "purpose=trade lot=ship-9", """
+            cr 80000 asset:plant item=hauler place=aurora > asset:plant item=hauler place=borealis allocated
+            item:hauler 1 held:service place=aurora > held:service place=borealis""")
+        page = self.flows(journal, policy([purpose("trade", None, "move")], quotes=[("hauler", "borealis", "ask", 60000, 1, 5)]))
+        self.assertEqual([row["kind"] for row in page["findings"]], ["idle-asset"])
+
+    def test_a_pilot_who_buys_a_ship_for_more_than_another_of_us_sells_one(self):
+        for who, price, wanted in (("pilot-2", 50000, [("aurora", "hauler", "30000", "1", ["bought", "sold"])]), ("pilot-1", 50000, []), ("pilot-2", 80000, []), ("pilot-2", 30000, [("aurora", "hauler", "50000", "1", ["bought", "sold"])])):
+            journal = Journal()
+            journal.add("open", 0, "open", "place=aurora", f"{OPENING}\ncr 40000 equity:opening > asset:plant item=hauler lot=ship-9\nitem:hauler 1 in:opening > held:service lot=ship-9")
+            journal.add("bought", 5, "buy", "place=aurora purpose=trade party=vega actor=pilot-1", """
+                cr 80000 asset:cash place=treasury > asset:plant item=hauler lot=ship-10
+                item:hauler 1 in:bought > held:service lot=ship-10""")
+            ship(journal, "sold", 7, 40000, price, f"vega actor={who}")
+            rows = of(self.flows(journal, policy([purpose("trade", None, "earn")]))["findings"], kind="crossed-trades")
+            self.assertEqual([(row["place"], row["item"], row["amount"], row["native"]["amount"], sorted(row["entries"])) for row in rows], wanted, (who, price))
+
     def hired(self, least, write, *purposes):
         books = Desk()
         write(books)
@@ -1362,7 +1474,7 @@ class Standard(Case):
         self.assertEqual(asked(page), {("overdue-promise", "contract-1", "9000", "all-we-promised", "13050"), ("overdue-promise", "contract-2", "4000", "all-we-promised", "13050")})
         self.assertEqual(asked(self.flows(books, rules(5))), set())
         books, rules = promises("closed")
-        self.assertEqual(asked(self.flows(books, rules(5))), {("closed-with-duties", None, "13050", "all-we-owe", "13050")})
+        self.assertEqual(asked(self.flows(books, rules(5))), {("closed-with-duties", None, "13050", "all-we-owe-and-promised", "13050")})
 
     def test_a_debt_with_a_new_name_is_as_old_as_before(self):
         books = Desk(20000)
