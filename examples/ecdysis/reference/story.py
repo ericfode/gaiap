@@ -139,16 +139,20 @@ class Story:
                     yield pair._replace(amount=amount, word=said)
 
     def helped(self, fact, made):
+        def sold(pair):
+            return pair.unit == "cr" and self.market(fact, pair) == (True, "sell")
         fills = [fill for fill in fact.fills if fill.own and fill.side == "sell"]
-        came = [pair for pair in made if pair.unit == "cr" and self.market(fact, pair) == (True, "sell")]
-        bonus, more = sum(fill.bonus for fill in fills), sum(pair.amount for pair in came) - sum(fill.worth for fill in fills)
+        bonus, more = sum(fill.bonus for fill in fills), sum(pair.amount for pair in made if sold(pair)) - sum(fill.worth for fill in fills)
         if fills and all(fill.worth for fill in fills) and more != bonus:
             self.notes["a sale brought another sum than its price, so a fee or a bonus of the Galactic Reserve may hide in it"] += 1
         if not bonus or more != bonus:
             return made
-        whole = next(pair for pair in came if pair.sink.held and pair.amount > bonus)
-        parts = [whole._replace(amount=whole.amount - bonus), whole._replace(amount=bonus, word="collect:support")]
-        return [part for pair in made for part in (parts if pair is whole else [pair])]
+        parts = []
+        for pair in made:
+            part = min(bonus, pair.amount) if sold(pair) and pair.sink.held else 0
+            bonus -= part
+            parts += [pair._replace(amount=amount, word=word) for amount, word in ((pair.amount - part, pair.word), (part, "collect:support")) if amount]
+        return parts
 
     def deal(self, fact, fill):
         return fill.party, fill.unit, fill.number if self.export.member(fill.party, fact.at) else None

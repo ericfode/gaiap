@@ -1084,6 +1084,21 @@ class Receipts(Books):
         self.assertEqual((unexplained(journal), classes(journal)), (
             {}, {"asset:cash": 51_200, "revenue:goods": -800, "revenue:support": -400, "equity:opening": -50_000}))
 
+    def test_a_bonus_may_be_larger_than_each_sum_that_was_seen(self):
+        for seen, price, bonus in ((300, 900), 2, 4), ((600, 600), 1, 8), ((1200,), 2, 4):
+            world = World(["pilot-1"], 50_000)
+            world.fact("pilot-1", "command", world.command("spacemolt", "buy", item_id="steel", quantity=4), [
+                ("expense:market_purchase", PAID, "cr", 400, "cash_realized"), (CARGO, "revenue:purchase_volume:steel", "item:steel", 4, "cash_realized")])
+            asked = world.ask("spacemolt/sell")
+            for amount in seen:
+                world.drift("pilot-1", amount)
+            world.held["item:steel", "hold:pilot-1"] -= 4
+            fill = {"counterparty": "vega", "price_each": price, "quantity": 4, "reserve_bonus": bonus, "subtotal": 4 * price, "source": "exchange"}
+            world.answer("pilot-1", asked, {**DEALS[2][1], "fills": [fill]}, "revenue:market_sale", "income", 1200)
+            journal, _ = self.closed(world)
+            self.assertEqual((unexplained(journal), classes(journal)), ({}, {
+                "asset:cash": 50_800, "revenue:goods": -400 * price, "revenue:support": -100 * bonus, "expense:goods": 400, "equity:opening": -50_000}))
+
     def test_a_late_answer_names_every_partner_and_what_each_one_traded(self):
         fills = [{"counterparty": party, "price_each": 3, "quantity": units, "subtotal": 3 * units, "source": "exchange"} for party, units in (("vega", 1), ("kestrel", 3))]
         for deal, kind, looks in (DEALS[0], "buy", ("with", "never")), (DEALS[2], "sell", ("with",)):
@@ -1698,6 +1713,16 @@ class Rules(Small):
             self.assertEqual(self.ends(world), {"asset:cash": 4100, "asset:plant": 900, "equity:opening": -5000})
             world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1"), [(PAID, plant, "cr", 300, "cash_realized")])
             self.assertEqual(self.ends(world), {"asset:cash": 4400, "expense:impairment": 900 - 300, "equity:opening": -5000})
+
+    def test_a_facility_that_is_torn_down_leaves_parts_without_a_price(self):
+        for built, lost in (700, {"expense:impairment": 700}), (0, {}):
+            world, plant = World(["pilot-1"], 5000), "asset:ppe:facilities:aurora"
+            if built:
+                world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_build", facility_id="smelter-1"), [(plant, PAID, "cr", built, "cash_realized")])
+            world.fact("pilot-1", "command", world.command("spacemolt_facility", "faction_dismantle", facility_id="smelter-1"), [
+                ("stock:lockbox:aurora:steel", "asset:ppe_materials:aurora:steel", "item:steel", 2, "cash_realized")])
+            self.assertEqual((self.ends(world), self.held()), ({"asset:cash": 5000 - built, **lost, "equity:opening": -5000}, {"steel aurora": 2}))
+            self.assertEqual(self.closed()[-1:], ["facility:smelter-1"] if built else [])
 
     def test_goods_may_go_from_one_lot_straight_into_another(self):
         world, waits = World(["pilot-1"], 5000), "stock:market_escrow:pilot-1:aurora:water"
@@ -2465,6 +2490,10 @@ class Fills(Books):
             world = self.full("pilot-1", water=5)
             self.read(world, "pilot-1", ("sell", *fill, "vega"), moves=self.moves("sell", "pilot-1", "water", 2, came))
             self.assertEqual((self.trades(world), self.notes()), ([("sell", "vega", [("water", "2")], came)], {self.HIDDEN: 1} if noted else {}))
+        for fills, came, noted in ([("vega", 2, 14, 1)], 2850, 1), ([], 2850, 0):
+            world = self.full("pilot-1", water=5)
+            world.fact("pilot-1", "command", world.command("spacemolt", "sell", item_id="water", quantity_sold=2, fills=self.fills(*fills)), self.moves("sell", "pilot-1", "water", 2, came))
+            self.assertEqual((self.trades(world), self.notes()), ([("sell", "vega" if fills else "", [("water", "2")], came)], {self.HIDDEN: 1} if noted else {}))
 
     def test_a_trade_between_own_pilots_is_one_move_that_keeps_its_price(self):
         for tax, first in itertools.product((0, 140), ("answer", "message")):
