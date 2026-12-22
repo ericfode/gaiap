@@ -2,9 +2,11 @@
  "journal": "journal.ndjson",
  "values": {
   "result/net": "1000",
-  "position/cash/closing": "50500",
+  "position/cash/closing": "53500",
+  "position/borrowings/closing": "3000",
   "notes/after-the-period|asset-lost|-|-/amount": "8000",
-  "notes/after-the-period|loan-repaid|-|-/amount": "2000",
+  "notes/after-the-period|loan-repaid|-|-/amount": "5000",
+  "notes/after-the-period|loan-repaid|-|-/count": "2",
   "notes/after-the-period|came-back|-|-/amount": "2100",
   "notes/after-the-period|went-back|-|-/amount": "3000",
   "notes/after-the-period|other|-|-/amount": "50",

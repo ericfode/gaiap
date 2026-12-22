@@ -29,12 +29,12 @@ KEYS = {
     "checks": ("id",), "lines": ("section", "line"), "measures": ("measure",), "parts": ("part",), "sales": ("item",), "margin": ("item",), "stock": ("item",),
     "within": ("part",), "members": ("member",), "lists": ("about",)}
 ONLY_THE_JOURNAL = re.compile("|".join((
-    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|lines/amount|merged|sinceMs)", r"friends/units", r"funds/lowest/\w+", r"liquidity/lowest/\w+",
-    r"lists/rules", r"notes/.*/(bought|count|goods/\w+|leadMs|method|oldestMs|parties)",
-    r"notes/(commitments|insurance-claims|count|known-later|seen-and-not-said|without-wear|high-limit)\|.*/(amount|of)",
-    r"notes/concentration\|revenue-by-place/(amount|of)", r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|sinceMs)",
-    r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before", r"position/evidenced", r"purposes/(ceiling|committed)",
-    r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"values/supply/used", r"checks/.*")))
+    r"period/knownByMs", r"prior/\w+", r"rules/.*", r"cash/evidenced", r"doubts/(amount|inputs/units|lines/amount|merged|shifts/low|sinceMs)", r"favors/unpriced/units", r"friends/(bought/(paid|units)|sold/units)",
+    r"(funds|liquidity)/lowest/\w+", r"lists/rules", r"notes/.*/(count|goods/\w+|leadMs|method|oldestMs|parties)",
+    r"notes/(admitted-late|after-the-period|commitments|count|exposure|high-limit|insurance-claims|known-later|other-purpose|seen-and-not-said|without-wear)\|.*/(amount|of)",
+    r"notes/(concentration\|revenue-by-place|prior-needs-restating\|verdict)/(amount|of)", r"notes/policy-change\|period-\w+/(amount|of|then|now)", r"notes/both-ways\|\w+/bought",
+    r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|sinceMs)", r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before",
+    r"purposes/(ceiling|committed)", r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"values/(asks|bids)/(depth|price)", r"checks/.*")))
 
 
 class Program:
@@ -344,6 +344,11 @@ def refusals(program):
         "a purpose twice": (twice("purposes", title="x", level="order", aim="earn", goals=[], revisions=[]), "ghost twice"),
         "a place twice": (twice("places", kind="station"), "ghost twice"), "a party twice": (changed(parties=2 * [{"id": "ghost", "kind": "self"}]), "ghost twice"),
         "a place inside itself": (changed(places=[{"id": "aurora", "parent": "borealis", "kind": "station"}, {"id": "borealis", "parent": "aurora", "kind": "station"}]), "contains itself"),
+        "one use twice": (changed(uses=[{"item": "ice", "place": None, "designation": what} for what in ("sale", "supply")]), "The policy lists the use of ice twice, as sale and as supply"),
+        "one goal twice": (changed(purposes=[{"id": "ghost", "parent": None, "title": "x", "level": "order", "aim": "earn", "revisions": [], "goals": [{"metric": "guests", "amount": n} for n in ("1", "2")]}]),
+                           "guests of ghost twice, as 1 and as 2"),
+        "evidence that stays fresh too long": (changed(limits={"freshMs": str(3 * DAY + 1), "reason": "slow lanes"}), "Evidence may not stay fresh for more than 3 days"),
+        "evidence that stays fresh for longer without a reason": (changed(limits={"freshMs": str(DAY + 1)}), "Evidence that stays fresh for more than a day needs a reason"),
         "a designation without a rule": (changed(uses=[{"item": "ice", "place": None, "designation": "gift"}]), "gift"),
         "a side without a rule": (changed(quotes=[{**quote, "side": "swap"}]), "swap"),
         "a kind of party without a rule": (changed(parties=[{"id": "vega", "kind": "friend"}]), "friend"),
@@ -389,17 +394,20 @@ def numbers(x, path=()):
         yield path
 
 
+def kind_of(doc, path):
+    words = [part for part in path if isinstance(part, str)]
+    more = {"notes": "{kind}|{side}", "friends": "{way}"}.get(path[0])
+    return "/".join([path[0], more.format(**doc[path[0]][path[1]]), *words[1:]] if more else words)
+
+
 def every_number_is_tied(program):
     kinds, seen, tried = set(), collections.Counter(), 0
-    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use", "public-bridge"):
+    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use", "public-bridge", "favors", "after-the-end"):
         journal, policy = case(name)
         doc = json.loads(program.close(program.save("journal.ndjson", journal), program.save("policy.json", policy)))
         assert program.check(doc)["holds"] == all(holds(doc).values()), name
         for path in numbers(doc):
-            words = [part for part in path if isinstance(part, str)]
-            if path[0] == "notes":
-                words.insert(1, "{kind}|{side}".format(**doc["notes"][path[1]]))
-            kind = "/".join(words)
+            kind = kind_of(doc, path)
             if ONLY_THE_JOURNAL.fullmatch(kind) or seen[name, kind] == 2:
                 continue
             seen[name, kind] += 1
@@ -467,6 +475,8 @@ def planted_mistakes(program):
         "a doubt that could turn an answer called small": ("uncounted-tank", hidden_doubt, "small-doubts-turn-nothing"),
         "a one-time item called repeatable": ("losses", lambda doc: find(doc, "performance/casualties").update(repeats=True), "result-equals-performance"),
         "a note left out": ("uncounted-tank", lambda doc: drop(doc["notes"], kind="count"), "notes-equal-lines"),
+        "a friend's low price left out": ("favors", lambda doc: doc["favors"].pop(0), "friends-face-the-price"),
+        "a row missing from the bridge to a counter": ("public-bridge", lambda doc: next(row for row in doc["public"] if row["bridge"])["bridge"].pop(), "public-totals-equal-lines"),
         "a stale price called fresh": ("purchase-and-sale", lambda doc: next(b for v in doc["values"] for b in v["bids"] + v["asks"] if b["stale"]).update(stale=False), "ages-fit-the-period")}
     for name, (where, plant, check) in table.items():
         journal, policy = case(where)

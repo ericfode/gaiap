@@ -32,8 +32,10 @@ pub struct Deal<'a> {
     gained: i128,
     lost: i128,
     above: i128,
-    seen: Vec<(usize, i128)>,
+    seen: Vec<Step>,
 }
+
+pub type Step = (usize, i128, i128);
 
 type Key = [u32; 6];
 
@@ -71,7 +73,7 @@ fn sales<'a>(f: &Frame<'a>, now: &View, out: &mut Deals<'a>) {
                     if !sold[cell] { continue; }
                     let key = key(f, f.head(cell), cell, f.cell(cell).at.item);
                     let at = f.cell(cell).at;
-                    out.entry(key).or_insert_with(|| Deal::new(f.dealing(cell), false, f.head(cell), [at.party, at.item, at.place, at.purpose])).seen.push((*link, -delta));
+                    out.entry(key).or_insert_with(|| Deal::new(f.dealing(cell), false, f.head(cell), [at.party, at.item, at.place, at.purpose])).seen.push((*link, -delta, 0));
                     pieces.entry(key).or_insert((0, 0)).0 -= delta;
                 }
             }
@@ -81,7 +83,9 @@ fn sales<'a>(f: &Frame<'a>, now: &View, out: &mut Deals<'a>) {
                 for (cell, delta) in ends(m) {
                     if f.class(cell).code != "out:sold" { continue; }
                     let Some(item) = real(f, cell) else { continue };
-                    if let Some(piece) = pieces.get_mut(&key(f, sales, cell, item)) { piece.1 += delta; }
+                    let key = key(f, sales, cell, item);
+                    if let Some(piece) = pieces.get_mut(&key) { piece.1 += delta; }
+                    if let Some(deal) = out.get_mut(&key).filter(|_| pieces.contains_key(&key)) { deal.seen.push((*link, 0, delta)); }
                 }
             }
         }
@@ -103,8 +107,9 @@ fn assets<'a>(f: &Frame<'a>, links: &[usize], out: &mut Deals<'a>, pieces: &mut 
             let Some((cell, sign)) = handed(f, m.from, m.to) else { continue };
             let (at, item) = (f.cell(cell).at, real(f, cell).unwrap_or(f.cell(cell).at.item));
             let key = key(f, plant, cell, item);
-            out.entry(key).or_insert_with(|| Deal::new(f.party(at.party), false, plant, [at.party, item, at.place, at.purpose]));
-            pieces.entry(key).or_insert((0, 0)).1 += sign * m.amount as i128;
+            let units = sign * m.amount as i128;
+            out.entry(key).or_insert_with(|| Deal::new(f.party(at.party), false, plant, [at.party, item, at.place, at.purpose])).seen.push((*link, 0, units));
+            pieces.entry(key).or_insert((0, 0)).1 += units;
             gone.insert(name(item, at.lot), key);
         }
     }
@@ -115,7 +120,7 @@ fn assets<'a>(f: &Frame<'a>, links: &[usize], out: &mut Deals<'a>, pieces: &mut 
                 if !(f.class(cell).line == "plant" || f.class(cell).code == "revenue:gain") || f.class(other).line == "plant" || earning(f.class(other)) { continue; }
                 let Some(key) = gone.get(&name(f.cell(cell).at.item, f.cell(cell).at.lot)) else { continue };
                 if let Some(piece) = pieces.get_mut(key) { piece.0 -= delta; }
-                if let Some(deal) = out.get_mut(key) { deal.seen.push((*link, -delta)); }
+                if let Some(deal) = out.get_mut(key) { deal.seen.push((*link, -delta, 0)); }
             }
         }
     }
@@ -134,7 +139,7 @@ fn services<'a>(f: &Frame<'a>, now: &View, out: &mut Deals<'a>) {
                 key[0] = 1;
                 let deal = out.entry(key).or_insert_with(|| Deal::new(f.dealing(cell), true, f.head(cell), [own.party, own.item, own.place, own.purpose]));
                 deal.paid += delta;
-                deal.seen.push((at, delta));
+                deal.seen.push((at, delta, 0));
             }
         }
     }
@@ -156,19 +161,21 @@ fn key(f: &Frame, line: usize, cell: usize, item: Sym) -> Key {
 }
 
 pub fn rows(f: &Frame, deals: &[Deal]) -> Vec<J> {
-    let mut lines: BTreeMap<(usize, Key), (&Deal, [i128; 8], Vec<(usize, i128)>)> = BTreeMap::new();
+    let mut lines: BTreeMap<(usize, Key), (&Deal, [i128; 8], BTreeMap<usize, [i128; 2]>)> = BTreeMap::new();
     for deal in deals {
         let kind = KINDS.iter().position(|kind| *kind == deal.kind).unwrap_or(KINDS.len());
         let party = if deal.kind == UNKNOWN { 0 } else { f.rank(deal.party) };
-        let row = lines.entry((kind, [deal.bought as u32, deal.line as u32, party, f.rank(deal.item), f.rank(deal.place), f.rank(deal.purpose)])).or_insert((deal, [0; 8], Vec::new()));
+        let row = lines.entry((kind, [deal.bought as u32, deal.line as u32, party, f.rank(deal.item), f.rank(deal.place), f.rank(deal.purpose)])).or_insert((deal, [0; 8], BTreeMap::new()));
         for (sum, part) in row.1.iter_mut().zip([deal.units, deal.paid, deal.priced, deal.compared, deal.independent, deal.gained, deal.lost, deal.above()]) { *sum += part; }
-        row.2.extend(deal.seen.iter().copied());
+        for (at, money, units) in &deal.seen {
+            let step = row.2.entry(*at).or_insert([0; 2]);
+            *step = [step[0] + *money, step[1] + *units];
+        }
     }
     let mut out = Vec::new();
-    for (deal, [units, paid, priced, compared, independent, gained, lost, above], mut seen) in lines.into_values() {
+    for (deal, [units, paid, priced, compared, independent, gained, lost, above], seen) in lines.into_values() {
         let mut trail = Trail::new();
-        seen.sort_by_key(|x| x.0);
-        for (at, amount) in seen { trail.add(at, amount, f.refs); }
+        for (at, step) in seen { trail.add(at, step[0].abs() + step[1].abs(), f.refs); }
         if trail.total() == 0 { continue; }
         let goods = matches!(CHART[deal.line].line, "sales" | "stock" | "plant");
         let told = |amount: i128, known: bool| if known { big(amount) } else { J::Null };

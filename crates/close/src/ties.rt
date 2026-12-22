@@ -560,6 +560,9 @@ fn paid<'a>(doc: &'a J, check: &mut Check) -> R<Ties<'a>> {
         let (known, independent, gained, lost) = (priced.unwrap_or(0), maybe(row, "independent")?, maybe(row, "gained")?, maybe(row, "lost")?);
         let faced = [independent, gained, lost].iter().all(|x| x.is_some() == (known > 0)) && [units, compared].iter().all(|x| x.is_some() == priced.is_some());
         check.same(&format!("{own}:priced"), yes(faced && known >= 0 && known <= units.unwrap_or(0) && (known > 0 || compared.unwrap_or(0) == 0)), 1);
+        if let (Some(units), Some(priced), true) = (units, priced, kind != "unknown" && num(row, "count")? == 1) {
+            if units > 0 { check.same(&format!("{own}:compared"), compared.unwrap_or(0), share(got, priced, units)); }
+        }
         let (better, worse) = (gained.unwrap_or(0), lost.unwrap_or(0));
         let gap = compared.unwrap_or(0) - independent.unwrap_or(0);
         check.same(&format!("{own}:difference"), better - worse, if sold { gap } else { -gap });
@@ -700,6 +703,8 @@ fn columns(doc: &J) -> R<Check> {
         check.same(&format!("{side}:claims"), whole("asset"), whole("liability") + whole("equity"));
         check.same(&format!("{side}:net"), num(result, "net")?, whole("revenue") - whole("expense"));
         check.same(&format!("{side}:repeatable-and-once"), num(result, "net")?, num(result, "repeatable")? + num(result, "once")?);
+        let friends = result.at("friends")?;
+        if let Some(rest) = maybe(result, "withoutFriends")? { check.same(&format!("{side}:without-friends"), rest, num(result, "net")? - num(friends, "deals")? - num(friends, "favors")?); }
         let mut rolled = num(cash, "opening")?;
         for (_, name) in ACTIVITIES {
             let mut flows = 0;

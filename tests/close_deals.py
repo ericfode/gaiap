@@ -25,6 +25,13 @@ def upto(amount, units, whole):
     return amount if units == whole else share(amount, units, whole)
 
 
+def both(steps):
+    sums = collections.defaultdict(lambda: [0, 0])
+    for e, money, units in steps:
+        sums[e] = [sums[e][0] + money, sums[e][1] + units]
+    return followed((e, abs(money) + abs(units)) for e, (money, units) in sums.items())
+
+
 class Offers:
     def __init__(self, close, side, known):
         self.fresh, self.way = close.fresh, -1 if side == "bid" else 1
@@ -129,11 +136,11 @@ class Deals:
             for x, _, c, d, other in parts:
                 if self.odd(c, SALES):
                     key = ("sold", head(c), c.party, c.item, c.place, c.purpose)
-                    self.row(out, key).trail.append((x, -d))
+                    self.row(out, key).trail.append((x, -d, 0))
                     pieces.setdefault(key, [0, 0])[0] -= d
                 if self.handed(c, other):
                     key = ("sold", plant, c.party, good(c.unit)[0], c.place, c.purpose)
-                    self.row(out, key)
+                    self.row(out, key).trail.append((x, 0, d))
                     pieces.setdefault(key, [0, 0])[1] += d
                     ships[(c.lot, "" if c.lot else key[3])] = key
             for x, _, c, d, other in parts:
@@ -141,10 +148,11 @@ class Deals:
                     key = ("sold", head_of("sales", "revenue"), c.party, good(c.unit)[0], c.place, c.purpose)
                     if key in pieces:
                         pieces[key][1] += d
+                        out[key].trail.append((x, 0, d))
                 key = ships.get((c.lot, "" if c.lot else c.item))
                 if key and (of(c).line == "plant" or of(c).code == "revenue:gain") and of(other).line != "plant" and not earning(other):
                     pieces[key][0] -= d
-                    self.row(out, key).trail.append((x, -d))
+                    self.row(out, key).trail.append((x, -d, 0))
             for key in sorted(pieces):
                 paid, units = pieces[key]
                 out[key].book(paid, units, *(bids.take(key[3], e.effective, units, key[4]) if units > 0 else (0, 0)))
@@ -155,7 +163,7 @@ class Deals:
             if self.odd(c, SERVED) and (of(other).code in SERVED or settles(other)):
                 row = self.row(out, ("bought", head(c), c.party, c.item, c.place, c.purpose))
                 row.paid += d
-                row.trail.append((e, d))
+                row.trail.append((e, d, 0))
 
     @functools.lru_cache(None)
     def purchases(self, look):
@@ -171,13 +179,14 @@ class Deals:
                 if came(c):
                     item = good(c.unit)[0]
                     rows[(item, c.party, c.place, c.purpose)] -= d
+                    trails[item].append((x, 0, -d))
                     if d < 0 and of(other).element == "held":
                         arrivals[item].append((x, i, -d))
                         plant |= {item} if of(other).code == "held:service" else set()
                 inside = lambda c: of(c).line in ("stock", "plant")
                 if inside(c) and not earning(other) and not (inside(other) and other.item == c.item):
                     paid[c.item] += d
-                    trails[c.item].append((x, d))
+                    trails[c.item].append((x, d, 0))
             whole = collections.Counter()
             for (item, *_), units in rows.items():
                 whole[item] += units
@@ -247,7 +256,7 @@ class Deals:
         out = []
         for (kind, bought, line, party, item, place, purpose), deals in sorted(rows.items(), key=lambda row: row[0]):
             total = lambda key: sum(getattr(deal, key) for deal in deals)
-            trail, goods, priced = followed(part for deal in deals for part in deal.trail), CHART[line].line in ("sales", "stock", "plant"), total("priced") != 0
+            trail, goods, priced = both(part for deal in deals for part in deal.trail), CHART[line].line in ("sales", "stock", "plant"), total("priced") != 0
             if trail["count"] != "0":
                 gained, lost = (sum(deal.prices()[i] for deal in deals) for i in (0, 1))
                 out.append({"kind": KINDS[kind], "way": "bought" if bought else "sold", "party": word(party), "line": CHART[line].line, "item": word(item), "place": word(place),

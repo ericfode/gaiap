@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::Sym;
 use crate::frame::{Frame, UNKNOWN, earning, ends, good};
+use crate::friends::Step;
 use crate::goods::SERVICE;
 use crate::offers::Offers;
 use crate::values::{part, share};
@@ -20,14 +21,14 @@ pub struct Purchase<'a> {
     pub fair: i128,
     pub here: bool,
     pub arrivals: Vec<(usize, usize, i128)>,
-    pub seen: Vec<(usize, i128)>,
+    pub seen: Vec<Step>,
 }
 
 struct Lines {
     plant: bool,
     units: i128,
     arrivals: Vec<(usize, usize, i128)>,
-    seen: Vec<(usize, i128)>,
+    seen: Vec<Step>,
 }
 
 struct Basket<'a> {
@@ -76,6 +77,7 @@ impl<'a> Basket<'a> {
                     let item = bought(f, cell).unwrap_or("");
                     let line = self.line(item);
                     line.units -= delta;
+                    line.seen.push((link, 0, -delta));
                     if delta < 0 && f.class(other).element == Element::Held {
                         line.arrivals.push((link, index, -delta));
                         line.plant = line.plant || f.class(other).code == SERVICE;
@@ -83,7 +85,7 @@ impl<'a> Basket<'a> {
                     self.rows.entry((item, [f.rank(own.party), f.rank(own.place), f.rank(own.purpose)])).or_insert(([own.party, own.place, own.purpose], 0)).1 -= delta;
                 }
                 if !thing(f, cell) || earning(f.class(other)) || thing(f, other) && f.cell(other).at.item == own.item { continue; }
-                self.line(f.text(own.item)).seen.push((link, delta));
+                self.line(f.text(own.item)).seen.push((link, delta, 0));
             }
         }
     }

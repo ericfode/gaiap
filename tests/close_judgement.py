@@ -319,7 +319,7 @@ class Judged(Lists, Deals, Close):
                 for v in self.paying(purpose, place):
                     about(party).push(v, -deal.above(), 0)
                 about(party).touch(line_at("disposal-gains") if CHART[at].line == "plant" else at, deal.above())
-                about(party).saw(*(e for e, _ in deal.trail))
+                about(party).saw(*(e for e, *_ in deal.trail))
         for d in groups.values():
             d.amount = max([abs(x) for v, s in d.shifts.items() if v in self.board for x in s] + [*d.lines.values()], default=0)
         return [groups[party] for party in sorted(groups)]

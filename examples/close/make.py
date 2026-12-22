@@ -1201,7 +1201,18 @@ def favors():
         "friends/related|pilot-5|stock|crate|bought/priced": 4, "friends/related|pilot-5|stock|crate|bought/compared": 400, "friends/related|pilot-5|stock|crate|bought/independent": 2400,
         "friends/related|pilot-5|stock|crate|bought/gained": 2000, "favors/sold|gas|aurora|tap-alone/amount": 0, "favors/sold|gas|aurora|tap-alone/unpriced/0/units": 10,
         "favors/sold|crate|aurora|tap-half/amount": 1000, "favors/sold|crate|aurora|tap-half/unpriced/0/units": 3, "places/aurora/friendly": None, "purposes/tap-half/friendly": None}
-    return [("", books, rules, expect), ("no-price", blind, half, open_end)]
+    tank = lambda key, time, item, units, price, party: entry(key, "buy", time, [mv(price, "cr", purse, f"asset:stock item={item}"), mv(units, f"item:{item}", "in:bought", "held:free")], place="aurora", party=party)
+    shared = [entry("open", "open", 0, cash(100000)), tank("tank-1", DAY, "water", 6, 600, "pilot-5"), tank("tank-2", DAY + 12 * HOUR, "water", 6, 600, "pilot-5"),
+              tank("tank-3", DAY, "water", 8, 800, "stray"), tank("crate-1", DAY, "ice", 5, 500, "pilot-5"),
+              count("count-cash", 7, 97500, "cr", "treasury"), count("count-water", 7, 20, "item:water", "aurora"), count("count-ice", 7, 5, "item:ice", "aurora")]
+    eight = policy(7 * DAY, places=PLACES, parties=parties, quotes=[ask("water", 200, 8), quote("ice", "borealis", "ask", 300, 50, 3)])
+    row, other, late = "friends/related|pilot-5|stock|water|bought/", "friends/unknown|-|stock|water|bought/", "friends/related|pilot-5|stock|ice|bought/"
+    once = {
+        "status": "closed", "position/stock/closing": 2500, "result/net": 0, "result/friends/favors": 0, "result/withoutFriends": 0, "verdicts/without-friends/answer": "even",
+        row + "units": 12, row + "paid": 1200, row + "priced": 6 + 2, row + "compared": 600 + 200, row + "independent": 8 * 200, row + "gained": 800, row + "lost": 0, row + "count": 2,
+        other + "units": 8, other + "priced": 8, other + "independent": 8 * 200, other + "gained": 800, late + "units": 5, late + "priced": 0, late + "independent": None, late + "gained": None,
+        "parties/pilot-5/gained": 800, "parties/pilot-5/lost": 0}
+    return [("", books, rules, expect), ("no-price", blind, half, open_end), ("one-ask", shared, eight, once)]
 
 
 @case
@@ -1213,18 +1224,20 @@ def after_the_end():
     buy = lambda key, day, item, units, price, party, **more: entry(key, "buy", day * DAY, [
         mv(price, "cr", purse, f"asset:stock item={item}"), mv(units, f"item:{item}", "in:bought", "held:free")], place="aurora", party=party, **more)
     books = [
-        entry("open", "open", 0, cash(50000) + stock("plate", 10, 2500, "aurora") + [mv(2000, "cr", "equity:opening", "asset:lent lot=note-1 party=kestrel")] + [
+        entry("open", "open", 0, cash(50000) + stock("plate", 10, 2500, "aurora") + [mv(2000, "cr", "equity:opening", "asset:lent lot=note-1 party=kestrel"),
+                                                                                       mv(3000, "cr", "liability:borrowed lot=note-2 party=vega", "asset:cash place=treasury")] + [
             mv(8000, "cr", "equity:opening", f"asset:plant item=hauler {ship} place=aurora"), mv(1, "item:hauler", "in:opening place=aurora", f"held:service {ship} place=aurora")]),
         trade("sold", 2, "plate", 4, 2000, 1000, "vega"), buy("bought", 3, "crate", 5, 1500, "kestrel"),
         entry("raid", "lose", 8 * DAY, [mv(8000, "cr", f"asset:plant item=hauler {ship}", f"expense:loss:raid item=hauler {ship}"), mv(1, "item:hauler", f"held:service {ship}", f"out:lost {ship}")], place="aurora"),
         entry("repaid", "receive", 8 * DAY, [mv(2000, "cr", "asset:lent lot=note-1 party=kestrel", purse)]),
+        entry("paid-back", "pay", 8 * DAY, [mv(3000, "cr", purse, "liability:borrowed lot=note-2 party=vega")]),
         buy("bought-back", 8, "plate", 4, 2100, "vega"), trade("sold-back", 8, "crate", 5, 1500, 1500, "kestrel"),
         entry("meal", "pay", 8 * DAY, [mv(50, "cr", purse, "expense:supplies")], place="aurora"),
         entry("late", "pay", 8 * DAY, [mv(70, "cr", purse, "expense:supplies")], known=10 * DAY, place="aurora")]
     rules = policy(7 * DAY, known=9 * DAY, places=PLACES, parties=PARTIES)
     expect = {
-        "result/net": 2000 - 1000, "position/cash/closing": 50000 + 2000 - 1500,
-        "notes/after-the-period|asset-lost|-|-/amount": 8000, "notes/after-the-period|loan-repaid|-|-/amount": 2000, "notes/after-the-period|came-back|-|-/amount": 2100,
+        "result/net": 2000 - 1000, "position/cash/closing": 50000 + 3000 + 2000 - 1500, "position/borrowings/closing": 3000,
+        "notes/after-the-period|asset-lost|-|-/amount": 8000, "notes/after-the-period|loan-repaid|-|-/amount": 2000 + 3000, "notes/after-the-period|loan-repaid|-|-/count": 2, "notes/after-the-period|came-back|-|-/amount": 2100,
         "notes/after-the-period|went-back|-|-/amount": 1500 + 1500, "notes/after-the-period|other|-|-/amount": 50, "notes/after-the-period|other|-|-/count": 1,
         "notes/known-later|-|-|-/amount": 70, "notes/round-trip|undone-after-the-end|-|vega/amount": 4, "notes/round-trip|undone-after-the-end|-|vega/change": 1000 - 2000}
     return [("", books, rules, expect)]

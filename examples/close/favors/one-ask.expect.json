@@ -1,0 +1,29 @@
+{
+ "journal": "one-ask.journal.ndjson",
+ "values": {
+  "status": "closed",
+  "position/stock/closing": "2500",
+  "result/net": "0",
+  "result/friends/favors": "0",
+  "result/withoutFriends": "0",
+  "verdicts/without-friends/answer": "even",
+  "friends/related|pilot-5|stock|water|bought/units": "12",
+  "friends/related|pilot-5|stock|water|bought/paid": "1200",
+  "friends/related|pilot-5|stock|water|bought/priced": "8",
+  "friends/related|pilot-5|stock|water|bought/compared": "800",
+  "friends/related|pilot-5|stock|water|bought/independent": "1600",
+  "friends/related|pilot-5|stock|water|bought/gained": "800",
+  "friends/related|pilot-5|stock|water|bought/lost": "0",
+  "friends/related|pilot-5|stock|water|bought/count": "2",
+  "friends/unknown|-|stock|water|bought/units": "8",
+  "friends/unknown|-|stock|water|bought/priced": "8",
+  "friends/unknown|-|stock|water|bought/independent": "1600",
+  "friends/unknown|-|stock|water|bought/gained": "800",
+  "friends/related|pilot-5|stock|ice|bought/units": "5",
+  "friends/related|pilot-5|stock|ice|bought/priced": "0",
+  "friends/related|pilot-5|stock|ice|bought/independent": null,
+  "friends/related|pilot-5|stock|ice|bought/gained": null,
+  "parties/pilot-5/gained": "800",
+  "parties/pilot-5/lost": "0"
+ }
+}
