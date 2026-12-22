@@ -102,18 +102,33 @@ globalThis.G ??= {}
   }
 
   const total = (job, wanted) => sum(steps(job).filter(step => wanted(step.total)), step => step.total)
+  const booked = jobs.map(job => {
+    const out = -total(job, x => x < 0), back = total(job, x => x > 0), wrecks = sum(job.lost, loss => loss.value)
+    return { ...job, out, back, wrecks, net: back - out - wrecks }
+  })
+  const unexplained = 121845
+  const room = [
+    { job: 'exchange', ships: 24, each: 88000 },
+    { job: 'freight', ships: 40, each: 39000 },
+  ]
+  const close = ['outer', 'vega']
+  const result = sum(booked, job => job.net) - unexplained
+  const byKind = Object.groupBy(booked.flatMap(steps), step => step.kind)
 
   G.lantern = {
     name: 'Lantern',
-    ships: 312,
-    jobs: jobs.map(job => ({ ...job, out: -total(job, x => x < 0), back: total(job, x => x > 0), wrecks: sum(job.lost, loss => loss.value) })),
-    unexplained: 121845,
+    ships: sum(booked, job => job.ships),
+    jobs: booked,
+    unexplained,
+    result,
+    kinds: { ...Object.fromEntries(Object.entries(byKind).map(([kind, list]) => [kind, sum(list, step => step.total)])), ships: -sum(booked, job => job.wrecks) },
     supply: { from: 'ice', to: 'guests', item: 'water', units: 2850, price: 840 },
     escort: { now: { freight: 128, exchange: 84 }, next: { outer: 138, exchange: 74 } },
-    room: [
-      { job: 'exchange', ships: 24, each: 88000 },
-      { job: 'freight', ships: 40, each: 39000 },
-    ],
+    room,
+    close,
+    pushed: result - sum(booked.filter(job => close.includes(job.id)), job => job.net) + sum(room, spot => spot.ships * spot.each),
+    wallet: { opening: 11388960, laps: [1760000, 830000, 1830000, 2610000, 2130000, result], floor: 12000000 },
+    goal: { name: 'Second Foundry', price: 48000000 },
   }
   G.steps = steps
   G.trips = week

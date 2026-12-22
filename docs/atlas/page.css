@@ -13,6 +13,23 @@
 .lead > p { font-size: 18px; margin: 10px 0 clamp(12px, 1.6vw, 20px) }
 .how { padding: clamp(36px, 5vw, 72px) var(--side) clamp(20px, 3vw, 40px) }
 
+.doors { padding: 0 var(--side) clamp(36px, 5vw, 72px); --gap: clamp(16px, 2.4vw, 32px); --line: var(--build) }
+.doors ol { list-style: none; margin: clamp(18px, 2vw, 28px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(32px, 3.4vw, 48px) var(--gap) }
+.doors li { position: relative; display: grid }
+.doors li::before { content: ""; position: absolute; left: 8px; right: calc(var(--gap) * -1); top: 9px; height: 8px; background: var(--build) }
+.doors li:last-child::before { right: calc(100% - 18px) }
+.doors a { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding-top: 38px; text-decoration: none; border-radius: 4px }
+.doors a::before { content: ""; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 26px; height: 26px; border: 5px solid var(--ink); border-radius: 50%; background: var(--ground); transition: scale 0.15s }
+.doors a:hover::before { background: var(--ink); scale: 1.12 }
+.doors h3 { font-size: clamp(18px, 1.7vw, 22px); line-height: 1.12 }
+.doors a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+.doors svg[data-peek] { width: 100%; aspect-ratio: 2; align-self: center }
+.chip { display: grid; grid-template-columns: auto 1fr; gap: 1px 11px; align-items: center; padding: 13px 14px 9px; background: var(--sign); color: var(--sign-ink); border-radius: 4px; box-shadow: inset 0 5px 0 var(--sign), inset 0 7px 0 var(--sign-ink) }
+.chip strong { font-size: clamp(21px, 2vw, 27px); font-weight: 800; line-height: 1.05; white-space: nowrap }
+.chip span { grid-column: 2; font-size: 15px; font-weight: 500; line-height: 1.25 }
+.chip[data-state="short"] .loop { color: #ff6a61 }
+.chip[data-state="funded"] .loop, .chip[data-state="grown"] .loop { color: #37d394 }
+
 .film { position: relative; background: #0d1015 }
 .film video { display: block; width: 100%; height: min(56.25vw, calc(100svh - 60px)); object-fit: cover; background: #0d1015 }
 .film video[controls] { object-fit: contain }
@@ -30,6 +47,7 @@
 .rail, .strip { --tone: var(--ink); --edge: var(--tone) }
 [data-tone="goods"] { --tone: var(--goods); --edge: var(--goods-edge) }
 [data-tone="trade"] { --tone: var(--trade) }
+[data-tone="build"] { --tone: var(--build) }
 [data-tone="fund"] { --tone: var(--fund) }
 [data-tone="short"] { --tone: var(--short) }
 [data-tone="soft"] { --tone: var(--soft) }
@@ -45,20 +63,26 @@
 .stop { padding: 0 var(--side) clamp(40px, 5vw, 72px) }
 .stop h1 { font-size: clamp(30px, 4vw, 48px); margin: clamp(18px, 2.6vw, 34px) 0 clamp(18px, 2.4vw, 30px) }
 .strip { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); padding-top: 18px }
-.strip strong { flex: none; font-size: 18px; font-weight: 700 }
 .strip ol { flex: 1; display: flex; max-width: 720px }
 .strip li { position: relative; flex: 1 1 0; max-width: 110px }
 .strip li:last-child { flex: none }
 .strip li:not(:last-child)::before { content: ""; position: absolute; left: 22px; right: -22px; top: 18px; height: 8px; background: var(--tone); box-shadow: 0 1px 0 var(--edge), 0 -1px 0 var(--edge) }
-.strip a { position: relative; display: grid; place-items: center; width: 44px; height: 44px }
+.strip li a { position: relative; display: grid; place-items: center; width: 44px; height: 44px }
 .strip i { width: 20px; height: 20px; border-radius: 50%; border: 4.5px solid var(--ink); background: var(--ground) }
-.strip a:hover i { background: var(--ink) }
+.strip li a:hover i { background: var(--ink) }
 .strip [aria-current] i { width: 36px; height: 22px; border-radius: 6px; border: 4px solid var(--ink); background: var(--ink); outline: 3px solid var(--ground); box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 20px var(--ground); view-transition-name: here }
 
+.strip[data-named] ol { max-width: 760px; margin-inline-start: auto }
+.strip[data-named] li, .strip[data-named] li:last-child { flex: 1 1 0; max-width: none }
+.strip[data-named] li:not(:last-child)::before { left: 50%; right: -50% }
+.strip[data-named] li a { width: auto; height: auto; min-height: 60px; align-content: start; justify-items: center; padding-top: 12px; gap: 5px; font-size: 15px; font-weight: 600; line-height: 1.2; text-decoration: none }
+.strip[data-named] a:hover span { text-decoration: underline }
+.strip[data-named] [aria-current] span { font-weight: 800 }
+
 .week { display: flex; align-items: stretch; gap: clamp(12px, 2.4vw, 32px); padding-top: 14px }
-.week .back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 18px; font-weight: 700; text-decoration: none; position: relative }
-.week .back::before { content: ""; position: absolute; left: 0; top: 14px; width: 18px; height: 18px; background: currentColor; clip-path: polygon(100% 41%, 34% 41%, 60% 12%, 42% 0, 0 50%, 42% 100%, 60% 88%, 34% 59%, 100% 59%) }
-.week .back:hover, .week li a:hover span { text-decoration: underline }
+.back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 18px; font-weight: 700; text-decoration: none; position: relative }
+.back::before { content: ""; position: absolute; left: 0; top: 14px; width: 18px; height: 18px; background: currentColor; clip-path: polygon(100% 41%, 34% 41%, 60% 12%, 42% 0, 0 50%, 42% 100%, 60% 88%, 34% 59%, 100% 59%) }
+.back:hover, .week li a:hover span { text-decoration: underline }
 .week ol { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; list-style: none; margin: 0; padding: 0; max-width: 900px; margin-inline-start: auto }
 .week li a { display: grid; gap: 4px; justify-items: center; padding: 4px 2px 6px; text-decoration: none; font-size: 15px; border-radius: 4px }
 .week i { position: relative; display: block; width: 100%; height: 62px }
@@ -76,9 +100,18 @@
 .next::after { content: ""; position: absolute; right: 28px; top: calc(50% + 5px); width: 34px; height: 34px; translate: 0 -50%; background: currentColor; clip-path: polygon(0 41%, 66% 41%, 40% 12%, 58% 0, 100% 50%, 58% 100%, 40% 88%, 66% 59%, 0 59%); transition: translate 0.18s }
 .next:hover::after { translate: 8px -50% }
 
+@media (min-width: 901px) { .doors li:nth-child(4)::before { right: 0 } }
+@media (max-width: 900px) {
+  .doors ol { grid-template-columns: 1fr 1fr }
+  .doors li:nth-child(2n):not(:last-child)::before { right: 0 }
+}
 @media (max-width: 640px) {
+  .chip { padding: 12px 10px 8px; column-gap: 8px }
+  .chip span { grid-column: 1 / -1 }
   .bar nav a:first-child { display: none }
   .strip { display: grid; gap: 0; padding-top: 12px }
+  .strip[data-named] ol { width: 100%; margin: 0 }
+  .strip[data-named] li a { font-size: 14px }
   .week { gap: 14px }
   .week .back { width: 44px; padding: 0; overflow: hidden; color: transparent }
   .week .back::before { left: 8px; top: 12px; width: 22px; height: 22px; background: var(--ink) }

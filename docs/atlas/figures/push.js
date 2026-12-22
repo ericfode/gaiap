@@ -2,13 +2,9 @@
   const { G } = globalThis
   const { h, cr, num, clamp, lantern: L } = G
 
-  const net = job => job.back - job.out - job.wrecks
-  const jobs = Object.fromEntries(L.jobs.map(job => [job.id, { ...job, net: net(job) }]))
+  const jobs = Object.fromEntries(L.jobs.map(job => [job.id, job]))
   const water = L.supply.units * L.supply.price
-  const week = G.sum(L.jobs, net) - L.unexplained
-  const shut = ['outer', 'vega']
-  const added = G.sum(L.room, room => room.ships * room.each)
-  const pushed = week - G.sum(shut, id => jobs[id].net) + added
+  const { result: week, close: shut, pushed } = L
   const sent = G.sum(L.room, room => room.ships)
   const fed = { ice: jobs.ice.net + water, guests: jobs.guests.net - water }
 
@@ -248,7 +244,7 @@
     { say: 'The wallet is up. That one number is all it can tell you.', sign: { state: 'unknown', word: 'Good week?', figure: cr(G.snap(week, 100)), note: 'You cannot steer by one number.' } },
     { say: 'Every bar is one ship: how tall, what it brought home. Outer run lost nearly everything Exchange earned.', sign: { state: 'short', word: 'Outer run', figure: cr(G.snap(jobs.outer.net, 100)), note: 'Fuel, repairs and two lost ships cost more than it sold.' } },
     { say: 'Deep ice looked like a loss because it hands its water to Guests. Priced at what Guests would pay a stranger, it earns its keep. The total does not move.', sign: { state: 'holds', word: 'Keep Deep ice', figure: cr(G.snap(fed.ice, 100)), note: 'Cut it and Guests has to buy water.' } },
-    { say: `Close Outer run and Vega. Send ${sent} ships to where buyers still wait. Pale bars are projected.`, sign: { state: 'grown', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `${(pushed / week).toFixed(1)} times this week’s result.` } },
+    { say: `Close Outer run and Vega. Send ${sent} ships to where buyers still wait. Pale bars are projected.`, sign: { state: 'funded', word: 'Same ships', figure: cr(G.snap(pushed, 100)), note: `Projected, ${(pushed / week).toFixed(1)} times this week’s result.` } },
   ]
 
   G.figure('push', {
@@ -282,8 +278,8 @@
     table: () => ({
       head: ['', 'Ships', 'Went out', 'Came back', 'Ships lost', 'Result', 'With water priced', 'Per ship'],
       rows: L.jobs.map(job => {
-        const value = fed[job.id] ?? net(job)
-        return [job.name, job.ships, cr(job.out), cr(job.back), cr(job.wrecks), cr(net(job)), cr(value), cr(G.snap(value / job.ships, 100))]
+        const value = fed[job.id] ?? job.net
+        return [job.name, job.ships, cr(job.out), cr(job.back), cr(job.wrecks), cr(job.net), cr(value), cr(G.snap(value / job.ships, 100))]
       }).concat([['Unexplained', '', '', '', '', cr(-L.unexplained), cr(-L.unexplained), ''], ['Week', L.ships, '', '', '', cr(week), cr(week), cr(G.snap(week / L.ships, 100))]]),
     }),
   })

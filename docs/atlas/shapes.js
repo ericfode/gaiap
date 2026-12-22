@@ -77,7 +77,7 @@ globalThis.G ??= {}
       : [a, [ax, by - sy * c], [ax + sx * c, by], b]
   }
 
-  const hooks = ({ k, tap, grab, tip, label, now, low, high }) => [
+  const hooks = ({ k, tap, grab, tip, label, now, low, high }) => G.bare ? k && h` data-k="${k}"` : [
     k && h` data-k="${k}"`,
     tap && h` data-tap="${tap}" role="button" tabindex="0"`,
     grab && h` data-grab="${grab}" role="slider" tabindex="0"${now != null && h` aria-valuenow="${now}" aria-valuemin="${low}" aria-valuemax="${high}"`}`,
@@ -88,10 +88,11 @@ globalThis.G ??= {}
 
   G.group = (body, o = {}) => h`<g${hooks(o)}${o.x != null && h` transform="translate(${o.x} ${o.y ?? 0})"`}${o.fade != null && h` opacity="${o.fade}"`}>${body}</g>`
 
-  G.fit = (variants, room, size = 15, weight = 500) => [variants].flat().find(text => text != null && G.width(text, size, weight) <= room)
+  const longest = (text, size, weight) => Math.max(...String(text).split('\n').map(line => G.width(line, size, weight)))
+  G.fit = (variants, room, size = 15, weight = 500) => [variants].flat().find(text => text != null && longest(text, size, weight) <= room)
 
   G.text = (x, y, text, { size = 15, weight = 500, at = 'start', tone = 'ink', mid = false, wrap = 0, lead = 1.25, room = Infinity, fade, halo, k, mono } = {}) => {
-    const chosen = Array.isArray(text) || room < Infinity ? G.fit(text, room, size, weight) : text
+    const chosen = G.bare ? null : Array.isArray(text) || room < Infinity ? G.fit(text, room, size, weight) : text
     if (chosen == null) return null
     const lines = wrap ? G.wrap(chosen, wrap, size, weight) : String(chosen).split('\n')
     const top = y + (mid ? size * 0.35 - (lines.length - 1) * size * lead / 2 : 0)
@@ -102,8 +103,8 @@ globalThis.G ??= {}
   G.box = (x, y, w, high, { r = 0, fill = 'zone', line, size = 2, fade, dash, ...o } = {}) =>
     h`<rect${hooks(o)} x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, high)}"${r > 0 && h` rx="${Math.min(r, w / 2, high / 2)}"`} fill="${G.ink(fill)}"${line && h` stroke="${G.ink(line)}" stroke-width="${size}"`}${dash && h` stroke-dasharray="${dash}"`}${fade != null && h` opacity="${fade}"`}/>`
 
-  G.dot = (x, y, r, { fill = 'ground', line, size = 2, fade, ...o } = {}) =>
-    h`<circle${hooks(o)} cx="${x}" cy="${y}" r="${Math.max(0, r)}" fill="${G.ink(fill)}"${line && h` stroke="${G.ink(line)}" stroke-width="${size}"`}${fade != null && h` opacity="${fade}"`}/>`
+  G.dot = (x, y, r, { fill = 'ground', line, size = 2, fade, dash, ...o } = {}) =>
+    h`<circle${hooks(o)} cx="${x}" cy="${y}" r="${Math.max(0, r)}" fill="${G.ink(fill)}"${line && h` stroke="${G.ink(line)}" stroke-width="${size}"`}${dash && h` stroke-dasharray="${dash}"`}${fade != null && h` opacity="${fade}"`}/>`
 
   G.rule = (x0, y0, x1, y1, { tone = 'rule', size = 1, dash, fade, cap } = {}) =>
     h`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${G.ink(tone)}" stroke-width="${size}"${dash && h` stroke-dasharray="${dash}"`}${cap && h` stroke-linecap="${cap}"`}${fade != null && h` opacity="${fade}"`}/>`
@@ -163,13 +164,14 @@ globalThis.G ??= {}
     ]
   }
 
-  G.knob = (x, y, { r = 18, way = 'h', tone = 'ink', grab, label, now, low, high } = {}) => {
+  G.knob = (x, y, { r = 18, way = 'h', tone = 'ink', grab, label, now, low, high, k, fade } = {}) => {
+    if (G.bare) return null
     const a = r * 0.22, b = r * 0.28, turn = way === 'v' ? 90 : 0
     return G.group([
       G.dot(x, y, Math.max(24, r + 6), { fill: 'transparent' }),
       G.dot(x, y, r, { fill: 'ground', line: tone, size: 4 }),
       h`<g transform="translate(${x} ${y}) rotate(${turn})">${G.shape(`M${two(-a)} ${two(-b)}l${two(-b)} ${two(b)} ${two(b)} ${two(b)}M${two(a)} ${two(-b)}l${two(b)} ${two(b)} ${two(-b)} ${two(b)}`, { line: tone, size: 2.5 })}</g>`,
-    ], { grab, label, now, low, high })
+    ], { grab, label, now, low, high, k, fade })
   }
 
   G.strip = (x, y, px, high, parts, { size = 15, weight = 700, gap = 2, pad = 12, least = 0 } = {}) => {

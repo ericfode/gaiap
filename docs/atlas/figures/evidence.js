@@ -9,7 +9,7 @@
   const journal = gaiap.admitAll([
     entry('7-accepted', 2, { restrictCash: { amount: ordered * price } }),
     entry('71-escrow', 5, { freeCash: { amount: paid } }), receipt,
-    entry('7-cancelled', 9, { freeCash: { amount: ordered * price - paid } }),
+    entry('7-canceled', 9, { freeCash: { amount: ordered * price - paid } }),
   ])
   const opening = gaiap.run(gaiap.books(), [{ capital: { amount: 20000 } }])
   const books = [1, 2, 5, 9].map(tick => gaiap.close(opening, journal, { economic: tick, knowledge: tick }))
@@ -19,7 +19,7 @@
     { name: 'Asked', status: 'Asked', say: `The station asks Vega for ${word(ordered)} units of water at ${cr(price)} each, market fee included. Nothing is locked and nothing has moved.`, note: 'A request only shows what the station wants.' },
     { name: 'Accepted', status: 'Accepted', say: `Vega accepts, and ${locked} is locked so that it cannot be spent twice. The station still owns the same ${cr(gaiap.netAssets(books[1]))}, and no water.`, note: `${locked} is locked, and it is still ours.` },
     { name: `${capital(came)} arrive`, status: `${capital(came)} of ${word(ordered)} filled`, say: `${capital(came)} units arrive, and only now does something change hands. ${cr(paid)} goes out, ${cr(fee)} of it a market fee, and the water is ours.`, note: `${cr(paid)} went out and ${came} units came in.` },
-    { name: 'Rest cancelled', status: 'Rest cancelled', say: `The rest is cancelled, the gate lifts and ${freed} is free again. The ${cr(fee)} fee on the ${came} that came stays charged.`, note: `The ${freed} that was still locked is free again.` },
+    { name: 'Rest canceled', status: 'Rest canceled', say: `The rest is canceled, the gate lifts and ${freed} is free again. The ${cr(fee)} fee on the ${came} that came stays charged.`, note: `The ${freed} that was still locked is free again.` },
   ]
 
   const plan = v => {

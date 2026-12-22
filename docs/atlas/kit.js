@@ -70,7 +70,10 @@ globalThis.G ??= {}
     return svg ? box.content.firstChild : box.content
   }
 
-  const keyOf = node => node.getAttribute?.('data-k') ?? node.getAttribute?.('data-grab') ?? node.getAttribute?.('data-tap') ?? null
+  const keyOf = node => {
+    const kind = ['data-k', 'data-grab', 'data-tap'].find(name => node.hasAttribute?.(name))
+    return kind ? `${kind}:${node.getAttribute(kind)}` : null
+  }
 
   const morph = (a, b) => {
     if (a.nodeType !== 1) {
