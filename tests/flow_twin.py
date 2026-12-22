@@ -447,9 +447,9 @@ def book(out, unit, job, name, what, size):
     if where == "Out" and kind == "unpriced" and ending(name) in ("sold", "used", "made-into"):
         out["blank", job, line(name), item] += size
     if where in ("Expense", "Out") and ending(name) == "sold":
-        out["job", job, "sold", item or "", kind] += size
+        out["job", job, "sold", item, kind] += size
     if name == "revenue:goods":
-        out["job", job, "sold", item or "", "received"] += size
+        out["job", job, "sold", item, "received"] += size
     if where in ("In", "Out") and kind == "units":
         arrow(out, unit, where == "Out", line(name), what if where == "Out" else None, job, size)
 
@@ -481,7 +481,7 @@ def passed(twin, out, fates, turn, old, new, size):
     if not item and turn.kind == "cost":
         out["lot", new.load.lot, "costs", *called(turn.move.far), turn.place] += size
         return
-    out["lot", new.load.lot, "took", "stock" if turn.near else twin.source(turn), old.owner, item or "", turn.place, turn.kind] += size
+    out["lot", new.load.lot, "took", "stock" if turn.near else twin.source(turn), old.owner, item, turn.place, turn.kind] += size
 
 
 def raw(twin, out, fates, sales):

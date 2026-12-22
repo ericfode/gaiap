@@ -50,6 +50,8 @@ pub fn list<T>(rows: &[T], most: usize, unit: &'static str, size: impl Fn(&T) ->
 
 pub fn word(text: &Option<String>) -> J { match text { Some(text) => s(text), None => J::Null } }
 
+fn known(text: &str) -> J { if text.is_empty() { J::Null } else { s(text) } }
+
 pub fn with(mut row: Row, seen: &Seen) -> J {
     row.push(("count", big(seen.count as i128)));
     row.push(("entries", J::Arr(seen.entries.iter().map(|id| s(id)).collect())));
@@ -70,7 +72,7 @@ fn lines(rows: &[Line], placed: bool) -> J {
 }
 
 fn job(row: &Job) -> J {
-    obj(vec![("id", word(&row.id)), ("parent", word(&row.parent)), ("title", s(&row.title)), ("level", s(&row.level)), ("aim", s(&row.aim)), ("verdict", s(&row.verdict)), ("because", s(&row.because)),
+    obj(vec![("id", word(&row.id)), ("parent", word(&row.parent)), ("title", s(&row.title)), ("level", known(&row.level)), ("aim", known(&row.aim)), ("verdict", s(&row.verdict)), ("because", s(&row.because)),
         ("received", lines(&row.received, false)), ("costs", lines(&row.costs, false)), ("lost", lines(&row.lost, false)), ("result", big(row.result)),
         ("found", big(row.found)), ("missing", big(row.missing)), ("stock", big(row.stock)), ("work", big(row.work)), ("equipment", big(row.equipment)),
         ("got", J::Arr(row.got.iter().map(got).collect())), ("sold", J::Arr(row.sold.iter().map(sold).collect())), ("reached", J::Arr(row.reached.iter().map(metric).collect())),
@@ -80,7 +82,7 @@ fn job(row: &Job) -> J {
 fn got(row: &Got) -> J { obj(vec![("how", s(&row.how)), ("item", s(&row.item)), ("units", big(row.units)), ("unpriced", big(row.unpriced))]) }
 
 fn sold(row: &Sold) -> J {
-    obj(vec![("item", s(&row.item)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost)), ("received", big(row.received))])
+    obj(vec![("item", known(&row.item)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost)), ("received", big(row.received))])
 }
 
 fn metric(row: &Metric) -> J {
@@ -102,7 +104,7 @@ fn lot(row: &Lot) -> J {
 }
 
 fn took(row: &Took) -> J {
-    with(vec![("how", s(&row.how)), ("from", word(&row.from)), ("item", s(&row.item)), ("place", word(&row.place)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))], &row.seen)
+    with(vec![("how", s(&row.how)), ("from", word(&row.from)), ("item", known(&row.item)), ("place", word(&row.place)), ("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))], &row.seen)
 }
 
 fn part(row: Part) -> J { obj(vec![("units", big(row.units)), ("unpriced", big(row.unpriced)), ("cost", big(row.cost))]) }
@@ -118,7 +120,6 @@ fn stock(row: &Stock) -> J {
 }
 
 fn asset(row: &Asset) -> J {
-    let known = |text: &str| if text.is_empty() { J::Null } else { s(text) };
     obj(vec![("id", known(&row.id)), ("kind", known(&row.kind)), ("place", word(&row.place)), ("cost", big(row.cost)), ("job", word(&row.job)), ("trip", word(&row.trip)),
         ("sinceMs", clock(Some(row.since))), ("last", s(&row.last)), ("workedMs", big(row.worked as i128))])
 }
