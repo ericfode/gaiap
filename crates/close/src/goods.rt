@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::{Entry, Sym};
+use ledger::model::{Entry, Move, Sym};
 use ledger::policy::Pools;
 use ledger::write::{big, maybe};
 use wire::{J, obj, s};
@@ -89,6 +89,12 @@ pub fn subject<'a>(f: &Frame<'a>, cell: usize) -> Option<&'a str> {
     if traded { Some(f.text(f.cell(cell).at.item)) } else { None }
 }
 
+fn returned<'a>(f: &Frame<'a>, e: &Entry) -> Vec<&'a str> {
+    if !e.corrects.is_none() { return Vec::new(); }
+    let back = |m: &&Move| f.class(m.from as usize).element == Element::Held && f.class(m.to as usize).element == Element::In;
+    e.moves.iter().filter(back).filter_map(|m| good(f.text(f.cell(m.from as usize).unit))).map(|found| found.0).collect()
+}
+
 impl<'a> Goods<'a> {
     pub fn gather(f: &Frame<'a>, view: &View) -> Goods<'a> {
         let mut index: BTreeMap<(&'a str, &'a str), usize> = BTreeMap::new();
@@ -113,6 +119,9 @@ impl<'a> Goods<'a> {
             }
         }
         for (at, low) in lows(f, view, &shelf, piles.len()).into_iter().enumerate() { piles[at].low = low; }
+        for at in 0..f.order.len() {
+            if view.visible(at) { for name in returned(f, f.entry(at)) { marked.insert(name, true); } }
+        }
         let order = index.values().copied().collect();
         let mut goods = Goods { piles, order, of, index, marked, pooled: Pooled::new(f, view) };
         for at in 0..f.order.len() {

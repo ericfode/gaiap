@@ -796,7 +796,12 @@ class Close:
 
     @functools.lru_cache(None)
     def marked(self, name):
-        return any(of(c).element in ("held", "in", "out") and good(c.unit) == (name, True) for c in self.book.cells)
+        return name in self.sent_back or any(of(c).element in ("held", "in", "out") and good(c.unit) == (name, True) for c in self.book.cells)
+
+    @functools.cached_property
+    def sent_back(self):
+        moves = (m for e in self.now.all if not e.corrects for m in e.moves)
+        return {good(m.a.unit)[0] for m in moves if of(m.a).element == "held" and of(m.b).element == "in" and good(m.a.unit)}
 
     def unsupported(self, e, ways=LEAVES):
         priced = {c.item for m in e.moves for c in (m.a, m.b) if of(c).line in ("stock", "plant")}

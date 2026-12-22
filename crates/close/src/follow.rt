@@ -4,7 +4,7 @@ use ledger::model::{NONE, Sym};
 use crate::board::{Board, NOWHERE, Scene};
 use crate::frame::Stage;
 use crate::goods::{GONE, LEFT};
-use crate::lanes::{Fresh, Lanes, NEAR, part};
+use crate::lanes::{CAME, Fresh, Lanes, NEAR, Sent, part};
 use crate::lines::line;
 use crate::origin::{Bag, put, unnamed};
 use crate::passes::LOST;
@@ -14,7 +14,7 @@ use crate::states::Case;
 use crate::things::Takes;
 use crate::trust::BORROWED;
 
-const LINES: [(&str, &str); 4] = [("out:sold", "cost-of-sales"), ("out:used", "supplies"), ("out:lost", "casualties"), ("out:given", "aid")];
+const LINES: [(&str, &str); 4] = [("out:sold", "cost-of-sales"), ("out:used", "supplies"), ("out:lost", "casualties"), ("out:given", "aid-given")];
 
 #[derive(Default)]
 pub struct Follow {
@@ -28,7 +28,8 @@ pub struct Follow {
 }
 
 struct Spot {
-    end: usize,
+    code: &'static str,
+    party: Sym,
     sign: i128,
     during: bool,
     friendly: bool,
@@ -54,29 +55,82 @@ impl Follow {
         let cost = is.cost - is.booked;
         let (end, sign) = if deck.home(m.to) == NO { (to, 1) } else { (from, -1) };
         let own = f.cell(end).at;
-        let spot = Spot { end, sign, during: now.stages[at] != Stage::Before, friendly: now.friendly(at), purpose: own.purpose.or(e.at.purpose), place: own.place.or(e.at.place) };
+        let spot = Spot { code: f.class(end).code, party: own.party, sign, during: now.stages[at] != Stage::Before, friendly: now.friendly(at), purpose: own.purpose.or(e.at.purpose), place: own.place.or(e.at.place) };
         let mut parts = is.parts.clone();
         for (who, part) in was.into_iter().flat_map(|land| &land.parts) { put(f, &mut parts, *who, -*part); }
         if money && cost != 0 {
             for (cell, delta) in [(from, -cost), (to, cost)] { self.shift(scene, board, &spot, cell, delta); }
         }
         if deck.home(end as u32) != NO { return; }
+        if sign > 0 && CAME.contains(&spot.code) { return self.returns(scene, board, &spot, deck.shelves[deck.home(m.from)], is.booked + deck.terms(at, end), [is.booked, is.cost]); }
         if !money && cost != 0 {
             self.store(scene, board, &spot, deck.shelves[deck.home(if sign > 0 { m.from } else { m.to })], -sign * cost);
             self.leave(scene, board, &spot, cost);
         }
         if money && f.open(end) { self.miss(scene, board, &spot, cost); }
-        self.bear(scene, board, &spot, &parts);
+        self.bear(scene, board, &spot, end, &parts);
         let mut tags = is.tags.clone();
         for (key, units) in was.into_iter().flat_map(|land| &land.tags) { tag(&mut tags, *key, -*units); }
         if !tags.is_empty() { self.mark(scene, board, &spot, &tags); }
     }
 
-    pub fn trade(&mut self, scene: &Scene, board: &Board, (lanes, deck): (&Lanes, &Deck), fresh: &Fresh) {
+    fn returns(&mut self, scene: &Scene, board: &Board, spot: &Spot, shelf: usize, price: i128, [before, after]: [i128; 2]) {
+        self.store(scene, board, spot, shelf, before - after);
+        self.gain(scene, board, spot, (price - after).max(0) - (price - before).max(0));
+        self.charge(scene, board, spot, "other-costs", (before - price).max(0) - (after - price).max(0));
+    }
+
+    fn gain(&mut self, scene: &Scene, board: &Board, spot: &Spot, amount: i128) {
+        self.charge(scene, board, spot, "disposal-gains", amount);
+        self.wins(scene, board, spot, amount);
+    }
+
+    fn wins(&mut self, scene: &Scene, board: &Board, spot: &Spot, amount: i128) {
+        self.sells(scene, board, spot, amount);
+        if !NEAR.contains(&scene.f.party(spot.party)) { for v in self.touched(scene, board, spot, false) { count(&mut self.lost, v, amount); } }
+    }
+
+    fn charge(&mut self, scene: &Scene, board: &Board, spot: &Spot, name: &str, amount: i128) {
+        if amount == 0 { return; }
+        for v in self.touched(scene, board, spot, true) {
+            if v == board.apart && spot.friendly || v == board.repeats && !scene.now.habits.repeats(line(name)) { continue; }
+            count(&mut self.gains, v, amount);
+        }
+    }
+
+    fn sells(&mut self, scene: &Scene, board: &Board, spot: &Spot, amount: i128) {
+        for node in scene.purposes.tree.over(scene.f.text(spot.purpose)) { if board.purposes[*node] != NOWHERE && (spot.during || board.lives[*node]) { count(&mut self.sold, board.purposes[*node], amount); } }
+    }
+
+    fn stand(scene: &Scene, start: usize, party: Sym) -> Spot {
         let (f, now) = (scene.f, scene.now);
+        Spot { code: "", party, sign: 1, during: now.stages[start] != Stage::Before, friendly: now.friendly(start), purpose: f.entry(start).at.purpose, place: f.entry(start).at.place }
+    }
+
+    pub fn part(&mut self, scene: &Scene, board: &Board, (lanes, deck): (&Lanes, &Deck), sent: &Sent, [back, plain, goods]: [&Land; 3], taken: i128) {
+        let f = scene.f;
+        let deal = &lanes.deals[sent.by];
+        let spot = Spot { code: if deal.gift { "out:given" } else { "out:sold" }, ..Self::stand(scene, deal.start, deal.party) };
+        for (cell, delta) in lanes.booked(f, scene.now, sent.by) {
+            self.shift(scene, board, &spot, cell, -delta);
+            if f.class(cell).code == "revenue:goods" { self.sells(scene, board, &spot, delta); }
+            if f.class(cell).code == "revenue:gain" { self.wins(scene, board, &spot, delta); }
+        }
+        let shelf = deal.cells.iter().map(|cell| deck.home(*cell as u32)).find(|home| *home != NO).map(|home| deck.shelves[home]).unwrap_or(NO);
+        self.store(scene, board, &spot, shelf, -back.cost - plain.cost);
+        let (price, sales) = if deal.gift { (sent.price, 0) } else { (sent.paid, deal.paid - sent.paid - taken) };
+        self.charge(scene, board, &spot, "sales", sales);
+        self.sells(scene, board, &spot, sales);
+        self.gain(scene, board, &spot, (price - back.cost).max(0));
+        self.charge(scene, board, &spot, "other-costs", -(back.cost - price).max(0));
+        if !deal.gift || !tied(f.party(deal.party)) { self.charge(scene, board, &spot, if deal.gift { "aid-given" } else { "cost-of-sales" }, -plain.cost - if deal.gift { price } else { 0 }); }
+        self.mark(scene, board, &spot, &goods.tags);
+    }
+
+    pub fn trade(&mut self, scene: &Scene, board: &Board, (lanes, deck): (&Lanes, &Deck), fresh: &Fresh, parted: &BTreeSet<usize>) {
+        let f = scene.f;
         let deal = &lanes.deals[fresh.by];
-        let spot = |start: usize| Spot { end: 0, sign: 1, during: now.stages[start] != Stage::Before, friendly: now.friendly(start), purpose: f.entry(start).at.purpose, place: f.entry(start).at.place };
-        let own = spot(deal.start);
+        let own = Self::stand(scene, deal.start, deal.party);
         let home = deal.cells.iter().map(|cell| deck.home(*cell as u32)).find(|home| *home != NO);
         let shelf = deal.cells.iter().copied().find(|cell| f.money(*cell)).unwrap_or(home.map(|home| deck.shelves[home]).unwrap_or(NO));
         for pair in lanes.of(fresh.by) {
@@ -94,23 +148,16 @@ impl Follow {
             if let Some(giver) = deal.giver { self.shift(scene, board, &own, giver, pair.price); }
         }
         self.store(scene, board, &own, shelf, fresh.cost - deal.plain);
-        let strange = !NEAR.contains(&f.party(deal.party));
         let mut waived = (-fresh.more).max(0);
         for (cell, amount) in &deal.ends {
             self.shift(scene, board, &own, *cell, -*amount);
             waived += (*amount).min(0);
         }
-        if strange { for v in self.touched(scene, board, &own, false) { count(&mut self.lost, v, waived); } }
-        if fresh.more != 0 {
-            let name = if fresh.more > 0 { "other-costs" } else { "disposal-gains" };
-            for v in self.touched(scene, board, &own, true) {
-                if v == board.apart && own.friendly || v == board.repeats && !now.habits.repeats(line(name)) { continue; }
-                count(&mut self.gains, v, -fresh.more);
-            }
-        }
-        for back in &fresh.backs {
+        self.wins(scene, board, &own, waived);
+        self.charge(scene, board, &own, if fresh.more > 0 { "other-costs" } else { "disposal-gains" }, -fresh.more);
+        for back in fresh.backs.iter().filter(|back| !parted.contains(&back.of)) {
             let other = &lanes.deals[back.of];
-            let then = spot(other.start);
+            let then = Self::stand(scene, other.start, other.party);
             for (cell, amount) in part(&other.takes, back.price) {
                 self.shift(scene, board, &then, cell, amount);
                 if f.class(cell).code != "revenue:goods" { continue; }
@@ -133,22 +180,18 @@ impl Follow {
 
     fn leave(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) {
         let f = scene.f;
-        let code = f.class(spot.end).code;
-        if code == "out:missing" { return self.miss(scene, board, spot, cost); }
-        let Some((_, name)) = LINES.iter().find(|way| way.0 == code) else { return };
-        if code == "out:given" && tied(f.party(f.cell(spot.end).at.party)) { return; }
-        for v in self.touched(scene, board, spot, true) {
-            if v == board.apart && spot.friendly || v == board.repeats && !scene.now.habits.repeats(line(name)) { continue; }
-            count(&mut self.gains, v, -spot.sign * cost);
-        }
+        if spot.code == "out:missing" { return self.miss(scene, board, spot, cost); }
+        let Some((_, name)) = LINES.iter().find(|way| way.0 == spot.code) else { return };
+        if spot.code == "out:given" && tied(f.party(spot.party)) { return; }
+        self.charge(scene, board, spot, name, -spot.sign * cost);
     }
 
     fn miss(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) { for v in self.touched(scene, board, spot, true) { count(&mut self.lost, v, spot.sign * cost); } }
 
-    fn bear(&mut self, scene: &Scene, board: &Board, spot: &Spot, parts: &Bag) {
+    fn bear(&mut self, scene: &Scene, board: &Board, spot: &Spot, end: usize, parts: &Bag) {
         let f = scene.f;
-        let open = f.open(spot.end) || f.class(spot.end).code == "out:missing";
-        if !open && !unnamed(f, spot.end) && !(f.class(spot.end).code == "out:lost" && spot.purpose.is_none()) { return; }
+        let open = f.open(end) || spot.code == "out:missing";
+        if !open && !unnamed(f, end) && !(spot.code == "out:lost" && spot.purpose.is_none()) { return; }
         let named = if open { spot.purpose } else { NONE };
         for (who, part) in parts {
             for v in self.owned(scene, board, spot, named, *who) { if open { count(&mut self.lost, v, spot.sign * *part); } else { count(&mut self.gains, v, -spot.sign * *part); } }
@@ -164,14 +207,14 @@ impl Follow {
 
     fn mark(&mut self, scene: &Scene, board: &Board, spot: &Spot, tags: &Tags) {
         let f = scene.f;
-        let code = f.class(spot.end).code;
+        let code = spot.code;
         if !GONE.contains(&code) { return; }
         let (cuts, named) = (self.touched(scene, board, spot, false), self.touched(scene, board, spot, true));
         for ((mark, name, who), units) in tags {
             let units = spot.sign * *units;
             match mark {
                 Mark::Bare => {
-                    if code == "out:given" && tied(f.party(f.cell(spot.end).at.party)) { continue; }
+                    if code == "out:given" && tied(f.party(spot.party)) { continue; }
                     for v in &named { count(&mut self.bare, (*v, *name), units); }
                     if LOST.contains(&code) { for v in self.owned(scene, board, spot, spot.purpose, *who) { count(&mut self.bare, (v, *name), units); } }
                 }
