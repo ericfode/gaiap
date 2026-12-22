@@ -1,437 +1,203 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
-use ledger::model::{BASES, Basis, Cell, Dims, Entry, Journal, Move, NONE, Sym, require};
-use ledger::policy::{Policy, Pools, Purpose};
+use ledger::legs::root;
+use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
+use ledger::policy::{Policy, Pools};
 use wire::R;
-use crate::purposes::proven;
-use crate::roles::{Spot, falls, spot};
-use crate::stations::{Stations, stations};
+use crate::roles::{Spot, names, spot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Money,
     Goods,
+    Blank,
     Time,
     Operator,
     Metric,
-    Kept,
     Paper,
 }
 
-pub type Gifts = BTreeMap<usize, Vec<(usize, Vec<(Sym, u64)>)>>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gap {
+    New(bool),
+    Back(bool),
+    Late,
+}
 
-#[derive(Debug, Clone, Copy)]
-struct Gift {
-    purpose: Sym,
-    group: usize,
-    index: usize,
+#[derive(Debug, Clone)]
+pub struct Work<'a> {
+    pub kind: &'a str,
+    pub job: Sym,
+    pub ship: Sym,
+    pub begun: u64,
+    pub ended: Option<u64>,
+    pub rank: usize,
+    marked: bool,
 }
 
 pub struct Scope<'a> {
     pub journal: &'a Journal,
     pub policy: &'a Policy,
-    pub cells: Vec<Cell>,
-    pub classes: Vec<usize>,
-    pub order: Vec<u32>,
     pub start: usize,
-    pub most: usize,
-    pub credits: Sym,
-    pub hours: Sym,
-    pub each: Sym,
-    pub counted: bool,
-    pub corrections: usize,
-    pub undated: Vec<Entry>,
-    pub after: Vec<Entry>,
-    pub news: Vec<u32>,
-    pub stations: Stations,
+    pub undated: Vec<Sym>,
+    pub works: BTreeMap<Sym, Work<'a>>,
+    order: Vec<u32>,
     folded: Vec<Entry>,
-    chains: BTreeMap<u32, Vec<u32>>,
-    undone: BTreeMap<u32, Vec<Entry>>,
-    dealt: Vec<(Entry, u32)>,
-    gifts: BTreeMap<(u32, u32), Gift>,
-    groups: Vec<Vec<Sym>>,
-    spots: Vec<Spot>,
     kinds: Vec<Kind>,
-    units: Vec<Sym>,
-    blanks: Vec<Sym>,
-    wares: BTreeMap<Sym, Sym>,
-    items: BTreeMap<Sym, Sym>,
-    apart: BTreeSet<(Sym, Sym, Sym)>,
-    opened: BTreeSet<u64>,
-    kept: Option<u64>,
+    spots: Vec<Spot>,
+    items: Vec<&'a str>,
+    apart: BTreeSet<(Sym, &'a str, Sym)>,
 }
 
-pub struct Registry<'a> {
-    pub rows: Vec<Listed<'a>>,
-    by: BTreeMap<Sym, usize>,
-}
+pub const WORKS: [&str; 4] = ["run", "job", "build", "parcel"];
 
-pub struct Listed<'a> {
-    pub id: &'a str,
-    pub sym: Sym,
-    pub known: Option<&'a Purpose>,
-    pub parent: Option<usize>,
-}
-
-const SHARED: [(&str, &str); 2] = [("cr", "operator:cr"), ("ms", "operator:ms")];
-pub const WEEK: u64 = 7 * 86_400_000;
-
-fn pick(at: Dims, mark: char) -> Sym {
-    match mark {
-        'p' => at.place,
-        'i' => at.item,
-        'l' => at.lot,
-        'q' => at.purpose,
-        'a' => at.actor,
-        _ => at.party,
-    }
-}
-
-fn kind(class: &Class, unit: &str) -> Kind {
+pub fn kind(class: &Class, unit: &str) -> Kind {
     match class.element {
         Element::Asset | Element::Liability | Element::Equity | Element::Revenue | Element::Expense => Kind::Money,
-        Element::Held | Element::In | Element::Out => if unit.starts_with("item:") { Kind::Goods } else { Kind::Paper },
+        Element::Held | Element::In | Element::Out => if unit.starts_with("item:") { Kind::Goods } else { Kind::Blank },
         Element::Time => Kind::Time,
         Element::Operator => Kind::Operator,
         Element::Outcome => Kind::Metric,
-        Element::Custody => if unit.starts_with("item:") { Kind::Kept } else { Kind::Paper },
-        Element::Register => Kind::Paper,
+        Element::Custody | Element::Register => Kind::Paper,
     }
 }
 
-fn effort(journal: &Journal, entry: &Entry) -> bool {
-    entry.moves.iter().all(|m| matches!(journal.class(m.to).element, Element::Time | Element::Operator))
+fn item<'a>(journal: &'a Journal, cell: &Cell) -> &'a str {
+    let unit = journal.text(cell.unit);
+    unit.strip_prefix("item:").or_else(|| unit.strip_prefix("unpriced:")).unwrap_or_else(|| journal.text(cell.at.item))
 }
 
-pub fn prepare(journal: &mut Journal, policy: &Policy) {
-    for (_, own) in SHARED { journal.names.intern(own); }
-    journal.names.intern("count");
-    for purpose in &policy.purposes { journal.names.intern(&purpose.id); }
-    for (_, station) in stations(policy) { if let Some(station) = station { journal.names.intern(station); } }
-    for party in &policy.parties { if party.kind == "member" { journal.names.intern(&party.id); } }
-    let units: BTreeSet<Sym> = journal.cells.iter().map(|cell| cell.unit).collect();
-    for unit in units {
-        let text = journal.text(unit).to_string();
-        let Some(name) = text.strip_prefix("item:").or_else(|| text.strip_prefix("unpriced:")) else { continue };
-        journal.names.intern(name);
-        journal.names.intern(&format!("item:{name}"));
-    }
-}
-
-pub fn generated(id: &str) -> bool {
-    match id.rsplit_once("/r") {
-        None => false,
-        Some((_, tail)) => !tail.is_empty() && tail.bytes().all(|c| c.is_ascii_digit()),
-    }
-}
-
-fn stem(id: &str) -> &str { if generated(id) { id.rsplit_once("/r").map(|cut| cut.0).unwrap_or(id) } else { id } }
-
-struct Pair {
-    low: u32,
-    high: u32,
-    sums: [i128; 6],
-}
-
-impl Pair {
-    fn settle(&mut self) {
-        let whole: i128 = self.sums.iter().sum();
-        let mut against: i128 = self.sums.iter().filter(|sum| (**sum > 0) != (whole > 0)).sum();
-        for sum in &mut self.sums {
-            if (*sum > 0) != (whole > 0) { *sum = 0; continue; }
-            let part = if whole > 0 { (*sum).min(-against) } else { (*sum).max(-against) };
-            *sum -= part;
-            against += part;
-        }
-    }
+fn repeated(id: &str) -> bool {
+    id.rsplit_once("/r").is_some_and(|cut| !cut.1.is_empty() && cut.1.bytes().all(|c| c.is_ascii_digit()))
 }
 
 fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
-    if let [only] = chain { return Ok(Entry { corrects: NONE, ..journal.entries[*only as usize].clone() }); }
-    let mut pairs: Vec<Pair> = Vec::new();
-    let mut at: BTreeMap<(u32, u32), usize> = BTreeMap::new();
-    let all: Vec<&Entry> = chain.iter().map(|index| &journal.entries[*index as usize]).collect();
+    let all: Vec<&Entry> = chain.iter().map(|at| &journal.entries[*at as usize]).collect();
+    let mut at: BTreeMap<(u32, u32, Sym), usize> = BTreeMap::new();
+    let mut sums: Vec<(Move, i128)> = Vec::new();
     for m in all.iter().flat_map(|entry| entry.moves.iter()) {
-        let (low, high, sign) = if m.from < m.to { (m.from, m.to, 1) } else { (m.to, m.from, -1) };
-        let next = pairs.len();
-        let place = *at.entry((low, high)).or_insert(next);
-        if place == next { pairs.push(Pair { low, high, sums: [0; 6] }); }
-        pairs[place].sums[m.basis as usize] += sign * m.amount as i128;
+        let next = sums.len();
+        let place = *at.entry((m.from.min(m.to), m.from.max(m.to), m.clears)).or_insert(next);
+        if place == next { sums.push((*m, 0)); }
+        let sign = if m.from == sums[place].0.from { 1 } else { -1 };
+        sums[place].1 += sign * m.amount as i128;
     }
     let mut moves = Vec::new();
-    for pair in &mut pairs {
-        pair.settle();
-        for (_, basis) in BASES {
-            let sum = pair.sums[basis as usize];
-            if sum == 0 { continue; }
-            let amount = u64::try_from(sum.unsigned_abs()).map_err(|_| format!("{}: its corrections exceed 64 bits", journal.text(all[0].id)))?;
-            let (from, to) = if sum > 0 { (pair.low, pair.high) } else { (pair.high, pair.low) };
-            moves.push(Move { amount, from, to, basis, clears: NONE });
-        }
+    for (m, sum) in sums {
+        if sum == 0 { continue; }
+        let amount = u64::try_from(sum.unsigned_abs()).map_err(|_| format!("{}: its corrections exceed 64 bits", journal.text(all[0].id)))?;
+        let (from, to) = if sum > 0 { (m.from, m.to) } else { (m.to, m.from) };
+        moves.push(Move { amount, from, to, ..m });
     }
     let last = all[all.len() - 1];
-    let said = all.iter().rev().find(|entry| !generated(journal.text(entry.id))).copied().unwrap_or(all[0]);
+    let said = all.iter().rev().find(|entry| !repeated(journal.text(entry.id))).copied().unwrap_or(all[0]);
     Ok(Entry { id: said.id, evidence: said.evidence.clone(), kind: last.kind, at: last.at, revision: last.revision, corrects: NONE, moves,
         effective: all[0].effective, observed: all[0].observed, admitted: all[0].admitted })
 }
 
-fn undone(journal: &Journal, chain: &[u32]) -> R<Vec<Entry>> {
-    let entry = |at: usize| &journal.entries[chain[at] as usize];
-    let name = |at: usize| stem(journal.text(entry(at).id));
-    let (mut starts, mut seen, mut versions, mut start) = (Vec::new(), BTreeSet::new(), 0, 0);
-    while start < chain.len() {
-        let mut stop = start + 1;
-        while stop < chain.len() && name(stop) == name(start) { stop += 1; }
-        let state = fold(journal, &chain[..stop])?;
-        let said = (start..stop).rev().find(|at| !generated(journal.text(entry(*at).id))).unwrap_or(stop - 1);
-        let records = &entry(said).evidence;
-        let shown = if state.moves.is_empty() { records.iter().any(|receipt| !seen.contains(receipt)) }
-            else { !records.is_empty() && state.moves.iter().all(|m| m.basis != Basis::Asserted) };
-        if shown { starts.clear(); } else if start == 0 { starts.push(0); }
-        starts.push(stop);
-        seen.extend(records.iter().copied());
-        versions += 1;
-        start = stop;
+fn chains(journal: &Journal, policy: &Policy) -> (BTreeMap<u32, Vec<u32>>, BTreeSet<u32>) {
+    let period = policy.period;
+    let mut firsts: BTreeMap<usize, u32> = BTreeMap::new();
+    let mut chains: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut loose = BTreeSet::new();
+    for at in 0..journal.entries.len() {
+        let entry = &journal.entries[at];
+        let before = if entry.corrects.is_none() { None } else { journal.number(entry.corrects) };
+        let first = before.map(|old| firsts.get(&old).copied().unwrap_or(old as u32)).unwrap_or(at as u32);
+        if before.is_some() { firsts.insert(at, first); }
+        if entry.effective.is_some_and(|time| time > period.to) || entry.admitted.is_some_and(|time| time > period.known) { continue; }
+        if entry.effective.is_none() || entry.admitted.is_none() { loose.insert(first); }
+        chains.entry(first).or_default().push(at as u32);
     }
-    starts.pop();
-    if versions < 2 { return Ok(Vec::new()); }
-    starts.into_iter().map(|start| fold(journal, &chain[start..])).collect()
-}
-
-fn head(journal: &Journal, entry: &Entry, heads: &BTreeMap<Sym, Sym>) -> Sym {
-    let mut at = entry;
-    while !at.corrects.is_none() {
-        if let Some(known) = heads.get(&at.corrects) { return *known; }
-        match journal.find(at.corrects) { Some(old) => at = old, None => return at.id }
-    }
-    at.id
+    (chains, loose)
 }
 
 impl<'a> Scope<'a> {
-    pub fn new(journal: &'a Journal, policy: &'a Policy, most: usize) -> R<Scope<'a>> {
+    pub fn new(journal: &'a Journal, policy: &'a Policy) -> R<Scope<'a>> {
         if journal.entity != policy.entity { return Err(format!("The journal is about {}, the policy about {}", journal.entity, policy.entity)); }
-        let mut timed: Vec<(u64, bool, &str, u32)> = Vec::new();
-        let mut heads: BTreeMap<Sym, Sym> = BTreeMap::new();
-        let mut later: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
-        let mut loose: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
-        let mut next: BTreeMap<Sym, Vec<u32>> = BTreeMap::new();
-        let period = policy.period;
-        let beyond = |entry: &Entry| entry.effective.is_some_and(|time| time > period.to) || entry.admitted.is_some_and(|time| time > period.known);
-        for entry in &journal.entries {
-            let first = if entry.corrects.is_none() { entry.id } else { head(journal, entry, &heads) };
-            if !entry.corrects.is_none() { heads.insert(entry.id, first); }
-            if (entry.effective.is_none() || entry.admitted.is_none()) && !beyond(entry) { loose.insert(first, Vec::new()); }
-        }
-        for at in 0..journal.entries.len() {
-            let entry = &journal.entries[at];
-            let first = heads.get(&entry.id).copied().unwrap_or(entry.id);
-            if beyond(entry) {
-                if entry.admitted.is_some_and(|time| time <= period.known) { next.entry(first).or_default().push(at as u32); }
-                continue;
-            }
-            if let Some(chain) = loose.get_mut(&first) { chain.push(at as u32); }
-            else if entry.corrects.is_none() { timed.push((entry.effective.unwrap_or(0), !effort(journal, entry), journal.text(entry.id), at as u32)); }
-            else { later.entry(first).or_default().push(at as u32); }
-        }
+        let (chains, loose) = chains(journal, policy);
         let mut undated = Vec::new();
-        for (_, mut chain) in loose {
-            chain.sort_by_key(|index| journal.entries[*index as usize].revision);
-            undated.push(fold(journal, &chain)?);
-        }
-        undated.sort_by(|a, b| journal.text(a.id).cmp(journal.text(b.id)));
-        let (mut after, mut news) = (Vec::new(), Vec::new());
-        for (_, mut chain) in next {
-            chain.sort_by_key(|index| journal.entries[*index as usize].revision);
-            after.push(fold(journal, &chain)?);
-            news.extend(chain);
-        }
-        after.sort_by(|a, b| a.effective.cmp(&b.effective).then(journal.text(a.id).cmp(journal.text(b.id))));
-        news.sort();
-        timed.sort();
-        let raw = journal.entries.len();
-        let (mut order, mut folded, mut chains, mut doubted) = (Vec::new(), Vec::new(), BTreeMap::new(), BTreeMap::new());
-        let (mut start, mut corrections) = (0, 0);
-        for (time, _, _, at) in timed {
-            let inside = time > policy.period.from;
-            if !inside { start += 1; }
-            let more = later.remove(&journal.entries[at as usize].id);
-            let Some(mut chain) = more else { order.push(at); continue };
-            if inside { corrections += chain.len(); }
-            chain.push(at);
-            chain.sort_by_key(|index| journal.entries[*index as usize].revision);
-            chains.insert(order.len() as u32, chain.clone());
-            let undone = undone(journal, &chain)?;
-            if !undone.is_empty() { doubted.insert(order.len() as u32, undone); }
-            order.push((raw + folded.len()) as u32);
+        let mut timed: Vec<(u64, u32)> = Vec::new();
+        let (mut folded, mut stands) = (Vec::new(), BTreeMap::new());
+        for (first, mut chain) in chains {
+            let root = &journal.entries[first as usize];
+            if loose.contains(&first) { undated.push(root.id); continue; }
+            let Some(time) = root.effective else { continue };
+            if chain[0] != first { continue; }
+            timed.push((time, first));
+            if chain.len() == 1 { continue; }
+            chain.sort_by_key(|at| journal.entries[*at as usize].revision);
+            stands.insert(first, (journal.entries.len() + folded.len()) as u32);
             folded.push(fold(journal, &chain)?);
         }
-        let none = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let mut scope = Scope { journal, policy, cells: journal.cells.clone(), classes: journal.classes.clone(), order, start, most, credits: none("cr"), hours: none("ms"), each: none("count"),
-            counted: false, corrections, undated, after, news, stations: Stations::new(journal, policy), folded, chains, undone: doubted, dealt: Vec::new(), gifts: BTreeMap::new(), groups: Vec::new(), spots: Vec::new(), kinds: Vec::new(), units: Vec::new(), blanks: Vec::new(), wares: BTreeMap::new(), items: BTreeMap::new(), apart: BTreeSet::new(), opened: BTreeSet::new(),
-            kept: journal.entries.iter().filter_map(|entry| entry.admitted).min() };
-        for cell in 0..scope.cells.len() { scope.settle(cell as u32); }
-        let opens = |entry: &Entry| entry.moves.iter().any(|m| [m.from, m.to].iter().any(|cell| matches!(scope.class(*cell).code, "equity:opening" | "in:opening")));
-        let opened = (0..scope.order.len()).filter(|rank| opens(scope.entry(*rank))).map(|rank| scope.time(rank)).collect();
-        scope.opened = opened;
+        undated.sort_by(|a, b| journal.text(*a).cmp(journal.text(*b)));
+        timed.sort();
+        let start = timed.partition_point(|one| one.0 <= policy.period.from);
+        let order = timed.iter().map(|one| stands.get(&one.1).copied().unwrap_or(one.1)).collect();
+        let mut scope = Scope { journal, policy, start, undated, works: BTreeMap::new(), order, folded, kinds: Vec::new(), spots: Vec::new(), items: Vec::new(), apart: BTreeSet::new() };
+        for at in 0..journal.cells.len() { scope.settle(at as u32); }
+        for rank in 0..scope.len() { scope.follow(rank); }
         Ok(scope)
     }
 
-    pub fn arrange(&mut self, turns: &[usize]) {
-        let moved: BTreeMap<u32, u32> = turns.iter().enumerate().filter(|(new, old)| new != *old).map(|(new, old)| (*old as u32, new as u32)).collect();
-        if moved.is_empty() { return; }
-        let turn = |rank: u32| moved.get(&rank).copied().unwrap_or(rank);
-        self.order = turns.iter().map(|old| self.order[*old]).collect();
-        self.chains = std::mem::take(&mut self.chains).into_iter().map(|(rank, chain)| (turn(rank), chain)).collect();
-        self.undone = std::mem::take(&mut self.undone).into_iter().map(|(rank, undone)| (turn(rank), undone)).collect();
-    }
-
-    pub fn give(&mut self, gifts: &Gifts) -> R<()> {
-        if gifts.is_empty() { return Ok(()); }
-        let old = self.cells.len();
-        let mut known: BTreeMap<Cell, u32> = (0..old).map(|at| (self.cells[at], at as u32)).collect();
-        for (rank, shared) in gifts {
-            let mut entry = self.entry(*rank).clone();
-            if let Some(mut undone) = self.undone.remove(&(*rank as u32)) {
-                for old in &mut undone { self.share(old, &entry, shared, &mut known); }
-                self.undone.insert(*rank as u32, undone);
-            }
-            for (index, parts) in shared {
-                let m = entry.moves[*index];
-                if parts.iter().map(|part| part.1 as u128).sum::<u128>() != m.amount as u128 { return Err(format!("entry {}: the shares of move {index} do not sum to it", self.text(entry.id))); }
-                let group = self.groups.len();
-                self.groups.push(parts.iter().map(|part| part.0).collect());
-                for (turn, (purpose, amount)) in parts.iter().enumerate() {
-                    let at = if turn == 0 { *index } else { entry.moves.len() };
-                    let mut cell = |cell: u32| if falls(self.class(cell)) { self.named(cell, *purpose, &mut known) } else { cell };
-                    let given = Move { amount: *amount, from: cell(m.from), to: cell(m.to), ..m };
-                    if turn == 0 { entry.moves[at] = given; } else { entry.moves.push(given); }
-                    self.gifts.insert((*rank as u32, at as u32), Gift { purpose: *purpose, group, index: *index });
-                }
-            }
-            let first = self.journal.entries.len() + self.folded.len();
-            self.dealt.push((entry, self.order[*rank]));
-            self.order[*rank] = (first + self.dealt.len() - 1) as u32;
-        }
-        for cell in old..self.cells.len() { self.settle(cell as u32); }
-        Ok(())
-    }
-
-    fn share(&mut self, old: &mut Entry, now: &Entry, shared: &[(usize, Vec<(Sym, u64)>)], known: &mut BTreeMap<Cell, u32>) {
-        for at in 0..old.moves.len() {
-            let m = old.moves[at];
-            let mut parts: Vec<(Sym, u64)> = Vec::new();
-            for (index, more) in shared {
-                let like = &now.moves[*index];
-                if (m.from, m.to) != (like.from, like.to) && (m.to, m.from) != (like.from, like.to) { continue; }
-                for (purpose, amount) in more {
-                    match parts.iter_mut().find(|part| part.0 == *purpose) { Some(part) => part.1 = part.1.saturating_add(*amount), None => parts.push((*purpose, *amount)) }
-                }
-            }
-            let journal = self.journal;
-            parts.sort_by(|a, b| (a.0.is_none(), journal.text(a.0)).cmp(&(b.0.is_none(), journal.text(b.0))));
-            let weights: Vec<u64> = parts.iter().map(|part| part.1).collect();
-            let Some(cut) = tally::split(m.amount, &weights) else { continue };
-            for (turn, amount) in cut.into_iter().enumerate() {
-                let mut cell = |cell: u32| if falls(self.class(cell)) { self.named(cell, parts[turn].0, known) } else { cell };
-                let given = Move { amount, from: cell(m.from), to: cell(m.to), ..m };
-                if turn == 0 { old.moves[at] = given; } else { old.moves.push(given); }
-            }
-        }
-        old.moves.retain(|m| m.amount > 0);
-    }
-
-    fn named(&mut self, cell: u32, purpose: Sym, known: &mut BTreeMap<Cell, u32>) -> u32 {
-        let old = self.cells[cell as usize];
-        let new = Cell { at: Dims { purpose, ..old.at }, ..old };
-        if let Some(at) = known.get(&new) { return *at; }
-        let at = self.cells.len() as u32;
-        self.cells.push(new);
-        self.classes.push(self.classes[cell as usize]);
-        known.insert(new, at);
-        at
-    }
-
-    fn settle(&mut self, cell: u32) {
-        let journal = self.journal;
-        let find = |text: &str| journal.names.find(text).unwrap_or(NONE);
-        let (class, c) = (self.class(cell), self.cells[cell as usize]);
-        let text = journal.text(c.unit);
-        let kind = kind(class, text);
-        let missing = class.code == "equity:unidentified" && !c.at.item.is_none();
-        let growing = journal.text(c.account).starts_with("asset:plant:building");
+    fn settle(&mut self, at: u32) {
+        let (class, cell) = (self.class(at), self.cell(at));
+        let kind = kind(class, self.text(cell.unit));
+        let item = item(self.journal, &cell);
+        let spot = if !matches!(kind, Kind::Money | Kind::Goods | Kind::Blank) { Spot::Beside }
+            else if self.text(cell.account).starts_with("asset:plant:building") { Spot::Job }
+            else if class.code == "equity:unidentified" && !cell.at.item.is_none() { Spot::End }
+            else { spot(class) };
+        if spot == Spot::Stock && !cell.at.lot.is_none() { self.apart.insert((self.basin(cell.at.place), item, cell.at.lot)); }
         self.kinds.push(kind);
-        self.spots.push(if kind == Kind::Paper { Spot::Beside } else if growing { Spot::Job } else if missing { Spot::End } else { spot(class) });
-        let own = if kind == Kind::Operator { SHARED.iter().find(|pair| pair.0 == text).map(|pair| find(pair.1)) } else { None };
-        self.units.push(own.unwrap_or(c.unit));
-        if spot(class) == Spot::Stock && !c.at.lot.is_none() { self.apart.insert((self.basin(c.at.place), c.at.item, c.at.lot)); }
-        let blank = match text.strip_prefix("unpriced:") { Some(name) => find(&format!("item:{name}")), None => NONE };
-        self.counted |= !blank.is_none();
-        self.blanks.push(blank);
-        if self.items.contains_key(&c.unit) { return; }
-        if let Some(name) = item(text) {
-            let what = find(name);
-            self.items.insert(c.unit, what);
-            if !what.is_none() { self.wares.insert(what, c.unit); }
-        }
+        self.spots.push(spot);
+        self.items.push(item);
     }
+
+    fn follow(&mut self, rank: usize) {
+        let time = self.time(rank);
+        let entry = self.entry(rank).clone();
+        let mut ship = NONE;
+        for m in &entry.moves {
+            for (cell, opens) in [(m.from, false), (m.to, true)] {
+                let word = self.detail(cell);
+                let lot = self.cell(cell).at.lot;
+                if lot.is_none() { continue; }
+                let mark = self.class(cell).code == "memo:open";
+                if mark && word == "busy" && opens { ship = lot; }
+                let gathers = self.spot(cell) == Spot::Job;
+                if !(mark && WORKS.contains(&word)) && !gathers { continue; }
+                let job = self.whose(&entry, m);
+                let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), rank, marked: false });
+                if mark { (work.kind, work.marked, work.ended) = (word, true, if opens { None } else { Some(time) }); }
+                else if !work.marked { work.ended = Some(time); }
+                work.job = work.job.or(job);
+            }
+        }
+        if ship.is_none() { return; }
+        if let Some(work) = self.works.get_mut(&entry.at.lot) { work.ship = ship; }
+    }
+
+    pub fn len(&self) -> usize { self.order.len() }
 
     pub fn entry(&self, rank: usize) -> &Entry {
-        if rank >= self.order.len() { &self.undated[rank - self.order.len()] } else { self.stored(self.order[rank] as usize) }
-    }
-
-    fn stored(&self, at: usize) -> &Entry {
-        let (raw, folded) = (self.journal.entries.len(), self.folded.len());
-        if at < raw { &self.journal.entries[at] } else if at < raw + folded { &self.folded[at - raw] } else { &self.dealt[at - raw - folded].0 }
-    }
-
-    fn first(&self, rank: usize) -> usize {
         let at = self.order[rank] as usize;
-        match at.checked_sub(self.journal.entries.len() + self.folded.len()) { Some(dealt) => self.dealt[dealt].1 as usize, None => at }
+        if at < self.journal.entries.len() { &self.journal.entries[at] } else { &self.folded[at - self.journal.entries.len()] }
     }
 
-    pub fn plain(&self, rank: usize) -> &Entry { if rank >= self.order.len() { self.entry(rank) } else { self.stored(self.first(rank)) } }
-
-    pub fn single(&self, rank: usize) -> bool { !self.chains.contains_key(&(rank as u32)) }
-
-    fn gift(&self, rank: usize, index: usize) -> Option<&Gift> {
-        if self.gifts.is_empty() || rank >= self.order.len() || self.first(rank) == self.order[rank] as usize { return None; }
-        self.gifts.get(&(rank as u32, index as u32))
+    pub fn rank(&self, id: &str) -> R<usize> {
+        let missing = || format!("No entry {id} in these books and this period");
+        let mut at = self.journal.names.find(id).and_then(|sym| self.journal.find(sym)).ok_or_else(missing)?;
+        while let Some(old) = self.journal.find(at.corrects) { at = old; }
+        if self.undated.contains(&at.id) { return Err(format!("Entry {id} has no time, so it is left out of every total")); }
+        let stem = self.text(at.id);
+        (0..self.len()).find(|rank| self.id(*rank) == stem || self.first(*rank) == Some(at.id)).ok_or_else(missing)
     }
 
-    pub fn given(&self, rank: usize, index: usize) -> Option<Sym> { self.gift(rank, index).map(|gift| gift.purpose) }
-
-    pub fn undone(&self, rank: usize) -> &[Entry] { self.undone.get(&(rank as u32)).map(|old| old.as_slice()).unwrap_or(&[]) }
-
-    pub fn sure(&self, rank: usize, index: usize) -> u64 {
-        let entry = self.entry(rank);
-        let m = &entry.moves[index];
-        let undone = self.undone(rank);
-        if undone.is_empty() { return if proven(entry, m.basis) { m.amount } else { 0 }; }
-        let alike = |entry: &Entry| entry.moves.iter().map(|other| {
-            if (other.from, other.to) == (m.from, m.to) { other.amount as i128 } else if (other.to, other.from) == (m.from, m.to) { -(other.amount as i128) } else { 0 }
-        }).sum::<i128>();
-        let least = alike(entry) - undone.iter().map(alike).max().unwrap_or(0).max(0);
-        let before: i128 = entry.moves[..index].iter().filter(|other| (other.from, other.to) == (m.from, m.to)).map(|other| other.amount as i128).sum();
-        (least - before).clamp(0, m.amount as i128) as u64
-    }
-
-    pub fn fellows(&self, rank: usize, index: usize) -> &[Sym] { match self.gift(rank, index) { Some(gift) => &self.groups[gift.group], None => &[] } }
-
-    pub fn raws(&self, rank: usize) -> Vec<&'a Entry> {
-        match self.chains.get(&(rank as u32)) {
-            Some(chain) => chain.iter().map(|at| &self.journal.entries[*at as usize]).collect(),
-            None => vec![&self.journal.entries[self.first(rank)]],
-        }
-    }
-
-    pub fn rank(&self, id: &str) -> Option<usize> {
-        let sym = self.journal.names.find(id)?;
-        (0..self.order.len()).find(|rank| self.raws(*rank).iter().any(|entry| entry.id == sym))
-    }
-
-    pub fn loose(&self, id: &str) -> bool {
-        let found = self.journal.names.find(id).and_then(|sym| self.journal.find(sym));
-        found.is_some_and(|entry| entry.effective.is_none() || entry.admitted.is_none())
+    fn first(&self, rank: usize) -> Option<Sym> {
+        let mut at = self.journal.find(self.entry(rank).id)?;
+        while let Some(old) = self.journal.find(at.corrects) { at = old; }
+        Some(at.id)
     }
 
     pub fn time(&self, rank: usize) -> u64 { self.entry(rank).effective.unwrap_or(0) }
@@ -440,162 +206,69 @@ impl<'a> Scope<'a> {
 
     pub fn inside(&self, rank: usize) -> bool { rank >= self.start }
 
-    pub fn spot(&self, cell: u32) -> Spot { self.spots[cell as usize] }
+    pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
 
-    pub fn class(&self, cell: u32) -> &'static Class { &CHART[self.classes[cell as usize]] }
+    pub fn cell(&self, at: u32) -> Cell { self.journal.cells[at as usize] }
 
-    pub fn unit(&self, cell: u32) -> Sym { self.units[cell as usize] }
+    pub fn class(&self, at: u32) -> &'static Class { &CHART[self.journal.classes[at as usize]] }
 
-    pub fn blank(&self, cell: u32) -> Sym { self.blanks[cell as usize] }
+    pub fn spot(&self, at: u32) -> Spot { self.spots[at as usize] }
+
+    pub fn kind(&self, at: u32) -> Kind { self.kinds[at as usize] }
+
+    pub fn item(&self, at: u32) -> &'a str { self.items[at as usize] }
+
+    pub fn detail(&self, at: u32) -> &'a str {
+        let rest = &self.text(self.cell(at).account)[self.class(at).code.len()..];
+        rest.strip_prefix(':').unwrap_or(rest)
+    }
+
+    pub fn names(&self, at: u32) -> (&'a str, &'a str) { names(self.class(at), self.detail(at), self.item(at)) }
+
+    fn unknown(&self, at: u32) -> bool { self.class(at).code == "equity:unidentified" }
+
+    pub fn gaping(&self, m: &Move) -> bool { self.unknown(m.from) || self.unknown(m.to) }
+
+    pub fn loose(&self, m: &Move) -> bool {
+        self.gaping(m) && [m.from, m.to].iter().all(|at| matches!(self.spot(*at), Spot::Outside | Spot::Purse | Spot::Beside))
+    }
+
+    pub fn gap(&self, m: &Move) -> R<Gap> {
+        Ok(match self.rooted(m)? { None => Gap::New(self.unknown(m.to)), Some((old, true)) => Gap::Back(self.unknown(old.to)), Some((_, false)) => Gap::Late })
+    }
+
+    pub fn rooted(&self, m: &Move) -> R<Option<(Move, bool)>> {
+        if m.clears.is_none() { return Ok(None); }
+        let ((entry, _), _) = root(self.journal, m.clears)?;
+        let index = self.text(m.clears).rsplit_once(':').and_then(|cut| cut.1.parse::<usize>().ok()).unwrap_or(0);
+        Ok(entry.moves.get(index).map(|old| (*old, entry.effective.is_some_and(|time| time > self.policy.period.from))))
+    }
 
     pub fn basin(&self, place: Sym) -> Sym { if self.policy.pools == Pools::Entity { NONE } else { place } }
 
-    pub fn pooled(&self, cell: u32) -> bool { self.kind(cell) == Kind::Goods && self.aside(cell, self.unit(cell)) }
-
-    pub fn shelf(&self, cell: u32) -> (&'a str, Sym) {
-        let blank = !self.blank(cell).is_none() && self.aside(cell, self.blank(cell));
-        if blank || self.pooled(cell) { ("held:free", NONE) } else { (self.text(self.cells[cell as usize].account), self.own(cell, 'l')) }
+    pub fn pooled(&self, at: u32) -> bool {
+        let cell = self.cell(at).at;
+        self.class(at).code == "held:reserved" && !self.apart.contains(&(self.basin(cell.place), self.item(at), cell.lot))
     }
 
-    fn aside(&self, cell: u32, unit: Sym) -> bool {
-        self.class(cell).code == "held:reserved" && !self.apart.contains(&(self.basin(self.own(cell, 'p')), self.item(unit), self.own(cell, 'l')))
+    fn whose(&self, entry: &Entry, m: &Move) -> Sym {
+        if self.class(m.to).takes.contains('q') { self.cell(m.to).at.purpose }
+        else if self.class(m.from).takes.contains('q') { self.cell(m.from).at.purpose }
+        else { entry.at.purpose }
     }
 
-    pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
-
-    pub fn kind(&self, cell: u32) -> Kind { self.kinds[cell as usize] }
-
-    pub fn money(&self, cell: u32) -> bool { self.kind(cell) == Kind::Money }
-
-    pub fn takes(&self, cell: u32, mark: char) -> bool { self.class(cell).takes.contains(mark) }
-
-    pub fn detail(&self, cell: u32) -> Sym {
-        let account = self.cells[cell as usize].account;
-        if self.money(cell) && self.text(account).len() > self.class(cell).code.len() { account } else { NONE }
+    pub fn job(&self, entry: &Entry, m: &Move) -> Sym {
+        let named = self.whose(entry, m);
+        if named.is_none() { self.works.get(&self.lot(entry, m)).map(|work| work.job).unwrap_or(NONE) } else { named }
     }
 
-    pub fn word(&self, account: Sym, class: usize) -> &'a str {
-        if account.is_none() { "" } else { &self.text(account)[CHART[class].code.len() + 1..] }
+    pub fn work(&self, lot: Sym) -> Sym { if self.works.contains_key(&lot) { lot } else { NONE } }
+
+    pub fn lot(&self, entry: &Entry, m: &Move) -> Sym {
+        self.work(self.cell(m.to).at.lot).or(self.work(self.cell(m.from).at.lot)).or(self.work(entry.at.lot))
     }
 
-    pub fn dim(&self, cell: u32, entry: &Entry, mark: char) -> Sym {
-        if self.takes(cell, mark) { self.own(cell, mark) } else { pick(entry.at, mark) }
-    }
-
-    pub fn own(&self, cell: u32, mark: char) -> Sym { pick(self.cells[cell as usize].at, mark) }
-
-    pub fn station(&self, cell: u32, entry: &Entry) -> Sym { self.stations.of(self.dim(cell, entry, 'p')).or(self.stations.of(entry.at.place)) }
-
-    pub fn dealer(&self, cell: u32, entry: &Entry) -> Sym { if self.spot(cell) == Spot::Right { entry.at.party } else { self.dim(cell, entry, 'w') } }
-
-    pub fn near(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
-        pick(entry.at, mark).or(self.own(to, mark)).or(self.own(from, mark))
-    }
-
-    pub fn what(&self, from: u32, to: u32, entry: &Entry) -> Sym {
-        self.item(self.unit(from)).or(self.near(from, to, entry, 'i'))
-    }
-
-    pub fn whose(&self, from: u32, to: u32, entry: &Entry, mark: char) -> Sym {
-        if self.takes(to, mark) { self.own(to, mark) }
-        else if self.takes(from, mark) { self.own(from, mark) }
-        else { pick(entry.at, mark) }
-    }
-
-    pub fn ware(&self, item: Sym) -> Sym { self.wares.get(&item).copied().unwrap_or(NONE) }
-
-    pub fn item(&self, unit: Sym) -> Sym { self.items.get(&unit).copied().unwrap_or(NONE) }
-
-    pub fn names(&self, from: u32, to: u32, entry: &Entry) -> [Sym; 3] {
-        let own = |cell: u32| if self.takes(cell, 'q') { self.own(cell, 'q') } else { NONE };
-        [self.whose(from, to, entry, 'q'), own(from), own(to)]
-    }
-
-    pub fn earlier(&self, rank: usize) -> bool {
-        let (entry, from) = (self.entry(rank), self.policy.period.from);
-        rank < self.start || rank >= self.order.len() && (entry.admitted.is_some_and(|time| time <= from) || entry.effective.is_some_and(|time| time <= from))
-    }
-
-    pub fn at_least(&self, since: Option<u64>) -> bool { since.is_some_and(|since| self.opened.contains(&since)) }
-
-    pub fn length(&self) -> u64 { self.policy.period.to - self.policy.period.from }
-
-    pub fn stretch(&self) -> u64 { self.length().max(WEEK) }
-
-    pub fn term(&self, rank: usize) -> u64 {
-        let (time, from) = (self.time(rank), self.policy.period.from);
-        if time > from { 0 } else { 1 + (from - time) / self.length().max(1) }
-    }
-
-    pub fn stretches(&self, rank: usize) -> u64 { self.policy.period.from.saturating_sub(self.time(rank)) / self.stretch() }
-
-    pub fn cutoff(&self, term: u64) -> Option<u64> {
-        let period = self.policy.period;
-        let end = period.from.checked_sub(self.length().checked_mul(term.checked_sub(1)?)?)?;
-        let known = match &self.policy.prior { Some(last) if term == 1 && last.to == end => last.known, _ => end.saturating_add(period.known.saturating_sub(period.to)) };
-        self.kept.filter(|first| *first <= known).map(|_| known)
-    }
-
-    pub fn reaches(&self, first: Option<u64>) -> bool { first.is_some_and(|first| !self.order.is_empty() && self.time(0) <= first) }
-
-    pub fn rested(&self) -> u64 {
-        let period = self.policy.period;
-        (period.from + self.length() / 2).min(period.to.saturating_sub(self.policy.limits.idle / 2))
-    }
-}
-
-pub fn item(unit: &str) -> Option<&str> { unit.strip_prefix("item:") }
-
-pub fn metric(unit: &str) -> Option<&str> { unit.strip_prefix("metric:") }
-
-impl<'a> Registry<'a> {
-    pub fn new(scope: &Scope<'a>) -> R<Registry<'a>> {
-        let mut ids: BTreeMap<&'a str, (Sym, Option<&'a Purpose>)> = BTreeMap::new();
-        for purpose in &scope.policy.purposes {
-            let id = purpose.id.as_str();
-            let sym = scope.journal.names.find(id).unwrap_or(NONE);
-            require(ids.insert(id, (sym, Some(purpose))).is_none(), "").map_err(|_| format!("Purpose {id} is listed twice"))?;
-        }
-        for rank in 0..scope.order.len() + scope.undated.len() {
-            let entry = scope.entry(rank);
-            Registry::meet(scope, &mut ids, entry.at.purpose);
-            for m in &entry.moves {
-                for cell in [m.from, m.to] {
-                    if scope.takes(cell, 'q') { Registry::meet(scope, &mut ids, scope.own(cell, 'q')); }
-                }
-            }
-        }
-        let mut rows = Vec::new();
-        let mut by = BTreeMap::new();
-        let mut places = BTreeMap::new();
-        for (id, (sym, known)) in &ids {
-            by.insert(*sym, rows.len());
-            places.insert(*id, rows.len());
-            rows.push(Listed { id: *id, sym: *sym, known: *known, parent: None });
-        }
-        for at in 0..rows.len() {
-            if let Some(purpose) = rows[at].known {
-                if let Some(parent) = &purpose.parent { rows[at].parent = places.get(parent.as_str()).copied(); }
-            }
-        }
-        Ok(Registry { rows, by })
-    }
-
-    fn meet(scope: &Scope<'a>, ids: &mut BTreeMap<&'a str, (Sym, Option<&'a Purpose>)>, sym: Sym) {
-        if sym.is_none() { return; }
-        let id = scope.text(sym);
-        if !ids.contains_key(id) { ids.insert(id, (sym, None)); }
-    }
-
-    pub fn find(&self, sym: Sym) -> Option<usize> { self.by.get(&sym).copied() }
-
-    pub fn path(&self, start: usize) -> Vec<usize> {
-        let mut out = vec![start];
-        let mut at = self.rows[start].parent;
-        while let Some(next) = at {
-            out.push(next);
-            at = self.rows[next].parent;
-        }
-        out
+    pub fn near(&self, entry: &Entry, m: &Move, pick: fn(Dims) -> Sym) -> Sym {
+        pick(entry.at).or(pick(self.cell(m.to).at)).or(pick(self.cell(m.from).at))
     }
 }

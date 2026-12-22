@@ -1,0 +1,483 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::{CHART, Element};
+use ledger::model::{Journal, NONE, Sym};
+use ledger::policy::{Policy, Purpose};
+use wire::R;
+use crate::engine::{Tanks, run};
+use crate::labels::{Batch, Labels, Load, Part, Side};
+use crate::pots::Pot;
+use crate::refs::{Seen, Sum};
+use crate::roles::{End, Spot, end, line};
+use crate::scope::{Scope, Work};
+use crate::went::{self, Went as Moved};
+use crate::{checks, findings, verdict};
+
+#[derive(Debug, Clone)]
+pub struct Table {
+    pub jobs: Vec<Job>,
+    pub handed: Vec<Handed>,
+    pub hours: Vec<Hours>,
+    pub lots: Vec<Lot>,
+    pub went: Vec<Went>,
+    pub stock: Vec<Stock>,
+    pub assets: Vec<Asset>,
+    pub gaps: Gaps,
+    pub findings: Vec<Finding>,
+    pub checks: Vec<Check>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub name: String,
+    pub what: Option<String>,
+    pub place: Option<String>,
+    pub amount: i128,
+    pub seen: Seen,
+}
+
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub id: Option<String>,
+    pub parent: Option<String>,
+    pub title: String,
+    pub level: String,
+    pub aim: String,
+    pub received: Vec<Line>,
+    pub costs: Vec<Line>,
+    pub lost: Vec<Line>,
+    pub result: i128,
+    pub found: i128,
+    pub missing: i128,
+    pub stock: i128,
+    pub work: i128,
+    pub equipment: i128,
+    pub got: Vec<Got>,
+    pub sold: Vec<Sold>,
+    pub reached: Vec<Metric>,
+    pub pilots: u64,
+    pub verdict: String,
+    pub because: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Got {
+    pub how: String,
+    pub item: String,
+    pub units: i128,
+    pub unpriced: i128,
+}
+
+#[derive(Debug, Clone)]
+pub struct Sold {
+    pub item: String,
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: i128,
+    pub received: i128,
+}
+
+#[derive(Debug, Clone)]
+pub struct Metric {
+    pub metric: String,
+    pub achieved: i128,
+    pub claimed: i128,
+    pub goal: Option<i128>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Handed {
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub item: Option<String>,
+    pub place: Option<String>,
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: i128,
+    pub seen: Seen,
+}
+
+#[derive(Debug, Clone)]
+pub struct Hours {
+    pub job: Option<String>,
+    pub ship: Option<String>,
+    pub kind: Option<String>,
+    pub state: String,
+    pub ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Lot {
+    pub id: String,
+    pub kind: String,
+    pub job: Option<String>,
+    pub ship: Option<String>,
+    pub begun: u64,
+    pub ended: Option<u64>,
+    pub received: Vec<Line>,
+    pub costs: Vec<Line>,
+    pub lost: Vec<Line>,
+    pub result: i128,
+    pub holds: i128,
+    pub took: Vec<Took>,
+    pub gave: Vec<Gave>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Took {
+    pub how: String,
+    pub from: Option<String>,
+    pub item: String,
+    pub place: Option<String>,
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: i128,
+    pub seen: Seen,
+}
+
+#[derive(Debug, Clone)]
+pub struct Gave {
+    pub item: String,
+    pub place: Option<String>,
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: i128,
+    pub received: i128,
+    pub sold: Part,
+    pub passed: Part,
+    pub lost: Part,
+    pub missing: Part,
+    pub held: Part,
+}
+
+#[derive(Debug, Clone)]
+pub struct Went {
+    pub unit: String,
+    pub from: String,
+    pub to: String,
+    pub what: Option<String>,
+    pub job: Option<String>,
+    pub amount: i128,
+    pub seen: Seen,
+}
+
+#[derive(Debug, Clone)]
+pub struct Stock {
+    pub item: String,
+    pub place: Option<String>,
+    pub lot: Option<String>,
+    pub units: i128,
+    pub unpriced: i128,
+    pub cost: Option<i128>,
+    pub job: Option<String>,
+    pub used: i128,
+    pub by: Option<String>,
+    pub since: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Asset {
+    pub id: String,
+    pub kind: String,
+    pub place: Option<String>,
+    pub cost: i128,
+    pub job: Option<String>,
+    pub trip: Option<String>,
+    pub since: u64,
+    pub worked: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Gaps {
+    pub credits_found: i128,
+    pub credits_missing: i128,
+    pub goods_found: i128,
+    pub goods_missing: i128,
+}
+
+#[derive(Debug, Clone)]
+pub struct Finding {
+    pub kind: String,
+    pub job: Option<String>,
+    pub item: Option<String>,
+    pub place: Option<String>,
+    pub lot: Option<String>,
+    pub party: Option<String>,
+    pub unit: String,
+    pub amount: Option<i128>,
+    pub since: Option<u64>,
+    pub seen: Seen,
+    pub asks: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Check {
+    pub id: String,
+    pub holds: bool,
+    pub left: i128,
+    pub right: i128,
+}
+
+pub struct Facts<'a, 'b> {
+    pub scope: &'b Scope<'a>,
+    pub tanks: &'b Tanks<'a>,
+    pub labels: Labels<'a, 'b>,
+    pub pots: Vec<Pot>,
+    pub went: Moved<'a>,
+}
+
+pub fn read(journal: &Journal, policy: &Policy) -> R<Table> {
+    let scope = Scope::new(journal, policy)?;
+    let tanks = Tanks::new(&scope);
+    table(&facts(&scope, &tanks)?)
+}
+
+pub fn facts<'a, 'b>(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>) -> R<Facts<'a, 'b>> {
+    let mut labels = Labels::new(scope, tanks);
+    let pots = run(scope, tanks, &mut labels)?;
+    Ok(Facts { scope, tanks, labels, pots, went: went::read(scope)? })
+}
+
+pub fn table(facts: &Facts) -> R<Table> {
+    let assets = facts.assets();
+    let kinds: BTreeMap<String, String> = facts.kinds();
+    let mut table = Table { jobs: facts.jobs(), handed: facts.handed(), hours: facts.hours(&kinds)?, lots: facts.lots(), went: facts.arrows(), stock: facts.stock(), assets,
+        gaps: facts.gaps(), findings: Vec::new(), checks: Vec::new() };
+    verdict::judge(facts.scope.policy, &mut table);
+    table.findings = findings::find(facts, &table);
+    table.checks = checks::check(facts, &table)?;
+    Ok(table)
+}
+
+fn maybe(text: &str) -> Option<String> { if text.is_empty() { None } else { Some(text.to_string()) } }
+
+impl<'a> Facts<'a, '_> {
+    pub fn named(&self, sym: Sym) -> Option<String> { maybe(self.scope.text(sym)) }
+
+    fn line(&self, name: &str, what: &str, place: Sym, sum: &Sum) -> Line {
+        Line { name: name.to_string(), what: maybe(what), place: self.named(place), amount: sum.amount, seen: sum.refs.seen(self.scope) }
+    }
+
+    fn jobs(&self) -> Vec<Job> {
+        let policy = self.scope.policy;
+        let labels = &self.labels;
+        let mut named: BTreeSet<Sym> = labels.books.keys().map(|line| line.job).collect();
+        named.extend(labels.holes.keys().map(|hole| hole.job));
+        named.extend(labels.after.keys().map(|row| row.0));
+        named.extend(labels.handed.keys().flat_map(|pass| [pass.from, pass.to]));
+        named.extend(self.went.arrows.keys().map(|arrow| arrow.job));
+        named.extend(self.went.hours.keys().map(|hour| hour.job));
+        named.extend(self.went.metrics.keys().map(|row| row.0));
+        let mut out = Vec::new();
+        for purpose in &policy.purposes {
+            let at = self.scope.journal.names.find(&purpose.id);
+            if let Some(sym) = at { named.remove(&sym); }
+            out.push(self.job(at, Some(purpose)));
+        }
+        for sym in named { out.push(self.job(Some(sym), None)); }
+        out.sort_by(|a, b| (a.id.is_none(), &a.id).cmp(&(b.id.is_none(), &b.id)));
+        out
+    }
+
+    fn job(&self, at: Option<Sym>, purpose: Option<&Purpose>) -> Job {
+        let labels = &self.labels;
+        let id = purpose.map(|purpose| purpose.id.clone()).or_else(|| at.and_then(|at| self.named(at)));
+        let mut job = Job { id: id.clone(), parent: purpose.and_then(|purpose| purpose.parent.clone()),
+            title: purpose.map(|purpose| purpose.title.clone()).or(id).unwrap_or_else(|| "No purpose".to_string()),
+            level: purpose.map(|purpose| purpose.level.clone()).unwrap_or_default(), aim: purpose.map(|purpose| purpose.aim.clone()).unwrap_or_default(),
+            received: Vec::new(), costs: Vec::new(), lost: Vec::new(), result: 0, found: 0, missing: 0, stock: 0, work: 0, equipment: 0, got: Vec::new(), sold: Vec::new(),
+            reached: Vec::new(), pilots: 0, verdict: String::new(), because: String::new() };
+        let mut goals: BTreeMap<&str, Metric> = BTreeMap::new();
+        for goal in purpose.map(|purpose| purpose.goals.as_slice()).unwrap_or(&[]) {
+            goals.insert(&goal.metric, Metric { metric: goal.metric.clone(), achieved: 0, claimed: 0, goal: Some(goal.amount as i128) });
+        }
+        let Some(at) = at else { job.reached = goals.into_values().collect(); return job };
+        let (mut got, mut sold): (BTreeMap<(&str, &str), Part>, BTreeMap<&str, (Part, i128)>) = (BTreeMap::new(), BTreeMap::new());
+        for (key, sum) in labels.books.iter().filter(|row| row.0.job == at && row.1.amount != 0) {
+            let class = &CHART[key.class];
+            let unit = self.scope.text(key.unit);
+            let kind = crate::scope::kind(class, unit);
+            let good = unit.split_once(':').map(|cut| cut.1).unwrap_or(key.what);
+            match class.element {
+                Element::Revenue => job.received.push(self.line(line(class), key.what, NONE, sum)),
+                Element::Expense if end(class) == End::Lost || end(class) == End::Wasted => job.lost.push(self.line(line(class), key.what, NONE, sum)),
+                Element::Expense => job.costs.push(self.line(line(class), key.what, NONE, sum)),
+                Element::In => got.entry((line(class), good)).or_default().add(kind, sum.amount),
+                _ => {}
+            }
+            if end(class) == End::Sold && matches!(class.element, Element::Expense | Element::Out) { sold.entry(good).or_default().0.add(kind, sum.amount); }
+            if class.code == "revenue:goods" { sold.entry(good).or_default().1 += sum.amount; }
+        }
+        job.got = got.into_iter().map(|((how, item), part)| Got { how: how.to_string(), item: item.to_string(), units: part.units, unpriced: part.unpriced }).collect();
+        job.sold = sold.into_iter().map(|(item, (part, received))| Sold { item: item.to_string(), units: part.units, unpriced: part.unpriced, cost: part.cost, received }).collect();
+        let total = |lines: &[Line]| lines.iter().map(|line| line.amount).sum::<i128>();
+        job.result = total(&job.received) - total(&job.costs) - total(&job.lost);
+        for (hole, sum) in labels.holes.iter().filter(|row| row.0.job == at) { if hole.missing { job.missing += sum.amount; } else { job.found += sum.amount; } }
+        for ((_, spot), amount) in labels.after.iter().filter(|row| row.0.0 == at) {
+            match spot { Spot::Stock => job.stock += amount, Spot::Job => job.work += amount, _ => job.equipment += amount }
+        }
+        for ((_, metric), (achieved, claimed)) in self.went.metrics.iter().filter(|row| row.0.0 == at) {
+            let row = goals.entry(metric).or_insert_with(|| Metric { metric: metric.to_string(), achieved: 0, claimed: 0, goal: None });
+            (row.achieved, row.claimed) = (*achieved, *claimed);
+        }
+        job.reached = goals.into_values().collect();
+        job.pilots = self.went.actors.range((at, NONE)..).take_while(|row| row.0 == at).count() as u64;
+        job
+    }
+
+    fn handed(&self) -> Vec<Handed> {
+        self.labels.handed.iter().map(|(key, load)| Handed { from: self.named(key.from), to: self.named(key.to), item: maybe(key.item), place: self.named(key.place),
+            units: load.part.units, unpriced: load.part.unpriced, cost: load.part.cost, seen: load.refs.seen(self.scope) }).collect()
+    }
+
+    fn kinds(&self) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for key in &self.tanks.keys {
+            if key.spot == Spot::Plant && !key.lot.is_none() || CHART[key.class].code == "held:service" { out.insert(self.scope.text(key.lot).to_string(), key.item.to_string()); }
+        }
+        out
+    }
+
+    fn hours(&self, kinds: &BTreeMap<String, String>) -> R<Vec<Hours>> {
+        let mut out = Vec::new();
+        for (key, ms) in self.went.hours.iter().filter(|row| *row.1 != 0) {
+            let ship = self.named(key.ship);
+            out.push(Hours { job: self.named(key.job), kind: ship.as_ref().and_then(|ship| kinds.get(ship)).cloned(), ship, state: key.state.to_string(), ms: whole(*ms)? });
+        }
+        Ok(out)
+    }
+
+    fn lots(&self) -> Vec<Lot> {
+        let from = self.scope.policy.period.from;
+        let mut batches: BTreeMap<Sym, Vec<&Batch>> = BTreeMap::new();
+        for batch in &self.labels.batches { batches.entry(batch.lot).or_default().push(batch); }
+        self.scope.works.iter().filter(|row| row.1.ended.is_none_or(|time| time > from))
+            .map(|(lot, work)| self.lot(*lot, work, batches.get(lot).map(|rows| rows.as_slice()).unwrap_or(&[]))).collect()
+    }
+
+    fn lot(&self, id: Sym, work: &Work, batches: &[&Batch]) -> Lot {
+        let mut lot = Lot { id: self.scope.text(id).to_string(), kind: work.kind.to_string(), job: self.named(work.job), ship: self.named(work.ship), begun: work.begun, ended: work.ended,
+            received: Vec::new(), costs: Vec::new(), lost: Vec::new(), result: 0, holds: 0, took: Vec::new(), gave: Vec::new() };
+        for (bill, sum) in self.labels.bills.range(crate::labels::Bill { lot: id, side: Side::Received, name: "", what: "", place: NONE }..).take_while(|row| row.0.lot == id) {
+            let line = self.line(bill.name, bill.what, bill.place, sum);
+            match bill.side { Side::Received => { lot.result += sum.amount; lot.received.push(line) }, Side::Costs => lot.costs.push(line), Side::Lost => lot.lost.push(line) }
+        }
+        for (key, load) in self.labels.loads.range(crate::labels::Took { lot: id, item: "", place: NONE, how: "", from: NONE }..).take_while(|row| row.0.lot == id) {
+            lot.took.push(Took { how: key.how.to_string(), from: self.named(key.from), item: key.item.to_string(), place: self.named(key.place),
+                units: load.part.units, unpriced: load.part.unpriced, cost: load.part.cost, seen: load.refs.seen(self.scope) });
+        }
+        for batch in batches {
+            lot.result += batch.received - batch.sold.cost - batch.used.cost - batch.lost.cost;
+            lot.holds += batch.held.cost;
+            if batch.item.is_empty() { continue; }
+            lot.gave.push(Gave { item: batch.item.to_string(), place: self.named(batch.place), units: batch.out.units, unpriced: batch.out.unpriced, cost: batch.out.cost,
+                received: batch.received, sold: batch.sold, passed: batch.passed, lost: batch.lost, missing: batch.missing, held: batch.held });
+        }
+        lot.gave.sort_by(|a, b| (&a.item, &a.place).cmp(&(&b.item, &b.place)));
+        lot
+    }
+
+    fn arrows(&self) -> Vec<Went> {
+        let mut out = Vec::new();
+        let mut arrow = |unit: &str, out_: bool, name: &str, what: &str, job: Sym, amount: i128, seen: Seen| {
+            if amount == 0 { return; }
+            let pool = if unit == "cr" { "credits" } else if unit.starts_with("item:") { "stock" } else { "budget" };
+            let (from, to) = if out_ == (amount > 0) { (pool, name) } else { (name, pool) };
+            out.push(Went { unit: unit.to_string(), from: from.to_string(), to: to.to_string(), what: maybe(what), job: self.named(job), amount: amount.abs(), seen });
+        };
+        for (key, sum) in &self.went.arrows { arrow(self.scope.text(key.unit), key.out, key.name, key.what, key.job, sum.amount, sum.refs.seen(self.scope)); }
+        arrow("cr", false, "opening", "", NONE, self.went.opening, Seen::default());
+        arrow("cr", true, "kept", "", NONE, self.went.closing, Seen::default());
+        for (key, sum) in &self.labels.books {
+            let (unit, class) = (self.scope.text(key.unit), &CHART[key.class]);
+            if !unit.starts_with("item:") { continue; }
+            arrow(unit, class.element == Element::Out, line(class), key.what, key.job, sum.amount, sum.refs.seen(self.scope));
+        }
+        let mut stock: BTreeMap<Sym, [i128; 2]> = BTreeMap::new();
+        for source in &self.labels.origins {
+            stock.entry(source.origin.unit).or_default()[0] += source.opening;
+            let unit = self.scope.text(source.origin.unit);
+            if source.origin.source == "overdrawn" && unit.starts_with("item:") { arrow(unit, false, "overdrawn", "", source.origin.job, source.added.amount, source.added.refs.seen(self.scope)); }
+        }
+        for ((origin, way), sum) in &self.labels.ends {
+            let sym = self.labels.origins[*origin as usize].origin.unit;
+            if way.end == End::Held { stock.entry(sym).or_default()[1] += sum.amount; }
+            let unit = self.scope.text(sym);
+            if way.end == End::Overdrawn && unit.starts_with("item:") { arrow(unit, true, "overdrawn", "", way.job, sum.amount, sum.refs.seen(self.scope)); }
+        }
+        for (unit, [opening, kept]) in stock {
+            let unit = self.scope.text(unit);
+            if !unit.starts_with("item:") { continue; }
+            arrow(unit, false, "opening", "", NONE, opening, Seen::default());
+            arrow(unit, true, "kept", "", NONE, kept, Seen::default());
+        }
+        out.sort_by(|a, b| (&a.unit, &a.from, &a.to, &a.what, &a.job).cmp(&(&b.unit, &b.from, &b.to, &b.what, &b.job)));
+        out
+    }
+
+    fn stock(&self) -> Vec<Stock> {
+        let mut rows: BTreeMap<(&str, Sym, Sym), Stock> = BTreeMap::new();
+        let mut owners: BTreeMap<(&str, Sym, Sym), BTreeMap<Sym, u64>> = BTreeMap::new();
+        for (tank, key) in self.tanks.keys.iter().enumerate() {
+            let pot = &self.pots[tank];
+            if key.spot != Spot::Goods || pot.total == 0 || CHART[key.class].code == "held:service" { continue; }
+            let at = (key.item, key.place, key.lot);
+            let row = rows.entry(at).or_insert_with(|| Stock { item: key.item.to_string(), place: self.named(key.place), lot: self.named(key.lot), units: 0, unpriced: 0,
+                cost: None, job: None, used: 0, by: None, since: 0 });
+            if !self.scope.text(key.unit).starts_with("item:") { row.unpriced += pot.total as i128; continue; }
+            row.units += pot.total as i128;
+            row.since = row.since.max(self.labels.shelves[tank].last);
+            row.used += self.labels.shelves[tank].used as i128;
+            for (colour, amount) in &pot.parts { *owners.entry(at).or_default().entry(self.labels.label(*colour).owner).or_insert(0) += amount; }
+            let takers = self.labels.takers.range((tank as u32, NONE)..).take_while(|row| row.0.0 == tank as u32).map(|row| (row.0.1, *row.1));
+            row.by = most(takers).and_then(|job| self.named(job));
+        }
+        for (tank, key) in self.tanks.keys.iter().enumerate() {
+            if key.spot != Spot::Stock { continue; }
+            if let Some(row) = rows.get_mut(&(key.item, key.place, key.lot)) { row.cost = Some(self.pots[tank].total as i128); }
+        }
+        for (at, row) in &mut rows { row.job = owners.get(at).and_then(|jobs| most(jobs.iter().map(|job| (*job.0, *job.1)))).and_then(|job| self.named(job)); }
+        rows.into_values().collect()
+    }
+
+    fn assets(&self) -> Vec<Asset> {
+        let mut trips: BTreeMap<Sym, (Option<Sym>, u64)> = BTreeMap::new();
+        for (lot, work) in &self.scope.works {
+            let row = trips.entry(work.ship).or_default();
+            match work.ended { None => row.0 = Some(*lot), Some(time) => row.1 = row.1.max(time) }
+        }
+        let mut worked: BTreeMap<Sym, i128> = BTreeMap::new();
+        for (hour, ms) in &self.went.hours { if hour.state != "idle" && hour.state != "offline" { *worked.entry(hour.ship).or_insert(0) += ms; } }
+        let mut costs: BTreeMap<Sym, i128> = BTreeMap::new();
+        for (tank, key) in self.tanks.keys.iter().enumerate() { if key.spot == Spot::Plant { *costs.entry(key.lot).or_insert(0) += self.pots[tank].total as i128; } }
+        let mut out = Vec::new();
+        for (tank, key) in self.tanks.keys.iter().enumerate() {
+            let pot = &self.pots[tank];
+            if CHART[key.class].code != "held:service" || pot.total == 0 || !self.scope.text(key.unit).starts_with("item:") { continue; }
+            let trip = trips.get(&key.lot).copied().unwrap_or_default();
+            let since = self.labels.shelves[tank].last.max(trip.1).max(self.went.latest.get(&key.lot).copied().unwrap_or(0));
+            out.push(Asset { id: self.scope.text(key.lot).to_string(), kind: key.item.to_string(), place: self.named(key.place), cost: costs.get(&key.lot).copied().unwrap_or(0),
+                job: pot.parts.first().and_then(|part| self.named(self.labels.label(part.0).owner)), trip: trip.0.and_then(|lot| self.named(lot)), since,
+                worked: worked.get(&key.lot).copied().unwrap_or(0).max(0) as u64 });
+        }
+        out.sort_by(|a, b| (&a.id, &a.kind, &a.place).cmp(&(&b.id, &b.kind, &b.place)));
+        out
+    }
+
+    fn gaps(&self) -> Gaps {
+        let mut out = Gaps::default();
+        for (hole, sum) in &self.labels.holes { if hole.missing { out.goods_missing += sum.amount; } else { out.goods_found += sum.amount; } }
+        for (arrow, sum) in self.went.arrows.iter().filter(|row| row.0.name == "unexplained") {
+            if arrow.out { (out.credits_missing, out.goods_missing) = (out.credits_missing + sum.amount, out.goods_missing - sum.amount); }
+            else { (out.credits_found, out.goods_found) = (out.credits_found + sum.amount, out.goods_found - sum.amount); }
+        }
+        out
+    }
+}
+
+pub fn whole(ms: i128) -> R<u64> { u64::try_from(ms).map_err(|_| "Recorded hours fall below zero".to_string()) }
+
+fn most(rows: impl Iterator<Item = (Sym, u64)>) -> Option<Sym> {
+    let mut best: Option<(Sym, u64)> = None;
+    for (sym, amount) in rows { if best.is_none_or(|old| amount > old.1) { best = Some((sym, amount)); } }
+    best.map(|row| row.0)
+}
