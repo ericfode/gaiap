@@ -243,6 +243,95 @@ def restored(works, could_all_sources, surplus, step_passes):
     return "growth-funded" if step_passes else "self-maintaining"
 
 
+Week = collections.namedtuple("Week", "opening closing floors cash asks receipts bought given running debts losses reach plan growth deadline",
+                              defaults=((), {}, {}, (), (), (0, 0, 0), {}, None, None, 1))
+Paid = collections.namedtuple("Paid", "kind amount fair tie", defaults=(None, "none"))
+Debt = collections.namedtuple("Debt", "amount due counted", defaults=(None, False))
+
+
+def by_item(stock):
+    held = collections.Counter()
+    for (_, item), units in stock.items():
+        held[item] += units
+    return held
+
+
+def old_amounts(week, floors):
+    start, least = by_item(week.opening), by_item(floors)
+    return {item: max(start[item], least[item]) for item in {*start, *least}}
+
+
+def cheapest(offers, units):
+    taken = []
+    for spot, price, depth in sorted(offers, key=lambda offer: (offer[1], offer[0])):
+        taken += [(spot, price, min(units, depth))] if units and depth else []
+        units -= min(units, depth)
+    return taken, units
+
+
+def buy_back(week, floors):
+    held, steps = collections.Counter(week.closing), []
+    left = {spot: dict(asks) for spot, asks in week.asks.items()}
+
+    def buy(spots, units):
+        for spot, price, took in cheapest([(spot, price, depth) for spot in spots for price, depth in left.get(spot, {}).items()], units)[0]:
+            left[spot][price] -= took
+            held[spot] += took
+            steps.append(Step(f"buy {len(steps)}", 0, 0, {}, {spot: took}, took * price))
+
+    for spot, floor in sorted(floors.items()):
+        buy([spot], max(0, floor - held[spot]))
+    for item, units in sorted(old_amounts(week, floors).items()):
+        buy(sorted({spot for spot in (*week.opening, *floors) if spot[1] == item}), max(0, units - by_item(held)[item]))
+    return steps
+
+
+def judged(week, floors):
+    plan, need, now = buy_back(week, floors) if week.plan is None else week.plan, old_amounts(week, floors), by_item(week.closing)
+    after = follow(week.closing, 0, plan, floors, week.deadline)
+    if not after.works:
+        most = lambda spot: week.closing.get(spot, 0) + sum(depth for _, depth in week.asks.get(spot, [])) + week.reach.get(spot, 0)
+        return "unknown" if all(most(spot) >= floor for spot, floor in floors.items()) else "physically-short", None, None, None
+    short = by_item({spot: max(0, floor - week.opening.get(spot, 0)) for spot, floor in floors.items()})
+    came = {item: week.bought.get(item, (0, 0))[0] + week.given.get(item, 0) for item in need}
+    gone = {item: by_item(week.opening)[item] + came[item] - now[item] + short[item] for item in need}
+    cost, gifts = sum(step.pays for step in plan), 0
+    for item, (units, paid) in week.bought.items():
+        useful = min(units, gone[item])
+        gone[item] -= useful
+        cost += round_alone(paid * useful, units)
+    for item, units in week.given.items():
+        useful = min(units, gone[item])
+        taken, lacking = cheapest([(spot, price, depth) for spot, asks in week.asks.items() if spot[1] == item for price, depth in asks], useful)
+        gifts = math.inf if lacking else gifts + sum(price * took for _, price, took in taken)
+    if sum(1 for loss in week.losses if loss) > 1:
+        cost += max(0, round_alone(sum(week.losses), 3) - week.losses[-1])
+    fair = lambda paid: min(paid.amount, paid.fair or 0)
+    earned = sum(paid.amount if paid.tie == "none" else fair(paid) for paid in week.receipts if paid.kind == "customer")
+    unsure = sum(paid.amount - fair(paid) for paid in week.receipts if paid.kind == "customer" and paid.tie == "unknown")
+    support = sum(paid.amount - (fair(paid) if paid.kind == "customer" else 0) for paid in week.receipts if paid.kind == "support" or paid.tie == "friend")
+    opening, closing, floor = week.cash
+    near = [debt for debt in week.debts if debt.due is None or debt.due <= week.deadline]
+    surplus = earned - sum(week.running) - cost - sum(debt.amount for debt in near if not debt.counted) - max(0, floor - opening)
+    left = lowest = closing - support
+    for _, amount in sorted([(step.start, step.pays) for step in plan] + [(debt.due or 0, debt.amount) for debt in near]):
+        left -= amount
+        lowest = min(lowest, left)
+    back = all(by_item(after.stock)[item] >= units for item, units in need.items())
+    low, high = surplus - gifts, surplus + unsure - (0 if gifts == math.inf else gifts)
+    word = "draws-on-capital" if not back or high < 0 or lowest < floor else "unknown" if low < 0 else "self-maintaining"
+    return word, low, high, lowest
+
+
+def continued(week):
+    now = judged(week, week.floors)
+    if now[0] == "self-maintaining" and week.growth:
+        larger = {spot: week.floors.get(spot, 0) + week.growth.get(spot, 0) for spot in {*week.floors, *week.growth}}
+        if judged(week._replace(plan=None), larger)[0] == "self-maintaining":
+            return "growth-funded", *now[1:]
+    return now
+
+
 class Shelves:
     def __init__(self, held, idle=7):
         self.held, self.idle = {place: list(goods) for place, goods in held.items()}, idle
@@ -962,7 +1051,7 @@ class Examples(Text):
         self.row("501", "Stock counted now", "At the close", f"{opening - used} water", "Unknown")
         self.row("501", "Sellers, prices, depth, time of quote", "At the close", "5 at 14 cr", "Unknown, unless known limits already prove a shortage")
         self.row("501", "Pilots, ships with the room in their holds, slots: where each stands and from when", "At the close", "pilot-1 and a hauler for 10 units at Aurora", "Unknown")
-        self.row("501", "Other cash the operation needs each cycle", "At the close", "0 cr", "The running costs of the period ([504] (9))")
+        self.row("501", "Other cash the operation needs in a period", "At the close", "0 cr", "The running costs of the period ([504] (9))")
         self.row("501", "Payments due before the horizon", "At the close", "0 cr", "Every debt that does not count already ([504] (9))")
         self.row("501", "The plan ([503])", "At the close", f"Buy {used} water at Aurora", "Buy what is missing at the place itself")
         for name, units in (("Opening", opening), ("Bought", 0), ("Used for guests", up(-used)), ("Closing by the books", opening - used), ("Counted", opening - used), ("Unexplained", 0)):
@@ -1056,6 +1145,11 @@ class Examples(Text):
         self.assertGreater(average, now)
         self.has("503", f"Ships of {before[0]} and {before[1]} cr were lost in the last two periods and none in this one.",
                  f"The plan still pays ({before[0]} + {before[1]} + {now}) ÷ 3 = {average} cr for ships.")
+        self.assertEqual(self.station(12, losses=(*before, now))[1], 52 - 48 - average)
+        self.assertEqual(self.station(12, losses=(*before, average))[1], self.station(12)[1] - max(0, round_alone(sum(before) + average, 3) - average))
+        self.assertEqual(self.station(12, losses=(*before, 90))[1], self.station(12)[1])
+        self.assertEqual(self.station(12, losses=(0, before[0], now))[1], self.station(12)[1])
+        self.has("503", "the plan also pays what their average is above the loss of this period.")
 
     def test_503_buying_before_the_close_changes_nothing(self):
         def cost(opening, floor, used, bought, price):
@@ -1115,87 +1209,124 @@ class Examples(Text):
         tree = next(d for d in re.findall(r"```mermaid\n(.*?)```", self.raw, re.S) if "Growth achieved" in d)
         names = {a: b.lower().replace(" ", "-") for a, b in re.findall(r'\b([A-Z])\["([A-Za-z -]+)"\]', tree)}
         edges = {(a, label.strip('" ')): b for a, label, b in re.findall(r'^  ([A-Z]) -- ("?[a-z ,]+"?) --> ([A-Z])', tree, re.M)}
+        self.assertEqual(len(re.findall(r"^  F -- ", tree, re.M)), 3)
         first, = re.findall(r'^  S\(\[".*?"\]\) --> ([A-Z])', tree, re.M)
         seen = set()
-        for works, enough, low, high, step in itertools.product((True, False, None), (True, False, None), (-1, 0), (-1, 0), (True, False, None)):
+        for works, enough, low, high, back, lasts, step in itertools.product((True, False, None), (True, False, None), (-1, 0), (-1, 0), (True, False), (True, False), (True, False, None)):
             if low > high:
                 continue
+            sound = back and lasts
             answers = {"A": "yes" if works else "no, or cannot tell", "B": "no" if enough is False else "yes, or cannot tell",
-                       "F": "below zero" if high < 0 else "zero or more" if low >= 0 else "either side of zero", "M": "yes" if step else "no, or not known"}
+                       "F": "no" if high < 0 or not sound else "yes" if low >= 0 else "cannot tell", "M": "yes" if step else "no, or not known"}
             node = first
             while node not in names:
                 node = edges[node, answers[node]]
-            wanted = "unknown" if works and low < 0 <= high else restored(bool(works), enough is not False, low, bool(step))
+            wanted = "unknown" if works and sound and low < 0 <= high else restored(bool(works), enough is not False, low if sound else -1, bool(step))
             self.assertEqual(names[node], wanted)
             seen.add(names[node])
         self.assertEqual(seen, {"unknown", "physically-short", "draws-on-capital", "self-maintaining", "growth-funded"})
         codes = [row[1] for head, rows in tables(self.rules["505"]) if head[0] == "Result" for row in rows]
         self.assertEqual(set(codes), seen | {"growth-achieved"})
 
-    def test_504_surplus(self):
-        sales, other, units, price, bonus, cash = 52, 0, 4, 14, 5, 152
-        cost = units * price
-        bare = sales - other - cost
-        self.row("504", f"Station, four replacements at {price} cr", "cr")
-        self.row("504", "Repeatable collections", sales)
-        self.row("504", "Other cash needs", other)
-        self.row("504", f"Cash needed for replacement: {units} × {price}", cost)
-        self.row("504", f"Surplus without support: {sales} − {other} − {cost}", up(bare))
-        self.row("504", "Reserve bonus", bonus)
-        self.row("504", f"Surplus with support: {up(bare)} + {bonus}", bare + bonus)
-        self.row("504", "Cash at the close", cash)
-        self.row("504", f"Lowest cash on the way, replacement paid before the guests pay: {cash} − {cost}", cash - cost)
-
-    def test_504_the_books_set_the_least(self):
-        sales, units, price, stated, paid = 52, 4, 12, 0, 30
-        cost, other = units * price, max(stated, paid)
-        self.has("504", f"Water costs {price} cr, so four cost {cost} cr. The issuer states no other cash, but the period cost {paid} cr of rent. "
-                 f"The surplus is {sales} − {other} − {cost} = {up(sales - other - cost)} cr, and not {sales} − {stated} − {cost} = {up(sales - stated - cost)} cr.")
-
-    def test_504_when_a_bill_is_paid_changes_nothing(self):
-        pick, fooled = random.Random(5049), 0
-        for _ in range(300):
-            sales, rent, water, loan = (pick.randrange(200) for _ in range(4))
-            answers, careless = set(), set()
-            for bill, supply in itertools.product(("at once", "owed", "in advance"), ("before the close", "on credit", "after the close")):
-                paid = {"rent": 0 if bill == "owed" else rent, "water": water if supply == "before the close" else 0}
-                debts = [("loan", loan)] + [("running cost", rent)] * (bill == "owed") + [("step of the plan", water)] * (supply == "on credit")
-                answers.add(sales - rent - water - sum(size for what, size in debts if what not in ("running cost", "step of the plan")))
-                careless.add(sales - paid["rent"] - water - sum(size for _, size in debts))
-            self.assertEqual(answers, {sales - rent - water - loan})
-            fooled += len(careless) > 1
-        self.assertGreater(fooled, 200)
-        self.row("504", "Payments due", "Debts that fall due before the horizon or have no date", "Debts for running costs of the period and for purchases that are steps of the plan")
-        self.has("504", "So it changes nothing whether a bill is paid early, at once or late.", "If the rent is still owed at the close, the answer is the same.")
-
-    def test_504_a_sale_and_its_replacement_stand_together(self):
+    def station(self, price, depth=5, **changes):
         spot = ("aurora", "water")
+        week = Week({spot: 10}, {spot: 6}, {spot: 10}, (100, 152, 100), {spot: [(price, depth)]}, [Paid("customer", 52)], growth={spot: 1})
+        return continued(week._replace(**changes))
 
-        def surplus(opening, floor, used, sold, price, offer, guests):
-            steps, offers = buy_here({spot: opening - used - sold}, {spot: max(opening, floor)}, {spot: [(offer, 999)]})
-            plan = follow({spot: opening - used - sold, **offers}, 0, steps, {spot: max(opening, floor)}, 1)
-            self.assertTrue(plan.works)
-            return guests + sold * price + plan.cash
+    def test_500_the_text_as_a_program_judges_the_station(self):
+        words = {14: "draws-on-capital", 13: "self-maintaining", 12: "self-maintaining", 10: "growth-funded"}
+        for price, word in words.items():
+            self.assertEqual(self.station(price), (word, 52 - 4 * price, 52 - 4 * price, 152 - 4 * price))
+        self.assertEqual(self.station(8, 3)[0], "physically-short")
+        self.assertEqual(self.station(14, 0, reach={("aurora", "water"): 4})[0], "unknown")
 
-        opening, floor, used, sold, price, guests = 20, 10, 4, 10, 14, 52
-        both, back = surplus(opening, floor, used, sold, price, price, guests), used + sold
-        self.assertEqual(both, surplus(opening, floor, used, 0, price, price, guests))
-        self.has("504", f"The station starts with {opening} water. It uses {used} for its guests and sells {sold} for {sold * price} cr. Enough water is on offer at {price} cr. "
-                 f"Both sides count: {guests} + {sold * price} − {price} × {back} = {up(both)} cr, as if the {sold} had never been sold. "
-                 f"To leave out the {sold * price} cr and still replace the water would give {guests} − {price} × {back} = {up(guests - price * back)} cr.")
-        pick = random.Random(5044)
-        for _ in range(300):
-            opening, floor = pick.randrange(4, 40), pick.randrange(40)
-            used, price, offer = pick.randrange(opening), pick.randrange(1, 20), pick.randrange(1, 20)
-            sold = pick.randrange(opening - used)
-            self.assertEqual(surplus(opening, floor, used, sold, price, offer, guests) - surplus(opening, floor, used, 0, price, offer, guests), sold * (price - offer))
+    def test_504_surplus(self):
+        opening, sales, other, units, price, bonus, floor = 100, 52, 0, 4, 14, 5, 100
+        cost, closing = units * price, opening + sales
+        self.row("504", f"Station, four replacements at {price} cr", "Without support", f"With a Reserve bonus of {bonus} cr")
+        self.row("504", "Repeatable collections", sales, f"{sales} + {bonus} = {sales + bonus}")
+        self.row("504", "Other cash needs", other, other)
+        self.row("504", f"Cash needed for replacement: {units} × {price}", cost, cost)
+        self.row("504", "Surplus", *[f"{receipts} − {other} − {cost} = {up(receipts - other - cost)}" for receipts in (sales, sales + bonus)])
+        self.row("504", "Free cash at the close", f"{opening} + {sales} = {closing}", f"{closing} + {bonus} = {closing + bonus}")
+        self.row("504", "Lowest cash on the way, replacement paid before the next guests pay", *[f"{cash} − {cost} = {cash - cost}" for cash in (closing, closing + bonus)])
+        self.row("504", f"Against the cash floor of {floor}", *[f"{cash - cost} − {floor} = {up(cash - cost - floor)}" for cash in (closing, closing + bonus)])
+        got = self.station(price, cash=(opening, closing + bonus, floor), receipts=[Paid("customer", sales), Paid("support", bonus)])
+        self.assertEqual(got, ("draws-on-capital", sales - cost, sales - cost, closing - cost))
 
-    def test_504_a_patron(self):
-        paid, services, others, water = 52, 4, 10, 12
-        fair, cost = services * others, services * water
-        self.has("504", f"A friend pays {paid} cr for {services} services. Other guests pay {others} cr for one. So {services} × {others} = {fair} cr are collections, and {paid} − {fair} = {paid - fair} cr are support. "
-                 f"With water at {water} cr the surplus is {fair} − {cost} = {up(fair - cost)} cr without support and {up(fair - cost)} + {paid - fair} = {up(paid - cost)} cr with it.")
-        self.assertEqual([restored(True, True, surplus, False) for surplus in (fair - cost, paid - cost)], ["draws-on-capital", "self-maintaining"])
+    def test_504_the_same_station_in_other_weeks(self):
+        spot, sales, used, close = ("aurora", "water"), 52, 4, 152
+        rent, dear, cheap = 30, 14, 12
+        bill = up(sales - rent - used * cheap)
+        self.row("504", f"Forgotten rent. Water costs {cheap} cr. The issuer states no other cash, but the period cost {rent} cr of rent", f"{sales} − {rent} − {used * cheap} = {bill}",
+                 "The books set the least. Paid or still owed, the rent counts once")
+        for debts, cash in (((), close - rent), ((Debt(rent, None, True),), close)):
+            self.assertEqual(self.station(cheap, cash=(100, cash, 100), running=(rent,), debts=debts)[:2], ("draws-on-capital", sales - rent - used * cheap))
+        start, sold = 20, 10
+        got, back = sold * dear, used + sold
+        self.row("504", f"A reserve is sold. The station started with {start} water and sold {sold} of them for {got} cr. Water costs {dear} cr", f"{sales} + {got} − {dear} × {back} = {up(sales + got - dear * back)}",
+                 f"As if the {sold} had never been sold. To leave out the {got} cr and still replace the water would give {sales} − {dear} × {back} = {up(sales - dear * back)}")
+        self.assertEqual(self.station(dear, 99, opening={spot: start}, closing={spot: start - back}, cash=(100, close + got, 100), receipts=[Paid("customer", sales), Paid("customer", got)])[:2],
+                         self.station(dear)[:2])
+        others = 10
+        fair = used * others
+        self.row("504", f"A patron. A friend pays the {sales} cr. Other guests pay {others} cr for one service. Water costs {cheap} cr", f"{used} × {others} − {used * cheap} = {up(fair - used * cheap)}",
+                 f"{sales} − {fair} = {sales - fair} cr are support. With them it is {up(fair - used * cheap)} + {sales - fair} = {up(sales - used * cheap)}")
+        self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "friend")])[:2], ("draws-on-capital", fair - used * cheap))
+        self.assertEqual(self.station(cheap, receipts=[Paid("customer", sales, fair, "unknown")])[:3], ("unknown", fair - used * cheap, sales - used * cheap))
+        self.row("504", f"Free water. An ally brings the {used} water for nothing, so nothing is missing at the close. Water costs {dear} cr", f"{sales} − {used} × {dear} = {up(sales - used * dear)}",
+                 f"Without the ally the plan has to buy them. With the gift {sales} cr are left")
+        self.assertEqual(self.station(dear, closing={spot: 10}, given={"water": used})[:2], ("draws-on-capital", sales - used * dear))
+        shuttle, floor = 60, 100
+        least = close - shuttle - used * cheap
+        self.row("504", f"The money is spent. Water costs {cheap} cr, and the station bought a shuttle for {shuttle} cr", f"{sales} − {used * cheap} = {up(sales - used * cheap)}",
+                 f"The cash falls to {close} − {shuttle} − {used * cheap} = {least} cr. The floor is {floor}, so {floor} − {least} = {floor - least} cr of new money are needed: draws-on-capital")
+        self.assertEqual(self.station(cheap, cash=(100, close - shuttle, floor)), ("draws-on-capital", sales - used * cheap, sales - used * cheap, least))
+
+    def test_504_one_plan_for_two_operations(self):
+        receipts, steps, shared = {"guests": 52, "rescue": 30}, {"guests": 40, "rescue": 20}, 30
+        self.has("504", f"One trip brings water for the guests and fuel for the rescue ships. It costs {shared} cr and serves both.")
+        whole, cost = sum(receipts.values()), sum(steps.values()) + shared
+        self.row("504", "Repeatable collections", *receipts.values(), 0, f"{' + '.join(map(str, receipts.values()))} = {whole}")
+        self.row("504", "Cash needed for replacement", *steps.values(), shared, f"{' + '.join(map(str, [*steps.values(), shared]))} = {cost}")
+        self.row("504", "Surplus", *[f"{receipts[name]} − {steps[name]} = {receipts[name] - steps[name]}" for name in receipts], up(-shared), f"{whole} − {cost} = {up(whole - cost)}")
+        self.row("504", "Verdict", *[restored(True, True, receipts[name] - steps[name], False) for name in receipts], "none", restored(True, True, whole - cost, False))
+        self.assertEqual(sum(receipts[name] - steps[name] for name in receipts) - shared, whole - cost)
+
+    def test_504_what_must_not_change_the_answer(self):
+        pick, words, tried = random.Random(504), collections.Counter(), collections.Counter()
+        here, there = ("aurora", "water"), ("borealis", "water")
+        for _ in range(1500):
+            opening = {here: pick.randrange(8, 20), there: pick.randrange(8)}
+            used, sold, price, rent, guests = pick.randrange(1, 5), pick.randrange(4), pick.randrange(5, 20), pick.randrange(30), pick.randrange(100)
+            floors = {here: pick.randrange(25)} | ({there: pick.randrange(opening[there] + 1)} if pick.random() < 0.5 else {})
+            start, floor, sale = pick.randrange(50, 300), pick.randrange(150), sold * pick.randrange(5, 25)
+            closing, cash = {here: opening[here] - used - sold, there: opening[there]}, start + guests + sale - rent
+            week = Week(opening, closing, floors, (start, cash, floor), {here: [(price, 99)], there: [(price, 99)]}, [Paid("customer", guests), Paid("customer", sale)], running=(rent,), growth={here: 1})
+            got = continued(week)
+            words[got[0]] += 1
+            same = lambda name, other, fields=4: (self.assertEqual(continued(other)[:fields], got[:fields], name), tried.update([name]))
+            same("owed", week._replace(cash=(start, cash + rent, floor), debts=(Debt(rent, None, True),)))
+            missing = used + sold + sum(max(0, least - opening[spot]) for spot, least in floors.items())
+            early = pick.randrange(missing + 1)
+            full = {**closing, here: closing[here] + early}
+            same("bought before the close", week._replace(closing=full, cash=(start, cash - early * price, floor), bought={"water": (early, early * price)} if early else {}))
+            same("bought on credit", week._replace(closing=full, bought={"water": (early, early * price)} if early else {}, debts=(Debt(early * price, 1, True),)))
+            extra = pick.randrange(1, 9)
+            stocked = continued(week._replace(closing={**full, here: full[here] + extra + missing - early}, cash=(start, cash - (missing + extra) * price, floor), bought={"water": (missing + extra, (missing + extra) * price)}))
+            self.assertEqual((stocked[1:3], stocked[3] or 0), (got[1:3], (got[3] or 0) - extra * price))
+            gift = continued(week._replace(closing=full, given={"water": early}))
+            coin = continued(week._replace(cash=(start, cash + early * price, floor), receipts=[*week.receipts, Paid("support", early * price)]))
+            self.assertEqual((gift[0], *gift[1:3]), (coin[0], *coin[1:3]))
+            if sale == sold * price:
+                same("never sold", week._replace(closing={**closing, here: closing[here] + sold}, receipts=[Paid("customer", guests)], cash=(start, cash - sale, floor)))
+            moved = pick.randrange(closing[here] + 1)
+            shelves = {here: closing[here] - moved, there: closing[there] + moved}
+            if all(min(shelves[spot], closing[spot]) >= least for spot, least in floors.items()):
+                same("moved between own places", week._replace(closing=shelves))
+            self.assertEqual(got[0] in ("self-maintaining", "growth-funded"), got[1] >= 0 and got[3] >= floor)
+        self.assertGreater(min(tried.values()), 200)
+        self.assertGreater(min(words[word] for word in ("draws-on-capital", "growth-funded")), 200)
 
     def test_505_break_even_and_the_rescue_service(self):
         sales = 5200
