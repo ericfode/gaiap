@@ -607,6 +607,34 @@ class Stretches(unittest.TestCase):
                     seen[kind] += 1
         self.assertGreater(min(seen.values()), 20000)
 
+    def test_pilots_in_one_file(self):
+        draw, cases = random.Random("files"), []
+        for _ in range(1500):
+            lives, files, first = [some_life(draw) for _ in range(draw.randrange(2, 4))], [], draw.randrange(4)
+            while first <= HORIZON:
+                last = min(HORIZON, first + draw.randrange(4))
+                made = draw.randrange(first, last + 1)
+                shown = [life[made][1:] for life in lives]
+                files.append((max(first, *(since or 0 for _, since in shown)), last, shown))
+                first = last + draw.choice([2, 2, 3, 4])
+            after = draw.randrange(5)
+            cases.append(([after, draw.randrange(after, HORIZON + 1), 0], [True, True, draw.random() < 0.6], files))
+        read = answers(["read", 1, period, trust, [[who, [[sure, last, *shown[who]] for sure, last, shown in files]] for who in range(len(files[0][2]))]]
+                       for period, trust, files in cases)
+        moments = [list(product(*(range(sure, last + 1) for sure, last, _ in files))) for _, _, files in cases]
+        exact = iter(answers(["ranges", [1, period, trust, [[who, [[at, *shown[who]] for at, (_, _, shown) in zip(times, files)]] for who in range(len(files[0][2]))], []]]
+                             for (period, trust, files), every in zip(cases, moments) for times in every))
+        seen = Counter()
+        for (period, trust, files), every, evidence, answer in zip(cases, moments, read, answers(["ranges", evidence] for evidence in read), strict=True):
+            ranges = [next(exact)[code_of(trust)] for _ in every]
+            low, high = zip(*(one for one in ranges if not isinstance(one[0], str)))
+            forced, found = [min(low), None if None in high else max(high)], answer[code_of(trust)]
+            with self.subTest(period=period, files=files):
+                self.assertTrue(found == forced if evidence[1] == period else found[0] <= forced[0] and (found[1] is None or None not in high and forced[1] <= found[1]))
+            seen[evidence[1] == period, found == forced] += 1
+        self.assertGreater(seen[True, True], 300)
+        self.assertGreater(seen[False, True], 300)
+
     def test_who_was_a_member(self):
         draw = random.Random("rolls")
         cases = []
@@ -715,6 +743,33 @@ class Members(unittest.TestCase):
             self.assertEqual(answer["range"], [0, 0] if empty else ends, evidence)
         self.assertGreater(refused, 100)
         self.assertGreater(min(seen[name] for name in ("always", "sometimes", "never")), 1000)
+
+    def test_a_counter_read_without_a_roster(self):
+        draw, cases = random.Random("blank"), []
+        while len(cases) < 3000:
+            life, complete, start = some_life(draw), draw.random() < 0.6, draw.randrange(5)
+            sights = [[at, *life[at][1:]] for at in sorted(draw.sample(range(HORIZON + 1), draw.randrange(1, 5)))]
+            blank = draw.randrange(len(sights))
+            dates = {since for turn, (_, _, since) in enumerate(sights) if turn != blank}
+            if not complete or dates.issuperset(stay for _, _, stay in life if stay is not None):
+                cases.append(([start, draw.randrange(start, HORIZON + 1), 0], [True, True, complete], sights, blank, dates))
+
+        def evidence(period, trust, sights, blank, fact):
+            return [1, period, trust, [[7, [*sights[:blank], *fact, *sights[blank + 1:]]]], []]
+
+        told = answers(["members", evidence(*case[:4], []), [[7, case[2][case[3]][0], 1]]] for case in cases)
+        tried = [[since for since in (None, *range(sights[blank][0] + 1)) if since is None or not trust[2] or since in dates]
+                 for _, trust, sights, blank, dates in cases]
+        found = iter(answers(["ranges", evidence(*case[:4], [[*case[2][case[3]][:2], since]])] for case, facts in zip(cases, tried) for since in facts))
+        seen = Counter()
+        for (period, trust, sights, blank, _), facts, (answer,) in zip(cases, tried, told, strict=True):
+            fits = [since for since in facts if not isinstance(next(found)[code_of(trust)][0], str)]
+            with self.subTest(period=period, trust=trust, sights=sights, blank=blank):
+                self.assertEqual(answer == "sometimes", len(fits) > 1)
+                if answer != "sometimes":
+                    self.assertEqual(fits, [sights[blank + 1][2] if answer == "always" else None])
+            seen[answer] += 1
+        self.assertGreater(min(seen.values()), 200)
 
 
 SHARES = ("verified", "contradicted", "bounded", "undetermined", "conflict", "unavailable")
@@ -830,6 +885,11 @@ def readings(text):
     return [[int(one[2]), int(one[1]), None if one[3] else int(one[4] or 0)] for one in found]
 
 
+def looks_of(text):
+    found = [re.fullmatch(r"(\d+) at (\d+) to (\d+)(?: (away)| joined (\d+))?", part) for part in text.split(", ")]
+    return [[int(one[2]), int(one[3]), int(one[1]), None if one[4] else int(one[5] or 0)] for one in found]
+
+
 def entries(text):
     return [[1, int(at), int(amount)] for amount, at in (part.split(" at ") for part in text.split(", "))]
 
@@ -925,6 +985,26 @@ class Page(unittest.TestCase):
             found = answers([["judge", [0, [10, 20, 0], [False, False, False], [], lists], ["plain", [0, 0]], [], 0]])[0]["range"]
             low, high, _ = next(row[1:] for row in self.rows("Rosters", "Members dealt at least", "At most", "Proof") if row[0] == ("complete" if complete else "not complete"))
             self.assertEqual(found, [int(low), int(high)])
+
+    def test_files_made_at_an_unknown_moment(self):
+        period, whole = [10, 20, 0], [True, True, True]
+        rows = self.rows("Files", "Says", "Verdict", "The files allow", "Why")
+        pilots = [looks_of(cell(row[0])) for row in rows]
+        read = answers(["read", 1, period, whole, [[1, looks]]] for looks in pilots)
+        self.check([(evidence, ["plain", amounts_of(says)], name, allowed) for evidence, (_, says, name, allowed, _) in zip(read, rows, strict=True)])
+        for looks, evidence, (*_, allowed, why) in zip(pilots, read, rows, strict=True):
+            with self.subTest(looks=looks):
+                exact = answers(["ranges", [1, period, whole, [[1, [list(sight) for sight in moments]]], []]] for moments in every_moment(looks))
+                low, high = zip(*(answer[code_of(whole)] for answer in exact if not isinstance(answer[code_of(whole)][0], str)))
+                forced = re.search(r"the files allow (.+)\.", why)
+                self.assertEqual((min(low), max(high)), amounts_of(forced[1] if forced else allowed))
+                if "for the moments" in why:
+                    self.assertEqual([at for at, _, _ in evidence[3][0][1]], [int(at) for at in re.findall(r"\d+", why.split("for the moments")[1])])
+        for _, first, second, *told in self.rows("Pilot", "Roster at 8 to 10", "Roster at 22 to 24", "At 8", "At 9", "At 15", "At 24"):
+            looks = [[*stretch, None, None if shown == "away" else int(shown.removeprefix("joined "))]
+                     for stretch, shown in zip(((8, 10), (22, 24)), (first, second))]
+            evidence = answers([["rosters", period, True, [[1, looks]]]])[0]
+            self.assertEqual(answers([["members", evidence, [[1, at, 1] for at in (8, 9, 15, 24)]]])[0], [cell(one) for one in told])
 
     def test_claims_that_no_file_settles(self):
         def secret(text):
