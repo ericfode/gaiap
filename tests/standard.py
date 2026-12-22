@@ -2413,6 +2413,21 @@ class Examples(Text):
         self.has("602", f"Crates for {cost:,} cr lie at Borealis for {days} of {length} days. On the last day they are sold, {gain} cr above their cost. At the end nothing is tied up there. "
                  f"On average it was {cost:,} × {days} ÷ {length} = {tied} cr, and 100 cr brought {gain} × 100 ÷ {tied} = {gain * 100 // tied} cr.")
 
+    def test_602_a_hauler_without_a_home(self):
+        week, hauler, goods, water = 7, 160, 40, 90
+        stays = [("Aurora", 1), ("Borealis", 1), ("Foundry", 1), ("Quarry", 1), ("between two stations", 3)]
+        held = [("trade-loop", place, hauler, days) for place, days in stays]
+        held += [("trade-loop", "in the hold", goods, week), ("guest-water", "Aurora", water, week)]
+        average = lambda name: sum(Fraction(cost * days, week) for purpose, place, cost, days in held if name in (purpose, place))
+        loop, guests = (20, average("trade-loop")), (18, average("guest-water"))
+        self.assertEqual((loop[1], guests[1]), (hauler + goods, water))
+        self.assertEqual(loop[1] + guests[1], sum(average(place) for place in {place for _, place, _, _ in held}))
+        self.assertTrue(all(2 * hauler * days < hauler * week for _, days in stays))
+        self.has("602", f"trade-loop bought a hauler for {hauler} cr and has {goods} cr of goods on board all week. It flies between four stations and earns {loop[0]} cr. "
+                 f"guest-water ties up {water} cr of water and earns {guests[0]} cr. "
+                 f"For 100 cr that is {loop[0]} × 100 ÷ ({hauler} + {goods}) = {loop[0] * 100 // loop[1]} cr and {guests[0]} × 100 ÷ {water} = {guests[0] * 100 // guests[1]} cr.")
+        self.has("607", "Something is still held | The same purpose as if it were lost. Free cash belongs to none (4)")
+
     def test_604_nothing_left_out(self):
         opening, result, correction, gap = 200, 12, -3, -2
         self.row("604", "Station of the first section, with a late fuel receipt of 3 cr and 2 cr missing", "cr")

@@ -16,7 +16,7 @@ flowchart LR
 | Status | Means | Count |
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 499 |
-| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 62 |
+| settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 64 |
 | settled, needs a format | The text decides. A file has no field for an input or an output | 68 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
@@ -544,6 +544,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L39 | How much can we pay out tonight? | Leader | Once what the lowest cash on the way leaves above the floor, every period the surplus | [504] | settled, needs a format |
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
 | L42 | The shop `costs` 10 cr, because it carries 25 cr of the rent. What do we save if we close it? | Leader | Its share of a divided cost stands beside what it used. That share stays | [607], [1004] | settled, needs code |
+| L44 | A trading order earns 20 cr with a hauler that is never long at one station. Do its credits earn more than those in the shop? | Leader | What each purpose ties up on average stands beside its result, too. Things stand with the purpose that bought or began them | [602], [607] | settled, needs code |
 
 <details><summary><b>31 more rows, all settled</b></summary>
 
@@ -683,6 +684,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | E42 | The hold of a ship when goods come back, and for a price at its place, `book`, `close` and `flow` | The place is the station where the ship is docked | The hold is another place. The store at Aurora sells Vega 10 plates that cost 100 cr for 200 cr, and a ship docked there buys them back for 210 cr. That is a loss of 10 cr, and `flow` is sure of +100 cr. Water that the same ship carries twice leaves 4 cr of freight, with two ships it leaves none. Beside a sale out of a hold to a friend stands no bid, although Vega bids at that station | [108], [308], [317], [403] | settled, needs code |
 | E43 | The share that a part of an order or of a job takes, the reader of ecdysis | To the nearest whole, by running totals | It rounds down. 0.05 cr of tax wait with an offer for 10 water, and 3 arrive: 0.05 × 3 ÷ 10 = 0.015 cr. To the nearest that is 0.02 cr, and it takes 0.01 cr. The goods inside a job are split the same way | [103.2], [302], [305] | settled, needs code |
 | E44 | Two deals without a time that only together undo each other, `close` | The rounds begin with every open entry in the books, and each one is also tried right after the other ([805] (10), (11)) | It never tries the second. Two receipts have no time: the shop sold Kestrel 10 crates for 200 cr, and the mine bought 10 from Kestrel for 250 cr. If the sale came first, the crates came back, and the mine has 200 − 250 = −50 cr. A count finds all the crates, and `close` is sure of 0 cr | [805], [317] | settled, needs code |
+| E45 | What a purpose ties up, `flow` and `close` | The average over the period, for each purpose | `flow` gives `capital`, what is left at the end of the money that the purpose spent, also inside the work of others. `close` gives an `average` for places only | [602], [607] | settled, needs code |
 
 <details><summary><b>107 more rows, all settled</b></summary>
 

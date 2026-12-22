@@ -1828,7 +1828,7 @@ flowchart LR
 7. Print three answers: did the period add to net assets, would it without the one-time lines, would it without the deals with related parties? For the third, take out each sale to such a party with its cost. What that cost is above the independent bid ([403]) stays as a loss. Units that nobody else bids for leave with all of their cost. What such a party sold to the group or brought in below the independent price costs that price, once it is used, lost or sold to others. If nobody else offers it, the third answer is open.
 8. Every line can be cut by place, pilot, item, party or purpose ([108]). Each cut has the same total and a row for what names none. Where the policy puts a name under another one, such as a pilot under a wing or a station under a system, the rows are added up there too, as it stood at the time of each entry. A mine or a pilot who only passes goods on at cost shows no result: the result stands where the goods were sold or used up.
 9. A cut shows where a result stands, not what caused it. Water that paying guests drank is a cost of the item water, and their payment names no item. Whether work pays is judged by purpose ([607]).
-10. Beside each place print what it ties up on average: all that the group had there, at cost, each amount for as long as it lay there, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
+10. Beside each place and each purpose print what it ties up on average: all that the group had there, or that stood with the purpose ([607] (5)), at cost, each amount for as long as it did, ÷ the length of the period. The result ÷ that amount shows where a credit earns most.
 
 | Line | Three periods before | This period | A tenth | Label |
 |---|---|---:|---:|---|
@@ -1861,6 +1861,8 @@ Aurora and Borealis lie in one system, and its row shows 7 − 35 = −28 cr.
 Aurora earns more. A credit at Borealis earns more: there the 300 cr are earned once in 300 ÷ 15 = 20 such weeks, at Aurora the 2,000 cr in 2,000 ÷ 40 = 50.
 
 > **Example, an empty shelf.** Crates for 1,000 cr lie at Borealis for 9 of 10 days. On the last day they are sold, 18 cr above their cost. At the end nothing is tied up there. On average it was 1,000 × 9 ÷ 10 = 900 cr, and 100 cr brought 18 × 100 ÷ 900 = 2 cr.
+
+> **Example, a hauler without a home.** `trade-loop` bought a hauler for 160 cr and has 40 cr of goods on board all week. It flies between four stations and earns 20 cr. `guest-water` ties up 90 cr of water and earns 18 cr. For 100 cr that is 20 × 100 ÷ (160 + 40) = 10 cr and 18 × 100 ÷ 90 = 20 cr. By place the hauler would stand now here, now there, and nobody would see it.
 
 ### 603 · Cash flows
 
@@ -1987,13 +1989,14 @@ flowchart LR
 | Goods of one purpose went into the work of another | The other one, and their cost goes with them |
 | Something ended as `lost` or `wasted`, and the entry names no purpose | The purpose that it came from: goods to those that bought or made them, by origin (3), a lot to the one that began or bought it |
 | Something ended as `lost` or `wasted`, and the entry names another purpose | That one. Sentence 10 tests the one that it came from |
+| Something is still held | The same purpose as if it were lost. Free cash belongs to none (4) |
 | Something came back for a loss ([309]) | The same purpose as the loss |
 | Several purposes share a cost | Each has its part, by a published rule ([1004]) |
 | Anything else that names no purpose | None. It stands under "no purpose" |
 
 If a purpose sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. If all its goods still lie on the shelf, it has fed nobody, and the tree goes on.
 
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it. Every report that names the verdict of a purpose gives this one.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, what it ties up ([602] (10)), and the verdict. Beside what it used stands its share of costs that one entry divides between it and others, such as rent ([305] (3), [1004] (3)). When the work stops, that share stays, unless the common cost falls with it. Every report that names the verdict of a purpose gives this one.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -3489,7 +3492,7 @@ A group without earlier books starts the same way. Its first report has no compa
 |---|---|---|---|---|
 | [600](#600--what-to-publish) | Six statements | Seven, with numbers | Shown only | "What came of it" has no place |
 | [601] | Position | Own lines for what is away, out of reach, unfinished or unpriced | Shown only | 30 cr with a friend count as ready |
-| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods, line by line and for all other costs together. The result without one-time lines, and without friends but with what old goods had lost. Any line cut by place, pilot, item or party. What each place ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
+| [602] | Extraordinary apart | "Repeats" is computed: at least a tenth in two of three earlier periods, line by line and for all other costs together. The result without one-time lines, and without friends but with what old goods had lost. Any line cut by place, pilot, item or party. What each place and each purpose ties up | Forward. Use the chart default until there is history | Ships lost every week are called one-time |
 | [604] | Net assets | Lines for corrections and unexplained amounts | Shown only | 207 is not 212, and no line says why |
 | [605] | Section 500 | Also exposure, cycles and cash left, what is spare or short, what came of the last plan, and the lowest prices | Shown only | See [507] |
 | [606] | A list of topics | Sixteen lists, each with its rule. An empty one says "none" | Shown only | Nobody can tell an empty list from a forgotten one |
