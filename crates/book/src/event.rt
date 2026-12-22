@@ -177,7 +177,7 @@ impl Desk<'_> {
         let revision = row.at("revision")?.nat()?;
         row.at("corrects")?;
         let corrects = optional(self.j, row, "corrects")?;
-        require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
+        require((revision == 1) == corrects.is_none(), "Invalid revision link")?;
         let mut evidence = Vec::new();
         for item in row.at("evidence")?.list()? {
             require(valid(item.text()?), "Invalid public identifier")?;
@@ -279,8 +279,7 @@ impl Desk<'_> {
         require(self.j.text(own.item).len() <= 180, "The name of an item is too long")?;
         let blank = row.get("amount").is_some_and(|value| value.is_null());
         let price = if blank { None } else { amount(row, "amount")? };
-        let weight = weight(row, price)?;
-        Ok(Thing { asset, item: own.item, units, amount: price, blank, weight, how: optional(self.j, row, "how")?, own })
+        Ok(Thing { asset, item: own.item, units, amount: price, blank, weight: weight(row)?, how: optional(self.j, row, "how")?, own })
     }
 
     fn line(&mut self, row: &J, table: Table) -> R<Line> {
@@ -299,7 +298,7 @@ impl Desk<'_> {
         let account = if aim == Aim::Account || !word.is_none() && aim == Aim::Lot { account(table, &text)? } else { String::new() };
         let price = amount(row, "amount")?;
         require(price != Some(0), "Money needs an amount above zero")?;
-        let (weight, due) = (weight(row, price)?, amount(row, "dueMs")?);
+        let (weight, due) = (weight(row)?, amount(row, "dueMs")?);
         require(due.is_none() || table == Table::Money && !own.or(self.at).lot.is_none(), "Only a claim or a debt with a lot falls due")?;
         Ok(Line { aim, account: self.j.names.intern(&account), word, to, amount: price, weight, due, own })
     }
@@ -345,8 +344,7 @@ fn only(row: &J, own: &[&str]) -> R<()> {
 
 fn amount(row: &J, key: &str) -> R<Option<u64>> { match row.get(key) { None => Ok(None), Some(value) => Ok(Some(natural(value)?)) } }
 
-fn weight(row: &J, price: Option<u64>) -> R<Option<u64>> {
-    let weight = amount(row, "weight")?;
-    require(weight.is_none() || price.is_none() && row.get("amount").is_none(), "Say an amount or a weight, not both")?;
-    Ok(weight)
+fn weight(row: &J) -> R<Option<u64>> {
+    require(row.get("weight").is_none() || row.get("amount").is_none(), "Say an amount or a weight, not both")?;
+    amount(row, "weight")
 }

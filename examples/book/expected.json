@@ -231,7 +231,7 @@
   "end": {
    "asset:stock": "2700",
    "equity:opening": "-2700",
-   "unpriced:lamp held:free": "3"
+   "unpriced:lamp held:free": "6"
   }
  },
  "305-cancelled": {
@@ -336,12 +336,14 @@
  "314-rent": {
   "end": {
    "asset:cash": "9300",
+   "clock memo:due": "0",
    "equity:opening": "-10000",
    "expense:upkeep": "700"
   },
   "then": {
    "604800000": {
     "asset:cash": "10000",
+    "clock memo:due": "777600000",
     "equity:opening": "-10000",
     "expense:upkeep": "700",
     "liability:payable": "-700"

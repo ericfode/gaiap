@@ -2,7 +2,7 @@ use ledger::model::{Journal, require};
 use wire::R;
 use crate::books::MOST;
 use crate::event::{Aim, Deed, Event, Line, Thing};
-use crate::words::{GAINS, KINDS, LANDS};
+use crate::words::{GAINS, KINDS, LANDS, YIELDS};
 
 pub fn sound(j: &Journal, e: &Event) -> R<()> {
     let (d, kind) = (&e.deed, KINDS[e.kind].name);
@@ -23,7 +23,11 @@ pub fn sound(j: &Journal, e: &Event) -> R<()> {
         "pay" => require(cash(j, &d.by) && !cash(j, &d.back), "A payment takes cash and gives it for something else")?,
         "collect" => require(cash(j, &d.back) && !cash(j, &d.by), "A collection brings cash in from something else")?,
         "apply" => require(d.by.iter().chain(&d.back).all(|line| j.text(line.account) != "asset:cash"), "Use pay or collect when cash moves")?,
-        "yield" => require(d.last != d.left.is_some_and(|left| left > 0), "Say either final or how much is left to come")?,
+        "yield" => {
+            require(d.last != d.left.is_some_and(|left| left > 0), "Say either final or how much is left to come")?;
+            let strange = d.things.iter().map(|g| g.how).chain([d.word]).map(|how| j.text(how)).find(|how| !how.is_empty() && !YIELDS.contains(how));
+            require(strange.is_none(), "").map_err(|_| format!("Nothing comes out of a lot as {}", strange.unwrap_or("")))?;
+        }
         "buy" => require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?,
         "open" => require(d.balances.iter().all(|line| stands(j.text(line.account))), "Only money, claims and debts open")?,
         "impair" => {

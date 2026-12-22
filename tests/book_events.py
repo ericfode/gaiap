@@ -19,7 +19,7 @@ KINDS = ("open buy buy buy gain collect begin begin begin begin amend move move 
 class World:
     def __init__(self, seed, size):
         self.pick, self.events, self.refused, self.clock, self.serial = random.Random(seed), [], [], 0, 0
-        self.books = replay([], US)[0]
+        self.books, self.pace = replay([], US)[0], self.one([0.75, 0.75, 0.2])
         self.tell("open", {}, {"balances": [{"as": "cash", "place": till, "amount": "50000"} for till in TILLS],
                                "goods": [{"item": item, "units": "40", "amount": str(self.pick.randint(1, 900)), "place": place} for item in ITEMS for place in self.pick.sample(STATIONS, 2)],
                                "plant": [{"lot": f"ship-{number}", "item": "hauler", "amount": "7000", "place": "foundry"} for number in (1, 2)]})
@@ -43,11 +43,11 @@ class World:
         return None
 
     def tell(self, kind, at, data, **own):
-        if self.chance(0.75):
+        if self.chance(self.pace):
             self.clock += self.pick.randint(1, 9)
         time = max(self.clock - (self.pick.randint(1, 60) if self.chance(0.12) else 0), 0)
         self.serial += 1
-        event = {"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": f"e{self.serial}", "kind": kind, "effectiveMs": str(time), "observedMs": None,
+        event = {"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": f"e{self.serial}{self.one(['', '/rent'])}", "kind": kind, "effectiveMs": str(time), "observedMs": None,
                  "admittedMs": str(self.clock), "revision": 1, "corrects": None, "evidence": [] if self.chance(0.1) else [f"r{self.serial}"], "at": at,
                  "data": {**data, **({"basis": self.one(["estimated", "asserted", "allocated"])} if self.chance(0.05) else {})}, **own}
         books, _, held = replay([*self.events, event], US)
@@ -73,10 +73,10 @@ class World:
         return self.tell(old["kind"], old["at"], data, **own)
 
     def late(self):
-        known = {}
+        known, visit = {}, self.one([1, 1, 80])
         for event in self.events:
             time = int(event["admittedMs"]) + (self.pick.randint(1, 40) if self.chance(0.25) else 0)
-            known[event["id"]] = max(time, known.get(event["corrects"], 0))
+            known[event["id"]] = max(-(-time // visit) * visit, known.get(event["corrects"], 0))
         return [{**event, "admittedMs": str(known[event["id"]])} for event in self.events]
 
     def amount(self):
@@ -86,7 +86,7 @@ class World:
         return str(self.pick.randint(1, max(most, 1)))
 
     def name(self, kind):
-        if self.chance(0.04) and self.books.lots:
+        if self.chance(0.12) and self.books.lots:
             return self.one(sorted(self.books.lots))
         return f"{kind}-{self.serial}"
 
@@ -169,13 +169,13 @@ class World:
         return {}, {"goods": goods, **({"balances": [self.by(["cash", "payable", "receivable", "advance"], self.amount())]} if self.chance(0.5) else {}), "basis": "estimated"}
 
     def buy(self):
-        data = {"goods": self.new(3)}
+        data = {"goods": self.new(3, self.chance(0.4))}
         if self.chance(0.12):
             data["plant"] = [{"lot": self.name("ship"), "item": "hauler", self.one(["amount", "weight"]): self.amount()}]
         if self.chance(0.1):
             data = {"plant": [{"lot": self.name("ship"), "item": "hauler"}]}
         rows = data.get("goods", []) + data.get("plant", [])
-        price = sum(int(row.get("amount", 0)) for row in rows) + (self.pick.randint(1, 900) if any("amount" not in row for row in rows) else 0)
+        price = sum(int(row.get("amount", 0)) for row in rows) + (self.pick.randint(1, 900) if any("amount" not in row for row in rows) and self.chance(0.9) else 0)
         if self.chance(0.4):
             data["charges"] = [{"as": self.one(["fee", "tax", "freight:sea"]), "amount": self.units(50)} for _ in range(self.pick.randint(1, 2))]
             price += sum(int(row["amount"]) for row in data["charges"])
@@ -190,7 +190,7 @@ class World:
                 data["by"] = [self.by(["cash", "payable"], str(price // 2 or 1)), self.by(["cash", "deposit"], str(price - (price // 2 or 1)))]
         if self.chance(0.1):
             data["to"] = self.one([{"lot": self.some("job", "run", "reserve", "plant")}, {"place": self.one(STATIONS)}])
-        at = self.around(**({"lot": self.some("bid", "contract")} if self.chance(0.1) else {}))
+        at = self.around(**({"lot": self.some("bid", "contract")} if self.chance(0.3) else {}))
         return {**at, **({"party": "pilot-1"} if self.chance(0.02) else {})}, data
 
     def gain(self):
@@ -204,6 +204,8 @@ class World:
         return self.around(), {"how": how, "goods": rows, **plant, **({"to": {"place": self.one(STATIONS)}} if self.chance(0.3) else {})}
 
     def collect(self):
+        if self.chance(0.2):
+            return {"lot": self.some("claim"), "party": "bank"}, {"from": [{"as": "recovery"}], "to": [self.by(["cash"], self.amount())]}
         words = ["receivable", "lent", "borrowed", "support", "grant", "contributed", "recovery", "unearned", "deposit", "advance"]
         return self.around(), {"from": [self.by(words, None, True)], "to": [self.by(["cash"], self.amount())]}
 
@@ -242,7 +244,7 @@ class World:
         if kind in ("job", "build") and self.chance(0.5):
             data |= {"makes": [{"item": self.one(ITEMS), "units": self.units()}], **({"recipe": "plate-from-ore"} if self.chance(0.5) else {})}
         for term in ("committed", "promised", "claimed", "exposed"):
-            if self.chance(0.1):
+            if self.chance(0.5 if kind in ("contract", "claim") else 0.1):
                 data[term] = self.amount()
         return at, data
 
@@ -328,6 +330,8 @@ class World:
             data["goods"] = self.new()
             for row in data["goods"]:
                 row.pop("amount", None)
+            if self.chance(0.25):
+                self.one([data, *data["goods"]])["how"] = self.one(["made", "mined", "looted", "given"])
             if inside and kind != "plant":
                 data["used"] = [{"item": cell[0].removeprefix("item:"), "units": str(self.books.sums[cell])} for cell in inside]
         if kind == "build" and self.chance(0.6):
@@ -369,7 +373,7 @@ class World:
             data["from"] = {"lot": lots.pop()}
             for row in data["goods"]:
                 row.pop("lot")
-        return self.around(**({"lot": self.some("contract", "ask")} if self.chance(0.1) else {})), data
+        return self.around(**({"lot": self.some("contract", "ask")} if self.chance(0.3) else {})), data
 
     def earn(self):
         rows = [{"as": self.one(["repair", "berth", "mission", *INCOME]), "amount": self.amount()} for _ in range(self.pick.randint(1, 2))]
@@ -398,7 +402,7 @@ class World:
         if self.chance(0.95) and self.books.of(name, "asset:restricted"):
             data["cash"] = [self.till()]
         if cost and self.books.of(name, code(cost)) and self.chance(0.95 if self.books.lots[name]["as"] != "plant" else 0.5):
-            data["into"] = self.aims() if self.books.lots[name]["as"] != "plant" else [{"as": self.one(["distributed", "waste", "aid"])}]
+            data["into"] = self.aims()
         return {"lot": name, "purpose": self.one(PURPOSES)}, data
 
     def impair(self):

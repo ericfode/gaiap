@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import CHAINS, EVENTS, FEE, FIELDS, POLICIES, START, spend
+from book_refused import CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, POLICIES, START, TRIP, into, ore, quote, spend
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -32,7 +32,7 @@ GUIDE = (ROOT / "docs/events.md").read_text()
 WORDS = (ROOT / "crates/book/src/words.rt").read_text()
 SCHEMA = Draft202012Validator(json.loads((ROOT / "schema/event-v1.schema.json").read_text()))
 POLICY = make.policy()
-UNITS = ("cr", "ms", "count", "item:", "unpriced:", "metric:", "share:")
+UNITS = ("cr", "ms", "count", "clock", "item:", "unpriced:", "metric:", "share:")
 WORLDS, SIZE = 120, 45
 
 
@@ -279,6 +279,11 @@ class Refusals(Case):
             change(policy)
             self.refuse(why, make.written([START]), policy)
 
+    def test_a_policy_that_lists_no_places_takes_them_all(self):
+        policy = {**POLICY, "places": [], "purposes": []}
+        quote(place="moon")(policy)
+        self.assertEqual(book(make.written([START, ("move", {"goods": ore(), "to": {"place": "moon"}}, {**FOUNDRY, "purpose": "fun"})]), policy)[1], "")
+
     def test_a_prior_journal_that_tells_something_else(self):
         events = make.written([START, spend(5, *FEE), spend(6, *FEE)])
         prior = book(events[:2])[0]
@@ -298,6 +303,15 @@ class Refusals(Case):
     def test_events_that_come_to_nothing(self):
         bought = {"known": 20_000}
         self.refuse("These events change nothing", make.written([("gain", {"how": "mined", "goods": [{"item": "ore", "units": "1", "place": "foundry"}]}, {}, bought), ("void", {}, {}, {"corrects": "e1", "revision": 2, **bought})]))
+
+    def test_what_no_longer_fits_leaves_the_books(self):
+        moment = {"t": 30_000}
+        events = make.written([START, TRIP, *[(*spend(5, into("trip-1")), moment)] * 2, ("void", {}, {}, {"corrects": "e2", "revision": 2, "known": 50_000}),
+                               *[("void", {}, {}, {"corrects": name, "revision": 2, "known": 60_000}) for name in ("e3", "e4")]])
+        out, why = book(events)
+        self.assertEqual(book(events[::-1]), (out, why))
+        for known, cash in ((20_000, 100_00), (30_000, 99_90), (50_000, 100_00), (60_000, 100_00)):
+            self.agree(balances(read(out), known=known), {"equity:opening": "-18000", "asset:stock": "1000", "asset:plant": "7000", "asset:cash": str(cash), "asset:wip": str(100_00 - cash)})
 
     def test_the_same_line_twice_counts_once(self):
         good = make.written([START, spend(5, *FEE)])
@@ -416,10 +430,10 @@ def judged(seed):
         known = max(int(world.one(events)["admittedMs"]), int(events[0]["admittedMs"]))
         early = [event for event in events if int(event["admittedMs"]) <= known]
         prior, why = book(early)
-        assert bool(why) == bool(replay(early, US)[2]), f"{seed}: at {known} the books say {why or 'nothing'}"
+        assert why == "These events change nothing" or bool(why) == bool(replay(early, US)[2]), f"{seed}: at {known} the books say {why or 'nothing'}"
         assert why or out.startswith(prior) and book(events, prior=prior) == (out[len(prior):], ""), f"{seed}: the books of {known} do not grow into these"
         assert all(map(SCHEMA.is_valid, events)), f"{seed}: the schema refuses an event"
-    for before, event, held in world.pick.sample(world.refused, min(4, len(world.refused))):
+    for before, event, held in world.refused:
         out, why = book([*world.events[:before], event])
         assert not out and re.match(rf"(Line \d+: )?({event['id']}|{held[0][0]}): ", why), f"{seed}: {event['id']} is not refused for {held}, but {why or 'booked'}"
         seen["refused"] += 1

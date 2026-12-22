@@ -3,7 +3,7 @@ use ledger::chart::code;
 use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use tally::{release, split};
 use wire::R;
-use crate::books::Books;
+use crate::books::{Books, Lot};
 use crate::event::{Aim, Event, Hold, Line, Thing};
 use crate::words::{CLAIMS, PLANT, SHELLS, Table, account};
 
@@ -21,7 +21,7 @@ pub fn share(takers: &[Taker], total: Option<u64>) -> R<Vec<u64>> {
     let open = takers.iter().filter(|taker| taker.0.is_none()).count();
     let total = match total { Some(total) => total, None => if open == 0 { known } else { return Err("Neither side says how much".to_string()) } };
     require(known == total || known < total && open > 0, "").map_err(|_| format!("One side comes to {known}, the other to {total}"))?;
-    if open == 0 || known == total { return Ok(takers.iter().map(|taker| taker.0.unwrap_or(0)).collect()); }
+    if known == total { return Ok(takers.iter().map(|taker| taker.0.unwrap_or(0)).collect()); }
     let mut weights = Vec::new();
     for taker in takers {
         require(taker.0.is_some() || taker.1.is_some() || open == 1, "").map_err(|_| format!("Say in weight how to share {}", total - known))?;
@@ -67,7 +67,7 @@ fn purse(b: &mut Books, line: &Line) -> R<u32> {
     b.money(&account, at)
 }
 
-fn known(b: &Books, own: Dims) -> Dims { Dims { party: own.party.or(b.lot(own.lot).map(|lot| lot.at.party).unwrap_or(NONE)), ..own } }
+pub fn known(b: &Books, own: Dims) -> Dims { Dims { party: own.party.or(b.lot(own.lot).map(|lot| lot.at.party).unwrap_or(NONE)), ..own } }
 
 pub fn escrow(b: &mut Books, id: Sym) -> R<u32> {
     require(!id.is_none(), "Money set aside belongs to a lot")?;
@@ -129,8 +129,8 @@ fn lapse(b: &mut Books, by: &[Line]) -> R<u64> {
     let id = b.fill(by[0].own).lot;
     let (Some(lot), cell) = (b.lot(id), purse(b, &by[0])?) else { return Err(silent.to_string()) };
     let due = lot.due.filter(|_| lot.shell > PLANT).ok_or_else(|| silent.to_string())?;
-    let (span, gone) = (due.saturating_sub(lot.since), b.now.min(due).saturating_sub(lot.since));
-    b.put(id, crate::books::Lot { since: b.now.min(due).max(lot.since), ..lot });
+    let (span, gone) = (due.saturating_sub(lot.since), b.now.saturating_sub(lot.since));
+    b.put(id, Lot { since: b.now, ..lot });
     let amount = release(b.has(cell), span, gone).unwrap_or(b.has(cell));
     require(amount > 0, "").map_err(|_| format!("Nothing of {} has passed since the last time", b.text(id)))?;
     Ok(amount)
