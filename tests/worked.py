@@ -108,6 +108,10 @@ def fleet(time, **found):
     return event("fleet", "count", time, {"goods": [{"item": "hauler", "units": units, "lot": f"ship-{name}"} for name, units in found.items()]}, place="aurora")
 
 
+def on_the_list(lot, item, units=1, place="aurora"):
+    return event(f"seen-{lot}", "count", 7 * DAY, {"goods": [{"item": item, "units": str(units), "lot": lot}]}, place=place)
+
+
 def begin(name, time, kind, lot, place, *stock, **at):
     return event(name, "begin", time, {"as": kind, "goods": list(stock), "from": {"place": place}}, lot=lot, place=place, **at)
 
@@ -1218,10 +1222,10 @@ class Reports(Books):
 
     def test_306_a_ship_to_keep(self):
         self.says(306, "What the group builds to keep, such as a ship, is no such job but under construction ([307] (1)).")
-        for word, more, line, open_items in (("build", {}, "plant", 0), ("job", {"makes": [goods("hauler", 1)]}, "work-in-progress", 1)):
-            terms = {"as": word, "goods": [goods("ore", 100)], "from": {"place": "aurora"}, **more}
+        for word, line, open_items in (("build", "plant", 0), ("job", "work-in-progress", 1)):
+            terms = {"as": word, "goods": [goods("ore", 100)], "from": {"place": "aurora"}, "makes": [goods("hauler", 1)]}
             self.close(begins(1000), buy("b", HOUR, "ore", 100, 300), event("j", "begin", DAY, terms, lot="hull-1", place="aurora"),
-                       event("run", "use", 2 * DAY, {"goods": [goods("ore", 100)], "from": {"lot": "hull-1"}}, lot="hull-1"))
+                       event("run", "use", 2 * DAY, {"goods": [goods("ore", 100)], "from": {"lot": "hull-1"}}, lot="hull-1"), on_the_list("hull-1", "hauler"))
             self.assertEqual([self.holds(line), len([row for row in self.statement["doubts"] if row["lot"] == "hull-1"])], [cr(300), open_items])
 
     def test_317_who_buys_and_sells(self):
@@ -2287,7 +2291,7 @@ class Reports(Books):
         part, order = goods("crate", 3), {"purpose": "order-1"}
         job, ask = (begin("j", DAY, word, f"{word}-1", "aurora", part, **order) for word in ("job", "ask"))
         carries = lambda who: event("m", "move", DAY, {"goods": [part], "from": {"place": "aurora"}, "to": {"place": "borealis"}}, purpose=who)
-        for rows, found in (([], {"left": 10}), ([job], {}), ([ask], {}), ([carries("order-1")], {"away": 3})):
+        for rows, found in (([], {"left": 10}), ([job, on_the_list("job-1", "crate", 3)], {}), ([ask, on_the_list("ask-1", "crate", 3)], {}), ([carries("order-1")], {"away": 3})):
             self.assertEqual(self.fed(*rows, **found), ["quiet", "quiet"])
         for rows, found in (([sell("s", DAY, "crate", 3, 30, **order)], {}), ([use("u", DAY, "crate", 3, "supplies", **order)], {}), ([use("u", DAY, "crate", 3, "aid", **order)], {}), ([carries("shop")], {"away": 3})):
             self.assertEqual(self.fed(*rows, **found), ["feeds", "feeds"])
@@ -2764,10 +2768,10 @@ class Reports(Books):
             self.close(begins(1000), posted, earn("g", 2 * DAY, 20, party="kestrel", purpose="shop"), look, purposes=[purpose("shop", "standing", "earn")])
             found.append([self.both_ends("solvent"), *self.both_ways("shop")[1:]])
         self.assertEqual(found.pop(0), [[1020, 1020], [20, 20], [20, 20]])
-        self.settles("E56", found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
+        self.assertEqual(found[0], [[1020 - 900, 1020], [20 - 900, 20], [20 - 900, 20]])
 
     def test_203_a_job_that_is_gone(self):
-        self.says(203, "Count a job by what it still has to give. One that the game's list no longer shows is missing, with all that it holds and has cost.", "40 + 3 = 43 cr are missing.")
+        self.says(203, "If not, it is missing, with all that it holds and has cost.", "40 + 3 = 43 cr are missing.")
         start = event("j", "begin", DAY, {"as": "job", "goods": [goods("ore", 10)], "from": {"place": "foundry"}, "makes": [goods("plate", 5)]}, lot="job-1", place="foundry", purpose="shop")
         rows = [begins(1000, goods("ore", 10, 40, place="foundry")), start, event("u", "use", DAY, {"goods": [goods("ore", 10)], "from": {"lot": "job-1"}}, lot="job-1", purpose="shop"),
                 event("f", "spend", DAY, {"by": [cash(3)], "into": [{"to": "job-1", "as": "fee"}]}, purpose="shop"), count("c", 7 * DAY, 997)]
@@ -2778,7 +2782,18 @@ class Reports(Books):
                 found.append([self.holds("work-in-progress"), self.holds("unidentified"), self.net(), self.both_ends("earned"), *self.both_ways("shop")[1:]])
         self.assertEqual(there, [[cr(43), 0, 0, [0, 0], [0, 0], [0, 0]]] * 2)
         self.assertEqual([row[:3] for row in gone], [[0, -cr(43), 0]] * 2)
-        self.settles("E76", [row[3:] for row in gone], [[[-43, 0]] * 3] * 2)
+        self.assertEqual([row[3:] for row in gone], [[[-43, 0]] * 3] * 2)
+
+    def test_203_a_job_that_waits(self):
+        self.says(203, "Count a job by what it still has to give. If the game's list shows it, the goods that wait in it are there too.", "Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits.")
+        start = event("j", "begin", DAY, {"as": "job", "goods": [goods("ore", 10)], "from": {"place": "foundry"}, "makes": [goods("plate", 5)]}, lot="job-1", place="foundry", purpose="shop")
+        fee = event("f", "spend", DAY, {"by": [cash(3)], "into": [{"to": "job-1", "as": "fee"}]}, purpose="shop")
+        rows, found = [begins(1000, goods("ore", 10, 40, place="foundry")), start, fee, count("c", 7 * DAY, 997)], []
+        for looks in ([inside("job-1", "plate", 5)], []):
+            self.close(*rows, *looks, purposes=[purpose("shop", "standing", "earn")], quotes=[quote("ore", "bid", 4, 100, 7 * DAY, "foundry"), quote("plate", "bid", 12, 100, 7 * DAY, "foundry")])
+            found.append([self.both_ends("earned"), self.both_ends("solvent")])
+        self.assertEqual(found.pop(), [[-43, 0], [997, 1040]])
+        self.settles("E79", found, [[[0, 0], [1040, 1040]]])
 
     def test_203_gone_on_the_way(self):
         self.says(203, "Count money and goods by amount, wherever they are: on a shelf, in a hold, set aside, in a job, on their way or with others ([302] (8)).",
@@ -2790,7 +2805,7 @@ class Reports(Books):
                 self.close(begins(1000, goods("plate", 10, 100, place="aurora")), leaves, count("c", 7 * DAY, 1000), shelf(plate=2), *looks, quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
                 found.append(self.both_ends("solvent"))
         self.assertEqual(seen, [[1000 + 100] * 2] * 4)
-        self.settles("E56", unseen, [[1000 + 100 - 100 * 8 // 10, 1000 + 100]] * 4)
+        self.assertEqual(unseen, [[1000 + 100 - 100 * 8 // 10, 1000 + 100]] * 4)
 
     def test_805_a_sale_without_a_time(self):
         self.says(805, "On day 1 they cost 9 × 80 ÷ 10 = 72 cr, and 10 + 60 − 72 = −2 cr. Since day 2 they cost 9 × 120 ÷ 30 = 36 cr, and 10 + 60 − 36 = +34 cr.")

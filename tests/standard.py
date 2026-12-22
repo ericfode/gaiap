@@ -1148,9 +1148,9 @@ class Examples(Text):
         ore, fee, plates = 40, 3, 5
         missing = lambda still_to_come: 0 if still_to_come else ore + fee
         self.assertEqual([missing(plates), missing(0)], [0, 43])
-        self.has("203", "Count a job by what it still has to give. One that the game's list no longer shows is missing, with all that it holds and has cost.")
+        self.has("203", "Count a job by what it still has to give. If the game's list shows it, the goods that wait in it are there too. If not, it is missing, with all that it holds and has cost.")
         self.has("203", f"The shop puts ten ore that cost {ore} cr into a job and pays a fee of {fee} cr. Five plates are to come. On day 7 the game's list of jobs does not show it, and nobody has seen a plate. "
-                 f"{ore} + {fee} = {missing(0)} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open.")
+                 f"{ore} + {fee} = {missing(0)} cr are missing. At worst they are lost, and the loss is one of the shop, which began the job ([607] (5)). Had the list shown the job with five plates to come, nothing would be open, whether it runs or still waits.")
 
     def test_203_an_event_known_only_by_the_time_of_its_record(self):
         self.row("203", "An event of which only the time of its record is known", "That of the line, the latest possible moment ([202] (3))", "Cleared as far as the event goes")
