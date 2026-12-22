@@ -223,6 +223,10 @@ class Books(unittest.TestCase):
     def verdict(self, name):
         return next(row["verdict"] for row in self.flows["purposes"] if row["id"] == name)
 
+    def both_ways(self, name):
+        work, said = next(row for row in self.flows["purposes"] if row["id"] == name), self.answer(f"pays:purpose:{name}")
+        return work["verdict"], *([None if row[end] is None else int(row[end]) // 100 for end in ("low", "high")] for row in (work["range"], said))
+
     def same_verdict(self, name):
         said, words = self.answer(f"pays:purpose:{name}"), {"pays": "yes", "costs": "no", "unfinished": "no", "feeds": "quiet"}
         verdict = self.verdict(name)
@@ -1272,8 +1276,7 @@ class Reports(Books):
 
     def judged(self, *rows, cashed, names=("order-1",), kind="order"):
         self.close(begins(1000), *rows, count("c", 7 * DAY, 1000 + cashed), purposes=[purpose("watch", "standing", "defend", days=7), *(purpose(name, kind, "earn") for name in names)])
-        said = [self.answer(f"pays:purpose:{name}") for name in names]
-        return [(self.verdict(name), *(int(row[end]) // 100 for end in ("low", "high"))) for name, row in zip(names, said)]
+        return [self.both_ways(name) for name in names]
 
     def test_607_a_loss_belongs_to_what_it_came_from(self):
         self.says(607, "With them it is 50 − 40 − 60 = −50 cr, and the verdict is `costs`.")
@@ -1293,7 +1296,9 @@ class Reports(Books):
         found.append(self.judged(crates("b1", DAY, 100), crates("b2", DAY, 60, "order-2"), half, *both, cashed=0, names=("order-1", "order-2")))
         self.says(607, "The +10 cr of the order are \"at most\", and its verdict is `unknown`.")
         found.append(self.judged(crates("b", DAY, 100), off(60, purpose="watch"), sell("s", 3 * DAY, "crate", 10, 50, purpose="order-1"), cashed=-50))
-        self.settles("D94", found, [[("costs", -50, -50)], [("costs", -100, -100)], [("costs", -40, -40)], [("unknown", -40, 10)], [("costs", -5, -5), ("pays", 5, 5)], [("unknown", -50, 10)]])
+        want = [[("costs", [-50, -50])], [("costs", [-100, -100])], [("costs", [-40, -40])], [("unknown", [-40, 10])], [("costs", [-5, -5]), ("pays", [5, 5])], [("unknown", [-50, 10])]]
+        self.assertEqual([[row[:2] for row in rows] for rows in found], want)
+        self.settles("D94", [[row[2] for row in rows] for rows in found], [[ends for _, ends in rows] for rows in want])
 
     def test_607_a_forgotten_purpose(self):
         self.says(607, "At worst the fuel was for the shop, and it is 60 − 40 − 25 = −5 cr. The verdict is `unknown` ([805]). Fuel of a pilot who did nothing for the shop leaves it at `pays`, unless the shop had bought that fuel.")
@@ -1307,10 +1312,10 @@ class Reports(Books):
             burned = event("f", "use", 2 * DAY, {"goods": [goods("fuel", 25)], "from": {"place": tank}, "into": [{"as": "fuel"}]}, place="aurora", **tag)
             self.close(begins(1000, *stock), *bought, sell("s", DAY, "water", 4, 60, purpose="shop", actor="pilot-1"), burned, count("c", 7 * DAY, 1060 - 25 * bool(buyer)),
                        purposes=[purpose("shop", "standing", "earn")], places=places)
-            said = self.answer("pays:purpose:shop")
-            found.append((self.verdict("shop"), *(int(said[end]) // 100 for end in ("low", "high"))))
-        self.assertEqual(found[:3], [("costs", -5, -5), ("pays", 20, 20), ("pays", 20, 20)])
-        self.settles("D95", found[3:], [("unknown", -5, 20)] * 3)
+            found.append(self.both_ways("shop"))
+        self.assertEqual(found[:3], [("costs", [-5, -5], [-5, -5]), ("pays", [20, 20], [20, 20]), ("pays", [20, 20], [20, 20])])
+        self.assertEqual([row[:2] for row in found[3:]], [("unknown", [-5, 20])] * 3)
+        self.settles("D95", [row[2] for row in found[3:]], [[-5, 20]] * 3)
 
     def test_607_a_patron(self):
         self.says(607, "Without the patron it is 30 − 40 = −10 cr, so it stands among the leaks as one that looks good. An insurance payment for something that the shop never lost would look the same.")
@@ -1667,10 +1672,12 @@ class Reports(Books):
         found = []
         for row in (sold, {**sold, "evidence": []}, {**sold, "effectiveMs": None}):
             self.close(begins(1000, goods("crate", 10, 80, place="aurora")), row, count("c", 7 * DAY, 1000 + 152), purposes=[purpose("shop", "standing", "earn")])
-            found.append([int(self.answer("pays:purpose:shop")["low"]), int(next(row for row in self.flows["purposes"] if row["id"] == "shop")["range"]["low"])])
-        self.assertEqual([low for _, low in found], [cr(-80)] * 3)
-        self.assertEqual(found[0][0], cr(-80))
-        self.settles("E04", [low for low, _ in found[1:]], [cr(-80)] * 2)
+            found.append([low for low, _ in self.both_ways("shop")[1:]])
+        self.assertEqual([low for low, _ in found], [-80] * 3)
+        self.assertEqual(found[0][1], -80)
+        sold, back = sell("s", DAY, "plate", 4, 40, party="pilot-5", purpose="shop"), {**event("v", "void", DAY, {}, known=2 * DAY, corrects="s", revision=2), "evidence": []}
+        self.close(begins(1000, goods("plate", 10, 50, place="aurora")), sold, back, count("c", 7 * DAY, 1000), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("plate", "bid", 4, 10, DAY)])
+        self.settles("E04", [found[1][1], found[2][1], *self.both_ways("shop")[1:]], [-80, -80, [4 * 4 - 20, 40 - 20], [4 * 4 - 20, 40 - 20]])
 
     def test_317_half_of_it_comes_back(self):
         self.says(317, "The other 5 stay sold: 40 − 40 = 0 cr. Without friends they bring 5 × 3 = 15 cr, and 15 − 40 = −25 cr.")
@@ -1679,8 +1686,12 @@ class Reports(Books):
             sold = event("s", "sell", DAY, {"goods": [goods("crate", 10, 80)], "by": [price]}, place="aurora", party="pilot-5", purpose="shop")
             self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, buy("b", 3 * DAY, "crate", 5, 40, party="pilot-5"), purposes=[purpose("shop", "standing", "earn")], quotes=[quote("crate", "bid", 3, 10, 0)])
             self.assertEqual([self.net(), self.holds("stock"), self.net("withoutFriends")], [0, cr(40), cr(15 - 40)])
-            found.append([int(end) for end in (self.answer("pays:purpose:shop")["low"], next(row for row in self.flows["purposes"] if row["id"] == "shop")["range"]["low"])])
-        self.settles("E05", found, [[cr(15 - 40)] * 2, [cr(-80)] * 2])
+            found.append([low for low, _ in self.both_ways("shop")[1:]])
+        gives = event("b", "gain", 3 * DAY, {"how": "contributed", "goods": [goods("crate", 10, None)]}, place="aurora", party="pilot-5")
+        self.close(begins(1000, goods("crate", 10, 80, place="aurora")), sold, gives, purposes=[purpose("shop", "standing", "earn")], quotes=[quote("crate", "bid", 3, 10, 0)])
+        self.assertEqual([self.net(), self.holds("stock"), self.verdict("shop")], [0, cr(80), "quiet"])
+        found.append([low for low, _ in self.both_ways("shop")[1:]])
+        self.settles("E05", found, [[15 - 40] * 2, [-80] * 2, [0] * 2])
 
     def test_403_one_offer_for_two_deals(self):
         self.says(403, "For the second ten nobody else had any, so what the friend gave with them is unknown.")
