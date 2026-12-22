@@ -3,7 +3,7 @@ use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require, valid};
 use ledger::read::{before, clock, name, natural, optional};
 use wire::{J, R, parse};
 use crate::shape::{Desk, Goods, Hold, Life, Line, Plant, Raw, Scope, amount};
-use crate::words::{ACTIVITIES, KINDS, Kind, Table, find};
+use crate::words::{ACTIVITIES, KINDS, Kind, LOOKS, Table, find};
 
 pub struct Event {
     pub told: bool,
@@ -128,7 +128,7 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
     let evidence = evidence(j, row.at("evidence")?)?;
     let kind = find(row.at("kind")?.text()?)?;
-    let mut desk = Desk { j, scope, at: NOWHERE };
+    let mut desk = Desk { j, scope, at: NOWHERE, looks: LOOKS.contains(&KINDS[kind].name) };
     if let Some(v) = row.get("at") {
         v.only(&["place", "item", "lot", "purpose", "actor", "party"])?;
         desk.at = desk.dims(v)?;

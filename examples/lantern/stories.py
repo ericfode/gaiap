@@ -112,7 +112,7 @@ CLOSING = {
     "expense:loss:pirates place=quarry item=hauler lot=ship:hauler-1 purpose=sell-plates actor=pilot-4": RAIDED_SHIP,
     "expense:loss:pirates item=plate lot=trip-3 purpose=sell-plates actor=pilot-4": SMELTED // 2,
     "expense:loss:pirates lot=trip-3 purpose=sell-plates actor=pilot-4": TRIP,
-    "expense:impairment:price place=borealis item=relic actor=pilot-1": 8000,
+    "expense:impairment:price place=borealis item=relic": 8000,
     "expense:interest purpose=office party=bank": 1500,
     "expense:tax purpose=office actor=pilot-1 party=empire": 4500,
     "memo:claimed lot=claim-1 purpose=sell-plates party=insurer": 125000,

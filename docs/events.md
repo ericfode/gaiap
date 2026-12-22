@@ -69,7 +69,7 @@ flowchart LR
 | `observedMs`, `admittedMs` | When it was seen, and when it entered the books |
 | `revision`, `corrects` | 1 and `null` at first. A correction counts up and names the version before it |
 | `evidence` | Receipts. Without one, the entry is `asserted` |
-| `at` | Where, for what, by whom, with whom, and which lot. It holds for every line that says nothing else |
+| `at` | Where, for what, by whom, with whom, and which lot. It holds for every line that says nothing else. A `count`, `gap` or `impair` names no `actor`: who looks did not do it ([108](../STANDARD.md)) |
 | `data` | The lines of this kind. Every kind also takes `basis` and `note` |
 
 Amounts are whole centi-credits, units are whole numbers, both as text. `basis` is a word of the [journal format](formats.md) or `uncertain`.

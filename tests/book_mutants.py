@@ -11,6 +11,8 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TESTS = "Kinds MinimumCases Back Friends Prices Unknown Things Time Refused Examples Lantern Random".split()
 MUTANTS = (
+    ("who counts is blamed for what is missing", "shape", "Ok(if self.looks { Dims { actor: NONE, ..dims } } else { dims })", "Ok(dims)"),
+    ("who writes something down made it lose value", "words", "pub const LOOKS: [&str; 3] = [\"gap\", \"impair\", \"count\"];", "pub const LOOKS: [&str; 3] = [\"gap\", \"count\", \"count\"];"),
     ("a bid serves two gifts", "books", "for bid in &bids { self.serve(bid.offer, |served| served + bid.units); }", ""),
     ("a replay does not give a bid back", "books", "Old::Offer(offer, None) => { self.served.remove(offer); }", "Old::Offer(_, None) => {}"),
     ("a replay forgets who used a bid first", "books", "Old::Offer(offer, Some(before)) => { self.served.insert(*offer, *before); }", "Old::Offer(offer, Some(_)) => { self.served.remove(offer); }"),

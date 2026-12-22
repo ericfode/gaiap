@@ -85,7 +85,7 @@
   "cr expense:loss:pirates place=quarry item=hauler lot=ship:hauler-1 purpose=sell-plates actor=pilot-4": "139500",
   "cr expense:loss:pirates item=plate lot=trip-3 purpose=sell-plates actor=pilot-4": "12000",
   "cr expense:loss:pirates lot=trip-3 purpose=sell-plates actor=pilot-4": "3500",
-  "cr expense:impairment:price place=borealis item=relic actor=pilot-1": "8000",
+  "cr expense:impairment:price place=borealis item=relic": "8000",
   "cr expense:interest purpose=office party=bank": "1500",
   "cr expense:tax purpose=office actor=pilot-1 party=empire": "4500",
   "cr memo:claimed lot=claim-1 purpose=sell-plates party=insurer": "125000",

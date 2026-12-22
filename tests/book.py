@@ -240,6 +240,20 @@ class Kinds(Case):
         written = [event("f", "buy", 1, {"plant": [{**ship, "amount": "900"}], "by": [CASH]}, vega), event("w", "impair", 2, {"plant": [{"lot": "ship-1", "amount": "900"}]})]
         self.assertEqual(held(*written, swap, unit="item:plate"), (8, 0, 0))
 
+    def test_who_counts_or_writes_down_did_not_do_it(self):
+        crates, who = {"goods": [goods("crate", 10, 8000)]}, {"actor": "pilot-1"}
+        looks = [("count", {"goods": [goods("crate", 5)], "cash": [{"place": "treasury", "amount": "99000"}]}), ("gap", {"how": "missing", "goods": [goods("crate", 5)]}), ("impair", {"cause": "price", "goods": [goods("crate", 10, 4000)]})]
+        for kind, data in looks:
+            with self.subTest(kind):
+                books = [self.book([START, event("own", "open", 0, crates, {"place": "aurora"}), event("e", kind, 5, told, {"place": "aurora", **at})])
+                         for told, at in ((data, {}), (data, who), ({**data, "goods": [{**line, **who} for line in data["goods"]]}, {}))]
+                self.assertEqual(books, books[:1] * 3)
+                self.assertNotIn("actor", json.dumps(books))
+        left = balances(self.book([START, event("own", "open", 0, crates, {"place": "aurora"}), event("c", "count", 5, looks[0][1], {"place": "aurora", **who})]), {"cr"})
+        self.assertEqual(left["cr equity:unidentified aurora crate"], 5 * 800)
+        used = self.book([START, event("own", "open", 0, crates, {"place": "aurora"}), event("u", "use", 5, {"goods": [goods("crate", 5)], "into": [{"as": "supplies"}]}, {"place": "aurora", **who})])
+        self.assertEqual(used[-1]["at"]["actor"], "pilot-1")
+
     def test_buy_a_bundle_for_one_price(self):
         entries = self.book([START, event("b", "buy", 10, {"goods": [goods("ore", 1), goods("gas", 1)], "total": "101", "by": [CASH]}, {"place": "aurora"})])
         self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 51)

@@ -14,6 +14,7 @@ pub struct Desk<'a> {
     pub j: &'a mut Journal,
     pub scope: &'a Scope,
     pub at: Dims,
+    pub looks: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,7 +139,7 @@ impl Desk<'_> {
     pub fn dims(&mut self, row: &J) -> R<Dims> {
         let dims = ledger::read::dims(self.j, row)?;
         self.known(&dims)?;
-        Ok(dims)
+        Ok(if self.looks { Dims { actor: NONE, ..dims } } else { dims })
     }
 
     fn known(&self, dims: &Dims) -> R<()> {
