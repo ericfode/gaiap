@@ -592,7 +592,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 | D80 | Goods that come back with a fee, `book` | Price and fee are shared as one amount | Each by itself: one centi-cr can land elsewhere | [103.2], [317] | settled, needs code |
 | D81 | A bid that only hopes for a bargain, `ledger` | No price | The same: the shared policy reader leaves it out for `book`, `close` and `flow` | [403] | settled |
 | D82 | Stock for sale whose price nobody tested, `close` | At worst it is worth nothing. It can turn "are the assets worth at least the debts" | It counts at its full cost, and the answer stays a plain yes | [805], [306] | settled, needs code |
-| D83 | The second books in `tests/book.py` | They share by the same prices as the program | They count such a bid, so 6 of the random worlds differ since the shared policy reader leaves it out | [403] | settled, needs code |
+| D83 | The second books in `tests/book.py` and the second close in `tests/close_reference.py` | They take the same prices as the programs | They still count a bid that only hopes for a bargain, so a few of their random worlds differ | [403] | settled, needs code |
 
 [101]: ../STANDARD.md#101--boundary
 [102]: ../STANDARD.md#102--rights

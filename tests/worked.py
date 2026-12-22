@@ -1256,9 +1256,10 @@ class Reports(Books):
     def test_805_nobody_bids(self):
         self.says(805, "At worst that stays so, 100 − 150 = −50 cr, and the answer is open.")
         first = event("start", "open", 0, {"balances": [cash(100), line("borrowed", 150, lot="loan-1", party="vega")], "goods": [goods("plate", 10, 100, place="aurora")]})
-        self.close(first, count("c", 7 * DAY, 100), quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
+        seen = [count("c", 7 * DAY, 100), event("shelf", "count", 7 * DAY, {"goods": [goods("plate", 10)]}, place="aurora")]
+        self.close(first, *seen, quotes=[quote("plate", "bid", 10, 10, 7 * DAY)])
         self.assertEqual([int(self.answer("solvent")[end]) for end in ("low", "value")], [cr(50)] * 2)
-        self.close(first, count("c", 7 * DAY, 100))
+        self.close(first, *seen)
         self.assertEqual([self.net(), int(self.answer("solvent")["value"])], [0, cr(100 + 100 - 150)])
         self.settles("D82", int(self.answer("solvent")["low"]), cr(100 - 150))
 
