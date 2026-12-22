@@ -262,10 +262,10 @@ impl Doubt {
         }
     }
 
-    fn most(&mut self, verdict: usize, up: i128) {
+    fn most(&mut self, verdict: usize, up: Option<i128>) {
         match self.shifts.iter_mut().find(|shift| shift.verdict == verdict) {
-            Some(shift) => shift.up = shift.up.map(|old| old.max(up)),
-            None => self.push(verdict, Some(0), Some(up)),
+            Some(shift) => shift.up = shift.up.zip(up).map(|(old, up)| old.max(up)),
+            None => self.push(verdict, Some(0), up),
         }
     }
 
@@ -407,7 +407,7 @@ pub struct Findings<'a, 'b> {
     pub begun: &'b [Option<u64>],
 }
 
-pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> {
+pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> (Vec<Doubt>, Vec<(usize, &'static str)>) {
     let mut out = Vec::new();
     let mut ladder = Ladder::new(found.worths);
     let mut held = Held::new(scene.weak);
@@ -464,7 +464,7 @@ pub fn gather(scene: &Scene, board: &mut Board, found: &Findings) -> Vec<Doubt> 
         board.verdicts[verdict].sway.spare(spare);
     }
     for verdict in board.verdicts.iter_mut() { verdict.sway.add(&verdict.together, 1); }
-    out
+    (out, rounds.unfollowed())
 }
 
 fn joined<'a, 'b>(scene: &Scene<'a, 'b>, board: &mut Board, rounds: &mut Rounds<'a, 'b>, ladder: &Ladder, doubts: &mut [Doubt], aside: &BTreeSet<usize>) {
@@ -775,10 +775,10 @@ fn unsupported(scene: &Scene, board: &Board, rounds: &mut Rounds, ladder: &Ladde
             }
             for (v, (up, more)) in found.highs {
                 if let (Some(stranger), true) = (&mut stranger, v == board.apart) {
-                    stranger.up += up;
+                    stranger.up = plus(stranger.up, up);
                     continue;
                 }
-                doubt.push(v, Some(0), Some(up));
+                doubt.push(v, Some(0), up);
                 doubt.sell(v, 0, more);
             }
             for (v, toils) in found.wakes { doubt.wake(v, toils); }
@@ -842,14 +842,14 @@ struct Outsider {
     doubt: Doubt,
     unpaid: i128,
     down: Option<i128>,
-    up: i128,
+    up: Option<i128>,
 }
 
 impl Outsider {
     fn new(party: Sym) -> Outsider {
         let mut doubt = Doubt::new(Kind::Stranger, "cr", 0);
         doubt.party = party;
-        Outsider { doubt, unpaid: 0, down: Some(0), up: 0 }
+        Outsider { doubt, unpaid: 0, down: Some(0), up: Some(0) }
     }
 
     fn show(self, scene: &Scene, board: &Board) -> Option<Doubt> {

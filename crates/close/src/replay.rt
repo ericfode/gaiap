@@ -6,6 +6,7 @@ use crate::frame::{Frame, good};
 use crate::goods::{JOB, SERVICE, blank, stock, subject};
 use crate::inputs::{self, Gifts, MAKES};
 use crate::origin::{Bag, draw, named, put, total, unnamed};
+use crate::passes::RIDES;
 use crate::values::{WORK, share, split};
 use crate::view::View;
 
@@ -138,6 +139,15 @@ struct Run<'a, 'b, 'c> {
 
 fn sum(rows: &[(Key, i128)]) -> i128 { rows.iter().map(|row| row.1).sum() }
 
+fn release(cost: i128, units: &BTreeMap<usize, i128>) -> BTreeMap<usize, i128> {
+    let (mut cost, mut left) = (cost, units.values().sum::<i128>());
+    units.iter().map(|(way, own)| {
+        let part = if *own >= left { cost } else { share(cost, *own, left) };
+        (cost, left) = (cost - part, left - own);
+        (*way, part)
+    }).collect()
+}
+
 fn signed(amount: i128, units: i128, all: i128) -> i128 { amount.signum() * if units >= all { amount.abs() } else { share(amount.abs(), units, all) } }
 
 pub fn tag(tags: &mut Tags, key: (Mark, Sym, Sym), units: i128) {
@@ -176,7 +186,7 @@ impl<'a, 'b> Deck<'a, 'b> {
                 out.homes[cell] = home;
             } else if stock(f, cell) || class.element == Element::Held && !matches!(class.code, SERVICE | "held:custody") {
                 let Some(name) = subject(f, cell).and_then(|name| f.j.names.find(name)) else { continue };
-                let lot = if own.contains(&(name, at.lot)) { at.lot } else { NONE };
+                let lot = if own.contains(&(name, at.lot)) || RIDES.contains(&class.code) { at.lot } else { NONE };
                 let key = [name, if !lot.is_none() || f.p.pools == Pools::Entity { NONE } else { at.place }, lot];
                 let home = match index.get(&key) { Some(home) => *home, None => out.grow(name, false) };
                 index.insert(key, home);
@@ -485,16 +495,15 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         for cell in cells {
             let Some(stood) = self.stood.get_mut(&(chain, cell)) else { continue };
             let mut row = self.lands.get(&stood.key).cloned().or_else(|| self.reach.and_then(|reach| reach.lands.get(&stood.key).cloned())).unwrap_or_default();
-            if f.money(cell) {
-                let whole = total(&stood.cost).max(0);
-                let cost = if units >= all { whole } else { share(whole, units, all) };
-                let parts = draw(f, &mut stood.cost, cost);
-                row.cost -= cost;
-                for (who, part) in &parts {
-                    put(f, &mut out.parts, *who, *part);
-                    if !row.parts.is_empty() { put(f, &mut row.parts, *who, -*part); }
-                }
-            } else {
+            let whole = total(&stood.cost).max(0);
+            let cost = if units >= all { whole } else { share(whole, units, all) };
+            let parts = draw(f, &mut stood.cost, cost);
+            row.cost -= cost;
+            for (who, part) in &parts {
+                put(f, &mut out.parts, *who, *part);
+                if !row.parts.is_empty() { put(f, &mut row.parts, *who, -*part); }
+            }
+            if !f.money(cell) {
                 let some = if units >= all { stood.units } else { share(stood.units, units, all) };
                 let tags = take(&mut stood.tags, some, stood.units);
                 (stood.units, out.units) = (stood.units - some, out.units + some);
@@ -627,6 +636,24 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         (booked + if !works || booked >= before { rule - before } else { signed(rule - before, booked, before) }).max(0)
     }
 
+    fn divide(&self, out: &Out, cost: i128, works: bool) -> Vec<i128> {
+        let paid: Vec<u64> = out.paid.iter().map(|row| row.1 as u64).collect();
+        let ways = |rows: &[(Key, i128)]| {
+            let mut sums: BTreeMap<usize, i128> = BTreeMap::new();
+            for (key, amount) in rows { *sums.entry(self.deck.home(self.deck.mover(*key).to)).or_insert(0) += amount; }
+            sums
+        };
+        let (booked, units) = (ways(&out.paid), ways(&out.goods));
+        if works || booked.len() < 2 || booked.keys().any(|way| !units.contains_key(way)) { return split(cost, &paid); }
+        let (before, now) = (release(sum(&out.paid), &units), release(cost, &units));
+        let parts: BTreeMap<usize, i128> = booked.iter().map(|(way, had)| (*way, had + now[way] - before[way])).collect();
+        if parts.values().any(|part| *part < 0) || units.keys().any(|way| !parts.contains_key(way) && now[way] != before[way]) { return split(cost, &paid); }
+        let mut own: BTreeMap<usize, std::vec::IntoIter<i128>> = BTreeMap::new();
+        let way = |key: &Key| self.deck.home(self.deck.mover(*key).to);
+        for (to, part) in parts { own.insert(to, split(part, &out.paid.iter().filter(|row| way(&row.0) == to).map(|row| row.1 as u64).collect::<Vec<u64>>()).into_iter()); }
+        out.paid.iter().map(|row| own.get_mut(&way(&row.0)).and_then(|parts| parts.next()).unwrap_or(0)).collect()
+    }
+
     fn leave(&mut self, at: usize, home: usize, out: &Out, pot: &mut Option<Load>) {
         let deck = self.deck;
         let (f, works) = (deck.f, deck.works[home]);
@@ -637,7 +664,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let cost = self.cost(at, home, out, rule);
         let mut later: Vec<Leg> = Vec::new();
         let weights = |rows: &[(Key, i128)]| rows.iter().map(|row| row.1 as u64).collect::<Vec<u64>>();
-        for ((index, booked), amount) in out.paid.iter().zip(split(cost, &weights(&out.paid))) { later.push(Leg { key: *index, booked: *booked, parts: draw(f, &mut load.cost, amount), tags: Tags::new(), units: 0 }); }
+        for ((index, booked), amount) in out.paid.iter().zip(self.divide(out, cost, works)) { later.push(Leg { key: *index, booked: *booked, parts: draw(f, &mut load.cost, amount), tags: Tags::new(), units: 0 }); }
         let moved: Vec<(Key, i128)> = out.goods.iter().chain(&out.made).copied().collect();
         let mut bare = split(if out.paid.is_empty() { cost } else { 0 }, &weights(&moved)).into_iter();
         let part = units.min(load.units);

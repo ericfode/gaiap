@@ -105,15 +105,18 @@ impl Sway {
         let mut out = self;
         out.add(rows, -1);
         out.spare(spare);
-        if self.bottomless + rows.bottomless == 0 { out } else { Sway { down: 0, fewer: 0, dearer: 0, bottomless: (rows.bottomless == 0) as i128, ..out } }
+        if self.bottomless + rows.bottomless > 0 { out = Sway { down: 0, fewer: 0, dearer: 0, bottomless: (rows.bottomless == 0) as i128, ..out }; }
+        if self.topless + rows.topless > 0 { out = Sway { up: 0, more: 0, cheaper: 0, topless: (rows.topless == 0) as i128, ..out }; }
+        out
     }
 
     pub fn joins(&self, rows: &Sway) -> Sway {
         let low = if self.bottomless + rows.bottomless > 0 { None } else { Some(rows.down + self.down) };
-        Sway::of(low, Some(rows.up + self.up), [rows.fewer + self.fewer, rows.more + self.more, 0], 0, false).beyond(rows, 0)
+        let high = if self.topless + rows.topless > 0 { None } else { Some(rows.up + self.up) };
+        Sway::of(low, high, [rows.fewer + self.fewer, rows.more + self.more, 0], 0, false).beyond(rows, 0)
     }
 
-    pub fn idle(&self) -> bool { [self.down, self.up, self.bottomless, self.fewer, self.more] == [0; 5] }
+    pub fn idle(&self) -> bool { [self.down, self.up, self.bottomless, self.topless, self.fewer, self.more] == [0; 6] }
 
     pub fn show(&self) -> J {
         let bound = |amount: Option<i128>| match amount { Some(amount) => big(amount), None => J::Null };

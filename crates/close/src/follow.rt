@@ -60,8 +60,7 @@ impl Follow {
         }
         if deck.home(end as u32) != NO { return; }
         if !money && cost != 0 {
-            let shelf = deck.shelves[deck.home(if sign > 0 { m.from } else { m.to })];
-            if shelf != NO { self.shift(scene, board, &spot, shelf, -sign * cost); }
+            self.store(scene, board, &spot, deck.shelves[deck.home(if sign > 0 { m.from } else { m.to })], -sign * cost);
             self.leave(scene, board, &spot, cost);
         }
         if money && f.open(end) { self.miss(scene, board, &spot, cost); }
@@ -71,18 +70,19 @@ impl Follow {
         if !tags.is_empty() { self.mark(scene, board, &spot, &tags); }
     }
 
-    pub fn trade(&mut self, scene: &Scene, board: &Board, lanes: &Lanes, fresh: &Fresh) {
+    pub fn trade(&mut self, scene: &Scene, board: &Board, (lanes, deck): (&Lanes, &Deck), fresh: &Fresh) {
         let (f, now) = (scene.f, scene.now);
         let deal = &lanes.deals[fresh.by];
         let spot = |start: usize| Spot { end: 0, sign: 1, during: now.stages[start] != Stage::Before, friendly: now.friendly(start), purpose: f.entry(start).at.purpose, place: f.entry(start).at.place };
         let own = spot(deal.start);
-        let shelf = deal.cells.iter().copied().find(|cell| f.money(*cell));
+        let home = deal.cells.iter().map(|cell| deck.home(*cell as u32)).find(|home| *home != NO);
+        let shelf = deal.cells.iter().copied().find(|cell| f.money(*cell)).unwrap_or(home.map(|home| deck.shelves[home]).unwrap_or(NO));
         for pair in lanes.of(fresh.by) {
             let lot = f.entry(lanes.deals[pair.of].start).id;
             let mut debt = None;
             for m in f.links(deal.start).into_iter().flat_map(|at| &f.entry(at).moves) {
                 let (from, to) = (m.from as usize, m.to as usize);
-                if f.class(from).element == Element::Asset && shelf == Some(to) && f.cell(from).at.lot == lot {
+                if f.class(from).element == Element::Asset && shelf == to && f.cell(from).at.lot == lot {
                     for (cell, delta) in [(from, m.amount as i128), (to, -(m.amount as i128))] { self.shift(scene, board, &own, cell, delta); }
                 }
                 if f.class(to).code == BORROWED && f.cell(to).at.lot == lot { debt = Some(to); }
@@ -91,7 +91,7 @@ impl Follow {
             self.shift(scene, board, &own, debt, -pair.price);
             if let Some(giver) = deal.giver { self.shift(scene, board, &own, giver, pair.price); }
         }
-        if let Some(cell) = shelf { self.shift(scene, board, &own, cell, fresh.cost - deal.plain); }
+        self.store(scene, board, &own, shelf, fresh.cost - deal.plain);
         let strange = !NEAR.contains(&f.party(deal.party));
         let mut waived = (-fresh.more).max(0);
         for (cell, amount) in &deal.ends {
@@ -116,6 +116,8 @@ impl Follow {
             }
         }
     }
+
+    fn store(&mut self, scene: &Scene, board: &Board, spot: &Spot, shelf: usize, delta: i128) { if shelf == NO { count(&mut self.gains, board.solvent, delta); } else { self.shift(scene, board, spot, shelf, delta); } }
 
     fn shift(&mut self, scene: &Scene, board: &Board, spot: &Spot, cell: usize, delta: i128) {
         board.effect(scene, cell, delta, spot.during, spot.friendly, &mut self.gains);

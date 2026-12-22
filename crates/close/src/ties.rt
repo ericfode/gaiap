@@ -362,8 +362,8 @@ fn cases(doc: &J) -> R<BTreeMap<&str, Case<'_>>> {
     for row in rows(doc, "verdicts")? {
         let id = word(row, "id")?;
         let more = row.at("together")?;
-        let low = maybe(more, "low")?;
-        let together = Sway { down: low.unwrap_or(0), bottomless: yes(low.is_none()), up: num(more, "high")?, fewer: num(more, "fewer")?, more: num(more, "more")?, ..Sway::default() };
+        let (low, high) = (maybe(more, "low")?, maybe(more, "high")?);
+        let together = Sway { down: low.unwrap_or(0), bottomless: yes(low.is_none()), up: high.unwrap_or(0), topless: yes(high.is_none()), fewer: num(more, "fewer")?, more: num(more, "more")?, ..Sway::default() };
         out.insert(id, Case { value: num(row, "value")?, friendly: plus(maybe(row, "friendly")?, Some(num(row, "elsewhere")?)), bar: num(row, "bar")?, credits: word(row, "unit")? == "cr", strict: matches!(id, "earned" | "repeats" | "without-friends"),
             blind: late.contains(id), runs: runs.contains(id), solid: id.starts_with("in-stock:"), firm: firm(id), aim: aims.get(id).cloned(), least: if id.starts_with("reached:") { None } else { Some(yes(id.starts_with("in-stock:"))) }, together, weak: weak.get(id).copied().unwrap_or(0), row });
     }

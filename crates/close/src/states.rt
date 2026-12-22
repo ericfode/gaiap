@@ -57,7 +57,7 @@ pub struct Finding {
     pub lines: BTreeMap<usize, i128>,
     pub wakes: BTreeMap<usize, bool>,
     pub lows: BTreeMap<usize, Low>,
-    pub highs: BTreeMap<usize, (i128, i128)>,
+    pub highs: BTreeMap<usize, (Option<i128>, i128)>,
 }
 
 struct Effect {

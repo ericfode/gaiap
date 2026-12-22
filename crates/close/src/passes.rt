@@ -24,7 +24,7 @@ pub struct Passes {
 pub const NOWHERE_YET: Passes = Passes { gave: BTreeSet::new(), ended: BTreeSet::new(), sent: BTreeSet::new(), brought: BTreeMap::new(), lies: BTreeMap::new(), left: BTreeMap::new(), homes: Vec::new(), held: Vec::new() };
 
 const NO: usize = usize::MAX;
-const RIDES: [&str; 2] = ["held:transit", "held:away"];
+pub const RIDES: [&str; 2] = ["held:transit", "held:away"];
 pub const LOST: [&str; 2] = ["out:lost", "out:missing"];
 const WORKS: [&str; 4] = ["memo:open:job", "memo:open:run", "memo:open:build", "memo:open:parcel"];
 
