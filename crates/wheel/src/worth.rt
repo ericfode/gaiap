@@ -75,8 +75,7 @@ impl<'a, 'p> Scale<'a, 'p> {
             let spot = thing.2;
             let short = |view: &View<'a, 'p>| view.prices.gets(spot.0, spot.1, small(units.abs())?).map(|sum| sum.short);
             let (then, today) = (short(self.view)?, short(today)?);
-            let same = then > today || today > 0 && self.past.again.contains(&spot);
-            let worth = if same { now.worths[thing] } else { self.thing(*thing, *units, &mut brought)? };
+            let worth = if then > today { now.worths[thing] } else { self.thing(*thing, *units, &mut brought)? };
             let sign = match thing.0 { Change::Stock | Change::Raised => 1, Change::Dropped | Change::Lost => -1, _ => 0 };
             if then > today { *out.missing.entry((spot, "ask")).or_default() += sign * worth.all(); }
             out.count(*thing, worth);

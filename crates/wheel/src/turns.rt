@@ -159,7 +159,7 @@ fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut M
     let kind = |lot: &'a str| past.gear.get(ship(lot)).copied().unwrap_or("");
     let key = |lot: &'a str, item: &'a str| if !item.is_empty() { item } else if kind(lot).is_empty() { lot } else { kind(lot) };
     let row = |lot: &'a str, item: &'a str, amount: i128| -> R<Put<'a>> {
-        let at = flow.added.get(&(item, lot)).map_or(flow.to, |added| added.at);
+        let at = flow.added.get(&(item, lot)).or_else(|| flow.added.get(&(kind(lot), ship(lot)))).map_or(flow.to, |added| added.at);
         Ok(Put { lot: ship(lot), item: if item.is_empty() { kind(lot) } else { item }, at, price: whole(amount)?, shelf: 0, replaces: 0 })
     };
     let mut puts: BTreeMap<&'a str, Vec<Put<'a>>> = BTreeMap::new();

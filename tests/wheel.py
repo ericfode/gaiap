@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from wheel_cases import CASES, CR, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, held
+from wheel_cases import CASES, CR, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, WEEK, held, loop
 from wheel_random import LEAST, Story, verdict, worked_out
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
@@ -113,11 +113,15 @@ class Wheel(unittest.TestCase):
                     self.adds_up(page)
                     if hours > 168 and len(self.pages[name]["turns"]) == 1:
                         self.assertEqual(*[[read(turn) for read in COLUMNS.values()] for turn in (page["turns"][0], self.pages[name]["turns"][0])])
+        case = CASES["planned"]()
+        self.assertEqual(self.page("cut", case.events, case.policy(turnMs=str(WEEK // 2)))["turns"][2]["forecast"], "40000")
 
     def test_a_policy_of_today_gives_the_same_turns(self):
-        turns = self.page("today", weeks()[0], json.loads((PLATES / "week-4.policy.json").read_text()))["turns"]
+        page = lambda week: self.page("today", weeks()[0], json.loads((PLATES / f"week-{week}.policy.json").read_text()))
+        turns = page(4)["turns"]
         for name in COLUMNS.keys() - {"holds"}:
             self.assertEqual([COLUMNS[name](turn) for turn in turns], [COLUMNS[name](turn) for turn in self.pages["weeks"]["turns"]])
+        self.assertEqual(page(3)["loops"], [loop("ore", 400, 400, 10000, before="5000")])
 
     def test_random_weeks_agree_with_a_second_calculation(self):
         verdicts = set()
