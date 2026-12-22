@@ -98,7 +98,7 @@
     "status": {"enum": ["sound", "unsure"]},
     "earning": {"enum": ["revenue", "support", "cost-of-sales", "operating-cost", "impairment", "loss", "recovery", "windfall", "finance", "tax"]},
     "activity": {"enum": ["operating", "investing", "financing", "unidentified", "brought-in"]},
-    "claim": {"enum": ["owed-to-us", "owed-by-us", "claimed", "promised-to-pay", "promised-to-deliver", "not-expected", "at-risk", "pledged-to-us", "pledged-by-us"]},
+    "claim": {"enum": ["owed-to-us", "owed-by-us", "claimed", "promised-to-pay", "promised-to-deliver", "at-risk", "pledged-to-us", "pledged-by-us"]},
     "period": {
       "type": "object",
       "additionalProperties": false,
@@ -108,7 +108,7 @@
     "rules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "pools", "materiality", "limits"],
+      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "materiality", "limits"],
       "properties": {
         "standard": {"const": "0.3"},
         "policy": {"$ref": "#/$defs/hash"},
@@ -129,7 +129,6 @@
         "repeats": {"$ref": "#/$defs/count"},
         "refs": {"$ref": "#/$defs/limit"},
         "rows": {"$ref": "#/$defs/limit"},
-        "pools": {"enum": ["place", "entity"]},
         "materiality": {"$ref": "#/$defs/count"},
         "limits": {
           "type": "object",
@@ -533,13 +532,12 @@
     "outcome": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["metric", "goal", "span", "achieved", "claimed", "missing", "state", "cost", "prior", "count", "entries"],
+      "required": ["metric", "goal", "span", "achieved", "missing", "state", "cost", "prior", "count", "entries"],
       "properties": {
         "metric": {"$ref": "#/$defs/name"},
         "goal": {"$ref": "#/$defs/time"},
         "span": {"enum": ["period", "to-date"]},
         "achieved": {"$ref": "#/$defs/maybe"},
-        "claimed": {"$ref": "#/$defs/amount"},
         "missing": {"$ref": "#/$defs/time"},
         "state": {"enum": ["reached", "short", "unknown", "no-goal"]},
         "cost": {"$ref": "#/$defs/amount"},

@@ -95,6 +95,6 @@ impl Job<'_> {
 
     fn judge(&mut self, f: &Frame) {
         let idle = self.last.is_none_or(|last| last.saturating_add(f.p.limits.idle) < f.p.period.to);
-        self.state = if matches!(self.kind, "unresolved" | "uncertain") { "unresolved" } else if idle { "unfinished" } else { "running" };
+        self.state = if self.kind == "unresolved" { "unresolved" } else if idle { "unfinished" } else { "running" };
     }
 }

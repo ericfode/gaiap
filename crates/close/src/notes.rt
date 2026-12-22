@@ -1,6 +1,5 @@
 use ledger::chart::Element;
 use ledger::model::Basis;
-use ledger::policy::Pools;
 use ledger::write::big;
 use wire::{J, obj, s};
 use crate::claims::{DELIVER, PAY};
@@ -25,8 +24,7 @@ pub fn rows(f: &Frame, now: &View, past: Option<&Past>, table: &Table) -> J {
     let mut notes = Notes(Vec::new());
     let members = f.p.parties.iter().filter(|party| matches!(party.kind.as_str(), "self" | "member")).map(|party| party.id.as_str());
     notes.add("group", "One set of books for the faction and its members. What they hand to each other is a move, never a sale.", None, members.take(f.refs).collect());
-    notes.add("cost", if f.p.pools == Pools::Entity { "Goods leave at the average cost of the whole faction. Goods with a lot of their own keep the cost of that lot." }
-        else { "Goods leave at the average cost of the place where they lie. Goods with a lot of their own keep the cost of that lot." }, None, Vec::new());
+    notes.add("cost", "Goods leave at the average cost of the place where they lie. Goods with a lot of their own keep the cost of that lot.", None, Vec::new());
     let (trail, amount) = moves(f, |at, m| now.visible(at) && m.0 == Basis::Estimated);
     notes.tell(f, "estimates", "These amounts are estimates. Nobody saw a price.", &trail, amount);
     let open: i128 = table.gaps.iter().filter_map(|gap| gap.booked).sum();

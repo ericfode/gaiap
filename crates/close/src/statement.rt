@@ -1,5 +1,5 @@
 use ledger::model::Journal;
-use ledger::policy::{Period, Policy, Pools};
+use ledger::policy::{Period, Policy};
 use ledger::write::{big, clock};
 use wire::{J, R, obj, s};
 use crate::audit;
@@ -79,7 +79,7 @@ fn rules(f: &Frame, source: &Source) -> R<J> {
     let limits = &f.p.limits;
     Ok(obj(vec![("standard", s(STANDARD)), ("policy", s(&source.policy)), ("journal", s(&source.journal)), ("issuedMs", clock(source.issued)), ("prior", prior),
         ("entries", big(f.len() as i128)), ("repeats", big(f.j.repeats as i128)), ("refs", limit(f.refs)), ("rows", limit(f.rows)),
-        ("pools", s(if f.p.pools == Pools::Place { "place" } else { "entity" })), ("materiality", big(f.p.materiality as i128)),
+        ("materiality", big(f.p.materiality as i128)),
         ("limits", obj(vec![("freshMs", big(limits.fresh as i128)), ("idleMs", big(limits.idle as i128)), ("unexplained", big(limits.unexplained as i128)),
             ("reason", limits.reason.as_ref().map_or(J::Null, |reason| s(reason)))]))]))
 }
