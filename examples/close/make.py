@@ -62,8 +62,8 @@ def sold(amount, price, cost, by=TILL, item="plate"):
             credits(amount * cost, f"asset:stock item={item}", f"expense:goods item={item}"))
 
 
-def seen(amount, place, item=None, before=0):
-    names = f"memo:counted place={place}" + (f" item={item}" if item else "")
+def seen(amount, place, item=None, before=0, lot=None):
+    names = f"memo:counted place={place}" + (f" item={item}" if item else "") + (f" lot={lot}" if lot else "")
     ends = ("memo:contra", names) if amount > before else (names, "memo:contra")
     level = [move(abs(amount - before), f"item:{item}" if item else "cr", *ends)] if amount != before else []
     return move(1, "count", "memo:contra", names), *level
@@ -367,6 +367,8 @@ def ships():
         works("day-8", 8, "pilot-3", idle=5),
         entry("hauler-3", "buy", 9, credits(HAULER, TILL, plant("foundry", 3)), units("hauler", 1, "in:bought", service("foundry", 3)),
               place="foundry", party="kestrel", actor="pilot-1"),
+        entry("seen-3", "count", 9.5, *seen(1, "foundry", "hauler", lot="ship:hauler-3")),
+        entry("moved-3", "move", 9.8, credits(HAULER, plant("foundry", 3), plant("aurora", 3)), units("hauler", 1, service("foundry", 3), service("aurora", 3)), actor="pilot-1"),
         entry("count-1", "count", 10, *seen(110_000, "treasury"))]
     expect = {
         "status": "sound", "result": {"net": 10_000, "once": 10_000}, "performance/disposal-gains": {"amount": 10_000},
@@ -374,8 +376,9 @@ def ships():
         "hours/ship:hauler-1": {"working": 32 * HOUR, "travelling": 8 * HOUR, "waiting": 6 * HOUR, "idle": 2 * HOUR, "recorded": 48 * HOUR,
                                 "owned": 240 * HOUR, "notRecorded": 192 * HOUR, "pilots": ["pilot-1", "pilot-2"]},
         "hours/ship:hauler-2": {"place": "aurora", "recorded": 0, "owned": 240 * HOUR, "lastMs": DAY},
-        "hours/ship:hauler-3": {"owned": 24 * HOUR}, "hours/ship:hauler-4": {"owned": 48 * HOUR}, "hours/pilot-3": {"idle": 5 * HOUR},
-        "resources/hauler|foundry": {"closing": 2, "out": {"sold": 1}, "moved": -1}, "resources/hauler|aurora": {"closing": 1, "moved": 1},
+        "hours/ship:hauler-3": {"place": "aurora", "owned": 24 * HOUR}, "hours/ship:hauler-4": {"owned": 48 * HOUR}, "hours/pilot-3": {"idle": 5 * HOUR},
+        "resources/hauler|foundry": {"closing": 1, "out": {"sold": 1}, "moved": -2}, "resources/hauler|aurora": {"closing": 2, "moved": 2},
+        "counts/equipment|hauler|aurora|ship:hauler-3": {"books": 1, "counted": 1, "state": "agrees"}, "trust/counted/equipment": {"books": HAULER, "counted": HAULER},
         "questions/0": {"kind": "unseen", "lot": "ship:hauler-2", "worth": HAULER, "sinceMs": DAY, "whom": ["pilot-2"]}, "questions/1": None}
     return journal, {"": (policy(10), expect)}
 

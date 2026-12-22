@@ -108,7 +108,7 @@
     "rules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "materiality", "limits"],
+      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "limits"],
       "properties": {
         "standard": {"const": "0.3"},
         "policy": {"$ref": "#/$defs/hash"},
@@ -129,7 +129,6 @@
         "repeats": {"$ref": "#/$defs/count"},
         "refs": {"$ref": "#/$defs/limit"},
         "rows": {"$ref": "#/$defs/limit"},
-        "materiality": {"$ref": "#/$defs/count"},
         "limits": {
           "type": "object",
           "additionalProperties": false,

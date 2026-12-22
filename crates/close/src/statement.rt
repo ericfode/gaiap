@@ -118,7 +118,6 @@ fn rules(f: &Frame, source: &Source) -> R<J> {
         ("repeats", big(f.j.repeats as i128)),
         ("refs", limit(f.refs)),
         ("rows", limit(f.rows)),
-        ("materiality", count(f.p.materiality)),
         ("limits", limits),
     ]))
 }

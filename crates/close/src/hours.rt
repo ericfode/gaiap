@@ -18,7 +18,7 @@ pub struct Hours<'a> {
     pub owned: i128,
     pub acts: [i128; ACTS.len()],
     pub last: Option<u64>,
-    pub flown_by: &'a str,
+    pub actor: &'a str,
     pub here: bool,
     pub cost: i128,
     trail: Trail,
@@ -51,17 +51,15 @@ fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> BTreeMap<&'a str, Hou
         let entry = f.entry(at);
         let left = now.period.to - entry.effective.unwrap_or(now.period.to).max(now.period.from);
         for (cell, delta) in entry.moves.iter().flat_map(ends) {
-            let (lot, time) = (f.at(cell).lot, f.class(cell).element == Element::Time);
-            if time { flown.insert(lot); }
+            let lot = f.at(cell).lot;
+            if f.class(cell).element == Element::Time { flown.insert(lot); }
             if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
                 let own = ships.entry(lot).or_insert_with(|| Hours { ship: lot, kind, ..Hours::default() });
                 if own.kind == kind { own.stand(f.at(cell).place, delta, left as i128); }
-            } else if !time && f.account(cell) != "memo:open:busy" {
-                continue;
             }
             let Some(own) = ships.get_mut(lot) else { continue };
             own.last = entry.effective;
-            if !f.actor(at).is_empty() { own.flown_by = f.actor(at); }
+            if !f.actor(at).is_empty() { own.actor = f.actor(at); }
         }
     }
     for cell in f.cells().filter(|cell| serves(f, *cell)) {
