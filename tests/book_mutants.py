@@ -12,6 +12,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 TESTS = "Kinds MinimumCases Back Friends Prices Unknown Things Time Refused Examples Lantern Random".split()
 MUTANTS = (
     ("who counts is blamed for what is missing", "shape", "Ok(if self.looks { Dims { actor: NONE, ..dims } } else { dims })", "Ok(dims)"),
+    ("who gives goods up has lost them", "event", "lost(data, \"cause\") || !into.is_empty()", "!into.is_empty()"),
+    ("who gives money up has lost it", "event", "lost(data, \"cause\") || !into.is_empty() && into.iter().all(|row| lost(row, \"as\"))", "lost(data, \"cause\")"),
+    ("who shares a loss with a fee has lost it too", "books", "let at = if account == \"expense:shrinkage\" { Dims { actor: NONE, ..at } } else { at };", ""),
+    ("one line of shrinkage hides who paid the fee", "event", "into.iter().all(|row| lost(row, \"as\"))", "into.iter().any(|row| lost(row, \"as\"))"),
     ("who writes something down made it lose value", "words", "pub const LOOKS: [&str; 3] = [\"gap\", \"impair\", \"count\"];", "pub const LOOKS: [&str; 3] = [\"gap\", \"count\", \"count\"];"),
     ("a bid serves two gifts", "books", "for bid in &bids { self.serve(bid.offer, |served| served + bid.units); }", ""),
     ("a replay does not give a bid back", "books", "Old::Offer(offer, None) => { self.served.remove(offer); }", "Old::Offer(_, None) => {}"),
@@ -248,7 +252,7 @@ MUTANTS = (
     ("a claim is given up twice", "plant", "fits(whole(b.balance(end) + b.balance(allowance)), line.price.known())?;", "fits(whole(b.balance(end)), line.price.known())?;"),
     ("a job is written down below zero", "plant", "            fits(held.iter().sum(), amount)?;\n", ""),
     ("shrinkage is called a loss", "plant", "if b.late { \"expense:shrinkage\"", "if b.late && cause.is_empty() { \"expense:shrinkage\""),
-    ("goods are stolen after they were missed", "plant", "b.late = cause == \"shrinkage\";", "b.late = !cause.is_empty();"),
+    ("goods are stolen after they were missed", "plant", "b.late = cause == SHRUNK;", "b.late = !cause.is_empty();"),
     ("an improvement changes no later wear", "plant", "let same = old.base == net + old.charged && ", "let same = old.span > 0 && "),
     ("a changed last value changes no later wear", "plant", "old.residual == lot.residual && ", ""),
     ("a changed life changes no later wear", "plant", " && old.span == b.has(left) + old.used;", ";"),

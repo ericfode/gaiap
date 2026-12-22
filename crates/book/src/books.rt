@@ -316,6 +316,7 @@ impl Books {
 
     pub fn cell(&mut self, unit: Sym, account: &str, at: Dims) -> R<u32> {
         require(account.len() <= LONGEST && self.j.text(unit).len() <= LONGEST, "").map_err(|_| format!("{account} is too long for the name of an account"))?;
+        let at = if account == "expense:shrinkage" { Dims { actor: NONE, ..at } } else { at };
         let account = self.j.names.intern(account);
         let cell = self.j.cell(unit, account, at)?;
         self.grow();

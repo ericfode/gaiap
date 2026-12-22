@@ -9,7 +9,7 @@ use crate::money::{End, aim, aims, amounts, costs, deal, purse_of, sink};
 use crate::price::{Taker, brings};
 use crate::shape::{Goods, Hold, Life, Line, Plant};
 use crate::trade::{carry, held, pay, source, till};
-use crate::words::{BUSY, PLANT, PLEDGE, SHELLS};
+use crate::words::{BUSY, PLANT, PLEDGE, SHELLS, SHRUNK};
 
 const KEPT: [&str; 3] = ["memo:contra", "memo:counted", "memo:unknown"];
 
@@ -332,7 +332,7 @@ fn fits(net: u64, amount: u64) -> R<()> { require(amount <= net, "").map_err(|_|
 
 pub fn lose(b: &mut Books, e: &Event) -> R<()> {
     let cause = b.j.text(e.deed.word).to_string();
-    b.late = cause == "shrinkage";
+    b.late = cause == SHRUNK;
     let account = if b.late { "expense:shrinkage".to_string() } else { format!("expense:loss:{cause}") };
     for g in &e.deed.goods {
         let hold = held(b, g, e.deed.from);

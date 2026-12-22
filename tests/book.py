@@ -254,6 +254,25 @@ class Kinds(Case):
         used = self.book([START, event("own", "open", 0, crates, {"place": "aurora"}), event("u", "use", 5, {"goods": [goods("crate", 5)], "into": [{"as": "supplies"}]}, {"place": "aurora", **who})])
         self.assertEqual(used[-1]["at"]["actor"], "pilot-1")
 
+    def test_who_gives_something_up_did_not_lose_it(self):
+        who, hole = {"actor": "pilot-1"}, event("m", "gap", 2, {"how": "missing", "goods": [goods("crate", 5)], "cash": [{"place": "treasury", "amount": "90"}]}, {"place": "aurora"})
+        start = [START, event("own", "open", 0, {"goods": [goods("crate", 10, 8000)]}, {"place": "aurora"}), hole]
+        crates, gap = [goods("crate", 5, of="m")], [{"as": "gap", "of": "m", "place": "treasury", "amount": "90"}]
+        ways = [("lose", {"cause": "shrinkage", "goods": crates}), ("spend", {"by": gap, "into": [{"as": "shrinkage"}]}), ("lose", {"cause": "shrinkage", "goods": [goods("crate", 2)]})]
+        for kind, data in ways:
+            with self.subTest(kind, data=data):
+                books = [self.book([*start, event("e", kind, 9, data, {"place": "aurora", **at})]) for at in ({}, who)]
+                self.assertEqual(*books)
+                self.assertIn("expense:shrinkage", [move["to"]["account"] for move in books[0][-1]["moves"]])
+                self.assertNotIn("actor", json.dumps(books[0]))
+        cost = lambda *into: balances(self.book([*start, event("e", "spend", 2, {"by": gap, "into": [{"as": word, "amount": amount, **more} for word, amount, more in into]}, who)]), {"cr"})
+        both = cost(("shrinkage", "40", {}), ("fee", "50", {}))
+        self.assertEqual((both["cr expense:shrinkage"], both["cr expense:fee pilot-1"]), (40, 50))
+        both = cost(("shrinkage", "40", {"actor": "pilot-2"}), ("fee", "50", {"actor": "pilot-2"}))
+        self.assertEqual((both["cr expense:shrinkage"], both["cr expense:fee pilot-2"]), (40, 50))
+        raided = self.book([*start, event("e", "lose", 2, {"cause": "raid", "goods": crates}, {"place": "aurora", **who})])
+        self.assertEqual(balances(raided, {"cr"})["cr expense:loss:raid aurora crate pilot-1"], 4000)
+
     def test_buy_a_bundle_for_one_price(self):
         entries = self.book([START, event("b", "buy", 10, {"goods": [goods("ore", 1), goods("gas", 1)], "total": "101", "by": [CASH]}, {"place": "aurora"})])
         self.assertEqual(balances(entries)["cr asset:stock aurora ore"], 51)

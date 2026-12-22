@@ -3,7 +3,7 @@ use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require, valid};
 use ledger::read::{before, clock, name, natural, optional};
 use wire::{J, R, parse};
 use crate::shape::{Desk, Goods, Hold, Life, Line, Plant, Raw, Scope, amount};
-use crate::words::{ACTIVITIES, KINDS, Kind, LOOKS, Table, find};
+use crate::words::{ACTIVITIES, KINDS, Kind, LOOKS, SHRUNK, Table, find};
 
 pub struct Event {
     pub told: bool,
@@ -128,7 +128,7 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
     let evidence = evidence(j, row.at("evidence")?)?;
     let kind = find(row.at("kind")?.text()?)?;
-    let mut desk = Desk { j, scope, at: NOWHERE, looks: LOOKS.contains(&KINDS[kind].name) };
+    let mut desk = Desk { j, scope, at: NOWHERE, looks: LOOKS.contains(&KINDS[kind].name) || given_up(row.at("data")?) };
     if let Some(v) = row.get("at") {
         v.only(&["place", "item", "lot", "purpose", "actor", "party"])?;
         desk.at = desk.dims(v)?;
@@ -136,6 +136,12 @@ fn event(j: &mut Journal, scope: &Scope, id: Sym, row: &J) -> R<Event> {
     let at = desk.at;
     let deed = deed(&mut desk, &KINDS[kind], !evidence.is_empty(), row.at("data")?)?;
     Ok(Event { told: false, id, root: id, kind, effective, observed, admitted, revision, corrects, evidence, at, deed })
+}
+
+fn given_up(data: &J) -> bool {
+    let lost = |row: &J, key: &str| row.get(key).is_some_and(|word| word.text().is_ok_and(|text| text == SHRUNK));
+    let into = data.get("into").and_then(|rows| rows.list().ok()).unwrap_or(&[]);
+    lost(data, "cause") || !into.is_empty() && into.iter().all(|row| lost(row, "as"))
 }
 
 fn evidence(j: &mut Journal, list: &J) -> R<Vec<Sym>> {

@@ -110,6 +110,7 @@ pub const GAINS: [&str; 6] = ["mined", "salvaged", "looted", "given", "contribut
 pub const YIELDS: [&str; 6] = ["made", "mined", "salvaged", "looted", "given", "landed"];
 pub const TIMED: [&str; 8] = ["open", "begin", "amend", "gap", "wear", "yield", "close", "count"];
 pub const LOOKS: [&str; 3] = ["gap", "impair", "count"];
+pub const SHRUNK: &str = "shrinkage";
 pub const ACTIVITIES: [&str; 5] = ["work", "travel", "wait", "idle", "offline"];
 
 pub fn find(name: &str) -> R<usize> {
