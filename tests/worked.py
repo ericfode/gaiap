@@ -352,6 +352,16 @@ def given(member, ally):
     same([-journal.moved("equity:contributed"), -journal.moved("revenue")], [cr(member), cr(ally)])
 
 
+@example("313")
+def berth(days, price, each):
+    story = Faction(days=int(days) + 1).tell("berth", 0, "begin", at={"lot": "berth-1", "place": "aurora", "party": "yard"}, **{"as": "right"})
+    story.tell("ahead", 0, "pay", at={"party": "yard"}, to=[owed("right", "berth-1", price)], **{"from": [cash(price)]})
+    for day in range(1, int(days) + 1):
+        story.tell(f"day-{day}", day, "spend", at={"lot": "berth-1", "party": "yard"}, by=[owed("right", "berth-1", each)], into=[{"as": "upkeep"}])
+    journal = story.journal()
+    same([journal.moved("asset:right"), journal.moved("expense:upkeep")], [0, cr(price)])
+
+
 @example("314")
 def rent(amount, paid, day):
     journal = owed_and_paid("payable", "upkeep", amount, 7, paid)

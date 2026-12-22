@@ -1,4 +1,4 @@
-"""Check the form of the standard: size, links, sums, numbers of rules, chart, pictures and plain words."""
+"""Check the form of the standard: size, links, sums, numbers of rules, chart, events, pictures and plain words."""
 
 from fractions import Fraction
 from pathlib import Path
@@ -151,6 +151,12 @@ def chart_differs(text, source):
     return sorted(set(shown) ^ set(known)) + sorted({code for code in shown if shown.count(code) > 1})
 
 
+def unknown_events(text, source):
+    annex = text.split("## Annex A")[1].split("## Annex B")[0]
+    known = {"give", *re.findall(r'(?:kind|about|shell_of)\("([a-z]+)"', source)}
+    return sorted({word for _, _, *rows in tables(annex) for row in rows for word in re.findall(r"`([a-z]+)`", row[1])} - known)
+
+
 def broken_pictures(text):
     wrong = []
     for block in re.findall(r"```mermaid\n(.*?)```", text, re.S):
@@ -165,7 +171,7 @@ def broken_pictures(text):
 
 
 TEXT = STANDARD.read_text()
-CHART = (ROOT / "crates/ledger/src/chart.rt").read_text()
+CHART, WORDS = [(ROOT / "crates" / source).read_text() for source in ("ledger/src/chart.rt", "book/src/words.rt")]
 
 
 class Form(unittest.TestCase):
@@ -190,8 +196,8 @@ class Form(unittest.TestCase):
         for page in (STANDARD, WHY, MODEL):
             self.assertEqual(dead_links(page, page.read_text()), [], page.name)
 
-    def test_chart(self):
-        self.assertEqual(chart_differs(TEXT, CHART), [])
+    def test_chart_and_events(self):
+        self.assertEqual(chart_differs(TEXT, CHART) + unknown_events(TEXT, WORDS), [])
 
     def test_pictures(self):
         self.assertEqual(broken_pictures(TEXT), [])
@@ -223,6 +229,9 @@ class Planted(unittest.TestCase):
 
     def test_an_account_that_is_not_in_the_chart(self):
         self.assertTrue(chart_differs(self.broken("`asset:lent`", "`asset:lend`"), CHART))
+
+    def test_an_event_that_nobody_can_write(self):
+        self.assertIn("borrow", unknown_events(self.broken("| `impair` |", "| `borrow` |"), WORDS))
 
     def test_a_part_that_grows(self):
         self.assertTrue(oversized(self.broken("## Running a faction by it\n", "## Running a faction by it\n" + "word " * 1000)))

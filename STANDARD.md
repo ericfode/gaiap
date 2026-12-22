@@ -399,7 +399,7 @@ flowchart LR
 | **310** | **What must go back is not earned, what you lent is not spent,** until it is clear that it will not return. Only interest is income or cost. Deposits are debts | You borrow 700 and pay back 735: a cost of 35 |
 | **311** | **Tax belongs to the period that caused it,** on a line of its own. Tax on what you buy is part of its price | 12 for week 1, paid in week 2, is a cost of week 1 |
 | **312** | **What owners and members put in is paid in, never earned. What others give is support, and does not repeat.** What you give away leaves at its cost | 100 from `pilot-1`: paid in. 100 from Kestrel: support |
-| **313** | **A right is yours only while nobody can take it away.** Its price moves to cost day by day until its end. A treaty or a permission that others can end is a cost at once | A berth for 30 days at 60 cr costs 2 a day |
+| **313** | **What you pay ahead for a berth, a permit or a cover becomes a cost at its end, or evenly by time if the contract says so.** What others can take away any day is a cost at once | A berth for 30 days at 60 cr, by the day: a cost of 2 a day |
 | **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | A rent of 70 for a week, paid on day 9: a cost of day 7 |
 | **315** | **A fine counts as far as it is really taken.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
 | **316** | **A promise is no debt until the other side has done its part, and it is never hidden.** List it with the worst it can cost | A package of Kestrel is on board, and losing it costs 300: no debt, and 300 on the list |
@@ -418,7 +418,7 @@ Keep the same books, and show one thing more:
 | **705** | A lender | Loans by age, what stands behind them, and whether you could pay all deposits today |
 | **706** | An insurer | Premiums for days to come, claims not yet paid, and what one raid could cost at once |
 | **707** | A guard or an army | Ships ready against the target, losses, time to replace. A loss you prevented is an estimate, never income |
-| **708** | A fleet of agents | Hours without a job, tokens and what they brought. Savings from a model stand apart |
+| **708** | A fleet of agents | Hours without a job, tokens and what they brought |
 
 ### 800 · Closing
 
@@ -650,7 +650,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | Loss and help | Event | In the books | Rule |
 |---|---|---|---|
 | A ship is lost with its cargo. Goods are stolen, spoiled or thrown out | `lose` | All of the cost, with the cause | 309 |
-| You insure something | `begin` `prepaid` | The price moves to cost day by day | 313 |
+| You insure something, or pay a berth ahead | `begin` `prepaid`, `right` | It becomes a cost at its end, or day by day | 313 |
 | Insurance pays | `collect` | Recoveries, on their own line | 309 |
 | Lost goods are back | `gain` | They cost nothing, or the trip. The loss stays | 309 |
 | Something is worth less for good | `impair` | Written down, dated, once | 306 |
@@ -669,7 +669,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 | You help others | `spend`, `use` | Aid | 312 |
 | You borrow, owe interest, pay back | `collect`, `spend`, `pay` | A debt. Only interest costs | 310 |
 | You lend, and get it back | `pay`, `collect` | A claim | 310 |
-| A claim will not be paid | `spend` | A cost, when that is clear | 310 |
+| A claim will not be paid | `impair` | A cost, when that is clear | 310 |
 | Pay that a pilot may keep, tax, a fine, rent, upkeep of a station | `spend` | One line for each | 311 to 315 |
 | A pilot works, travels, waits or idles | `work` | Hours, by ship | 108 |
 | A goal is reached | `achieve` | A result beside the credits | 1001 |
@@ -691,14 +691,14 @@ An account may add detail after a colon, such as `expense:fee:smelter`. `equity:
 | `asset:cash` | Credits you can use | `liability:payable` | Bills |
 | `asset:restricted` | Credits set aside | `liability:deposit` | Deposits of others |
 | `asset:receivable` | What others owe you | `liability:unearned` | Paid ahead, not yet delivered |
-| `asset:allowance` | Part of it that may not come | `liability:tax` | Tax |
-| `asset:advance` | What you paid ahead | `liability:borrowed` | Loans |
-| `asset:lent` | Loans you gave | `liability:interest` | Interest |
-| `asset:stock` | Goods at cost | `liability:declared` | Shares of profit, declared |
-| `asset:writedown` | What stock was written down by | `liability:provision` | Sure to come, amount open |
-| `asset:wip` | Cost inside jobs and trips | `equity:opening` | Net assets when the books began |
-| `asset:plant` | Ships, modules, stations | `equity:contributed` | Paid in by owners and members |
-| `asset:right` | Permits and berths | `equity:distributed` | Taken out by them |
+| `asset:advance` | What you paid ahead | `liability:tax` | Tax |
+| `asset:lent` | Loans you gave | `liability:borrowed` | Loans |
+| `asset:stock` | Goods at cost | `liability:interest` | Interest |
+| `asset:wip` | Cost inside jobs and trips | `liability:declared` | Shares of profit, declared |
+| `asset:plant` | Ships, modules, stations | `liability:provision` | Sure to come, amount open |
+| `asset:right` | Permits and berths | `equity:opening` | Net assets when the books began |
+| | | `equity:contributed` | Paid in by owners and members |
+| | | `equity:distributed` | Taken out by them |
 | | | `equity:unidentified` | Unexplained, found and missing |
 
 | You earn | | You spend or lose | |
@@ -711,23 +711,22 @@ An account may add detail after a colon, such as `expense:fee:smelter`. `equity:
 | `revenue:recovery` | Insurance, damages | `expense:fee` | Fees, tolls |
 | `revenue:gain` | Ships sold above cost | `expense:freight` | Carriers |
 | | | `expense:premium` | Insurance |
-| `expense:interest` | Interest you pay | `expense:idle` | Capacity paid for and not used |
-| `expense:tax` | Tax | `expense:waste` | Waste beyond the recipe |
-| `expense:penalty` | Fines | `expense:loss` | Destroyed, stolen |
-| `expense:aid` | Help to others | `expense:shrinkage` | Missing, given up |
-| `expense:other` | The rest | `expense:impairment` | Written down |
-| | | `expense:credit` | Claims nobody pays |
+| `expense:interest` | Interest you pay | `expense:waste` | Waste beyond the recipe |
+| `expense:tax` | Tax | `expense:loss` | Destroyed, stolen |
+| `expense:penalty` | Fines | `expense:shrinkage` | Missing, given up |
+| `expense:aid` | Help to others | `expense:impairment` | Written down |
+| `expense:other` | The rest | `expense:credit` | Claims nobody pays |
 
 | Goods are | | They came or went | |
 |---|---|---|---|
 | `held:free` | On a shelf | `in:opening` | There at the start |
-| `held:reserved` | Set aside | `in:bought` | Bought |
+| `held:reserved` | Set aside, or in a job | `in:bought` | Bought |
 | `held:transit` | On the way | `in:mined` | Mined |
-| `held:job` | In a job | `in:made` | Made |
-| `held:service` | At work: ships, modules | `in:salvaged` | Salvaged |
-| `held:away` | Yours, with others | `in:looted` | Looted |
-| `held:custody` | Of others, with you | `in:given` | Given to you |
-| `custody:owner` | The other side of it | `in:found` | Found, unexplained |
+| `held:service` | At work: ships, modules | `in:made` | Made |
+| `held:away` | Yours, with others | `in:salvaged` | Salvaged |
+| `held:custody` | Of others, with you | `in:looted` | Looted |
+| `custody:owner` | The other side of it | `in:given` | Given to you |
+| | | `in:found` | Found, unexplained |
 | `out:sold` | Sold | `out:lost` | Lost |
 | `out:used` | Used up | `out:given` | Given away |
 | `out:spent` | Made into something | `out:missing` | Missing, unexplained |
@@ -742,10 +741,9 @@ An account may add detail after a colon, such as `expense:fee:smelter`. `equity:
 | `time:offline` | Offline | `memo:due` | Dates |
 | `operator:budget` | Tokens, dollars allowed | `memo:counted` | What was counted |
 | `operator:spent` | Used | `memo:unknown` | What nobody could count |
-| `operator:imputed` | Estimated by a model | `memo:contra` | The other side of a note |
-| `outcome:measured` | The scale of a result | `holder:register` | Who holds shares |
-| `outcome:achieved` | Reached, with a record | `holder:outstanding` | How many there are |
-| `outcome:claimed` | Reached, says somebody | | |
+| `outcome:measured` | The scale of a result | `memo:contra` | The other side of a note |
+| `outcome:achieved` | Reached, with a record | `holder:register` | Who holds shares |
+| | | `holder:outstanding` | How many there are |
 
 ## Annex C · Raising capital
 
