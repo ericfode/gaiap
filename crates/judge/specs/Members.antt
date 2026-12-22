@@ -1,0 +1,104 @@
+from Rattle.judge.specs.History use Asked, Coherent, Explains, History, Listed, in_period, is_some, observe, total
+from Rattle.judge.types use
+    Always, Evidence, Never, Period, Post, Posted, Presence, Row, Sight, Sometimes
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, not, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+abbrev pub sights_of : List Row → (who : ℕ) → List Sight
+sights_of [] _ = []
+sights_of (row ∷ rows) who = cond (eqb row.who who) row.sights (sights_of rows who)
+
+abbrev pub if_unseen : (was : Option ℕ) (complete : Bool) → Presence
+if_unseen None true = Never
+if_unseen None false = Sometimes
+if_unseen (Some _) _ = Sometimes
+
+abbrev pub if_seen : (last at : ℕ) (since was : Option ℕ) (complete : Bool) → Presence
+if_seen last at None was complete = cond (eqb at last) Never (if_unseen was complete)
+if_seen _ at (Some since) was complete = cond (leb since at) Always (if_unseen was complete)
+
+abbrev pub attending : (was : Option ℕ) → List Sight → (complete : Bool) (at : ℕ) → Presence
+attending was [] complete _ = if_unseen was complete
+attending was (sight ∷ sights) complete at =
+    cond (leb at sight.at) (if_seen sight.at at sight.since was complete) (attending sight.since sights complete at)
+
+abbrev pub present : Evidence → (who at : ℕ) → Presence
+present evidence who at = attending None (sights_of evidence.rows who) evidence.trust.roster_complete at
+
+abbrev pub presences : Evidence → List Post → List Presence
+presences _ [] = []
+presences evidence (post ∷ posts) = present evidence post.who post.at ∷ presences evidence posts
+
+abbrev pub is_always : Presence → Bool
+is_always Always = true
+is_always Sometimes = false
+is_always Never = false
+
+abbrev pub is_never : Presence → Bool
+is_never Always = false
+is_never Sometimes = false
+is_never Never = true
+
+abbrev pub Showing : Evidence → History → Type 0
+Showing evidence history = Explains evidence.metric evidence.period evidence.trust evidence.rows history
+
+pub record Rosters (evidence : Evidence) (history : History) : Type 0 where
+  pub shown : observe evidence.metric history evidence.rows ≡ evidence.rows
+  pub stays : Asked evidence.rows → (who : ℕ) → Coherent (history.member who)
+  pub roster_complete : evidence.trust.roster_complete ≡ true
+    → (who at since : ℕ) → history.member who at ≡ Some since → Listed who since evidence.rows
+
+abbrev pub member_at : (who at : ℕ) → History → Bool
+member_at who at history = is_some (history.member who at)
+
+abbrev pub Everyone : Evidence → (who at : ℕ) → Bool → Type 0
+Everyone evidence who at whether = (history : History) → Rosters evidence history → member_at who at history ≡ whether
+
+abbrev pub Someone : Evidence → (who at : ℕ) → Bool → Type 0
+Someone evidence who at whether = (history : History) × Showing evidence history × (member_at who at history ≡ whether)
+
+abbrev pub Attends : Evidence → (who at : ℕ) → Presence → Type 0
+Attends evidence who at Always = Someone evidence who at true × Everyone evidence who at true
+Attends evidence who at Never = Someone evidence who at false × Everyone evidence who at false
+Attends evidence who at Sometimes = Someone evidence who at true × Someone evidence who at false
+
+abbrev pub Attended : Evidence → List Post → List Presence → Type 0
+Attended evidence [] [] = ⊤
+Attended evidence (post ∷ posts) (presence ∷ presences) =
+    Attends evidence post.who post.at presence × Attended evidence posts presences
+Attended evidence [] (_ ∷ _) = ⊥
+Attended evidence (_ ∷ _) [] = ⊥
+
+abbrev pub filtered : (wanted : Presence → Bool) → Evidence → List Post → List Post
+filtered _ _ [] = []
+filtered wanted evidence (post ∷ posts) =
+    cond (wanted (present evidence post.who post.at)) [ post ] [] ++ filtered wanted evidence posts
+
+abbrev pub surely_ours : Evidence → List Post → List Post
+surely_ours evidence posts = filtered is_always evidence posts
+
+abbrev pub maybe_ours : Evidence → List Post → List Post
+maybe_ours evidence posts = filtered (λ presence. not (is_never presence)) evidence posts
+
+abbrev pub amount_in : Period → List Post → ℕ
+amount_in p posts = total (λ post. cond (in_period p post.at) post.amount 0) posts
+
+abbrev pub amount_by : Period → History → List Post → ℕ
+amount_by p history posts = total (λ post. cond (in_period p post.at && member_at post.who post.at history) post.amount 0) posts
+
+abbrev pub Reaches_ours : Evidence → (posts ours : List Post) → Type 0
+Reaches_ours evidence posts ours =
+    (history : History) × Showing evidence history × (amount_by evidence.period history posts ≡ amount_in evidence.period ours)
+
+abbrev pub Shares_out : Evidence → (posts surely maybe : List Post) → Type 0
+Shares_out evidence posts surely maybe =
+    ((history : History) → Rosters evidence history
+        → (amount_in evidence.period surely ≤ amount_by evidence.period history posts)
+          × (amount_by evidence.period history posts ≤ amount_in evidence.period maybe))
+      × Reaches_ours evidence posts surely × Reaches_ours evidence posts maybe
+
+abbrev pub two_lists : (complete : Bool) (surely maybe : List Post) → List Posted
+two_lists complete surely maybe =
+    [ record { metric = 1; trust = record { only_this = true; all_of_this = false; roster_complete = false }; posts = surely }
+    , record { metric = 2; trust = record { only_this = false; all_of_this = complete; roster_complete = false }; posts = maybe }
+    ]

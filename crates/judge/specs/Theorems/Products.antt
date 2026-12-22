@@ -1,0 +1,22 @@
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Verdicts use Agreeing, Differing, Forced
+from Rattle.judge.types use Range
+from RattleGenerated.Prelude use pos, ℕ, ◌*◌, ◌↔◌
+
+abbrev pub Priced : (price : ℕ) → (units says : Range) → Type 0
+Priced price units says = (count : ℕ) → Holds units (pos count) ↔ Holds says (pos (count * price))
+
+pub value-verdict : {H : Type 0} (Fits : H → Type 0) (count : H → ℕ) (price : ℕ) (units says : Range) → Priced price units says
+    → (Forced Fits (λ history. pos (count history)) units ↔ Forced Fits (λ history. pos (count history * price)) says)
+      × (Agreeing Fits (λ history. pos (count history)) units ↔ Agreeing Fits (λ history. pos (count history * price)) says)
+      × (Differing Fits (λ history. pos (count history)) units ↔ Differing Fits (λ history. pos (count history * price)) says)
+value-verdict Fits count price units says priced =
+  (((λ all history fits. (priced (count history)).0 (all history fits)), λ all history fits. (priced (count history)).1 (all history fits)),
+   ((λ one. (one.0, one.1, (priced (count one.0)).0 one.2)), λ one. (one.0, one.1, (priced (count one.0)).1 one.2)),
+   ((λ one. (one.0, one.1, λ holds. one.2 ((priced (count one.0)).1 holds))),
+    λ one. (one.0, one.1, λ holds. one.2 ((priced (count one.0)).0 holds))))
+
+pub no-units : {H : Type 0} (Fits : H → Type 0) (count : H → ℕ) (price : ℕ) (says : Range)
+    → ((units : ℕ) → ¬ Holds says (pos (units * price)))
+    → (history : H) → Fits history → ¬ Holds says (pos (count history * price))
+no-units _ count _ _ never history _ = never (count history)

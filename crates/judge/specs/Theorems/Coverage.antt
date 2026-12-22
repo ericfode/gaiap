@@ -1,0 +1,258 @@
+from Rattle.judge.specs.Coverage use
+    Covers, Fine, FineSupport, Fitting, OmittedPart, Real, RealPart, beside, blank, cover_by, covered, if_beside,
+    parts, size_at, size_below, sized, split
+from Rattle.judge.specs.Files use Case, Concluded, Possible, stated_in
+from Rattle.judge.specs.History use Every
+from Rattle.judge.specs.Ranges use AtLeast, AtMost, Ordered
+from Rattle.judge.specs.Theorems.Ranges use leb-no, leb-yes
+from Rattle.judge.types use Claim, Cover, Disputed, Files, Found, Item, Judged, Missing, Support, Within
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, ltb, min, not, pos, refl, true, ℕ, ℤ, ⊤, ◌+◌, ◌-◌,
+    ◌-ℤ◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌≤ℤ◌, ◌↔◌, ◌⊎◌
+from RattleIntegers.Integer use leb_ℤ
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use subst
+
+abbrev pub Raised : Option ℤ → (wish amount : ℤ) → Type 0
+Raised None _ _ = ⊥
+Raised (Some low) wish amount = (amount ≡ low) × (wish ≤ℤ low)
+
+abbrev pub Lowered : Option ℤ → (wish amount : ℤ) → Type 0
+Lowered None _ _ = ⊥
+Lowered (Some high) wish amount = (amount ≡ high) × (high ≤ℤ wish)
+
+abbrev pub Nearest : (low high : Option ℤ) → ℤ → Type 0
+Nearest low high wish =
+    (amount : ℤ) × (AtLeast low amount × AtMost high amount) × ((amount ≡ wish) ⊎ Raised low wish amount ⊎ Lowered high wish amount)
+
+pub nearest : (low high : Option ℤ) (wish : ℤ) → Ordered low high → Nearest low high wish
+nearest None None wish _ = (wish, (tt, tt), inl refl)
+nearest None (Some high) wish _ = go (leb_ℤ high wish) refl
+  where
+    go : (test : Bool) → leb_ℤ high wish ≡ test → Nearest None (Some high) wish
+    go true is = (high, (tt, omega integers), inr (inr (refl, leb-yes high wish is)))
+    go false is = (wish, (tt, leb-no high wish is), inl refl)
+nearest (Some low) None wish _ = go (leb_ℤ wish low) refl
+  where
+    go : (test : Bool) → leb_ℤ wish low ≡ test → Nearest (Some low) None wish
+    go true is = (low, (omega integers, tt), inr (inl (refl, leb-yes wish low is)))
+    go false is = (wish, (leb-no wish low is, tt), inl refl)
+nearest (Some low) (Some high) wish order = go (leb_ℤ wish low) (leb_ℤ high wish) refl refl
+  where
+    go : (one other : Bool) → leb_ℤ wish low ≡ one → leb_ℤ high wish ≡ other → Nearest (Some low) (Some high) wish
+    go true _ is _ = (low, (omega integers, order), inr (inl (refl, leb-yes wish low is)))
+    go false true _ is = (high, (order, omega integers), inr (inr (refl, leb-yes high wish is)))
+    go false false one two = (wish, (leb-no wish low one, leb-no high wish two), inl refl)
+
+abbrev pub Between : (down : Bool) → (size : ℕ) → (low high : Option ℤ) → ℕ → Type 0
+Between down size low high real =
+  let cover = split size (size_at down (cond down high low)) (size_below down (cond down low high)) in
+  (cover.verified ≤ real) × (real + cover.contradicted ≤ size)
+
+abbrev pub Chosen : (down : Bool) → (size : ℕ) → (low high : Option ℤ) → ℕ → Type 0
+Chosen down size low high real = (amount : ℤ) × (AtLeast low amount × AtMost high amount) × (real ≡ min size (sized down amount))
+
+pub chosen-between : (down : Bool) (size : ℕ) (low high : Option ℤ) (real : ℕ) → Chosen down size low high real → Between down size low high real
+chosen-between false size None None real (amount, _, is) = (omega is, omega is)
+chosen-between false size None (Some high) real (amount, (_, under), is) = (omega is, omega (is, under, integers))
+chosen-between false size (Some low) None real (amount, (over, _), is) = (omega (is, over, integers), omega is)
+chosen-between false size (Some low) (Some high) real (amount, (over, under), is) = (omega (is, over, integers), omega (is, under, integers))
+chosen-between true size None None real (amount, _, is) = (omega is, omega is)
+chosen-between true size None (Some high) real (amount, (_, under), is) = (omega (is, under, integers), omega is)
+chosen-between true size (Some low) None real (amount, (over, _), is) = (omega is, omega (is, over, integers))
+chosen-between true size (Some low) (Some high) real (amount, (over, under), is) = (omega (is, under, integers), omega (is, over, integers))
+
+abbrev pub wished : (down : Bool) → ℕ → ℤ
+wished false real = pos real
+wished true real = pos 0 -ℤ pos real
+
+abbrev pub Reached : (down : Bool) → (size : ℕ) → (low high : Option ℤ) → (real : ℕ) → ℤ → Type 0
+Reached down size low high real amount =
+    (amount ≡ wished down real) ⊎ Raised low (wished down real) amount ⊎ Lowered high (wished down real) amount
+
+pub reached-size : (down : Bool) (size : ℕ) (low high : Option ℤ) (real : ℕ) (amount : ℤ) → Between down size low high real
+    → Reached down size low high real amount → real ≡ min size (sized down amount)
+reached-size _ _ None _ _ _ _ (inr (inl none)) = absurd none
+reached-size _ _ _ None _ _ _ (inr (inr none)) = absurd none
+reached-size false size None None real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size true size None None real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size false size None (Some high) real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size false size None (Some high) real amount between (inr (inr (is, under))) = omega (between.0, between.1, is, under, integers)
+reached-size true size None (Some high) real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size true size None (Some high) real amount between (inr (inr (is, under))) = omega (between.0, between.1, is, under, integers)
+reached-size false size (Some low) None real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size false size (Some low) None real amount between (inr (inl (is, over))) = omega (between.0, between.1, is, over, integers)
+reached-size true size (Some low) None real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size true size (Some low) None real amount between (inr (inl (is, over))) = omega (between.0, between.1, is, over, integers)
+reached-size false size (Some low) (Some high) real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size false size (Some low) (Some high) real amount between (inr (inl (is, over))) = omega (between.0, between.1, is, over, integers)
+reached-size false size (Some low) (Some high) real amount between (inr (inr (is, under))) = omega (between.0, between.1, is, under, integers)
+reached-size true size (Some low) (Some high) real amount between (inl is) = omega (between.0, between.1, is, integers)
+reached-size true size (Some low) (Some high) real amount between (inr (inl (is, over))) = omega (between.0, between.1, is, over, integers)
+reached-size true size (Some low) (Some high) real amount between (inr (inr (is, under))) = omega (between.0, between.1, is, under, integers)
+
+pub between-chosen : (down : Bool) (size : ℕ) (low high : Option ℤ) (real : ℕ) → Ordered low high → Between down size low high real
+    → Chosen down size low high real
+between-chosen down size low high real order between =
+  let near = nearest low high (wished down real) order in
+  (near.0, near.1, reached-size down size low high real near.0 between near.2)
+
+pub piece-whole : (down : Bool) (size : ℕ) (support : Support) → FineSupport support → parts (cover_by down size support) ≡ size
+piece-whole _ _ Disputed _ = omega
+piece-whole _ _ Missing _ = omega
+piece-whole down size (Within range) order = go down range.low range.high order
+  where
+    go : (down : Bool) (low high : Option ℤ) → Ordered low high
+        → parts (split size (size_at down (cond down high low)) (size_below down (cond down low high))) ≡ size
+    go false None None _ = omega
+    go true None None _ = omega
+    go false None (Some _) _ = omega
+    go true None (Some _) _ = omega
+    go false (Some _) None _ = omega
+    go true (Some _) None _ = omega
+    go false (Some _) (Some _) order = omega (order, integers)
+    go true (Some _) (Some _) order = omega (order, integers)
+
+pub real-piece : (down : Bool) (size : ℕ) (support : Support) (real : ℕ) → FineSupport support
+    → RealPart down size support real
+      ↔ (((cover_by down size support).verified ≤ real) × (real + (cover_by down size support).contradicted ≤ size))
+real-piece _ _ Disputed _ _ = ((λ under. (omega, omega under)), λ both. omega both.1)
+real-piece _ _ Missing _ _ = ((λ under. (omega, omega under)), λ both. omega both.1)
+real-piece down size (Within range) real order =
+    (chosen-between down size range.low range.high real, between-chosen down size range.low range.high real order)
+
+pub omitted-least : (down : Bool) (size : ℕ) (support : Support) (omitted : ℕ) → OmittedPart down size support omitted
+    → (cover_by down size support).left_out ≤ omitted
+omitted-least _ _ Disputed _ _ = omega
+omitted-least _ _ Missing _ _ = omega
+omitted-least down size (Within range) omitted (amount, inside, is) = go down range.low range.high inside is
+  where
+    go : (down : Bool) (low high : Option ℤ) → AtLeast low amount × AtMost high amount → omitted ≡ sized down amount - size
+        → (split size (size_at down (cond down high low)) (size_below down (cond down low high))).left_out ≤ omitted
+    go false None None _ _ = omega
+    go true None None _ _ = omega
+    go false None (Some _) _ _ = omega
+    go true None (Some _) (_, under) is = omega (under, is, integers)
+    go false (Some _) None (over, _) is = omega (over, is, integers)
+    go true (Some _) None _ _ = omega
+    go false (Some _) (Some _) (over, _) is = omega (over, is, integers)
+    go true (Some _) (Some _) (_, under) is = omega (under, is, integers)
+
+pub omitted-reached : (down : Bool) (size : ℕ) (support : Support) → FineSupport support
+    → OmittedPart down size support (cover_by down size support).left_out
+omitted-reached _ _ Disputed _ = tt
+omitted-reached _ _ Missing _ = tt
+omitted-reached down size (Within range) order = go down range.low range.high order
+  where
+    go : (down : Bool) (low high : Option ℤ) → Ordered low high
+        → (amount : ℤ) × (AtLeast low amount × AtMost high amount)
+          × ((split size (size_at down (cond down high low)) (size_below down (cond down low high))).left_out ≡ sized down amount - size)
+    go false None None _ = (pos 0, (tt, tt), omega)
+    go true None None _ = (pos 0, (tt, tt), omega)
+    go true None (Some high) _ = (high, (tt, omega integers), refl)
+    go false (Some low) None _ = (low, (omega integers, tt), refl)
+    go false (Some low) (Some high) order = (low, (omega integers, order), refl)
+    go true (Some low) (Some high) order = (high, (order, omega integers), refl)
+    go false None (Some high) _ = least (nearest None (Some high) (pos 0) tt)
+      where
+        least : Nearest None (Some high) (pos 0)
+            → (amount : ℤ) × (⊤ × (amount ≤ℤ high)) × (0 - size ≡ sized false amount - size)
+        least (amount, inside, inl is) = (amount, inside, omega (is, integers))
+        least (_, _, inr (inl none)) = absurd none
+        least (amount, inside, inr (inr (is, under))) = (amount, inside, omega (is, under, integers))
+    go true (Some low) None _ = least (nearest (Some low) None (pos 0) tt)
+      where
+        least : Nearest (Some low) None (pos 0)
+            → (amount : ℤ) × ((low ≤ℤ amount) × ⊤) × (0 - size ≡ sized true amount - size)
+        least (amount, inside, inl is) = (amount, inside, omega (is, integers))
+        least (amount, inside, inr (inl (is, over))) = (amount, inside, omega (is, over, integers))
+        least (_, _, inr (inr none)) = absurd none
+
+pub covers-none : (down : Bool) (left : ℕ) → Covers down left [] (record blank { undetermined = left })
+covers-none down left =
+  record {
+    fitting = (tt, omega);
+    whole = omega;
+    real = λ real. ((λ under. (omega, omega under)), λ both. omega both.1);
+    omitted = λ _ _. omega;
+    reached = λ _. tt
+  }
+
+pub covers-more : (down : Bool) (left : ℕ) (item : Item) (items : List Item) (more : Cover) → Fine item
+    → sized (not down) item.stated ≡ 0 → sized down item.stated ≤ left → Covers down (left - sized down item.stated) items more
+    → Covers down left (item ∷ items) (beside (cover_by down (sized down item.stated) item.support) more)
+covers-more down left item items more fine toward room rest =
+  record {
+    fitting = ((toward, rest.fitting.0), omega (rest.fitting.1, room));
+    whole = omega (whole, rest.whole, room);
+    real = λ real. (sound real, exact real);
+    omitted = λ omitted (here, there, in_here, in_there, is).
+        omega (omitted-least down size item.support here in_here, rest.omitted there in_there, is);
+    reached = λ small.
+        (piece.left_out, more.left_out, omitted-reached down size item.support fine, rest.reached (omega small), omega small)
+  }
+  where
+    size : ℕ
+    size = sized down item.stated
+    piece : Cover
+    piece = cover_by down size item.support
+    whole : parts piece ≡ size
+    whole = piece-whole down size item.support fine
+    sound : (real : ℕ) → Real down left (item ∷ items) real
+        → (piece.verified + more.verified ≤ real) × (real + (piece.contradicted + more.contradicted) ≤ left)
+    sound real (here, there, in_here, in_there, is) =
+      let one = (real-piece down size item.support here fine).0 in_here in
+      let two = (rest.real there).0 in_there in
+      (omega (one, two, is), omega (one, two, is, room))
+    exact : (real : ℕ) → (piece.verified + more.verified ≤ real) × (real + (piece.contradicted + more.contradicted) ≤ left)
+        → Real down left (item ∷ items) real
+    exact real (over, under) =
+      let here = piece.verified + min (real - (piece.verified + more.verified)) (size - piece.contradicted - piece.verified) in
+      let there = real - here in
+      (here, there,
+       (real-piece down size item.support here fine).1 (omega, omega whole),
+       (rest.real there).1 (omega (over, under), omega (over, under, whole, rest.whole, room)),
+       omega (over, under))
+
+pub covers : (down : Bool) (left : ℕ) (items : List Item) (cover : Cover) → Every Fine items → covered down left items ≡ Some cover
+    → Covers down left items cover
+covers down left [] cover _ is =
+  let same : record blank { undetermined = left } ≡ cover = grind is in
+  subst (Covers down left []) same (covers-none down left)
+covers down left (item ∷ items) cover (fine, fines) is =
+    go (ltb 0 (sized (not down) item.stated) || ltb left size) (covered down (left - size) items) refl
+        (λ more found. covers down (left - size) items more fines found) is
+  where
+    size : ℕ
+    size = sized down item.stated
+    go : (test : Bool) (found : Option Cover) → (ltb 0 (sized (not down) item.stated) || ltb left size) ≡ test
+        → ((more : Cover) → found ≡ Some more → Covers down (left - size) items more)
+        → cond test None (if_beside (cover_by down size item.support) found) ≡ Some cover → Covers down left (item ∷ items) cover
+    go true _ _ _ is = absurd (grind is)
+    go false None _ _ is = absurd (grind is)
+    go false (Some more) passes rest is =
+      let same : beside (cover_by down size item.support) more ≡ cover = grind is in
+      let toward : sized (not down) item.stated ≡ 0 = grind passes in
+      let room : size ≤ left = grind passes in
+      subst (Covers down left (item ∷ items)) same (covers-more down left item items more fine toward room (rest more refl))
+
+pub misfits : (down : Bool) (left : ℕ) (items : List Item) → covered down left items ≡ None → ¬ Fitting down left items
+misfits _ _ [] is _ = absurd (grind is)
+misfits down left (item ∷ items) is ((toward, towards), room) =
+    go (ltb 0 (sized (not down) item.stated) || ltb left size) (covered down (left - size) items) refl
+        (λ none. misfits down (left - size) items none (towards, omega room)) is
+  where
+    size : ℕ
+    size = sized down item.stated
+    go : (test : Bool) (found : Option Cover) → (ltb 0 (sized (not down) item.stated) || ltb left size) ≡ test → (found ≡ None → ⊥)
+        → cond test None (if_beside (cover_by down size item.support) found) ≡ None → ⊥
+    go true _ fails _ _ = grind (fails, toward, room)
+    go false None _ never _ = never refl
+    go false (Some _) _ _ is = grind is
+
+pub backed-by-case : (files : Files) (claim : Claim) (found : Found) → Concluded files claim (Judged found)
+    → (down : Bool) (size real : ℕ) → RealPart down size (Within found.range) real
+      ↔ ((one : Case) × Possible files claim one × (real ≡ min size (sized down (stated_in files claim one))))
+backed-by-case files claim found (exact, _, _, _, _, _, _) down size real =
+  ((λ part. let there = exact.1 part.0 part.1 in (there.0, there.1, rw there.2 part.2)),
+   λ told. (stated_in files claim told.0, exact.0 told.0 told.1, told.2))

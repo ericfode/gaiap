@@ -1,0 +1,41 @@
+use crate::{Moment, Period, Post, Slot};
+
+fn instant(at: u64) -> Moment
+    ensures { result ≡ specs.instant at }
+{
+    Moment { at: at as u128, booked: at as u128 }
+}
+
+impl Period {
+    fn covers(self, at: u64) -> bool
+        ensures { result ≡ specs.in_period self at }
+    {
+        self.after < at && at <= self.until
+    }
+
+    fn entry(self, post: Post) -> Slot
+        ensures { result ≡ specs.entry self post }
+    {
+        let here = Some(instant(post.at));
+        let (inside, outside) = if self.covers(post.at) { (here, None) } else { (None, here) };
+        Slot { who: post.who, from: 0, rise: Some(post.amount), inside, outside }
+    }
+
+    fn unlisted(self) -> Slot
+        ensures { result ≡ specs.unlisted self }
+    {
+        let inside = if self.covers(self.until) { Some(instant(self.until)) } else { None };
+        Slot { who: 0, from: 0, rise: Some(0), inside, outside: Some(instant(0)) }
+    }
+
+    pub(crate) fn entries(self, posts: &[Post]) -> Vec<Slot>
+        ensures { result ≡ specs.entries self posts.now }
+    {
+        let mut out = Vec::new();
+        for &post in posts {
+            out.push(self.entry(post));
+        }
+        out.push(self.unlisted());
+        out
+    }
+}

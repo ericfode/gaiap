@@ -1,0 +1,445 @@
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, is_some
+from Rattle.judge.specs.Members use attending, if_seen, if_unseen, is_always, is_never
+from Rattle.judge.specs.Theorems.Rows use Ordered, Past, Remembered, known-now, past-next, remembered-next
+from Rattle.judge.specs.Theorems.Seats use Sane, Stretch, sane-after
+from Rattle.judge.specs.Theorems.Shown use Shows
+from Rattle.judge.specs.Theorems.Totals use every-both, every-map
+from Rattle.judge.types use Always, Never, Presence, Sight, Sometimes
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, not, refl, true, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+
+abbrev pub covering : Option ℕ → (at : ℕ) → Option ℕ
+covering None _ = None
+covering (Some since) at = cond (leb since at) (Some since) None
+
+abbrev pub surely : List Sight → (at : ℕ) → Option ℕ
+surely [] _ = None
+surely (sight ∷ sights) at = cond (leb at sight.at) (covering sight.since at) (surely sights at)
+
+abbrev pub Sits : (stay : ℕ → Option ℕ) → List Sight → Type 0
+Sits stay sights = Every (λ sight. stay sight.at ≡ sight.since) sights
+
+pub surely-now : (sight : Sight) (sights : List Sight) (at : ℕ) → at ≤ sight.at → surely (sight ∷ sights) at ≡ covering sight.since at
+surely-now sight sights at upper = grind upper
+
+pub surely-later : (sight : Sight) (sights : List Sight) (at : ℕ) → sight.at < at → surely (sight ∷ sights) at ≡ surely sights at
+surely-later sight sights at after = grind after
+
+pub covering-some : (joined : Option ℕ) (at since : ℕ) → covering joined at ≡ Some since → (joined ≡ Some since) × (since ≤ at)
+covering-some None _ _ is = absurd (grind is)
+covering-some (Some from) at since is =
+  let cases : (from ≤ at) ⊎ (at < from) = omega in
+  elim cases [
+      inl low ↦ (grind (is, low), grind (is, low))
+    | inr high ↦ absurd (grind (is, high))
+  ]
+
+pub covering-from : (joined : Option ℕ) (at since : ℕ) → joined ≡ Some since → since ≤ at → covering joined at ≡ Some since
+covering-from joined at since is low = rw is (grind low)
+
+pub surely-sits : (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights → Sits (surely sights) sights
+surely-sits [] _ _ _ = tt
+surely-sits (sight ∷ sights) first was (_, joined, rest) =
+  (surely-now sight sights sight.at omega ∙ here sight.since refl,
+   every-map sights (every-both sights (surely-sits sights (sight.at + 1) sight.since rest) (sane-after sights (sight.at + 1) sight.since rest))
+       (λ other both. surely-later sight sights other.at (omega both.1) ∙ both.0))
+  where
+    here : (since : Option ℕ) → sight.since ≡ since → covering sight.since sight.at ≡ sight.since
+    here None is = rw is refl
+    here (Some from) is = covering-from sight.since sight.at from is (joined from is).0 ∙ sym is
+
+pub surely-joined : (sights : List Sight) (at since : ℕ) → surely sights at ≡ Some since → Joined since sights
+surely-joined [] _ _ is = absurd (grind is)
+surely-joined (sight ∷ sights) at since is =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦ inl (covering-some sight.since at since (sym (surely-now sight sights at now) ∙ is)).0
+    | inr later ↦ inr (surely-joined sights at since (sym (surely-later sight sights at later) ∙ is))
+  ]
+
+pub surely-forced : (sights : List Sight) (stay : ℕ → Option ℕ) (at since : ℕ) → Coherent stay → Sits stay sights
+    → surely sights at ≡ Some since → stay at ≡ Some since
+surely-forced [] _ _ _ _ _ is = absurd (grind is)
+surely-forced (sight ∷ sights) stay at since coherent (here, there) is =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        let found = covering-some sight.since at since (sym (surely-now sight sights at now) ∙ is) in
+        (coherent sight.at since (here ∙ found.0)).1 at found.1 now
+    | inr later ↦ surely-forced sights stay at since coherent there (sym (surely-later sight sights at later) ∙ is)
+  ]
+
+pub surely-stretch : (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights
+    → (at since : ℕ) → first ≤ at → surely sights at ≡ Some since → Stretch first was (surely sights) at since
+surely-stretch [] _ _ _ _ _ _ is = absurd (grind is)
+surely-stretch (sight ∷ sights) first was (order, joined, rest) at since lower is =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        let found = covering-some sight.since at since (sym (surely-now sight sights at now) ∙ is) in
+        start found.0 found.1 (λ then low high. surely-now sight sights then (omega (high, now)) ∙ covering-from sight.since then since found.0 low)
+    | inr later ↦
+        elim (surely-stretch sights (sight.at + 1) sight.since rest at since (omega later) (sym (surely-later sight sights at later) ∙ is)) [
+            inl (begins, bound, holds) ↦
+              inl (omega (order, begins), bound,
+                λ then low high. surely-later sight sights then (omega (begins, low)) ∙ holds then low high)
+          | inr (still, holds) ↦
+              start still (omega ((joined since still).0, later)) (λ then low high.
+                let sides : (then ≤ sight.at) ⊎ (sight.at < then) = omega in
+                elim sides [
+                    inl before ↦ surely-now sight sights then before ∙ covering-from sight.since then since still low
+                  | inr after ↦ surely-later sight sights then after ∙ holds then (omega after) high
+                ])
+        ]
+  ]
+  where
+    start : sight.since ≡ Some since → since ≤ at
+        → ((then : ℕ) → since ≤ then → then ≤ at → surely (sight ∷ sights) then ≡ Some since)
+        → Stretch first was (surely (sight ∷ sights)) at since
+    start here bound holds =
+      let begins : (first ≤ since) ⊎ (since < first) = omega in
+      elim begins [
+          inl inside ↦ inl (inside, bound, holds)
+        | inr old ↦ inr ((joined since here).1 old, λ then low high. holds then (omega (low, old)) high)
+      ]
+
+pub surely-coherent : (sights : List Sight) → Sane 0 None sights → Coherent (surely sights)
+surely-coherent sights sane at since is =
+  elim (surely-stretch sights 0 None sane at since omega is) [
+      inl (_, bound, holds) ↦ (bound, holds)
+    | inr (never, _) ↦ absurd (grind never)
+  ]
+
+abbrev pub today : (complete : Bool) (at : ℕ) → Option ℕ → Option ℕ
+today _ _ (Some since) = Some since
+today true _ None = None
+today false at None = Some at
+
+abbrev pub reaching : (complete : Bool) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (at : ℕ) → Option ℕ
+reaching complete was last None at = cond (eqb at last) None (today complete at was)
+reaching complete was last (Some since) at = cond (leb since at) (Some since) (today complete at was)
+
+abbrev pub possibly : (complete : Bool) (was : Option ℕ) → List Sight → (at : ℕ) → Option ℕ
+possibly complete was [] at = today complete at was
+possibly complete was (sight ∷ sights) at =
+    cond (leb at sight.at) (reaching complete was sight.at sight.since at) (possibly complete sight.since sights at)
+
+pub possibly-now : (complete : Bool) (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → at ≤ sight.at
+    → possibly complete was (sight ∷ sights) at ≡ reaching complete was sight.at sight.since at
+possibly-now complete was sight sights at now = grind now
+
+pub possibly-later : (complete : Bool) (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → sight.at < at
+    → possibly complete was (sight ∷ sights) at ≡ possibly complete sight.since sights at
+possibly-later complete was sight sights at later = grind later
+
+pub reaching-last : (complete : Bool) (was : Option ℕ) (last : ℕ) (joined : Option ℕ)
+    → ((since : ℕ) → joined ≡ Some since → since ≤ last) → reaching complete was last joined last ≡ joined
+reaching-last complete was last None _ = grind
+reaching-last complete was last (Some since) bound = grind (bound since refl)
+
+pub reaching-joined : (complete : Bool) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (since then : ℕ) → joined ≡ Some since
+    → since ≤ then → reaching complete was last joined then ≡ Some since
+reaching-joined complete was last joined since then is lower = rw is (grind lower)
+
+pub possibly-sits : (complete : Bool) (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights
+    → Sits (possibly complete was sights) sights
+possibly-sits _ [] _ _ _ = tt
+possibly-sits complete (sight ∷ sights) first was (_, joined, rest) =
+  (possibly-now complete was sight sights sight.at omega
+      ∙ reaching-last complete was sight.at sight.since (λ since is. (joined since is).0),
+   every-map sights
+       (every-both sights (possibly-sits complete sights (sight.at + 1) sight.since rest) (sane-after sights (sight.at + 1) sight.since rest))
+       (λ other both. possibly-later complete was sight sights other.at (omega both.1) ∙ both.0))
+
+pub today-known : (at since : ℕ) (was : Option ℕ) → today true at was ≡ Some since → was ≡ Some since
+today-known _ _ None is = absurd (grind is)
+today-known _ _ (Some _) is = is
+
+pub reaching-known : (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (at since : ℕ) → reaching true was last joined at ≡ Some since
+    → (was ≡ Some since) ⊎ (joined ≡ Some since)
+reaching-known was last None at since is = inl (go (eqb at last) is)
+  where
+    go : (test : Bool) → cond test None (today true at was) ≡ Some since → was ≡ Some since
+    go true none = absurd (grind none)
+    go false some = today-known at since was some
+reaching-known was last (Some from) at since is = go (leb from at) is
+  where
+    go : (test : Bool) → cond test (Some from) (today true at was) ≡ Some since → (was ≡ Some since) ⊎ (Some from ≡ Some since)
+    go true some = inr some
+    go false some = inl (today-known at since was some)
+
+pub possibly-joined : (sights : List Sight) (was : Option ℕ) (at since : ℕ) → possibly true was sights at ≡ Some since
+    → (was ≡ Some since) ⊎ Joined since sights
+possibly-joined [] was at since is = inl (today-known at since was is)
+possibly-joined (sight ∷ sights) was at since is =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        elim (reaching-known was sight.at sight.since at since (sym (possibly-now true was sight sights at now) ∙ is)) [
+            inl old ↦ inl old
+          | inr new ↦ inr (inl new)
+        ]
+    | inr later ↦
+        inr (elim (possibly-joined sights sight.since at since (sym (possibly-later true was sight sights at later) ∙ is)) [
+            inl here ↦ inl here
+          | inr there ↦ inr there
+        ])
+  ]
+
+pub today-stretch : (complete : Bool) (first : ℕ) (was : Option ℕ) (stay : ℕ → Option ℕ) (at since : ℕ) → first ≤ at
+    → ((then : ℕ) → first ≤ then → then ≤ at → stay then ≡ today complete then was) → today complete at was ≡ Some since
+    → Stretch first was stay at since
+today-stretch complete first (Some from) stay at since lower same is = inr (is, λ then low high. same then low high ∙ is)
+today-stretch true first None stay at since lower same is = absurd (grind is)
+today-stretch false first None stay at since lower same is =
+  let now : at ≡ since = grind is in
+  inl (omega (now, lower), omega now, λ then low high.
+    same then (omega (now, lower, low)) high ∙ ap Some (omega (now, low, high)))
+
+pub reaching-stretch : (complete : Bool) (first : ℕ) (was : Option ℕ) (last : ℕ) (joined : Option ℕ) (stay : ℕ → Option ℕ) (at since : ℕ)
+    → first ≤ at → at ≤ last → ((from : ℕ) → joined ≡ Some from → (from ≤ last) × (from < first → was ≡ Some from))
+    → ((then : ℕ) → first ≤ then → then ≤ at → stay then ≡ reaching complete was last joined then)
+    → reaching complete was last joined at ≡ Some since → Stretch first was stay at since
+reaching-stretch complete first was last None stay at since lower upper _ same is =
+  let cases : (at ≡ last) ⊎ (at < last) = omega in
+  elim cases [
+      inl end ↦ absurd (grind (is, end))
+    | inr before ↦
+        today-stretch complete first was stay at since lower
+            (λ then low high. let apart : then < last = omega (high, before) in same then low high ∙ grind apart) (grind (is, before))
+  ]
+reaching-stretch complete first was last (Some from) stay at since lower upper joined same is =
+  let cases : (from ≤ at) ⊎ (at < from) = omega in
+  elim cases [
+      inl long ↦
+        let start : from ≡ since = grind (is, long) in
+        let begins : (first ≤ from) ⊎ (from < first) = omega in
+        elim begins [
+            inl inside ↦ inl (omega (start, inside), omega (start, long), λ then low high.
+              same then (omega (start, inside, low)) high ∙ grind (start, low))
+          | inr old ↦ inr ((joined from refl).1 old ∙ ap Some start, λ then low high.
+              same then low high ∙ (let after : from ≤ then = omega (old, low) in grind (after, start)))
+        ]
+    | inr short ↦
+        today-stretch complete first was stay at since lower
+            (λ then low high. let apart : then < from = omega (high, short) in same then low high ∙ grind apart) (grind (is, short))
+  ]
+
+pub possibly-stretch : (complete : Bool) (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights
+    → (at since : ℕ) → first ≤ at → possibly complete was sights at ≡ Some since → Stretch first was (possibly complete was sights) at since
+possibly-stretch complete [] first was _ at since lower is =
+    today-stretch complete first was (possibly complete was []) at since lower (λ _ _ _. refl) is
+possibly-stretch complete (sight ∷ sights) first was (order, joined, rest) at since lower is =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        reaching-stretch complete first was sight.at sight.since (possibly complete was (sight ∷ sights)) at since lower now joined
+            (λ then _ high. possibly-now complete was sight sights then (omega (high, now)))
+            (sym (possibly-now complete was sight sights at now) ∙ is)
+    | inr later ↦
+        elim (possibly-stretch complete sights (sight.at + 1) sight.since rest at since (omega later)
+            (sym (possibly-later complete was sight sights at later) ∙ is)) [
+            inl (begins, bound, holds) ↦
+              inl (omega (order, begins), bound,
+                λ then low high. possibly-later complete was sight sights then (omega (begins, low)) ∙ holds then low high)
+          | inr (still, holds) ↦
+              let through : (then : ℕ) → since ≤ then → then ≤ at → possibly complete was (sight ∷ sights) then ≡ Some since = λ then low high.
+                    let sides : (then ≤ sight.at) ⊎ (sight.at < then) = omega in
+                    elim sides [
+                        inl before ↦
+                          possibly-now complete was sight sights then before
+                            ∙ reaching-joined complete was sight.at sight.since since then still low
+                      | inr after ↦ possibly-later complete was sight sights then after ∙ holds then (omega after) high
+                    ] in
+              let begins : (first ≤ since) ⊎ (since < first) = omega in
+              elim begins [
+                  inl inside ↦ inl (inside, omega ((joined since still).0, later), through)
+                | inr old ↦ inr ((joined since still).1 old, λ then low high. through then (omega (low, old)) high)
+              ]
+        ]
+  ]
+
+pub possibly-coherent : (complete : Bool) (sights : List Sight) → Sane 0 None sights → Coherent (possibly complete None sights)
+possibly-coherent complete sights sane at since is =
+  elim (possibly-stretch complete sights 0 None sane at since omega is) [
+      inl (_, bound, holds) ↦ (bound, holds)
+    | inr (never, _) ↦ absurd (grind never)
+  ]
+
+abbrev pub before_at : (was : Option ℕ) → List Sight → (at : ℕ) → Option ℕ
+before_at was [] _ = was
+before_at was (sight ∷ sights) at = cond (leb at sight.at) was (before_at sight.since sights at)
+
+abbrev pub Case : (last at : ℕ) (joined was : Option ℕ) (complete : Bool) → Presence → Type 0
+Case last at joined was complete presence =
+    ((since : ℕ) × (covering joined at ≡ Some since) × (presence ≡ Always))
+      ⊎ ((covering joined at ≡ None)
+          × (((at ≡ last) × (joined ≡ None) × (presence ≡ Never)) ⊎ ((at ≢ last) × (presence ≡ if_unseen was complete))))
+
+pub cases-now : (last at : ℕ) (joined was : Option ℕ) (complete : Bool) → at ≤ last
+    → ((since : ℕ) → joined ≡ Some since → since ≤ last) → Case last at joined was complete (if_seen last at joined was complete)
+cases-now last at None was complete _ _ =
+  let cases : (at ≡ last) ⊎ (at ≢ last) = omega in
+  elim cases [
+      inl same ↦ inr (refl, inl (same, refl, grind same))
+    | inr apart ↦ inr (refl, inr (apart, grind apart))
+  ]
+cases-now last at (Some since) was complete upper bound =
+  let cases : (since ≤ at) ⊎ (at < since) = omega in
+  elim cases [
+      inl low ↦ inl (since, grind low, grind low)
+    | inr high ↦ inr (grind high, inr (omega (high, bound since refl), grind high))
+  ]
+
+pub attending-now : (was : Option ℕ) (sight : Sight) (sights : List Sight) (complete : Bool) (at : ℕ) → at ≤ sight.at
+    → attending was (sight ∷ sights) complete at ≡ if_seen sight.at at sight.since was complete
+attending-now was sight sights complete at now = grind now
+
+pub attending-later : (was : Option ℕ) (sight : Sight) (sights : List Sight) (complete : Bool) (at : ℕ) → sight.at < at
+    → attending was (sight ∷ sights) complete at ≡ attending sight.since sights complete at
+attending-later was sight sights complete at later = grind later
+
+abbrev pub Means : (was : Option ℕ) → List Sight → (complete : Bool) (at : ℕ) → Presence → Type 0
+Means was sights complete at Always = (since : ℕ) × (surely sights at ≡ Some since)
+Means was sights complete at Never =
+    (surely sights at ≡ None)
+      × (((stay : ℕ → Option ℕ) → Sits stay sights → stay at ≡ None) ⊎ ((complete ≡ true) × (before_at was sights at ≡ None)))
+Means was sights complete at Sometimes = surely sights at ≡ None
+
+pub means-unseen : (was : Option ℕ) (sights : List Sight) (complete : Bool) (at : ℕ) → surely sights at ≡ None
+    → before_at was sights at ≡ was → Means was sights complete at (if_unseen was complete)
+means-unseen None sights true at away before = (away, inr (refl, before))
+means-unseen None sights false at away _ = away
+means-unseen (Some since) sights _ at away _ = away
+
+pub before-now : (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → at ≤ sight.at → before_at was (sight ∷ sights) at ≡ was
+before-now was sight sights at now = grind now
+
+pub before-later : (was : Option ℕ) (sight : Sight) (sights : List Sight) (at : ℕ) → sight.at < at
+    → before_at was (sight ∷ sights) at ≡ before_at sight.since sights at
+before-later was sight sights at later = grind later
+
+pub means-later : (was : Option ℕ) (sight : Sight) (sights : List Sight) (complete : Bool) (at : ℕ) (presence : Presence) → sight.at < at
+    → Means sight.since sights complete at presence → Means was (sight ∷ sights) complete at presence
+means-later was sight sights complete at Always later (since, is) = (since, surely-later sight sights at later ∙ is)
+means-later was sight sights complete at Never later (away, why) =
+  (surely-later sight sights at later ∙ away, elim why [
+      inl shut ↦ inl (λ stay sits. shut stay sits.1)
+    | inr (whole, before) ↦ inr (whole, before-later was sight sights at later ∙ before)
+  ])
+means-later was sight sights complete at Sometimes later away = surely-later sight sights at later ∙ away
+
+pub attending-means : (sights : List Sight) (first : ℕ) (was : Option ℕ) (complete : Bool) (at : ℕ) → Sane first was sights
+    → Means was sights complete at (attending was sights complete at)
+attending-means [] first was complete at _ = means-unseen was [] complete at refl refl
+attending-means (sight ∷ sights) first was complete at (order, joined, rest) =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        let whole = attending-now was sight sights complete at now in
+        let nothing = surely-now sight sights at now in
+        elim (cases-now sight.at at sight.since was complete now (λ since is. (joined since is).0)) [
+            inl (since, here, always) ↦ rw (whole ∙ always) (since, nothing ∙ here)
+          | inr (away, why) ↦ elim why [
+                inl (same, none, never) ↦
+                  rw (whole ∙ never) (nothing ∙ away, inl (λ stay sits. ap stay same ∙ sits.0 ∙ none))
+              | inr (_, unseen) ↦
+                  rw (whole ∙ unseen)
+                      (means-unseen was (sight ∷ sights) complete at (nothing ∙ away) (before-now was sight sights at now))
+            ]
+        ]
+    | inr later ↦
+        rw (attending-later was sight sights complete at later)
+            (means-later was sight sights complete at (attending sight.since sights complete at) later
+                (attending-means sights (sight.at + 1) sight.since complete at rest))
+  ]
+
+pub unseen-open : (was : Option ℕ) (complete : Bool) (at : ℕ) → is_never (if_unseen was complete) ≡ not (is_some (today complete at was))
+unseen-open None true _ = refl
+unseen-open None false _ = refl
+unseen-open (Some _) _ _ = refl
+
+pub seen-open : (last at : ℕ) (joined was : Option ℕ) (complete : Bool)
+    → is_never (if_seen last at joined was complete) ≡ not (is_some (reaching complete was last joined at))
+seen-open last at None was complete = go (eqb at last) (unseen-open was complete at)
+  where
+    go : (test : Bool) → is_never (if_unseen was complete) ≡ not (is_some (today complete at was))
+        → is_never (cond test Never (if_unseen was complete)) ≡ not (is_some (cond test None (today complete at was)))
+    go true _ = refl
+    go false same = same
+seen-open last at (Some since) was complete = go (leb since at) (unseen-open was complete at)
+  where
+    go : (test : Bool) → is_never (if_unseen was complete) ≡ not (is_some (today complete at was))
+        → is_never (cond test Always (if_unseen was complete)) ≡ not (is_some (cond test (Some since) (today complete at was)))
+    go true _ = refl
+    go false same = same
+
+pub never-possibly : (sights : List Sight) (was : Option ℕ) (complete : Bool) (at : ℕ)
+    → is_never (attending was sights complete at) ≡ not (is_some (possibly complete was sights at))
+never-possibly [] was complete at = unseen-open was complete at
+never-possibly (sight ∷ sights) was complete at =
+    go (leb at sight.at) (seen-open sight.at at sight.since was complete) (never-possibly sights sight.since complete at)
+  where
+    go : (test : Bool) → is_never (if_seen sight.at at sight.since was complete) ≡ not (is_some (reaching complete was sight.at sight.since at))
+        → is_never (attending sight.since sights complete at) ≡ not (is_some (possibly complete sight.since sights at))
+        → is_never (cond test (if_seen sight.at at sight.since was complete) (attending sight.since sights complete at))
+          ≡ not (is_some (cond test (reaching complete was sight.at sight.since at) (possibly complete sight.since sights at)))
+    go true here _ = here
+    go false _ there = there
+
+pub always-surely : (sights : List Sight) (complete : Bool) (at : ℕ) → Sane 0 None sights
+    → is_always (attending None sights complete at) ≡ is_some (surely sights at)
+always-surely sights complete at sane = go (attending None sights complete at) (attending-means sights 0 None complete at sane)
+  where
+    go : (presence : Presence) → Means None sights complete at presence → is_always presence ≡ is_some (surely sights at)
+    go Always (_, is) = sym (ap is_some is)
+    go Never (away, _) = sym (ap is_some away)
+    go Sometimes away = sym (ap is_some away)
+
+pub sane-ordered : (sights : List Sight) (first : ℕ) (was : Option ℕ) → Sane first was sights → Ordered first sights
+sane-ordered [] _ _ _ = tt
+sane-ordered (sight ∷ sights) first was (order, _, rest) = (order, sane-ordered sights (sight.at + 1) sight.since rest)
+
+pub present-why : (metric who : ℕ) (history : History) (sights : List Sight) (first : ℕ) (was : Option ℕ) (at since : ℕ)
+    → Coherent (history.member who) → Sane first was sights → Every (Shows metric who history) sights
+    → Past first was (history.member who) → Remembered first was (history.member who) sights → first ≤ at
+    → history.member who at ≡ Some since → (surely sights at ≡ Some since) ⊎ (before_at was sights at ≡ Some since)
+present-why _ _ _ [] _ _ at since _ _ _ _ remembered lower here =
+  elim (remembered at since lower here) [
+      inl still ↦ inr still
+    | inr joined ↦ absurd joined
+  ]
+present-why metric who history (sight ∷ sights) first was at since coherent sane (show, shows) past remembered lower here =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦
+        elim (known-now metric who history sight sights first was coherent (sane-ordered (sight ∷ sights) first was sane) (show, shows)
+            remembered at since lower now here) [
+            inl still ↦ inr (before-now was sight sights at now ∙ still)
+          | inr joined ↦ inl (surely-now sight sights at now ∙ covering-from sight.since at since joined (coherent at since here).0)
+        ]
+    | inr later ↦
+        elim (present-why metric who history sights (sight.at + 1) sight.since at since coherent sane.2 shows
+            (past-next (history.member who) sight.at sight.since show.0)
+            (remembered-next metric who history sight sights first was coherent sane.0 show past remembered) (omega later) here) [
+            inl there ↦ inl (surely-later sight sights at later ∙ there)
+          | inr before ↦ inr (before-later was sight sights at later ∙ before)
+        ]
+  ]
+
+pub absent : (metric who : ℕ) (history : History) (sights : List Sight) (at : ℕ)
+    → Coherent (history.member who) → Sane 0 None sights → Every (Shows metric who history) sights
+    → Remembered 0 None (history.member who) sights
+    → surely sights at ≡ None → before_at None sights at ≡ None → history.member who at ≡ None
+absent metric who history sights at coherent sane shows remembered away before = go (history.member who at) refl
+  where
+    go : (seen : Option ℕ) → history.member who at ≡ seen → history.member who at ≡ None
+    go None here = here
+    go (Some since) here =
+      elim (present-why metric who history sights 0 None at since coherent sane shows
+          (λ _. refl, λ then next. absurd (omega next)) remembered omega here) [
+          inl there ↦ absurd (grind (there, away))
+        | inr there ↦ absurd (grind (there, before))
+      ]

@@ -1,0 +1,274 @@
+from Rattle.judge.specs.History use Every, History
+from Rattle.judge.specs.Looks use
+    Dated, Dating, all_apart, apart, before_join, gap, if_rolled, mark, next_since, roll, roll_rows, rolled_from, roster_trust,
+    rosters_from, rosters_on, uncounted, uncounted_looks
+from Rattle.judge.specs.Members use Attends, Showing, Someone, attending, if_unseen, present, sights_of
+from Rattle.judge.specs.Slots use crew, first_of, flaw, inside, outside, row
+from Rattle.judge.specs.Theorems.Crews use joins
+from Rattle.judge.specs.Theorems.Looks use apart-parts, gap-some, looks_of, told-or-not
+from Rattle.judge.specs.Theorems.Roster use attends, someone
+from Rattle.judge.specs.Theorems.Seats use Sane, row-sane
+from Rattle.judge.types use Look, Looks, Moment, Period, Row, Sight, Slot, Sometimes
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, leb, refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌^◌, ◌-◌,
+    ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub beside : (at sure ends : ℕ) → ℕ
+beside at sure ends = cond (eqb at ends) sure ends
+
+abbrev pub pick_from : (complete : Bool) (at sure last : ℕ) (since later : Option ℕ) → ℕ
+pick_from _ _ sure last (Some since) _ = mark sure last (Some since)
+pick_from complete at sure last None later =
+    cond (complete || leb (before_join sure last later) sure) (before_join sure last later) (beside at sure (before_join sure last later))
+
+abbrev pub pick : (complete : Bool) (at : ℕ) → Look → (later : Option ℕ) → ℕ
+pick complete at look later = pick_from complete at look.sure look.last look.since later
+
+abbrev pub picked : (complete : Bool) (at : ℕ) → List Look → List Sight
+picked _ _ [] = []
+picked complete at (look ∷ looks) =
+    record { at = pick complete at look (next_since looks); count = None; since = look.since } ∷ picked complete at looks
+
+pub ends-within : (sure last : ℕ) (later : Option ℕ) → sure ≤ last → (sure ≤ before_join sure last later) × (before_join sure last later ≤ last)
+ends-within sure last None order = (order, omega)
+ends-within sure last (Some since) order = (grind order, grind order)
+
+pub pick-within : (complete : Bool) (at sure last : ℕ) (since later : Option ℕ) → sure ≤ last
+    → (sure ≤ pick_from complete at sure last since later) × (pick_from complete at sure last since later ≤ last)
+pick-within complete at sure last (Some since) later order = (grind order, grind order)
+pick-within complete at sure last None later order =
+  let ends = ends-within sure last later order in (grind (order, ends), grind (order, ends))
+
+abbrev pub Ready : (first : ℕ) (was : Option ℕ) → List Look → Type 0
+Ready first was looks = (since : ℕ) → next_since looks ≡ Some since → since < first → was ≡ Some since
+
+pub ready-next : (complete : Bool) (looks : List Look) (first : ℕ) (was : Option ℕ) → Sane first was (roll complete looks) → Ready first was looks
+ready-next _ [] _ _ _ since is _ = absurd (grind is)
+ready-next complete (look ∷ looks) first was sane since is before = go look.since is sane
+  where
+    go : (told : Option ℕ) → told ≡ Some since
+        → Sane first was (if_rolled (rolled_from complete look.sure look.last told (next_since looks)) (roll complete looks)) → was ≡ Some since
+    go None is _ = absurd (grind is)
+    go (Some _) is sane = (sane.1 since is).1 before
+
+pub ends-before : (sure last since : ℕ) (later : Option ℕ) → later ≡ Some since → sure < before_join sure last later
+    → before_join sure last later < since
+ends-before sure last since later is wide = grind (is, wide)
+
+abbrev pub Again : (complete : Bool) (at bound : ℕ) → List Look → Type 0
+Again complete at bound looks =
+    (first : ℕ) (was : Option ℕ) (first_r : ℕ) (was_r : Option ℕ) → first ≤ bound → Ready first was looks
+      → Sane first_r was_r (roll complete looks) → Sane first was (picked complete at looks)
+
+pub away-sane : (complete : Bool) (at sure last bound first : ℕ) (was : Option ℕ) (looks : List Look) (first_r : ℕ) (was_r : Option ℕ)
+    → first ≤ sure → sure ≤ last → last < bound → Again complete at bound looks
+    → (kept : Bool) → (complete || leb (before_join sure last (next_since looks)) sure) ≡ kept
+    → Sane first_r was_r
+        (if_rolled (cond kept (Some (record { at = before_join sure last (next_since looks); count = None; since = None })) None)
+            (roll complete looks))
+    → Sane first was
+        (record {
+           at = cond kept (before_join sure last (next_since looks)) (beside at sure (before_join sure last (next_since looks)));
+           count = None; since = None
+         } ∷ picked complete at looks)
+away-sane complete at sure last bound first was looks first_r was_r low order over again true _ sane =
+  let ends = before_join sure last (next_since looks) in
+  let within = ends-within sure last (next_since looks) order in
+  (omega (low, within.0), λ from same. absurd (grind same),
+   again (ends + 1) None (ends + 1) None (omega (within.1, over)) (ready-next complete looks (ends + 1) None sane.2) sane.2)
+away-sane complete at sure last bound first was looks first_r was_r low order over again false dropped sane =
+  let ends = before_join sure last (next_since looks) in
+  let within = ends-within sure last (next_since looks) order in
+  let wide : sure < ends = grind dropped in
+  let now = beside at sure ends in
+  let near : (sure ≤ now) × (now ≤ ends) = (grind within, grind within) in
+  (omega (low, near.0), λ from same. absurd (grind same),
+   again (now + 1) None first_r was_r (omega (near.1, within.1, over))
+       (λ since next before. absurd (omega (ends-before sure last since (next_since looks) next wide, near.1, before))) sane)
+
+pub picked-sane : (complete : Bool) (at : ℕ) (looks : List Look) (low first : ℕ) (was : Option ℕ) (first_r : ℕ) (was_r : Option ℕ)
+    → apart low looks ≡ true → first ≤ low → Ready first was looks
+    → Sane first_r was_r (roll complete looks) → Sane first was (picked complete at looks)
+picked-sane _ _ [] _ _ _ _ _ _ _ _ _ = tt
+picked-sane complete at (look ∷ looks) low first was first_r was_r order under ready sane =
+  let split = apart-parts low look looks order in
+  go split look.since refl sane
+      (λ now had now_r had_r. picked-sane complete at looks (look.last + gap look looks) now had now_r had_r split.2)
+  where
+    go : (low ≤ look.sure) × (look.sure ≤ look.last) × (apart (look.last + gap look looks) looks ≡ true)
+        → (told : Option ℕ) → look.since ≡ told
+        → Sane first_r was_r (if_rolled (rolled_from complete look.sure look.last told (next_since looks)) (roll complete looks))
+        → Again complete at (look.last + gap look looks) looks
+        → Sane first was
+            (record { at = pick_from complete at look.sure look.last told (next_since looks); count = None; since = told } ∷ picked complete at looks)
+    go split (Some since) is sane again =
+      let now = mark look.sure look.last (Some since) in
+      let within = pick-within complete at look.sure look.last (Some since) (next_since looks) split.1 in
+      (omega (under, split.0, within.0), λ from same. ((sane.1 from same).0, λ before. ready from (is ∙ same) before),
+       again (now + 1) (Some since) (now + 1) (Some since) (omega (within.1, gap-some look looks)) (ready-next complete looks (now + 1) (Some since) sane.2) sane.2)
+    go split None _ sane again =
+        away-sane complete at look.sure look.last (look.last + gap look looks) first was looks first_r was_r (omega (under, split.0)) split.1 (omega (gap-some look looks)) again
+            (complete || leb (before_join look.sure look.last (next_since looks)) look.sure) refl sane
+
+pub picked-all : (at : ℕ) (looks : List Look) → picked true at looks ≡ roll true looks
+picked-all _ [] = refl
+picked-all at (look ∷ looks) = go look.since (picked-all at looks)
+  where
+    go : (told : Option ℕ) → picked true at looks ≡ roll true looks
+        → record { at = pick_from true at look.sure look.last told (next_since looks); count = None; since = told } ∷ picked true at looks
+          ≡ if_rolled (rolled_from true look.sure look.last told (next_since looks)) (roll true looks)
+    go None rest = grind rest
+    go (Some _) rest = grind rest
+
+pub nobody-sure : (was : Option ℕ) → if_unseen was false ≡ Sometimes
+nobody-sure None = refl
+nobody-sure (Some _) = refl
+
+pub away-open : (at sure ends : ℕ) (was was_r : Option ℕ) (looks : List Look) → (kept : Bool) → leb ends sure ≡ kept
+    → (attending None (roll false looks) false at ≡ Sometimes → attending None (picked false at looks) false at ≡ Sometimes)
+    → (attending was_r (roll false looks) false at ≡ Sometimes → attending None (picked false at looks) false at ≡ Sometimes)
+    → attending was_r (if_rolled (cond kept (Some (record { at = ends; count = None; since = None })) None) (roll false looks)) false at ≡ Sometimes
+    → attending was (record { at = cond kept ends (beside at sure ends); count = None; since = None } ∷ picked false at looks) false at ≡ Sometimes
+away-open at sure ends was was_r looks true _ again _ unsure =
+  let cases : (at ≤ ends) ⊎ (ends < at) = omega in
+  elim cases [
+      inl now ↦ grind (now, unsure, nobody-sure was)
+    | inr later ↦ grind (later, again (grind (later, unsure)))
+  ]
+away-open at sure ends was was_r looks false dropped _ again unsure =
+  let wide : sure < ends = grind dropped in
+  let now = beside at sure ends in
+  let apart : at ≢ now = grind wide in
+  let cases : (at ≤ now) ⊎ (now < at) = omega in
+  elim cases [
+      inl early ↦ grind (early, apart, nobody-sure was)
+    | inr later ↦ grind (later, again unsure)
+  ]
+
+pub picked-open : (at : ℕ) (looks : List Look) (was was_r : Option ℕ) → attending was_r (roll false looks) false at ≡ Sometimes
+    → attending was (picked false at looks) false at ≡ Sometimes
+picked-open _ [] was _ _ = nobody-sure was
+picked-open at (look ∷ looks) was was_r unsure = go look.since unsure (λ now had. picked-open at looks now had)
+  where
+    go : (told : Option ℕ)
+        → attending was_r (if_rolled (rolled_from false look.sure look.last told (next_since looks)) (roll false looks)) false at ≡ Sometimes
+        → ((now had : Option ℕ) → attending had (roll false looks) false at ≡ Sometimes → attending now (picked false at looks) false at ≡ Sometimes)
+        → attending was (record { at = pick_from false at look.sure look.last told (next_since looks); count = None; since = told } ∷ picked false at looks)
+            false at ≡ Sometimes
+    go None unsure again =
+        away-open at look.sure (before_join look.sure look.last (next_since looks)) was was_r looks
+            (leb (before_join look.sure look.last (next_since looks)) look.sure) refl (again None None) (again None was_r) unsure
+    go (Some since) unsure again =
+      let seen = mark look.sure look.last (Some since) in
+      let cases : (at ≤ seen) ⊎ (seen < at) = omega in
+      let when : (since ≤ at) ⊎ (at < since) = omega in
+      elim cases [
+          inl now ↦ elim when [
+              inl there ↦ absurd (grind (now, there, unsure))
+            | inr before ↦ grind (now, before, nobody-sure was)
+          ]
+        | inr later ↦ grind (later, again (Some since) (Some since) (grind (later, unsure)))
+      ]
+
+pub sane-row : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    → Every (λ sight. sight.count ≡ None) sights → Sane first was sights
+    → (slots : List Slot) × (row p who first was base from here away sights ≡ Ok slots)
+sane-row _ _ [] _ _ _ _ _ _ _ _ = (_, refl)
+sane-row p who (sight ∷ sights) first was base from here away (none, rest) (order, joined, after) =
+  let fine : flaw first was base sight ≡ None =
+        elim (told-or-not sight.since) [
+            inl (since, told) ↦
+              let facts = joined since told in
+              let cases : (since < first) ⊎ (first ≤ since) = omega in
+              elim cases [
+                  inl old ↦ grind (order, none, told, facts.0, facts.1 old, old)
+                | inr new ↦ grind (order, none, told, facts.0, new)
+              ]
+          | inr gone ↦ grind (order, none, gone)
+        ] in
+  let (slots, is) = sane-row p who sights (sight.at + 1) sight.since base from
+        (first_of here (inside p first was sight)) (first_of away (outside p first sight)) rest after in
+  (slots, grind (fine, none, is))
+
+abbrev pub picked_rows : (complete : Bool) (at : ℕ) → List Looks → List Row
+picked_rows _ _ [] = []
+picked_rows complete at (pilot ∷ pilots) = record { who = pilot.who; sights = picked complete at pilot.looks } ∷ picked_rows complete at pilots
+
+pub picked-uncounted : (complete : Bool) (at : ℕ) (looks : List Look) → Every (λ sight. sight.count ≡ None) (picked complete at looks)
+picked-uncounted _ _ [] = tt
+picked-uncounted complete at (_ ∷ looks) = (refl, picked-uncounted complete at looks)
+
+pub picked-crew : (p : Period) (complete : Bool) (at : ℕ) (pilots : List Looks) (least : ℕ) (slots : List Slot)
+    → all_apart least pilots ≡ true → crew p (roster_trust complete) least (roll_rows complete pilots) ≡ Ok slots
+    → (more : List Slot) × (crew p (roster_trust complete) least (picked_rows complete at pilots) ≡ Ok more)
+picked-crew p complete at [] least slots _ fine = (slots, fine)
+picked-crew p complete at (pilot ∷ pilots) least slots order fine =
+  let trust = roster_trust complete in
+  let mine : Row = record { who = pilot.who; sights = roll complete pilot.looks } in
+  let split = joins p trust least mine (roll_rows complete pilots) slots fine in
+  let parts : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  let sane = row-sane p pilot.who (roll complete pilot.looks) 0 None 0 0 None None split.0 split.3 in
+  let (one, here) = sane-row p pilot.who (picked complete at pilot.looks) 0 None 0 0 None None (picked-uncounted complete at pilot.looks)
+        (picked-sane complete at pilot.looks 0 0 None 0 None parts.0 omega (λ _ _ before. absurd (omega before)) sane) in
+  let (two, there) = picked-crew p complete at pilots (pilot.who + 1) split.1 parts.1 split.4 in
+  let named : pilot.who ≢ 2 ^ 64 - 1 = λ last. absurd (grind (fine, split.2, last)) in
+  (one ++ two, grind (split.2, named, here, there))
+
+pub picked-dating : (complete : Bool) (at : ℕ) (looks : List Look) (first : ℕ) → apart first looks ≡ true
+    → Dating (uncounted_looks looks) (picked complete at looks)
+picked-dating _ _ [] _ _ = tt
+picked-dating complete at (look ∷ looks) first order =
+  let split = apart-parts first look looks order in
+  let within = pick-within complete at look.sure look.last look.since (next_since looks) split.1 in
+  (within.0, within.1, refl, refl, picked-dating complete at looks (look.last + gap look looks) split.2)
+
+pub picked-dated : (complete : Bool) (at : ℕ) (pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true
+    → Dated (uncounted pilots) (picked_rows complete at pilots)
+picked-dated _ _ [] _ _ = tt
+picked-dated complete at (pilot ∷ pilots) least order =
+  let parts : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  (refl, picked-dating complete at pilot.looks 0 parts.0, picked-dated complete at pilots (pilot.who + 1) parts.1)
+
+pub sights-picked : (complete : Bool) (at : ℕ) (pilots : List Looks) (who : ℕ)
+    → sights_of (picked_rows complete at pilots) who ≡ picked complete at (looks_of pilots who)
+sights-picked _ _ [] _ = refl
+sights-picked complete at (pilot ∷ pilots) who =
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [ inl same ↦ grind same | inr other ↦ grind (other, sights-picked complete at pilots who) ]
+
+pub sights-rolled : (complete : Bool) (pilots : List Looks) (who : ℕ) → sights_of (roll_rows complete pilots) who ≡ roll complete (looks_of pilots who)
+sights-rolled _ [] _ = refl
+sights-rolled complete (pilot ∷ pilots) who =
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [ inl same ↦ grind same | inr other ↦ grind (other, sights-rolled complete pilots who) ]
+
+pub still-unsure : (complete : Bool) (at : ℕ) (looks : List Look) → attending None (roll complete looks) complete at ≡ Sometimes
+    → attending None (picked complete at looks) complete at ≡ Sometimes
+still-unsure true at looks unsure = ap (λ sights. attending None sights true at) (picked-all at looks) ∙ unsure
+still-unsure false at looks unsure = picked-open at looks None None unsure
+
+pub fits : (p : Period) (complete : Bool) (pilots : List Looks) (slots : List Slot) → all_apart 0 pilots ≡ true
+    → crew p (roster_trust complete) 0 (roll_rows complete pilots) ≡ Ok slots
+    → (rows : List Row) × Dated (uncounted pilots) rows × (history : History) × Showing (rosters_on p complete rows) history
+fits p complete pilots slots order fine =
+  let rows = picked_rows complete 0 pilots in
+  let (more, sound) = picked-crew p complete 0 pilots 0 slots order fine in
+  (rows, picked-dated complete 0 pilots 0 order, _, someone (rosters_on p complete rows) more sound)
+
+pub sometimes : (p : Period) (complete : Bool) (pilots : List Looks) (slots : List Slot) → all_apart 0 pilots ≡ true
+    → crew p (roster_trust complete) 0 (roll_rows complete pilots) ≡ Ok slots → (who at : ℕ)
+    → present (rosters_from p complete pilots) who at ≡ Sometimes
+    → (rows : List Row) × Dated (uncounted pilots) rows
+      × Someone (rosters_on p complete rows) who at true × Someone (rosters_on p complete rows) who at false
+sometimes p complete pilots slots order fine who at unsure =
+  let rows = picked_rows complete at pilots in
+  let (more, sound) = picked-crew p complete at pilots 0 slots order fine in
+  let real = rosters_on p complete rows in
+  let before : attending None (roll complete (looks_of pilots who)) complete at ≡ Sometimes =
+        ap (λ sights. attending None sights complete at) (sym (sights-rolled complete pilots who)) ∙ unsure in
+  let now : present real who at ≡ Sometimes =
+        ap (λ sights. attending None sights complete at) (sights-picked complete at pilots who)
+          ∙ still-unsure complete at (looks_of pilots who) before in
+  let both = subst (Attends real who at) now (attends real more sound who at) in
+  (rows, picked-dated complete at pilots 0 order, both.0, both.1)

@@ -1,0 +1,165 @@
+use crate::{LIMIT, Range, Verdict};
+
+fn highest(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    ensures { (amount : ℤ) → specs.AtLeast result amount ↔ (specs.AtLeast one amount × specs.AtLeast other amount) }
+    ensures { (end : ℤ) → result ≡ Some end → (one ≡ Some end) ⊎ (other ≡ Some end) }
+{
+    match (one, other) {
+        (Some(one), Some(other)) => Some(if one < other { other } else { one }),
+        (Some(one), None) => Some(one),
+        (None, other) => other,
+    }
+}
+
+fn lowest(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    ensures { (amount : ℤ) → specs.AtMost result amount ↔ (specs.AtMost one amount × specs.AtMost other amount) }
+    ensures { (end : ℤ) → result ≡ Some end → (one ≡ Some end) ⊎ (other ≡ Some end) }
+{
+    match (one, other) {
+        (Some(one), Some(other)) => Some(if one < other { one } else { other }),
+        (Some(one), None) => Some(one),
+        (None, other) => other,
+    }
+}
+
+fn joined(one: Option<i128>, other: Option<i128>) -> Option<i128>
+    requires { specs.Small one × specs.Small other }
+    ensures { result ≡ specs.joined one other }
+{
+    match (one, other) { (Some(one), Some(other)) => Some(one + other), _ => None }
+}
+
+fn small(end: Option<i128>) -> bool
+    ensures { result ≡ true ↔ specs.Small end }
+{
+    match end { None => true, Some(end) => -LIMIT <= end && end <= LIMIT }
+}
+
+impl Range {
+    pub fn between(low: Option<i128>, high: Option<i128>) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → (range.low ≡ low) × (range.high ≡ high) }
+        ensures none { result ≡ None ↔ ¬ (specs.Ordered low high × specs.Small low × specs.Small high) }
+    {
+        if !small(low) || !small(high) {
+            return None;
+        }
+        if let (Some(low), Some(high)) = (low, high) {
+            if high < low {
+                return None;
+            }
+        }
+        Some(Range { low, high })
+    }
+
+    pub fn natural() -> Range
+        ensures { result ≡ specs.natural }
+    {
+        Range { low: Some(0), high: None }
+    }
+
+    pub fn nothing() -> Range
+        ensures { result ≡ specs.nothing }
+    {
+        Range { low: Some(0), high: Some(0) }
+    }
+
+    pub fn anything() -> Range
+        ensures { result ≡ specs.anything }
+    {
+        Range { low: None, high: None }
+    }
+
+    pub fn plus(self, other: Range) -> Option<Range>
+        ensures exact { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ specs.Adds self other amount }
+        ensures none { result ≡ None → ¬ (specs.Small (specs.joined self.low other.low) × specs.Small (specs.joined self.high other.high)) }
+    {
+        Range::between(joined(self.low, other.low), joined(self.high, other.high))
+    }
+
+    pub(crate) fn part(self, other: Range, amount: i128) -> i128
+        requires { specs.Close amount }
+        ensures value { result ≡ specs.share_of self other amount }
+        ensures wide { specs.Wide result }
+    {
+        match (self.low, other.high) {
+            (Some(low), Some(high)) => if amount - high <= low { low } else { amount - high },
+            (Some(low), None) => low,
+            (None, Some(high)) => amount - high,
+            (None, None) => match (self.high, other.low) {
+                (Some(high), Some(low)) => if high <= amount - low { high } else { amount - low },
+                (Some(high), None) => high,
+                (None, Some(low)) => amount - low,
+                (None, None) => 0,
+            },
+        }
+    }
+
+    pub fn holds(self, amount: i128) -> bool
+        ensures { result ≡ true ↔ specs.Holds self amount }
+    {
+        let above = match self.low { None => true, Some(low) => low <= amount };
+        let below = match self.high { None => true, Some(high) => amount <= high };
+        above && below
+    }
+
+    pub fn meet(self, other: Range) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → (amount : ℤ) → specs.Holds range amount ↔ (specs.Holds self amount × specs.Holds other amount) }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }
+    {
+        Range::between(highest(self.low, other.low), lowest(self.high, other.high))
+    }
+
+    pub fn agreeing(self, other: Range) -> Option<i128>
+        ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × specs.Holds other amount }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount → ⊥ }
+        ensures close { (amount : ℤ) → result ≡ Some amount → specs.Close amount }
+    {
+        let low = highest(self.low, other.low);
+        let high = lowest(self.high, other.high);
+        match (low, high) {
+            (Some(low), Some(high)) => if low <= high { Some(low) } else { None },
+            (Some(low), None) => Some(low),
+            (None, Some(high)) => Some(high),
+            (None, None) => Some(0),
+        }
+    }
+
+    pub fn differing(self, other: Range) -> Option<i128>
+        ensures some { (amount : ℤ) → result ≡ Some amount → specs.Holds self amount × ¬ specs.Holds other amount }
+        ensures none { result ≡ None → (amount : ℤ) → specs.Holds self amount → specs.Holds other amount }
+        ensures close { (amount : ℤ) → result ≡ Some amount → specs.Close amount }
+    {
+        if let Some(edge) = other.low {
+            match (self.low, self.high) {
+                (Some(low), _) => if low < edge { return Some(low); },
+                (None, Some(high)) => return Some(if high < edge { high } else { edge - 1 }),
+                (None, None) => return Some(edge - 1),
+            }
+        }
+        if let Some(edge) = other.high {
+            match (self.high, self.low) {
+                (Some(high), _) => if edge < high { return Some(high); },
+                (None, Some(low)) => return Some(if edge < low { low } else { edge + 1 }),
+                (None, None) => return Some(edge + 1),
+            }
+        }
+        None
+    }
+
+    pub fn judge(self, before: Range, says: Range) -> Verdict
+        ensures means { specs.Means (specs.Holds self) (λ amount. amount) before says result }
+    {
+        let agrees = self.agreeing(says);
+        let differs = self.differing(says);
+        if let None = differs {
+            return Verdict::Verified;
+        }
+        if let None = agrees {
+            return Verdict::Contradicted;
+        }
+        if let Some(_) = before.differing(self) {
+            return Verdict::Bounded;
+        }
+        Verdict::Undetermined
+    }
+}

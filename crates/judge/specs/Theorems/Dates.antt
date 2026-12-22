@@ -1,0 +1,536 @@
+from Rattle.judge.specs.Files use date, dates, high_date, low_date
+from Rattle.judge.specs.History use Every, is_some
+from Rattle.judge.specs.Looks use Dating, apart, begins, ends, gap, next_since, shown, stretched
+from Rattle.judge.specs.Slots use first_of, flaw, inside, inside_from, miss, outside, outside_from, row, same, stayed, touch
+from Rattle.judge.specs.Theorems.Gaps use first_of-none, flawless
+from Rattle.judge.specs.Theorems.Looks use apart-parts, gap-some, mark-within, told-or-not
+from Rattle.judge.specs.Theorems.Steps use closed, passes, tail, tail-is
+from Rattle.judge.types use Look, Moment, Period, Sight, Slot, Trouble
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Result, Some, [], cond, false, inl, inr, leb, refl, true, ℕ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌||◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use subst, ◌∙◌
+
+abbrev pub Touches : Period → (first end : ℕ) → Type 0
+Touches p first end = (first < end) × (p.after < p.until) × (first ≤ p.until + p.slack) × (p.after + 1 < end + p.slack)
+
+pub touch-when : (p : Period) (first end : ℕ) → is_some (touch p first end) ≡ true → Touches p first end
+touch-when p first end is = grind is
+
+pub when-touch : (p : Period) (first end : ℕ) → Touches p first end → is_some (touch p first end) ≡ true
+when-touch p first end when = grind when
+
+abbrev pub Misses : Period → (first end : ℕ) → Type 0
+Misses p first end = (p.after + p.slack < first) × (end + p.slack ≤ p.until + 1)
+
+pub miss-when : (p : Period) (first end : ℕ) → first < end → miss p first end ≡ None → Misses p first end
+miss-when p first end order none = grind (order, none)
+
+pub when-miss : (p : Period) (first end : ℕ) → Misses p first end → miss p first end ≡ None
+when-miss p first end when = grind when
+
+abbrev pub Low : Period → (first last low : ℕ) → Type 0
+Low p first last low =
+    ((low ≡ first) × ((last + p.slack ≤ p.until) ⊎ (first < p.after + p.slack)))
+      ⊎ ((low ≡ last) × (p.after + p.slack ≤ first) × (p.until < last + p.slack))
+
+pub low-is : (p : Period) (first last : ℕ) → Low p first last (low_date p first last)
+low-is p first last =
+  let one : (last + p.slack ≤ p.until) ⊎ (p.until < last + p.slack) = omega in
+  let two : (first < p.after + p.slack) ⊎ (p.after + p.slack ≤ first) = omega in
+  elim two [
+      inl early ↦ inl (grind early, inr early)
+    | inr late ↦ elim one [ inl safe ↦ inl (grind safe, inl safe) | inr over ↦ inr (grind (late, over), late, over) ]
+  ]
+
+abbrev pub High : Period → (first last high : ℕ) → Type 0
+High p first last high =
+    (first ≤ high) × (high ≤ last) × ((high ≡ first) ⊎ (high + p.slack ≤ p.after + 2)) × ((high ≡ last) ⊎ (p.after + 2 ≤ high + p.slack))
+
+pub high-is : (p : Period) (first last : ℕ) → first ≤ last → High p first last (high_date p first last)
+high-is p first last order =
+  let one : (p.after + 2 ≤ first + p.slack) ⊎ (first + p.slack < p.after + 2) = omega in
+  let two : (p.after + 2 ≤ last + p.slack) ⊎ (last + p.slack < p.after + 2) = omega in
+  elim one [
+      inl far ↦
+        let is : high_date p first last ≡ first = grind far in
+        (omega is, omega (is, order), inl is, inr (omega (is, far)))
+    | inr near ↦ elim two [
+          inl wide ↦
+            let is : high_date p first last ≡ p.after + 2 - p.slack = grind (near, wide) in
+            (omega (is, near), omega (is, wide), inr (omega (is, near)), inr (omega (is, near)))
+        | inr short ↦
+            let is : high_date p first last ≡ last = grind (near, short) in
+            (omega (is, order), omega is, inr (omega (is, short)), inl is)
+      ]
+  ]
+
+abbrev pub Roomy : Period → Look → Type 0
+Roomy p look = (1 ≤ p.slack) ⊎ ((p.after + 3 ≤ p.until) ⊎ (look.last ≤ look.sure))
+
+abbrev pub Known : (was : Option ℕ) → (next : Option ℕ) → (low real high : ℕ) → Type 0
+Known was next low real high =
+    (since : ℕ) → next ≡ Some since
+      → ((was ≡ Some since) × (since < low) × (since < real) × (since < high)) ⊎ ((low ≤ since) × (real ≤ since) × (high ≤ since))
+
+pub record Prior (p : Period) (first : ℕ) (was next : Option ℕ) (low real high : ℕ) : Type 0 where
+  pub under : (low ≤ first) × (real ≤ first) × (high ≤ first)
+  pub starts : p.after + p.slack < low → p.after + p.slack < real
+  pub over : (low ≤ real) ⊎ (p.until + 1 < low + p.slack)
+  pub reaches : p.after < p.until → real ≤ p.until + p.slack → high ≤ p.until + p.slack
+  pub joins : Known was next low real high
+
+pub start : (p : Period) (next : Option ℕ) → Prior p 0 None next 0 0 0
+start p next = record {
+    under = (omega, omega, omega); starts = λ is. is; over = inl omega; reaches = λ _ is. is;
+    joins = λ since _. inr (omega, omega, omega)
+  }
+
+abbrev pub Spaced : (first : ℕ) (was : Option ℕ) → Look → (real high : ℕ) → Type 0
+Spaced first was look real high = (was ≡ None) ⊎ ((high < first) ⊎ ((high ≤ real) × (look.last ≤ look.sure)))
+
+abbrev pub Between : (first : ℕ) (was : Option ℕ) → List Look → (real high : ℕ) → Type 0
+Between _ _ [] _ _ = ⊤
+Between first was (look ∷ _) real high = Spaced first was look real high
+
+pub nobody-before : (looks : List Look) → Between 0 None looks 0 0
+nobody-before [] = tt
+nobody-before (_ ∷ _) = inl refl
+
+pub record Turn (p : Period) (look : Look) (later : Option ℕ) (low real high : ℕ) : Type 0 where
+  pub joined : (since : ℕ) → look.since ≡ Some since → since ≤ begins look
+  pub order : look.sure ≤ begins look
+  pub real_in : (begins look ≤ real) × (real ≤ ends look later) × (ends look later ≤ look.last)
+  pub low_at : Low p (begins look) (ends look later) low
+  pub high_at : High p (begins look) (ends look later) high
+
+pub begins-within : (look : Look) (real : ℕ) → look.sure ≤ real → real ≤ look.last → ((since : ℕ) → look.since ≡ Some since → since ≤ real)
+    → (look.sure ≤ begins look) × (begins look ≤ real) × ((since : ℕ) → look.since ≡ Some since → since ≤ begins look)
+begins-within look real low high joined = elim (told-or-not look.since) [
+    inr none ↦ (grind none, grind (none, low), λ since is. absurd (grind (none, is)))
+  | inl (since, told) ↦
+      let bound = joined since told in
+      (grind told, grind (told, low, high, bound),
+       λ other is. let one : other ≡ since = grind (told, is) in grind (told, one, low, high, bound))
+]
+
+pub ends-within : (look : Look) (later : Option ℕ) (real : ℕ) → look.sure ≤ real → real ≤ look.last
+    → ((since : ℕ) → later ≡ Some since → since < real + 1 → look.since ≡ Some since)
+    → (real ≤ ends look later) × (ends look later ≤ look.last)
+ends-within look later real low high next = elim (told-or-not later) [
+    inr none ↦ (grind (none, high), grind (none, high))
+  | inl (since, told) ↦
+      let when : (since < real + 1) ⊎ (real < since) = omega in
+      elim when [
+          inl old ↦ let is = next since told old in (grind (told, is, high), grind (told, is, high))
+        | inr new ↦ (grind (told, new, low, high), grind (told, new, low, high))
+      ]
+]
+
+pub turned : (p : Period) (look : Look) (later : Option ℕ) (real : ℕ) → look.sure ≤ real → real ≤ look.last
+    → ((since : ℕ) → look.since ≡ Some since → since ≤ real)
+    → ((since : ℕ) → later ≡ Some since → since < real + 1 → look.since ≡ Some since)
+    → Turn p look later (date p false (begins look) (ends look later)) real (date p true (begins look) (ends look later))
+turned p look later real low high joined next =
+  let first = begins-within look real low high joined in
+  let last = ends-within look later real low high next in
+  record {
+    joined = first.2; order = first.0; real_in = (first.1, last.0, last.1);
+    low_at = low-is p (begins look) (ends look later);
+    high_at = high-is p (begins look) (ends look later) (omega (first.1, last.0))
+  }
+
+pub low-in : (p : Period) (look : Look) (later : Option ℕ) (low real high : ℕ) → Turn p look later low real high
+    → (begins look ≤ low) × (low ≤ ends look later)
+low-in p look later low real high turn = elim turn.low_at [
+    inl (is, _) ↦ (omega is, omega (is, turn.real_in.0, turn.real_in.1))
+  | inr (is, _, _) ↦ (omega (is, turn.real_in.0, turn.real_in.1), omega is)
+]
+
+pub flaw-none : (first : ℕ) (was : Option ℕ) (base : ℕ) (look : Look) (real at now : ℕ) → flaw real was base (shown look at) ≡ None
+    → first ≤ now → ((since : ℕ) → look.since ≡ Some since → (since ≤ now) × (since < first → was ≡ Some since))
+    → flaw first was base (shown look now) ≡ None
+flaw-none first was base look real at now none order joined = elim (told-or-not look.since) [
+    inr gone ↦ grind (none, order, gone)
+  | inl (since, told) ↦
+      let facts = joined since told in
+      let when : (since < first) ⊎ (first ≤ since) = omega in
+      elim when [
+          inl old ↦ let is = facts.1 old in grind (none, order, told, facts.0, old, is)
+        | inr new ↦ grind (none, order, told, facts.0, new)
+      ]
+]
+
+pub flaws : (p : Period) (first : ℕ) (was : Option ℕ) (base : ℕ) (look : Look) (later : Option ℕ) (first_l first_m first_h low real high : ℕ)
+    → first ≤ look.sure → Prior p first was look.since first_l first_m first_h → Turn p look later low real high
+    → flaw first_m was base (shown look real) ≡ None
+    → (flaw first_l was base (shown look low) ≡ None) × (flaw first_h was base (shown look high) ≡ None)
+flaws p first was base look later first_l first_m first_h low real high order prior turn none =
+  let low_in = low-in p look later low real high turn in
+  let joined = λ (since : ℕ) (is : look.since ≡ Some since). turn.joined since is in
+  (flaw-none first_l was base look first_m real low none (omega (prior.under.0, order, turn.order, low_in.0))
+       (λ since is. (omega (joined since is, low_in.0), λ old. elim (prior.joins since is) [ inl still ↦ still.0 | inr new ↦ absurd (omega (new.0, old)) ])),
+   flaw-none first_h was base look first_m real high none (omega (prior.under.2, order, turn.order, turn.high_at.0))
+       (λ since is. (omega (joined since is, turn.high_at.0), λ old. elim (prior.joins since is) [ inl still ↦ still.0 | inr new ↦ absurd (omega (new.2, old)) ])))
+
+pub sure-inside : (p : Period) (first at : ℕ) (since : Option ℕ) → first ≤ at → outside_from p first at since ≡ None
+    → (joined : ℕ) × (since ≡ Some joined) × (joined ≤ first) × Misses p first (at + 1)
+sure-inside p first at None _ none = absurd (grind none)
+sure-inside p first at (Some joined) order none =
+  let when : (joined ≤ first) ⊎ (first < joined) = omega in
+  elim when [
+      inl old ↦ (joined, refl, old, miss-when p first (at + 1) omega (grind (old, none)))
+    | inr new ↦ absurd (grind (new, none))
+  ]
+
+pub inside-sure : (p : Period) (first at joined : ℕ) → joined ≤ first → Misses p first (at + 1) → outside_from p first at (Some joined) ≡ None
+inside-sure p first at joined old misses = let none = when-miss p first (at + 1) misses in grind (old, none)
+
+pub outsides : (p : Period) (first : ℕ) (was : Option ℕ) (look : Look) (later : Option ℕ) (first_l first_m first_h low real high : ℕ)
+    → first ≤ look.sure → Prior p first was look.since first_l first_m first_h → Turn p look later low real high
+    → outside_from p first_l low look.since ≡ None → outside_from p first_m real look.since ≡ None
+outsides p first was look later first_l first_m first_h low real high order prior turn none =
+  let low_in = low-in p look later low real high turn in
+  let (joined, is, old, misses) = sure-inside p first_l low look.since (omega (prior.under.0, order, turn.order, low_in.0)) none in
+  let starts = prior.starts misses.0 in
+  let same : first_l ≤ first_m = elim prior.over [ inl low ↦ low | inr past ↦ absurd (omega (past, misses.1, prior.under.0, order, turn.order, low_in.0)) ] in
+  let ends : real + p.slack ≤ p.until = elim turn.low_at [
+          inl (at, why) ↦ elim why [
+              inl safe ↦ omega (safe, turn.real_in.1)
+            | inr early ↦ absurd (omega (early, misses.0, prior.under.0, order, turn.order))
+          ]
+        | inr (at, _, over) ↦ absurd (omega (at, over, misses.1))
+      ] in
+  rw is (inside-sure p first_m real joined (omega (old, same)) (starts, omega ends))
+
+pub first_of-some : (one other : Option Moment) → is_some (first_of one other) ≡ true → (is_some one ≡ true) ⊎ (is_some other ≡ true)
+first_of-some None _ is = inr is
+first_of-some (Some _) _ _ = inl refl
+
+pub some-first : (one other : Option Moment) → is_some one ≡ true → is_some (first_of one other) ≡ true
+some-first None _ is = absurd (grind is)
+some-first (Some _) _ _ = refl
+
+pub some-second : (one other : Option Moment) → is_some other ≡ true → is_some (first_of one other) ≡ true
+some-second None _ is = is
+some-second (Some _) _ _ = refl
+
+pub stayed-when : (p : Period) (was : Option ℕ) (first end : ℕ) → is_some (stayed p was first end) ≡ true
+    → ((from : ℕ) × (was ≡ Some from)) × Touches p first end
+stayed-when _ None _ _ is = absurd (grind is)
+stayed-when p (Some from) first end is = ((from, refl), touch-when p first end is)
+
+pub when-stayed : (p : Period) (was : Option ℕ) (first end from : ℕ) → was ≡ Some from → Touches p first end → is_some (stayed p was first end) ≡ true
+when-stayed p was first end from is when = rw is (when-touch p first end when)
+
+pub insides : (p : Period) (first : ℕ) (was : Option ℕ) (look : Look) (later : Option ℕ) (first_l first_m first_h low real high : ℕ)
+    → first ≤ look.sure → Spaced first was look first_m first_h → Prior p first was look.since first_l first_m first_h
+    → Turn p look later low real high
+    → is_some (inside_from p first_m was real look.since) ≡ true → is_some (inside_from p first_h was high look.since) ≡ true
+insides p first was look later first_l first_m first_h low real high order spaced prior turn there = go look.since refl there
+  where
+    late : p.after + 1 < real + 1 + p.slack → p.after + 1 < high + 1 + p.slack
+    late over = elim turn.high_at.3 [ inl last ↦ omega (last, turn.real_in.1, over) | inr past ↦ omega past ]
+    later-still : p.after + 1 < real + p.slack → p.after + 1 < high + p.slack
+    later-still over = elim turn.high_at.3 [ inl last ↦ omega (last, turn.real_in.1, over) | inr past ↦ omega past ]
+    go : (since : Option ℕ) → look.since ≡ since → is_some (inside_from p first_m was real since) ≡ true
+        → is_some (inside_from p first_h was high since) ≡ true
+    go None _ there =
+      let ((from, is), when) = stayed-when p was first_m real there in
+      let more : first_h < high = elim spaced [
+              inl none ↦ absurd (grind (is, none))
+            | inr rest ↦ elim rest [
+                  inl before ↦ omega (before, order, turn.order, turn.high_at.0)
+                | inr (same, exact) ↦ omega (same, exact, when.0, turn.real_in.1, turn.real_in.2, turn.order, turn.high_at.0)
+              ]
+          ] in
+      when-stayed p was first_h high from is (more, when.1, prior.reaches when.1 when.2, later-still when.3)
+    go (Some joined) told there =
+      let within = turn.joined joined told in
+      elim (first_of-some (touch p (cond (leb joined first_m) first_m joined) (real + 1)) (stayed p was first_m joined) there) [
+          inl here ↦
+            let when = touch-when p (cond (leb joined first_m) first_m joined) (real + 1) here in
+            let real_from : (first_m ≤ p.until + p.slack) × (joined ≤ p.until + p.slack) = (grind when.2, grind when.2) in
+            some-first (touch p (cond (leb joined first_h) first_h joined) (high + 1)) (stayed p was first_h joined)
+                (when-touch p (cond (leb joined first_h) first_h joined) (high + 1)
+                    (grind (prior.under.2, order, turn.order, turn.high_at.0, within), when.1,
+                     grind (prior.reaches when.1 real_from.0, real_from.1), late when.3))
+        | inr before ↦
+            let ((from, is), when) = stayed-when p was first_m joined before in
+            let new : first_h ≤ joined = elim (prior.joins joined told) [ inl still ↦ absurd (omega (still.2, when.0)) | inr new ↦ new.2 ] in
+            let cases : (first_h < joined) ⊎ (first_h ≡ joined) = omega new in
+            elim cases [
+                inl gap ↦ some-second (touch p (cond (leb joined first_h) first_h joined) (high + 1)) (stayed p was first_h joined)
+                    (when-stayed p was first_h joined from is (gap, when.1, prior.reaches when.1 when.2, when.3))
+              | inr same ↦ some-first (touch p (cond (leb joined first_h) first_h joined) (high + 1)) (stayed p was first_h joined)
+                    (when-touch p (cond (leb joined first_h) first_h joined) (high + 1)
+                        (grind (same, turn.high_at.0, within), when.1, grind (same, prior.reaches when.1 when.2),
+                         omega (when.3, within, turn.high_at.0)))
+            ]
+      ]
+
+pub bridged : (p : Period) (first : ℕ) (was : Option ℕ) (look : Look) (later : Option ℕ) (first_l first_m first_h low real high : ℕ)
+    → first ≤ look.sure → Prior p first was look.since first_l first_m first_h → Turn p look later low real high
+    → outside_from p first_h high look.since ≡ None → is_some (inside_from p first_l was low look.since) ≡ true
+bridged p first was look later first_l first_m first_h low real high order prior turn none =
+  let low_in = low-in p look later low real high turn in
+  let (joined, is, old, misses) = sure-inside p first_h high look.since (omega (prior.under.2, order, turn.order, turn.high_at.0)) none in
+  let within = turn.joined joined is in
+  rw is (some-first (touch p (cond (leb joined first_l) first_l joined) (low + 1)) (stayed p was first_l joined)
+      (when-touch p (cond (leb joined first_l) first_l joined) (low + 1)
+          (grind (prior.under.0, order, turn.order, low_in.0, within),
+           omega (misses.0, misses.1, prior.under.2, order, turn.order, turn.high_at.0),
+           grind (prior.under.0, order, turn.order, turn.high_at.0, misses.1, within),
+           omega (misses.0, prior.under.2, order, turn.order, low_in.0))))
+
+pub next-between : (p : Period) (look : Look) (looks : List Look) (later : Option ℕ) (low real high : ℕ) → Turn p look later low real high
+    → Between (look.last + gap look looks) look.since looks (real + 1) (high + 1)
+next-between _ _ [] _ _ _ _ _ = tt
+next-between p look (after ∷ _) later low real high turn = go (stretched look || stretched after) refl
+  where
+    under : high ≤ look.last
+    under = omega (turn.high_at.1, turn.real_in.2)
+    go : (wide : Bool) → (stretched look || stretched after) ≡ wide → Spaced (look.last + cond wide 2 1) look.since after (real + 1) (high + 1)
+    go true _ = inr (inl (omega under))
+    go false none =
+      let exact : (look.last ≤ look.sure) × (after.last ≤ after.sure) = (grind none, grind none) in
+      inr (inr (omega (under, exact.0, turn.order, turn.real_in.0), exact.1))
+
+pub next-prior : (p : Period) (look : Look) (later : Option ℕ) (room low real high : ℕ) → 1 ≤ room → Roomy p look
+    → Turn p look later low real high → ((since : ℕ) → later ≡ Some since → since < real + 1 → look.since ≡ Some since)
+    → Prior p (look.last + room) look.since later (low + 1) (real + 1) (high + 1)
+next-prior p look later room low real high some_room roomy turn next =
+  let low_in = low-in p look later low real high turn in
+  record {
+    under =
+      (omega (some_room, low_in.1, turn.real_in.2), omega (some_room, turn.real_in.1, turn.real_in.2),
+       omega (some_room, turn.high_at.1, turn.real_in.2));
+    starts = λ far. elim turn.low_at [
+        inl (is, _) ↦ omega (is, far, turn.real_in.0)
+      | inr (is, enough, _) ↦ omega (enough, turn.real_in.0)
+    ];
+    over = elim turn.low_at [ inl (is, _) ↦ inl (omega (is, turn.real_in.0)) | inr (is, _, over) ↦ inr (omega (is, over)) ];
+    reaches = λ some reach. elim turn.high_at.2 [
+        inl is ↦ omega (is, reach, turn.real_in.0)
+      | inr short ↦ elim roomy [
+            inl slack ↦ omega (short, slack, some)
+          | inr rest ↦ elim rest [
+                inl long ↦ omega (short, long)
+              | inr closed ↦ omega (closed, turn.high_at.1, turn.real_in.2, turn.order, turn.real_in.0, reach)
+            ]
+        ]
+    ];
+    joins = λ since is.
+      let when : (since < real + 1) ⊎ (real < since) = omega in
+      elim when [
+          inl old ↦
+            let told = next since is old in
+            let within = turn.joined since told in
+            inl (told, omega (within, low_in.0), omega (within, turn.real_in.0), omega (within, turn.high_at.0))
+        | inr new ↦
+            let bound : ends look later < since = grind (is, new, turn.real_in, turn.order, turn.joined since) in
+            inr (omega (bound, low_in.1), omega new, omega (bound, turn.high_at.1))
+      ]
+  }
+
+abbrev pub Ranks : (low real high : Slot) → Type 0
+Ranks low real high =
+    (low.rise ≡ real.rise) × (high.rise ≡ real.rise) × (low.outside ≡ None → real.outside ≡ None)
+      × (is_some real.inside ≡ true → is_some high.inside ≡ true)
+      × ((real.rise ≡ None) ⊎ (high.outside ≡ None → is_some low.inside ≡ true))
+
+abbrev pub Ranked : (lows reals highs : List Slot) → Type 0
+Ranked [] [] [] = ⊤
+Ranked (low ∷ lows) (real ∷ reals) (high ∷ highs) = Ranks low real high × Ranked lows reals highs
+Ranked [] [] (_ ∷ _) = ⊥
+Ranked [] (_ ∷ _) _ = ⊥
+Ranked (_ ∷ _) [] _ = ⊥
+Ranked (_ ∷ _) (_ ∷ _) [] = ⊥
+
+pub record Stage : Type 0 where
+  pub first : ℕ
+  pub from : ℕ
+  pub here : Option Moment
+  pub away : Option Moment
+
+abbrev pub row_at : Period → (who : ℕ) (was : Option ℕ) (base : ℕ) → Stage → List Sight → Result (List Slot) Trouble
+row_at p who was base stage sights = row p who stage.first was base stage.from stage.here stage.away sights
+
+abbrev pub passed : Period → (was : Option ℕ) → Stage → Sight → Stage
+passed p was stage sight = record {
+    first = sight.at + 1; from = stage.from; here = first_of stage.here (inside p stage.first was sight);
+    away = first_of stage.away (outside p stage.first sight)
+  }
+
+abbrev pub fresh : Sight → Stage
+fresh sight = record { first = sight.at + 1; from = sight.at + 1; here = None; away = None }
+
+abbrev pub Locked : Period → (who : ℕ) (was : Option ℕ) (base : ℕ) → (low high : Stage) → List Look → List Slot → Type 0
+Locked p who was base low high looks slots =
+    (lows highs : List Slot) × (row_at p who was base low (dates p false looks) ≡ Ok lows)
+      × (row_at p who was base high (dates p true looks) ≡ Ok highs) × Ranked lows slots highs
+
+pub next-shown : (p : Period) (who : ℕ) (was : Option ℕ) (base : ℕ) (stage : Stage) (looks : List Look) (reals : List Sight) (slots : List Slot)
+    → Dating looks reals → row_at p who was base stage reals ≡ Ok slots
+    → (since : ℕ) → next_since looks ≡ Some since → since < stage.first → was ≡ Some since
+next-shown _ _ _ _ _ [] _ _ _ _ since is _ = absurd (grind is)
+next-shown _ _ _ _ _ (_ ∷ _) [] _ dating _ _ _ _ = absurd dating
+next-shown p who was base stage (look ∷ looks) (real ∷ reals) slots dating fine since is old =
+  let none = (passes p who stage.first was base stage.from stage.here stage.away real reals slots fine).0 in
+  ((flawless stage.first was base real none).1 since (dating.3 ∙ is)).1 old
+
+pub on-none : (p : Period) (who : ℕ) (was : Option ℕ) (base : ℕ) (stage : Stage) (sight : Sight) (sights : List Sight) (slots : List Slot)
+    → flaw stage.first was base sight ≡ None → sight.count ≡ None → row_at p who sight.since base (passed p was stage sight) sights ≡ Ok slots
+    → row_at p who was base stage (sight ∷ sights) ≡ Ok slots
+on-none p who was base stage sight sights slots none blank rest = grind (none, blank, rest)
+
+pub on-some : (p : Period) (who : ℕ) (was : Option ℕ) (base count : ℕ) (stage : Stage) (sight : Sight) (sights : List Sight) (slots : List Slot)
+    → flaw stage.first was base sight ≡ None → sight.count ≡ Some count → row_at p who sight.since count (fresh sight) sights ≡ Ok slots
+    → row_at p who was base stage (sight ∷ sights)
+      ≡ Ok (closed who base stage.from (first_of stage.here (inside p stage.first was sight)) (first_of stage.away (outside p stage.first sight)) count ∷ slots)
+on-some p who was base count stage sight sights slots none told rest = grind (none, told, rest)
+
+pub record Held (p : Period) (first : ℕ) (was : Option ℕ) (looks : List Look) (low real high : Stage) : Type 0 where
+  pub prior : Prior p first was (next_since looks) low.first real.first high.first
+  pub between : Between first was looks real.first high.first
+  pub away : low.away ≡ None → real.away ≡ None
+  pub here : is_some real.here ≡ true → is_some high.here ≡ true
+
+pub shown-is : (look : Look) (sight : Sight) → sight.count ≡ look.count → sight.since ≡ look.since → sight ≡ shown look sight.at
+shown-is look sight counts since = grind (counts, since)
+
+pub first-none : (one two one_m two_m : Option Moment) → (one ≡ None → one_m ≡ None) → (two ≡ None → two_m ≡ None)
+    → first_of one two ≡ None → first_of one_m two_m ≡ None
+first-none one two one_m two_m first second none =
+  let both = first_of-none one two none in grind (first both.0, second both.1)
+
+pub first-some : (one two one_h two_h : Option Moment) → (is_some one ≡ true → is_some one_h ≡ true)
+    → (is_some two ≡ true → is_some two_h ≡ true) → is_some (first_of one two) ≡ true → is_some (first_of one_h two_h) ≡ true
+first-some one two one_h two_h first second some = elim (first_of-some one two some) [
+    inl here ↦ some-first one_h two_h (first here)
+  | inr here ↦ some-second one_h two_h (second here)
+]
+
+pub last-slot : (p : Period) (who first : ℕ) (was : Option ℕ) (looks : List Look) (low real high : Stage) → Held p first was looks low real high
+    → Ranks (tail p who low.first was low.from low.here low.away) (tail p who real.first was real.from real.here real.away)
+        (tail p who high.first was high.from high.here high.away)
+last-slot p who first was _ low real high held =
+  let last = p.until + p.slack + 1 in
+  (refl, refl, held.away,
+   first-some real.here (stayed p was real.first last) high.here (stayed p was high.first last) held.here
+       (λ stays.
+         let ((from, is), when) = stayed-when p was real.first last stays in
+         let reach = held.prior.reaches when.1 when.2 in
+         when-stayed p was high.first last from is (omega reach, when.1, reach, when.3)),
+   inl refl)
+
+abbrev pub Triple : Period → (first : ℕ) (was : Option ℕ) → (low real high : Stage) → Look → List Look → (at_l at_m at_h : ℕ) → Type 0
+Triple p first was low real high look looks at_l at_m at_h =
+    Held p first was (look ∷ looks) low real high × (first ≤ look.sure) × Turn p look (next_since looks) at_l at_m at_h
+
+pub seen-slot : (p : Period) (who first : ℕ) (was : Option ℕ) (base count : ℕ) (low real high : Stage) (look : Look) (looks : List Look)
+    (at_l at_m at_h : ℕ) → Triple p first was low real high look looks at_l at_m at_h
+    → Ranks
+        (closed who base low.from (first_of low.here (inside p low.first was (shown look at_l))) (first_of low.away (outside p low.first (shown look at_l))) count)
+        (closed who base real.from (first_of real.here (inside p real.first was (shown look at_m))) (first_of real.away (outside p real.first (shown look at_m))) count)
+        (closed who base high.from (first_of high.here (inside p high.first was (shown look at_h))) (first_of high.away (outside p high.first (shown look at_h))) count)
+seen-slot p who first was base count low real high look looks at_l at_m at_h (held, order, turn) =
+  let later = next_since looks in
+    (refl, refl,
+     first-none low.away (outside p low.first (shown look at_l)) real.away (outside p real.first (shown look at_m)) held.away
+         (outsides p first was look later low.first real.first high.first at_l at_m at_h order held.prior turn),
+     first-some real.here (inside p real.first was (shown look at_m)) high.here (inside p high.first was (shown look at_h)) held.here
+         (insides p first was look later low.first real.first high.first at_l at_m at_h order held.between held.prior turn),
+     inr (λ none.
+       some-second low.here (inside p low.first was (shown look at_l))
+           (bridged p first was look later low.first real.first high.first at_l at_m at_h order held.prior turn
+               (first_of-none high.away (outside p high.first (shown look at_h)) none).1)))
+
+pub lock : (p : Period) (who : ℕ) (looks : List Look) (reals : List Sight) (first : ℕ) (was : Option ℕ) (base : ℕ) (low real high : Stage)
+    (slots : List Slot) → apart first looks ≡ true → Every (Roomy p) looks → Dating looks reals
+    → Held p first was looks low real high → row_at p who was base real reals ≡ Ok slots → Locked p who was base low high looks slots
+lock p who [] [] first was base low real high slots _ _ _ held fine =
+    ([ tail p who low.first was low.from low.here low.away ], [ tail p who high.first was high.from high.here high.away ], refl, refl,
+     rw (tail-is p who real.first was base real.from real.here real.away slots fine) (last-slot p who first was [] low real high held, tt))
+lock _ _ [] (_ ∷ _) _ _ _ _ _ _ _ _ _ dating _ _ = absurd dating
+lock _ _ (_ ∷ _) [] _ _ _ _ _ _ _ _ _ dating _ _ = absurd dating
+lock p who (look ∷ looks) (sight ∷ reals) first was base low real high slots order (roomy, rooms) dating held fine =
+  let split = apart-parts first look looks order in
+  let later = next_since looks in
+  let at_m = sight.at in
+  let now = shown look at_m in
+  let same = shown-is look sight dating.2 dating.3 in
+  let begun = subst (λ sight. row_at p who was base real (sight ∷ reals) ≡ Ok slots) same fine in
+  let (none, step) = passes p who real.first was base real.from real.here real.away now reals slots begun in
+  let joined = λ (since : ℕ) (is : look.since ≡ Some since). ((flawless real.first was base now none).1 since is).0 in
+  let at_l = date p false (begins look) (ends look later) in
+  let at_h = date p true (begins look) (ends look later) in
+  elim step [
+      inl (blank, rest) ↦
+        let next = next-shown p who look.since base (passed p was real now) looks reals slots dating.4 rest in
+        let turn = turned p look later at_m dating.0 dating.1 joined next in
+        let clear = flaws p first was base look later low.first real.first high.first at_l at_m at_h split.0 held.prior turn none in
+        let onward : Held p (look.last + gap look looks) look.since looks (passed p was low (shown look at_l)) (passed p was real now)
+                (passed p was high (shown look at_h)) = record {
+              prior = next-prior p look later (gap look looks) at_l at_m at_h (gap-some look looks) roomy turn next;
+              between = next-between p look looks later at_l at_m at_h turn;
+              away = first-none low.away (outside p low.first (shown look at_l)) real.away (outside p real.first now) held.away
+                  (outsides p first was look later low.first real.first high.first at_l at_m at_h split.0 held.prior turn);
+              here = first-some real.here (inside p real.first was now) high.here (inside p high.first was (shown look at_h)) held.here
+                  (insides p first was look later low.first real.first high.first at_l at_m at_h split.0 held.between held.prior turn)
+            } in
+        let (lows, highs, one, two, ranked) = lock p who looks reals (look.last + gap look looks) look.since base
+              (passed p was low (shown look at_l)) (passed p was real now) (passed p was high (shown look at_h)) slots split.2 rooms dating.4 onward rest in
+        (lows, highs, on-none p who was base low (shown look at_l) (dates p false looks) lows clear.0 blank one,
+         on-none p who was base high (shown look at_h) (dates p true looks) highs clear.1 blank two, ranked)
+    | inr (count, left, told, made, rest) ↦
+        let next = next-shown p who look.since count (fresh now) looks reals left dating.4 rest in
+        let turn = turned p look later at_m dating.0 dating.1 joined next in
+        let clear = flaws p first was base look later low.first real.first high.first at_l at_m at_h split.0 held.prior turn none in
+        let onward : Held p (look.last + gap look looks) look.since looks (fresh (shown look at_l)) (fresh now) (fresh (shown look at_h)) =
+              record {
+                prior = next-prior p look later (gap look looks) at_l at_m at_h (gap-some look looks) roomy turn next;
+                between = next-between p look looks later at_l at_m at_h turn; away = λ _. refl; here = λ some. some
+              } in
+        let (lows, highs, one, two, ranked) = lock p who looks reals (look.last + gap look looks) look.since count
+              (fresh (shown look at_l)) (fresh now) (fresh (shown look at_h)) left split.2 rooms dating.4 onward rest in
+        (_, _, on-some p who was base count low (shown look at_l) (dates p false looks) lows clear.0 told one,
+         on-some p who was base count high (shown look at_h) (dates p true looks) highs clear.1 told two,
+         rw made (seen-slot p who first was base count low real high look looks at_l at_m at_h (held, split.0, turn), ranked))
+  ]
+
+pub ends-in : (look : Look) (later : Option ℕ) → look.sure ≤ look.last → (look.sure ≤ ends look later) × (ends look later ≤ look.last)
+ends-in look later order = elim (told-or-not later) [
+    inr none ↦ (grind (none, order), grind (none, order))
+  | inl (since, told) ↦ (grind (told, order), grind (told, order))
+]
+
+pub low-between : (p : Period) (sure last first ends : ℕ) → sure ≤ first → first ≤ last → sure ≤ ends → ends ≤ last
+    → (sure ≤ low_date p first ends) × (low_date p first ends ≤ last)
+low-between p sure last first ends one two three four = elim (low-is p first ends) [
+    inl (is, _) ↦ (omega (is, one), omega (is, two))
+  | inr (is, _, _) ↦ (omega (is, three), omega (is, four))
+]
+
+pub high-between : (p : Period) (sure last first ends : ℕ) → sure ≤ first → first ≤ last → sure ≤ ends → ends ≤ last
+    → (sure ≤ high_date p first ends) × (high_date p first ends ≤ last)
+high-between p sure last first ends one two three four = (grind (one, three), grind (two, four))
+
+pub date-in : (p : Period) (high : Bool) (look : Look) (later : Option ℕ) → look.sure ≤ look.last
+    → (look.sure ≤ date p high (begins look) (ends look later)) × (date p high (begins look) (ends look later) ≤ look.last)
+date-in p high look later order =
+  let one = mark-within look.sure look.last look.since order in
+  let two = ends-in look later order in
+  go high one two
+  where
+    go : (high : Bool) → (look.sure ≤ begins look) × (begins look ≤ look.last) → (look.sure ≤ ends look later) × (ends look later ≤ look.last)
+        → (look.sure ≤ date p high (begins look) (ends look later)) × (date p high (begins look) (ends look later) ≤ look.last)
+    go false one two = low-between p look.sure look.last (begins look) (ends look later) one.0 one.1 two.0 two.1
+    go true one two = high-between p look.sure look.last (begins look) (ends look later) one.0 one.1 two.0 two.1
+
+pub dates-dating : (p : Period) (high : Bool) (looks : List Look) (first : ℕ) → apart first looks ≡ true → Dating looks (dates p high looks)
+dates-dating _ _ [] _ _ = tt
+dates-dating p high (look ∷ looks) first order =
+  let split = apart-parts first look looks order in
+  let within = date-in p high look (next_since looks) split.1 in
+  (within.0, within.1, refl, refl, dates-dating p high looks (look.last + gap look looks) split.2)

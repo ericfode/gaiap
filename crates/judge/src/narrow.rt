@@ -1,0 +1,74 @@
+use crate::looks::unsorted;
+use crate::{Look, Looks, Trouble};
+
+impl Look {
+    fn is_from(self, file: Look) -> bool
+        ensures { result ≡ specs.is_from self file.sure file.last }
+    {
+        self.sure == file.sure && self.last == file.last
+    }
+
+    fn narrow(self, pilots: &[Looks]) -> Look
+        ensures { result ≡ specs.narrow pilots.now self }
+    {
+        let (mut sure, mut last) = (self.sure, self.last);
+        for pilot in pilots {
+            sure = pilot.newest(self, sure);
+            last = pilot.oldest(self, last);
+        }
+        Look { sure, last: if last < sure { sure } else { last }, ..self }
+    }
+}
+
+impl Looks {
+    fn newest(&self, file: Look, mut first: u64) -> u64
+        ensures { result ≡ specs.newest_by file.sure file.last self.now.looks first }
+    {
+        for look in &self.looks {
+            if look.is_from(file) && first < look.begins() {
+                first = look.begins();
+            }
+        }
+        first
+    }
+
+    fn oldest(&self, file: Look, mut end: u64) -> u64
+        ensures { result ≡ specs.oldest_by file.sure file.last self.now.looks end }
+    {
+        let mut rest: &[Look] = &self.looks;
+        while let [look, after @ ..] = rest {
+            let here = look.ends(match after { [next, ..] => next.since, [] => None });
+            if look.is_from(file) && here < end {
+                end = here;
+            }
+            rest = after;
+        }
+        end
+    }
+
+    fn narrow(&self, pilots: &[Looks]) -> Looks
+        ensures who { result.who ≡ self.now.who }
+        ensures looks { result.looks ≡ specs.narrow_looks pilots.now self.now.looks }
+    {
+        let mut looks = Vec::new();
+        for look in &self.looks {
+            looks.push(look.narrow(pilots));
+        }
+        Looks { who: self.who, looks }
+    }
+}
+
+pub fn narrowed(pilots: &[Looks]) -> Result<Vec<Looks>, Trouble>
+    ensures together { (kept : _) → result ≡ Ok kept → specs.Narrows pilots.now kept }
+    ensures order { (kept : _) → result ≡ Ok kept → specs.all_apart 0 kept ≡ true }
+    ensures err { (trouble : _) → result ≡ Err trouble → specs.Unsorted pilots.now trouble.flaw }
+{
+    if let Some(trouble) = unsorted(pilots) {
+        return Err(trouble);
+    }
+    let mut out = Vec::new();
+    for pilot in pilots {
+        out.push(pilot.narrow(pilots));
+    }
+    Ok(out)
+}

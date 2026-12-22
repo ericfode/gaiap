@@ -1,0 +1,125 @@
+use crate::slots::same;
+use crate::{Evidence, Flaw, Look, Looks, Period, Row, Sight, Spot, Trouble, Trust};
+
+pub(crate) fn unsorted(pilots: &[Looks]) -> Option<Trouble>
+    ensures none { result ≡ None → (specs.all_apart 0 pilots.now ≡ true) × (specs.last_pilot pilots.now ≡ false) }
+    ensures some { (trouble : _) → result ≡ Some trouble → specs.Unsorted pilots.now trouble.flaw }
+{
+    let mut least: u128 = 0;
+    for pilot in pilots {
+        let who = pilot.who;
+        if (who as u128) < least {
+            return Some(Trouble { spot: Spot::Pilot(who), flaw: Flaw::Disorder });
+        }
+        if let Some(sure) = pilot.touching() {
+            return Some(Trouble { spot: Spot::Reading(who, sure), flaw: Flaw::Disorder });
+        }
+        if who == u64::MAX {
+            return Some(Trouble { spot: Spot::Pilot(who), flaw: Flaw::TooLarge });
+        }
+        least = who as u128 + 1;
+    }
+    None
+}
+
+impl Look {
+    pub(crate) fn is_stretched(self) -> bool
+        ensures { result ≡ specs.stretched self }
+    {
+        self.sure < self.last
+    }
+
+    fn gap(self, after: &[Look]) -> u64
+        ensures { result ≡ specs.gap self after.now }
+    {
+        match after { [next, ..] if self.is_stretched() || next.is_stretched() => 2, _ => 1 }
+    }
+
+    fn mark(self, since: u64) -> u64
+        ensures { result ≡ specs.mark self.sure self.last (Some since) }
+    {
+        if since <= self.sure { self.sure } else if since <= self.last { since } else { self.last }
+    }
+
+    fn before_join(self, later: Option<u64>) -> u64
+        ensures { result ≡ specs.before_join self.sure self.last later }
+    {
+        match later {
+            None => self.last,
+            Some(since) => if since <= self.sure { self.sure } else if since <= self.last { since - 1 } else { self.last },
+        }
+    }
+
+    pub(crate) fn begins(self) -> u64
+        ensures { result ≡ specs.begins self }
+    {
+        match self.since { None => self.sure, Some(since) => self.mark(since) }
+    }
+
+    pub(crate) fn ends(self, later: Option<u64>) -> u64
+        ensures { result ≡ specs.ends self later }
+    {
+        if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }
+    }
+
+    fn rolled(self, complete: bool, later: Option<u64>) -> Option<Sight>
+        ensures { result ≡ specs.rolled complete self later }
+    {
+        if let Some(since) = self.since {
+            return Some(Sight { at: self.mark(since), count: None, since: self.since });
+        }
+        let at = self.before_join(later);
+        if complete || at <= self.sure { Some(Sight { at, count: None, since: None }) } else { None }
+    }
+}
+
+impl Looks {
+    fn touching(&self) -> Option<u64>
+        ensures none { result ≡ None → specs.apart 0 self.now.looks ≡ true }
+        ensures some { (sure : _) → result ≡ Some sure → specs.apart 0 self.now.looks ≡ false }
+    {
+        let mut first: u128 = 0;
+        let mut rest: &[Look] = &self.looks;
+        while let [look, after @ ..] = rest {
+            if (look.sure as u128) < first || look.last < look.sure {
+                return Some(look.sure);
+            }
+            first = look.last as u128 + look.gap(after) as u128;
+            rest = after;
+        }
+        None
+    }
+
+    fn roll(&self, complete: bool) -> Vec<Sight>
+        ensures { result ≡ specs.roll complete self.now.looks }
+    {
+        let mut out = Vec::new();
+        let mut rest: &[Look] = &self.looks;
+        while let [look, after @ ..] = rest {
+            let later = match after { [next, ..] => next.since, [] => None };
+            if let Some(sight) = look.rolled(complete, later) {
+                out.push(sight);
+            }
+            rest = after;
+        }
+        out
+    }
+}
+
+impl Evidence {
+    pub fn rosters(period: Period, complete: bool, pilots: &[Looks]) -> Result<Evidence, Trouble>
+        ensures ok { (evidence : _) → result ≡ Ok evidence → evidence ≡ specs.rosters_from period complete pilots.now }
+        ensures attests { (evidence : _) → result ≡ Ok evidence → specs.Attests complete pilots.now evidence }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.Unsorted pilots.now trouble.flaw }
+    {
+        if let Some(trouble) = unsorted(pilots) {
+            return Err(trouble);
+        }
+        let mut rows = Vec::new();
+        for pilot in pilots {
+            rows.push(Row { who: pilot.who, sights: pilot.roll(complete) });
+        }
+        let trust = Trust { only_this: false, all_of_this: false, roster_complete: complete };
+        Ok(Evidence { metric: 0, period, trust, rows, lists: Vec::new() })
+    }
+}

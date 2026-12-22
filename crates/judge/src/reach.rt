@@ -1,0 +1,86 @@
+use crate::{Act, Moment, Slot, Trust};
+
+fn place(metric: u64, who: u64, moment: Option<Moment>, counted: u128, claimed: u128, out: &mut Vec<Act>)
+    ensures { out.new ≡ out.old ++ specs.place metric who moment counted claimed }
+{
+    if let Some(Moment { at, booked }) = moment {
+        if 0 < counted || 0 < claimed {
+            out.push(Act { metric, who, at, booked, counted, claimed });
+        }
+    }
+}
+
+fn fill(metric: u64, slot: Slot, claimed: u128, out: &mut Vec<Act>)
+    ensures { out.new ≡ out.old ++ specs.fill metric slot claimed }
+{
+    let rise = match slot.rise { Some(rise) => rise as u128, None => claimed };
+    let counted = match slot.outside { None => rise, Some(_) => if claimed <= rise { claimed } else { rise } };
+    place(metric, slot.who, slot.inside, counted, claimed, out);
+    place(metric, slot.who, slot.outside, rise - counted, rise - counted, out);
+}
+
+impl Trust {
+    fn least(self, slot: Slot) -> u64
+        ensures { result ≡ specs.least self slot }
+    {
+        match (slot.rise, slot.outside) {
+            (Some(rise), None) => if self.only_this { rise } else { 0 },
+            _ => 0,
+        }
+    }
+
+    fn most(self, slot: Slot) -> Option<u64>
+        ensures { result ≡ specs.most self slot }
+    {
+        match slot.inside {
+            None => Some(0),
+            Some(_) => if self.all_of_this { slot.rise } else { None },
+        }
+    }
+
+    fn extra(self, slot: Slot, spare: u128) -> u128
+        ensures { result ≡ specs.extra self slot spare }
+    {
+        match self.most(slot) {
+            None => spare,
+            Some(most) => {
+                let room = most.saturating_sub(self.least(slot)) as u128;
+                if spare <= room { spare } else { room }
+            }
+        }
+    }
+
+    pub(crate) fn floor(self, slots: &[Slot]) -> u128
+        ensures { result ≡ specs.floor self slots.now }
+    {
+        let mut sum = 0;
+        for &slot in slots {
+            sum += self.least(slot) as u128;
+        }
+        sum
+    }
+
+    pub(crate) fn ceiling(self, slots: &[Slot]) -> Option<u128>
+        ensures { result ≡ specs.ceiling self slots.now }
+    {
+        let mut sum = 0;
+        for &slot in slots {
+            match self.most(slot) {
+                None => return None,
+                Some(most) => sum += most as u128,
+            }
+        }
+        Some(sum)
+    }
+
+    pub(crate) fn tell(self, metric: u64, slots: &[Slot], amount: u128, out: &mut Vec<Act>)
+        ensures { out.new ≡ out.old ++ specs.tell self metric slots.now (amount - specs.floor self slots.now) }
+    {
+        let mut spare = amount.saturating_sub(self.floor(slots));
+        for &slot in slots {
+            let extra = self.extra(slot, spare);
+            fill(metric, slot, self.least(slot) as u128 + extra, out);
+            spare -= extra;
+        }
+    }
+}

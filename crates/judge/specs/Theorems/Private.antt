@@ -1,0 +1,64 @@
+from Rattle.judge.specs.Claims use hidden, possible
+from Rattle.judge.specs.Evidence use Fits
+from Rattle.judge.specs.Files use Case, Explained, Possible, dated_as, period_of, stated_in
+from Rattle.judge.specs.History use History, claimed
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Secrets use kept, secret_of
+from Rattle.judge.specs.Theorems.Hidden use same-shadow
+from Rattle.judge.specs.Theorems.Secrets use bearing-own
+from Rattle.judge.specs.Theorems.Verdicts use means-one
+from Rattle.judge.specs.Verdicts use Means
+from Rattle.judge.types use Evidence, Files, Kind, Range, Row, Secret, Undetermined, Verdict
+from RattleGenerated.Prelude use List, pos, refl, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌≡◌
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use ap, ◌∙◌
+
+abbrev pub retold : History → List Secret → History
+retold history secrets = record { acts = history.acts; member = history.member; secrets = secrets }
+
+pub retold-fits : (evidence : Evidence) (history : History) (secrets : List Secret) → Fits evidence history
+    → Fits evidence (retold history secrets)
+retold-fits evidence history secrets fits =
+  record {
+    counter = record {
+      shown = same-shadow evidence.metric (retold history secrets) history evidence.rows refl refl ∙ fits.counter.shown;
+      stays = fits.counter.stays;
+      clocks = fits.counter.clocks;
+      only_this = fits.counter.only_this;
+      all_of_this = fits.counter.all_of_this;
+      roster_complete = fits.counter.roster_complete
+    };
+    lists = fits.lists;
+    same = fits.same
+  }
+
+pub any-amount : (files : Files) (kind : Kind) (says : Range) (rows : List Row) (history : History) → Explained files (rows, history)
+    → (amount : ℤ) → Holds (possible kind) amount
+    → (other : History) × (other.acts ≡ history.acts) × (other.member ≡ history.member)
+      × Possible files (hidden kind says) (rows, other) × (stated_in files (hidden kind says) (rows, other) ≡ amount)
+any-amount files kind says rows history (dated, fits) amount fair =
+  let public = pos (claimed files.metric (period_of files) history) in
+  let secrets = kept (secret_of kind (amount -ℤ public)) in
+  let same : stated_in files (hidden kind says) (rows, retold history secrets) ≡ amount =
+        ap (λ rest. public +ℤ rest) (bearing-own kind (amount -ℤ public)) ∙ omega integers in
+  (retold history secrets, refl, refl,
+   (dated, record { fits = retold-fits (dated_as files rows) history secrets fits; private = (tt, tt); before = rw same fair }), same)
+
+pub no-file-decides : (files : Files) (kind : Kind) (says : Range) (one : Case) → Explained files one
+    → (first other : ℤ) → Holds (possible kind) first → Holds says first → Holds (possible kind) other → ¬ Holds says other
+    → Means (Possible files (hidden kind says)) (stated_in files (hidden kind says)) (possible kind) says Undetermined
+no-file-decides files kind says (rows, history) explained first other fair_first agrees fair_other differs =
+  let any = any-amount files kind says rows history explained in
+  let one = any first fair_first in
+  let two = any other fair_other in
+  (((rows, one.0), one.3, rw one.4 agrees), ((rows, two.0), two.3, rw two.4 differs),
+   λ amount fair. let there = any amount fair in ((rows, there.0), there.3, there.4))
+
+pub always-undetermined : (files : Files) (kind : Kind) (says : Range) (one : Case) → Explained files one
+    → (first other : ℤ) → Holds (possible kind) first → Holds says first → Holds (possible kind) other → ¬ Holds says other
+    → (verdict : Verdict)
+    → Means (Possible files (hidden kind says)) (stated_in files (hidden kind says)) (possible kind) says verdict
+    → verdict ≡ Undetermined
+always-undetermined files kind says one explained first other fair_first agrees fair_other differs verdict means =
+    means-one (Possible files (hidden kind says)) (stated_in files (hidden kind says)) (possible kind) says verdict Undetermined means
+        (no-file-decides files kind says one explained first other fair_first agrees fair_other differs)

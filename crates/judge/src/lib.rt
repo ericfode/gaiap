@@ -1,7 +1,143 @@
-#[total]
-pub fn within(low: u64, value: u64, high: u64) -> bool
-    ensures { result ≡ true → low ≤ value }
-    ensures { result ≡ true → value ≤ high }
-{
-    low <= value && value <= high
+#![targets("x86_64-linux")]
+#![total]
+
+mod claims;
+mod coverage;
+mod dates;
+mod judge;
+mod lean;
+mod looks;
+mod members;
+mod merge;
+mod names;
+mod narrow;
+mod posts;
+mod premises;
+mod products;
+mod range;
+mod reach;
+mod seats;
+mod slots;
+
+pub use merge::merged;
+pub use narrow::narrowed;
+
+pub const LIMIT: i128 = 1 << 120;
+
+#[derive(Clone, Copy)]
+pub struct Range {
+    pub low: Option<i128>,
+    pub high: Option<i128>,
+    ghost some: { specs.Ordered low high },
+    ghost small: { specs.Small low × specs.Small high },
+}
+
+#[derive(Clone, Copy)]
+pub struct Period { pub after: u64, pub until: u64, pub slack: u64 }
+
+#[derive(Clone, Copy)]
+pub struct Sight { pub at: u64, pub count: Option<u64>, pub since: Option<u64> }
+
+#[derive(Drop)]
+pub struct Row { pub who: u64, pub sights: Vec<Sight> }
+
+#[derive(Clone, Copy)]
+pub struct Look { pub sure: u64, pub last: u64, pub count: Option<u64>, pub since: Option<u64> }
+
+#[derive(Drop)]
+pub struct Looks { pub who: u64, pub looks: Vec<Look> }
+
+#[derive(Drop)]
+pub struct Evidence { pub metric: u64, pub period: Period, pub trust: Trust, pub rows: Vec<Row>, pub lists: Vec<Posted> }
+
+#[derive(Drop)]
+pub struct Files { pub metric: u64, pub period: Period, pub trust: Trust, pub pilots: Vec<Looks>, pub lists: Vec<Posted> }
+
+#[derive(Clone, Copy)]
+pub struct Claim { pub private: Option<Part>, pub before: Range, pub says: Range }
+
+#[derive(Drop)]
+pub struct Story { pub amount: i128, pub high: bool, pub acts: Vec<Act>, pub secret: Option<Secret> }
+
+#[derive(Clone, Copy)]
+pub struct Post { pub who: u64, pub at: u64, pub amount: u64 }
+
+#[derive(Drop)]
+pub struct Posted { pub metric: u64, pub trust: Trust, pub posts: Vec<Post> }
+
+#[derive(Clone, Copy)]
+pub enum Kind { Profit, Cash, Debt, Custody, Gaps, Control, Unexplained }
+
+#[derive(Clone, Copy)]
+pub struct Secret { pub kind: Kind, pub adds: bool, pub amount: u128 }
+
+#[derive(Clone, Copy)]
+pub struct Part { pub kind: Kind, pub within: Range }
+
+#[derive(Clone, Copy)]
+pub struct Trust { pub only_this: bool, pub all_of_this: bool, pub roster_complete: bool }
+
+#[derive(Clone, Copy)]
+pub(crate) struct Moment { pub at: u128, pub booked: u128 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct Slot {
+    pub who: u64,
+    pub from: u128,
+    pub rise: Option<u64>,
+    pub inside: Option<Moment>,
+    pub outside: Option<Moment>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Act { pub metric: u64, pub who: u64, pub at: u128, pub booked: u128, pub counted: u128, pub claimed: u128 }
+
+#[derive(Clone, Copy)]
+pub enum Premise {
+    FilesAuthentic, ShortLag, JoinedDates, OnlyGrows, CounterDated, CountsOnlyThis, CountsAllOfThis, RosterComplete,
+    ListDated, SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(usize) }
+
+#[derive(Clone, Copy)]
+pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }
+
+#[derive(Clone, Copy)]
+pub enum Spot { Whole, Pilot(u64), Reading(u64, u64), Listing(u64) }
+
+#[derive(Clone, Copy)]
+pub struct Trouble { pub spot: Spot, pub flaw: Flaw }
+
+#[derive(Clone, Copy)]
+pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }
+
+#[derive(Clone, Copy)]
+pub enum Presence { Always, Sometimes, Never }
+
+#[derive(Drop)]
+pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<Story>, pub differs: Option<Story> }
+
+#[derive(Drop)]
+pub enum Outcome { Judged(Found), Clash(Trouble), Refused(Trouble) }
+
+#[derive(Drop)]
+pub struct Ruling { pub outcome: Outcome, pub rests: Vec<Premise> }
+
+#[derive(Clone, Copy)]
+pub enum Support { Within(Range), Disputed, Missing }
+
+#[derive(Clone, Copy)]
+pub struct Item { pub stated: i128, pub support: Support }
+
+#[derive(Clone, Copy)]
+pub struct Cover {
+    pub verified: u128,
+    pub contradicted: u128,
+    pub bounded: u128,
+    pub undetermined: u128,
+    pub conflict: u128,
+    pub unavailable: u128,
+    pub left_out: u128,
 }

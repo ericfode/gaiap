@@ -1,0 +1,76 @@
+from Rattle.judge.specs.History use total
+from Rattle.judge.specs.Posts use entries
+from Rattle.judge.specs.Readable use counts_in, or_zero
+from Rattle.judge.specs.Reach use ceiling, floor, least, least_from, most, most_from, plus
+from Rattle.judge.specs.Slots use crew, crew-end, first_of, inside, outside, row
+from Rattle.judge.specs.Theorems.Crews use joins
+from Rattle.judge.specs.Theorems.Steps use passes, tail-is
+from Rattle.judge.specs.Theorems.Totals use total-append
+from Rattle.judge.types use Moment, Period, Post, Row, Sight, Slot, Trust
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], false, inl, inr, refl, true, ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌≤◌
+
+abbrev pub rises : List Slot → ℕ
+rises slots = total (λ slot. or_zero slot.rise) slots
+
+pub least-rise : (only : Bool) (rise : Option ℕ) (away : Option Moment) → least_from only rise away ≤ or_zero rise
+least-rise true (Some _) None = omega
+least-rise false (Some _) None = omega
+least-rise _ (Some _) (Some _) = omega
+least-rise _ None _ = omega
+
+pub most-rise : (every : Bool) (rise : Option ℕ) (here : Option Moment) (high : ℕ) → most_from every rise here ≡ Some high → high ≤ or_zero rise
+most-rise _ _ None high is = let none : high ≡ 0 = grind is in omega none
+most-rise true (Some rise) (Some _) high is = let same : high ≡ rise = grind is in omega same
+most-rise true None (Some _) _ is = absurd (grind is)
+most-rise false _ (Some _) _ is = absurd (grind is)
+
+pub floor-rises : (trust : Trust) (slots : List Slot) → floor trust slots ≤ rises slots
+floor-rises _ [] = omega
+floor-rises trust (slot ∷ slots) = omega (least-rise trust.only_this slot.rise slot.outside, floor-rises trust slots)
+
+pub plus-parts : (one two : Option ℕ) (high : ℕ) → plus one two ≡ Some high
+    → (first second : ℕ) × (one ≡ Some first) × (two ≡ Some second) × (high ≡ first + second)
+plus-parts None _ _ is = absurd (grind is)
+plus-parts (Some _) None _ is = absurd (grind is)
+plus-parts (Some first) (Some second) high is = (first, second, refl, refl, grind is)
+
+pub ceiling-rises : (trust : Trust) (slots : List Slot) (high : ℕ) → ceiling trust slots ≡ Some high → high ≤ rises slots
+ceiling-rises _ [] high is = let none : high ≡ 0 = grind is in omega none
+ceiling-rises trust (slot ∷ slots) high is =
+  let split = plus-parts (most trust slot) (ceiling trust slots) high is in
+  omega (split.4, most-rise trust.all_of_this slot.rise slot.inside split.0 split.2, ceiling-rises trust slots split.1 split.3)
+
+pub row-rises : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (slots : List Slot) → row p who first was base from here away sights ≡ Ok slots
+    → rises slots ≤ total (λ sight. or_zero sight.count) sights
+row-rises p who [] first was base from here away slots fine =
+    let is = tail-is p who first was base from here away slots fine in rw is omega
+row-rises p who (sight ∷ sights) first was base from here away slots fine =
+  let split = passes p who first was base from here away sight sights slots fine in
+  elim split.1 [
+      inl (_, rest) ↦
+        omega (row-rises p who sights (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots rest)
+    | inr (count, more, seen, is, rest) ↦
+        let there = row-rises p who sights (sight.at + 1) sight.since count (sight.at + 1) None None more rest in
+        let now : or_zero sight.count ≡ count = grind seen in
+        rw is (omega (there, now))
+  ]
+
+pub crew-rises : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → rises slots ≤ counts_in rows
+crew-rises p trust [] least slots fine = go trust.roster_complete (grind fine)
+  where
+    go : (complete : Bool) → crew-end complete p least ≡ slots → rises slots ≤ 0
+    go true is = rw (← is) omega
+    go false is = rw (← is) omega
+crew-rises p trust (r ∷ rows) least slots fine =
+  let split = joins p trust least r rows slots fine in
+  let here = row-rises p r.who r.sights 0 None 0 0 None None split.0 split.3 in
+  let there = crew-rises p trust rows (r.who + 1) split.1 split.4 in
+  rw split.5 (omega (total-append (λ slot. or_zero slot.rise) split.0 split.1, here, there))
+
+pub entries-rises : (p : Period) (posts : List Post) → rises (entries p posts) ≡ total (λ post. post.amount) posts
+entries-rises _ [] = refl
+entries-rises p (post ∷ posts) = omega (entries-rises p posts)

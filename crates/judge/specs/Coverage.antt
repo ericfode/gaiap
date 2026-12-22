@@ -1,0 +1,125 @@
+from Rattle.judge.specs.History use Every, total
+from Rattle.judge.specs.Ranges use Holds, Ordered
+from Rattle.judge.types use Clash, Cover, Disputed, Item, Judged, Missing, Outcome, Range, Refused, Support, Within
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, ltb, min, not, pos, ℕ, ℤ, ⊤, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌,
+    ◌↔◌
+from RattleIntegers.Integer use ltb_ℤ, magnitude, negative_part, positive_part
+
+abbrev pub sized : (down : Bool) → ℤ → ℕ
+sized down amount = cond down (negative_part amount) (positive_part amount)
+
+abbrev pub size_at : (down : Bool) → Option ℤ → ℕ
+size_at _ None = 0
+size_at down (Some end) = sized down end
+
+abbrev pub size_below : (down : Bool) → Option ℤ → Option ℕ
+size_below _ None = None
+size_below down (Some end) = Some (sized down end)
+
+abbrev pub least_size : (down : Bool) → Range → ℕ
+least_size down range = size_at down (cond down range.high range.low)
+
+abbrev pub most_size : (down : Bool) → Range → Option ℕ
+most_size down range = size_below down (cond down range.low range.high)
+
+abbrev pub blank : Cover
+blank =
+    record {
+      verified = 0; contradicted = 0; bounded = 0; undetermined = 0; conflict = 0; unavailable = 0; left_out = 0
+    }
+
+abbrev pub split : (size least : ℕ) → (most : Option ℕ) → Cover
+split size least None =
+    record blank { verified = min size least; undetermined = size - min size least; left_out = least - size }
+split size least (Some most) =
+    record blank {
+      verified = min size least; contradicted = size - min size most; bounded = min size most - min size least; left_out = least - size
+    }
+
+abbrev pub cover_by : (down : Bool) → (size : ℕ) → Support → Cover
+cover_by down size (Within range) = split size (least_size down range) (most_size down range)
+cover_by _ size Disputed = record blank { conflict = size }
+cover_by _ size Missing = record blank { unavailable = size }
+
+abbrev pub capped : ℕ → ℕ
+capped amount = min amount (2 ^ 128 - 1)
+
+abbrev pub beside : Cover → Cover → Cover
+beside one other =
+    record {
+      verified = one.verified + other.verified; contradicted = one.contradicted + other.contradicted;
+      bounded = one.bounded + other.bounded; undetermined = one.undetermined + other.undetermined;
+      conflict = one.conflict + other.conflict; unavailable = one.unavailable + other.unavailable;
+      left_out = capped (one.left_out + other.left_out)
+    }
+
+abbrev pub if_beside : Cover → Option Cover → Option Cover
+if_beside _ None = None
+if_beside one (Some other) = Some (beside one other)
+
+abbrev pub covered : (down : Bool) → (left : ℕ) → List Item → Option Cover
+covered _ left [] = Some (record blank { undetermined = left })
+covered down left (item ∷ items) =
+    cond (ltb 0 (sized (not down) item.stated) || ltb left (sized down item.stated)) None
+        (if_beside (cover_by down (sized down item.stated) item.support) (covered down (left - sized down item.stated) items))
+
+abbrev pub parts : Cover → ℕ
+parts cover = cover.verified + cover.contradicted + cover.bounded + cover.undetermined + cover.conflict + cover.unavailable
+
+abbrev pub downward : ℤ → Bool
+downward line = ltb_ℤ line (pos 0)
+
+abbrev pub covered_line : (line : ℤ) → List Item → Option Cover
+covered_line line items = covered (downward line) (magnitude line) items
+
+abbrev pub RealPart : (down : Bool) → (size : ℕ) → Support → ℕ → Type 0
+RealPart down size (Within range) real = (amount : ℤ) × Holds range amount × (real ≡ min size (sized down amount))
+RealPart _ size Disputed real = real ≤ size
+RealPart _ size Missing real = real ≤ size
+
+abbrev pub Real : (down : Bool) → (left : ℕ) → List Item → ℕ → Type 0
+Real _ left [] real = real ≤ left
+Real down left (item ∷ items) real =
+    (here rest : ℕ) × RealPart down (sized down item.stated) item.support here
+      × Real down (left - sized down item.stated) items rest × (real ≡ here + rest)
+
+abbrev pub OmittedPart : (down : Bool) → (size : ℕ) → Support → ℕ → Type 0
+OmittedPart down size (Within range) omitted = (amount : ℤ) × Holds range amount × (omitted ≡ sized down amount - size)
+OmittedPart _ _ Disputed _ = ⊤
+OmittedPart _ _ Missing _ = ⊤
+
+abbrev pub Omitted : (down : Bool) → List Item → ℕ → Type 0
+Omitted _ [] _ = ⊤
+Omitted down (item ∷ items) omitted =
+    (here rest : ℕ) × OmittedPart down (sized down item.stated) item.support here × Omitted down items rest × (omitted ≡ here + rest)
+
+abbrev pub FineSupport : Support → Type 0
+FineSupport (Within range) = Ordered range.low range.high
+FineSupport Disputed = ⊤
+FineSupport Missing = ⊤
+
+abbrev pub Fine : Item → Type 0
+Fine item = FineSupport item.support
+
+abbrev pub Fitting : (down : Bool) → (left : ℕ) → List Item → Type 0
+Fitting down left items =
+    Every (λ item. sized (not down) item.stated ≡ 0) items × (total (λ item. sized down item.stated) items ≤ left)
+
+pub record Covers (down : Bool) (left : ℕ) (items : List Item) (cover : Cover) : Type 0 where
+  pub fitting : Fitting down left items
+  pub whole : parts cover ≡ left
+  pub real : (real : ℕ) → Real down left items real ↔ ((cover.verified ≤ real) × (real + cover.contradicted ≤ left))
+  pub omitted : (omitted : ℕ) → Omitted down items omitted → cover.left_out ≤ omitted
+  pub reached : cover.left_out < 2 ^ 128 - 1 → Omitted down items cover.left_out
+
+abbrev pub CoversLine : (line : ℤ) → List Item → Cover → Type 0
+CoversLine line items cover = Covers (downward line) (magnitude line) items cover
+
+abbrev pub FittingLine : (line : ℤ) → List Item → Type 0
+FittingLine line items = Fitting (downward line) (magnitude line) items
+
+abbrev pub support_of : Outcome → Support
+support_of (Judged found) = Within found.range
+support_of (Clash _) = Disputed
+support_of (Refused _) = Missing

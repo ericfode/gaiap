@@ -1,0 +1,152 @@
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, Listed
+from Rattle.judge.specs.Looks use Dated, Dating, all_apart, apart, gap, mark, stretched
+from Rattle.judge.specs.Theorems.Shown use Shown, Shows
+from Rattle.judge.specs.Theorems.Totals use every-map
+from Rattle.judge.types use Look, Looks, Row, Sight
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, refl, true, ℕ, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use subst, sym, ◌∙◌
+
+abbrev pub Seen : (stay : ℕ → Option ℕ) → Look → Type 0
+Seen stay look = (at : ℕ) × (look.sure ≤ at) × (at ≤ look.last) × (stay at ≡ look.since)
+
+abbrev pub JoinedIn : (since : ℕ) → List Look → Type 0
+JoinedIn _ [] = ⊥
+JoinedIn since (look ∷ looks) = (look.since ≡ Some since) ⊎ JoinedIn since looks
+
+pub told-or-not : (told : Option ℕ) → ((since : ℕ) × (told ≡ Some since)) ⊎ (told ≡ None)
+told-or-not None = inr refl
+told-or-not (Some since) = inl (since, refl)
+
+pub apart-parts : (first : ℕ) (look : Look) (looks : List Look) → apart first (look ∷ looks) ≡ true
+    → (first ≤ look.sure) × (look.sure ≤ look.last) × (apart (look.last + gap look looks) looks ≡ true)
+apart-parts first look looks order = (grind order, grind order, grind order)
+
+pub gap-some : (look : Look) (looks : List Look) → 1 ≤ gap look looks
+gap-some _ [] = omega
+gap-some look (next ∷ _) = go (stretched look || stretched next)
+  where
+    go : (wide : Bool) → 1 ≤ cond wide 2 1
+    go true = omega
+    go false = omega
+
+pub mark-within : (sure last : ℕ) (since : Option ℕ) → sure ≤ last → (sure ≤ mark sure last since) × (mark sure last since ≤ last)
+mark-within sure last None order = (omega, order)
+mark-within sure last (Some since) order = (grind order, grind order)
+
+pub mark-seen : (stay : ℕ → Option ℕ) (sure last moment : ℕ) (since : Option ℕ) → Coherent stay → sure ≤ moment → moment ≤ last
+    → stay moment ≡ since → (mark sure last since ≤ moment) × (stay (mark sure last since) ≡ since ⊎ (since ≡ None))
+mark-seen stay sure last moment None _ low _ _ = (low, inr refl)
+mark-seen stay sure last moment (Some since) coherent low high here =
+  let all = coherent moment since here in
+  let before : mark sure last (Some since) ≤ moment = grind (all.0, low, high) in
+  let after : since ≤ mark sure last (Some since) = grind (all.0, high) in
+  (before, inl (all.1 (mark sure last (Some since)) after before))
+
+abbrev pub Enrolled : (first : ℕ) → List Look → (stay : ℕ → Option ℕ) → Type 0
+Enrolled first looks stay = (at since : ℕ) → stay at ≡ Some since → (since < first) ⊎ JoinedIn since looks
+
+pub joined-later : (stay : ℕ → Option ℕ) (looks : List Look) (first since : ℕ) → apart first looks ≡ true
+    → Every (Seen stay) looks → JoinedIn since looks → (then : ℕ) × (first ≤ then) × (stay then ≡ Some since)
+joined-later _ [] _ _ _ _ joined = absurd joined
+joined-later stay (look ∷ looks) first since order ((at, low, _, is), rest) joined =
+  let split = apart-parts first look looks order in
+  elim joined [
+      inl here ↦ (at, omega (split.0, low), is ∙ here)
+    | inr there ↦
+        let (then, after, same) = joined-later stay looks (look.last + gap look looks) since split.2 rest there in
+        (then, omega (after, split.0, split.1), same)
+  ]
+
+pub enrolled-next : (stay : ℕ → Option ℕ) (look : Look) (looks : List Look) (first : ℕ) → Coherent stay
+    → Seen stay look → first ≤ look.sure → Enrolled first (look ∷ looks) stay → Enrolled (look.last + gap look looks) looks stay
+enrolled-next stay look looks first coherent (now, low, high, same) order enrolled at since is =
+  elim (enrolled at since is) [
+      inl early ↦ inl (omega (early, order, low, high))
+    | inr joined ↦ elim joined [
+          inl here ↦ inl (omega ((coherent now since (same ∙ here)).0, high, gap-some look looks))
+        | inr there ↦ inr there
+      ]
+  ]
+
+pub dating-seen : (metric who : ℕ) (history : History) (looks : List Look) (sights : List Sight) → Dating looks sights
+    → Every (Shows metric who history) sights → Every (Seen (history.member who)) looks
+dating-seen _ _ _ [] [] _ _ = tt
+dating-seen _ _ _ [] (_ ∷ _) none _ = absurd none
+dating-seen _ _ _ (_ ∷ _) [] none _ = absurd none
+dating-seen metric who history (look ∷ looks) (sight ∷ sights) (low, high, _, same, rest) (here, more) =
+    ((sight.at, low, high, here.0 ∙ same), dating-seen metric who history looks sights rest more)
+
+pub dated-seen : (metric : ℕ) (history : History) (pilots : List Looks) (rows : List Row) → Dated pilots rows → Shown metric history rows
+    → Every (λ pilot. Every (Seen (history.member pilot.who)) pilot.looks) pilots
+dated-seen _ _ [] _ _ _ = tt
+dated-seen _ _ (_ ∷ _) [] none _ = absurd none
+dated-seen metric history (pilot ∷ pilots) (row ∷ rows) (same, dating, dated) (here, rest) =
+    (dating-seen metric pilot.who history pilot.looks row.sights dating
+         (subst (λ who. Every (Shows metric who history) row.sights) same here),
+     dated-seen metric history pilots rows dated rest)
+
+pub dating-joined : (looks : List Look) (sights : List Sight) (since : ℕ) → Dating looks sights → Joined since sights → JoinedIn since looks
+dating-joined _ [] _ _ none = absurd none
+dating-joined [] (_ ∷ _) _ none _ = absurd none
+dating-joined (_ ∷ looks) (_ ∷ sights) since (_, _, _, same, rest) joined = elim joined [
+    inl here ↦ inl (sym same ∙ here)
+  | inr there ↦ inr (dating-joined looks sights since rest there)
+]
+
+abbrev pub looks_of : List Looks → (who : ℕ) → List Look
+looks_of [] _ = []
+looks_of (pilot ∷ pilots) who = cond (eqb pilot.who who) pilot.looks (looks_of pilots who)
+
+pub each-of : {Holds : (who : ℕ) → Look → Type 0} (pilots : List Looks) (who : ℕ) → Every (λ pilot. Every (Holds pilot.who) pilot.looks) pilots
+    → Every (Holds who) (looks_of pilots who)
+each-of [] _ _ = tt
+each-of {Holds} (pilot ∷ pilots) who (here, rest) =
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [
+      inl same ↦
+        let is : looks_of (pilot ∷ pilots) who ≡ pilot.looks = grind same in
+        rw is (subst (λ person. Every (Holds person) pilot.looks) same here)
+    | inr other ↦
+        let is : looks_of (pilot ∷ pilots) who ≡ looks_of pilots who = grind other in
+        rw is (each-of pilots who rest)
+  ]
+
+pub apart-of : (pilots : List Looks) (least who : ℕ) → all_apart least pilots ≡ true → apart 0 (looks_of pilots who) ≡ true
+apart-of [] _ _ _ = refl
+apart-of (pilot ∷ pilots) least who order =
+  let split : (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  let cases : (pilot.who ≡ who) ⊎ (pilot.who ≢ who) = omega in
+  elim cases [
+      inl same ↦ grind (same, split.0)
+    | inr other ↦ grind (other, apart-of pilots (pilot.who + 1) who split.1)
+  ]
+
+pub looks-own : (pilots : List Looks) (least : ℕ) → all_apart least pilots ≡ true
+    → Every (λ pilot. (least ≤ pilot.who) × (looks_of pilots pilot.who ≡ pilot.looks)) pilots
+looks-own [] _ _ = tt
+looks-own (pilot ∷ pilots) least order =
+  let split : (least ≤ pilot.who) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  ((split.0, grind),
+   every-map pilots (looks-own pilots (pilot.who + 1) split.1) (λ other both.
+     let apart : pilot.who ≢ other.who = omega both.0 in
+     let is : looks_of (pilot ∷ pilots) other.who ≡ looks_of pilots other.who = grind apart in
+     (omega (both.0, split.0), is ∙ both.1)))
+
+pub listed-own : (pilots : List Looks) (rows : List Row) (least who since : ℕ) → all_apart least pilots ≡ true → Dated pilots rows
+    → Listed who since rows → (least ≤ who) × JoinedIn since (looks_of pilots who)
+listed-own _ [] _ _ _ _ _ found = absurd found
+listed-own [] (_ ∷ _) _ _ _ _ none _ = absurd none
+listed-own (pilot ∷ pilots) (row ∷ rows) least who since order (named, dating, dated) found =
+  let split : (least ≤ pilot.who) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order) in
+  elim found [
+      inl (same, joined) ↦
+        let own : pilot.who ≡ who = sym named ∙ same in
+        let is : pilot.looks ≡ looks_of (pilot ∷ pilots) who = grind own in
+        (omega (own, split.0), subst (JoinedIn since) is (dating-joined pilot.looks row.sights since dating joined))
+    | inr there ↦
+        let rest = listed-own pilots rows (pilot.who + 1) who since split.1 dated there in
+        let apart : pilot.who ≢ who = omega rest.0 in
+        let is : looks_of pilots who ≡ looks_of (pilot ∷ pilots) who = grind apart in
+        (omega (rest.0, split.0), subst (JoinedIn since) is rest.1)
+  ]

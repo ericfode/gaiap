@@ -1,0 +1,77 @@
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Verdicts use Agreeing, Differing, Exact, Means
+from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
+from RattleGenerated.Prelude use refl, ℤ, ◌≡◌
+from std.Path use subst, sym, ◌∙◌
+
+pub agreeing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
+    → Agreeing (Holds range) (λ amount. amount) says → Agreeing Fits claim says
+agreeing-moved Fits claim range says exact (amount, inside, agrees) =
+  let there = exact.1 amount inside in (there.0, there.1, rw there.2 agrees)
+
+pub differing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
+    → Differing (Holds range) (λ amount. amount) says → Differing Fits claim says
+differing-moved Fits claim range says exact (amount, inside, differs) =
+  let there = exact.1 amount inside in (there.0, there.1, rw there.2 differs)
+
+pub means-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range before says : Range) (verdict : Verdict)
+    → Exact Fits claim range → Means (Holds range) (λ amount. amount) before says verdict → Means Fits claim before says verdict
+means-moved Fits claim range before says Verified exact (agrees, forced) =
+    (agreeing-moved Fits claim range says exact agrees, λ history fits. forced (claim history) (exact.0 history fits))
+means-moved Fits claim range before says Contradicted exact (differs, never) =
+    (differing-moved Fits claim range says exact differs, λ history fits. never (claim history) (exact.0 history fits))
+means-moved Fits claim range before says Bounded exact (agrees, differs, (amount, possible, out)) =
+    (agreeing-moved Fits claim range says exact agrees, differing-moved Fits claim range says exact differs,
+     (amount, possible, λ history fits is. out (claim history) (exact.0 history fits) is))
+means-moved Fits claim range before says Undetermined exact (agrees, differs, silent) =
+    (agreeing-moved Fits claim range says exact agrees, differing-moved Fits claim range says exact differs,
+     λ amount possible.
+       let same = silent amount possible in
+       let there = exact.1 same.0 same.1 in
+       (there.0, there.1, there.2 ∙ same.2))
+means-moved Fits claim range before says Conflict exact nothing = λ history fits. nothing (claim history) (exact.0 history fits)
+
+pub means-back : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range before says : Range) (verdict : Verdict)
+    → Exact Fits claim range → Means Fits claim before says verdict → Means (Holds range) (λ amount. amount) before says verdict
+means-back Fits claim range before says Verified exact ((one, fits, agrees), forced) =
+    ((claim one, exact.0 one fits, agrees), λ amount inside. let there = exact.1 amount inside in subst (Holds says) there.2 (forced there.0 there.1))
+means-back Fits claim range before says Contradicted exact ((one, fits, differs), never) =
+    ((claim one, exact.0 one fits, differs),
+     λ amount inside holds. let there = exact.1 amount inside in never there.0 there.1 (subst (Holds says) (sym there.2) holds))
+means-back Fits claim range before says Bounded exact ((one, fits, agrees), (other, still, differs), (amount, possible, out)) =
+    ((claim one, exact.0 one fits, agrees), (claim other, exact.0 other still, differs),
+     (amount, possible, λ found inside is. let there = exact.1 found inside in out there.0 there.1 (there.2 ∙ is)))
+means-back Fits claim range before says Undetermined exact ((one, fits, agrees), (other, still, differs), silent) =
+    ((claim one, exact.0 one fits, agrees), (claim other, exact.0 other still, differs),
+     λ amount possible. let there = silent amount possible in (amount, subst (Holds range) there.2 (exact.0 there.0 there.1), refl))
+means-back Fits claim range before says Conflict exact nothing = λ amount inside. let there = exact.1 amount inside in nothing there.0 there.1
+
+pub means-one : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (before says : Range) (one other : Verdict)
+    → Means Fits claim before says one → Means Fits claim before says other → one ≡ other
+means-one _ _ _ _ Verified Verified _ _ = refl
+means-one _ _ _ _ Contradicted Contradicted _ _ = refl
+means-one _ _ _ _ Bounded Bounded _ _ = refl
+means-one _ _ _ _ Undetermined Undetermined _ _ = refl
+means-one _ _ _ _ Conflict Conflict _ _ = refl
+means-one _ _ _ _ Verified Contradicted (agrees, _) (_, never) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Verified Bounded (_, forced) (_, differs, _) = absurd (differs.2 (forced differs.0 differs.1))
+means-one _ _ _ _ Verified Undetermined (_, forced) (_, differs, _) = absurd (differs.2 (forced differs.0 differs.1))
+means-one _ _ _ _ Verified Conflict (agrees, _) nothing = absurd (nothing agrees.0 agrees.1)
+means-one _ _ _ _ Contradicted Verified (_, never) (agrees, _) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Contradicted Bounded (_, never) (agrees, _, _) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Contradicted Undetermined (_, never) (agrees, _, _) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Contradicted Conflict (differs, _) nothing = absurd (nothing differs.0 differs.1)
+means-one _ _ _ _ Bounded Verified (_, differs, _) (_, forced) = absurd (differs.2 (forced differs.0 differs.1))
+means-one _ _ _ _ Bounded Contradicted (agrees, _, _) (_, never) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Bounded Undetermined (_, _, out) (_, _, silent) =
+  let there = silent out.0 out.1 in absurd (out.2 there.0 there.1 there.2)
+means-one _ _ _ _ Bounded Conflict (agrees, _, _) nothing = absurd (nothing agrees.0 agrees.1)
+means-one _ _ _ _ Undetermined Verified (_, differs, _) (_, forced) = absurd (differs.2 (forced differs.0 differs.1))
+means-one _ _ _ _ Undetermined Contradicted (agrees, _, _) (_, never) = absurd (never agrees.0 agrees.1 agrees.2)
+means-one _ _ _ _ Undetermined Bounded (_, _, silent) (_, _, out) =
+  let there = silent out.0 out.1 in absurd (out.2 there.0 there.1 there.2)
+means-one _ _ _ _ Undetermined Conflict (agrees, _, _) nothing = absurd (nothing agrees.0 agrees.1)
+means-one _ _ _ _ Conflict Verified nothing (agrees, _) = absurd (nothing agrees.0 agrees.1)
+means-one _ _ _ _ Conflict Contradicted nothing (differs, _) = absurd (nothing differs.0 differs.1)
+means-one _ _ _ _ Conflict Bounded nothing (agrees, _, _) = absurd (nothing agrees.0 agrees.1)
+means-one _ _ _ _ Conflict Undetermined nothing (agrees, _, _) = absurd (nothing agrees.0 agrees.1)

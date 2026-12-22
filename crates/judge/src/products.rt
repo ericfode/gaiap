@@ -1,0 +1,67 @@
+use crate::{Flaw, Post, Range};
+
+impl Post {
+    pub fn sale(who: u64, at: u64, quantity: u64, price: u64, total: Option<u64>) -> Result<Post, Flaw>
+        ensures ok { (post : _) → result ≡ Ok post → (post.who ≡ who) × (post.at ≡ at) × (post.amount ≡ quantity * price) × specs.ShowsTotal total (quantity * price) }
+        ensures err { (flaw : _) → result ≡ Err flaw → specs.Misfit flaw total (quantity * price) }
+    {
+        let amount = quantity as u128 * price as u128;
+        if let Some(total) = total {
+            if total as u128 != amount {
+                return Err(Flaw::Disagree);
+            }
+        }
+        if amount > u64::MAX as u128 {
+            return Err(Flaw::TooLarge);
+        }
+        Ok(Post { who, at, amount: amount as u64 })
+    }
+}
+
+fn fewest(low: i128, price: u64) -> i128
+    requires { (0 < price) × specs.Small (Some low) }
+    ensures value { result ≡ pos (specs.fewest low price) }
+    ensures small { specs.Small (Some result) }
+{
+    if low <= 0 { 0 } else { ((low as u128 - 1) / price as u128 + 1) as i128 }
+}
+
+fn most(high: i128, price: u64) -> i128
+    requires { (0 < price) × (pos 0 ≤ℤ high) × specs.Small (Some high) }
+    ensures value { result ≡ pos (specs.most_units high price) }
+    ensures small { specs.Small (Some result) }
+{
+    (high as u128 / price as u128) as i128
+}
+
+impl Range {
+    pub fn per(self, price: u64) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → (count : ℕ) → specs.Holds range (pos count) ↔ specs.Holds self (pos (count * price)) }
+        ensures none { result ≡ None → (count : ℕ) → ¬ specs.Holds self (pos (count * price)) }
+    {
+        if price == 0 {
+            return if self.holds(0) { Some(Range::natural()) } else { None };
+        }
+        let low = match self.low { None => 0, Some(low) => fewest(low, price) };
+        let high = match self.high {
+            None => None,
+            Some(high) => {
+                if high < 0 {
+                    return None;
+                }
+                Some(most(high, price))
+            }
+        };
+        Range::between(Some(low), high)
+    }
+
+    pub fn times(self, price: u64) -> Option<Range>
+        ensures sound { (range : _) → result ≡ Some range → (count : ℕ) → specs.Holds self (pos count) → specs.Holds range (pos (count * price)) }
+        ensures exact { (range : _) → result ≡ Some range → 0 < price → (count : ℕ) → specs.Holds range (pos (count * price)) → specs.Holds self (pos count) }
+        ensures none { result ≡ None → ¬ (specs.Small (specs.scaled self.low price) × specs.Small (specs.scaled self.high price)) }
+    {
+        let low = match self.low { None => None, Some(low) => Some(low.checked_mul(price as i128)?) };
+        let high = match self.high { None => None, Some(high) => Some(high.checked_mul(price as i128)?) };
+        Range::between(low, high)
+    }
+}

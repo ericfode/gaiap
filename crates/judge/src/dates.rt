@@ -1,0 +1,98 @@
+use crate::{Evidence, Files, Look, Looks, Period, Post, Posted, Row, Sight};
+
+impl Period {
+    fn date(self, high: bool, first: u64, last: u64) -> u64
+        ensures { result ≡ specs.date self high first last }
+    {
+        let (after, until, slack) = (self.after as u128, self.until as u128, self.slack as u128);
+        let (one, two) = (first as u128, last as u128);
+        if !high {
+            return if after + slack <= one && until < two + slack { last } else { first };
+        }
+        if after + 2 <= one + slack {
+            first
+        } else if after + 2 <= two + slack {
+            (after + 2 - slack) as u64
+        } else {
+            last
+        }
+    }
+}
+
+impl Looks {
+    fn is_stretched(&self) -> bool
+        ensures { result ≡ specs.any specs.stretched self.now.looks }
+    {
+        for look in &self.looks {
+            if look.is_stretched() {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn dates(&self, period: Period, high: bool) -> Vec<Sight>
+        ensures { result ≡ specs.dates period high self.now.looks }
+    {
+        let mut out = Vec::new();
+        let mut rest: &[Look] = &self.looks;
+        while let [look, after @ ..] = rest {
+            let later = match after { [next, ..] => next.since, [] => None };
+            out.push(Sight { at: period.date(high, look.begins(), look.ends(later)), count: look.count, since: look.since });
+            rest = after;
+        }
+        out
+    }
+}
+
+fn has_stretch(pilots: &[Looks]) -> bool
+    ensures { result ≡ specs.has_stretch pilots.now }
+{
+    for pilot in pilots {
+        if pilot.is_stretched() {
+            return true;
+        }
+    }
+    false
+}
+
+fn copied(posts: &[Post]) -> Vec<Post>
+    ensures { result ≡ posts.now }
+{
+    let mut out = Vec::new();
+    for &post in posts {
+        out.push(post);
+    }
+    out
+}
+
+impl Files {
+    pub(crate) fn period(&self) -> Period
+        ensures { result ≡ specs.period_of self.now }
+    {
+        let Period { after, until, slack } = self.period;
+        let short = slack == 0 && until as u128 <= after as u128 + 2;
+        Period { after, until, slack: if short && has_stretch(&self.pilots) { 1 } else { slack } }
+    }
+
+    pub(crate) fn rows(&self, high: bool) -> Vec<Row>
+        ensures { result ≡ specs.side (specs.period_of self.now) high self.now.pilots }
+    {
+        let period = self.period();
+        let mut out = Vec::new();
+        for pilot in &self.pilots {
+            out.push(Row { who: pilot.who, sights: pilot.dates(period, high) });
+        }
+        out
+    }
+
+    pub fn dated(&self, high: bool) -> Evidence
+        ensures { result ≡ specs.dated self.now high }
+    {
+        let mut lists = Vec::new();
+        for list in &self.lists {
+            lists.push(Posted { metric: list.metric, trust: list.trust, posts: copied(&list.posts) });
+        }
+        Evidence { metric: self.metric, period: self.period(), trust: self.trust, rows: self.rows(high), lists }
+    }
+}

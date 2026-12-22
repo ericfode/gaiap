@@ -1,0 +1,118 @@
+from Rattle.judge.specs.History use Every, History, counter
+from Rattle.judge.specs.Looks use shown
+from Rattle.judge.specs.Merge use agree, either, fused, if_fused, merged, onto, sooner
+from Rattle.judge.specs.Narrow use Moments
+from Rattle.judge.specs.Slots use same
+from Rattle.judge.specs.Theorems.Shown use Shows
+from Rattle.judge.types use Look, Trouble
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, false, refl, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌↔◌
+from std.List use append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub onto-nil : (rest : Result (List Look) Trouble) → onto [] rest ≡ rest
+onto-nil (Ok _) = refl
+onto-nil (Err _) = refl
+
+pub onto-onto : (one two : List Look) (rest : Result (List Look) Trouble) → onto (one ++ two) rest ≡ onto one (onto two rest)
+onto-onto one two (Ok more) = ap Ok (append_assoc one two more)
+onto-onto _ _ (Err _) = refl
+
+pub merged-nil : (who : ℕ) (one : List Look) → merged who one [] ≡ Ok one
+merged-nil _ [] = refl
+merged-nil _ (_ ∷ _) = refl
+
+pub same-is : (one other : Option ℕ) → same one other ≡ true → one ≡ other
+same-is None None _ = refl
+same-is (Some one) (Some other) is = ap Some (grind is)
+same-is None (Some _) is = absurd (grind is)
+same-is (Some _) None is = absurd (grind is)
+
+pub same-refl : (one : Option ℕ) → same one one ≡ true
+same-refl None = refl
+same-refl (Some one) = grind
+
+abbrev pub Counts : (now : ℕ) → Option ℕ → Type 0
+Counts now told = (count : ℕ) → told ≡ Some count → now ≡ count
+
+pub either-means : (one other : Option ℕ) (now : ℕ) → agree one other ≡ true → Counts now (either one other) ↔ (Counts now one × Counts now other)
+either-means None _ _ _ = ((λ all. (λ _ none. absurd (grind none), all)), λ both. both.1)
+either-means (Some _) None _ _ = ((λ all. (all, λ _ none. absurd (grind none))), λ both. both.0)
+either-means (Some one) (Some other) now agrees =
+  let equal : one ≡ other = grind agrees in
+  ((λ all. (all, λ count is. all count (grind (is, equal)))), λ both. both.0)
+
+pub counts-agree : (one other : Option ℕ) (now : ℕ) → Counts now one → Counts now other → agree one other ≡ true
+counts-agree None _ _ _ _ = refl
+counts-agree (Some _) None _ _ _ = refl
+counts-agree (Some one) (Some other) now first second = grind (first one refl, second other refl)
+
+abbrev pub Timed : (metric who : ℕ) → History → Moments → List Look → Type 0
+Timed metric who history moment looks = Every (λ look. Shows metric who history (shown look (moment look.sure look.last))) looks
+
+abbrev pub Joins : (metric who : ℕ) → History → Moments → (one other : List Look) → Result (List Look) Trouble → Type 0
+Joins metric who history moment one other (Ok all) =
+    Timed metric who history moment all ↔ (Timed metric who history moment one × Timed metric who history moment other)
+Joins metric who history moment one other (Err _) = Timed metric who history moment one → Timed metric who history moment other → ⊥
+
+pub left-first : (metric who : ℕ) (history : History) (moment : Moments) (look : Look) (one other : List Look) (rest : Result (List Look) Trouble)
+    → Joins metric who history moment one other rest → Joins metric who history moment (look ∷ one) other (onto [ look ] rest)
+left-first _ _ _ _ _ _ _ (Ok _) joins =
+    ((λ all. let both = joins.0 all.1 in ((all.0, both.0), both.1)), λ both. (both.0.0, joins.1 (both.0.1, both.1)))
+left-first _ _ _ _ _ _ _ (Err _) clash = λ first second. clash first.1 second
+
+pub right-first : (metric who : ℕ) (history : History) (moment : Moments) (look : Look) (one other : List Look) (rest : Result (List Look) Trouble)
+    → Joins metric who history moment one other rest → Joins metric who history moment one (look ∷ other) (onto [ look ] rest)
+right-first _ _ _ _ _ _ _ (Ok _) joins =
+    ((λ all. let both = joins.0 all.1 in (both.0, (all.0, both.1))), λ both. (both.1.0, joins.1 (both.0, both.1.1)))
+right-first _ _ _ _ _ _ _ (Err _) clash = λ first second. clash first second.1
+
+pub both-first : (metric who : ℕ) (history : History) (moment : Moments) (x y : Look) (one other : List Look)
+    → moment y.sure y.last ≡ moment x.sure x.last → (found : Option Look) → fused x y ≡ found → (rest : Result (List Look) Trouble)
+    → Joins metric who history moment one other rest → Joins metric who history moment (x ∷ one) (y ∷ other) (if_fused who x.sure found rest)
+both-first metric who history moment x y _ _ at None is _ _ = λ first second.
+  let now = moment x.sure x.last in
+  let there = subst (λ when. Shows metric who history (shown y when)) at second.0 in
+  let counts = counts-agree x.count y.count (counter metric who now history) first.0.1 there.1 in
+  let equal : x.since ≡ y.since = sym first.0.0 ∙ there.0 in
+  let sinces : same x.since y.since ≡ true = ap (same x.since) (sym equal) ∙ same-refl x.since in
+  grind (is, counts, sinces)
+both-first _ _ _ _ _ _ _ _ _ (Some _) _ (Err _) clash = λ first second. clash first.1 second.1
+both-first metric who history moment x y _ _ at (Some both) is (Ok _) joins =
+  let now = moment x.sure x.last in
+  let sinces : same x.since y.since ≡ true = grind is in
+  let agrees : agree x.count y.count ≡ true = grind is in
+  let made : record x { count = either x.count y.count } ≡ both = grind (is, sinces, agrees) in
+  let counts = either-means x.count y.count (counter metric who now history) agrees in
+  let equal = same-is x.since y.since sinces in
+  let whole = λ (look : Look). Shows metric who history (shown look (moment look.sure look.last)) in
+  ((λ all.
+      let here = subst whole (sym made) all.0 in
+      let parts = counts.0 here.1 in
+      let rest = joins.0 all.1 in
+      let there = subst (λ when. Shows metric who history (shown y when)) (sym at) (here.0 ∙ equal, parts.1) in
+      (((here.0, parts.0), rest.0), (there, rest.1))),
+   λ both_seen.
+     let there = subst (λ when. Shows metric who history (shown y when)) at both_seen.1.0 in
+     (subst whole made (both_seen.0.0.0, counts.1 (both_seen.0.0.1, there.1)), joins.1 (both_seen.0.1, both_seen.1.1)))
+
+pub merge-means : (metric who : ℕ) (history : History) (moment : Moments) (one other : List Look)
+    → Joins metric who history moment one other (merged who one other)
+merge-means _ _ _ _ [] _ = ((λ all. (tt, all)), λ both. both.1)
+merge-means _ _ _ _ (_ ∷ _) [] = ((λ all. (all, tt)), λ both. both.0)
+merge-means metric who history moment (x ∷ xs) (y ∷ ys) =
+    go (sooner x y) (sooner y x) refl refl (merge-means metric who history moment xs (y ∷ ys))
+        (merge-means metric who history moment (x ∷ xs) ys) (merge-means metric who history moment xs ys)
+  where
+    go : (less more : Bool) → sooner x y ≡ less → sooner y x ≡ more
+        → Joins metric who history moment xs (y ∷ ys) (merged who xs (y ∷ ys)) → Joins metric who history moment (x ∷ xs) ys (merged who (x ∷ xs) ys)
+        → Joins metric who history moment xs ys (merged who xs ys)
+        → Joins metric who history moment (x ∷ xs) (y ∷ ys)
+            (cond less (onto [ x ] (merged who xs (y ∷ ys)))
+                (cond more (onto [ y ] (merged who (x ∷ xs) ys)) (if_fused who x.sure (fused x y) (merged who xs ys))))
+    go true _ _ _ first _ _ = left-first metric who history moment x xs (y ∷ ys) (merged who xs (y ∷ ys)) first
+    go false true _ _ _ second _ = right-first metric who history moment y (x ∷ xs) ys (merged who (x ∷ xs) ys) second
+    go false false one two _ _ third =
+      let equal : (y.sure ≡ x.sure) × (y.last ≡ x.last) = (grind (one, two), grind (one, two)) in
+      let at : moment y.sure y.last ≡ moment x.sure x.last = ap (λ sure. moment sure y.last) equal.0 ∙ ap (moment x.sure) equal.1 in
+      both-first metric who history moment x y xs ys at (fused x y) refl (merged who xs ys) third

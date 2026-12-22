@@ -1,0 +1,31 @@
+from Rattle.judge.specs.Ranges use anything, natural
+from Rattle.judge.types use Cash, Claim, Control, Custody, Debt, Gaps, Kind, Profit, Range, Unexplained
+from RattleGenerated.Prelude use None, Option, Some, pos, ℤ, ◌-ℤ◌
+
+abbrev pub plain : Range → Claim
+plain says = record { private = None; before = natural; says = says }
+
+abbrev pub yes_or_no : Range
+yes_or_no = record { low = Some (pos 0); high = Some (pos 1) }
+
+abbrev pub possible : Kind → Range
+possible Profit = anything
+possible Cash = natural
+possible Debt = natural
+possible Custody = natural
+possible Gaps = natural
+possible Control = yes_or_no
+possible Unexplained = natural
+
+abbrev pub hidden : Kind → Range → Claim
+hidden kind says = record { private = Some (record { kind = kind; within = anything }); before = possible kind; says = says }
+
+abbrev pub flipped : Option ℤ → Option ℤ
+flipped None = None
+flipped (Some end) = Some (pos 0 -ℤ end)
+
+abbrev pub negated : Range → Range
+negated range = record { low = flipped range.high; high = flipped range.low }
+
+abbrev pub net : (costs says : Range) → Claim
+net costs says = record { private = Some (record { kind = Profit; within = negated costs }); before = anything; says = says }
