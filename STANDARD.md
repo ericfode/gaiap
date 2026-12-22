@@ -2321,7 +2321,7 @@ flowchart TD
 10. An entry without a time belongs to another period, or it happened at some moment between the start of what is judged and the moment when it was seen. For an order that start is its beginning, not that of the period ([607] (8)). The worst and the best answer of all these cases are its two ends. It is enough to try three things: leave the entry out, put it at the start, and put it after each entry that changes its pools or deals with its party. Of two moments with the same answer the earlier counts.
 11. Several open items can do together what none does alone, so (4) goes in rounds, as the second chart shows. Do it twice: start from the books with every open entry in them, one without a time at the start, and from the books with none. Once all that hurt the answer are turned, look at every item again. Every answer on the way counts, also those with a single item turned. Never add up what each of them changes. The best end is found the same way.
 12. Under each open verdict list the items that could change it, the one that moves it furthest first, each with what would settle it and whom to ask. What can no longer change the verdict needs no search.
-13. A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)).
+13. A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%

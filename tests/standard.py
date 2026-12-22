@@ -2874,7 +2874,7 @@ class Examples(Text):
                  f"A program that turns only {turned} of them keeps {10 + left} plates for 100 + {left} × {exact(each)} = {cr(held)} cr. "
                  f"Ten cost 10 × {cr(held)} ÷ {10 + left} = {exact(brings - early)} cr, and 50 − {exact(brings - early)} = +{exact(early)} cr would look certain. "
                  f"The true end is {up(true // 100)} cr. So it names the {left} entries that it left out. It knows no end for them, and the verdict is unknown.",
-                 "A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)).")
+                 "A program that cannot try all of this names the entries that it left out, and takes an end for them that holds in any case. If it knows none, that side has no limit ((3)). Where two reports differ for that reason, both show the wider end ([801]).")
 
     def test_805_a_typed_sale_in_front_of_a_real_one(self):
         cost, real, back, typed = 80, 200, 250, 250
