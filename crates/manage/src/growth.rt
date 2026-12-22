@@ -54,7 +54,12 @@ pub fn told(wheel: &J, turn: &str) -> Vec<String> {
 fn added(now: &J) -> Option<String> {
     let whole = number(now, "putIn.amount").filter(|amount| *amount > 0)?;
     let rows: Vec<&J> = rows(now, "putIn.rows").iter().filter(|row| number(row, "amount").unwrap_or(0) > 0).collect();
-    let named: Vec<String> = rows.iter().map(|row| match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) => a(ship) }).collect();
+    let count = |ship: &str| rows.iter().filter(|row| !word(row, "lot").is_empty() && word(row, "item") == ship).count() as u64;
+    let mut named: Vec<String> = Vec::new();
+    for row in &rows {
+        let name = match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) if count(ship) == 1 => a(ship), (_, ship) => some(ship, count(ship)) };
+        if !named.contains(&name) { named.push(name); }
+    }
     if named.len() <= 3 && !named.is_empty() { return Some(format!("{} went into {}.", credits(whole), listed(&named))); }
     let sum = |goods: bool| rows.iter().filter(|row| (word(row, "lot").is_empty() && !word(row, "item").is_empty()) == goods).filter_map(|row| number(row, "amount")).sum::<i128>();
     Some(match (sum(false), sum(true)) {
@@ -94,10 +99,12 @@ fn holds(hold: &J) -> Option<String> {
         "goods" => {
             let goods = many(item, 2);
             let (holds, it) = if goods == many(item, 1) { ("holds", "it") } else { ("hold", "them") };
-            Some(match (number(hold, "each"), number(hold, "gets")) {
-                (Some(each), Some(gets)) => format!("{} {holds} you back: you paid {} each {place} and can get {it} for {}.", title(&goods), credits(each), credits(gets)),
-                _ => format!("{} {holds} you back: nobody gives more of {it} {place}.", title(&goods)),
-            })
+            let because = match (number(hold, "each"), number(hold, "gets")) {
+                (Some(each), Some(gets)) if word(hold, "side") == "bid" => format!("{}. It pays {} each, and you can get {it} for {}", waits(), credits(each), credits(gets)),
+                (Some(each), Some(gets)) => format!("you paid {} each {place} and can get {it} for {}", credits(each), credits(gets)),
+                _ => format!("{}, and nobody gives more of {it}", waits()),
+            };
+            Some(format!("{} {holds} you back: {because}.", title(&goods)))
         }
         "credits" => Some(format!("Credits hold you back: {}, and your purse is at its reserve.", waits())),
         "places" => Some(format!("{} holds you back: it gives no more, and {}.", title(&word(hold, "way").replace(':', " ")), waits())),
@@ -109,10 +116,10 @@ fn holds(hold: &J) -> Option<String> {
 fn target(wheel: &J, turn: &str, left: i128) -> Option<String> {
     let target = wheel.get("target")?;
     let (price, saved, missing) = (number(target, "price")?, number(target, "saved")?, number(target, "missing")?);
-    let what = format!("{} costs {}, and {} of it is saved.", word(target, "title"), credits(price), if saved == 0 { "nothing".to_string() } else { credits(saved) });
+    let what = format!("{} costs {}, and {}.", word(target, "title"), credits(price), match saved { 0 => "nothing of it is saved".to_string(), saved if saved > 0 => format!("{} of it is saved", credits(saved)), lacks => format!("your reserve still lacks {}", credits(-lacks)) });
     Some(match number(target, "turnsLeft").filter(|_| left > 0) {
         _ if missing <= 0 => format!("{} costs {}, and you have saved enough.", word(target, "title"), credits(price)),
-        Some(parts) => { let turns = (parts + WHOLE - 1) / WHOLE; format!("{what} The rest takes {} more {turn}{} like this one, if nothing else is bought.", units(turns as u64), if turns == 1 { "" } else { "s" }) }
+        Some(parts) => { let turns = (parts + WHOLE - 1) / WHOLE; format!("{what} {} {} more {turn}{} like this one, if nothing else is bought.", if saved < 0 { "Both take" } else { "The rest takes" }, units(turns as u64), if turns == 1 { "" } else { "s" }) }
         None => what,
     })
 }

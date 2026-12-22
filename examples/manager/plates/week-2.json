@@ -296,7 +296,7 @@
     "more":{"amount":"50000","hours":"35000","use":"15000","prices":"0","spared":"0","growth":"50000"},
     "payback":"14000",
     "forecast":null,
-    "holdsBack":{"by":"goods","item":"ore","place":"foundry","units":"200","each":"200","gets":"100","way":"mine-ore","ship":"hauler","idle":"0"},
+    "holdsBack":{"by":"goods","side":"ask","item":"ore","place":"foundry","units":"200","each":"200","gets":"100","way":"mine-ore","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"20000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}

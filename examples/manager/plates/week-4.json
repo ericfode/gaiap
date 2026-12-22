@@ -312,7 +312,7 @@
     "more":{"amount":"0","hours":"0","use":"0","prices":"0","spared":"0","growth":"0"},
     "payback":null,
     "forecast":null,
-    "holdsBack":{"by":"buyers","item":"plate","place":"aurora","units":"200","each":"1200","gets":null,"way":null,"ship":null,"idle":null},
+    "holdsBack":{"by":"buyers","side":"sold","item":"plate","place":"aurora","units":"200","each":"1200","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"20000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
     "idle":[],
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}

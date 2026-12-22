@@ -356,10 +356,11 @@ class Small(unittest.TestCase):
 
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
-        plant = [asset(f"ship:hauler-{number}", 700 * CR, item="hauler", place="foundry") for number in (1, 2)]
-        events = [pilot.event("start", 0, "open", {"balances": [cash(3000 * CR)]}), pilot.event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
-                  pilot.event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
-        self.assertIn("1,400.00 went into more ships and stations, and 50.00 into more goods.", " ".join(brief(booked("put-in", events, pilot.policy())).split()))
+        for other, says in (("hauler", "1,450.00 went into 2 haulers, ore and water."), ("miner", "1,400.00 went into more ships and stations, and 50.00 into more goods.")):
+            plant = [asset(f"ship:{number}", 700 * CR, item=kind, place="foundry") for number, kind in enumerate(("hauler", other))]
+            events = [pilot.event("start", 0, "open", {"balances": [cash(3000 * CR)]}), pilot.event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
+                      pilot.event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
+            self.assertIn(says, " ".join(brief(booked("put-in", events, pilot.policy())).split()))
 
     def test_a_page_about_many_jobs_still_fits(self):
         halls = [f"hall-{number}" for number in range(14)]
