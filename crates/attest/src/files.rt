@@ -25,6 +25,8 @@ impl Build {
         let row = parse(&file(&told)?).map_err(|e| format!("{told}: {e}"))?;
         let path = format!("{folder}/players.ndjson.gz");
         let inside = || -> R<Build> {
+            let version = row.at("version")?.text()?;
+            if version != "v1" { return Err(format!("Version {version} of the public files is unknown")); }
             let listed = row.at("files")?.list()?.iter().find(|x| x.get("name").and_then(|name| name.text().ok()) == Some("players")).ok_or("The manifest does not list it")?;
             let raw = std::fs::read(&path).map_err(|_| "Cannot be read".to_string())?;
             let print = hex(&digest::sha256::sha256(&raw));
@@ -53,7 +55,7 @@ fn pilot(sheet: &mut Sheet, line: &str) -> R<(String, Pilot)> {
     let row = sheet.read(line)?;
     let stats = row.at("stats")?;
     let mut counts = Vec::with_capacity(COUNTERS.len());
-    for counter in &COUNTERS { counts.push(match stats.get(counter.name) { Some(value) => Some(value.nat()?), None => None }); }
+    for counter in &COUNTERS { counts.push(match stats.get(counter.name) { Some(count) if !count.is_null() => Some(count.nat()?), _ => None }); }
     let faction = match row.get("faction") { Some(faction) if !faction.is_null() => Some(faction.at("tag")?.text()?.to_string()), _ => None };
     Ok((spelled(row.at("username")?.text()?), Pilot { created: clock(row.at("created_at")?.text()?)?, faction, stats: counts }))
 }

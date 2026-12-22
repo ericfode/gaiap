@@ -15,7 +15,7 @@ use crate::facts::{COUNTERS, LEFT_OUT, TIME, Why, facts, kept};
 use crate::files::Build;
 use crate::verify::{Place, Row, Table, compare};
 
-const USAGE: &str = "Usage: gaiap verify JOURNAL POLICY BEFORE/ AFTER/ [--brief]";
+const USAGE: &str = "Use one of\n  verify JOURNAL POLICY BEFORE/ AFTER/ [--brief]\n  verify JOURNAL POLICY";
 
 pub fn counters(j: &Journal, p: &Policy) -> R<J> {
     let told = facts(j, p.period.known);
@@ -37,13 +37,15 @@ pub fn counters(j: &Journal, p: &Policy) -> R<J> {
 }
 
 pub fn cli(args: &[String]) -> R<String> {
-    let (paths, words): (Vec<&String>, Vec<&String>) = args.iter().partition(|word| !word.starts_with("--"));
-    let ([journal, policy, before, after], true) = (paths.as_slice(), words.len() <= 1 && words.iter().all(|word| word.as_str() == "--brief")) else { return Err(USAGE.to_string()) };
-    let (j, p) = (ledger::read::journal(&file(journal)?)?, ledger::policy::read(&file(policy)?)?);
+    let brief = args.last().is_some_and(|word| word == "--brief");
+    let paths = &args[..args.len() - brief as usize];
+    if ![2, 4].contains(&paths.len()) || paths.iter().any(|path| path.starts_with("--")) || brief && paths.len() == 2 { return Err(USAGE.to_string()); }
+    let (j, p) = (ledger::read::journal(&file(&paths[0])?)?, ledger::policy::read(&file(&paths[1])?)?);
     if j.entity != p.entity { return Err(format!("The journal is about {} and the policy about {}", j.entity, p.entity)); }
-    let (before, after) = (Build::read(before)?, Build::read(after)?);
+    if paths.len() == 2 { return Ok(format!("{}\n", counters(&j, &p)?.render())); }
+    let (before, after) = (Build::read(&paths[2])?, Build::read(&paths[3])?);
     let table = compare(&j, &p, &before, &after)?;
-    if words.is_empty() { Ok(format!("{}\n", page(&j.entity, &before, &after, &table).render())) } else { Ok(brief::page(&j.entity, &before, &after, &table)) }
+    Ok(if brief { brief::page(&j.entity, &before, &after, &table) } else { format!("{}\n", page(&j.entity, &before, &after, &table).render()) })
 }
 
 fn page(entity: &str, before: &Build, after: &Build, table: &Table) -> J {
