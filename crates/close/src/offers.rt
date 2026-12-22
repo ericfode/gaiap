@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use crate::frame::Frame;
 
 struct Level {
@@ -48,6 +48,28 @@ impl<'a> Offers<'a> {
         for (at, part) in &used { self.levels[*at].left -= *part; }
         if !used.is_empty() { self.own.entry(deal).or_insert_with(Vec::new).extend(used); }
         out
+    }
+
+    pub fn turns(&self, item: &str, home: &str, after: u64, upto: u64) -> Vec<u64> {
+        let places: Vec<&BTreeMap<u64, Vec<usize>>> = self.by.range((item, "")..).take_while(|row| row.0.0 == item).filter(|row| !self.bids || row.0.1 == home).map(|row| row.1).collect();
+        let mut out: BTreeSet<u64> = BTreeSet::new();
+        for times in &places {
+            let mut last: Option<u64> = None;
+            for at in times.keys().copied() {
+                out.extend([at.saturating_sub(self.fresh), at.saturating_add(self.fresh + 1)]);
+                if let Some(last) = last { out.insert(last + (at - last) / 2 + 1); }
+                last = Some(at);
+            }
+        }
+        let told = |time: u64| -> Vec<Vec<(i128, i128)>> { places.iter().map(|times| self.near(times, time).into_iter().map(|at| (self.levels[at].price, self.levels[at].left)).collect()).collect() };
+        let mut was = told(after);
+        let mut turns = Vec::new();
+        for time in out.into_iter().filter(|time| *time > after && *time <= upto) {
+            let is = told(time);
+            if is != was { turns.push(time); }
+            was = is;
+        }
+        turns
     }
 
     pub fn back(&self, deal: usize) -> Used { self.own.get(&deal).cloned().unwrap_or(Vec::new()) }

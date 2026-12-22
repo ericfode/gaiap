@@ -65,7 +65,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     if let Some((last, _)) = &source.prior { issued::fits(f, last)?; }
     let mut now = View::new(f, p.period)?;
     let forth = Forth::new(f, &now);
-    let bought = purchases::gather(f, &now, &forth);
+    let (bought, asks) = purchases::gather(f, &now, &forth);
     let favors = favors::gather(f, &now, &forth, &bought);
     now.face(&favors);
     now.origins = Origins::trace(f, &now);
@@ -84,7 +84,7 @@ pub fn close(j: &Journal, p: &Policy, refs: usize, rows: usize, source: &Source)
     let lanes = Lanes::new(f, &now, &weak.starts);
     weak.watch(lanes.starts());
     let (ever, market) = friends::ever(f, &now, &weak);
-    let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, favors };
+    let trade = Trade { deals: friends::gather(f, &now, &bought), ever, market, asks, favors };
     now.stays = friends::left(trade.deals.iter());
     let stores = Stores::new(f, &now, &goods);
     let trusts = trust::gather(f, &now, &goods, &stores, &opens, &settled, &trade);

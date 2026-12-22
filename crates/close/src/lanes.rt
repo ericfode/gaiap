@@ -83,7 +83,7 @@ pub struct Turn {
     pub sent: Vec<Sent>,
 }
 
-type Moved = BTreeMap<usize, Option<Seat>>;
+pub type Moved = BTreeMap<usize, Option<Seat>>;
 
 type Told = Vec<(usize, i128)>;
 
@@ -195,6 +195,17 @@ impl Lanes {
         let own: BTreeSet<usize> = self.find(start).iter().map(|deal| self.parts[*deal]).collect();
         let spot = |deal: usize| spots.get(&self.deals[deal].start).copied().unwrap_or(first);
         self.pairs.iter().filter(|pair| own.contains(&self.parts[pair.by]) && spot(pair.by) >= first).map(|pair| spot(pair.of)).min().unwrap_or(first).min(first)
+    }
+
+    pub fn limits(&self, f: &Frame, i: usize) -> Vec<u64> {
+        let own = &self.deals[i];
+        let others = self.deals.iter().zip(&self.keys).filter(|(deal, key)| **key == self.keys[i] && deal.out != own.out && !deal.loose);
+        others.filter_map(|(deal, _)| f.entry(deal.start).effective).flat_map(|time| [time.saturating_sub(self.idle), time.saturating_add(self.idle + 1)]).collect()
+    }
+
+    pub fn alone(&self, start: usize) -> bool {
+        let same = |deal: usize| self.deals.iter().zip(&self.keys).all(|(other, key)| *key != self.keys[deal] || other.out == self.deals[deal].out);
+        self.find(start).iter().all(|deal| same(*deal))
     }
 
     pub fn booked(&self, f: &Frame, now: &View, i: usize) -> Vec<(usize, i128)> {
@@ -375,15 +386,15 @@ impl Lanes {
         Fresh { by, units: deal.units - matched, cost: deal.paid - paid, more, backs }
     }
 
-    fn seat(&self, i: usize, moved: &Moved) -> Option<Seat> { moved.get(&i).copied().unwrap_or(self.seats[i]) }
+    pub fn seat(&self, i: usize, moved: &Moved) -> Option<Seat> { moved.get(&i).copied().unwrap_or(self.seats[i]) }
 
     fn row(&self, lane: usize, moved: &Moved) -> Vec<usize> {
         let mut rows: Vec<usize> = self.lanes[lane].iter().copied().filter(|i| !moved.contains_key(i)).collect();
         for (i, seat) in moved {
             let Some(seat) = seat else { continue };
             if self.keys[*i] != lane { continue; }
-            let own = (seat.spot, self.deals[*i].out, *i);
-            let at = rows.partition_point(|other| self.seat(*other, moved).is_some_and(|then| (then.spot, self.deals[*other].out, *other) < own));
+            let own = (seat.spot, seat.time, self.deals[*i].out, *i);
+            let at = rows.partition_point(|other| self.seat(*other, moved).is_some_and(|then| (then.spot, then.time, self.deals[*other].out, *other) < own));
             rows.insert(at, *i);
         }
         rows

@@ -81,7 +81,7 @@ fn spread<'a>(gifts: &mut Gifts<'a>, steps: &[(usize, usize, i128)], name: &'a s
 
 pub fn face(f: &Frame, view: &mut View) {
     let forth = Forth::new(f, view);
-    let found = gather(f, view, &forth, &purchases::gather(f, view, &forth));
+    let found = gather(f, view, &forth, &purchases::gather(f, view, &forth).0);
     view.face(&found);
 }
 

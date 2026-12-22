@@ -149,7 +149,8 @@ impl Change {
 pub struct Change {
     pub cuts: Vec<Key>,
     pub drops: Vec<Key>,
-    pub placed: Vec<(usize, bool, usize, usize)>,
+    pub placed: Vec<(usize, bool, u64, usize, usize)>,
+    pub marks: BTreeMap<Key, Tags>,
     pub fresh: BTreeMap<usize, Vec<Arrival>>,
     pub sent: BTreeMap<usize, Vec<Parting>>,
 }
@@ -386,6 +387,15 @@ impl<'a, 'b> Deck<'a, 'b> {
         out
     }
 
+    pub fn alike(&self, a: usize, b: usize) -> bool {
+        let (one, other) = (self.f.entry(a), self.f.entry(b));
+        let same = |index: usize| {
+            let (x, y) = (&one.moves[index], &other.moves[index]);
+            (x.from, x.to, x.amount, x.basis, x.clears) == (y.from, y.to, y.amount, y.basis, y.clears) && self.gifts.get(&(a, index)) == self.gifts.get(&(b, index))
+        };
+        self.f.alone(a) && self.f.alone(b) && one.kind == other.kind && one.at == other.at && one.moves.len() == other.moves.len() && (0..one.moves.len()).all(same)
+    }
+
     pub fn lead(&self, at: usize) -> usize { self.leads.get(&at).copied().unwrap_or(at) }
 
     fn homes_of(&self, at: usize) -> BTreeSet<usize> {
@@ -451,7 +461,7 @@ impl<'a, 'b> Deck<'a, 'b> {
         loop {
             let turn = queue.iter().next().copied();
             steps += 1;
-            if let Some((spot, _, _, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
+            if let Some((spot, _, _, _, at)) = change.placed.get(next).copied().filter(|row| turn.is_none_or(|turn| row.0 <= turn)) {
                 next += 1;
                 (run.spot, run.loose) = (spot, true);
                 run.meet(at);
@@ -798,6 +808,7 @@ impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
         let owner = deck.owner(e, m);
         if blank(f, from) { tag(&mut out.tags, (Mark::Bare, deck.name(from), owner), amount); }
         for (key, given) in marks(f, &deck.given(at, index, |key| self.stands(key))) { tag(&mut out.tags, key, given); }
+        if self.loose { for (key, given) in self.change.marks.get(&index).into_iter().flatten() { tag(&mut out.tags, *key, *given); } }
         out
     }
 

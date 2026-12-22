@@ -395,6 +395,12 @@ impl<'b> State<'b> {
 }
 
 impl Case {
+    pub fn like(&self, other: &Case) -> bool {
+        let steps = |case: &Case| case.cuts.iter().map(|cut| cut.1).collect::<Vec<usize>>();
+        let same = self.gone == other.gone && self.gains == other.gains && self.lows == other.lows && self.guests == other.guests;
+        same && self.things == other.things && self.stakes == other.stakes && steps(self) == steps(other)
+    }
+
     fn empty() -> Case { Case { row: 0, gone: false, cuts: Vec::new(), adds: Vec::new(), gains: BTreeMap::new(), lows: BTreeMap::new(), guests: Guests::new(), things: Takes::new(), stakes: BTreeMap::new() } }
 
     pub fn verdicts(&self, board: &Board) -> BTreeSet<usize> {

@@ -151,6 +151,11 @@ impl<'a> Market<'a> {
         Market { sold: (0..f.j.cells.len()).map(|cell| SALES.contains(&f.class(cell).code) && [RELATED, UNKNOWN].contains(&f.dealing(cell))).collect(), bids: Offers::new(f, "bid", known) }
     }
 
+    pub fn turns(&self, f: &Frame<'a>, moves: &[(usize, &Move)], after: u64, upto: u64) -> Vec<u64> {
+        let sold = self.basket(f, moves).into_values().filter(|row| row.1[1] > 0).map(|row| (row.0.item, row.0.place)).collect::<Vec<(Sym, Sym)>>();
+        sold.into_iter().flat_map(|(item, place)| self.bids.turns(f.text(item), f.text(place), after, upto)).collect()
+    }
+
     pub fn odds(&self, f: &Frame<'a>, start: usize, moves: &[(usize, &Move)], anew: &Anew) -> Vec<Odd> {
         let mut back = self.bids.back(start);
         let mut out = Vec::new();

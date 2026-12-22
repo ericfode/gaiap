@@ -96,6 +96,25 @@ class Offers:
         out.served = collections.defaultdict(collections.Counter)
         return out
 
+    def nearest(self, item, places, time):
+        out = []
+        for spot in places:
+            here = [q for q in self.quotes if (q["item"], q["place"]) == (item, spot)]
+            near = min((q["at"] for q in here), key=lambda at: (abs(at - time), at), default=None)
+            out.append(sorted((q["price"], q["left"]) for q in here if q["at"] == near and abs(near - time) <= self.fresh))
+        return out
+
+    def turns(self, item, place, after, upto):
+        places = sorted({q["place"] for q in self.quotes if q["item"] == item and (place is None or q["place"] == place)})
+        times = sorted({q["at"] for q in self.quotes if q["item"] == item and q["place"] in places})
+        marks = {mark for at in times for mark in (at - self.fresh, at + self.fresh + 1)} | {(a + b) // 2 + 1 for a in times for b in times if a < b}
+        out, was = set(), self.nearest(item, places, after)
+        for mark in sorted(mark for mark in marks if after < mark <= upto):
+            now = self.nearest(item, places, mark)
+            out |= {mark} if now != was else set()
+            was = now
+        return out
+
     def take(self, item, time, units, place, elsewhere):
         home = self.near(item, time, units, [place])
         away = self.near(item, time, units - home[0], sorted({q["place"] for q in self.quotes if q["item"] == item} - {place})) if elsewhere else (0, 0)
@@ -304,12 +323,18 @@ class Deals:
                     continue
                 if units > 0 and price > 0:
                     pool = pools[kind in TIED]
+                    pool.whose = start
                     parts[0] = parts[0]._replace(**dict(zip(("priced", "fair", "far"), pool.take(item, e.effective, parts[0].units, place, True))))
                     aside = copy.deepcopy(pool) if len(parts) > 1 else None
                     parts[1:] = [part._replace(**dict(zip(("priced", "fair", "far"), aside.take(item, e.effective, part.units, place, True)))) for part in parts[1:]]
                 home = [(self.book.by_id[part.by], -part.paid, -part.units) for part in parts[1:]]
                 out.append(Purchase(kind, given, item in plant, item, party, place, purpose, units, price, parts, here, arrivals[item], trails[item] + home))
+        vars(self).setdefault("left_by_friends", {})[look] = pools[True]
         return out
+
+    def friendly_asks(self, look):
+        self.purchases(look)
+        return self.left_by_friends[look]
 
     @functools.lru_cache(None)
     def gifts(self, look):

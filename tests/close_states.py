@@ -227,15 +227,21 @@ class States:
             out["no-clock"].wakes.update({v: hours for v, hours in self.verdicts_named(out["no-clock"].entries).items() if rounds.allows(start, way, v)})
         first, wide = next(iter(out.values())), rounds.left.get(start, ())
         for v in self.board:
-            (low, k), (high, n) = rounds.found(start, v) if v not in wide else ((None, None), (None, None))
+            (low, k), (high, n), (fewer, i), (more, j) = rounds.found(start, v) if v not in wide else ((None, None),) * 4
             if v in wide:
                 first.low[v], first.high[v] = (None, 0, {}), (None, 0)
             if n is not None:
-                out[rounds.ways[start][n][0].kind].high[v] = max(high[1], 0), max(high[2], 0)
+                out[rounds.ways[start][n][0].kind].high[v] = max(high[1], 0), 0
             if k is not None:
                 takes = rounds.tally(v, "low", {start: k + 1})[2] if low[0] else {}
                 takes = trimmed(dict(sorted(((thing, amount) for thing, amount in takes.items()), key=lambda x: self.order_of_things()[x[0]])), -low[1])
-                out[rounds.ways[start][k][0].kind].low[v] = low[1] if low[0] else None, max(-low[2], 0), takes
+                out[rounds.ways[start][k][0].kind].low[v] = low[1] if low[0] else None, 0, takes
+            if i is not None:
+                row = out[rounds.ways[start][i][0].kind].low
+                row[v] = row.get(v, (0, 0, {}))[0], fewer, row.get(v, (0, 0, {}))[2]
+            if j is not None:
+                row = out[rounds.ways[start][j][0].kind].high
+                row[v] = row.get(v, (0, 0))[0], more
         return list(out.values())
 
     @functools.lru_cache(None)

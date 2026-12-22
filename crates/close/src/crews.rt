@@ -124,7 +124,7 @@ impl<'a> Crew<'a> {
                 for Effect { metric, result, sold, less, bare } in self.effects(f, node, purposes, sums, given[lives as usize].get(&start).copied().unwrap_or(0)) {
                     let verdict = if metric.is_none() { verdicts[node] } else { NOWHERE };
                     let (down, up) = (ladder.cost(verdict, &bare).map(|cost| (result - less - cost).min(0)), result.max(0));
-                    if down == Some(0) && up == 0 { continue; }
+                    if down == Some(0) && up == 0 && sold == 0 { continue; }
                     if down != Some(0) { ladder.take(verdict, &bare); }
                     let row = out.entry((node, if metric.is_none() { 0 } else { f.rank(metric) + 1 })).or_insert_with(|| Stray { node, metric, down: Some(0), up: 0, fewer: 0, more: 0, amount: 0, entries: Vec::new(), bare: BTreeMap::new() });
                     row.fewer += (-sold).max(0);

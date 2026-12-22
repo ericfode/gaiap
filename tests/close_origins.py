@@ -290,7 +290,7 @@ class Owning:
                     verdict = f"pays:purpose:{name}" if unit == "cr" else f"reached:{name}:{unit[7:]}"
                     cost = self.ladder.cost(verdict, bag)
                     low, high = None if cost is None else min(effect - above - cost, 0), max(effect, 0)
-                    if (low != 0 or high) and verdict in self.board:
+                    if (low != 0 or high or sold) and verdict in self.board:
                         self.ladder.take(verdict, bag if low != 0 else {})
                         d = out.setdefault(verdict, doubt("no-purpose", unit, purpose=name))
                         d.amount += max(high, -(low or 0))

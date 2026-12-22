@@ -4,9 +4,9 @@ import collections
 import functools
 
 from close_aims import Part
-from close_deals import CAME, TIED, signed
+from close_deals import CAME, TIED, sent_in, signed
 from close_origins import Touch, carried
-from close_replay import Came, Change, Deck, Leg, Parting, Run, added, money, told
+from close_replay import Came, Change, Deck, Leg, Parting, Run, added, blank, money, told
 from close_reference import GONE, earning, ends, good, is_open, line_at, of, real, share, sort_key
 
 NEAR = ("independent", "autonomous", "authority")
@@ -21,9 +21,13 @@ Sent = collections.namedtuple("Sent", "by units price paid backs")
 World = collections.namedtuple("World", "kind cuts adds gone gains lows takes lines guests")
 Face = collections.namedtuple("Face", "friendly party result")
 Rest = collections.namedtuple("Rest", "stays owes", defaults=(0, 0))
-Way = collections.namedtuple("Way", "world spot late", defaults=(None, False))
+Way = collections.namedtuple("Way", "world spot late time", defaults=(None, False, 0))
 Case = collections.namedtuple("Case", "kind entries lines wakes low high")
 Anew = collections.namedtuple("Anew", "time party place purpose terms", defaults=("", "", "", {}))
+
+
+def opens(e):
+    return e.touches(lambda c: of(c).code in ("equity:opening", "in:opening"))
 
 
 def lends(e):
@@ -371,6 +375,7 @@ class Rounds:
         self.ways = {start: [Way(world) for world in worlds] for start, worlds in self.worlds.items()}
         self.seen = {start: next((now.end if e.time is None else min(now.end, e.time) for world in worlds for e in world.adds), 0) for start, worlds in self.worlds.items()}
         self.own = {start: {v for world in worlds for e in world.adds for name in self.names(e) for v in close.orders(name)} for start, worlds in self.worlds.items()}
+        self.began = min((e.effective for e in now.all if opens(e)), default=0)
         self.begins = {v.name: close.began(v.subject) for v in close.board.values() if v.span == "start"}
         if self.starts:
             self.deck = Deck(close, {start for start, deals in self.returns.deals.items() if deals})
@@ -446,10 +451,10 @@ class Rounds:
                         self.left[start] = self.wide(group, mine)
                     else:
                         self.group[start] = group
-                        beside = {spot for other in group.starts if other != start and touched[other] & touched[start] for spot in bases[other]}
+                        beside = {spot for other in group.starts if other != start and touched[other] & touched[start] for spot, _ in bases[other]}
                         self.ways[start] = [way for world in self.worlds[start] for way in self.stands(world, bases[start], beside, self.seen[start], group)]
                 for start in group.starts:
-                    group.crowd.update({(spot, start): Way(next(world for world in self.worlds[start] if world.adds), spot) for spot in bases[start]})
+                    group.crowd.update({(spot, start): Way(next(world for world in self.worlds[start] if world.adds), spot, False, time) for spot, time in sorted(bases[start], reverse=True)})
         for deal in self.returns.every:
             deal.seat = None
         for group in self.groups:
@@ -469,23 +474,62 @@ class Rounds:
         now, seen, adds = self.close.now, self.seen[start], next((world.adds for world in self.worlds[start] if world.adds), None)
         if not adds:
             return set()
-        upto, before = lambda limit: sum(1 for e in group.turns if e.effective <= limit), lambda limit: sum(1 for e in group.turns if e.effective < limit)
+        upto = lambda limit: sum(1 for e in group.turns if e.effective <= limit)
         names = {name for e in [*group.turns, *(e for other in mine for world in self.worlds[other] for e in world.adds)] for name in self.names(e)}
         orders = {v for name in names for v in self.close.orders(name)}
         last = upto(seen)
-        spots = {min(before(self.begins[v]), last) for v in orders if self.begins[v] is not None and self.begins[v] <= seen}
-        spots.add(min(upto(now.start), last) if seen > now.start else last)
         if adds[0].effective is not None:
-            return {last}
+            return {(last, seen)}
+        floors = [self.floor(group, self.begins[v], True) for v in orders if self.begins[v] is not None and self.begins[v] <= seen]
+        floors += [self.floor(group, now.start, False)] if seen > now.start else [(last, seen)]
+        floors = [(min(spot, last), min(time, seen)) for spot, time in floors]
+        first, since = (min(row[part] for row in floors) for part in (0, 1))
         near = lambda e: self.returns.beside(e.id) & touched or self.deck.meets(e) & touched
-        return spots | {k + 1 for k in range(min(spots), last) if near(group.turns[k])}
+        limits = self.limits(start, adds, since, seen)
+        found = floors + [(k + 1, group.turns[k].effective) for k in range(first, last) if near(group.turns[k])] + [(max(upto(limit), first), limit) for limit in limits]
+        kept = collections.defaultdict(list)
+        for spot, time in found:
+            kept[spot, sum(1 for limit in limits if limit <= time)].append(time)
+        return {(spot, max(times)) for (spot, _), times in kept.items()}
+
+    @functools.lru_cache(None)
+    def floor(self, group, since, strictly):
+        reached = sum(1 for e in group.turns if e.effective < since or e.effective == since and not strictly)
+        opened = [i + 1 for i, e in enumerate(group.turns) if e.effective == self.began and any(map(opens, self.deck.linked(e)))]
+        return max([reached, *opened]), max(since, self.began)
+
+    def limits(self, start, adds, after, upto):
+        out, close = set(), self.close
+        for deal in (deal for deal in self.returns.deals.get(start, ()) if deal.loose):
+            for other in self.returns.every:
+                if (other.party, other.item, other.out, other.loose) == (deal.party, deal.item, not deal.out, False):
+                    then = self.book.by_id[other.start].effective
+                    out |= {then - close.idle, then + close.idle + 1}
+            out |= close.friendly_asks(close.now).turns(deal.item, None, after, upto) if self.priced(deal) else set()
+        close.ever_sold()
+        moves = [(e, m) for e in adds for m in e.moves]
+        for key, (_, units, _) in close.pieces(close.sides_of(moves), sent_in(m for _, m in moves))[0].items():
+            out |= close.ever_bids.turns(key[3], key[4], after, upto) if units > 0 else set()
+        return sorted(limit for limit in out if after < limit <= upto)
+
+    def priced(self, deal):
+        return not deal.out and not deal.giver and self.close.kind_of(deal.party) in TIED
+
+    def favor(self, deal, units, paid, time):
+        if not self.priced(deal) or units <= 0 or paid <= 0:
+            return {}
+        offered, fair, _ = self.close.friendly_asks(self.close.now).given_back(deal.start).take(deal.item, time, units, deal.place, True)
+        return {key: amount for key, amount in {("favor", "", ""): max(0, fair - share(paid, offered, units)), ("blind", deal.item, ""): units - offered}.items() if amount}
 
     def stands(self, world, bases, beside, seen, group):
         if not world.adds:
             return [Way(world)]
-        last = sum(1 for e in group.turns if e.effective <= seen)
-        late = {spot for spot in beside if min(bases) <= spot <= last} if world.adds[0].effective is None else ()
-        return [Way(world, spot, after) for spot, after in sorted({(spot, False) for spot in bases} | {(spot, True) for spot in late})]
+        last, first, since = sum(1 for e in group.turns if e.effective <= seen), *(min(row[part] for row in bases) for part in (0, 1))
+        rows = {(spot, False, time) for spot, time in bases}
+        for spot in beside if world.adds[0].effective is None else ():
+            if first <= spot <= last:
+                rows |= {(spot, True, time) for time in [time for own, time in bases if own == spot] or [max(since, group.turns[spot - 1].effective if spot else 0)]}
+        return [Way(world, *row) for row in sorted(rows)]
 
     def possible(self, start):
         ways, group, fits, alone = self.ways[start], self.group.get(start), [], True
@@ -500,15 +544,25 @@ class Rounds:
 
     def change(self, group, turned):
         out, moved = Change(), {}
-        for start, (world, spot, late) in turned:
+        for start, (world, spot, late, time) in turned:
             out.cuts |= world.cuts
-            out.placed += [(spot, late, e) for e in world.adds] if spot is not None else []
+            out.placed += [(spot, late, time, e) for e in world.adds] if spot is not None else []
             for deal in self.returns.deals.get(start, ()):
                 if world.gone:
                     moved[deal] = None
                 if spot is not None and deal.loose:
-                    moved[deal] = 4 * spot + late, self.time(group, start, spot)
+                    moved[deal] = 4 * spot + late, time
         lost, fresh, sent = self.returns.turn(moved) if moved else ([], [], [])
+        given = {}
+        for row in fresh:
+            free = {("bare", row.by.item, self.book.by_id[row.by.start].at["purpose"]): row.units} if row.by.giver and row.units > 0 else {}
+            given[row.by] = free or self.favor(row.by, row.units, row.cost, (moved.get(row.by) or row.by.seat)[1]), row.units
+        for start, (world, spot, late, time) in turned:
+            for deal in self.returns.deals.get(start, ()) if spot is not None else ():
+                if deal.loose and not deal.out and deal not in given:
+                    given[deal] = self.favor(deal, deal.units, deal.paid, time), deal.units
+                    came = [(e.id, i) for e in world.adds for i, m in enumerate(e.moves) if of(m.a).code in CAME and of(m.b).element == "held" and told(m.a) == deal.item and not blank(m.a)]
+                    out.gifts.update({key: given[deal][0] for key in came[:1]})
         out.cuts |= {(pair.link.id, i) for pair in lost for i in range(len(pair.link.moves))}
         for deal in (row.by for row in [*fresh, *sent]):
             for link in self.close.chains[deal.start]:
@@ -517,19 +571,14 @@ class Rounds:
             deal, home = row.by, self.home_of(row.by)
             assert home and self.deck.shelves.get(home)
             goods = next(c for c in sorted(deal.cells, key=sort_key) if not money(c))
-            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods), self.marks(deal.item, row.backs)))
+            out.sent[deal.first if deal.loose else deal.start].append(Parting(i, home, deal.start, deal.units, row.units, row.price, (self.deck.shelves[home], goods), self.marks(deal.item, row.backs, given)))
         for row in fresh:
-            deal, e = row.by, self.book.by_id[row.by.start]
-            tags = {("bare", deal.item, e.at["purpose"]): row.units} if deal.giver and row.units > 0 else {}
+            deal, e, tags = row.by, self.book.by_id[row.by.start], given[row.by][0]
             backs = [(sale.start, deal.item, units) for sale, units, _ in row.backs]
             out.fresh[deal.first if deal.loose else deal.start].append(Came(self.home_of(deal), row.units, row.cost, e.at["purpose"], tags, backs))
         return out, lost, fresh, sent
 
-    def time(self, group, start, spot):
-        first = self.close.now.start
-        return first if spot == 0 else max(group.turns[spot - 1].effective, min(first, self.seen[start]))
-
-    def marks(self, item, backs):
+    def marks(self, item, backs, given):
         out = {}
         for back in backs:
             brought, units = self.deck.brought(back.of.start, item)
@@ -581,16 +630,15 @@ class Rounds:
         for i, row in enumerate(sent):
             self.part(out, row, *(run.legs[-1 - 3 * i - k, 0] for k in range(3)), sums(back for other in fresh for back in other.backs if back.of == row.by))
         for start, way in turned:
-            if way.spot is not None and any(deal.out for deal in self.returns.deals.get(start, ())):
+            if way.spot is not None and any(of(m.b).code == "out:sold" and self.close.kind_of(m.b.party) not in NEAR for e in way.world.adds for m in e.moves):
                 out.terms[start] = out.terms[start]
         for start, terms in out.terms.items():
             e, deals = self.book.by_id[start], self.returns.deals.get(start)
             buyer = deals[0].party if deals else e.at["party"]
             if start in gone or self.close.kind_of(buyer) not in ("related", "unknown"):
                 continue
-            world, spot, _ = ways.get(start, Way(None))
-            kept = self.kept(start, ways.get(start))
-            time = self.time(group, start, spot) if spot is not None else kept[0][0].time or 0
+            way, kept = ways.get(start, Way(None)), self.kept(start, ways.get(start))
+            time = way.time if way.spot is not None else kept[0][0].time or 0
             out.cases.append(self.close.anew(start, kept, self.facing(out, start), Anew(time, buyer, e.at["place"], e.at["purpose"], terms)))
         return out
 
@@ -799,17 +847,16 @@ class Rounds:
         return way if way and (self.ways[start][way - 1].spot is not None or self.ways[start][way - 1].world.cuts) else 0
 
     def allows(self, start, way, v):
-        world, spot, _ = self.ways[start][way - 1]
+        world, spot, _, time = self.ways[start][way - 1]
         if not world.adds or v in self.own[start]:
             return True
         seen, group, begins = self.seen[start], self.group.get(start), self.close.now.start
-        times = [e.effective for e in group.turns] if group else []
+        after = lambda since, strictly: spot is None or spot >= self.floor(group, since, strictly)[0] and time >= min(self.floor(group, since, strictly)[1], seen)
         if v in self.begins:
-            since = self.begins[v]
-            return since is not None and seen >= since and (spot is None or spot >= sum(1 for time in times if time < since))
+            return self.begins[v] is not None and seen >= self.begins[v] and after(self.begins[v], True)
         if seen > begins:
-            return spot is None or spot >= sum(1 for time in times if time <= begins)
-        return self.close.board[v].span == "end" and (spot is None or spot == sum(1 for time in times if time <= seen))
+            return after(begins, False)
+        return self.close.board[v].span == "end" and (spot is None or spot == sum(1 for e in group.turns if e.effective <= seen))
 
     @functools.lru_cache(None)
     def in_world(self, start, way, v, side):
@@ -861,14 +908,14 @@ class Rounds:
                 amount = (amount if units < 0 else None) if None in steps else amount - steps[0] + steps[1]
         return amount, sold, takes
 
-    def answer(self, v, side, hand, others):
+    def answer(self, v, side, hand, others, sales=False):
         amount, sold, takes = self.tally(v, side, hand)
         if side == "high":
-            return True, -amount, -sold
+            return (True, -sold, -amount) if sales else (True, -amount, -sold)
         if amount is None:
-            return False, 0, 0
+            return (True, sold, 0) if sales else (False, 0, 0)
         spare = sum(self.close.spared(v, thing, undone, others.get(thing, 0)) - self.close.spared(v, thing, 0, others.get(thing, 0)) for thing, undone in takes.items())
-        return True, amount + spare, sold
+        return (True, sold, amount + spare) if sales else (True, amount + spare, sold)
 
     def begin(self, start, none, v):
         ways = self.ways[start]
@@ -876,23 +923,27 @@ class Rounds:
             return next((i + 1 for i, (world, *_) in enumerate(ways) if not world.adds), 0)
         return next((i + 1 for i, (world, *_) in enumerate(ways) if world.adds and self.allows(start, i + 1, v)), 0)
 
-    def worst(self, v, side, starts, others, moved):
-        met = EVEN
+    def worst(self, v, side, starts, others, moved, sales=False):
+        met, view = EVEN, lambda hand: self.answer(v, side, hand, others, sales)
         for none in (False, True):
             hand = {start: self.begin(start, none, v) for start in starts}
-            now = self.answer(v, side, hand, others)
+            now = view(hand)
             while True:
-                met, turned = min(met, now), dict(hand)
-                for start in starts:
-                    best = now, hand[start]
-                    for way in range(len(self.ways[start]) + 1):
-                        if way != hand[start] and (not way or self.allows(start, way, v)):
-                            found = self.answer(v, side, {**hand, start: way}, others)
-                            moved |= {start} if found != now else set()
-                            best = (found, way) if found < best[0] else best
-                    met, turned[start] = min(met, best[0]), best[1]
-                hand = turned
-                after = self.answer(v, side, hand, others)
+                ways = {start: [way for way in range(len(self.ways[start]) + 1) if way != hand[start] and (not way or self.allows(start, way, v))] for start in starts}
+                alone = {(start, way): view({**hand, start: way}) for start in starts for way in ways[start]}
+                moved |= {start for (start, _), found in alone.items() if found != now}
+                worse = {start: min(((alone[start, way], way) for way in ways[start]), default=(now, 0)) for start in starts}
+                turned = {**hand, **{start: way for start, (found, way) in worse.items() if found < now}}
+                both, pair = now, {}
+                for i, one in enumerate(starts):
+                    for other in (other for other in starts[i + 1:] if v == "without-friends" or self.group.get(one) and self.group.get(one) is self.group.get(other)):
+                        for own in ways[one]:
+                            for then in ways[other]:
+                                found = view({**hand, one: own, other: then})
+                                moved |= {start for start, left in ((other, alone[one, own]), (one, alone[other, then])) if found != left}
+                                both, pair = (found, {one: own, other: then}) if found < both else (both, pair)
+                met, after = min([met, now, both, *alone.values()]), view(turned)
+                hand, after = ({**hand, **pair}, both) if both < after else (turned, after)
                 if after >= now:
                     break
                 now = after
@@ -911,7 +962,8 @@ class Rounds:
         moved = {start for start in touched if any(v in stirs(world) for world in self.worlds[start])}
         low = EVEN if endless else self.worst(v, "low", touched, others, moved)
         high = EVEN if lost else self.worst(v, "high", touched, others, moved)
-        return moved, low[1] if low[0] else None, -high[1], max(0, -low[2]), max(0, -high[2])
+        sold = [-self.worst(v, side, touched, others, moved, True)[1] if self.close.pays(v) and not lost else 0 for side in ("low", "high")]
+        return moved, low[1] if low[0] else None, -high[1], *sold
 
     @functools.lru_cache(None)
     def stirred(self, group):
@@ -921,14 +973,16 @@ class Rounds:
         return self.wide(group, group.starts).union(*(self.follow(group, key).verdicts() for key in keys))
 
     def found(self, start, v):
-        low, high = (EVEN, None), (EVEN, None)
+        low, high, sales = (EVEN, None), (EVEN, None), []
         for k, (world, *_) in enumerate(self.ways[start]):
             if not self.allows(start, k + 1, v):
                 continue
             up, more, _ = self.tally(v, "high", {start: k + 1})
+            sales.append((self.tally(v, "low", {start: k + 1})[1], more, k) if self.close.pays(v) else (0, 0, k))
             high = ((True, up, more), k) if (True, up, more) > high[0] else high
             if world.lows.get(v, 0) is not None:
                 down, price, _ = self.tally(v, "low", {start: k + 1})
                 worst = (False, 0, 0) if down is None else (True, down, price)
                 low = (worst, k) if worst < low[0] else low
-        return low, high
+        few, most = min(sales, key=lambda x: (x[0], x[2]), default=(0, 0, 0)), max(sales, key=lambda x: (x[1], -x[2]), default=(0, 0, 0))
+        return low, high, (-few[0], few[2]) if few[0] < 0 else (0, None), (most[1], most[2]) if most[1] > 0 else (0, None)

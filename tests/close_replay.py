@@ -215,7 +215,7 @@ class Deck:
 
 class Change:
     def __init__(self):
-        self.cuts, self.drops, self.placed, self.fresh, self.sent = set(), set(), [], collections.defaultdict(list), collections.defaultdict(list)
+        self.cuts, self.drops, self.placed, self.fresh, self.sent, self.gifts = set(), set(), [], collections.defaultdict(list), collections.defaultdict(list), {}
 
 
 class Run:
@@ -226,7 +226,7 @@ class Run:
 
     def play(self, turns):
         placed = collections.defaultdict(list)
-        for spot, _, e in sorted(self.change.placed, key=lambda x: (*x[:2], self.deck.order(x[2]), self.deck.at[x[2].id])):
+        for spot, _, _, e in sorted(self.change.placed, key=lambda x: (*x[:3], self.deck.order(x[3]), self.deck.at[x[3].id])):
             placed[spot].append(e)
         for spot in range(len(turns) + 1):
             for e in placed[spot]:
@@ -367,6 +367,7 @@ class Run:
                 for i, x in enumerate(e.moves):
                     if (x.a, x.b) == (m.a, m.b) and self.stands(e, i):
                         added(tags, favors(deck.gifts.get((e.id, i), {})))
+            added(tags, self.change.gifts.get((row.entry.id, row.index), {}) if self.loose else {})
         if not self.books and stood:
             self.came[key] = stood["home"], dict(parts), dict(tags)
         return units, booked, parts, tags
