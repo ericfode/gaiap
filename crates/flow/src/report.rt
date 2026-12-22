@@ -4,7 +4,7 @@ use wire::{J, R, obj, s};
 use crate::labels::{Part, Way};
 use crate::refs::{Seen, Sum};
 use crate::scope::Scope;
-use crate::table::{Asset, Check, Facts, Finding, Gave, Got, Handed, Hours, Job, Line, Lot, Metric, Sold, Stock, Table, Took, Went, table};
+use crate::table::{Asset, Check, Facts, Finding, Gave, Got, Handed, Hours, Job, Line, Lot, Metric, Sold, Stock, Took, Went, table};
 
 type Row = Vec<(&'static str, J)>;
 

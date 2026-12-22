@@ -183,8 +183,8 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | `asked` | | The question: `trace`, `origin`, `end`, `purpose` |
 | `entry` | | With `--trace`, the entry itself: `id` `kind` `atMs` `evidence` and its `moves`, each with the `account` on both sides and its `purpose` |
 | `starts` | Receipt | `key` of the origin, `amount`, `entry`, `atMs`, `evidence` |
-| `back` `ahead` | Step before, step after | `amount` `of` all that moved in this step, `from` and `to`: `name` `what` `place` `lot` |
-| `ends` | End | `amount` `of` all that ended in the same line, and what was `received` for all of that. `name` is the line of the books |
+| `back` `ahead` | Step before, step after | `amount` `of` all that moved the same way in this entry, `from` and `to`: `name` `what` `place` `lot` |
+| `ends` | End | `amount`, and `name`, the line of the books. If it was sold: `of` all of this good in the same sales, and what was `received` for all of it |
 
 | `end` | It is | `end` | It is |
 |---|---|---|---|
