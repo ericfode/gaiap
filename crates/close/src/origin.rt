@@ -46,7 +46,9 @@ pub fn spoils(f: &Frame, cell: usize) -> bool { matches!(f.class(cell).line, "ca
 
 pub fn returns(f: &Frame, cell: usize) -> bool { f.class(cell).line == "recoveries" }
 
-pub fn inherits(f: &Frame, row: &Drawn) -> bool { f.cell(row.cell).at.purpose.is_none() && (spoils(f, row.cell) || returns(f, row.cell)) }
+pub fn unnamed(f: &Frame, cell: usize) -> bool { f.cell(cell).at.purpose.is_none() && (spoils(f, cell) || returns(f, cell)) }
+
+pub fn inherits(f: &Frame, row: &Drawn) -> bool { unnamed(f, row.cell) }
 
 pub fn named(f: &Frame, e: &Entry, m: &Move) -> Sym { f.cell(m.to as usize).at.purpose.or(f.cell(m.from as usize).at.purpose).or(e.at.purpose) }
 
@@ -63,10 +65,10 @@ pub fn put(f: &Frame, bag: &mut Bag, who: Sym, amount: i128) {
     if bag[at].1 == 0 { bag.remove(at); }
 }
 
-fn sum(bag: &[(Sym, i128)]) -> i128 { bag.iter().map(|part| part.1).sum() }
+pub fn total(bag: &[(Sym, i128)]) -> i128 { bag.iter().map(|part| part.1).sum() }
 
 pub fn cut(bag: &[(Sym, i128)], amount: i128) -> Bag {
-    let all = sum(bag);
+    let all = total(bag);
     let (mut upto, mut told) = (0, 0);
     let mut out = Bag::new();
     if all <= 0 { return out; }
@@ -80,7 +82,7 @@ pub fn cut(bag: &[(Sym, i128)], amount: i128) -> Bag {
 }
 
 pub fn draw(f: &Frame, bag: &mut Bag, amount: i128) -> Bag {
-    let took = amount.min(sum(bag));
+    let took = amount.min(total(bag));
     let mut out = cut(bag, took);
     for (who, part) in &out { put(f, bag, *who, -*part); }
     put(f, &mut out, NONE, amount - took);
@@ -243,8 +245,8 @@ impl<'a, 'b> Tracer<'a, 'b> {
             return out;
         }
         if home != NO {
-            let mut out = cut(&self.held[home], amount.min(sum(&self.held[home])));
-            let rest = amount - sum(&out);
+            let mut out = cut(&self.held[home], amount.min(total(&self.held[home])));
+            let rest = amount - total(&out);
             put(f, &mut out, NONE, rest);
             return out;
         }

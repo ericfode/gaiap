@@ -1,0 +1,187 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{NONE, Sym};
+use crate::board::{Board, NOWHERE, Scene};
+use crate::frame::Stage;
+use crate::goods::{GONE, LEFT};
+use crate::lanes::{Fresh, Lanes, NEAR, part};
+use crate::lines::line;
+use crate::origin::{Bag, put, unnamed};
+use crate::passes::LOST;
+use crate::purchases::tied;
+use crate::replay::{Deck, Land, Mark, NO, Tags, tag};
+use crate::states::Case;
+use crate::things::Takes;
+use crate::trust::BORROWED;
+
+const LINES: [(&str, &str); 4] = [("out:sold", "cost-of-sales"), ("out:used", "supplies"), ("out:lost", "casualties"), ("out:given", "aid")];
+
+#[derive(Default)]
+pub struct Follow {
+    pub gains: BTreeMap<usize, i128>,
+    pub lost: BTreeMap<usize, i128>,
+    pub blind: BTreeMap<(usize, Sym), i128>,
+    pub bare: BTreeMap<(usize, Sym), i128>,
+    pub sold: BTreeMap<usize, i128>,
+    pub things: Takes,
+    pub cases: Vec<Case>,
+}
+
+struct Spot {
+    end: usize,
+    sign: i128,
+    during: bool,
+    friendly: bool,
+    purpose: Sym,
+    place: Sym,
+}
+
+fn count<K: Ord>(sums: &mut BTreeMap<K, i128>, key: K, amount: i128) { if amount != 0 { *sums.entry(key).or_insert(0) += amount; } }
+
+impl Follow {
+    pub fn verdicts(&self) -> BTreeSet<usize> {
+        self.gains.keys().chain(self.lost.keys()).chain(self.sold.keys()).copied().chain(self.blind.keys().chain(self.bare.keys()).map(|key| key.0)).chain(self.cases.iter().flat_map(|case| case.verdicts())).collect()
+    }
+
+    pub fn read(&mut self, scene: &Scene, board: &Board, deck: &Deck, (at, index): (usize, usize), was: Option<&Land>, is: &Land) {
+        let (f, now) = (scene.f, scene.now);
+        let e = f.entry(at);
+        let m = &e.moves[index];
+        let (from, to) = (m.from as usize, m.to as usize);
+        let money = f.money(from);
+        let cost = is.cost - is.booked;
+        let (end, sign) = if deck.home(m.to) == NO { (to, 1) } else { (from, -1) };
+        let own = f.cell(end).at;
+        let spot = Spot { end, sign, during: now.stages[at] != Stage::Before, friendly: now.friendly(at), purpose: own.purpose.or(e.at.purpose), place: own.place.or(e.at.place) };
+        let mut parts = is.parts.clone();
+        for (who, part) in was.into_iter().flat_map(|land| &land.parts) { put(f, &mut parts, *who, -*part); }
+        if money && cost != 0 {
+            for (cell, delta) in [(from, -cost), (to, cost)] { self.shift(scene, board, &spot, cell, delta); }
+        }
+        if deck.home(end as u32) != NO { return; }
+        if !money && cost != 0 {
+            let shelf = deck.shelves[deck.home(if sign > 0 { m.from } else { m.to })];
+            if shelf != NO { self.shift(scene, board, &spot, shelf, -sign * cost); }
+            self.leave(scene, board, &spot, cost);
+        }
+        if money && f.open(end) { self.miss(scene, board, &spot, cost); }
+        self.bear(scene, board, &spot, &parts);
+        let mut tags = is.tags.clone();
+        for (key, units) in was.into_iter().flat_map(|land| &land.tags) { tag(&mut tags, *key, -*units); }
+        if !tags.is_empty() { self.mark(scene, board, &spot, &tags); }
+    }
+
+    pub fn trade(&mut self, scene: &Scene, board: &Board, lanes: &Lanes, fresh: &Fresh) {
+        let (f, now) = (scene.f, scene.now);
+        let deal = &lanes.deals[fresh.by];
+        let spot = |start: usize| Spot { end: 0, sign: 1, during: now.stages[start] != Stage::Before, friendly: now.friendly(start), purpose: f.entry(start).at.purpose, place: f.entry(start).at.place };
+        let own = spot(deal.start);
+        let shelf = deal.cells.iter().copied().find(|cell| f.money(*cell));
+        for pair in lanes.of(fresh.by) {
+            let lot = f.entry(lanes.deals[pair.of].start).id;
+            let mut debt = None;
+            for m in f.links(deal.start).into_iter().flat_map(|at| &f.entry(at).moves) {
+                let (from, to) = (m.from as usize, m.to as usize);
+                if f.class(from).element == Element::Asset && shelf == Some(to) && f.cell(from).at.lot == lot {
+                    for (cell, delta) in [(from, m.amount as i128), (to, -(m.amount as i128))] { self.shift(scene, board, &own, cell, delta); }
+                }
+                if f.class(to).code == BORROWED && f.cell(to).at.lot == lot { debt = Some(to); }
+            }
+            let Some(debt) = debt else { continue };
+            self.shift(scene, board, &own, debt, -pair.price);
+            if let Some(giver) = deal.giver { self.shift(scene, board, &own, giver, pair.price); }
+        }
+        if let Some(cell) = shelf { self.shift(scene, board, &own, cell, fresh.cost - deal.plain); }
+        let strange = !NEAR.contains(&f.party(deal.party));
+        let mut waived = (-fresh.more).max(0);
+        for (cell, amount) in &deal.ends {
+            self.shift(scene, board, &own, *cell, -*amount);
+            waived += (*amount).min(0);
+        }
+        if strange { for v in self.touched(scene, board, &own, false) { count(&mut self.lost, v, waived); } }
+        if fresh.more != 0 {
+            let name = if fresh.more > 0 { "other-costs" } else { "disposal-gains" };
+            for v in self.touched(scene, board, &own, true) {
+                if v == board.apart && own.friendly || v == board.repeats && !now.habits.repeats(line(name)) { continue; }
+                count(&mut self.gains, v, -fresh.more);
+            }
+        }
+        for back in &fresh.backs {
+            let other = &lanes.deals[back.of];
+            let then = spot(other.start);
+            for (cell, amount) in part(&other.takes, back.price) {
+                self.shift(scene, board, &then, cell, amount);
+                if f.class(cell).code != "revenue:goods" { continue; }
+                for node in scene.purposes.tree.reach(cell) { if board.purposes[*node] != NOWHERE && (then.during || board.lives[*node]) { count(&mut self.sold, board.purposes[*node], -amount); } }
+            }
+        }
+    }
+
+    fn shift(&mut self, scene: &Scene, board: &Board, spot: &Spot, cell: usize, delta: i128) {
+        board.effect(scene, cell, delta, spot.during, spot.friendly, &mut self.gains);
+        if let Some(thing) = board.things.of(cell) { count(&mut self.things, thing, -delta); }
+    }
+
+    fn touched(&self, scene: &Scene, board: &Board, spot: &Spot, all: bool) -> Vec<usize> {
+        let (purpose, place) = (scene.f.text(spot.purpose), scene.f.text(spot.place));
+        if !spot.during { board.orders(scene, purpose) } else if all { board.named(scene, purpose, place) } else { board.cuts(scene, purpose, place) }
+    }
+
+    fn leave(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) {
+        let f = scene.f;
+        let code = f.class(spot.end).code;
+        if code == "out:missing" { return self.miss(scene, board, spot, cost); }
+        let Some((_, name)) = LINES.iter().find(|way| way.0 == code) else { return };
+        if code == "out:given" && tied(f.party(f.cell(spot.end).at.party)) { return; }
+        for v in self.touched(scene, board, spot, true) {
+            if v == board.apart && spot.friendly || v == board.repeats && !scene.now.habits.repeats(line(name)) { continue; }
+            count(&mut self.gains, v, -spot.sign * cost);
+        }
+    }
+
+    fn miss(&mut self, scene: &Scene, board: &Board, spot: &Spot, cost: i128) { for v in self.touched(scene, board, spot, true) { count(&mut self.lost, v, spot.sign * cost); } }
+
+    fn bear(&mut self, scene: &Scene, board: &Board, spot: &Spot, parts: &Bag) {
+        let f = scene.f;
+        let open = f.open(spot.end) || f.class(spot.end).code == "out:missing";
+        if !open && !unnamed(f, spot.end) && !(f.class(spot.end).code == "out:lost" && spot.purpose.is_none()) { return; }
+        let named = if open { spot.purpose } else { NONE };
+        for (who, part) in parts {
+            for v in self.owned(scene, board, spot, named, *who) { if open { count(&mut self.lost, v, spot.sign * *part); } else { count(&mut self.gains, v, -spot.sign * *part); } }
+        }
+    }
+
+    fn owned(&self, scene: &Scene, board: &Board, spot: &Spot, named: Sym, who: Sym) -> Vec<usize> {
+        if who.is_none() { return Vec::new(); }
+        let tree = &scene.purposes.tree;
+        let named = tree.over(scene.f.text(named));
+        tree.over(scene.f.text(who)).iter().filter(|node| !named.contains(node) && board.purposes[**node] != NOWHERE && (spot.during || board.lives[**node])).map(|node| board.purposes[*node]).collect()
+    }
+
+    fn mark(&mut self, scene: &Scene, board: &Board, spot: &Spot, tags: &Tags) {
+        let f = scene.f;
+        let code = f.class(spot.end).code;
+        if !GONE.contains(&code) { return; }
+        let (cuts, named) = (self.touched(scene, board, spot, false), self.touched(scene, board, spot, true));
+        for ((mark, name, who), units) in tags {
+            let units = spot.sign * *units;
+            match mark {
+                Mark::Bare => {
+                    if code == "out:given" && tied(f.party(f.cell(spot.end).at.party)) { continue; }
+                    for v in &named { count(&mut self.bare, (*v, *name), units); }
+                    if LOST.contains(&code) { for v in self.owned(scene, board, spot, spot.purpose, *who) { count(&mut self.bare, (v, *name), units); } }
+                }
+                _ => {
+                    if !LEFT.contains(&code) { continue; }
+                    let apart = if spot.during && !spot.friendly { board.apart } else { NOWHERE };
+                    if *mark == Mark::Favor {
+                        for v in &cuts { count(&mut self.lost, *v, units); }
+                        if apart != NOWHERE { count(&mut self.gains, apart, -units); }
+                        continue;
+                    }
+                    for v in cuts.iter().chain([apart].iter().filter(|v| **v != NOWHERE)) { count(&mut self.blind, (*v, *name), units); }
+                }
+            }
+        }
+    }
+}

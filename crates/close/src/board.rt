@@ -34,6 +34,7 @@ pub struct Verdict {
     pub friendly: Option<i128>,
     pub aim: Option<Aim>,
     pub sway: Sway,
+    pub together: Sway,
     pub alone: bool,
     pub doubts: usize,
 }
@@ -70,7 +71,7 @@ pub struct Scene<'a, 'b> {
 
 impl Verdict {
     fn new(id: String, asks: &'static str, unit: &str, value: i128) -> Verdict {
-        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", runs: false, blind: false, solid: false, elsewhere: 0, friendly: Some(0), aim: None, sway: Sway::default(), alone: false, doubts: 0 }
+        Verdict { id, asks, subject: None, unit: unit.to_string(), value, bar: 0, strict: true, span: "period", runs: false, blind: false, solid: false, elsewhere: 0, friendly: Some(0), aim: None, sway: Sway::default(), together: Sway::default(), alone: false, doubts: 0 }
     }
 
     fn about(mut self, subject: &str) -> Verdict {
@@ -131,7 +132,7 @@ impl Verdict {
         obj(vec![("id", s(&self.id)), ("asks", s(self.asks)), ("subject", match &self.subject { Some(x) => s(x), None => J::Null }), ("unit", s(&self.unit)), ("span", s(self.span)),
             ("value", big(self.value)), ("friendly", match self.friendly { Some(amount) => big(amount), None => J::Null }), ("elsewhere", big(self.elsewhere)), ("low", bound(worst.low())), ("high", bound(self.sway.high())), ("bar", big(self.bar)), ("answer", s(self.now())),
             ("atLow", s(self.answer(&worst, LOW))), ("atHigh", s(self.answer(&self.sway, HIGH))), ("firm", J::Bool(!self.blind && !self.alone && !self.leans() && !self.turned(&self.sway))),
-            ("doubts", big(self.doubts as i128))])
+            ("doubts", big(self.doubts as i128)), ("together", self.together.show())])
     }
 }
 

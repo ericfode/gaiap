@@ -18,7 +18,7 @@ use crate::view::View;
 
 const ASIDE: &str = "asset:restricted";
 const GAIN: &str = "revenue:gain";
-const BORROWED: &str = "liability:borrowed";
+pub const BORROWED: &str = "liability:borrowed";
 const GIFTS: [&str; 4] = ["revenue:support", "revenue:grant", "revenue:recovery", GAIN];
 
 pub struct Rest {

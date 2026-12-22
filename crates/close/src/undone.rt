@@ -79,7 +79,7 @@ impl<'a> Backs<'a> {
     }
 }
 
-fn kept(f: &Frame, at: usize) -> BTreeMap<Sym, (i128, Sym, bool)> {
+pub fn kept(f: &Frame, at: usize) -> BTreeMap<Sym, (i128, Sym, bool)> {
     let mut out: BTreeMap<Sym, (i128, i128, Sym, bool)> = BTreeMap::new();
     for m in &f.entry(at).moves {
         for ((cell, delta), other) in ends(m).into_iter().zip([m.to as usize, m.from as usize]) {

@@ -29,9 +29,26 @@ pub struct Held<'b> {
 }
 
 pub struct Low {
-    pub down: i128,
+    pub down: Option<i128>,
     pub fewer: i128,
     pub takes: Takes,
+}
+
+pub struct Item {
+    pub start: usize,
+    pub found: Vec<Finding>,
+    pub cases: Vec<Case>,
+}
+
+pub struct Case {
+    pub row: usize,
+    pub gone: bool,
+    pub cuts: Vec<(usize, usize)>,
+    pub adds: Vec<usize>,
+    pub gains: BTreeMap<usize, (i128, i128)>,
+    pub lows: BTreeMap<usize, Option<(i128, i128)>>,
+    things: Takes,
+    stakes: BTreeMap<usize, Takes>,
 }
 
 pub struct Finding {
@@ -56,6 +73,8 @@ struct State<'b> {
     keeps: bool,
     stakes: BTreeMap<usize, Part>,
     kept: Vec<(usize, &'b Move)>,
+    cuts: Vec<(usize, usize)>,
+    adds: Vec<usize>,
 }
 
 impl Part {
@@ -127,18 +146,18 @@ impl Effect {
     }
 }
 
-pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: usize) -> Vec<Finding> {
+pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: usize) -> Item {
     let (f, now) = (scene.f, scene.now);
     let links = f.links(start);
     let loose: Vec<usize> = links.iter().copied().filter(|at| now.stages[*at] == Stage::Loose).collect();
-    let seen: Vec<usize> = links.into_iter().filter(|at| now.visible(*at)).collect();
+    let (seen, ties): (Vec<usize>, Vec<usize>) = links.into_iter().filter(|at| now.visible(*at)).partition(|at| f.cause(*at).is_none());
     let mut out: Vec<Finding> = Vec::new();
     let mut states: Vec<State> = Vec::new();
     if !loose.is_empty() {
         let mut fresh = Finding::new(Kind::Clockless, loose.clone());
         for at in &loose { fresh.woken(scene, board, *at); }
         out.push(fresh);
-        states.push(State::new(scene, board, 0, [&seen, &loose], |_, _| true));
+        states.push(State::new(scene, board, 0, [&seen, &ties, &loose], |_, _| true));
     }
     let asserted = seen.iter().any(|at| told(f, *at));
     if asserted || seen.first().is_some_and(|at| f.bare(*at)) {
@@ -146,13 +165,13 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
         for first in sure..=seen.len() {
             for strict in [false, true] {
                 if strict && (first > sure || sure == 0 || f.undone(start, |at| seen[..first].contains(&at))) { continue; }
-                states.push(State::new(scene, board, out.len(), [&seen, &[]], |k, m| k < first && !(strict && said(m)) || certain(f, counts, seen[k], m)));
+                states.push(State::new(scene, board, out.len(), [&seen, &ties, &[]], |k, m| k < first && !(strict && said(m)) || certain(f, counts, seen[k], m)));
             }
         }
         out.push(Finding::new(if asserted { Kind::Asserted } else { Kind::Unproven }, (0..seen.len()).filter(|k| *k >= sure || told(f, seen[*k])).map(|k| seen[k]).collect()));
     }
     if held.weak.again.contains_key(&start) {
-        states.push(State::new(scene, board, out.len(), [&seen, &[]], |_, _| false));
+        states.push(State::new(scene, board, out.len(), [&seen, &ties, &[]], |_, _| false));
         out.push(Finding::new(Kind::Twice, seen.clone()));
     }
     for state in &states {
@@ -161,42 +180,18 @@ pub fn weigh(scene: &Scene, board: &Board, counts: &Counts, held: &Held, start: 
             *most = (*most).max(amount.abs());
         }
     }
-    choose(board, held, start, &mut states, &mut out);
-    out
+    let cases = states.into_iter().map(|state| state.face(board, held, start)).collect();
+    Item { start, found: out, cases }
 }
 
-fn choose(board: &Board, held: &Held, start: usize, states: &mut [State], out: &mut [Finding]) {
-    let mends = held.mends.get(&start).copied().unwrap_or(0);
-    for state in states.iter_mut() { if mends != 0 && !state.keeps { *state.effect.verdicts.entry(board.apart).or_insert(0) += mends; } }
-    let touched: BTreeSet<usize> = states.iter().flat_map(|state| state.effect.verdicts.keys().chain(state.effect.sales.keys()).chain(state.stakes.keys())).copied().collect();
-    let none = Part::new();
-    for v in touched {
-        let books = held.rows.get(&(start, v)).unwrap_or(&none);
-        let mut low: Option<((i128, i128), usize)> = None;
-        let mut high: Option<((i128, i128), usize)> = None;
-        for (i, state) in states.iter().enumerate() {
-            let (gain, sold) = (state.effect.verdicts.get(&v).copied().unwrap_or(0), state.effect.sales.get(&v).copied().unwrap_or(0));
-            if (gain, sold) > (0, 0) && high.is_none_or(|best| (gain, sold) > best.0) { high = Some(((gain, sold), i)); }
-            let stake = state.stakes.get(&v).unwrap_or(&none);
-            let (Some(lost), Some(down)) = (plus(stake.down, if state.keeps { books.leaves } else { Some(0) }), books.down) else { continue };
-            let less = (gain + lost - down, sold - stake.fewer + books.fewer);
-            if less < (0, 0) && low.is_none_or(|worst| less < worst.0) { low = Some((less, i)); }
-        }
-        if let Some(((down, sold), i)) = low {
-            let mut takes = Takes::new();
-            if !board.pays(v) {
-                for (part, sign) in [(&states[i].effect.things, 1), (&states[i].stakes.get(&v).unwrap_or(&none).takes, 1), (&books.takes, -1)] { gain(&mut takes, part, sign); }
-                if v == board.debts { takes.retain(|thing, _| board.things.free(*thing)); }
-            }
-            out[states[i].row].lows.insert(v, Low { down, fewer: (-sold).max(0), takes: trim(takes, -down) });
-        }
-        if let Some(((up, sold), i)) = high { out[states[i].row].highs.insert(v, (up.max(0), sold.max(0))); }
-    }
+pub fn freed(scene: &Scene, board: &Board, held: &Held, start: usize, gone: &BTreeSet<usize>) -> Case {
+    let all: Vec<usize> = scene.f.links(start).into_iter().filter(|at| scene.now.visible(*at)).collect();
+    State::new(scene, board, 0, [&all, &[], &[]], |k, _| !gone.contains(&all[k])).face(board, held, start)
 }
 
-fn gain(sums: &mut Takes, takes: &Takes, sign: i128) { for (thing, amount) in takes { *sums.entry(*thing).or_insert(0) += sign * *amount; } }
+pub fn gain(sums: &mut Takes, takes: &Takes, sign: i128) { for (thing, amount) in takes { *sums.entry(*thing).or_insert(0) += sign * *amount; } }
 
-fn trim(mut takes: Takes, most: i128) -> Takes {
+pub fn trim(mut takes: Takes, most: i128) -> Takes {
     let mut over = takes.values().sum::<i128>() - most;
     for amount in takes.values_mut().rev() {
         let less = over.min(*amount).max(0);
@@ -225,21 +220,44 @@ impl Finding {
 }
 
 impl<'b> State<'b> {
-    fn new(scene: &Scene<'_, 'b>, board: &Board, row: usize, [seen, added]: [&[usize]; 2], stands: impl Fn(usize, &Move) -> bool) -> State<'b> {
+    fn new(scene: &Scene<'_, 'b>, board: &Board, row: usize, [seen, ties, added]: [&[usize]; 3], stands: impl Fn(usize, &Move) -> bool) -> State<'b> {
         let f = scene.f;
-        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: BTreeMap::new(), kept: Vec::new() };
-        for (links, booked) in [(seen, true), (added, false)] {
+        let mut out = State { row, effect: Effect::new(), keeps: false, stakes: BTreeMap::new(), kept: Vec::new(), cuts: Vec::new(), adds: added.to_vec() };
+        for (part, links) in [seen, ties, added].into_iter().enumerate() {
+            let tied = out.kept.len() > 0;
             for (k, at) in links.iter().enumerate() {
                 for (index, m) in f.entry(*at).moves.iter().enumerate() {
-                    let stands = !booked || stands(k, m);
+                    let (booked, stands) = (part < 2, if part == 0 { stands(k, m) } else { part == 2 || tied });
                     if stands != booked { out.effect.add(scene, board, [*at, index], if booked { -1 } else { 1 }); }
+                    if booked && !stands { out.cuts.push((*at, index)); }
                     if stands { out.kept.push((*at, m)); }
                 }
             }
         }
-        out.stake(scene, board, seen);
+        out.stake(scene, board, &[seen, ties].concat());
         out.keeps = out.kept.iter().any(|(_, m)| f.class(m.to as usize).element == Element::Out);
         out
+    }
+
+    fn face(mut self, board: &Board, held: &Held, start: usize) -> Case {
+        let none = Part::new();
+        let mends = held.mends.get(&start).copied().unwrap_or(0);
+        if mends != 0 && !self.keeps { *self.effect.verdicts.entry(board.apart).or_insert(0) += mends; }
+        let own = held.rows.range((start, 0)..=(start, usize::MAX)).map(|row| row.0.1);
+        let touched: BTreeSet<usize> = self.effect.verdicts.keys().chain(self.effect.sales.keys()).chain(self.stakes.keys()).copied().chain(own).collect();
+        let (mut gains, mut lows, mut stakes) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        for v in touched {
+            let (books, stake) = (held.rows.get(&(start, v)).unwrap_or(&none), self.stakes.get(&v).unwrap_or(&none));
+            let up = (self.effect.verdicts.get(&v).copied().unwrap_or(0), self.effect.sales.get(&v).copied().unwrap_or(0));
+            if up != (0, 0) { gains.insert(v, up); }
+            let mut takes = stake.takes.clone();
+            gain(&mut takes, &books.takes, -1);
+            takes.retain(|_, amount| *amount != 0);
+            if !takes.is_empty() { stakes.insert(v, takes); }
+            let lost = plus(stake.down, if self.keeps { books.leaves } else { Some(0) });
+            lows.insert(v, lost.zip(books.down).map(|(lost, down)| (up.0 + lost - down, up.1 - stake.fewer + books.fewer)));
+        }
+        Case { row: self.row, gone: self.kept.is_empty(), cuts: self.cuts, adds: self.adds, gains, lows, things: self.effect.things, stakes }
     }
 
     fn stake(&mut self, scene: &Scene<'_, 'b>, board: &Board, seen: &[usize]) {
@@ -271,6 +289,19 @@ impl<'b> State<'b> {
 
     fn lose(&mut self, verdict: usize, amount: i128, fewer: i128, takes: &Takes) {
         if amount != 0 || fewer != 0 { self.stakes.entry(verdict).or_insert_with(Part::new).add(Some(-amount), fewer, takes); }
+    }
+}
+
+impl Case {
+    pub fn verdicts(&self) -> impl Iterator<Item = usize> + '_ { self.gains.keys().chain(self.lows.keys()).copied() }
+
+    pub fn takes(&self, board: &Board, verdict: usize) -> Takes {
+        let mut out = Takes::new();
+        if board.pays(verdict) { return out; }
+        gain(&mut out, &self.things, 1);
+        if let Some(more) = self.stakes.get(&verdict) { gain(&mut out, more, 1); }
+        if verdict == board.debts { out.retain(|thing, _| board.things.free(*thing)); }
+        out
     }
 }
 

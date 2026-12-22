@@ -13,7 +13,7 @@ pub type Bag<'a> = BTreeMap<&'a str, i128>;
 
 pub type Gifts<'a> = BTreeMap<(usize, usize), Bag<'a>>;
 
-const MAKES: [&str; 4] = ["in:made", "in:mined", "in:salvaged", "in:looted"];
+pub const MAKES: [&str; 4] = ["in:made", "in:mined", "in:salvaged", "in:looted"];
 
 pub struct Gone<'a> {
     pub at: usize,

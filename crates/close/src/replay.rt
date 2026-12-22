@@ -1,0 +1,708 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::model::{Entry, Move, NONE, Sym};
+use ledger::policy::Pools;
+use crate::frame::{Frame, good};
+use crate::goods::{JOB, SERVICE, blank, stock, subject};
+use crate::inputs::{self, Gifts, MAKES};
+use crate::origin::{Bag, draw, named, put, total, unnamed};
+use crate::values::{WORK, share, split};
+use crate::view::View;
+
+pub const NO: usize = usize::MAX;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    Favor,
+    Blind,
+    Bare,
+}
+
+pub type Tags = BTreeMap<(Mark, Sym, Sym), i128>;
+
+pub type Key = (usize, usize);
+
+pub type Lands = BTreeMap<Key, Land>;
+
+pub struct Arrival {
+    pub home: usize,
+    pub units: i128,
+    pub cost: i128,
+    pub owner: Sym,
+    pub tags: Tags,
+    pub backs: Vec<(usize, Sym, i128)>,
+}
+
+#[derive(Clone, Default)]
+pub struct Land {
+    pub booked: i128,
+    pub cost: i128,
+    pub parts: Bag,
+    pub tags: Tags,
+}
+
+#[derive(Clone, Default)]
+struct Load {
+    units: i128,
+    cost: Bag,
+    tags: Tags,
+    fed: bool,
+}
+
+#[derive(Clone, Default)]
+struct Stood {
+    home: usize,
+    key: Key,
+    units: i128,
+    cost: Bag,
+    tags: Tags,
+}
+
+#[derive(Default)]
+struct Cargo {
+    units: i128,
+    booked: i128,
+    parts: Bag,
+    tags: Tags,
+}
+
+#[derive(Default)]
+struct Out {
+    first: Key,
+    goods: Vec<(Key, i128)>,
+    made: Vec<(Key, i128)>,
+    typed: Vec<(Key, i128)>,
+    paid: Vec<(Key, i128)>,
+    fixed: Vec<(Key, i128)>,
+    sent: i128,
+}
+
+struct Leg {
+    key: Key,
+    booked: i128,
+    parts: Bag,
+    tags: Tags,
+    units: i128,
+}
+
+pub struct Deck<'a, 'b> {
+    pub f: &'b Frame<'a>,
+    now: &'b View,
+    gifts: Gifts<'a>,
+    homes: Vec<usize>,
+    names: Vec<Sym>,
+    works: Vec<bool>,
+    nets: BTreeMap<usize, Vec<usize>>,
+    watched: BTreeSet<usize>,
+    pub shelves: Vec<usize>,
+    pub turns: Vec<usize>,
+}
+
+#[derive(Default)]
+pub struct Reach {
+    pub homes: BTreeSet<usize>,
+    pub turns: Vec<usize>,
+    pub first: usize,
+    pub lands: Lands,
+    pub tight: i128,
+    loads: BTreeMap<usize, Load>,
+    stood: BTreeMap<(usize, usize), Stood>,
+    rules: BTreeMap<(usize, usize), [i128; 2]>,
+    backs: BTreeMap<Key, i128>,
+    carried: Lands,
+}
+
+#[derive(Default)]
+pub struct Change {
+    pub cuts: BTreeSet<Key>,
+    pub drops: BTreeSet<Key>,
+    pub placed: Vec<(usize, usize)>,
+    pub fresh: BTreeMap<usize, Vec<Arrival>>,
+}
+
+struct Run<'a, 'b, 'c> {
+    deck: &'c Deck<'a, 'b>,
+    of: &'c [usize],
+    own: usize,
+    reach: Option<&'c Reach>,
+    change: &'c Change,
+    loose: bool,
+    loads: BTreeMap<usize, Load>,
+    stood: BTreeMap<(usize, usize), Stood>,
+    rules: BTreeMap<(usize, usize), [i128; 2]>,
+    backs: BTreeMap<Key, i128>,
+    carried: Lands,
+    lands: Lands,
+    short: BTreeMap<usize, i128>,
+}
+
+fn sum(rows: &[(Key, i128)]) -> i128 { rows.iter().map(|row| row.1).sum() }
+
+fn signed(amount: i128, units: i128, all: i128) -> i128 { amount.signum() * if units >= all { amount.abs() } else { share(amount.abs(), units, all) } }
+
+pub fn tag(tags: &mut Tags, key: (Mark, Sym, Sym), units: i128) {
+    if units == 0 { return; }
+    let had = tags.entry(key).or_insert(0);
+    *had += units;
+    if *had == 0 { tags.remove(&key); }
+}
+
+fn take(tags: &mut Tags, units: i128, all: i128) -> Tags {
+    let mut out = Tags::new();
+    if units <= 0 || all <= 0 { return out; }
+    for (key, amount) in tags.iter() { tag(&mut out, *key, if units >= all { *amount } else { share(*amount, units, all) }); }
+    for (key, amount) in &out { tag(tags, *key, -*amount); }
+    out
+}
+
+fn job(code: &str) -> bool { code == JOB || code == "out:spent" || MAKES.contains(&code) }
+
+impl<'a, 'b> Deck<'a, 'b> {
+    pub fn new(f: &'b Frame<'a>, now: &'b View, gifts: Gifts<'a>) -> Deck<'a, 'b> {
+        let size = f.j.cells.len();
+        let mut out = Deck { f, now, gifts, homes: vec![NO; size], names: Vec::new(), works: Vec::new(), nets: BTreeMap::new(), watched: BTreeSet::new(), shelves: Vec::new(), turns: Vec::new() };
+        let own: BTreeSet<(Sym, Sym)> = (0..size).filter(|cell| stock(f, *cell)).map(|cell| (f.cell(cell).at.item, f.cell(cell).at.lot)).collect();
+        let mut jobs: BTreeMap<Sym, usize> = BTreeMap::new();
+        let mut index: BTreeMap<[Sym; 3], usize> = BTreeMap::new();
+        for cell in f.sorted((0..size).collect()) {
+            let (at, class) = (f.cell(cell).at, f.class(cell));
+            let works = class.line == WORK && class.element == Element::Asset;
+            if works || class.code == JOB {
+                if at.lot.is_none() && !works { continue; }
+                let key = [NONE, if at.lot.is_none() { at.place } else { NONE }, at.lot];
+                let home = match index.get(&key) { Some(home) => *home, None => out.grow(NONE, true) };
+                index.insert(key, home);
+                if !at.lot.is_none() { jobs.insert(at.lot, home); }
+                out.homes[cell] = home;
+            } else if stock(f, cell) || class.element == Element::Held && !matches!(class.code, SERVICE | "held:custody") {
+                let Some(name) = subject(f, cell).and_then(|name| f.j.names.find(name)) else { continue };
+                let lot = if own.contains(&(name, at.lot)) { at.lot } else { NONE };
+                let key = [name, if !lot.is_none() || f.p.pools == Pools::Entity { NONE } else { at.place }, lot];
+                let home = match index.get(&key) { Some(home) => *home, None => out.grow(name, false) };
+                index.insert(key, home);
+                out.homes[cell] = home;
+            }
+            let home = out.homes[cell];
+            if home != NO && f.money(cell) && !class.contra && out.shelves[home] == NO { out.shelves[home] = cell; }
+        }
+        for cell in 0..size { if out.homes[cell] == NO && job(f.class(cell).code) { out.homes[cell] = jobs.get(&f.cell(cell).at.lot).copied().unwrap_or(NO); } }
+        out
+    }
+
+    pub fn line_up(&mut self, watched: BTreeSet<usize>) {
+        let f = self.f;
+        let mut led = BTreeSet::new();
+        for start in f.changed() {
+            let mut same: BTreeMap<Option<u64>, Vec<usize>> = BTreeMap::new();
+            for at in f.links(start) { if self.now.visible(at) { same.entry(f.entry(at).effective).or_insert_with(Vec::new).push(at); } }
+            for links in same.into_values() {
+                if links.len() < 2 { continue; }
+                led.extend(links[1..].iter().copied());
+                self.nets.insert(links[0], links);
+            }
+        }
+        self.watched = watched;
+        let mut turns: Vec<(Option<u64>, usize, usize)> = (0..f.order.len()).filter(|at| self.now.visible(*at) && !led.contains(at) && (self.touches(*at) || self.watched.contains(at))).map(|at| (f.entry(at).effective, self.turn(at), at)).collect();
+        turns.sort();
+        self.turns = turns.into_iter().map(|row| row.2).collect();
+    }
+
+    pub fn links(&self, at: usize) -> Vec<usize> { self.nets.get(&at).cloned().unwrap_or_else(|| vec![at]) }
+
+    fn mover(&self, key: Key) -> &'a Move { &self.f.entry(key.0).moves[key.1] }
+
+    fn rows(&self, at: usize, stands: impl Fn(&Key) -> bool) -> Vec<(Key, i128)> {
+        let f = self.f;
+        let Some(links) = self.nets.get(&at) else { return f.entry(at).moves.iter().enumerate().map(|(index, m)| ((at, index), m.amount as i128)).filter(|row| stands(&row.0)).collect() };
+        let mut sums: BTreeMap<(u32, u32), (Key, i128)> = BTreeMap::new();
+        for link in links {
+            for (index, m) in f.entry(*link).moves.iter().enumerate() {
+                if stands(&(*link, index)) { sums.entry((m.from, m.to)).or_insert(((*link, index), 0)).1 += m.amount as i128; }
+            }
+        }
+        let mut out: Vec<(Key, i128)> = sums.iter().map(|((from, to), (key, amount))| (*key, amount - sums.get(&(*to, *from)).map(|back| back.1).unwrap_or(0))).filter(|row| row.1 > 0).collect();
+        out.sort();
+        out
+    }
+
+    fn given(&self, at: usize, key: Key, stands: impl Fn(&Key) -> bool) -> inputs::Bag<'a> {
+        let mut out = inputs::Bag::new();
+        let own = self.mover(key);
+        for link in self.links(at) {
+            for (index, m) in self.f.entry(link).moves.iter().enumerate() {
+                if (m.from, m.to) != (own.from, own.to) || !stands(&(link, index)) { continue; }
+                for (name, amount) in self.gifts.get(&(link, index)).into_iter().flatten() { inputs::put(&mut out, name, *amount); }
+            }
+        }
+        out
+    }
+
+    fn grow(&mut self, name: Sym, works: bool) -> usize {
+        self.names.push(name);
+        self.works.push(works);
+        self.shelves.push(NO);
+        self.names.len() - 1
+    }
+
+    pub fn home(&self, cell: u32) -> usize { self.homes[cell as usize] }
+
+    fn touches(&self, at: usize) -> bool { self.links(at).into_iter().any(|link| self.f.entry(link).moves.iter().any(|m| self.home(m.from) != self.home(m.to))) }
+
+    fn turn(&self, at: usize) -> usize {
+        if !self.f.entry(at).corrects.is_none() { return 4; }
+        let mut turn = 3;
+        for (key, _) in self.rows(at, |_| true) {
+            let m = self.mover(key);
+            let (from, to) = (self.home(m.from), self.home(m.to));
+            if from == to { continue; }
+            if from == NO && !self.works[to] { return 0; }
+            if to != NO && self.works[to] { turn = 1; } else if from != NO && self.works[from] { turn = turn.min(2); }
+        }
+        turn
+    }
+
+    pub fn roads(&self, more: &[usize]) -> BTreeMap<usize, BTreeSet<usize>> {
+        let f = self.f;
+        let mut out: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        let mut ends: BTreeMap<(usize, u32), usize> = BTreeMap::new();
+        for at in self.turns.iter().chain(more) {
+            let e = f.entry(*at);
+            let (mut fed, mut made) = (Vec::new(), Vec::new());
+            for m in self.links(*at).into_iter().flat_map(|link| &f.entry(link).moves) {
+                let (from, to) = (self.home(m.from), self.home(m.to));
+                if from == to { continue; }
+                let back = if from == NO && !e.corrects.is_none() { ends.get(&(f.chain(*at), m.from)).copied().unwrap_or(NO) } else { from };
+                if to == NO {
+                    if !f.alone(*at) { ends.insert((f.chain(*at), m.to), from); }
+                    if self.pours(m.to as usize) { fed.push(from); }
+                } else if back != NO { out.entry(back).or_insert_with(BTreeSet::new).insert(to); } else if self.crafts(m) { made.push(to); }
+            }
+            for from in fed { for to in &made { out.entry(from).or_insert_with(BTreeSet::new).insert(*to); } }
+        }
+        out
+    }
+
+    pub fn meet(&self, reaches: &mut [Reach], beside: impl Fn(usize) -> Vec<usize>) -> Vec<usize> {
+        let mut of = vec![NO; self.names.len()];
+        let mut groups: BTreeMap<usize, usize> = BTreeMap::new();
+        for (i, reach) in reaches.iter_mut().enumerate() {
+            for home in std::mem::take(&mut reach.homes) {
+                if home >= of.len() { groups.insert(home, i); continue; }
+                of[home] = i;
+                reach.homes.insert(home);
+            }
+        }
+        for at in &self.turns {
+            let mut seen: BTreeSet<usize> = beside(*at).into_iter().filter_map(|home| groups.get(&home).copied()).collect();
+            for m in self.links(*at).into_iter().flat_map(|link| &self.f.entry(link).moves) {
+                let (from, to) = (self.home(m.from), self.home(m.to));
+                if from == to { continue; }
+                for home in [from, to] { if home != NO && of[home] != NO { seen.insert(of[home]); } }
+            }
+            for i in seen { reaches[i].turns.push(*at); }
+        }
+        of
+    }
+
+    pub fn tell(&self, of: &[usize], reaches: &mut [Reach]) {
+        let none = Change::default();
+        let mut run = Run { deck: self, of, own: NO, reach: None, change: &none, loose: false, loads: BTreeMap::new(), stood: BTreeMap::new(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() };
+        let mut begins: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (i, reach) in reaches.iter().enumerate() { if let Some(at) = reach.turns.get(reach.first) { begins.entry(*at).or_insert_with(Vec::new).push(i); } }
+        for at in &self.turns {
+            for i in begins.get(at).into_iter().flatten() { reaches[*i].begin(&run, *i); }
+            run.read(*at);
+        }
+        for (i, reach) in reaches.iter_mut().enumerate() { if reach.first >= reach.turns.len() { reach.begin(&run, i); } }
+        for ((at, home), rule) in run.rules { reaches[of[home]].rules.insert((at, home), rule); }
+        for (key, all) in run.backs { reaches[of[self.home(self.mover(key).to)]].backs.insert(key, all); }
+        for (key, land) in run.carried { reaches[of[self.home(self.mover(key).to)]].carried.insert(key, land); }
+        for (home, units) in run.short { if of[home] != NO { reaches[of[home]].tight += units; } }
+        for (key, land) in run.lands {
+            let m = self.mover(key);
+            let home = if self.home(m.from) != NO && of[self.home(m.from)] != NO { self.home(m.from) } else { self.home(m.to) };
+            reaches[of[home]].lands.insert(key, land);
+        }
+    }
+
+    pub fn again(&self, of: &[usize], own: usize, reach: &Reach, change: &Change) -> (Lands, i128) {
+        let mut run = Run { deck: self, of, own, reach: Some(reach), change, loose: false, loads: reach.loads.clone(), stood: reach.stood.clone(), rules: BTreeMap::new(), backs: BTreeMap::new(), carried: Lands::new(), lands: Lands::new(), short: BTreeMap::new() };
+        let mut next = 0;
+        for i in reach.first..=reach.turns.len() {
+            while next < change.placed.len() && change.placed[next].0 <= i {
+                run.loose = true;
+                run.read(change.placed[next].1);
+                run.loose = false;
+                next += 1;
+            }
+            if let Some(at) = reach.turns.get(i) { run.read(*at); }
+        }
+        (run.lands, run.short.values().sum())
+    }
+
+    fn owner(&self, e: &Entry, m: &Move) -> Sym {
+        let own = named(self.f, e, m);
+        if own.is_none() { self.keeper(e, m) } else { own }
+    }
+
+    fn keeper(&self, e: &Entry, m: &Move) -> Sym {
+        [self.f.cell(m.from as usize).at.lot, self.f.cell(m.to as usize).at.lot, e.at.lot].into_iter().map(|lot| self.now.origins.owner(lot)).find(|owner| !owner.is_none()).unwrap_or(NONE)
+    }
+
+    fn name(&self, cell: usize) -> Sym { good(self.f.text(self.f.cell(cell).unit)).and_then(|found| self.f.j.names.find(found.0)).unwrap_or(NONE) }
+
+    fn makes(&self, cell: usize) -> bool { MAKES.contains(&self.f.class(cell).code) }
+
+    fn crafts(&self, m: &Move) -> bool { self.makes(m.from as usize) && self.f.cell(m.from as usize).at.lot.is_none() }
+
+    fn pours(&self, cell: usize) -> bool { matches!(self.f.class(cell).code, "out:used" | "out:spent") && self.f.cell(cell).at.lot.is_none() }
+}
+
+impl Reach {
+    fn begin(&mut self, run: &Run, own: usize) {
+        for home in &self.homes { if let Some(load) = run.loads.get(home) { self.loads.insert(*home, load.clone()); } }
+        for (key, stood) in &run.stood { if run.of[stood.home] == own { self.stood.insert(*key, stood.clone()); } }
+        self.tight = -self.homes.iter().map(|home| run.short.get(home).copied().unwrap_or(0)).sum::<i128>();
+    }
+}
+
+impl Load {
+    fn rule(&self, units: i128, paid: i128) -> i128 {
+        let whole = total(&self.cost).max(0);
+        if units == 0 { paid.min(whole) } else if self.units <= 0 { 0 } else if units >= self.units { whole } else { share(whole, units, self.units) }
+    }
+}
+
+impl Out {
+    fn note(&mut self, deck: &Deck, index: Key, amount: i128) {
+        let f = deck.f;
+        let m = deck.mover(index);
+        let (from, to) = (m.from as usize, m.to as usize);
+        if f.money(from) {
+            let ends = matches!(f.class(to).element, Element::Expense | Element::Equity) || matches!(f.class(to).line, "plant" | "rights");
+            if ends || deck.home(m.to) != NO { self.paid.push((index, amount)); } else { self.fixed.push((index, amount)); }
+        } else if deck.makes(from) {
+            if blank(f, from) { self.typed.push((index, amount)); } else { self.made.push((index, amount)); }
+        } else if !blank(f, from) {
+            if f.class(to).element == Element::In { self.sent += amount; } else { self.goods.push((index, amount)); }
+        }
+    }
+}
+
+impl<'a, 'b, 'c> Run<'a, 'b, 'c> {
+    fn mine(&self, home: usize) -> bool { home != NO && (self.own == NO || self.of[home] == self.own) }
+
+    fn kept(&self, home: usize) -> bool { home != NO && self.of[home] != NO }
+
+    fn read(&mut self, at: usize) {
+        let deck = self.deck;
+        let f = deck.f;
+        let e = f.entry(at);
+        let mut outs: Vec<(usize, Out)> = Vec::new();
+        let mut ins: Vec<(Key, i128)> = Vec::new();
+        let rows = deck.rows(at, |key| self.stands(key));
+        for (index, amount) in &rows {
+            let (from, to) = (deck.home(deck.mover(*index).from), deck.home(deck.mover(*index).to));
+            if from == to { continue; }
+            if !self.mine(from) {
+                if self.mine(to) { ins.push((*index, *amount)); }
+                continue;
+            }
+            let own = match outs.iter().position(|row| row.0 == from) {
+                Some(own) => own,
+                None => {
+                    outs.push((from, Out { first: *index, ..Out::default() }));
+                    outs.len() - 1
+                }
+            };
+            outs[own].1.note(deck, *index, *amount);
+        }
+        ins.retain(|(index, _)| {
+            let m = deck.mover(*index);
+            f.class(m.from as usize).code != "in:found" || !outs.iter().any(|row| row.0 == deck.home(m.to) && !row.1.goods.is_empty())
+        });
+        outs.sort_by_key(|row| (deck.works[row.0], row.1.first));
+        if !e.corrects.is_none() {
+            let mut came: BTreeMap<usize, Cargo> = BTreeMap::new();
+            for (index, amount) in ins {
+                let cargo = self.come(at, index, amount);
+                came.entry(deck.home(deck.mover(index).to)).or_insert_with(Cargo::default).add(f, cargo);
+            }
+            for (home, out) in outs {
+                let units = sum(&out.goods);
+                match came.remove(&home) {
+                    Some(cargo) if units > 0 && cargo.units == units => self.pass(at, home, &out, cargo),
+                    Some(cargo) => {
+                        self.merge(home, cargo);
+                        self.leave(at, home, &out, &mut None);
+                    }
+                    None => self.leave(at, home, &out, &mut None),
+                }
+            }
+            for (home, cargo) in came { self.merge(home, cargo); }
+            return;
+        }
+        let mut pot = if rows.iter().any(|row| deck.crafts(deck.mover(row.0))) { Some(Load::default()) } else { None };
+        let (feeds, rest): (Vec<(Key, i128)>, Vec<(Key, i128)>) = ins.into_iter().partition(|row| deck.works[deck.home(deck.mover(row.0).to)]);
+        for (index, amount) in feeds { self.arrive(at, index, amount); }
+        for (home, out) in outs { self.leave(at, home, &out, &mut pot); }
+        let mut pot = pot.unwrap_or_default();
+        let mut left: i128 = rest.iter().filter(|row| deck.crafts(deck.mover(row.0)) && !blank(f, deck.mover(row.0).from as usize)).map(|row| row.1).sum();
+        for (index, amount) in rest {
+            let m = deck.mover(index);
+            if !deck.crafts(m) {
+                self.arrive(at, index, amount);
+                continue;
+            }
+            if blank(f, m.from as usize) && pot.fed { continue; }
+            let mut cargo = self.come(at, index, amount);
+            if !blank(f, m.from as usize) {
+                for (key, units) in take(&mut pot.tags, cargo.units, left) { tag(&mut cargo.tags, key, units); }
+                left -= cargo.units;
+            }
+            self.enter(f.entry(index.0), m, deck.home(m.to), cargo.units, cargo.parts, cargo.tags);
+        }
+        for row in self.change.fresh.get(&at).into_iter().flatten() { self.renew(row); }
+    }
+
+    fn stands(&self, key: &Key) -> bool { !self.change.drops.contains(key) && (self.loose || !self.change.cuts.contains(key)) }
+
+    fn renew(&mut self, row: &Arrival) {
+        for (chain, item, units) in &row.backs {
+            let cargo = self.back(*chain, *item, *units);
+            if row.home != NO { self.merge(row.home, cargo); }
+        }
+        let parts = if row.cost == 0 { Bag::new() } else { vec![(row.owner, row.cost)] };
+        if row.home != NO { self.merge(row.home, Cargo { units: row.units, booked: 0, parts, tags: row.tags.clone() }); }
+    }
+
+    fn back(&mut self, chain: usize, item: Sym, units: i128) -> Cargo {
+        let f = self.deck.f;
+        let mut out = Cargo::default();
+        let own = |cell: usize| if f.money(cell) { f.cell(cell).at.item == item } else { good(f.text(f.cell(cell).unit)).and_then(|found| f.j.names.find(found.0)) == Some(item) };
+        let cells: Vec<usize> = self.stood.range((chain, 0)..=(chain, usize::MAX)).map(|row| row.0.1).filter(|cell| own(*cell)).collect();
+        let all: i128 = cells.iter().filter(|cell| !f.money(**cell)).filter_map(|cell| self.stood.get(&(chain, *cell))).map(|stood| stood.units).sum();
+        for cell in cells {
+            let Some(stood) = self.stood.get_mut(&(chain, cell)) else { continue };
+            let mut row = self.lands.get(&stood.key).cloned().or_else(|| self.reach.and_then(|reach| reach.lands.get(&stood.key).cloned())).unwrap_or_default();
+            if f.money(cell) {
+                let whole = total(&stood.cost).max(0);
+                let cost = if units >= all { whole } else { share(whole, units, all) };
+                let parts = draw(f, &mut stood.cost, cost);
+                row.cost -= cost;
+                for (who, part) in &parts {
+                    put(f, &mut out.parts, *who, *part);
+                    if !row.parts.is_empty() { put(f, &mut row.parts, *who, -*part); }
+                }
+            } else {
+                let some = if units >= all { stood.units } else { share(stood.units, units, all) };
+                let tags = take(&mut stood.tags, some, stood.units);
+                (stood.units, out.units) = (stood.units - some, out.units + some);
+                for (key, amount) in tags {
+                    tag(&mut row.tags, key, -amount);
+                    tag(&mut out.tags, key, amount);
+                }
+            }
+            self.lands.insert(stood.key, row);
+        }
+        out
+    }
+
+    fn arrive(&mut self, at: usize, index: Key, amount: i128) {
+        let cargo = self.come(at, index, amount);
+        let m = self.deck.mover(index);
+        self.enter(self.deck.f.entry(index.0), m, self.deck.home(m.to), cargo.units, cargo.parts, cargo.tags);
+    }
+
+    fn come(&mut self, at: usize, index: Key, amount: i128) -> Cargo {
+        let deck = self.deck;
+        let f = deck.f;
+        let e = f.entry(index.0);
+        let m = deck.mover(index);
+        let from = m.from as usize;
+        let money = f.money(from);
+        let mut out = Cargo { units: if money || blank(f, from) { 0 } else { amount }, booked: if money { amount } else { 0 }, parts: Bag::new(), tags: Tags::new() };
+        if let Some(land) = self.reach.and_then(|reach| reach.carried.get(&index)) {
+            (out.parts, out.tags) = (land.parts.clone(), land.tags.clone());
+            return out;
+        }
+        let own = self.of[deck.home(m.to)];
+        let stored = self.own != NO || own != NO;
+        let all = self.stood.get(&(f.chain(at), from)).map(|stood| total(&stood.cost)).unwrap_or(0).max(0);
+        let before = match self.reach { Some(reach) => reach.backs.get(&index).copied().unwrap_or(0), None => all };
+        let known = self.stood.get_mut(&(f.chain(at), from));
+        let apart = self.reach.is_none() && known.as_ref().is_some_and(|stood| self.of[stood.home] != own);
+        if money {
+            let Some(stood) = known.filter(|_| all > 0 || before > 0) else {
+                out.parts = vec![(deck.owner(e, m), amount)];
+                return out;
+            };
+            if self.reach.is_none() && stored { self.backs.insert(index, all); }
+            let cost = (amount + if amount >= before { all - before } else { signed(all - before, amount, before) }).max(0);
+            out.parts = draw(f, &mut stood.cost, cost);
+            if stored && apart { self.carried.insert(index, Land { booked: amount, cost, parts: out.parts.clone(), tags: Tags::new() }); }
+            if stored { self.lands.insert(index, Land { booked: amount, cost, parts: if unnamed(f, from) { out.parts.clone() } else { Bag::new() }, tags: Tags::new() }); }
+            return out;
+        }
+        if f.class(from).element == Element::Out {
+            if let (Some(stood), false) = (known, blank(f, from)) {
+                out.tags = take(&mut stood.tags, amount, stood.units);
+                stood.units = (stood.units - amount).max(0);
+                if stored && apart { self.carried.insert(index, Land { tags: out.tags.clone(), ..Land::default() }); }
+                if stored { self.lands.insert(index, Land { tags: out.tags.clone(), ..Land::default() }); }
+            }
+            return out;
+        }
+        let owner = deck.owner(e, m);
+        if blank(f, from) { tag(&mut out.tags, (Mark::Bare, deck.name(from), owner), amount); }
+        for (name, given) in deck.given(at, index, |key| self.stands(key)) {
+            let key = if name.is_empty() { (Mark::Favor, NONE, owner) } else { (Mark::Blind, f.j.names.find(name).unwrap_or(NONE), owner) };
+            tag(&mut out.tags, key, given);
+        }
+        out
+    }
+
+    fn merge(&mut self, home: usize, cargo: Cargo) {
+        let f = self.deck.f;
+        let load = self.loads.entry(home).or_insert_with(Load::default);
+        load.units += cargo.units;
+        for (who, part) in &cargo.parts { put(f, &mut load.cost, *who, *part); }
+        for (key, units) in cargo.tags { tag(&mut load.tags, key, units); }
+    }
+
+    fn enter(&mut self, e: &Entry, m: &Move, home: usize, units: i128, parts: Bag, tags: Tags) {
+        let deck = self.deck;
+        let f = deck.f;
+        let (from, to, works) = (m.from as usize, m.to as usize, deck.works[home]);
+        let turned = stock(f, from) && stock(f, to) && f.cell(from).at.item != f.cell(to).at.item;
+        let owner = if works { deck.keeper(e, m) } else if turned { named(f, e, m) } else { NONE };
+        let load = self.loads.entry(home).or_insert_with(Load::default);
+        load.units += units;
+        load.fed = load.fed || works && tags.keys().any(|key| key.0 == Mark::Bare);
+        for ((mark, name, who), units) in tags { tag(&mut load.tags, (mark, name, if owner.is_none() { who } else { owner }), units); }
+        if !owner.is_none() { return put(f, &mut load.cost, owner, total(&parts)); }
+        for (who, part) in &parts { put(f, &mut load.cost, *who, *part); }
+    }
+
+    fn pass(&mut self, at: usize, home: usize, out: &Out, mut cargo: Cargo) {
+        let f = self.deck.f;
+        let cost = (sum(&out.paid) + total(&cargo.parts) - cargo.booked).max(0);
+        let weights: Vec<u64> = out.paid.iter().map(|row| row.1 as u64).collect();
+        let mut later: Vec<Leg> = Vec::new();
+        for ((index, booked), amount) in out.paid.iter().zip(split(cost, &weights)) { later.push(Leg { key: *index, booked: *booked, parts: draw(f, &mut cargo.parts, amount), tags: Tags::new(), units: 0 }); }
+        let mut left = cargo.units;
+        for (index, units) in &out.goods {
+            later.push(Leg { key: *index, booked: 0, parts: Bag::new(), tags: take(&mut cargo.tags, *units, left), units: *units });
+            left -= *units;
+        }
+        cargo.units = 0;
+        self.merge(home, cargo);
+        self.fix(home, out, &mut later);
+        for leg in later { self.land(at, leg, &mut None); }
+    }
+
+    fn fix(&mut self, home: usize, out: &Out, later: &mut Vec<Leg>) {
+        let f = self.deck.f;
+        let load = self.loads.entry(home).or_insert_with(Load::default);
+        for (index, amount) in &out.fixed {
+            let own = named(f, f.entry(index.0), self.deck.mover(*index));
+            let first = load.cost.iter().find(|part| part.0 == own).map(|part| part.1.min(*amount).max(0)).unwrap_or(0);
+            let mut parts = Bag::new();
+            put(f, &mut parts, own, first);
+            put(f, &mut load.cost, own, -first);
+            for (who, part) in draw(f, &mut load.cost, *amount - first) { put(f, &mut parts, who, part); }
+            later.push(Leg { key: *index, booked: *amount, parts, tags: Tags::new(), units: 0 });
+        }
+        if out.sent == 0 { return; }
+        load.units = (load.units - out.sent).max(0);
+        if load.units == 0 { load.tags.clear(); }
+    }
+
+    fn cost(&self, at: usize, home: usize, out: &Out, rule: i128) -> i128 {
+        let (paid, works) = (sum(&out.paid), self.deck.works[home]);
+        if works && paid == 0 && out.made.is_empty() { return 0; }
+        if self.loose { return if works { rule.min(paid) } else { rule }; }
+        let Some(reach) = self.reach else { return paid };
+        let Some([before, booked]) = reach.rules.get(&(at, home)).copied() else { return if works { rule.min(paid) } else { rule } };
+        (booked + if !works || booked >= before { rule - before } else { signed(rule - before, booked, before) }).max(0)
+    }
+
+    fn leave(&mut self, at: usize, home: usize, out: &Out, pot: &mut Option<Load>) {
+        let deck = self.deck;
+        let (f, works) = (deck.f, deck.works[home]);
+        let mut load = std::mem::take(self.loads.entry(home).or_insert_with(Load::default));
+        let units = sum(&out.goods);
+        let rule = if works { total(&load.cost).max(0) } else { load.rule(units, sum(&out.paid)) };
+        if self.reach.is_none() && self.kept(home) { self.rules.insert((at, home), [rule, sum(&out.paid)]); }
+        let cost = self.cost(at, home, out, rule);
+        let mut later: Vec<Leg> = Vec::new();
+        let weights = |rows: &[(Key, i128)]| rows.iter().map(|row| row.1 as u64).collect::<Vec<u64>>();
+        for ((index, booked), amount) in out.paid.iter().zip(split(cost, &weights(&out.paid))) { later.push(Leg { key: *index, booked: *booked, parts: draw(f, &mut load.cost, amount), tags: Tags::new(), units: 0 }); }
+        let moved: Vec<(Key, i128)> = out.goods.iter().chain(&out.made).copied().collect();
+        let mut bare = split(if out.paid.is_empty() { cost } else { 0 }, &weights(&moved)).into_iter();
+        let part = units.min(load.units);
+        let mut tags = take(&mut load.tags, part, load.units);
+        load.units -= part;
+        if units > part && !works {
+            tag(&mut tags, (Mark::Bare, deck.names[home], NONE), units - part);
+            *self.short.entry(home).or_insert(0) += units - part;
+        }
+        let mut left = units;
+        for (index, amount) in &out.goods {
+            let parts = draw(f, &mut load.cost, bare.next().unwrap_or(0));
+            later.push(Leg { key: *index, booked: 0, parts, tags: take(&mut tags, *amount, left), units: *amount });
+            left -= *amount;
+        }
+        if !out.made.is_empty() {
+            let mut left = sum(&out.made);
+            let mut tags = std::mem::take(&mut load.tags);
+            load.units = 0;
+            for (index, amount) in &out.made {
+                let parts = draw(f, &mut load.cost, bare.next().unwrap_or(0));
+                later.push(Leg { key: *index, booked: 0, parts, tags: take(&mut tags, *amount, left), units: *amount });
+                left -= *amount;
+            }
+            for (index, amount) in out.typed.iter().filter(|_| !load.fed) {
+                let m = deck.mover(*index);
+                later.push(Leg { key: *index, booked: 0, parts: Bag::new(), tags: Tags::from([((Mark::Bare, deck.name(m.from as usize), deck.owner(f.entry(index.0), m)), *amount)]), units: 0 });
+            }
+        }
+        self.loads.insert(home, load);
+        self.fix(home, out, &mut later);
+        for leg in later { self.land(at, leg, pot); }
+    }
+
+    fn land(&mut self, at: usize, leg: Leg, pot: &mut Option<Load>) {
+        let deck = self.deck;
+        let f = deck.f;
+        let Leg { key: index, booked, parts, tags, units } = leg;
+        let (e, m) = (f.entry(index.0), deck.mover(index));
+        let (from, home, to) = (deck.home(m.from), deck.home(m.to), m.to as usize);
+        let mut row = Land { booked, cost: total(&parts), parts: Bag::new(), tags: Tags::new() };
+        if home != NO {
+            if self.reach.is_none() && self.kept(home) && self.of[home] != self.of[from] { self.carried.insert(index, Land { parts: parts.clone(), tags: tags.clone(), ..row.clone() }); }
+            if self.mine(home) { self.enter(e, m, home, units, parts, tags); }
+        } else if let (Some(pot), true) = (pot.as_mut(), deck.pours(to)) {
+            pot.fed = pot.fed || tags.keys().any(|key| key.0 == Mark::Bare);
+            for (key, units) in tags { tag(&mut pot.tags, key, units); }
+        } else {
+            if !f.alone(at) || deck.watched.contains(&at) {
+                let stood = self.stood.entry((f.chain(at), to)).or_insert_with(|| Stood { home: from, key: index, ..Stood::default() });
+                stood.units += units;
+                for (who, part) in &parts { put(f, &mut stood.cost, *who, *part); }
+                for (key, units) in &tags { tag(&mut stood.tags, *key, *units); }
+            }
+            if unnamed(f, to) || f.open(to) || !f.money(to) { row.parts = parts; }
+            row.tags = tags;
+        }
+        if self.own != NO || self.kept(from) || self.kept(home) { self.lands.insert(index, row); }
+    }
+}
+
+impl Cargo {
+    fn add(&mut self, f: &Frame, more: Cargo) {
+        (self.units, self.booked) = (self.units + more.units, self.booked + more.booked);
+        for (who, part) in &more.parts { put(f, &mut self.parts, *who, *part); }
+        for (key, units) in more.tags { tag(&mut self.tags, key, units); }
+    }
+}

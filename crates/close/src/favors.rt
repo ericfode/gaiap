@@ -25,13 +25,18 @@ pub struct Favor<'a> {
     trail: Trail,
 }
 
-pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<Favor<'a>> {
-    let mut gifts = Gifts::new();
+pub fn gifts<'a>(purchases: &[Purchase<'a>]) -> Gifts<'a> {
+    let mut out = Gifts::new();
     for bill in purchases {
         if !tied(bill.kind) || bill.units <= 0 || bill.paid <= 0 { continue; }
-        spread(&mut gifts, bill, "", bill.favor());
-        spread(&mut gifts, bill, bill.item, bill.units - bill.offers.units);
+        spread(&mut out, bill, "", bill.favor());
+        spread(&mut out, bill, bill.item, bill.units - bill.offers.units);
     }
+    out
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View, purchases: &[Purchase<'a>]) -> Vec<Favor<'a>> {
+    let gifts = gifts(purchases);
     if gifts.is_empty() { return Vec::new(); }
     let mut out: BTreeMap<(usize, &'a str, u32, u32, bool, bool), Favor<'a>> = BTreeMap::new();
     for gone in inputs::favors(f, now, gifts) {
