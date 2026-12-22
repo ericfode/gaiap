@@ -298,7 +298,7 @@ impl Doubt {
 
     fn trace(&mut self, scene: &Scene, board: &Board, thing: Option<usize>, amount: i128) {
         let Some(own) = thing else { return };
-        let bag = scene.now.origins.spread(board.things.cells(own), amount);
+        let bag = scene.now.origins.spread(scene.f, board.things.cells(own), amount);
         for (node, part) in board.owners(scene, &bag) {
             self.lose(board.purposes[node], part, thing);
             self.stick(board, board.purposes[node], part);

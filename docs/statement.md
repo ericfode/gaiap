@@ -450,6 +450,7 @@ A cost that names no purpose may belong to the one that its pilot worked for. In
 |---|---|---:|
 | The pilot of the shop: at worst it was for the shop | `by-the-shops-pilot/verdicts/pays:purpose:shop/low` | −5.00 |
 | Another pilot, and nobody's fuel | `by-another-pilot/verdicts/pays:purpose:shop/low` | 20.00 |
+| Nobody burned it. The pilot of the shop counted the tank and found it empty | `counted-by-the-shops-pilot/verdicts/pays:purpose:shop/low` | 20.00 |
 | Another pilot, and the shop had bought it | `bought-by-the-shop/verdicts/pays:purpose:shop/low` | −5.00 |
 | Nobody knows who, from the ship of the shop's pilot | `from-the-pilots-ship/verdicts/pays:purpose:shop/low` | −5.00 |
 | The pilot of an order, after its approval and before its first entry | `on-the-way-out/verdicts/pays:purpose:order-1/low` | −5.00 |
@@ -977,7 +978,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | Where | Rule |
 |---|---|
 | A cost, a share, an average | To the nearest hundredth, halves away from zero |
-| Several shares of one whole | Each running total is rounded down, and a share is the difference of two running totals. The last one takes the rest |
+| Several shares of one whole | Each running total is rounded to the nearest hundredth, halves up, and a share is the difference of two running totals. So the last one takes the rest. Shares of purposes follow by name, and what names none comes last |
 | Parts of a change | Each step nearest, halves away from zero. The last step takes the rest |
 
 ### Limits and look-back
@@ -1048,7 +1049,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 
 | Topic | Rule |
 |---|---|
-| What remembers a purpose | Stock and its write-downs, work in progress, plant and its wear, and rights: for each line, item, lot, and place if there is no lot. Each keeps its cost by purpose, in the order of arrival |
+| What remembers a purpose | Stock and its write-downs, work in progress, plant and its wear, and rights: for each line, item, lot, and place if there is no lot. Each keeps its cost by purpose |
 | The purpose of a move | That of the cell it goes to, else of the one it leaves, else of the entry |
 | The owner of a lot | The purpose that the first entry about it names. Of several at one moment, one that names a purpose. Hours and goals reached are no entry about a lot |
 | Order at one moment | What comes from outside, what goes into work, what comes out of work, the rest, then corrections |
@@ -1060,6 +1061,7 @@ Two programs must print the same page, except for `left`, `right`, `parts` and `
 | `elsewhere` | The same shares of losses that name a purpose, unless the owner is that purpose or stands above it |
 | Whose loss a doubt is | What is missing, not counted, not written down or waits too long moves the verdicts of the purposes that the goods came from, by the same shares. A claim that waits belongs to the owner of its lot |
 | Who did it | The actor of the move, else of the entry. If the entry names none: the pilot whose name the place has from which money or goods left, or a place above it |
+| Who only looked | A move of something unidentified, missing or found, a write-down, or a claim that is given up. It belongs to the pilot whose own place it is, or to nobody, whatever actor it names |
 | Who worked for a purpose | Whoever has a move that names it, or one below it, in the time by which it is judged. For an order or project that time begins with its approval, if that came before its first entry |
 | `no-purpose` | One row for each purpose. From every entry that names none, with its corrections: all of its result if somebody who worked for the purpose did it. Else the part of it that goods of the purpose have in all the goods it used |
 | Its worst and best end | Only what costs, and only what earns. What a friend or somebody unknown paid above the independent price is no earning at the worst end |

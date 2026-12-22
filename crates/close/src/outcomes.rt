@@ -151,12 +151,13 @@ impl Outcome {
     }
 }
 
-pub fn approved(f: &Frame, begun: &[Option<u64>]) -> Vec<Option<u64>> {
-    begun.iter().enumerate().map(|(i, first)| {
-        let first = (*first)?;
-        let approval = f.p.purposes.get(i).and_then(|purpose| purpose.revisions.iter().filter(|r| r.status == "active" && r.admitted <= f.p.period.known).map(|r| r.effective).min());
-        Some(approval.map(|time| time.min(first)).unwrap_or(first))
-    }).collect()
+pub fn approved(f: &Frame, tree: &Tree, begun: &[Option<u64>]) -> Vec<Option<u64>> {
+    let mut out = begun.to_vec();
+    for purpose in &f.p.purposes {
+        let Some(approval) = purpose.revisions.iter().filter(|r| r.status == "active" && r.admitted <= f.p.period.known).map(|r| r.effective).min() else { continue };
+        for node in tree.over(&purpose.id) { out[*node] = out[*node].map(|first| first.min(approval)); }
+    }
+    out
 }
 
 fn timed(f: &Frame, tree: &Tree, node: usize) -> bool { node >= tree.known || matches!(f.p.purposes[node].level.as_str(), "initiative" | "standing") }

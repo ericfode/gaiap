@@ -1,0 +1,9 @@
+{
+ "journal": "half-a-hundredth.journal.ndjson",
+ "values": {
+  "purposes/order-1/net": "-2",
+  "purposes/order-1/inherited": "-2",
+  "purposes/order-2/net": "-1",
+  "purposes/order-2/inherited": "-1"
+ }
+}

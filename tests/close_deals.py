@@ -17,7 +17,7 @@ Purchase = collections.namedtuple("Purchase", "kind given plant item party place
 
 
 def divided(amount, weights):
-    marks = [amount * upto // sum(weights) for upto in itertools.accumulate(weights)]
+    marks = [(2 * amount * upto + sum(weights)) // (2 * sum(weights)) for upto in itertools.accumulate(weights)]
     return [b - a for a, b in zip([0, *marks], marks)]
 
 

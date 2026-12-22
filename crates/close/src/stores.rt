@@ -39,7 +39,7 @@ fn equipment(f: &Frame, cell: usize) -> bool { f.class(cell).line == "plant" && 
 
 fn served(f: &Frame, cell: usize) -> bool { f.class(cell).code == SERVICE && matches!(good(f.text(f.cell(cell).unit)), Some((_, false))) }
 
-fn written_off(f: &Frame, cell: usize) -> bool { f.class(cell).code == "expense:impairment" && !under(f.text(f.cell(cell).account), DISPOSAL) }
+pub fn written_off(f: &Frame, cell: usize) -> bool { f.class(cell).code == "expense:impairment" && !under(f.text(f.cell(cell).account), DISPOSAL) }
 
 impl<'a> Stores<'a> {
     pub fn new(f: &Frame<'a>, now: &View, goods: &Goods<'a>) -> Stores<'a> {

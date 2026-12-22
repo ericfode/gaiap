@@ -129,9 +129,9 @@ impl<'a, 'b> Walker<'a, 'b> {
             let parts = if a == NO { vec![(who, amount)] } else {
                 let first = if f.class(to).element == Element::In { self.held[a].iter().find(|part| part.0 == own).map(|part| part.1.min(amount)).unwrap_or(0) } else { 0 };
                 let mut out = Bag::new();
-                put(&mut out, own, first);
-                put(&mut self.held[a], own, -first);
-                for (who, part) in draw(&mut self.held[a], amount - first) { put(&mut out, who, part); }
+                put(f, &mut out, own, first);
+                put(f, &mut self.held[a], own, -first);
+                for (who, part) in draw(f, &mut self.held[a], amount - first) { put(f, &mut out, who, part); }
                 out
             };
             if b == NO {
@@ -141,9 +141,9 @@ impl<'a, 'b> Walker<'a, 'b> {
                 continue;
             }
             let owner = if matches!(f.class(to).code, SERVICE | JOB) { self.owners.get(&f.cell(to).at.lot).copied().unwrap_or(NONE) } else { NONE };
-            if owner.is_none() { for (who, part) in &parts { put(&mut self.held[b], *who, *part); } } else {
+            if owner.is_none() { for (who, part) in &parts { put(f, &mut self.held[b], *who, *part); } } else {
                 passes.give(&parts, owner, during);
-                put(&mut self.held[b], owner, amount);
+                put(f, &mut self.held[b], owner, amount);
             }
         }
     }

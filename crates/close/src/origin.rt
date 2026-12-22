@@ -50,10 +50,17 @@ pub fn inherits(f: &Frame, row: &Drawn) -> bool { f.cell(row.cell).at.purpose.is
 
 pub fn named(f: &Frame, e: &Entry, m: &Move) -> Sym { f.cell(m.to as usize).at.purpose.or(f.cell(m.from as usize).at.purpose).or(e.at.purpose) }
 
-pub fn put(bag: &mut Bag, who: Sym, amount: i128) {
+fn rank(f: &Frame, who: Sym) -> (bool, u32) { (who.is_none(), f.rank(who)) }
+
+pub fn put(f: &Frame, bag: &mut Bag, who: Sym, amount: i128) {
     if amount == 0 { return; }
-    match bag.iter_mut().find(|part| part.0 == who) { Some(part) => part.1 += amount, None => bag.push((who, amount)) }
-    bag.retain(|part| part.1 != 0);
+    let at = bag.partition_point(|part| rank(f, part.0) < rank(f, who));
+    if bag.get(at).is_none_or(|part| part.0 != who) {
+        bag.insert(at, (who, amount));
+        return;
+    }
+    bag[at].1 += amount;
+    if bag[at].1 == 0 { bag.remove(at); }
 }
 
 fn sum(bag: &Bag) -> i128 { bag.iter().map(|part| part.1).sum() }
@@ -65,18 +72,18 @@ fn cut(bag: &Bag, amount: i128) -> Bag {
     if all <= 0 { return out; }
     for (who, part) in bag {
         upto += *part;
-        let next = upto * amount / all;
-        put(&mut out, *who, next - told);
+        let next = (upto * amount + all / 2) / all;
+        if next != told { out.push((*who, next - told)); }
         told = next;
     }
     out
 }
 
-pub fn draw(bag: &mut Bag, amount: i128) -> Bag {
+pub fn draw(f: &Frame, bag: &mut Bag, amount: i128) -> Bag {
     let took = amount.min(sum(bag));
     let mut out = cut(bag, took);
-    for (who, part) in &out { put(bag, *who, -*part); }
-    put(&mut out, NONE, amount - took);
+    for (who, part) in &out { put(f, bag, *who, -*part); }
+    put(f, &mut out, NONE, amount - took);
     out
 }
 
@@ -125,14 +132,14 @@ impl Origins {
 
     pub fn left(&self, at: usize, index: usize, amount: i128) -> Bag { self.roots.get(&(at, index)).map(|bag| cut(bag, amount)).unwrap_or_default() }
 
-    pub fn spread(&self, cells: &[usize], amount: i128) -> Bag {
+    pub fn spread(&self, f: &Frame, cells: &[usize], amount: i128) -> Bag {
         let mut seen = Vec::new();
         let mut all = Bag::new();
         for cell in cells {
             let home = self.homes.get(*cell).copied().unwrap_or(NO);
             if home == NO || seen.contains(&home) { continue; }
             seen.push(home);
-            for (who, part) in &self.held[home] { put(&mut all, *who, *part); }
+            for (who, part) in &self.held[home] { put(f, &mut all, *who, *part); }
         }
         cut(&all, amount)
     }
@@ -191,7 +198,7 @@ impl<'a, 'b> Tracer<'a, 'b> {
             if !f.money(from) { continue; }
             let (a, b, less) = (self.homes[from], self.homes[to], f.class(to).contra);
             if a != NO && a == b {
-                if less && !f.class(from).contra { draw(&mut self.held[a], amount); }
+                if less && !f.class(from).contra { draw(f, &mut self.held[a], amount); }
                 continue;
             }
             let own = named(f, e, m);
@@ -205,7 +212,7 @@ impl<'a, 'b> Tracer<'a, 'b> {
             if self.ends_there(from) { self.note(at, index, from, -1, &parts); }
             if self.ends_there(to) {
                 let stood = self.stood.entry(to).or_insert_with(Bag::new);
-                for (who, part) in &parts { put(stood, *who, *part); }
+                for (who, part) in &parts { put(f, stood, *who, *part); }
                 if f.open(to) && m.clears.is_none() {
                     self.roots.insert((at, index), parts.clone());
                     if let Some(key) = f.j.names.find(&format!("{}:{index}", f.text(e.id))) { self.keys.insert(key, (at, index)); }
@@ -224,21 +231,21 @@ impl<'a, 'b> Tracer<'a, 'b> {
         let home = self.homes[from];
         if self.ends_there(from) {
             let told = if f.open(from) { self.keys.get(&m.clears).copied().and_then(|root| self.roots.get_mut(&root)) } else { None };
-            return match told { Some(root) => draw(root, amount), None => draw(self.stood.entry(from).or_insert_with(Bag::new), amount) };
+            return match told { Some(root) => draw(f, root, amount), None => draw(f, self.stood.entry(from).or_insert_with(Bag::new), amount) };
         }
         if home != NO && !f.class(from).contra {
             let goes_back = self.homes[to] == NO && !self.ends_there(to);
             let first = if goes_back { self.held[home].iter().find(|part| part.0 == own).map(|part| part.1.min(amount)).unwrap_or(0) } else { 0 };
             let mut out = Bag::new();
-            put(&mut out, own, first);
-            put(&mut self.held[home], own, -first);
-            for (who, part) in draw(&mut self.held[home], amount - first) { put(&mut out, who, part); }
+            put(f, &mut out, own, first);
+            put(f, &mut self.held[home], own, -first);
+            for (who, part) in draw(f, &mut self.held[home], amount - first) { put(f, &mut out, who, part); }
             return out;
         }
         if home != NO {
             let mut out = cut(&self.held[home], amount.min(sum(&self.held[home])));
             let rest = amount - sum(&out);
-            put(&mut out, NONE, rest);
+            put(f, &mut out, NONE, rest);
             return out;
         }
         let owner = self.owner(e, m);
@@ -252,11 +259,11 @@ impl<'a, 'b> Tracer<'a, 'b> {
         let turned = self.homes[from] != NO && f.class(from).line == STOCK && f.class(to).line == STOCK && f.cell(from).at.item != f.cell(to).at.item;
         let whole = if !owner.is_none() { owner } else if turned { own } else { NONE };
         if whole.is_none() {
-            for (who, part) in parts { put(&mut self.held[home], *who, *part); }
+            for (who, part) in parts { put(f, &mut self.held[home], *who, *part); }
             return;
         }
         self.passes.give(parts, whole, during);
-        put(&mut self.held[home], whole, amount);
+        put(f, &mut self.held[home], whole, amount);
     }
 
     fn note(&mut self, at: usize, index: usize, cell: usize, sign: i128, parts: &Bag) {
@@ -269,7 +276,7 @@ impl<'a, 'b> Tracer<'a, 'b> {
             for key in [(false, lot), (true, f.cell(cell).at.item.or(f.cell(other).at.item))] {
                 if key.1.is_none() { continue; }
                 let harm = self.harm.entry(key).or_insert_with(Bag::new);
-                for (who, part) in parts { put(harm, if bearer.is_none() { *who } else { bearer }, sign * *part); }
+                for (who, part) in parts { put(f, harm, if bearer.is_none() { *who } else { bearer }, sign * *part); }
             }
         }
         if !bearer.is_none() && !spoils(f, cell) { return; }

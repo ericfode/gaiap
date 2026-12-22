@@ -3,7 +3,7 @@
 import collections
 import functools
 
-from close_reference import MONEY, earning, ends, head, is_cash, is_open, of
+from close_reference import MONEY, earning, ends, head, is_cash, is_open, is_write_off, of
 
 HOMES = ("stock", "work-in-progress", "plant", "rights")
 LOST = ("casualties", "impairment", "uncollectible", "idle-capacity", "waste")
@@ -21,10 +21,11 @@ class Pot:
 
     def share(self, amount):
         whole, reached, given, out = sum(self.parts.values()), 0, 0, Pot()
-        for owner, part in self.parts.items() if whole > 0 else ():
+        for owner, part in sorted(self.parts.items(), key=lambda x: (not x[0], x[0])) if whole > 0 else ():
             reached += part
-            out.add(owner, reached * amount // whole - given)
-            given = reached * amount // whole
+            upto = (2 * reached * amount + whole) // (2 * whole)
+            out.add(owner, upto - given)
+            given = upto
         return out.parts
 
     def take(self, amount):
@@ -237,7 +238,13 @@ class Owning:
     def signatures(self, e):
         return {name for name in (e.at["actor"], *(c.actor for m in e.moves for c in (m.a, m.b))) if name}
 
+    def only_looks(self, m):
+        codes, held = {of(c).code for c in (m.a, m.b)}, any(of(c).element in ("asset", "held") for c in (m.a, m.b))
+        return held and codes & {"equity:unidentified", "in:found", "out:missing"} or codes & {"expense:shrinkage", "expense:credit"} or any(map(is_write_off, (m.a, m.b)))
+
     def who(self, e, m):
+        if self.only_looks(m):
+            return self.keeper(m.a) or self.keeper(m.b)
         if self.signatures(e):
             return m.b.actor or m.a.actor or e.at["actor"] or None
         keepers = {self.keeper(x.a) for x in e.moves} - {None}
@@ -249,8 +256,7 @@ class Owning:
             return None
         about = lambda purpose: purpose and name in self.up("purpose", purpose)
         first = next((e.effective for e in self.now.all if about(e.at["purpose"]) or e.touches(lambda c: about(c.purpose))), None)
-        known = next(p for p in self.listed("purpose") if p["id"] == name)
-        approved = [int(r["effectiveMs"]) for r in known["revisions"] if r["status"] == "active" and int(r["admittedMs"]) <= self.now.known]
+        approved = [int(r["effectiveMs"]) for p in self.listed("purpose") if about(p["id"]) for r in p["revisions"] if r["status"] == "active" and int(r["admittedMs"]) <= self.now.known]
         return first if first is None else min([first, *approved])
 
     def judged(self, name):

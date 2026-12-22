@@ -6,7 +6,7 @@ use crate::frame::{Frame, ends, good};
 use crate::goods::{Goods, JOB, LEFT, SERVICE};
 use crate::open::contract;
 use crate::purchases::tied;
-use crate::values::share;
+use crate::values::{share, split};
 use crate::view::View;
 
 pub type Bag<'a> = BTreeMap<&'a str, i128>;
@@ -263,7 +263,7 @@ impl<'a, 'b> Tracker<'a, 'b> {
         let costs: Vec<u64> = outs.iter().map(|i| self.cost(e, self.name(e.moves[*i].from as usize))).collect();
         let weights = if costs.iter().all(|cost| *cost > 0) { costs } else { outs.iter().map(|i| e.moves[*i].amount).collect() };
         for (name, amount) in &bag {
-            for (i, part) in outs.iter().zip(tally::split(*amount as u64, &weights).unwrap_or(Vec::new())) { put(shares.entry(*i).or_insert_with(Bag::new), name, part as i128); }
+            for (i, part) in outs.iter().zip(split(*amount, &weights)) { put(shares.entry(*i).or_insert_with(Bag::new), name, part as i128); }
         }
         shares.remove(&index).unwrap_or(Bag::new())
     }

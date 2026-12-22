@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
 use ledger::model::{Move, NONE, Sym};
 use crate::aims::Sales;
 use crate::cuts::Cut;
@@ -6,6 +7,7 @@ use crate::frame::{Frame, earning, ends};
 use crate::friends::Deal;
 use crate::origin::{Drawn, inherits};
 use crate::outcomes::{ACHIEVED, approved};
+use crate::stores::written_off;
 use crate::tree::Tree;
 use crate::view::View;
 
@@ -47,7 +49,7 @@ impl<'a> Crew<'a> {
         for at in 0..f.order.len() { if now.visible(at) { pilots.extend(signed(f, at).map(|who| f.text(who))); } }
         let own = |cell: usize| places.reach(cell).iter().find_map(|node| places.ids.get(*node).and_then(|id| pilots.get(id.as_str()).copied()));
         let keepers = (0..f.j.cells.len()).map(|cell| if keeps(f, cell) { own(cell) } else { None }).collect();
-        let mut out = Crew { keepers, worked: BTreeSet::new(), since: approved(f, begun) };
+        let mut out = Crew { keepers, worked: BTreeSet::new(), since: approved(f, &purposes.tree, begun) };
         for at in 0..f.order.len() {
             if !now.visible(at) { continue; }
             let e = f.entry(at);
@@ -63,6 +65,7 @@ impl<'a> Crew<'a> {
     }
 
     pub fn who(&self, f: &Frame<'a>, at: usize, m: &Move) -> Option<&'a str> {
+        if looks(f, m) { return self.keepers[m.from as usize].or(self.keepers[m.to as usize]); }
         let e = f.entry(at);
         let named = f.cell(m.to as usize).at.actor.or(f.cell(m.from as usize).at.actor).or(e.at.actor);
         if !named.is_none() { return Some(f.text(named)); }
@@ -160,6 +163,16 @@ impl<'a> Crew<'a> {
         out.extend(done.into_iter().map(|(unit, amount)| (unit, amount, 0)));
         out
     }
+}
+
+fn looks(f: &Frame, m: &Move) -> bool {
+    let pair = [m.from as usize, m.to as usize];
+    let holds = pair.iter().any(|cell| matches!(f.class(*cell).element, Element::Asset | Element::Held));
+    pair.iter().any(|cell| match f.class(*cell).code {
+        "equity:unidentified" | "in:found" | "out:missing" => holds,
+        "expense:shrinkage" | "expense:credit" => true,
+        _ => written_off(f, *cell),
+    })
 }
 
 fn near(sum: i128, by: i128) -> i128 { sum.signum() * by.signum() * ((sum.abs() * 2 + by.abs()) / (by.abs() * 2)) }
