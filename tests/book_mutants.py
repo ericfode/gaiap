@@ -110,7 +110,7 @@ MUTANTS = (
     ("the money of a swap is shared by the piece", "trade", "taker: Taker::part(g, units, cost)", "taker: Taker::part(g, units, units)"),
     ("modules beyond a bid take no part", "price", "self.worth + if self.seen > 0 { share(cost, self.units, self.units - self.seen) } else { cost }", "self.worth + if self.seen > 0 { 0 } else { cost }"),
     ("goods that cost nothing get no share of the money", "price", "let gratis = sum == 0 && ", "let gratis = sum == u128::MAX && "),
-    ("a sold ship is forgotten", "plant", "b.leave(true, thing.item, thing.spot(b, at), gone);", "b.leave(false, thing.item, thing.spot(b, at), gone);"),
+    ("a sold ship is forgotten", "plant", "b.leave(true, thing.item, b.port(at, NONE, NONE), gone);", "b.leave(false, thing.item, b.port(at, NONE, NONE), gone);"),
     ("modules leave under the name of their ship", "plant", "if item.is_none() { lot.at.item } else { item }", "if item.is_none() || !item.is_none() { lot.at.item } else { item }"),
     ("a ship and its modules share a price by the piece", "price", "let gratis = sum == 0 && ", "let gratis = sum < u128::MAX && "),
     ("a ship that was given is forgotten", "plant", "        hand(b, at, id, thing, costs, test);\n", "        let _ = (at, id, thing, costs, test);\n"),
@@ -537,8 +537,6 @@ MUTANTS = (
     ("a purchase is forgotten", "trade", "if blank == 0 { forth::remember(", "if blank > 999 { forth::remember("),
     ("goods from a friend are forgotten", "trade", "        forth::remember(b, &pool, &rest, amount, Some(from));\n", ""),
     ("a swap gives the same goods twice", "trade", "        b.hold(&pool, load);\n", ""),
-    ("what goes back in a swap is held for the rest of the entry", "trade", "    pair(b, from, to)?;\n    b.drop();\n", "    pair(b, from, to)?;\n"),
-    ("a right goes back only at its place", "plant", "if self.out.is_none() { Dims { place: NONE, ..at } }", "if self.out.is_none() { at }"),
     ("a ship that a count saw is found where it is used first", "plant", "place: there.unwrap_or(place), item,", "place: place.or(there.unwrap_or(place)), item,"),
     ("a ship without a life wears nothing", "plant", "let unknown = lot.life.is_none() && lot.found;", "let unknown = lot.life.is_none();"),
     ("what a found job makes looks priced", "plant", "Lot { fed: thing, found: true, ", "Lot { fed: true, found: true, "),
@@ -593,12 +591,16 @@ MUTANTS = (
     ("a new kind of lot is no cause", "fold", "        for (chain, lot, alike) in news { if !alike { trail.tell(", "        for (chain, lot, alike) in news { if !alike && *chain == usize::MAX { trail.tell("),
     ("news that changes nothing is a cause", "fold", "        for (chain, lot, alike) in news { if !alike { trail.tell(", "        for (chain, lot, alike) in news { if !alike || *alike { trail.tell("),
     ("what an order holds was never counted", "making", "b.code(cell).starts_with(\"memo:\") && !KEPT.contains(&b.code(cell))", "b.code(cell).starts_with(\"memo:\") && b.code(cell) != \"memo:contra\""),
+    ("a right comes back only at its place", "making", "let back = b.recent(Dims { place: NONE, ..b.at }, ", "let back = b.recent(b.at, "),
+    ("a right that was paid for comes back only at its place", "money", "b.recent(Dims { place: NONE, ..own }, own.item, ", "b.recent(own, own.item, "),
+    ("a right goes back only at its place", "making", "b.receive(Dims { place: NONE, ..b.at }, b.at.item, true, ", "b.receive(b.at, b.at.item, true, "),
+    ("a right that was paid for goes back only at its place", "money", "b.receive(Dims { place: NONE, ..own }, own.item, true, ", "b.receive(own, own.item, true, "),
     ("a hold is a station", "port", "        if at.kind == \"ship\" { return None; }\n", ""),
     ("a locker is a station", "port", "        if at.kind == \"station\" { return Some(at.id.as_str()); }\n", ""),
     ("the bag of a pilot is a station", "port", "        if policy.parties.iter().any(|party| party.kind == \"member\" && party.id == *above) { return None; }\n", ""),
     ("a locker belongs to no station", "port", "        at = next;\n", "        return Some(next.id.as_str());\n"),
     ("a place that nobody wrote down is afloat", "port", "self.stations.get(&place).copied().unwrap_or(place)", "self.stations.get(&place).copied().unwrap_or(NONE)"),
-    ("what is unknown rests at a station", "port", "!place.is_none() && self.of(place).is_none()", "self.of(place).is_none() || place.is_none()"))
+)
 
 
 def arrange(folder):

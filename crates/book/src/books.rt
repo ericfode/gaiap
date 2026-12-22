@@ -184,13 +184,6 @@ pub enum Mark {
     Pool(Sym, Sym, Sym),
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Leaving {
-    all: u64,
-    moved: u64,
-    gone: u64,
-}
-
 struct Visit<'a> {
     books: &'a Books,
     seen: BTreeSet<Mark>,
@@ -290,10 +283,8 @@ pub struct Books {
     times: BTreeMap<Sym, When>,
     asked: BTreeSet<Sym>,
     lifted: Vec<(Pool, Load)>,
-    still: BTreeMap<u32, u64>,
-    waits: BTreeMap<u32, u64>,
     moved: BTreeMap<u32, u64>,
-    leaving: BTreeMap<u32, Leaving>,
+    leaving: BTreeMap<u32, (u64, u64)>,
     trips: BTreeMap<Trip, (u64, u64)>,
     turns: u64,
     gone: BTreeMap<Deal, Gone>,
@@ -415,7 +406,7 @@ impl Books {
         let Rules { scope, idle, prices, folk, ports } = rules;
         Books {
             j, scope, id: NONE, at: NOWHERE, basis: Basis::Observed, strict: true, looped: false, late: false, proven: true, dawn: None, moving: false, steps: Vec::new(), saved: Vec::new(), cr,
-            watched: BTreeSet::new(), folk, ports, stirred: BTreeSet::new(), wishes: Vec::new(), full: None, here: NONE, idle, prices, times, asked, lifted: Vec::new(), still: BTreeMap::new(), waits: BTreeMap::new(), moved: BTreeMap::new(), leaving: BTreeMap::new(),
+            watched: BTreeSet::new(), folk, ports, stirred: BTreeSet::new(), wishes: Vec::new(), full: None, here: NONE, idle, prices, times, asked, lifted: Vec::new(), moved: BTreeMap::new(), leaving: BTreeMap::new(),
             trips: BTreeMap::new(), turns: 0, gone: BTreeMap::new(), deals: BTreeMap::new(), came: BTreeMap::new(), loans: BTreeMap::new(), tolls: BTreeMap::new(), served: BTreeMap::new(),
             sums: Vec::new(), lots: BTreeMap::new(), gaps: BTreeMap::new(), cells: BTreeMap::new(), pools: BTreeMap::new(), shelves: BTreeMap::new(), pledges: BTreeMap::new(),
         }
@@ -496,8 +487,6 @@ impl Books {
         self.strict = strict;
         self.moving = false;
         self.lifted = Vec::new();
-        self.still = BTreeMap::new();
-        self.waits = BTreeMap::new();
         self.leaving = BTreeMap::new();
         self.steps = Vec::new();
         self.saved = if at.lot.is_none() { Vec::new() } else { vec![Old::Seen(Mark::Lot(at.lot))] };
@@ -531,29 +520,31 @@ impl Books {
     }
 
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
-        let stays = self.still.get(&from).copied().unwrap_or(0);
-        let left = self.along(from, amount - stays.min(amount), stays);
-        if stays > 0 { self.still.insert(from, stays - stays.min(amount)); }
-        self.book(amount, left, if self.moving { amount } else { 0 }, from, to, basis, gap);
+        let rides = self.rides(from, amount);
+        self.book(amount, rides, if self.moving { amount } else { 0 }, from, to, basis, gap);
     }
 
-    fn along(&mut self, from: u32, amount: u64, stays: u64) -> u64 {
-        if amount == 0 { return 0; }
-        let all = self.has(from).saturating_sub(stays + self.waits.get(&from).copied().unwrap_or(0));
-        let before = self.leaving.get(&from).copied().unwrap_or(Leaving { all, moved: self.moved(from).min(all), gone: 0 });
-        let now = Leaving { gone: before.gone + amount, ..before };
-        self.leaving.insert(from, now);
-        share(now.moved, now.all, now.gone).saturating_sub(share(before.moved, before.all, before.gone))
+    fn rides(&mut self, from: u32, amount: u64) -> u64 {
+        let (cost, moved) = self.leaving.get(&from).copied().unwrap_or((0, 0));
+        let some = amount.min(cost);
+        let own = share(moved, cost, some);
+        if some > 0 { self.leaving.insert(from, (cost - some, moved - own)); }
+        own + share(self.moved(from).saturating_sub(moved), self.has(from).saturating_sub(cost), amount - some)
+    }
+
+    fn leaves(&mut self, from: u32, load: &Load) {
+        let (cost, moved) = self.leaving.get(&from).copied().unwrap_or((0, 0));
+        self.leaving.insert(from, (cost + load.cost, moved + load.moved));
     }
 
     pub fn shed(&mut self, amount: u64, from: u32, to: u32) {
-        self.leaving.remove(&from);
+        let (cost, moved) = self.leaving.get(&from).copied().unwrap_or((0, 0));
+        self.leaving.insert(from, (cost.saturating_sub(amount), moved.saturating_sub(amount)));
         self.book(amount, amount, 0, from, to, Basis::Allocated, NONE);
     }
 
     fn book(&mut self, amount: u64, left: u64, came: u64, from: u32, to: u32, basis: Basis, gap: Sym) {
         if amount == 0 || from == to { return; }
-        self.leaving.remove(&to);
         let rides = self.moved(from).saturating_sub(left).min(self.has(from).saturating_sub(amount));
         if rides < self.moved(from) { self.ride(from, rides); }
         if came > 0 && self.code(to) == "asset:stock" { self.ride(to, self.moved(to) + came); }
@@ -697,12 +688,16 @@ impl Books {
 
     pub fn test(&mut self, item: Sym, units: u64) -> R<Vec<Bid>> {
         if item.is_none() || units == 0 { return Ok(Vec::new()); }
-        let mut visit = Visit { books: &*self, seen: BTreeSet::new() };
-        let bids = self.prices.test(item, units, self.now(), &mut visit)?;
-        let seen = visit.seen;
+        let (bids, seen) = self.visit(item, units)?;
         self.saved.extend(seen.into_iter().map(Old::Seen));
         for bid in &bids { self.serve(bid.offer, |served| served + bid.units); }
         Ok(bids)
+    }
+
+    fn visit(&self, item: Sym, units: u64) -> R<(Vec<Bid>, BTreeSet<Mark>)> {
+        let mut visit = Visit { books: self, seen: BTreeSet::new() };
+        let bids = self.prices.test(item, units, self.now(), &mut visit)?;
+        Ok((bids, visit.seen))
     }
 
     fn serve(&mut self, offer: usize, now: impl Fn(u64) -> u64) {
@@ -1000,9 +995,9 @@ impl Books {
     }
 
     pub fn lift(&mut self, pool: &Pool, units: u64) -> R<Load> {
-        let rest = self.reach(pool, units, false)?;
-        self.waits.insert(pool.cost, self.contents(pool).cost - rest.cost);
-        Ok(rest.average(units))
+        let load = self.reach(pool, units, false)?.average(units);
+        self.leaves(pool.cost, &load);
+        Ok(load)
     }
 
     pub fn take(&mut self, pool: &Pool, units: u64, at: Dims) -> R<Load> {
@@ -1012,13 +1007,11 @@ impl Books {
 
     pub fn send(&mut self, pool: &Pool, sent: &Sent, at: Dims) -> R<Load> {
         let load = self.reach(pool, sent.units, true)?.back(sent.units, sent.price);
+        self.leaves(pool.cost, &load);
         let load = self.ashore(pool, load, at)?;
-        self.stay(pool.cost, load.net());
         self.hold(pool, load);
         Ok(load)
     }
-
-    pub fn stay(&mut self, cell: u32, amount: u64) { *self.still.entry(cell).or_insert(0) += amount; }
 
     pub fn hold(&mut self, pool: &Pool, load: Load) { self.lifted.push((*pool, load)); }
 
@@ -1110,7 +1103,7 @@ impl Books {
         let own = self.lands(self.dock(from, NONE), from, Load { cost: load.net(), written: 0, ..load });
         if own > 0 {
             let cost = self.money("expense:freight", at)?;
-            self.shed(own, from.cost, cost);
+            self.step(own, from.cost, cost, Basis::Allocated, NONE);
         }
         Ok(Load { cost: load.cost - own, moved: load.moved - own, ..load })
     }
@@ -1151,7 +1144,10 @@ impl Books {
 
     pub fn carry(&mut self, from: &Pool, to: &Pool, load: Load) {
         let alike = self.code(from.written) == self.code(to.written);
-        if alike { self.book(load.cost, load.moved, load.moved, from.cost, to.cost, Basis::Allocated, from.gap); }
+        if alike {
+            let rides = self.rides(from.cost, load.cost);
+            self.book(load.cost, rides, rides, from.cost, to.cost, Basis::Allocated, from.gap);
+        }
         else { self.step(load.cost - load.written, from.cost, to.cost, Basis::Allocated, from.gap); }
         self.step(load.written, if alike { to.written } else { from.cost }, from.written, Basis::Allocated, from.gap);
         self.step(load.units, from.units, to.units, self.basis, from.gap);

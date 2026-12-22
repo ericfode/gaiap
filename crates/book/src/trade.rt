@@ -119,7 +119,6 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     from.extend(brought(b, trade.things, &gift, excess)?);
     from.extend(ends(b, &by, if by.is_empty() { None } else { Some(paid) })?);
     pair(b, from, to)?;
-    b.drop();
     for back in &trade.backs { forth::leaves(b, back)?; }
     for (pool, load, to) in trade.loads { b.release(&pool, load, to); }
     for (pool, g, blank) in &fresh { arrive(b, pool, g, "in:bought", *blank)?; }
@@ -171,7 +170,7 @@ fn give(b: &mut Books, e: &Event) -> R<Trade> {
             trade.doubts(thing.blank, thing.units);
             trade.ends.push(End { cell: thing.pot, amount: thing.net, basis: Basis::Allocated, gap: NONE });
             let gone = Gone { units: thing.units, blank: thing.blank, plain: thing.net, income: Vec::new(), expense: Vec::new(), out: thing.out, pot: thing.pot, lot: p.lot, test: None };
-            trade.things.push(Handed { taker, item: thing.item, at: thing.spot(b, at), income, gone: Some(gone) });
+            trade.things.push(Handed { taker, item: thing.item, at: b.port(at, NONE, NONE), income, gone: Some(gone) });
         }
         clear(b, p.lot, "out:sold", at)?;
     }

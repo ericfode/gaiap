@@ -1,5 +1,5 @@
 use ledger::chart::code;
-use ledger::model::{Basis, Dims, Sym};
+use ledger::model::{Basis, Dims, NONE, Sym};
 use wire::R;
 use crate::books::{Books, Gone};
 use crate::money::GIVES;
@@ -32,5 +32,5 @@ pub fn tests(b: &mut Books, goods: &[Goods], into: &[Line], parts: &[Vec<u64>]) 
 }
 
 pub fn hand(b: &mut Books, at: Dims, lot: Sym, thing: &Thing, expense: Costs, test: Option<Vec<Bid>>) {
-    b.leave(true, thing.item, thing.spot(b, at), Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot, test });
+    b.leave(true, thing.item, b.port(at, NONE, NONE), Gone { units: thing.units, blank: thing.blank, plain: 0, income: Vec::new(), expense, out: thing.out, pot: thing.pot, lot, test });
 }

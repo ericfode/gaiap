@@ -18,7 +18,7 @@ impl Ports {
 
     pub fn of(&self, place: Sym) -> Sym { self.stations.get(&place).copied().unwrap_or(place) }
 
-    pub fn afloat(&self, place: Sym) -> bool { !place.is_none() && self.of(place).is_none() }
+    pub fn afloat(&self, place: Sym) -> bool { self.of(place).is_none() }
 
     pub fn first(&self, places: &[Sym]) -> Sym { places.iter().map(|place| self.of(*place)).find(|station| !station.is_none()).unwrap_or(NONE) }
 }

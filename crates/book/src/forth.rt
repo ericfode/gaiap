@@ -44,7 +44,7 @@ pub fn goods(b: &mut Books, pool: &Pool, item: Sym, at: Dims, units: u64, gift: 
 
 pub fn thing(b: &mut Books, id: Sym, all: &Thing, at: Dims, gift: bool) -> R<(Thing, Sent, Leg)> {
     let lot = if all.whole { id } else { NONE };
-    let sent = b.goes(Want { at: all.spot(b, at), item: all.item, lot, right: all.out.is_none(), gift, units: all.units })?;
+    let sent = b.goes(Want { at: b.port(at, NONE, NONE), item: all.item, lot, right: all.out.is_none(), gift, units: all.units })?;
     let leg = Leg { pot: all.pot, gap: NONE, at, cost: 0, price: 0 };
     if sent.units == 0 { return Ok((*all, sent, leg)); }
     let own = Load { units: all.units, blank: all.blank, cost: all.net, written: 0, moved: 0 }.back(sent.units, sent.price);

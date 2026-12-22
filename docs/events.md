@@ -861,6 +861,7 @@ flowchart LR
 | You get more | `revenue:gain` | *money* |
 | You get nothing | `asset:stock`, `asset:plant` | `expense:aid`, `equity:distributed` |
 | Another one of its kind takes over the cost | `asset:plant`, `asset:right` | `asset:plant`, `asset:right` |
+| Another one of its kind takes over the mark "without a price" | `held:service` | `held:service` |
 
 ### It goes back to its giver
 
