@@ -1022,5 +1022,6 @@ Nothing is guessed. The message names the line or the event. If one mistake make
 |---|---|---|
 | Hours available | One account for idle and one for productive time | One pool |
 | Cancelled jobs | A register of their own | `out:lost` or `out:used` of the job |
+| What an asset will be worth at the end of its life | Only in the events | The register `memo:life:end` |
 | Goods set aside | They keep the cost of the day they were set aside | They keep their share of the [pool](#how-a-cost-is-found), so a delivery in between counts |
 | An explained difference | Dated when it was explained | Dated when it arose |

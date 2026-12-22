@@ -19,6 +19,7 @@ DIMS = {"p": "place", "i": "item", "l": "lot", "q": "purpose", "a": "actor", "w"
 AIMS = {"build": "build", "haul": "move"}
 WALLET = {"fee": "fee:pilot", "repair": "upkeep", "rent": "other:rent", "service": "other:service", "fuel": "fuel"}
 
+WORTH = "memo:life:end"
 MERGED = {"contra:idle": "contra:time", "contra:productive": "contra:time"}
 DIFFERENCES = {
     "contra:cancelled": "A cancelled job is its closing entry. No second register counts it.",
@@ -486,6 +487,8 @@ class Parity(unittest.TestCase):
         total = defaultdict(int)
         for entry in entries:
             for move in entry["moves"]:
+                if WORTH in (move["from"]["account"], move["to"]["account"]):
+                    continue
                 for sign, end in ((-1, move["from"]), (1, move["to"])):
                     account, at = cell(entry, end)
                     name = desk.named(move["unit"], account, dict(at))
@@ -619,6 +622,25 @@ class Parity(unittest.TestCase):
             result = self.theirs(data)["contracts"]
             wanted = {row["invoice"]: row["due"] for row in result["openInvoices"]} | {row["contract"]: row["deadline"] for row in result["orders"]}
             self.assertEqual({lot: time for lot, time in due.items() if time}, wanted, name)
+
+    def test_what_an_asset_will_be_worth_at_its_end_is_what_the_events_say(self):
+        found = set()
+        for name in NAMES:
+            data, kept, said = self.sample(name), defaultdict(int), {}
+            for row in data["events"]:
+                (action, body), = row["action"].items()
+                if "life" in body:
+                    said[body["serial"]] = body["life"]["residual"]
+                if action in ("loseAsset", "retireAsset", "sellAsset"):
+                    said.pop(body["serial"])
+            for entry in self.ours(data)[1]:
+                for move in entry["moves"]:
+                    for sign, end in ((-1, move["from"]), (1, move["to"])):
+                        if end["account"] == WORTH:
+                            kept[dict(cell(entry, end)[1])["lot"]] += sign * int(move["amount"])
+            self.assertEqual({lot: amount for lot, amount in kept.items() if amount}, {lot: amount for lot, amount in said.items() if amount})
+            found |= {name for amount in kept.values() if amount}
+        self.assertEqual(found, {"initiative", "fleet"})
 
     def test_the_policy_carries_the_same_dated_authority(self):
         purposes = {row["id"]: row for row in Translator(self.first).policy()["purposes"]}
