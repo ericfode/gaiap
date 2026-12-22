@@ -34,6 +34,7 @@ pub struct Left<'a> {
     pub stock: i128,
     pub lost: i128,
     pub once: i128,
+    pub out: i128,
     pub worths: BTreeMap<Thing<'a>, Worth>,
     pub missing: Unpriced<'a>,
 }
@@ -47,6 +48,7 @@ impl<'a> Left<'a> {
             Change::Stock | Change::Raised => self.stock += worth.all(),
             Change::Lost => self.lost += worth.all(),
             Change::Missing => self.once -= worth.all(),
+            Change::Shared => self.out += worth.all(),
             Change::Found | Change::Given | Change::Apart => self.once += worth.all(),
             Change::Fitted | Change::Built => {}
         }
@@ -100,7 +102,7 @@ impl<'a, 'p> Scale<'a, 'p> {
 
     fn thing(&self, (kind, lot, spot): Thing<'a>, units: i128, brought: &mut Brought<'a>) -> R<Worth> {
         let leaves = matches!(kind, Change::Fitted | Change::Built) || kind == Change::Stock && units < 0;
-        let worth = if kind == Change::Lost { self.replaced(spot, !lot.is_empty(), units.abs())? } else { self.worth(spot, units.abs(), leaves, brought)? };
+        let worth = if matches!(kind, Change::Lost | Change::Shared) { self.replaced(spot, !lot.is_empty(), units.abs())? } else { self.worth(spot, units.abs(), leaves, brought)? };
         Ok(if units < 0 { Worth { again: -worth.again, old: -worth.old } } else { worth })
     }
 

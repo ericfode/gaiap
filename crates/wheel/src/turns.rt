@@ -93,18 +93,18 @@ pub fn turns<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, '
 fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>], at: usize, earlier: &[Turn<'a>], memory: &mut Memory<'a>) -> R<Turn<'a>> {
     let (flow, view) = (&past.flows[at], &views[at]);
     let lines = Scale { work: flow, past, view, prices: view.prices }.now()?;
-    let settled = settle(past, flow, &lines, memory)?;
+    let (settled, out) = (settle(past, flow, &lines, memory)?, flow.out + lines.out);
     let put_in: u64 = settled.put.iter().map(more).sum();
     let sum = Sum {
         received: cr(lines.received)?, paid: cr(lines.paid)?, stock: cr(lines.stock)?, lost: cr(lines.lost)?,
-        once: cr(lines.once + settled.old - settled.traded + total(&flow.once))?, outside: cr(total(&flow.outside))?, put: cr(put_in as i128)?, out: cr(flow.out)?,
+        once: cr(lines.once + settled.old - settled.traded + total(&flow.once))?, outside: cr(total(&flow.outside))?, put: cr(put_in as i128)?, out: cr(out)?,
         credits: cr(flow.purse)?, claims: cr(flow.claims)?, debts: cr(flow.debts)?, goods: cr(settled.goods)?, back: cr(settled.back)?,
     };
     if !closes(&sum) { return Err(format!("The turn up to {} does not add up: {} + {} + {} is not {} + {} + {}", flow.to, left(&sum), sum.once, sum.outside, sum.put, sum.out, kept(&sum))); }
     let left = cr(left(&sum))?;
     let share = share(put_in, left, cr(memory.savings)?);
     let rest = memory.savings + left as i128 - put_in as i128;
-    memory.savings = if rest > 0 { (rest - flow.out.max(0)).max(0) } else { rest };
+    memory.savings = if rest > 0 { (rest - out.max(0)).max(0) } else { rest };
     memory.outside += total(&flow.outside);
     memory.once += sum.once as i128;
     memory.cash += flow.purse;
@@ -215,7 +215,7 @@ fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut M
     for ((item, lot), added) in flow.added.iter().filter(|(_, added)| added.amount > 0) { puts.entry(key(*lot, *item)).or_default().push(row(*lot, *item, added.amount)?); }
     for (lot, amount) in &flow.wasted { *nets.entry(key(*lot, "")).or_default() -= amount; }
     for ((kind, lot, (item, _)), worth) in &lines.worths {
-        let sign = if matches!(kind, Change::Lost | Change::Missing) { -1 } else { 1 };
+        let sign = if matches!(kind, Change::Lost | Change::Missing | Change::Shared) { -1 } else { 1 };
         match kind {
             Change::Fitted | Change::Built if worth.all() > 0 => {
                 *olds.entry(*item).or_default() -= worth.old;
