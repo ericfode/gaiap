@@ -52,7 +52,7 @@
   ]
   const written = (text, n, f) => typeof text === 'function' ? text(n, f) : text
   const entry = (k, n, f) => written(pages.find(page => k in page.rows).rows[k], n, f)[0]
-  const called = (k, n, f) => `${entry(k, n, f)}, ${cr(f[k])}`
+  const called = (k, n, f) => `${k === 'unknown' ? 'No idea: unexplained' : entry(k, n, f)}, ${cr(f[k])}`
   const prints = (i, k) => k in pages[i].rows
   const reads = (i, k) => prints(i, k) || !!pages[i].also?.includes(k)
   const within = { guests: ['earned'], used: ['earned'], again: ['left'], restock: ['left'], border: ['ours'] }

@@ -131,7 +131,7 @@
       !aside && on && gone > 0 && G.text(w, high + 17, lie.shows, { weight: 700, at: 'end' }),
       gone > 0 && ride(lie, gone, on, set, y),
       G.dot(start, y, 5.5, { fill: on ? 'ink' : 'ground', line: 'ink' }),
-    ], { k: lie.k, tap: `lie:${lie.k}`, label: lie.name })
+    ], { k: lie.k, tap: `lie:${lie.k}`, label: `${lie.name}${on && gone > 0 ? `, ${lie.shows}` : ''}` })
   }
 
   const none = lies.map(() => 0), all = lies.map(() => 1)

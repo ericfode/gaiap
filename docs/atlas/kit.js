@@ -123,6 +123,11 @@ globalThis.G ??= {}
     return stays(held) ? held : twins(left)[twins(was).indexOf(held)] ?? left[Math.min(was.indexOf(held), left.length - 1)] ?? stops(node.closest('.fig'))[0]
   }
 
+  G.center = child => {
+    const row = child?.closest('ol'), [seat, room] = [child, row].map(node => node?.getBoundingClientRect())
+    if (row) row.scrollLeft += seat.left + seat.width / 2 - room.left - room.width / 2
+  }
+
   G.paint = (node, markup) => {
     const held = document.activeElement, was = held !== node && node.contains(held) ? stops(node) : null
     children(node, parse(markup, node instanceof SVGElement))

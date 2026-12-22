@@ -146,7 +146,7 @@
       G.group(G.loop(a.state, 28, tone), { x: set.end + 8, y: y - 12 }),
       G.text(set.end + 46, y + 2, a.name, { size: set.name, weight: 700, tone, mid: true }),
       lit && a.margin && G.text(set.end + set.sign - 14, y + 2, a.margin(p), { size: set.name, weight: 800, tone, mid: true, at: 'end', room: set.sign - 80 - G.width(a.name, set.name, 700) }),
-    ], { k: a.state, tap: `go:${k}`, label: `Show a plan that ends at ${a.name}` })
+    ], { k: a.state, tap: `go:${k}`, label: `${lines.join(' ')}: ${a.name}. Show such a plan` })
   }
 
   G.figure('verdicts', {

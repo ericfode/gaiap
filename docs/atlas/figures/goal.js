@@ -251,7 +251,7 @@
       G.dot(x + lerp(12.5, 29.5, on), y + 20.5, 7, { fill: set ? 'ground' : 'ink' }),
       G.text(x + 49, y + 17, orders[key].short, { size: 15, weight: 700, halo: true }),
       G.text(x + 49, y + 35, worth, { size: 14, halo: true }),
-    ], { tap: `flip:${key}`, label: `${orders[key].does}, ${worth}, projected`, on: set })
+    ], { tap: `flip:${key}`, label: `${[...new Set([orders[key].short, orders[key].does])].join(': ')}, ${worth}, projected`, on: set })
   }
 
   const planTells = (p, s, times, week, back) => {

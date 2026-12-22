@@ -99,6 +99,7 @@
     const before = here
     here = id in lineOf ? id : ''
     main.innerHTML = String(here ? stop(here, before) : home())
+    G.center(main.querySelector('.week [aria-current]'))
     document.title = here ? `${claim(here)} · GAIAP` : 'GAIAP in pictures'
     const figures = Object.fromEntries([...main.querySelectorAll('[data-figure]')].map(el => [el.dataset.figure, G.mount(el, el.dataset.figure)]))
     if (figures.own) G.yours.open(main.querySelector('.yours'), figures.own)

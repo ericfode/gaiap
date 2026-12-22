@@ -77,7 +77,7 @@
       G.text(row.aside, row.y + p.amount, row.said, { size: p.big, weight: 800, mid: true }),
       row.more && G.text(row.words, row.y + p.amount, row.more, { size: p.size, mid: true }),
       G.text(row.aside, row.y + p.below, row.label, { size: p.small, weight: asked ? 700 : 500, tone: asked ? 'ink' : 'soft', mid: true }),
-    ], { tap: `ask:${row.i}`, label: `${row.ask}, ${cr(row.value)}` })
+    ], { tap: `ask:${row.i}`, label: `${row.ask} ${cr(row.value)}` })
   }
 
   const hop = (from, ask, sum, ms) => [{ set: { from, ask, go: 0, sum }, ms: 0 }, { set: { go: 1 }, ms: from === ask ? 0 : ms }]

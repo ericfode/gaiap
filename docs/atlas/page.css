@@ -227,10 +227,12 @@
 .back { flex: none; align-self: center; min-height: 44px; padding: 11px 0 0 26px; font-size: 1.125rem; font-weight: 700; text-decoration: none; position: relative }
 .back::before { content: ""; position: absolute; left: 0; top: 14px; width: 18px; height: 18px; background: currentColor; clip-path: polygon(100% 41%, 34% 41%, 60% 12%, 42% 0, 0 50%, 42% 100%, 60% 88%, 34% 59%, 100% 59%) }
 .back:hover, .week li a:hover span { text-decoration: underline }
-.week ol { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; list-style: none; margin: 0; padding: 0; max-width: 900px; margin-inline-start: auto }
-.week li a { display: grid; gap: 4px; justify-items: center; padding: 4px 2px 6px; text-decoration: none; font-size: 0.9375rem; border-radius: 4px }
+.week ol { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; list-style: none; margin: 0; padding: 0 4px; max-width: 900px; margin-inline-start: auto }
+.week ol::-webkit-scrollbar { display: none }
+.week li a { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 48px; height: 100%; padding: 4px 4px 9px; text-align: center; text-decoration: none; font-size: 0.9375rem; line-height: 1.1; border-radius: 4px }
+.week li a:focus-visible { outline-offset: -3px }
 .week i { position: relative; display: block; width: 100%; height: 62px }
-.week i::after { content: ""; position: absolute; inset: calc(50% - 1px) -2px auto; height: 2px; background: var(--ink) }
+.week i::after { content: ""; position: absolute; inset: calc(50% - 1px) -4px auto; height: 2px; background: var(--ink) }
 .week b { position: absolute; left: 24%; right: 24%; bottom: 50%; background: var(--trade) }
 .week [data-down] b { bottom: auto; top: 50%; background: var(--short) }
 .week a:not([aria-current]) b { opacity: 0.85 }
@@ -322,7 +324,7 @@
   .week { gap: 14px }
   .week .back { width: 44px; padding: 0; overflow: hidden; color: transparent }
   .week .back::before { left: 8px; top: 12px; width: 22px; height: 22px; background: var(--ink) }
-  .week span { display: none }
+  .week li a { font-size: 0.8125rem }
   .week b { left: 14%; right: 14% }
   .film:not([data-on]) { --high: 66svh }
   .play { padding: 22px 18px 14px; gap: 2px 14px; right: var(--gutter) }

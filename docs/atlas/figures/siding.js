@@ -96,7 +96,7 @@
       G.ticket(x, y, wide, 46, { size: 2.5 }),
       G.text(x + 14, y + (at.phone ? 15 : 24), cr(value), { size: at.phone ? 15 : 17, weight: 800, mid: true, tone: s.tried === k && k === 'short' ? 'short' : 'ink' }),
       at.phone ? G.text(x + 14, y + 33, `tick ${tick}`, when) : G.text(x + 88, y + 24, `tick ${tick}`, when),
-    ], { k: `slip-${k}`, fade: live ? 1 : 0.3, ...live && { grab: `slip:${k}`, tap: `lift:${k}`, on: lifted, label: `Receipt for ${cr(value)} from tick ${tick}` } })
+    ], { k: `slip-${k}`, fade: live ? 1 : 0.3, ...live && { grab: `slip:${k}`, tap: `lift:${k}`, on: lifted, label: `${cr(value)}, tick ${tick}: a receipt` } })
   }
 
   const land = (at, k, lane) => {
