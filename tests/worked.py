@@ -815,7 +815,7 @@ class Reports(Books):
         self.settles("D41", [row["amount"] for row in self.flows["findings"] if row["kind"].startswith("dear")], [str(cr(50 - 10 * 4))])
 
     def test_607_too_little_per_hour(self):
-        self.says(607, "| Too little per hour | An `earn` purpose brought less than the policy asks for each hour behind what it sold |")
+        self.says(607, "| Too little per hour | An `earn` purpose brought less than the policy asks for each of its hours, those behind its goods included (sentence 6) |")
         rows = [begins(1000), buy("b", HOUR, "crate", 10, 20), sell("s", DAY, "crate", 10, 30, purpose="shop"), hours("h", DAY, purpose="shop", work=5)]
         for least, short in ((3, [str(cr(5 * 3 - (30 - 20)))]), (2, [])):
             self.close(*rows, purposes=[purpose("shop", "standing", "earn")], limits={"perHour": str(cr(least))})

@@ -1765,10 +1765,10 @@ flowchart LR
 | `settled` | Gave back what was owed | Debts paid or worked off | Goods of others, given back |
 | `unexplained` | Nobody knows | Unexplained amounts, shrinkage | Missing |
 
-3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin ([103.2](#1032--rounding)). Hours and tokens travel beside the cost in the same way, into what their job or trip gave. If they name only a purpose that is to `make`, `move` or `build`, they go into all that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost. All others stay with their purpose.
+3. Follow a mixed pool in proportion. When goods or costs of several origins lie in one pool, every withdrawal takes its share of each origin, in the order in which they came in ([103.2](#1032--rounding)). What goes back where it came from takes its own origin first. Hours and tokens travel beside the cost in the same way, into what their job or trip gave. If they name only a purpose that is to `make`, `move` or `build`, they go into all that it made, built or brought to another place in the period, by cost, or by units where nothing has a cost. All others stay with their purpose.
 4. Free cash is one pool. Never say that a certain sale paid for a certain purchase.
 5. Give each cost to the purpose that used it ([108]). A purpose that feeds another passes its cost on with its goods. If it sold nothing, has no goal of its own and all its cost went on with its goods, its verdict is `feeds`: judge the purposes it fed. Shared costs are shared only by a published rule ([1004]). The rest stays "no purpose".
-6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, tokens ([103]), what is still open, what was lost, and the verdict.
+6. For each purpose print what it used, what came back in credits, results against goals in their own unit, its own hours ([304]) and those behind what it sold, used and lost, tokens ([103]), what is still open, what was lost, and the verdict.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 24}}}%%
@@ -1836,7 +1836,7 @@ flowchart TD
 | Stock that never moves | None of it left since the middle of the period, nor for half the limit of [318], and it is more than "for use" covers ([306] (1)) | Who is it for? |
 | Ships that never fly | No trip and no hour of work names the ship since the middle of the period. If nothing names any ship, say only that | Who needs it? What would it bring? |
 | Waits too long | A job, claim, shipment or debt is past its due date. A claim that is only noted counts too, such as one against an insurer ([309]). Without a date: it is open longer than every one of its kind that ended in the period. If fewer than three ended: longer than half its limit ([318]) | What does it still need? |
-| Too little per hour | An `earn` purpose brought less than the policy asks for each hour behind what it sold | Is there better work for these pilots? |
+| Too little per hour | An `earn` purpose brought less than the policy asks for each of its hours, those behind its goods included (sentence 6) | Is there better work for these pilots? |
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |
 
 | A leader asks | Look at |
