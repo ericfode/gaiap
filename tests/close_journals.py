@@ -10,19 +10,25 @@ HALF = 43_200_000
 DAY = 2 * HALF
 ITEMS = ("water", "ice", "plate")
 PLACES = ("aurora", "borealis", "treasury", "hold:kestrel", None)
-LOTS = ("job:1", "order-2", "ship:lamp-1", None, None)
+LOTS = ("job:1", "order-2", "ship:lamp-1", "ship-2", "shipyard-1", None, None, None, None)
 WORKS = ("job:1", "job:2", "job:3", None)
 PURPOSES = ("guest-water", "borealis-run", "plates", None)
 ACTORS = ("pilot-1", "pilot-2", None)
 PARTIES = ("guests", "vega", "kestrel", "lantern-works", "pilot-1", None)
 METRICS = ("guests", "plates")
+SERVICES = ("revenue:service", "revenue:service:mission", "revenue:service:mission", "revenue:service:fare", "revenue:service:guests", "revenue:service:repair")
+FATES = ("raid", "pirates", "seizure", "boarding", "decay", "accident", "storm", "storm", None, None)
+STATED = (("exchange_credits_earned", "by-faction-orders", -1), ("exchange_credits_earned", "between-members", 1), ("exchange_credits_earned", "own-account", 1),
+          ("exchange_credits_earned", "away-from-exchanges", -1), ("ore_mined", "own-account", 1), ("items_crafted", "by-facilities", -1), ("items_crafted", "own-account", 1),
+          ("other_income", "kind-of-service", -1), ("other_income", "own-account", 1), ("other_income", "wrecks-sold", 1), ("ships_lost", "own-account", 1), ("ships_lost", "cause-of-loss", -1),
+          ("ships_lost", "kind-of-asset", 1), ("time_played", "hours-not-recorded", 1), ("posted_purchases", "tax-and-fee", -1), ("trades_completed", "several-fills", -1))
 BASES = ("observed", "observed", "observed", "agreed", "allocated", "estimated", "asserted", "unexplained")
 MONEY = ("asset:cash", "asset:cash", "asset:restricted", "asset:receivable", "asset:allowance", "asset:advance", "asset:lent", "asset:stock", "asset:stock", "asset:writedown",
          "asset:wip", "asset:plant", "asset:plant:building", "asset:wear", "asset:right", "liability:payable", "liability:deposit", "liability:unearned", "liability:tax",
          "liability:borrowed", "liability:interest", "liability:declared", "liability:provision", "equity:opening", "equity:contributed", "equity:distributed",
-         "equity:unidentified", "revenue:goods", "revenue:service", "revenue:interest", "revenue:support", "revenue:grant", "revenue:recovery", "revenue:gain",
+         "equity:unidentified", "revenue:goods", "revenue:service", "revenue:service:mission", "revenue:service:guests", "revenue:interest", "revenue:support", "revenue:grant", "revenue:recovery", "revenue:gain",
          "expense:goods", "expense:fuel", "expense:supplies", "expense:upkeep", "expense:labor", "expense:fee", "expense:freight", "expense:premium", "expense:wear",
-         "expense:idle", "expense:waste", "expense:loss", "expense:shrinkage", "expense:impairment", "expense:credit", "expense:interest", "expense:tax",
+         "expense:idle", "expense:waste", "expense:loss", "expense:loss:raid", "expense:loss:seizure", "expense:shrinkage", "expense:impairment", "expense:credit", "expense:interest", "expense:tax",
          "expense:penalty", "expense:aid", "expense:other")
 GOODS = ("held:free", "held:free", "held:free", "held:reserved", "held:transit", "held:job", "held:service", "held:away", "in:opening", "in:bought", "in:mined", "in:made",
          "in:salvaged", "in:looted", "in:given", "in:found", "out:sold", "out:used", "out:spent", "out:lost", "out:given", "out:missing")
@@ -34,7 +40,7 @@ FAMILIES = {
     "outcome": (("outcome:measured", "outcome:achieved", "outcome:claimed"), tuple(f"metric:{m}" for m in METRICS)),
     "shares": (("holder:outstanding", "holder:register", "memo:contra"), ("share:lantern-a",)),
     "promise": (("memo:contra", "memo:committed", "memo:promised", "memo:claimed", "memo:exposed"), ("cr", "item:plate")),
-    "work": (("memo:contra", "memo:open:job", "memo:open:claim"), ("count",)), "due": (("memo:contra", "memo:due"), ("clock",))}
+    "work": (("memo:contra", "memo:open:job", "memo:open:claim", "memo:open:ask"), ("count",)), "due": (("memo:contra", "memo:due"), ("clock",))}
 WEIGHTS = {"money": 12, "goods": 8, "blank": 2, "custody": 1, "time": 2, "operator": 1, "outcome": 3, "shares": 1, "promise": 2, "work": 1, "due": 1}
 
 
@@ -248,6 +254,11 @@ class Maker:
                         "officer": r.choice(("steward", "marshal")), "authority": f"vote-{n}", "ceiling": r.choice((None, "500"))})
         return out
 
+    def bridge(self, subjects):
+        r, most = self.r, self.r.choice(subjects[:3])
+        rows = [{"subject": r.choice((most, most, most, r.choice(subjects)))["id"], "metric": metric, "why": why, "amount": str(sign * r.choice((0, 1, 4, 30)))} for metric, why, sign in STATED if r.random() < 0.8]
+        return {"bridge": rows, **({"ships": r.choice((["plate"], []))} if r.random() < 0.5 else {})}
+
     def policy(self):
         r = self.r
         period = {"fromMs": str(self.start), "toMs": str(self.end), "knownByMs": str(self.known)}
@@ -277,7 +288,7 @@ class Maker:
         subjects = [{"id": "faction:lantern"}, {"id": "player:pilot-1", "actor": "pilot-1"}, {"id": "station:aurora", "place": "aurora"}, {"id": "player:pilot-9", "actor": "pilot-9"}]
         out = {"format": "gaiap-policy/1", "entity": "lantern", "period": period, "prior": prior, "pools": r.choice(("place", "place", "entity")),
                "materiality": r.choice(("0", "10", "100", "1000", "100000")), "purposes": purposes, "places": places, "parties": parties, "uses": uses, "quotes": quotes,
-               "baseline": r.choice((None, {})), "public": r.choice((None, {"subjects": subjects}))}
+               "baseline": r.choice((None, {})), "public": r.choice((None, {"subjects": subjects}, {"subjects": subjects, **self.bridge(subjects)}))}
         if limits:
             out["limits"] = limits
         return json.dumps(out) + "\n"
@@ -297,7 +308,7 @@ class Story(Maker):
     def __init__(self, seed):
         super().__init__(seed)
         self.stock, self.cash, self.clock = {(item, place): [0, 0, 0] for item in ITEMS for place in PLACES[:2]}, 0, 0
-        self.jobs, self.sales, self.loans = [], [], []
+        self.jobs, self.sales, self.loans, self.assets, self.asks = [], [], [], [], []
         if self.r.random() < 0.3:
             self.span = self.r.choice((20, 40)) * HALF
             self.start = self.r.choice((0, 1, 3)) * self.span
@@ -395,12 +406,12 @@ class Story(Maker):
         self.put("yield", moves, at={k: job[k] for k in ("lot", "place", "purpose")})
         return made
 
-    def sells(self, key=None):
+    def sells(self, key=None, lot=None):
         r, keys = self.r, self.filled()
         if not keys:
             return self.buys()
         key = key or r.choice(keys)
-        units, price, at = r.randrange(1, self.stock[key][0] + 1), r.randrange(1, 40), self.about()
+        units, price, at = r.randrange(1, self.stock[key][0] + 1), r.randrange(1, 40), {**self.about(), **({"lot": lot} if lot else {})}
         cost, blank = self.take(key, units)
         self.cash += units * price
         row = self.put("sell", self.sale(key, units, price * units, cost, blank), at=at)
@@ -441,7 +452,43 @@ class Story(Maker):
     def serves(self):
         paid, at = self.r.randrange(1, 60), {**self.about(), "place": self.r.choice(PLACES[:2])}
         self.cash += paid
-        self.put("serve", [move(paid, "cr", end("revenue:service"), end("asset:cash", place="treasury"))], at=at)
+        self.put("serve", [move(paid, "cr", end(self.r.choice(SERVICES)), end("asset:cash", place="treasury"))], at=at)
+
+    def equips(self):
+        r, key = self.r, self.r.choice(ITEMS)
+        if self.assets and r.random() < 0.6:
+            return self.parts_with(self.assets.pop(r.randrange(len(self.assets))))
+        paid, lot, place = min(r.randrange(0, 60), self.cash), r.choice(("ship:lamp", "ship", "hall", "shipyard")) + f"-{len(self.rows)}", r.choice(PLACES[:2])
+        self.cash -= paid
+        way, purse = r.choice(("in:bought", "in:made")), end("asset:cash", place="treasury")
+        asset = {"lot": lot, "place": place, "item": key, "paid": paid, "actor": r.choice(ACTORS)}
+        self.assets.append(asset)
+        self.put("equip", [move(paid, "cr", purse, end("asset:plant")), move(1, f"item:{key}", end(way), end("held:service"))], at={k: asset[k] for k in ("lot", "place", "item", "actor")})
+
+    def parts_with(self, asset):
+        r, at, whole = self.r, {k: asset[k] for k in ("lot", "place", "item", "actor")}, asset["paid"]
+        kept, purse = end("held:service"), end("asset:cash", place="treasury")
+        if r.random() < 0.4:
+            price = r.randrange(0, 80)
+            self.cash += price
+            covered = min(price, whole)
+            return self.put("sell", [move(1, f"item:{asset['item']}", kept, end("out:sold")), move(covered, "cr", end("asset:plant"), purse), move(price - covered, "cr", end("revenue:gain"), purse),
+                                     move(whole - covered, "cr", end("asset:plant"), end("expense:impairment"))], at={**at, "party": r.choice(PARTIES)})
+        fate = r.choice(FATES)
+        loss = end("expense:loss" + (f":{fate}" if fate else ""))
+        self.put("lose", [move(1, f"item:{asset['item']}", kept, end("out:lost")), move(whole, "cr", end("asset:plant"), loss)], at=at)
+
+    def clocks(self):
+        r = self.r
+        act = r.choice(("time:work", "time:work", "time:travel", "time:wait", "time:idle", "time:offline"))
+        self.put("log", [move(r.randrange(1, 90_000), "ms", end("time:available"), end(act))], at={"actor": r.choice(ACTORS), "purpose": r.choice(PURPOSES) if act == "time:work" else None})
+
+    def lists(self):
+        r = self.r
+        if self.asks and r.random() < 0.7:
+            return self.sells(lot=self.asks[-1])
+        self.asks.append(f"ask-{len(self.rows)}")
+        self.put("ask", [move(1, "count", end("memo:contra"), end("memo:open:ask"))], at={"lot": self.asks[-1], "place": r.choice(PLACES[:2])})
 
     def spends(self):
         paid = min(self.r.randrange(1, 40), self.cash)
@@ -526,7 +573,7 @@ class Story(Maker):
             self.give(key, units, units * 4, blank)
         self.put("open", moves, late=(0,))
         steps = (self.buys, self.buys, self.begins, self.yields, self.works, self.works, self.sells, self.sells, self.returns, self.buys_back, self.serves, self.spends, self.promises,
-                 self.looks, self.lends, self.lends, self.lends)
+                 self.looks, self.lends, self.lends, self.lends, self.equips, self.equips, self.lists, self.clocks)
         for moment in sorted(r.randrange(0, self.end + HALF) for _ in range(r.choice((5, 15, 30, 50)))):
             self.clock = moment
             r.choice(steps)()

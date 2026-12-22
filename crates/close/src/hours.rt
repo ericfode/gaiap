@@ -19,6 +19,27 @@ fn act(f: &Frame, cell: usize) -> Option<usize> {
 }
 
 pub fn rows(f: &Frame, now: &View) -> Vec<J> {
+    let pilots = pilots(f, now);
+    let span = (now.period.to - now.period.from) as i128;
+    let mut out = Vec::new();
+    for (name, pilot) in pilots {
+        let recorded: i128 = pilot.acts.iter().sum();
+        let nobody = name == f.text(NONE);
+        let mut row = vec![("pilot", if nobody { J::Null } else { s(name) }), ("span", if nobody { J::Null } else { big(span) })];
+        for (i, act) in ACTS.iter().enumerate() { row.push((*act, big(pilot.acts[i]))); }
+        row.extend([("recorded", big(recorded)), ("notRecorded", if nobody { J::Null } else { big(span - recorded) })]);
+        row.extend(pilot.trail.show(f));
+        out.push(obj(row));
+    }
+    out
+}
+
+pub fn unseen<'a>(f: &Frame<'a>, now: &View) -> BTreeMap<&'a str, i128> {
+    let span = (now.period.to - now.period.from) as i128;
+    pilots(f, now).into_iter().filter(|x| x.0 != f.text(NONE)).map(|x| (x.0, span - x.1.acts.iter().sum::<i128>())).collect()
+}
+
+fn pilots<'a>(f: &Frame<'a>, now: &View) -> BTreeMap<&'a str, Pilot> {
     let mut pilots: BTreeMap<&str, Pilot> = BTreeMap::new();
     for p in &f.p.parties { if p.kind == "member" { pilots.insert(p.id.as_str(), Pilot::new()); } }
     for at in 0..f.order.len() {
@@ -33,18 +54,7 @@ pub fn rows(f: &Frame, now: &View) -> Vec<J> {
             }
         }
     }
-    let span = (now.period.to - now.period.from) as i128;
-    let mut out = Vec::new();
-    for (name, pilot) in pilots {
-        let recorded: i128 = pilot.acts.iter().sum();
-        let nobody = name == f.text(NONE);
-        let mut row = vec![("pilot", if nobody { J::Null } else { s(name) }), ("span", if nobody { J::Null } else { big(span) })];
-        for (i, act) in ACTS.iter().enumerate() { row.push((*act, big(pilot.acts[i]))); }
-        row.extend([("recorded", big(recorded)), ("notRecorded", if nobody { J::Null } else { big(span - recorded) })]);
-        row.extend(pilot.trail.show(f));
-        out.push(obj(row));
-    }
-    out
+    pilots
 }
 
 impl Pilot {

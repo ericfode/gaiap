@@ -8,6 +8,7 @@ import json
 import pathlib
 import re
 
+from close_public import public
 from close_waiting import Waiting, runs_from
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -1063,51 +1064,7 @@ class Close:
         return out
 
     def public(self):
-        subjects = [{"id": f"faction:{self.book.entity}"}] if not self.p.get("public") else self.p["public"]["subjects"]
-        out = []
-        paid = ("asset:stock", "asset:wip", "asset:plant", "expense")
-        starts = lambda cell, codes: any(of(cell).code == code or of(cell).code.startswith(code + ":") for code in codes)
-        table = {"credits_earned": ("cr", ("revenue:goods", "revenue:service"), ()), "credits_spent": ("cr", ("asset:cash", "asset:restricted"), paid),
-                 "exchange_credits_earned": ("cr", ("revenue:goods",), ()), "items_crafted": ("item", ("in:made",), ()), "ore_mined": ("item", ("in:mined",), ()),
-                 "ships_lost": ("lot", ("asset:plant",), ("expense:loss",)), "trades_completed": ("trade", ("in:bought",), ("out:sold",))}
-        for metric, (unit, source, target) in table.items():
-            for s in subjects:
-                heard = lambda k: {e.at[k] for e in self.now.all} | {getattr(c, k) for e in self.now.all for m in e.moves for c in (m.a, m.b)}
-                known = all(s[k] in heard(k) for k in ("actor", "place") if s.get(k))
-                total, touched, lots = 0, [], collections.Counter()
-                near = lambda e, m, k: not s.get(k) or s[k] in ({getattr(m.a, k), getattr(m.b, k)} - {""} or {e.at[k]})
-                owned = lambda e: [m for m in e.moves if known and not m.a.unit.startswith("unpriced:") and near(e, m, "actor") and near(e, m, "place")]
-                for deal in self.deals(self.now).values() if metric == "trades_completed" else ():
-                    left = collections.Counter()
-                    for e in deal:
-                        for m in owned(e) if e in self.now.during else ():
-                            left[m.a] += m.amount * (starts(m.a, source) - starts(m.a, target))
-                            left[m.b] += m.amount * (starts(m.b, target) - starts(m.b, source))
-                    if any(units > 0 for units in left.values()):
-                        total += 1
-                        touched.append(deal[0])
-                for e in self.now.during if metric != "trades_completed" else ():
-                    change = 0
-                    for m in owned(e):
-                        fits = lambda a, b: starts(a, source) and (not target or starts(b, target))
-                        sign = fits(m.a, m.b) - fits(m.b, m.a)
-                        if not sign:
-                            continue
-                        if metric == "ships_lost":
-                            lot = m.a.lot or m.b.lot
-                            if lot.startswith("ship:"):
-                                was = lots[lot] > 0
-                                lots[lot] += sign * m.amount
-                                change += (lots[lot] > 0) - was
-                        else:
-                            change += sign * m.amount
-                    total += change
-                    if change:
-                        touched.append(e)
-                touched = [e.id for e in self.now.during if e in touched]
-                out.append({"metric": metric, "subject": s["id"], "actor": s.get("actor"), "place": s.get("place"), "unit": unit, "fromMs": self.p["period"]["fromMs"], "toMs": self.p["period"]["toMs"],
-                            "amount": str(total) if known else None, "count": str(len(touched)), "entries": touched})
-        return out
+        return public(self)
 
     def rules(self):
         return {"issuedMs": None, "prior": None, "standard": "0.3", "policy": digest(self.source), "journal": digest(self.text), "entries": str(len(self.book.entries)), "repeats": str(self.book.repeats),

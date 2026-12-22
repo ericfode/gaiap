@@ -4,6 +4,7 @@ use wire::{J, R, s};
 use crate::audit::{Check, line_of, maybe, num, rows, sum, word};
 use crate::cash::ACTIVITIES;
 use crate::open::{FAR, RESTS};
+use crate::public::COUNTED;
 use crate::values::{part, share};
 
 const TRAILED: [&str; 19] = ["position", "performance", "cash", "funds", "equity", "resources", "custody", "outcomes", "purposes", "places", "parties", "friends", "members",
@@ -49,6 +50,7 @@ fn listed(doc: &J) -> R<Check> {
             let own = name(part, row)?;
             trail(&own, row)?;
             if row.get("detail").is_some() { for below in rows(row, "detail")? { trail(&name(&own, below)?, below)?; } }
+            if row.get("bridge").is_some() { for below in rows(row, "bridge")? { trail(&format!("{own}:{}", word(below, "why")?), below)?; } }
         }
     }
     for row in rows(doc, "doubts")? { trail(&name("doubts", row)?, row)?; }
@@ -813,18 +815,65 @@ fn lists(doc: &J) -> R<Check> {
     Ok(check)
 }
 
-const COUNTERS: [(&str, &[&str]); 4] = [("credits_earned", &["revenue:goods", "revenue:service"]), ("exchange_credits_earned", &["revenue:goods"]), ("items_crafted", &["in:made"]), ("ore_mined", &["in:mined"])];
+const SUMS: [(&str, &[&str]); 4] = [("credits_earned", &["exchange_credits_earned", "other_income"]), ("posted_sales", &["exchange_credits_earned"]), ("battle_losses", &["ships_lost"]),
+    ("ships_lost", &["battle_losses"])];
 
 fn public(doc: &J) -> R<Check> {
-    let mut check = Check::new("public-totals-equal-trial");
+    let mut check = Check::new("public-totals-equal-lines");
+    let mut lines: BTreeMap<(&str, &str), i128> = BTreeMap::new();
+    for row in rows(doc, "public")? { if let Some(line) = maybe(row, "line")? { lines.insert((word(row, "metric")?, word(row, "subject")?), line); } }
     for row in rows(doc, "public")? {
-        let codes = match COUNTERS.iter().find(|c| row.at("metric").is_ok_and(|m| m.same(&s(c.0)))) { Some(found) => found.1, None => continue };
+        let (own, metric, subject) = (name("public", row)?, word(row, "metric")?, word(row, "subject")?);
+        let bridge = rows(row, "bridge")?;
+        let line = match maybe(row, "line")? {
+            Some(line) => line,
+            None => {
+                let empty = row.at("amount")?.is_null() && row.at("mustShow")?.is_null() && num(row, "count")? == 0;
+                check.same(&format!("{own}:unknown"), yes(empty), 1);
+                continue;
+            }
+        };
+        check.same(&own, num(row, "amount")?, line + sum(bridge, "amount")?);
+        let sure = rows(row, "notRecorded")?.is_empty();
+        check.same(&format!("{own}:must-show"), yes(!row.at("mustShow")?.is_null()), yes(sure));
+        if let Some(shown) = maybe(row, "mustShow")? { check.same(&format!("{own}:shown"), shown, num(row, "amount")?); }
+        if let Some(found) = SUMS.iter().find(|x| x.0 == metric) {
+            let parts = found.1.iter().map(|part| lines.get(&(*part, subject)).copied().unwrap_or(0)).sum();
+            check.same(&format!("{own}:parts"), line, parts);
+        }
         if !row.at("actor")?.is_null() || !row.at("place")?.is_null() { continue; }
         let mut total = 0;
-        for part in rows(doc, "trial")? {
-            if codes.contains(&code(word(part, "account")?)) && !word(part, "unit")?.starts_with("unpriced:") { total += num(part, "credits")? - num(part, "debits")?; }
+        for path in rows(row, "of")? { total += behind(doc, path.text()?)?; }
+        if !rows(row, "of")?.is_empty() { check.same(&format!("{own}:line"), line, total); }
+        for part in bridge {
+            if word(part, "why")? == "other-services" { check.same(&format!("{own}:other-services"), -num(part, "amount")?, services(doc)?); }
         }
-        check.same(&name("public", row)?, num(row, "amount")?, total);
     }
     Ok(check)
+}
+
+fn behind(doc: &J, path: &str) -> R<i128> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let mut total = 0;
+    match parts.as_slice() {
+        ["performance", line] => for row in rows(doc, "performance")? { if word(row, "line")? == *line && word(row, "element")? == "revenue" { total += num(row, "amount")?; } },
+        ["cash", activity, line] => for row in rows(doc, "cash")? { if word(row, "activity")? == *activity && word(row, "line")? == *line { total -= num(row, "amount")?; } },
+        ["resources", side, way] => for row in rows(doc, "resources")? { total += num(row.at(side)?, way)?; },
+        ["hours"] => {
+            for row in rows(doc, "hours")? { total += num(row, "recorded")? - num(row, "offline")?; }
+            total = total.div_euclid(1000);
+        }
+        _ => return Err(format!("{path} is no line of the statement")),
+    }
+    Ok(total)
+}
+
+fn services(doc: &J) -> R<i128> {
+    let mut total = 0;
+    for row in rows(doc, "trial")? {
+        let account = word(row, "account")?;
+        if code(account) != "revenue:service" || account.split(':').nth(2).is_none_or(|word| COUNTED.contains(&word)) { continue; }
+        total += num(row, "credits")? - num(row, "debits")?;
+    }
+    Ok(total)
 }

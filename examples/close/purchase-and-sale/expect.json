@@ -31,6 +31,6 @@
   "values/meal/impairment": "0",
   "public/trades_completed|faction:lantern/amount": "2",
   "public/exchange_credits_earned|faction:lantern/amount": "6000",
-  "public/credits_spent|faction:lantern/amount": "10200"
+  "public/posted_purchases|faction:lantern/amount": "10000"
  }
 }

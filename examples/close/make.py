@@ -103,7 +103,7 @@ def purchase_and_sale():
         "values/meal/asks/0/price": 1400, "values/meal/asks/0/stale": True, "values/meal/bids/0/stale": False, "notes/stale-price|ask/names/0": "meal:aurora",
         "counts/item:meal|aurora/ageMs": DAY, "values/meal/covered": 6, "values/meal/untested": 0, "values/meal/reachable": 6, "values/meal/proceeds": 8700, "values/meal/impairment": 0,
         "public/trades_completed|faction:lantern/amount": 2, "public/exchange_credits_earned|faction:lantern/amount": 6000,
-        "public/credits_spent|faction:lantern/amount": 10200}
+        "public/posted_purchases|faction:lantern/amount": 10000}
     return [("", books, rules, expect)]
 
 
@@ -534,6 +534,68 @@ def both_ways():
     expect = {"result/net": 9700, vega + "sold": 20000, vega + "bought": 20700, vega + "amount": 20000, vega + "count": 3, vega + "goods/0/item": "crate", vega + "goods/0/bought": 10,
               vega + "goods/0/ask": 900, vega + "goods/1/item": "plate", vega + "goods/1/sold": 10, vega + "goods/1/bid": 1100, "notes/both-ways|independent|-|kestrel/amount": None,
               "notes/both-ways|autonomous|-|guests/amount": None, "lists/friends/says": "listed"}
+    return [("", books, rules, expect)]
+
+
+@case
+def public_bridge():
+    purse, hour = "asset:cash place=treasury", 3600000
+
+    def sold(key, day, units, price, cost, **more):
+        return entry(key, "sell", day * DAY, [mv(price, "cr", "revenue:goods item=plate", purse), mv(cost, "cr", "asset:stock item=plate", "expense:goods item=plate", "allocated"),
+                                              mv(units, "item:plate", "held:free lot=-", "out:sold lot=-")], place="aurora", party="vega", actor="pilot-1", **more)
+
+    def lost(key, day, lot, item, cost, cause):
+        return entry(key, "lose", day * DAY, [mv(1, f"item:{item}", f"held:service lot={lot}", "out:lost"), mv(cost, "cr", f"asset:plant lot={lot}", f"expense:loss:{cause}")], place="aurora", actor="pilot-2")
+
+    fleet = (("ship-1", "lamp", 8000), ("ship:lamp-2", "lamp", 6000), ("ship:lamp-3", "lamp", 500), ("hall-1", "hall", 4000), ("hall-2", "hall", 3000))
+    books = [
+        entry("open", "open", 0, cash(100000) + [m for lot, item, cost in fleet for m in (
+            mv(cost, "cr", "equity:opening", f"asset:plant lot={lot} place=aurora"), mv(1, f"item:{item}", "in:opening place=aurora", f"held:service lot={lot} place=aurora"))]),
+        entry("plates", "buy", DAY, [mv(10500, "cr", purse, "asset:stock item=plate"), mv(10, "item:plate", "in:bought", "held:free")], place="aurora", party="kestrel", actor="pilot-2"),
+        entry("offer", "begin", DAY, [mv(1, "count", "memo:contra", "memo:open:ask")], place="aurora", lot="ask-1"),
+        sold("own-order", 2, 5, 6000, 5250), sold("group-order", 2, 2, 3000, 2100, lot="ask-1"), sold("swap-out", 3, 2, 2000, 2100),
+        entry("offer-filled", "close", 3 * DAY, [mv(1, "count", "memo:open:ask", "memo:contra")], place="aurora", lot="ask-1"),
+        entry("swap-back", "buy", 4 * DAY, [mv(2100, "cr", "expense:goods item=plate", "asset:stock item=plate", "allocated"), mv(2, "item:plate", "out:sold", "held:free"),
+              mv(2000, "cr", purse, "revenue:goods item=plate"), mv(100, "cr", purse, "expense:other")], place="aurora", party="vega", actor="pilot-1"),
+        entry("dig", "mine", 2 * DAY, [mv(30, "item:ore", "in:mined", "held:free")], place="borealis", actor="pilot-2"),
+        entry("bench", "make", 3 * DAY, [mv(6, "item:flask", "in:made", "held:free")], place="aurora", actor="pilot-1"),
+        entry("tank", "build", 3 * DAY, [mv(1, "item:tank", "in:made", "held:service lot=tank-1")], place="aurora", actor="pilot-1"),
+        entry("errand", "earn", 4 * DAY, [mv(900, "cr", "revenue:service:mission", purse)], place="aurora", party="guests", actor="pilot-1"),
+        entry("visit", "earn", 4 * DAY, [mv(1200, "cr", "revenue:service:guests", purse)], place="aurora", party="guests"),
+        entry("hall-sold", "sell", 5 * DAY, [mv(1, "item:hall", "held:service lot=hall-2", "out:sold"), mv(3000, "cr", "asset:plant lot=hall-2", purse), mv(2000, "cr", "revenue:gain lot=hall-2", purse)],
+              place="aurora", party="vega"),
+        lost("shot", 5, "ship-1", "lamp", 8000, "raid"), lost("customs", 5, "ship:lamp-2", "lamp", 6000, "seizure"), lost("rust", 6, "ship:lamp-3", "lamp", 500, "decay"),
+        lost("left", 6, "hall-1", "hall", 4000, "given-up"),
+        *[entry(f"log-{pilot}-{act}", "log", 7 * DAY, [mv(hours * hour, "ms", "time:available", f"time:{act}")], actor=pilot)
+          for pilot, act, hours in (("pilot-1", "work", 40), ("pilot-1", "offline", 128), ("pilot-2", "travel", 10))]]
+    said = {"faction:lantern": {"exchange_credits_earned": {"by-faction-orders": -3000, "away-from-exchanges": 0, "between-members": 1200, "own-account": 800},
+                                "other_income": {"own-account": 0, "wrecks-sold": 300}, "items_crafted": {"by-facilities": -4, "own-account": 0}, "ships_lost": {"own-account": 0}},
+            "player:pilot-2": {"posted_purchases": {"away-from-exchanges": 0, "between-members": 0, "own-account": 0, "tax-and-fee": -500}, "ore_mined": {"own-account": 5}}}
+    rows = [{"subject": subject, "metric": metric, "why": why, "amount": str(amount)} for subject, table in said.items() for metric, whys in table.items() for why, amount in whys.items()]
+    rules = policy(7 * DAY, places=PLACES, parties=PARTIES + [{"id": f"pilot-{i}", "kind": "member"} for i in (1, 2)],
+                   public={"subjects": [{"id": "faction:lantern"}] + [{"id": f"player:pilot-{i}", "actor": f"pilot-{i}"} for i in (1, 2)], "ships": ["lamp"], "bridge": rows})
+    group, one, two = (lambda metric, name=name: f"public/{metric}|{name}/" for name in ("faction:lantern", "player:pilot-1", "player:pilot-2"))
+    sales, other, everything = group("exchange_credits_earned"), group("other_income"), group("credits_earned")
+    expect = {
+        "performance/sales/amount": 9000, sales + "line": 9000, sales + "bridge/0/why": "taken-back", sales + "bridge/0/amount": 2000, sales + "bridge/0/stated": False,
+        sales + "bridge/0/entries/0": "swap-back", sales + "bridge/1/why": "away-from-exchanges", sales + "bridge/1/amount": 0, sales + "bridge/1/stated": True,
+        sales + "bridge/2/why": "between-members", sales + "bridge/2/amount": 1200, sales + "bridge/3/why": "by-faction-orders", sales + "bridge/3/amount": -3000,
+        sales + "bridge/4/why": "own-account", sales + "bridge/4/amount": 800, sales + "amount": 10000, sales + "mustShow": 10000,
+        group("posted_sales") + "amount": 11000, group("posted_sales") + "mustShow": None, group("posted_sales") + "notRecorded/0": "away-from-exchanges",
+        other + "line": 2100, other + "bridge/0/why": "other-services", other + "bridge/0/amount": -1200, other + "bridge/1/why": "assets-sold", other + "bridge/1/amount": 5000,
+        other + "amount": 6200, other + "mustShow": 6200, everything + "line": 11100, everything + "amount": 16900, everything + "mustShow": None,
+        group("items_crafted") + "line": 7, group("items_crafted") + "bridge/0/amount": -1, group("items_crafted") + "mustShow": 2,
+        group("missions_completed") + "amount": 1, group("missions_completed") + "mustShow": None, group("ore_mined") + "amount": 30, group("ore_mined") + "mustShow": None,
+        group("ships_lost") + "line": 3, group("ships_lost") + "amount": 2, group("ships_lost") + "mustShow": 2, group("ships_lost") + "bridge/0/entries/0": "customs",
+        group("battle_losses") + "amount": 1, group("battle_losses") + "mustShow": None, group("battle_losses") + "notRecorded/0": "own-account",
+        group("time_played") + "amount": 180000, group("time_played") + "mustShow": None, group("time_played") + "notRecorded/0": "hours-not-recorded",
+        group("trades_completed") + "line": 4, group("trades_completed") + "bridge/0/amount": 1, group("trades_completed") + "bridge/1/amount": -1, group("trades_completed") + "amount": 4,
+        group("posted_purchases") + "line": 10500, group("posted_purchases") + "bridge/0/why": "bought-back", group("posted_purchases") + "amount": 12600,
+        one("exchange_credits_earned") + "amount": 11000, one("time_played") + "amount": 144000, one("time_played") + "mustShow": 144000, one("ships_lost") + "amount": 0,
+        two("posted_purchases") + "line": 10500, two("posted_purchases") + "bridge/3/amount": -500, two("posted_purchases") + "mustShow": 10000, two("exchange_credits_earned") + "line": 0,
+        two("ore_mined") + "mustShow": 35, two("time_played") + "amount": 36000, two("time_played") + "mustShow": None, two("ships_lost") + "amount": 2,
+        "position/cash/closing": 105500, "resources/plate|aurora/closing": 3, "position/stock/closing": 3150}
     return [("", books, rules, expect)]
 
 

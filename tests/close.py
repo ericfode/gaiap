@@ -31,7 +31,7 @@ ONLY_THE_JOURNAL = re.compile("|".join((
     r"lists/rules", r"notes/.*/(bought|count|goods/\w+|leadMs|method|oldestMs|parties)",
     r"notes/(commitments|insurance-claims|count|known-later|seen-and-not-said|without-wear|high-limit)\|.*/(amount|of)",
     r"notes/concentration\|revenue-by-place/(amount|of)", r"notes/round-trip\|undone-after-the-end/paid", r"open/(dueMs|evidenceMs|sinceMs)",
-    r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before", r"position/evidenced", r"public/amount", r"purposes/(ceiling|committed)",
+    r"outcomes/(begunMs|claimed|claimedToDate|costToDate|setMs|toDate)", r"performance/before", r"position/evidenced", r"purposes/(ceiling|committed)",
     r"resources/(evidenced|lowest/\w+)", r"resources/prior/\w+/(aside/\w+|closing|service|sold|unpriced)", r"result/prior/\w+/withoutFriends", r"values/(asks|bids)/(depth|price)", r"values/supply/used", r"checks/.*")))
 
 
@@ -63,6 +63,8 @@ def find(doc, path):
         if isinstance(here, dict):
             here, name = here[part], part
         elif part.isdigit():
+            if int(part) >= len(here):
+                return None
             here = here[int(part)]
         else:
             wanted = part.split("|")
@@ -273,6 +275,10 @@ def refusals(program):
     def move(**fields):
         return line(moves=[{**row["moves"][0], **fields}])
 
+    def bridge(twice=1, **fields):
+        said = {"subject": "x", "metric": "exchange_credits_earned", "why": "by-faction-orders", "amount": "-5", **fields}
+        return changed(public={"subjects": [{"id": "x"}], "bridge": twice * [said]})
+
     def prior(name, **fields):
         return journal, policy, "--prior", program.save(name, {**last, **fields})
     period, quote = policy["period"], {"item": "ice", "place": "aurora", "price": "1", "depth": "1", "atMs": "0"}
@@ -288,6 +294,10 @@ def refusals(program):
         "a side without a rule": (changed(quotes=[{**quote, "side": "swap"}]), "swap"),
         "a kind of party without a rule": (changed(parties=[{"id": "vega", "kind": "friend"}]), "friend"),
         "a public subject twice": (changed(public={"subjects": [{"id": "x"}, {"id": "x"}]}), "listed twice"),
+        "a bridge for nobody": (bridge(subject="y"), "names a subject that is not listed"), "a bridge to no counter": (bridge(metric="gold_found"), "names an unknown metric"),
+        "a bridge without a reason": (bridge(why="luck"), "this metric takes away-from-exchanges, between-members, by-faction-orders, own-account"),
+        "a bridge in the wrong direction": (bridge(amount="5"), "has the wrong sign: it says what the counter leaves out"),
+        "a bridge in fractions": (bridge(amount="-1.5"), "not a canonical decimal string"), "a bridge row twice": (bridge(twice=2), "is listed twice"),
         "an unknown policy key": (changed(margin="5"), "margin"),
         "money that is a number": (changed(materiality=5), "Expected a string"),
         "an unknown account": (move(to={"account": "asset:gold"}), "asset:gold"),
@@ -327,7 +337,7 @@ def numbers(x, path=()):
 
 def every_number_is_tied(program):
     kinds, seen, tried = set(), collections.Counter(), 0
-    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use"):
+    for name in ("month", "losses", "promises", "faction", "members", "two-weeks", "one-pool", "strangers", "capital", "stocktake", "long-loans", "stock-for-use", "public-bridge"):
         journal, policy = case(name)
         doc = json.loads(program.close(program.save("journal.ndjson", journal), program.save("policy.json", policy)))
         assert program.check(doc)["holds"] == all(holds(doc).values()), name
