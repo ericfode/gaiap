@@ -67,7 +67,7 @@ class Lantern:
 
     def smelt(self, number, day):
         lot, at = f"plates-{number}", "place=foundry purpose=make-plates actor=pilot-3"
-        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("ore", 200), good("fuel", 10)], "from": FOUNDRY, "makes": [good("plate", 40)], "with": "smelter-1"}, f"{at} lot={lot}",
+        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("ore", 200), good("fuel", 10)], "from": FOUNDRY, "makes": [good("plate", 40)], "recipe": "plate-from-ore", "with": "smelter-1"}, f"{at} lot={lot}",
                   {"foundry ore": -200, "foundry fuel": -10})
         self.wear(lot, f"{day} 08:00", "smelter-1", 1, at)
         self.tell(f"{lot}-done", f"{day} 16:00", "yield", {"used": [good("ore", 200), good("fuel", 10)], "goods": [good("plate", 40)], "to": FOUNDRY, "final": True},
@@ -76,7 +76,7 @@ class Lantern:
 
     def lamps(self, number, day):
         lot, at = f"lamps-{number}", "place=foundry purpose=lamps actor=pilot-3"
-        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)], "from": FOUNDRY, "makes": [good("lamp", 10)]}, f"{at} lot={lot}",
+        self.tell(f"{lot}-start", f"{day} 08:00", "begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)], "from": FOUNDRY, "makes": [good("lamp", 10)], "recipe": "lamp-from-crystal"}, f"{at} lot={lot}",
                   {"foundry plate": -10, "foundry crystal": -10})
         self.tell(f"{lot}-glass", f"{day} 08:00", "spend", {"by": [cash(10 * CR)], "into": [into(lot, "supplies")]}, f"{at} party=kestrel", {"treasury": -10 * CR})
         self.tell(f"{lot}-done", f"{day} 14:00", "yield", {"used": [good("plate", 10), good("crystal", 10)], "goods": [good("lamp", 10)], "to": FOUNDRY, "final": True},
@@ -157,6 +157,7 @@ def opening(world):
         real={"treasury": 5000 * CR, "borealis-till": 400 * CR, "wallet:pilot-4": 40 * CR, "wallet:pilot-5": 160 * CR,
               "aurora water": 40, "aurora filter": 12, "aurora fuel": 100, "borealis plate": 20, "borealis relic": 40, "foundry ore": 200, "foundry fuel": 60,
               "quarry fuel": 60, "quarry ammo": 100, "quarry drone": 1})
+    world.tell("loan-pledge", "1 04:13", "amend", {"pledged": ["smelter-1"], "note": "If the loan is not paid, the bank gets the smelter"}, "lot=loan-1 party=bank actor=pilot-1")
     world.tell("reserve", "1 05:00", "begin", {"as": "reserve", "cash": [till(500 * CR)]}, "lot=reserve:water place=aurora purpose=guest-water actor=pilot-1", {"treasury": -500 * CR})
     world.tell("licence", "1 05:05", "begin", {"as": "right", "cash": [till(90 * CR)], "life": life("days", 30)},
                "lot=licence:borealis place=borealis party=empire purpose=sell-plates actor=pilot-1", {"treasury": -90 * CR})
@@ -211,7 +212,7 @@ def fuel_stores(world):
 
 def unfinished_job(world):
     at = "place=foundry purpose=new-hauler actor=pilot-3 lot=hull-1"
-    world.tell("hull-start", "4 10:00", "begin", {"as": "job", "goods": [good("plate", 30)], "from": FOUNDRY, "makes": [good("hauler", 1)]}, at, {"foundry plate": -30})
+    world.tell("hull-start", "4 10:00", "begin", {"as": "job", "goods": [good("plate", 30)], "from": FOUNDRY, "makes": [good("hauler", 1)], "recipe": "hauler-from-plates"}, at, {"foundry plate": -30})
     world.tell("hull-run", "4 10:00", "use", {"goods": [good("plate", 30)], "from": {"lot": "hull-1"}}, at)
     world.tell("hull-fee", "4 10:00", "spend", {"by": [cash(45 * CR)], "into": [into("hull-1", "fee")], "note": "It waits for an engine that nobody ordered"}, f"{at} party=yard", {"treasury": -45 * CR})
 

@@ -1,6 +1,6 @@
 # Ten days of Lantern
 
-An invented faction, told in 298 events. Ten stories are hidden in them. This page says where they are and what each report has to show. Every amount is in credits and was worked out by hand.
+An invented faction, told in 299 events. Ten stories are hidden in them. This page says where they are and what each report has to show. Every amount is in credits and was worked out by hand.
 
 ```sh
 gaiap book examples/lantern/events.ndjson examples/lantern/policy.json > journal.ndjson
