@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---:|
 | settled | The text decides, and nothing else is missing | 515 |
 | settled, needs code | The text decides. A program or a page does not do it yet, or does it differently | 73 |
-| settled, needs a format | The text decides. A file has no field for an input or an output | 69 |
+| settled, needs a format | The text decides. A file has no field for an input or an output | 70 |
 | refused | No rule, on purpose | 21 |
 | open | Nobody can settle it with what is known | 9 |
 
@@ -299,6 +299,7 @@ Every command of the public API description of 21 December 2026 was held against
 | T84 | The only sale of a shop is typed, and it brought less than the goods had cost. A patron covers that. Without the sale the shop has more, so nobody doubts that it pays | Lender, leader | The verdict counts, not the amount. Without the sale the shop sold nothing, and does not pay | [805], [607] | settled, needs code |
 | T85 | An officer sets 900 cr aside in an order, shows the receipt, cancels the order and takes the money. The purse agrees with its count | Lender, members | What is set aside is counted like a purse or a shelf, by the game's lists of what is open. If nobody looked, it was not checked, and at worst it is gone | [302], [203], [805] | settled, needs code |
 | T86 | A pilot loads 8 plates, shows the receipt and sells them on the way. The shelf agrees with its count, and the report is sure of plates that are gone | Lender, members | What travels, lies with others or stands in a job is counted too, in the hold or by the game's list. If nobody looked, it was not checked | [203], [302], [805] | settled, needs code |
+| T87 | The plan flies a hauler that nobody has, and the station seems to keep itself | Lender | A pilot is there if they are inside, a ship or a slot if it was counted, and what is hired if a record shows the deal | [501], [503], [203] | settled, needs a format |
 
 <details><summary><b>131 more rows, all settled</b></summary>
 
