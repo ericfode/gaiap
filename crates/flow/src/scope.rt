@@ -272,6 +272,15 @@ impl<'a> Scope<'a> {
         Ok(scope)
     }
 
+    pub fn arrange(&mut self, turns: &[usize]) {
+        let moved: BTreeMap<u32, u32> = turns.iter().enumerate().filter(|(new, old)| new != *old).map(|(new, old)| (*old as u32, new as u32)).collect();
+        if moved.is_empty() { return; }
+        let turn = |rank: u32| moved.get(&rank).copied().unwrap_or(rank);
+        self.order = turns.iter().map(|old| self.order[*old]).collect();
+        self.chains = std::mem::take(&mut self.chains).into_iter().map(|(rank, chain)| (turn(rank), chain)).collect();
+        self.undone = std::mem::take(&mut self.undone).into_iter().map(|(rank, undone)| (turn(rank), undone)).collect();
+    }
+
     pub fn give(&mut self, gifts: &Gifts) -> R<()> {
         if gifts.is_empty() { return Ok(()); }
         let old = self.cells.len();

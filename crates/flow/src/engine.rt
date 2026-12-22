@@ -39,11 +39,6 @@ pub struct Step {
     pub first: u64,
 }
 
-struct Turn {
-    rank: usize,
-    change: Vec<(u32, i128)>,
-}
-
 pub trait Painter {
     fn turn(&mut self, pots: &[Pot]) -> R<()>;
     fn begin(&mut self, rank: usize, pots: &[Pot]) -> R<()>;
@@ -109,117 +104,12 @@ fn base(code: &str) -> usize {
 
 pub fn run<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P) -> R<Vec<Pot>> {
     let mut pots = vec![Pot::new(); tanks.keys.len()];
-    let mut rank = 0;
-    while rank < scope.order.len() {
+    for rank in 0..scope.order.len() {
         if rank == scope.start { painter.turn(&pots)?; }
-        let time = scope.time(rank);
-        let mut stop = rank + 1;
-        while stop < scope.order.len() && scope.time(stop) == time { stop += 1; }
-        if stop == rank + 1 { apply(scope, tanks, painter, &mut pots, rank)?; }
-        else { instant(scope, tanks, painter, &mut pots, rank, stop)?; }
-        rank = stop;
+        apply(scope, tanks, painter, &mut pots, rank)?;
     }
     if scope.start == scope.order.len() { painter.turn(&pots)?; }
     Ok(pots)
-}
-
-fn instant<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut Vec<Pot>, start: usize, stop: usize) -> R<()> {
-    let mut waiting: Vec<Turn> = (start..stop).map(|rank| Turn { rank, change: net(scope, tanks, rank) }).collect();
-    let mut coming: BTreeMap<u32, u32> = BTreeMap::new();
-    for (tank, by) in waiting.iter().flat_map(|turn| turn.change.iter()) {
-        if *by > 0 { *coming.entry(*tank).or_insert(0) += 1; }
-    }
-    while !waiting.is_empty() {
-        let mut later = Vec::new();
-        let count = waiting.len();
-        for turn in waiting {
-            if turn.awaits(&coming) { later.push(turn); continue; }
-            turn.leave(&mut coming);
-            apply(scope, tanks, painter, pots, turn.rank)?;
-        }
-        if later.len() == count {
-            let circle = circle(&later);
-            let able = circle.iter().any(|at| !later[*at].lacks(pots));
-            let mut taken = vec![false; count];
-            for at in circle {
-                if able && later[at].lacks(pots) { continue; }
-                taken[at] = true;
-                later[at].leave(&mut coming);
-                apply(scope, tanks, painter, pots, later[at].rank)?;
-                if !able { break; }
-            }
-            let mut rest = Vec::new();
-            for (turn, gone) in later.into_iter().zip(taken) { if !gone { rest.push(turn); } }
-            later = rest;
-        }
-        waiting = later;
-    }
-    Ok(())
-}
-
-impl Turn {
-    fn awaits(&self, coming: &BTreeMap<u32, u32>) -> bool {
-        self.change.iter().any(|(tank, by)| *by < 0 && coming.get(tank).copied().unwrap_or(0) > 0)
-    }
-
-    fn lacks(&self, pots: &[Pot]) -> bool { self.change.iter().any(|(tank, by)| *by < 0 && (pots[*tank as usize].total as i128) < -*by) }
-
-    fn leave(&self, coming: &mut BTreeMap<u32, u32>) {
-        for (tank, by) in &self.change {
-            if *by > 0 { if let Some(count) = coming.get_mut(tank) { *count -= 1; } }
-        }
-    }
-}
-
-fn circle(turns: &[Turn]) -> Vec<usize> {
-    let (mut bring, mut draw): (BTreeMap<u32, Vec<usize>>, BTreeMap<u32, Vec<usize>>) = (BTreeMap::new(), BTreeMap::new());
-    for at in 0..turns.len() {
-        for (tank, by) in &turns[at].change { if *by > 0 { bring.entry(*tank).or_default().push(at); } else if *by < 0 { draw.entry(*tank).or_default().push(at); } }
-    }
-    let mut from = 0;
-    let mut ahead = reach(turns, from, &bring, -1, None);
-    loop {
-        let back = reach(turns, from, &draw, 1, Some(&ahead));
-        match ahead.iter().find(|at| !back.contains(at)) {
-            Some(other) => from = *other,
-            None => return ahead.into_iter().collect(),
-        }
-        ahead = reach(turns, from, &bring, -1, None);
-    }
-}
-
-fn reach(turns: &[Turn], from: usize, by: &BTreeMap<u32, Vec<usize>>, sign: i128, within: Option<&BTreeSet<usize>>) -> BTreeSet<usize> {
-    let mut found = BTreeSet::from([from]);
-    let mut seen = BTreeSet::new();
-    let mut open = vec![from];
-    while let Some(at) = open.pop() {
-        for (tank, change) in &turns[at].change {
-            if change.signum() != sign || !seen.insert(*tank) { continue; }
-            for other in by.get(tank).map(|all| all.as_slice()).unwrap_or(&[]) {
-                if within.is_none_or(|set| set.contains(other)) && found.insert(*other) { open.push(*other); }
-            }
-        }
-    }
-    found
-}
-
-fn net(scope: &Scope, tanks: &Tanks, rank: usize) -> Vec<(u32, i128)> {
-    let mut all = Vec::new();
-    for m in &scope.entry(rank).moves {
-        let (from, to) = (tanks.of[m.from as usize], tanks.of[m.to as usize]);
-        if from == to { continue; }
-        if from != NO { all.push((from, -(m.amount as i128))); }
-        if to != NO { all.push((to, m.amount as i128)); }
-    }
-    all.sort();
-    let mut out: Vec<(u32, i128)> = Vec::new();
-    for (tank, by) in all {
-        match out.last_mut() {
-            Some(last) if last.0 == tank => last.1 += by,
-            _ => out.push((tank, by)),
-        }
-    }
-    out
 }
 
 fn apply<P: Painter>(scope: &Scope, tanks: &Tanks, painter: &mut P, pots: &mut Vec<Pot>, rank: usize) -> R<()> {

@@ -509,13 +509,18 @@ class Rules(Case):
         self.assertEqual([row["origin"]["nature"] for row in page["origins"]], ["bought", "bought"])
 
     def test_a_circle_within_one_moment_starts_where_the_goods_are(self):
-        books = Desk()
-        books.buy("supply", 1, "ore", 10, 100, "quarry")
-        books.carry("a-back", 2, "ore", 10, 100, "foundry", "quarry")
-        books.carry("b-there", 2, "ore", 10, 100, "quarry", "foundry")
-        page = self.flows(books, RULES)
-        self.assertEqual([(row["id"], self.origin(page, row["id"])) for row in page["origins"]], [("cr,bought,stock,ore,quarry,store,vega", {("held", "stock"): 100}),
-            ("item:ore,bought,free,ore,quarry,store,vega", {("held", "free"): 10})])
+        for emptied in (False, True):
+            books = Desk()
+            if emptied:
+                books.buy("gone", 1, "ore", 10, 100, "foundry")
+                books.sell("sold", 1, "ore", 10, 100, 150, "foundry")
+            books.buy("supply", 1, "ore", 10, 100, "quarry")
+            books.carry("a-back", 2, "ore", 10, 100, "foundry", "quarry")
+            books.carry("b-there", 2, "ore", 10, 100, "quarry", "foundry")
+            page = self.flows(books, RULES)
+            self.assertEqual([(row["id"], self.origin(page, row["id"])) for row in page["origins"] if "foundry" not in row["id"]], [("cr,bought,stock,ore,quarry,store,vega", {("held", "stock"): 100}),
+                ("item:ore,bought,free,ore,quarry,store,vega", {("held", "free"): 10})])
+            self.assertEqual(of(page["findings"], kind="below-zero"), [])
 
     def test_a_circle_with_nothing_in_it_overdraws_only_once(self):
         books = Desk()
@@ -523,6 +528,24 @@ class Rules(Case):
         books.add("b-back", 2, "move", "purpose=store", "item:ore 10 held:free place=foundry > held:free place=quarry")
         page = self.flows(books, RULES)
         self.assertEqual([(row["origin"]["nature"], row["amount"], amounts(row["ends"], "end")) for row in page["origins"]], [("overdrawn", "10", {"overdrawn": 10})])
+
+    def test_in_a_circle_of_three_only_the_first_one_overdraws(self):
+        books = Desk()
+        for name, source, target in (("a", "quarry", "foundry"), ("b", "aurora", "quarry"), ("c", "foundry", "aurora")):
+            books.add(name, 2, "move", "purpose=store", f"item:ore 10 held:free place={source} > held:free place={target}")
+        page = self.flows(books, RULES)
+        self.assertEqual([(row["origin"]["nature"], row["origin"]["place"], row["amount"], row["entries"]) for row in page["origins"]], [("overdrawn", "quarry", "10", ["a"])])
+
+    def test_who_only_waits_for_a_circle_comes_after_it(self):
+        books = Desk()
+        books.buy("here", 1, "ore", 10, 100, "quarry", party="vega")
+        books.buy("there", 1, "ore", 10, 100, "foundry", party="kestrel")
+        books.carry("b-back", 2, "ore", 10, 100, "foundry", "quarry")
+        books.carry("c-out", 2, "ore", 10, 100, "quarry", "foundry")
+        books.sell("a-sold", 2, "ore", 10, 100, 150, "quarry")
+        page = self.flows(books, RULES)
+        sold = {row["origin"]["party"]: amounts(row["ends"], "end") for row in page["origins"] if row["unit"] == "item:ore"}
+        self.assertEqual(sold, {"vega": {"sold": 5, "held": 5}, "kestrel": {"sold": 5, "held": 5}})
 
     def test_a_corrected_purchase_counts_once_under_the_last_name_a_person_gave_it(self):
         books = Desk()
@@ -2393,6 +2416,26 @@ class Owners(Case):
             return self.ends(page, "shop"), [(row["amount"], row["result"], row["withoutIt"], row["entries"]) for row in of(page["findings"], kind="friend-owes")]
         self.assertEqual(loan(), ([("pays", 20, 20)], []))
         self.assertEqual(loan(evidence=False), ([("unknown", 20 - 50, 20)], [("50", "20", str(20 - 50), ["lent", "back"])]))
+
+    def test_no_name_decides_what_happened_first_in_one_moment(self):
+        cash, claim, typed = "asset:cash place=treasury", "asset:receivable lot=claim-1", {"evidence": False}
+        def ends(*rows, bid=0):
+            books = Store(1000, ("plate", 10, 100, "aurora"))
+            for row in rows:
+                row(books)
+            return self.ends(self.flows(books, policy(SHOPS, parties=[("ally", "related")], quotes=[("plate", "aurora", "bid", bid, 10, 24)] if bid else [])), "shop")
+        for first, last in (("a", "b"), ("b", "a")):
+            bought = lambda books: books.buy(first, 24, "plate", 10, 10, "purpose=shop", **typed)
+            sold = lambda books: books.sell(last, 24, "plate", 10, 55, 60, "purpose=shop")
+            self.assertEqual(ends(bought, sold), [("unknown", 60 - 100, 60 - 55)], first)
+            shown = lambda books: books.buy(first, 24, "plate", 10, 10, "purpose=shop")
+            more = lambda books: books.add("more", 24, "sell", "place=aurora party=guest purpose=shop", f"cr 30 revenue:goods item=plate > {cash}", corrects=last, known=30, **typed)
+            self.assertEqual(ends(shown, sold, more), [("pays", 60 - 55, 90 - 55)], first)
+            owed = lambda books: books.sell(first, 24, "plate", 10, 100, 150, "purpose=shop party=ally", into=claim)
+            lost = lambda books: books.add(last, 24, "lose", "party=ally", f"cr 150 {claim} > expense:credit")
+            paid = lambda books: books.add(last, 24, "collect", "purpose=shop party=ally", f"cr 150 {claim} > {cash}", **typed)
+            self.assertEqual(ends(owed, lost, bid=15), [("costs", -100, -100)], first)
+            self.assertEqual(ends(owed, paid, bid=15), [("unknown", -100, 150 - 100)], first)
 
     def test_what_nobody_paid_is_lost_only_once(self):
         cash, claim = "asset:cash place=treasury", "asset:receivable lot=claim-1"

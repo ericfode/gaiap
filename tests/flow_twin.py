@@ -388,6 +388,7 @@ class Twin:
         self.lots = self.workshops()
         self.purposes()
         self.keepers = self.lockers()
+        self.arrange()
         self.owned = Owners(self)
         self.entries = self.owned.shared()
         self.jobs()
@@ -537,13 +538,10 @@ class Twin:
         self.owners, self.landed, self.firsts, self.strewn = {}, defaultdict(lambda: defaultdict(int)), None, []
         self.early, self.stays = None, defaultdict(int)
         self.divide()
-        at = 0
-        while at < len(self.entries):
-            group = [entry for entry in self.entries if entry.time == self.entries[at].time]
-            if self.early is None and self.inside(group[0]):
+        for entry in self.entries:
+            if self.early is None and self.inside(entry):
                 self.turn()
-            self.together(group)
-            at += len(group)
+            self.apply(entry)
         if self.early is None:
             self.turn()
 
@@ -600,27 +598,38 @@ class Twin:
     def change(self, entry):
         out = defaultdict(int)
         for move in entry.moves:
-            source, target = self.tank(move.source), self.tank(move.target)
+            source, target = (cell if code(cell) in OWED_US else self.tank(cell) for cell in (move.source, move.target))
             if source != target:
                 out[source] -= move.amount
                 out[target] += move.amount
         out.pop(None, None)
         return out
 
-    def together(self, group):
-        waiting = [(entry, self.change(entry)) for entry in group]
+    def arrange(self):
+        self.level, self.went = defaultdict(int), []
+        for _, group in groupby(range(len(self.entries)), lambda at: self.entries[at].time):
+            self.together([(at, self.change(self.entries[at])) for at in group])
+        self.entries, self.chains = [self.entries[at] for at in self.went], [self.chains[at] for at in self.went]
+        self.raw = [entry for chain in self.chains for entry in chain]
+
+    def go(self, turn):
+        self.went.append(turn[0])
+        for lane, by in turn[1].items():
+            self.level[lane] += by
+
+    def together(self, waiting):
         while waiting:
             count = len(waiting)
             for turn in list(waiting):
-                others = {tank for other in waiting if other is not turn for tank, by in other[1].items() if by > 0}
-                if not any(by < 0 and tank in others for tank, by in turn[1].items()):
+                others = {lane for other in waiting if other is not turn for lane, by in other[1].items() if by > 0}
+                if not any(by < 0 and lane in others for lane, by in turn[1].items()):
                     waiting.remove(turn)
-                    self.apply(turn[0])
+                    self.go(turn)
             if len(waiting) == count:
                 self.untie(waiting)
 
     def lacks(self, turn):
-        return any(by < 0 and self.pots[tank].total < -by for tank, by in turn[1].items())
+        return any(self.level[lane] < -by for lane, by in turn[1].items())
 
     def untie(self, waiting):
         needs = [{other for other, (_, brings) in enumerate(waiting) if any(by < 0 and brings.get(tank, 0) > 0 for tank, by in draws.items())} for _, draws in waiting]
@@ -644,7 +653,7 @@ class Twin:
             if able and self.lacks(turn):
                 continue
             waiting.remove(turn)
-            self.apply(turn[0])
+            self.go(turn)
             if not able:
                 break
 
@@ -1656,11 +1665,8 @@ class Owners(Twin):
         self.lot_of, self.queues, self.covered = self.beginners(), defaultdict(list), defaultdict(int)
         self.harm, self.explained = defaultdict(lambda: defaultdict(int)), {}
         self.shares, self.used, self.lacking = defaultdict(dict), [], defaultdict(dict)
-        at = 0
-        while at < len(self.entries):
-            group = [entry for entry in self.entries if entry.time == self.entries[at].time]
-            self.together(group)
-            at += len(group)
+        for entry in self.entries:
+            self.apply(entry)
 
     def shared(self):
         order = lambda row: self.numbers[row[0]]
