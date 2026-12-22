@@ -554,7 +554,7 @@ Every command of the public API description of 21 December 2026 was held against
 | L41 | We have 600 pilots in twelve wings. Which wing brings it in, and which uses it up? | Leader | The rows of a name are added up under the one above it, as it stood at the time | [602] | settled, needs a format |
 | L42 | The shop `costs` 10 cr, because it carries 25 cr of the rent. What do we save if we close it? | Leader | Its share of a divided cost stands beside what it used. That share stays | [607], [1004] | settled, needs code |
 | L44 | A trading order earns 20 cr with a hauler that is never long at one station. Do its credits earn more than those in the shop? | Leader | What each purpose ties up on average stands beside its result, too. Things stand with the purpose that bought or began them | [602], [607] | settled, needs code |
-| L46 | We pay for a watch at Quarry. Does it help? | Leader | Nobody can show what it prevented, so that is no result. Beside its cost and its hours stand what was lost at its places now and before, and what one raid there could cost | [607], [507] | settled, needs code |
+| L46 | We pay for a watch at Quarry. Does it help? | Leader | Nobody can show what it prevented, so that is no result. Beside its cost and its hours stand what was lost at its places now and before, and what one raid there could cost | [607], [507], [707] | settled, needs code |
 
 <details><summary><b>32 more rows, all settled</b></summary>
 
@@ -876,6 +876,7 @@ On 22 December 2026 the work copies were joined in a trial copy and run: `toolch
 [607]: ../STANDARD.md#607--destinations-and-outcomes
 [608]: ../STANDARD.md#608--what-may-be-withheld
 [609]: ../STANDARD.md#609--one-page-for-one-pilot
+[707]: ../STANDARD.md#r707
 [801]: ../STANDARD.md#801--closing
 [803]: ../STANDARD.md#803--rule-changes
 [804]: ../STANDARD.md#804--adoption-proposal

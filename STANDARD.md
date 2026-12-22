@@ -2118,7 +2118,7 @@ Fourteen ways in which a purpose looks better or worse than it is:
 | Past its authority | Spending above the ceiling, after the end or before the approval, or a payment to the officer who answers for it ([1003]) | Who agreed? |
 
 12. Goods can be worth more than they cost. For "Looks good" and "Dear to make or fetch", each unit that is used, goes into a job or is carried to another place counts at the independent bid that it would have got where it was ([403]), less fee and tax ([306] (2)), if that is more than it stands at. That goes on with what becomes of it. The books and the verdict stay as they are.
-13. What a purpose is said to have prevented is no result, because nobody can show it. Beside a purpose that is to `defend` print instead what was lost at its places ([309]) in the period and in as many days before, its hours in both, and what one raid there could cost ([507]). Its places are those that its hours and entries name. If they name none, take the whole group.
+13. What a purpose is said to have prevented is no result, because nobody can show it ([707]). Beside a purpose that is to `defend` print instead what was lost at its places ([309]) in the period and in as many days before, its hours in both, and what one raid there could cost ([507]). Its places are those that its hours and entries name. If they name none, take the whole group.
 
 | `quarry-watch` | The week before | This week |
 |---|---:|---:|
@@ -3607,6 +3607,7 @@ A group without earlier books starts the same way. Its first report has no compa
 [608]: #608--what-may-be-withheld
 [609]: #609--one-page-for-one-pilot
 [705]: #r705
+[707]: #r707
 [801]: #801--closing
 [802]: #802--decision-rights
 [803]: #803--rule-changes

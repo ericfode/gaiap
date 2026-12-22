@@ -2748,7 +2748,7 @@ class Examples(Text):
         self.assertEqual(beside(hours, used, losses, 5, 8), [[0, 0], [0, 0], [0, 24]])
         before, now = rows[2]
         self.has("607", f"{before} − {now} = {before - now} cr less were lost, for {rows[1][1]} cr and {rows[0][1]} hours. Perhaps nobody came. The verdict stays costs, because the goal was 7 days of watch.",
-                 "What a purpose is said to have prevented is no result, because nobody can show it.",
+                 "What a purpose is said to have prevented is no result, because nobody can show it ([707]).",
                  "Its places are those that its hours and entries name. If they name none, take the whole group.")
         self.row("607", "Does our watch help?", "What was lost there before and with it, sentence 13")
 
