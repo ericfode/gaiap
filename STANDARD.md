@@ -2,7 +2,7 @@
 
 **Draft 0.3 for SpaceMolt, 22 December 2026 UTC.** A proposal that nobody has endorsed. Every number is invented.
 
-You run a faction. Ships fly, credits move, goods pile up, and you decide what each ship does next. Write every movement down once, and one page a week tells you what pays, what leaks and what to do next.
+You run a faction. Ships fly, credits move, goods pile up, and you decide what each ship does next. Write every movement down once, and one page a week tells you what pays, what leaks and what to do.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ This is the page of the faction Lantern after its first week with books:
 |---|---|---|
 | `trust` | Can I rely on it? | Yes. Nothing is unexplained |
 | `result` | What did we earn? Are we richer? | 700 cr. We are richer by one hauler |
-| `went` | Where did it come from, where did it go? | 1,200 from Vega. 400 into fuel, 100 into the smelter, 700 into the hauler |
+| `went` | Where did it come from, where did it go? | 1,200 from Vega. 700 into the hauler, 400 into fuel, 100 into the smelter |
 | `jobs` | Which jobs earn? | Selling plates makes 10.00 per ship hour, bringing ore 5.00 |
 | `crafts` | Do we craft at a loss? | No. A plate is worth 1.40 more than its ore and its fee |
 | `stock` | What lies where? | Nothing. Every plate is sold |
@@ -36,7 +36,7 @@ This is the page of the faction Lantern after its first week with books:
 | 2 | Every job has a name, and somebody who answers for it | 1001 |
 | 3 | A thing costs what you gave for it. What you find costs the trip | 303, 304 |
 | 4 | Profit comes with the sale. Digging, crafting and rising prices earn nothing | 301 |
-| 5 | Ships keep their cost. Their hours are what runs out | 307, 405 |
+| 5 | Ships keep their cost. What runs out is their hours | 307, 405 |
 | 6 | A loss counts in full, on the day. Help gets a line of its own | 309 |
 | 7 | What nobody can explain is shown, never netted | 203, 805 |
 | 8 | Unknown is unknown, never zero | 403 |
@@ -73,13 +73,14 @@ A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. L
 
 **805 · Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other.** Goods count at the cost of their shelf. The share is these gaps ÷ (credits received + credits paid). Up to 1% the books are `sound`. Above it they are `unsure`: the period closes all the same, and every result carries the mark.
 
-| In week 1, with 1,200 received and 1,200 paid | Gaps | Share | Books |
-|---|---:|---:|---|
-| Nothing is unexplained | 0 | 0.00% | `sound` |
-| If 10 cr were missing and 6 found | 16 | 0.67% | `sound` |
-| If 20 cr were missing and 10 found | 30 | 1.25% | `unsure` |
+Lantern has no gaps. But if some of its 1,200 received + 1,200 paid = 2,400 could not be explained:
 
-**Do:** If the books are `unsure`, answer the first questions of `ask` before you act on a small difference.
+| Missing, found | Gaps | Share | Books |
+|---|---:|---:|---|
+| 10 cr, 6 cr | 16 | 16 ÷ 2,400 = 0.67% | `sound` |
+| 20 cr, 10 cr | 30 | 30 ÷ 2,400 = 1.25% | `unsure` |
+
+**Do:** If the books are `unsure`, answer `ask` before you act on a small difference.
 
 ### What did we earn? Are we richer? · `result`
 
@@ -93,7 +94,7 @@ A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week. L
 | Paid for one more hauler | −700 |
 | **More in the purse** | **0** |
 
-**Do:** Ask what of it repeats. A gift, a sold ship or an insurance payment makes you richer once. Spend only what is free: 2,000 in the purse − 2,000 of reserve = 0.
+**Do:** Ask what of it repeats. A gift, a sold ship or an insurance payment makes you richer once. Spend only what stands above your reserve: 2,000 − 2,000 = 0.
 
 ### Where did it come from, where did it go? · `went`
 
@@ -114,7 +115,7 @@ flowchart LR
 
 A job is whatever you send ships or credits to.
 
-**405 · A job earns what it received, less what it cost and lost. Goods it hands to another job are priced beside the books, at what the taker would have paid outside.** Without an outside price they count at what they bring, else at their cost, and the page says which. One job gains what the other pays, so the sum stays the faction's result.
+**405 · A job earns what it received, less what it cost and lost. Goods it hands to another job are priced beside the books, at what the taker would have paid outside.** Without such a price they count at what they bring, else at cost, and the page says which. One job gains what the other pays, so the sum stays the faction's result.
 
 | Week 1 | In the books | Handed over | Together | Ship hours | Per hour | Above usual |
 |---|---:|---:|---:|---:|---:|---:|
@@ -123,11 +124,11 @@ A job is whatever you send ships or credits to.
 | Sell plates | 700 | −300 | 400 | 40 | 10.00 | +100 |
 | **Lantern** | **700** | **0** | **700** | **80** | | **0** |
 
-In the books only the last job earns, because only it meets a buyer. With 200 ore at 2.00 and 100 plates at 6.00 you see who did the work.
+In the books only the last job earns, because only it meets a buyer. With ore at 2.00 and plates at 6.00 you see who did the work.
 
 **Usual** is what a kind of ship made per hour at work in the period, all jobs together: (200 + 400) ÷ 80 = 7.50. Above usual is the result less usual × hours.
 
-**Do:** Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300. Send ships from the job furthest below usual to one above it, as long as somebody buys there. The page also lists the trips of each job, so you see which one fell behind.
+**Do:** Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300. Send ships from the job furthest below usual to one above it, as long as somebody buys there. The trips of each job are listed too, so you see which one fell behind.
 
 ### Do we craft at a loss? · `crafts`
 
@@ -140,7 +141,7 @@ In the books only the last job earns, because only it meets a buyer. With 200 or
 | Fee of the smelter | −100 | −100 |
 | **Crafting adds** | **+140** | **−20** |
 
-`saves` answers another question, make or buy: buying 100 plates would have cost 600, making them took 300.
+`saves` answers another question, make or buy: 100 plates cost 600 to buy and 300 to make.
 
 **Do:** Below zero, sell the parts as they are. Above zero, make as many as buyers take. For your own use, look at `saves`. The books show no profit at making. It comes with the sale (301).
 
@@ -161,7 +162,7 @@ In the books only the last job earns, because only it meets a buyer. With 200 or
 | `brings` | 80% of 2.00 = 1.60 | 80% of 7.00 = 5.60 | 12.00, Vega's bid |
 | `full` | 2.00, bought | 5.00 | 10.00 |
 
-Mined ore takes 1.00 in fuel. With its ship hours it takes 2.50, so buy it at 2.00 while your ships have better work. A price that nobody knows stays empty, and what depends on it is `unknown`.
+Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 while your ships have better work. A price that nobody knows stays empty, and what depends on it is `unknown`.
 
 **Do:** Order what runs out before the next trip lands. Sell what nobody uses and somebody buys.
 
@@ -201,9 +202,9 @@ After week 1 Vega still wants 100 plates a week:
 
 **404 · A ship that has work should leave it only for a bid above `full`. An idle ship takes any bid above `gets`.** Vega pays 12.00 for plates that take 10.00 with ship hours.
 
-**401 · Nothing serves two uses at a time: no credit, good, ship or bid.** Both levers need the same 100 plates of Vega's bid, so they name each other, and a plan takes one of them. If several places want one bid, the order of the plan decides, else they share it by quantity.
+**401 · Nothing serves two uses at a time: no credit, good, ship or bid.** Both levers need the same 100 plates of Vega's bid, so they name each other, and a plan takes one. If several places want one bid, the order of the plan decides, else they share it by quantity.
 
-**Do:** Take the levers from the top, as far as ships and free credits reach.
+**Do:** Start at the top, as far as ships and free credits reach.
 
 ### Does it grow by itself? · `wheel`
 
@@ -223,12 +224,14 @@ flowchart LR
 
 **502 · Left over is what you may take out and still do the same again.** It is received for finished work − paid for running it ± stock above or below the start − what it takes to replace ships and stations that were lost. What does not repeat stands apart.
 
-**503 · Stock counts at `gets`: what it takes to have those units again.** Units that nobody can give before the next turn count at what they brought, so selling old stock adds nothing. That is why a profit is not enough. A small station receives 52 cr for services that used 4 water. The water had cost 10.00 each, so the books show a profit of 52 − 40 = 12:
+**503 · Stock counts at `gets`: what it takes to have those units again.** Units that nobody can give before the next turn count at what they brought, so selling old stock adds nothing.
+
+That is why a profit is not enough. A small station receives 52 cr and uses 4 water that had cost 10.00 each. Its books show a profit of 52 − 40 = 12:
 
 | Water now takes | Left over | The station |
 |---:|---:|---|
 | 10.00 | 52 − 40 = 12 | can spare 12 |
-| 14.00 | 52 − 56 = −4 | runs down, with a profit in its books |
+| 14.00 | 52 − 56 = −4 | runs down, with a profit |
 
 **504 · Left over + outside money + what does not repeat = put in + paid out + change of free credits.** This is exact in every turn. Your own part of what was put in is the smaller of put in and left over. Loans, gifts and savings paid the rest.
 
@@ -242,29 +245,29 @@ flowchart LR
 | **Left over** | **700** | **1,200** | **1,400** | **1,400** |
 | Put into a hauler | 700 | 700 | 0 | 0 |
 | Kept | 0 | 500 | 1,400 | 1,400 |
-| **More than the turn before** | | **+500** | **+200** | **0** |
-| More ship hours, at the old pace | | +350 | +400 | 0 |
-| Better or worse use | | +150 | −200 | 0 |
+| More than the turn before | | +500 | +200 | 0 |
+| of it more ship hours, at the old pace | | +350 | +400 | 0 |
+| of it better or worse use | | +150 | −200 | 0 |
 | What holds it back | ships | goods | buyers | buyers |
 | **Verdict** | `unknown` | `turns` | `turns` | `stands` |
 
-The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 700 ÷ 200 = 3.5. This **payback** is observed, at the old prices, never promised. The page lists every addition: since when, for how many hours, and what the turns had more since then.
+The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 700 ÷ 200 = 3.5. This **payback** is observed at the old prices, never promised. The page lists each addition: since when, its hours, and what the turns had more since then.
 
 | Verdict | When, the first that fits | Do |
 |---|---|---|
 | `unknown` | The books are `unsure`, a price is missing, or there is no turn before | Answer `ask` |
 | `runs down` | Nothing is left over. The next turn needs savings or old stock | End what costs more than it brings |
-| `turns` | At the old prices more is left over than the turn before, by more than the smallest amount that matters to you (`materiality`). What was put in before came from what was left over, and it works | Put the next surplus where `levers` points |
+| `turns` | At the old prices more is left over than the turn before, by more than the smallest amount that matters to you. What was put in before came from what was left over, and is at work | Put what is left over where `levers` points |
 | `pushed` | The same, but outside money or savings paid for it | Let it earn its price before you add more |
 | `lifted` | More is left over, but only through other prices or what does not repeat | Keep the credits, buy no ships on it |
 | `stands` | No difference that matters | Remove what holds it back |
 | `slows` | Less is left over, still above zero | Look at worse use and at leaks |
 
-**506 · What holds the wheel back is what is missing first for one more: ships, buyers, goods, credits or places.** Lantern lacked a ship in week 1, own ore in week 2 and a buyer from week 3 on. More haulers would add nothing now, and neither would the second smelter that Lantern saves for: 3,900 − 2,000 of reserve = 1,900 of its 4,000 are there after week 3.
+**506 · What holds the wheel back is what is missing first for one more: ships, buyers, goods, credits or places.** Lantern lacked a ship in week 1, own ore in week 2 and a buyer from week 3 on. More haulers add nothing now, and neither does the second smelter that it saves for. After week 3 it has 3,900 − 2,000 = 1,900 of the 4,000.
 
 **507 · Leaks are listed for each turn: losses, fees, tolls, taxes, gaps and additions that stand idle.**
 
-**508 · For each good you make and use yourself, show made ÷ used.** Below 1 you still buy the rest. Ore: 200 ÷ 200 = 1 in week 1, 200 ÷ 400 = 0.5 in week 2, 400 ÷ 400 = 1 in week 3. Lantern makes no fuel, so 800 a week leave the wheel for it.
+**508 · For each good you make and use yourself, show made ÷ used.** Below 1 you still buy the rest. Ore: 200 ÷ 200 = 1 in week 1, 200 ÷ 400 = 0.5 in week 2, 400 ÷ 400 = 1 in week 3. Lantern makes no fuel, so 800 a week leave the wheel.
 
 ### What should I find out first? · `ask`
 
@@ -276,7 +279,7 @@ One list holds every open question, the most expensive first (203): what is miss
 | Did the order for ore arrive? No answer came | 40.00 | Foundry, day 5 | The game's own log |
 | Where are 2 plates? | 6.00 | Smelter shelf, day 6 | `pilot-5`, who made them |
 
-**Do:** Answer the first one. The page needs no more than that to become more true.
+**Do:** Answer the first one.
 
 ## Keeping the books
 
@@ -335,7 +338,7 @@ flowchart LR
 | **202** | **An event counts in the period in which it happened.** A report says until when it let records in. What enters the books later waits for the next one. If only an interval is known, its end counts | A sale of day 7 that is booked on day 9 is a sale of day 7 |
 | **203** | **What nobody can explain gets its own line, found and missing apart, until a record explains it.** The entry that explains it has the time of the movement and is only written later. Age runs from the movement, else from the count that found it. A record that fits better opens a match again. If nobody ever knows, it becomes shrinkage on the day you give up | On day 5 a count finds 62 cr too much. On day 6 a sale of day 2 turns up: it is a sale of day 2, and the line closes |
 | **204** | **Never change an entry. Add a correction that names it.** A report that was issued stays as it was | A fee was 2.00 and not 3.00: 1.00 goes back |
-| **205** | **Within one tick goods come in before they go out, counts come last, and the lowest purse is taken with payments first** | Paying 700 and receiving 1,200 in one tick needs 700 in the purse |
+| **205** | **Within one tick goods come in before they go out, credits have no order, and counts come last** | You have 700, pay 700 and receive 1,200 in one tick. The purse went from 700 to 1,200, never to 0 |
 | **206** | **A price or a count older than a day says its age and decides nothing** | A bid from last week is no opening |
 | **207** | **A reset of the game starts new books. What the game takes back, a correction takes back** | After a rollback the plates are here again and the 1,200 are not |
 
@@ -571,10 +574,10 @@ For a pilot who has to decide now:
 | Lantern, one trip of 4 hours | 10 plates to Vega | 20 ore to Foundry |
 |---|---:|---:|
 | Worth there | 10 × 12.00 = 120 | 20 × 2.00 = 40 |
-| Would cost you here | 10 × 6.00 = 60 | 0 |
-| Fuel | 20 | 20 |
+| Would cost you here | −60 | 0 |
+| Fuel | −20 | −20 |
 | **The trip makes** | **40** | **20** |
-| **Per hour** | **10.00** | **5.00** |
+| Per hour | 10.00 | 5.00 |
 
 Usual is 7.50. So carry plates while Vega buys, then mine.
 
