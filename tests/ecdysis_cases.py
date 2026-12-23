@@ -907,10 +907,11 @@ had 1 fuel tank, 20 ore shelf, 1000 cr treasury
 apart job cr 600
 apart job ore 8
 = 60 begin job:j1 as(job) goods(ore 8 aurora) cash(treasury 600) makes(steel 2)
-== a message without a list delivers into the own locker
+== a question about a job changes nothing, and a message without a list delivers into the own locker
 had 8 ore hold
 60 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
   8 ore hold > expense:craft_input
+90 spacemolt_facility/job_status {"job_id":"j1"}
 600 observed
   hears crafting_update {"jobId":"j1","storage":"storage","completed":true,"outputs":[{"itemId":"steel","quantity":2}]}
 = 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
@@ -993,16 +994,20 @@ had 30 ore shelf
 = 90 #dig pilot-3 begin job:j2 as(job) goods(ore 6 aurora) makes(steel 2)
 = 600 #dig yield job:j2 used(ore 6 job:j2) goods(steel 2 aurora) final(yes)
 = 600 @borealis gap how(found) goods(water 1 hold:pilot-1)
-== a thing made at once does not end a job for the same thing
+== a thing made at once ends no job for the same thing, only the one that a message names
 had 30 ore hold
-60 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
-  8 ore hold > expense:craft_input
+60 spacemolt/craft {"results":[{"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]},{"job_id":"j2","escrowed":{"inputs":[{"item_id":"ore","quantity":4}]},"produces":[{"item_id":"plate","quantity":1}]}]}
+  12 ore hold > expense:craft_input
 120 spacemolt/craft {"outputs":[{"item_id":"steel","quantity":2}],"consumed":[{"item_id":"ore","quantity":9}]}
+  hears crafting_update {"jobId":"j2","storage":"cargo","completed":true,"outputs":[{"itemId":"plate","quantity":1}]}
   9 ore hold > expense:craft_input
   2 steel revenue:crafting_output > hold
+  1 plate revenue:crafting_output > hold
 apart job ore 8
 = 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
+= 60 begin job:j2 as(job) goods(ore 4 hold:pilot-1) makes(plate 1)
 = 120 begin job:postgres:2 as(job) goods(ore 9 hold:pilot-1) makes(steel 2)
+= 120 yield job:j2 used(ore 4 job:j2) goods(plate 1 hold:pilot-1) final(yes)
 = 120 yield job:postgres:2 used(ore 9 job:postgres:2) goods(steel 2 hold:pilot-1) final(yes)
 == a craft is cancelled by the command that begins one, and the arguments name the job
 had 10 ore hold, 9 ore locker

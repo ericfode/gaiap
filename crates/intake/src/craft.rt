@@ -34,8 +34,7 @@ const PRODUCT: &str = "job";
 fn escrowed(one: &J, key: &str) -> Bag {
     let rows = field(one, key);
     let mut held = bag(list(&rows, "inputs"), 1);
-    let cash = crate::read::centi(&field(&rows, "labor")) + crate::read::centi(&field(&rows, "fee"));
-    if cash > 0 { held.insert("cr".to_string(), cash); }
+    held.insert("cr".to_string(), crate::read::centi(&field(&rows, "labor")) + crate::read::centi(&field(&rows, "fee")));
     held
 }
 
@@ -187,17 +186,14 @@ impl Story<'_> {
 
     fn finish(&mut self, lot: Sym, goods: Vec<Flow>) {
         let Some(job) = self.jobs.get_mut(&lot) else { return };
-        let (left, first, here): (i128, bool, Now) = (job.makes.values().sum(), !job.started, self.now);
+        let (left, here): (i128, Now) = (job.makes.values().sum(), self.now);
         job.started = true;
         self.now = Now { purpose: job.purpose.or(here.purpose), place: job.base.or(here.place), ..here };
-        let mut data = Vec::new();
-        if first {
-            let spot = Spot { kind: Kind::Build, name: lot };
-            let held: Vec<Flow> = self.inside(lot).into_iter().map(|(unit, amount)| Flow::went(unit, amount, spot, PRODUCT)).collect();
-            let (used, cash) = self.lines(&held, false);
-            if !cash.is_empty() { self.put("fee", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("fee"))])]))]); }
-            if !used.is_empty() { data.push(("used", J::Arr(used))); }
-        }
+        let spot = Spot { kind: Kind::Build, name: lot };
+        let held: Vec<Flow> = self.inside(lot).into_iter().map(|(unit, amount)| Flow::went(unit, amount, spot, PRODUCT)).collect();
+        let (used, cash) = self.lines(&held, false);
+        if !cash.is_empty() { self.put("fee", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("fee"))])]))]); }
+        let mut data = if used.is_empty() { Vec::new() } else { vec![("used", J::Arr(used))] };
         data.extend(self.shared(&goods, true));
         data.push(if left > 0 { ("left", txt(left)) } else { ("final", J::Bool(true)) });
         self.put("yield", "yield", lot, NONE, data);
