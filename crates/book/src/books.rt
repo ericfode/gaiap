@@ -256,11 +256,15 @@ impl Books {
     }
 
     pub fn pool(&mut self, hold: Hold, item: Sym) -> R<Pool> {
-        require(!self.hull(hold.lot, item), "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
+        self.loose(hold.lot, item)?;
         self.store(hold, item)
     }
 
-    pub fn hull(&self, id: Sym, item: Sym) -> bool { self.lot(id).is_some_and(|lot| lot.at.item == item) }
+    pub fn loose(&self, id: Sym, item: Sym) -> R<()> {
+        require(!self.hull(id, item), "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(id), self.text(item)))
+    }
+
+    pub fn hull(&self, id: Sym, item: Sym) -> bool { !item.is_none() && self.lot(id).is_some_and(|lot| lot.at.item == item) }
 
     pub fn spot(&self, hold: Hold) -> Sym { self.lot(hold.lot).filter(|lot| lot.shell != UNRESOLVED).map_or(hold.place, |lot| lot.at.place) }
 

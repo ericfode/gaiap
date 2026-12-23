@@ -36,6 +36,7 @@ fn forget(b: &mut Books, e: &Event) -> R<()> {
     let goods = e.deed.things.iter().map(|g| (g.own, g.item, g.asset));
     for (own, item, whole) in goods.chain(e.deed.cash.iter().map(|line| (line.own, NONE, false))) {
         let (hold, own) = (b.there(own, item, None)?, b.fill(own));
+        if !whole { b.loose(hold.lot, item)?; }
         for cell in missing(b, hold, item, whole)? {
             let (unit, at) = (b.j.cells[cell as usize].unit, b.dims(cell));
             let account = if unit == b.cr { "expense:shrinkage" } else { "out:lost" };
