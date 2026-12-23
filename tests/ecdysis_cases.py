@@ -1411,6 +1411,7 @@ look 200 pilot-1 {"credits":3800,"fuel":0}
 == an amount whose answer never came stays reserved, and comes back when a reading shows it
 had 5000 cr wallet, 5 ore hold, 2 water shelf
 60 lost spacemolt/buy req=r1
+65 read
 90 read
   1200 cr wallet > nobody
   3 ore hold > nobody
@@ -2455,29 +2456,38 @@ had -5 ore hold
   8 ore nobody > hold
 = 60 gap how(found) goods(ore 3 hold:pilot-1)
 ? -0.001 hold:pilot-1 nobody: ecdysis opens this place below zero: 5 ore
-== the first reading of a shelf shows what was there before
-shelf 300 aurora faction_storage faction {"ore":7}
+== the first reading of a shelf shows what was there before, but not less, and nothing that comes later
+had 4 water shelf
+shelf 300 aurora faction_storage faction {"ore":7,"water":3}
 60 spacemolt_storage/withdraw
   2 ore shelf > hold
-apart aurora ore 9
+300 read
+  in station-storage:aurora:postgres:N
+  1 ore nobody > shelf
+600 spacemolt_storage/deposit
+  1 ore hold > shelf
+apart aurora ore 8
 ^ -0.001 open plant(ship:pilot-1 hauler ?)
-^ -0.001 open goods(ore 9 aurora ?) basis(estimated)
+^ -0.001 open goods(ore 8 aurora ?, water 4 aurora ?) basis(estimated)
 = 60 move goods(ore 2 aurora) to(hold:pilot-1)
-= 300 @- #- nobody count goods(ore 7 aurora)
+= 300 gap how(found) goods(ore 1 aurora) seen(postgres:2, 300)
+= 300 @- #- nobody count goods(ore 7 aurora, water 3 aurora)
+= 600 move goods(ore 1 hold:pilot-1) to(aurora)
 == the stores of another faction are not ours
 had 500 cr treasury
 shelf 300 aurora faction_storage faction:vega {"ore":7}
 shelf 300 aurora station_storage station {"ore":8}
 == goods of others at the start are aboard with those who carry them
-had 7 plate hold, 4 ore hold, 9 plate hold:pilot-2, 2 ore hold:pilot-2, -5 plate stock:carried_freight:pilot-1, -6 plate stock:carried_freight:pilot-2, -3 ore stock:carried_freight
+had 7 plate hold, 4 ore hold, 9 plate hold:pilot-2, 2 ore hold:pilot-2, -5 plate stock:carried_freight:pilot-1, -6 plate stock:carried_freight:pilot-2, -7 ore stock:carried_freight
 had -2 water stock:carried_freight:pilot-2
 60 nobody read
-^ -0.001 pilot-1 begin carried:before:pilot-1 as(custody) goods(ore 3, plate 5)
-^ -0.001 pilot-2 begin carried:before:pilot-2 as(custody) goods(plate 6)
+^ -0.001 pilot-1 begin carried:before:pilot-1 as(custody) goods(ore 4, plate 5)
+^ -0.001 pilot-2 begin carried:before:pilot-2 as(custody) goods(ore 2, plate 6)
 ^ -0.001 open plant(ship:pilot-1 ship ?, ship:pilot-2 ship ?)
-^ -0.001 open goods(ore 1 hold:pilot-1 ?, plate 2 hold:pilot-1 ?) basis(estimated)
-^ -0.001 open goods(ore 2 hold:pilot-2 ?, plate 3 hold:pilot-2 ?) basis(estimated)
+^ -0.001 open goods(plate 2 hold:pilot-1 ?) basis(estimated)
+^ -0.001 open goods(plate 3 hold:pilot-2 ?) basis(estimated)
 ? -0.001 hold:pilot-2 nobody: goods of others are gone, and nobody says what we owe for them: 2 water
+? -0.001 elsewhere nobody: goods of others are gone, and nobody says what we owe for them: 1 ore
 == what a station and a plant cost before the books
 had 500 cr asset:ppe:bases, 300 cr asset:ppe:facilities:aurora, 200 cr asset:ppe:facilities:borealis, 2 water asset:ppe_materials:bases
 60 nobody read
@@ -2487,15 +2497,16 @@ had 500 cr asset:ppe:bases, 300 cr asset:ppe:facilities:aurora, 200 cr asset:ppe
 ? -0.001 station:before nobody: this went into a building before the books, and nobody knows its cost: 2 water
 == what waited in offers, parcels and missions before the books
 had 100 cr bids, 200 cr asset:escrow:faction, 300 cr asset:shipping_escrow, 400 cr asset:faction_mission_escrow, 500 cr asset:ship_commission, 600 cr asset:tax_prepayment, 1 ore asks
-had 2 ore stock:faction_market_escrow:aurora, 3 ore stock:shipping_transit:aurora, 4 ore stock:faction_mission_escrow
+had 2 ore stock:faction_market_escrow:aurora, 3 ore stock:shipping_transit:aurora, 4 ore stock:faction_mission_escrow, -5 scrap stock:gift_transit:aurora
+apart gift scrap 5
 60 nobody read
 ^ -0.001 open plant(ship:pilot-1 ship ?)
 ^ -0.001 open balances(cash treasury 1400)
 ^ -0.001 open balances(advance:tax tax-ahead empire 600)
 ^ -0.001 open balances(cash wallet:pilot-1 100)
 ^ -0.001 open goods(ore 2 aurora ?) basis(estimated)
-^ -0.001 open goods(ore 1 locker:aurora:pilot-1 ?) basis(estimated)
 ^ -0.001 open goods(ore 7 elsewhere ?) basis(estimated)
+^ -0.001 open goods(ore 1 locker:aurora:pilot-1 ?) basis(estimated)
 ^ -0.001 begin bids:faction as(bid) cash(treasury 200)
 ^ -0.001 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 100)
 ^ -0.001 begin mission:before as(reserve) goods(ore 4 elsewhere) cash(treasury 400)

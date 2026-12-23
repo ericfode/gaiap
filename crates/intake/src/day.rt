@@ -411,14 +411,12 @@ impl Story<'_> {
             }
             looks.push(Look { at: moment(row, "observed_at_ms"), id, actor: NONE, seen, places: vec![place] });
         }
-        if treasury > 0 {
-            let mut held = self.closing.iter().filter(|row| self.names.text(row.0.0) == "asset:faction_treasury").map(|row| *row.1).sum::<i128>();
-            for fact in &tale.facts.all {
-                for leg in &fact.legs { if fact.at > treasury && self.names.text(leg.account) == "asset:faction_treasury" { held -= leg.amount; } }
-            }
-            let (purse, id) = (Spot { kind: Kind::Cash, name: self.treasury }, self.names.intern(&format!("treasury:{treasury}")));
-            looks.push(Look { at: treasury, id, actor: NONE, seen: vec![(purse, self.cr, held)], places: Vec::new() });
+        let mut held = self.closing.iter().filter(|row| self.names.text(row.0.0) == "asset:faction_treasury").map(|row| *row.1).sum::<i128>();
+        for leg in tale.facts.all.iter().filter(|fact| fact.at > treasury).flat_map(|fact| fact.legs.iter()) {
+            if self.names.text(leg.account) == "asset:faction_treasury" { held -= leg.amount; }
         }
+        let (purse, id) = (Spot { kind: Kind::Cash, name: self.treasury }, self.names.intern(&format!("treasury:{treasury}")));
+        looks.push(Look { at: treasury, id, actor: NONE, seen: vec![(purse, self.cr, held)], places: Vec::new() });
         let since = self.now.at;
         looks.retain(|look| look.at > since && look.at <= end);
         Ok(looks)
