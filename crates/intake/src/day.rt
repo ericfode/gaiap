@@ -199,13 +199,14 @@ impl Story<'_> {
         for (at, flows) in tale.flows.iter().enumerate() {
             let mut deals: BTreeMap<(usize, &'static str), Vec<Flow>> = BTreeMap::new();
             for flow in flows.iter().filter(|flow| flow.word == SELL || flow.word == BUY) { deals.entry((flow.deal, flow.word)).or_default().push(*flow); }
-            for ((deal, word), part) in deals {
+            for ((deal, _), part) in deals {
                 if self.pilots.contains_key(&self.deals[deal]) { continue; }
                 let (goods, fact): (BTreeSet<Sym>, &Fact) = (part.iter().map(|flow| flow.unit).filter(|unit| *unit != self.cr).collect(), &tale.facts.all[at]);
                 let (worth, units) = (sum(&part, |flow| flow.unit == self.cr), sum(&part, |flow| flow.unit != self.cr));
                 if goods.len() != 1 || worth == 0 { continue; }
                 let base = self.venue(&part, fact.base);
-                for unit in goods { self.market.deal(base, unit, Deal { units, worth, at: fact.at }, word == SELL); }
+                let sells = part.iter().any(|flow| flow.unit != self.cr && flow.goes());
+                for unit in goods { self.market.deal(base, unit, Deal { units, worth, at: fact.at }, sells); }
             }
         }
     }

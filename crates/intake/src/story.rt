@@ -238,7 +238,7 @@ impl<'a> Story<'a> {
         out.push_str(&obj(data).render());
         out.push_str("}\n");
         self.events += 1;
-        if !now.place.is_none() { self.places.insert(now.place); }
+        self.places.insert(now.place);
         if !now.purpose.is_none() { self.purposes.insert(now.purpose); }
         if !party.is_none() { self.parties.insert(party); }
     }
@@ -309,7 +309,7 @@ impl<'a> Story<'a> {
                 self.put("move", "move", NONE, NONE, with_to(data, to));
                 flow.amount -= part;
             }
-            if flow.amount > 0 { rest.push(flow); }
+            rest.push(flow);
         }
         rest
     }

@@ -350,7 +350,7 @@ impl<'a> Teller<'a> {
             let own = self.spot(if cash { Kind::Cash } else { Kind::Goods }, format!("{}:{}", if cash { "wallet" } else { "hold" }, who.pilot));
             let word = match (both, came, cash) {
                 _ if ours => "",
-                (true, _, _) => if came == cash { SELL } else { BUY },
+                (true, _, _) => BUY,
                 (false, true, true) => SUPPORT,
                 (false, true, false) => "gain:given",
                 (false, false, _) => "use:aid",

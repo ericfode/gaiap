@@ -5,12 +5,10 @@ had 100000 cr wallet, 100000 cr treasury, 100 ore hold, 100 water hold, 9 water 
 """
 
 RULES = """
-spacemolt/abandon_mission | 500 cr wallet > expense:mission_penalty | spend by(cash wallet:pilot-1 500) into(penalty:mission)
-spacemolt/abandon_mission | 2 water hold > expense:mission_forfeit | lose cause(forfeit) goods(water 2 hold:pilot-1)
+spacemolt/abandon_mission | 500 cr wallet > expense:mission_penalty ; 2 water hold > expense:mission_forfeit | lose cause(forfeit) goods(water 2 hold:pilot-1) ; spend by(cash wallet:pilot-1 500) into(penalty:mission)
 spacemolt/attack | 500 cr wallet > expense:combat | spend by(cash wallet:pilot-1 500) into(other:combat)
 spacemolt/attack | 500 cr wallet > expense:casualty_or_disposal | lose cause(casualty) cash(wallet:pilot-1 500)
-spacemolt_battle/self_destruct | 500 cr wallet > expense:casualty_or_disposal | gap how(missing) cash(wallet:pilot-1 500)
-spacemolt_battle/self_destruct | 2 water hold > expense:casualty_or_disposal | gap how(missing) goods(water 2 hold:pilot-1)
+spacemolt_battle/self_destruct | 500 cr wallet > expense:casualty_or_disposal ; 2 water hold > expense:casualty_or_disposal | gap how(missing) goods(water 2 hold:pilot-1) cash(wallet:pilot-1 500)
 spacemolt/attack | 2 water hold > expense:combat_ammo | begin trip:postgres:1 as(run) with(ship:pilot-1) ; use goods(water 2 hold:pilot-1) into(trip:postgres:1 supplies:ammo)
 spacemolt/buy {"quantity_filled":5} | 500 cr wallet > expense:market_purchase | gap how(missing) cash(wallet:pilot-1 500)
 spacemolt/buy {"item_id":"ore","quantity":20,"total_cost":42,"fills":[{"quantity":20,"price_each":2,"counterparty":"vega"}]} | 4200 cr wallet > expense:market_purchase ; 20 ore revenue:purchase_volume > hold | buy <vega> by(cash wallet:pilot-1 4200) goods(ore 20 hold:pilot-1)
@@ -23,19 +21,15 @@ observed | hears refueled_by {"sourceUsername":"vega","fuel":4} ; hears refueled
 spacemolt_faction/prepay_tax | 500 cr treasury > asset:faction_tax_prepaid | pay from(cash treasury 500) to(advance:tax tax-ahead empire 500)
 spacemolt/refuel | 500 cr wallet > expense:fuel_purchase | spend by(cash wallet:pilot-1 500) into(fuel)
 spacemolt/refuel | args {"target":"vega"} ; 8 fuel tank > nobody | use <vega> goods(fuel 8 tank:pilot-1) into(aid)
-spacemolt/repair | 500 cr wallet > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(upkeep:repair)
-spacemolt/repair | 2 water hold > expense:hull_repair | use goods(water 2 hold:pilot-1) into(upkeep:repair)
-spacemolt/install_mod | 500 cr wallet > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(fee:fitting)
-spacemolt/uninstall_mod | 500 cr wallet > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(fee:fitting)
-spacemolt_ship/refit_ship | 500 cr wallet > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(fee:fitting)
+spacemolt/repair | 500 cr wallet > expense:hull_repair ; 2 water hold > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(upkeep:repair) ; use goods(water 2 hold:pilot-1) into(upkeep:repair)
+spacemolt/install_mod, spacemolt/uninstall_mod, spacemolt_ship/refit_ship | 500 cr wallet > expense:hull_repair | spend by(cash wallet:pilot-1 500) into(fee:fitting)
 spacemolt/install_mod | 1 module hold > expense:ship_fitting | move goods(module 1 hold:pilot-1) to(ship:pilot-1)
 spacemolt/travel | 3 fuel tank > expense:fuel_burn | begin trip:postgres:1 as(run) with(ship:pilot-1) ; use goods(fuel 3 tank:pilot-1) into(trip:postgres:1 fuel)
 spacemolt/refuel | 4 cell hold > expense:fuel_burn | begin trip:postgres:1 as(run) with(ship:pilot-1) ; use goods(cell 4 hold:pilot-1) into(trip:postgres:1 fuel)
 spacemolt/use_item | 2 water hold > expense:consumables | begin trip:postgres:1 as(run) with(ship:pilot-1) ; use goods(water 2 hold:pilot-1) into(trip:postgres:1 supplies)
 spacemolt/unload_passenger | 500 cr wallet > expense:passenger_refund | spend by(cash wallet:pilot-1 500) into(penalty:passengers)
-spacemolt/jettison | 2 water hold > expense:casualty_or_disposal | lose cause(jettison) goods(water 2 hold:pilot-1)
 spacemolt/jettison | 3 water hold > expense:casualty_or_disposal ; 3 water locker > shelf | move goods(water 3 locker:aurora:pilot-1) to(aurora) ; lose cause(jettison) goods(water 3 hold:pilot-1)
-spacemolt_storage/jettison | 2 water hold > expense:casualty_or_disposal | lose cause(jettison) goods(water 2 hold:pilot-1)
+spacemolt/jettison, spacemolt_storage/jettison | 2 water hold > expense:casualty_or_disposal | lose cause(jettison) goods(water 2 hold:pilot-1)
 spacemolt_citizenship/apply | 500 cr wallet > expense:citizenship_fee | spend <empire> by(cash wallet:pilot-1 500) into(fee:citizenship)
 spacemolt_citizenship/withdraw | 700 cr expense:citizenship_fee > wallet | collect <empire> from(recovery:citizenship) to(cash wallet:pilot-1 700)
 spacemolt_facility/buy_ship_license | 500 cr wallet > expense:ship_license | spend <empire> by(cash wallet:pilot-1 500) into(fee:license)
@@ -48,26 +42,14 @@ spacemolt_ship/faction_personnel | 500 cr wallet > expense:crew_payroll | begin 
 spacemolt_ship/treat_personnel | 500 cr wallet > expense:crew_medical | spend by(cash wallet:pilot-1 500) into(upkeep:crew)
 spacemolt_shipping/pay_debt | 500 cr wallet > expense:shipping_debt | spend by(cash wallet:pilot-1 500) into(penalty:freight)
 read | 2 water shelf > expense:station_mro_volume:aurora | use goods(water 2 aurora) into(upkeep:station)
-read | 2 water shelf > expense:station_mro_variance_volume:aurora | gap how(missing) goods(water 2 aurora)
-read | 2 water shelf > expense:lockbox_shrinkage_volume:aurora | gap how(missing) goods(water 2 aurora)
-read | 500 cr wallet > expense:unclassified | gap how(missing) cash(wallet:pilot-1 500)
-read | 500 cr treasury > expense:faction_treasury_unattributed | gap how(missing) cash(treasury 500)
-read | 2 water hold > nobody | gap how(missing) goods(water 2 hold:pilot-1)
-read | 2 water hold > expense:unclassified_volume | gap how(missing) goods(water 2 hold:pilot-1)
-spacemolt/accept_mission | 2 water hold > expense:cogs_volume | use goods(water 2 hold:pilot-1) into(goods)
-spacemolt_shipping/deliver | 2 water hold > expense:cogs_volume | use goods(water 2 hold:pilot-1) into(goods)
-mission_completed | 2 water hold > expense:cogs_volume | use goods(water 2 hold:pilot-1) into(goods)
+read | 2 water shelf > expense:station_mro_variance_volume:aurora ; 3 ore shelf > expense:lockbox_shrinkage_volume:aurora ; 4 water hold > nobody ; 5 ore hold > expense:unclassified_volume | gap how(missing) goods(ore 3 aurora, ore 5 hold:pilot-1, water 2 aurora, water 4 hold:pilot-1)
+read | 500 cr wallet > expense:unclassified ; 400 cr treasury > expense:faction_treasury_unattributed | gap how(missing) cash(wallet:pilot-1 500, treasury 400)
+spacemolt/accept_mission, spacemolt_shipping/deliver, mission_completed | 2 water hold > expense:cogs_volume | use goods(water 2 hold:pilot-1) into(goods)
 mission_completed | 2 water hold > stock:carried_freight:pilot-1 | use goods(water 2 hold:pilot-1) into(goods)
 spacemolt_shipping/return | 2 water hold > stock:carried_freight | use goods(water 2 hold:pilot-1) into(goods)
 spacemolt/accept_mission | 700 cr revenue:mission_or_bounty > wallet | earn services(mission) by(cash wallet:pilot-1 700)
-spacemolt/attack | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt/hunt | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
+spacemolt/attack, spacemolt/hunt, spacemolt_battle/reload, spacemolt_battle/stance, spacemolt_battle/target, spacemolt_battle/retreat, spacemolt_battle/advance | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
 spacemolt_battle/engage | hears pirate_destroyed {"creditsEarned":5} ; 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt_battle/reload | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt_battle/stance | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt_battle/target | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt_battle/retreat | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
-spacemolt_battle/advance | 700 cr revenue:mission_or_bounty > wallet | earn services(bounty) by(cash wallet:pilot-1 700)
 spacemolt_shipping/deliver | 700 cr revenue:mission_or_bounty > wallet | earn services(freight) by(cash wallet:pilot-1 700)
 spacemolt_shipping/deliver {"shipment_id":"s1","contract":{"carrier_payout":12,"reserve_bonus":2}} | 1200 cr revenue:mission_or_bounty > wallet | collect <reserve> from(support) to(cash wallet:pilot-1 200) ; earn services(freight) by(cash wallet:pilot-1 1000)
 spacemolt/interact_poi | 700 cr revenue:exploration > wallet | earn services(exploration) by(cash wallet:pilot-1 700)
@@ -78,29 +60,21 @@ spacemolt_salvage/scrap | 700 cr revenue:salvage_scrap > wallet | earn <salvage-
 spacemolt_salvage/sell | 700 cr revenue:market_sale > wallet | earn <salvage-yard> services(salvage) by(cash wallet:pilot-1 700)
 read | 700 cr revenue:insurance_payout > wallet | collect <insurer> from(recovery:insurance) to(cash wallet:pilot-1 700)
 spacemolt_battle/self_destruct | 700 cr revenue:insurance_payout > wallet | gap how(found) cash(wallet:pilot-1 700)
-read | 700 cr revenue:unclassified > wallet | gap how(found) cash(wallet:pilot-1 700)
-read | 700 cr revenue:faction_treasury_unattributed > treasury | gap how(found) cash(treasury 700)
-read | 3 ore nobody > hold | gap how(found) goods(ore 3 hold:pilot-1)
-read | 3 ore revenue:unclassified_volume > hold | gap how(found) goods(ore 3 hold:pilot-1)
+read | 700 cr revenue:unclassified > wallet ; 600 cr revenue:faction_treasury_unattributed > treasury | gap how(found) cash(wallet:pilot-1 700, treasury 600)
+read | 3 ore nobody > hold ; 2 water revenue:unclassified_volume > hold | gap how(found) goods(ore 3 hold:pilot-1, water 2 hold:pilot-1)
 read | 20 ore hold > nobody ; 20 ore nobody > locker | move goods(ore 20 hold:pilot-1) to(locker:aurora:pilot-1)
 spacemolt/mine | 3 ore revenue:extraction_volume > hold | gain how(mined) goods(ore 3 hold:pilot-1)
-spacemolt/interact_poi | 3 ore revenue:exploration > hold | gain how(given) goods(ore 3 hold:pilot-1)
-spacemolt_arena/accept | 3 ore revenue:arena_prize > hold | gain how(given) goods(ore 3 hold:pilot-1)
-spacemolt/complete_mission | 3 ore revenue:mission_reward > hold | gain how(given) goods(ore 3 hold:pilot-1)
+spacemolt/interact_poi | 3 ore revenue:exploration > hold ; 2 water revenue:arena_prize > hold ; 1 module revenue:mission_reward > hold | gain how(given) goods(module 1 hold:pilot-1, ore 3 hold:pilot-1, water 2 hold:pilot-1)
 spacemolt_salvage/loot | 3 ore revenue:combat_salvage > hold | gain how(looted) goods(ore 3 hold:pilot-1)
 spacemolt_salvage/scrap | 3 ore revenue:salvage_scrap > hold | gain how(salvaged) goods(ore 3 hold:pilot-1)
-spacemolt_storage/deposit | 2 water hold > shelf | move goods(water 2 hold:pilot-1) to(aurora)
-spacemolt_storage/deposit | 2 water hold > stock:self_transfer:aurora | move goods(water 2 hold:pilot-1) to(locker:aurora:pilot-1)
-spacemolt_storage/deposit | 1 fuel tank > bunker | move goods(fuel 1 tank:pilot-1) to(bunker:aurora)
-spacemolt_storage/deposit | 500 cr wallet > asset:transfer_control_out:treasury | move cash(wallet:pilot-1 500) to(treasury)
-spacemolt_storage/deposit | 500 cr wallet > asset:treasury_clearing | move cash(wallet:pilot-1 500) to(treasury)
+spacemolt_storage/deposit | 2 water hold > shelf ; 3 ore hold > stock:self_transfer:aurora ; 1 fuel tank > bunker | move goods(fuel 1 tank:pilot-1) to(bunker:aurora) ; move goods(ore 3 hold:pilot-1) to(locker:aurora:pilot-1) ; move goods(water 2 hold:pilot-1) to(aurora)
+spacemolt_storage/deposit | 500 cr wallet > asset:transfer_control_out:treasury ; 400 cr wallet > asset:treasury_clearing | move cash(wallet:pilot-1 900) to(treasury)
 spacemolt_storage/deposit | 500 cr treasury > asset:faction_treasury:kestrel | move cash(treasury 500) to(treasury:kestrel)
 spacemolt_storage/deposit | 500 cr wallet > asset:transfer_control_out:fleet | begin gift:postgres:1 as(parcel) cash(wallet:pilot-1 500)
 spacemolt_storage/deposit | args {"target":"pilot-2","item_id":"water","quantity":2} ; 2 water hold > stock:gift_transit:aurora | begin gift:postgres:1 as(parcel) goods(water 2 hold:pilot-1)
 spacemolt_transfer/trade_offer | 2 water hold > stock:fleet_trade_transit:aurora | begin gift:postgres:1 as(parcel) goods(water 2 hold:pilot-1)
 spacemolt_storage/withdraw | 700 cr asset:transfer_control_in:treasury > wallet | move cash(treasury 700) to(wallet:pilot-1)
-spacemolt_drone/load | 2 water hold > stock:drone_bay | move goods(water 2 hold:pilot-1) to(drone-bays)
-spacemolt_drone/deploy | 2 water hold > stock:drone_field | move goods(water 2 hold:pilot-1) to(drones-out)
+spacemolt_drone/deploy | 2 water hold > stock:drone_field ; 3 ore hold > stock:drone_bay | move goods(ore 3 hold:pilot-1) to(drone-bays) ; move goods(water 2 hold:pilot-1) to(drones-out)
 spacemolt_ship/buy_listed_ship | with {"outcome":"refused"} ; 500 cr wallet > expense:market_purchase | gap how(missing) cash(wallet:pilot-1 500)
 spacemolt_ship/place_ship_buy_order | 500 cr wallet > asset:ship_buy_order_escrow | begin ship-bids as(bid) cash(wallet:pilot-1 500)
 spacemolt_faction_commerce/create_buy_order | 500 cr treasury > asset:escrow:faction | begin bids:faction as(bid) cash(treasury 500)
@@ -109,6 +83,7 @@ spacemolt_faction_commerce/create_sell_order {"item_id":"water","order_id":"a1",
 spacemolt_faction_commerce/create_buy_order {"item_id":"ore","quantity":5,"quantity_filled":5,"total_spent":13,"fills":[{"quantity":2,"price_each":2,"counterparty":"vega"},{"quantity":3,"price_each":3,"counterparty":"kestrel"}]} | 1300 cr treasury > expense:market_purchase ; 5 ore revenue:purchase_volume > shelf | buy <vega> by(cash treasury 400) goods(ore 2 aurora) ; buy <kestrel> by(cash treasury 900) goods(ore 3 aurora)
 spacemolt_market/create_sell_order {"item_id":"water","order_id":"a1","quantity":5,"total_earned":90,"quantity_filled":3,"quantity_listed":2} | 9000 cr revenue:market_sale > wallet ; 5 water hold > expense:cogs_volume ; 4 water expense:cogs_volume > asks | sell goods(water 3 hold:pilot-1) by(cash wallet:pilot-1 9000) ; begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1) ; gap how(found) goods(water 2 asks:aurora:pilot-1)
 spacemolt_market/modify_order | 500 cr wallet > expense:market_purchase | begin bids:pilot-1 as(bid) cash(wallet:pilot-1 500)
+spacemolt_market/modify_order | 500 cr treasury > expense:market_purchase | begin bids:faction as(bid) cash(treasury 500)
 spacemolt_market/modify_order | 2 water hold > expense:cogs_volume ; 1 water locker > expense:cogs_volume | begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1, water 1 locker:aurora:pilot-1)
 spacemolt_market/modify_order | 7 water hold > expense:cogs_volume ; 2 water expense:cogs_volume > asks | begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1) ; gap how(missing) goods(water 5 hold:pilot-1)
 spacemolt_market/create_sell_order {"item_id":"water","order_id":"a1","quantity":2} | 2 water hold > expense:cogs_volume ; 3 water nobody > locker ; 3 ore nobody > asks ; 5 water shelf > bunker | move goods(water 5 aurora) to(bunker:aurora) ; begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1) ; gap how(found) goods(ore 3 asks:aurora:pilot-1, water 3 locker:aurora:pilot-1)
@@ -120,12 +95,9 @@ spacemolt/sell | 700 cr nobody > wallet ; 7 ore hold > nobody ; in postgres:N|v2
 read | 1 ore nobody > hold ; in station-storage:aurora:postgres:N ; 5 ore nobody > shelf ; in foreign_storage_count:station-storage:aurora:postgres:N ; 5 ore shelf > nobody | gap how(found) goods(ore 1 hold:pilot-1)
 observed | hears ship_commission_complete {"commissionId":"c9","shipClass":"scout","baseId":"borealis"} | open plant(ship:c9 scout ?)
 ship_lost | hears pirate_destroyed {"creditsEarned":50} ; hears player_died {"cause":"pirate","cloneCost":5,"insurancePayout":200} ; 24500 cr revenue:insurance_payout > wallet ; 40 fuel tank > expense:casualty_or_disposal | lose <pirates> cause(pirate) plant(ship:pilot-1) goods(fuel 40 tank:pilot-1) cash(wallet:pilot-1 500) ; gain <reserve> plant(ship:pilot-1:2 ship) how(given) ; collect <insurer> from(recovery:insurance) to(cash wallet:pilot-1 20000) ; earn services(bounty) by(cash wallet:pilot-1 5000)
-spacemolt_faction_admin/post_mission | 500 cr wallet > asset:faction_mission_escrow | begin mission:postgres:1 as(reserve) cash(wallet:pilot-1 500)
-spacemolt_faction_admin/post_mission | 2 water hold > stock:faction_mission_escrow | begin mission:postgres:1 as(reserve) goods(water 2 hold:pilot-1)
-spacemolt_shipping/post | 500 cr wallet > asset:shipping_escrow | begin shipment:postgres:1 as(parcel) cash(wallet:pilot-1 500)
-spacemolt_shipping/post | 2 water hold > stock:shipping_transit:aurora | begin shipment:postgres:1 as(parcel) goods(water 2 hold:pilot-1)
+spacemolt_faction_admin/post_mission | 500 cr wallet > asset:faction_mission_escrow ; 2 water hold > stock:faction_mission_escrow | begin mission:postgres:1 as(reserve) goods(water 2 hold:pilot-1) cash(wallet:pilot-1 500)
+spacemolt_shipping/post | 500 cr wallet > asset:shipping_escrow ; 2 water hold > stock:shipping_transit:aurora | begin shipment:postgres:1 as(parcel) goods(water 2 hold:pilot-1) cash(wallet:pilot-1 500)
 spacemolt_shipping/accept | 3 ore stock:carried_freight > hold | begin carried:postgres:1 as(custody) goods(ore 3)
-spacemolt_ship/commission_ship | 500 cr wallet > asset:ship_commission | begin commission:postgres:1 as(build) cash(wallet:pilot-1 500)
 spacemolt_ship/commission_ship | args {"id":"hauler"} ; 500 cr wallet > asset:ship_commission | begin commission:postgres:1 as(build) cash(wallet:pilot-1 500)
 spacemolt_facility/build | 500 cr wallet > asset:ppe:facilities:aurora | buy plant(facility:postgres:1 facility) by(cash wallet:pilot-1 500)
 spacemolt_facility/found_station {"base_id":"dusk"} | 500 cr wallet > asset:ppe:bases | buy plant(station:dusk station) by(cash wallet:pilot-1 500)
@@ -161,14 +133,14 @@ order leaf {"parent":"branch"}
 order short {"status":"archived","pilots":4,"ended":1800}
 order brief {"status":"archived","pilots":1,"ended":1800}
 order done {"status":"archived","given":-7200,"ended":-3600}
-order dream {"status":"draft","made":[["draft",0],["draft",-60]]}
-had 90 fuel tank, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5 fuel bunker, 1 drone stock:drone_bay, 1 drone stock:drone_field, 300 cr asset:cash:restricted_reserve, 3 ore stock:shipping_transit:aurora
+order dream {"status":"draft","pilots":2,"made":[["draft",0],["draft",-60]]}
+had 90 fuel tank, 1 round hold, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5 fuel bunker, 1 drone stock:drone_bay, 1 drone stock:drone_field, 300 cr asset:cash:restricted_reserve, 3 ore stock:shipping_transit:aurora
 30 read @borealis
 60 spacemolt/buy @borealis {"item_id":"ore","quantity":20,"fills":[{"quantity":20,"price_each":2,"counterparty":"vega"}]}
   4000 cr wallet > expense:market_purchase
   20 ore revenue:purchase_volume > hold
 300 spacemolt/travel
-  5 fuel tank > expense:fuel_burn
+  1 round hold > expense:combat_ammo
   700 cr wallet > expense:crew_payroll
 900 spacemolt_storage/deposit
   19 ore hold > shelf
@@ -185,7 +157,7 @@ had 90 fuel tank, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5
   1 ore shelf > stock:craft_wip:aurora
 1400 spacemolt_facility/job_add {"job_id":"j2","recipe_id":"split","escrowed":{"inputs":[{"item_id":"ore","quantity":2}]},"produces":[{"item_id":"steel","quantity":1},{"item_id":"slag","quantity":1}]}
   2 ore shelf > stock:craft_wip:aurora
-1500 spacemolt_facility/job_add {"job_id":"j3","recipe_id":"pump","escrowed":{"labor":1},"produces":[{"item_id":"water","quantity":1},{"item_id":"steam","quantity":0}]}
+1500 spacemolt_facility/job_add @dawn {"job_id":"j3","recipe_id":"pump","escrowed":{"labor":1},"produces":[{"item_id":"water","quantity":1},{"item_id":"steam","quantity":0}]}
   100 cr treasury > expense:facility_labor:aurora
 1600 read
 """
@@ -209,11 +181,11 @@ quotes item(fuel) place(aurora) side(ask) price(45) depth(50) atMs(0)
 quotes item(ore) place(aurora) side(ask) price(400) depth(9) atMs(-0.005)
 quotes item(ore) place(aurora) side(bid) price(300) depth(40) atMs(-0.005)
 quotes item(ore) place(foundry) side(ask) price(500) depth(2) atMs(0)
-ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(fuel borealis 5, ore borealis 20) fees(700) ship(hauler) hoursMs(600000)
+ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(ore borealis 20) fees(700) ship(hauler) hoursMs(600000)
 places id(aurora) parent(dawn) kind(station)
 places id(borealis) parent(dawn) kind(station)
 places id(bunker:aurora) parent(aurora) kind(storage)
-places id(dawn) parent(?) kind(space)
+places id(dawn) parent(?) kind(station)
 places id(drone-bays) parent(?) kind(ship)
 places id(drones-out) parent(?) kind(ship)
 places id(elsewhere) parent(?) kind(unknown)
@@ -652,13 +624,15 @@ had 100000 cr wallet
 140 read
   12000 cr bids > nobody
 240 read
-  3000 cr bids > nobody
+  3500 cr bids > nobody
+apart bids:pilot-1 cr 500
+apart wallet:pilot-1 cr -500
 = 60 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 9450)
 = 90 move cash(wallet:pilot-1 6300) to(bids:pilot-1)
 = 120 buy <vega> by(escrow bids:pilot-1 3150) goods(ore 5 locker:aurora:pilot-1)
 = 120 move cash(bids:pilot-1 9450) to(wallet:pilot-1)
 = 240 move cash(bids:pilot-1 3150) to(wallet:pilot-1)
-= 240 gap how(missing) cash(wallet:pilot-1 3150)
+= 240 gap how(missing) cash(wallet:pilot-1 3650)
 = 240 close bids:pilot-1
 == an offer waits, is taken in part while another is placed, and the rest comes back
 had 13 water hold, 1000 cr wallet
@@ -671,7 +645,7 @@ had 13 water hold, 1000 cr wallet
   6000 cr revenue:market_sale > wallet
   3 water hold > expense:cogs_volume
   1 water asks > expense:cogs_volume
-180 spacemolt_market/cancel_order {"order_id":"a1"}
+180 spacemolt_market/cancel_order {"order_id":"a1","item_id":"water","quantity_filled":4,"total_earned":60}
   6 water expense:cogs_volume > hold
   6 water asks > expense:cogs_volume
 = 60 begin asks:aurora:pilot-1 as(ask) goods(water 10 hold:pilot-1)
@@ -951,10 +925,12 @@ had 20 ore shelf
   hears crafting_update {"jobId":"j1","storage":"faction","completed":false,"outputs":[{"itemId":"steel","quantity":2}]}
   in postgres:N#job:0:j1
   2 steel revenue:crafting_output > shelf
+650 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
+  in postgres:N#job:0:j1
+  2 steel revenue:crafting_output > shelf
 660 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
   in postgres:N#job:0:j1
   8 ore stock:craft_wip:aurora > expense:craft_input
-  2 steel revenue:crafting_output > shelf
   2 steel revenue:crafting_output > shelf
 720 observed
   hears crafting_update {"jobId":"j1","storage":"faction","completed":true,"outputs":[]}
@@ -973,9 +949,9 @@ had 30 ore shelf
 150 spacemolt/craft @borealis {"job_id":"j4","escrowed":{"inputs":[{"item_id":"ore","quantity":5}]},"produces":[{"item_id":"steel","quantity":2}]}
   5 ore shelf:aurora > stock:craft_wip:aurora
 600 observed
-  hears crafting_update {"storage":"faction","outputs":[{"itemId":"plate","quantity":3},{"itemId":"steel","quantity":3}]}
+  hears crafting_update {"storage":"faction","outputs":[{"itemId":"plate","quantity":3},{"itemId":"steel","quantity":5}]}
   3 plate revenue:crafting_output > shelf
-  3 steel revenue:crafting_output > shelf
+  5 steel revenue:crafting_output > shelf
 700 observed
   in postgres:N#job:0:j4
   5 ore stock:craft_wip:aurora > expense:craft_input
@@ -985,10 +961,11 @@ apart job ore -15
 = 120 @borealis begin job:j3 as(job) goods(ore 7 aurora) makes(steel 2)
 = 150 @borealis begin job:j4 as(job) goods(ore 5 aurora) makes(steel 2)
 = 600 @borealis yield job:j3 used(ore 7 job:j3) goods(steel 2 aurora) final(yes)
-= 600 @borealis yield job:j4 used(ore 5 job:j4) goods(steel 1 aurora) left(1)
+= 600 @borealis yield job:j4 used(ore 5 job:j4) goods(steel 2 aurora) final(yes)
 = 600 yield job:j1 used(ore 8 job:j1) goods(plate 2 aurora) final(yes)
-= 600 open goods(plate 1 aurora ?) basis(estimated)
+= 600 open goods(plate 1 aurora ?, steel 1 aurora ?) basis(estimated)
 ? 600 aurora: a job delivered, and nobody saw it begin: 1 plate
+? 600 aurora: a job delivered, and nobody saw it begin: 1 steel
 == a message names the second of two jobs, of another pilot at another station
 had 30 ore shelf
 60 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
@@ -1322,6 +1299,7 @@ had 100000 cr wallet
   3 steel asset:ppe_materials:aurora > shelf
 600 spacemolt_facility/dismantle {"facility_id":"f1"}
   9000 cr asset:ppe:facilities:aurora > wallet
+  1 steel asset:ppe_materials:aurora > shelf
 660 spacemolt_facility/dismantle {"facility_id":"f2"}
   700 cr asset:ppe:facilities:aurora > wallet
 720 spacemolt_facility/dismantle {"facility_id":"f3"}
@@ -1330,10 +1308,11 @@ had 100000 cr wallet
   hears base_destroyed {"baseId":"aurora","attackerName":"vega"}
 = 60 buy plant(facility:f1 smelter) by(cash wallet:pilot-1 25000)
 = 120 gain how(salvaged) goods(steel 3 aurora)
+= 600 gain how(salvaged) goods(steel 1 aurora)
 = 600 sell plant(facility:f1) by(cash wallet:pilot-1 9000)
 = 660 collect from(gain:disposal) to(cash wallet:pilot-1 700)
 = 720 gain how(salvaged) goods(steel 2 aurora)
-= 900 lose <vega> cause(combat) goods(steel 5 aurora)
+= 900 lose <vega> cause(combat) goods(steel 6 aurora)
 == one mission is taken twice, and all of it is handed in while the ship is in space
 60 spacemolt/accept_mission {"id":"m1"}
   5 plate stock:carried_freight:pilot-1 > hold
@@ -1499,16 +1478,17 @@ had 9000 cr wallet, 5 fuel tank, 1 ore hold
 = 90 buy by(cash wallet:pilot-1 500) goods(fuel 10 tank:pilot-1) seen(postgres:2, postgres:3, 300)
 = 90 move goods(ore 1 hold:pilot-1) to(locker:aurora:pilot-1) seen(postgres:2, postgres:3, 300)
 = 90 gap how(found) cash(treasury 40) seen(postgres:2, postgres:3, 300)
-== a late answer takes its part of what vanished since the command, and nothing of another purchase
+== a late answer takes its part of what vanished since the command, and nothing of an offer or of another purchase
 had 9000 cr wallet
 30 read
   1200 cr wallet > nobody
 60 lost spacemolt/buy req=r1
 70 read
   200 cr wallet > nobody
-80 spacemolt/buy {"item_id":"module","quantity":2,"total_cost":30}
-  3000 cr wallet > expense:market_purchase
-  2 module revenue:purchase_volume > hold
+80 spacemolt_market/create_buy_order {"item_id":"module","order_id":"b1","quantity":3,"price_each":12,"quantity_filled":2,"total_spent":30}
+  4200 cr wallet > expense:market_purchase
+  1200 cr expense:market_purchase > bids
+  2 module revenue:purchase_volume > locker
 90 read
   1500 cr wallet > nobody
   1 module nobody > hold
@@ -1516,14 +1496,15 @@ had 9000 cr wallet
 300 late spacemolt/buy req=r1 {"fills":[{"quantity":1,"price_each":12,"counterparty":"kestrel"}],"item_id":"module","quantity":1,"total_cost":12}
 = 30 gap how(missing) cash(wallet:pilot-1 1200)
 = 70 gap how(missing) cash(wallet:pilot-1 200)
-= 80 buy by(cash wallet:pilot-1 3000) goods(module 2 hold:pilot-1)
+= 80 buy by(cash wallet:pilot-1 3000) goods(module 2 locker:aurora:pilot-1)
+= 80 begin bids:pilot-1 as(bid) cash(wallet:pilot-1 1200)
 = 90 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1) seen(postgres:5, postgres:6, 300)
 = 90 gap how(found) goods(ore 3 hold:pilot-1) seen(postgres:5, postgres:6, 300)
 = 90 gap how(missing) cash(wallet:pilot-1 300) seen(postgres:5, postgres:6, 300)
 == a late answer looks no further than the next change of the wallet, or of the goods it names
 had 9000 cr wallet, 5 module hold
 60 lost spacemolt/buy req=r1
-300 late spacemolt/buy req=r1 {"item_id":"module","quantity":1,"total_cost":12}
+300 late spacemolt/buy req=r1 {"item_id":"module","quantity":1,"total_cost":12,"faction_order":null}
 310 read
   500 cr nobody > wallet
   2 module hold > nobody
@@ -1918,18 +1899,21 @@ had 40 fuel tank
 had 40 fuel tank, 3 scrap hold
 60 spacemolt/accept_mission {"mission_id":"m1"}
   2 scrap stock:carried_freight:pilot-1 > hold
+  1 plate stock:carried_freight:pilot-1 > hold
 600 observed ship=-
-  hears player_died {"cause":"self_destruct","wreckId":"w1"}
+  hears player_died {"cause":"combat","wreckId":"w1","killerName":"vega"}
 900 read
   20 fuel tank > nobody
   5 scrap hold > nobody
+  1 plate hold > nobody
   5 ore nobody > locker
-= 60 begin carried:m1 as(custody) goods(scrap 2)
-= 600 lose cause(self_destruct) plant(ship:pilot-1) goods(scrap 2 carried:m1, scrap 3 hold:pilot-1, fuel 40 tank:pilot-1)
+= 60 begin carried:m1 as(custody) goods(plate 1, scrap 2)
+= 600 lose <vega> cause(combat) plant(ship:pilot-1) goods(plate 1 carried:m1, scrap 2 carried:m1, scrap 3 hold:pilot-1, fuel 40 tank:pilot-1)
 = 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
 = 600 close carried:m1
 = 600.001 gain <reserve> how(given) goods(fuel 20 tank:pilot-1)
 = 900 gap how(found) goods(ore 5 locker:aurora:pilot-1)
+? 600 hold:pilot-1: goods of others are gone, and nobody says what we owe for them: 1 plate
 ? 600 hold:pilot-1: goods of others are gone, and nobody says what we owe for them: 2 scrap
 == a count at the moment of a loss may show the old ship, so it only counts the wallet
 had 40 fuel tank, 3 scrap hold
@@ -1940,21 +1924,25 @@ look 600 pilot-1 {"credits":0,"fuel":40,"cargo":{"scrap":3}}
 = 600 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
 = 600 @- #- count cash(0 wallet:pilot-1)
 == a count after a loss shows the fuel of the new ship
-had 40 fuel tank, 3 scrap hold
+had 40 fuel tank, 3 scrap hold, 900 cr wallet
 600 observed
   hears player_died {"cause":"self_destruct","wreckId":"w1"}
-look 900 pilot-1 {"credits":0,"fuel":20,"cargo":{"ore":2}}
+look 900 pilot-1 {"credits":900,"fuel":20,"cargo":{"ore":2}}
+950 spacemolt/repair
+  500 cr wallet > expense:hull_repair
 apart hold:pilot-1 scrap -3
 apart tank:pilot-1 fuel -20
 = 600 lose cause(self_destruct) plant(ship:pilot-1) goods(scrap 3 hold:pilot-1, fuel 40 tank:pilot-1)
-= 600 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
+= 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
 = 600.001 @- #- gain <reserve> how(given) goods(fuel 20 tank:pilot-1)
-= 900 @- #- count goods(fuel 20 tank:pilot-1, ore 2 hold:pilot-1) cash(0 wallet:pilot-1)
+= 900 @- #- count goods(fuel 20 tank:pilot-1, ore 2 hold:pilot-1) cash(900 wallet:pilot-1)
+= 950 spend by(cash wallet:pilot-1 500) into(upkeep:repair)
 == a loss that only a message tells, and a new ship with more fuel than was bought for it
 had 4 fuel tank, 900 cr wallet
 600 observed
   hears player_died {"cause":"self_destruct","wreckId":"w1"}
 700 observed
+  hears crafting_update {"storage":"cargo","outputs":[{"itemId":"steel","quantity":2}]}
   5 cr nobody > wallet
 900 spacemolt/refuel
   300 cr wallet > expense:fuel_purchase
@@ -1963,10 +1951,12 @@ had 4 fuel tank, 900 cr wallet
   1 fuel nobody > locker
 = 600 lose cause(self_destruct) plant(ship:pilot-1) goods(fuel 4 tank:pilot-1)
 = 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
+= 700 open goods(steel 2 hold:pilot-1 ?) basis(estimated)
 = 700 gap how(found) cash(wallet:pilot-1 5)
 = 600.001 gain <reserve> how(given) goods(fuel 14 tank:pilot-1)
 = 900 buy by(cash wallet:pilot-1 300) goods(fuel 6 tank:pilot-1)
 = 900 gap how(found) goods(fuel 1 locker:aurora:pilot-1)
+? 700 hold:pilot-1: a job delivered, and nobody saw it begin: 2 steel
 == what goes down later has the cause of the loss, for an hour
 until 2
 had 5 scrap locker
@@ -2169,6 +2159,7 @@ until 2
 600 ship_lost
 660 observed
   hears player_died {"cause":"combat","wreckId":"w1"}
+700 spacemolt/self_destruct
 4500 observed
   hears player_died {"cause":"combat","wreckId":"w1"}
 = 600 lose cause(casualty) plant(ship:pilot-1)
@@ -2251,7 +2242,7 @@ had 1 fuel tank, 2000000 cr asset:ppe:owned_bases:aurora, 300 cr asset:ppe:facil
 90 spacemolt_ship/buy_listed_ship {"price":90,"ship_id":"s2","class_id":"scout"}
   9000 cr wallet > expense:market_purchase
 600 observed
-  hears base_destroyed {"baseId":"aurora","attackerName":"vega"}
+  hears base_destroyed {"baseId":"aurora","attackerId":"vega"}
   hears base_destroyed {"baseId":"aurora"}
   hears base_destroyed {}
 = 60 buy plant(facility:f1 facility) by(cash wallet:pilot-1 500)
@@ -2334,6 +2325,7 @@ had 10 fuel tank, 9000 cr wallet
 30 read
 60 spacemolt/travel @borealis
   3 fuel tank > expense:fuel_burn
+  100 cr wallet > expense:crew_payroll
 120 spacemolt/buy @borealis
   5000 cr wallet > expense:market_purchase
   10 plate revenue:purchase_volume > hold
@@ -2345,6 +2337,7 @@ had 10 fuel tank, 9000 cr wallet
 660 spacemolt_storage/deposit
   12 plate hold > shelf
 = 60 @borealis begin trip:postgres:2 as(run) with(ship:pilot-1)
+= 60 @borealis spend by(cash wallet:pilot-1 100) into(trip:postgres:2 labor:crew)
 = 60 @borealis use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
 = 120 @borealis buy by(cash wallet:pilot-1 5000) goods(plate 10 hold:pilot-1)
 = 600 use goods(fuel 4 tank:pilot-1) into(trip:postgres:2 fuel)
@@ -2374,6 +2367,7 @@ had 10 fuel tank
   3 fuel tank > expense:fuel_burn
 300 spacemolt/mine @- #dig
   10 ore revenue:extraction_volume > hold
+400 cycle_marked @- #dig
 600 assigned @- #sell
 900 spacemolt/travel @borealis #sell
   2 fuel tank > expense:fuel_burn
@@ -2384,9 +2378,9 @@ had 10 fuel tank
 = 60 @- #dig use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
 = 300 @- #dig gain how(mined) goods(ore 10 hold:pilot-1)
 = 599.999 @- #dig close trip:postgres:2 into(stock ore hold:pilot-1 10)
-= 900 @borealis #sell begin trip:postgres:5 as(run) with(ship:pilot-1)
-= 900 @borealis #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:5 fuel)
-= 959.999 @borealis #sell close trip:postgres:5 into(stock ore hold:pilot-1 10)
+= 900 @borealis #sell begin trip:postgres:6 as(run) with(ship:pilot-1)
+= 900 @borealis #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:6 fuel)
+= 959.999 @borealis #sell close trip:postgres:6 into(stock ore hold:pilot-1 10)
 = 960 @borealis #sell sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 5000)
 == an open trip ends with the round, with the order, and when a pilot without an order gets one
 had 40 fuel tank
@@ -2700,10 +2694,10 @@ hour 0 pilot-1 guard 1200 1200 {"tokens":9}
 had 1 fuel tank
 30 read
 row order_cycles {"cycle_id":"c1","order_id":"trade","pilot_id":"pilot-1","ended_at_ms":1800000900000}
-row combat_conflicts {"conflict_id":"fight:dawn:pilot-1","status":"ended","outcome":"victory","system_id":"dawn","last_event_at_ms":1800001200000,"enemy_kills":2,"ships_captured":1}
+row combat_conflicts {"conflict_id":"fight:aurora:pilot-1","status":"ended","outcome":"fled","system_id":"dawn","last_event_at_ms":1800001200000,"enemy_kills":2,"ships_captured":1}
 row combat_conflicts {"conflict_id":"fight:pilot-1:dusk","status":"open","outcome":"","system_id":"dusk","last_event_at_ms":1800001300000,"enemy_kills":0,"ships_captured":0}
 = 900 @- achieve results(cycles 1)
-= 1200 @dawn achieve results(fights-won 1, ships-destroyed 2, ships-taken 1)
+= 1200 @dawn achieve results(fights-escaped 1, ships-destroyed 2, ships-taken 1)
 == rent that ecdysis reckons and a debt that the game names are questions
 had 1 fuel tank
 60 observed

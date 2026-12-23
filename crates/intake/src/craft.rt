@@ -80,7 +80,7 @@ impl Story<'_> {
             if number + 1 == last { part.append(&mut put); }
             self.start(&bill, part);
         }
-        if !got.is_empty() || !ended.is_empty() { self.deliver(got, &ended); }
+        self.deliver(got, &ended);
     }
 
     fn instants(&mut self) {
@@ -170,7 +170,7 @@ impl Story<'_> {
             if !goods.is_empty() { self.finish(lot, goods); } else if ended.contains(&lot) { self.stop(lot, Some(Bag::new()), &mut Vec::new()); }
         }
         for flow in &got { self.ask(UNKNOWN, flow.to.name, flow.unit, flow.amount); }
-        if !got.is_empty() { self.older("open", got.iter().map(|flow| (flow.to, flow.unit, flow.amount)).collect()); }
+        self.older("open", got.iter().map(|flow| (flow.to, flow.unit, flow.amount)).collect());
     }
 
     fn listed_again(&mut self, got: &mut Vec<Flow>) {
@@ -232,7 +232,7 @@ impl Story<'_> {
                 self.early(home.from, unit, home.amount);
                 self.flows.push(Flow::moved(unit, home.amount, spot, home.from));
             }
-            if amount > want { self.wasted(unit, amount - want, spot); }
+            self.wasted(unit, amount - want, spot);
         }
         if job.started {
             let cr = self.cr;
@@ -244,7 +244,7 @@ impl Story<'_> {
         self.now = here;
     }
 
-    fn wasted(&mut self, unit: Sym, amount: i128, from: Spot) { self.tell("use:waste", 0, &[Flow::went(unit, amount, from, "")]); }
+    fn wasted(&mut self, unit: Sym, amount: i128, from: Spot) { if amount > 0 { self.tell("use:waste", 0, &[Flow::went(unit, amount, from, "")]); } }
 
     pub fn commissions(&mut self) {
         let messages: Vec<J> = self.told.messages("ship_commission_complete").into_iter().cloned().collect();
@@ -278,12 +278,9 @@ impl Story<'_> {
                 let shown = sum(&self.flows, |flow| flow.leaves(spot, unit));
                 let back = (want.get(self.text(unit)).copied().unwrap_or(0) - shown).clamp(0, amount - shown.min(amount));
                 let home = if unit == self.cr { self.spot(Kind::Cash, &format!("wallet:{}", self.text(self.now.actor).to_string())) } else { self.shelf(self.now.actor) };
-                if back > 0 {
-                    self.early(home, unit, back);
-                    self.flows.push(Flow::moved(unit, back, spot, home));
-                }
-                let rest = amount - shown - back;
-                if rest > 0 { self.wasted(unit, rest, spot); }
+                self.early(home, unit, back);
+                self.flows.push(Flow::moved(unit, back, spot, home));
+                self.wasted(unit, amount - shown - back, spot);
             }
         }
     }

@@ -187,9 +187,10 @@ class Stories(Case):
 
     def test_every_account(self):
         for line in RULES.strip().splitlines():
-            did, posting, wanted = line.split(" | ")
-            with self.subTest(case=f"{did} | {posting}"):
-                self.check("\n  ".join((f"{STOCK}60 {did}", *posting.split(" ; "))) + "\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
+            names, posting, wanted = line.split(" | ")
+            for did in names.split(", "):
+                with self.subTest(case=f"{did} | {posting}"):
+                    self.check("\n  ".join((f"{STOCK}60 {did}", *posting.split(" ; "))) + "\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
 
     def test_every_story(self):
         for story in CASES.split("\n== ")[1:]:
@@ -273,6 +274,7 @@ class Lantern(Case):
             ("water", "aurora", "ask", "1500", "30"), ("water", "aurora", "bid", "1400", "20"), ("fuel", "borealis", "ask", "200", None), ("water", "borealis", "ask", "1000", "100"),
             ("water", "borealis", "bid", "900", "50"), ("ore", "foundry", "ask", "300", "100"), ("ore", "foundry", "bid", "200", "100"), ("steel", "foundry", "ask", "3400", "50"),
             ("steel", "foundry", "bid", "3000", "50")])
+        self.assertIn({"id": "system-1", "parent": None, "kind": "space"}, policy["places"])
 
 
 class Worlds(Case):

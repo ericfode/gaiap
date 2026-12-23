@@ -37,12 +37,12 @@ pub fn cli(args: &[String]) -> R<String> {
     let (mut names, mut register) = (Names::new(), accounts::Register::new());
     let mut story = Story::new(&mut names, &mut register, &asked.entity);
     let (mut facts, mut policy) = (0, Vec::new());
-    for (at, path) in asked.files.iter().enumerate() {
+    for path in &asked.files {
         let named = |why: String| format!("{path}: {why}");
         let rows = read::Rows::new(file(path)?).map_err(named)?;
         story.file(&rows).map_err(named)?;
         facts += rows.count("events") + rows.count("postings");
-        if at + 1 == asked.files.len() { policy = story.policy(&rows).map_err(named)?; }
+        policy = story.policy(&rows).map_err(named)?;
     }
     let mut keys: Vec<(String, J)> = policy.into_iter().map(|(key, value)| (key.to_string(), value)).collect();
     if !asked.own.is_empty() {
