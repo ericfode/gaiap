@@ -55,6 +55,8 @@ MUTANTS = (
     ("every finding asks the same", "findings", "ASKS.iter().find(|row| row.0 == kind)", "ASKS.iter().next()"),
     ("a right is part of the ship", "table", "if right || key.lot.is_none() {", "if key.lot.is_none() {"),
     ("pilots who waited for nothing are asked about", "findings", "if sum.amount <= 0 || ", "if "),
+    ("who was paid is not named", "scope", "or(pick(self.cell(m.to).at))", "or(pick(self.cell(m.from).at))"),
+    ("a hole that was filled before the period is an end in it", "trace", "if within && wants(End::Overdrawn, new)", "if wants(End::Overdrawn, new)"),
     ("whom it is owed to is not named", "scope", "or(pick(self.cell(m.from).at))", "or(pick(self.cell(m.to).at))"),
     ("a receipt for older goods explains nothing", "went", "if paid == 1 && !scope.inside(root)", "if !scope.inside(root)"),
     ("goods on offer are never still", "findings", " && (open.work() || open.doubt())", ""),

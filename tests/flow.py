@@ -217,6 +217,8 @@ class Rules(Case):
     def test_goods_on_credit_come_from_whom_it_is_owed_to(self):
         page = self.flows(books((1, "purpose=a place=aurora", *bought("ore", 5, 50, payer="liability:payable party=vega"))), policy("a"))
         self.assertEqual([row["key"] for row in page["origins"]["rows"]], ["cr,bought,ore,aurora,a,vega", "item:ore,bought,ore,aurora,a,"])
+        page = self.flows(books((1, "purpose=a", f"cr 9 {CASH} > expense:fee party=yard")), policy("a"))
+        self.assertEqual([row["key"] for row in page["origins"]["rows"]], ["cr,paid,fees,,a,yard"])
 
     def test_goods_are_used_when_they_leave_the_place(self):
         aside, back = ("asset:stock item=fuel lot=-", "held:free lot=-"), ("asset:stock item=fuel", "held:reserved")
@@ -888,6 +890,11 @@ class Trails(Case):
         page = self.flows(books((1, "purpose=a", *(f"item:ore 5 in:mined > {cargo(lot)}" for lot in ("run-1", "run-2"))), (2, "purpose=a", f"item:ore 5 {cargo('run-1')} > out:sold"), (4, "purpose=a", f"item:ore 5 out:sold > {cargo('run-1')}"),
             (5, "purpose=a", f"item:ore 5 {cargo('run-2')} > out:sold")), policy("a", start=3), "--end", "sold")
         self.assertEqual((page["starts"]["rows"], page["ends"]["rows"]), ([], []))
+
+    def test_a_hole_that_was_filled_before_the_period_is_no_end_in_it(self):
+        rows = (1, "purpose=a place=aurora", "item:ore 10 held:free > out:used"), (2, "purpose=b place=aurora", *bought("ore", 15, 150))
+        told = [self.flows(books(*rows), policy("a", "b", start=start), "--end", "overdrawn") for start in (1, 2)]
+        self.assertEqual([[(row["entry"], row["amount"]) for row in page["starts"]["rows"]] for page in told], [[("e2", "10")], []])
 
     def test_each_kind_of_goods_brought_its_own_price(self):
         rows = (*self.ROWS[:2], (3, "purpose=b place=aurora", *bought("tea", 1, 7)), (4, "purpose=b place=aurora", *sold("ore", 40, 600, 900), *sold("tea", 1, 7, 50)))
