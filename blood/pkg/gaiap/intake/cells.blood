@@ -1,0 +1,74 @@
+namespace gaiap.intake
+
+@derive(Copy, Eq)
+pub struct Whole { pub n: i64 }
+
+@derive(Copy, Eq)
+pub struct Centi { pub n: i64 }
+
+@derive(Copy, Eq)
+pub struct Name { pub sym: gaiap.Sym }
+
+@derive(Eq)
+pub struct Text { pub text: str }
+
+@derive(Copy)
+pub struct There {}
+
+const NIL: Centi = Centi { n: 0 }
+const NONE_OF_IT: Whole = Whole { n: 0 }
+const MOST: i64 = 40_000_000_000_000_000
+
+priv fn said(row: std.json.DocNode) -> str fails { gaiap.wire.Bad } {
+    if row.is_str() { return row.as_str() ?? "" }
+    if !row.is_number() { fail gaiap.wire.Bad { why: "Expected a string or a number" } }
+    std.text.from_utf8_slice(row.raw_bytes()) ?? ""
+}
+
+pub fn whole(text: str) -> Option<i64> {
+    let end = std.text.find_byte_in(text, 0, text.len(), '.')
+    for at in std.num.min(end + 1, text.len())..text.len() { if !std.text.is_ascii_digit(text.byte(at)) { return .None } }
+    (try text[..end].parse_i64()).ok()
+}
+
+priv fn digit(text: str, at: u64) -> i64 { if at < text.len() { std.num.digit_value(text.byte(at)).to_i64() } else { 0 } }
+
+pub fn centi(text: str) -> Option<i64> {
+    let end = std.text.find_byte_in(text, 0, text.len(), '.')
+    let credits = whole(text)?
+    if credits.abs() > MOST { return .None }
+    let below = digit(text, end + 1) * 10 + digit(text, end + 2) + (if digit(text, end + 3) >= 5 { 1 } else { 0 })
+    .Some(if text.starts_with("-") { credits * 100 - below } else { credits * 100 + below })
+}
+
+pub fn either<T>(move one: Option<T>, move other: Option<T>) -> Option<T> { if one.is_some() { one } else { other } }
+
+pub fn plain(name: view str) -> str { if gaiap.is_name(name) { name.to_owned() } else { gaiap.ledger.spelled(name) } }
+
+pub fn known(name: Option<Name>) -> gaiap.Sym { if name is .Some(name) { name.sym } else { gaiap.NONE } }
+
+impl gaiap.wire.Read for Whole {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Whole fails { gaiap.wire.Bad } {
+        let text = said(row)?
+        Whole { n: whole(text) ?? fail gaiap.wire.Bad { why: "$text is no number" } }
+    }
+}
+
+impl gaiap.wire.Read for Centi {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Centi fails { gaiap.wire.Bad } {
+        let text = said(row)?
+        Centi { n: centi(text) ?? fail gaiap.wire.Bad { why: "$text is no amount" } }
+    }
+}
+
+impl gaiap.wire.Read for Name {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Name fails { gaiap.wire.Bad } { Name { sym: names.intern(plain(said(row)?)) } }
+}
+
+impl gaiap.wire.Read for Text {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Text fails { gaiap.wire.Bad } { Text { text: said(row)? } }
+}
+
+impl gaiap.wire.Read for There {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> There fails { gaiap.wire.Bad } { There {} }
+}

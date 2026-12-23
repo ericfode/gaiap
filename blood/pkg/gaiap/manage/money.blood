@@ -3,53 +3,126 @@ namespace gaiap.manage
 const ARROWS: u64 = 20
 const LARGEST: u64 = 5
 
-@derive(Copy, Eq, Ord, Hash)
-struct Pass { from: gaiap.ledger.Sym, to: gaiap.ledger.Sym }
+@derive(gaiap.wire.Write)
+struct Relied {
+    status: gaiap.policy.Books,
+    share: Option<i64>,
+    limit: i64,
+    gaps: i64,
+    credits: gaiap.close.Sides,
+    goods: gaiap.close.Sides,
+    unknown: i64,
+    moved: i64,
+    counted: Vec<gaiap.close.Counted>,
+    failing: Vec<gaiap.close.Rule>,
+}
 
-pub fn trust_shown(f: Facts) -> gaiap.wire.J {
-    let .Obj(fields) = f.trust().show() else { return .Null }
-    let out = gaiap.wire.Row {}
-    for (name, value) in move fields {
-        if name == "paid" { continue }
-        if name == "received" { out.sum("moved", f.trust().received + f.trust().paid) } else { out.add(name, value) }
+@derive(gaiap.wire.Write)
+struct Outcome {
+    status: gaiap.policy.Books,
+    revenue: i64,
+    expenses: i64,
+    net_income: i64,
+    repeats: i64,
+    once: i64,
+    before: Option<i64>,
+    more: Option<i64>,
+    cash: Purse,
+    assets: i64,
+    liabilities: i64,
+    equity: Wealth,
+    stock: Shelved,
+}
+
+@derive(Copy, gaiap.wire.Write)
+struct Purse { start: i64, received: i64, paid: i64, unexplained: i64, end: i64, set_aside: i64, reserve: i64, free: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+struct Wealth { start: i64, net_income: i64, contributions: i64, unexplained: i64, end: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+struct Shelved { cost: i64, brings: Option<i64>, unknown: i64 }
+
+@derive(gaiap.wire.Write)
+struct Went { credits: Streams, goods: Vec<Course> }
+
+@derive(gaiap.wire.Write)
+struct Streams {
+    @gaiap.wire.Write(key: "in") inward: gaiap.wire.Table<Came, gaiap.wire.Amount>,
+    @gaiap.wire.Write(key: "out") outward: gaiap.wire.Table<Left, gaiap.wire.Amount>,
+}
+
+@derive(Copy, gaiap.wire.Write)
+struct Came { source: gaiap.Sym, item: gaiap.Sym, job: gaiap.Sym, amount: i64, count: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+struct Left { job: gaiap.Sym, @gaiap.wire.Write(key: "use") goes: gaiap.Sym, item: gaiap.Sym, amount: i64, count: i64 }
+
+@derive(gaiap.wire.Write)
+struct Course {
+    item: gaiap.Sym,
+    start: i64,
+    @gaiap.wire.Write(key: "in") inward: gaiap.wire.Table<Gained, Units>,
+    between: gaiap.wire.Table<Between, Lump>,
+    @gaiap.wire.Write(key: "out") outward: gaiap.wire.Table<Usage, Units>,
+    end: i64,
+}
+
+@derive(Copy, gaiap.wire.Write)
+struct Gained { source: gaiap.Sym, job: gaiap.Sym, units: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+struct Usage { @gaiap.wire.Write(key: "use") goes: gaiap.Sym, job: gaiap.Sym, units: i64 }
+
+@derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
+struct Pass { from: gaiap.Sym, to: gaiap.Sym }
+
+@derive(Copy, gaiap.wire.Write)
+struct Between { @gaiap.wire.Write(flat: true) pass: Pass, @gaiap.wire.Write(flat: true) lump: Lump }
+
+fn relied(own: gaiap.close.Trust) -> Relied {
+    Relied {
+        status: own.status,
+        share: own.share,
+        limit: own.limit,
+        gaps: own.gaps,
+        credits: own.credits,
+        goods: own.goods,
+        unknown: own.unknown,
+        moved: own.received + own.paid,
+        counted: own.counted.clone(),
+        failing: own.failing.clone(),
     }
-    out.done()
 }
 
-pub fn result_shown(f: Facts, shelves: Shelves) -> gaiap.wire.J {
-    let purse = gaiap.wire.Row {}
-    purse.sum("start", f.credits.start)
-    purse.sum("received", moved_all(f, true))
-    purse.sum("paid", moved_all(f, false))
-    purse.sum("unexplained", f.credits.unexplained)
-    purse.sum("end", f.credits.end)
-    purse.sum("setAside", f.aside)
-    purse.sum("reserve", f.p().reserve)
-    purse.sum("free", f.free())
-    let owns = gaiap.wire.Row {}
-    owns.sum("start", f.owns.start)
-    owns.sum("result", f.result)
-    owns.sum("owners", f.owners)
-    owns.sum("unexplained", f.owns.unexplained)
-    owns.sum("end", f.owns.end)
-    let stock = gaiap.wire.Row {}
-    stock.sum("cost", shelves.cost)
-    stock.known("brings", shelves.brings)
-    stock.sum("unknown", shelves.unknown)
-    let out = gaiap.wire.Row {}
-    out.word("status", f.trust().status())
-    out.sum("result", f.result)
-    out.sum("repeats", f.repeats)
-    out.sum("once", f.result - f.repeats)
-    out.known("before", f.before)
-    out.known("more", if f.before is .Some(before) { .Some(f.result - before) } else { .None })
-    out.add("credits", purse.done())
-    out.add("owns", owns.done())
-    out.add("stock", stock.done())
-    out.done()
+fn outcome(f: Facts, shelves: Shelves) -> Outcome {
+    Outcome {
+        status: f.trust().status,
+        revenue: f.summary.revenue,
+        expenses: f.summary.expenses,
+        net_income: f.income,
+        repeats: f.repeats,
+        once: f.income - f.repeats,
+        before: f.before,
+        more: f.before.map({ move before => f.income - before }),
+        cash: Purse {
+            start: f.credits.start,
+            received: moved_all(f, true),
+            paid: moved_all(f, false),
+            unexplained: f.credits.unexplained,
+            end: f.credits.end,
+            set_aside: f.aside,
+            reserve: f.p().reserve,
+            free: f.free(),
+        },
+        assets: f.summary.assets,
+        liabilities: f.summary.liabilities,
+        equity: Wealth { start: f.equity.start, net_income: f.income, contributions: f.owners, unexplained: f.equity.unexplained, end: f.equity.end },
+        stock: Shelved { cost: shelves.cost, brings: shelves.brings, unknown: shelves.unknown },
+    }
 }
 
-pub fn moves(f: Facts, good: gaiap.ledger.Sym, inward: bool) -> Vec<Arrow> {
+pub fn moves(f: Facts, good: gaiap.Sym, inward: bool) -> Vec<Arrow> {
     let out: Vec<Arrow> = []
     for row in f.arrows {
         if row.good != good || row.inward != inward { continue }
@@ -62,87 +135,52 @@ pub fn moves(f: Facts, good: gaiap.ledger.Sym, inward: bool) -> Vec<Arrow> {
 
 pub fn moved_all(f: Facts, inward: bool) -> i64 {
     let all: i64 = 0
-    for row in moves(f, NONE, inward) { all += row.amount }
+    for row in moves(f, gaiap.NONE, inward) { all += row.amount }
     all
 }
 
-pub fn went_shown(f: Facts, rows: u64) -> gaiap.wire.J {
+fn went(f: Facts, rows: u64) -> Went {
     let most = std.num.min(rows, ARROWS)
-    let purse = gaiap.wire.Row {}
-    purse.add("in", purse_side(f, true, most))
-    purse.add("out", purse_side(f, false, most))
-    let out = gaiap.wire.Row {}
-    out.add("credits", purse.done())
-    out.list("goods", [good_shown(f, item, most) for item in biggest(f)])
-    out.done()
-}
-
-priv fn purse_side(f: Facts, inward: bool, most: u64) -> gaiap.wire.J {
-    let out: Vec<Row> = []
-    for row in moves(f, NONE, inward) {
-        let body = gaiap.wire.Row {}
-        if !inward { body.word("job", f.text(row.job)) }
-        body.word(if inward { "source" } else { "use" }, f.text(row.word))
-        body.add("item", f.j(row.item))
-        if inward { body.word("job", f.text(row.job)) }
-        body.sum("amount", row.amount)
-        body.sum("count", row.count)
-        out.push(Row { weight: row.amount, name: "${f.text(row.job)} ${f.text(row.word)} ${f.text(row.item)}", sums: [("amount", row.amount)], body: body.done() })
+    let came = [Came { source: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, gaiap.NONE, true)]
+    let left = [Left { goes: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, gaiap.NONE, false)]
+    Went {
+        credits: Streams {
+            inward: top(came, most, { row => row.amount }, { row => (row.job, row.source, row.item) }, { row => gaiap.wire.Amount { amount: row.amount } }),
+            outward: top(left, most, { row => row.amount }, { row => (row.job, row.goes, row.item) }, { row => gaiap.wire.Amount { amount: row.amount } }),
+        },
+        goods: [course(f, item, most) for item in biggest(f)],
     }
-    list(out, most)
 }
 
-priv fn biggest(f: Facts) -> Vec<gaiap.ledger.Sym> {
-    let sums: Map<gaiap.ledger.Sym, i64> = Map.new()
-    for (hand, lump) in f.hands.entries() { counted(mut sums, hand.item, lump.cost) }
-    for (spot, shelf) in f.shelves.entries() { counted(mut sums, spot.item, shelf.cost) }
-    for (item, cost) in f.gone.entries() { counted(mut sums, item, cost) }
+priv fn biggest(f: Facts) -> Vec<gaiap.Sym> {
+    let sums: Map<gaiap.Sym, i64> = Map.new()
+    for (hand, lump) in f.hands.entries() { gaiap.gather(mut sums, hand.item, lump.cost) }
+    for (spot, shelf) in f.shelves.entries() { gaiap.gather(mut sums, spot.item, shelf.cost) }
+    for (item, cost) in f.gone.entries() { gaiap.gather(mut sums, item, cost) }
     let rows = sums.into_entries()
     rows.sort_by({ a, b => b.1.cmp(a.1).then(a.0.cmp(b.0)) })
-    [rows[at].0 for at in 0..std.num.min(LARGEST, rows.len())]
+    rows.truncate(LARGEST)
+    [row.0 for row in rows]
 }
 
-priv fn good_side(f: Facts, item: gaiap.ledger.Sym, inward: bool, word: str, most: u64) -> gaiap.wire.J {
-    let out: Vec<Row> = []
-    for row in moves(f, item, inward) {
-        let body = gaiap.wire.Row {}
-        body.word(word, f.text(row.word))
-        body.word("job", f.text(row.job))
-        body.sum("units", row.amount)
-        out.push(Row { weight: row.amount, name: "${f.text(row.job)} ${f.text(row.word)}", sums: [("units", row.amount)], body: body.done() })
-    }
-    list(out, most)
-}
-
-priv fn standing(f: Facts, item: gaiap.ledger.Sym, word: str) -> i64 {
+priv fn standing(f: Facts, item: gaiap.Sym, word: str) -> i64 {
     let all: i64 = 0
     for row in f.arrows { if row.good == item && f.text(row.word) == word { all += if row.inward == (word == "opening") { row.amount } else { -row.amount } } }
     all
 }
 
-priv fn good_shown(f: Facts, item: gaiap.ledger.Sym, most: u64) -> gaiap.wire.J {
+priv fn course(f: Facts, item: gaiap.Sym, most: u64) -> Course {
     let passes: Map<Pass, Lump> = Map.new()
-    for (hand, lump) in f.hands.entries() {
-        if hand.item != item { continue }
-        let pass = Pass { from: hand.from, to: hand.to }
-        let old = passes.lookup(pass) ?? Lump {}
-        passes.insert(pass, Lump { units: old.units + lump.units, cost: old.cost + lump.cost })
+    for (hand, lump) in f.hands.entries() { if hand.item == item { gaiap.gather(mut passes, Pass { from: hand.from, to: hand.to }, lump) } }
+    let gained = [Gained { source: row.word, job: row.job, units: row.amount } for row in moves(f, item, true)]
+    let used = [Usage { goes: row.word, job: row.job, units: row.amount } for row in moves(f, item, false)]
+    let between = [Between { pass, lump } for (pass, lump) in passes.entries()]
+    Course {
+        item,
+        start: standing(f, item, "opening"),
+        inward: top(gained, most, { row => row.units }, { row => (row.job, row.source) }, { row => Units { units: row.units } }),
+        between: top(between, most, { row => row.lump.units }, { row => row.pass }, { row => row.lump }),
+        outward: top(used, most, { row => row.units }, { row => (row.job, row.goes) }, { row => Units { units: row.units } }),
+        end: standing(f, item, "kept"),
     }
-    let between: Vec<Row> = []
-    for (pass, lump) in sorted(passes).entries() {
-        let body = gaiap.wire.Row {}
-        body.word("from", f.text(pass.from))
-        body.word("to", f.text(pass.to))
-        body.sum("units", lump.units)
-        body.sum("cost", lump.cost)
-        between.push(Row { weight: lump.units, name: "${f.text(pass.from)} ${f.text(pass.to)}", sums: [("units", lump.units), ("cost", lump.cost)], body: body.done() })
-    }
-    let out = gaiap.wire.Row {}
-    out.word("item", f.text(item))
-    out.sum("start", standing(f, item, "opening"))
-    out.add("in", good_side(f, item, true, "source", most))
-    out.add("between", list(between, most))
-    out.add("out", good_side(f, item, false, "use", most))
-    out.sum("end", standing(f, item, "kept"))
-    out.done()
 }

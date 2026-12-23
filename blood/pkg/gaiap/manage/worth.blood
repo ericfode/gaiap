@@ -1,42 +1,42 @@
 namespace gaiap.manage
 
-pub struct Price { pub amount: i64, pub source: str, pub blind: Lump }
+@derive(Copy)
+pub struct Price { pub amount: i64, pub source: Basis, pub blind: Lump }
 
+@derive(Copy)
 pub struct Valued { pub sum: Lump, pub price: Price }
 
-pub struct Brings { pub amount: Option<i64>, pub from: Vec<str> }
+pub struct Brings { pub amount: Option<i64>, pub from: Vec<gaiap.value.Origin> }
 
-pub struct Shelves { pub cost: i64, pub brings: Option<i64>, pub from: Vec<str>, pub unknown: i64 }
+pub struct Shelves { pub cost: i64, pub brings: Option<i64>, pub from: Vec<gaiap.value.Origin>, pub unknown: i64 }
 
-struct Part { name: str, units: i64, amount: i64 }
+@derive(Copy)
+struct Part { basis: Basis, units: i64, amount: i64 }
 
-fn handed(f: Facts, prices: gaiap.value.Prices) -> Map<Spot, Valued> fails { gaiap.Refused } {
-    let sums: Map<Spot, Lump> = Map.new()
+fn handed(f: Facts, prices: gaiap.value.Prices) -> Map<gaiap.Spot, Valued> fails { gaiap.Refused } {
+    let sums: Map<gaiap.Spot, Lump> = Map.new()
     for (hand, lump) in f.hands.entries() {
-        let spot = Spot { item: hand.item, place: hand.place }
-        let old = sums.lookup(spot) ?? Lump {}
-        sums.insert(spot, Lump { units: old.units + lump.units, cost: old.cost + lump.cost })
+        gaiap.gather(mut sums, gaiap.Spot { item: hand.item, place: hand.place }, lump)
     }
-    let out: Map<Spot, Valued> = Map.new()
-    for (spot, sum) in move sorted(sums).into_entries() { out.insert(spot, Valued { sum, price: outside(f, prices, spot, sum)? }) }
+    let out: Map<gaiap.Spot, Valued> = Map.new()
+    for (spot, sum) in move gaiap.sorted(sums).into_entries() { out.insert(spot, Valued { sum, price: outside(f, prices, spot, sum)? }) }
     out
 }
 
 pub fn paid(prices: gaiap.value.Prices, item: str, place: str, units: i64) -> Vec<gaiap.value.Step> fails { gaiap.Refused } {
     let steps = prices.brings(item, place, units)?.steps
-    steps.retain({ step => step.source != "gets" })
+    steps.retain({ step => step.source != .Gets })
     steps
 }
 
-pub fn origins(prices: gaiap.value.Prices, row: gaiap.value.Craft) -> Vec<str> fails { gaiap.Refused } {
-    let out: Vec<str> = []
-    for step in prices.brings(row.item, row.place, row.units)?.steps { out.push(step.source.clone()) }
+pub fn origins(prices: gaiap.value.Prices, row: gaiap.value.Craft) -> Vec<gaiap.value.Origin> fails { gaiap.Refused } {
+    let out: Vec<gaiap.value.Origin> = [step.source.clone() for step in prices.brings(row.item, row.place, row.units)?.steps]
     for part in row.parts { for step in prices.brings(part.item, part.place, part.units)?.steps { out.push(step.source.clone()) } }
     distinct(out)
 }
 
-pub fn brings(f: Facts, prices: gaiap.value.Prices) -> Map<Spot, Brings> fails { gaiap.Refused } {
-    let out: Map<Spot, Brings> = Map.new()
+pub fn brings(f: Facts, prices: gaiap.value.Prices) -> Map<gaiap.Spot, Brings> fails { gaiap.Refused } {
+    let out: Map<gaiap.Spot, Brings> = Map.new()
     for (spot, shelf) in f.shelves.entries() {
         let sum = prices.brings(f.text(spot.item), f.text(spot.place), shelf.units)?
         let amount: Option<i64> = if sum.short == shelf.units && shelf.units > 0 { .None } else { .Some(sum.amount) }
@@ -45,7 +45,7 @@ pub fn brings(f: Facts, prices: gaiap.value.Prices) -> Map<Spot, Brings> fails {
     out
 }
 
-pub fn shelves_worth(f: Facts, brings: Map<Spot, Brings>) -> Shelves {
+pub fn shelves_worth(f: Facts, brings: Map<gaiap.Spot, Brings>) -> Shelves {
     let out = Shelves { cost: 0, brings: if f.shelves.is_empty() { .Some(0) } else { .None }, from: [], unknown: 0 }
     for (spot, shelf) in f.shelves.entries() {
         out.cost += shelf.cost
@@ -57,13 +57,13 @@ pub fn shelves_worth(f: Facts, brings: Map<Spot, Brings>) -> Shelves {
     out
 }
 
-fn distinct(move names: Vec<str>) -> Vec<str> {
+fn distinct(move names: Vec<gaiap.value.Origin>) -> Vec<gaiap.value.Origin> {
     names.sort()
     names.dedup()
     names
 }
 
-priv fn outside(f: Facts, prices: gaiap.value.Prices, spot: Spot, sum: Lump) -> Price fails { gaiap.Refused } {
+priv fn outside(f: Facts, prices: gaiap.value.Prices, spot: gaiap.Spot, sum: Lump) -> Price fails { gaiap.Refused } {
     let item = f.text(spot.item)
     let place = f.text(spot.place)
     let bought = prices.outside(item, place, sum.units)?
@@ -78,34 +78,31 @@ priv fn outside(f: Facts, prices: gaiap.value.Prices, spot: Spot, sum: Lump) -> 
     let most = if sold.is_empty() { made.amount } else { floored(sold[sold.len() - 1].amount, rest - made.short, sold[sold.len() - 1].units) }
     let blind = Lump { units: made.short, cost: part(sum.cost, sum.units, made.short)? }
     let steps = [
-        Part { name: "outside", units: sum.units - bought.short, amount: bought.amount },
-        Part { name: "brings", units: bought.short - rest, amount: brought },
-        Part { name: "gets", units: rest - made.short, amount: std.num.min(made.amount, most) },
-        Part { name: "cost", units: blind.units, amount: blind.cost },
+        Part { basis: .Outside, units: sum.units - bought.short, amount: bought.amount },
+        Part { basis: .Brings, units: bought.short - rest, amount: brought },
+        Part { basis: .Gets, units: rest - made.short, amount: std.num.min(made.amount, most) },
+        Part { basis: .Cost, units: blind.units, amount: blind.cost },
     ]
     let amount: i64 = 0
-    let source = ""
-    for step in steps {
-        amount += step.amount
-        if step.units > 0 { source = if source.is_empty() { step.name.clone() } else { "mixed" } }
-    }
-    Price { amount, source: if source.is_empty() { "mixed" } else { source }, blind }
+    for step in steps { amount += step.amount }
+    let used = [step.basis for step in steps if step.units > 0]
+    Price { amount, source: if used.len() == 1 { used[0] } else { .Mixed }, blind }
 }
 
 priv fn left(f: Facts, bought: gaiap.value.Sum, item: str, place: str, units: i64) -> gaiap.value.Sum fails { gaiap.Refused } {
-    let asks = gaiap.value.offers(f.p(), "ask")
+    let asks = gaiap.value.offers(f.p(), .Ask)
     let ways = f.p().ways.clone()
     asks.sort_by_key({ ask => ask.price })
     for own in bought.chain {
         let used = own.units
         for at in 0..asks.len() {
-            if own.source != "ask" || asks[at].item != own.item || asks[at].place != own.place { continue }
+            if own.source != .Ask || asks[at].item != own.item || asks[at].place != own.place { continue }
             let there = asks[at].depth ?? 1
             let some = std.num.min(there, used)
             asks[at].depth = .Some(there - some)
             used -= some
         }
-        for at in 0..ways.len() { if ways[at].id == own.source { if ways[at].most is .Some(most) { ways[at].most = .Some(std.num.max(most - used, 0)) } } }
+        for at in 0..ways.len() { if own.source == .Way(ways[at].id.clone()) { if ways[at].most is .Some(most) { ways[at].most = .Some(std.num.max(most - used, 0)) } } }
     }
     asks.retain({ ask => (ask.depth ?? 1) != 0 })
     ways.retain({ way => (way.most ?? 1) != 0 })

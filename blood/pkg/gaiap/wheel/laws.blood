@@ -1,7 +1,10 @@
 namespace gaiap.wheel
 
-@derive(Copy, Eq)
-pub enum Verdict { Unknown, RunsDown, Slows, Stands, Lifted, Pushed, Turns }
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Verdict { Unknown, @std.Name(text: "runs down") RunsDown, Slows, Stands, Lifted, Pushed, Turns }
+
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Reason { First, Gaps, Price, Costs, Losses, Stock, Prices, Hours, Use, Idle, Same, Ships, Goods, Credits, Places, Buyers, Service, Savings, Outside, Once }
 
 @derive(Copy)
 pub struct Signs {
@@ -14,11 +17,11 @@ pub struct Signs {
     pub paid: bool,
 }
 
-@derive(Copy)
+@derive(Copy, gaiap.wire.Write)
 pub struct Share { pub own: i64, pub saved: i64, pub pushed: i64 }
 
-@derive(Copy)
-pub struct More { pub hours: i64, pub usage: i64, pub prices: i64 }
+@derive(Copy, gaiap.wire.Write)
+pub struct More { pub hours: i64, @gaiap.wire.Write(key: "use") pub usage: i64, pub prices: i64 }
 
 pub struct Sum {
     pub received: i64,
@@ -34,18 +37,6 @@ pub struct Sum {
     pub debts: i64,
     pub goods: i64,
     pub back: i64,
-}
-
-pub fn Verdict.word(own: Verdict) -> str {
-    match own {
-        .Unknown => "unknown",
-        .RunsDown => "runs down",
-        .Slows => "slows",
-        .Stands => "stands",
-        .Lifted => "lifted",
-        .Pushed => "pushed",
-        .Turns => "turns",
-    }
 }
 
 pub fn Sum.left(own: Sum) -> i64 { own.received - own.paid + own.stock - own.lost }
@@ -67,8 +58,8 @@ pub fn shared(put: i64, left: i64, savings: i64) -> Share
 pub fn split(before: i64, same: i64, left: i64, earned: i64, worked: i64, works: i64) -> More fails { gaiap.Refused }
     ensures { more => more.hours + more.usage + more.prices == left - before && more.prices == left - same }
 {
-    let paced = if worked == 0 { 0 } else { rated(earned, distance(works, worked), worked)? }
-    let hours = if works < worked { -paced } else { paced }
+    let paced = if worked == 0 { 0 } else { rated(distance(earned, 0), distance(works, worked), worked)? }
+    let hours = if (works < worked) == (earned < 0) { paced } else { -paced }
     More { hours, usage: same - before - hours, prices: left - same }
 }
 
@@ -94,13 +85,17 @@ pub fn payback(put: i64, each: i64) -> Option<i64> fails { gaiap.Refused }
     .Some(turns.amount() ?? fail gaiap.refuse("$put comes back too slowly to count the turns"))
 }
 
-pub fn part(amount: i64, units: i64, of: i64) -> i64 fails { gaiap.Refused } {
+pub fn part(amount: i64, units: i64, of: i64) -> i64 fails { gaiap.Refused }
+    requires amount >= 0 && of >= 0
+{
     if units <= 0 { return 0 }
     let .Some(some) = gaiap.tally.scale(amount, units, of) else { fail gaiap.refuse("$of of $units units for $amount are too much to count") }
     some
 }
 
-pub fn rated(amount: i64, times: i64, over: i64) -> i64 fails { gaiap.Refused } {
+pub fn rated(amount: i64, times: i64, over: i64) -> i64 fails { gaiap.Refused }
+    requires amount >= 0 && times >= 0
+{
     if over <= 0 { return 0 }
     let whole = gaiap.value.wide(amount.to_u64()).grown(times.to_u64()).down(over.to_u64())
     let .Some(some) = whole.amount() else { fail gaiap.refuse("$amount times $times is too large an amount") }

@@ -2,125 +2,144 @@ namespace gaiap.seal
 
 const TICK: u64 = 10_000
 
-pub struct Match { pub within: u64, pub theirs: Option<str>, pub ours: Option<str> }
+pub struct Terms.Match { pub within: u64 = TICK, pub theirs: Option<str> = .None, pub ours: Option<str> = .None }
 
-struct Deal { a: Vec<u64>, b: Vec<u64>, refs: std.BTreeSet<str> }
+struct Deal { a: Vec<u64>, b: Vec<u64>, refs: Set<str> }
 
-struct Pair { a: Vec<Side>, b: Vec<Side>, first: str, second: str, within: u64 }
+struct Pair { a: Vec<Telling>, b: Vec<Telling>, first: str, second: str, within: u64 }
 
-@derive(Eq, Ord)
+@derive(Eq, Ord, Hash)
 struct Flow { thing: Thing, to_a: bool }
 
-@derive(Copy, Eq, Ord, Hash)
-enum Verdict { Differs, Missing, NotShown, Agrees }
-
-const VERDICTS: [Verdict; 4] = [.Differs, .Missing, .NotShown, .Agrees]
-
-pub fn match_terms(within: Option<str>, called: Option<str>) -> Match fails { gaiap.Refused } {
-    let out = Match { within: TICK, theirs: .None, ours: .None }
-    if within is .Some(text) { out.within = gaiap.ledger.decimal(text) catch { gaiap.Refused { why } => fail gaiap.refuse("--within: $why") } }
-    if called is .Some(text) {
-        let cut = text.find(",") catch { NotFound => fail gaiap.refuse(USAGE) }
-        out.theirs = .Some(text[..cut].clone())
-        out.ours = .Some(text[cut + 1..].clone())
-    }
-    out
+@derive(Copy, Eq, Ord, std.Enum, gaiap.wire.Write)
+enum Verdict {
+    Differs,
+    Missing,
+    @std.Name(text: "not-shown") NotShown,
+    Agrees,
+    @std.Name(text: "nothing-to-compare") NothingToCompare,
 }
 
-pub fn matched(a: Checked, b: Checked, terms: Match) -> gaiap.wire.J fails { gaiap.Refused } {
+@derive(Copy, std.Enum, gaiap.wire.Write)
+enum Book { A, B }
+
+@derive(Copy, std.Enum, gaiap.wire.Write)
+enum Found { Reference, Likeness }
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-match/1")
+struct Match.Page {
+    a: Party,
+    b: Party,
+    within_ms: u64,
+    verdict: Verdict,
+    agrees: u64,
+    differs: u64,
+    missing: u64,
+    not_shown: u64,
+    deals: Vec<Compared>,
+}
+
+@derive(gaiap.wire.Write)
+struct Party { entity: str, seal: Print, calls_the_other: str, other_entries: Vec<str>, closed_entries: u64 }
+
+@derive(gaiap.wire.Write)
+struct Compared {
+    verdict: Verdict,
+    matched_by: Option<Found>,
+    refs: Vec<str>,
+    a: Vec<str>,
+    b: Vec<str>,
+    fields: Vec<Measured>,
+    pays_fee: Payers,
+    not_shown: Vec<Gap>,
+}
+
+@derive(Copy, gaiap.wire.Write)
+struct Payers { a: bool, b: bool }
+
+@derive(gaiap.wire.Write)
+struct Gap { side: Book, @gaiap.wire.Write(flat: true) unshown: Unshown }
+
+@derive(gaiap.wire.Write)
+struct Measured {
+    field: What,
+    unit: str,
+    to: Option<str>,
+    a: Option<std.bigint.BigInt>,
+    b: Option<std.bigint.BigInt>,
+    difference: Option<std.bigint.BigInt>,
+    agrees: Option<bool>,
+}
+
+@derive(Copy)
+enum What { Of(Kind), Time, First, Last }
+
+impl gaiap.wire.Write for What {
+    fn write(own: What, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        gaiap.wire.word(mut out, match own {
+            .Of(kind) => kind.name(),
+            .Time => "time",
+            .First => "first-time",
+            .Last => "last-time",
+        })
+    }
+}
+
+impl gaiap.wire.Write for std.bigint.BigInt {
+    fn write(own: std.bigint.BigInt, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, "$own") }
+}
+
+pub fn matched(a: Checked, b: Checked, terms: Terms.Match) -> std.bytes.Bytes {
     let theirs = terms.theirs.clone() ?? b.head.entity.clone()
     let ours = terms.ours.clone() ?? a.head.entity.clone()
-    let (left, aside_a) = sides(a, theirs)?
-    let (right, aside_b) = sides(b, ours)?
+    let (left, aside_a) = a.tellings(theirs)
+    let (right, aside_b) = b.tellings(ours)
     let both = Pair { a: left, b: right, first: a.head.entity.clone(), second: b.head.entity.clone(), within: terms.within }
-    let deals = both.alike(both.by_reference())
-    let rows: Vec<gaiap.wire.J> = []
-    let counts: Map<Verdict, u64> = Map.new()
-    for deal in deals {
-        let (verdict, row) = both.compare(deal)
-        counts.insert(verdict, (counts.lookup(verdict) ?? 0) + 1)
-        rows.push(row)
-    }
-    let said = "nothing-to-compare"
-    for verdict in VERDICTS {
-        if counts.contains(verdict) {
-            said = verdict.name()
-            break
-        }
-    }
-    let out = gaiap.wire.Row {}
-    out.word("format", "gaiap-match/1")
-    out.add("a", party_page(a, theirs, aside_a))
-    out.add("b", party_page(b, ours, aside_b))
-    out.add("withinMs", count(terms.within))
-    out.word("verdict", said)
-    for (key, verdict) in [("agrees", Verdict.Agrees), ("differs", Verdict.Differs), ("missing", Verdict.Missing), ("notShown", Verdict.NotShown)] {
-        out.add(key, count(counts.lookup(verdict) ?? 0))
-    }
-    out.list("deals", rows)
-    out.done()
+    let deals: Vec<Compared> = [both.compare(deal) for deal in both.alike(both.by_reference())]
+    let worst: Verdict = .NothingToCompare
+    for deal in deals { worst = std.num.min(worst, deal.verdict) }
+    gaiap.wire.line(Match.Page {
+        a: a.party(theirs, aside_a),
+        b: b.party(ours, aside_b),
+        within_ms: terms.within,
+        verdict: worst,
+        agrees: tally(deals, .Agrees),
+        differs: tally(deals, .Differs),
+        missing: tally(deals, .Missing),
+        not_shown: tally(deals, .NotShown),
+        deals,
+    }, a.journal.kept.names)
 }
 
-priv fn Verdict.name(own: Verdict) -> str {
-    match own {
-        .Differs => "differs",
-        .Missing => "missing",
-        .NotShown => "not-shown",
-        .Agrees => "agrees",
-    }
+priv fn tally(deals: [Compared], verdict: Verdict) -> u64 { [deal.verdict for deal in deals if deal.verdict == verdict].len() }
+
+priv fn Checked.party(own: Checked, calls: str, move others: Vec<str>) -> Party {
+    Party { entity: own.head.entity.clone(), seal: own.head.number(), calls_the_other: calls.clone(), other_entries: others, closed_entries: own.head.entries - own.journal.seen.len() }
 }
 
-priv fn party_page(own: Checked, calls: str, others: [str]) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("entity", own.head.entity)
-    row.word("seal", std.enc.hex_32(own.head.number()))
-    row.word("callsTheOther", calls)
-    row.add("otherEntries", names(others))
-    row.add("closedEntries", count(own.head.entries - own.seen.len()))
-    row.done()
-}
-
-priv fn sides(own: Checked, party: str) -> (Vec<Side>, Vec<str>) fails { gaiap.Refused } {
-    let all: Vec<Side> = []
+priv fn Checked.tellings(own: Checked, party: str) -> (Vec<Telling>, Vec<str>) {
+    let all: Vec<Telling> = []
     let spots: Map<str, u64> = Map.new()
-    for seen in own.seen {
-        let side = seen.side(party)?
-        let spot = if side.corrects.is_empty() { all.len() } else { spots.lookup(side.corrects) ?? all.len() }
-        for id in side.ids { spots.insert(id.clone(), spot) }
-        if spot == all.len() { all.push(side) } else { all[spot].join(side) }
+    for seen in own.journal.seen {
+        let telling = seen.telling(party)
+        let spot = if telling.corrects is .Some(first) { spots.lookup(first) ?? all.len() } else { all.len() }
+        for id in telling.ids { spots.insert(id.clone(), spot) }
+        if spot == all.len() { all.push(telling) } else { all[spot].join(telling) }
     }
-    let out: Vec<Side> = []
+    let out: Vec<Telling> = []
     let others: Vec<str> = []
-    for side in move all {
-        side.settle()
-        if side.deal.is_empty() { others.append_move(side.ids) } else { out.push(side) }
+    for telling in move all {
+        telling.settle()
+        if telling.deal.is_empty() { others.append_move(telling.ids) } else { out.push(telling) }
     }
     (out, others)
 }
 
 priv fn Pair.by_reference(own: Pair) -> Vec<Deal> {
     let deals: Vec<Deal> = []
-    for first in [true, false] {
-        let list: [Side] = if first { own.a } else { own.b }
-        for at in 0..list.len() {
-            let deal = Deal { a: [], b: [], refs: std.BTreeSet.new() }
-            if first { deal.a.push(at) } else { deal.b.push(at) }
-            for one in list[at].refs { deal.refs.insert(one.clone()) }
-            let rest: Vec<Deal> = []
-            for old in move deals {
-                if apart_from(old.refs, deal.refs) {
-                    rest.push(old)
-                    continue
-                }
-                deal.a.append_move(old.a)
-                deal.b.append_move(old.b)
-                let refs = old.refs.to_vec_cloned()
-                for one in move refs { deal.refs.insert(one) }
-            }
-            rest.push(deal)
-            deals = rest
-        }
-    }
+    for at in 0..own.a.len() { joined(mut deals, Deal { a: [at], b: [], refs: together(own.a[at].refs) }) }
+    for at in 0..own.b.len() { joined(mut deals, Deal { a: [], b: [at], refs: together(own.b[at].refs) }) }
     for deal in mut deals {
         deal.a.sort()
         deal.b.sort()
@@ -129,14 +148,28 @@ priv fn Pair.by_reference(own: Pair) -> Vec<Deal> {
     deals
 }
 
-priv fn earliest(places: [u64]) -> u64 { if places.is_empty() { std.u64.MAX } else { places[0] } }
-
-priv fn apart_from(a: std.BTreeSet<str>, b: std.BTreeSet<str>) -> bool {
-    for one in b.to_vec_cloned() {
-        if a.contains(one) { return false }
+priv fn joined(mut deals: Vec<Deal>, move deal: Deal) {
+    let rest: Vec<Deal> = []
+    for old in move std.mem.take(mut deals) {
+        if old.refs.is_disjoint(deal.refs) { rest.push(old) } else { deal.absorb(old) }
     }
-    true
+    rest.push(deal)
+    deals = rest
 }
+
+priv fn Deal.absorb(mut own: Deal, move other: Deal) {
+    own.a.append_move(other.a)
+    own.b.append_move(other.b)
+    own.refs.append(other.refs)
+}
+
+priv fn together(refs: [str]) -> Set<str> {
+    let out: Set<str> = Set.new()
+    for one in refs { out.insert(one.clone()) }
+    out
+}
+
+priv fn earliest(places: [u64]) -> u64 { if places.is_empty() { std.u64.MAX } else { places[0] } }
 
 priv fn Pair.alike(own: Pair, move deals: Vec<Deal>) -> Vec<Deal> {
     let found: Vec<(u64, u64, u64)> = []
@@ -144,7 +177,7 @@ priv fn Pair.alike(own: Pair, move deals: Vec<Deal>) -> Vec<Deal> {
         if deals[x].a.len() != 1 || !deals[x].b.is_empty() { continue }
         for y in 0..deals.len() {
             if deals[y].b.len() != 1 || !deals[y].a.is_empty() { continue }
-            if own.likeness(own.a[deals[x].a[0]], own.b[deals[y].b[0]]) is .Some(gap) { found.push((gap, x, y)) }
+            if own.a[deals[x].a[0]].gap(own.b[deals[y].b[0]], own.within) is .Some(gap) { found.push((gap, x, y)) }
         }
     }
     found.sort()
@@ -153,160 +186,127 @@ priv fn Pair.alike(own: Pair, move deals: Vec<Deal>) -> Vec<Deal> {
         if gone.contains(x) || gone.contains(y) { continue }
         gone.insert(x)
         gone.insert(y)
-        deals[x].b = std.mem.take(mut deals[y].b)
-        let refs = deals[y].refs.to_vec_cloned()
-        for one in move refs { deals[x].refs.insert(one) }
+        let other = std.mem.replace(mut deals[y], Deal { a: [], b: [], refs: Set.new() })
+        deals[x].absorb(other)
     }
     deals.retain({ deal => !deal.a.is_empty() || !deal.b.is_empty() })
     deals
 }
 
-priv fn Pair.likeness(own: Pair, a: Side, b: Side) -> Option<u64> {
-    let .Some(x) = a.time else { return .None }
-    let .Some(y) = b.time else { return .None }
-    let gap = distance(x, y)
-    let elsewhere = a.place != b.place && !a.place.is_empty() && !b.place.is_empty()
-    if gap > own.within || elsewhere { return .None }
-    let (left, right) = (a.things(), b.things())
-    if left.len() != right.len() { return .None }
-    for at in 0..left.len() {
-        if left[at].0 != right[at].0 || left[at].1 != right[at].1.neg() { return .None }
-    }
+priv fn Telling.gap(own: Telling, other: Telling, within: u64) -> Option<u64> {
+    let gap = apart(own.time?, other.time?)
+    let elsewhere = own.place != other.place && own.place.is_some() && other.place.is_some()
+    let (left, right) = (own.things(), other.things())
+    if gap > within || elsewhere || left.len() != right.len() { return .None }
+    for at in 0..left.len() { if left[at].0 != right[at].0 || left[at].1 != right[at].1.neg() { return .None } }
     .Some(gap)
 }
 
-priv fn distance(x: u64, y: u64) -> u64 { if x < y { y - x } else { x - y } }
-
-priv fn Side.things(own: Side) -> Vec<(Thing, std.bigint.BigInt)> {
-    let all = own.deal.sums.entries_cloned()
-    let goods: Vec<(Thing, std.bigint.BigInt)> = []
-    for row in all {
-        if row.0.kind == .Goods || row.0.kind == .Custody { goods.push(row.clone()) }
-    }
-    if goods.is_empty() { all } else { goods }
+priv fn Telling.things(own: Telling) -> Vec<(Thing, std.bigint.BigInt)> {
+    let all = own.deal.sums.entries()
+    all.sort()
+    if all.any({ row => row.0.kind is .Goods | .Custody }) { all.retain({ row => row.0.kind is .Goods | .Custody }) }
+    all
 }
 
-priv fn gross(list: [Side], places: [u64], to_a: bool) -> std.BTreeMap<Flow, std.bigint.BigInt> {
-    let out: std.BTreeMap<Flow, std.bigint.BigInt> = std.BTreeMap.new()
+priv fn gross(list: [Telling], places: [u64], to_a: bool) -> Map<Flow, std.bigint.BigInt> {
+    let out: Map<Flow, std.bigint.BigInt> = Map.new()
     for at in places {
-        let sums = list[at].deal.sums.entries_cloned()
-        for (thing, sum) in move sums {
-            let key = Flow { to_a: sum.is_pos() == to_a, thing }
-            let old = out.get_cloned(key) ?? std.bigint.BigInt.zero()
-            out.insert(key, old.add(sum.abs()))
-        }
+        for (thing, sum) in move list[at].deal.sums.entries() { gaiap.gather(mut out, Flow { to_a: sum.is_pos() == to_a, thing }, sum.abs()) }
     }
     out
 }
 
-priv fn edge(list: [Side], places: [u64], last: bool) -> Option<u64> {
+priv fn edge(list: [Telling], places: [u64], last: bool) -> Option<u64> {
     let found: Option<u64> = .None
     for at in places {
-        let .Some(time) = list[at].time else { return .None }
+        let time = list[at].time?
         let old = found ?? time
         found = .Some(if last { std.num.max(old, time) } else { std.num.min(old, time) })
     }
     found
 }
 
-priv fn Pair.compare(own: Pair, deal: Deal) -> (Verdict, gaiap.wire.J) {
+priv fn Pair.compare(own: Pair, deal: Deal) -> Compared {
     let one = deal.a.is_empty() || deal.b.is_empty()
     let hidden: Set<Kind> = Set.new()
-    let gaps: Vec<gaiap.wire.J> = []
-    for (side, first) in [("a", true), ("b", false)] {
-        let list: [Side] = if first { own.a } else { own.b }
-        let places: [u64] = if first { deal.a } else { deal.b }
-        for at in places {
-            for gap in list[at].deal.unshown {
-                gaps.push(gap.page(side))
-                for kind in gap.kinds { hidden.insert(kind) }
-            }
+    let gaps = hidden_in(own.a, deal.a, .A, mut hidden)
+    gaps.append_move(hidden_in(own.b, deal.b, .B, mut hidden))
+    let fields = own.amounts(deal, hidden)
+    if !one { fields.append_move(own.times(deal)) }
+    let differs = fields.any({ row => row.agrees == .Some(false) })
+    let (seen_a, seen_b) = (refs_of(own.a, deal.a), refs_of(own.b, deal.b))
+    let shared = seen_a.intersection(seen_b)
+    let refs = if shared.is_empty() { deal.refs.items() } else { shared.items() }
+    refs.sort()
+    Compared {
+        verdict: if one { .Missing } else if differs { .Differs } else if !gaps.is_empty() { .NotShown } else { .Agrees },
+        matched_by: if one { .None } else if shared.is_empty() { .Some(.Likeness) } else { .Some(.Reference) },
+        refs,
+        a: ids_of(own.a, deal.a),
+        b: ids_of(own.b, deal.b),
+        fields,
+        pays_fee: Payers { a: deal.a.any({ at => own.a[at].pays }), b: deal.b.any({ at => own.b[at].pays }) },
+        not_shown: gaps,
+    }
+}
+
+priv fn hidden_in(list: [Telling], places: [u64], side: Book, mut hidden: Set<Kind>) -> Vec<Gap> {
+    let out: Vec<Gap> = []
+    for at in places {
+        for gap in list[at].deal.hidden {
+            for kind in gap.kinds { hidden.insert(kind) }
+            out.push(Gap { side, unshown: gap.unshown.clone() })
         }
     }
+    out
+}
+
+priv fn Pair.amounts(own: Pair, deal: Deal, hidden: Set<Kind>) -> Vec<Measured> {
     let (left, right) = (gross(own.a, deal.a, true), gross(own.b, deal.b, false))
-    let flows: std.BTreeSet<Flow> = std.BTreeSet.new()
-    for keys in [left.keys_cloned(), right.keys_cloned()] {
-        for key in keys { flows.insert(key.clone()) }
-    }
-    let fields: Vec<gaiap.wire.J> = []
-    let differs = false
-    for flow in flows.to_vec_cloned() {
-        let x = left.get_cloned(flow) ?? std.bigint.BigInt.zero()
-        let y = right.get_cloned(flow) ?? std.bigint.BigInt.zero()
-        let open = hidden.contains(flow.thing.kind)
-        differs = differs || (!open && x != y)
-        let row = gaiap.wire.Row {}
-        row.word("field", flow.thing.kind.name())
-        row.word("unit", flow.thing.unit)
-        row.word("to", if flow.to_a { own.first } else { own.second })
-        row.add("a", unless(deal.a.is_empty(), "$x"))
-        row.add("b", unless(deal.b.is_empty(), "$y"))
-        row.add("difference", unless(one, "${x.sub(y)}"))
-        row.add("agrees", if open || one { gaiap.wire.J.Null } else { gaiap.wire.J.Bool(x == y) })
-        fields.push(row.done())
-    }
-    let single = deal.a.len() == 1 && deal.b.len() == 1
-    for last in [false, true] {
-        if one || (last && single) { continue }
-        let (x, y) = (edge(own.a, deal.a, last), edge(own.b, deal.b, last))
-        let gap: Option<u64> = .None
-        if x is .Some(left) && y is .Some(right) { gap = .Some(distance(left, right)) }
-        let fits = gap is .Some(size) && size <= own.within
-        differs = differs || !fits
-        let row = gaiap.wire.Row {}
-        row.word("field", if single { "time" } else if last { "last-time" } else { "first-time" })
-        row.word("unit", "ms")
-        row.add("to", .Null)
-        row.clock("a", x)
-        row.clock("b", y)
-        row.clock("difference", gap)
-        row.flag("agrees", fits)
-        fields.push(row.done())
-    }
-    let verdict: Verdict = if one { .Missing } else if differs { .Differs } else if !gaps.is_empty() { .NotShown } else { .Agrees }
-    let (seen_a, seen_b) = (refs_of(own.a, deal.a), refs_of(own.b, deal.b))
-    let shared: Vec<str> = []
-    let texts = seen_a.to_vec_cloned()
-    for text in move texts {
-        if seen_b.contains(text) { shared.push(text) }
-    }
-    let by: Option<str> = if one { .None } else { .Some(if shared.is_empty() { "likeness" } else { "reference" }) }
-    let pays = gaiap.wire.Row {}
-    pays.flag("a", pays_fee(own.a, deal.a))
-    pays.flag("b", pays_fee(own.b, deal.b))
-    let row = gaiap.wire.Row {}
-    row.word("verdict", verdict.name())
-    row.add("matchedBy", maybe_text(by))
-    row.add("refs", names(if shared.is_empty() { deal.refs.to_vec_cloned() } else { shared }))
-    row.add("a", names(ids_of(own.a, deal.a)))
-    row.add("b", names(ids_of(own.b, deal.b)))
-    row.list("fields", fields)
-    row.add("paysFee", pays.done())
-    row.list("notShown", gaps)
-    (verdict, row.done())
-}
-
-priv fn unless(absent: bool, text: str) -> gaiap.wire.J { if absent { .Null } else { .Str(text.clone()) } }
-
-priv fn refs_of(list: [Side], places: [u64]) -> std.BTreeSet<str> {
-    let out: std.BTreeSet<str> = std.BTreeSet.new()
-    for at in places {
-        for text in list[at].refs { out.insert(text.clone()) }
+    let flows = left.keys()
+    flows.append_move([flow.clone() for flow in right.keys_view() if !left.contains(flow)])
+    flows.sort()
+    let out: Vec<Measured> = []
+    for flow in flows {
+        let a: Option<std.bigint.BigInt> = if deal.a.is_empty() { .None } else { .Some(left.lookup(flow) ?? std.bigint.BigInt.zero()) }
+        let b: Option<std.bigint.BigInt> = if deal.b.is_empty() { .None } else { .Some(right.lookup(flow) ?? std.bigint.BigInt.zero()) }
+        let gap = difference(a, b)
+        let agrees: Option<bool> = if hidden.contains(flow.thing.kind) { .None } else if gap is .Some(gap) { .Some(gap.is_zero()) } else { .None }
+        out.push(Measured { field: .Of(flow.thing.kind), unit: flow.thing.unit.clone(), to: .Some(if flow.to_a { own.first.clone() } else { own.second.clone() }), a, b, difference: gap, agrees })
     }
     out
 }
 
-priv fn ids_of(list: [Side], places: [u64]) -> Vec<str> {
+priv fn difference(a: Option<std.bigint.BigInt>, b: Option<std.bigint.BigInt>) -> Option<std.bigint.BigInt> {
+    let .Some(x) = a else { return .None }
+    let .Some(y) = b else { return .None }
+    .Some(x.sub(y))
+}
+
+priv fn Pair.times(own: Pair, deal: Deal) -> Vec<Measured> {
+    if deal.a.len() == 1 && deal.b.len() == 1 { return [own.time(deal, .Time, false)] }
+    [own.time(deal, .First, false), own.time(deal, .Last, true)]
+}
+
+priv fn Pair.time(own: Pair, deal: Deal, move field: What, last: bool) -> Measured {
+    let (a, b) = (edge(own.a, deal.a, last), edge(own.b, deal.b, last))
+    let gap: Option<u64> = if a is .Some(x) && b is .Some(y) { .Some(apart(x, y)) } else { .None }
+    Measured { field, unit: "ms", to: .None, a: whole(a), b: whole(b), difference: whole(gap), agrees: .Some(gap is .Some(size) && size <= own.within) }
+}
+
+priv fn apart(x: u64, y: u64) -> u64 { if x < y { y - x } else { x - y } }
+
+priv fn whole(value: Option<u64>) -> Option<std.bigint.BigInt> { .Some(std.bigint.BigInt.from_u64(value?)) }
+
+priv fn refs_of(list: [Telling], places: [u64]) -> Set<str> {
+    let out: Set<str> = Set.new()
+    for at in places { out.append(together(list[at].refs)) }
+    out
+}
+
+priv fn ids_of(list: [Telling], places: [u64]) -> Vec<str> {
     let out: Vec<str> = []
-    for at in places {
-        for id in list[at].ids { out.push(id.clone()) }
-    }
+    for at in places { out.append_cloned(list[at].ids) }
     out
-}
-
-priv fn pays_fee(list: [Side], places: [u64]) -> bool {
-    for at in places {
-        if list[at].pays { return true }
-    }
-    false
 }

@@ -4,16 +4,16 @@ const UNSHOWN: str = "a message names a sum that no reading shows"
 
 struct Claim { teller: u64, late: bool, from: i64, until: i64, flows: Vec<Flow> }
 
-pub struct Doubt { pub what: str, pub fact: u64, pub spot: Spot, pub unit: gaiap.ledger.Sym, pub amount: i64 }
+pub struct Doubt { pub what: str, pub fact: u64, pub spot: Spot, pub unit: gaiap.Sym, pub amount: i64 }
 
 @derive(Copy)
-pub struct Passing { pub spot: Spot, pub unit: gaiap.ledger.Sym, pub from: i64, pub to: i64 }
+pub struct Passing { pub spot: Spot, pub unit: gaiap.Sym, pub from: i64, pub to: i64 }
 
 @derive(Copy, Eq, Hash)
-struct Subject { party: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, word: Word }
+struct Subject { party: gaiap.Sym, unit: gaiap.Sym, word: Word }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Slot { pub spot: Spot, pub unit: gaiap.ledger.Sym }
+pub struct Slot { pub spot: Spot, pub unit: gaiap.Sym }
 
 @derive(Copy, Eq, Ord)
 struct Match { elsewhere: bool, partial: bool, at: u64 }
@@ -22,13 +22,13 @@ pub struct Tale {
     pub facts: Facts,
     pub flows: Vec<Vec<Flow>>,
     pub rests: Vec<Vec<u64>>,
-    pub named: Vec<gaiap.ledger.Sym> = [],
+    pub named: Vec<gaiap.Sym> = [],
     pub lost: Vec<bool> = [],
-    pub deals: Vec<gaiap.ledger.Sym> = [gaiap.ledger.NONE],
+    pub deals: Vec<gaiap.Sym> = [gaiap.NONE],
     pub passing: Vec<Passing> = [],
     pub doubts: Vec<Doubt> = [],
     priv numbers: Map<Subject, u64> = Map.new(),
-    priv by: Map<gaiap.ledger.Sym, Vec<u64>> = Map.new(),
+    priv by: Map<gaiap.Sym, Vec<u64>> = Map.new(),
 }
 
 pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gaiap.Refused } {
@@ -36,7 +36,7 @@ pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gai
     let tale = Tale { facts, flows: [], rests: Vec.filled(count, []) }
     let ear = Ear { offers: Map.new(), asked: Map.new(), claims: [] }
     for at in 0..count {
-        let told = told_by(rows, tale.facts.all[at])?
+        let told = told_by(rows, tale.facts.all[at], mut d.names)?
         tale.flows.push(paired(mut d, tale.facts.all[at], told))
         tale.by.push_entry(tale.facts.all[at].pilot, at)
         tale.lost.push(told.lost)
@@ -46,17 +46,17 @@ pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gai
     tale
 }
 
-pub fn Tale.class(own: Tale, pilot: gaiap.ledger.Sym, from: u64) -> gaiap.ledger.Sym {
-    let .Some(all) = own.by.get_view(pilot) else { return NONE }
+pub fn Tale.class(own: Tale, pilot: gaiap.Sym, from: u64) -> gaiap.Sym {
+    let .Some(all) = own.by.get_view(pilot) else { return gaiap.NONE }
     for at in all.view_of() {
         if at < from { continue }
         let class = own.facts.all[at].class
         if !class.is_none() { return class }
     }
-    NONE
+    gaiap.NONE
 }
 
-pub fn Tale.deal(mut own: Tale, party: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, word: Word) -> u64 {
+pub fn Tale.deal(mut own: Tale, party: gaiap.Sym, unit: gaiap.Sym, word: Word) -> u64 {
     own.deals.push(party)
     let at = own.numbers.ensure(Subject { party, unit, word }, own.deals.len() - 1)
     own.numbers.values_view()[at]

@@ -1,0 +1,21 @@
+namespace gaiap.calls
+
+pub fn answers(text: str) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let doc = std.json.Doc.new()
+    gaiap.wire.load(mut doc, text)?
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for row in items(doc.root())? {
+        if out.len() > 1 { out.push_byte(',') }
+        out.push_bytes(answer(row)?.view_of())
+    }
+    out.push_str("]\n")
+    out
+}
+
+priv fn answer(row: std.json.DocNode) -> std.bytes.Bytes fails { gaiap.Refused } {
+    gaiap.require(row.is_array() && row.len() > 0, "A call needs a name")?
+    let args = Args { row }
+    let name = items(row)?[0].as_str() ?? fail gaiap.refuse("A call needs a name")
+    sums(name, args)? ?? laws(name, args)? ?? trees(name, args)? ?? fail gaiap.refuse("No call $name with ${args.count()} arguments")
+}

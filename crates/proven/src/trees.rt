@@ -1,0 +1,84 @@
+use digest::draw::{draw, sample};
+use digest::sha256::sha256;
+use digest::tree::{Node, Opened, ahead, grow, rebuild, root};
+use wire::{J, R, s};
+use crate::read::{maybe, natural, naturals, shown, whole, wide};
+
+const DIGITS: &[u8; 16] = b"0123456789abcdef";
+
+pub fn answer(name: &str, args: &[J]) -> R<Option<J>> {
+    match (name, args.len()) {
+        ("sha256", 1) => Ok(Some(s(&hex(&sha256(args[0].text()?.as_bytes()))))),
+        ("root", 1) => Ok(Some(maybe(root(&nodes(&args[0])?).map(|top| told(&top))))),
+        ("rebuild", 3) => {
+            let (count, open, shut) = (whole(&args[0])? as usize, opened(&args[1])?, nodes(&args[2])?);
+            let (Some(top), Some(before)) = (rebuild(count, &open, &shut), ahead(count, &open, &shut)) else { return Ok(Some(J::Null)) };
+            Ok(Some(J::Arr(vec![told(&top), J::Arr(before.iter().map(|sums| J::Arr(sums.iter().map(|sum| shown(*sum)).collect())).collect())])))
+        }
+        ("grow", 3) => {
+            let both = grow(whole(&args[0])? as usize, whole(&args[1])? as usize, &nodes(&args[2])?);
+            Ok(Some(maybe(both.map(|(before, after)| J::Arr(vec![told(&before), told(&after)])))))
+        }
+        ("sample", 5) => {
+            let size = sample(whole(&args[0])?, whole(&args[1])?, whole(&args[2])?, whole(&args[3])?, whole(&args[4])?);
+            Ok(Some(maybe(size.map(natural))))
+        }
+        ("draw", 4) => Ok(Some(maybe(draw(&hash(&args[0])?, &hash(&args[1])?, whole(&args[2])?, whole(&args[3])?).map(naturals)))),
+        _ => Ok(None),
+    }
+}
+
+fn opened(value: &J) -> R<Vec<Opened>> {
+    let mut all = Vec::new();
+    for row in value.list()? {
+        let row = row.list()?;
+        if row.len() != 2 { return Err("An opened leaf is a place and a node".to_string()); }
+        all.push(Opened { at: whole(&row[0])? as usize, node: node(&row[1])? });
+    }
+    Ok(all)
+}
+
+fn nodes(value: &J) -> R<Vec<Node>> {
+    let mut all = Vec::new();
+    for row in value.list()? { all.push(node(row)?); }
+    Ok(all)
+}
+
+fn node(value: &J) -> R<Node> {
+    let row = value.list()?;
+    if row.len() != 6 { return Err("A node is a hash and five sums".to_string()); }
+    let mut sums = [0u128; 5];
+    for i in 0..5 { sums[i] = wide(&row[i + 1])?; }
+    Ok(Node { hash: hash(&row[0])?, sums })
+}
+
+fn told(node: &Node) -> J {
+    let mut row = vec![s(&hex(&node.hash))];
+    for sum in node.sums { row.push(shown(sum)); }
+    J::Arr(row)
+}
+
+fn hash(value: &J) -> R<[u8; 32]> {
+    let raw = value.text()?.as_bytes();
+    if raw.len() != 64 { return Err("Expected 64 hex digits".to_string()); }
+    let mut out = [0u8; 32];
+    for i in 0..32 { out[i] = 16 * digit(raw[2 * i])? + digit(raw[2 * i + 1])?; }
+    Ok(out)
+}
+
+fn digit(c: u8) -> R<u8> {
+    match c {
+        b'0'..=b'9' => Ok(c - b'0'),
+        b'a'..=b'f' => Ok(c - b'a' + 10),
+        _ => Err("Expected a hex digit".to_string()),
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for b in bytes {
+        out.push(DIGITS[(*b >> 4) as usize] as char);
+        out.push(DIGITS[(*b & 15) as usize] as char);
+    }
+    out
+}

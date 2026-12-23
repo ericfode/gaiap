@@ -1,84 +1,68 @@
 namespace gaiap.close
 
-const PAID_IN: u64 = 0
-const TAKEN_OUT: u64 = 1
-const FOR_WORK: u64 = 2
-const OWED: u64 = 3
-
-struct Member {
-    name: gaiap.ledger.Sym,
-    credits: Vec<i64> = Vec.filled(4, 0i64),
-    holds: Option<i64>,
-    worked: i64 = 0,
-    spent: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new(),
-    trail: Trail = Trail {},
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Member {
+    @gaiap.wire.Write(omit: true) pub member: gaiap.Sym,
+    @gaiap.wire.Write(flat: true) pub credits: Dealings,
+    pub holds: Option<i64>,
+    pub worked: i64,
+    pub spent: Map<gaiap.ledger.Unit, i64>,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
 }
 
-priv fn tie(f: Frame, cell: u64) -> Option<u64> {
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Dealings { pub paid_in: i64 = 0, pub taken_out: i64 = 0, pub paid_for_work: i64 = 0, pub owed: i64 = 0 }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Shared {
+    @gaiap.wire.Write(flat: true) pub credits: Dealings,
+    @gaiap.wire.Write(omit: true) pub holds: Option<i64>,
+    pub worked: i64,
+}
+
+struct Seen { credits: Dealings = Dealings {}, holds: Option<i64>, worked: i64 = 0, spent: Map<gaiap.ledger.Unit, i64> = Map.new(), trail: Trail = Trail {} }
+
+priv fn deal(f: Frame, now: View, cell: u64) -> Option<Dealings> {
     match f.code(cell) {
-        "equity:contributed" => .Some(PAID_IN),
-        "equity:distributed" => .Some(TAKEN_OUT),
-        "expense:labor" => .Some(FOR_WORK),
-        _ => if f.element(cell) == .Liability || (claim_kind(f, cell) ?? "") == OURS { .Some(OWED) } else { .None },
+        .EquityContributed => .Some(Dealings { paid_in: -now.turnover(cell) }),
+        .EquityDistributed => .Some(Dealings { taken_out: now.turnover(cell) }),
+        .ExpenseLabor => .Some(Dealings { paid_for_work: now.turnover(cell) }),
+        _ => if f.element(cell) == .Liability || claim_kind(f, cell) == .Some(.OwedToUs) { .Some(Dealings { owed: -now.closing(cell) }) } else { .None },
     }
 }
 
-pub fn members(f: Frame, now: View, places: Cut) -> gaiap.wire.J {
-    let members: Vec<Member> = []
+pub fn members(f: Frame, now: View, places: Cut) -> List<Member, Shared> {
+    let own: Map<gaiap.Sym, Seen> = Map.new()
     for party in f.p.parties {
-        if party.kind != "member" { continue }
         let name = f.find(party.id)
-        members.push(Member { name, holds: places.kept_by(f, name) })
+        if party.kind == .Member { own.insert(name, Seen { holds: places.kept_by(f, name) }) }
     }
-    members.sort_by_key({ own => own.name })
-    let index: Map<gaiap.ledger.Sym, u64> = Map.new()
-    for at in 0..members.len() { index.insert(members[at].name, at) }
-    let ties: Vec<Option<u64>> = [tie(f, cell) for cell in 0..f.cells()]
+    let deals = [deal(f, now, cell) for cell in 0..f.cells()]
     for cell in 0..f.cells() {
-        let turnover = now.turnover(cell)
-        if ties[cell] is .Some(tie) && index.lookup(f.at(cell).party) is .Some(own) {
-            members[own].credits[tie] += if tie == OWED { -now.closing(cell) } else if tie == PAID_IN { -turnover } else { turnover }
-        }
-        let .Some(own) = index.lookup(f.at(cell).actor) else { continue }
-        let line = f.line(cell)
-        if line == "working" || line == "travelling" { members[own].worked += turnover }
-        let unit = f.j.cells[cell].unit
-        if f.code(cell) == "operator:spent" && turnover != 0 { members[own].spent.insert(unit, (members[own].spent.get_cloned(unit) ?? 0) + turnover) }
+        if deals[cell] is .Some(deal) { own.modify(f.at(cell).party) { seen => seen.credits.absorb(deal) } }
+        own.modify(f.at(cell).actor) { seen => seen.act(f, now, cell) }
     }
     for at in 0..f.len() {
         if !now.during(at) { continue }
-        for end in f.ends(at) {
-            if ties[end.cell].is_none() { continue }
-            if index.lookup(f.at(end.cell).party) is .Some(own) { members[own].trail.add(at, end.delta, f.refs) }
-        }
+        for end in f.ends(at) { if deals[end.cell].is_some() { own.modify(f.at(end.cell).party) { seen => seen.trail.add(at, end.delta, f.refs) } } }
     }
-    let rows: Vec<Weighed> = []
-    for own in members {
-        let major = own.weight()
-        if major == 0 && own.worked == 0 && own.spent.is_empty() { continue }
-        rows.push(Weighed { major, minor: own.worked.abs(), row: own.show(f) })
+    let rows: Vec<Member> = []
+    for (member, seen) in move gaiap.sorted(own).into_entries() {
+        let row = Member { member, credits: seen.credits, holds: seen.holds, worked: seen.worked, spent: gaiap.sorted(seen.spent), backing: seen.trail.backing(f) }
+        if row.weight().major != 0 || row.worked != 0 || !row.spent.is_empty() { rows.push(row) }
     }
-    heaviest(rows, f.rows, ["paidIn", "takenOut", "paidForWork", "owed", "holds", "worked"])
+    List { rows }
 }
 
-priv fn Member.weight(own: Member) -> i64 {
-    let sum = (own.holds ?? 0).abs()
-    for credits in own.credits { sum += credits.abs() }
-    sum
+priv fn Seen.act(mut own: Seen, f: Frame, now: View, cell: u64) {
+    let turnover = now.turnover(cell)
+    if f.line(cell) is .Working | .Travelling { own.worked += turnover }
+    if f.code(cell) == .OperatorSpent && turnover != 0 { gaiap.gather(mut own.spent, f.unit(cell), turnover) }
 }
 
-priv fn Member.show(own: Member, f: Frame) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.given("member", f.text(own.name))
-    row.sum("paidIn", own.credits[PAID_IN])
-    row.sum("takenOut", own.credits[TAKEN_OUT])
-    row.sum("paidForWork", own.credits[FOR_WORK])
-    row.sum("owed", own.credits[OWED])
-    row.known("holds", own.holds)
-    row.sum("worked", own.worked)
-    let spent = gaiap.wire.Row {}
-    for (unit, amount) in own.spent.entries_cloned() { spent.sum(f.text(unit), amount) }
-    row.add("spent", spent.done())
-    own.trail.show(f, mut row)
-    row.done()
+pub fn Member.weight(own: Member) -> Weight {
+    let credits = own.credits
+    Weight { major: (own.holds ?? 0).abs() + credits.paid_in.abs() + credits.taken_out.abs() + credits.paid_for_work.abs() + credits.owed.abs(), minor: own.worked.abs() }
 }
+
+pub fn Member.sums(own: Member) -> Shared { Shared { credits: own.credits, holds: own.holds, worked: own.worked } }

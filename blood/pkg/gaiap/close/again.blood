@@ -1,0 +1,28 @@
+namespace gaiap.close
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-check/1")
+pub struct Verdict {
+    pub statement: str,
+    pub entity: str,
+    pub holds: bool,
+    pub says: gaiap.policy.Books,
+    pub status: gaiap.policy.Books,
+    pub checks: Vec<Check>,
+    pub journal: Vec<Rule>,
+}
+
+pub fn again(doc: Statement, names: gaiap.Names, move print: str) -> Verdict fails { gaiap.Refused } {
+    let checks = audit(doc, names)?
+    let holds = checks.all({ check => check.holds }) && doc.checks.all({ check => check.holds })
+    let status: gaiap.policy.Books = if holds && doc.trust.is_small() { .Sound } else { .Unsure }
+    Verdict {
+        statement: print,
+        entity: doc.entity.clone(),
+        holds: holds && doc.status == status && doc.trust.status == status && doc.result.status == status,
+        says: doc.status,
+        status,
+        journal: [told.id for told in doc.checks if !checks.any({ check => check.id == told.id })],
+        checks,
+    }
+}

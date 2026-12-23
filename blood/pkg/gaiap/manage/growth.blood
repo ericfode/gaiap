@@ -2,80 +2,38 @@ namespace gaiap.manage
 
 const PARTS: i64 = 10_000
 const TURNS: u64 = 8
-const SHOWN: [str; 4] = ["turns", "loops", "target", "lots"]
 
-pub struct Blank { pub says: str, pub worth: i64, pub place: str, pub item: str }
+pub struct Blank { pub says: str, pub worth: i64, pub spot: gaiap.Spot }
 
-struct Cause { path: str, up: str, down: str }
+struct Cause { amount: i64, up: str, down: str }
 
-pub fn cut(move wheel: gaiap.wire.J) -> gaiap.wire.J {
-    let .Obj(fields) = move wheel else { return .Null }
-    let out: Vec<(str, gaiap.wire.J)> = []
-    for (name, value) in move fields {
-        if !gaiap.wire.among(SHOWN, name) { continue }
-        if name == "turns" {
-            let turns = listing(value)
-            let first = std.num.max(turns.len(), TURNS) - TURNS
-            out.push((name, .Arr([turns[at].clone() for at in first..turns.len()])))
-        } else {
-            out.push((name, value))
-        }
-    }
-    .Obj(out)
+pub fn latest(move wheel: gaiap.wheel.Wheel) -> gaiap.wheel.Wheel {
+    wheel.turns.reverse()
+    wheel.turns.truncate(TURNS)
+    wheel.turns.reverse()
+    wheel
 }
 
-pub fn last(wheel: gaiap.wire.J) -> Option<gaiap.wire.J> {
-    let turns = rows(wheel, "turns")
-    if turns.is_empty() { .None } else { .Some(turns[turns.len() - 1].clone()) }
-}
-
-pub fn found(row: gaiap.wire.J, path: str) -> gaiap.wire.J {
-    let at = row.clone()
-    for name in path.split(".") {
-        let next: gaiap.wire.J = if at.get(name) is .Some(value) { value.to_owned() } else { .Null }
-        at = next
-    }
-    at
-}
-
-pub fn word(row: gaiap.wire.J, path: str) -> str { if found(row, path) is .Str(text) { text.clone() } else { "" } }
-
-pub fn number(row: gaiap.wire.J, path: str) -> Option<i64> {
-    let text = word(row, path)
-    if text.is_empty() { return .None }
-    let value = text.parse_i64() catch { std.Malformed => return .None, std.Overflow => return .None }
-    .Some(value)
-}
-
-pub fn rows(row: gaiap.wire.J, path: str) -> Vec<gaiap.wire.J> { listing(found(row, path)) }
-
-pub fn told(wheel: gaiap.wire.J, turn: str) -> Vec<str> {
-    let .Some(now) = last(wheel) else { return [] }
-    let left = number(now, "left") ?? 0
-    let first = "${verdict(wheel, now, turn)} "
-    if left == 0 { first.push("Nothing was left over") } else if left > 0 { first.push("${credits(left)} was left over") } else { first.push("Nothing was left over, and ${credits(-left)} was missing") }
+pub fn told(f: Facts, wheel: gaiap.wheel.Wheel) -> Vec<str> {
+    let now = wheel.now()
+    let turn = f.turn()
+    let first = "${verdict(f, wheel)} "
+    if now.left == 0 { first.push("Nothing was left over") } else if now.left > 0 { first.push("${credits(now.left)} was left over") } else { first.push("Nothing was left over, and ${credits(-now.left)} was missing") }
     first.push(change(now, turn))
     let second: Vec<str> = []
-    if added(now) is .Some(text) { second.push(text) }
-    if number(now, "payback") is .Some(parts) { second.push("What you added the $turn before pays itself back in ${tenths(parts)} ${turn}s.") }
-    if holds(found(now, "holdsBack")) is .Some(text) { second.push(text) }
+    if added(f, now.put_in) is .Some(text) { second.push(text) }
+    if now.payback is .Some(parts) { second.push("What you added the $turn before pays itself back in ${tenths(parts)} ${turn}s.") }
+    if now.holds_back is .Some(hold) { second.push(holds(f, hold)) }
     let texts: Vec<str> = [first]
     if !second.is_empty() { texts.push(std.text.join(second, " ")) }
-    if aim(wheel, turn, left) is .Some(text) { texts.push(text) }
+    if wheel.target is .Some(target) { texts.push(aim(target, turn, now.left)) }
     texts
 }
 
-pub fn blank(wheel: gaiap.wire.J, turn: str) -> Vec<Blank> {
-    let out: Vec<Blank> = []
-    let .Some(now) = last(wheel) else { return out }
-    if word(now, "reason") != "price" { return out }
-    for row in rows(now, "missing") {
-        let item = word(row, "item")
-        let place = word(row, "place")
-        let verb = if word(row, "side") == "bid" { "brought" } else { "cost" }
-        out.push(Blank { says: "what ${many(item, 2)} $verb ${at(place)} the $turn before", worth: (number(row, "amount") ?? 0).abs(), place, item })
-    }
-    out
+pub fn blank(f: Facts, wheel: gaiap.wheel.Wheel) -> Vec<Blank> {
+    let now = wheel.now()
+    if now.reason != .Price { return [] }
+    [unpriced(f, row) for row in now.missing]
 }
 
 pub fn tenths(parts: i64) -> str {
@@ -83,152 +41,145 @@ pub fn tenths(parts: i64) -> str {
     "${units(tenths / 10)}.${tenths % 10}"
 }
 
-priv fn listing(value: gaiap.wire.J) -> Vec<gaiap.wire.J> { if value is .Arr(rows) { rows.clone() } else { [] } }
+priv fn unpriced(f: Facts, row: gaiap.wheel.Unpriced) -> Blank {
+    let (item, place) = (f.text(row.item), f.text(row.place))
+    let verb = if row.side == .Bid { "brought" } else { "cost" }
+    Blank { says: "what ${many(item, 2)} $verb ${at(place)} the ${f.turn()} before", worth: row.amount.abs(), spot: gaiap.Spot { item: row.item, place: row.place } }
+}
 
-priv fn verdict(wheel: gaiap.wire.J, now: gaiap.wire.J, turn: str) -> str {
-    let why = word(now, "reason")
-    let because = match why {
-        "idle" => ": what you added has no work",
-        "stock" => ": it eats up your stock",
-        "losses" => ": you lost more",
-        "costs" => ": it costs more than it brings in",
+priv fn verdict(f: Facts, wheel: gaiap.wheel.Wheel) -> str {
+    let now = wheel.now()
+    let because = match now.reason {
+        .Idle => ": what you added has no work",
+        .Stock => ": it eats up your stock",
+        .Losses => ": you lost more",
+        .Costs => ": it costs more than it brings in",
         _ => "",
     }
-    match word(now, "verdict") {
-        "turns" => "Yes.",
-        "pushed" => {
-            let from = match why {
-                "outside" => "money from outside",
-                "once" => "money that comes once",
+    match now.verdict {
+        .Turns => "Yes.",
+        .Pushed => {
+            let from = match now.reason {
+                .Outside => "money from outside",
+                .Once => "money that comes once",
                 _ => "your savings",
             }
             "Only with $from."
         }
-        "lifted" if why == "idle" => "Not yet$because.",
-        "lifted" => {
-            let from = match why {
-                "prices" => "better prices",
-                "losses" => "losses that did not come again",
+        .Lifted if now.reason == .Idle => "Not yet$because.",
+        .Lifted => {
+            let from = match now.reason {
+                .Prices => "better prices",
+                .Losses => "losses that did not come again",
                 _ => "a service you owe and did not give",
             }
             "Not yet. The rise came from $from."
         }
-        "stands" => "No, it stands still$because.",
-        "slows" => "No, it slows down$because.",
-        "runs down" => "No, it runs down$because.",
-        _ if why == "first" => "Nobody can say yet: this is the first $turn.",
-        _ if why == "gaps" => unclear(wheel, turn),
+        .Stands => "No, it stands still$because.",
+        .Slows => "No, it slows down$because.",
+        .RunsDown => "No, it runs down$because.",
+        .Unknown => unknown(f, wheel),
+    }
+}
+
+priv fn unknown(f: Facts, wheel: gaiap.wheel.Wheel) -> str {
+    let turn = f.turn()
+    match wheel.now().reason {
+        .First => "Nobody can say yet: this is the first $turn.",
+        .Gaps => unclear(wheel, turn),
         _ => {
-            let gaps = blank(wheel, turn)
-            let what: str = if gaps.is_empty() { "every price" } else { gaps[0].says.clone() }
-            "Nobody can say: nobody knows $what."
+            let gaps = blank(f, wheel)
+            "Nobody can say: nobody knows ${if gaps.is_empty() { "every price" } else { gaps[0].says.clone() }}."
         }
     }
 }
 
-priv fn change(now: gaiap.wire.J, turn: str) -> str {
-    let .Some(more) = number(now, "more.amount") else { return "." }
-    if more == 0 { return ", the same as the $turn before." }
+priv fn change(now: gaiap.wheel.Told, turn: str) -> str {
+    let .Some(more) = now.more else { return "." }
+    if more.total == 0 { return ", the same as the $turn before." }
     let causes = [
-        Cause { path: "more.hours", up: "more ship hours", down: "fewer ship hours" },
-        Cause { path: "more.use", up: "better use of them", down: "worse use of them" },
-        Cause { path: "more.prices", up: "better prices", down: "worse prices" },
+        Cause { amount: more.parts.hours, up: "more ship hours", down: "fewer ship hours" },
+        Cause { amount: more.parts.usage, up: "better use of them", down: "worse use of them" },
+        Cause { amount: more.parts.prices, up: "better prices", down: "worse prices" },
     ]
-    let parts: Vec<str> = []
-    for cause in causes {
-        let amount = number(now, cause.path) ?? 0
-        if amount != 0 { parts.push("${signed(amount)} from ${if amount > 0 { cause.up.clone() } else { cause.down.clone() }}") }
-    }
-    ", ${credits(more.abs())} ${if more > 0 { "more" } else { "less" }} than the $turn before: ${listed(parts)}."
+    let parts = ["${signed(cause.amount)} from ${if cause.amount > 0 { cause.up.clone() } else { cause.down.clone() }}" for cause in causes if cause.amount != 0]
+    ", ${credits(more.total.abs())} ${if more.total > 0 { "more" } else { "less" }} than the $turn before: ${listed(parts)}."
 }
 
-priv fn added(now: gaiap.wire.J) -> Option<str> {
-    let whole = number(now, "putIn.amount") ?? 0
-    if whole <= 0 { return .None }
-    let own = rows(now, "putIn.rows")
-    own.retain({ row => (number(row, "amount") ?? 0) > 0 })
-    let ships: i64 = 0
-    let goods: i64 = 0
+priv fn added(f: Facts, put: gaiap.wheel.PutIn) -> Option<str> {
+    if put.amount <= 0 { return .None }
+    let (ships, goods): (i64, i64) = (0, 0)
     let names: Vec<str> = []
-    for row in own {
-        let amount = number(row, "amount") ?? 0
-        let item = word(row, "item")
-        let loose = word(row, "lot").is_empty()
-        if loose && !item.is_empty() { goods += amount } else { ships += amount }
-        let name = if item.is_empty() { "work under way" } else if loose { many(item, 2) } else { fleet(own, item) }
-        joins(mut names, name)
+    for row in put.table.rows {
+        if row.amount <= 0 { continue }
+        let item = f.text(row.put.item)
+        let loose = row.put.lot.is_none()
+        if loose && !item.is_empty() { goods += row.amount } else { ships += row.amount }
+        joins(mut names, if item.is_empty() { "work under way" } else if loose { many(item, 2) } else { fleet(put.table.rows, row.put.item, item) })
     }
-    let all = number(now, "putIn.rest.count").is_none()
-    if all && names.len() <= 3 && !names.is_empty() { return .Some("${credits(whole)} went into ${listed(names)}.") }
-    if all && goods == 0 && ships > 0 { return .Some("${credits(whole)} went into more ships and stations.") }
-    if all && ships == 0 && goods > 0 { return .Some("${credits(whole)} went into more goods.") }
-    if ships + goods == whole { return .Some("${credits(ships)} went into more ships and stations, and ${credits(goods)} into more goods.") }
-    .Some("${credits(whole)} went into more ships, stations and goods.")
+    let whole = credits(put.amount)
+    let all = put.table.rest.is_none()
+    let into = if all && names.len() <= 3 && !names.is_empty() { listed(names) } else if all && goods == 0 && ships > 0 { "more ships and stations" } else if all && ships == 0 && goods > 0 { "more goods" } else if ships + goods == put.amount {
+        return .Some("${credits(ships)} went into more ships and stations, and ${credits(goods)} into more goods.")
+    } else {
+        "more ships, stations and goods"
+    }
+    .Some("$whole went into $into.")
 }
 
-priv fn fleet(rows: [gaiap.wire.J], ship: str) -> str {
-    let count: i64 = 0
-    for row in rows { if !word(row, "lot").is_empty() && word(row, "item") == ship { count += 1 } }
+priv fn fleet(rows: [gaiap.wheel.Placed], kind: gaiap.Sym, ship: str) -> str {
+    let count = [row for row in rows if row.amount > 0 && !row.put.lot.is_none() && row.put.item == kind].len().to_i64()
     if count == 1 { one(ship) } else { some(ship, count) }
 }
 
-priv fn unclear(wheel: gaiap.wire.J, turn: str) -> str {
-    let turns = rows(wheel, "turns")
+priv fn unclear(wheel: gaiap.wheel.Wheel, turn: str) -> str {
     let which = "the $turn before"
     let share: Option<i64> = .None
-    for back in 0..turns.len() {
-        let row = turns[turns.len() - 1 - back].clone()
-        if word(row, "trust.books") != "unsure" { continue }
-        if back == 0 { which = "this $turn" }
-        share = number(row, "trust.share")
+    for back in 1..wheel.turns.len() + 1 {
+        let trust = wheel.turns[wheel.turns.len() - back].trust
+        if trust.books != .Unsure { continue }
+        if back == 1 { which = "this $turn" }
+        share = trust.share
         break
     }
     if share is .Some(part) { "Nobody can say: ${credits(part)}% of what moved in $which is unexplained." } else { "Nobody can say: too much of $which is unexplained." }
 }
 
-priv fn holds(hold: gaiap.wire.J) -> Option<str> {
-    let item = word(hold, "item")
-    let place = at(word(hold, "place"))
-    let count = number(hold, "units") ?? 0
-    let waits = "a bid for ${units(count)} more ${many(item, count)} $place waits"
-    match word(hold, "by") {
-        "ships" => {
-            let idle = number(hold, "idle") ?? 0
-            if idle <= 0 { return .Some("Ships hold you back: $waits.") }
-            .Some("Ships without work hold you back: ${some(word(hold, "ship"), idle)} ${if idle == 1 { "stands" } else { "stand" }} idle while $waits.")
+priv fn holds(f: Facts, hold: gaiap.wheel.Hold) -> str {
+    let item = f.text(hold.item)
+    let place = at(f.text(hold.place))
+    let waits = "a bid for ${units(hold.units)} more ${many(item, hold.units)} $place waits"
+    match hold.by {
+        .Ships => {
+            let idle = hold.idle ?? 0
+            if idle <= 0 { "Ships hold you back: $waits." } else { "Ships without work hold you back: ${some(f.known(hold.ship), idle)} ${if idle == 1 { "stands" } else { "stand" }} idle while $waits." }
         }
-        "goods" => {
-            let (hold_word, it) = if uncounted(item) { ("holds", "it") } else { ("hold", "them") }
-            .Some("${title(many(item, 2))} $hold_word you back: ${lacking(hold, waits, place, it)}.")
+        .Goods => {
+            let (verb, it) = if uncounted(item) { ("holds", "it") } else { ("hold", "them") }
+            "${title(many(item, 2))} $verb you back: ${lacking(hold, waits, place, it)}."
         }
-        "credits" => .Some("Credits hold you back: $waits, and your purse is at its reserve."),
-        "places" => .Some("${title(word(hold, "way").replace(":", " "))} holds you back: it gives no more, and $waits."),
-        "buyers" => .Some(if item.is_empty() { "Buyers hold you back: nobody bids enough for what you can make or bring." } else { "Buyers hold you back: nobody bids enough for more ${many(item, 2)} $place." }),
-        _ => .None,
+        .Credits => "Credits hold you back: $waits, and your purse is at its reserve.",
+        .Places => "${title(f.known(hold.way).replace(":", " "))} holds you back: it gives no more, and $waits.",
+        .Buyers => if item.is_empty() { "Buyers hold you back: nobody bids enough for what you can make or bring." } else { "Buyers hold you back: nobody bids enough for more ${many(item, 2)} $place." },
     }
 }
 
-priv fn lacking(hold: gaiap.wire.J, waits: str, place: str, it: str) -> str {
-    let .Some(each) = number(hold, "each") else { return "$waits, and nobody gives more of $it" }
-    let .Some(gets) = number(hold, "gets") else { return "$waits, and nobody gives more of $it" }
+priv fn lacking(hold: gaiap.wheel.Hold, waits: str, place: str, it: str) -> str {
+    let (.Some(each), .Some(gets)) = (hold.each, hold.gets) else { return "$waits, and nobody gives more of $it" }
     let price = if gets == 0 { "nothing" } else { credits(gets) }
-    if word(hold, "side") == "bid" { "$waits. It pays ${credits(each)} each, and you can get $it for $price" } else { "you paid ${credits(each)} each $place and can get $it for $price" }
+    if hold.side == .Some(.Bid) { "$waits. It pays ${credits(each)} each, and you can get $it for $price" } else { "you paid ${credits(each)} each $place and can get $it for $price" }
 }
 
-priv fn aim(wheel: gaiap.wire.J, turn: str, left: i64) -> Option<str> {
-    let target = found(wheel, "target")
-    let .Some(price) = number(target, "price") else { return .None }
-    let .Some(saved) = number(target, "saved") else { return .None }
-    let .Some(missing) = number(target, "missing") else { return .None }
-    let refill = number(target, "refill") ?? 0
-    let what = "${credits(price)} is the price of ${word(target, "title")}, and "
-    if missing <= 0 { return .Some("${what}you have saved enough.") }
+priv fn aim(target: gaiap.wheel.Aim, turn: str, left: i64) -> str {
+    let gaiap.wheel.Aim { saved, refill, .. } = target
+    let what = "${credits(target.price)} is the price of ${target.title.text}, and "
+    if target.missing <= 0 { return "${what}you have saved enough." }
     let besides = if refill > 0 { ", besides ${credits(refill)} for the stock to keep" } else { "" }
     let lack = if refill > 0 { "your reserve and the stock to keep still lack" } else { "your reserve still lacks" }
-    if saved == 0 { what.push("nothing of it is saved$besides.") } else if saved > 0 { what.push("${credits(saved)} of it is saved$besides.") } else { what.push("$lack ${credits(-saved)}.") }
-    let .Some(parts) = number(target, "turnsLeft") else { return .Some(what) }
-    if left <= 0 { return .Some(what) }
+    what.push(if saved == 0 { "nothing of it is saved$besides." } else if saved > 0 { "${credits(saved)} of it is saved$besides." } else { "$lack ${credits(-saved)}." })
+    let .Some(parts) = target.turns_left else { return what }
+    if left <= 0 { return what }
     let turns = (parts + PARTS - 1) / PARTS
     let takes = if saved >= 0 { "The rest takes" } else if refill > 0 { "All this takes" } else { "Both take" }
-    .Some("$what $takes ${units(turns)} more $turn${if turns == 1 { "" } else { "s" }} like this one, if nothing else is bought.")
+    "$what $takes ${units(turns)} more $turn${if turns == 1 { "" } else { "s" }} like this one, if nothing else is bought."
 }

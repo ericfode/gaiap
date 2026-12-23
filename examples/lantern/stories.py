@@ -254,7 +254,7 @@ def guide(events, ways):
     stories = [(number, f"**{title}.** {tale}", "<br/>".join(f"`{name}`" for name in told), shows) for number, (title, tale, told, shows) in enumerate(STORIES, 1)]
     purposes = [(f"`{name}`" if name != "unassigned" else "None named", f"{working} = {money(RESULT[name])}", what) for name, working, what in WORKINGS]
     lines = [(name, money(start), money(end), what) for name, start, end, what in LINES]
-    lines.append(("**Net assets**", f"**{money(1917400)}**", f"**{money(sum(end for _, _, end, _ in LINES))}**", ""))
+    lines.append(("**Equity**", f"**{money(1917400)}**", f"**{money(sum(end for _, _, end, _ in LINES))}**", ""))
     each = lambda goods: f"{goods[2]} {goods[0]} at {goods[1]}"
     routes = [(f"`{name}`", each(gives), ", ".join(map(each, needs)), fees or "", f"{hours} h of a {ship}" if ship else "") for name, gives, needs, fees, ship, hours in ways]
     return "\n".join([
@@ -289,7 +289,7 @@ def guide(events, ways):
         "## Small traps", "", *table(("Where", "What is right"), TRAPS), "",
         "## Change the world", "", "```mermaid", "flowchart LR",
         '  W["world.py<br/>what happened"] & P["plan.py<br/>purposes, prices, ways"] & S["stories.py<br/>amounts by hand"] --> R{{"python3<br/>world.py"}}',
-        '  R --> E["events, policies,<br/>this page"] --> T{{"toolchain/tc check<br/>--only book"}}', "```", "",
+        '  R --> E["events, policies,<br/>this page"] --> T{{"bash blood/gate.sh"}}', "```", "",
         "The test compares the program with the amounts in `stories.py`. After a change, work them out again by hand first.", ""])
 
 

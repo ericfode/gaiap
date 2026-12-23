@@ -1,398 +1,277 @@
 namespace gaiap.seal
 
-pub const USAGE: str = """
-    Use one of
-      seal JOURNAL POLICY --secret FILE [--statement FILE] [--prior SEAL]
-      seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--all] [--postings] [--cell CELL]... [--line LINE]...
-      seal --disclose [ENTRY]... --face PARTY --from JOURNAL --seal SEAL --secret FILE [--parties]
-      seal --disclose --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL] --from JOURNAL --seal SEAL --secret FILE
-      seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]]
-      seal --match A B [--within MS] [--names B_IN_A,A_IN_B]
-      seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]
-    """
-const FILES: [str; 6] = ["--secret", "--statement", "--prior", "--from", "--seal", "--since"]
-const VALUED: [str; 15] = [
-    "--secret", "--statement", "--prior", "--from", "--seal", "--since", "--face", "--cell", "--line", "--beacon", "--share", "--confidence", "--by",
-    "--within", "--names",
-]
-const MARKS: [str; 3] = ["--all", "--postings", "--parties"]
-const DRAW: [str; 5] = ["--beacon", "--share", "--confidence", "--by", "--since"]
+pub struct Files { pub texts: Map<str, str> = Map.new() }
 
-@derive(Copy, Eq)
-enum Mode { Seal, Disclose, Check, Match, Draw }
+@derive(Copy, std.Enum, gaiap.wire.Write)
+enum Step { Seal, Chart, Names, Lines, Entries, Postings, Cells, Statement, Prior, Draw }
 
-pub struct Asks { mode: Mode, plain: Vec<str>, options: Map<str, Vec<str>>, marks: Set<str> }
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-seal-check/1")
+struct Verified {
+    checked: Vec<Step>,
+    seal: Head.Page,
+    prior: Option<Since>,
+    units: Units,
+    lines: Vec<Total.Line>,
+    cells: Vec<Total.Cell>,
+    entries: Vec<Seen.Page>,
+    draw: Option<Draw.Page>,
+    found: Vec<Drawn>,
+}
 
-pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
-    let first = if args.is_empty() { "" } else { args[0].clone() }
-    let mode: Mode = match first {
-        "--disclose" => .Disclose,
-        "--check" => .Check,
-        "--match" => .Match,
-        "--draw" => .Draw,
-        _ => .Seal,
-    }
-    let own = Asks { mode, plain: [], options: Map.new(), marks: Set.new() }
-    let at: u64 = if mode == .Seal { 0 } else { 1 }
-    while at < args.len() {
-        let word = args[at].clone()
-        at += 1
-        if gaiap.wire.among(MARKS, word) {
-            own.marks.insert(word)
-        } else if gaiap.wire.among(VALUED, word) {
-            if at == args.len() { fail gaiap.refuse(USAGE) }
-            own.options.push_entry(word, args[at].clone())
-            at += 1
-        } else {
-            gaiap.require(!word.starts_with("--"), USAGE)?
-            own.plain.push(word)
+@derive(gaiap.wire.Write)
+struct Units { sealed: u64, opened: Vec<str>, closed: u64, closed_postings: gaiap.value.Wide }
+
+@derive(gaiap.wire.Write)
+struct Seen.Page {
+    at: u64,
+    belongs: Option<Stage>,
+    @gaiap.wire.Write(omit: true) entry: Option<gaiap.ledger.Entry.Written>,
+    @gaiap.wire.Write(flat: true) partly: Option<Seen.Partly>,
+}
+
+@derive(gaiap.wire.Write)
+struct Seen.Partly { moves: u64, known: Map<str, Option<str>>, hidden: Vec<str> }
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-seal-checks/1")
+struct Several { files: Vec<Several.File> }
+
+@derive(gaiap.wire.Write)
+struct Several.File { file: str, check: gaiap.wire.Spoken<Verified> }
+
+struct Bench { files: Files, asks: Asks.Check, number: Option<Print>, seal: Vec<Checked>, known: Map<Print, Names> }
+
+pub fn answer(move asks: Asks, move files: Files) -> std.bytes.Bytes fails { gaiap.Refused } {
+    match move asks {
+        .Seal(asks) => issue(asks, files)?,
+        .Disclose(asks) => disclose(asks, files)?,
+        .Check(asks) => verified(asks, files)?,
+        .Match(asks) => matched(files.checked(asks.a)?, files.checked(asks.b)?, asks.terms),
+        .Draw(asks) => {
+            let seal = files.sealed(asks.seal)?
+            let terms = files.terms(asks.terms, .Some(seal))?
+            gaiap.wire.line(terms.page(seal.head, terms.draw(seal)?), seal.journal.kept.names)
         }
     }
-    own.shaped()?
-    own
 }
 
-priv fn Asks.shaped(own: Asks) fails { gaiap.Refused } {
-    let (few, many): (u64, u64) = match own.mode {
-        .Seal | .Match => (2, 2),
-        .Draw => (1, 1),
-        .Check => (1, std.u64.MAX),
-        .Disclose => (0, std.u64.MAX),
-    }
-    let keys: Vec<str> = match own.mode {
-        .Seal => ["--secret", "--statement", "--prior"],
-        .Match => ["--within", "--names"],
-        .Draw => DRAW.to_vec(),
-        .Check => ["--seal", "--statement", "--prior"],
-        .Disclose => ["--from", "--seal", "--secret"],
-    }
-    let marks: Vec<str> = []
-    if own.mode == .Check { keys.append_move(DRAW.to_vec()) }
-    if own.mode == .Disclose && own.one("--face") is .Some(_) {
-        keys.push("--face")
-        marks.push("--parties")
-    } else if own.mode == .Disclose {
-        keys.append_move(DRAW.to_vec())
-        keys.push("--cell")
-        keys.push("--line")
-        marks.push("--all")
-        marks.push("--postings")
-    }
-    for (key, values) in own.options.entries() {
-        let often = key == "--cell" || key == "--line"
-        gaiap.require(keys.contains(key) && (often || values.len() == 1), USAGE)?
-    }
-    for mark in own.marks.items() { gaiap.require(marks.contains(mark), USAGE)? }
-    gaiap.require(own.plain.len() >= few && own.plain.len() <= many, USAGE)?
-}
+priv fn Files.text(own: Files, path: str) -> str fails { gaiap.Refused } { own.texts.lookup(path) ?? fail gaiap.refuse("Cannot read $path") }
 
-pub fn Asks.paths(own: Asks) -> Vec<str> {
-    let out: Vec<str> = if own.mode == .Disclose { [] } else { own.plain.clone() }
-    for key in FILES {
-        let .Some(path) = own.one(key) else { continue }
-        if (try print_of(path)).ok() is .None { out.push(path) }
-    }
-    out
-}
-
-priv fn Asks.one(own: Asks, key: str) -> Option<str> {
-    let .Some(values) = own.options.get_cloned_str(key) else { return .None }
-    values.get_cloned(0)
-}
-
-priv fn Asks.must(own: Asks, key: str) -> str fails { gaiap.Refused } {
-    let .Some(value) = own.one(key) else { fail gaiap.refuse("$key is missing\n$USAGE") }
-    value
-}
-
-priv fn Asks.many(own: Asks, key: str) -> Vec<str> { own.options.get_cloned_str(key) ?? Vec.new() }
-
-pub fn answer(asked: Asks, files: Map<str, str>) -> std.bytes.Bytes fails { gaiap.Refused } {
-    let page = match asked.mode {
-        .Seal => issue(asked, files)?,
-        .Disclose => disclose(asked, files)?,
-        .Check => check_all(asked, files)?,
-        .Match => {
-            let terms = match_terms(asked.one("--within"), asked.one("--names"))?
-            matched(checked_file(files, asked.plain[0])?, checked_file(files, asked.plain[1])?, terms)?
-        }
-        .Draw => {
-            let _ = asked.must("--beacon")?
-            let own = sealed_file(files, asked.plain[0])?
-            let .Some(terms) = asked.terms(files, .Some(own))? else { fail gaiap.refuse(USAGE) }
-            terms.page(own.head, terms.draw(own.head, own.line(terms.line ?? ""))?)
-        }
-    }
-    let out = std.bytes.Bytes.new()
-    page.write(mut out)
-    out.push_byte('\n')
-    out
-}
-
-priv fn text_at(files: Map<str, str>, path: str) -> str fails { gaiap.Refused } {
-    let .Some(text) = files.get_cloned_str(path) else { fail gaiap.refuse("Cannot read $path") }
-    text
-}
-
-priv fn checked_file(files: Map<str, str>, path: str) -> Checked fails { gaiap.Refused } {
-    let text = text_at(files, path)?
+priv fn Files.checked(own: Files, path: str) -> Checked fails { gaiap.Refused } {
+    let text = own.text(path)?
     checked(text) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
 }
 
-priv fn sealed_file(files: Map<str, str>, path: str) -> Checked fails { gaiap.Refused } {
-    let own = checked_file(files, path)?
-    gaiap.require(own.alone, "$path: a disclosure. The file of the seal is needed here")?
-    own
+priv fn Files.sealed(own: Files, path: str) -> Checked fails { gaiap.Refused } {
+    let out = own.checked(path)?
+    gaiap.require(out.is_seal(), "$path: a disclosure. The file of the seal is needed here")?
+    out
 }
 
-priv fn Asks.terms(own: Asks, files: Map<str, str>, sealed: Option<view Checked>) -> Option<Terms> fails { gaiap.Refused } {
-    let any = false
-    for key in DRAW { any = any || own.one(key) is .Some(_) }
-    if !any { return .None }
-    let since: Option<Head> = .None
-    if own.one("--since") is .Some(path) {
-        let old = sealed_file(files, path)?
-        let .Some(seal) = sealed else { fail gaiap.refuse("--since needs the file of the seal") }
-        seal.follows(old)?
-        since = .Some(old.head)
+priv fn Files.terms(own: Files, asks: Asks.Terms, seal: Option<view Checked>) -> Terms fails { gaiap.Refused } {
+    let pool: Pool = match asks.pool {
+        .Entries => .Entries,
+        .Line(path) => .Line(path.clone()),
+        .Since(path) => {
+            let old = own.sealed(path)?
+            needed(seal, "--since")?.follows(old)?
+            .Since(old.head)
+        }
     }
-    .Some(terms(own.must("--beacon")?, own.must("--share")?, own.must("--confidence")?, own.one("--by"), since)?)
+    Terms { beacon: asks.beacon, share: asks.share, sure: asks.sure, pool }
 }
 
-priv fn issue(asked: Asks, files: Map<str, str>) -> gaiap.wire.J fails { gaiap.Refused } {
-    let j = gaiap.ledger.journal(text_at(files, asked.plain[0])?)?
-    let policy = gaiap.policy.read(text_at(files, asked.plain[1])?)?
+priv fn needed(seal: Option<view Checked>, what: str) -> view Checked from { seal } fails { gaiap.Refused } { seal ?? fail gaiap.refuse("$what needs the file of the seal") }
+
+priv fn issue(asks: Asks.Seal, files: Files) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let j = gaiap.ledger.journal(files.text(asks.journal)?)?
+    let policy = gaiap.policy.read(files.text(asks.policy)?)?
     gaiap.require(j.entity == policy.entity, "The journal is about ${j.entity} and the policy about ${policy.entity}")?
-    let period = policy.period
-    let secret = secret_of(text_at(files, asked.must("--secret")?)?)?
-    let own = made(j, secret, period.from, period.to, period.known)?
+    let own = made(j, secret(files.text(asks.secret)?)?, policy.period)?
+    let statement: Option<str> = if asks.statement is .Some(path) { .Some(files.text(path)?) } else { .None }
+    let prior: Option<Checked> = if asks.prior is .Some(path) { .Some(files.sealed(path)?) } else { .None }
     let head = Head {
         entity: j.entity.clone(),
         source: j.source.clone(),
         epoch: j.epoch.clone(),
-        from: period.from,
-        to: period.to,
-        known: period.known,
+        period: policy.period,
         entries: own.leaves.len(),
-        postings: own.journal.sums[1].lo,
+        postings: own.journal.sums.in_before.lo,
         journal: own.journal.hash,
         units: own.units.len(),
         ledger: own.ledger.hash,
         chart: chart(),
-        statement: .None,
-        prior: .None,
+        statement: if statement is .Some(text) { .Some(Print.of(text)) } else { .None },
+        prior: if prior is .Some(old) { .Some(old.head.number()) } else { .None },
     }
-    let told = asked.one("--statement") is .Some(_)
-    if asked.one("--statement") is .Some(path) { head.statement = .Some(hashed(text_at(files, path)?)) }
-    let grown: gaiap.wire.J = .Null
-    let prior: Option<Checked> = .None
-    if asked.one("--prior") is .Some(path) {
-        let old = sealed_file(files, path)?
-        head.prior = .Some(old.head.number())
-        gaiap.require(old.head.entries <= own.leaves.len(), "The prior seal holds more entries than this journal")?
-        grown = shown_nodes(growth(old.head.entries, own.leaves) catch { Torn => fail gaiap.refuse("The sums pass 2^128") })
-        prior = .Some(old)
+    let whole = statement.is_some()
+    let page = Sealed {
+        numbered: head.numbered(),
+        books: books(own.units, every_line(own.units, { unit => whole || unit.name == "cr" }))?,
+        growth: if prior is .Some(old) { .Some(own.grown(old.head.entries)?) } else { .None },
     }
-    let out = head.fields()
-    out.push(("books", books_page(own.units, every_line(own.units, { unit => told || unit.name == "cr" }))?))
-    out.push(("growth", grown))
-    let page: gaiap.wire.J = .Obj(out)
-    let again = checked(page.render())?
+    let out = gaiap.wire.line(page, j.names)
+    let again = checked(out.to_str() ?? "")?
     if prior is .Some(old) { again.follows(old)? }
-    if asked.one("--statement") is .Some(path) { again.agrees(text_at(files, path)?)? }
-    page
+    if statement is .Some(text) { again.agrees(text)? }
+    out
 }
 
-priv fn disclose(asked: Asks, files: Map<str, str>) -> gaiap.wire.J fails { gaiap.Refused } {
-    let j = gaiap.ledger.journal(text_at(files, asked.must("--from")?)?)?
-    let seal = sealed_file(files, asked.must("--seal")?)?
+priv fn Made.grown(own: Made, held: u64) -> Vec<Node> fails { gaiap.Refused } {
+    gaiap.require(held <= own.leaves.len(), "The prior seal holds more entries than this journal")?
+    growth(held, own.leaves) catch { Torn => fail gaiap.refuse(TOO_LARGE) }
+}
+
+priv fn disclose(asks: Asks.Disclose, files: Files) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let j = gaiap.ledger.journal(files.text(asks.journal)?)?
+    let seal = files.sealed(asks.seal)?
     let head = seal.head.clone()
-    let secret = secret_of(text_at(files, asked.must("--secret")?)?)?
-    let own = made(j, secret, head.from, head.to, head.known)?
+    let own = made(j, secret(files.text(asks.secret)?)?, head.period)?
     let same = own.journal == head.journal_root() && own.ledger == head.ledger_root() && j.entity == head.entity && j.source == head.source && j.epoch == head.epoch
-    if !same { fail head.doubt(gaiap.refuse("This journal and secret do not give that seal")) }
-    let places: std.BTreeSet<u64> = std.BTreeSet.new()
-    if asked.marks.contains("--all") {
-        for at in 0..own.order.len() { places.insert(at) }
+    if !same { fail head.doubt("This journal and secret do not give that seal") }
+    let places: Set<u64> = Set.new()
+    for id in asks.entries {
+        let at = own.place(j, id) ?? fail gaiap.refuse("The seal holds no entry $id")
+        places.insert(at)
     }
-    if !asked.plain.is_empty() {
-        let ids: Map<str, u64> = Map.new()
-        for at in 0..own.order.len() { ids.insert(j.text(own.entry(j, at).id).to_owned(), at) }
-        for id in asked.plain {
-            let .Some(at) = ids.lookup_str(id) else { fail gaiap.refuse("The seal holds no entry $id") }
-            places.insert(at)
+    let wish = match asks.wish {
+        .Face(facing) => {
+            if places.is_empty() {
+                for at in 0..own.order.len() { if Form.of(j, own.entry(j, at)).touches(facing.party) { places.insert(at) } }
+                gaiap.require(!places.is_empty(), "No sealed entry names ${facing.party}")?
+            }
+            Wish { places: [], face: .Some(facing.clone()) }
+        }
+        .Parts(parts) => {
+            if parts.all { for at in 0..own.order.len() { places.insert(at) } }
+            if parts.terms is .Some(terms) { for at in own.drawn(files.terms(terms, .Some(seal))?, seal)? { places.insert(at) } }
+            Wish { places: [], postings: parts.postings || parts.terms.is_some(), cells: parts.cells.clone(), lines: parts.lines.clone() }
         }
     }
-    let face = asked.one("--face")
-    if face is .Some(name) && places.is_empty() {
-        for at in 0..own.order.len() {
-            if form(j, own.entry(j, at)).touches(name) { places.insert(at) }
-        }
-        gaiap.require(!places.is_empty(), "No sealed entry names $name")?
-    }
-    let postings = asked.marks.contains("--postings")
-    if asked.terms(files, .Some(seal))? is .Some(terms) {
-        postings = true
-        let numbers = terms.draw(head, seal.line(terms.line ?? ""))?.numbers
-        if terms.line is .Some(path) {
-            let (unit, line) = own.line_at(path)?
-            numbers = holders(own.units[unit].groups[line], numbers)?
-        }
-        for number in numbers { places.insert(number) }
-    }
-    own.with_corrections(j, mut places)
-    let wish = Wish { places: places.to_vec_cloned(), face, names: asked.marks.contains("--parties"), postings, cells: asked.many("--cell"), lines: asked.many("--line") }
-    gaiap.require(!wish.places.is_empty() || !wish.cells.is_empty() || !wish.lines.is_empty(), USAGE)?
-    let page = own.disclosure(j, head, wish)?
-    let _ = checked(page.render())?
-    page
+    wish.places = own.with_corrections(j, places)
+    let out = gaiap.wire.line(own.disclosure(j, head, wish)?, j.names)
+    checked(out.to_str() ?? "")?
+    out
 }
 
-priv fn Made.with_corrections(own: Made, j: gaiap.ledger.Journal, mut places: std.BTreeSet<u64>) {
-    let spots: Map<gaiap.ledger.Sym, u64> = Map.new()
-    for at in 0..own.order.len() { spots.insert(own.entry(j, at).id, at) }
+priv fn Made.place(own: Made, j: gaiap.ledger.Journal, id: str) -> Option<u64> { own.places.lookup(j.names.find(id)?) }
+
+priv fn Made.drawn(own: Made, terms: Terms, seal: Checked) -> Vec<u64> fails { gaiap.Refused } {
+    let numbers = terms.draw(seal)?.numbers
+    let .Line(path) = terms.pool else { return numbers }
+    let (unit, line) = own.line_at(path)?
+    holders(own.units[unit].parts[line], numbers) catch { std.Overflow => fail gaiap.refuse(TOO_LARGE) }
+}
+
+priv fn Made.with_corrections(own: Made, j: gaiap.ledger.Journal, move places: Set<u64>) -> Vec<u64> {
     let links: Map<u64, Vec<u64>> = Map.new()
     for at in 0..own.order.len() {
-        let .Some(first) = spots.lookup(own.entry(j, at).corrects) else { continue }
+        let .Some(first) = own.places.lookup(own.entry(j, at).corrects) else { continue }
         links.push_entry(first, at)
         links.push_entry(at, first)
     }
-    let open = places.to_vec_cloned()
+    let open = places.items()
     let next: u64 = 0
     while next < open.len() {
-        for other in links.lookup(open[next]) ?? Vec.new() {
-            if places.contains(other) { continue }
-            places.insert(other)
-            open.push(other)
-        }
+        for other in links.lookup(open[next]) ?? [] { if places.insert(other) { open.push(other) } }
         next += 1
     }
+    open.sort()
+    open
 }
 
-priv fn check_all(asked: Asks, files: Map<str, str>) -> gaiap.wire.J fails { gaiap.Refused } {
-    let wanted: Option<[u8; 32]> = .None
-    let seal: Vec<Checked> = []
-    let known: Map<str, Names> = Map.new()
-    if asked.one("--seal") is .Some(named) {
-        if (try print_of(named)).ok() is .Some(number) {
-            wanted = .Some(number)
-        } else {
-            let own = sealed_file(files, named)?
-            wanted = .Some(own.head.number())
-            known.insert(std.enc.hex_32(own.head.number()), own.names.clone())
-            seal.push(own)
-        }
+priv fn verified(move asks: Asks.Check, move files: Files) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let bench = Bench { files, asks, number: .None, seal: [], known: Map.new() }
+    if bench.asks.seal is .Some(.Number(number)) { bench.number = .Some(number) }
+    if bench.asks.seal is .Some(.File(path)) {
+        let seal = bench.files.sealed(path)?
+        bench.number = .Some(seal.head.number())
+        bench.known.insert(seal.head.number(), seal.names.clone())
+        bench.seal.push(seal)
     }
-    if asked.plain.len() == 1 { return check_one(asked, files, wanted, seal, mut known, asked.plain[0])? }
-    let right: Vec<gaiap.wire.J> = []
+    let paths = bench.asks.files.clone()
+    if paths.len() == 1 { return gaiap.wire.line(bench.check(paths[0])?, gaiap.Names.new()) }
+    let right: Vec<Several.File> = []
     let wrong: Vec<str> = []
-    for path in asked.plain {
-        let told = try check_one(asked, files, wanted, seal, mut known, path)
-        match told {
-            .Ok(page) => right.push(.Obj([("file", .Str(path.clone())), ("check", page)])),
-            .Err(refused) => wrong.push(if refused.why.starts_with(path) { refused.why.clone() } else { "$path: ${refused.why}" }),
+    for path in paths {
+        let told = try bench.check(path)
+        match move told {
+            .Ok(check) => right.push(Several.File { file: path.clone(), check }),
+            .Err(gaiap.Refused { why }) => wrong.push(if why.starts_with(path) { why.clone() } else { "$path: $why" }),
         }
     }
-    if wrong.is_empty() { return .Obj([("format", .Str("gaiap-seal-checks/1")), ("files", .Arr(right))]) }
-    fail gaiap.refuse("${wrong.len()} of ${asked.plain.len()} files are refused\n${std.text.join(wrong, "\n")}")
+    gaiap.require(wrong.is_empty(), "${wrong.len()} of ${paths.len()} files are refused\n${std.text.join(wrong, "\n")}")?
+    gaiap.wire.line(Several { files: right }, gaiap.Names.new())
 }
 
-priv fn check_one(asked: Asks, files: Map<str, str>, wanted: Option<[u8; 32]>, sealed: [Checked], mut known: Map<str, Names>, path: str) -> gaiap.wire.J fails { gaiap.Refused } {
-    let own = checked_file(files, path)?
-    let number = own.head.number()
-    if wanted is .Some(other) && other != number {
-        fail gaiap.refuse("$path: belongs to seal ${std.enc.hex_32(number)}, not to ${std.enc.hex_32(other)}")
+priv fn Bench.check(mut own: Bench, path: str) -> gaiap.wire.Spoken<Verified> fails { gaiap.Refused } {
+    let shown = own.files.checked(path)?
+    let number = shown.head.number()
+    if own.number is .Some(other) && other != number { fail gaiap.refuse("$path: belongs to seal $number, not to $other") }
+    let before = own.known.lookup(number) ?? Names.new()
+    let both = before.joined(shown.names) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why, here and in the seal or another file") }
+    own.known.insert(number, both)
+    let steps = shown.steps(!own.seal.is_empty())
+    let seal = own.beside(shown)
+    if own.asks.statement is .Some(told) {
+        needed(seal, "--statement")?.agrees(own.files.text(told)?)?
+        steps.push(.Statement)
     }
-    let print = std.enc.hex_32(number)
-    let before = known.lookup(print) ?? Names.new()
-    let both = before.joined(own.names) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why, here and in the seal or another file") }
-    known.insert(print, both)
-    let done: Vec<str> = ["seal"]
-    if own.head.charted() { done.push("chart") }
-    if own.alone { done.push("lines") } else if !sealed.is_empty() { done.push("names") }
-    if !own.seen.is_empty() { done.push("entries") }
-    if own.posted { done.push("postings") }
-    if !own.cells.is_empty() { done.push("cells") }
-    if asked.one("--statement") is .Some(told) {
-        needed(own, sealed, "--statement")?.agrees(text_at(files, told)?)?
-        done.push("statement")
-    }
-    let prior: gaiap.wire.J = .Null
-    if asked.one("--prior") is .Some(first) {
-        let old = sealed_file(files, first)?
-        let seal = needed(own, sealed, "--prior")?
+    let prior: Option<Since> = .None
+    if own.asks.prior is .Some(first) {
+        let old = own.files.sealed(first)?
+        let seal = needed(seal, "--prior")?
         seal.follows(old)?
-        own.names.dated(old.head.entries, old.head.known)?
-        prior = seal.since(old)?
-        done.push("prior")
+        shown.names.dated(old.head.entries, old.head.period.known)?
+        prior = .Some(seal.since(old)?)
+        steps.push(.Prior)
     }
-    let (draw, found): (gaiap.wire.J, gaiap.wire.J) = (.Null, .Arr([]))
-    if asked.terms(files, at_hand(own, sealed))? is .Some(terms) {
-        if terms.since is .Some(old) { own.names.dated(old.entries, old.known)? }
-        let line: Option<view Row> = .None
-        if terms.line is .Some(path) { line = needed(own, sealed, "--by")?.line(path) }
-        let drawn = terms.draw(own.head, line)?
-        found = terms.found(own, drawn)?
-        draw = terms.page(own.head, drawn)
-        done.push("draw")
+    let (draw, found): (Option<Draw.Page>, Vec<Drawn>) = (.None, [])
+    if own.asks.terms is .Some(asks) {
+        let terms = own.files.terms(asks, seal)?
+        if terms.pool is .Since(old) { shown.names.dated(old.entries, old.period.known)? }
+        let from: view Checked = if terms.pool is .Line(_) { needed(seal, "--by")? } else { shown }
+        let drawn = terms.draw(from)?
+        found = shown.answers(terms, drawn)?
+        draw = .Some(terms.page(shown.head, drawn))
+        steps.push(.Draw)
     }
-    let units = gaiap.wire.Row {}
-    units.add("sealed", count(own.head.units))
-    units.add("opened", names(own.units))
-    units.add("closed", count(own.head.units - own.units.len()))
-    units.word("closedPostings", own.closed_postings())
-    let out = gaiap.wire.Row {}
-    out.word("format", "gaiap-seal-check/1")
-    out.add("checked", names(done))
-    out.add("seal", own.head.page())
-    out.add("prior", prior)
-    out.add("units", units.done())
-    out.list("lines", [row.page()? for row in own.lines])
-    out.list("cells", [row.page()? for row in own.cells])
-    out.list("entries", own.entries_page()?)
-    out.add("draw", draw)
-    out.add("found", found)
-    out.done()
+    let page = Verified {
+        checked: steps,
+        seal: shown.head.page(),
+        prior,
+        units: Units { sealed: shown.head.units, opened: shown.books.units.clone(), closed: shown.closed_units(), closed_postings: shown.closed_postings() },
+        lines: [row.on_line()? for row in shown.books.lines],
+        cells: [row.on_cell()? for row in shown.books.cells],
+        entries: [seen.page(shown) for seen in shown.journal.seen],
+        draw,
+        found,
+    }
+    gaiap.wire.Spoken { value: page, names: shown.journal.kept.names }
 }
 
-priv fn at_hand(own: Checked, sealed: [Checked]) -> Option<view Checked> from { own, sealed } {
-    if own.alone { return .Some(own) }
-    if sealed.is_empty() { .None } else { .Some(sealed[0]) }
+priv fn Bench.beside(own: Bench, shown: Checked) -> Option<view Checked> from { own, shown } {
+    if shown.is_seal() { .Some(shown) } else { own.seal.get_view(0) }
 }
 
-priv fn needed(own: Checked, sealed: [Checked], what: str) -> view Checked from { own, sealed } fails { gaiap.Refused } {
-    if own.alone { return own }
-    if sealed.is_empty() { fail gaiap.refuse("$what needs the file of the seal") }
-    sealed[0]
-}
-
-priv fn Checked.entries_page(own: Checked) -> Vec<gaiap.wire.J> fails { gaiap.Refused } {
-    let out: Vec<gaiap.wire.J> = []
-    for seen in own.seen {
-        let row = gaiap.wire.Row {}
-        row.add("at", count(seen.place))
-        if seen.full is .Some(full) {
-            row.word("belongs", full.when.name())
-            row.add("entry", gaiap.ledger.row(own.journal, full.entry)?)
-            out.push(row.done())
-            continue
-        }
-        let known = gaiap.wire.Row {}
-        let hidden: Vec<gaiap.wire.J> = []
-        for i in 0..seen.values.len() {
-            let name = named(i, seen.moves)
-            match seen.values[i] {
-                .None => hidden.push(.Str(name)),
-                .Some(value) => known.add(name, if value.is_empty() { gaiap.wire.J.Null } else { gaiap.wire.s(value) }),
-            }
-        }
-        let belongs: gaiap.wire.J = .Null
-        if seen.stage(own.head.from, own.head.to) is .Some(when) { belongs = .Str(when.name()) }
-        row.add("belongs", belongs)
-        row.add("moves", count(seen.moves))
-        row.add("known", known.done())
-        row.list("hidden", hidden)
-        out.push(row.done())
-    }
+priv fn Checked.steps(own: Checked, beside: bool) -> Vec<Step> {
+    let out: Vec<Step> = [.Seal]
+    if own.head.charted() { out.push(.Chart) }
+    if own.is_seal() { out.push(.Lines) } else if beside { out.push(.Names) }
+    if !own.journal.seen.is_empty() { out.push(.Entries) }
+    if own.has_postings() { out.push(.Postings) }
+    if !own.books.cells.is_empty() { out.push(.Cells) }
     out
+}
+
+priv fn Seen.page(own: Seen, shown: Checked) -> Seen.Page {
+    if own.full is .Some(full) { return Seen.Page { at: own.place, belongs: .Some(full.when), entry: .Some(shown.journal.kept.told(full.entry)), partly: .None } }
+    let known: Map<str, Option<str>> = Map.new()
+    let hidden: Vec<str> = []
+    for place in 0..own.values.len() {
+        let name = "${Slot.at(place, own.moves)}"
+        if own.values[place] is .Some(value) { known.insert(name, if value.is_empty() { .None } else { .Some(value.clone()) }) } else { hidden.push(name) }
+    }
+    Seen.Page { at: own.place, belongs: own.stage(shown.head.period), entry: .None, partly: .Some(Seen.Partly { moves: own.moves, known, hidden }) }
 }

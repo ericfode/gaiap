@@ -1,12 +1,12 @@
 namespace gaiap.flow
 
 @derive(Copy)
-struct Price { amount: i64, place: gaiap.ledger.Sym }
+struct Price { amount: i64, place: gaiap.Sym }
 
 pub fn Labels.settle(mut own: Labels, s: Scope, t: Tanks, rank: u64) fails { gaiap.Refused } {
     let entry = s.entry(rank)
     let sales = own.sales.take_or(rank, [])
-    let prices: std.BTreeMap<gaiap.ledger.Sym, Price> = std.BTreeMap.new()
+    let prices: std.BTreeMap<gaiap.Sym, Price> = std.BTreeMap.new()
     for index in 0..entry.moves.len() {
         let m = entry.moves[index]
         let (from, to) = t.pair(s, rank, index)
@@ -22,9 +22,9 @@ pub fn Labels.settle(mut own: Labels, s: Scope, t: Tanks, rank: u64) fails { gai
                 if side.spot == .Gap && gap.root is .Some(root) { job = s.job(s.entry(root.rank), gap.m) }
             }
             let amount = if side.element == .Out { -sign * m.amount } else { sign * m.amount }
-            own.book(s, rank, Booked { unit: side.unit, job, class: side.class, what: if side.element == .Revenue { side.named.what } else { NONE } }, amount)
+            own.book(s, rank, Booked { unit: side.unit, job, code: side.code, what: if side.element == .Revenue { side.named.what } else { gaiap.NONE } }, amount)
             let place = s.place(entry, cell)
-            if s.is(cell, "revenue:goods") && sales.any({ sale => sale.item == side.item }) {
+            if s.is(cell, .RevenueGoods) && sales.any({ sale => sale.item == side.item }) {
                 let price = prices.get_cloned(side.item) ?? Price { amount: 0, place }
                 price.amount += amount
                 prices.insert(side.item, price)
@@ -34,8 +34,7 @@ pub fn Labels.settle(mut own: Labels, s: Scope, t: Tanks, rank: u64) fails { gai
         }
     }
     while prices.pop_first() is .Some((what, price)) {
-        let sold: Vec<Share> = []
-        for sale in sales { if sale.item == what { sold.push(sale.share) } }
+        let sold: Vec<Share> = [sale.share for sale in sales if sale.item == what]
         for part in shared(price.amount.abs(), sold)? {
             let at = part.colour.to_u64()
             let amount = if price.amount < 0 { -part.amount } else { part.amount }

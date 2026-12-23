@@ -1,171 +1,215 @@
 namespace gaiap.close
 
-const WIDTH: u64 = 11
-const REVENUE: u64 = 0
-const COST: u64 = 1
-const REVENUE_TO_DATE: u64 = 2
-const COST_TO_DATE: u64 = 3
-const DIRECT: u64 = 4
-const THEN: u64 = 5
-const NOW: u64 = 6
-const HOLDS: u64 = 7
-const COMMITTED: u64 = 8
-const TO_US: u64 = 9
-const BY_US: u64 = 10
+@derive(Copy, Eq, std.Enum)
+enum Figure { Revenue, Cost, RevenueToDate, CostToDate, Direct, Then, Now, Holds, Committed, ToUs, ByUs }
 
 pub struct Cut {
     pub tree: Tree,
-    axis: Axis,
     direct: Vec<Vec<i64>>,
     sums: Vec<Vec<i64>>,
     lines: Vec<Lined>,
     trails: Vec<Trail>,
 }
 
-struct Lined { head: u64, sums: Vec<i64> }
+struct Lined { line: gaiap.ledger.Line, sums: Vec<i64> }
 
-@derive(Copy)
-struct Figure { sum: u64, amount: i64 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Branch<A, O> {
+    @gaiap.wire.Write(omit: true) pub id: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub parent: gaiap.Sym,
+    @gaiap.wire.Write(flat: true) pub about: A,
+    pub lines: Vec<Amounted>,
+    @gaiap.wire.Write(flat: true) pub turnover: Totals,
+    pub direct: i64,
+    @gaiap.wire.Write(flat: true) pub owns: O,
+    pub prior: Option<Twice<i64>>,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+}
 
-priv fn figures(f: Frame, now: View, past: Option<Past>, axis: Axis, cell: u64) -> Vec<Figure> {
-    let element = f.element(cell)
-    let closing = now.closing(cell)
-    let out: Vec<Figure> = []
-    if earning(element) {
-        let revenue = element == .Revenue
-        out.push(Figure { sum: if revenue { REVENUE } else { COST }, amount: natural(element, now.turnover(cell)) })
-        out.push(Figure { sum: DIRECT, amount: -now.turnover(cell) })
-        if axis == .Purpose { out.push(Figure { sum: if revenue { REVENUE_TO_DATE } else { COST_TO_DATE }, amount: natural(element, closing) }) }
-        if past is .Some(past) {
-            out.push(Figure { sum: THEN, amount: -past.then.turnover(cell) })
-            out.push(Figure { sum: NOW, amount: -past.now.turnover(cell) })
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Amounted { pub line: gaiap.ledger.Line, pub amount: i64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Totals { pub revenue: i64, pub cost: i64, pub net: i64 }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Plan {
+    @gaiap.wire.Write(omit: true) pub title: Option<gaiap.wire.Prose> = .None,
+    @gaiap.wire.Write(omit: true) pub level: Option<gaiap.policy.Level> = .None,
+    @gaiap.wire.Write(omit: true) pub aim: Option<gaiap.policy.Aim> = .None,
+    @gaiap.wire.Write(omit: true) pub status: Option<gaiap.policy.Status> = .None,
+    @gaiap.wire.Write(omit: true) pub officer: Option<str> = .None,
+    @gaiap.wire.Write(omit: true) pub ceiling: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub left: Option<i64> = .None,
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Site { @gaiap.wire.Write(omit: true) pub kind: Option<str> = .None }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Tie { @gaiap.wire.Write(omit: true) pub kind: Option<gaiap.policy.Relation> = .None }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Spending { pub to_date: Totals, pub committed: i64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Holding { pub holds: i64, pub direct_holds: i64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Dues { pub owed_to_us: i64, pub owed_by_us: i64 }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Direct { pub direct: i64 }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct DirectHolding { pub direct: i64, pub direct_holds: i64 }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct DirectDues { pub direct: i64, pub owed_to_us: i64, pub owed_by_us: i64 }
+
+pub trait Owned { fn size(own: Self) -> i64 }
+
+impl Owned for Spending { fn size(own: Spending) -> i64 { own.to_date.revenue.abs() + own.to_date.cost.abs() + own.committed.abs() } }
+
+impl Owned for Holding { fn size(own: Holding) -> i64 { own.holds.abs() + own.direct_holds.abs() } }
+
+impl Owned for Dues { fn size(own: Dues) -> i64 { own.owed_to_us.abs() + own.owed_by_us.abs() } }
+
+pub fn cut(f: Frame, now: View, past: Option<Past>, axis: Axis) -> Cut fails { gaiap.Refused } {
+    let tree = tree(f, axis)?
+    let size = tree.nodes.len()
+    let direct = [Vec.filled(size, 0i64) for _ in std.Variants.values<Figure>()]
+    let lines: std.BTreeMap<Heading, Vec<i64>> = std.BTreeMap.new()
+    for cell in 0..f.cells() {
+        let node = tree.of(cell)
+        for (figure, amount) in figures(f, now, past, axis, cell) { direct[std.arena.Ordinal.index(figure)][node] += amount }
+        if !earning(f.element(cell)) { continue }
+        let sums = lines.remove(f.heading(cell)) ?? Vec.filled(size, 0i64)
+        sums[node] -= now.turnover(cell)
+        lines.insert(f.heading(cell), sums)
+    }
+    let own = Cut { tree, direct, sums: [], lines: [], trails: [Trail {} for _ in 0..size] }
+    for sum in own.direct { own.sums.push(own.tree.rolled(sum)?) }
+    while lines.pop_first() is .Some((heading, sums)) { own.lines.push(Lined { line: heading.line, sums: own.tree.rolled(sums)? }) }
+    for at in 0..f.len() {
+        if !now.during(at) { continue }
+        for end in f.ends(at) {
+            if !earning(f.element(end.cell)) { continue }
+            for node in own.tree.up(own.tree.of(end.cell)) { own.trails[node].add(at, end.delta, f.refs) }
         }
     }
-    let kind = claim_kind(f, cell) ?? ""
+    own
+}
+
+priv fn figures(f: Frame, now: View, past: Option<Past>, axis: Axis, cell: u64) -> Vec<(Figure, i64)> {
+    let element = f.element(cell)
+    let closing = now.closing(cell)
+    let out: Vec<(Figure, i64)> = []
+    if earning(element) {
+        let revenue = element == .Revenue
+        out.push((if revenue { .Revenue } else { .Cost }, natural(element, now.turnover(cell))))
+        out.push((.Direct, -now.turnover(cell)))
+        out.push((if revenue { .RevenueToDate } else { .CostToDate }, natural(element, closing)))
+        if past is .Some(past) {
+            out.push((.Then, -past.then.turnover(cell)))
+            out.push((.Now, -past.now.turnover(cell)))
+        }
+    }
+    let kind = claim_kind(f, cell)
     match axis {
-        .Purpose => if kind == PAY && f.in_credits(cell) { out.push(Figure { sum: COMMITTED, amount: closing }) },
-        .Place => if element == .Asset { out.push(Figure { sum: HOLDS, amount: closing }) },
+        .Purpose => if kind == .Some(.PromisedToPay) && f.in_credits(cell) { out.push((.Committed, closing)) },
+        .Place => if element == .Asset { out.push((.Holds, closing)) },
         .Party => {
-            if kind == OURS { out.push(Figure { sum: TO_US, amount: closing }) }
-            if kind == THEIRS { out.push(Figure { sum: BY_US, amount: natural(element, closing) }) }
+            if kind == .Some(.OwedToUs) { out.push((.ToUs, closing)) }
+            if kind == .Some(.OwedByUs) { out.push((.ByUs, natural(element, closing))) }
         }
     }
     out
 }
 
-pub fn cut(f: Frame, now: View, past: Option<Past>, axis: Axis) -> Cut fails { gaiap.Refused } {
-    let tree = tree(f, axis)?
-    let size = tree.nodes.len()
-    let direct = [Vec.filled(size, 0i64) for _ in 0..WIDTH]
-    let heads = [Vec.filled(0, 0i64) for _ in 0..gaiap.ledger.CHART.len()]
-    for cell in 0..f.cells() {
-        let node = tree.of(cell)
-        for own in figures(f, now, past, axis, cell) { direct[own.sum][node] += own.amount }
-        if !earning(f.element(cell)) { continue }
-        let head = f.head(cell)
-        if heads[head].is_empty() { heads[head] = Vec.filled(size, 0i64) }
-        heads[head][node] -= now.turnover(cell)
-    }
-    let sums: Vec<Vec<i64>> = []
-    for sum in direct { sums.push(tree.rolled(sum)?) }
-    let lines: Vec<Lined> = []
-    for head in 0..heads.len() { if !heads[head].is_empty() { lines.push(Lined { head, sums: tree.rolled(heads[head])? }) } }
-    let trails = trails(size)
-    for at in 0..f.len() {
-        if !now.during(at) { continue }
-        for end in f.ends(at) {
-            if !earning(f.element(end.cell)) { continue }
-            for node in tree.up(tree.of(end.cell)) { trails[node].add(at, end.delta, f.refs) }
-        }
-    }
-    Cut { tree, axis, direct, sums, lines, trails }
-}
+priv fn Cut.sum(own: Cut, figure: Figure, node: u64) -> i64 { own.sums[std.arena.Ordinal.index(figure)][node] }
 
-pub fn Cut.cost(own: Cut, node: u64) -> i64 { own.sums[COST][node] }
+priv fn Cut.directly(own: Cut, figure: Figure, node: u64) -> i64 { own.direct[std.arena.Ordinal.index(figure)][node] }
 
-pub fn Cut.cost_to_date(own: Cut, node: u64) -> i64 { own.sums[COST_TO_DATE][node] }
+pub fn Cut.cost(own: Cut, node: u64) -> i64 { own.sum(.Cost, node) }
 
-pub fn Cut.kept_by(own: Cut, f: Frame, member: gaiap.ledger.Sym) -> Option<i64> {
+pub fn Cut.cost_to_date(own: Cut, node: u64) -> i64 { own.sum(.CostToDate, node) }
+
+pub fn Cut.kept_by(own: Cut, f: Frame, member: gaiap.Sym) -> Option<i64> {
     let sum: Option<i64> = .None
     for at in 0..own.tree.nodes.len() {
-        if f.keeper(own.tree.nodes[at].name) == .Some(member) { sum = .Some((sum ?? 0) + own.direct[HOLDS][at]) }
+        if f.keeper(own.tree.nodes[at].name) == .Some(member) { sum = .Some((sum ?? 0) + own.directly(.Holds, at)) }
     }
     sum
 }
 
-pub fn Cut.show(own: Cut, f: Frame, past: bool) -> gaiap.wire.J {
-    let rows: Vec<Weighed> = []
+pub fn Cut.purposes(own: Cut, f: Frame, past: bool) -> List<Branch<Plan, Spending>, Direct> {
+    let rows: Vec<Branch<Plan, Spending>> = []
     for at in 0..own.tree.nodes.len() {
-        let node = own.tree.nodes[at]
-        let weight = own.direct[DIRECT][at].abs() + own.direct[HOLDS][at].abs()
-        for sum in own.sums { weight += sum[at].abs() }
-        if weight == 0 && !(node.listed.is_some() && own.axis == .Purpose) { continue }
-        let row = gaiap.wire.Row {}
-        row.given("id", f.text(node.name))
-        if node.parent is .Some(up) { row.given("parent", f.text(own.tree.nodes[up].name)) }
-        own.about(f, at, mut row)
-        own.earned(at, mut row)
-        own.owned(at, mut row)
-        row.add("prior", if past { pair(.Some(Before { then: own.sums[THEN][at], now: own.sums[NOW][at] })) } else { .Null })
-        own.trails[at].show(f, mut row)
-        rows.push(Weighed { major: weight, row: row.done() })
+        let to_date = totals(own.sum(.RevenueToDate, at), own.sum(.CostToDate, at))
+        let row = own.node(f, at, past, own.plan(f, at), Spending { to_date, committed: own.sum(.Committed, at) })
+        if own.tree.nodes[at].listed.is_some() || row.weight().major != 0 { rows.push(row) }
     }
-    heaviest(rows, f.rows, ["direct", "directHolds", "owedToUs", "owedByUs"])
+    List { rows }
 }
 
-priv fn Cut.earned(own: Cut, at: u64, mut row: gaiap.wire.Row) {
-    let lines: Vec<gaiap.wire.J> = []
-    for line in own.lines {
-        if line.sums[at] == 0 { continue }
-        let part = gaiap.wire.Row {}
-        part.word("line", gaiap.ledger.CHART[line.head].line)
-        part.sum("amount", line.sums[at])
-        lines.push(part.done())
+pub fn Cut.places(own: Cut, f: Frame, past: bool) -> List<Branch<Site, Holding>, DirectHolding> {
+    let rows: Vec<Branch<Site, Holding>> = []
+    for at in 0..own.tree.nodes.len() {
+        let kind: Option<str> = if own.tree.nodes[at].listed is .Some(listed) { .Some(f.p.places[listed].kind.clone()) } else { .None }
+        let row = own.node(f, at, past, Site { kind }, Holding { holds: own.sum(.Holds, at), direct_holds: own.directly(.Holds, at) })
+        if row.weight().major != 0 { rows.push(row) }
     }
-    row.list("lines", lines)
-    row.sum("revenue", own.sums[REVENUE][at])
-    row.sum("cost", own.sums[COST][at])
-    row.sum("net", own.sums[REVENUE][at] - own.sums[COST][at])
-    row.sum("direct", own.direct[DIRECT][at])
+    List { rows }
 }
 
-priv fn Cut.owned(own: Cut, at: u64, mut row: gaiap.wire.Row) {
-    match own.axis {
-        .Purpose => {
-            let ever = gaiap.wire.Row {}
-            ever.sum("revenue", own.sums[REVENUE_TO_DATE][at])
-            ever.sum("cost", own.sums[COST_TO_DATE][at])
-            ever.sum("net", own.sums[REVENUE_TO_DATE][at] - own.sums[COST_TO_DATE][at])
-            row.add("toDate", ever.done())
-            row.sum("committed", own.sums[COMMITTED][at])
-        }
-        .Place => {
-            row.sum("holds", own.sums[HOLDS][at])
-            row.sum("directHolds", own.direct[HOLDS][at])
-        }
-        .Party => {
-            row.sum("owedToUs", own.sums[TO_US][at])
-            row.sum("owedByUs", own.sums[BY_US][at])
-        }
+pub fn Cut.parties(own: Cut, f: Frame, past: bool) -> List<Branch<Tie, Dues>, DirectDues> {
+    let rows: Vec<Branch<Tie, Dues>> = []
+    for at in 0..own.tree.nodes.len() {
+        let kind: Option<gaiap.policy.Relation> = if own.tree.nodes[at].listed is .Some(listed) { .Some(f.p.parties[listed].kind) } else { .None }
+        let row = own.node(f, at, past, Tie { kind }, Dues { owed_to_us: own.sum(.ToUs, at), owed_by_us: own.sum(.ByUs, at) })
+        if row.weight().major != 0 { rows.push(row) }
     }
+    List { rows }
 }
 
-priv fn Cut.about(own: Cut, f: Frame, at: u64, mut row: gaiap.wire.Row) {
+pub fn Branch.weight<A, O: Owned>(own: Branch<A, O>) -> Weight {
+    let sum = own.direct.abs() + own.turnover.revenue.abs() + own.turnover.cost.abs() + own.turnover.net.abs() + own.owns.size()
+    if own.prior is .Some(prior) { sum += prior.then.abs() + prior.now.abs() }
+    Weight { major: sum }
+}
+
+pub fn Branch.held<A>(own: Branch<A, Holding>) -> DirectHolding { DirectHolding { direct: own.direct, direct_holds: own.owns.direct_holds } }
+
+pub fn Branch.owed<A>(own: Branch<A, Dues>) -> DirectDues { DirectDues { direct: own.direct, owed_to_us: own.owns.owed_to_us, owed_by_us: own.owns.owed_by_us } }
+
+priv fn Cut.node<A, O>(own: Cut, f: Frame, at: u64, past: bool, move about: A, move owns: O) -> Branch<A, O> {
     let node = own.tree.nodes[at]
-    let .Some(listed) = node.listed else { return }
-    match own.axis {
-        .Place => row.given("kind", f.p.places[listed].kind),
-        .Party => row.given("kind", f.p.parties[listed].kind),
-        .Purpose => {
-            row.given("title", f.p.purposes[listed].title)
-            row.given("level", f.p.purposes[listed].level)
-            row.given("aim", f.p.purposes[listed].aim)
-            let .Some(rule) = f.p.in_force(f.text(node.name), f.p.period.to, f.p.period.known) else { return }
-            row.given("status", rule.status)
-            row.given("officer", rule.officer)
-            let .Some(ceiling) = rule.ceiling else { return }
-            row.sum("ceiling", ceiling)
-            row.sum("left", ceiling - own.sums[COST_TO_DATE][at] - own.sums[COMMITTED][at])
-        }
+    Branch {
+        id: node.name,
+        parent: if node.parent is .Some(up) { own.tree.nodes[up].name } else { gaiap.NONE },
+        about,
+        lines: [Amounted { line: line.line, amount: line.sums[at] } for line in own.lines if line.sums[at] != 0],
+        turnover: totals(own.sum(.Revenue, at), own.sum(.Cost, at)),
+        direct: own.directly(.Direct, at),
+        owns,
+        prior: if past { .Some(Twice { then: own.sum(.Then, at), now: own.sum(.Now, at) }) } else { .None },
+        backing: own.trails[at].backing(f),
     }
+}
+
+priv fn totals(revenue: i64, cost: i64) -> Totals { Totals { revenue, cost, net: revenue - cost } }
+
+priv fn Cut.plan(own: Cut, f: Frame, at: u64) -> Plan {
+    let node = own.tree.nodes[at]
+    let .Some(listed) = node.listed else { return Plan {} }
+    let purpose = f.p.purposes[listed]
+    let title: Option<gaiap.wire.Prose> = if purpose.title.text.is_empty() { .None } else { .Some(purpose.title.clone()) }
+    let out = Plan { title, level: .Some(purpose.level), aim: .Some(purpose.aim) }
+    let .Some(rule) = f.p.in_force(f.text(node.name), f.p.period.to, f.p.period.known) else { return out }
+    out.status = .Some(rule.status)
+    out.officer = .Some(rule.officer.clone())
+    out.ceiling = rule.ceiling
+    out.left = rule.ceiling.map({ move ceiling => ceiling - own.sum(.CostToDate, at) - own.sum(.Committed, at) })
+    out
 }

@@ -1,0 +1,179 @@
+namespace gaiap.wire
+
+const LABELS: [str; 4] = ["id", "item", "measure", "metric"]
+
+pub fn only(row: std.json.DocNode, keys: [str], more: [Vec<str>]) fails { Bad } {
+    object(row)?
+    let it = row.fields()
+    let count: u64 = 0
+    while it.next(row) is .Some(field) {
+        if !names_one(keys, field) && !(for others in more { if names_one(others, field) { break true } } else { false }) { fail bad("Unexpected field ${field.key_str()}") }
+        let earlier = row.fields()
+        for _ in 0..count { if earlier.next(row) is .Some(old) && old.key() == field.key() { fail bad("${field.key_str()} stands twice") } }
+        count += 1
+    }
+}
+
+priv fn names_one(keys: [str], field: std.json.DocField) -> bool { keys.any({ key => field.key_eq(key) }) }
+
+pub fn among(names: [str], name: str) -> bool {
+    for one in names { if one == name { return true } }
+    false
+}
+
+pub fn joined(keys: [str], more: [Vec<str>]) -> Vec<str> {
+    let out = keys.to_vec()
+    for others in more { out.append_move(others.clone()) }
+    out
+}
+
+pub fn versioned(row: std.json.DocNode, format: str) fails { Bad } {
+    let said = inner(row, "format")?.as_str() ?? "a value of another kind"
+    if said != format { fail bad("$format belongs here, not $said").under(.Field("format")) }
+}
+
+pub fn inner(row: std.json.DocNode, key: str) -> std.json.DocNode fails { Bad } { row.get(key) ?? fail bad("Missing field $key") }
+
+pub fn part<T: Read>(row: std.json.DocNode, key: str, mut names: gaiap.Names) -> T fails { Bad } {
+    let value = inner(row, key)?
+    Read.read<T>(value, mut names) catch { bad => fail bad.under(.Field(key.clone())) }
+}
+
+pub fn maybe<T: Read>(row: std.json.DocNode, key: str, mut names: gaiap.Names) -> Option<T> fails { Bad } {
+    let .Some(value) = row.get(key) else { return .None }
+    if value.is_null() && !Read.knows_null<T>() { return .None }
+    .Some(Read.read<T>(value, mut names) catch { bad => fail bad.under(.Field(key.clone())) })
+}
+
+pub fn heeded<T: Read>(row: std.json.DocNode, key: str, mut names: gaiap.Names) -> Option<T> { maybe<T>(row, key, mut names) catch { Bad { .. } => .None } }
+
+pub fn object(row: std.json.DocNode) fails { Bad } { if !row.is_object() { fail bad("Expected an object") } }
+
+pub fn known<T: Read>(row: std.json.DocNode, key: str, mut names: gaiap.Names) -> Option<T> fails { Bad } {
+    if row.get(key) is .Some(value) && value.is_null() { fail bad("This needs a known amount") }
+    maybe(row, key, mut names)?
+}
+
+pub fn held<T: Read>(move found: Option<T>, key: str) -> T fails { Bad } { found ?? Read.absent<T>() ?? fail bad("Missing field $key") }
+
+pub fn fill<T>(mut slot: T, move found: Option<T>) { if move found is .Some(value) { slot = value } }
+
+pub fn sound<T: Sound>(own: T) fails { Bad } { own.sound() catch { gaiap.Refused { why } => fail bad(why) } }
+
+pub fn choice<E: std.FromName + std.Name + std.Variants>(row: std.json.DocNode) -> E fails { Bad } {
+    let text = text(row)?
+    std.FromName.from_name<E>(text) ?? fail bad("$text is not one of ${std.text.join([value.name() for value in std.Variants.values<E>()], ", ")}")
+}
+
+fn text(row: std.json.DocNode) -> str fails { Bad } { row.as_str() ?? fail bad("Expected a string") }
+
+fn name(row: std.json.DocNode) -> str fails { Bad } {
+    let text = text(row)?
+    if !gaiap.is_name(text) { fail bad("Invalid public identifier") }
+    text
+}
+
+fn whole(row: std.json.DocNode) -> i64 fails { Bad } {
+    let text = row.as_str() ?? fail bad("Expected a decimal string")
+    let value = text.parse_i64() catch { std.Malformed { .. } => fail bad("Expected a decimal string"), std.Overflow => fail bad("$text is too large") }
+    if "$value" != text { fail bad("Noncanonical decimal string") }
+    value
+}
+
+pub fn natural<T: Read>(value: T, key: str) fails { Bad } { if value.is_below_zero() { fail bad("Below zero").under(.Field(key.clone())) } }
+
+priv fn label(row: std.json.DocNode) -> str {
+    if !row.is_object() { return "" }
+    for key in LABELS { if row.get(key) is .Some(value) && value.as_str() is .Some(name) { return " $name" } }
+    ""
+}
+
+impl Read for i64 {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> i64 fails { Bad } { whole(row)? }
+    fn is_below_zero(own: i64) -> bool { own < 0 }
+}
+
+impl Read for u64 {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> u64 fails { Bad } {
+        let value = whole(row)?
+        if value < 0 { fail bad("Below zero") }
+        value.to_u64()
+    }
+}
+
+impl Read for bool {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> bool fails { Bad } { row.as_bool() ?? fail bad("Expected a boolean") }
+}
+
+impl Read for str {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> str fails { Bad } { name(row)? }
+}
+
+impl Read for Prose {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Prose fails { Bad } { Prose { text: text(row)? } }
+}
+
+impl Read for Number {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Number fails { Bad } {
+        let value = row.as_i64() ?? fail bad("Expected an integer")
+        if value < 0 { fail bad("Below zero") }
+        Number { value: value.to_u64() }
+    }
+}
+
+impl Read for gaiap.Sym {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> gaiap.Sym fails { Bad } {
+        let text = text(row)?
+        if names.find(text) is .Some(sym) && !sym.is_none() { return sym }
+        names.intern(name(row)?)
+    }
+    fn absent() -> Option<gaiap.Sym> { .Some(gaiap.NONE) }
+}
+
+impl<T: Read> Read for std.FieldPatch<T> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> std.FieldPatch<T> fails { Bad } { if row.is_null() { .Clear } else { .Set(Read.read<T>(row, mut names)?) } }
+    fn absent() -> Option<std.FieldPatch<T>> { .Some(.Unchanged) }
+    fn is_below_zero(own: std.FieldPatch<T>) -> bool { if own is .Set(value) { Read.is_below_zero(value) } else { false } }
+    fn knows_null() -> bool { true }
+}
+
+impl<T: Read> Read for Option<T> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Option<T> fails { Bad } { if row.is_null() { .None } else { .Some(Read.read<T>(row, mut names)?) } }
+    fn absent() -> Option<Option<T>> { .Some(.None) }
+    fn is_below_zero(own: Option<T>) -> bool { if own is .Some(value) { Read.is_below_zero(value) } else { false } }
+}
+
+impl<T: Read> Read for Vec<T> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Vec<T> fails { Bad } {
+        if !row.is_array() { fail bad("Expected an array") }
+        let out: Vec<T> = Vec.with_capacity(row.len())
+        let it = row.elems()
+        while it.next(row) is .Some(one) { out.push(Read.read<T>(one, mut names) catch { bad => fail bad.under(.Row(out.len() + 1, label(one))) }) }
+        out
+    }
+    fn absent() -> Option<Vec<T>> { .Some([]) }
+}
+
+pub trait Keyed { fn keyed(text: str, mut names: gaiap.Names) -> Option<Self> from {} }
+
+impl<K: Keyed + std.Eq + std.Hash, V: Read> Read for Map<K, V> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Map<K, V> fails { Bad } {
+        if !row.is_object() { fail bad("Expected an object") }
+        let out: Map<K, V> = Map.new()
+        let it = row.fields()
+        while it.next(row) is .Some(field) {
+            let key = Keyed.keyed<K>(field.key_str(), mut names) ?? fail bad("Unexpected field ${field.key_str()}")
+            if out.contains(key) { fail bad("${field.key_str()} stands twice") }
+            let value = Read.read<V>(field.value, mut names) catch { bad => fail bad.under(.Field(field.key_str().clone())) }
+            out.insert(key, value)
+        }
+        out
+    }
+}
+
+pub fn filled(row: std.json.DocNode) fails { Bad } {
+    let it = row.fields()
+    while it.next(row) is .Some(field) {
+        if field.value.is_array() && field.value.len() == 0 { fail bad("an empty list says nothing").under(.Field(field.key_str().clone())) }
+    }
+}

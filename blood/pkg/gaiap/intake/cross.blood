@@ -7,27 +7,27 @@ struct Side {
     gift: bool,
     deal: u64,
     gets: bool,
-    who: gaiap.ledger.Sym,
-    named: gaiap.ledger.Sym,
-    goods: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new(),
+    who: gaiap.Sym,
+    named: gaiap.Sym,
+    goods: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new(),
     cash: i64 = 0,
     flows: Vec<Flow> = [],
 }
 
 @derive(Copy, Eq, Hash)
-struct Load { gift: bool, unit: gaiap.ledger.Sym, amount: i64 }
+struct Lent { gift: bool, unit: gaiap.Sym, amount: i64 }
 
-pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.ledger.Sym) {
+pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.Sym) {
     let sides: Vec<Side> = []
     for at in 0..tale.flows.len() { gather(mut tale, d, at, faction, mut sides) }
-    let named: Set<gaiap.ledger.Sym> = Set.new()
+    let named: Set<gaiap.Sym> = Set.new()
     for side in sides { let _ = named.insert(side.named) }
     for sure in [true, false] {
-        let open: Map<Load, Vec<u64>> = Map.new()
+        let open: Map<Lent, Vec<u64>> = Map.new()
         for number in 0..sides.len() {
             if sides[number].flows.is_empty() || !sides[number].is_among_us(d, named) { continue }
             let .Some((unit, amount)) = sides[number].goods.first_key_value_cloned() else { continue }
-            let row = open.ensure(Load { gift: sides[number].gift, unit, amount }, [])
+            let row = open.ensure(Lent { gift: sides[number].gift, unit, amount }, [])
             let best: Option<u64> = .None
             let waits: Vec<u64> = []
             for other in open.values_view()[row] {
@@ -44,13 +44,13 @@ pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.ledger.Sym) {
             } else {
                 waits.push(number)
             }
-            open.insert(Load { gift: sides[number].gift, unit, amount }, waits)
+            open.insert(Lent { gift: sides[number].gift, unit, amount }, waits)
         }
     }
     for side in sides { tale.flows[side.at].append_copy(side.flows) }
 }
 
-priv fn Side.is_among_us(own: Side, d: Desk, named: Set<gaiap.ledger.Sym>) -> bool {
+priv fn Side.is_among_us(own: Side, d: Desk, named: Set<gaiap.Sym>) -> bool {
     own.gift || own.named == d.treasury || d.is_ours(own.named) || own.named.is_none() && named.contains(own.who)
 }
 
@@ -58,7 +58,7 @@ priv fn Side.is_open(own: Side, now: Side, facts: Facts) -> bool { !own.flows.is
 
 priv fn is_between(flow: Flow) -> bool { flow.from.kind == .Between || flow.to.kind == .Between }
 
-priv fn gather(mut tale: Tale, d: Desk, at: u64, faction: gaiap.ledger.Sym, mut sides: Vec<Side>) {
+priv fn gather(mut tale: Tale, d: Desk, at: u64, faction: gaiap.Sym, mut sides: Vec<Side>) {
     let first = sides.len()
     let pilot = tale.facts.all[at].pilot
     for flow in pick(mut tale.flows[at], { flow => is_between(flow) || flow.is_trade() }) {
@@ -89,9 +89,8 @@ priv fn agree(one: Side, other: Side) -> bool { one.named.is_none() || one.named
 priv fn meet(mut tale: Tale, first: u64, last: u64, flows: Vec<Flow>, late: Vec<Flow>) {
     for flow in late { tale.brought(Slot { spot: if flow.from.kind.ours() { flow.from } else { flow.to }, unit: flow.unit }, first, last) }
     if late.is_empty() { tale.rests[first].push(last) }
-    let gives: Vec<Flow> = []
-    let takes: Vec<Flow> = []
-    for flow in flows { if flow.from.kind.ours() { gives.push(flow) } else { takes.push(flow) } }
+    let gives: Vec<Flow> = [flow for flow in flows if flow.from.kind.ours()]
+    let takes: Vec<Flow> = [flow for flow in flows if !flow.from.kind.ours()]
     for flow in late { if flow.from.kind.ours() { gives.push(flow) } else { takes.push(flow) } }
     for give in gives {
         let left = give.amount

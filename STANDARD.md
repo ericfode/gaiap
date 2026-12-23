@@ -18,7 +18,7 @@ This is the page of the faction Lantern after its first week with books:
 | Section | You ask | Lantern, week 1 |
 |---|---|---|
 | `trust` | Can I rely on it? | Yes. Nothing is unexplained |
-| `result` | What did we earn? Are we richer? | 700 cr. We are richer by one hauler |
+| `result` | What did we earn? Are we richer? | Net income 700. We are richer by one hauler |
 | `went` | Where did it come from, where did it go? | 1,200 from Vega. 700 into the hauler, 400 into fuel, 100 into the smelter |
 | `jobs` | Which jobs earn? | Selling plates makes 10.00 per ship hour, bringing ore 5.00 |
 | `crafts` | Do we craft at a loss? | No. A plate is worth 1.40 more than its ore and its fee |
@@ -69,7 +69,7 @@ flowchart LR
   F --> C
 ```
 
-A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week, all that its pilot has time for. Lantern starts with two haulers, a smelter of 2,000 and 2,000 cr, which it wants to keep as a reserve.
+A trip takes 4 hours and 4 fuel. A hauler costs 700 and makes 10 trips a week, all its pilot has time for. Lantern starts with two haulers, a smelter of 2,000 and 2,000 cr, which it wants to keep as a reserve.
 
 ### Can I rely on it? · `trust`
 
@@ -86,13 +86,22 @@ Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would 
 
 ### What did we earn? Are we richer? · `result`
 
-**Profit is what finished work brought, less what it cost and what was lost** (602). The purse alone misleads. It is as full as a week ago, and Lantern is 700 richer:
+| Word | Is |
+|---|---|
+| **Assets** | What you own, at cost |
+| **Liabilities** | What you owe |
+| **Equity** | Assets − liabilities |
+| **Revenue** | What you earned |
+| **Expenses** | What it cost, with losses |
+| **Net income** | Revenue − expenses (602) |
+
+The purse did not change, but Lantern is richer:
 
 | Week 1 | cr |
 |---|---:|
-| 100 plates sold at 12.00 | 1,200 |
-| What they had cost: fuel 400, smelter 100 | −500 |
-| **Result** | **700** |
+| Revenue: 100 plates at 12.00 | 1,200 |
+| Expenses: fuel 400, smelter 100 | −500 |
+| **Net income** | **700** |
 | Paid for one more hauler | −700 |
 | **More in the purse** | **0** |
 
@@ -326,7 +335,7 @@ Vega takes 100 plates. The books say so in one entry with three moves:
 | **102** | **Say of each thing who owns it, who holds it and who owes what to whom,** one line for each link. Cargo that a mission lends you is never your stock | A mission lends a crate of Vega, and `pilot-1` flies it. Vega owns it, Lantern owes it to Vega, `pilot-1` owes it to Lantern |
 | **103** | **Every amount moves from one account to another.** Credits, goods, hours and tokens each balance alone and are never added up | The three moves above |
 | **103.2** | **To share an amount, round the running total to the nearest hundredth, halves up, in the order of the entry.** The parts always add up | 10.00 for three trips: 3.33, 3.34, 3.33 |
-| **104** | **Show what you own, owe, earned and spent in full, never one less the other.** Nothing is booked for what may happen one day | 700 borrowed and 700 in the purse are two lines |
+| **104** | **Show assets, liabilities, revenue and expenses in full, never one less the other.** Nothing is booked for what may happen one day | 700 borrowed and 700 in the purse are two lines |
 | **105** | **Every receipt says what it was for** | The table below |
 | **106** | **Every amount says how you know it:** `observed` in a record of the game, `agreed` by both sides, `allocated` as a share, `estimated`, `asserted` by somebody, or `unexplained` | A count that somebody typed is `asserted` |
 | **107** | **Use the accounts of [Annex B](#annex-b--chart-of-accounts).** Detail follows a colon | `expense:fee:smelter` |
@@ -341,7 +350,7 @@ Vega takes 100 plates. The books say so in one entry with three moves:
 | Starter credits of the game | Grants | No |
 | Insurance, damages | Recoveries | No |
 | A ship sold for more than it cost | Gains | No |
-| Members and owners who pay in | Paid in, not earned | |
+| Members and owners who pay in | Contributions, not revenue | |
 | Lenders | Borrowed, not earned | |
 | Your own purse | A move, nothing else | |
 | Nobody knows whom | Unexplained | |
@@ -405,7 +414,7 @@ Pilot time costs nothing. Hours are counted, not paid.
 | **309** | **A loss counts in full on the day, with its cause. Help gets its own line** when it is paid. Lost goods that come back cost the trip that brings them | A hauler of 700 with 10 plates is shot down: a loss of 730. Insurance pays 500: recoveries 500 |
 | **310** | **What must go back is not earned, what you lent is not spent,** until it is clear that it will not return. Only interest is income or cost. Deposits are debts | You borrow 700 and pay back 735: a cost of 35 |
 | **311** | **Tax belongs to the period that caused it,** on a line of its own. Tax on what you buy is part of its price | 12 for week 1, paid in week 2, is a cost of week 1 |
-| **312** | **What owners and members put in is paid in, never earned. What others give is support, and does not repeat.** What you give away leaves at its cost | 100 from `pilot-1`: paid in. 100 from Kestrel: support |
+| **312** | **What owners and members put in is a contribution, never revenue. What others give is support, and does not repeat.** What you give away leaves at its cost | 100 from `pilot-1`: a contribution. 100 from Kestrel: support |
 | **313** | **What you pay ahead for a berth, a permit or a cover becomes a cost at its end, or evenly by time if the contract says so.** What others can take away any day is a cost at once | A berth for 30 days at 60 cr, by the day: a cost of 2 a day |
 | **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | A rent of 70 for a week, paid on day 9: a cost of day 7 |
 | **315** | **A fine counts as far as it is really taken.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
@@ -438,7 +447,7 @@ flowchart LR
 
 | | Rule | |
 |---|---|---|
-| **801** | **A gap never stops a close. A sum that does not hold always does** | Owned = owed + net assets. Opening + in − out = closing, for credits and for each good. Parts = their total |
+| **801** | **A gap never stops a close. A sum that does not hold always does** | Assets = liabilities + equity. Opening + in − out = closing, for credits and for each good. Parts = their total |
 | **802** | **A report describes. The officer of the job decides** (1001) | No budget, target or price makes a sale, and no report permits one |
 | **803** | **A rule changes in public, from the next period on, with a worked case.** Old reports stay. Show what the change does to the opening | Where no rule fits, use the closest one and say so |
 | **804** | **The rules are ready when two programs that were built apart give the same answers** | [Cases to agree on](#annex-e--cases-every-program-must-get-right) |
@@ -451,15 +460,15 @@ flowchart LR
 ```mermaid
 flowchart LR
   subgraph S["At the start"]
-    A["Net assets 5,400"]
+    A["Equity 5,400"]
     D["Purse 2,000"]
   end
   subgraph W["Week 1"]
-    B["Result +700"]
+    B["Net income +700"]
     E["Cash<br/>+1,200 − 500 − 700"]
   end
   subgraph Z["At the end"]
-    C["Net assets 6,100"]
+    C["Equity 6,100"]
     F["Purse 2,000"]
   end
   A --> B --> C
@@ -468,10 +477,10 @@ flowchart LR
 
 | | Statement | Rule |
 |---|---|---|
-| **601** | Position | **What you own and owe at one moment, each in full.** Goods of others and gaps have lines of their own |
-| **602** | Performance | **What the period earned, what that cost and what was lost.** What does not repeat stands apart |
+| **601** | Position | **Assets, liabilities and equity at one moment, each in full.** Goods of others and gaps have lines of their own |
+| **602** | Performance | **Revenue, expenses and net income of the period.** Losses have a line of their own. What does not repeat stands apart |
 | **603** | Cash | **Where credits came from and went: running it, ships and stations, owners and lenders, unexplained in and out** |
-| **604** | Net assets | **Opening ± corrections + result + paid in − taken out + found − missing = closing** |
+| **604** | Equity | **Opening ± corrections + net income + contributions − distributions + found − missing = closing** |
 | **605** | The wheel | **Whether you can do it again, and more** (500) |
 | **606** | Notes | **What the numbers do not say:** who is inside, what is estimated or unexplained, what does not repeat, promises and what is pledged for them, what came from allies or from one big buyer, corrections, and what came in too late |
 
@@ -480,17 +489,17 @@ flowchart LR
 | Credits | 2,000 | 2,000 |
 | Haulers | 1,400 | 2,100 |
 | Smelter | 2,000 | 2,000 |
-| **Owned** | **5,400** | **6,100** |
-| Owed | 0 | 0 |
+| **Assets** | **5,400** | **6,100** |
+| Liabilities | 0 | 0 |
 | Unexplained: found, missing | 0, 0 | 0, 0 |
-| **Net assets** | **5,400** | **6,100** |
+| **Equity** | **5,400** | **6,100** |
 
 | Performance, cr | Week 1 |
 |---|---:|
-| Sales | 1,200 |
+| Revenue | 1,200 |
 | Cost of sales | −500 |
 | Losses | 0 |
-| **Result** | **700** |
+| **Net income** | **700** |
 | Of it, what does not repeat | 0 |
 
 | Cash, cr | Week 1 |
@@ -566,7 +575,7 @@ flowchart TD
 |---|---|
 | A move, nothing else | They buy fuel or goods for the faction with them |
 | Pay, a cost of the job | They may keep them for work |
-| Taken out, no cost | They are a share of what was left over |
+| A distribution, no expense | They are a share of what was left over |
 
 ### A rhythm
 
@@ -672,7 +681,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 
 | Credits and people | Event | In the books | Rule |
 |---|---|---|---|
-| A member or owner pays in or takes out | `collect`, `pay` | Paid in, taken out. No income, no cost | 312 |
+| A member or owner pays in or takes out | `collect`, `pay` | Contributions and distributions. No revenue, no expense | 312 |
 | A gift, starter credits | `collect` | Support, grants | 312 |
 | You help others | `spend`, `use` | Aid | 312 |
 | You borrow, owe interest, pay back | `collect`, `spend`, `pay` | A debt. Only interest costs | 310 |
@@ -694,7 +703,7 @@ Find what happened. The word in the middle is the kind of event for `gaiap book`
 
 An account may add detail after a colon, such as `expense:fee:smelter`. `equity:opening` starts the books and is used once.
 
-| You own | | You owe | |
+| Assets | What you own | Liabilities | What you owe |
 |---|---|---|---|
 | `asset:cash` | Credits you can use | `liability:payable` | Bills |
 | `asset:restricted` | Credits set aside | `liability:deposit` | Deposits of others |
@@ -704,12 +713,12 @@ An account may add detail after a colon, such as `expense:fee:smelter`. `equity:
 | `asset:stock` | Goods at cost | `liability:interest` | Interest |
 | `asset:wip` | Cost inside jobs and trips | `liability:declared` | Shares of profit, declared |
 | `asset:plant` | Ships, modules, stations | `liability:provision` | Sure to come, amount open |
-| `asset:right` | Permits and berths | `equity:opening` | Net assets when the books began |
-| | | `equity:contributed` | Paid in by owners and members |
-| | | `equity:distributed` | Taken out by them |
+| `asset:right` | Permits and berths | `equity:opening` | Equity when the books began |
+| | | `equity:contributed` | Contributions of owners and members |
+| | | `equity:distributed` | Distributions to them |
 | | | `equity:unidentified` | Unexplained, found and missing |
 
-| You earn | | You spend or lose | |
+| Revenue | What you earn | Expenses | What you spend or lose |
 |---|---|---|---|
 | `revenue:goods` | Sales | `expense:goods` | Cost of what was sold |
 | `revenue:service` | Services, missions | `expense:fuel` | Fuel |
@@ -820,6 +829,7 @@ For the faction itself this is a second way to calculate the same thing. If a co
 | 300 | Useful lives and wear, the lower of cost and market | Ships and stock keep their cost. A write-down is a decision |
 | 300 | Free goods with an exception | They cost the trip, else nothing |
 | 400 | Five measures of worth | `gets`, `brings`, `usual`, `full`, each in credits |
+| 600 | Owned, owed, net assets, result | Assets, liabilities, equity, revenue, expenses, net income |
 | New | | Jobs with hand-overs 405, crafting 406, levers 407, idle things 318, where everything went 607, special topics 301 to 317 one by one |
 | 500 | Replacement and growth: a plan and six results | The wheel: exact turns and seven verdicts |
 | 700 | Disclosures | One more thing to show, each with a unit |

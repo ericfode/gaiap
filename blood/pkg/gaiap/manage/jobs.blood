@@ -1,36 +1,50 @@
 namespace gaiap.manage
 
-pub const SERVING: [str; 5] = ["build", "defend", "serve", "explore", "support"]
-const RUNS: [str; 3] = ["run", "job", "build"]
+const RUNS: [Pending; 3] = [.Run, .Job, .Build]
 const GAINED: [str; 7] = ["mined", "made", "salvaged", "looted", "given", "received", "bought"]
-const CREDITS: [str; 3] = ["result", "received", "spent"]
 
-pub struct Given {
-    pub other: gaiap.ledger.Sym,
-    pub item: gaiap.ledger.Sym,
-    pub place: gaiap.ledger.Sym,
-    pub units: i64,
-    pub cost: i64,
-    pub price: i64,
-    pub source: str,
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Basis { Outside, Brings, Gets, Cost, Mixed }
+
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Verdict { Earns, Costs, Serves, Unfinished, Quiet }
+
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Reason {
+    @std.Name(text: "still-running") StillRunning,
+    @std.Name(text: "nothing-yet") NothingYet,
+    @std.Name(text: "goal-missed") GoalMissed,
+    @std.Name(text: "no-record") NoRecord,
+    @std.Name(text: "as-planned") AsPlanned,
+    @std.Name(text: "more-than-it-earns") MoreThanItEarns,
+    @std.Name(text: "no-ships") NoShips,
+    @std.Name(text: "below-usual") BelowUsual,
+    @std.Name(text: "above-usual") AboveUsual,
 }
 
-pub struct Goal { pub metric: str, pub goal: Option<i64>, pub reached: Option<i64>, pub each: Option<i64> = .None }
-
-pub struct Aimed { pub measure: str, pub plan: i64, pub actual: Option<i64>, pub quantity: Option<i64>, pub by: str }
-
-pub struct Flight { pub id: gaiap.ledger.Sym, pub ship: gaiap.ledger.Sym, pub ms: i64, pub result: i64, pub steps: Vec<Step> }
+@derive(Copy, gaiap.wire.Write)
+pub struct Parcel { @gaiap.wire.Write(flat: true) pub spot: gaiap.Spot, pub units: i64, pub cost: i64, pub price: i64, pub source: Basis }
 
 @derive(Copy)
-pub struct Flown { pub ships: i64 = 0, pub ms: i64 = 0 }
+pub struct Given { pub other: gaiap.Sym, pub parcel: Parcel }
+
+@derive(gaiap.wire.Write)
+pub struct Goal { pub metric: str, pub goal: Option<i64>, pub reached: Option<i64>, pub each: Option<i64> = .None }
+
+pub struct Aimed { pub measure: gaiap.policy.Measure, pub plan: i64, pub actual: Option<i64>, pub quantity: Option<i64>, pub by: Option<gaiap.policy.Measure> }
+
+pub struct Flight { pub id: gaiap.Sym, pub ship: gaiap.Sym, pub ms: i64, pub result: i64, pub steps: Vec<Step> }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Write)
+pub struct Flown { pub ships: i64 = 0, @gaiap.wire.Write(key: "hoursMs") pub ms: i64 = 0 }
 
 pub struct Work {
-    pub id: gaiap.ledger.Sym,
+    pub id: gaiap.Sym,
     pub title: str,
-    pub parent: gaiap.ledger.Sym,
-    pub aim: str,
+    pub parent: gaiap.Sym,
+    pub aim: Option<gaiap.policy.Aim>,
     pub own: Job,
-    pub ships: Map<gaiap.ledger.Sym, Flown>,
+    pub ships: Map<gaiap.Sym, Flown>,
     pub ms: i64,
     pub received: i64,
     pub spent: i64,
@@ -42,22 +56,23 @@ pub struct Work {
     pub goals: Vec<Goal> = [],
     pub plan: Vec<Aimed> = [],
     pub flights: Vec<Flight> = [],
-    pub verdict: str = "quiet",
-    pub reason: str = "nothing-yet",
+    pub verdict: Verdict = .Quiet,
+    pub reason: Reason = .NothingYet,
 }
 
 @derive(Copy)
-pub struct Kind { pub kind: gaiap.ledger.Sym, pub ships: i64, pub ms: i64, pub of: i64, pub each: i64, pub result: i64 }
+pub struct Kind { pub kind: gaiap.Sym, pub ships: i64, pub ms: i64, pub of: i64, pub each: i64, pub result: i64 }
 
 @derive(Copy)
 pub struct Blind { pub lump: Lump, pub all: i64 }
 
-pub struct Jobs { pub works: Vec<Work>, pub kinds: Vec<Kind>, pub blind: Map<Spot, Blind> }
+pub struct Jobs { pub works: Vec<Work>, pub kinds: Vec<Kind>, pub blind: Map<gaiap.Spot, Blind> }
 
 @derive(Copy)
 pub struct Signs { pub result: i64, pub running: bool, pub still: bool, pub serves: bool, pub missed: bool, pub untold: bool, pub above: Option<i64> }
 
-struct Priced { lump: Lump, price: i64, source: str }
+@derive(Copy)
+struct Priced { lump: Lump, price: i64, source: Basis }
 
 @derive(Copy)
 struct Turn { work: u64, ms: i64 }
@@ -65,12 +80,12 @@ struct Turn { work: u64, ms: i64 }
 struct Shift { result: i64 = 0, rows: Vec<Turn> = [] }
 
 @derive(Copy)
-struct Left { flight: u64, lump: Lump }
+struct Rest { flight: u64, lump: Lump }
 
 pub fn jobs_read(f: Facts, prices: gaiap.value.Prices) -> Jobs fails { gaiap.Refused } {
-    let blind: Map<Spot, Blind> = Map.new()
+    let blind: Map<gaiap.Spot, Blind> = Map.new()
     let rows = shares(f, prices, mut blind)?
-    let ids: Set<gaiap.ledger.Sym> = Set.new()
+    let ids: Set<gaiap.Sym> = Set.new()
     for purpose in f.p().purposes { let _ = ids.insert(f.find(purpose.id)) }
     for (id, _) in f.jobs.entries() { let _ = ids.insert(id) }
     for (hand, _) in rows.entries() {
@@ -78,10 +93,10 @@ pub fn jobs_read(f: Facts, prices: gaiap.value.Prices) -> Jobs fails { gaiap.Ref
         let _ = ids.insert(hand.to)
     }
     for trip in f.trips { let _ = ids.insert(trip.job) }
-    let names: Vec<gaiap.ledger.Sym> = [id for id in ids.items()]
+    let names: Vec<gaiap.Sym> = [id for id in ids.items()]
     names.sort()
     let works = [begin(f, id) for id in names]
-    let index: Map<gaiap.ledger.Sym, u64> = Map.new()
+    let index: Map<gaiap.Sym, u64> = Map.new()
     for at in 0..names.len() { index.insert(names[at], at) }
     for (hand, row) in rows.entries() {
         let gain = row.price - row.lump.cost
@@ -95,8 +110,8 @@ pub fn jobs_read(f: Facts, prices: gaiap.value.Prices) -> Jobs fails { gaiap.Ref
         }
     }
     for work in mut works {
-        work.gave.sort_by_key({ row => -row.price })
-        work.took.sort_by_key({ row => -row.price })
+        work.gave.sort_by_key({ row => -row.parcel.price })
+        work.took.sort_by_key({ row => -row.parcel.price })
         work.flights = flights(f, work.id, rows)?
     }
     let kinds = usual(f, mut works)?
@@ -122,9 +137,9 @@ pub fn Work.above(own: Work) -> Option<i64> { if own.usual is .Some(usual) { .So
 
 pub fn Work.each(own: Work) -> Option<i64> { hourly(own.result, own.ms) }
 
-pub fn Work.is_active(own: Work) -> bool { own.verdict != "quiet" }
+pub fn Work.is_active(own: Work) -> bool { own.verdict != .Quiet }
 
-pub fn Work.is_serving(own: Work) -> bool { gaiap.wire.among(SERVING, own.aim) }
+pub fn Work.is_serving(own: Work) -> bool { if own.aim is .Some(aim) { aim.is_serving() } else { false } }
 
 pub fn Aimed.more(own: Aimed) -> Option<i64> { if own.actual is .Some(actual) { .Some(actual - own.plan) } else { .None } }
 
@@ -134,61 +149,60 @@ pub fn Jobs.pace(own: Jobs, f: Facts) -> Map<str, i64> {
     out
 }
 
-pub fn Jobs.kind(own: Jobs, kind: gaiap.ledger.Sym) -> Option<Kind> {
+pub fn Jobs.kind(own: Jobs, kind: gaiap.Sym) -> Option<Kind> {
     for row in own.kinds { if row.kind == kind { return .Some(row) } }
     .None
 }
 
 priv fn priced(rows: [Given]) -> i64 {
     let all: i64 = 0
-    for row in rows { all += row.price }
+    for row in rows { all += row.parcel.price }
     all
 }
 
-priv fn given(hand: Hand, other: gaiap.ledger.Sym, row: Priced) -> Given {
-    Given { other, item: hand.item, place: hand.place, units: row.lump.units, cost: row.lump.cost, price: row.price, source: row.source.clone() }
+priv fn given(hand: Hand, other: gaiap.Sym, row: Priced) -> Given {
+    Given { other, parcel: Parcel { spot: gaiap.Spot { item: hand.item, place: hand.place }, units: row.lump.units, cost: row.lump.cost, price: row.price, source: row.source } }
 }
 
-priv fn shares(f: Facts, prices: gaiap.value.Prices, mut blind: Map<Spot, Blind>) -> Map<Hand, Priced> fails { gaiap.Refused } {
-    let index: Map<Spot, Vec<Hand>> = Map.new()
-    for (hand, _) in f.hands.entries() { index.push_entry(Spot { item: hand.item, place: hand.place }, hand) }
+priv fn shares(f: Facts, prices: gaiap.value.Prices, mut blind: Map<gaiap.Spot, Blind>) -> Map<Hand, Priced> fails { gaiap.Refused } {
+    let index: Map<gaiap.Spot, Vec<Hand>> = Map.new()
+    for (hand, _) in f.hands.entries() { index.push_entry(gaiap.Spot { item: hand.item, place: hand.place }, hand) }
     let out: Map<Hand, Priced> = Map.new()
     for (spot, own) in handed(f, prices)?.entries() {
         let picked = index.lookup(spot) ?? []
         let weights = [(f.hands.lookup(hand) ?? Lump {}).units for hand in picked]
         let amounts = parts(own.price.amount, weights)?
-        for at in 0..picked.len() { out.insert(picked[at], Priced { lump: f.hands.lookup(picked[at]) ?? Lump {}, price: amounts[at], source: own.price.source.clone() }) }
+        for at in 0..picked.len() { out.insert(picked[at], Priced { lump: f.hands.lookup(picked[at]) ?? Lump {}, price: amounts[at], source: own.price.source }) }
         if own.price.blind.units > 0 { blind.insert(spot, Blind { lump: own.price.blind, all: own.sum.units }) }
     }
-    sorted(out)
+    gaiap.sorted(out)
 }
 
-priv fn begin(f: Facts, id: gaiap.ledger.Sym) -> Work {
+priv fn begin(f: Facts, id: gaiap.Sym) -> Work {
     let job = f.jobs.lookup(id) ?? Job {}
-    let ships: Map<gaiap.ledger.Sym, Flown> = Map.new()
+    let ships: Map<gaiap.Sym, Flown> = Map.new()
     let ms: i64 = 0
     for (name, time) in job.hours.entries() {
         let .Some(ship) = f.ships.lookup(name) else { continue }
-        let old = ships.lookup(ship.kind) ?? Flown {}
-        ships.insert(ship.kind, Flown { ships: old.ships + 1, ms: old.ms + time })
+        gaiap.gather(mut ships, ship.kind, Flown { ships: 1, ms: time })
         ms += time
     }
     let titled = if id == f.shared { "Shared by all jobs" } else { title(f.text(id)) }
-    let parent = NONE
-    let aim = ""
+    let parent = gaiap.NONE
+    let aim: Option<gaiap.policy.Aim> = .None
     if f.purpose(id) is .Some(row) {
-        titled = row.title.clone()
-        aim = row.aim.clone()
+        titled = row.title.text.clone()
+        aim = .Some(row.aim)
         if row.parent is .Some(name) { parent = f.find(name) }
     }
-    Work { id, title: titled, parent, aim, ships: sorted(ships), ms, received: total(job.received), spent: total(job.spent), lost: total(job.lost), result: job.books, own: job }
+    Work { id, title: titled, parent, aim, ships: gaiap.sorted(ships), ms, received: total(job.received), spent: total(job.spent), lost: total(job.lost), result: job.books, own: job }
 }
 
 priv fn usual(f: Facts, mut works: Vec<Work>) -> Vec<Kind> fails { gaiap.Refused } {
-    let shifts: Map<gaiap.ledger.Sym, Shift> = Map.new()
+    let shifts: Map<gaiap.Sym, Shift> = Map.new()
     for work in 0..works.len() {
         if works[work].ms <= 0 { continue }
-        let kinds: Vec<gaiap.ledger.Sym> = []
+        let kinds: Vec<gaiap.Sym> = []
         let times: Vec<i64> = []
         for (kind, row) in works[work].ships.entries() {
             kinds.push(kind)
@@ -203,7 +217,7 @@ priv fn usual(f: Facts, mut works: Vec<Work>) -> Vec<Kind> fails { gaiap.Refused
         }
     }
     let out: Vec<Kind> = []
-    for (kind, shift) in move sorted(shifts).into_entries() {
+    for (kind, shift) in move gaiap.sorted(shifts).into_entries() {
         let weights = [row.ms for row in shift.rows]
         let shares = parts(shift.result, weights)?
         let ms: i64 = 0
@@ -243,42 +257,44 @@ priv fn reached(f: Facts, work: Work, metric: str) -> Option<i64> {
     if name.is_none() { .None } else { work.own.reached.lookup(name) }
 }
 
-priv fn actual(f: Facts, work: Work, measure: str) -> Option<i64> {
-    if measure.starts_with("units:") { return .Some(done(f, work, measure[6..])) }
-    if measure.contains(":") { return reached(f, work, gaiap.ledger.after(measure).to_owned()) }
-    .Some(match measure {
-        "result" => work.result,
-        "received" => work.received,
-        "spent" => work.spent,
-        _ => per(work.ms, HOUR, 1) ?? 0,
-    })
+priv fn actual(f: Facts, work: Work, measure: gaiap.policy.Measure) -> Option<i64> {
+    match measure {
+        .Result => .Some(work.result),
+        .Received => .Some(work.received),
+        .Spent => .Some(work.spent),
+        .Hours => .Some(per(work.ms, HOUR, 1) ?? 0),
+        .Units(item) => .Some(done(f, work, item)),
+        .Metric(name) => reached(f, work, name),
+    }
+}
+
+priv fn alone(plans: [gaiap.policy.Plan], keep: (gaiap.policy.Measure) -> bool) -> Option<u64> {
+    let found = [at for at in 0..plans.len() if keep(plans[at].measure)]
+    if found.len() == 1 { .Some(found[0]) } else { .None }
 }
 
 priv fn base(plans: [gaiap.policy.Plan]) -> Option<u64> {
-    for kind in ["units:", "hours", "metric:"] {
-        let found: Vec<u64> = []
-        for at in 0..plans.len() { if plans[at].measure.starts_with(kind) { found.push(at) } }
-        if found.len() == 1 { return .Some(found[0]) }
-    }
-    .None
+    if alone(plans, { own => own is .Units(_) }) is .Some(at) { return .Some(at) }
+    if alone(plans, { own => own is .Hours }) is .Some(at) { return .Some(at) }
+    alone(plans, { own => own is .Metric(_) })
 }
 
 priv fn aimed(f: Facts, work: Work, plans: [gaiap.policy.Plan]) -> Vec<Aimed> {
     let own = base(plans)
     let made: Option<i64> = .None
-    let by = ""
+    let by: Option<gaiap.policy.Measure> = .None
     let aim: i64 = 0
     if own is .Some(at) {
         made = actual(f, work, plans[at].measure)
         if made.is_some() {
-            by = plans[at].measure.clone()
+            by = .Some(plans[at].measure.clone())
             aim = plans[at].amount
         }
     }
     let out: Vec<Aimed> = []
     for plan in plans {
         let quantity: Option<i64> = .None
-        if made is .Some(done) { if aim > 0 && gaiap.wire.among(CREDITS, plan.measure) { quantity = .Some(scaled(plan.amount, done - aim, aim)) } }
+        if made is .Some(done) { if aim > 0 && plan.measure.is_credits() { quantity = .Some(scaled(plan.amount, done - aim, aim)) } }
         out.push(Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(f, work, plan.measure), quantity, by: by.clone() })
     }
     out
@@ -298,10 +314,10 @@ priv fn goals(f: Facts, work: Work, cost: i64) -> Vec<Goal> {
 priv fn judge(f: Facts, mut work: Work) {
     if f.purpose(work.id) is .Some(row) { work.plan = aimed(f, work, row.plan) }
     let serves = work.is_serving()
-    let cost = if work.aim == "build" { work.spent + work.took_all() + work.lost } else { work.received + work.gave_all() - work.result }
+    let cost = if work.aim == .Some(.Build) { work.spent + work.took_all() + work.lost } else { work.received + work.gave_all() - work.result }
     work.goals = goals(f, work, cost)
     let id = work.id
-    let running = f.open.any({ open => open.job == id && gaiap.wire.among(RUNS, open.kind) })
+    let running = f.open.any({ open => open.job == id && RUNS[..].any({ kind => kind == open.kind }) })
     let missed = work.goals.any({ goal => goal.reached.is_some() && (goal.reached ?? 0) < (goal.goal ?? 0) })
     let untold = work.goals.any({ goal => goal.reached.is_none() })
     let still = work.ms == 0 && work.received == 0 && work.gave.is_empty() && !(serves && (work.spent > 0 || !work.took.is_empty() || !work.own.reached.is_empty()))
@@ -310,34 +326,32 @@ priv fn judge(f: Facts, mut work: Work) {
     work.reason = reason
 }
 
-pub fn judged(own: Signs) -> (str, str)
-    ensures { said => (said.0 == "costs") == (own.result < 0 && !own.serves) }
-    ensures { said => said.0 != "earns" || own.result >= 0 }
-    ensures { said => said.0 != "quiet" || own.result == 0 && own.still && !own.running }
+pub fn judged(own: Signs) -> (Verdict, Reason)
+    ensures { said => (said.0 == .Costs) == (own.result < 0 && !own.serves) }
+    ensures { said => said.0 != .Earns || own.result >= 0 }
+    ensures { said => said.0 != .Quiet || own.result == 0 && own.still && !own.running }
 {
-    if own.result == 0 && own.running { return ("unfinished", "still-running") }
-    if own.result == 0 && own.still { return ("quiet", "nothing-yet") }
-    if own.result <= 0 && own.serves { return ("serves", if own.missed { "goal-missed" } else if own.untold { "no-record" } else { "as-planned" }) }
-    if own.result < 0 { return ("costs", "more-than-it-earns") }
-    let .Some(above) = own.above else { return ("earns", "no-ships") }
-    ("earns", if above < 0 { "below-usual" } else { "above-usual" })
+    if own.result == 0 && own.running { return (.Unfinished, .StillRunning) }
+    if own.result == 0 && own.still { return (.Quiet, .NothingYet) }
+    if own.result <= 0 && own.serves { return (.Serves, if own.missed { .GoalMissed } else if own.untold { .NoRecord } else { .AsPlanned }) }
+    if own.result < 0 { return (.Costs, .MoreThanItEarns) }
+    let .Some(above) = own.above else { return (.Earns, .NoShips) }
+    (.Earns, if above < 0 { .BelowUsual } else { .AboveUsual })
 }
 
-priv fn Flight.add(mut own: Flight, place: gaiap.ledger.Sym, what: gaiap.ledger.Sym, how: How, amount: i64, after: u64) {
+priv fn Flight.add(mut own: Flight, place: gaiap.Sym, what: gaiap.Sym, how: How, amount: i64, after: u64) {
     if amount != 0 { own.steps.push(Step { place, what, how, amount, after }) }
 }
 
-priv fn flights(f: Facts, id: gaiap.ledger.Sym, rows: Map<Hand, Priced>) -> Vec<Flight> fails { gaiap.Refused } {
+priv fn flights(f: Facts, id: gaiap.Sym, rows: Map<Hand, Priced>) -> Vec<Flight> fails { gaiap.Refused } {
     let trips: Vec<Trip> = [trip.clone() for trip in f.trips if trip.job == id && trip.ended]
     let out = [Flight { id: trip.id, ship: trip.ship, ms: trip.ms, result: trip.result, steps: trip.steps.clone() } for trip in trips]
     if trips.is_empty() { return out }
     for at in 0..trips.len() { for row in trips[at].took { if !rows.contains(row.hand) { out[at].add(row.hand.place, row.hand.item, .Took, -row.lump.cost, row.after) } } }
-    let gifts: Map<Spot, Lump> = Map.new()
+    let gifts: Map<gaiap.Spot, Lump> = Map.new()
     for (hand, row) in rows.entries() {
         if hand.from == id {
-            let spot = Spot { item: hand.item, place: hand.place }
-            let old = gifts.lookup(spot) ?? Lump {}
-            gifts.insert(spot, Lump { units: old.units + row.lump.units, cost: old.cost + row.price })
+            gaiap.gather(mut gifts, gaiap.Spot { item: hand.item, place: hand.place }, Lump { units: row.lump.units, cost: row.price })
         }
         if hand.to != id { continue }
         let took = [trip.took.find_index({ own => own.hand == hand }) for trip in trips]
@@ -356,9 +370,9 @@ priv fn flights(f: Facts, id: gaiap.ledger.Sym, rows: Map<Hand, Priced>) -> Vec<
             out[at].add(hand.place, hand.item, .Took, -amounts[at], trips[at].took[step].after)
         }
     }
-    let spots: Map<Spot, Vec<Left>> = Map.new()
-    for flight in 0..trips.len() { for row in trips[flight].gave { spots.push_entry(row.spot, Left { flight, lump: row.lump }) } }
-    for (spot, left) in move sorted(spots).into_entries() {
+    let spots: Map<gaiap.Spot, Vec<Rest>> = Map.new()
+    for flight in 0..trips.len() { for row in trips[flight].gave { spots.push_entry(row.spot, Rest { flight, lump: row.lump }) } }
+    for (spot, left) in move gaiap.sorted(spots).into_entries() {
         let gift = gifts.lookup(spot) ?? Lump {}
         let weights = [row.lump.units for row in left]
         let there: i64 = 0
@@ -378,7 +392,7 @@ priv fn flights(f: Facts, id: gaiap.ledger.Sym, rows: Map<Hand, Priced>) -> Vec<
         let kept = flight.result
         for step in flight.steps { kept -= step.amount }
         let after = flight.ms.to_u64()
-        flight.add(NONE, goods, .Kept, kept, after)
+        flight.add(gaiap.NONE, goods, .Kept, kept, after)
     }
     out
 }

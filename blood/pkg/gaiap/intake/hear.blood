@@ -9,7 +9,8 @@ struct Offer { by: str, to: str, gives: std.BTreeMap<str, i64>, takes: std.BTree
 
 struct Ear { offers: Map<str, Offer>, asked: Map<str, u64>, claims: Vec<Claim> }
 
-struct Person { sym: gaiap.ledger.Sym, pilot: str, base: str }
+@derive(Copy)
+struct Person { pilot: gaiap.Sym, base: gaiap.Sym }
 
 priv fn Ear.claim(mut own: Ear, move one: Claim) {
     one.flows.retain({ flow => flow.amount > 0 })
@@ -18,20 +19,17 @@ priv fn Ear.claim(mut own: Ear, move one: Claim) {
 
 pub fn Ear.hear(mut own: Ear, mut d: Desk, mut tale: Tale, at: u64, told: Told) {
     let now = tale.facts.all[at].at
-    let place = tale.facts.all[at].base
-    let sym = tale.facts.all[at].pilot
-    let who = Person { sym, pilot: d.text(sym).to_owned(), base: d.text(place).to_owned() }
+    let who = Person { pilot: tale.facts.all[at].pilot, base: tale.facts.all[at].base }
     if told.lost { own.asked.insert(told.request.clone(), at) }
     let first: Option<u64> = if told.late { own.asked.lookup(told.request) } else { .None }
     if first is .Some(first) { tale.lost[first] = false }
-    let named = d.known(told.other(["target", "senderId", "sender"], who.pilot))
-    let deal = tale.deal(named, NONE, .Nothing)
+    let named = d.known(told.other([.Target, .SenderId, .Sender], d.text(who.pilot)))
+    let deal = tale.deal(named, gaiap.NONE, .Nothing)
     tale.named.push(named)
-    let between = Spot { kind: .Between, name: NONE }
-    let gives = told.ok("spacemolt/refuel") && has(told.args, "target")
+    let gives = told.ok("spacemolt/refuel") && told.asked(.Target).is_some()
     for flow in mut tale.flows[at] {
         if gives && flow.unit == d.fuel && flow.word == .Missing {
-            flow.to = between
+            flow.to = BETWEEN
             flow.word = .Nothing
         }
         if flow.from.kind == .Between || flow.to.kind == .Between { flow.deal = deal }
@@ -40,14 +38,14 @@ pub fn Ear.hear(mut own: Ear, mut d: Desk, mut tale: Tale, at: u64, told: Told) 
     let common: Vec<Fill> = []
     for fill in move told.fills() { if fill.said && fill.own { said.push(fill) } else { common.push(fill) } }
     let settled = pick(mut tale.flows[at], { flow => flow.settled })
-    let flows = placed(mut d, told, place, std.mem.take(mut tale.flows[at]))
+    let flows = placed(mut d, told, who.base, std.mem.take(mut tale.flows[at]))
     if !told.late { shares(mut d, mut tale, at, who, common, mut flows) }
     tale.flows[at] = flows
     let heard = traded(mut d, mut tale, at, said, who)
     heard.append_move(own.offered(mut d, mut tale, at, told, who))
     heard.append_move(sums(mut d, mut tale, told, who))
     own.claim(Claim { teller: at, late: false, from: now - TICK, until: now + TICK, flows: heard })
-    let since = if told.since > 0 { told.since } else if first is .Some(first) { tale.facts.all[first].at } else { 0 }
+    let since = told.since ?? (if first is .Some(first) { tale.facts.all[first].at } else { 0 })
     let until = if settled.is_empty() { std.i64.MAX } else { now }
     let late: Vec<Flow> = if told.late { answered(mut d, told, who) } else { [] }
     if !late.any({ flow => flow.unit == d.cr && flow.amount != 0 }) { late.append_move(settled) }
@@ -56,74 +54,67 @@ pub fn Ear.hear(mut own: Ear, mut d: Desk, mut tale: Tale, at: u64, told: Told) 
 }
 
 priv fn sums(mut d: Desk, mut tale: Tale, told: Told, who: Person) -> Vec<Flow> {
-    let purse = d.spot(.Cash, "wallet:${who.pilot}")
-    let tank = d.spot(.Goods, "tank:${who.pilot}")
+    let purse = d.wallet(who.pilot)
     let cr = d.cr
     let out: Vec<Flow> = []
-    for one in told.heard {
-        if one.name != "pirate_destroyed" { continue }
-        out.push(came(cr, centi(one.detail, "creditsEarned"), purse, .EarnBounty))
-        out.push(came(cr, centi(one.detail, "reserveBonus"), purse, .CollectSupport))
-    }
-    for one in told.heard {
-        if one.name != "passenger_arrivals" { continue }
-        out.push(came(cr, centi(one.detail, "fareCollected"), purse, .EarnFare))
-        out.push(came(cr, centi(one.detail, "reserveBonus"), purse, .CollectSupport))
-    }
-    if told.message("passenger_arrivals").is_none() {
-        if told.details.get("passenger_arrivals") is .Some(one) {
-            out.push(came(cr, centi(one, "fare_collected"), purse, .EarnFare))
-            out.push(came(cr, centi(one, "reserve_bonus"), purse, .CollectSupport))
+    let arrived = false
+    for message in told.heard {
+        match message.news {
+            .PirateDestroyed(one) => {
+                out.push(came(cr, one.credits_earned.n, purse, .EarnBounty))
+                out.push(came(cr, one.reserve_bonus.n, purse, .CollectSupport))
+            }
+            .PassengerArrivals(one) => {
+                arrived = true
+                out.push(came(cr, one.fare_collected.n, purse, .EarnFare))
+                out.push(came(cr, one.reserve_bonus.n, purse, .CollectSupport))
+            }
+            .RefueledBy(one) => {
+                let giver = d.known(first(one.source_player_id, one.source_username))
+                let deal = tale.deal(giver, d.fuel, .Nothing)
+                out.push(Flow { deal, ..moved(d.fuel, one.fuel.n, BETWEEN, d.tank(who.pilot)) })
+            }
+            _ => {}
         }
+    }
+    if told.death() is .Some(one) {
+        out.push(came(cr, one.insurance_payout.n, purse, .CollectRecoveryInsurance))
+        out.push(went(cr, one.clone_cost.n + one.self_destruct_fee.n, purse, .LoseCasualty))
     }
     for one in told.results {
-        out.push(came(cr, centi(one, "fare_collected"), purse, .EarnFare))
-        out.push(came(cr, centi(one, "reserve_bonus"), purse, .CollectSupport))
-        out.push(came(cr, centi(one, "rescue_reward"), purse, .EarnRescue))
+        out.push(came(cr, one.fare_collected.n, purse, .EarnFare))
+        out.push(came(cr, one.reserve_bonus.n, purse, .CollectSupport))
+        out.push(came(cr, one.rescue_reward.n, purse, .EarnRescue))
     }
-    if told.ok("spacemolt_shipping/deliver") {
-        if told.details.get("contract") is .Some(deal) {
-            let bonus = centi(deal, "reserve_bonus")
-            out.push(came(cr, centi(deal, "carrier_payout") - bonus, purse, .EarnFreight))
-            out.push(came(cr, bonus, purse, .CollectSupport))
-        }
+    let .Some(details) = told.details else { return out }
+    if !arrived && details.passenger_arrivals is .Some(one) {
+        out.push(came(cr, one.fare_collected.n, purse, .EarnFare))
+        out.push(came(cr, one.reserve_bonus.n, purse, .CollectSupport))
     }
-    if told.message("player_died") is .Some(one) {
-        out.push(came(cr, centi(one, "insurancePayout"), purse, .CollectRecoveryInsurance))
-        out.push(went(cr, centi(one, "cloneCost") + centi(one, "selfDestructFee"), purse, .LoseCasualty))
+    if told.ok("spacemolt_shipping/deliver") && details.contract is .Some(deal) {
+        out.push(came(cr, deal.carrier_payout.n - deal.reserve_bonus.n, purse, .EarnFreight))
+        out.push(came(cr, deal.reserve_bonus.n, purse, .CollectSupport))
     }
-    for one in told.heard {
-        if one.name != "refueled_by" { continue }
-        let giver = d.known(first_said(one.detail, ["sourcePlayerId", "sourceUsername"]))
-        let deal = tale.deal(giver, d.fuel, .Nothing)
-        out.push(Flow { deal, ..moved(d.fuel, units(one.detail, "fuel"), Spot { kind: .Between, name: NONE }, tank) })
-    }
-    for (unit, amount) in bag(told.details.rows("materials_supplied") ?? [], 1).entries_cloned() {
-        let hold = d.spot(.Goods, "hold:${who.pilot}")
-        let build = d.spot(.Build, "commission:${told.commission()}")
-        out.push(moved(d.intern(unit), amount, hold, build))
-    }
+    let build = d.spot(.Build, "commission:${told.commission()}")
+    for (unit, amount) in bag(details.materials_supplied, 1).entries_cloned() { out.push(moved(d.intern(unit), amount, d.hold(who.pilot), build)) }
     out
 }
 
 priv fn traded(mut d: Desk, mut tale: Tale, at: u64, fills: [Fill], who: Person) -> Vec<Flow> {
-    let purse = d.spot(.Cash, "wallet:${who.pilot}")
-    let bids = d.spot(.Bid, "bids:${who.pilot}")
     let out: Vec<Flow> = []
     for fill in fills {
         let unit = d.intern(fill.unit)
         let party = d.known(fill.party)
-        let base = if fill.base.is_empty() { who.base } else { fill.base }
-        let store = d.spot(.Goods, "locker:$base:${who.pilot}")
-        let asks = d.spot(.Ask, "asks:$base:${who.pilot}")
+        let base = fill.base ?? who.base
+        let store = d.locker(base, who.pilot)
         if tale.flows[at].find_index({ flow => flow.unit == unit && flow.comes() }) is .Some(own) { store = tale.flows[at][own].to }
         let deal = tale.deal(party, unit, if fill.buys { .Buy } else { .Sell })
         if fill.buys {
-            out.push(Flow { deal, ..went(d.cr, fill.worth, bids, .Buy) })
+            out.push(Flow { deal, ..went(d.cr, fill.worth, d.bids(who.pilot), .Buy) })
             out.push(Flow { deal, ..came(unit, fill.units, store, .Buy) })
         } else {
-            out.push(Flow { deal, ..came(d.cr, fill.worth, purse, .Sell) })
-            out.push(Flow { deal, ..went(unit, fill.units, asks, .Sell) })
+            out.push(Flow { deal, ..came(d.cr, fill.worth, d.wallet(who.pilot), .Sell) })
+            out.push(Flow { deal, ..went(unit, fill.units, d.asks(base, who.pilot), .Sell) })
         }
     }
     out
@@ -131,8 +122,7 @@ priv fn traded(mut d: Desk, mut tale: Tale, at: u64, fills: [Fill], who: Person)
 
 priv fn shares(mut d: Desk, mut tale: Tale, at: u64, who: Person, fills: [Fill], mut flows: Vec<Flow>) {
     for (own, buys) in SIDES {
-        let side: Vec<Fill> = []
-        for fill in fills { if fill.own == own && fill.buys == buys { side.push(fill.clone()) } }
+        let side = [fill.clone() for fill in fills if fill.own == own && fill.buys == buys]
         if !side.is_empty() { share_out(mut d, mut tale, at, who, side, mut flows) }
     }
 }
@@ -149,7 +139,7 @@ priv fn fits(d: Desk, side: [Fill], mine: [Flow]) -> bool {
 priv fn share_out(mut d: Desk, mut tale: Tale, at: u64, who: Person, side: [Fill], mut flows: Vec<Flow>) {
     let own = side[0].own
     let word: Word = if side[0].buys { .Buy } else { .Sell }
-    let mine = pick(mut flows, { flow => flow.word == word && d.is_personal(flow.own(), who.sym) == own })
+    let mine = pick(mut flows, { flow => flow.word == word && d.is_personal(flow.own(), who.pilot) == own })
     if mine.is_empty() { return }
     let worth: i64 = 0
     let bonus: i64 = 0
@@ -185,132 +175,136 @@ priv fn share_out(mut d: Desk, mut tale: Tale, at: u64, who: Person, side: [Fill
     flows.append_move(mine)
 }
 
-priv fn loaded(args: gaiap.wire.J, side: str) -> std.BTreeMap<str, i64> {
-    let held = bag(args.rows("${side}_items") ?? [], 1)
-    let credits = centi(args, "${side}_credits")
-    if credits != 0 { held.insert("cr", credits) }
+priv fn loaded(items: [Stack], credits: Centi) -> std.BTreeMap<str, i64> {
+    let held = bag(items, 1)
+    if credits.n != 0 { held.insert("cr", credits.n) }
     held
 }
 
 priv fn Ear.offered(mut own: Ear, mut d: Desk, mut tale: Tale, at: u64, told: Told, who: Person) -> Vec<Flow> {
-    for one in told.heard {
-        let id = said(one.detail, "tradeId")
-        if one.name != "trade_offer_received" || own.offers.contains(id) { continue }
-        own.offers.insert(id, Offer { by: said(one.detail, "offererId"), to: who.pilot.clone(), gives: std.BTreeMap.new(), takes: std.BTreeMap.new() })
+    for message in told.heard {
+        let .TradeOfferReceived(one) = message.news else { continue }
+        let id = shown(one.trade_id)
+        if own.offers.contains(id) { continue }
+        own.offers.insert(id, Offer { by: shown(one.offerer_id), to: d.text(who.pilot).to_owned(), gives: std.BTreeMap.new(), takes: std.BTreeMap.new() })
     }
-    if told.ok("spacemolt_transfer/trade_offer") {
-        own.offers.insert(said(told.details, "trade_id"), Offer { by: who.pilot.clone(), to: said(told.args, "target"), gives: loaded(told.args, "offer"), takes: loaded(told.args, "request") })
+    if told.ok("spacemolt_transfer/trade_offer") && told.details is .Some(details) && told.args is .Some(args) {
+        own.offers.insert(details.own.part.ids.get(.TradeId) ?? "", Offer {
+            by: d.text(who.pilot).to_owned(),
+            to: args.ids.get(.Target) ?? "",
+            gives: loaded(args.offer_items, args.offer_credits),
+            takes: loaded(args.request_items, args.request_credits),
+        })
     }
     if told.ok("spacemolt_transfer/trade_accept") {
-        let by = if own.offers.get_view(told.name("trade_id")) is .Some(offer) { offer.by.clone() } else { "" }
-        let deal = tale.deal(d.known(by), NONE, .Nothing)
+        let by = if own.offers.get_view(told.name(.TradeId)) is .Some(offer) { offer.by.clone() } else { "" }
+        let deal = tale.deal(d.known(by), gaiap.NONE, .Nothing)
         for flow in mut tale.flows[at] { flow.deal = deal }
     }
     let out: Vec<Flow> = []
-    for one in told.heard {
-        if one.name != "trade_complete" { continue }
-        if own.offers.get_view(said(one.detail, "tradeId")) is .Some(offer) { agreed(mut d, mut tale, offer, one.detail, who, mut out) }
+    for message in told.heard {
+        if message.news is .TradeComplete(one) && own.offers.get_view(shown(one.trade_id)) is .Some(offer) { out.append_move(agreed(mut d, mut tale, offer, one, who)) }
     }
     out
 }
 
-priv fn agreed(mut d: Desk, mut tale: Tale, offer: Offer, one: gaiap.wire.J, who: Person, mut out: Vec<Flow>) {
+priv fn agreed(mut d: Desk, mut tale: Tale, offer: Offer, one: Bargained, who: Person) -> Vec<Flow> {
     let both = !offer.takes.is_empty() && !offer.gives.is_empty()
     let net = offer.takes.clone()
-    if has(one, "paidCredits") { net.insert("cr", centi(one, "paidCredits")) }
+    if one.paid_credits is .Some(paid) { net.insert("cr", paid.n) }
     for (unit, amount) in offer.gives.entries_cloned() { heap(mut net, unit.clone(), -amount) }
     let party = d.known(offer.to)
     let ours = d.is_ours(party)
-    let deal = tale.deal(party, NONE, .Nothing)
-    let far = if ours { Spot { kind: .Between, name: NONE } } else { CAUSE }
+    let deal = tale.deal(party, gaiap.NONE, .Nothing)
+    let far = if ours { BETWEEN } else { CAUSE }
+    let out: Vec<Flow> = []
     for (unit, amount) in net.entries_cloned() {
         let cash = unit == "cr"
         let came = amount > 0
-        let own = if cash { d.spot(.Cash, "wallet:${who.pilot}") } else { d.spot(.Goods, "hold:${who.pilot}") }
+        let own = if cash { d.wallet(who.pilot) } else { d.hold(who.pilot) }
         let word: Word = if ours { .Nothing } else if both { .Buy } else if !came { .UseAid } else if cash { .CollectSupport } else { .GainGiven }
         out.push(Flow { unit: d.intern(unit), amount: amount.abs(), from: if came { far } else { own }, to: if came { own } else { far }, word, deal })
     }
+    out
 }
 
 priv fn answered(mut d: Desk, told: Told, who: Person) -> Vec<Flow> {
-    let action = told.did.split("/").get_cloned(1) ?? ""
-    let base = if told.room.is_empty() { who.base.clone() } else { told.room.clone() }
-    let purse = d.spot(.Cash, "wallet:${who.pilot}")
-    let hold = d.spot(.Goods, "hold:${who.pilot}")
-    let locker = d.spot(.Goods, "locker:$base:${who.pilot}")
-    let bids = d.spot(.Bid, "bids:${who.pilot}")
-    let asks = d.spot(.Ask, "asks:$base:${who.pilot}")
-    if told.did.starts_with("spacemolt_storage/") { return carried(mut d, told, purse, hold, locker, base) }
-    if !gaiap.wire.among(MARKET, told.did) || has(told.details, "faction_order") { return [] }
-    let cr = d.cr
-    let out: Vec<Flow> = [went(cr, told.total("listing_fee"), purse, .SpendFeeListing)]
-    let buys = action.contains("buy")
-    for one in told.results {
-        let gone: gaiap.wire.J = .Null
-        if one.get("returned_items") is .Some(back) { gone = back.to_owned() }
-        let item = said(gone, "item_id")
-        if item.is_empty() { item = said(one, "item_id") }
-        let unit = d.intern("item:$item")
-        let done = if action == "buy" { units(one, "quantity") } else { sold(one) }
-        if action == "cancel_order" {
-            out.push(moved(unit, units(gone, "quantity"), asks, if said(one, "delivered_to") == "cargo" { hold } else { locker }))
-            out.push(came(cr, centi(one, "returned_credits"), purse, .Unset))
-        } else if buys {
-            let stored = if has(one, "delivered_to_storage") { units(one, "delivered_to_storage") } else if said(told.args, "deliver_to") == "storage" { done } else { 0 }
-            out.push(came(unit, stored, locker, .Buy))
-            out.push(came(unit, done - stored, hold, .Buy))
-        } else {
-            let stored = units(one, "from_storage")
-            let first = std.num.min(stored, done)
-            out.push(went(unit, first, locker, .Sell))
-            out.push(went(unit, done - first, hold, .Sell))
-            out.push(moved(unit, stored - first, locker, asks))
-            out.push(moved(unit, (waits(one) ?? 0) - stored + first, hold, asks))
-        }
-    }
-    if buys {
-        let left = told.waiting() ?? Waits { worth: 0, tax: 0 }
-        out.push(went(cr, told.total("total_spent") + told.total("total_cost"), purse, .Buy))
-        out.push(moved(cr, left.worth, purse, bids))
-        out.push(went(cr, left.tax, purse, .Levy))
+    let base = told.room ?? who.base
+    if told.did.starts_with("spacemolt_storage/") { return carried(mut d, told, who.pilot, base) }
+    if !gaiap.wire.among(MARKET, told.did) || told.details is .Some(details) && details.faction_order.is_some() { return [] }
+    let out = [went(d.cr, told.total({ one => one.listing_fee }), d.wallet(who.pilot), .SpendFeeListing)]
+    if told.did.ends_with("/cancel_order") {
+        for one in told.results { out.append_move(withdrawn(mut d, one, base, who.pilot)) }
+    } else if told.did.contains("buy") {
+        for one in told.results { out.append_move(bought(mut d, told, one, base, who.pilot)) }
+        out.append_move(paid(mut d, told, who.pilot))
     } else {
-        let earned = told.total("total_earned")
-        for fill in told.fills() { earned += fill.bonus }
-        out.push(came(cr, earned, purse, .Sell))
+        for one in told.results { out.append_move(offered(mut d, one, base, who.pilot)) }
+        out.push(came(d.cr, earned(told), d.wallet(who.pilot), .Sell))
     }
     out
 }
 
-priv fn carried(mut d: Desk, told: Told, purse: Spot, hold: Spot, locker: Spot, base: str) -> Vec<Flow> {
-    let source = said(told.args, "source")
-    let target = said(told.args, "target")
+priv fn earned(told: Told) -> i64 {
+    let sum = told.total({ one => one.total_earned ?? NIL })
+    for fill in told.fills() { sum += fill.bonus }
+    sum
+}
+
+priv fn withdrawn(mut d: Desk, one: Outcome, base: gaiap.Sym, pilot: gaiap.Sym) -> Vec<Flow> {
+    let back = came(d.cr, one.returned_credits.n, d.wallet(pilot), .Unset)
+    let .Some(goods) = one.returned_items else { return [back] }
+    let named = goods.name()
+    let unit = d.intern(if named.is_empty() { one.unit() } else { "item:$named" })
+    let to = if shown(one.delivered_to) == "cargo" { d.hold(pilot) } else { d.locker(base, pilot) }
+    [moved(unit, goods.quantity.n, d.asks(base, pilot), to), back]
+}
+
+priv fn bought(mut d: Desk, told: Told, one: Outcome, base: gaiap.Sym, pilot: gaiap.Sym) -> Vec<Flow> {
+    let unit = d.intern(one.unit())
+    let done = if told.did.ends_with("/buy") { (one.quantity ?? NONE_OF_IT).n } else { one.sold() }
+    let shelves = told.args is .Some(args) && shown(args.deliver_to) == "storage"
+    let stored = if one.delivered_to_storage is .Some(stored) { stored.n } else if shelves { done } else { 0 }
+    [came(unit, stored, d.locker(base, pilot), .Buy), came(unit, done - stored, d.hold(pilot), .Buy)]
+}
+
+priv fn paid(mut d: Desk, told: Told, pilot: gaiap.Sym) -> Vec<Flow> {
+    let purse = d.wallet(pilot)
+    let left = told.waiting() ?? Waits { worth: 0, tax: 0 }
+    let spent = told.total({ one => one.total_spent ?? NIL }) + told.total({ one => one.total_cost })
+    [went(d.cr, spent, purse, .Buy), moved(d.cr, left.worth, purse, d.bids(pilot)), went(d.cr, left.tax, purse, .Levy)]
+}
+
+priv fn offered(mut d: Desk, one: Outcome, base: gaiap.Sym, pilot: gaiap.Sym) -> Vec<Flow> {
+    let (unit, hold, locker, asks) = (d.intern(one.unit()), d.hold(pilot), d.locker(base, pilot), d.asks(base, pilot))
+    let stored = one.from_storage.n
+    let first = std.num.min(stored, one.sold())
+    [went(unit, first, locker, .Sell), went(unit, one.sold() - first, hold, .Sell), moved(unit, stored - first, locker, asks), moved(unit, (one.waits() ?? 0) - stored + first, hold, asks)]
+}
+
+priv fn carried(mut d: Desk, told: Told, pilot: gaiap.Sym, base: gaiap.Sym) -> Vec<Flow> {
+    let source = told.asked(.Source) ?? ""
+    let target = told.asked(.Target) ?? ""
     let gives = told.did.ends_with("/deposit")
-    let between = Spot { kind: .Between, name: NONE }
-    let store = d.spot(.Goods, base)
-    let till = Spot { kind: .Cash, name: d.treasury }
-    let coins = told.total(if target == "faction" { "amount" } else { "credits_sent" })
-    let far = if target == "faction" { till } else { between }
-    let from = hold
-    let to = hold
-    if gives {
-        from = shelved(source, hold, locker, store)
-        to = shelved(target, hold, locker, store)
-    } else {
-        from = shelved(if source.is_empty() { target } else { source }, hold, locker, store)
-    }
-    let out: Vec<Flow> = [if gives { moved(d.cr, coins, purse, far) } else { moved(d.cr, coins, far, purse) }]
+    let faction = target == "faction"
+    let purse = d.wallet(pilot)
+    let far = if faction { Spot { kind: .Cash, name: d.treasury } } else { BETWEEN }
+    let coins = told.total({ one => if faction { one.amount } else { one.credits_sent } })
+    let from = d.shelved(if gives || !source.is_empty() { source } else { target }, base, pilot)
+    let to = if gives { d.shelved(target, base, pilot) } else { d.hold(pilot) }
+    let out = [if gives { moved(d.cr, coins, purse, far) } else { moved(d.cr, coins, far, purse) }]
     for one in told.results {
-        let item = said(one, "item_id")
-        if from != to && item != "credits" && item != "fuel" { out.push(moved(d.intern("item:$item"), units(one, "quantity"), from, to)) }
+        let item = shown(one.item_id)
+        if from != to && !(item is "credits" | "fuel") && one.quantity is .Some(quantity) { out.push(moved(d.intern(one.unit()), quantity.n, from, to)) }
     }
     out
 }
 
-priv fn shelved(name: str, hold: Spot, locker: Spot, store: Spot) -> Spot {
+priv fn Desk.shelved(mut own: Desk, name: str, base: gaiap.Sym, pilot: gaiap.Sym) -> Spot {
     match name {
-        "" | "cargo" => hold,
-        "self" | "storage" => locker,
-        "faction" => store,
-        _ => Spot { kind: .Between, name: NONE },
+        "" | "cargo" => own.hold(pilot),
+        "self" | "storage" => own.locker(base, pilot),
+        "faction" => Spot { kind: .Goods, name: base },
+        _ => BETWEEN,
     }
 }

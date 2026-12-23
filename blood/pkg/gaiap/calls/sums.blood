@@ -1,0 +1,32 @@
+namespace gaiap.calls
+
+fn sums(name: str, args: Args) -> Option<std.bytes.Bytes> fails { gaiap.Refused } {
+    let told = match (name.clone(), args.count()) {
+        ("release", 3) => number(gaiap.tally.release(args.whole(0)?, args.whole(1)?, args.whole(2)?)),
+        ("scale", 3) => number(gaiap.tally.scale(args.whole(0)?, args.whole(1)?, args.whole(2)?)),
+        ("split", 2) => shown(gaiap.tally.split(args.whole(0)?, args.wholes(1)?).map({ move parts => plain(parts) })),
+        ("clear", 2) => {
+            let (parts, left) = gaiap.tally.clear(args.wholes(0)?, args.whole(1)?)
+            shown(Pair { first: plain(parts), second: Plain { value: left } })
+        }
+        ("gap", 2) => {
+            let (more, less) = gaiap.tally.gap(args.whole(0)?, args.whole(1)?)
+            numbers([more, less])
+        }
+        ("balances", 2) => shown(moved(args.at(0)?, args.ints(1)?)?.map({ move cells => plain(cells) })),
+        ("gather", 3) => shown(gaiap.tally.gather(args.ints(0)?, args.places(1)?, args.count_at(2)?).map({ move totals => plain(totals) })),
+        ("rollup", 2) => shown(gaiap.tally.rollup(args.ints(0)?, args.places(1)?).map({ move totals => plain(totals) })),
+        _ => return .None,
+    }
+    .Some(told)
+}
+
+priv fn moved(rows: std.json.DocNode, move cells: Vec<i64>) -> Option<Vec<i64>> fails { gaiap.Refused } {
+    for row in items(rows)? {
+        let row = sized(row, 3, "A move is an amount, a cell it leaves and a cell it enters")?
+        let (from, to) = (place(row[1])?, place(row[2])?)
+        if from.to_u64() >= cells.len() || to.to_u64() >= cells.len() { return .None }
+        gaiap.tally.apply(mut cells, whole(row[0])?, from, to) catch { gaiap.Refused { .. } => return .None }
+    }
+    .Some(cells)
+}

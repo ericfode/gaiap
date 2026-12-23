@@ -1,43 +1,64 @@
 namespace gaiap.manage
 
 const OTHERS: u64 = 5
-const COMMON: [str; 5] = ["bid", "ships", "way", "craft", "ask"]
+const COMMON: [Common; 5] = [.Bid, .Ships, .Way, .Craft, .Ask]
 const LEADS: u64 = 25
 
+@derive(Copy, Eq, Ord, Hash)
+pub struct Offered { pub spot: gaiap.Spot, pub price: i64 }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Post { pub kind: gaiap.Sym, pub job: Option<gaiap.Sym> }
+
 @derive(Eq, Ord, Hash)
-pub struct Key { pub what: str, pub name: str }
+pub enum Key { Ask(gaiap.Spot), Bid(Offered), Craft(str), Credits, Ships(Post), Way(str) }
+
+@derive(Copy, Eq, Ord, Hash, std.Name, gaiap.wire.Write)
+pub enum Common { Ask, Bid, Craft, Ships, Way }
 
 pub struct Used { pub key: Key, pub count: i64 }
 
+@derive(Eq)
+pub enum Line { From(gaiap.value.Origin), Bought, Brings, Claim, Fees, Gave, Job, Lost, Made, Order, Received, Spent, Took, Unsold }
+
 pub struct Proof {
-    pub what: str,
-    pub item: str = "",
-    pub place: str = "",
+    pub what: Line,
+    pub item: Option<gaiap.Sym> = .None,
+    pub place: Option<gaiap.Sym> = .None,
     pub units: i64 = 0,
-    pub ship: str = "",
+    pub ship: Option<gaiap.Sym> = .None,
     pub ms: i64 = 0,
     pub amount: i64,
 }
 
-pub struct Loan { pub job: str, pub ships: i64 }
+@derive(Copy, gaiap.wire.Write)
+pub struct Loan { pub job: gaiap.Sym, pub ships: i64 }
 
-pub struct Crew { pub kind: str, pub ships: i64, pub idle: i64 = 0, pub from: Vec<Loan> = [], pub buy: i64 = 0 }
+@derive(gaiap.wire.Write)
+pub struct Crew { pub kind: gaiap.Sym, pub ships: i64, pub idle: i64 = 0, pub from: Vec<Loan> = [], pub buy: i64 = 0 }
 
-pub struct Shared { pub lever: str, pub what: str }
+@derive(gaiap.wire.Write)
+pub struct Shared { pub lever: str, pub what: Common }
+
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Act { Stop, Buy, Open, Make, Sell, Collect, Free, Move }
+
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Per { Turn, Once }
 
 pub struct Lever {
-    pub kind: str,
+    pub kind: Act,
     pub name: str = "",
     pub says: str = "",
-    pub job: str = "",
-    pub item: str = "",
-    pub place: str = "",
+    pub job: Option<gaiap.Sym> = .None,
+    pub item: Option<gaiap.Sym> = .None,
+    pub place: Option<gaiap.Sym> = .None,
     pub units: i64 = 1,
-    pub again: bool = false,
+    pub per: Per = .Once,
     pub once: Option<i64> = .None,
     pub first: i64 = 0,
     pub crew: Vec<Crew> = [],
-    pub ends: str = "",
+    pub ends: Option<gaiap.value.Ends> = .None,
     pub uses: Vec<Used> = [],
     pub after: Vec<str> = [],
     pub shares: Vec<Shared> = [],
@@ -52,7 +73,7 @@ pub struct Wait { pub worth: i64, pub says: str }
 
 pub struct Unknown { pub what: str, pub waits: Vec<Wait> = [] }
 
-pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Map<Spot, Unknown>, room: Map<Key, i64> }
+pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Map<gaiap.Spot, Unknown>, room: Map<Key, i64> }
 
 @derive(Copy)
 struct Load { key: u64, count: i64 }
@@ -61,7 +82,7 @@ struct Choice { units: i64, adds: i64, buys: bool, loads: Vec<Load>, after: Vec<
 
 struct Want { sum: i64 = 0, users: Vec<u64> = [] }
 
-pub fn Levers.new(move rows: Vec<Lever>, move waits: Map<Spot, Unknown>, move room: Map<Key, i64>, least: i64) -> Levers fails { gaiap.Refused } {
+pub fn Levers.new(move rows: Vec<Lever>, move waits: Map<gaiap.Spot, Unknown>, move room: Map<Key, i64>, least: i64) -> Levers fails { gaiap.Refused } {
     rows.sort_by({ a, b => b.adds().cmp(a.adds()).then(a.name.cmp(b.name)) })
     for row in mut rows { row.uses = gathered(row.uses) }
     share_out(mut rows, room)
@@ -97,79 +118,64 @@ pub fn Lever.adds(own: Lever) -> i64 {
     all
 }
 
-pub fn Lever.per(own: Lever) -> str { if own.again { "turn" } else { "once" } }
-
-pub fn Levers.sum(own: Levers, again: bool) -> i64 {
+pub fn Levers.sum(own: Levers, per: Per) -> i64 {
     let all: i64 = 0
-    for row in own.plan { if own.rows[row.lever].again == again { all += row.adds } }
+    for row in own.plan { if own.rows[row.lever].per == per { all += row.adds } }
     all
 }
 
 pub fn Levers.then(own: Levers, f: Facts) -> Option<i64> {
     let whole = f.whole()
-    if (f.p().turn ?? whole) != whole || own.sum(true) == 0 { .None } else { .Some(f.result + own.sum(true)) }
+    if (f.p().turn ?? whole) != whole || own.sum(.Turn) == 0 { .None } else { .Some(f.income + own.sum(.Turn)) }
 }
 
 pub fn Levers.twice(own: Levers) -> i64 {
     let used: Map<Key, i64> = Map.new()
-    for row in own.plan { for need in own.rows[row.lever].uses { counted(mut used, need.key.clone(), share(need.count, row.units, own.rows[row.lever].units)) } }
+    for row in own.plan { for need in own.rows[row.lever].uses { gaiap.gather(mut used, need.key.clone(), share(need.count, row.units, own.rows[row.lever].units)) } }
     let all: i64 = 0
     for (key, count) in used.entries() { all += std.num.max(count - (own.room.lookup(key) ?? 0), 0) }
     all
 }
 
-pub fn Levers.show(own: Levers, f: Facts, most: u64) -> gaiap.wire.J {
-    let rows = [Row { weight: row.adds(), name: row.name.clone(), sums: [("adds", row.adds())], body: shown(row) } for row in own.rows]
-    let plan: Vec<Row> = []
-    for taken in own.plan {
-        let row = own.rows[taken.lever].clone()
-        let body = gaiap.wire.Row {}
-        body.word("lever", row.name)
-        body.sum("units", taken.units)
-        body.sum("of", row.units)
-        body.sum("adds", taken.adds)
-        body.word("per", row.per())
-        plan.push(Row { weight: taken.adds, name: row.name.clone(), sums: [("adds", taken.adds)], body: body.done() })
-    }
-    let sums = gaiap.wire.Row { fields: largest_first(plan, most) }
-    sums.sum("adds", own.sum(true))
-    sums.sum("once", own.sum(false))
-    sums.known("result", own.then(f))
-    let out = gaiap.wire.Row {}
-    out.word("status", f.trust().status())
-    out.fields.append_move(largest_first(rows, most))
-    out.add("plan", sums.done())
-    out.done()
-}
-
 priv fn gathered(uses: [Used]) -> Vec<Used> {
     let sums: Map<Key, i64> = Map.new()
-    for need in uses { if need.count > 0 { counted(mut sums, need.key.clone(), need.count) } }
+    for need in uses { if need.count > 0 { gaiap.gather(mut sums, need.key.clone(), need.count) } }
     let out: Vec<Used> = []
-    for (key, count) in move sorted(sums).into_entries() { out.push(Used { key, count }) }
+    for (key, count) in move gaiap.sorted(sums).into_entries() { out.push(Used { key, count }) }
     out
+}
+
+priv fn Key.common(own: Key) -> Option<Common> {
+    match own {
+        .Ask(_) => .Some(.Ask),
+        .Bid(_) => .Some(.Bid),
+        .Craft(_) => .Some(.Craft),
+        .Credits => .None,
+        .Ships(_) => .Some(.Ships),
+        .Way(_) => .Some(.Way),
+    }
 }
 
 priv fn share_out(mut rows: Vec<Lever>, room: Map<Key, i64>) {
     let wants: Map<Key, Want> = Map.new()
     for at in 0..rows.len() {
         for need in rows[at].uses {
-            if !gaiap.wire.among(COMMON, need.key.what) { continue }
+            if need.key.common().is_none() { continue }
             let own = wants.ensure(need.key.clone(), Want {})
             let sums = wants.values_view_mut()
             sums[own].sum = sums[own].sum.saturating_add(need.count)
             sums[own].users.push(at)
         }
     }
-    let short = sorted(wants)
+    let short = gaiap.sorted(wants)
     for what in COMMON {
         for (key, want) in short.entries() {
-            if key.what != what || want.sum <= (room.lookup(key) ?? 0) { continue }
+            if key.common() != .Some(what) || want.sum <= (room.lookup(key) ?? 0) { continue }
             for at in want.users {
                 for other in want.users {
                     if other == at || rows[at].shares.len() >= OTHERS { continue }
                     let name = rows[other].name.clone()
-                    if !rows[at].shares.any({ row => row.lever == name }) { rows[at].shares.push(Shared { lever: name, what: what.clone() }) }
+                    if !rows[at].shares.any({ row => row.lever == name }) { rows[at].shares.push(Shared { lever: name, what }) }
                 }
             }
         }
@@ -274,65 +280,4 @@ priv fn fill(choices: [Choice], room: [i64], order: [u64], least: i64) -> Vec<Ta
         out.push(Taken { lever, units, adds })
     }
     out
-}
-
-priv fn shown(row: Lever) -> gaiap.wire.J {
-    let ms: i64 = 0
-    let proof: Vec<gaiap.wire.J> = []
-    for own in row.proof {
-        ms += own.ms
-        let body = gaiap.wire.Row {}
-        body.word("what", own.what)
-        body.add("item", named(own.item))
-        body.add("place", named(own.place))
-        body.known("units", if own.units == 0 { .None } else { .Some(own.units) })
-        body.sum("amount", own.amount)
-        proof.push(body.done())
-    }
-    let needs = gaiap.wire.Row {}
-    needs.sum("credits", row.first)
-    needs.list("ships", [crew(own) for own in row.crew])
-    let shares: Vec<gaiap.wire.J> = []
-    for own in row.shares {
-        let body = gaiap.wire.Row {}
-        body.word("lever", own.lever)
-        body.word("what", own.what)
-        shares.push(body.done())
-    }
-    let out = gaiap.wire.Row {}
-    out.word("kind", row.kind)
-    out.word("name", row.name)
-    out.word("says", row.says)
-    out.add("job", named(row.job))
-    out.add("item", named(row.item))
-    out.add("place", named(row.place))
-    out.sum("units", row.units)
-    out.sum("adds", row.adds())
-    out.word("per", row.per())
-    out.known("once", row.once)
-    out.add("needs", needs.done())
-    out.sum("hoursMs", ms)
-    out.known("perHour", hourly(row.adds(), ms))
-    out.add("ends", named(row.ends))
-    out.add("after", sources(row.after))
-    out.list("shares", shares)
-    out.list("evidence", proof)
-    out.done()
-}
-
-priv fn crew(own: Crew) -> gaiap.wire.J {
-    let from: Vec<gaiap.wire.J> = []
-    for loan in own.from {
-        let body = gaiap.wire.Row {}
-        body.word("job", loan.job)
-        body.sum("ships", loan.ships)
-        from.push(body.done())
-    }
-    let out = gaiap.wire.Row {}
-    out.word("kind", own.kind)
-    out.sum("ships", own.ships)
-    out.sum("idle", own.idle)
-    out.list("from", from)
-    out.sum("buy", own.buy)
-    out.done()
 }

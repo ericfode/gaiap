@@ -381,8 +381,8 @@ def differences(report, twin):
     received, paid = sum(sum(job.received.values()) for job in world.jobs.values()), sum(sum(job.spent.values()) for job in world.jobs.values())
     share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap) or 1))
     same("trust", (abs(world.gap), share, "sound" if share <= 100 else "unsure"), (int(trust["gaps"]), int(trust["share"]), trust["status"]))
-    same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
-    same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
+    same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["cash"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
+    same("equity", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["equity"]["start"]), int(result["netIncome"])))
     shelves = {spot: (sum(row[1] for row in rows), sum(row[2] for row in rows)) for spot, rows in world.shelf.items() if rows}
     lasts = lambda units, used: (nearest(Fraction(units * 168 * HOUR, sum(used.values()))), min(used, key=lambda job: (-used[job], job))) if any(used.values()) else (None, None)
     same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],)), *lasts(units, world.used[spot])) for spot, (units, cost) in shelves.items()},

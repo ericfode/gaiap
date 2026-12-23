@@ -1,0 +1,49 @@
+namespace gaiap.wire
+
+@derive(gaiap.wire.Write)
+pub struct Table<T, S> { pub rows: Vec<T>, pub rest: Option<Rest<S>> }
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Rest<S> { pub count: u64, @gaiap.wire.Write(flat: true) pub sums: S }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Amount { pub amount: i64 }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Nothing {}
+
+pub fn table<T, S: gaiap.Plus>(move rows: Vec<T>, most: u64, sums: (T) -> S) -> Table<T, S> {
+    if rows.len() <= most { return Table { rows, rest: .None } }
+    let all = sums(rows[most])
+    for row in rows[most + 1..] { all.absorb(sums(row)) }
+    let count = rows.len() - most
+    rows.truncate(most)
+    Table { rows, rest: .Some(Rest { count, sums: all }) }
+}
+
+pub fn largest_first<T, K: std.Ord>(mut rows: Vec<T>, size: (T) -> i64, key: (T) -> K) {
+    rows.sort_by({ a, b => size(b).abs().cmp(size(a).abs()).then(key(a).cmp(key(b))) })
+}
+
+pub fn lighter<K: std.Ord>(ranks: Vec<K>, most: u64) -> Vec<bool> {
+    let order: Vec<u64> = [at for at in 0..ranks.len()]
+    order.sort_by({ a, b => ranks[a].cmp(ranks[b]).then(a.cmp(b)) })
+    let light = Vec.filled(ranks.len(), false)
+    for at in order[std.num.min(most, order.len())..] { light[at] = true }
+    light
+}
+
+pub fn heaviest<T, S: gaiap.Plus, K: std.Ord>(move rows: Vec<T>, ranks: Vec<K>, most: u64, sums: (T) -> S) -> Table<T, S> {
+    if rows.len() <= most { return Table { rows, rest: .None } }
+    let light = lighter(ranks, most)
+    let first = light.find_index({ is => is }) ?? 0
+    let all = sums(rows[first])
+    for at in first + 1..rows.len() { if light[at] { all.absorb(sums(rows[at])) } }
+    let count = rows.len() - most
+    let at: u64 = 0
+    rows.retain({ _ =>
+        at += 1
+        !light[at - 1]
+    })
+    Table { rows, rest: .Some(Rest { count, sums: all }) }
+}

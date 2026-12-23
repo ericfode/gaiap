@@ -7,13 +7,14 @@ fn Facts.jobs(own: Facts) -> Vec<Job> {
     let s = own.s
     let labels = own.labels
     let out: Vec<Job> = []
-    let at: Map<gaiap.ledger.Sym, u64> = Map.new()
-    for i in 0..s.p.purposes.len() {
-        let id = s.find(s.p.purposes[i].id)
+    let at: Map<gaiap.Sym, u64> = Map.new()
+    for purpose in s.p.purposes {
+        let id = s.find(purpose.id)
         at.insert(id, out.len())
-        out.push(Job { id, purpose: .Some(i) })
+        let parent = if purpose.parent is .Some(parent) { s.find(parent) } else { gaiap.NONE }
+        out.push(Job { id, about: About { parent, title: purpose.title.text.clone(), level: .Some(purpose.level), aim: .Some(purpose.aim) } })
     }
-    let named: std.BTreeSet<gaiap.ledger.Sym> = std.BTreeSet.new()
+    let named: std.BTreeSet<gaiap.Sym> = std.BTreeSet.new()
     labels.books.for_each({ key, _ => { let _ = named.insert(key.job) } })
     labels.holes.for_each({ key, _ => { let _ = named.insert(key.job) } })
     labels.after.for_each({ key, _ => { let _ = named.insert(key.job) } })
@@ -27,7 +28,7 @@ fn Facts.jobs(own: Facts) -> Vec<Job> {
     while named.pop_first() is .Some(id) {
         if at.contains(id) { continue }
         at.insert(id, out.len())
-        out.push(Job { id, purpose: .None })
+        out.push(Job { id, about: About { title: if id.is_none() { "No purpose" } else { s.text(id).to_owned() } } })
     }
     own.booked(at, mut out)
     own.measured(at, mut out)
@@ -48,20 +49,24 @@ fn Facts.jobs(own: Facts) -> Vec<Job> {
     out
 }
 
-priv fn Facts.booked(own: Facts, at: Map<gaiap.ledger.Sym, u64>, mut out: Vec<Job>) {
+priv fn Facts.booked(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
     let got: std.BTreeMap<Fetched, Amounts> = std.BTreeMap.new()
     let sold: std.BTreeMap<Fetched, Sold> = std.BTreeMap.new()
     for (key, sum) in own.labels.books.entries() {
         if sum.amount == 0 { continue }
         let job = at.lookup(key.job) ?? 0
-        let role = own.s.roles[key.class]
-        let unit = own.s.text(key.unit)
-        let kind = kind_of(role.element, unit)
-        let after = gaiap.ledger.after(unit)
-        let good = if after.is_empty() { key.what } else { own.s.find(after) }
+        let role = own.s.role(key.code)
+        let kind = kind_of(role.element, key.unit)
+        let good = key.unit.about() ?? key.what
         if role.element == .Revenue || role.element == .Expense {
-            let item = Item { named: Named { name: role.line, what: key.what }, place: NONE, amount: sum.amount, seen: sum.refs.seen(own.s) }
-            if role.element == .Revenue { out[job].received.push(item) } else if role.end == .Lost || role.end == .Wasted { out[job].lost.push(item) } else { out[job].costs.push(item) }
+            let item = Posted { named: Named { name: role.line, what: key.what }, amount: sum.amount, seen: sum.refs.seen(own.s) }
+            if role.element == .Revenue {
+                out[job].received.push(item)
+            } else if role.end == .Lost || role.end == .Wasted {
+                out[job].lost.push(item)
+            } else {
+                out[job].costs.push(item)
+            }
         }
         if role.element == .In {
             let name = Fetched { job, named: Named { name: role.line, what: good } }
@@ -69,37 +74,37 @@ priv fn Facts.booked(own: Facts, at: Map<gaiap.ledger.Sym, u64>, mut out: Vec<Jo
             part.add(kind, sum.amount)
             got.insert(name, part)
         }
-        let sale = gaiap.ledger.CHART[key.class].code == "revenue:goods"
+        let sale = key.code == .RevenueGoods
         if role.end != .Sold && !sale { continue }
-        let name = Fetched { job, named: Named { name: good, what: NONE } }
+        let name = Fetched { job, named: Named { name: good, what: gaiap.NONE } }
         let row = sold.get_cloned(name) ?? Sold { item: good }
         if sale { row.received += sum.amount } else { row.part.add(kind, sum.amount) }
         sold.insert(name, row)
     }
-    while got.pop_first() is .Some((key, part)) { out[key.job].got.push(Got { how: key.named.name, item: key.named.what, part }) }
+    while got.pop_first() is .Some((key, part)) { out[key.job].got.push(Got { how: key.named.name, item: key.named.what, units: part.units, unpriced: part.unpriced }) }
     while sold.pop_first() is .Some((key, row)) { out[key.job].sold.push(row) }
-    for job in 0..out.len() {
-        listed(mut out[job].received)
-        listed(mut out[job].costs)
-        listed(mut out[job].lost)
-        out[job].result = total(out[job].received) - total(out[job].costs) - total(out[job].lost)
+    for job in mut out {
+        job.received.sort_by_key({ one => one.named })
+        job.costs.sort_by_key({ one => one.named })
+        job.lost.sort_by_key({ one => one.named })
+        let result = job.outcome()
+        job.result = result
     }
 }
 
-priv fn Facts.measured(own: Facts, at: Map<gaiap.ledger.Sym, u64>, mut out: Vec<Job>) {
+priv fn Facts.measured(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
     let rows: std.BTreeMap<Fetched, Metric> = std.BTreeMap.new()
-    for job in 0..out.len() {
-        let .Some(purpose) = out[job].purpose else { continue }
-        for goal in own.s.p.purposes[purpose].goals {
+    for purpose in own.s.p.purposes {
+        let job = at.lookup(own.s.find(purpose.id)) ?? 0
+        for goal in purpose.goals {
             let metric = own.s.find(goal.metric)
-            rows.insert(Fetched { job, named: Named { name: metric, what: NONE } }, Metric { metric, goal: .Some(goal.amount) })
+            rows.insert(Fetched { job, named: Named { name: metric, what: gaiap.NONE } }, Metric { metric, goal: .Some(goal.amount) })
         }
     }
     for (key, amount) in own.went.metrics.entries() {
-        let name = Fetched { job: at.lookup(key.job) ?? 0, named: Named { name: key.metric, what: NONE } }
+        let name = Fetched { job: at.lookup(key.job) ?? 0, named: Named { name: key.metric, what: gaiap.NONE } }
         let row = rows.get_cloned(name) ?? Metric { metric: key.metric }
-        row.achieved = amount
-        row.told = true
+        row.achieved = .Some(amount)
         rows.insert(name, row)
     }
     while rows.pop_first() is .Some((key, row)) { out[key.job].reached.push(row) }

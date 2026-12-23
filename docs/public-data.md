@@ -109,7 +109,7 @@ flowchart LR
 | `differs` | It is larger, and nothing that happened in those minutes can explain it |
 | `cannot say` | Everything else |
 
-The rule behind `differs` is in [crates/judge](../crates/judge). It takes every history that could have shown these readings, and gives the least and the most that the counter can have risen in between. Both are proven to be exact for all input.
+The rule behind `differs` takes every history that could have shown these readings, and gives the least and the most that the counter can have risen in between. [Random weeks](../tests/attest.py) in which every deal is known hold it to that.
 
 Only pilots who are in both files are compared. Ours are all whom the books name, and every `member` among the `parties` of the policy. If the books do not say who did what, list the members there. Then only the totals are compared, and the page cannot say where a difference lies.
 
@@ -158,4 +158,3 @@ The pages live on `https://game.spacemolt.com`. Two public files come from the s
 | The files | Text with one JSON object in each line, packed with gzip. The manifest holds the SHA-256 of each. `verify` checks it |
 | License | CC BY 4.0, credit "SpaceMolt (spacemolt.com)" |
 | Names | A character that the books do not take is written as a point and two digits: `Zoë` is `Zo.C3.AB` |
-| Unpacking | Uses the decoder from the examples of Rattle, under the Apache License 2.0. Its [notice](../crates/attest/NOTICE) goes with the program |

@@ -5,6 +5,8 @@ import itertools
 import re
 from pathlib import Path
 
+import source
+
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ("place", "item", "lot", "purpose", "actor", "party")
 DAY = 86_400_000
@@ -31,11 +33,9 @@ Node = collections.namedtuple("Node", "name row parent")
 
 def read_chart():
     heads, out = {}, []
-    lines = re.findall(r'^    (row|once)\("([^"]+)", (.*)\),$', (ROOT / "crates/ledger/src/chart.rt").read_text(), re.M)
-    for at, (form, code, rest) in enumerate(lines):
-        element, line, activity, *takes = (part.strip().strip('"') for part in rest.split(","))
-        head = heads.setdefault((element, line), at)
-        out.append(Class(code, element.lower(), line, ACTIVITIES[activity], takes[0] if takes else "pilqaw", form == "row", head))
+    for at, row in enumerate(source.chart()):
+        head = heads.setdefault((row.element, row.line), at)
+        out.append(Class(row.code, row.element.lower(), row.line, ACTIVITIES[row.activity], row.takes, row.repeats, head))
     return out
 
 

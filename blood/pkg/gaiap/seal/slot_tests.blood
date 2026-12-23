@@ -1,0 +1,11 @@
+namespace gaiap.seal
+
+test "every place holds one slot, and the slot knows its place" {
+    for place in 0..count(3, 2) { assert Slot.at(place, 3).place(3) == place }
+}
+
+test "a slot says where it stands" {
+    assert ["${Slot.at(place, 1)}" for place in [0u64, 2, 7, 13, 16, 17, 18, 24, 30, 31]] == [
+        "id", "effectiveMs", "at/place", "moves/0/unit", "moves/0/clears", "moves/0/from/account", "moves/0/from/place", "moves/0/to/account", "moves/0/to/party", "evidence/0",
+    ]
+}

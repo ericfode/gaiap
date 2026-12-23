@@ -1,0 +1,115 @@
+namespace gaiap.wheel
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-wheel/1")
+pub struct Document {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub period: gaiap.policy.Period,
+    @gaiap.wire.Write(key: "turnMs") pub turn: u64,
+    @gaiap.wire.Write(flat: true) pub wheel: Wheel,
+}
+
+@derive(gaiap.wire.Write)
+pub struct Wheel { pub turns: Vec<Told>, pub loops: Vec<Circle>, pub target: Option<Aim>, pub lots: Heap<Bought> }
+
+@derive(gaiap.wire.Write)
+pub struct Heap<T> { pub amount: i64, @gaiap.wire.Write(flat: true) pub table: gaiap.wire.Table<T, gaiap.wire.Amount> }
+
+@derive(gaiap.wire.Write)
+pub struct Told {
+    @gaiap.wire.Write(key: "fromMs") pub from: u64,
+    @gaiap.wire.Write(key: "toMs") pub to: u64,
+    pub verdict: Verdict,
+    pub reason: Reason,
+    pub missing: Vec<Unpriced>,
+    pub received: Heap<Item>,
+    pub paid: Heap<Item>,
+    pub stock: Heap<Item>,
+    pub lost: Heap<Item>,
+    pub left: i64,
+    pub once: Heap<Item>,
+    pub outside: Heap<Item>,
+    pub put_in: PutIn,
+    pub paid_out: i64,
+    pub kept: Kept,
+    @gaiap.wire.Write(key: "hoursMs") pub hours: i64,
+    pub more: Option<Growth>,
+    pub payback: Option<i64>,
+    pub forecast: Option<i64>,
+    pub holds_back: Option<Hold>,
+    pub leaks: Vec<Leaked>,
+    pub idle: Heap<Idle>,
+    pub trust: Trust,
+}
+
+@derive(gaiap.wire.Write)
+pub struct Item { pub line: str, pub item: gaiap.Sym = gaiap.NONE, pub place: gaiap.Sym = gaiap.NONE, pub units: Option<i64> = .None, pub amount: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Unpriced { pub item: gaiap.Sym, pub place: gaiap.Sym, pub side: gaiap.policy.Side, pub amount: i64 }
+
+@derive(gaiap.wire.Write)
+pub struct PutIn {
+    pub amount: i64,
+    @gaiap.wire.Write(flat: true) pub share: Share,
+    pub unpaid: i64,
+    pub ready: i64,
+    @gaiap.wire.Write(flat: true) pub table: gaiap.wire.Table<Placed, gaiap.wire.Amount>,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Placed {
+    @gaiap.wire.Write(flat: true) pub put: Put,
+    pub amount: i64,
+    pub works: Option<bool>,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Kept { pub amount: i64, pub credits: i64, pub claims: i64, pub debts: i64, pub goods: i64, pub to_put_back: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Growth {
+    @gaiap.wire.Write(key: "amount") pub total: i64,
+    @gaiap.wire.Write(flat: true) pub parts: More,
+    pub spared: i64,
+    @gaiap.wire.Write(key: "growth") pub steady: i64,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Trust { pub books: gaiap.policy.Books, pub gaps: i64, pub share: Option<i64>, pub limit: i64 }
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Circle {
+    pub item: gaiap.Sym,
+    pub made: i64,
+    pub used: i64,
+    pub ratio: i64,
+    pub before: Option<i64>,
+    pub bought: i64,
+    pub each: Option<i64>,
+    pub back: Option<i64>,
+}
+
+@derive(gaiap.wire.Write)
+pub struct Aim {
+    pub title: gaiap.wire.Prose,
+    pub price: i64,
+    pub saved: i64,
+    pub refill: i64,
+    pub missing: i64,
+    pub turns_left: Option<i64>,
+    pub projection: bool,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Bought {
+    pub lot: gaiap.Sym,
+    pub item: gaiap.Sym,
+    @gaiap.wire.Write(key: "atMs") pub at: Option<u64>,
+    pub price: i64,
+    pub replaces: i64,
+    @gaiap.wire.Write(key: "hoursMs") pub hours: i64,
+    pub more: Option<i64>,
+}

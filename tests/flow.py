@@ -21,6 +21,7 @@ from flow_journals import HOUR, Journal, back, policy, purpose
 from flow_judge import against, halves, trails
 from flow_random import told_otherwise, world
 from flow_twin import Twin
+import source
 
 PROGRAM = sys.argv.pop(1) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "gaiap"
 PLATES, CASH = ROOT / "examples" / "plates", "asset:cash place=treasury"
@@ -106,6 +107,15 @@ def done(lot, kind="run", ship=None):
 
 def ship(lot, cost, kind="hauler"):
     return f"cr {cost} {CASH} > asset:plant lot={lot} item={kind}", f"item:{kind} 1 in:bought > held:service lot={lot}"
+
+
+def words():
+    reasons, causes = source.variants("flow/verdict", "Reason"), source.variants("flow/findings", "Cause")
+    verdicts = re.findall(r"((?:\.\w+ \| )*\.\w+) => \.(\w+),", source.body("flow/verdict", "Reason.said"))
+    asks = re.findall(r'\.(\w+) => "([^"]+)"', source.body("flow/findings", "Cause.asks"))
+    told = {name: verdict.lower() for names, verdict in verdicts for name in re.findall(r"\w+", names)}
+    return ([(told[name], text) for name, text in reasons.items()],
+            {causes[name]: text for name, text in asks}, set(source.variants("flow/roles", "End").values()))
 
 
 class Case(unittest.TestCase):
@@ -1046,7 +1056,7 @@ class Words(Case):
         rows = books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (None, "purpose=a", paid(5, "fee")), (200, "purpose=a", paid(5, "fee")))
         for words, says in ((("--odd", "1"), "Unknown option --odd"), (("--rows",), "--rows needs a value"), (("--rows", "few"), "Expected a count or all, not few"), (("--trace", "e9"), "No entry e9 in these books and this period"),
                 (("--trace", "e3"), "No entry e3 in these books and this period"), (("--trace", "e2"), "Entry e2 has no time"), (("--origin", "cr,bought"), "No origin cr,bought. The report lists every key under origins"),
-                (("--end", "eaten"), "Unknown end eaten. Known ends: held, sold, used, made-into, given, taxed, paid-out, returned, wasted, lost, unexplained, overdrawn"), (("--purpose", "a"), "Ask one question at a time"),
+                (("--end", "eaten"), "Unknown end eaten. Known ends: given, held, lost, made-into, overdrawn, paid-out, returned, sold, taxed, unexplained, used, wasted"), (("--purpose", "a"), "Ask one question at a time"),
                 (("--end", "held", "--trace", "e1"), "Ask one question at a time"), (("--end", "held", "--purpose", "z"), "The books never name the purpose z"), (("more.ndjson",), "Usage: gaiap flows")):
             with self.subTest(words=words):
                 self.assertIn(says, self.refused(rows, policy("a"), *words))
@@ -1095,7 +1105,6 @@ class Words(Case):
 
 class Page(Case):
     TEXT, FORMATS = ((ROOT / "docs" / name).read_text() for name in ("flows.md", "formats.md"))
-    CODE = {name: (ROOT / "crates" / "flow" / "src" / f"{name}.rt").read_text() for name in ("verdict", "findings", "roles")}
 
     def table(self, head):
         rows = self.TEXT.split(f"\n| {head}")[1].split("\n\n")[0].splitlines()[2:]
@@ -1129,10 +1138,10 @@ class Page(Case):
         self.assertEqual([(row[0], int(row[2].split()[0].replace(",", "")) * size[row[2].split()[1]]) for row in self.table("`checks` | Both sides")], [(row["id"], int(row["left"])) for row in page["checks"]])
 
     def test_every_word_and_every_field_is_explained(self):
-        said = lambda file, words: re.findall(words, self.CODE[file])
-        self.assertEqual([tuple(row[:2]) for row in self.table("`verdict` | `because`")], said("verdict", r'\("([a-z]+)", "([^"]+)"\)'))
-        self.assertEqual({row[0]: row[3] for row in self.table("`kind` | It is there when")}, dict(said("findings", r'\n    \("([a-z-]+)", "([^"]+)"\)')))
-        self.assertEqual({name for row in self.table("`end`") for name in row[::2]}, set(said("roles", r'\(End::\w+, "([a-z-]+)"\)')))
+        verdicts, findings, ends = words()
+        self.assertEqual([tuple(row[:2]) for row in self.table("`verdict` | `because`")], verdicts)
+        self.assertEqual({row[0]: row[3] for row in self.table("`kind` | It is there when")}, findings)
+        self.assertEqual({name for row in self.table("`end`") for name in row[::2]}, ends)
         fields = {name for kind, shape in FITS.schema["$defs"].items() if not kind.startswith("rest") for name in shape.get("properties", {})}
         told = set(re.findall("`([^`]+)`", self.TEXT.split("## Every field")[1].split("## Sums")[0]))
         self.assertEqual((fields - told, told - set(re.findall('"([^"]+)"', json.dumps(FITS.schema)))), (set(), {"credits", "budget", "--trace"}))
@@ -1164,10 +1173,10 @@ class Second(unittest.TestCase):
         self.told(booked, cases + [(story, ROOT / "examples" / "book" / "policy.json") for story in stories])
 
     def test_random_books_are_told_the_same_way_twice_and_reach_every_word(self):
-        named = lambda file, words: set(re.findall(words, (ROOT / "crates" / "flow" / "src" / file).read_text()))
-        words = [named("findings.rt", r'\n    \("([a-z-]+)", "'), named("verdict.rt", r'\("[a-z]+", "([^"]+)"\)'), named("roles.rt", r'\(End::\w+, "([a-z-]+)"\)')]
-        self.assertEqual([len(group) for group in words], [15, 16, 12])
-        self.assertEqual(set().union(*words) - self.told(drawn, range(480)), set())
+        verdicts, findings, ends = words()
+        groups = [set(findings), {because for _, because in verdicts}, ends]
+        self.assertEqual([len(group) for group in groups], [15, 16, 12])
+        self.assertEqual(set().union(*groups) - self.told(drawn, range(480)), set())
 
 
 if __name__ == "__main__":

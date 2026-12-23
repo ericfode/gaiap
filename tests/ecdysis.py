@@ -57,10 +57,10 @@ Set aside for a parcel, and tax paid ahead | trial_balance.Assets — Committed 
 Stock | balance_sheet.currentAssetsCenti - cash_flow.closingCashCenti - trial_balance.Assets — Committed Funds - trial_balance.Assets — Tax Prepayments | asset:stock
 Ships and stations | balance_sheet.capitalAssetsCenti | asset:plant
 **Together** | balance_sheet.totalAssetsCenti | asset:
-Paid in, or there at the start | balance_sheet.contributedStarterCapitalCenti | equity:opening + equity:contributed
+Contributed, or there at the start | balance_sheet.contributedStarterCapitalCenti | equity:opening + equity:contributed
 Found, less missing | trial_balance.Equity — Unattributed (Audit) | equity:unidentified:
-Changed beside the result | trial_balance.Equity — PP&E Material Capitalization + trial_balance.OpEx — Tax & Bounties | nothing
-Result | income_statement.netIncomeCenti | revenue: + expense:
+Changed beside the net income | trial_balance.Equity — PP&E Material Capitalization + trial_balance.OpEx — Tax & Bounties | nothing
+Net income | income_statement.netIncomeCenti | revenue: + expense:
 **Together** | equity_bridge.actualClosingEquityCenti | asset:
 Revenue | income_statement.totalRevenueCenti | revenue:
 Goods | trial_balance.COGS — Market Purchases | expense:goods + expense:fee:listing
@@ -94,13 +94,13 @@ Hours of all orders | orders.*.berthHours | hours
 
 
 LATE = """
-0 @- #- nobody count cash(0 treasury)
-60 #trade-ore buy <vega> by(cash wallet:pilot-1 4000) goods(ore 20 hold:pilot-1)
+0 @- #- nobody count cash(treasury 0)
+60 #trade-ore buy <vega> goods(ore 20 hold:pilot-1) by(cash wallet:pilot-1 4000)
 180 #trade-ore sell <vega> goods(ore 5 hold:pilot-1) by(cash wallet:pilot-1 1500) seen(postgres:6, postgres:7, 240)
 480 #trade-ore sell <kestrel> goods(ore 4 hold:pilot-1) by(cash wallet:pilot-1 1200) seen(postgres:11, postgres:12, 540)
 480 #trade-ore collect <reserve> from(support) to(cash wallet:pilot-1 100) seen(postgres:11, postgres:12, 540)
 660 #trade-ore begin bids:pilot-1 as(bid) cash(wallet:pilot-1 9400) seen(postgres:14, postgres:15, 720)
-840 #trade-ore buy <vega> by(escrow bids:pilot-1 3760) goods(water 4 locker:aurora:pilot-1)
+840 #trade-ore buy <vega> goods(water 4 locker:aurora:pilot-1) by(escrow bids:pilot-1 3760)
 1020 #trade-ore move cash(bids:pilot-1 5640) to(wallet:pilot-1) seen(postgres:20, postgres:21, 1080)
 1020 #trade-ore close bids:pilot-1 seen(postgres:20, postgres:21, 1080)
 1140 #trade-ore move goods(ore 2 hold:pilot-1) to(locker:aurora:pilot-1)
@@ -109,7 +109,7 @@ LATE = """
 1560 #trade-ore close asks:aurora:pilot-1 seen(postgres:29, postgres:30, 1620)
 1740 #trade-ore sell <vega> goods(ore 3 hold:pilot-1) by(cash wallet:pilot-1 900) seen(postgres:32, postgres:33, 1800)
 1740 #trade-ore gap how(missing) cash(wallet:pilot-1 100) seen(postgres:32, postgres:33, 1800)
-1740 @- #- count goods(fuel 50 tank:pilot-1, ore 2 hold:pilot-1) cash(95840 wallet:pilot-1)
+1740 @- #- count goods(fuel 50 tank:pilot-1, ore 2 hold:pilot-1) cash(wallet:pilot-1 95840)
 1860 @- #- nobody count goods(ore 6 locker:aurora:pilot-1, water 4 locker:aurora:pilot-1)
 3599.999 @- #trade-ore work ship:pilot-1 time(work 1860000)
 """
@@ -271,10 +271,10 @@ class Lantern(Case):
             ("carry:water:borealis:aurora", "24", ["6", "24"], "0", "300000"), ("fetch:ore:foundry", "20", ["7"], "0", "540000"),
             ("make:module:foundry", "1", ["2"], "150", "0"), ("make:steel:foundry", "10", ["20"], "3000", "0")])
         self.assertEqual([(one["item"], one["place"], one["side"], one["price"], one["depth"]) for one in policy["quotes"]], [
-            ("water", "aurora", "ask", "1500", "30"), ("water", "aurora", "bid", "1400", "20"), ("fuel", "borealis", "ask", "200", "10"), ("water", "borealis", "ask", "1000", "100"),
-            ("water", "borealis", "bid", "900", "50"), ("ore", "foundry", "ask", "300", "100"), ("ore", "foundry", "bid", "200", "100"), ("steel", "foundry", "ask", "3400", "50"),
-            ("steel", "foundry", "bid", "3000", "50")])
-        self.assertIn({"id": "system-1", "parent": None, "kind": "space"}, policy["places"])
+            ("water", "aurora", "bid", "1400", "20"), ("water", "aurora", "ask", "1500", "30"), ("fuel", "borealis", "ask", "200", "10"), ("water", "borealis", "bid", "900", "50"),
+            ("water", "borealis", "ask", "1000", "100"), ("ore", "foundry", "bid", "200", "100"), ("ore", "foundry", "ask", "300", "100"), ("steel", "foundry", "bid", "3000", "50"),
+            ("steel", "foundry", "ask", "3400", "50")])
+        self.assertIn({"id": "system-1", "kind": "space"}, policy["places"])
 
 
 class Worlds(Case):
@@ -308,7 +308,7 @@ class Worlds(Case):
     def test_orders_and_market_books_become_the_policy(self):
         books = self.books(World(ORE_RUN).rows())
         self.assertEqual(books.rules("period", "purposes", "uses", "quotes", "ways", "places", "parties"), ORE_POLICY.strip().splitlines())
-        self.assertIsNone(books.policy["prior"])
+        self.assertIsNone(books.policy.get("prior"))
 
     def test_the_policy_speaks_of_the_last_file(self):
         books = self.books(*World(TWO_HOURS).files())
@@ -319,7 +319,7 @@ class Worlds(Case):
         own = self.home / "own.json"
         own.write_text('{"turnMs":"600000","reserve":"100","uses":[]}')
         policy = self.books(World(ORE_RUN).rows(), own=own).policy
-        self.assertEqual((policy["turnMs"], policy["reserve"], policy["uses"], len(policy["ways"])), ("600000", "100", [], 2))
+        self.assertEqual((policy["turnMs"], policy["reserve"], "uses" in policy, len(policy["ways"])), ("600000", "100", False, 2))
 
 
 class Refusals(Case):

@@ -1,12 +1,26 @@
 namespace gaiap.flow
 
-pub struct Check { pub id: str, pub holds: bool = true, pub left: i64 = 0, pub right: i64 = 0 }
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Rule {
+    @std.Name(text: "credits-in-and-out") CreditsInAndOut,
+    @std.Name(text: "goods-in-and-out") GoodsInAndOut,
+    @std.Name(text: "results-of-all-jobs") ResultsOfAllJobs,
+    @std.Name(text: "gaps-of-all-jobs") GapsOfAllJobs,
+    @std.Name(text: "costs-still-held") CostsStillHeld,
+    @std.Name(text: "every-origin-has-its-ends") EveryOriginHasItsEnds,
+    @std.Name(text: "what-each-job-was-handed") WhatEachJobWasHanded,
+    @std.Name(text: "what-each-trip-took-and-gave") WhatEachTripTookAndGave,
+    @std.Name(text: "hours-of-all-ships") HoursOfAllShips,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Check { pub id: Rule, pub holds: bool = true, pub left: i64 = 0, pub right: i64 = 0 }
 
 @derive(Copy)
 struct Level { before: i64 = 0, change: i64 = 0 }
 
 @derive(Copy, Eq, Hash)
-struct Raw { unit: gaiap.ledger.Sym, class: u64 }
+struct Raw { unit: gaiap.ledger.Unit, code: gaiap.ledger.Code }
 
 @derive(Copy)
 struct Sides { left: i64 = 0, right: i64 = 0 }
@@ -25,13 +39,13 @@ priv fn Check.add(mut own: Check, left: i64, right: i64) {
 fn checks(f: Facts, table: Table) -> Vec<Check> fails { gaiap.Refused } {
     let raw = raw(f)
     let out = [credits(f, raw, table), goods(f, raw, table), results(raw, table), gaps_agree(raw, table), held_agrees(f, raw, table), origins_end(f), jobs_given(f), trips_agree(f), hours_agree(raw, table)]
-    for check in out { if !check.holds { fail gaiap.refuse("The tables do not add up: ${check.id} gives ${check.left} on one side and ${check.right} on the other") } }
+    for check in out { if !check.holds { fail gaiap.refuse("The tables do not add up: ${check.id.name()} gives ${check.left} on one side and ${check.right} on the other") } }
     out
 }
 
 priv fn raw(f: Facts) -> Map<Raw, Level> {
     let period = f.s.p.period
-    let undated: Set<gaiap.ledger.Sym> = Set.new()
+    let undated: Set<gaiap.Sym> = Set.new()
     for id in f.s.undated { let _ = undated.insert(id) }
     let out: Map<Raw, Level> = Map.new()
     for entry in f.s.j.entries {
@@ -46,7 +60,7 @@ priv fn raw(f: Facts) -> Map<Raw, Level> {
         if time > period.to || admitted > period.known || undated.contains(root) { continue }
         for m in entry.moves {
             for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
-                let at = out.ensure(Raw { unit: f.s.j.cell_at(cell).unit, class: f.s.j.classes[cell.to_u64()] }, Level {})
+                let at = out.ensure(Raw { unit: f.s.j.cell_at(cell).unit, code: f.s.j.code(cell) }, Level {})
                 let levels = out.values_view_mut()
                 if time <= period.from { levels[at].before += amount } else { levels[at].change += amount }
             }
@@ -55,10 +69,10 @@ priv fn raw(f: Facts) -> Map<Raw, Level> {
     out
 }
 
-priv fn level(raw: Map<Raw, Level>, takes: (gaiap.ledger.Class) -> bool) -> Level {
+priv fn level(raw: Map<Raw, Level>, takes: (gaiap.ledger.Code) -> bool) -> Level {
     let out = Level {}
     for (key, one) in raw.entries() {
-        if !takes(gaiap.ledger.CHART[key.class]) { continue }
+        if !takes(key.code) { continue }
         out.before += one.before
         out.change += one.change
     }
@@ -66,13 +80,13 @@ priv fn level(raw: Map<Raw, Level>, takes: (gaiap.ledger.Class) -> bool) -> Leve
 }
 
 priv fn credits(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "credits-in-and-out" }
-    let level = level(raw, { class => class.code == "asset:cash" || class.code == "asset:restricted" })
-    let (credits, kept, pool) = (f.s.find("cr"), f.s.find("kept"), f.s.find("credits"))
+    let own = Check { id: .CreditsInAndOut }
+    let level = level(raw, { code => is_purse(code) })
+    let (kept, pool) = (f.s.find("kept"), f.s.find("credits"))
     let flow: i64 = 0
     let held: i64 = 0
     for row in table.went {
-        if row.way.unit != credits { continue }
+        if row.way.unit != .Credits { continue }
         if row.way.to == pool { flow += row.amount }
         if row.way.from == pool { flow -= row.amount }
         if row.way.to == kept { held += row.amount }
@@ -84,19 +98,19 @@ priv fn credits(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
 }
 
 priv fn goods(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "goods-in-and-out" }
+    let own = Check { id: .GoodsInAndOut }
     let (stock, kept) = (f.s.find("stock"), f.s.find("kept"))
-    let rows: Map<gaiap.ledger.Sym, Sides> = Map.new()
+    let rows: Map<gaiap.ledger.Unit, Sides> = Map.new()
     for row in table.went {
-        if !f.s.text(row.way.unit).starts_with("item:") { continue }
+        if !row.way.unit.is_item() { continue }
         let sides = rows.lookup(row.way.unit) ?? Sides {}
         if row.way.to == stock { sides.left += row.amount } else { sides.left -= row.amount }
         if row.way.to == kept { sides.right += row.amount }
         rows.insert(row.way.unit, sides)
     }
-    let held: Map<gaiap.ledger.Sym, i64> = Map.new()
-    for (key, level) in raw.entries() { if gaiap.ledger.CHART[key.class].element == .Held { counted(mut held, key.unit, level.before + level.change) } }
-    for tank in 0..f.pots.len() { if f.t.keys[tank].spot == .Goods { counted(mut held, f.t.keys[tank].unit, f.pots[tank].hole) } }
+    let held: Map<gaiap.ledger.Unit, i64> = Map.new()
+    for (key, level) in raw.entries() { if key.code.element() == .Held { gaiap.gather(mut held, key.unit, level.before + level.change) } }
+    for tank in 0..f.pots.len() { if f.t.keys[tank].spot == .Goods { gaiap.gather(mut held, f.t.keys[tank].unit, f.pots[tank].hole) } }
     for (unit, sides) in rows.entries() {
         own.same(sides.left, 0)
         own.add(sides.right, held.lookup(unit) ?? 0)
@@ -105,28 +119,28 @@ priv fn goods(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
 }
 
 priv fn results(raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "results-of-all-jobs" }
+    let own = Check { id: .ResultsOfAllJobs }
     let all: i64 = 0
     for job in table.jobs { all += job.result }
-    own.add(all, -level(raw, { class => class.element == .Revenue || class.element == .Expense }).change)
+    own.add(all, -level(raw, { code => code.element() is .Revenue | .Expense }).change)
     own
 }
 
 priv fn gaps_agree(raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "gaps-of-all-jobs" }
+    let own = Check { id: .GapsOfAllJobs }
     let open: i64 = 0
     for job in table.jobs { open += job.found - job.missing }
     let gaps = table.gaps
     own.same(open, gaps.credits_found - gaps.credits_missing + gaps.goods_found - gaps.goods_missing)
-    own.add(open + gaps.older_explained, -level(raw, { class => class.code == "equity:unidentified" }).change)
+    own.add(open + gaps.older_explained, -level(raw, { code => code == .EquityUnidentified }).change)
     own
 }
 
 priv fn costly(spot: Spot) -> bool { spot == .Stock || spot == .Job || spot == .Plant || spot == .Right }
 
 priv fn held_agrees(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "costs-still-held" }
-    let level = level(raw, { class => costly(spot(class)) })
+    let own = Check { id: .CostsStillHeld }
+    let level = level(raw, { code => costly(spot(code)) })
     let holes: i64 = 0
     for tank in 0..f.pots.len() { if costly(f.t.keys[tank].spot) { holes += f.pots[tank].hole } }
     let (stock, work, equipment) = (0i64, 0i64, 0i64)
@@ -144,31 +158,31 @@ priv fn held_agrees(f: Facts, raw: Map<Raw, Level>, table: Table) -> Check {
 }
 
 priv fn origins_end(f: Facts) -> Check {
-    let own = Check { id: "every-origin-has-its-ends" }
+    let own = Check { id: .EveryOriginHasItsEnds }
     let ended = Vec.filled(f.labels.origins.len(), 0i64)
     for (key, sum) in f.labels.ends.entries() { ended[key.origin.to_u64()] += sum.amount }
     for at in 0..ended.len() {
         let source = f.labels.origins[at]
         let started = source.opening + source.added.amount
-        if f.s.text(source.origin.unit) == "cr" { own.add(started, ended[at]) } else { own.same(started, ended[at]) }
+        if source.origin.unit == .Credits { own.add(started, ended[at]) } else { own.same(started, ended[at]) }
     }
     own
 }
 
 priv fn jobs_given(f: Facts) -> Check {
-    let own = Check { id: "what-each-job-was-handed" }
+    let own = Check { id: .WhatEachJobWasHanded }
     let labels = f.labels
-    let has: Map<gaiap.ledger.Sym, i64> = Map.new()
-    let gave: Map<gaiap.ledger.Sym, i64> = Map.new()
-    for (job, amount) in labels.before.entries() { counted(mut has, job, amount) }
-    for (key, amount) in labels.after.entries() { counted(mut gave, key.job, amount) }
-    for source in labels.origins { if f.s.text(source.origin.unit) == "cr" { counted(mut has, source.origin.job, source.added.amount) } }
+    let has: Map<gaiap.Sym, i64> = Map.new()
+    let gave: Map<gaiap.Sym, i64> = Map.new()
+    for (job, amount) in labels.before.entries() { gaiap.gather(mut has, job, amount) }
+    for (key, amount) in labels.after.entries() { gaiap.gather(mut gave, key.job, amount) }
+    for source in labels.origins { if source.origin.unit == .Credits { gaiap.gather(mut has, source.origin.job, source.added.amount) } }
     for (key, sum) in labels.ends.entries() {
-        if key.way.end != .Held && f.s.text(labels.origins[key.origin.to_u64()].origin.unit) == "cr" { counted(mut gave, key.way.job, sum.amount) }
+        if key.way.end != .Held && labels.origins[key.origin.to_u64()].origin.unit == .Credits { gaiap.gather(mut gave, key.way.job, sum.amount) }
     }
     for (pass, load) in labels.handed.entries() {
-        counted(mut has, pass.from, -load.part.cost)
-        counted(mut has, pass.to, load.part.cost)
+        gaiap.gather(mut has, pass.from, -load.part.cost)
+        gaiap.gather(mut has, pass.to, load.part.cost)
     }
     for (job, amount) in has.entries() { own.add(amount, gave.remove(job) ?? 0) }
     for amount in gave.values() { own.add(0, amount) }
@@ -182,8 +196,8 @@ priv fn Amounts.join(mut own: Amounts, more: Amounts) {
 }
 
 priv fn trips_agree(f: Facts) -> Check {
-    let own = Check { id: "what-each-trip-took-and-gave" }
-    let lots: Map<gaiap.ledger.Sym, Carry> = Map.new()
+    let own = Check { id: .WhatEachTripTookAndGave }
+    let lots: Map<gaiap.Sym, Carry> = Map.new()
     for (bill, sum) in f.labels.bills.entries() {
         if bill.group != .Costs { continue }
         let row = lots.lookup(bill.lot) ?? Carry {}
@@ -210,9 +224,9 @@ priv fn trips_agree(f: Facts) -> Check {
 }
 
 priv fn hours_agree(raw: Map<Raw, Level>, table: Table) -> Check {
-    let own = Check { id: "hours-of-all-ships" }
+    let own = Check { id: .HoursOfAllShips }
     let all: i64 = 0
     for row in table.hours { all += row.ms }
-    own.add(all, level(raw, { class => class.element == .Time && class.code != "time:available" }).change)
+    own.add(all, level(raw, { code => code.element() == .Time && code != .TimeAvailable }).change)
     own
 }

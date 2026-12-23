@@ -97,12 +97,12 @@ A trip ends when its goods land, when the ship is empty where it began, when its
 | Water that a station uses up | A cost at the price of today | `use` as `upkeep:station`, at cost |
 | A command without an answer | Unexplained | `begin` as `unresolved`. What went is set aside until the answer or a reading comes |
 | An answer that comes late | It explains the oldest loss of the pilot | Told with its own numbers, at the moment when a reading showed them. What does not match is a `gap` |
-| Something came or went for no known reason | Unexplained, or a cost | `gap`, found or missing. Never part of the result |
+| Something came or went for no known reason | Unexplained, or a cost | `gap`, found or missing. Never part of the net income |
 | Old stock at the start | No price | `open`, `estimated`: what it would bring, else what it takes to get it |
-| A pilot who joins | Paid in | Ship, credits and goods come in as `contributed` |
+| A pilot who joins | A contribution | Ship, credits and goods come in as `contributed` |
 | An order | Hours, credits | A job with a plan. Its hours stand with the ship that flew them |
 
-[accounts.txt](../crates/intake/src/accounts.txt) has every account of ecdysis with its word. An account that is not in it becomes a gap and a question.
+[accounts.blood](../blood/pkg/gaiap/intake/accounts.blood) has every account of ecdysis with its word. An account that is not in it becomes a gap and a question.
 
 ## Each total of ecdysis beside ours
 
@@ -110,7 +110,7 @@ Lantern, in credits. Each part adds up.
 
 | | ecdysis | Here | Why |
 |---|---:|---:|---|
-| **What is owned at the end** | | | |
+| **Assets at the end** | | | |
 | In the treasury | 5,244.55 | 5,244.55 | |
 | In wallets | 818.50 | 818.50 | |
 | Set aside for a parcel, and tax paid ahead | 45.00 | 45.00 | |
@@ -118,12 +118,12 @@ Lantern, in credits. Each part adds up.
 | Ships and stations | 20,310.00 | 20,408.80 | A new hauler for 150.00 counts only here. The steel in the smelter counts 60.00 there and 8.80 here |
 | **Together** | 27,469.73 | 27,726.60 | |
 | **Where it came from** | | | |
-| Paid in, or there at the start | 26,411.00 | 27,573.00 | Here with the old stock, 1,152.00, and the fuel of a new pilot, 60.00, less a bounty still owed, 50.00 |
+| Contributed, or there at the start | 26,411.00 | 27,573.00 | Here with the old stock, 1,152.00, and the fuel of a new pilot, 60.00, less a bounty still owed, 50.00 |
 | Found, less missing | 8.00 | −44.48 | Here with the goods that vanished |
-| Changed beside the result | 10.00 | 0.00 | There the steel in the smelter, 60.00, less the old bounty, 50.00 |
-| Result | 1,040.73 | 198.08 | The next part |
+| Changed beside the net income | 10.00 | 0.00 | There the steel in the smelter, 60.00, less the old bounty, 50.00 |
+| Net income | 1,040.73 | 198.08 | The next part |
 | **Together** | 27,469.73 | 27,726.60 | |
-| **Result** | | | |
+| **Net income** | | | |
 | Revenue | 517.00 | 517.00 | |
 | Goods | −456.00 | −70.24 | There all that was bought, the hauler too. Here what was sold |
 | Fuel | −20.00 | −20.00 | There what was bought. Here what burned without bringing goods. The same by chance |
@@ -213,6 +213,5 @@ flowchart LR
 | Every place holds what ecdysis says | In all recorded stories. The test names the few places where ecdysis itself is off |
 | The table above | Both columns, read from this page |
 | Two files tell what one file tells | Lantern and the random mornings |
-| Planted mistakes | [Each one](../tests/ecdysis_mutants.py) makes a test fail |
 
 `examples/ecdysis/oracle.sh ECDYSIS OUT` records the stories again with a copy of ecdysis that has its packages installed. It writes the same bytes each time.

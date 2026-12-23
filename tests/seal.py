@@ -462,8 +462,8 @@ class Lies(Case):
         self.wrong("places. The seal was made with another chart of accounts\n", {**shown, "seal": ref.numbered({**self.head, "chart": "ab" * 32})})
         self.assertEqual([self.right(ref.numbered({**seal, "chart": chart}))["checked"] for chart in (seal["chart"], "ab" * 32)], [["seal", "chart", "lines"], ["seal", "lines"]])
         self.wrong("do not give its number", {**seal, "entries": "8"})
-        for why, change in (("do not give the sealed ledger", {"postings": str(int(seal["postings"]) + 2)}), ("do not make one tree of 2", {"units": "2"}), ("Impossible period", {"fromMs": "701"}),
-                            ("Impossible period", {"toMs": "1001"}), ("Unexpected field note", {"note": "nothing to see"}), ("Expected a gaiap-seal/1", {"format": "gaiap-seal/2"})):
+        for why, change in (("do not give the sealed ledger", {"postings": str(int(seal["postings"]) + 2)}), ("do not make one tree of 2", {"units": "2"}), ("knownByMs is not before its end", {"fromMs": "701"}),
+                            ("knownByMs is not before its end", {"toMs": "1001"}), ("Unexpected field note", {"note": "nothing to see"}), ("Expected a gaiap-seal/1", {"format": "gaiap-seal/2"})):
             self.wrong(why, ref.numbered({**seal, **change}))
         self.wrong("not under the seal", self.book.disclose(ref.numbered({**self.head, "entries": "10"}), [4]))
         lines = seal["books"]["opened"][0]["opened"]

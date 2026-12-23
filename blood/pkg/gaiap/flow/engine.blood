@@ -5,14 +5,14 @@ pub const NO: u32 = 0xffff_ffff
 @derive(Copy, Eq, Hash)
 pub struct Key {
     pub spot: Spot,
-    pub class: u64,
-    pub unit: gaiap.ledger.Sym,
-    pub detail: gaiap.ledger.Sym,
-    pub item: gaiap.ledger.Sym,
-    pub place: gaiap.ledger.Sym,
-    pub lot: gaiap.ledger.Sym,
-    pub job: gaiap.ledger.Sym,
-    pub party: gaiap.ledger.Sym,
+    pub code: gaiap.ledger.Code,
+    pub unit: gaiap.ledger.Unit,
+    pub detail: gaiap.Sym,
+    pub item: gaiap.Sym,
+    pub place: gaiap.Sym,
+    pub lot: gaiap.Sym,
+    pub job: gaiap.Sym,
+    pub party: gaiap.Sym,
 }
 
 pub struct Tanks { pub keys: Vec<Key>, of: Vec<u32>, gaps: Vec<u32> }
@@ -40,9 +40,9 @@ pub fn tanks(s: Scope) -> Tanks {
         if !gap.missing { continue }
         let side = s.side(gap.m.to)
         if own.of[gap.m.from.to_u64()] == NO && side.element != .Out { continue }
-        let class = if side.element == .In { base("out:missing") } else { side.class }
+        let code = if side.element == .In { gaiap.ledger.Code.OutMissing } else { side.code }
         own.gaps[at] = own.keys.len().to_u32()
-        own.keys.push(Key { spot: .End, class, unit: side.unit, detail: side.detail, item: side.item, place: NONE, lot: NONE, job: NONE, party: NONE })
+        own.keys.push(Key { spot: .End, code, unit: side.unit, detail: side.detail, item: side.item, place: gaiap.NONE, lot: gaiap.NONE, job: gaiap.NONE, party: gaiap.NONE })
     }
     own
 }
@@ -65,24 +65,19 @@ pub fn Tanks.key(own: Tanks, tank: u32) -> Key { own.keys[tank.to_u64()] }
 pub fn Tanks.end(own: Tanks, tank: u32) -> Option<End> {
     if tank == NO { return .Some(.Returned) }
     let key = own.key(tank)
-    if key.spot == .End { .Some(end_of(gaiap.ledger.CHART[key.class])) } else { .None }
+    if key.spot == .End { .Some(end_of(key.code)) } else { .None }
 }
 
 priv fn key(s: Scope, at: u32) -> Option<Key> {
     let side = s.side(at)
-    let bare = Key { spot: side.spot, class: side.class, unit: side.unit, detail: side.detail, item: side.item, place: side.at.place, lot: side.at.lot, job: NONE, party: side.at.party }
+    let bare = Key { spot: side.spot, code: side.code, unit: side.unit, detail: side.detail, item: side.item, place: side.at.place, lot: side.at.lot, job: gaiap.NONE, party: side.at.party }
     match side.spot {
-        .Stock => .Some(Key { detail: NONE, ..bare }),
-        .Goods => .Some(if s.pooled(at) { Key { class: base("held:free"), detail: NONE, lot: NONE, party: NONE, ..bare } } else { bare }),
+        .Stock => .Some(Key { detail: gaiap.NONE, ..bare }),
+        .Goods => .Some(if s.pooled(at) { Key { code: .HeldFree, detail: gaiap.NONE, lot: gaiap.NONE, party: gaiap.NONE, ..bare } } else { bare }),
         .Plant | .Job | .Right => .Some(bare),
-        .End => .Some(Key { place: NONE, lot: NONE, party: NONE, job: side.at.purpose, ..bare }),
+        .End => .Some(Key { place: gaiap.NONE, lot: gaiap.NONE, party: gaiap.NONE, job: side.at.purpose, ..bare }),
         .Outside | .Purse | .Gap | .Beside => .None,
     }
-}
-
-priv fn base(code: str) -> u64 {
-    for at in 0..gaiap.ledger.CHART.len() { if gaiap.ledger.CHART[at].code == code { return at } }
-    0
 }
 
 pub fn run(s: Scope, t: Tanks, mut labels: Labels) -> Vec<Pot> fails { gaiap.Refused } {
@@ -120,7 +115,7 @@ priv fn taken(s: Scope, t: Tanks, mut labels: Labels, mut pots: Vec<Pot>, next: 
             plus(mut parts, labels.missing(s, t, step, short), short)
         }
     }
-    let painted = labels.paint(s, t, step, parts)?
+    let painted = labels.paint(s, t, step, parts)
     if step.to == NO { return }
     let filled = pots[step.to.to_u64()].put(painted)?
     labels.filled(s, t, step, filled)

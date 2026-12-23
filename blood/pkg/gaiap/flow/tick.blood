@@ -66,5 +66,5 @@ priv fn part_of(s: Scope, rank: u64, index: u64) -> Part {
     if s.gap(rank, index) is .Some(gap) {
         if !gap.back { return if gap.missing { .Missing } else { .Found } }
     }
-    if s.is(m.from, "in:made") { .Made } else if s.side(m.to).end == .MadeInto { .Piece } else { .Other }
+    if s.is(m.from, .InMade) { .Made } else if s.side(m.to).end == .MadeInto { .Piece } else { .Other }
 }

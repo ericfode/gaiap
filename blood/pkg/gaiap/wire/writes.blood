@@ -1,0 +1,89 @@
+namespace gaiap.wire
+
+pub fn open(mut out: std.bytes.Bytes) { out.push_byte('{') }
+
+pub fn close(mut out: std.bytes.Bytes) { out.push_byte('}') }
+
+pub fn key(mut out: std.bytes.Bytes, name: str) {
+    if out.byte(out.len() - 1) != '{' { out.push_byte(',') }
+    word(mut out, name)
+    out.push_byte(':')
+}
+
+pub fn word(mut out: std.bytes.Bytes, text: str) { std.json.push_str(mut out, text) }
+
+impl Write for i64 {
+    fn write(own: i64, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('"')
+        out.push_i64(own)
+        out.push_byte('"')
+    }
+}
+
+impl Write for u64 {
+    fn write(own: u64, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('"')
+        out.push_u64(own)
+        out.push_byte('"')
+    }
+}
+
+impl Write for bool {
+    fn write(own: bool, names: gaiap.Names, mut out: std.bytes.Bytes) { out.push_str(if own { "true" } else { "false" }) }
+    fn is_empty(own: bool) -> bool { !own }
+}
+
+impl Write for str {
+    fn write(own: str, names: gaiap.Names, mut out: std.bytes.Bytes) { word(mut out, own) }
+    fn is_empty(own: str) -> bool { own.len() == 0 }
+}
+
+impl Write for Prose {
+    fn write(own: Prose, names: gaiap.Names, mut out: std.bytes.Bytes) { word(mut out, own.text) }
+}
+
+impl Write for Number {
+    fn write(own: Number, names: gaiap.Names, mut out: std.bytes.Bytes) { out.push_u64(own.value) }
+}
+
+impl Write for gaiap.Sym {
+    fn write(own: gaiap.Sym, names: gaiap.Names, mut out: std.bytes.Bytes) { if own.is_none() { out.push_str("null") } else { word(mut out, names.text(own)) } }
+    fn is_empty(own: gaiap.Sym) -> bool { own.is_none() }
+}
+
+impl<T: Write> Write for Option<T> {
+    fn write(own: Option<T>, names: gaiap.Names, mut out: std.bytes.Bytes) { if own is .Some(value) { Write.write(value, names, mut out) } else { out.push_str("null") } }
+    fn fields(own: Option<T>, names: gaiap.Names, mut out: std.bytes.Bytes) { if own is .Some(value) { Write.fields(value, names, mut out) } }
+    fn is_empty(own: Option<T>) -> bool { own.is_none() }
+}
+
+impl<T: Write> Write for std.FieldPatch<T> {
+    fn write(own: std.FieldPatch<T>, names: gaiap.Names, mut out: std.bytes.Bytes) { if own is .Set(value) { Write.write(value, names, mut out) } else { out.push_str("null") } }
+    fn is_empty(own: std.FieldPatch<T>) -> bool { own.is_unchanged() }
+}
+
+impl<T: Write> Write for Vec<T> {
+    fn write(own: Vec<T>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('[')
+        for at in 0..own.len() {
+            if at > 0 { out.push_byte(',') }
+            Write.write(own[at], names, mut out)
+        }
+        out.push_byte(']')
+    }
+    fn is_empty(own: Vec<T>) -> bool { own.len() == 0 }
+}
+
+impl<K: Write, V: Write> Write for Map<K, V> {
+    fn write(own: Map<K, V>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        open(mut out)
+        own.for_each({ name, value =>
+            if out.byte(out.len() - 1) != '{' { out.push_byte(',') }
+            Write.write(name, names, mut out)
+            out.push_byte(':')
+            Write.write(value, names, mut out)
+        })
+        close(mut out)
+    }
+    fn is_empty(own: Map<K, V>) -> bool { own.len() == 0 }
+}

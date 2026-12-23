@@ -1,0 +1,152 @@
+namespace gaiap.wire
+
+priv fn spelled(field: std.meta.Field, snake: bool) -> str fails { std.meta.Refused } {
+    let given = std.meta.attr_str(field.attrs, "key", "")?
+    if !given.is_empty() { return given }
+    if snake { return field.name.clone() }
+    let out = std.bytes.Bytes.new()
+    for at in 0..field.name.len() {
+        let letter = field.name.byte(at)
+        if letter == '_' { continue }
+        out.push_byte(if at > 0 && field.name.byte(at - 1) == '_' { std.text.ascii_upper(letter) } else { letter })
+    }
+    out.to_str() ?? ""
+}
+
+fn used(s: std.meta.Schema, name: str) -> std.meta.Def fails { std.meta.Refused } { std.meta.declared_use(s, "gaiap.wire.$name")? }
+
+fn planned(name: str, body: std.meta.Expr) -> std.meta.ImplFn { std.meta.ImplFn { name: name.clone(), overflow: .Default, body } }
+
+@derive(Copy)
+priv struct Written { write: std.meta.Expr, fields: std.meta.Expr }
+
+priv fn write_struct(mut b: std.meta.Builder, s: std.meta.Schema, fields: [std.meta.Field]) -> Written fails { std.meta.Refused } {
+    let (own, names, out) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1), std.meta.param(mut b, 2))
+    let (open, key, word, close) = (used(s, "open")?, used(s, "key")?, used(s, "word")?, used(s, "close")?)
+    let steps: Vec<std.meta.Expr> = []
+    let header = std.meta.def_attrs(s, s.target)
+    let (snake, omit) = (std.meta.attr_bool(header, "snake")?, std.meta.attr_bool(header, "omit")?)
+    let format = std.meta.attr_str(header, "format", "")?
+    if !format.is_empty() {
+        steps.push(quote { $key(mut $out, "format") })
+        steps.push(quote { $word(mut $out, $format) })
+    }
+    for field in fields {
+        let value = quote { $own.$(field.name) }
+        if std.meta.attr_bool(field.attrs, "flat")? {
+            steps.push(quote { $(s.trait_def).fields($value, $names, mut $out) })
+            continue
+        }
+        let name = spelled(field, snake)?
+        let write = quote { $key(mut $out, $name); $(s.trait_def).write($value, $names, mut $out) }
+        steps.push(if omit || std.meta.attr_bool(field.attrs, "omit")? { quote { if $(s.trait_def).is_empty($value) { () } else { $write } } } else { write })
+    }
+    Written {
+        write: quote { $open(mut $out); $(s.trait_def).fields($own, $names, mut $out); $close(mut $out) },
+        fields: quote { ..$steps; () },
+    }
+}
+
+priv fn write_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let written = match std.meta.def_info(s, s.target).shape {
+        .Struct { fields, .. } => write_struct(mut b, s, fields)?,
+        .Enum { .. } => {
+            let (own, out) = (std.meta.param(mut b, 0), std.meta.param(mut b, 2))
+            let (named, word) = (std.meta.declared_use(s, "std.Name")?, used(s, "word")?)
+            Written { write: quote { $word(mut $out, $named.name($own)) }, fields: quote { () } }
+        }
+        _ => fail std.meta.Refused { field: "", reason: "only a struct or an enum has a written form" },
+    }
+    std.meta.emit(b, [planned("write", written.write), planned("fields", written.fields), planned("is_empty", quote { false })])
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_write(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { write_plan(s)? } catch { std.meta.Refused { field, reason } => .Refuse { field, reason } }
+}
+
+priv struct Taken { natural: bool, snake: bool, loose: bool, omit: bool, inits: Vec<std.meta.FieldInit> = [], after: Vec<std.meta.Expr> = [], keys: Vec<std.meta.Expr> = [], more: Vec<std.meta.Expr> = [] }
+
+priv fn Taken.field(mut own: Taken, mut b: std.meta.Builder, s: std.meta.Schema, field: std.meta.Field) fails { std.meta.Refused } {
+    let (row, names, made, ty) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1), std.meta.local(mut b, "made"), field.ty)
+    let (part, maybe, held, fill, above) = (used(s, "part")?, used(s, "maybe")?, used(s, "held")?, used(s, "fill")?, used(s, "natural")?)
+    if std.meta.attr_bool(field.attrs, "flat")? {
+        own.more.push(quote { $(s.trait_def).keys::<$(ty)>() })
+        own.inits.push(std.meta.FieldInit { name: field.name.clone(), value: quote { $(s.trait_def).fields::<$(ty)>($row, mut $names)? } })
+        return
+    }
+    let name = spelled(field, own.snake)?
+    own.keys.push(quote { $name })
+    let omits = own.loose || own.omit || std.meta.attr_bool(field.attrs, "omit")? || std.meta.attr_bool(field.attrs, "lenient")?
+    let (known, heeded) = (used(s, "known")?, used(s, "heeded")?)
+    let found = if own.loose {
+        quote { $heeded::<$(ty)>($row, $name, mut $names) }
+    } else if std.meta.attr_bool(field.attrs, "known")? {
+        quote { $known::<$(ty)>($row, $name, mut $names)? }
+    } else {
+        quote { $maybe::<$(ty)>($row, $name, mut $names)? }
+    }
+    if omits && !(field.default is .Required) {
+        own.after.push(quote { $fill::<$(ty)>(mut $made.$(field.name), $found) })
+        if own.natural { own.after.push(quote { $above::<$(ty)>($made.$(field.name), $name)? }) }
+        return
+    }
+    let value = if omits { quote { $held::<$(ty)>($found, $name)? } } else { quote { $part::<$(ty)>($row, $name, mut $names)? } }
+    own.inits.push(std.meta.FieldInit { name: field.name.clone(), value })
+    if own.natural { own.after.push(quote { $above::<$(ty)>($made.$(field.name), $name)? }) }
+}
+
+priv fn read_struct(mut b: std.meta.Builder, s: std.meta.Schema, fields: [std.meta.Field]) -> Vec<std.meta.ImplFn> fails { std.meta.Refused } {
+    let header = std.meta.def_attrs(s, s.target)
+    let taken = Taken { natural: std.meta.attr_bool(header, "natural")?, snake: std.meta.attr_bool(header, "snake")?, loose: std.meta.attr_bool(header, "loose")?, omit: std.meta.attr_bool(header, "omit")? }
+    for field in fields { taken.field(mut b, s, field)? }
+    let (row, names, made) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1), std.meta.local(mut b, "made"))
+    if std.meta.attr_bool(header, "checked")? {
+        let sound = used(s, "sound")?
+        taken.after.push(quote { $sound($made)? })
+    }
+    let checks: Vec<std.meta.Expr> = []
+    let format = std.meta.attr_str(header, "format", "")?
+    if !format.is_empty() {
+        let versioned = used(s, "versioned")?
+        taken.keys.push(quote { "format" })
+        checks.push(quote { $versioned($row, $format)? })
+    }
+    let (only, joined) = (used(s, "only")?, used(s, "joined")?)
+    if taken.loose || std.meta.attr_bool(header, "open")? {
+        let object = used(s, "object")?
+        checks.push(quote { $object($row)? })
+    } else {
+        let (keys, more) = (taken.keys.clone(), taken.more.clone())
+        checks.push(quote { $only($row, [..$keys], [..$more])? })
+    }
+    let (keys, more, after, record) = (taken.keys.clone(), taken.more.clone(), taken.after.clone(), std.meta.quote_record(mut b, s.target, taken.inits))
+    let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.SelfType)
+    let rest = quote { ..$after; $made }
+    [
+        planned("read", quote { ..$checks; $(s.trait_def).fields($row, mut $names)? }),
+        planned("fields", std.meta.let_expr(mut b, "made", self_ty, record, rest)),
+        planned("keys", quote { $joined([..$keys], [..$more]) }),
+        planned("absent", quote { std.Option.None }), planned("is_below_zero", quote { false }), planned("knows_null", quote { false }),
+    ]
+}
+
+priv fn read_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let fns: Vec<std.meta.ImplFn> = match std.meta.def_info(s, s.target).shape {
+        .Struct { fields, .. } => read_struct(mut b, s, fields)?,
+        .Enum { .. } => {
+            let (row, choice) = (std.meta.param(mut b, 0), used(s, "choice")?)
+            let choose = quote { $choice($row)? }
+            [planned("read", choose), planned("fields", choose), planned("keys", quote { [] }), planned("absent", quote { std.Option.None }), planned("is_below_zero", quote { false }), planned("knows_null", quote { false })]
+        }
+        _ => fail std.meta.Refused { field: "", reason: "only a struct or an enum can be read" },
+    }
+    std.meta.emit(b, fns)
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_read(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { read_plan(s)? } catch { std.meta.Refused { field, reason } => .Refuse { field, reason } }
+}

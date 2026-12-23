@@ -1,0 +1,115 @@
+namespace gaiap.seal
+
+pub const DISCLOSURE: str = "gaiap-disclosure/1"
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Shelf<T> { pub opened: Vec<T>, pub shut: Vec<Node> }
+
+pub enum Inside<T> { Open(Shelf<T>), Shut(Node) }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Part<T> { pub at: u64, pub name: gaiap.wire.Prose, pub parts: u64, @gaiap.wire.Write(flat: true) pub inside: Inside<T> }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Posting { pub at: u64, @gaiap.wire.Write(flat: true) pub end: End }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-seal/1")
+pub struct Sealed {
+    @gaiap.wire.Write(flat: true) pub numbered: Head.Numbered,
+    pub books: Shelf<Part<Part<Part<Posting>>>>,
+    pub growth: Option<Vec<Node>>,
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-disclosure/1")
+pub struct Disclosure { pub seal: Head.Page, pub journal: Option<Entries>, pub books: Option<Shelf<Part<Part<Part<Posting>>>>> }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Entries { pub entries: Vec<Opened>, pub shut: Vec<Node> }
+
+pub enum Opened { Whole(Whole), Faced(Faced) }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Whole { pub at: u64, pub key: Print, pub entry: Whole.Entry }
+
+pub struct Whole.Entry { pub told: gaiap.ledger.Entry.Written }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Faced { pub at: u64, pub moves: u64, pub evidence: u64, pub slots: Vec<Field> }
+
+pub enum Field { Open(Field.Open), Shut(Print) }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Field.Open { pub salt: Print, pub value: gaiap.wire.Prose }
+
+impl<T: gaiap.wire.Write> gaiap.wire.Write for Inside<T> {
+    fn write(own: Inside<T>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        gaiap.wire.open(mut out)
+        gaiap.wire.Write.fields(own, names, mut out)
+        gaiap.wire.close(mut out)
+    }
+    fn fields(own: Inside<T>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        match own {
+            .Open(shelf) => gaiap.wire.Write.fields(shelf, names, mut out),
+            .Shut(node) => {
+                gaiap.wire.key(mut out, "root")
+                node.write(names, mut out)
+            }
+        }
+    }
+}
+
+impl<T: gaiap.wire.Read> gaiap.wire.Read for Inside<T> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Inside<T> fails { gaiap.wire.Bad } { gaiap.wire.Read.fields<Inside<T>>(row, mut names)? }
+    fn fields(row: std.json.DocNode, mut names: gaiap.Names) -> Inside<T> fails { gaiap.wire.Bad } {
+        if row.get("root") is .None { return .Open(gaiap.wire.Read.fields<Shelf<T>>(row, mut names)?) }
+        for key in ["opened", "shut"] { if row.get(key) is .Some(_) { fail gaiap.wire.Bad { why: "Unexpected field $key" } } }
+        .Shut(gaiap.wire.part<Node>(row, "root", mut names)?)
+    }
+    fn keys() -> Vec<str> { ["opened", "shut", "root"] }
+}
+
+impl gaiap.wire.Write for Opened {
+    fn write(own: Opened, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        match own {
+            .Whole(row) => row.write(names, mut out),
+            .Faced(row) => row.write(names, mut out),
+        }
+    }
+}
+
+impl gaiap.wire.Read for Opened {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Opened fails { gaiap.wire.Bad } {
+        if row.get("entry") is .Some(_) { .Whole(gaiap.wire.Read.read<Whole>(row, mut names)?) } else { .Faced(gaiap.wire.Read.read<Faced>(row, mut names)?) }
+    }
+}
+
+const EXACT: str = "the file says more than was sealed. Write the entry as the program does"
+
+impl gaiap.wire.Write for Whole.Entry {
+    fn write(own: Whole.Entry, names: gaiap.Names, mut out: std.bytes.Bytes) { own.told.write(names, mut out) }
+}
+
+impl gaiap.wire.Read for Whole.Entry {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Whole.Entry fails { gaiap.wire.Bad } {
+        let told = gaiap.wire.Read.read<gaiap.ledger.Entry.Written>(row, mut names)?
+        if !gaiap.wire.says(row, gaiap.wire.written(told, names)) { fail gaiap.wire.Bad { why: EXACT } }
+        Whole.Entry { told }
+    }
+}
+
+impl gaiap.wire.Write for Field {
+    fn write(own: Field, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        match own {
+            .Open(field) => field.write(names, mut out),
+            .Shut(print) => print.write(names, mut out),
+        }
+    }
+}
+
+impl gaiap.wire.Read for Field {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Field fails { gaiap.wire.Bad } {
+        if row.is_str() { .Shut(gaiap.wire.Read.read<Print>(row, mut names)?) } else { .Open(gaiap.wire.Read.read<Field.Open>(row, mut names)?) }
+    }
+}

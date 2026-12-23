@@ -1,0 +1,43 @@
+namespace gaiap.value
+
+const TENS: u64 = 10_000_000_000_000_000_000
+
+impl std.Show for Wide {
+    fn show(own: Wide, mut out: str) {
+        let (whole, rest) = own.shared(TENS)
+        if whole == NOTHING {
+            std.text.push_u64(mut out, rest)
+        } else {
+            out.push("$whole")
+            std.text.push_u64_pad_start(mut out, rest, 19, std.text.Char('0'))
+        }
+    }
+}
+
+pub fn Wide.read(text: str) -> Wide fails { gaiap.Refused } {
+    let own = counted(text.strip_prefix("+") ?? text) catch { std.Malformed { .. } | std.Overflow => fail gaiap.refuse("Expected an unsigned decimal string below 2^128") }
+    gaiap.require("$own" == text, "Noncanonical decimal string")?
+    own
+}
+
+priv fn counted(text: str) -> Wide fails { std.Malformed, std.Overflow } {
+    if text.is_empty() { fail std.Malformed { at: 0 } }
+    let own = NOTHING
+    for at in 0..text.len() {
+        let digit = text.byte(at)
+        if !std.text.is_ascii_digit(digit) { fail std.Malformed { at } }
+        own = own.times(10)?.plus(wide((digit - '0').to_u64()))?
+    }
+    own
+}
+
+impl gaiap.wire.Read for Wide {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Wide fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<gaiap.wire.Prose>(row, mut names)?.text
+        Wide.read(text) catch { gaiap.Refused { why } => fail gaiap.wire.Bad { why } }
+    }
+}
+
+impl gaiap.wire.Write for Wide {
+    fn write(own: Wide, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, "$own") }
+}

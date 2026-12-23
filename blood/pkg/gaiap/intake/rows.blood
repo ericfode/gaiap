@@ -1,0 +1,244 @@
+namespace gaiap.intake
+
+const OPENS: str = "{\"table\":\""
+const ROW: str = "\",\"row\":"
+const FORMAT: str = "gaiap-ecdysis/1"
+
+@derive(Copy, Eq, Hash, std.Name, std.FromName)
+pub enum Table {
+    Export, GameEpochs, Balances, PilotCheckpoints, Sights, StorageObservationLatest, Orders, OrderRevisions, Postings, Events,
+    RollupRevisionPilotHourly, OrderCycles, RollupBaseHourly, CombatConflicts, MarketBooks, End,
+}
+
+@derive(Copy)
+struct Span { from: u64, to: u64 }
+
+pub struct Rows { priv text: str, priv tables: Map<Table, Vec<Span>> }
+
+pub trait Stored { fn table() -> Table }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Export { pub format: Text, pub from_ms: Whole, pub until_ms: Whole, pub snapshot_ms: Whole, pub treasury_seen_ms: Option<Whole> }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Epoch { pub epoch_id: Name, pub started_at_ms: Whole }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Balance { pub account_id: Text, pub unit: Text, pub basis: Option<Text>, pub before_scaled: Whole, pub within_scaled: Whole }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Pilot { pub pilot_id: Text, pub name: Option<Text> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Sight { pub pilot_id: Name, pub event_id: Text, pub at_ms: Whole, pub credits_centi: Option<Whole>, pub fuel: Option<Whole>, pub cargo_json: Option<Map<Good, Whole>> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Storage { pub base_id: Name, pub custody: Text, pub owner_id: Text, pub observed_at_ms: Whole, pub source_fact_id: Text, pub quantities_json: Option<Map<Good, Whole>> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Order {
+    pub order_id: Name,
+    pub parent_order_id: Option<Name>,
+    pub title: Option<Text>,
+    pub kind: Text,
+    pub status: Text,
+    pub budget_pilots: Option<Whole>,
+    pub budget_cr_scaled: Option<Whole>,
+    pub ended_at_ms: Option<Whole>,
+    pub withdrawn_at_ms: Option<Whole>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Revised {
+    pub order_id: Name,
+    pub order_revision_id: Name,
+    pub status: Text,
+    pub created_by: Name,
+    pub created_at_ms: Whole,
+    pub activated_at_ms: Option<Whole>,
+    pub flows_json: Option<Vec<Rate>>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Rate { pub resource_id: Option<Text>, pub units_per_hr: Centi = NIL }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Posting {
+    pub posting_id: Whole,
+    pub group_id: Text,
+    pub at_ms: Whole,
+    pub unit: Text,
+    pub account_id: Text,
+    pub delta_scaled: Whole,
+    pub order_id: Option<Name>,
+    pub base_id: Option<Name>,
+    pub pilot_id: Option<Name>,
+    pub basis: Option<Text>,
+    pub suspense_root_id: Option<Text>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Happening {
+    pub event_id: Text,
+    pub at_ms: Whole,
+    pub kind: Text,
+    pub order_id: Option<Name>,
+    pub pilot_id: Option<Name>,
+    pub base_id: Option<Name>,
+    pub system_id: Option<Name>,
+    pub ship_class: Option<Name>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Carrying { pub payload_json: Option<Payload> }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Hour {
+    pub bucket_start_ms: Whole,
+    pub order_revision_id: Name,
+    pub order_id: Option<Name>,
+    pub pilot_id: Name,
+    pub assigned_berth_ms: Whole,
+    pub active_socket_ms: Whole,
+    pub tokens_total: Whole,
+    pub direct_cash_usd_micro: Whole,
+}
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Cycle { pub cycle_id: Name, pub order_id: Option<Name>, pub pilot_id: Option<Name>, pub ended_at_ms: Whole }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Upkeep { pub bucket_start_ms: Whole, pub base_id: Name, pub rent_centi: Whole, pub tourism_delta_centi: Whole }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Conflict {
+    pub conflict_id: Name,
+    pub status: Text,
+    pub outcome: Option<Name>,
+    pub system_id: Option<Name>,
+    pub last_event_at_ms: Whole,
+    pub enemy_kills: Option<Whole>,
+    pub ships_captured: Option<Whole>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true, snake: true)
+pub struct Shown { pub base_id: Name, pub observed_at_ms: Whole, pub book_json: Book }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Book { pub bids: Vec<Offered>, pub asks: Vec<Offered>, pub observed_at_by_item: Vec<Sighted> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Offered {
+    pub item_id: Option<Text>,
+    pub price_centi: Whole = NONE_OF_IT,
+    pub qty: Whole = NONE_OF_IT,
+    pub owner_tag: Option<Text>,
+    pub source: Option<Text>,
+    pub truncated: bool = false,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Sighted { pub item_id: Option<Text>, pub at_ms: Option<Whole> }
+
+@derive(Copy, Eq, Hash)
+pub struct Good { pub unit: gaiap.Sym }
+
+impl Stored for Export { fn table() -> Table { .Export } }
+impl Stored for Epoch { fn table() -> Table { .GameEpochs } }
+impl Stored for Balance { fn table() -> Table { .Balances } }
+impl Stored for Pilot { fn table() -> Table { .PilotCheckpoints } }
+impl Stored for Sight { fn table() -> Table { .Sights } }
+impl Stored for Storage { fn table() -> Table { .StorageObservationLatest } }
+impl Stored for Order { fn table() -> Table { .Orders } }
+impl Stored for Revised { fn table() -> Table { .OrderRevisions } }
+impl Stored for Posting { fn table() -> Table { .Postings } }
+impl Stored for Happening { fn table() -> Table { .Events } }
+impl Stored for Carrying { fn table() -> Table { .Events } }
+impl Stored for Hour { fn table() -> Table { .RollupRevisionPilotHourly } }
+impl Stored for Cycle { fn table() -> Table { .OrderCycles } }
+impl Stored for Upkeep { fn table() -> Table { .RollupBaseHourly } }
+impl Stored for Conflict { fn table() -> Table { .CombatConflicts } }
+impl Stored for Shown { fn table() -> Table { .MarketBooks } }
+
+impl gaiap.wire.Keyed for Table { fn keyed(text: str, mut names: gaiap.Names) -> Option<Table> { std.FromName.from_name<Table>(text) } }
+
+impl gaiap.wire.Keyed for Good { fn keyed(text: str, mut names: gaiap.Names) -> Option<Good> { .Some(Good { unit: names.intern("item:$text") }) } }
+
+pub fn Rows.new(move text: str) -> Rows fails { gaiap.Refused } {
+    let rows = Rows { text, tables: Map.new() }
+    let from: u64 = 0
+    let number: u64 = 0
+    let last: Option<Table> = .None
+    while from < rows.text.len() {
+        let to = std.text.find_byte_in(rows.text, from, rows.text.len(), '\n')
+        number += 1
+        last = .Some(rows.keep(from, to) catch { gaiap.Refused { why } => fail gaiap.refuse("line $number: $why") })
+        if number == 1 && last != .Some(.Export) { fail gaiap.refuse("the file does not start with its export line") }
+        from = to + 1
+    }
+    if last != .Some(.End) { fail gaiap.refuse("the file has no end line, so it is cut short. Export it again") }
+    rows.complete()?
+    rows
+}
+
+pub fn Rows.count(own: Rows, table: Table) -> u64 { if own.tables.get_view(table) is .Some(spans) { spans.len() } else { 0 } }
+
+pub fn Rows.one<T: Stored + gaiap.wire.Read>(own: Rows, at: u64, mut names: gaiap.Names) -> T fails { gaiap.Refused } {
+    let doc = std.json.Doc.new()
+    own.read(mut doc, Stored.table<T>(), at, mut names)?
+}
+
+pub fn Rows.all<T: Stored + gaiap.wire.Read>(own: Rows, mut names: gaiap.Names) -> Vec<T> fails { gaiap.Refused } {
+    let doc = std.json.Doc.new()
+    [own.read<T>(mut doc, Stored.table<T>(), at, mut names)? for at in 0..own.count(Stored.table<T>())]
+}
+
+priv fn Rows.read<T: gaiap.wire.Read>(own: Rows, mut doc: std.json.Doc, table: Table, at: u64, mut names: gaiap.Names) -> T fails { gaiap.Refused } {
+    let .Some(spans) = own.tables.get_view(table) else { fail gaiap.refuse("${table.name()}: there are no rows") }
+    let span = spans[at]
+    try {
+        gaiap.wire.load(mut doc, own.text[span.from..span.to])?
+        gaiap.wire.heard<T>(doc.root(), mut names)?
+    } catch { gaiap.Refused { why } => fail gaiap.refuse("${table.name()}, row ${at + 1}: $why") }
+}
+
+priv fn Rows.keep(mut own: Rows, from: u64, to: u64) -> Table fails { gaiap.Refused } {
+    let line = own.text[from..to]
+    let head = OPENS.len()
+    let shut: Option<u64> = if line.len() > head && line.starts_with(OPENS) && line.ends_with("}") { (try std.text.find_from(line, ROW, head)).ok() } else { .None }
+    let .Some(end) = shut else { fail gaiap.refuse("not a line of rows.sql") }
+    let table = std.FromName.from_name<Table>(line[head..end]) ?? fail gaiap.refuse("this program knows no table ${line[head..end]}")
+    own.tables.push_entry(table, Span { from: from + end + ROW.len(), to: to - 1 })
+    table
+}
+
+priv fn Rows.complete(own: Rows) fails { gaiap.Refused } {
+    let names = gaiap.Names.new()
+    let doc = std.json.Doc.new()
+    if own.read<Export>(mut doc, .Export, 0, mut names)?.format.text != FORMAT { fail gaiap.refuse("the file is no $FORMAT") }
+    let told = own.read<Map<Table, Whole>>(mut doc, .End, 0, mut names)?
+    for (table, count) in told.entries() {
+        let held = own.count(table)
+        if count.n != held.to_i64() { fail gaiap.refuse("${table.name()}: $held rows, but the end line says ${count.n}. Export the file again") }
+    }
+}

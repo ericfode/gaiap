@@ -1,5 +1,25 @@
 namespace gaiap.close
 
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Look { Never, Old, Agrees, Differs }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Count {
+    pub what: Ware,
+    @gaiap.wire.Write(omit: true) pub item: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
+    pub books: i64,
+    pub cost: i64,
+    pub counted: Option<i64>,
+    pub counted_ms: Option<u64>,
+    pub difference: Option<i64>,
+    pub state: Look,
+}
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Worth { pub cost: i64 }
+
 pub struct Spot {
     pub key: Shelf,
     pub shelf: Shelf,
@@ -9,18 +29,18 @@ pub struct Spot {
     pub counted: Option<i64> = .None,
     pub times: Vec<u64> = [],
     pub difference: i64 = 0,
-    pub state: str = "",
+    pub state: Look = .Never,
 }
 
-pub struct Counts { pub spots: Vec<Spot>, index: Map<Shelf, u64>, things: Set<gaiap.ledger.Sym> }
+pub struct Counts { pub spots: Vec<Spot>, index: Map<Shelf, u64>, things: Set<gaiap.Sym> }
 
-pub fn serves(f: Frame, cell: u64) -> bool { f.code(cell) == "held:service" && !f.at(cell).lot.is_none() }
+pub fn serves(f: Frame, cell: u64) -> bool { f.code(cell) == .HeldService && !f.at(cell).lot.is_none() }
 
 pub fn shelf(f: Frame, cell: u64) -> Option<Shelf> {
     let at = f.at(cell)
     if f.element(cell) == .Held {
-        if !f.items[cell] { return .None }
-        return .Some(Shelf { item: .Some(f.parts[cell]), place: at.place, lot: at.lot })
+        if !f.unit(cell).is_item() { return .None }
+        return .Some(Shelf { item: .Some(f.about(cell)), place: at.place, lot: at.lot })
     }
     if f.own(cell) { .Some(Shelf { item: .None, place: at.place, lot: at.lot }) } else { .None }
 }
@@ -33,13 +53,13 @@ pub fn counts(f: Frame, now: View, costs: [i64], gaps: [Gap]) -> Counts {
     own.hear(f, now)
     own.fill(f, now, costs)
     for gap in gaps { own.miss(gap, f.entry(gap.at).effective) }
-    for at in 0..own.spots.len() { own.spots[at].state = own.spots[at].judged(f) }
+    for spot in mut own.spots { spot.state = spot.judged(f) }
     own.spots.sort_by_key({ spot => spot.key })
     for at in 0..own.spots.len() { own.index.insert(own.spots[at].key, at) }
     own
 }
 
-priv fn Counts.key(own: Counts, shelf: Shelf) -> Shelf { if own.things.contains(shelf.lot) { Shelf { place: NONE, ..shelf } } else { shelf } }
+priv fn Counts.key(own: Counts, shelf: Shelf) -> Shelf { if own.things.contains(shelf.lot) { Shelf { place: gaiap.NONE, ..shelf } } else { shelf } }
 
 priv fn Counts.spot(mut own: Counts, shelf: Shelf) -> u64 {
     let key = own.key(shelf)
@@ -54,14 +74,14 @@ pub fn Counts.find(own: Counts, shelf: Shelf) -> Option<u64> { own.index.lookup(
 priv fn Counts.hear(mut own: Counts, f: Frame, now: View) {
     let marks: Vec<Map<u64, i64>> = [Map.new() for _ in 0..f.cells()]
     let levels: Map<Shelf, i64> = Map.new()
-    let counting: Vec<bool> = [f.code(cell) == "memo:counted" for cell in 0..f.cells()]
+    let counting: Vec<bool> = [f.code(cell) == .MemoCounted for cell in 0..f.cells()]
     for cell in 0..f.cells() {
-        if counting[cell] && f.unit(cell) != "count" { levels.insert(Shelf { item: f.item(cell), place: f.at(cell).place, lot: f.at(cell).lot }, now.closing(cell)) }
+        if counting[cell] && f.unit(cell) != .Count { levels.insert(Shelf { item: f.item(cell), place: f.at(cell).place, lot: f.at(cell).lot }, now.closing(cell)) }
     }
     for at in 0..f.len() {
         if !now.visible(at) { continue }
         for end in f.ends(at) {
-            if !counting[end.cell] || f.unit(end.cell) != "count" { continue }
+            if !counting[end.cell] || f.unit(end.cell) != .Count { continue }
             let time = f.entry(at).effective ?? 0
             marks[end.cell].insert(time, (marks[end.cell].lookup(time) ?? 0) + end.delta)
         }
@@ -82,7 +102,7 @@ priv fn Counts.hear(mut own: Counts, f: Frame, now: View) {
 priv fn Counts.fill(mut own: Counts, f: Frame, now: View, costs: [i64]) {
     for cell in f.sorted {
         let code = f.code(cell)
-        if code != "asset:cash" && code != "held:free" { continue }
+        if code != .AssetCash && code != .HeldFree { continue }
         if shelf(f, cell) is .Some(shelf) { let _ = own.spot(shelf) }
     }
     for cell in f.sorted {
@@ -101,38 +121,30 @@ priv fn Counts.miss(mut own: Counts, gap: Gap, time: Option<u64>) {
     own.spots[spot].difference += if gap.found { gap.units } else { -gap.units }
 }
 
-pub fn Counts.show(own: Counts, f: Frame) -> gaiap.wire.J {
-    let rows: Vec<Weighed> = []
-    for spot in own.spots {
-        if spot.books == 0 && spot.difference == 0 && (spot.counted ?? 0) == 0 { continue }
-        rows.push(Weighed { major: spot.cost.abs(), minor: spot.books.abs(), row: spot.show(f) })
-    }
-    heaviest(rows, f.rows, ["cost"])
+pub fn Counts.rows(own: Counts) -> List<Count, Worth> {
+    List { rows: [Count {
+        what: spot.what(),
+        item: spot.shelf.item,
+        place: spot.shelf.place,
+        lot: spot.shelf.lot,
+        books: spot.books,
+        cost: spot.cost,
+        counted: spot.counted,
+        counted_ms: spot.last(),
+        difference: if spot.counted.is_some() { .Some(spot.difference) } else { .None },
+        state: spot.state,
+    } for spot in own.spots if spot.books != 0 || spot.difference != 0 || (spot.counted ?? 0) != 0] }
 }
+
+pub fn Count.weight(own: Count) -> Weight { Weight { major: own.cost.abs(), minor: own.books.abs() } }
 
 pub fn Spot.last(own: Spot) -> Option<u64> { if own.times.is_empty() { .None } else { .Some(own.times[own.times.len() - 1]) } }
 
-pub fn Spot.what(own: Spot) -> str { if own.shelf.item.is_none() { "credits" } else if own.thing { "equipment" } else { "goods" } }
+pub fn Spot.what(own: Spot) -> Ware { if own.shelf.item.is_none() { .Credits } else if own.thing { .Equipment } else { .Goods } }
 
-pub fn Spot.is_sure(own: Spot) -> bool { own.state == "agrees" || own.state == "differs" }
+pub fn Spot.is_sure(own: Spot) -> bool { own.state is .Agrees | .Differs }
 
-priv fn Spot.judged(own: Spot, f: Frame) -> str {
-    let .Some(last) = own.last() else { return "never" }
-    if last.saturating_add(f.p.limits.fresh) < f.p.period.to { "old" } else if own.difference == 0 { "agrees" } else { "differs" }
-}
-
-priv fn Spot.show(own: Spot, f: Frame) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("what", own.what())
-    row.given("item", f.text(own.shelf.item ?? NONE))
-    row.given("place", f.text(own.shelf.place))
-    row.given("lot", f.text(own.shelf.lot))
-    row.sum("books", own.books)
-    row.sum("cost", own.cost)
-    row.known("counted", own.counted)
-    row.clock("countedMs", own.last())
-    let difference: Option<i64> = if own.counted.is_some() { .Some(own.difference) } else { .None }
-    row.known("difference", difference)
-    row.word("state", own.state)
-    row.done()
+priv fn Spot.judged(own: Spot, f: Frame) -> Look {
+    let .Some(last) = own.last() else { return .Never }
+    if last.saturating_add(f.p.limits.fresh) < f.p.period.to { .Old } else if own.difference == 0 { .Agrees } else { .Differs }
 }

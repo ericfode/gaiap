@@ -1,46 +1,46 @@
 namespace gaiap.manage
 
 const SHARED: str = "shared"
-const EQUIPMENT: str = "held:service"
-const WORK: [str; 3] = ["time:work", "time:travel", "time:wait"]
-const APART: [str; 3] = [EQUIPMENT, "held:transit", "held:away"]
+const EQUIPMENT: gaiap.ledger.Code = .HeldService
+const WORK: [gaiap.ledger.Code; 3] = [.TimeWork, .TimeTravel, .TimeWait]
+const APART: [gaiap.ledger.Code; 3] = [EQUIPMENT, .HeldTransit, .HeldAway]
 
-@derive(Copy)
+@derive(Copy, gaiap.Plus, gaiap.wire.Write)
 pub struct Lump { pub units: i64 = 0, pub cost: i64 = 0 }
 
 pub struct Job {
-    pub received: Map<gaiap.ledger.Sym, i64> = Map.new(),
-    pub spent: Map<gaiap.ledger.Sym, i64> = Map.new(),
-    pub lost: Map<gaiap.ledger.Sym, i64> = Map.new(),
+    pub received: Map<gaiap.Sym, i64> = Map.new(),
+    pub spent: Map<gaiap.Sym, i64> = Map.new(),
+    pub lost: Map<gaiap.Sym, i64> = Map.new(),
     pub books: i64 = 0,
-    pub hours: Map<gaiap.ledger.Sym, i64> = Map.new(),
+    pub hours: Map<gaiap.Sym, i64> = Map.new(),
     pub adrift: i64 = 0,
     pub pilots: i64 = 0,
-    pub reached: Map<gaiap.ledger.Sym, i64> = Map.new(),
+    pub reached: Map<gaiap.Sym, i64> = Map.new(),
 }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Hand { pub from: gaiap.ledger.Sym, pub to: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym }
+pub struct Hand { pub from: gaiap.Sym, pub to: gaiap.Sym, pub item: gaiap.Sym, pub place: gaiap.Sym }
 
 @derive(Copy)
-pub struct Arrow { pub good: gaiap.ledger.Sym, pub inward: bool, pub word: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub job: gaiap.ledger.Sym, pub amount: i64, pub count: i64 }
+pub struct Arrow { pub good: gaiap.Sym, pub inward: bool, pub word: gaiap.Sym, pub item: gaiap.Sym, pub job: gaiap.Sym, pub amount: i64, pub count: i64 }
 
-@derive(Copy, Eq, Ord, Hash)
+@derive(Copy, Eq, Ord, Hash, std.Name, gaiap.wire.Write)
 pub enum How { Gave, Kept, Lost, Received, Spent, Took }
 
 @derive(Copy)
-pub struct Step { pub place: gaiap.ledger.Sym, pub what: gaiap.ledger.Sym, pub how: How, pub amount: i64, pub after: u64 }
+pub struct Step { pub place: gaiap.Sym, pub what: gaiap.Sym, pub how: How, pub amount: i64, pub after: u64 }
 
 @derive(Copy)
 pub struct Taking { pub hand: Hand, pub lump: Lump, pub after: u64 }
 
 @derive(Copy)
-pub struct Giving { pub spot: Spot, pub lump: Lump }
+pub struct Giving { pub spot: gaiap.Spot, pub lump: Lump }
 
 pub struct Trip {
-    pub id: gaiap.ledger.Sym,
-    pub job: gaiap.ledger.Sym,
-    pub ship: gaiap.ledger.Sym,
+    pub id: gaiap.Sym,
+    pub job: gaiap.Sym,
+    pub ship: gaiap.Sym,
     pub ms: i64,
     pub ended: bool,
     pub result: i64,
@@ -50,7 +50,7 @@ pub struct Trip {
 }
 
 @derive(Copy)
-pub struct Ship { pub kind: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym = NONE, pub owned: i64, pub worked: i64 = 0, pub here: bool = false, pub busy: bool = false }
+pub struct Ship { pub kind: gaiap.Sym, pub place: gaiap.Sym = gaiap.NONE, pub owned: i64, pub worked: i64 = 0, pub here: bool = false, pub busy: bool = false }
 
 @derive(Copy)
 pub struct Shelf {
@@ -61,20 +61,24 @@ pub struct Shelf {
     pub cost: i64 = 0,
     pub moved: u64 = 0,
     pub used: i64 = 0,
-    pub by: gaiap.ledger.Sym = NONE,
+    pub by: gaiap.Sym = gaiap.NONE,
     pub still: bool = false,
 }
 
 @derive(Copy)
-pub struct Need { pub start: i64 = 0, pub fell: i64 = 0, pub used: i64 = 0, pub by: gaiap.ledger.Sym = NONE }
+pub struct Need { pub start: i64 = 0, pub fell: i64 = 0, pub used: i64 = 0, pub by: gaiap.Sym = gaiap.NONE }
 
+@derive(Copy, Eq, Ord, Hash, std.Name, std.FromName, gaiap.wire.Write)
+pub enum Pending { Bid, Build, Claimed, Job, @std.Name(text: "owed-to-us") Owed, Parcel, Run, Unresolved }
+
+@derive(Copy)
 pub struct Open {
-    pub lot: gaiap.ledger.Sym,
-    pub kind: str,
-    pub job: gaiap.ledger.Sym,
-    pub party: gaiap.ledger.Sym,
-    pub place: gaiap.ledger.Sym,
-    pub pilot: gaiap.ledger.Sym = NONE,
+    pub lot: gaiap.Sym,
+    pub kind: Pending,
+    pub job: gaiap.Sym,
+    pub party: gaiap.Sym,
+    pub place: gaiap.Sym,
+    pub pilot: gaiap.Sym = gaiap.NONE,
     pub since: u64,
     pub last: u64,
     pub due: Option<u64> = .None,
@@ -86,28 +90,29 @@ pub struct Sums { pub start: i64, pub unexplained: i64, pub end: i64 }
 
 pub struct Facts {
     pub books: gaiap.close.Closed,
-    pub shared: gaiap.ledger.Sym,
+    pub shared: gaiap.Sym,
     pub credits: Sums,
     pub aside: i64,
-    pub owns: Sums,
+    pub summary: gaiap.close.Summary,
+    pub equity: Sums,
     pub owners: i64,
     pub gaps: i64,
     pub trail: i64,
-    pub result: i64,
+    pub income: i64,
     pub repeats: i64,
     pub before: Option<i64>,
-    pub jobs: Map<gaiap.ledger.Sym, Job>,
+    pub jobs: Map<gaiap.Sym, Job>,
     pub hands: Map<Hand, Lump>,
     pub arrows: Vec<Arrow>,
     pub trips: Vec<Trip>,
-    pub usually: Map<gaiap.ledger.Sym, i64>,
-    pub ships: Map<gaiap.ledger.Sym, Ship>,
-    pub shelves: Map<Spot, Shelf>,
-    pub needs: Map<Spot, Need>,
-    pub service: Map<gaiap.ledger.Sym, i64>,
-    pub gone: Map<gaiap.ledger.Sym, i64>,
-    pub sold: Map<Spot, i64>,
-    pub bought: Map<Spot, Lump>,
+    pub usually: Map<gaiap.Sym, i64>,
+    pub ships: Map<gaiap.Sym, Ship>,
+    pub shelves: Map<gaiap.Spot, Shelf>,
+    pub needs: Map<gaiap.Spot, Need>,
+    pub service: Map<gaiap.Sym, i64>,
+    pub gone: Map<gaiap.Sym, i64>,
+    pub sold: Map<gaiap.Spot, i64>,
+    pub bought: Map<gaiap.Spot, Lump>,
     pub open: Vec<Open>,
     pub claims: Vec<Open>,
 }
@@ -115,34 +120,18 @@ pub struct Facts {
 pub fn words(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<str> {
     let out = gaiap.flow.words(j, p)
     out.append_move(gaiap.close.names(p))
+    out.append_move(gaiap.wheel.words(j, p))
     for word in [SHARED, "stock", "goods"] { out.push(word.clone()) }
     for own in p.uses {
         out.push(own.item.clone())
         if own.place is .Some(place) { out.push(place.clone()) }
     }
-    for quote in p.quotes {
-        out.push(quote.item.clone())
-        out.push(quote.place.clone())
-    }
-    for goods in p.keep {
-        out.push(goods.item.clone())
-        out.push(goods.place.clone())
-    }
-    for way in p.ways {
-        for goods in way.needs {
-            out.push(goods.item.clone())
-            out.push(goods.place.clone())
-        }
-        out.push(way.gives.item.clone())
-        out.push(way.gives.place.clone())
-        if way.ship is .Some(ship) { out.push(ship.clone()) }
-    }
     out
 }
 
-pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, homes: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>) -> Facts fails { gaiap.Refused } {
-    let shared = j.names.find(SHARED) ?? NONE
-    let books = gaiap.close.closed(j.clone(), p.clone(), 5, 25, gaiap.close.Source {})?
+pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, homes: Map<gaiap.Sym, gaiap.Sym>) -> Facts fails { gaiap.Refused } {
+    let shared = j.names.find(SHARED) ?? gaiap.NONE
+    let books = gaiap.close.closed(j.clone(), p.clone(), .First(5), .First(25), gaiap.close.Source {})?
     let followed = gaiap.flow.facts(j.clone(), p.clone(), false)?
     let table = gaiap.flow.table(followed)?
     let notes = notes(followed.s, homes, shared)
@@ -153,13 +142,13 @@ pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.polic
         if !is_work(j, row.state) { continue }
         let at = jobs.ensure(row.job.or(shared), Job {})
         let own = jobs.values_view_mut()
-        if ships.contains(row.ship) { counted(mut own[at].hours, row.ship, row.ms) } else { own[at].adrift += row.ms }
+        if ships.contains(row.ship) { gaiap.gather(mut own[at].hours, row.ship, row.ms) } else { own[at].adrift += row.ms }
     }
     let (sold, bought) = deals(seen, p)?
-    let service: Map<gaiap.ledger.Sym, i64> = Map.new()
+    let service: Map<gaiap.Sym, i64> = Map.new()
     let shelves = shelves(seen, p, mut service)?
     for row in table.stock {
-        let spot = Spot { item: row.item, place: notes.home(row.place) }
+        let spot = gaiap.Spot { item: row.item, place: notes.home(row.place) }
         shelves.modify(spot) { shelf => shelf.moved = std.num.max(shelf.moved, row.since) }
     }
     let needs = needs(seen, p, shared, mut shelves)?
@@ -170,31 +159,32 @@ pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.polic
     for row in arrows { if row.good.is_none() && j.text(row.word) == "unexplained" { unexplained += if row.inward { row.amount } else { -row.amount } } }
     let trail: i64 = 0
     for row in table.stock { trail += row.cost ?? 0 }
-    let before: Option<i64> = if books.table.before is .Some(before) { .Some(before.net()) } else { earlier(j, p)? }
+    let before: Option<i64> = if books.table.earlier is .Some(earlier) { .Some(earlier.now.net) } else { earlier(j, p)? }
     let gaps = table.gaps
     Facts {
         shared,
-        credits: Sums { start: purse.opening + purse.flows[4], unexplained, end: purse.closing() },
+        credits: Sums { start: purse.opening + purse.brought_in, unexplained, end: purse.closing },
         aside: purse.restricted,
-        owns: Sums { start: net.opening + net.brought_in, unexplained: net.unidentified, end: net.closing },
+        summary: gaiap.close.summary(books.f, books.now),
+        equity: Sums { start: net.opening + net.brought_in, unexplained: net.unidentified, end: net.closing },
         owners: net.contributed + net.distributed,
         gaps: gaps.credits_found - gaps.credits_missing + gaps.goods_found - gaps.goods_missing + gaps.older_explained,
         trail,
-        result: net.result,
-        repeats: books.table.result.repeatable,
+        income: net.result,
+        repeats: books.table.gained.repeatable,
         before,
-        jobs: sorted(jobs),
+        jobs: gaiap.sorted(jobs),
         hands: hands(table, notes),
         arrows,
         trips: trips(table, notes),
         usually: usually(j, table, shared),
-        ships: sorted(ships),
-        shelves: sorted(shelves),
+        ships: gaiap.sorted(ships),
+        shelves: gaiap.sorted(shelves),
         needs,
         service,
         gone: gone(table, notes),
-        sold: sorted(sold),
-        bought: sorted(bought),
+        sold: gaiap.sorted(sold),
+        bought: gaiap.sorted(bought),
         open: open(books, shared),
         claims: claims(books, shared),
         books,
@@ -208,40 +198,29 @@ pub fn Open.called(own: Open, f: Facts) -> str {
         if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' { return name }
     }
     let kind = match own.kind {
-        "run" => "Trip",
-        "job" => "Craft",
-        "build" => "Building",
-        _ => "Shipment",
+        .Run => "Trip",
+        .Job => "Craft",
+        .Build => "Building",
+        .Bid | .Claimed | .Owed | .Parcel | .Unresolved => "Shipment",
     }
     "$kind $name"
 }
 
-pub fn How.word(own: How) -> str {
-    match own {
-        .Gave => "gave",
-        .Kept => "kept",
-        .Lost => "lost",
-        .Received => "received",
-        .Spent => "spent",
-        .Took => "took",
-    }
-}
-
 pub fn Facts.p(own: Facts) -> view gaiap.policy.Policy from { own } { own.books.f.p }
 
-pub fn Facts.text(own: Facts, sym: gaiap.ledger.Sym) -> str { own.books.f.j.names.text(sym).to_owned() }
+pub fn Facts.text(own: Facts, sym: gaiap.Sym) -> str { own.books.f.j.names.text(sym).to_owned() }
 
-pub fn Facts.j(own: Facts, sym: gaiap.ledger.Sym) -> gaiap.wire.J { named(own.text(sym)) }
+pub fn Facts.known(own: Facts, sym: Option<gaiap.Sym>) -> str { own.text(sym ?? gaiap.NONE) }
 
-pub fn Facts.trust(own: Facts) -> view gaiap.close.Trust from { own } { own.books.table.trust }
+pub fn Facts.trust(own: Facts) -> view gaiap.close.Trust from { own } { own.books.page.trust }
 
-pub fn Facts.find(own: Facts, text: str) -> gaiap.ledger.Sym { own.books.f.j.names.find(text) ?? NONE }
+pub fn Facts.find(own: Facts, text: str) -> gaiap.Sym { own.books.f.j.names.find(text) ?? gaiap.NONE }
 
-pub fn Facts.spot(own: Facts, item: str, place: str) -> Spot { Spot { item: own.find(item), place: own.find(place) } }
+pub fn Facts.spot(own: Facts, item: str, place: str) -> gaiap.Spot { gaiap.Spot { item: own.find(item), place: own.find(place) } }
 
-pub fn Facts.purpose(own: Facts, id: gaiap.ledger.Sym) -> Option<view gaiap.policy.Purpose> from { own } { own.books.f.p.purpose(own.text(id)) }
+pub fn Facts.purpose(own: Facts, id: gaiap.Sym) -> Option<view gaiap.policy.Purpose> from { own } { own.books.f.p.purpose(own.text(id)) }
 
-pub fn Facts.titled(own: Facts, id: gaiap.ledger.Sym) -> str { if own.purpose(id) is .Some(row) { row.title.clone() } else { title(own.text(id)) } }
+pub fn Facts.titled(own: Facts, id: gaiap.Sym) -> str { if own.purpose(id) is .Some(row) { row.title.text.clone() } else { title(own.text(id)) } }
 
 pub fn Facts.whole(own: Facts) -> i64 { (own.p().period.to - own.p().period.from).to_i64() }
 
@@ -250,14 +229,14 @@ pub fn Facts.turn(own: Facts) -> str { span(own.p().turn ?? own.whole()) ?? "tur
 pub fn Facts.free(own: Facts) -> i64 { own.credits.end - own.aside - own.p().reserve }
 
 pub fn Facts.dated(own: Facts, row: gaiap.close.Question) -> bool {
-    row.since.is_some() && own.books.table.claims.any({ claim => claim.due == row.since && claim.at.lot == row.lot && claim.at.party == row.party })
+    row.since.is_some() && own.books.table.claims.open.any({ claim => claim.due == row.since && claim.at.lot == row.lot && claim.at.party == row.party })
 }
 
-pub fn Facts.lost(own: Facts, job: gaiap.ledger.Sym) -> Vec<(gaiap.ledger.Sym, i64)> {
+pub fn Facts.lost(own: Facts, job: gaiap.Sym) -> Vec<(gaiap.Sym, i64)> {
     [(row.good, row.amount) for row in own.arrows if row.job == job && !row.good.is_none() && own.text(row.word) == "lost"]
 }
 
-pub fn Facts.keep(own: Facts, spot: Spot) -> i64 {
+pub fn Facts.keep(own: Facts, spot: gaiap.Spot) -> i64 {
     let item = own.text(spot.item)
     let place = own.text(spot.place)
     let all: i64 = 0
@@ -265,27 +244,27 @@ pub fn Facts.keep(own: Facts, spot: Spot) -> i64 {
     all
 }
 
-pub fn Facts.spare(own: Facts, spot: Spot) -> i64 {
+pub fn Facts.spare(own: Facts, spot: gaiap.Spot) -> i64 {
     let shelf = own.shelves.lookup(spot) ?? Shelf {}
     std.num.max(shelf.units - shelf.aside - shelf.away - own.keep(spot), 0)
 }
 
-priv fn is_work(j: gaiap.ledger.Journal, state: gaiap.ledger.Sym) -> bool { gaiap.wire.among(["work", "travel", "wait"], j.text(state)) }
+priv fn is_work(j: gaiap.ledger.Journal, state: gaiap.Sym) -> bool { gaiap.wire.among(["work", "travel", "wait"], j.text(state)) }
 
-priv fn jobs(table: gaiap.flow.Table, shared: gaiap.ledger.Sym) -> Map<gaiap.ledger.Sym, Job> {
-    let out: Map<gaiap.ledger.Sym, Job> = Map.new()
+priv fn jobs(table: gaiap.flow.Table, shared: gaiap.Sym) -> Map<gaiap.Sym, Job> {
+    let out: Map<gaiap.Sym, Job> = Map.new()
     for row in table.jobs {
         let own = Job { books: row.result, pilots: row.pilots }
-        for one in row.received { counted(mut own.received, one.named.what.or(one.named.name), one.amount) }
-        for one in row.lost { counted(mut own.lost, one.named.what.or(one.named.name), one.amount) }
-        for one in row.reached { if one.told { own.reached.insert(one.metric, one.achieved) } }
-        own.reached = sorted(own.reached)
+        for one in row.received { gaiap.gather(mut own.received, one.named.what.or(one.named.name), one.amount) }
+        for one in row.lost { gaiap.gather(mut own.lost, one.named.what.or(one.named.name), one.amount) }
+        for one in row.reached { if one.achieved is .Some(achieved) { own.reached.insert(one.metric, achieved) } }
+        own.reached = gaiap.sorted(own.reached)
         out.insert(row.id.or(shared), own)
     }
     out
 }
 
-priv fn spent(followed: gaiap.flow.Facts, shared: gaiap.ledger.Sym, mut jobs: Map<gaiap.ledger.Sym, Job>) {
+priv fn spent(followed: gaiap.flow.Facts, shared: gaiap.Sym, mut jobs: Map<gaiap.Sym, Job>) {
     let s = followed.s
     let counts = [is_bought(s, source.origin) for source in followed.labels.origins]
     for at in 0..counts.len() {
@@ -293,20 +272,20 @@ priv fn spent(followed: gaiap.flow.Facts, shared: gaiap.ledger.Sym, mut jobs: Ma
         let source = followed.labels.origins[at]
         let own = jobs.ensure(source.origin.job.or(shared), Job {})
         let rows = jobs.values_view_mut()
-        counted(mut rows[own].spent, source.origin.what, source.added.amount)
+        gaiap.gather(mut rows[own].spent, source.origin.what, source.added.amount)
     }
     for (ending, sum) in followed.labels.ends.entries() {
         let at = ending.origin.to_u64()
         if ending.way.end != .Returned || !counts[at] { continue }
         let own = jobs.ensure(ending.way.job.or(shared), Job {})
         let rows = jobs.values_view_mut()
-        counted(mut rows[own].spent, followed.labels.origins[at].origin.what, -sum.amount)
+        gaiap.gather(mut rows[own].spent, followed.labels.origins[at].origin.what, -sum.amount)
     }
 }
 
 priv fn is_bought(s: gaiap.flow.Scope, origin: gaiap.flow.Origin) -> bool {
     let source = s.text(origin.source)
-    s.text(origin.unit) == "cr" && (source == "bought" || source == "paid") && s.text(origin.what) != "distributed"
+    origin.unit == .Credits && (source == "bought" || source == "paid") && s.text(origin.what) != "distributed"
 }
 
 priv fn hands(table: gaiap.flow.Table, notes: Notes) -> Map<Hand, Lump> {
@@ -316,24 +295,23 @@ priv fn hands(table: gaiap.flow.Table, notes: Notes) -> Map<Hand, Lump> {
         if units == 0 || notes.equipment(row.seen) { continue }
         let (from, to) = if units > 0 { (row.pass.from, row.pass.to) } else { (row.pass.to, row.pass.from) }
         let hand = Hand { from: from.or(notes.shared), to: to.or(notes.shared), item: row.pass.item, place: notes.home(row.pass.place) }
-        let old = out.lookup(hand) ?? Lump {}
-        out.insert(hand, Lump { units: old.units + units.abs(), cost: old.cost + (if units > 0 { row.part.cost } else { -row.part.cost }) })
+        gaiap.gather(mut out, hand, Lump { units: units.abs(), cost: if units > 0 { row.part.cost } else { -row.part.cost } })
     }
-    sorted(out)
+    gaiap.sorted(out)
 }
 
-priv fn gone(table: gaiap.flow.Table, notes: Notes) -> Map<gaiap.ledger.Sym, i64> {
-    let out: Map<gaiap.ledger.Sym, i64> = Map.new()
-    for job in table.jobs { for row in job.sold { counted(mut out, row.item, row.part.cost) } }
-    for lot in table.lots { for row in lot.took { if row.took.how == notes.stock && !notes.equipment(row.seen) { counted(mut out, row.took.item, row.part.cost) } } }
-    sorted(out)
+priv fn gone(table: gaiap.flow.Table, notes: Notes) -> Map<gaiap.Sym, i64> {
+    let out: Map<gaiap.Sym, i64> = Map.new()
+    for job in table.jobs { for row in job.sold { gaiap.gather(mut out, row.item, row.part.cost) } }
+    for lot in table.lots { for row in lot.took { if row.how == notes.stock && !notes.equipment(row.seen) { gaiap.gather(mut out, row.item, row.part.cost) } } }
+    gaiap.sorted(out)
 }
 
-priv fn arrows(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.ledger.Sym) -> Vec<Arrow> {
+priv fn arrows(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.Sym) -> Vec<Arrow> {
     let out: Vec<Arrow> = []
     for row in table.went {
-        let money = j.text(row.way.unit) == "cr"
-        let good = good_of(j, row.way.unit)
+        let money = row.way.unit == .Credits
+        let good = good_of(row.way.unit)
         if !money && good.is_none() { continue }
         let inward = j.text(row.way.to) == (if money { "credits" } else { "stock" })
         out.push(Arrow { good, inward, word: if inward { row.way.from } else { row.way.to }, item: row.way.what, job: row.way.job.or(shared), amount: row.amount, count: row.seen.count.to_i64() })
@@ -341,25 +319,25 @@ priv fn arrows(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.l
     out
 }
 
-priv fn usually(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.ledger.Sym) -> Map<gaiap.ledger.Sym, i64> {
-    let sums: Map<gaiap.ledger.Sym, i64> = Map.new()
-    let counts: Map<gaiap.ledger.Sym, i64> = Map.new()
+priv fn usually(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.Sym) -> Map<gaiap.Sym, i64> {
+    let sums: Map<gaiap.Sym, i64> = Map.new()
+    let counts: Map<gaiap.Sym, i64> = Map.new()
     for lot in table.lots {
-        let .Some(ended) = lot.work.ended else { continue }
-        let kind = j.text(lot.work.kind)
+        let .Some(ended) = lot.run.ended else { continue }
+        let kind = j.text(lot.run.kind)
         if kind != "run" && kind != "job" { continue }
-        counted(mut sums, lot.work.job.or(shared), (ended - lot.work.begun).to_i64())
-        counted(mut counts, lot.work.job.or(shared), 1)
+        gaiap.gather(mut sums, lot.run.job.or(shared), (ended - lot.run.begun).to_i64())
+        gaiap.gather(mut counts, lot.run.job.or(shared), 1)
     }
     for (job, count) in counts.entries() { sums.insert(job, (sums.lookup(job) ?? 0) / count) }
     sums
 }
 
-priv fn ships(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, books: gaiap.close.Table, table: gaiap.flow.Table) -> Map<gaiap.ledger.Sym, Ship> {
-    let out: Map<gaiap.ledger.Sym, Ship> = Map.new()
+priv fn ships(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, books: gaiap.close.Table, table: gaiap.flow.Table) -> Map<gaiap.Sym, Ship> {
+    let out: Map<gaiap.Sym, Ship> = Map.new()
     for own in books.hours { if !own.ship.is_none() { out.insert(own.ship, Ship { kind: own.kind, place: own.place, owned: own.owned.abs() }) } }
-    let fliers: Set<gaiap.ledger.Sym> = Set.new()
-    for way in p.ways { if way.ship is .Some(ship) { let _ = fliers.insert(j.names.find(ship) ?? NONE) } }
+    let fliers: Set<gaiap.Sym> = Set.new()
+    for way in p.ways { if way.ship is .Some(ship) { let _ = fliers.insert(j.names.find(ship) ?? gaiap.NONE) } }
     for row in table.assets {
         if row.units <= 0 || row.id.is_none() { continue }
         if !j.text(row.id).starts_with("ship:") && !fliers.contains(row.kind) && !out.contains(row.id) { continue }
@@ -367,29 +345,28 @@ priv fn ships(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, books: gaiap.clos
         out.insert(row.id, Ship { here: true, place: row.place, busy: ship.busy || !row.trip.is_none(), ..ship })
     }
     for row in table.hours { if is_work(j, row.state) { out.modify(row.ship) { ship => ship.worked += row.ms } } }
-    for lot in table.lots { out.modify(lot.work.ship) { ship => ship.busy = true } }
+    for lot in table.lots { out.modify(lot.run.ship) { ship => ship.busy = true } }
     out
 }
 
-priv fn deals(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> (Map<Spot, i64>, Map<Spot, Lump>) fails { gaiap.Refused } {
-    let sold: Map<Spot, i64> = Map.new()
-    let bought: Map<Spot, Lump> = Map.new()
+priv fn deals(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> (Map<gaiap.Spot, i64>, Map<gaiap.Spot, Lump>) fails { gaiap.Refused } {
+    let sold: Map<gaiap.Spot, i64> = Map.new()
+    let bought: Map<gaiap.Spot, Lump> = Map.new()
     for entry in seen.entries {
         if !seen.visible(entry, p.period.to, p.period.known)? || (entry.effective ?? 0) <= p.period.from { continue }
-        let spots: Map<gaiap.ledger.Sym, Spot> = Map.new()
+        let spots: Map<gaiap.Sym, gaiap.Spot> = Map.new()
         for m in entry.moves {
             for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
-                let code = code(seen, cell)
-                if code != "out:sold" && code != "in:bought" { continue }
+                let code = seen.code(cell)
+                if code != .OutSold && code != .InBought { continue }
                 let own = seen.cell_at(cell)
-                let spot = Spot { item: good_of(seen, own.unit), place: own.at.place }
+                let spot = gaiap.Spot { item: good_of(own.unit), place: own.at.place }
                 if spot.item.is_none() { continue }
-                if code == "out:sold" {
-                    counted(mut sold, spot, amount)
+                if code == .OutSold {
+                    gaiap.gather(mut sold, spot, amount)
                     continue
                 }
-                let old = bought.lookup(spot) ?? Lump {}
-                bought.insert(spot, Lump { units: old.units - amount, ..old })
+                gaiap.gather(mut bought, spot, Lump { units: -amount })
                 spots.insert(spot.item, spot)
             }
         }
@@ -397,10 +374,7 @@ priv fn deals(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> (Map<Spot, 
         for m in entry.moves {
             for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
                 if !is_stock(seen, cell) { continue }
-                if spots.lookup(seen.cell_at(cell).at.item) is .Some(spot) {
-                    let old = bought.lookup(spot) ?? Lump {}
-                    bought.insert(spot, Lump { cost: old.cost + amount, ..old })
-                }
+                if spots.lookup(seen.cell_at(cell).at.item) is .Some(spot) { gaiap.gather(mut bought, spot, Lump { cost: amount }) }
             }
         }
     }
@@ -410,12 +384,11 @@ priv fn deals(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> (Map<Spot, 
 }
 
 priv fn is_stock(j: gaiap.ledger.Journal, cell: u32) -> bool {
-    let class = gaiap.ledger.CHART[j.classes[cell.to_u64()]]
-    class.line == "stock" && class.element == .Asset
+    j.code(cell) is .AssetStock
 }
 
-priv fn shelves(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, mut service: Map<gaiap.ledger.Sym, i64>) -> Map<Spot, Shelf> fails { gaiap.Refused } {
-    let out: Map<Spot, Shelf> = Map.new()
+priv fn shelves(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, mut service: Map<gaiap.Sym, i64>) -> Map<gaiap.Spot, Shelf> fails { gaiap.Refused } {
+    let out: Map<gaiap.Spot, Shelf> = Map.new()
     let balances = seen.balances(p.period.to, p.period.known)?
     for at in 0..balances.len() {
         let amount = balances[at]
@@ -423,28 +396,27 @@ priv fn shelves(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, mut service:
         let cell = at.to_u32()
         let own = seen.cell_at(cell)
         if is_stock(seen, cell) {
-            let spot = Spot { item: own.at.item, place: own.at.place }
+            let spot = gaiap.Spot { item: own.at.item, place: own.at.place }
             let shelf = out.lookup(spot) ?? Shelf {}
             out.insert(spot, Shelf { cost: shelf.cost + amount, ..shelf })
             continue
         }
         if seen.element(cell) != .Held { continue }
-        let unit = seen.text(own.unit)
-        let priced = unit.starts_with("item:")
-        let item = seen.names.find(gaiap.ledger.after(unit)) ?? NONE
+        let priced = own.unit.is_item()
+        let item = own.unit.about() ?? gaiap.NONE
         if item.is_none() { fail gaiap.refuse("Goods without a name lie on a shelf") }
         if priced && amount < 0 { fail overdrawn(seen, p, cell, item, amount) }
-        let code = code(seen, cell)
+        let code = seen.code(cell)
         if code == EQUIPMENT {
-            if priced { counted(mut service, item, amount) }
+            if priced { gaiap.gather(mut service, item, amount) }
             continue
         }
-        let spot = Spot { item, place: own.at.place }
+        let spot = gaiap.Spot { item, place: own.at.place }
         let shelf = out.lookup(spot) ?? Shelf {}
         if priced {
             shelf.units += amount
-            if code == "held:transit" || code == "held:away" { shelf.away += amount }
-            if code == "held:reserved" { shelf.aside += amount }
+            if code == .HeldTransit || code == .HeldAway { shelf.away += amount }
+            if code == .HeldReserved { shelf.aside += amount }
         } else {
             shelf.unpriced += amount.abs()
         }
@@ -457,20 +429,21 @@ priv fn shelves(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, mut service:
     out
 }
 
-priv fn overdrawn(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, cell: u32, item: gaiap.ledger.Sym, amount: i64) -> gaiap.Refused {
-    let last = NONE
+priv fn overdrawn(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, cell: u32, item: gaiap.Sym, amount: i64) -> gaiap.Refused {
+    let last = gaiap.NONE
     for entry in seen.entries { if (entry.effective ?? 0) <= p.period.to && entry.moves.any({ m => m.from == cell }) { last = entry.id } }
     let place = seen.text(seen.cell_at(cell).at.place)
     let where: view str = if place.is_empty() { "a place without a name" } else { place }
     gaiap.refuse("${seen.text(last)}: More ${seen.text(item)} left $where than ever came: ${-amount}")
 }
 
-priv fn open(books: gaiap.close.Closed, shared: gaiap.ledger.Sym) -> Vec<Open> {
+priv fn open(books: gaiap.close.Closed, shared: gaiap.Sym) -> Vec<Open> {
     let out: Vec<Open> = []
     for own in books.table.jobs {
+        let kind = std.FromName.from_name<Pending>(books.f.text(own.kind)) ?? continue
         out.push(Open {
             lot: own.lot,
-            kind: if own.state == "unresolved" { "unresolved" } else { own.kind(books.f) },
+            kind,
             job: own.purpose.or(shared),
             party: own.party,
             place: own.place,
@@ -483,13 +456,18 @@ priv fn open(books: gaiap.close.Closed, shared: gaiap.ledger.Sym) -> Vec<Open> {
     out
 }
 
-priv fn claims(books: gaiap.close.Closed, shared: gaiap.ledger.Sym) -> Vec<Open> {
-    let index: Map<(gaiap.ledger.Sym, str, gaiap.ledger.Sym), Open> = Map.new()
-    for own in books.table.claims {
-        if own.kind != gaiap.close.OURS && own.kind != gaiap.close.CLAIMED || books.f.text(own.unit) != "cr" || own.late == 0 { continue }
-        let at = index.ensure((own.at.lot, own.kind.clone(), own.at.party), Open {
+priv fn claims(books: gaiap.close.Closed, shared: gaiap.Sym) -> Vec<Open> {
+    let index: Map<(gaiap.Sym, Pending, gaiap.Sym), Open> = Map.new()
+    for own in books.table.claims.open {
+        let kind: Pending = match own.kind {
+            .OwedToUs => .Owed,
+            .Claimed => .Claimed,
+            .AtRisk | .OwedByUs | .PledgedByUs | .PledgedToUs | .PromisedToDeliver | .PromisedToPay => continue,
+        }
+        if own.unit != .Credits || own.late == 0 { continue }
+        let at = index.ensure((own.at.lot, kind, own.at.party), Open {
             lot: own.at.lot,
-            kind: own.kind.clone(),
+            kind,
             job: own.at.purpose.or(shared),
             party: own.at.party,
             place: own.at.place,
@@ -504,8 +482,7 @@ priv fn claims(books: gaiap.close.Closed, shared: gaiap.ledger.Sym) -> Vec<Open>
         rows[at].last = std.num.max(rows[at].last, own.last ?? 0)
         if own.due is .Some(due) { rows[at].due = .Some(std.num.min(rows[at].due ?? due, due)) }
     }
-    let out: Vec<Open> = []
-    for (_, row) in move sorted(index).into_entries() { out.push(row) }
+    let out = [row for (_, row) in gaiap.sorted(index).entries()]
     out.sort_by_key({ row => -row.amount })
     out
 }

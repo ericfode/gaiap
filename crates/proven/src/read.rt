@@ -1,0 +1,31 @@
+use wire::{J, R, n, s};
+
+pub fn whole(value: &J) -> R<u64> {
+    let value = value.int()?;
+    if value < 0 || value > u64::MAX as i128 { return Err(format!("{value} is no unsigned 64-bit number")); }
+    Ok(value as u64)
+}
+
+pub fn small(value: &J) -> R<i64> {
+    let value = value.int()?;
+    if value < i64::MIN as i128 || value > i64::MAX as i128 { return Err(format!("{value} is no signed 64-bit number")); }
+    Ok(value as i64)
+}
+
+pub fn wide(value: &J) -> R<u128> {
+    value.text()?.parse::<u128>().map_err(|_| "Expected an unsigned decimal string below 2^128".to_string())
+}
+
+pub fn wides(value: &J) -> R<Vec<u128>> {
+    let mut all = Vec::new();
+    for one in value.list()? { all.push(wide(one)?); }
+    Ok(all)
+}
+
+pub fn natural(value: u64) -> J { n(value as i128) }
+
+pub fn naturals(values: Vec<u64>) -> J { J::Arr(values.into_iter().map(natural).collect()) }
+
+pub fn shown(value: u128) -> J { s(&value.to_string()) }
+
+pub fn maybe(value: Option<J>) -> J { value.unwrap_or(J::Null) }

@@ -12,7 +12,7 @@ const USAGE: str = """
       flows    Where everything came from, and where it went
       verify   Our numbers beside the public counters
       seal     A number to publish, and proof of any part later
-      tally    The proven arithmetic, for tests
+      tally    The arithmetic alone, for tests
     """
 
 const BOOK: str = "Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json"
@@ -37,51 +37,48 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
         ("value", _) => {
             if args.len() < 3 { fail gaiap.refuse(gaiap.value.USAGE) }
             let j = gaiap.ledger.journal(file(args[1])?)?
-            lines(gaiap.value.answer(j, gaiap.policy.read(file(args[2])?)?, args[3..])?)
+            gaiap.value.answer(j, gaiap.policy.read(file(args[2])?)?, args[3..])?
         }
-        ("close", 3) if args[1] == "--check" => lines(gaiap.close.checked(file(args[2])?)?),
+        ("close", 3) if args[1] == "--check" => gaiap.close.checked(file(args[2])?)?,
         ("close", _) => {
             if args.len() < 3 { fail gaiap.refuse(gaiap.close.USAGE) }
             let asks = gaiap.close.asks(args[3..])?
             let prior: Option<str> = .None
             if asks.prior is .Some(path) { prior = .Some(file(path)?) }
-            lines(gaiap.close.answer(file(args[1])?, file(args[2])?, prior, asks)?)
+            gaiap.close.answer(file(args[1])?, file(args[2])?, prior, asks)?
         }
         ("flows", _) => {
             let asks = gaiap.flow.asks(args[1..])?
-            lines(gaiap.flow.answer(file(asks.files[0])?, file(asks.files[1])?, asks)?)
+            gaiap.flow.answer(file(asks.files[0])?, file(asks.files[1])?, asks)?
         }
         ("report", _) => {
             if args.len() < 3 { fail gaiap.refuse(gaiap.manage.USAGE) }
             let asks = gaiap.manage.asks(args[3..])?
             match gaiap.manage.answer(file(args[1])?, file(args[2])?, asks)? {
                 .Text(text) => plain(text),
-                .Page(page) => lines(page),
+                .Page(page) => page,
             }
         }
-        ("wheel", 3) => lines(gaiap.wheel.answer(file(args[1])?, file(args[2])?)?),
+        ("wheel", 3) => gaiap.wheel.answer(file(args[1])?, file(args[2])?)?,
         ("wheel", _) => fail gaiap.refuse(gaiap.wheel.USAGE),
         ("verify", _) => {
             let asks = gaiap.attest.asks(args[1..])?
             let j = gaiap.ledger.journal(file(asks.paths[0])?)?
             let p = gaiap.policy.read(file(asks.paths[1])?)?
             if j.entity != p.entity { fail gaiap.refuse("The journal is about ${j.entity} and the policy about ${p.entity}") }
-            if asks.paths.len() == 2 { return lines(gaiap.attest.counters(j, p)) }
+            if asks.paths.len() == 2 { return gaiap.wire.line(gaiap.attest.counters(j, p), j.names) }
             let before = build(asks.paths[2])?
             let after = build(asks.paths[3])?
             let table = gaiap.attest.compare(j, p, before, after)?
-            if asks.brief { plain(table.brief(j.entity, before, after)) } else { lines(table.page(j.entity, before, after)) }
+            if asks.brief { plain(table.brief(j, before, after)) } else { table.page(j, before, after) }
         }
         ("seal", _) => {
             let asks = gaiap.seal.asks(args[1..])?
-            let files: Map<str, str> = Map.new()
-            for path in asks.paths() {
-                let text = (try file(path)).ok()
-                if text is .Some(text) { files.insert(path.clone(), text.clone()) }
-            }
+            let files = gaiap.seal.Files {}
+            for path in move asks.paths() { if move (try file(path)).ok() is .Some(text) { files.texts.insert(path, text) } }
             gaiap.seal.answer(asks, files)?
         }
-        ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
+        ("tally", 2) => gaiap.calls.answers(file(args[1])?)?,
         _ => fail gaiap.refuse(USAGE),
     }
 }
@@ -92,14 +89,13 @@ priv fn imported(asked: gaiap.intake.Asked) -> str needs { std.sys.Fs } fails { 
         let text = file(path)?
         work.read(text) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
     }
-    let given: gaiap.wire.J = .Obj([])
-    if !asked.policy.is_empty() { given = gaiap.wire.parse(file(asked.policy)?)? }
-    if !(given is .Obj(_)) { fail gaiap.refuse("${asked.policy}: a policy is one object") }
+    let given: Option<str> = .None
+    if !asked.policy.is_empty() { given = .Some(file(asked.policy)?) }
     let made = work.finish(given, asked.out)?
     let _ = try std.sys.Fs.create_dir_mode(asked.out, 0o755)
     save("${asked.out}/events.ndjson", made.events)?
-    save("${asked.out}/policy.json", plain(made.policy))?
-    save("${asked.out}/questions.json", plain(made.questions))?
+    save("${asked.out}/policy.json", made.policy)?
+    save("${asked.out}/questions.json", made.questions)?
     made.said
 }
 
@@ -117,13 +113,6 @@ priv fn save(path: str, move text: std.bytes.Bytes) needs { std.sys.Fs } fails {
 priv fn plain(text: str) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
     out.push_str(text)
-    out
-}
-
-priv fn lines(value: gaiap.wire.J) -> std.bytes.Bytes {
-    let out = std.bytes.Bytes.new()
-    value.write(mut out)
-    out.push_byte('\n')
     out
 }
 

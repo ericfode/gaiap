@@ -1,0 +1,314 @@
+namespace gaiap.book
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Hold {
+    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym = gaiap.NONE,
+}
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Named { @gaiap.wire.Write(flat: true) pub hold: Hold = Hold {} }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Thing {
+    @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE,
+    @gaiap.wire.Write(omit: true) pub units: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Things { @gaiap.wire.Write(omit: true) pub goods: Vec<Thing> = [], @gaiap.wire.Write(omit: true) pub plant: Vec<Thing> = [] }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Old { @gaiap.wire.Write(flat: true) pub thing: Thing, @gaiap.wire.Write(omit: true) pub amount: std.FieldPatch<i64> = .Unchanged }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Olds { @gaiap.wire.Write(omit: true) pub goods: Vec<Old> = [], @gaiap.wire.Write(omit: true) pub plant: Vec<Old> = [] }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Offer {
+    @gaiap.wire.Write(flat: true) pub thing: Thing,
+    @gaiap.wire.Write(omit: true, known: true) pub amount: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub weight: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Offers { @gaiap.wire.Write(omit: true) pub goods: Vec<Offer> = [], @gaiap.wire.Write(omit: true) pub plant: Vec<Offer> = [] }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Product {
+    @gaiap.wire.Write(flat: true) pub thing: Thing,
+    @gaiap.wire.Write(omit: true) pub weight: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub how: Option<Way> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Products { @gaiap.wire.Write(omit: true) pub goods: Vec<Product> = [], @gaiap.wire.Write(omit: true) pub plant: Vec<Product> = [] }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Cut { @gaiap.wire.Write(flat: true) pub thing: Thing, pub amount: i64 }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Cuts { @gaiap.wire.Write(omit: true) pub goods: Vec<Cut> = [], @gaiap.wire.Write(omit: true) pub plant: Vec<Cut> = [] }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Made { pub item: gaiap.Sym, pub units: i64 }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Seen { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE, pub units: Option<i64> }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Till { @gaiap.wire.Write(flat: true) pub at: Hold = Hold {}, pub amount: i64 }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Till.Seen { @gaiap.wire.Write(flat: true) pub at: Hold = Hold {}, pub amount: Option<i64> }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Till.Rest { @gaiap.wire.Write(flat: true) pub at: Hold = Hold {}, @gaiap.wire.Write(omit: true) pub amount: Option<i64> = .None }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Sum {
+    @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE,
+    @gaiap.wire.Write(key: "as") pub purse: Purse,
+    @gaiap.wire.Write(omit: true) pub amount: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub weight: Option<i64> = .None,
+    @gaiap.wire.Write(key: "dueMs", omit: true) pub due: Option<i64> = .None,
+}
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Claim { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE, @gaiap.wire.Write(key: "as") pub purse: Purse, pub amount: i64 }
+
+@derive(Copy, Eq)
+pub enum Aim { Lot(Pot), Stock, Kind, Cost(CostWord) }
+
+@derive(Copy, Eq)
+pub struct Pot { pub id: gaiap.Sym, pub word: Option<CostWord> }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Cost {
+    @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE,
+    @gaiap.wire.Write(flat: true) pub aim: Aim,
+    @gaiap.wire.Write(omit: true) pub amount: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub weight: Option<i64> = .None,
+}
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Service {
+    @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE,
+    @gaiap.wire.Write(key: "as") pub served: Served,
+    @gaiap.wire.Write(omit: true) pub amount: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub weight: Option<i64> = .None,
+}
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Hours { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE, @gaiap.wire.Write(key: "as") pub activity: Activity, pub amount: i64 }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Spent { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE, pub unit: gaiap.ledger.Unit, pub amount: i64 }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Reached { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE, pub metric: gaiap.Sym, pub amount: i64 }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct End { pub account: gaiap.ledger.Account, @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true, checked: true)
+pub struct Raw { pub unit: gaiap.ledger.Unit, pub amount: i64, pub from: End, pub to: End, @gaiap.wire.Write(omit: true) pub basis: Option<gaiap.ledger.Basis> = .None }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Terms {
+    @gaiap.wire.Write(omit: true) pub committed: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub promised: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub claimed: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub exposed: Option<i64> = .None,
+}
+
+pub fn Thing.seen(own: Thing) -> Seen { Seen { at: own.at, units: .Some(own.count()) } }
+
+pub fn Thing.is_asset(own: Thing) -> bool { own.units.is_none() }
+
+pub fn Thing.count(own: Thing) -> i64 { own.units ?? 1 }
+
+pub fn Things.all(own: Things) -> Vec<Thing> { both(own.goods, own.plant) }
+
+pub fn Olds.all(own: Olds) -> Vec<Old> { both(own.goods, own.plant) }
+
+pub fn Offers.all(own: Offers) -> Vec<Offer> { both(own.goods, own.plant) }
+
+pub fn Products.all(own: Products) -> Vec<Product> { both(own.goods, own.plant) }
+
+pub fn Cuts.all(own: Cuts) -> Vec<Cut> { both(own.goods, own.plant) }
+
+pub fn Old.worth(own: Old) -> Option<i64> { if own.amount is .Set(amount) { .Some(amount) } else { .None } }
+
+pub fn Terms.each(own: Terms) -> [(gaiap.ledger.Code, Option<i64>); 4] { [(.MemoCommitted, own.committed), (.MemoPromised, own.promised), (.MemoClaimed, own.claimed), (.MemoExposed, own.exposed)] }
+
+pub fn Terms.is_empty(own: Terms) -> bool { own.each().all({ term => term.1.is_none() }) }
+
+pub fn Hold.dims(own: Hold) -> gaiap.ledger.Dims { gaiap.ledger.Dims { place: own.place, lot: own.lot } }
+
+priv fn both<T: Copy>(goods: Vec<T>, plant: Vec<T>) -> Vec<T> {
+    let out = goods.clone()
+    out.append_copy(plant)
+    out
+}
+
+pub fn Thing.is_goods(own: Thing) fails { gaiap.Refused } {
+    gaiap.require(!own.at.item.is_none(), "Goods need an item")?
+    gaiap.require((own.units ?? 0) > 0, "Goods need at least one unit")?
+}
+
+pub fn Thing.is_plant(own: Thing) fails { gaiap.Refused } { gaiap.require(own.is_asset(), "A ship or a machine is one thing. Leave the units out")? }
+
+priv fn above(amount: Option<i64>, why: str) fails { gaiap.Refused } { gaiap.require(amount != .Some(0), why)? }
+
+priv fn either(amount: Option<i64>, weight: Option<i64>) fails { gaiap.Refused } { gaiap.require(amount.is_none() || weight.is_none(), "Say an amount or a weight, not both")? }
+
+const MONEY_ABOVE: str = "Money needs an amount above zero"
+const MEASURE_ABOVE: str = "A measure is a number above zero"
+
+impl gaiap.wire.Sound for Named {
+    fn sound(own: Named) fails { gaiap.Refused } { gaiap.require(!own.hold.place.is_none() || !own.hold.lot.is_none(), "Name a place or a lot")? }
+}
+
+impl gaiap.wire.Sound for Things {
+    fn sound(own: Things) fails { gaiap.Refused } {
+        for one in own.goods { one.is_goods()? }
+        for one in own.plant { one.is_plant()? }
+    }
+}
+
+impl gaiap.wire.Sound for Olds {
+    fn sound(own: Olds) fails { gaiap.Refused } {
+        for one in own.goods { one.thing.is_goods()? }
+        for one in own.plant { one.thing.is_plant()? }
+    }
+}
+
+impl gaiap.wire.Sound for Offers {
+    fn sound(own: Offers) fails { gaiap.Refused } {
+        for one in own.goods { one.thing.is_goods()? }
+        for one in own.plant { one.thing.is_plant()? }
+    }
+}
+
+impl gaiap.wire.Sound for Products {
+    fn sound(own: Products) fails { gaiap.Refused } {
+        for one in own.goods { one.thing.is_goods()? }
+        for one in own.plant {
+            one.thing.is_plant()?
+            gaiap.require(one.how.is_none(), "The yield says how a ship or a machine came")?
+        }
+    }
+}
+
+impl gaiap.wire.Sound for Cuts {
+    fn sound(own: Cuts) fails { gaiap.Refused } {
+        for one in own.goods { one.thing.is_goods()? }
+        for one in own.plant { one.thing.is_plant()? }
+    }
+}
+
+impl gaiap.wire.Sound for Offer { fn sound(own: Offer) fails { gaiap.Refused } { either(own.amount, own.weight)? } }
+
+impl gaiap.wire.Sound for Made { fn sound(own: Made) fails { gaiap.Refused } { above(.Some(own.units), "Goods need at least one unit")? } }
+
+impl gaiap.wire.Sound for Seen { fn sound(own: Seen) fails { gaiap.Refused } { gaiap.require(!own.at.item.is_none(), "Goods need an item")? } }
+
+impl gaiap.wire.Sound for Till { fn sound(own: Till) fails { gaiap.Refused } { above(.Some(own.amount), MONEY_ABOVE)? } }
+
+impl gaiap.wire.Sound for Sum {
+    fn sound(own: Sum) fails { gaiap.Refused } {
+        above(own.amount, MONEY_ABOVE)?
+        either(own.amount, own.weight)?
+    }
+}
+
+impl gaiap.wire.Sound for Claim {
+    fn sound(own: Claim) fails { gaiap.Refused } {
+        above(.Some(own.amount), MONEY_ABOVE)?
+        gaiap.require(own.purse.account.code is .AssetReceivable | .AssetLent | .AssetAdvance, "Only a claim can be written down this way")?
+    }
+}
+
+impl gaiap.wire.Sound for Cost {
+    fn sound(own: Cost) fails { gaiap.Refused } {
+        above(own.amount, MONEY_ABOVE)?
+        either(own.amount, own.weight)?
+    }
+}
+
+impl gaiap.wire.Sound for Service {
+    fn sound(own: Service) fails { gaiap.Refused } {
+        above(own.amount, MONEY_ABOVE)?
+        either(own.amount, own.weight)?
+    }
+}
+
+impl gaiap.wire.Sound for Hours { fn sound(own: Hours) fails { gaiap.Refused } { above(.Some(own.amount), MEASURE_ABOVE)? } }
+
+impl gaiap.wire.Sound for Spent { fn sound(own: Spent) fails { gaiap.Refused } { above(.Some(own.amount), MEASURE_ABOVE)? } }
+
+impl gaiap.wire.Sound for Reached { fn sound(own: Reached) fails { gaiap.Refused } { above(.Some(own.amount), MEASURE_ABOVE)? } }
+
+impl gaiap.wire.Sound for Raw { fn sound(own: Raw) fails { gaiap.Refused } { above(.Some(own.amount), MEASURE_ABOVE)? } }
+
+impl gaiap.wire.Read for Aim {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Aim fails { gaiap.wire.Bad } { gaiap.wire.payload<Aim>(row, [], mut names)? }
+    fn fields(row: std.json.DocNode, mut names: gaiap.Names) -> Aim fails { gaiap.wire.Bad } {
+        if gaiap.wire.maybe<gaiap.Sym>(row, "to", mut names)? is .Some(id) { return .Lot(Pot { id, word: gaiap.wire.maybe<CostWord>(row, "as", mut names)? }) }
+        match gaiap.wire.part<str>(row, "as", mut names)? {
+            "stock" => .Stock,
+            "kind" => .Kind,
+            _ => .Cost(gaiap.wire.part<CostWord>(row, "as", mut names)?),
+        }
+    }
+    fn keys() -> Vec<str> { ["to", "as"] }
+}
+
+impl gaiap.wire.Write for Aim {
+    fn write(own: Aim, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        gaiap.wire.open(mut out)
+        gaiap.wire.Write.fields(own, names, mut out)
+        gaiap.wire.close(mut out)
+    }
+    fn fields(own: Aim, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        if own is .Lot(pot) {
+            gaiap.wire.key(mut out, "to")
+            gaiap.wire.word(mut out, names.text(pot.id))
+        }
+        let said: Option<str> = match own {
+            .Stock => .Some("stock"),
+            .Kind => .Some("kind"),
+            .Cost(word) => .Some(word.text(names)),
+            .Lot(pot) => pot.word.map({ move word => word.text(names) }),
+        }
+        let .Some(text) = said else { return }
+        gaiap.wire.key(mut out, "as")
+        gaiap.wire.word(mut out, text)
+    }
+}

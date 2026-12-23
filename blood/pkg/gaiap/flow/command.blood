@@ -5,9 +5,7 @@ pub const USAGE: str = """
            gaiap flows JOURNAL.ndjson POLICY.json --trace ENTRY | --origin KEY | --end END [--purpose ID] [--rows N|all]
     """
 
-const QUESTIONS: [str; 4] = ["--trace", "--origin", "--end", "--purpose"]
-
-pub struct Asks { pub files: Vec<str> = [], pub words: Vec<(str, str)> = [], pub most: u64 = 25 }
+pub struct Asks { pub files: Vec<str> = [], pub question: Option<Question> = .None, pub most: u64 = 25 }
 
 pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
     let out = Asks {}
@@ -22,41 +20,27 @@ pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
         if at == words.len() { fail gaiap.refuse("$word needs a value") }
         let value = words[at].clone()
         at += 1
-        if gaiap.wire.among(QUESTIONS, word) {
-            let name: view str = word[2..]
-            out.words.push((name.to_owned(), value))
+        if word == "--rows" {
+            out.most = if value == "all" { ALL } else { value.parse_u64() catch { _ => fail gaiap.refuse("Expected a count or all, not $value") } }
             continue
         }
-        if word != "--rows" { fail gaiap.refuse("Unknown option $word\n$USAGE") }
-        out.most = if value == "all" { ALL } else { value.parse_u64() catch { _ => fail gaiap.refuse("Expected a count or all, not $value") } }
+        let question = out.question.take() ?? Question {}
+        let old = match word {
+            "--trace" => std.mem.replace(mut question.trace, .Some(value)),
+            "--origin" => std.mem.replace(mut question.origin, .Some(value)),
+            "--end" => std.mem.replace(mut question.end, .Some(value)),
+            "--purpose" => std.mem.replace(mut question.purpose, .Some(value)),
+            _ => fail gaiap.refuse("Unknown option $word\n$USAGE"),
+        }
+        if old.is_some() { fail gaiap.refuse("Ask one question at a time\n$USAGE") }
+        out.question = .Some(question)
     }
     if out.files.len() != 2 { fail gaiap.refuse(USAGE) }
     out
 }
 
-pub fn answer(journal: str, policy: str, asks: Asks) -> gaiap.wire.J fails { gaiap.Refused } {
-    let f = facts(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, !asks.words.is_empty())?
-    if asks.words.is_empty() { return document(f, asks.most)? }
-    traced(f, asked(f, asks.words)?, asks.words, asks.most)?
-}
-
-priv fn asked(f: Facts, words: [(str, str)]) -> Ask fails { gaiap.Refused } {
-    let first = words[0].1
-    match (words[0].0, words.len()) {
-        ("trace", 1) => .Entry(f.s.rank(first)?),
-        ("origin", 1) => {
-            for at in 0..f.labels.origins.len() { if f.origin_key(at.to_u32()) == first { return .From(at.to_u32()) } }
-            fail gaiap.refuse("No origin $first. The report lists every key under origins")
-        }
-        ("end", 1) => .To(End.named(first)?, .None),
-        ("end", 2) if words[1].0 == "purpose" => .To(End.named(first)?, .Some(f.job_named(words[1].1)?)),
-        ("purpose", 2) if words[1].0 == "end" => .To(End.named(words[1].1)?, .Some(f.job_named(first)?)),
-        _ => fail gaiap.refuse("Ask one question at a time\n$USAGE"),
-    }
-}
-
-priv fn Facts.job_named(own: Facts, id: str) -> gaiap.ledger.Sym fails { gaiap.Refused } {
-    let job = own.s.find(id)
-    if job.is_none() { fail gaiap.refuse("The books never name the purpose $id") }
-    job
+pub fn answer(journal: str, policy: str, move asks: Asks) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let f = facts(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks.question.is_some())?
+    let most = asks.most
+    if asks.question.take() is .Some(question) { traced(f, question, most)? } else { document(f, most)? }
 }

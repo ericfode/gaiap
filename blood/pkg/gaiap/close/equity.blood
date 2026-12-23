@@ -1,68 +1,130 @@
 namespace gaiap.close
 
-const CHANGES: [str; 8] = ["opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing"]
-const OPENED: u64 = 0
-const CORRECTED: u64 = 1
-const CLOSED: u64 = 7
+@derive(Copy, Eq, std.Enum, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Change { Opening, Corrections, @std.Name(text: "brought-in") BroughtIn, Contributed, Distributed, Result, Unidentified, Closing }
 
-pub struct Net { pub opening: i64, pub brought_in: i64, pub contributed: i64, pub distributed: i64, pub result: i64, pub unidentified: i64, pub closing: i64 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Changed {
+    pub line: Change,
+    pub amount: Option<i64>,
+    pub prior: Option<Twice<i64>>,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+}
 
-pub struct Outturn { pub repeatable: i64, pub once: i64, pub groups: Vec<i64> }
+@derive(Copy)
+pub struct Net {
+    pub opening: i64 = 0,
+    pub brought_in: i64 = 0,
+    pub contributed: i64 = 0,
+    pub distributed: i64 = 0,
+    pub result: i64 = 0,
+    pub unidentified: i64 = 0,
+    pub closing: i64 = 0,
+}
 
-priv fn change(f: Frame, cell: u64) -> u64 {
-    let line = f.line(cell)
+@derive(Copy)
+pub struct Summary { pub assets: i64 = 0, pub liabilities: i64 = 0, pub revenue: i64 = 0, pub expenses: i64 = 0 }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Result {
+    pub status: gaiap.policy.Books,
+    @gaiap.wire.Write(flat: true) pub gained: Gained,
+    pub groups: Vec<Grouped>,
+    pub prior: Option<Twice<Gained>>,
+}
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Gained { pub net: i64 = 0, pub repeatable: i64 = 0, pub once: i64 = 0 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Grouped { pub group: Group, pub amount: i64 }
+
+priv fn change(f: Frame, cell: u64) -> Option<Change> {
     match f.element(cell) {
-        .Revenue | .Expense => 5,
-        .Equity => match line {
-            "opening" => 2,
-            "contributed" => 3,
-            "distributed" => 4,
-            _ => 6,
-        },
-        _ => NOWHERE,
+        .Revenue | .Expense => .Some(.Result),
+        .Equity => .Some(match f.line(cell) {
+            .Opening => .BroughtIn,
+            .Contributed => .Contributed,
+            .Distributed => .Distributed,
+            _ => .Unidentified,
+        }),
+        _ => .None,
     }
 }
 
 pub fn net(f: Frame, view: View) -> Net {
-    let sums = Vec.filled(CHANGES.len(), 0i64)
+    let out = Net {}
     for cell in 0..f.cells() {
-        let line = change(f, cell)
-        if line == NOWHERE { continue }
-        sums[OPENED] -= view.opening[cell]
-        sums[line] -= view.turnover(cell)
-        sums[CLOSED] -= view.closing(cell)
+        let .Some(change) = change(f, cell) else { continue }
+        out.opening -= view.opening[cell]
+        out.closing -= view.closing(cell)
+        let gained = -view.turnover(cell)
+        match change {
+            .BroughtIn => out.brought_in += gained,
+            .Contributed => out.contributed += gained,
+            .Distributed => out.distributed += gained,
+            .Result => out.result += gained,
+            .Unidentified => out.unidentified += gained,
+            .Opening | .Corrections | .Closing => {}
+        }
     }
-    Net { opening: sums[0], brought_in: sums[2], contributed: sums[3], distributed: sums[4], result: sums[5], unidentified: sums[6], closing: sums[7] }
+    out
 }
 
-pub fn equity(f: Frame, now: View, past: Option<Past>, own: Net) -> gaiap.wire.J {
+pub fn summary(f: Frame, view: View) -> Summary {
+    let out = Summary {}
+    for cell in 0..f.cells() {
+        match f.element(cell) {
+            .Asset => out.assets += view.closing(cell),
+            .Liability => out.liabilities -= view.closing(cell),
+            .Revenue => out.revenue -= view.turnover(cell),
+            .Expense => out.expenses += view.turnover(cell),
+            .Equity | .Held | .In | .Out | .Custody | .Time | .Operator | .Outcome | .Register => {}
+        }
+    }
+    out
+}
+
+priv fn Net.of(own: Net, change: Change) -> i64 {
+    match change {
+        .Opening => own.opening,
+        .Corrections => 0,
+        .BroughtIn => own.brought_in,
+        .Contributed => own.contributed,
+        .Distributed => own.distributed,
+        .Result => own.result,
+        .Unidentified => own.unidentified,
+        .Closing => own.closing,
+    }
+}
+
+pub fn equity(f: Frame, now: View, past: Option<Past>, own: Net) -> Vec<Changed> {
     let follows = follows(now, past)
-    let trails = trails(CHANGES.len())
+    let trails = [Trail {} for _ in std.Variants.values<Change>()]
     let corrections: i64 = 0
     for at in 0..f.len() {
         if !now.visible(at) { continue }
         let late = !now.during(at) && follows && !was_visible(past, at)
         for end in f.ends(at) {
-            let line = change(f, end.cell)
-            if line == NOWHERE { continue }
+            let .Some(change) = change(f, end.cell) else { continue }
             if late { corrections -= end.delta }
-            trails[if now.during(at) { line } else if late { CORRECTED } else { OPENED }].add(at, end.delta, f.refs)
-            trails[CLOSED].add(at, end.delta, f.refs)
+            let line: Change = if now.during(at) { change } else if late { .Corrections } else { .Opening }
+            trails[std.arena.Ordinal.index(line)].add(at, end.delta, f.refs)
+            trails[std.arena.Ordinal.index(Change.Closing)].add(at, end.delta, f.refs)
         }
     }
-    let amounts = own.all(corrections)
-    let rows: Vec<gaiap.wire.J> = []
-    for i in 0..CHANGES.len() {
-        let row = gaiap.wire.Row {}
-        row.word("line", CHANGES[i])
-        let amount: Option<i64> = if i == CORRECTED && !follows { .None } else { .Some(amounts[i]) }
-        row.known("amount", amount)
-        let prior = before(past, { view => net(f, view).all(0)[i] })
-        row.add("prior", if i == CORRECTED { .Null } else { pair(prior) })
-        trails[i].show(f, mut row)
-        rows.push(row.done())
+    let priors = twice(past, { view => net(f, view) })
+    let out: Vec<Changed> = []
+    for line in std.Variants.values<Change>() {
+        let amount: Option<i64> = match line {
+            .Opening => .Some(own.opening - corrections),
+            .Corrections => if follows { .Some(corrections) } else { .None },
+            _ => .Some(own.of(line)),
+        }
+        let prior: Option<Twice<i64>> = if line != .Corrections && priors is .Some(priors) { .Some(Twice { then: priors.then.of(line), now: priors.now.of(line) }) } else { .None }
+        out.push(Changed { line, amount, prior, backing: trails[std.arena.Ordinal.index(line)].backing(f) })
     }
-    .Arr(rows)
+    out
 }
 
 pub fn follows(now: View, past: Option<Past>) -> bool {
@@ -73,42 +135,19 @@ pub fn was_visible(past: Option<Past>, at: u64) -> bool {
     if past is .Some(past) { past.then.visible(at) } else { false }
 }
 
-priv fn Net.all(own: Net, corrections: i64) -> Vec<i64> {
-    [own.opening - corrections, corrections, own.brought_in, own.contributed, own.distributed, own.result, own.unidentified, own.closing]
-}
-
-pub fn outturn(f: Frame, view: View) -> Outturn {
-    let out = Outturn { repeatable: 0, once: 0, groups: Vec.filled(GROUPS.len(), 0i64) }
+pub fn gained(f: Frame, view: View) -> Gained {
+    let out = Gained {}
     for cell in 0..f.cells() {
         if !earning(f.element(cell)) { continue }
-        let gained = -view.turnover(cell)
-        if f.repeats(cell) { out.repeatable += gained } else { out.once += gained }
-        let name = group(f.line(cell), f.element(cell))
-        for at in 0..GROUPS.len() { if GROUPS[at] == name { out.groups[at] += gained } }
+        let gain = -view.turnover(cell)
+        out.net += gain
+        if f.repeats(cell) { out.repeatable += gain } else { out.once += gain }
     }
     out
 }
 
-pub fn Outturn.net(own: Outturn) -> i64 { own.repeatable + own.once }
-
-pub fn Outturn.show(own: Outturn, f: Frame, past: Option<Past>, status: str) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("status", status)
-    own.brief(mut row)
-    let groups: Vec<gaiap.wire.J> = []
-    for at in 0..GROUPS.len() {
-        let group = gaiap.wire.Row {}
-        group.word("group", GROUPS[at])
-        group.sum("amount", own.groups[at])
-        groups.push(group.done())
-    }
-    row.list("groups", groups)
-    row.add("prior", compared(past, { view, mut row => outturn(f, view).brief(mut row) }))
-    row.done()
-}
-
-priv fn Outturn.brief(own: Outturn, mut row: gaiap.wire.Row) {
-    row.sum("net", own.net())
-    row.sum("repeatable", own.repeatable)
-    row.sum("once", own.once)
+pub fn result(f: Frame, now: View, gained: Gained, prior: Option<Twice<Gained>>) -> Result {
+    let sums = Vec.filled(std.Variants.values<Group>().len(), 0i64)
+    for cell in 0..f.cells() { if earning(f.element(cell)) { sums[std.arena.Ordinal.index(group(f.heading(cell)))] -= now.turnover(cell) } }
+    Result { status: .Unsure, gained, groups: [Grouped { group, amount: sums[std.arena.Ordinal.index(group)] } for group in std.Variants.values<Group>()], prior }
 }

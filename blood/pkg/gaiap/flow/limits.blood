@@ -5,17 +5,17 @@ struct Limit { most: i64, spent: i64 = 0, since: Option<u64> = .None, refs: Refs
 @derive(Copy, Eq, Ord)
 struct Deal {
     rank: u64,
-    item: gaiap.ledger.Sym,
+    item: gaiap.Sym,
     bid: bool,
-    job: gaiap.ledger.Sym,
-    place: gaiap.ledger.Sym,
+    job: gaiap.Sym,
+    place: gaiap.Sym,
     units: i64,
     amount: i64,
     time: u64,
 }
 
 @derive(Copy, Eq, Hash)
-struct Market { bid: bool, item: gaiap.ledger.Sym, station: gaiap.ledger.Sym }
+struct Market { bid: bool, item: gaiap.Sym, station: gaiap.Sym }
 
 @derive(Copy)
 struct Offer { price: i64, depth: i64 }
@@ -23,7 +23,7 @@ struct Offer { price: i64, depth: i64 }
 struct Look { at: u64, offers: Vec<Offer> }
 
 @derive(Copy, Eq, Hash)
-struct Better { bid: bool, job: gaiap.ledger.Sym, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+struct Better { bid: bool, job: gaiap.Sym, item: gaiap.Sym, place: gaiap.Sym }
 
 fn part_of_whole(cost: i64, part: i64, whole: i64) -> i64 {
     if cost <= 0 { return 0 }
@@ -39,17 +39,17 @@ priv fn times(a: i64, b: i64) -> i64 fails { gaiap.Refused } {
 
 fn Finder.budgets(mut own: Finder, f: Facts) {
     let s = f.s
-    let limits: Map<gaiap.ledger.Sym, Limit> = Map.new()
-    let parents: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new()
+    let limits: Map<gaiap.Sym, Limit> = Map.new()
+    let parents: Map<gaiap.Sym, gaiap.Sym> = Map.new()
     for purpose in s.p.purposes {
         let id = s.find(purpose.id)
         parents.insert(id, s.find(purpose.parent ?? ""))
         if s.p.in_force(purpose.id, s.p.period.to, s.p.period.known) is .Some(now) { if now.ceiling is .Some(most) { limits.insert(id, Limit { most }) } }
     }
     if limits.is_empty() { return }
-    let purses: Set<gaiap.ledger.Sym> = Set.new()
+    let purses: Set<gaiap.Sym> = Set.new()
     for rank in 0..s.len() {
-        for m in s.entry(rank).moves { for cell in [m.from, m.to] { if s.is(cell, "asset:restricted") { let _ = purses.insert(s.side(cell).at.lot) } } }
+        for m in s.entry(rank).moves { for cell in [m.from, m.to] { if s.is(cell, .AssetRestricted) { let _ = purses.insert(s.side(cell).at.lot) } } }
     }
     for rank in 0..s.len() {
         let entry = s.entry(rank)
@@ -66,25 +66,25 @@ fn Finder.budgets(mut own: Finder, f: Facts) {
                     rows[at].refs.note(rank, m.amount)
                     rows[at].since = if rows[at].spent > rows[at].most { .Some(rows[at].since ?? s.time(rank)) } else { .None }
                 }
-                id = parents.lookup(id) ?? NONE
+                id = parents.lookup(id) ?? gaiap.NONE
             }
         }
     }
     for (id, limit) in limits.entries() {
-        if limit.since.is_some() { own.out.push(Finding { kind: "over-budget", job: id, amount: .Some(limit.spent - limit.most), since: limit.since, seen: limit.refs.seen(s) }) }
+        if limit.since.is_some() { own.out.push(Finding { kind: .OverBudget, job: id, amount: .Some(limit.spent - limit.most), since: limit.since, seen: limit.refs.seen(s) }) }
     }
 }
 
 priv fn pays(s: Scope, cell: u32) -> bool {
     let side = s.side(cell)
-    side.spot == .Purse && !s.is(cell, "asset:restricted") && !s.is(cell, "asset:advance") || side.element == .Register
+    side.spot == .Purse && !s.is(cell, .AssetRestricted) && !s.is(cell, .AssetAdvance) || side.element == .Register
 }
 
-priv fn bears(s: Scope, cell: u32, purses: Set<gaiap.ledger.Sym>) -> i64 {
+priv fn bears(s: Scope, cell: u32, purses: Set<gaiap.Sym>) -> i64 {
     let side = s.side(cell)
-    let holds = if s.is(cell, "asset:restricted") || s.is(cell, "asset:advance") {
+    let holds = if s.is(cell, .AssetRestricted) || s.is(cell, .AssetAdvance) {
         true
-    } else if s.is(cell, "memo:committed") {
+    } else if s.is(cell, .MemoCommitted) {
         !purses.contains(side.at.lot)
     } else {
         side.spot == .Stock || side.spot == .Job || side.spot == .Plant || side.spot == .Right || side.element == .Expense && !side.end.loses()
@@ -95,8 +95,8 @@ priv fn bears(s: Scope, cell: u32, purses: Set<gaiap.ledger.Sym>) -> i64 {
 priv fn looks(s: Scope) -> Map<Market, Vec<Look>> {
     let out: Map<Market, Vec<Look>> = Map.new()
     for quote in s.p.quotes {
-        if quote.side == "sold" { continue }
-        let bid = quote.side == "bid"
+        if quote.side == .Sold { continue }
+        let bid = quote.side == .Bid
         let market = out.ensure(Market { bid, item: s.find(quote.item), station: s.station(s.find(quote.place)) }, [])
         let rows = out.values_view_mut()
         let at: u64 = 0
@@ -145,7 +145,7 @@ fn Finder.prices(mut own: Finder, f: Facts) fails { gaiap.Refused } {
     }
     for (key, sum) in better.entries() {
         own.out.push(Finding {
-            kind: if key.bid { "better-bid" } else { "cheaper-source" },
+            kind: if key.bid { .BetterBid } else { .CheaperSource },
             job: key.job,
             item: key.item,
             place: key.place,
@@ -161,12 +161,12 @@ priv fn deals(f: Facts) -> Vec<Deal> {
     let out: Vec<Deal> = []
     for rank in s.start..s.len() {
         let entry = s.entry(rank)
-        let sales: Map<gaiap.ledger.Sym, Deal> = Map.new()
+        let sales: Map<gaiap.Sym, Deal> = Map.new()
         for index in 0..entry.moves.len() {
             let m = entry.moves[index]
             let (from, to) = s.real(rank, index)
             let kind = s.side(to).kind
-            if !s.is(from, "revenue:goods") && (!s.is(to, "out:sold") || kind != .Goods) { continue }
+            if !s.is(from, .RevenueGoods) && (!s.is(to, .OutSold) || kind != .Goods) { continue }
             let item = s.side(from).item
             let sale = sales.lookup(item) ?? Deal { rank, item, bid: true, job: s.job(entry, m), place: s.place(entry, from), units: 0, amount: 0, time: s.time(rank) }
             if kind == .Money { sale.amount += m.amount } else { sale.units += m.amount }
@@ -177,8 +177,8 @@ priv fn deals(f: Facts) -> Vec<Deal> {
     for batch in f.labels.batches {
         if batch.out.units <= 0 || !s.inside(batch.rank) { continue }
         let .Some(work) = s.works.lookup(batch.lot) else { continue }
-        if work.ended is .Some(ended) { if ended <= s.p.period.from { continue } }
-        out.push(Deal { rank: batch.rank, item: batch.item, bid: false, job: work.job, place: batch.place, units: batch.out.units, amount: batch.out.cost, time: s.time(batch.rank) })
+        if work.run.ended is .Some(ended) { if ended <= s.p.period.from { continue } }
+        out.push(Deal { rank: batch.rank, item: batch.item, bid: false, job: work.run.job, place: batch.place, units: batch.out.units, amount: batch.out.cost, time: s.time(batch.rank) })
     }
     out.sort()
     out

@@ -1,0 +1,29 @@
+namespace gaiap.calls
+
+@derive(Copy)
+struct Plain { value: i64 }
+
+impl gaiap.wire.Write for Plain {
+    fn write(own: Plain, names: gaiap.Names, mut out: std.bytes.Bytes) { out.push_i64(own.value) }
+}
+
+@derive(Copy)
+struct Pair<A, B> { first: A, second: B }
+
+impl<A: gaiap.wire.Write, B: gaiap.wire.Write> gaiap.wire.Write for Pair<A, B> {
+    fn write(own: Pair<A, B>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('[')
+        own.first.write(names, mut out)
+        out.push_byte(',')
+        own.second.write(names, mut out)
+        out.push_byte(']')
+    }
+}
+
+fn shown<T: gaiap.wire.Write>(own: T) -> std.bytes.Bytes { gaiap.wire.written(own, gaiap.Names.new()) }
+
+fn plain(values: [i64]) -> Vec<Plain> { [Plain { value } for value in values] }
+
+fn number(value: Option<i64>) -> std.bytes.Bytes { shown(value.map({ move value => Plain { value } })) }
+
+fn numbers(values: [i64]) -> std.bytes.Bytes { shown(plain(values)) }

@@ -31,11 +31,10 @@ Lantern, 2 to 9 November 2026.
 
 You can rely on this page. 1,218.45 in credits is missing, and nobody knows why. That is 0.13% of all that
 moved, and up to 1.00% is fine.
-35,728.85 earned this week. Without 87,150.00 that need not come again, 122,878.85 would have been earned. The
-week before is not in the books.
-240,000.00 in the purse, 34,510.40 more than at the start. 120,000.00 is free above your reserve of
-120,000.00.
-5,904,600.00 is what you own at cost, 34,510.40 more than at the start.
+Net income is 35,728.85 this week: revenue 493,545.85 less expenses 457,817.00. Without 87,150.00 that need
+not come again, it would be 122,878.85. The week before is not in the books.
+Cash is 240,000.00, 34,510.40 more than at the start. 120,000.00 is free above your reserve of 120,000.00.
+Assets are 5,904,600.00 at cost, liabilities 0.00. Equity is 5,904,600.00, 34,510.40 more than at the start.
 
 WHAT EACH JOB EARNED
    84,082.35  Exchange   65 haulers     7.97 an hour, 0.94 above the usual hour
@@ -90,16 +89,16 @@ Every number names the entries behind it. What nobody knows is shown as unknown 
 
 ## Try it
 
-You need x86-64-v3 Linux, Python 3.11 with pip, curl, zstd and bubblewrap. [`toolchain/jail.sh`](toolchain/jail.sh) installs bubblewrap on Ubuntu. The first command fetches an [unofficial build of the Rattle compiler](MODEL.md#where-the-compiler-comes-from), which is byte for byte what Anthropic's source gives. Everything runs in a jail without network.
+The program is written in [Blood](https://github.com/anomalyco/blood). You need Linux on x86-64 and curl. [`blood/compiler.sh`](blood/compiler.sh) fetches the pinned compiler and checks its digest. The program itself never opens a connection.
 
 ```sh
-toolchain/tc build
-gaiap() { toolchain/tc run "$@"; }
+export PATH="$PWD/build:$(bash blood/compiler.sh):$PATH"
+mkdir -p build && (cd blood && blood build gaiap_main.main -o ../build/gaiap)
 gaiap book examples/plates/events.ndjson examples/plates/week-2.policy.json > journal.ndjson
 gaiap report journal.ndjson examples/plates/week-2.policy.json --brief
 ```
 
-[Four weeks of plates](examples/plates/README.md) is small enough to follow with a pencil. `toolchain/tc verdict` proves everything and links the checked program in place of the quick one.
+[Four weeks of plates](examples/plates/README.md) is small enough to follow with a pencil.
 
 ## Your own faction
 
@@ -114,10 +113,10 @@ gaiap report journal.ndjson examples/plates/week-2.policy.json --brief
 
 | Yes | No |
 |---|---|
-| The sums hold for every input that fits. That is [proven](MODEL.md), not only tested | That an entry is true. Gaps show only where somebody counts |
+| The rules for shares, pools, turns, prices and seals are [proven](MODEL.md) for every input that fits. The program is tested against them | That an entry is true. Gaps show only where somebody counts |
 | Every example of the standard is run against the program. The same reports are calculated a second time in Python | Prices, plans and advice. They are estimates, stand beside the books and name their source |
 
-[Change it](AGENTS.md) · [Contribute](CONTRIBUTING.md) · [Why the rules are as they are](docs/why.md) · [The engine in Blood](blood)
+[Change it](AGENTS.md) · [Contribute](CONTRIBUTING.md) · [Why the rules are as they are](docs/why.md)
 
 ## License
 
@@ -125,4 +124,4 @@ Copyright © 2026 Eric Fode and GAIAP contributors.
 
 - The standard and documentation are licensed under [CC BY 4.0](LICENSE-CC-BY-4.0). Attribute GAIAP 0.3 to Eric Fode and GAIAP contributors, link to the [source](https://github.com/ericfode/gaiap) and [license](https://creativecommons.org/licenses/by/4.0/) and indicate changes.
 - The programs, proofs, schemas, invented examples, tests and build files are licensed under [MIT](LICENSE-MIT).
-- Public game data and the [field counts](blood/examples/v1/public-fields.json) derived from it are credited to [SpaceMolt (spacemolt.com)](https://spacemolt.com/data) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Public game data and the [invented public files](examples/public) shaped from it are credited to [SpaceMolt (spacemolt.com)](https://spacemolt.com/data) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

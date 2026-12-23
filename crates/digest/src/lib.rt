@@ -2,7 +2,6 @@
 #![total]
 
 pub mod books;
-pub mod crc;
 pub mod draw;
 pub mod record;
 pub mod sha256;

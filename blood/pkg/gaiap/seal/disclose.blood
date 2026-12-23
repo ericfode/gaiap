@@ -1,0 +1,166 @@
+namespace gaiap.seal
+
+pub struct Facing { pub party: str, pub names: bool }
+
+pub struct Wish {
+    pub places: Vec<u64>,
+    pub face: Option<Facing> = .None,
+    pub postings: bool = false,
+    pub cells: Vec<str> = [],
+    pub lines: Vec<str> = [],
+}
+
+pub fn every_line(units: [Group<Group<Group<Post>>>], opened: |Group<Group<Group<Post>>>| -> bool) -> Vec<Vec<u64>> {
+    let out: Vec<Vec<u64>> = []
+    for at in 0..units.len() {
+        if opened(units[at]) { out.append_move([[at, line] for line in 0..units[at].parts.len()]) }
+    }
+    out
+}
+
+pub fn books(units: [Group<Group<Group<Post>>>], move picks: Vec<Vec<u64>>) -> Shelf<Part<Part<Part<Posting>>>> fails { gaiap.Refused } {
+    picks.sort()
+    picks.dedup()
+    shelf(units, picks, 0) { unit, at, picks => part(unit, at, picks, 1) { lines, picks => of_lines(lines, picks)? }? }?
+}
+
+priv fn of_lines(lines: [Group<Group<Post>>], picks: [Vec<u64>]) -> Shelf<Part<Part<Posting>>> fails { gaiap.Refused } {
+    shelf(lines, picks, 1) { line, at, picks => part(line, at, picks, 2) { cells, picks => of_cells(cells, picks)? }? }?
+}
+
+priv fn of_cells(cells: [Group<Post>], picks: [Vec<u64>]) -> Shelf<Part<Posting>> fails { gaiap.Refused } {
+    shelf(cells, picks, 2) { cell, at, picks => part(cell, at, picks, 3) { posts, picks => shelf(posts, picks, 3) { post, at, _ => Posting { at, end: post.end } }? }? }?
+}
+
+priv fn shelf<T: Noded, P>(parts: [T], picks: [Vec<u64>], depth: u64, show: |T, u64, [Vec<u64>]| -> P fails E) -> Shelf<P> fails { gaiap.Refused, E } {
+    let opened: Vec<P> = []
+    let wanted: Vec<u64> = []
+    let from: u64 = 0
+    while from < picks.len() {
+        let at = picks[from][depth]
+        let to = from + picks[from..].partition_point({ pick => pick[depth] == at })
+        opened.push(show(parts[at], at, picks[from..to])?)
+        wanted.push(at)
+        from = to
+    }
+    Shelf { opened, shut: shut(nodes(parts), wanted)? }
+}
+
+priv fn part<T, P>(group: Group<T>, at: u64, picks: [Vec<u64>], depth: u64, below: |[T], [Vec<u64>]| -> Shelf<P> fails E) -> Part<P> fails E {
+    let deeper = picks.partition_point({ pick => pick.len() == depth })
+    let inside: Inside<P> = if deeper == picks.len() { .Shut(group.inner) } else { .Open(below(group.parts, picks[deeper..])?) }
+    Part { at, name: gaiap.wire.Prose { text: group.name.clone() }, parts: group.parts.len(), inside }
+}
+
+priv fn shut(leaves: [Node], wanted: [u64]) -> Vec<Node> fails { gaiap.Refused } { gaps(leaves, wanted) catch { Torn => fail gaiap.refuse(TOO_LARGE) } }
+
+pub fn Made.disclosure(own: Made, j: gaiap.ledger.Journal, head: Head, wish: Wish) -> Disclosure fails { gaiap.Refused } {
+    let picks: Vec<Vec<u64>> = []
+    if wish.postings { for place in wish.places { own.pick_postings(j, head, place, mut picks)? } }
+    for path in wish.cells { own.pick_cell(path, mut picks)? }
+    for path in wish.lines {
+        let (unit, line) = own.line_at(path)?
+        picks.append_move([[unit, line, cell] for cell in 0..own.units[unit].parts[line].parts.len()])
+    }
+    let entries = if wish.face is .Some(facing) { own.faced(j, wish.places, facing) } else { own.whole(j, wish.places) }
+    Disclosure {
+        seal: head.page(),
+        journal: if entries.is_empty() { .None } else { .Some(Entries { entries, shut: shut(own.leaves, wish.places)? }) },
+        books: if picks.is_empty() { .None } else { .Some(books(own.units, picks)?) },
+    }
+}
+
+priv fn Made.whole(own: Made, j: gaiap.ledger.Journal, places: [u64]) -> Vec<Opened> {
+    [.Whole(Whole { at, key: own.keys[at], entry: Whole.Entry { told: j.told(own.entry(j, at)) } }) for at in places]
+}
+
+priv fn Made.faced(own: Made, j: gaiap.ledger.Journal, places: [u64], facing: Facing) -> Vec<Opened> {
+    let dealt: Set<gaiap.Sym> = Set.new()
+    for at in places {
+        let entry = own.entry(j, at)
+        if Form.of(j, entry).deals(facing.party) { dealt.insert(first_of(j, entry)) }
+    }
+    let out: Vec<Opened> = []
+    for at in places {
+        let entry = own.entry(j, at)
+        out.push(.Faced(Form.of(j, entry).faced(own.keys[at], at, facing, !dealt.contains(first_of(j, entry)))))
+    }
+    out
+}
+
+priv fn first_of(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> gaiap.Sym {
+    let (id, corrects) = (entry.id, entry.corrects)
+    while j.find(corrects) is .Some(first) {
+        id = first.id
+        corrects = first.corrects
+    }
+    id
+}
+
+priv fn Form.faced(own: Form, key: Print, at: u64, facing: Facing, fees: bool) -> Faced {
+    let open = own.shows(facing, fees)
+    let slots: Vec<Field> = Vec.with_capacity(own.slots.len())
+    for place in 0..own.slots.len() {
+        let salt = salt(key, place)
+        slots.push(if open[place] { .Open(Field.Open { salt, value: gaiap.wire.Prose { text: own.slots[place].clone() } }) } else { .Shut(field(salt, own.slots[place])) })
+    }
+    Faced { at, moves: own.moves, evidence: own.evidence, slots }
+}
+
+priv fn Made.pick_postings(own: Made, j: gaiap.ledger.Journal, head: Head, place: u64, mut picks: Vec<Vec<u64>>) fails { gaiap.Refused } {
+    let entry = own.entry(j, place)
+    let when = Stage.of(entry.effective, entry.admitted, head.period)
+    for step in 0..entry.moves.len() {
+        for side in std.Variants.values<Side>() {
+            let at = entry.moves[step].cell(side)
+            let unit = named(own.units, j.unit(at))?
+            let line = named(own.units[unit].parts, line(j.code(at), when))?
+            let cells: [Group<Post>] = own.units[unit].parts[line].parts
+            let cell = named(cells, cell_name(j, at))?
+            let end = End { entry: place, step, side }
+            picks.push([unit, line, cell, cells[cell].parts[..].partition_point({ post => post.end < end })])
+        }
+    }
+}
+
+priv fn Made.pick_cell(own: Made, path: str, mut picks: Vec<Vec<u64>>) fails { gaiap.Refused } {
+    let path = path_of(path, "$path: a cell is unit|account|place|item|lot|purpose|actor|party")?
+    let unit = named(own.units, path.before)?
+    let found = false
+    for line in 0..own.units[unit].parts.len() {
+        let cell = named(own.units[unit].parts[line].parts, path.after) catch { gaiap.Refused { .. } => continue }
+        picks.push([unit, line, cell])
+        found = true
+    }
+    gaiap.require(found, "The sealed books hold no ${path.before}|${path.after}")?
+}
+
+pub fn Made.line_at(own: Made, path: str) -> (u64, u64) fails { gaiap.Refused } {
+    let path = path_of(path, "$path: a line is unit|element/line")?
+    let unit = named(own.units, path.before)?
+    (unit, named(own.units[unit].parts, path.after)?)
+}
+
+priv fn path_of(path: str, why: str) -> std.text.Pair fails { gaiap.Refused } { path.split_once("|") catch { NotFound => fail gaiap.refuse(why) } }
+
+priv fn named<T>(groups: [Group<T>], name: view str) -> u64 fails { gaiap.Refused } {
+    let at = groups.partition_point({ group => group.name < name })
+    if at == groups.len() || groups[at].name != name { fail gaiap.refuse("The sealed books hold no $name") }
+    at
+}
+
+pub fn holders(line: Group<Group<Post>>, numbers: [u64]) -> Vec<u64> fails { std.Overflow } {
+    let out: Vec<u64> = []
+    let from = gaiap.value.NOTHING
+    let next: u64 = 0
+    for cell in line.parts {
+        for post in cell.parts {
+            from = from.plus(post.node.sums.moved()?)?
+            while next < numbers.len() && gaiap.value.wide(numbers[next]) < from {
+                out.push(post.end.entry)
+                next += 1
+            }
+        }
+    }
+    out
+}

@@ -485,14 +485,14 @@ def total(section, name, column="amount", item=None):
 @drawn("| Position, cr |")
 def position():
     both = lambda name, item=None: [total("position", name, side, item) for side in ("opening", "closing")]
-    return {"Credits": both("cash"), "Haulers": both("plant", "hauler"), "Smelter": both("plant", "smelter"), "Owned": both("asset"), "Owed": both("liability"),
-            "Unexplained: found, missing": both("unidentified") * 2, "Net assets": [total("equity", "opening"), total("equity", "closing")]}
+    return {"Credits": both("cash"), "Haulers": both("plant", "hauler"), "Smelter": both("plant", "smelter"), "Assets": both("asset"), "Liabilities": both("liability"),
+            "Unexplained: found, missing": both("unidentified") * 2, "Equity": [total("equity", "opening"), total("equity", "closing")]}
 
 
 @drawn("| Performance, cr |")
 def performance():
-    return {"Sales": [total("performance", "sales")], "Cost of sales": [-total("performance", "cost-of-sales")], "Losses": [total("performance", "casualties")],
-            "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Of it, what does not repeat": [Fraction(CLOSED["result"]["once"]) / 100]}
+    return {"Revenue": [total("performance", "revenue")], "Cost of sales": [-total("performance", "cost-of-sales")], "Losses": [total("performance", "casualties")],
+            "Net income": [Fraction(CLOSED["result"]["net"]) / 100], "Of it, what does not repeat": [Fraction(CLOSED["result"]["once"]) / 100]}
 
 
 @drawn("| Cash, cr |")
@@ -512,8 +512,8 @@ def goods():
 
 @drawn("| Week 1 | cr |")
 def earned_and_kept():
-    return {"100 plates sold at 12.00": [total("performance", "sales")], "What they had cost: fuel 400, smelter 100": [-total("performance", "expense")],
-            "Result": [Fraction(CLOSED["result"]["net"]) / 100], "Paid for one more hauler": [total("cash", "investing")], "More in the purse": purse()["Change of the purse"]}
+    return {"Revenue: 100 plates at 12.00": [total("performance", "revenue")], "Expenses: fuel 400, smelter 100": [-total("performance", "expense")],
+            "Net income": [Fraction(CLOSED["result"]["net"]) / 100], "Paid for one more hauler": [total("cash", "investing")], "More in the purse": purse()["Change of the purse"]}
 
 
 def went(side, item, job=None):
@@ -522,7 +522,7 @@ def went(side, item, job=None):
 
 @drawn("| Section | You ask |")
 def ten_answers():
-    return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [went("in", "plate"), went("out", "hauler"), went("out", "fuel"), went("out", None)],
+    return {"`trust`": [], "`result`": money(REPORT["result"], "netIncome"), "`went`": [went("in", "plate"), went("out", "hauler"), went("out", "fuel"), went("out", None)],
             "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [each / int(row["units"]) for row in REPORT["crafts"]["rows"] for each in money(row, "adds")],
             "`stock`": [], "`stuck`": [Fraction(REPORT["stuck"]["ships"]["rows"][0]["hoursMs"]) / HOUR], "`levers`": money(REPORT["levers"]["rows"][0], "adds"),
             "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
@@ -543,7 +543,7 @@ def one_bid(last, once):
 
 @told("**Do:** Ask what of it repeats")
 def free_to_spend(*shown):
-    same(money(REPORT["result"]["credits"], "end", "reserve", "free"), [*shown])
+    same(money(REPORT["result"]["cash"], "end", "reserve", "free"), [*shown])
 
 
 @drawn("| Missing, found |")

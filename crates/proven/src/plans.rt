@@ -1,0 +1,24 @@
+use value::plan::{Need, Proof, Source, accept};
+use wire::{J, R};
+use crate::read::{maybe, naturals, whole, wides};
+
+pub fn answer(name: &str, args: &[J]) -> R<Option<J>> {
+    if name != "accept" || args.len() != 7 { return Ok(None); }
+    let mut sources = Vec::new();
+    for row in args[0].list()? { sources.push(source(row.list()?)?); }
+    let proof = Proof { runs: wides(&args[4])?, prices: wides(&args[5])?, scarce: wides(&args[6])? };
+    let told = accept(&sources, whole(&args[1])? as usize, whole(&args[2])? as usize, whole(&args[3])?, &proof);
+    Ok(Some(maybe(told.map(|it| naturals(vec![it.amount, it.units])))))
+}
+
+fn source(row: &[J]) -> R<Source> {
+    if row.len() != 5 { return Err("A source is a good, what it gives, its cost, its most and its needs".to_string()); }
+    let mut needs = Vec::new();
+    for need in row[4].list()? {
+        let need = need.list()?;
+        if need.len() != 2 { return Err("A need is a good and its units".to_string()); }
+        needs.push(Need { good: whole(&need[0])? as usize, units: whole(&need[1])? });
+    }
+    let most = if row[3].is_null() { None } else { Some(whole(&row[3])?) };
+    Ok(Source { good: whole(&row[0])? as usize, gives: whole(&row[1])?, costs: whole(&row[2])?, most, needs })
+}

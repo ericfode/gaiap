@@ -1,197 +1,223 @@
 namespace gaiap.book
 
-pub fn Books.open(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    let from = b.money("equity:opening", gaiap.ledger.NOWHERE)?
-    for side in b.sides(d.balances, .None)? {
+pub fn Books.open(mut b: Books, a: Act, d: Open) fails { gaiap.Refused, Waits } {
+    let from = b.credits(.EquityOpening, gaiap.ledger.NOWHERE)?
+    for side in b.sides(a, d.balances, .None)? {
         if b.j.element(side.cell) == .Asset { b.step(side.amount, from, side.cell, side.basis)? } else { b.step(side.amount, side.cell, from, side.basis)? }
     }
-    b.dues(d.balances)?
-    for g in d.things {
-        let pool = b.come(g, .None)?
-        let units = g.units ?? 0
-        b.step(g.amount ?? 0, from, pool.cost, b.basis)?
-        b.arrive(pool, "in:opening", b.fill(g.own), units, if g.amount.is_none() { units } else { 0 })?
+    b.dues(a, d.balances)?
+    for old in d.things.all() {
+        let pool = b.come(a, old.thing, .None)?
+        let units = old.thing.count()
+        b.step(old.worth() ?? 0, from, pool.cost, a.basis)?
+        b.arrive(pool, .InOpening, a.fill(old.thing.at), units, if old.worth().is_none() { units } else { 0 }, a.basis)?
     }
-    let amounts = share(shares(d.into), .None)?
-    for at in 0..d.into.len() { b.step(amounts[at], from, b.aim(d.into[at], gaiap.ledger.NONE)?.cell, b.basis)? }
+    let amounts = share(costs(d.into), .None)?
+    for at in 0..d.into.len() { b.step(amounts[at], from, b.aim(a, d.into[at], gaiap.NONE)?.cell, a.basis)? }
 }
 
-pub fn Books.come(mut b: Books, g: Thing, to: Option<Hold>) -> Pool fails { gaiap.Refused } {
-    if g.asset { b.install(g, to)? } else { b.pool(b.held(g.own, to), g.item)? }
+pub fn Books.come(mut b: Books, a: Act, thing: Thing, to: Option<Named>) -> Pool fails { gaiap.Refused, Waits } {
+    if thing.is_asset() { b.install(a, thing, to)? } else { b.pool(a.held(thing.at, to), thing.at.item)? }
 }
 
-pub fn Books.lift(mut b: Books, g: Thing, from: Option<Hold>) -> Vec<(Pool, Load)> fails { gaiap.Refused } {
-    if g.asset { return b.strip(b.fill(g.own).lot)? }
-    let hold = b.there(g.own, g.item, from)?
-    let pool = b.pool(hold, g.item)?
-    [(pool, b.take(pool, g.units ?? 0)?)]
+pub fn Books.lift(mut b: Books, a: Act, thing: Thing, from: Option<Named>) -> Vec<(Pool, Load)> fails { gaiap.Refused, Waits } {
+    if thing.is_asset() { return b.strip(a, a.asset(thing)?)? }
+    let pool = b.pool(b.there(a, thing.at, from)?, thing.at.item)?
+    [(pool, b.take(a, pool, thing.count())?)]
 }
 
-pub fn Books.gain(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let how = b.text(e.deed.word).to_owned()
-    let source = if how == "contributed" { "in:given" } else { "in:$how" }
-    for g in e.deed.things {
-        let pool = b.come(g, e.deed.to)?
-        let (units, at) = (g.units ?? 0, b.fill(g.own))
-        b.step(g.amount ?? 0, b.money("equity:contributed", at)?, pool.cost, b.basis)?
-        b.arrive(pool, source, at, units, if g.blank { units } else { 0 })?
+pub fn Books.gain(mut b: Books, a: Act, d: Gain) fails { gaiap.Refused, Waits } {
+    for old in d.things.all() {
+        let pool = b.come(a, old.thing, d.to)?
+        let (units, at) = (old.thing.count(), a.fill(old.thing.at))
+        b.step(old.worth() ?? 0, b.credits(.EquityContributed, at)?, pool.cost, a.basis)?
+        b.arrive(pool, d.how.source(), at, units, if old.amount == .Clear { units } else { 0 }, a.basis)?
     }
 }
 
-pub fn Books.buy(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    b.outside()?
-    let extra: i64 = 0
-    for part in share(shares(d.charges), .None)? { extra += part }
-    let from: Vec<Side> = []
-    let doubt = Doubt { blank: 0, units: 1 }
-    for g in d.give {
-        for (pool, load) in b.lift(g, .None)? {
-            for side in from {
-                if side.cell == pool.cost { fail gaiap.refuse("Name the ${b.text(pool.item)} you give once") }
-            }
-            from.push(Side { cell: pool.cost, amount: load.cost, basis: .Allocated })
-            doubt = worst(doubt, Doubt { blank: load.blank, units: load.units })
-            b.out(pool, load, "out:sold", b.fill(g.own))?
-        }
-    }
-    let given = worth_of(from)?
-    let prices = share(takers(d.things, [], false), bill(d, given, extra)?)?
-    let extras = gaiap.tally.split(extra, prices) ?? share(takers(d.things, [], true), .Some(extra))?
+struct Given { sides: Vec<Side>, doubt: Doubt }
+
+pub fn Books.buy(mut b: Books, a: Act, d: Buy) fails { gaiap.Refused, Waits } {
+    b.outside(a)?
+    let extra = all(share(costs(d.charges), .None)?)?
+    let given = b.give(a, d.give)?
+    let worth = worth_of(given.sides)?
+    let things = d.things.all()
+    let prices = share(alike(things, []), bill(d, worth, extra)?)?
+    let extras = gaiap.tally.split(extra, prices) ?? share(mixed(things, []), .Some(extra))?
     let to: Vec<Side> = []
     let pools: Vec<Pool> = []
-    for at in 0..d.things.len() {
-        let pool = b.come(d.things[at], d.to)?
-        to.push(Side { cell: pool.cost, amount: prices[at], basis: b.basis })
-        to.push(Side { cell: pool.cost, amount: extras[at], basis: if prices.len() > 1 { .Allocated } else { b.basis } })
+    for at in 0..things.len() {
+        let pool = b.come(a, things[at].thing, d.to)?
+        to.push(Side { cell: pool.cost, amount: prices[at], basis: a.basis })
+        to.push(Side { cell: pool.cost, amount: extras[at], basis: if prices.len() > 1 { .Allocated } else { a.basis } })
         pools.push(pool)
     }
-    to.append_copy(b.sides(d.back, .None)?)
-    let paid = std.num.max(worth_of(to)? - given, 0)
-    from.append_copy(b.sides(d.by, .Some(paid))?)
-    b.balance(mut from, mut to)?
+    to.append_copy(b.sides(a, d.back, .None)?)
+    let paid = std.num.max(worth_of(to)? - worth, 0)
+    let from = given.sides.clone()
+    from.append_copy(b.sides(a, d.by, .Some(paid))?)
+    b.balance(a, mut from, mut to)?
     for at in 0..pools.len() {
-        let units = d.things[at].units ?? 0
-        b.arrive(pools[at], "in:bought", b.fill(d.things[at].own), units, bare(units, doubt))?
+        let units = things[at].thing.count()
+        b.arrive(pools[at], .InBought, a.fill(things[at].thing.at), units, given.doubt.bare(units), a.basis)?
     }
-    b.lower("memo:committed", paid)?
-    b.dues(d.by)?
-    b.dues(d.back)?
+    b.lower(a, .MemoCommitted, paid)?
+    b.dues(a, d.by)?
+    b.dues(a, d.back)?
 }
 
-priv fn bill(d: Deed, given: i64, extra: i64) -> Option<i64> fails { gaiap.Refused } {
-    let stated = if d.total.is_some() { d.total } else { total(d.by) }
+priv fn Books.give(mut b: Books, a: Act, things: [Thing]) -> Given fails { gaiap.Refused, Waits } {
+    let out = Given { sides: [], doubt: Doubt { blank: 0, units: 1 } }
+    for thing in things {
+        for (pool, load) in b.lift(a, thing, .None)? {
+            if out.sides.any({ side => side.cell == pool.cost }) { fail gaiap.refuse("Name the ${b.text(pool.item)} you give once") }
+            out.sides.push(Side { cell: pool.cost, amount: load.cost, basis: .Allocated })
+            out.doubt = out.doubt.worse(Doubt { blank: load.blank, units: load.units })
+            b.out(pool, load, gaiap.ledger.Code.OutSold.plain(), a.fill(thing.at), a.basis)?
+        }
+    }
+    out
+}
+
+priv fn bill(d: Buy, given: i64, extra: i64) -> Option<i64> fails { gaiap.Refused } {
+    let paid = total(sums(d.by))?
+    let stated = if d.total.is_some() { d.total } else { paid }
     if stated.is_none() && !(d.by.is_empty() && !d.give.is_empty()) { return .None }
-    let left = gaiap.tally.sum(given, stated ?? 0)? - (total(d.back) ?? 0) - extra
+    let left = gaiap.tally.sum(given, stated ?? 0)? - (total(sums(d.back))? ?? 0) - extra
     gaiap.require(left >= 0, "More comes back than was given. Tell it as a sale and a purchase")?
     .Some(left)
 }
 
-pub fn worst(one: Doubt, other: Doubt) -> Doubt {
-    let mine = std.u64.mul_wide(one.blank.to_u64(), other.units.to_u64())
-    let theirs = std.u64.mul_wide(other.blank.to_u64(), one.units.to_u64())
-    if theirs.hi > mine.hi || theirs.hi == mine.hi && theirs.lo > mine.lo { other } else { one }
+pub fn Doubt.worse(own: Doubt, other: Doubt) -> Doubt {
+    let mine = std.u64.mul_wide(own.blank.to_u64(), other.units.to_u64())
+    let theirs = std.u64.mul_wide(other.blank.to_u64(), own.units.to_u64())
+    if (theirs.hi, theirs.lo) > (mine.hi, mine.lo) { other } else { own }
 }
 
-pub fn bare(units: i64, doubt: Doubt) -> i64 {
-    if doubt.blank == 0 || units == 0 { return 0 }
-    let whole = std.u64.mul_wide(units.to_u64(), doubt.blank.to_u64())
-    let (part, left) = std.u64.div_rem_wide(whole, doubt.units.to_u64()) catch { std.DivByZero | std.Overflow => return units }
+pub fn Doubt.bare(own: Doubt, units: i64) -> i64 {
+    if own.blank == 0 || units == 0 { return 0 }
+    let whole = std.u64.mul_wide(units.to_u64(), own.blank.to_u64())
+    let (part, left) = std.u64.div_rem_wide(whole, own.units.to_u64()) catch { std.DivByZero | std.Overflow => return units }
     if left == 0 { part.to_i64() } else { part.to_i64() + 1 }
 }
 
-pub fn Books.sell(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    b.outside()?
-    let parts = takers(d.things, d.services, false)
-    let prices = share(parts, if d.total.is_some() { d.total } else { total(d.by) })?
-    let gross: i64 = 0
-    for price in prices { gross += price }
-    let to = b.sides(d.by, .Some(gross))?
+pub fn Books.sell(mut b: Books, a: Act, d: Sell) fails { gaiap.Refused, Waits } {
+    let things = d.things.all()
+    let services = [Taker { amount: one.amount, weight: one.weight } for one in d.services]
+    let parts = alike(things, services)
+    let paid = total(sums(d.by))?
+    let prices = share(parts, if d.total.is_some() { d.total } else { paid })?
+    let bases: Vec<gaiap.ledger.Basis> = [if part.amount.is_none() && parts.len() > 1 { .Allocated } else { a.basis } for part in parts]
+    b.outside(a)?
+    let gross = all(prices)?
+    let to = b.sides(a, d.by, .Some(gross))?
     let purse = to[0].cell
-    for at in 0..parts.len() {
-        let basis = if parts[at].amount.is_none() && parts.len() > 1 { gaiap.ledger.Basis.Allocated } else { b.basis }
-        if at < d.things.len() && d.things[at].asset {
-            b.dispose(d.things[at], prices[at], basis, mut to)?
-            continue
-        }
-        let line = at - std.num.min(d.things.len(), at)
-        let cell = if at < d.things.len() {
-            b.money("revenue:goods", b.fill(d.things[at].own))?
-        } else {
-            b.money(b.text(d.services[line].account).to_owned(), b.fill(d.services[line].own))?
-        }
-        let from = [Side { cell, amount: prices[at], basis }].to_vec()
-        b.pair(mut from, mut to)?
+    for at in 0..things.len() {
+        let thing = things[at].thing
+        if thing.is_asset() { b.dispose(a, thing, prices[at], bases[at], mut to)? } else { b.receive(a, gaiap.ledger.Code.RevenueGoods.plain(), thing.at, prices[at], bases[at], mut to)? }
     }
-    let charges = share(shares(d.charges), .None)?
-    for at in 0..charges.len() { b.step(charges[at], purse, b.aim(d.charges[at], gaiap.ledger.NONE)?.cell, b.basis)? }
-    for g in d.things {
-        if g.asset { continue }
-        let at = b.fill(g.own)
-        let cost = b.money("expense:goods", at)?
-        for (pool, load) in b.lift(g, d.from)? { b.leave(pool, load, cost, "out:sold", at)? }
+    b.serve(a, d.services, prices[things.len()..], bases[things.len()..], mut to)?
+    b.charge(a, d.charges, purse)?
+    for offer in things {
+        if offer.thing.is_asset() { continue }
+        let at = a.fill(offer.thing.at)
+        let cost = b.credits(.ExpenseGoods, at)?
+        for (pool, load) in b.lift(a, offer.thing, d.from)? { b.leave(a, pool, load, cost, gaiap.ledger.Code.OutSold.plain(), at)? }
     }
-    b.lower("memo:promised", gross)?
-    b.dues(d.by)?
+    b.lower(a, .MemoPromised, gross)?
+    b.dues(a, d.by)?
 }
 
-priv fn Books.dispose(mut b: Books, g: Thing, price: i64, basis: gaiap.ledger.Basis, mut to: Vec<Side>) fails { gaiap.Refused } {
-    let own = b.fill(g.own)
-    let item = if b.lot(own.lot) is .Some(lot) { lot.at.item } else { gaiap.ledger.NONE }
-    let at = gaiap.ledger.Dims { item, ..own }
+pub fn Books.earn(mut b: Books, a: Act, d: Earn) fails { gaiap.Refused, Waits } {
+    let parts = [Taker { amount: one.amount, weight: one.weight } for one in d.services]
+    let paid = total(sums(d.by))?
+    let prices = share(parts, if d.total.is_some() { d.total } else { paid })?
+    let bases = [if part.amount.is_none() && parts.len() > 1 { gaiap.ledger.Basis.Allocated } else { a.basis } for part in parts]
+    b.outside(a)?
+    let gross = all(prices)?
+    let to = b.sides(a, d.by, .Some(gross))?
+    let purse = to[0].cell
+    b.serve(a, d.services, prices, bases, mut to)?
+    b.charge(a, d.charges, purse)?
+    b.lower(a, .MemoPromised, gross)?
+    b.dues(a, d.by)?
+}
+
+priv fn Books.serve(mut b: Books, a: Act, services: [Service], prices: [i64], bases: [gaiap.ledger.Basis], mut to: Vec<Side>) fails { gaiap.Refused } {
+    for at in 0..services.len() { b.receive(a, services[at].served.account, services[at].at, prices[at], bases[at], mut to)? }
+}
+
+priv fn Books.receive(mut b: Books, a: Act, account: gaiap.ledger.Account, own: gaiap.ledger.Dims, price: i64, basis: gaiap.ledger.Basis, mut to: Vec<Side>) fails { gaiap.Refused } {
+    let from = [Side { cell: b.money(account, a.fill(own))?, amount: price, basis }].to_vec()
+    b.pair(a, mut from, mut to)?
+}
+
+priv fn Books.charge(mut b: Books, a: Act, given: [Cost], purse: u32) fails { gaiap.Refused, Waits } {
+    let charges = share(costs(given), .None)?
+    for at in 0..charges.len() { b.step(charges[at], purse, b.aim(a, given[at], gaiap.NONE)?.cell, a.basis)? }
+}
+
+priv fn Books.dispose(mut b: Books, a: Act, thing: Thing, price: i64, basis: gaiap.ledger.Basis, mut to: Vec<Side>) fails { gaiap.Refused, Waits } {
+    let id = a.asset(thing)?
+    let item = if b.lot(id) is .Some(lot) { lot.at.item } else { gaiap.NONE }
+    let at = gaiap.ledger.Dims { item, ..a.fill(thing.at) }
     let from: Vec<Side> = []
-    for (pool, load) in b.lift(g, .None)? {
+    for (pool, load) in b.strip(a, id)? {
         from.push(Side { cell: pool.cost, amount: load.cost, basis: .Allocated })
-        b.out(pool, load, "out:sold", at)?
+        b.out(pool, load, gaiap.ledger.Code.OutSold.plain(), at, a.basis)?
     }
     let cost = worth_of(from)?
-    let gain = b.money("revenue:gain", at)?
-    let loss = b.money("expense:impairment:disposal", at)?
+    let gain = b.credits(.RevenueGain, at)?
+    let loss = b.money(gaiap.ledger.Code.ExpenseImpairment.of(b.marks.disposal), at)?
     from.push(Side { cell: gain, amount: std.num.max(price - cost, 0), basis })
     let less = [Side { cell: loss, amount: std.num.max(cost - price, 0), basis }].to_vec()
-    b.pair(mut from, mut less)?
-    b.pair(mut from, mut to)?
+    b.pair(a, mut from, mut less)?
+    b.pair(a, mut from, mut to)?
 }
 
-priv fn Books.outside(b: Books) fails { gaiap.Refused } {
-    if b.group.contains(b.at.party) { fail gaiap.refuse("${b.text(b.at.party)} belongs to ${b.j.entity}. Tell it as a move") }
+priv fn Books.outside(b: Books, a: Act) fails { gaiap.Refused } {
+    if b.group.contains(a.at.party) { fail gaiap.refuse("${b.text(a.at.party)} belongs to ${b.j.entity}. Tell it as a move") }
 }
 
-pub fn Books.shift_goods(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    for g in d.things {
-        if g.asset {
-            let place = if d.to is .Some(to) { to.place } else { b.at.place }
-            if place.is_none() { fail gaiap.refuse("Say in to where ${b.text(g.own.lot)} goes") }
-            b.berth(b.fill(g.own).lot, place)?
-            continue
+pub fn Books.shift_goods(mut b: Books, a: Act, d: Move) fails { gaiap.Refused, Waits } {
+    let to = if d.to is .Some(named) { named.hold } else { Hold { place: a.at.place } }
+    for thing in d.things.plant {
+        if to.place.is_none() { fail gaiap.refuse("Say in to where ${b.text(a.asset(thing)?)} goes") }
+        b.berth(a, a.asset(thing)?, to.place)?
+    }
+    for thing in d.things.goods {
+        let from = b.there(a, thing.at, d.from)?
+        match (b.is_guest(from), b.is_guest(to)) {
+            (false, false) => b.carry(a, b.pool(from, thing.at.item)?, b.pool(to, thing.at.item)?, thing.count())?,
+            (gives, takes) => {
+                if gives { b.hand_back(a, thing, from.lot)? } else { let _ = b.pool(from, thing.at.item)? }
+                if takes { b.entrust(a, thing, to.lot)? } else { let _ = b.pool(to, thing.at.item)? }
+            }
         }
-        let units = g.units ?? 0
-        let from = b.there(g.own, g.item, d.from)?
-        let to = d.to ?? Hold { place: b.at.place, lot: gaiap.ledger.NONE }
-        let ours: Vec<Pool> = []
-        if b.guest(from) { b.entrust(g.item, units, from.lot, false)? } else { ours.push(b.pool(from, g.item)?) }
-        if b.guest(to) { b.entrust(g.item, units, to.lot, true)? } else { ours.push(b.pool(to, g.item)?) }
-        if ours.len() == 2 { b.carry(ours[0], ours[1], units)? }
     }
-    for line in d.cash {
-        let from = b.till(line.own, d.from)?
-        let to = b.till(gaiap.ledger.NOWHERE, d.to)?
-        gaiap.require(from != to, "A move needs two different holdings")?
-        b.step(line.amount ?? 0, from, to, b.basis)?
+    for till in d.cash {
+        let from = b.till(a, till.at, d.from)?
+        let into = b.till(a, Hold {}, d.to)?
+        gaiap.require(from != into, "A move needs two different holdings")?
+        b.step(till.amount, from, into, a.basis)?
     }
 }
 
-pub fn Books.entrust(mut b: Books, item: gaiap.ledger.Sym, units: i64, id: gaiap.ledger.Sym, comes: bool) fails { gaiap.Refused } {
+pub fn Books.entrust(mut b: Books, a: Act, thing: Thing, id: gaiap.Sym) fails { gaiap.Refused, Waits } {
+    let (here, owner) = b.kept_for_others(thing, id)?
+    b.step(thing.count(), owner, here, a.basis)?
+}
+
+pub fn Books.hand_back(mut b: Books, a: Act, thing: Thing, id: gaiap.Sym) fails { gaiap.Refused, Waits } {
+    let (here, owner) = b.kept_for_others(thing, id)?
+    let (has, units) = (b.has(here), thing.count())
+    if has < units { fail gaiap.refuse("${b.text(id)} holds $has ${b.text(thing.at.item)} of others, not $units") }
+    b.step(units, here, owner, a.basis)?
+}
+
+priv fn Books.kept_for_others(mut b: Books, thing: Thing, id: gaiap.Sym) -> (u32, u32) fails { gaiap.Refused, Waits } {
     let lot = b.live(id)?
-    let unit = b.units(item).0
     let at = gaiap.ledger.Dims { lot: id, ..lot.at }
-    let owner = b.cell(unit, "custody:owner", at)?
-    let here = b.cell(unit, "held:custody", at)?
-    if comes { return b.step(units, owner, here, b.basis)? }
-    let has = b.has(here)
-    if has < units { fail gaiap.refuse("${b.text(id)} holds $has ${b.text(item)} of others, not $units") }
-    b.step(units, here, owner, b.basis)?
+    (b.cell(.Item(thing.at.item), gaiap.ledger.Code.HeldCustody.plain(), at)?, b.cell(.Item(thing.at.item), gaiap.ledger.Code.CustodyOwner.plain(), at)?)
 }

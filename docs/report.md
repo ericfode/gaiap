@@ -17,7 +17,7 @@ flowchart LR
 |---|---|
 | `gaiap book EVENTS.ndjson POLICY.json > JOURNAL.ndjson` | The journal, from [events](events.md) that you write or that [`gaiap import`](ecdysis.md) makes out of a game |
 | `gaiap report JOURNAL.ndjson POLICY.json --brief` | Text of at most 80 lines, for a person in a terminal and for an agent at the start of its turn |
-| `gaiap report JOURNAL.ndjson POLICY.json` | The same and more as data, [`gaiap-report/1`](formats.md#gaiap-report1) |
+| `gaiap report JOURNAL.ndjson POLICY.json` | The same and more as data, [`gaiap-report/2`](formats.md#gaiap-report2) |
 | `--rows N`, `--rows all` | Lists of N rows. Without it, 25. What a list leaves out is always summed. `went` always stops at 20 arrows a side, and `wheel` at 25 rows |
 
 ## One week of Lantern
@@ -28,9 +28,10 @@ Two haulers. One mines ore, one carries plates to Vega. The numbers come from [f
 Lantern, 2 to 9 November 2026.
 
 You can rely on this page. Everything was counted, and nothing went missing.
-700.00 earned this week. All of it can come again. The week before is not in the books.
-2,000.00 in the purse, as much as at the start. Nothing is free above your reserve of 2,000.00.
-6,100.00 is what you own at cost, 700.00 more than at the start.
+Net income is 700.00 this week: revenue 1,200.00 less expenses 500.00. All of it can come again. The week
+before is not in the books.
+Cash is 2,000.00, as much as at the start. Nothing is free above your reserve of 2,000.00.
+Assets are 6,100.00 at cost, liabilities 0.00. Equity is 6,100.00, 700.00 more than at the start.
 
 WHERE THE CREDITS WENT
   1,200.00 came in for plates.
@@ -86,7 +87,7 @@ flowchart LR
 
 | The page says | Because |
 |---|---|
-| 700.00 earned | 1,200 − 400 fuel − 100 fees. The new hauler is no cost. It is still there |
+| Net income is 700.00 | Revenue is 1,200. Expenses are 400 for fuel and 100 for fees. The new hauler is no expense. It is an asset, because it is still there |
 | 400.00, 200.00 and 100.00 | At Foundry ore costs 2.00 and plates cost 6.00. At these prices one job hands its goods to the next |
 | 7.50 is the usual hour | Two haulers earned 600 in 80 hours |
 | Crafting added 140.00 | At Foundry plates bring 5.60 and ore brings 1.60, both a fifth below what others paid. 560 − 320 − 100 fees |
@@ -145,9 +146,11 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `trust` | `status` `share` `limit` | `sound` if the gaps are at most `limit`, else `unsure`, here and on every part. Parts of 10,000 |
 | | `gaps` `moved` `credits` `goods` `unknown` | `share` = `gaps` ÷ all that `moved`. Credits and goods `found` and `missing`, never set against each other. `unknown`: gaps without a known worth |
 | | `counted` `failing` | For `what`: what the `books` say, how much of it was `counted` near the end, from `firstMs` to `lastMs`. Rules of the books that do not hold |
-| `result` | `result` `before` `more` | `repeats` + `once`, what need not come again. As long a time `before` this one, `null` if it is not in the books, and the difference |
-| | `credits` | `start` + `received` − `paid` + `unexplained` = `end`. Less `setAside` and `reserve` = `free` |
-| | `owns` | At cost: `start` + `result` + `owners` + `unexplained` = `end`. `owners`: what they put in less what they got |
+| `result` | `revenue` `expenses` | What the period earned, and what that cost with all losses |
+| | `netIncome` `before` `more` | `revenue` − `expenses` = `repeats` + `once`, what need not come again. As long a time `before` this one, `null` if it is not in the books, and the difference |
+| | `cash` | `start` + `received` − `paid` + `unexplained` = `end`. Less `setAside` and `reserve` = `free` |
+| | `assets` `liabilities` | What the faction owns at the end, at cost, and what it owes |
+| | `equity` | `assets` − `liabilities`: `start` + `netIncome` + `contributions` + `unexplained` = `end`. `contributions`: what owners and members put in less what they took out |
 | | `stock` | What all goods `cost`, what they would bring, and the cost of those whose price is `unknown` |
 | `went` | `credits` | `in`: from a `source` to a `job`. `out`: from a `job` to a `use`. With `item`, `amount` and the `count` of entries |
 | | `goods` | The five largest, in units: `start` + `in` = `out` + `end`, and what went `between` two jobs, `from` and `to` |
@@ -177,7 +180,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |
 | | `needs` `after` `shares` `evidence` | Credits that go out first, also for goods that a moved ship no longer brings. Ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
-| | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `result` that this period would have had |
+| | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `netIncome` that this period would have had |
 | `wheel` | `turns` `loops` `target` `lots` | The last eight turns of [`gaiap-wheel/1`](formats.md#gaiap-wheel1) |
 | `ask` | `says` `worth` `sinceMs` `whom` | What to find out, the largest amount first |
 | `checks` | `says` `left` `right` | Sums that must be equal. If one is not, there is an error and no page |

@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import unittest
 
+import source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 STANDARD, WHY, MODEL = ROOT / "STANDARD.md", ROOT / "docs/why.md", ROOT / "MODEL.md"
@@ -144,16 +146,16 @@ def dead_links(path, text):
     return wrong
 
 
-def chart_differs(text, source):
+def chart_differs(text):
     annex = text.split("## Annex B")[1].split("## Annex C")[0]
     shown = re.findall(r"(?m)\| `([a-z]+:[a-z]+)` \| [^|]+(?= \|)", annex)
-    known = re.findall(r'(?:row|contra|once)\("([a-z]+:[a-z]+)"', source)
+    known = [row.code for row in source.chart()]
     return sorted(set(shown) ^ set(known)) + sorted({code for code in shown if shown.count(code) > 1})
 
 
-def unknown_events(text, source):
+def unknown_events(text):
     annex = text.split("## Annex A")[1].split("## Annex B")[0]
-    known = {"give", *re.findall(r'(?:kind|about|shell_of)\("([a-z]+)"', source)}
+    known = {"give", *(kind.name for kind in source.kinds()), *source.shells()}
     return sorted({word for _, _, *rows in tables(annex) for row in rows for word in re.findall(r"`([a-z]+)`", row[1])} - known)
 
 
@@ -171,7 +173,6 @@ def broken_pictures(text):
 
 
 TEXT = STANDARD.read_text()
-CHART, WORDS = [(ROOT / "crates" / source).read_text() for source in ("ledger/src/chart.rt", "book/src/words.rt")]
 
 
 class Form(unittest.TestCase):
@@ -195,7 +196,7 @@ class Form(unittest.TestCase):
             self.assertEqual(dead_links(page, page.read_text()), [], page.name)
 
     def test_chart_and_events(self):
-        self.assertEqual(chart_differs(TEXT, CHART) + unknown_events(TEXT, WORDS), [])
+        self.assertEqual(chart_differs(TEXT) + unknown_events(TEXT), [])
 
 
 MISTAKES = [
@@ -206,8 +207,8 @@ MISTAKES = [
     (misnumbered, "**806**", "**803**"),
     (lambda text: dead_links(STANDARD, text), "(#annex-a--finder)", "(#annex-a--finders)"),
     (lambda text: dead_links(STANDARD, text), "(docs/why.md)", "(docs/whys.md)"),
-    (lambda text: "asset:lend" in chart_differs(text, CHART), "`asset:lent`", "`asset:lend`"),
-    (lambda text: "borrow" in unknown_events(text, WORDS), "| `impair` |", "| `borrow` |"),
+    (lambda text: "asset:lend" in chart_differs(text), "`asset:lent`", "`asset:lend`"),
+    (lambda text: "borrow" in unknown_events(text), "| `impair` |", "| `borrow` |"),
     (oversized, "## Running a faction by it\n", "## Running a faction by it\n" + "word " * 1000),
     (long_winded, "## Ten rules\n", "## Ten rules\n\n" + "word " * 101),
     (long_winded, "## Ten rules\n", "## Ten rules\n\nA dash \u2014 here\n"),

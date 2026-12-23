@@ -1,5 +1,9 @@
 namespace gaiap.value
 
+@derive(Eq)
+pub enum Ends { Bid, Credits, Price, Need, Most(str), Ask(Good) }
+
+@derive(gaiap.wire.Write)
 pub struct Opening {
     pub item: str,
     pub place: str,
@@ -8,12 +12,25 @@ pub struct Opening {
     pub units: i64,
     pub chain: Vec<Use>,
     pub first: i64,
-    pub hours: Vec<(str, i64)>,
+    @gaiap.wire.Write(key: "hoursMs") pub hours: Map<str, i64>,
     pub gain: i64,
     pub each: i64,
-    pub hourly: Option<i64>,
+    @gaiap.wire.Write(key: "perHour") pub hourly: Option<i64>,
     pub above: i64,
-    pub ends: str,
+    pub ends: Ends,
+}
+
+impl gaiap.wire.Write for Ends {
+    fn write(own: Ends, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        gaiap.wire.word(mut out, match own {
+            .Bid => "bid",
+            .Credits => "credits",
+            .Price => "price",
+            .Need => "need",
+            .Most(way) => "most of $way",
+            .Ask(good) => "${good.item} at ${good.place}",
+        })
+    }
 }
 
 pub fn Prices.openings(own: Prices, bids: [gaiap.policy.Quote], usual: Map<str, i64>, cash: i64) -> Vec<Opening> fails { gaiap.Refused } {
@@ -31,10 +48,9 @@ pub fn Prices.openings(own: Prices, bids: [gaiap.policy.Quote], usual: Map<str, 
 
 pub fn cash(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> i64 fails { gaiap.Refused } {
     let balances = j.balances(period.to, period.known)?
-    let purse = j.names.find("asset:cash") ?? gaiap.ledger.NONE
     let all: i64 = 0
     for at in 0..balances.len() {
-        if !purse.is_none() && j.cells[at].account == purse { all = gaiap.tally.sum(all, balances[at])? }
+        if j.cells[at].account == gaiap.ledger.Code.AssetCash.plain() { all = gaiap.tally.sum(all, balances[at])? }
     }
     all
 }
@@ -56,16 +72,15 @@ priv fn Market.opening(mut own: Market, bid: gaiap.policy.Quote, usual: Map<str,
     let .Some(sum) = own.priced_at(target, units) else { fail refused }
     let first: i64 = 0
     let all: i64 = 0
-    let hours: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    let hours: Map<str, i64> = Map.new()
     for step in sum.chain {
         first += step.amount
         let .Some(ship) = step.ship else { continue }
-        hours.insert(ship.clone(), (hours.get_cloned(ship) ?? 0) + step.hours)
+        gaiap.gather(mut hours, ship.clone(), step.hours)
         all += step.hours
     }
     let worth = NOTHING
-    let kinds = hours.entries_cloned()
-    for (ship, time) in kinds { worth = worth.heaped(wide(time.to_u64()).grown((usual.lookup(ship) ?? 0).to_u64())) }
+    for (ship, time) in hours.entries() { worth = worth.heaped(wide(time.to_u64()).grown((usual.lookup(ship) ?? 0).to_u64())) }
     let .Some(earns) = price.grown(units.to_u64()).amount() else { fail refused }
     let .Some(pace) = worth.up(FINE).amount() else { fail refused }
     if earns <= first { return .None }
@@ -78,16 +93,16 @@ priv fn Market.opening(mut own: Market, bid: gaiap.policy.Quote, usual: Map<str,
         units,
         chain: sum.chain,
         first,
-        hours: kinds,
+        hours: gaiap.sorted(hours),
         gain,
         each: gain / units,
         hourly: if all == 0 { .None } else { wide(gain.to_u64()).grown(FINE).down(all.to_u64()).amount() },
         above: gain - pace,
-        ends: if first > cash { "credits" } else if skipped == 0 { "bid" } else { own.scarce(proof) },
+        ends: if first > cash { .Credits } else if skipped == 0 { .Bid } else { own.scarce(proof) },
     })
 }
 
-priv fn Market.scarce(own: Market, proof: Proof) -> str {
+priv fn Market.scarce(own: Market, proof: Proof) -> Ends {
     let dearest: Option<u64> = .None
     let most = NOTHING
     for at in 0..own.sources.len() {
@@ -99,11 +114,11 @@ priv fn Market.scarce(own: Market, proof: Proof) -> str {
         dearest = .Some(at)
         most = all
     }
-    let .Some(at) = dearest else { return "price" }
+    let .Some(at) = dearest else { return .Price }
     let good = own.goods[own.sources[at].good]
-    match own.makers[at].kind {
-        .Ask => "${good.item} at ${good.place}",
-        .Way => "most of ${own.makers[at].name}",
-        _ => "price",
+    match own.makers[at].origin {
+        .Ask => .Ask(good.clone()),
+        .Way(id) => .Most(id.clone()),
+        .Bid | .Gets | .Pile | .Sold => .Price,
     }
 }

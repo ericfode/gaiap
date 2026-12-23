@@ -139,7 +139,7 @@ Together −799.67. The other purposes pass all their cost on to goods, a tank o
 | Ships, stations, machines | 12,300.00 | 13,295.00 | One hauler lost, one bought, one tank built, `hull-1` begun |
 | Rights | 90.00 | 60.00 | A licence for 30 days, 10 are over |
 | Debts | −1,060.00 | −1,875.00 | Loan 800, yard 1,060, interest 15 |
-| **Net assets** | **19,174.00** | **18,685.33** |  |
+| **Equity** | **19,174.00** | **18,685.33** |  |
 
 19,174 + 400 brought by pilot-6 − 120 shared out + 31 unexplained − 799.67 = 18,685.33.
 
@@ -198,7 +198,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   W["world.py<br/>what happened"] & P["plan.py<br/>purposes, prices, ways"] & S["stories.py<br/>amounts by hand"] --> R{{"python3<br/>world.py"}}
-  R --> E["events, policies,<br/>this page"] --> T{{"toolchain/tc check<br/>--only book"}}
+  R --> E["events, policies,<br/>this page"] --> T{{"bash blood/gate.sh"}}
 ```
 
 The test compares the program with the amounts in `stories.py`. After a change, work them out again by hand first.

@@ -1,107 +1,102 @@
 namespace gaiap.close
 
-pub struct Weighed { pub first: bool = false, pub major: i64, pub minor: i64 = 0, pub row: gaiap.wire.J }
+pub struct List<T, S> { pub rows: Vec<T>, pub rest: Option<Merged<S>> = .None }
 
-@derive(Eq, Ord)
-struct Heavy { light: bool, major: i64, minor: i64, at: u64 }
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Merged<S> { pub merged: i64, @gaiap.wire.Write(flat: true) pub sums: S }
 
-@derive(Copy)
-pub struct Before { pub then: i64, pub now: i64 }
+@derive(Copy, Eq)
+pub struct Weight { pub first: bool = false, pub major: i64, pub minor: i64 = 0 }
 
-pub fn before(past: Option<Past>, figure: View -> i64) -> Option<Before> {
-    if past is .Some(past) { .Some(Before { then: figure(past.then), now: figure(past.now) }) } else { .None }
+@derive(Copy, Eq, Ord)
+struct Rank { later: bool, major: i64, minor: i64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Twice<T> { pub then: T, pub now: T }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Backing { pub count: i64 = 0, pub entries: Vec<gaiap.Sym> = [] }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Turned {
+    pub opening: i64 = 0,
+    @gaiap.wire.Write(key: "in") pub into: i64 = 0,
+    pub out: i64 = 0,
+    @gaiap.wire.Write(omit: true) pub moved: Option<i64> = .None,
+    pub closing: i64 = 0,
 }
 
-pub fn is_quiet(own: Option<Before>) -> bool {
-    let .Some(own) = own else { return true }
-    own.then == 0 && own.now == 0
+priv fn Weight.rank(own: Weight) -> Rank { Rank { later: !own.first, major: -own.major, minor: -own.minor } }
+
+pub fn list<T, S>(move rows: Vec<T>) -> List<T, S> { List { rows } }
+
+pub fn List.shorten<T: std.Storable, S: gaiap.Plus + std.Clone + std.Storable>(mut own: List<T, S>, most: u64, weight: (T) -> Weight, sums: (T) -> S) {
+    if own.rows.len() <= most { return }
+    let light = gaiap.wire.lighter([weight(row).rank() for row in own.rows], most)
+    let kept: Vec<T> = Vec.with_capacity(most)
+    let at: u64 = 0
+    for row in move std.mem.take(mut own.rows) {
+        if light[at] { own.merge(sums(row)) } else { kept.push(row) }
+        at += 1
+    }
+    own.rows = kept
 }
 
-pub fn pair(own: Option<Before>) -> gaiap.wire.J {
-    let .Some(own) = own else { return .Null }
-    let row = gaiap.wire.Row {}
-    row.sum("then", own.then)
-    row.sum("now", own.now)
-    row.done()
+priv fn List.merge<T, S: gaiap.Plus + std.Storable>(mut own: List<T, S>, move sums: S) {
+    if own.rest.take() is .Some(rest) {
+        rest.merged += 1
+        rest.sums.absorb(sums)
+        own.rest = .Some(rest)
+    } else {
+        own.rest = .Some(Merged { merged: 1, sums })
+    }
 }
 
-pub fn Frame.list(own: Frame, names: [gaiap.ledger.Sym]) -> gaiap.wire.J {
-    let out: Vec<gaiap.wire.J> = []
-    for name in names { out.push(gaiap.wire.s(own.text(name))) }
-    .Arr(out)
+pub fn List.all<T, S: Clone>(own: List<T, S>, sums: (T) -> S) -> Vec<S> {
+    let out = [sums(row) for row in own.rows]
+    if own.rest is .Some(rest) { out.push(rest.sums.clone()) }
+    out
 }
 
-pub fn Frame.names(own: Frame, mut row: gaiap.wire.Row, at: gaiap.ledger.Dims) {
-    row.given("place", own.text(at.place))
-    row.given("item", own.text(at.item))
-    row.given("lot", own.text(at.lot))
-    row.given("purpose", own.text(at.purpose))
-    row.given("actor", own.text(at.actor))
-    row.given("party", own.text(at.party))
+impl<T: gaiap.wire.Write, S: gaiap.wire.Write> gaiap.wire.Write for List<T, S> {
+    fn write(own: List<T, S>, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('[')
+        for at in 0..own.rows.len() {
+            if at > 0 { out.push_byte(',') }
+            own.rows[at].write(names, mut out)
+        }
+        if own.rest is .Some(rest) {
+            if !own.rows.is_empty() { out.push_byte(',') }
+            rest.write(names, mut out)
+        }
+        out.push_byte(']')
+    }
 }
+
+impl<T: gaiap.wire.Read, S: gaiap.wire.Read> gaiap.wire.Read for List<T, S> {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> List<T, S> fails { gaiap.wire.Bad } {
+        if !row.is_array() { fail gaiap.wire.Bad { why: "Expected an array" } }
+        let out: List<T, S> = List { rows: Vec.with_capacity(row.len()) }
+        let it = row.elems()
+        while it.next(row) is .Some(one) {
+            let at = out.rows.len() + 1
+            if out.rest.is_some() { fail gaiap.wire.Bad { why: "Nothing follows a merged row" } }
+            try {
+                if one.get("merged").is_some() { out.rest = .Some(gaiap.wire.Read.read<Merged<S>>(one, mut names)?) } else { out.rows.push(gaiap.wire.Read.read<T>(one, mut names)?) }
+            } catch { bad => fail bad.under(.Row(at, "")) }
+        }
+        out
+    }
+}
+
+pub fn twice<T>(past: Option<Past>, figure: View -> T) -> Option<Twice<T>> {
+    if past is .Some(past) { .Some(Twice { then: figure(past.then), now: figure(past.now) }) } else { .None }
+}
+
+pub fn is_quiet(own: Option<Twice<i64>>) -> bool { own is .None || own is .Some(Twice { then: 0, now: 0 }) }
 
 pub fn shared(total: i64, weights: [i64]) -> Vec<i64> {
     let sizes: Vec<i64> = [weight.abs() for weight in weights]
     let parts = gaiap.tally.split(total.abs(), sizes) ?? Vec.filled(sizes.len(), 0i64)
     if total < 0 { [-part for part in parts] } else { parts }
 }
-
-pub fn heaviest(move rows: Vec<Weighed>, limit: u64, sums: [str]) -> gaiap.wire.J {
-    let count = rows.len()
-    let kept = Vec.filled(count, count <= limit)
-    if count > limit {
-        let order = [Heavy { light: !rows[at].first, major: -rows[at].major, minor: -rows[at].minor, at } for at in 0..count]
-        order.sort()
-        for one in order[..limit] { kept[one.at] = true }
-    }
-    let out: Vec<gaiap.wire.J> = []
-    let rest: Vec<gaiap.wire.J> = []
-    let at: u64 = 0
-    for own in move rows {
-        if kept[at] { out.push(own.row) } else { rest.push(own.row) }
-        at += 1
-    }
-    if !rest.is_empty() { out.push(merged(rest, sums)) }
-    .Arr(out)
-}
-
-pub fn merged(rest: [gaiap.wire.J], sums: [str]) -> gaiap.wire.J {
-    let out = gaiap.wire.Row {}
-    out.sum("merged", rest.len().to_i64())
-    for key in sums {
-        let sum: gaiap.wire.J = .Null
-        for row in rest {
-            if row.get(key) is .Some(part) { sum = added(sum, part) }
-        }
-        if !sum.is_null() { out.add(key, sum) }
-    }
-    out.done()
-}
-
-priv fn added(move sum: gaiap.wire.J, part: view gaiap.wire.J) -> gaiap.wire.J {
-    match move sum {
-        .Null => part.to_owned(),
-        .Str(text) => {
-            if part is .Str(more) { gaiap.wire.amount(read_amount(text) + read_amount(more)) } else { .Str(text) }
-        }
-        .Obj(fields) => {
-            let out = fields
-            if part is .Obj(more) {
-                for own in more {
-                    let at: u64 = 0
-                    while at < out.len() && out[at].0 != own.0 { at += 1 }
-                    if at == out.len() {
-                        out.push((own.0.clone(), own.1.clone()))
-                    } else {
-                        let old = std.mem.replace(mut out[at].1, .Null)
-                        out[at].1 = added(old, own.1)
-                    }
-                }
-            }
-            .Obj(out)
-        }
-        other => other,
-    }
-}
-
-priv fn read_amount(text: str) -> i64 { text.parse_i64() ?? 0 }

@@ -1,0 +1,10 @@
+namespace gaiap
+
+@derive(Eq)
+pub struct Refused { pub why: str }
+
+pub fn refuse(why: str) -> Refused { Refused { why: why.clone() } }
+
+pub fn require(ok: bool, why: str) fails { Refused } {
+    if !ok { fail refuse(why) }
+}

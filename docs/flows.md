@@ -170,7 +170,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | `handed` | Good that went `from` one job `to` another | `units` `unpriced` `cost`, and where |
 | `lots` | Trip, craft or building in the period | `id`, `kind` (`run` `job` `build` `parcel`), `ship`, `begunMs`, `endedMs`, `route` |
 | | | `took`: goods with their cost, `how` they came, and `from` which job. `costs` `lost` `received`: what had no goods, with its place |
-| | | `gave`: goods it brought or made, where they landed, and what became of them: `sold` (for `received`), `passed` on to others, `lost`, `missing`, still `held` |
+| | | `gave`: goods it brought or made, where they landed, and what became of them: `sold` (for `received`), `used` up, `passed` on to others, `lost`, `missing`, still `held` |
 | | | `result`: all that was received for it so far, less the cost of what is sold, used or lost. `holds`: the cost of what is still there |
 | `hours` | Job, ship and `state` | `ms` of `work` `travel` `wait` `idle` `offline`. `kind` of the ship |
 | `stock` | Shelf | `job` that brought most of it, untouched since `sinceMs`, `last` entry. No `units`: only a cost is left |
@@ -213,4 +213,4 @@ The program works out each side on its own way. If one sum does not hold, it nam
 | `what-each-trip-took-and-gave` | Cost of what it took = cost of what it gave | 1,000 cr |
 | `hours-of-all-ships` | Hours of all jobs = hours in the journal | 80 hours |
 
-`tests/flow.py` holds this page to the program. A second program in Python works out 480 random books and every example again, and [each planted mistake](../tests/flow_mutants.py) must be caught.
+`tests/flow.py` holds this page to the program. A second program in Python works out 480 random books and every example again.

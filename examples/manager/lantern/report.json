@@ -1,5 +1,5 @@
 {
- "format":"gaiap-report/1",
+ "format":"gaiap-report/2",
  "entity":"lantern",
  "source":"books",
  "epoch":"s1",
@@ -19,13 +19,17 @@
  },
  "result":{
   "status":"sound",
-  "result":"-79967",
+  "revenue":"402500",
+  "expenses":"482467",
+  "netIncome":"-79967",
   "repeats":"83433",
   "once":"-163400",
   "before":null,
   "more":null,
-  "credits":{"start":"551000","received":"421500","paid":"410400","unexplained":"3100","end":"565200","setAside":"50000","reserve":"50000","free":"465200"},
-  "owns":{"start":"1917400","result":"-79967","owners":"28000","unexplained":"3100","end":"1868533"},
+  "cash":{"start":"551000","received":"421500","paid":"410400","unexplained":"3100","end":"565200","setAside":"50000","reserve":"50000","free":"465200"},
+  "assets":"2056033",
+  "liabilities":"187500",
+  "equity":{"start":"1917400","netIncome":"-79967","contributions":"28000","unexplained":"3100","end":"1868533"},
   "stock":{"cost":"155333","brings":"153800","unknown":"18000"}
  },
  "went":{
@@ -1045,7 +1049,7 @@
    }
   ],
   "rest":null,
-  "plan":{"rows":[{"lever":"collect claim-1 claimed from insurer","units":"1","of":"1","adds":"125000","per":"once"},{"lever":"sell relic borealis","units":"40","of":"40","adds":"40000","per":"once"}],"rest":null,"adds":"0","once":"165000","result":null}
+  "plan":{"rows":[{"lever":"collect claim-1 claimed from insurer","units":"1","of":"1","adds":"125000","per":"once"},{"lever":"sell relic borealis","units":"40","of":"40","adds":"40000","per":"once"}],"rest":null,"adds":"0","once":"165000","netIncome":null}
  },
  "wheel":{
   "turns":[
@@ -1429,11 +1433,13 @@
   "rest":null
  },
  "checks":[
-  {"says":"The jobs together earned what you earned","left":"-79967","right":"-79967"},
+  {"says":"Revenue less expenses is the net income","left":"-79967","right":"-79967"},
+  {"says":"The results of all jobs make the net income","left":"-79967","right":"-79967"},
   {"says":"What one job gives, another takes at the same price","left":"569215","right":"569215"},
   {"says":"Above and below the usual hour cancel out","left":"0","right":"0"},
   {"says":"Credits at the start, in, out and unexplained make the credits at the end","left":"565200","right":"565200"},
-  {"says":"What you owned, earned, shared out and cannot explain makes what you own","left":"1868533","right":"1868533"},
+  {"says":"Assets less liabilities are the equity","left":"1868533","right":"1868533"},
+  {"says":"Equity at the start, net income, contributions and gaps make the equity at the end","left":"1868533","right":"1868533"},
   {"says":"Goods at the start, in and out make the goods on the shelves and in service","left":"0","right":"0"},
   {"says":"The shelves cost what their trail says","left":"155333","right":"155333"},
   {"says":"What nobody can explain is the same in the trail","left":"3100","right":"3100"},

@@ -1,6 +1,12 @@
 namespace gaiap.value
 
-pub struct Best { pub amount: i64, pub short: i64, pub sales: Vec<Use>, pub chain: Vec<Use> }
+pub struct Best { pub amount: i64, pub short: i64, pub sales: Vec<Sale>, pub chain: Vec<Use> }
+
+@derive(gaiap.wire.Write)
+pub struct Sale { pub source: Origin, pub place: str, pub units: i64, pub amount: i64 }
+
+@derive(gaiap.wire.Write)
+pub struct Proceeds { pub amount: Option<i64>, pub short: i64, pub sales: Vec<Sale>, pub chain: Vec<Use> }
 
 struct Taker { place: str, buyer: Buyer }
 
@@ -8,7 +14,7 @@ struct Fair { market: Market, end: u64, top: u64, takers: Vec<Taker>, wanted: u6
 
 pub fn Prices.best(own: Prices, item: str, place: str, units: i64) -> Best fails { gaiap.Refused } {
     let home = own.brings(item, place, units)?
-    let stay = Best { amount: home.amount, short: home.short, sales: [sale(row.source, item, place, row.units, row.amount) for row in home.steps], chain: [] }
+    let stay = Best { amount: home.amount, short: home.short, sales: [Sale { source: row.source.clone(), place: place.clone(), units: row.units, amount: row.amount } for row in home.steps], chain: [] }
     let takers = [Taker { place: place.clone(), buyer: Buyer { source: row.source.clone(), units: row.units, up: wide(row.amount.to_u64()), down: row.units.to_u64() } } for row in home.steps]
     let here = takers.len()
     own.elsewhere(item, place, mut takers)
@@ -19,10 +25,6 @@ pub fn Prices.best(own: Prices, item: str, place: str, units: i64) -> Best fails
 }
 
 priv fn unproven(item: str, place: str, units: i64) -> gaiap.Refused { gaiap.refuse("$units $item at $place: no proof for the best buyers") }
-
-pub fn sale(source: str, item: str, place: str, units: i64, amount: i64) -> Use {
-    Use { source: source.clone(), item: item.clone(), place: place.clone(), units, amount, ship: .None, hours: 0 }
-}
 
 priv fn Prices.elsewhere(own: Prices, item: str, place: str, mut takers: Vec<Taker>) {
     let from = Good { item: item.clone(), place: "" }
@@ -67,11 +69,11 @@ priv fn Prices.fair(own: Prices, item: str, place: str, units: i64, move takers:
         let buyer = taker.buyer
         let run = std.num.clamp(std.u64.MAX / FINE / top, 1, std.num.min(buyer.units, units).to_u64())
         let needs: Vec<Need> = [Need { good: market.pile(mut piles, item, taker.place), units: run }]
-        market.add(Source { good: end, gives: run, needs, costs: (run * top - buyer.pays(run.to_i64()).to_u64()) * FINE, most: .Some(buyer.units.to_u64()) }, seller(.Sale, buyer.source))
+        market.add(Source { good: end, gives: run, needs, costs: (run * top - buyer.pays(run.to_i64()).to_u64()) * FINE, most: .Some(buyer.units.to_u64()) }, seller(buyer.source.clone()))
     }
     let good = market.pile(mut piles, item, place)
-    market.add(Source { good, gives: 1, needs: [], costs: 0, most: .Some(units.to_u64()) }, seller(.Pile, "pile"))
-    market.add(Source { good: end, gives: 1, needs: [], costs: nothing.lo, most: .None }, seller(.Pile, "pile"))
+    market.add(Source { good, gives: 1, needs: [], costs: 0, most: .Some(units.to_u64()) }, seller(.Pile))
+    market.add(Source { good: end, gives: 1, needs: [], costs: nothing.lo, most: .None }, seller(.Pile))
     market.ready()
     .Some(Fair { market, end, top, takers, wanted })
 }
@@ -100,14 +102,14 @@ priv fn Fair.sell(own: Fair, item: str, place: str, units: i64, stay: Best) -> O
         while proof.runs[at] == NOTHING { at += 1 }
         let source = market.sources[at]
         let run = proof.runs[at]
-        match market.makers[at].kind {
-            .Sale => {
-                best.sales.push(sale(market.makers[at].name, item, market.goods[source.needs[0].good].place, 0, 0))
+        match market.makers[at].origin {
+            .Bid | .Gets | .Sold => {
+                best.sales.push(Sale { source: market.makers[at].origin.clone(), place: market.goods[source.needs[0].good].place.clone(), units: 0, amount: 0 })
                 counts.push(run.grown(source.gives))
                 worths.push(run.grown(source.gives * own.top - source.costs / FINE))
             }
             .Pile => if source.good == own.end { unsold = near(run) } else { left -= near(run) },
-            _ => best.chain.push(row),
+            .Ask | .Way(_) => best.chain.push(row),
         }
         at += 1
     }
@@ -126,7 +128,7 @@ priv fn Fair.sell(own: Fair, item: str, place: str, units: i64, stay: Best) -> O
     .Some(best)
 }
 
-priv fn here(sales: [Use], place: str) -> i64 {
+priv fn here(sales: [Sale], place: str) -> i64 {
     let all: i64 = 0
     for row in sales { if row.place == place { all += row.units } }
     all
@@ -141,5 +143,5 @@ priv fn Best.lie(mut own: Best, stay: Best, place: str, idle: i64) {
         own.sales[at - 1].units += idle
         return
     }
-    let _ = try own.sales.insert(at, Use { units: idle, amount: 0, ..last.clone() })
+    let _ = try own.sales.insert(at, Sale { units: idle, amount: 0, ..last.clone() })
 }

@@ -2,13 +2,12 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.value.crate.given use
-    plan-balance-given, plan-bound-given, plan-covers-given, plan-outlay-given, plan-take-given, shares-share-given
-from Rattle.tally.specs use sum
+    plan-balance-given, plan-bound-given, plan-covers-given, plan-outlay-given, plan-take-given
 from Rattle.value.specs.Plans use Within, asked, made, spent, used
 from Rattle.value.specs.Rents use outlay, worth
 from Rattle.value.specs.Theorems.Least use Margin
 from Rattle.value.types use plan-SLACK as SLACK, plan-WHOLE as WHOLE
-from RattleGenerated.Prelude use drop, length, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use drop, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
 from native.List use get_or
 
 abbrev pub plan-balance {𝓁} : plan-balance-given {𝓁, _}
@@ -44,13 +43,4 @@ plan-bound = record {
 abbrev pub plan-outlay {𝓁} : plan-outlay-given {𝓁, _}
 plan-outlay = record {
   loop-need = λ now. now.all + worth now.prices.now now.need-iterator ≡ outlay now.prices.now now.grid now.source.now;
-}
-
-abbrev pub shares-share {𝓁} : shares-share-given {𝓁, _}
-shares-share = record {
-  loop-weight = λ _. Unit;
-  loop-weight-2 = λ now. length now.small + length now.weight-iterator ≡ length now.weights.now;
-  loop-i = λ now.
-      (length now.parts ≡ now.i)
-      × (sum now.parts + (sum (drop now.i now.known) + sum (drop now.i now.shares)) ≡ now.total);
 }

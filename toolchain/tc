@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(dirname "$(realpath "$0")")
 project=$(dirname "$here")
 home=${GAIAP_BUILD:-$project/build}
-program=$home/out/gaiap
+program=$home/out/proven
 options=()
 while [[ ${1:-} == --* ]]; do options+=("$1"); shift; done
 step=${1:-build}
@@ -12,27 +12,12 @@ shift || true
 files=()
 
 jailed() {
-  "$here/sandbox.sh" --ro "$project" --ro "$compiler" --rw "$proofs" --rw "$home/out" "${files[@]}" -- \
-    env "PYTHONPATH=${libraries:-}" "$@"
+  "$here/sandbox.sh" --ro "$project" --ro "$compiler" --rw "$proofs" --rw "$home/out" "${files[@]}" -- "$@"
 }
 
 show() {
   local path
   for path; do [ ! -e "$path" ] || files+=(--ro "$path"); done
-}
-
-fetch_libraries() {
-  local python
-  python=$(PATH=/usr/local/bin:/usr/bin:/bin command -v python3)
-  libraries=$home/python/$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-  if [ ! -d "$libraries" ]; then
-    rm -rf "$home/arriving"
-    "$python" -m pip install --quiet --quiet --disable-pip-version-check --only-binary :all: --require-hashes \
-      --requirement "$here/requirements.txt" --target "$home/arriving"
-    mkdir -p "$home/python"
-    mv "$home/arriving" "$libraries"
-  fi
-  files+=(--ro "$libraries")
 }
 
 build() {
@@ -53,32 +38,19 @@ compiler=$(realpath "$home/compiler/rattle")
 proofs=$(realpath "$home/proofs")
 
 case $step in
-  run | speed)
-    [ -x "$program" ] || { echo "$program is missing. Build it first." >&2; exit 1; }
-    ;;&
   build | verdict)
     build "$step" --output "$program" "$@"
     sha256sum "$program"
     ;;
   run)
+    [ -x "$program" ] || { echo "$program is missing. Build it first." >&2; exit 1; }
     show "$@"
     jailed "$program" "$@"
     ;;
   check)
-    fetch_libraries
     case ${1:---} in -*) set -- "$program" "$@";; esac
     show "$1"
-    case " $* " in *" --write "*) files+=(--rw "$project/examples" --rw "$project/docs");; esac
     build check "$@"
     ;;
-  rust)
-    [ $# = 0 ] || { echo "rust takes no words, not $*" >&2; exit 2; }
-    fetch_libraries
-    build build --output "$home/out/quick"
-    set -- "$home/out/rust" --project "$project" --checkout "$compiler" --cache "$proofs"
-    python3 "$here/rust.py" "$@"
-    jailed python3 -I "$here/rust.py" "$@" --built --against "$home/out/quick"
-    ;;
-  speed) jailed python3 -I "$here/speed.py" "$program" "$home/out/speed" "$@";;
   *) build "$step" "$@";;
 esac

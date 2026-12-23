@@ -5,8 +5,8 @@ import re
 from collections import Counter, defaultdict, namedtuple
 from pathlib import Path
 
-BOOK = Path(__file__).resolve().parents[1] / "crates" / "ledger" / "src" / "chart.rt"
-ROW = re.compile(r'(row|contra|once)\("([^"]+)",(?: (\w+),)? "([^"]+)", \w+(?:, "(\w+)")?\)')
+import source
+
 DIMS = {"place": "p", "item": "i", "lot": "l", "purpose": "q", "actor": "a", "party": "w"}
 MONEY = ("Asset", "Liability", "Equity", "Revenue", "Expense")
 WORK = ("run", "job", "build", "parcel")
@@ -35,7 +35,7 @@ NOBODY = Load(None, None, None)
 
 
 def chart():
-    return {code: Class("Asset" if kind == "contra" else element, line, "pilqaw" if kind == "once" else takes) for kind, code, element, line, takes in ROW.findall(BOOK.read_text())}
+    return {row.code: Class(row.element, row.line, row.takes) for row in source.chart()}
 
 
 CHART = chart()

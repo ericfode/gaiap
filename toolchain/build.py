@@ -51,7 +51,7 @@ def main():
     prove.add_argument("crates", nargs="*")
     verdict = steps.add_parser("verdict", help="Prove everything and link the checked executable")
     verdict.add_argument("--output", type=Path, required=True)
-    tests = steps.add_parser("check", help="Run every test in tests/ on a built program")
+    tests = steps.add_parser("check", help="Run every test in tests/proofs/ on a built program")
     tests.add_argument("program", type=Path)
     tests.add_argument("--only", default="", help="Run only the tests whose names start with this")
     tests.add_argument("--with", dest="words", nargs=argparse.REMAINDER, default=[], help="Give all that follows to the one chosen test")
@@ -89,9 +89,7 @@ def main():
 def check(only, extra, tools):
     project = tools["GAIAP_PROJECT"]
     env = {**os.environ, **tools, "PATH": f"{project}/toolchain/inside:{os.environ['PATH']}"}
-    tests = sorted((project / "tests").glob("*.py"))
-    helpers = {test for test in tests for owner in tests if test.stem.startswith(f"{owner.stem}_")}
-    chosen = [test for test in tests if test.stem == only or test.stem.startswith(only) and test not in helpers]
+    chosen = [test for test in sorted((project / "tests/proofs").glob("*.py")) if test.stem.startswith(only)]
     if not chosen:
         raise SystemExit(f"No test starts with {only}")
     if extra and len(chosen) > 1:

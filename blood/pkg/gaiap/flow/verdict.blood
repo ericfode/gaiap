@@ -12,34 +12,67 @@ struct Whole {
     unpriced: bool = false,
 }
 
-struct Said { verdict: str, because: str }
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Verdict { Unknown, Earns, Serves, Feeds, Costs, Unfinished }
+
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Reason {
+    @std.Name(text: "Nobody said what this was for") Aimless,
+    @std.Name(text: "It sold goods, and nobody knows what they had cost") Unpriced,
+    @std.Name(text: "It reached every goal") Reached,
+    @std.Name(text: "It received no less than it used up") Gained,
+    @std.Name(text: "Its work or its goods are still open") Open,
+    @std.Name(text: "It has not reached its goal yet") NotYet,
+    @std.Name(text: "It did not reach its goal") Missed,
+    @std.Name(text: "Other jobs use what it brings") Feeds,
+    @std.Name(text: "Nobody recorded how far it came") Untold,
+    @std.Name(text: "It used up more than it received") Lost,
+    @std.Name(text: "What it has is not used or sold yet") Unused,
+    @std.Name(text: "It used up credits and nothing came back") Spent,
+    @std.Name(text: "What it built is there") Built,
+    @std.Name(text: "It only holds equipment") Equipment,
+    @std.Name(text: "It has hours or goods, and no goal says what they were for") NoGoal,
+    @std.Name(text: "Nothing happened") Nothing,
+}
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Said { pub verdict: Verdict, pub because: Reason }
+
+fn Reason.said(own: Reason) -> Said {
+    let verdict: Verdict = match own {
+        .Aimless | .Unpriced | .Untold | .Equipment | .NoGoal | .Nothing => .Unknown,
+        .Gained => .Earns,
+        .Reached | .Built => .Serves,
+        .Feeds => .Feeds,
+        .Missed | .Lost | .Spent => .Costs,
+        .Open | .NotYet | .Unused => .Unfinished,
+    }
+    Said { verdict, because: own }
+}
 
 fn judge(s: Scope, mut table: Table) {
-    let under: Map<gaiap.ledger.Sym, Vec<gaiap.ledger.Sym>> = Map.new()
+    let under: Map<gaiap.Sym, Vec<gaiap.Sym>> = Map.new()
     for purpose in s.p.purposes { if purpose.parent is .Some(parent) { under.push_entry(s.find(parent), s.find(purpose.id)) } }
     let said: Vec<Said> = []
     for job in table.jobs {
-        let family: Set<gaiap.ledger.Sym> = Set.new()
-        let next: Vec<gaiap.ledger.Sym> = [job.id]
+        let family: Set<gaiap.Sym> = Set.new()
+        let next: Vec<gaiap.Sym> = [job.id]
         while next.try_pop() is .Some(id) {
             if !family.insert(id) || id.is_none() { continue }
             next.append_copy(under.lookup(id) ?? [])
         }
         let closed = false
-        if s.p.in_force(s.text(job.id), s.p.period.to, s.p.period.known) is .Some(now) { closed = now.status == "closed" }
-        said.push(verdict(s, job, whole(table, family), closed))
+        if s.p.in_force(s.text(job.id), s.p.period.to, s.p.period.known) is .Some(now) { closed = now.status == .Closed }
+        said.push(reason(job, whole(table, family), closed).said())
     }
-    for at in 0..said.len() {
-        table.jobs[at].verdict = said[at].verdict.clone()
-        table.jobs[at].because = said[at].because.clone()
-    }
+    for at in 0..said.len() { table.jobs[at].said = said[at] }
 }
 
-priv fn whole(table: Table, family: Set<gaiap.ledger.Sym>) -> Whole {
+priv fn whole(table: Table, family: Set<gaiap.Sym>) -> Whole {
     let out = Whole {}
     for job in table.jobs {
         if !family.contains(job.id) { continue }
-        let received = total(job.received)
+        let received = job.received_all()
         out.received += received
         out.used += received - job.result
         out.stock += job.stock + job.work
@@ -52,40 +85,41 @@ priv fn whole(table: Table, family: Set<gaiap.ledger.Sym>) -> Whole {
         out.given += row.part.cost
         out.busy = true
     }
-    out.open = table.lots.any({ lot => lot.work.ended.is_none() && family.contains(lot.work.job) })
+    out.open = table.lots.any({ lot => lot.run.ended.is_none() && family.contains(lot.run.job) })
     if out.open || table.hours.any({ row => family.contains(row.job) }) { out.busy = true }
     out
 }
 
-priv fn verdict(s: Scope, job: Job, whole: Whole, closed: bool) -> Said {
-    if job.id.is_none() { return Said { verdict: "unknown", because: "Nobody said what this was for" } }
+priv fn reason(job: Job, whole: Whole, closed: bool) -> Reason {
+    if job.id.is_none() { return .Aimless }
     let result = whole.received - whole.used
-    let level = if job.purpose is .Some(at) { s.p.purposes[at].level.clone() } else { "" }
-    let aim = if job.purpose is .Some(at) { s.p.purposes[at].aim.clone() } else { "" }
     let goals: u64 = 0
     let reached = true
     let missed = false
     for row in job.reached {
         let .Some(goal) = row.goal else { continue }
         goals += 1
-        if !row.told || row.achieved < goal { reached = false }
-        if row.told && row.achieved < goal { missed = true }
+        if row.achieved is .Some(achieved) {
+            if achieved >= goal { continue }
+            missed = true
+        }
+        reached = false
     }
-    let ends = !closed && (level == "order" || level == "project")
-    let aimed = aim != "earn" && goals > 0
-    if whole.unpriced && result >= 0 { return Said { verdict: "unknown", because: "It sold goods, and nobody knows what they had cost" } }
-    if aimed && reached { return Said { verdict: "serves", because: "It reached every goal" } }
-    if whole.received > 0 && result >= 0 { return Said { verdict: "earns", because: "It received no less than it used up" } }
-    if ends && (whole.open || whole.stock > 0) { return Said { verdict: "unfinished", because: "Its work or its goods are still open" } }
-    if aimed && missed && ends { return Said { verdict: "unfinished", because: "It has not reached its goal yet" } }
-    if aimed && missed { return Said { verdict: "costs", because: "It did not reach its goal" } }
-    if whole.given > 0 && whole.given >= whole.used { return Said { verdict: "feeds", because: "Other jobs use what it brings" } }
-    if aimed { return Said { verdict: "unknown", because: "Nobody recorded how far it came" } }
-    if whole.received > 0 { return Said { verdict: "costs", because: "It used up more than it received" } }
-    if whole.open || whole.stock > 0 { return Said { verdict: "unfinished", because: "What it has is not used or sold yet" } }
-    if whole.used > 0 { return Said { verdict: "costs", because: "It used up credits and nothing came back" } }
-    if whole.equipment > 0 && (aim == "build" || aim == "support") { return Said { verdict: "serves", because: "What it built is there" } }
-    if whole.equipment > 0 { return Said { verdict: "unknown", because: "It only holds equipment" } }
-    if whole.busy { return Said { verdict: "unknown", because: "It has hours or goods, and no goal says what they were for" } }
-    Said { verdict: "unknown", because: "Nothing happened" }
+    let ends = !closed && (job.about.level == .Some(.Order) || job.about.level == .Some(.Project))
+    let aimed = job.about.aim != .Some(.Earn) && goals > 0
+    if whole.unpriced && result >= 0 { return .Unpriced }
+    if aimed && reached { return .Reached }
+    if whole.received > 0 && result >= 0 { return .Gained }
+    if ends && (whole.open || whole.stock > 0) { return .Open }
+    if aimed && missed && ends { return .NotYet }
+    if aimed && missed { return .Missed }
+    if whole.given > 0 && whole.given >= whole.used { return .Feeds }
+    if aimed { return .Untold }
+    if whole.received > 0 { return .Lost }
+    if whole.open || whole.stock > 0 { return .Unused }
+    if whole.used > 0 { return .Spent }
+    if whole.equipment > 0 && job.about.aim is .Some(.Build | .Support) { return .Built }
+    if whole.equipment > 0 { return .Equipment }
+    if whole.busy { return .NoGoal }
+    .Nothing
 }

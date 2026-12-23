@@ -1,0 +1,234 @@
+namespace gaiap.ledger
+
+@derive(Copy, Eq, Ord, Hash, std.Enum)
+pub enum Code {
+    @std.Name(text: "asset:cash") AssetCash,
+    @std.Name(text: "asset:restricted") AssetRestricted,
+    @std.Name(text: "asset:receivable") AssetReceivable,
+    @std.Name(text: "asset:advance") AssetAdvance,
+    @std.Name(text: "asset:lent") AssetLent,
+    @std.Name(text: "asset:stock") AssetStock,
+    @std.Name(text: "asset:wip") AssetWip,
+    @std.Name(text: "asset:plant") AssetPlant,
+    @std.Name(text: "asset:right") AssetRight,
+    @std.Name(text: "liability:payable") LiabilityPayable,
+    @std.Name(text: "liability:deposit") LiabilityDeposit,
+    @std.Name(text: "liability:unearned") LiabilityUnearned,
+    @std.Name(text: "liability:tax") LiabilityTax,
+    @std.Name(text: "liability:borrowed") LiabilityBorrowed,
+    @std.Name(text: "liability:interest") LiabilityInterest,
+    @std.Name(text: "liability:declared") LiabilityDeclared,
+    @std.Name(text: "liability:provision") LiabilityProvision,
+    @std.Name(text: "equity:opening") EquityOpening,
+    @std.Name(text: "equity:contributed") EquityContributed,
+    @std.Name(text: "equity:distributed") EquityDistributed,
+    @std.Name(text: "equity:unidentified") EquityUnidentified,
+    @std.Name(text: "revenue:goods") RevenueGoods,
+    @std.Name(text: "revenue:service") RevenueService,
+    @std.Name(text: "revenue:interest") RevenueInterest,
+    @std.Name(text: "revenue:support") RevenueSupport,
+    @std.Name(text: "revenue:grant") RevenueGrant,
+    @std.Name(text: "revenue:recovery") RevenueRecovery,
+    @std.Name(text: "revenue:gain") RevenueGain,
+    @std.Name(text: "expense:goods") ExpenseGoods,
+    @std.Name(text: "expense:fuel") ExpenseFuel,
+    @std.Name(text: "expense:supplies") ExpenseSupplies,
+    @std.Name(text: "expense:upkeep") ExpenseUpkeep,
+    @std.Name(text: "expense:labor") ExpenseLabor,
+    @std.Name(text: "expense:fee") ExpenseFee,
+    @std.Name(text: "expense:freight") ExpenseFreight,
+    @std.Name(text: "expense:premium") ExpensePremium,
+    @std.Name(text: "expense:waste") ExpenseWaste,
+    @std.Name(text: "expense:loss") ExpenseLoss,
+    @std.Name(text: "expense:shrinkage") ExpenseShrinkage,
+    @std.Name(text: "expense:impairment") ExpenseImpairment,
+    @std.Name(text: "expense:credit") ExpenseCredit,
+    @std.Name(text: "expense:interest") ExpenseInterest,
+    @std.Name(text: "expense:tax") ExpenseTax,
+    @std.Name(text: "expense:penalty") ExpensePenalty,
+    @std.Name(text: "expense:aid") ExpenseAid,
+    @std.Name(text: "expense:other") ExpenseOther,
+    @std.Name(text: "held:free") HeldFree,
+    @std.Name(text: "held:reserved") HeldReserved,
+    @std.Name(text: "held:transit") HeldTransit,
+    @std.Name(text: "held:service") HeldService,
+    @std.Name(text: "held:away") HeldAway,
+    @std.Name(text: "held:custody") HeldCustody,
+    @std.Name(text: "custody:owner") CustodyOwner,
+    @std.Name(text: "in:opening") InOpening,
+    @std.Name(text: "in:bought") InBought,
+    @std.Name(text: "in:mined") InMined,
+    @std.Name(text: "in:made") InMade,
+    @std.Name(text: "in:salvaged") InSalvaged,
+    @std.Name(text: "in:looted") InLooted,
+    @std.Name(text: "in:given") InGiven,
+    @std.Name(text: "in:found") InFound,
+    @std.Name(text: "out:sold") OutSold,
+    @std.Name(text: "out:used") OutUsed,
+    @std.Name(text: "out:spent") OutSpent,
+    @std.Name(text: "out:lost") OutLost,
+    @std.Name(text: "out:given") OutGiven,
+    @std.Name(text: "out:missing") OutMissing,
+    @std.Name(text: "time:available") TimeAvailable,
+    @std.Name(text: "time:work") TimeWork,
+    @std.Name(text: "time:travel") TimeTravel,
+    @std.Name(text: "time:wait") TimeWait,
+    @std.Name(text: "time:idle") TimeIdle,
+    @std.Name(text: "time:offline") TimeOffline,
+    @std.Name(text: "operator:budget") OperatorBudget,
+    @std.Name(text: "operator:spent") OperatorSpent,
+    @std.Name(text: "outcome:measured") OutcomeMeasured,
+    @std.Name(text: "outcome:achieved") OutcomeAchieved,
+    @std.Name(text: "holder:register") HolderRegister,
+    @std.Name(text: "holder:outstanding") HolderOutstanding,
+    @std.Name(text: "memo:open") MemoOpen,
+    @std.Name(text: "memo:committed") MemoCommitted,
+    @std.Name(text: "memo:promised") MemoPromised,
+    @std.Name(text: "memo:claimed") MemoClaimed,
+    @std.Name(text: "memo:exposed") MemoExposed,
+    @std.Name(text: "memo:due") MemoDue,
+    @std.Name(text: "memo:counted") MemoCounted,
+    @std.Name(text: "memo:unknown") MemoUnknown,
+    @std.Name(text: "memo:contra") MemoContra,
+}
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Unit { Clock, Count, Credits, Debt(gaiap.Sym), Item(gaiap.Sym), Metric(gaiap.Sym), MicroUsd, Ms, Share(gaiap.Sym), Tokens, Unpriced(gaiap.Sym) }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Account { pub code: Code, pub detail: Option<gaiap.Sym> = .None }
+
+pub fn Code.element(own: Code) -> Element { CHART[std.arena.Ordinal.index(own)].element }
+
+pub fn Code.line(own: Code) -> Line { CHART[std.arena.Ordinal.index(own)].line }
+
+pub fn Code.activity(own: Code) -> Activity { CHART[std.arena.Ordinal.index(own)].activity }
+
+pub fn Code.repeats(own: Code) -> bool { CHART[std.arena.Ordinal.index(own)].repeats }
+
+pub fn Code.takes(own: Code) -> str { CHART[std.arena.Ordinal.index(own)].takes.clone() }
+
+pub fn Code.plain(own: Code) -> Account { Account { code: own } }
+
+pub fn Code.of(own: Code, detail: gaiap.Sym) -> Account { Account { code: own, detail: .Some(detail) } }
+
+pub fn Code.fits(own: Code, unit: Unit) -> bool {
+    match own.element() {
+        .Asset | .Liability | .Equity | .Revenue | .Expense => unit == .Credits,
+        .Held | .In | .Out | .Custody => unit is .Item(_) | .Unpriced(_),
+        .Time => unit == .Ms,
+        .Operator => unit is .Tokens | .MicroUsd | .Ms | .Credits,
+        .Outcome => unit is .Metric(_),
+        .Register => unit is .Credits | .Count | .Clock | .Share(_) | .Debt(_) | .Item(_),
+    }
+}
+
+pub fn Code.is_unexplained(own: Code) -> bool { own is .EquityUnidentified | .InFound | .OutMissing }
+
+pub fn account(text: str, mut names: gaiap.Names) -> Option<Account> {
+    let (code, detail) = coded(text)?
+    .Some(Account { code, detail: if detail is .Some(word) { .Some(names.intern(word)) } else { .None } })
+}
+
+pub fn coded(text: str) -> Option<(Code, Option<str>)> {
+    let colons: u64 = 0
+    for at in 0..text.len() {
+        if text.byte(at) != ':' { continue }
+        colons += 1
+        if colons < 2 { continue }
+        let code = std.FromName.from_name<Code>(text[..at])?
+        return .Some((code, .Some(text[at + 1..].clone())))
+    }
+    .Some((std.FromName.from_name<Code>(text)?, .None))
+}
+
+pub fn Account.detail(own: Account, names: gaiap.Names) -> view str { names.text(own.detail ?? gaiap.NONE) }
+
+pub fn Account.text(own: Account, names: gaiap.Names) -> str { if own.detail is .Some(detail) { "${own.code.name()}:${names.text(detail)}" } else { own.code.name() } }
+
+pub fn unit(text: str, mut names: gaiap.Names) -> Option<Unit> {
+    match text {
+        "clock" => .Some(.Clock),
+        "count" => .Some(.Count),
+        "cr" => .Some(.Credits),
+        "micro_usd" => .Some(.MicroUsd),
+        "ms" => .Some(.Ms),
+        "tokens" => .Some(.Tokens),
+        _ => named_unit(text, mut names),
+    }
+}
+
+priv fn named_unit(text: str, mut names: gaiap.Names) -> Option<Unit> {
+    if (try text.strip_prefix("item:")).ok() is .Some(rest) { return .Some(.Item(names.intern(rest))) }
+    if (try text.strip_prefix("unpriced:")).ok() is .Some(rest) { return .Some(.Unpriced(names.intern(rest))) }
+    if (try text.strip_prefix("metric:")).ok() is .Some(rest) { return .Some(.Metric(names.intern(rest))) }
+    if (try text.strip_prefix("share:")).ok() is .Some(rest) { return .Some(.Share(names.intern(rest))) }
+    if (try text.strip_prefix("debt:")).ok() is .Some(rest) { return .Some(.Debt(names.intern(rest))) }
+    .None
+}
+
+pub fn Unit.about(own: Unit) -> Option<gaiap.Sym> {
+    match own {
+        .Debt(sym) | .Item(sym) | .Metric(sym) | .Share(sym) | .Unpriced(sym) => .Some(sym),
+        .Clock | .Count | .Credits | .MicroUsd | .Ms | .Tokens => .None,
+    }
+}
+
+pub fn Unit.is_item(own: Unit) -> bool { own is .Item(_) }
+
+pub fn Unit.map(own: Unit, change: (gaiap.Sym) -> gaiap.Sym) -> Unit {
+    match own {
+        .Debt(sym) => .Debt(change(sym)),
+        .Item(sym) => .Item(change(sym)),
+        .Metric(sym) => .Metric(change(sym)),
+        .Share(sym) => .Share(change(sym)),
+        .Unpriced(sym) => .Unpriced(change(sym)),
+        .Clock | .Count | .Credits | .MicroUsd | .Ms | .Tokens => own,
+    }
+}
+
+pub fn Unit.text(own: Unit, names: gaiap.Names) -> str {
+    match own {
+        .Clock => "clock",
+        .Count => "count",
+        .Credits => "cr",
+        .Debt(sym) => "debt:${names.text(sym)}",
+        .Item(sym) => "item:${names.text(sym)}",
+        .Metric(sym) => "metric:${names.text(sym)}",
+        .MicroUsd => "micro_usd",
+        .Ms => "ms",
+        .Share(sym) => "share:${names.text(sym)}",
+        .Tokens => "tokens",
+        .Unpriced(sym) => "unpriced:${names.text(sym)}",
+    }
+}
+
+impl gaiap.wire.Read for Account {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Account fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        account(text, mut names) ?? fail gaiap.wire.Bad { why: "Account $text is outside the standard chart" }
+    }
+}
+
+impl gaiap.wire.Write for Account {
+    fn write(own: Account, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, own.text(names)) }
+}
+
+impl gaiap.wire.Read for Unit {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Unit fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        unit(text, mut names) ?? fail gaiap.wire.Bad { why: "The books keep nothing in $text" }
+    }
+}
+
+impl gaiap.wire.Write for Unit {
+    fn write(own: Unit, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, own.text(names)) }
+}
+
+impl gaiap.wire.Keyed for Line {
+    fn keyed(text: str, mut names: gaiap.Names) -> Option<Line> { std.FromName.from_name<Line>(text) }
+}
+
+impl gaiap.wire.Keyed for Unit {
+    fn keyed(text: str, mut names: gaiap.Names) -> Option<Unit> { unit(text, mut names) }
+}

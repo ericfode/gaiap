@@ -6,6 +6,8 @@ from itertools import accumulate
 from pathlib import Path
 import re
 
+import source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
@@ -38,8 +40,7 @@ TERMS = ("committed", "promised", "claimed", "exposed")
 
 def chart():
     letters = dict(zip("pilqaw", DIMS))
-    rows = re.findall(r'^    (row|once)\("([a-z:]+)", .*?(?:"([pilqaw]*)")?\),$', (ROOT / "crates/ledger/src/chart.rt").read_text(), re.M)
-    return {code: DIMS if how == "once" else tuple(letters[letter] for letter in takes) for how, code, takes in rows}
+    return {row.code: tuple(letters[letter] for letter in row.takes) for row in source.chart()}
 
 
 TAKES = chart()

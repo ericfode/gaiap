@@ -41,7 +41,7 @@ result         700   1200   1400   1400
 before           -    700   1200   1400
 purse         2000   2500   3900   5300
 free             0    500   1900   3300
-owns          6100   7300   8700  10100
+equity        6100   7300   8700  10100
 carry          400    800    800    800
 carry-hour      10     10     10     10
 mine           200    200    400    400
@@ -75,10 +75,10 @@ answered = lambda own: not any(turn["holdsBack"] and turn["holdsBack"]["way"] an
 
 
 READ = {
-    "received": lambda own: own["result"]["credits"]["received"],
+    "received": lambda own: own["result"]["cash"]["received"],
     **{name: lambda own, name=name: sum(int(part["amount"]) for part in own["went"]["credits"]["out"]["rows"] if (part["item"] or part["use"]) == name) for name in ("fuel", "fees", "ore", "hauler")},
-    "result": lambda own: own["result"]["result"], "before": lambda own: own["result"]["before"], "purse": lambda own: own["result"]["credits"]["end"],
-    "free": lambda own: own["result"]["credits"]["free"], "owns": lambda own: own["result"]["owns"]["end"],
+    "result": lambda own: own["result"]["netIncome"], "before": lambda own: own["result"]["before"], "purse": lambda own: own["result"]["cash"]["end"],
+    "free": lambda own: own["result"]["cash"]["free"], "equity": lambda own: own["result"]["equity"]["end"],
     "carry": lambda own: job(own, "sell-plates")["result"], "carry-hour": lambda own: job(own, "sell-plates")["perHour"],
     "mine": lambda own: job(own, "bring-ore")["result"], "mine-hour": lambda own: job(own, "bring-ore")["perHour"], "smelt": lambda own: job(own, "smelt")["result"],
     "usual": lambda own: own["jobs"]["usual"]["rows"][0]["perHour"], "crafting": lambda own: own["crafts"]["adds"], "saving": lambda own: own["crafts"]["saves"],
@@ -112,7 +112,7 @@ class Plates(unittest.TestCase):
             with self.subTest(week=number):
                 rows, plan = own["levers"]["rows"], own["levers"]["plan"]
                 self.assertEqual([[lever[key] for key in ("name", "adds", "units", "perHour")] + [lever["needs"]["credits"], lever["once"], lever["ends"]] for lever in rows], LEVERS[number])
-                self.assertEqual(([lever["lever"] for lever in plan["rows"]], plan["result"]), PLANS[number])
+                self.assertEqual(([lever["lever"] for lever in plan["rows"]], plan["netIncome"]), PLANS[number])
                 self.assertEqual([[(other["lever"], other["what"]) for other in lever["shares"]] for lever in rows], [[(lever["name"], "bid")] for lever in reversed(rows)] if number == 1 else [[] for _ in rows])
 
     def test_a_ship_that_must_be_bought_is_paid_once_and_is_no_part_of_the_plan(self):
@@ -174,7 +174,7 @@ class Plates(unittest.TestCase):
             own, text = page(books), brief(books)
             self.assertEqual((own["trust"]["gaps"], own["trust"]["share"]), (str(missing), share))
             self.assertEqual({own[name]["status"] for name in ("trust", "result", "jobs", "crafts", "levers")}, {status})
-            self.assertEqual((own["result"]["result"], own["result"]["credits"]["unexplained"], own["ask"]["rows"][0]["worth"]), ("70000", str(-missing), str(missing)))
+            self.assertEqual((own["result"]["netIncome"], own["result"]["cash"]["unexplained"], own["ask"]["rows"][0]["worth"]), ("70000", str(-missing), str(missing)))
             self.assertEqual("Do not rely on this page yet." in text, status == "unsure")
 
     def test_plan_and_actual_split_into_quantity_and_price(self):
@@ -213,16 +213,16 @@ class Large(unittest.TestCase):
                 result += last
             self.assertEqual((int(found["result"]), int(found["trips"]["apart"])), (result, 0), key)
             everything += result
-        self.assertEqual((int(self.page["result"]["result"]), everything), (3_572_885, 3_572_885))
+        self.assertEqual((int(self.page["result"]["netIncome"]), everything), (3_572_885, 3_572_885))
 
     def test_the_faction_adds_up_to_its_own_totals(self):
-        money, own = self.page["result"]["credits"], self.page
+        money, own = self.page["result"]["cash"], self.page
         self.assertEqual((money["start"], money["end"], money["free"], own["trust"]["gaps"]), ("20548960", "24000000", "12000000", str(faction.UNEXPLAINED)))
         self.assertEqual(([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]["rows"]], sum(row["ships"] for row in faction.JOBS.values())), ([("hauler", "26")], 312 - 26))
         hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
         self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
         self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
-        self.assertEqual(own["levers"]["plan"]["result"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 4_800 * 925 - 160 * 18_000 + 300_000))
+        self.assertEqual(own["levers"]["plan"]["netIncome"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 4_800 * 925 - 160 * 18_000 + 300_000))
 
 
 class Small(unittest.TestCase):
@@ -233,7 +233,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(found["id"], found["result"], found["perHour"], found["trip"]["each"]) for found in own["jobs"]["rows"]], [("mine", "40000", "250", "4000")])
         self.assertEqual([(step["what"], step["as"], step["amount"], step["each"]) for step in own["jobs"]["rows"][0]["trip"]["steps"]["rows"]], [("fuel", "spent", "-80000", "-8000"), ("ore", "received", "120000", "12000")])
         self.assertEqual([(lever["kind"], lever["adds"], lever["once"]) for lever in own["levers"]["rows"]], [("open", "20000", None), ("move", "12000", "0")])
-        self.assertEqual((own["levers"]["plan"]["result"], [(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]]), ("52000", [("no-price", None)]))
+        self.assertEqual((own["levers"]["plan"]["netIncome"], [(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]]), ("52000", [("no-price", None)]))
 
     def test_a_trip_tells_each_step_where_it_happened(self):
         trip = {"lot": "trip-1", "purpose": "trade", "actor": "pilot-1"}
@@ -267,8 +267,8 @@ class Small(unittest.TestCase):
                 whole = page(books)
                 own, result = job(whole, "hall"), received - spent - lost + kept
                 self.assertEqual([int(own[name]) for name in ("received", "spent", "lost", "kept", "result")], [amount * CR for amount in (received, spent, lost, kept, result)])
-                self.assertEqual((own["goals"][0]["each"], whole["result"]["result"], whole["result"]["owns"]["owners"], len(whole["stuck"]["ships"]["rows"])), (str(each * CR), str(result * CR), str(-30 * CR), int(not price)))
-                self.assertRegex(brief(books), rf"(?s)\n{abs(result)}\.00 {'lost' if result < 0 else 'earned'} this week\..*{f'{price}.00 came in for sold equipment' if price else 'Nothing came in'}\.")
+                self.assertEqual((own["goals"][0]["each"], whole["result"]["netIncome"], whole["result"]["equity"]["contributions"], len(whole["stuck"]["ships"]["rows"])), (str(each * CR), str(result * CR), str(-30 * CR), int(not price)))
+                self.assertRegex(brief(books), rf"(?s)\nNet income is {result}\.00 this week: .*{f'{price}.00 came in for sold equipment' if price else 'Nothing came in'}\.")
 
     def test_goods_between_two_jobs_say_what_they_count_at(self):
         events = [event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")]}),
@@ -309,7 +309,7 @@ class Small(unittest.TestCase):
     def test_a_gap_of_last_week_that_is_given_up_is_a_loss_of_this_one(self):
         events = [event("start", -168, "open", {"balances": [cash(100 * CR)]}), fare("first", -100, 40), event("count", -1, "count", {"cash": [till(130 * CR)]}, actor="pilot-1"), fare("second", 100, 40),
                   event("give-up", 120, "gap", {"how": "given-up", "cash": [till(None)]}, purpose="mine")]
-        self.assertEqual(page(booked("given-up", events, pilot.policy()))["result"]["owns"], {"start": "13000", "result": "3000", "owners": "0", "unexplained": "1000", "end": "17000"})
+        self.assertEqual(page(booked("given-up", events, pilot.policy()))["result"]["equity"], {"start": "13000", "netIncome": "3000", "contributions": "0", "unexplained": "1000", "end": "17000"})
 
     def test_a_week_is_compared_only_with_a_whole_week(self):
         less, gone, both = "That is 50.00 less than the week before.", "The week before is not in the books.", "your reserve and the stock to keep still lack 320.00. All this takes 26"
@@ -371,7 +371,7 @@ class Small(unittest.TestCase):
             ("free old", "5000", "take back the bid at Foundry that nobody has filled for 68 hours."), ("collect bill-1 from vega", "3000", "ask Vega for it. It has been owed since 24 October."),
             ("collect bill-1 from kestrel", "2500", "ask Kestrel for it. It has been owed since 20 October."), ("collect bill-1 claimed from vega", "1500", "ask Vega for it. You claimed it on 25 October.")])
         self.assertEqual([ask["says"] for ask in own["ask"]["rows"] if ask["kind"] == "late"][:2], ["Vega owes 30.00 since 24 October. Ask for it, or agree on a day.", "Kestrel owes 20.00 since 24 October. Ask for it, or agree on a day."])
-        self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]["rows"]), ("10000", "38000", []))
+        self.assertEqual((own["result"]["cash"]["setAside"], own["result"]["cash"]["free"], own["stuck"]["ships"]["rows"]), ("10000", "38000", []))
 
     def test_goods_that_nobody_took_for_a_week_are_stuck(self):
         at, water = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"item": "water", "place": "aurora"}
@@ -482,11 +482,11 @@ class Pages(unittest.TestCase):
                 books = booked(f"pages/{name}", events, policy)
                 text, own = brief(books), page(books)
                 self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110 and answered(own), text)
-                self.assertTrue(all(check["left"] == check["right"] for check in own["checks"]) and len(own["checks"]) == 9)
+                self.assertTrue(all(check["left"] == check["right"] for check in own["checks"]) and len(own["checks"]) == 11)
                 self.assertNotRegex(text, NEVER)
                 self.assertIn(f"DOES IT GROW BY ITSELF? {GROWS[name]}." if name in GROWS else "", " ".join(text.split()))
                 close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
-                self.assertEqual((own["result"]["result"], own["trust"]["share"], own["result"]["owns"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
+                self.assertEqual((own["result"]["netIncome"], own["trust"]["share"], own["result"]["equity"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
                 self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
                 self.assertEqual((own["wheel"]["turns"], len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"])), (turns.setdefault(name.removesuffix("-aboard"), wheel["turns"][-8:]), len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")])))
 
@@ -561,7 +561,7 @@ class Finished(unittest.TestCase):
             for key, value in part.items() if isinstance(part, dict) else enumerate(part) if isinstance(part, list) else ():
                 inside(value, whole[key], f"{name} {key}")
             self.assertTrue(isinstance(part, (dict, list)) or part == whole, name)
-        sample = re.search(r"## gaiap-report/1\n.*?```json\n(.*?)```", (ROOT / "docs" / "formats.md").read_text(), re.S)[1]
+        sample = re.search(r"## gaiap-report/2\n.*?```json\n(.*?)```", (ROOT / "docs" / "formats.md").read_text(), re.S)[1]
         inside(json.loads(sample), page(booked("week-1", *week(1))), "page")
 
     def test_the_guide_explains_every_field(self):

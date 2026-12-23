@@ -3,27 +3,64 @@ namespace gaiap.attest
 const READING: u64 = 900_000
 const LARGEST: u64 = 0xffff_ffff
 
-pub struct Pilot { pub created: u64, pub faction: Option<str>, pub stats: Vec<Option<u64>> }
+pub struct Pilot { pub created: u64, pub faction: Option<str>, pub stats: Stats }
 
-pub struct Listing { pub path: str, priv folder_time: str, priv at: u64, priv print: str, priv rows: u64 }
+pub struct Stats { counts: Vec<Option<u64>> }
+
+pub struct Listing { pub path: str, priv built: str, priv at: u64, priv print: str, priv rows: u64 }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true)
+struct Manifest { version: gaiap.wire.Prose, @gaiap.wire.Write(key: "built_at") built: gaiap.wire.Prose, files: Vec<File> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true)
+struct File {
+    name: gaiap.wire.Prose,
+    @gaiap.wire.Write(omit: true) sha256: Option<gaiap.wire.Prose> = .None,
+    @gaiap.wire.Write(omit: true) rows: Option<gaiap.wire.Number> = .None,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true)
+struct Player {
+    username: gaiap.wire.Prose,
+    @gaiap.wire.Write(key: "created_at") created: gaiap.wire.Prose,
+    @gaiap.wire.Write(omit: true) faction: Option<Banner> = .None,
+    stats: Stats,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(open: true)
+struct Banner { tag: gaiap.wire.Prose }
+
+impl gaiap.wire.Read for Stats {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Stats fails { gaiap.wire.Bad } {
+        if !row.is_object() { fail gaiap.wire.Bad { why: "Expected an object" } }
+        let counts: Vec<Option<u64>> = []
+        for counter in std.Variants.values<Counter>() {
+            let count = gaiap.wire.maybe<gaiap.wire.Number>(row, counter.name(), mut names)?
+            counts.push(if count is .Some(count) { .Some(count.value) } else { .None })
+        }
+        Stats { counts }
+    }
+}
+
+pub fn Stats.of(own: Stats, counter: Counter) -> Option<u64> { own.counts[std.arena.Ordinal.index(counter)] }
 
 pub struct Build { pub built: str, pub print: str, pub at: u64, pub pilots: std.BTreeMap<str, Pilot> }
 
 pub fn listing(folder: str, manifest: str) -> Listing fails { gaiap.Refused } {
-    let row = gaiap.wire.parse(manifest) catch { gaiap.Refused { why } => fail gaiap.refuse("$folder/manifest.json: $why") }
     let path = "$folder/players.ndjson.gz"
-    listed(row, path) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
-}
-
-priv fn listed(row: gaiap.wire.J, path: str) -> Listing fails { gaiap.Refused } {
-    let version = row.at("version")?.text()?
-    if version != "v1" { fail gaiap.refuse("Version $version of the public files is unknown") }
-    for file in row.at("files")?.list()? {
-        if (file.at("name")?.text() ?? "") != "players" { continue }
-        let built = row.at("built_at")?.text()?.to_owned()
-        return Listing { path: path.clone(), at: clock(built)?, folder_time: built, print: file.at("sha256")?.text()?.to_owned(), rows: file.at("rows")?.nat()? }
-    }
-    fail gaiap.refuse("The manifest does not list it")
+    let names = gaiap.Names.new()
+    let sheet = gaiap.wire.read<Manifest>(manifest, mut names) catch { gaiap.Refused { why } => fail gaiap.refuse("$folder/manifest.json: $why") }
+    if sheet.version.text != "v1" { fail gaiap.refuse("$folder/manifest.json: Version ${sheet.version.text} of the public files is unknown") }
+    sheet.files.retain({ file => file.name.text == "players" })
+    let .Some(file) = sheet.files.try_pop() else { fail gaiap.refuse("$path: The manifest does not list it") }
+    let at = clock(sheet.built.text) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
+    let .Some(print) = file.sha256 else { fail gaiap.refuse("$path: The manifest gives no SHA-256") }
+    let .Some(rows) = file.rows else { fail gaiap.refuse("$path: The manifest does not count its rows") }
+    Listing { path, built: sheet.built.text, at, print: print.text, rows: rows.value }
 }
 
 pub fn Listing.build(own: Listing, raw: [u8]) -> Build fails { gaiap.Refused } {
@@ -31,23 +68,21 @@ pub fn Listing.build(own: Listing, raw: [u8]) -> Build fails { gaiap.Refused } {
 }
 
 priv fn Listing.unpacked(own: Listing, raw: [u8]) -> Build fails { gaiap.Refused } {
-    let print = std.bytes.Bytes.new()
-    for byte in std.crypto.sha256(raw) { print.push_hex(byte.to_u64(), 2, .Lower) }
-    let seen = print.to_str() ?? ""
-    if seen != own.print { fail gaiap.refuse("Is not the file that the manifest names: another SHA-256") }
+    let print = std.enc.hex_32(std.crypto.sha256(raw))
+    if print != own.print { fail gaiap.refuse("Is not the file that the manifest names: another SHA-256") }
     let inside = std.bytes.Bytes.from_vec(plainly(raw)?)
     let text = inside.to_str() catch { _ => fail gaiap.refuse("Not a text file") }
     let pilots: std.BTreeMap<str, Pilot> = std.BTreeMap.new()
-    let sheet = gaiap.wire.Sheet.new()
+    let names = gaiap.Names.new()
     let number: u64 = 0
     for line in text.lines() {
         number += 1
-        let (name, pilot) = pilot(mut sheet, line) catch { gaiap.Refused { why } => fail gaiap.refuse("Line $number: $why") }
+        let (name, pilot) = pilot(line, mut names) catch { gaiap.Refused { why } => fail gaiap.refuse("Line $number: $why") }
         if pilots.contains(name) { fail gaiap.refuse("Line $number: A name stands twice") }
         pilots.insert(name, pilot)
     }
     if number != own.rows { fail gaiap.refuse("Holds another number of rows than the manifest says") }
-    Build { built: own.folder_time.clone(), print: seen, at: own.at, pilots }
+    Build { built: own.built.clone(), print, at: own.at, pilots }
 }
 
 priv fn plainly(raw: [u8]) -> Vec<u8> fails { gaiap.Refused } {
@@ -70,19 +105,15 @@ pub fn Build.spelling(own: Build, name: str) -> Option<str> {
     if own.pilots.contains(other) { .Some(other) } else { .None }
 }
 
-priv fn pilot(mut sheet: gaiap.wire.Sheet, line: str) -> (str, Pilot) fails { gaiap.Refused } {
-    sheet.read(line)?
-    let row = sheet.top(line)
-    let counts = row.at("stats")?
-    let stats: Vec<Option<u64>> = []
-    for counter in COUNTERS {
-        let count: Option<u64> = .None
-        if counts.get(counter.name) is .Some(value) { if !value.is_null() { count = .Some(value.nat()?) } }
-        stats.push(count)
-    }
-    let faction: Option<str> = .None
-    if row.get("faction") is .Some(value) { if !value.is_null() { faction = .Some(value.at("tag")?.text()?.to_owned()) } }
-    (gaiap.ledger.spelled(row.at("username")?.text()?), Pilot { created: clock(row.at("created_at")?.text()?.to_owned())?, faction, stats })
+pub fn Build.find(own: Build, name: str) -> Option<view Pilot> from { own } {
+    let .Some(key) = own.spelling(name) else { return .None }
+    own.pilots.get_view(key)
+}
+
+priv fn pilot(line: str, mut names: gaiap.Names) -> (str, Pilot) fails { gaiap.Refused } {
+    let row = gaiap.wire.read<Player>(line, mut names)?
+    let faction: Option<str> = if row.faction is .Some(banner) { .Some(banner.tag.text) } else { .None }
+    (gaiap.ledger.spelled(row.username.text), Pilot { created: clock(row.created.text)?, faction, stats: row.stats })
 }
 
 priv fn clock(text: str) -> u64 fails { gaiap.Refused } {

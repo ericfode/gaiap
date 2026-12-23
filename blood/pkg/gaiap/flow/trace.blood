@@ -1,6 +1,79 @@
 namespace gaiap.flow
 
-pub enum Ask { Entry(u64), From(u32), To(End, Option<gaiap.ledger.Sym>) }
+@derive(Copy)
+pub enum Ask { Entry(u64), From(u32), To(End, Option<gaiap.Sym>) }
+
+@derive(gaiap.wire.Write)
+pub struct Question {
+    @gaiap.wire.Write(omit: true) pub trace: Option<str> = .None,
+    @gaiap.wire.Write(omit: true) pub origin: Option<str> = .None,
+    @gaiap.wire.Write(omit: true) pub end: Option<str> = .None,
+    @gaiap.wire.Write(omit: true) pub purpose: Option<str> = .None,
+}
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-trace/1")
+struct Story {
+    @gaiap.wire.Write(flat: true) head: Head,
+    asked: Question,
+    entry: Option<Asked>,
+    starts: gaiap.wire.Table<Start, Credits>,
+    back: gaiap.wire.Table<Stepped, Credits>,
+    ahead: gaiap.wire.Table<Stepped, Credits>,
+    ends: gaiap.wire.Table<Outcome, Credits>,
+}
+
+@derive(gaiap.wire.Write)
+struct Asked {
+    id: gaiap.Sym,
+    kind: gaiap.Sym,
+    @gaiap.wire.Write(key: "atMs") at: Option<u64>,
+    evidence: Vec<gaiap.Sym>,
+    moves: Vec<Shift>,
+}
+
+@derive(gaiap.wire.Write)
+struct Shift { unit: gaiap.ledger.Unit, amount: i64, from: Pocket, to: Pocket }
+
+@derive(Copy, gaiap.wire.Write)
+struct Pocket {
+    account: gaiap.ledger.Account,
+    place: gaiap.Sym,
+    item: gaiap.Sym,
+    lot: gaiap.Sym,
+    purpose: gaiap.Sym,
+    party: gaiap.Sym,
+}
+
+@derive(gaiap.wire.Write)
+struct Start {
+    key: str,
+    amount: i64,
+    entry: gaiap.Sym,
+    @gaiap.wire.Write(key: "atMs") at: Option<u64>,
+    evidence: Vec<gaiap.Sym>,
+}
+
+@derive(gaiap.wire.Write)
+struct Stepped {
+    entry: gaiap.Sym,
+    @gaiap.wire.Write(key: "atMs") at: Option<u64>,
+    unit: gaiap.ledger.Unit,
+    amount: i64,
+    of: i64,
+    job: gaiap.Sym,
+    from: Flows,
+    to: Flows,
+}
+
+@derive(gaiap.wire.Write)
+struct Outcome {
+    @gaiap.wire.Write(flat: true) landed: Landed,
+    unit: gaiap.ledger.Unit,
+    of: Option<i64>,
+    received: Option<i64>,
+    @gaiap.wire.Write(flat: true) seen: Seen,
+}
 
 @derive(Copy, Eq, Hash)
 struct Spots { tank: u32, colour: u32 }
@@ -11,17 +84,14 @@ struct Mine { asked: i64 = 0, all: i64 = 0 }
 @derive(Copy, Eq, Ord, Hash)
 struct Began { rank: u64, origin: u32 }
 
-@derive(Copy, Eq, Hash)
-struct Flows { named: Named, place: gaiap.ledger.Sym, lot: gaiap.ledger.Sym }
+@derive(Copy, Eq, Hash, gaiap.wire.Write)
+struct Flows { @gaiap.wire.Write(flat: true) named: Named, place: gaiap.Sym, lot: gaiap.Sym }
 
 @derive(Copy, Eq, Hash)
-struct Told { rank: u64, unit: gaiap.ledger.Sym, job: gaiap.ledger.Sym, from: Flows, to: Flows }
+struct Told { rank: u64, unit: gaiap.ledger.Unit, job: gaiap.Sym, from: Flows, to: Flows }
 
 @derive(Copy)
 struct Leg { told: Told, amount: i64 = 0, of: i64 = 0 }
-
-@derive(Copy)
-struct Origins { began: Began, amount: i64 }
 
 @derive(Copy)
 struct Sales { of: i64 = 0, received: i64 = 0 }
@@ -33,14 +103,13 @@ struct Trail {
     ends: Map<Way, Sum>,
 }
 
-pub fn traced(f: Facts, ask: Ask, words: [(str, str)], most: u64) -> gaiap.wire.J fails { gaiap.Refused } {
+pub fn traced(f: Facts, move question: Question, most: u64) -> std.bytes.Bytes fails { gaiap.Refused } {
     let trail = Trail { starts: std.BTreeMap.new(), back: std.BTreeMap.new(), ahead: std.BTreeMap.new(), ends: Map.new() }
-    let entry: gaiap.wire.J = .Null
+    let ask = question.ask(f)?
     match ask {
         .Entry(rank) => {
             trail.look_back(f, ask)?
             trail.look_ahead(f, rank)?
-            entry = entry_row(f, rank)
         }
         .From(origin) => trail.follow(f, origin),
         .To(end, job) => {
@@ -50,24 +119,44 @@ pub fn traced(f: Facts, ask: Ask, words: [(str, str)], most: u64) -> gaiap.wire.
     }
     let s = f.s
     let sold = trail.sold(f)
-    let starts: Vec<Origins> = []
-    for (began, amount) in trail.starts.entries_cloned() { if amount != 0 { starts.push(Origins { began, amount }) } }
-    let ends: Vec<Reached> = []
-    for (way, sum) in trail.ends.entries() { if sum.amount != 0 { ends.push(Reached { way, sum: sum.clone() }) } }
-    by_name(mut ends)
-    let asked = gaiap.wire.Row {}
-    for word in words { asked.word(word.0, word.1) }
-    let out = head(s, "gaiap-trace/1")
-    out.add("asked", asked.done())
-    out.add("entry", entry)
-    out.add("starts", rows(starts, most, "cr", { row => credits_of(s, f.labels.origins[row.began.origin.to_u64()].origin.unit, row.amount) }, { row => start_row(f, row) }))
-    out.add("back", rows(steps(f, trail.back), most, "cr", { row => credits_of(s, row.told.unit, row.amount) }, { row => step_row(s, row) }))
-    out.add("ahead", rows(steps(f, trail.ahead), most, "cr", { row => credits_of(s, row.told.unit, row.amount) }, { row => step_row(s, row) }))
-    out.add("ends", rows(ends, most, "cr", { row => credits_of(s, row.way.unit, row.sum.amount) }, { row => outcome_row(s, row, sold.lookup(row.way)) }))
-    out.done()
+    let ways = [(way, sum.clone()) for (way, sum) in trail.ends.entries() if sum.amount != 0]
+    ways.sort_by_key({ one => one.0 })
+    let ends = [outcome(s, way, sum, sold.lookup(way)) for (way, sum) in ways]
+    let page = Story {
+        head: head(s),
+        asked: question,
+        entry: if ask is .Entry(rank) { .Some(entry_of(f, rank)) } else { .None },
+        starts: heavy(trail.started(f), most, { row => if row.key.starts_with("cr,") { .Some(row.amount) } else { .None } }),
+        back: heavy(steps(f, trail.back), most, { row => in_credits(row.unit, row.amount) }),
+        ahead: heavy(steps(f, trail.ahead), most, { row => in_credits(row.unit, row.amount) }),
+        ends: heavy(ends, most, { row => in_credits(row.unit, row.landed.amount) }),
+    }
+    gaiap.wire.line(page, s.j.names)
 }
 
-priv fn credits_of(s: Scope, unit: gaiap.ledger.Sym, amount: i64) -> Option<i64> { if s.text(unit) == "cr" { .Some(amount) } else { .None } }
+fn Question.ask(own: Question, f: Facts) -> Ask fails { gaiap.Refused } {
+    match own {
+        Question { trace: .Some(id), origin: .None, end: .None, purpose: .None } => .Entry(f.s.rank(id)?),
+        Question { trace: .None, origin: .Some(key), end: .None, purpose: .None } => .From(f.origin_named(key)?),
+        Question { trace: .None, origin: .None, end: .Some(end), purpose } => .To(end_named(end)?, if purpose is .Some(id) { .Some(f.job_named(id)?) } else { .None }),
+        _ => fail gaiap.refuse("Ask one question at a time\n$USAGE"),
+    }
+}
+
+priv fn end_named(text: str) -> End fails { gaiap.Refused } {
+    std.FromName.from_name<End>(text) ?? fail gaiap.refuse("Unknown end $text. Known ends: ${std.text.join([end.name() for end in std.Variants.values<End>()], ", ")}")
+}
+
+priv fn Facts.origin_named(own: Facts, key: str) -> u32 fails { gaiap.Refused } {
+    for at in 0..own.labels.origins.len() { if own.origin_key(at.to_u32()) == key { return at.to_u32() } }
+    fail gaiap.refuse("No origin $key. The report lists every key under origins")
+}
+
+priv fn Facts.job_named(own: Facts, id: str) -> gaiap.Sym fails { gaiap.Refused } {
+    let job = own.s.find(id)
+    if job.is_none() { fail gaiap.refuse("The books never name the purpose $id") }
+    job
+}
 
 priv fn part(mut cell: Mine, amount: i64) -> i64 fails { gaiap.Refused } {
     if amount == 0 { return 0 }
@@ -216,7 +305,7 @@ priv fn Trail.look_back(mut own: Trail, f: Facts, ask: Ask) fails { gaiap.Refuse
     for cell in cells.values() { if cell.asked != 0 || cell.all != 0 { fail gaiap.refuse("The trail does not add up: it does not end where the books begin") } }
 }
 
-priv fn Trail.gather(mut own: Trail, f: Facts, end: End, job: Option<gaiap.ledger.Sym>) {
+priv fn Trail.gather(mut own: Trail, f: Facts, end: End, job: Option<gaiap.Sym>) {
     for (key, sum) in f.labels.ends.entries() {
         if key.way.end != end { continue }
         if job is .Some(job) { if key.way.job != job { continue } }
@@ -247,7 +336,7 @@ priv fn Trail.sold(own: Trail, f: Facts) -> Map<Way, Sales> {
                 for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
                     let side = s.side(cell)
                     if side.item != way.item { continue }
-                    if s.is(cell, "revenue:goods") { sum.received -= amount }
+                    if s.is(cell, .RevenueGoods) { sum.received -= amount }
                     if side.unit == way.unit && side.end == .Sold { sum.of += amount }
                 }
             }
@@ -257,7 +346,14 @@ priv fn Trail.sold(own: Trail, f: Facts) -> Map<Way, Sales> {
     out
 }
 
-priv fn steps(f: Facts, carried: std.BTreeMap<u64, i64>) -> Vec<Leg> {
+priv fn Trail.started(own: Trail, f: Facts) -> Vec<Start> {
+    [
+        Start { key: f.origin_key(began.origin), amount, entry: f.s.id(began.rank), at: f.s.entry(began.rank).effective, evidence: f.s.entry(began.rank).evidence.clone() }
+        for (began, amount) in own.starts.entries_cloned() if amount != 0
+    ]
+}
+
+priv fn steps(f: Facts, carried: std.BTreeMap<u64, i64>) -> Vec<Stepped> {
     let tape = f.labels.tape
     let ranks: Set<u64> = Set.new()
     for at in carried.keys_cloned() { let _ = ranks.insert(tape[at].step.rank) }
@@ -274,8 +370,18 @@ priv fn steps(f: Facts, carried: std.BTreeMap<u64, i64>) -> Vec<Leg> {
         out[place].amount += carried.get_cloned(at) ?? 0
         out[place].of += tape[at].step.amount
     }
-    out.retain({ row => row.amount != 0 })
-    out
+    [
+        Stepped {
+            entry: f.s.id(leg.told.rank),
+            at: f.s.entry(leg.told.rank).effective,
+            unit: leg.told.unit,
+            amount: leg.amount,
+            of: leg.of,
+            job: leg.told.job,
+            from: leg.told.from,
+            to: leg.told.to,
+        } for leg in out if leg.amount != 0
+    ]
 }
 
 priv fn told_of(f: Facts, step: Step) -> Told {
@@ -284,79 +390,29 @@ priv fn told_of(f: Facts, step: Step) -> Told {
     Told { rank: step.rank, unit: f.s.side(m.to).unit, job: f.s.job(entry, m), from: side_of(f, step.from, how(f.s, step)), to: side_of(f, step.to, f.s.find("returned")) }
 }
 
-priv fn side_of(f: Facts, tank: u32, outside: gaiap.ledger.Sym) -> Flows {
-    if tank == NO { return Flows { named: Named { name: outside, what: NONE }, place: NONE, lot: NONE } }
-    let way = way(f.s, f.t, tank, NONE)
+priv fn side_of(f: Facts, tank: u32, outside: gaiap.Sym) -> Flows {
+    if tank == NO { return Flows { named: Named { name: outside, what: gaiap.NONE }, place: gaiap.NONE, lot: gaiap.NONE } }
+    let way = way(f.s, f.t, tank, gaiap.NONE)
     Flows { named: Named { name: way.name, what: way.what }, place: f.t.key(tank).place, lot: f.t.key(tank).lot }
 }
 
-priv fn evidence(s: Scope, rank: u64) -> Vec<gaiap.wire.J> { [gaiap.wire.s(s.text(id)) for id in s.entry(rank).evidence] }
-
-priv fn start_row(f: Facts, one: Origins) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("key", f.origin_key(one.began.origin))
-    row.sum("amount", one.amount)
-    row.word("entry", f.s.text(f.s.id(one.began.rank)))
-    row.clock("atMs", f.s.entry(one.began.rank).effective)
-    row.list("evidence", evidence(f.s, one.began.rank))
-    row.done()
-}
-
-priv fn step_row(s: Scope, one: Leg) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("entry", s.text(s.id(one.told.rank)))
-    row.clock("atMs", s.entry(one.told.rank).effective)
-    row.word("unit", s.text(one.told.unit))
-    row.sum("amount", one.amount)
-    row.sum("of", one.of)
-    s.name(mut row, "job", one.told.job)
-    for (key, side) in [("from", one.told.from), ("to", one.told.to)] {
-        let own = gaiap.wire.Row {}
-        own.word("name", s.text(side.named.name))
-        s.name(mut own, "what", side.named.what)
-        s.name(mut own, "place", side.place)
-        s.name(mut own, "lot", side.lot)
-        row.add(key, own.done())
+priv fn outcome(s: Scope, way: Way, sum: Sum, sales: Option<Sales>) -> Outcome {
+    Outcome {
+        landed: landed(way, sum.amount),
+        unit: way.unit,
+        of: if sales is .Some(sales) { .Some(sales.of) } else { .None },
+        received: if sales is .Some(sales) { .Some(sales.received) } else { .None },
+        seen: sum.refs.seen(s),
     }
-    row.done()
 }
 
-priv fn outcome_row(s: Scope, one: Reached, sold: Option<Sales>) -> gaiap.wire.J {
-    let row = way_row(s, one.way, one.sum.amount)
-    row.word("unit", s.text(one.way.unit))
-    row.known("of", if sold is .Some(sold) { .Some(sold.of) } else { .None })
-    row.known("received", if sold is .Some(sold) { .Some(sold.received) } else { .None })
-    s.told(mut row, one.sum.refs.seen(s))
-    row.done()
-}
-
-priv fn entry_row(f: Facts, rank: u64) -> gaiap.wire.J {
+priv fn entry_of(f: Facts, rank: u64) -> Asked {
     let s = f.s
     let entry = s.entry(rank)
-    let moves: Vec<gaiap.wire.J> = []
-    for m in entry.moves {
-        if s.side(m.to).kind == .Paper { continue }
-        let row = gaiap.wire.Row {}
-        row.word("unit", s.text(s.side(m.to).unit))
-        row.sum("amount", m.amount)
-        for (key, at) in [("from", m.from), ("to", m.to)] {
-            let cell = s.j.cell_at(at)
-            let own = gaiap.wire.Row {}
-            own.word("account", s.text(cell.account))
-            s.name(mut own, "place", cell.at.place)
-            s.name(mut own, "item", cell.at.item)
-            s.name(mut own, "lot", cell.at.lot)
-            s.name(mut own, "purpose", cell.at.purpose)
-            s.name(mut own, "party", cell.at.party)
-            row.add(key, own.done())
-        }
-        moves.push(row.done())
-    }
-    let row = gaiap.wire.Row {}
-    row.word("id", s.text(entry.id))
-    row.word("kind", s.text(entry.kind))
-    row.clock("atMs", entry.effective)
-    row.list("evidence", evidence(s, rank))
-    row.list("moves", moves)
-    row.done()
+    let moves = [Shift { unit: s.side(m.to).unit, amount: m.amount, from: pocket(s.j.cell_at(m.from)), to: pocket(s.j.cell_at(m.to)) } for m in entry.moves if s.side(m.to).kind != .Paper]
+    Asked { id: entry.id, kind: entry.kind, at: entry.effective, evidence: entry.evidence.clone(), moves }
+}
+
+priv fn pocket(cell: gaiap.ledger.Cell) -> Pocket {
+    Pocket { account: cell.account, place: cell.at.place, item: cell.at.item, lot: cell.at.lot, purpose: cell.at.purpose, party: cell.at.party }
 }

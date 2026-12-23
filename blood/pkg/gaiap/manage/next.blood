@@ -1,0 +1,103 @@
+namespace gaiap.manage
+
+@derive(gaiap.wire.Write)
+struct LeversPage { status: gaiap.policy.Books, @gaiap.wire.Write(flat: true) table: gaiap.wire.Table<LeverRow, Adds>, plan: PlanPage }
+
+@derive(gaiap.wire.Write)
+struct PlanPage { @gaiap.wire.Write(flat: true) table: gaiap.wire.Table<Chosen, Adds>, adds: i64, once: i64, net_income: Option<i64> }
+
+@derive(gaiap.wire.Write)
+struct Chosen { lever: str, units: i64, of: i64, adds: i64, per: Per }
+
+@derive(gaiap.wire.Write)
+struct LeverRow {
+    kind: Act,
+    name: str,
+    says: str,
+    job: Option<gaiap.Sym>,
+    item: Option<gaiap.Sym>,
+    place: Option<gaiap.Sym>,
+    units: i64,
+    adds: i64,
+    per: Per,
+    once: Option<i64>,
+    needs: Needs,
+    @gaiap.wire.Write(key: "hoursMs") ms: i64,
+    per_hour: Option<i64>,
+    ends: Option<gaiap.value.Ends>,
+    after: Vec<str>,
+    shares: Vec<Shared>,
+    evidence: Vec<Evidence>,
+}
+
+@derive(gaiap.wire.Write)
+struct Needs { credits: i64, ships: Vec<Crew> }
+
+@derive(gaiap.wire.Write)
+struct Evidence { what: Line, item: Option<gaiap.Sym>, place: Option<gaiap.Sym>, units: Option<i64>, amount: i64 }
+
+pub fn Line.text(own: Line) -> str {
+    match own {
+        .From(origin) => origin.text(),
+        .Bought => "bought",
+        .Brings => "brings",
+        .Claim => "claim",
+        .Fees => "fees",
+        .Gave => "gave",
+        .Job => "job",
+        .Lost => "lost",
+        .Made => "made",
+        .Order => "order",
+        .Received => "received",
+        .Spent => "spent",
+        .Took => "took",
+        .Unsold => "unsold",
+    }
+}
+
+impl gaiap.wire.Write for Line {
+    fn write(own: Line, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, own.text()) }
+}
+
+fn levers_page(f: Facts, own: Levers, most: u64) -> LeversPage {
+    let rows = [lever_row(row) for row in own.rows]
+    let plan = [chosen(own.rows[taken.lever], taken) for taken in own.plan]
+    LeversPage {
+        status: f.trust().status,
+        table: top(rows, most, { row => row.adds }, { row => row.name.clone() }, { row => Adds { adds: row.adds } }),
+        plan: PlanPage {
+            table: top(plan, most, { row => row.adds }, { row => row.lever.clone() }, { row => Adds { adds: row.adds } }),
+            adds: own.sum(.Turn),
+            once: own.sum(.Once),
+            net_income: own.then(f),
+        },
+    }
+}
+
+priv fn chosen(row: Lever, taken: Taken) -> Chosen { Chosen { lever: row.name.clone(), units: taken.units, of: row.units, adds: taken.adds, per: row.per } }
+
+priv fn lever_row(row: Lever) -> LeverRow {
+    let ms: i64 = 0
+    for own in row.proof { ms += own.ms }
+    LeverRow {
+        kind: row.kind,
+        name: row.name.clone(),
+        says: row.says.clone(),
+        job: row.job,
+        item: row.item,
+        place: row.place,
+        units: row.units,
+        adds: row.adds(),
+        per: row.per,
+        once: row.once,
+        needs: Needs { credits: row.first, ships: row.crew.clone() },
+        ms,
+        per_hour: hourly(row.adds(), ms),
+        ends: row.ends.clone(),
+        after: row.after.clone(),
+        shares: row.shares.clone(),
+        evidence: [evidence(own) for own in row.proof],
+    }
+}
+
+priv fn evidence(own: Proof) -> Evidence { Evidence { what: own.what.clone(), item: own.item, place: own.place, units: if own.units == 0 { .None } else { .Some(own.units) }, amount: own.amount } }

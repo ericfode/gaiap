@@ -1,14 +1,14 @@
 namespace gaiap.intake
 
 @derive(Copy)
-struct Cell { left: i64, spot: Spot, came: Word, gone: Word, settled: bool = false, job: gaiap.ledger.Sym = NONE }
+struct Cell { left: i64, spot: Spot, came: Word, gone: Word, settled: bool = false, job: gaiap.Sym = gaiap.NONE }
 
 const NOBODY_KNOWS: str = "equity:unattributed"
 const ORDER: [(bool, bool); 4] = [(false, true), (true, true), (true, false), (false, false)]
 
 pub fn paired(mut d: Desk, fact: Fact, told: Told) -> Vec<Flow> {
     let causes: Vec<str> = [d.text(fact.kind).to_owned(), told.did.clone()]
-    for one in told.heard { causes.push(one.name.clone()) }
+    causes.append_move([one.name.clone() for one in told.heard])
     let again = fact.legs.any({ leg => leg.again })
     let made: Vec<Flow> = []
     for unit in units_of(fact) {
@@ -29,8 +29,8 @@ pub fn paired(mut d: Desk, fact: Fact, told: Told) -> Vec<Flow> {
     made
 }
 
-priv fn units_of(fact: Fact) -> Vec<gaiap.ledger.Sym> {
-    let all: Vec<gaiap.ledger.Sym> = []
+priv fn units_of(fact: Fact) -> Vec<gaiap.Sym> {
+    let all: Vec<gaiap.Sym> = []
     for leg in fact.legs { if !all.contains(leg.unit) { all.push(leg.unit) } }
     all
 }
@@ -62,25 +62,23 @@ priv fn celled(mut d: Desk, fact: Fact, told: Told, leg: Leg, causes: [str]) -> 
     .Some(Cell { left: leg.amount, spot, came, gone, settled, job: leg.job })
 }
 
-priv fn filled(mut d: Desk, fact: Fact, told: Told, name: gaiap.ledger.Sym, leg: Leg) -> gaiap.ledger.Sym {
+priv fn filled(mut d: Desk, fact: Fact, told: Told, name: gaiap.Sym, leg: Leg) -> gaiap.Sym {
     let holes = d.text(name).to_owned()
     let from = std.text.find_byte_in(holes, 0, holes.len(), '{')
     let to = std.text.find_byte_in(holes, from, holes.len(), '}')
     let hole = holes[from + 1..to].clone()
-    let known = match hole {
-        "by" => d.text(leg.pilot.or(fact.pilot)).to_owned(),
-        "base_id" => {
-            let said = told.name("base_id")
-            if said.is_empty() { d.text(leg.base.or(fact.base)).to_owned() } else { said }
+    let said = if hole == "by" { d.text(leg.pilot.or(fact.pilot)).to_owned() } else {
+        match std.FromName.from_name<Key>(hole) {
+            .Some(.BaseId) => if told.named([.BaseId]) is "" { d.text(leg.base.or(fact.base)).to_owned() } else { told.name(.BaseId) },
+            .Some(.CommissionId) => told.commission(),
+            .Some(key) => told.name(key),
+            .None => "",
         }
-        "commission_id" => told.commission(),
-        _ => told.name(hole),
     }
-    if known.is_empty() { known = d.text(fact.id).to_owned() }
-    d.intern(holes.replace(holes[from..to + 1], known))
+    d.intern(holes.replace(holes[from..to + 1], if said.is_empty() { d.text(fact.id).to_owned() } else { said }))
 }
 
-priv fn finish(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, cells: [Cell], mut made: Vec<Flow>) {
+priv fn finish(mut d: Desk, fact: Fact, unit: gaiap.Sym, cells: [Cell], mut made: Vec<Flow>) {
     let run: Vec<Cell> = cells.to_vec()
     let name = d.intern(NOBODY_KNOWS)
     run.push(Cell { left: -balance(run), spot: Spot { kind: .Cause, name }, came: .Found, gone: .Missing })
@@ -97,7 +95,7 @@ priv fn finish(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, cells: [Cell], m
     }
 }
 
-priv fn join(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, amount: i64, give: Cell, take: Cell, mut made: Vec<Flow>) {
+priv fn join(mut d: Desk, fact: Fact, unit: gaiap.Sym, amount: i64, give: Cell, take: Cell, mut made: Vec<Flow>) {
     let word = if give.spot.kind == .Cause { give.came } else { take.gone }
     let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, settled: give.settled || take.settled, job: give.job.or(take.job) }
     if !flow.comes() || !flow.goes() {
@@ -110,11 +108,10 @@ priv fn join(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, amount: i64, give:
     made.push(Flow { from: own, word: take.gone, ..flow })
 }
 
-priv fn purse(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, treasury: bool) -> Spot {
-    let common = fact.pilot.is_none() || treasury
-    let pilot = d.text(fact.pilot).to_owned()
-    if unit == d.cr { return d.spot(.Cash, if common { "treasury" } else { "wallet:$pilot" }) }
-    if common { Spot { kind: .Goods, name: fact.base } } else { d.spot(.Goods, "hold:$pilot") }
+priv fn purse(mut d: Desk, fact: Fact, unit: gaiap.Sym, treasury: bool) -> Spot {
+    let cash = unit == d.cr
+    if fact.pilot.is_none() || treasury { return if cash { Spot { kind: .Cash, name: d.treasury } } else { Spot { kind: .Goods, name: fact.base } } }
+    if cash { d.wallet(fact.pilot) } else { d.hold(fact.pilot) }
 }
 
 priv fn linked(flows: [Flow]) -> Vec<Flow> {

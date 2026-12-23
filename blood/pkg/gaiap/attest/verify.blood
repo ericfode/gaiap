@@ -3,23 +3,53 @@ namespace gaiap.attest
 const SHOWN: u64 = 3
 const WHOLE: u64 = 10_000
 
-pub struct Absent { pub pilot: str, pub why: str }
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Verdict { Agrees, Differs, @std.Name(text: "cannot say") CannotSay }
 
-pub struct Place { pub pilot: Option<str>, pub ours: i64, pub theirs: i64, pub entries: Vec<str> = [] }
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Clue {
+    @std.Name(text: "in-the-exchange") InTheExchange,
+    @std.Name(text: "at-the-edges") AtTheEdges,
+    @std.Name(text: "books-too-short") BooksTooShort,
+    @std.Name(text: "not-in-the-files") NotInTheFiles,
+    @std.Name(text: "counter-fell") CounterFell,
+    @std.Name(text: "nothing-booked") NothingBooked,
+    @std.Name(text: "one-entry") OneEntry,
+    @std.Name(text: "one-pilot") OnePilot,
+    @std.Name(text: "many-pilots") ManyPilots,
+}
+
+@derive(Copy, Eq)
+pub enum Cause { LeftOut(Why), Told(Clue) }
+
+@derive(Copy, Eq, std.Enum, gaiap.wire.Write)
+pub enum Apart {
+    Joined,
+    Left,
+    @std.Name(text: "new-name") NewName,
+    @std.Name(text: "another-pilot") AnotherPilot,
+    @std.Name(text: "not-in-the-files") NotInTheFiles,
+}
+
+@derive(gaiap.wire.Write)
+pub struct Absent { pub pilot: str, pub why: Apart }
+
+@derive(gaiap.wire.Write)
+pub struct Place { pub pilot: Option<str>, pub ours: i64, pub theirs: i64, pub entries: Vec<gaiap.Sym> = [] }
 
 pub struct Finding {
-    pub counter: u64,
+    pub counter: Counter,
     pub ours: i64,
     pub theirs: Option<i64> = .None,
     pub share: Option<i64> = .None,
-    pub verdict: str = "cannot say",
-    pub reason: str = "",
+    pub verdict: Verdict = .CannotSay,
+    pub reason: Option<Cause> = .None,
     pub look: Vec<Place> = [],
 }
 
 pub struct Table { pub pilots: u64, pub apart: Vec<Absent>, pub strangers: Vec<str>, pub rows: Vec<Finding> }
 
-struct Pair { name: str, before: Vec<Option<u64>>, after: Vec<Option<u64>> }
+struct Pair { name: str, before: Stats, after: Stats }
 
 @derive(Copy)
 struct Rise { old: u64, new: u64 }
@@ -30,6 +60,8 @@ struct Window { early: (u64, u64), late: (u64, u64), from: u64, to: u64, limit: 
 struct Case { window: Window, pairs: Vec<Pair>, told: Vec<Fact> }
 
 pub fn Finding.gap(own: Finding) -> Option<i64> { if own.theirs is .Some(theirs) { .Some(own.ours - theirs) } else { .None } }
+
+priv fn Finding.missed(own: Finding) -> Option<i64> { if own.verdict == .Differs { own.gap() } else { .None } }
 
 priv fn Place.gap(own: Place) -> i64 { (own.ours - own.theirs).abs() }
 
@@ -46,20 +78,23 @@ pub fn compare(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, before: Build, a
     let known: Set<str> = Set.new()
     for name in names.to_vec_cloned() {
         if after.spelling(name) is .Some(key) { let _ = known.insert(key) }
-        let why = pair(name, before, after, home, mut pairs)
-        if why.is_empty() { continue }
-        if j.names.find(name) is .Some(gone) { told.retain({ fact => fact.pilot != gone }) }
-        apart.push(Absent { pilot: name.clone(), why })
+        try { pairs.push(paired(name, before, after, home)?) } catch {
+            why => {
+                if j.names.find(name) is .Some(gone) { told.retain({ fact => fact.pilot != gone }) }
+                apart.push(Absent { pilot: name.clone(), why })
+            }
+        }
     }
     if pairs.is_empty() { fail gaiap.refuse("None of our ${names.len()} pilots stands in both public files under the name that the books use") }
     let strangers: Vec<str> = []
     after.pilots.for_each({ name, pilot => if home.is_some() && pilot.faction == home && !known.contains(name) { strangers.push(name.clone()) } })
     let case = Case { window: window(j, p, before, after), pairs, told }
-    let rows: Vec<Finding> = []
-    for counter in 0..COUNTERS.len() { if counter < TIME || case.told.any({ fact => fact.counter == counter }) { rows.push(case.finding(j, counter)?) } }
-    if rows[EARNED].verdict == "differs" && rows[EXCHANGE].verdict == "differs" && rows[EARNED].gap() == rows[EXCHANGE].gap() {
-        rows[EARNED].reason = "in-the-exchange"
-        rows[EARNED].look = []
+    let rows: Vec<Finding> = [case.finding(j, counter)? for counter in std.Variants.values<Counter>() if counter.always_booked() || case.told.any({ fact => fact.counter == counter })]
+    let exchange = rows[std.arena.Ordinal.index(Counter.ExchangeCreditsEarned)].missed()
+    for row in mut rows {
+        if row.counter != .CreditsEarned || exchange.is_none() || row.missed() != exchange { continue }
+        row.reason = .Some(.Told(.InTheExchange))
+        row.look = []
     }
     Table { pilots: case.pairs.len(), apart, strangers, rows }
 }
@@ -84,8 +119,7 @@ priv fn window(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, before: Build, a
 priv fn home(names: std.BTreeSet<str>, build: Build) -> Option<str> {
     let found: std.BTreeMap<str, u64> = std.BTreeMap.new()
     for name in names.to_vec_cloned() {
-        let .Some(key) = build.spelling(name) else { continue }
-        let .Some(pilot) = build.pilots.get_view(key) else { continue }
+        let .Some(pilot) = build.find(name) else { continue }
         if pilot.faction is .Some(tag) { found.insert(tag.clone(), (found.get_cloned(tag) ?? 0) + 1) }
     }
     let best: Option<str> = .None
@@ -98,72 +132,75 @@ priv fn home(names: std.BTreeSet<str>, build: Build) -> Option<str> {
     best
 }
 
-priv fn pair(name: str, before: Build, after: Build, home: Option<str>, mut pairs: Vec<Pair>) -> str {
-    let .Some(new_key) = after.spelling(name) else { return "not-in-the-files" }
-    let .Some(new) = after.pilots.get_view(new_key) else { return "not-in-the-files" }
-    let old_key = before.spelling(name) ?? ""
-    let .Some(old) = before.pilots.get_view(old_key) else {
-        if new.created < before.surely_in() { return "new-name" }
-        pairs.push(Pair { name: name.clone(), before: Vec.filled(COUNTERS.len(), .Some(0)), after: new.stats.clone() })
-        return ""
+priv fn paired(name: str, before: Build, after: Build, home: Option<str>) -> Pair fails { Apart } {
+    let new = after.find(name) ?? fail Apart.NotInTheFiles
+    let .Some(old) = before.find(name) else {
+        if new.created < before.surely_in() { fail Apart.NewName }
+        return Pair { name: name.clone(), before: Stats { counts: [.Some(0) for _ in new.stats.counts] }, after: new.stats.clone() }
     }
-    if old.created != new.created { return "another-pilot" }
-    if old.faction != new.faction && new.faction == home { return "joined" }
-    if old.faction != new.faction && old.faction == home { return "left" }
-    pairs.push(Pair { name: name.clone(), before: old.stats.clone(), after: new.stats.clone() })
-    ""
+    if old.created != new.created { fail Apart.AnotherPilot }
+    if old.faction != new.faction && new.faction == home { fail Apart.Joined }
+    if old.faction != new.faction && old.faction == home { fail Apart.Left }
+    Pair { name: name.clone(), before: old.stats.clone(), after: new.stats.clone() }
 }
 
-priv fn Case.rises(own: Case, counter: u64) -> Option<Vec<Rise>> {
+priv fn Case.rises(own: Case, counter: Counter) -> Option<Vec<Rise>> {
     let out: Vec<Rise> = []
     for pair in own.pairs {
-        let .Some(old) = pair.before[counter] else { return .None }
-        let .Some(new) = pair.after[counter] else { return .None }
+        let .Some(old) = pair.before.of(counter) else { return .None }
+        let .Some(new) = pair.after.of(counter) else { return .None }
         out.push(Rise { old, new })
     }
     .Some(out)
 }
 
-priv fn Case.finding(own: Case, j: gaiap.ledger.Journal, counter: u64) -> Finding fails { gaiap.Refused } {
-    let ours = own.booked(counter, .Counts)
-    let .Some(rises) = own.rises(counter) else { return Finding { counter, ours, reason: "not-in-the-files" } }
-    if rises.any({ one => one.new < one.old }) { return Finding { counter, ours, reason: "counter-fell" } }
+priv fn Case.finding(own: Case, j: gaiap.ledger.Journal, counter: Counter) -> Finding fails { gaiap.Refused } {
+    let ours = own.booked(counter, .None)
+    let .Some(rises) = own.rises(counter) else { return Finding { counter, ours, reason: .Some(.Told(.NotInTheFiles)) } }
+    if rises.any({ one => one.new < one.old }) { return Finding { counter, ours, reason: .Some(.Told(.CounterFell)) } }
     let theirs: i64 = 0
     for one in rises {
         let more = scaled(counter, one.new - one.old)?
         theirs = theirs.checked_add(more) catch { _ => fail too_large(counter) }
     }
     let gap = (ours - theirs).abs()
-    if gap == 0 { return Finding { counter, ours, theirs: .Some(theirs), share: .Some(0), verdict: "agrees" } }
+    if gap == 0 { return Finding { counter, ours, theirs: .Some(theirs), share: .Some(0), verdict: .Agrees } }
     let larger = std.num.max(ours, theirs)
-    let verdict = if own.window.is_close(gap, larger) { "agrees" } else if own.refutes(counter, theirs) { "differs" } else { "cannot say" }
+    let verdict: Verdict = if own.window.is_close(gap, larger) { .Agrees } else if own.refutes(counter, theirs) { .Differs } else { .CannotSay }
     let look = own.places(j, counter)?
-    let missed: Why = .Counts
-    if ours < theirs { for why in LEFT_OUT { if missed == .Counts && own.booked(counter, why) > 0 && own.window.is_close((theirs - ours - own.booked(counter, why)).abs(), larger) { missed = why } } }
-    let equal: Vec<Fact> = if ours > theirs { [fact for fact in own.told if own.window.holds(fact, counter, .Counts) && rounded(counter, fact.amount) == gap] } else { [] }
+        let missed: Option<Why> = if ours < theirs { own.missing(counter, theirs - ours, larger) } else { .None }
+    let equal: Vec<Fact> = if ours > theirs { [fact for fact in own.told if own.window.holds(fact, counter, .None) && rounded(counter, fact.amount) == gap] } else { [] }
     let rest: i64 = 0
     for at in 1..std.num.max(look.len(), 1) { rest += look[at].gap() }
-    let reason = if missed != .Counts { missed.name() }
-        else if verdict == "cannot say" { if own.window.covered || ours > theirs { "at-the-edges" } else { "books-too-short" } }
-        else if ours == 0 { "nothing-booked" }
-        else if equal.len() == 1 { "one-entry" }
-        else if !look.is_empty() && look[0].gap() / 9 >= rest { "one-pilot" }
-        else { "many-pilots" }
+    let clue: Clue = if verdict == .CannotSay { if own.window.covered || ours > theirs { .AtTheEdges } else { .BooksTooShort } }
+        else if ours == 0 { .NothingBooked }
+        else if equal.len() == 1 { .OneEntry }
+        else if !look.is_empty() && look[0].gap() / 9 >= rest { .OnePilot }
+        else { .ManyPilots }
+    let reason: Cause = if missed is .Some(why) { .LeftOut(why) } else { .Told(clue) }
     look.truncate(std.num.min(look.len(), SHOWN))
     let wanted: Vec<Fact> = match reason {
-        "at-the-edges" => [fact for fact in own.told if fact.counter == counter && fact.why == .Counts && own.window.is_at_an_edge(fact)],
-        "one-entry" => equal,
+        .Told(.AtTheEdges) => [fact for fact in own.told if fact.counter == counter && fact.why == .None && own.window.is_at_an_edge(fact)],
+        .Told(.OneEntry) => equal,
         _ => [fact for fact in own.told if own.window.holds(fact, counter, missed)],
     }
     wanted.sort_by_key({ fact => -fact.amount })
     for place in mut look { place.entries = entries(j, place.pilot, wanted) }
     let share = gaiap.value.wide(gap.to_u64()).grown(WHOLE).up(larger.to_u64()).amount()
-    Finding { counter, ours, theirs: .Some(theirs), share, verdict, reason, look }
+    Finding { counter, ours, theirs: .Some(theirs), share, verdict, reason: .Some(reason), look }
+}
+
+priv fn Case.missing(own: Case, counter: Counter, gap: i64, larger: i64) -> Option<Why> {
+    for why in std.Variants.values<Why>() {
+        let left_out = own.booked(counter, .Some(why))
+        if left_out > 0 && own.window.is_close((gap - left_out).abs(), larger) { return .Some(why) }
+    }
+    .None
 }
 
 priv fn Window.is_close(own: Window, gap: i64, larger: i64) -> bool { gap <= (gaiap.value.wide(larger.to_u64()).grown(own.limit).down(WHOLE).amount() ?? std.i64.MAX) }
 
-priv fn Window.holds(own: Window, fact: Fact, counter: u64, why: Why) -> bool {
+priv fn Window.holds(own: Window, fact: Fact, counter: Counter, why: Option<Why>) -> bool {
     if fact.counter != counter || fact.why != why { return false }
     let .Some(at) = fact.at else { return true }
     at > own.from && at <= own.to
@@ -175,33 +212,33 @@ priv fn Window.is_perhaps_inside(own: Window, fact: Fact) -> bool { (fact.at ?? 
 
 priv fn Window.is_at_an_edge(own: Window, fact: Fact) -> bool { own.is_perhaps_inside(fact) && !own.is_surely_inside(fact) }
 
-priv fn Fact.began(own: Fact) -> u64 { (own.at ?? 0).saturating_sub(if own.counter == TIME { own.amount.to_u64() } else { 0 }) }
+priv fn Fact.began(own: Fact) -> u64 { (own.at ?? 0).saturating_sub(if own.counter == .TimePlayed { own.amount.to_u64() } else { 0 }) }
 
-priv fn Case.booked(own: Case, counter: u64, why: Why) -> i64 {
+priv fn Case.booked(own: Case, counter: Counter, why: Option<Why>) -> i64 {
     let sum: i64 = 0
     for fact in own.told { if own.window.holds(fact, counter, why) { sum += fact.amount } }
     rounded(counter, sum)
 }
 
-priv fn Case.refutes(own: Case, counter: u64, theirs: i64) -> bool {
+priv fn Case.refutes(own: Case, counter: Counter, theirs: i64) -> bool {
     let surely: i64 = 0
     let perhaps: i64 = 0
     for fact in own.told {
-        if fact.counter != counter || fact.why != .Counts { continue }
+        if fact.counter != counter || fact.why != .None { continue }
         if own.window.is_surely_inside(fact) { surely += fact.amount }
         if own.window.is_perhaps_inside(fact) { perhaps += fact.amount }
     }
     rounded(counter, surely) > theirs || own.window.covered && rounded(counter, perhaps) < theirs
 }
 
-priv fn Case.places(own: Case, j: gaiap.ledger.Journal, counter: u64) -> Vec<Place> fails { gaiap.Refused } {
-    let sums: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new()
-    for fact in own.told { if own.window.holds(fact, counter, .Counts) { sums.insert(fact.pilot, (sums.get_cloned(fact.pilot) ?? 0) + fact.amount) } }
+priv fn Case.places(own: Case, j: gaiap.ledger.Journal, counter: Counter) -> Vec<Place> fails { gaiap.Refused } {
+    let sums: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new()
+    for fact in own.told { if own.window.holds(fact, counter, .None) { sums.insert(fact.pilot, (sums.get_cloned(fact.pilot) ?? 0) + fact.amount) } }
     let out: Vec<Place> = []
     for pair in own.pairs {
         let ours: i64 = 0
         if j.names.find(pair.name) is .Some(pilot) { ours = sums.remove(pilot) ?? 0 }
-        let theirs = scaled(counter, (pair.after[counter] ?? 0) - (pair.before[counter] ?? 0))?
+        let theirs = scaled(counter, (pair.after.of(counter) ?? 0) - (pair.before.of(counter) ?? 0))?
         out.push(Place { pilot: .Some(pair.name.clone()), ours: rounded(counter, ours), theirs })
     }
     for (_, ours) in sums.entries_cloned() { out.push(Place { pilot: .None, ours: rounded(counter, ours), theirs: 0 }) }
@@ -210,20 +247,20 @@ priv fn Case.places(own: Case, j: gaiap.ledger.Journal, counter: u64) -> Vec<Pla
     out
 }
 
-priv fn entries(j: gaiap.ledger.Journal, pilot: Option<str>, facts: [Fact]) -> Vec<str> {
-    let out: Vec<str> = []
+priv fn entries(j: gaiap.ledger.Journal, pilot: Option<str>, facts: [Fact]) -> Vec<gaiap.Sym> {
+    let out: Vec<gaiap.Sym> = []
     for fact in facts {
         if out.len() == SHOWN { break }
         let here = if pilot is .Some(name) { !fact.pilot.is_none() && j.text(fact.pilot) == name } else { fact.pilot.is_none() }
-        if here { out.push(j.text(fact.entry).to_owned()) }
+        if here { out.push(fact.entry) }
     }
     out
 }
 
-priv fn rounded(counter: u64, amount: i64) -> i64 { if counter == TIME { amount / 1000 } else { amount } }
+priv fn rounded(counter: Counter, amount: i64) -> i64 { if counter == .TimePlayed { amount / 1000 } else { amount } }
 
-priv fn scaled(counter: u64, amount: u64) -> i64 fails { gaiap.Refused } {
-    gaiap.value.wide(amount).grown(if COUNTERS[counter].unit == "cr" { 100 } else { 1 }).amount() ?? fail too_large(counter)
+priv fn scaled(counter: Counter, amount: u64) -> i64 fails { gaiap.Refused } {
+    gaiap.value.wide(amount).grown(if counter.unit() == .Cr { 100 } else { 1 }).amount() ?? fail too_large(counter)
 }
 
-priv fn too_large(counter: u64) -> gaiap.Refused { gaiap.refuse("${COUNTERS[counter].name}: too large") }
+priv fn too_large(counter: Counter) -> gaiap.Refused { gaiap.refuse("${counter.name()}: too large") }

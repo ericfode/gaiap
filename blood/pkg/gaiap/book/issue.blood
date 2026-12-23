@@ -4,64 +4,66 @@ const PROOFS: u64 = 8
 
 pub struct Chain {
     pub event: u64,
-    pub root: gaiap.ledger.Sym,
+    pub root: gaiap.Sym,
     pub fresh: bool,
     pub booked: Vec<Step>,
     priv at: gaiap.ledger.Dims,
-    priv entry: gaiap.ledger.Sym,
+    priv kind: Option<gaiap.Sym>,
+    priv entry: Option<gaiap.Sym>,
     priv revision: u64,
 }
 
 @derive(Copy)
-pub struct Gap {
-    root: gaiap.ledger.Sym,
-    chain: gaiap.ledger.Sym,
-    entry: gaiap.ledger.Sym,
+pub struct Unsolved {
+    root: gaiap.Sym,
+    chain: gaiap.Sym,
+    entry: gaiap.Sym,
     since: u64,
     inward: bool,
     left: i64,
 }
 
 @derive(Copy)
-pub struct Late { pub effective: u64, pub id: gaiap.ledger.Sym }
+pub struct Late { pub effective: u64, pub id: gaiap.Sym }
 
-pub fn Chain.new(event: u64, root: gaiap.ledger.Sym) -> Chain {
-    Chain { event, root, fresh: true, booked: [], at: gaiap.ledger.NOWHERE, entry: gaiap.ledger.NONE, revision: 0 }
+pub fn Chain.new(event: u64, root: gaiap.Sym) -> Chain {
+    Chain { event, root, fresh: true, booked: [], at: gaiap.ledger.NOWHERE, kind: .None, entry: .None, revision: 0 }
 }
 
 pub fn Chain.issue(
-    mut own: Chain, mut j: gaiap.ledger.Journal, mut gaps: Map<u32, Vec<Gap>>, e: Event, move steps: Vec<Step>, now: u64, late: [Late],
+    mut own: Chain, mut j: gaiap.ledger.Journal, mut gaps: Map<u32, Vec<Unsolved>>, e: Event, move steps: Vec<Step>, now: u64, late: [Late],
 ) fails { gaiap.Refused } {
     let news = change(own.booked, steps)?
     own.booked = steps
     if news.is_empty() { return }
-    if !own.booked.is_empty() { own.at = e.at }
-    let kind = if j.find(own.entry) is .Some(first) { first.kind } else { e.name }
-    let id = if own.fresh { e.id } else { j.names.intern("${j.text(e.id)}/r${own.revision + 1}") }
-    let evidence = if own.fresh { e.evidence.clone() } else { proofs(late, e.effective) }
+    if !own.booked.is_empty() { own.at = e.head.at }
+    let kind = own.kind ?? j.names.intern(e.deed.name())
+    let id = if own.fresh { e.head.id } else { j.names.intern("${j.text(e.head.id)}/r${own.revision + 1}") }
+    let evidence = if own.fresh { e.head.evidence.clone() } else { proofs(late, e.head.effective) }
     let moves: Vec<gaiap.ledger.Move> = Vec.with_capacity(news.len())
-    for step in news { clearing(mut j, mut gaps, e, id, step, mut moves) }
+    for step in news { clearing(mut j, mut gaps, own.root, e.head.effective, id, step, mut moves) }
     j.add(gaiap.ledger.Entry {
-        id, kind, effective: .Some(e.effective), observed: e.observed, admitted: .Some(now), revision: own.revision + 1, corrects: own.entry, evidence, at: own.at, moves,
+        id, kind, effective: .Some(e.head.effective), observed: e.head.observed, admitted: .Some(now), revision: own.revision + 1, corrects: own.entry ?? gaiap.NONE, evidence, at: own.at, moves,
     })?
     own.revision += 1
-    own.entry = id
+    own.entry = .Some(id)
+    own.kind = .Some(kind)
     own.fresh = false
 }
 
-priv fn proofs(late: [Late], until: u64) -> Vec<gaiap.ledger.Sym> {
+priv fn proofs(late: [Late], until: u64) -> Vec<gaiap.Sym> {
     let end: u64 = 0
     while end < late.len() && late[end].effective <= until { end += 1 }
     [late[at].id for at in end - std.num.min(end, PROOFS)..end]
 }
 
 priv fn clearing(
-    mut j: gaiap.ledger.Journal, mut gaps: Map<u32, Vec<Gap>>, e: Event, id: gaiap.ledger.Sym, step: Step, mut out: Vec<gaiap.ledger.Move>,
+    mut j: gaiap.ledger.Journal, mut gaps: Map<u32, Vec<Unsolved>>, root: gaiap.Sym, time: u64, id: gaiap.Sym, step: Step, mut out: Vec<gaiap.ledger.Move>,
 ) {
     let (from, to, basis) = (step.from, step.to, step.basis)
     let inward = gaiap.ledger.unexplained(j, from)
     if inward == gaiap.ledger.unexplained(j, to) {
-        out.push(gaiap.ledger.Move { amount: step.amount, from, to, basis, clears: gaiap.ledger.NONE })
+        out.push(gaiap.ledger.Move { amount: step.amount, from, to, basis, clears: gaiap.NONE })
         return
     }
     let cell = if inward { from } else { to }
@@ -70,7 +72,7 @@ priv fn clearing(
     for own in [true, false] {
         for at in 0..open.len() {
             let old = open[at]
-            if (old.chain == e.root) != own || old.inward == inward || old.since > e.effective || old.entry == id { continue }
+            if (old.chain == root) != own || old.inward == inward || old.since > time || old.entry == id { continue }
             let part = std.num.min(amount, old.left)
             if part == 0 { continue }
             out.push(gaiap.ledger.Move { amount: part, from, to, basis, clears: old.root })
@@ -80,16 +82,16 @@ priv fn clearing(
     }
     open.retain { old => old.left > 0 }
     if amount > 0 {
-        let root = j.names.intern("${j.text(id)}:${out.len()}")
+        let opened = j.names.intern("${j.text(id)}:${out.len()}")
         let at = open.len()
-        while at > 0 && open[at - 1].since > e.effective { at -= 1 }
-        insert_at(mut open, at, Gap { root, chain: e.root, entry: id, since: e.effective, inward, left: amount })
-        out.push(gaiap.ledger.Move { amount, from, to, basis, clears: gaiap.ledger.NONE })
+        while at > 0 && open[at - 1].since > time { at -= 1 }
+        insert_at(mut open, at, Unsolved { root: opened, chain: root, entry: id, since: time, inward, left: amount })
+        out.push(gaiap.ledger.Move { amount, from, to, basis, clears: gaiap.NONE })
     }
     gaps.insert(cell, open)
 }
 
-priv fn insert_at(mut open: Vec<Gap>, at: u64, gap: Gap) {
+priv fn insert_at(mut open: Vec<Unsolved>, at: u64, gap: Unsolved) {
     open.push(gap)
     let last = open.len() - 1
     while last > at {

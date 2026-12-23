@@ -1,9 +1,7 @@
 namespace gaiap.intake
 
-const PEERS: [str; 9] = ["seller", "partner_id", "target_id", "counterparty_id", "from_player_id", "to_player_id", "player_id", "shipper", "carrier"]
+const PEERS: [Key; 9] = [.Seller, .PartnerId, .TargetId, .CounterpartyId, .FromPlayerId, .ToPlayerId, .PlayerId, .Shipper, .Carrier]
 const DESK: str = "spacemolt_faction_commerce/"
-
-pub struct Message { pub name: str, pub detail: gaiap.wire.J }
 
 pub struct Told {
     pub did: str = "",
@@ -11,12 +9,12 @@ pub struct Told {
     pub late: bool = false,
     pub lost: bool = false,
     pub request: str = "",
-    pub since: i64 = 0,
-    pub room: str = "",
-    pub args: gaiap.wire.J = .Null,
-    pub details: gaiap.wire.J = .Null,
+    pub since: Option<i64> = .None,
+    pub room: Option<gaiap.Sym> = .None,
+    pub args: Option<Args> = .None,
+    pub details: Option<Details> = .None,
     pub heard: Vec<Message> = [],
-    pub results: Vec<gaiap.wire.J> = [],
+    pub results: Vec<Outcome> = [],
 }
 
 @derive(Copy)
@@ -26,7 +24,7 @@ pub struct Fill {
     pub said: bool,
     pub own: bool,
     pub buys: bool,
-    pub base: str = "",
+    pub base: Option<gaiap.Sym> = .None,
     pub unit: str,
     pub units: i64,
     pub worth: i64,
@@ -34,222 +32,167 @@ pub struct Fill {
     pub party: str = "",
 }
 
-pub fn told_by(rows: Rows, fact: Fact) -> Told fails { gaiap.Refused } {
+pub fn told_by(rows: Rows, fact: Fact, mut names: gaiap.Names) -> Told fails { gaiap.Refused } {
     let .Some(at) = fact.line else { return Told {} }
-    let sheet = gaiap.wire.Sheet.new()
-    let line = rows.line("events", at)
-    sheet.read(line)?
-    let .Some(load) = sheet.top(line).get("payload_json") else { return Told {} }
-    let late = word(load, "signal") == "command_resolved"
-    let from = if late { load.get("detail") ?? load } else { load }
-    let tool = word(from, "tool")
-    let outcome = word(from, "outcome")
-    let done = outcome.is_empty() || outcome == "ok" || outcome == "acknowledged"
-    let args = tree(from, "args")
-    let details: gaiap.wire.J = if done { tree(from, "details") } else { .Null }
-    let results = successes(args, details)
+    let .Some(load) = rows.one<Carrying>(at, mut names)?.payload_json else { return Told {} }
+    let late = shown(load.signal) == "command_resolved"
+    let call = if late { load.detail ?? load.own } else { load.own }
+    let tool = shown(call.tool)
+    let outcome = shown(call.outcome)
+    let done = outcome is "" | "ok" | "acknowledged"
+    let details: Option<Details> = if done { call.details } else { .None }
     Told {
-        did: if tool.is_empty() { "" } else { "$tool/${word(from, "action")}" },
+        did: if tool.is_empty() { "" } else { "$tool/${shown(call.action)}" },
         done,
         late,
         lost: outcome == "ambiguous",
-        request: word(from, "requestId").to_owned(),
-        since: if from.get("decisionAtMs") is .Some(value) { value.int() ?? 0 } else { 0 },
-        room: word(from, "requestBaseId").to_owned(),
-        args,
+        request: shown(call.request_id),
+        since: call.decision_at_ms.map({ move at => at.n }),
+        room: call.request_base_id.map({ move name => name.sym }),
+        results: successes(call.args, details),
+        args: call.args,
         details,
-        heard: messages(load),
-        results,
+        heard: load.events,
     }
 }
 
-priv fn messages(load: gaiap.wire.View) -> Vec<Message> {
-    let out: Vec<Message> = []
-    if load.get("events") is .Some(events) {
-        for one in events.items() ?? [] { out.push(Message { name: word(one, "name").to_owned(), detail: tree(one, "detail") }) }
-    }
-    out
+pub fn Told.death(own: Told) -> Option<Death> {
+    for back in 1..own.heard.len() + 1 { if own.heard[own.heard.len() - back].news is .PlayerDied(one) { return .Some(one.clone()) } }
+    .None
 }
 
-priv fn successes(args: gaiap.wire.J, details: gaiap.wire.J) -> Vec<gaiap.wire.J> {
-    let out: Vec<gaiap.wire.J> = []
-    let asked = said(args, "item_id")
-    if asked.is_empty() { asked = said(args, "id") }
-    let rows = details.rows("results") ?? []
-    if rows.is_empty() { succeeds(mut out, details, asked) }
-    for one in rows { succeeds(mut out, one, asked) }
-    out
+pub fn Told.capture(own: Told) -> Option<Capture> {
+    for back in 1..own.heard.len() + 1 { if own.heard[own.heard.len() - back].news is .ShipCaptured(one) { return .Some(one.clone()) } }
+    .None
 }
 
-priv fn succeeds(mut out: Vec<gaiap.wire.J>, one: gaiap.wire.J, asked: str) {
-    let .Obj(fields) = one else { return }
-    if one.get("success") is .Some(.Bool(false)) { return }
-    let kept = fields.clone()
-    if !has(one, "item_id") && !asked.is_empty() {
-        kept = [("item_id", .Str(asked.clone()))]
-        kept.append_cloned(fields)
-    }
-    out.push(.Obj(kept))
+priv fn successes(args: Option<Args>, details: Option<Details>) -> Vec<Outcome> {
+    let .Some(details) = details else { return [] }
+    let asked = if args is .Some(args) { first(args.item_id, args.ids.get(.Id).map({ move text => Text { text } })) } else { "" }
+    let rows = if details.results.is_empty() { [details.own.clone()] } else { details.results.clone() }
+    rows.retain({ one => one.success })
+    if !asked.is_empty() { for one in mut rows { if one.item_id.is_none() { one.item_id = .Some(Text { text: asked.clone() }) } } }
+    rows
 }
 
 pub fn Told.ok(own: Told, did: str) -> bool { own.done && own.did == did }
 
-pub fn Told.message(own: Told, name: str) -> Option<view gaiap.wire.J> {
-    let last: Option<u64> = .None
-    for at in 0..own.heard.len() { if own.heard[at].name == name { last = .Some(at) } }
-    let .Some(at) = last else { return .None }
-    .Some(own.heard[at].detail)
-}
+pub fn Told.asked(own: Told, key: Key) -> Option<str> { own.args?.ids.get(key) }
 
-pub fn Told.proven(own: Told, key: str) -> Option<view gaiap.wire.J> {
-    for at in 0..own.results.len() { if filled_in(own.results[at], key) is .Some(found) { return .Some(found) } }
-    if filled_in(own.details, key) is .Some(found) { return .Some(found) }
-    for at in 0..own.heard.len() { if filled_in(own.heard[at].detail, key) is .Some(found) { return .Some(found) } }
+pub fn Told.proven<T>(own: Told, find: |Part| -> Option<T>) -> Option<T> {
+    for one in own.results { if find(one.part) is .Some(found) { return .Some(found) } }
+    if own.details is .Some(details) && find(details.own.part) is .Some(found) { return .Some(found) }
+    for one in own.heard { if one.part is .Some(part) && find(part) is .Some(found) { return .Some(found) } }
     .None
 }
 
-pub fn Told.named(own: Told, keys: [str]) -> str {
-    for key in keys { if own.is_named(key) { return own.name(key) } }
+pub fn Told.name(own: Told, key: Key) -> str { own.found(key) ?? "" }
+
+priv fn Told.found(own: Told, key: Key) -> Option<str> { either(own.proven({ part => part.ids.get(key) }), own.asked(key)) }
+
+pub fn Told.named(own: Told, keys: [Key]) -> str {
+    for key in keys { if own.found(key) is .Some(name) { return name } }
     ""
 }
 
-pub fn Told.name(own: Told, key: str) -> str { if own.proven(key) is .Some(found) { shown(found) } else { said(own.args, key) } }
-
-priv fn Told.is_named(own: Told, key: str) -> bool { own.proven(key).is_some() || has(own.args, key) }
-
-pub fn Told.other(own: Told, keys: [str], but: str) -> str {
-    for key in keys {
-        let name = own.name(key)
-        if !name.is_empty() && name != but { return name }
-    }
-    for key in PEERS {
-        let name = own.name(key)
-        if !name.is_empty() && name != but { return name }
+pub fn Told.other(own: Told, keys: [Key], but: str) -> str {
+    for list in [keys, PEERS[..]] {
+        for key in list {
+            let name = own.name(key)
+            if !name.is_empty() && name != but { return name }
+        }
     }
     ""
 }
 
 pub fn Told.commission(own: Told) -> str {
-    let name = own.name("commission_id")
-    if name.is_empty() && own.did.ends_with("_commission") { own.name("id") } else { name }
+    let name = own.name(.CommissionId)
+    if name.is_empty() && own.did.ends_with("_commission") { own.name(.Id) } else { name }
 }
 
-pub fn Told.total(own: Told, key: str) -> i64 {
+pub fn Told.total(own: Told, part: |Outcome| -> Centi) -> i64 {
     let sum: i64 = 0
-    for one in own.results { sum += centi(one, key) }
+    for one in own.results { sum += part(one).n }
     sum
 }
 
 pub fn Told.waiting(own: Told) -> Option<Waits> {
     let all: Option<Waits> = .None
+    let asked: Option<Centi> = if own.args is .Some(args) { args.price_each } else { .None }
     for one in own.results {
-        let .Some(units) = waits(one) else { continue }
-        let price = if has(one, "price_each") { centi(one, "price_each") } else { centi(own.args, "price_each") }
-        let held = if has(one, "remaining_escrowed") { centi(one, "remaining_escrowed") } else { units * price }
+        let .Some(units) = one.waits() else { continue }
+        let worth = units * (one.price_each ?? asked ?? NIL).n
+        let held = if one.remaining_escrowed is .Some(held) { held.n } else { worth }
         let old = all ?? Waits { worth: 0, tax: 0 }
-        all = .Some(Waits { worth: old.worth + std.num.min(held, units * price), tax: old.tax + std.num.max(held - units * price, 0) })
+        all = .Some(Waits { worth: old.worth + std.num.min(held, worth), tax: old.tax + std.num.max(held - worth, 0) })
     }
     all
 }
 
 pub fn Told.listed(own: Told, item: str) -> Option<i64> {
     let all: Option<i64> = .None
-    for one in own.results {
-        if said(one, "item_id") != item { continue }
-        if waits(one) is .Some(units) { all = .Some((all ?? 0) + units) }
-    }
+    for one in own.results { if shown(one.item_id) == item && one.waits() is .Some(units) { all = .Some((all ?? 0) + units) } }
     all
 }
 
-pub fn waits(one: gaiap.wire.J) -> Option<i64> {
-    for key in ["quantity_listed", "remaining"] { if has(one, key) { return .Some(units(one, key)) } }
-    if !has(one, "quantity") { return .None }
-    .Some(if has(one, "order_id") { units(one, "quantity") - units(one, "quantity_filled") } else { 0 })
+pub fn Outcome.waits(own: Outcome) -> Option<i64> {
+    if either(own.quantity_listed, own.remaining) is .Some(left) { return .Some(left.n) }
+    let quantity = own.quantity?
+    .Some(if own.order_id.is_some() { quantity.n - own.quantity_filled.n } else { 0 })
 }
+
+pub fn Outcome.sold(own: Outcome) -> i64 { (own.quantity_sold ?? own.quantity_filled).n }
+
+pub fn Outcome.unit(own: Outcome) -> str { "item:${shown(own.item_id)}" }
 
 pub fn Told.fills(own: Told) -> Vec<Fill> {
     let all: Vec<Fill> = []
     let buys = own.did.contains("buy")
     let mine = !own.did.starts_with(DESK)
     for one in own.results {
-        let unit = "item:${said(one, "item_id")}"
-        let fills = one.rows("fills") ?? []
-        for fill in fills {
-            let source = said(fill, "source")
-            let count = units(fill, "quantity")
+        for fill in one.fills {
+            let source = shown(fill.source)
             all.push(Fill {
                 said: false,
                 own: mine,
                 buys,
-                unit: unit.clone(),
-                units: count,
-                worth: count * centi(fill, "price_each"),
-                bonus: centi(fill, "reserve_bonus"),
-                party: if source.starts_with("[") { source } else { said(fill, "counterparty") },
+                unit: one.unit(),
+                units: fill.quantity.n,
+                worth: fill.quantity.n * fill.price_each.n,
+                bonus: fill.reserve_bonus.n,
+                party: if source.starts_with("[") { source } else { shown(fill.counterparty) },
             })
         }
-        let worth = if has(one, "total_spent") { "total_spent" } else { "total_earned" }
-        if fills.is_empty() && sold(one) > 0 && has(one, worth) { all.push(Fill { said: false, own: mine, buys, unit, units: sold(one), worth: centi(one, worth) }) }
+        if one.fills.is_empty() && one.sold() > 0 && either(one.total_spent, one.total_earned) is .Some(worth) {
+            all.push(Fill { said: false, own: mine, buys, unit: one.unit(), units: one.sold(), worth: worth.n })
+        }
     }
     for message in own.heard {
-        if message.name != "exchange_fill" { continue }
-        let one = message.detail
-        let count = units(one, "quantity")
+        let .ExchangeFill(one) = message.news else { continue }
         all.push(Fill {
             said: true,
-            own: !(is_true(one, "factionOrder")),
-            buys: said(one, "side") == "buy",
-            base: said(one, "baseId"),
-            unit: "item:${said(one, "itemId")}",
-            units: count,
-            worth: count * centi(one, "priceEach"),
-            party: said(one, "counterpartyPilotId"),
+            own: !one.faction_order,
+            buys: shown(one.side) == "buy",
+            base: one.base_id.map({ move name => name.sym }),
+            unit: "item:${shown(one.item_id)}",
+            units: one.quantity.n,
+            worth: one.quantity.n * one.price_each.n,
+            party: shown(one.counterparty_pilot_id),
         })
     }
     all
 }
 
-pub fn sold(one: gaiap.wire.J) -> i64 { units(one, if has(one, "quantity_sold") { "quantity_sold" } else { "quantity_filled" }) }
-
-pub fn filled_in(row: gaiap.wire.J, key: str) -> Option<view gaiap.wire.J> {
-    let .Some(value) = row.get(key) else { return .None }
-    if value.is_null() { .None } else { .Some(value) }
-}
-
-pub fn has(row: gaiap.wire.J, key: str) -> bool { filled_in(row, key).is_some() }
-
-pub fn is_true(row: gaiap.wire.J, key: str) -> bool { row.get(key) is .Some(.Bool(true)) }
-
-pub fn said(row: gaiap.wire.J, key: str) -> str { if row.get(key) is .Some(value) { shown(value) } else { "" } }
-
-pub fn first_said(row: gaiap.wire.J, keys: [str]) -> str {
-    for key in keys {
-        let text = said(row, key)
-        if !text.is_empty() { return text }
-    }
-    ""
-}
-
-pub fn units(row: gaiap.wire.J, key: str) -> i64 { if row.get(key) is .Some(value) { units_in(value) } else { 0 } }
-
-pub fn centi(row: gaiap.wire.J, key: str) -> i64 { if row.get(key) is .Some(value) { centi_in(value) } else { 0 } }
-
-priv fn shown(value: gaiap.wire.J) -> str {
-    match value {
-        .Str(text) => text.clone(),
-        .Num(n) => "$n",
-        _ => "",
-    }
-}
-
-pub fn bag(items: [gaiap.wire.J], runs: i64) -> std.BTreeMap<str, i64> {
+pub fn bag(items: [Stack], runs: i64) -> std.BTreeMap<str, i64> {
     let held: std.BTreeMap<str, i64> = std.BTreeMap.new()
-    for one in items {
-        let name = first_said(one, ["item_id", "itemId"])
-        let amount = units(one, "quantity") * runs
-        if !name.is_empty() && amount > 0 { heap(mut held, "item:$name", amount) }
-    }
+    for one in items { one.add(mut held, runs) }
     held
+}
+
+pub fn Stack.add(own: Stack, mut held: std.BTreeMap<str, i64>, runs: i64) {
+    let name = own.name()
+    let amount = own.quantity.n * runs
+    if !name.is_empty() && amount > 0 { heap(mut held, "item:$name", amount) }
 }
 
 pub fn heap<K: std.Ord>(mut all: std.BTreeMap<K, i64>, move key: K, amount: i64) {

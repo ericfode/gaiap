@@ -1,0 +1,107 @@
+namespace gaiap.seal
+
+pub const HEAD: u64 = 13
+pub const STEP: u64 = 18
+
+@derive(Copy, Eq, Ord, Hash, std.Enum, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Side { From, To }
+
+@derive(Copy, Eq, std.Enum)
+pub enum Dim { Place, Item, Lot, Purpose, Actor, Party }
+
+@derive(Copy, Eq)
+pub enum Slot {
+    Id,
+    Kind,
+    Effective,
+    Observed,
+    Admitted,
+    Revision,
+    Corrects,
+    At(Dim),
+    Unit(u64),
+    Amount(u64),
+    Basis(u64),
+    Clears(u64),
+    Account(u64, Side),
+    Name(u64, Side, Dim),
+    Evidence(u64),
+}
+
+const FIRST: [Slot; 7] = [.Id, .Kind, .Effective, .Observed, .Admitted, .Revision, .Corrects]
+
+pub fn Slot.at(place: u64, moves: u64) -> Slot {
+    if place < FIRST.len() { return FIRST[place] }
+    if place < HEAD { return .At(dim(place - FIRST.len())) }
+    let within = place - HEAD
+    if within >= STEP * moves { return .Evidence(within - STEP * moves) }
+    let (step, part) = (within / STEP, within % STEP)
+    match part {
+        0 => .Unit(step),
+        1 => .Amount(step),
+        2 => .Basis(step),
+        3 => .Clears(step),
+        4 => .Account(step, .From),
+        11 => .Account(step, .To),
+        _ => if part < 11 { .Name(step, .From, dim(part - 5)) } else { .Name(step, .To, dim(part - 12)) },
+    }
+}
+
+pub fn Slot.place(own: Slot, moves: u64) -> u64 {
+    match own {
+        .Id => 0,
+        .Kind => 1,
+        .Effective => 2,
+        .Observed => 3,
+        .Admitted => 4,
+        .Revision => 5,
+        .Corrects => 6,
+        .At(dim) => FIRST.len() + std.arena.Ordinal.index(dim),
+        .Unit(step) => HEAD + STEP * step,
+        .Amount(step) => HEAD + STEP * step + 1,
+        .Basis(step) => HEAD + STEP * step + 2,
+        .Clears(step) => HEAD + STEP * step + 3,
+        .Account(step, side) => HEAD + STEP * step + 4 + 7 * std.arena.Ordinal.index(side),
+        .Name(step, side, dim) => HEAD + STEP * step + 5 + 7 * std.arena.Ordinal.index(side) + std.arena.Ordinal.index(dim),
+        .Evidence(at) => HEAD + STEP * moves + at,
+    }
+}
+
+pub fn count(moves: u64, evidence: u64) -> u64 { HEAD + STEP * moves + evidence }
+
+priv fn dim(at: u64) -> Dim { std.Variants.values<Dim>()[at] }
+
+impl std.Show for Slot {
+    fn show(own: Slot, mut out: str) {
+        out.push(match own {
+            .Id => "id",
+            .Kind => "kind",
+            .Effective => "effectiveMs",
+            .Observed => "observedMs",
+            .Admitted => "admittedMs",
+            .Revision => "revision",
+            .Corrects => "corrects",
+            .At(dim) => "at/${dim.name()}",
+            .Unit(step) => "moves/$step/unit",
+            .Amount(step) => "moves/$step/amount",
+            .Basis(step) => "moves/$step/basis",
+            .Clears(step) => "moves/$step/clears",
+            .Account(step, side) => "moves/$step/${side.name()}/account",
+            .Name(step, side, dim) => "moves/$step/${side.name()}/${dim.name()}",
+            .Evidence(at) => "evidence/$at",
+        })
+    }
+}
+
+pub fn Slot.fits(own: Slot, value: str) -> bool {
+    match own {
+        .Id | .Kind | .Unit(_) | .Evidence(_) => gaiap.is_name(value),
+        .Effective | .Observed | .Admitted => value.is_empty() || number(value) is .Some(_),
+        .Revision | .Amount(_) => (number(value) ?? 0) > 0,
+        .Corrects | .At(_) | .Clears(_) | .Name(_, _, _) => value.is_empty() || gaiap.is_name(value),
+        .Basis(_) => std.FromName.from_name<gaiap.ledger.Basis>(value) is .Some(_),
+        .Account(_, _) => gaiap.is_name(value) && gaiap.ledger.coded(value) is .Some(_),
+    }
+}
+
+pub fn number(value: str) -> Option<u64> { (try gaiap.ledger.decimal(value)).ok() }

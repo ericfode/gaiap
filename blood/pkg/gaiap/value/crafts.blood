@@ -1,7 +1,9 @@
 namespace gaiap.value
 
+@derive(gaiap.wire.Write)
 pub struct Material { pub item: str, pub place: str, pub units: i64, pub brings: Option<i64>, pub best: Option<i64> }
 
+@derive(gaiap.wire.Write)
 pub struct Craft {
     pub recipe: Option<str>,
     pub item: str,
@@ -17,9 +19,11 @@ pub struct Craft {
     pub raises: Option<i64>,
     pub saves: Option<i64>,
     pub loses: bool,
-    pub best: Best,
-    pub best_adds: Option<i64>,
+    pub best: Abroad,
 }
+
+@derive(gaiap.wire.Write)
+pub struct Abroad { pub adds: Option<i64>, @gaiap.wire.Write(flat: true) pub sum: Proceeds }
 
 struct Work {
     done: bool = false,
@@ -33,9 +37,9 @@ struct Work {
 @derive(Eq, Ord)
 struct Recipe { recipe: str, item: str, place: str, job: str }
 
-struct Batch { count: i64 = 0, units: i64 = 0, cost: i64 = 0, fees: i64 = 0, used: std.BTreeMap<Good, i64> = std.BTreeMap.new() }
+const PRODUCT: str = "product:"
 
-const PRODUCT: str = "memo:open:product:"
+struct Batch { count: i64 = 0, units: i64 = 0, cost: i64 = 0, fees: i64 = 0, used: std.BTreeMap<Good, i64> = std.BTreeMap.new() }
 
 pub fn Prices.crafts(own: Prices, j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Vec<Craft> fails { gaiap.Refused } {
     let rows: std.BTreeMap<Recipe, Batch> = std.BTreeMap.new()
@@ -112,8 +116,7 @@ priv fn Prices.craft(own: Prices, move of: Recipe, move batch: Batch) -> Craft f
         raises: raises(brings, went),
         saves: both(settled(bought.amount, bought.short), .Some(batch.cost), -1)?,
         loses: (adds ?? 0) < 0,
-        best,
-        best_adds,
+        best: Abroad { adds: best_adds, sum: best.proceeds() },
         item: of.item,
         place: of.place,
     }
@@ -136,9 +139,9 @@ priv fn raises(brings: Option<i64>, went: Option<i64>) -> Option<i64> {
     wide(brings.to_u64()).grown(gaiap.policy.WHOLE.to_u64()).down(went.to_u64()).amount()
 }
 
-priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap.ledger.Sym, Work> fails { gaiap.Refused } {
-    let works: Map<gaiap.ledger.Sym, Work> = Map.new()
-    let kinds = [kind(j.text(cell.account)) for cell in j.cells]
+priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap.Sym, Work> fails { gaiap.Refused } {
+    let works: Map<gaiap.Sym, Work> = Map.new()
+    let kinds = [kind(cell.account.code, cell.account.detail(j.names)) for cell in j.cells]
     for entry in j.entries {
         if !j.visible(entry, period.to, period.known)? { continue }
         for m in entry.moves {
@@ -156,17 +159,17 @@ priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap
                 }
                 if left == .Product {
                     let work = works.take_or(out.lot, Work {})
-                    work.recipe = j.text(j.cells[from].account).strip_prefix(PRODUCT) ?? ""
+                    work.recipe = j.cells[from].account.detail(j.names).strip_prefix(PRODUCT) ?? ""
                     works.insert(out.lot, work)
                 }
                 if left == .Made {
                     let work = works.take_or(out.lot, Work {})
-                    more(mut work.made, Good { item: item(j.text(j.cells[from].unit)), place: j.text(out.place).to_owned() }, amount)?
+                    more(mut work.made, Good { item: item(j, j.cells[from]), place: j.text(out.place).to_owned() }, amount)?
                     works.insert(out.lot, work)
                 }
                 if right == .Used {
                     let work = works.take_or(into.lot, Work {})
-                    more(mut work.used, Good { item: item(j.text(j.cells[to].unit)), place: j.text(into.place).to_owned() }, amount)?
+                    more(mut work.used, Good { item: item(j, j.cells[to]), place: j.text(into.place).to_owned() }, amount)?
                     works.insert(into.lot, work)
                 }
                 if left == .Bench && right == .Stock {
@@ -185,13 +188,14 @@ priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap
 @derive(Copy, Eq)
 enum Role { Job, Against, Product, Made, Used, Bench, Stock, Other }
 
-priv fn kind(account: str) -> Role {
-    match account {
-        "memo:open:job" => .Job,
-        "memo:contra" => .Against,
-        "in:made" => .Made,
-        "out:spent" | "out:used" => .Used,
-        "asset:stock" => .Stock,
-        _ => if account.starts_with(PRODUCT) { .Product } else if account.starts_with("asset:wip") { .Bench } else { .Other },
+priv fn kind(code: gaiap.ledger.Code, detail: view str) -> Role {
+    match code {
+        .MemoOpen => if detail == "job" { .Job } else if detail.starts_with(PRODUCT) { .Product } else { .Other },
+        .MemoContra => .Against,
+        .InMade => .Made,
+        .OutSpent | .OutUsed => .Used,
+        .AssetStock => .Stock,
+        .AssetWip => .Bench,
+        _ => .Other,
     }
 }

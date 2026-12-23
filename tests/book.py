@@ -27,10 +27,10 @@ import make
 import plan
 import stories
 import world as lantern
+import source
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
 GUIDE = (ROOT / "docs/events.md").read_text()
-WORDS = (ROOT / "crates/book/src/words.rt").read_text()
 SCHEMA = Draft202012Validator(json.loads((ROOT / "schema/event-v1.schema.json").read_text()))
 POLICY = make.policy()
 UNITS = ("cr", "ms", "count", "clock", "item:", "unpriced:", "metric:", "share:")
@@ -168,15 +168,13 @@ class Guide(Case):
 
     def test_every_kind_has_a_row_with_its_lines_and_a_chapter(self):
         rows = re.findall(r"^\| \[`(\w+)`\]\(#(\w+)\) \| [^|]+ \|([^|]*)\|", GUIDE, re.M)
-        words = lambda text: re.findall(r'"(\w+)"', text)
-        table = [(name, name, [f"**{word}**" for word in words(needs)] + words(takes)) for name, needs, takes in re.findall(r'(?:kind|about)\("(\w+)", \w+, &\[(.*?)\], &\[(.*?)\]\)', WORDS)]
+        table = [(kind.name, kind.name, [f"**{word}**" for word in kind.needs] + kind.takes) for kind in source.kinds()]
         said = [(name, link, sorted(re.sub(r"\*\*(.*?)\*\*", lambda bold: " ".join(f"**{word}**" for word in bold[1].split()), own).split())) for name, link, own in rows]
         self.assertEqual(sorted(said), sorted((name, link, sorted(own)) for name, link, own in table))
         self.assertEqual({name for name, *_ in rows}, set(re.findall(r"^### `(\w+)`$", GUIDE, re.M)))
 
     def test_guide_program_and_replay_know_the_same_words(self):
-        table = lambda name: dict(re.findall(r'\("(\w+)", "([\w:]+)"\)', re.search(rf"^const {name}:.*?^\];", WORDS, re.M | re.S)[0]))
-        self.assertEqual((table("MONEY"), table("COST"), table("INCOME")), (MONEY, COST, INCOME))
+        self.assertEqual([source.words(name) for name in ("MONEY", "COSTS", "INCOME")], [MONEY, COST, INCOME])
         money, cost = (re.search(rf"^\| {head} word \|.*?\n\n", GUIDE, re.M | re.S)[0] for head in ("Money", "Cost"))
         self.assertEqual(dict(re.findall(r"`(\w+)` \| `([\w:]+)`", money)), MONEY)
         self.assertEqual(set(re.findall(r"`(\w+)` \|", cost)), set(COST))
@@ -273,10 +271,10 @@ class Refusals(Case):
             self.refuse(f"Line 2: {'' if key == 'id' else 'e2: '}Missing field {key}", [good[0], {name: value for name, value in good[1].items() if name != key}])
         text = lines(good)
         self.refuse("No events", "")
-        self.refuse("Line 1: Missing field entity", "{}\n")
-        self.refuse("Line 1: Expected JSON value at character 0", "events\n")
-        self.refuse("Line 3: Expected '\"' at character 1", f"{text}{{\n")
-        self.refuse("Line 3: Expected JSON value at character 0", f"{text}\n")
+        self.refuse("Line 1: Missing field format", "{}\n")
+        self.refuse("Line 1: This is no JSON: expected a JSON value at byte 0", "events\n")
+        self.refuse("Line 3: This is no JSON: expected a proper string at byte 1", f"{text}{{\n")
+        self.refuse("Line 3: This is no JSON: expected a JSON value at byte 0", f"{text}\n")
 
     def test_a_policy_that_means_nothing(self):
         for why, change in POLICIES:
@@ -295,7 +293,7 @@ class Refusals(Case):
             if how == "drop" and name in OPTIONAL:
                 self.assertEqual(why, "", name)
             else:
-                self.assertRegex(why, f"^{''.join(above)}({what}|A way that takes time names its ship.*|sold needs in depth.*)$")
+                self.assertRegex(why, f"^{''.join(above)}({what}|format: gaiap-policy/1 belongs here, not .*|A way that takes time names its ship.*|sold needs in depth.*)$")
 
     def test_a_policy_at_the_edge_of_what_fits(self):
         policy = copy.deepcopy(POLICY)
@@ -348,9 +346,11 @@ class Refusals(Case):
 
     def test_every_text_of_the_program_is_heard_in_these_tests(self):
         said, own = [row[0] for row in EVENTS + CHAINS + FIELDS + POLICIES], Path(__file__).read_text()
-        for path in [*ROOT.glob("crates/book/src/*.rt"), ROOT / "crates/ledger/src/policy.rt"]:
-            for text in re.findall(r'"([A-Z{][^"]* [^"]*)"', path.read_text()):
-                words = re.sub(r"\\\{[^}]*\\\}", ".*", re.escape(text))
+        for path in [*source.HOME.glob("book/*.blood"), *source.HOME.glob("policy/*.blood")]:
+            for text in source.said(path.read_text()):
+                if not re.match(r"[A-Z\0].* ", text):
+                    continue
+                words = ".*".join(map(re.escape, text.split("\0")))
                 self.assertTrue(any(re.search(f"{words}$", why) for why in said) or re.search(words, own), f"{path.name}: {text}")
 
 

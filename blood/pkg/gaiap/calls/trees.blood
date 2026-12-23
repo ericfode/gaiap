@@ -1,0 +1,42 @@
+namespace gaiap.calls
+
+fn trees(name: str, args: Args) -> Option<std.bytes.Bytes> fails { gaiap.Refused } {
+    let told = match (name.clone(), args.count()) {
+        ("sha256", 1) => shown(gaiap.seal.Print.of(args.text(0)?)),
+        ("root", 1) => {
+            let nodes = args.read<Vec<gaiap.seal.Node>>(0)?
+            shown((try gaiap.seal.top(nodes)).ok())
+        }
+        ("rebuild", 3) => {
+            let (count, opened, shut) = (args.count_at(0)?, leaves(args.at(1)?)?, args.read<Vec<gaiap.seal.Node>>(2)?)
+            shown((try gaiap.seal.rebuild(count, opened, shut)).ok().map({ move tree => Pair { first: tree.root, second: tree.before } }))
+        }
+        ("grow", 3) => {
+            let (old, count, nodes) = (args.count_at(0)?, args.count_at(1)?, args.read<Vec<gaiap.seal.Node>>(2)?)
+            shown((try gaiap.seal.grow(old, count, nodes)).ok().map({ move both => Pair { first: both.before, second: both.after } }))
+        }
+        ("sample", 5) => {
+            let (miss, of) = (args.count_at(3)?, args.count_at(4)?)
+            let share = gaiap.seal.Ratio { part: args.count_at(1)?, whole: args.count_at(2)? }
+            shown(gaiap.wire.Number { value: gaiap.seal.enough(args.count_at(0)?, share, gaiap.seal.Ratio { part: of - miss, whole: of }) })
+        }
+        ("draw", 4) => {
+            let (among, size) = (args.count_at(2)?, args.count_at(3)?)
+            let (seal, beacon) = (args.read<gaiap.seal.Print>(0)?, args.read<gaiap.seal.Print>(1)?)
+            let numbers: Option<Vec<gaiap.wire.Number>> = if size > among { .None } else { .Some([gaiap.wire.Number { value } for value in gaiap.seal.drawn(seal, beacon, among, size)]) }
+            shown(numbers)
+        }
+        _ => return .None,
+    }
+    .Some(told)
+}
+
+priv fn leaves(rows: std.json.DocNode) -> Vec<gaiap.seal.Leaf> fails { gaiap.Refused } {
+    let out: Vec<gaiap.seal.Leaf> = []
+    for row in items(rows)? {
+        let row = sized(row, 2, "An opened leaf is a place and a node")?
+        let names = gaiap.Names.new()
+        out.push(gaiap.seal.Leaf { at: whole(row[0])?.to_u64(), node: gaiap.wire.heard<gaiap.seal.Node>(row[1], mut names)? })
+    }
+    out
+}

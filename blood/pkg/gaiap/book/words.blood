@@ -1,206 +1,225 @@
 namespace gaiap.book
 
-@derive(Copy, Eq)
-pub enum Kind {
-    Open, Buy, Gain, Collect, Begin, Amend, Move, Use, Spend, Work, Achieve, Post, Yield, Sell, Earn, Pay, Apply, Lose, Close, Impair, Gap, Count, Void,
-}
-
-pub struct Row {
-    pub kind: Kind,
-    pub name: str,
-    pub rank: u8,
-    pub lot: bool = false,
-    pub needs: str = "",
-    pub takes: str = "",
-}
-
-pub const KINDS: [Row; 23] = [
-    Row { kind: .Open, name: "open", rank: 0, lot: false, needs: "", takes: "balances goods plant into" },
-    Row { kind: .Buy, name: "buy", rank: 1, lot: false, needs: "", takes: "goods plant give charges by back to total" },
-    Row { kind: .Gain, name: "gain", rank: 1, lot: false, needs: "how", takes: "goods plant to" },
-    Row { kind: .Collect, name: "collect", rank: 1, lot: false, needs: "from to", takes: "" },
-    Row { kind: .Begin, name: "begin", rank: 2, lot: true, needs: "as", takes: "goods cash from makes recipe with committed promised claimed exposed dueMs" },
-    Row { kind: .Amend, name: "amend", rank: 2, lot: true, needs: "", takes: "makes committed promised claimed exposed dueMs" },
-    Row { kind: .Move, name: "move", rank: 3, lot: false, needs: "", takes: "goods plant cash from to" },
-    Row { kind: .Use, name: "use", rank: 3, lot: false, needs: "goods", takes: "from into" },
-    Row { kind: .Spend, name: "spend", rank: 3, lot: false, needs: "by", takes: "into back" },
-    Row { kind: .Work, name: "work", rank: 3, lot: false, needs: "", takes: "time spent" },
-    Row { kind: .Achieve, name: "achieve", rank: 3, lot: false, needs: "results", takes: "" },
-    Row { kind: .Post, name: "post", rank: 3, lot: false, needs: "moves", takes: "" },
-    Row { kind: .Yield, name: "yield", rank: 4, lot: true, needs: "", takes: "how goods plant used into left final to" },
-    Row { kind: .Sell, name: "sell", rank: 5, lot: false, needs: "by", takes: "goods plant services charges from total" },
-    Row { kind: .Earn, name: "earn", rank: 5, lot: false, needs: "services by", takes: "charges total" },
-    Row { kind: .Pay, name: "pay", rank: 5, lot: false, needs: "from to", takes: "" },
-    Row { kind: .Apply, name: "apply", rank: 5, lot: false, needs: "from to", takes: "" },
-    Row { kind: .Lose, name: "lose", rank: 5, lot: false, needs: "cause", takes: "goods plant cash from" },
-    Row { kind: .Close, name: "close", rank: 6, lot: true, needs: "", takes: "to cash into" },
-    Row { kind: .Impair, name: "impair", rank: 7, lot: false, needs: "", takes: "goods plant claims cause" },
-    Row { kind: .Gap, name: "gap", rank: 8, lot: false, needs: "how", takes: "goods plant cash" },
-    Row { kind: .Count, name: "count", rank: 9, lot: false, needs: "", takes: "goods cash" },
-    Row { kind: .Void, name: "void", rank: 9, lot: false, needs: "", takes: "" },
-]
-
-pub const LOOKS: u8 = 7
-
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
 pub enum Shell { Job, Build, Run, Parcel, Bid, Ask, Reserve, Contract, Claim, Custody, Unresolved, Plant, Right, Prepaid }
 
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Gained { Mined, Salvaged, Looted, Given, Contributed }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Way { Made, Mined, Salvaged, Looted, Given, Landed }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Doubted { Found, Missing, @std.Name(text: "given-up") GivenUp }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Activity { Work, Travel, Wait, Idle, Offline }
+
 @derive(Copy, Eq)
-pub enum Table { Money, Cost, Income }
+pub struct Purse { pub account: gaiap.ledger.Account }
 
-pub const CLAIMS: [str; 11] = [
-    "asset:receivable", "asset:advance", "asset:lent", "liability:payable", "liability:deposit", "liability:unearned",
-    "liability:tax", "liability:borrowed", "liability:interest", "liability:declared", "liability:provision",
+@derive(Copy, Eq)
+pub struct CostWord { pub account: gaiap.ledger.Account }
+
+@derive(Copy, Eq)
+pub struct Served { pub account: gaiap.ledger.Account }
+
+struct Word { text: str, code: gaiap.ledger.Code, detail: str = "" }
+
+const MONEY: [Word; 20] = [
+    Word { text: "cash", code: .AssetCash },
+    Word { text: "escrow", code: .AssetRestricted },
+    Word { text: "receivable", code: .AssetReceivable },
+    Word { text: "advance", code: .AssetAdvance },
+    Word { text: "lent", code: .AssetLent },
+    Word { text: "right", code: .AssetRight },
+    Word { text: "payable", code: .LiabilityPayable },
+    Word { text: "deposit", code: .LiabilityDeposit },
+    Word { text: "unearned", code: .LiabilityUnearned },
+    Word { text: "tax", code: .LiabilityTax },
+    Word { text: "borrowed", code: .LiabilityBorrowed },
+    Word { text: "interest", code: .LiabilityInterest },
+    Word { text: "declared", code: .LiabilityDeclared },
+    Word { text: "provision", code: .LiabilityProvision },
+    Word { text: "contributed", code: .EquityContributed },
+    Word { text: "distributed", code: .EquityDistributed },
+    Word { text: "support", code: .RevenueSupport },
+    Word { text: "grant", code: .RevenueGrant },
+    Word { text: "recovery", code: .RevenueRecovery },
+    Word { text: "gain", code: .RevenueGain },
 ]
-pub const GAINS: [str; 5] = ["mined", "salvaged", "looted", "given", "contributed"]
-pub const YIELDS: [str; 6] = ["made", "mined", "salvaged", "looted", "given", "landed"]
-pub const LANDS: [str; 3] = ["fee", "tax", "freight"]
-pub const ACTIVITIES: [str; 5] = ["work", "travel", "wait", "idle", "offline"]
-pub const BUSY: str = "memo:open:busy"
-pub const PRODUCT: str = "memo:open:product"
 
-pub fn kind_of(name: str) -> u64 fails { gaiap.Refused } {
-    for at in 0..KINDS.len() {
-        if KINDS[at].name == name { return at }
-    }
-    fail gaiap.refuse("Unknown kind of event $name")
-}
+const COSTS: [Word; 19] = [
+    Word { text: "goods", code: .ExpenseGoods },
+    Word { text: "fuel", code: .ExpenseFuel },
+    Word { text: "supplies", code: .ExpenseSupplies },
+    Word { text: "upkeep", code: .ExpenseUpkeep },
+    Word { text: "labor", code: .ExpenseLabor },
+    Word { text: "fee", code: .ExpenseFee },
+    Word { text: "freight", code: .ExpenseFreight },
+    Word { text: "premium", code: .ExpensePremium },
+    Word { text: "waste", code: .ExpenseWaste },
+    Word { text: "loss", code: .ExpenseLoss },
+    Word { text: "shrinkage", code: .ExpenseShrinkage },
+    Word { text: "disposal", code: .ExpenseImpairment, detail: "disposal" },
+    Word { text: "credit", code: .ExpenseCredit },
+    Word { text: "interest", code: .ExpenseInterest },
+    Word { text: "tax", code: .ExpenseTax },
+    Word { text: "penalty", code: .ExpensePenalty },
+    Word { text: "aid", code: .ExpenseAid },
+    Word { text: "other", code: .ExpenseOther },
+    Word { text: "distributed", code: .EquityDistributed },
+]
 
-pub fn shell_of(name: str) -> Shell fails { gaiap.Refused } {
-    match name {
-        "job" => .Job,
-        "build" => .Build,
-        "run" => .Run,
-        "parcel" => .Parcel,
-        "bid" => .Bid,
-        "ask" => .Ask,
-        "reserve" => .Reserve,
-        "contract" => .Contract,
-        "claim" => .Claim,
-        "custody" => .Custody,
-        "unresolved" => .Unresolved,
-        "plant" => .Plant,
-        "right" => .Right,
-        "prepaid" => .Prepaid,
-        _ => fail gaiap.refuse("Nothing can begin as $name"),
-    }
-}
+const INCOME: [Word; 6] = [
+    Word { text: "interest", code: .RevenueInterest },
+    Word { text: "support", code: .RevenueSupport },
+    Word { text: "grant", code: .RevenueGrant },
+    Word { text: "unearned", code: .LiabilityUnearned },
+    Word { text: "deposit", code: .LiabilityDeposit },
+    Word { text: "", code: .RevenueService },
+]
 
 pub fn Shell.is_asset(own: Shell) -> bool { own is .Plant | .Right | .Prepaid }
 
-pub fn Shell.makes(own: Shell) -> bool { own is .Job | .Build }
+pub fn Shell.is_making(own: Shell) -> bool { own is .Job | .Build }
 
-pub fn Shell.held(own: Shell) -> str {
+pub fn Shell.held(own: Shell) -> Option<gaiap.ledger.Code> {
     match own {
-        .Job | .Build | .Ask | .Reserve | .Unresolved => "held:reserved",
-        .Run => "held:transit",
-        .Parcel => "held:away",
-        .Custody => "held:custody",
-        .Plant => "held:service",
-        .Bid | .Contract | .Claim | .Right | .Prepaid => "",
+        .Job | .Build | .Ask | .Reserve | .Unresolved => .Some(.HeldReserved),
+        .Run => .Some(.HeldTransit),
+        .Parcel => .Some(.HeldAway),
+        .Custody => .Some(.HeldCustody),
+        .Plant => .Some(.HeldService),
+        .Bid | .Contract | .Claim | .Right | .Prepaid => .None,
     }
 }
 
-pub fn Shell.used(own: Shell) -> str {
+pub fn Shell.used(own: Shell) -> Option<gaiap.ledger.Code> {
     match own {
-        .Job | .Build | .Plant => "out:spent",
-        .Run | .Parcel => "out:used",
-        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => "",
+        .Job | .Build | .Plant => .Some(.OutSpent),
+        .Run | .Parcel => .Some(.OutUsed),
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => .None,
     }
 }
 
-pub fn Shell.cost(own: Shell) -> str {
+pub fn Shell.cost(own: Shell) -> Option<gaiap.ledger.Code> {
     match own {
-        .Job | .Run | .Parcel => "asset:wip",
-        .Build => "asset:plant:building",
-        .Plant => "asset:plant",
-        .Right => "asset:right",
-        .Prepaid => "asset:advance",
-        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved => "",
+        .Job | .Run | .Parcel => .Some(.AssetWip),
+        .Build | .Plant => .Some(.AssetPlant),
+        .Right => .Some(.AssetRight),
+        .Prepaid => .Some(.AssetAdvance),
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved => .None,
     }
 }
 
-pub fn Shell.made(own: Shell) -> str {
+pub fn Shell.yields(own: Shell) -> Option<Way> {
     match own {
-        .Job | .Build => "made",
-        .Run => "mined",
-        .Parcel => "landed",
-        .Plant => "salvaged",
-        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => "",
+        .Job | .Build => .Some(.Made),
+        .Run => .Some(.Mined),
+        .Parcel => .Some(.Landed),
+        .Plant => .Some(.Salvaged),
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => .None,
     }
 }
 
-pub fn account(table: Table, word: str) -> str fails { gaiap.Refused } {
-    let split: u64 = 0
-    while split < word.len() && word.byte(split) != ':' { split += 1 }
-    let base = match table {
-        .Money => money(word[..split]),
-        .Cost => cost(word[..split]),
-        .Income => income(word[..split]),
-    }
-    if !base.is_empty() { return "$base${word[split..]}" }
-    if table != .Income { fail gaiap.refuse("Unknown word $word") }
-    "revenue:service:$word"
-}
-
-priv fn money(word: str) -> str {
-    match word {
-        "cash" => "asset:cash",
-        "escrow" => "asset:restricted",
-        "receivable" => "asset:receivable",
-        "advance" => "asset:advance",
-        "lent" => "asset:lent",
-        "right" => "asset:right",
-        "payable" => "liability:payable",
-        "deposit" => "liability:deposit",
-        "unearned" => "liability:unearned",
-        "tax" => "liability:tax",
-        "borrowed" => "liability:borrowed",
-        "interest" => "liability:interest",
-        "declared" => "liability:declared",
-        "provision" => "liability:provision",
-        "contributed" => "equity:contributed",
-        "distributed" => "equity:distributed",
-        "support" => "revenue:support",
-        "grant" => "revenue:grant",
-        "recovery" => "revenue:recovery",
-        "gain" => "revenue:gain",
-        _ => "",
+pub fn Gained.source(own: Gained) -> gaiap.ledger.Code {
+    match own {
+        .Mined => .InMined,
+        .Salvaged => .InSalvaged,
+        .Looted => .InLooted,
+        .Given | .Contributed => .InGiven,
     }
 }
 
-priv fn cost(word: str) -> str {
-    match word {
-        "goods" => "expense:goods",
-        "fuel" => "expense:fuel",
-        "supplies" => "expense:supplies",
-        "upkeep" => "expense:upkeep",
-        "labor" => "expense:labor",
-        "fee" => "expense:fee",
-        "freight" => "expense:freight",
-        "premium" => "expense:premium",
-        "waste" => "expense:waste",
-        "loss" => "expense:loss",
-        "shrinkage" => "expense:shrinkage",
-        "disposal" => "expense:impairment:disposal",
-        "credit" => "expense:credit",
-        "interest" => "expense:interest",
-        "tax" => "expense:tax",
-        "penalty" => "expense:penalty",
-        "aid" => "expense:aid",
-        "other" => "expense:other",
-        "distributed" => "equity:distributed",
-        _ => "",
+pub fn Way.source(own: Way) -> Option<gaiap.ledger.Code> {
+    match own {
+        .Made => .Some(.InMade),
+        .Mined => .Some(.InMined),
+        .Salvaged => .Some(.InSalvaged),
+        .Looted => .Some(.InLooted),
+        .Given => .Some(.InGiven),
+        .Landed => .None,
     }
 }
 
-priv fn income(word: str) -> str {
-    match word {
-        "interest" => "revenue:interest",
-        "support" => "revenue:support",
-        "grant" => "revenue:grant",
-        "unearned" => "liability:unearned",
-        "deposit" => "liability:deposit",
-        _ => "",
+pub fn Activity.code(own: Activity) -> gaiap.ledger.Code {
+    match own {
+        .Work => .TimeWork,
+        .Travel => .TimeTravel,
+        .Wait => .TimeWait,
+        .Idle => .TimeIdle,
+        .Offline => .TimeOffline,
     }
+}
+
+pub fn gaiap.ledger.Code.is_claim(own: gaiap.ledger.Code) -> bool {
+    own is .AssetReceivable | .AssetAdvance | .AssetLent | .LiabilityPayable | .LiabilityDeposit | .LiabilityUnearned | .LiabilityTax | .LiabilityBorrowed
+        | .LiabilityInterest | .LiabilityDeclared | .LiabilityProvision
+}
+
+pub fn gaiap.ledger.Code.is_held(own: gaiap.ledger.Code) -> bool { own is .HeldFree | .HeldReserved | .HeldTransit | .HeldService | .HeldAway | .HeldCustody }
+
+pub fn gaiap.ledger.Account.is_cash(own: gaiap.ledger.Account) -> bool { own.detail.is_none() && own.code is .AssetCash | .AssetRestricted }
+
+pub fn Purse.named(text: str, mut names: gaiap.Names) -> Option<Purse> { .Some(Purse { account: meant(MONEY, text, mut names)? }) }
+
+pub fn CostWord.named(text: str, mut names: gaiap.Names) -> Option<CostWord> { .Some(CostWord { account: meant(COSTS, text, mut names)? }) }
+
+pub fn Served.named(text: str, mut names: gaiap.Names) -> Served { Served { account: meant(INCOME, text, mut names) ?? gaiap.ledger.Code.RevenueService.of(names.intern(text)) } }
+
+priv fn meant(table: [Word], text: str, mut names: gaiap.Names) -> Option<gaiap.ledger.Account> {
+    let end: u64 = 0
+    while end < text.len() && text.byte(end) != ':' { end += 1 }
+    for word in table {
+        if word.text != text[..end] { continue }
+        let detail = if end < text.len() && !word.detail.is_empty() { "${word.detail}${text[end..]}" } else if end < text.len() { text[end + 1..].clone() } else { word.detail.clone() }
+        return .Some(if detail.is_empty() { word.code.plain() } else { word.code.of(names.intern(detail)) })
+    }
+    .None
+}
+
+priv fn spelled(table: [Word], account: gaiap.ledger.Account, names: gaiap.Names) -> str {
+    let detail: view str = if account.detail is .Some(sym) { names.text(sym) } else { "" }
+    for word in table {
+        if word.code != account.code { continue }
+        let more: view str = if word.detail.is_empty() { detail } else { detail[std.num.min(word.detail.len() + 1, detail.len())..] }
+        return if more.is_empty() || word.text.is_empty() { "${word.text}$more" } else { "${word.text}:$more" }
+    }
+    account.text(names)
+}
+
+pub fn CostWord.text(own: CostWord, names: gaiap.Names) -> str { spelled(COSTS, own.account, names) }
+
+impl gaiap.wire.Read for Purse {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Purse fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        Purse.named(text, mut names) ?? fail gaiap.wire.Bad { why: "$text is no money word" }
+    }
+}
+
+impl gaiap.wire.Write for Purse {
+    fn write(own: Purse, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, spelled(MONEY, own.account, names)) }
+}
+
+impl gaiap.wire.Read for CostWord {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> CostWord fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        CostWord.named(text, mut names) ?? fail gaiap.wire.Bad { why: "$text is no cost word" }
+    }
+}
+
+impl gaiap.wire.Write for CostWord {
+    fn write(own: CostWord, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, own.text(names)) }
+}
+
+impl gaiap.wire.Read for Served {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Served fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        Served.named(text, mut names)
+    }
+}
+
+impl gaiap.wire.Write for Served {
+    fn write(own: Served, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, spelled(INCOME, own.account, names)) }
 }

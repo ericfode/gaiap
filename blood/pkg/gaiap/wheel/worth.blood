@@ -3,7 +3,7 @@ namespace gaiap.wheel
 const HEAVIEST: i64 = 0x0080_0000_0000_0000
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Lack { pub spot: Spot, pub bid: bool }
+pub struct Lack { pub spot: gaiap.Spot, pub side: gaiap.policy.Side }
 
 @derive(Copy, Eq)
 pub struct Worth { pub again: i64 = 0, pub old: i64 = 0 }
@@ -20,6 +20,7 @@ pub struct Left {
     weight: i64 = 0,
 }
 
+@derive(Copy)
 pub struct Scale {
     pub past: view Past,
     pub flow: view Flow,
@@ -36,16 +37,16 @@ pub fn Scale.now(own: Scale) -> Left fails { gaiap.Refused } {
     let out = own.blank()
     out.received = total(own.flow.received)
     out.paid = total(own.flow.paid)
-    let brought: Map<Spot, Option<Deal>> = Map.new()
+    let brought: Map<gaiap.Spot, Option<Deal>> = Map.new()
     for (thing, units) in own.flow.things.entries() { own.count(mut out, thing, own.thing(thing, units, mut brought)?)? }
     out
 }
 
 pub fn Scale.before(own: Scale, now: Left, today: gaiap.value.Prices) -> Left fails { gaiap.Refused } {
     let out = own.blank()
-    out.received = own.repriced(true, own.flow.received, mut out.missing)?
-    out.paid = own.repriced(false, own.flow.paid, mut out.missing)?
-    let brought: Map<Spot, Option<Deal>> = Map.new()
+    out.received = own.repriced(.Bid, own.flow.received, mut out.missing)?
+    out.paid = own.repriced(.Ask, own.flow.paid, mut out.missing)?
+    let brought: Map<gaiap.Spot, Option<Deal>> = Map.new()
     for (thing, units) in own.flow.things.entries() {
         let size = if units < 0 { -units } else { units }
         let then = own.gets(own.prices, thing.spot, size)?.short > own.gets(today, thing.spot, size)?.short
@@ -55,7 +56,7 @@ pub fn Scale.before(own: Scale, now: Left, today: gaiap.value.Prices) -> Left fa
             .Lost => -1,
             _ => 0,
         }
-        if then { counted(mut out.missing, Lack { spot: thing.spot, bid: false }, sign * worth.all()) }
+        if then { gaiap.gather(mut out.missing, Lack { spot: thing.spot, side: .Ask }, sign * worth.all()) }
         own.count(mut out, thing, worth)?
     }
     out
@@ -83,33 +84,33 @@ priv fn Scale.count(own: Scale, mut out: Left, thing: Thing, worth: Worth) fails
     }
 }
 
-priv fn Scale.repriced(own: Scale, bid: bool, lines: Map<Line, Deal>, mut missing: Map<Lack, i64>) -> i64 fails { gaiap.Refused } {
+priv fn Scale.repriced(own: Scale, side: gaiap.policy.Side, lines: Map<Line, Deal>, mut missing: Map<Lack, i64>) -> i64 fails { gaiap.Refused } {
     let all: i64 = 0
     for (line, deal) in lines.entries() {
-        let spot = Spot { item: line.item, place: line.place }
-        let today = if line.name == own.past.words.goods { own.flow.traded(Offer { bid, spot }) } else { [] }
-        let known: Option<i64> = if today.is_empty() { .Some(deal.amount) } else { own.look.priced(own.past, own.known, Offer { bid, spot }, today)? }
+        let spot = gaiap.Spot { item: line.item, place: line.place }
+        let today = if line.name == own.past.words.goods { own.flow.traded(Offer { side, spot }) } else { [] }
+        let known: Option<i64> = if today.is_empty() { .Some(deal.amount) } else { own.look.priced(own.past, own.known, Offer { side, spot }, today)? }
         all = gaiap.tally.sum(all, known ?? deal.amount)?
-        if known.is_none() { counted(mut missing, Lack { spot, bid }, if bid { deal.amount } else { -deal.amount }) }
+        if known.is_none() { gaiap.gather(mut missing, Lack { spot, side }, if side == .Bid { deal.amount } else { -deal.amount }) }
     }
     all
 }
 
-priv fn Scale.gets(own: Scale, prices: gaiap.value.Prices, spot: Spot, units: i64) -> gaiap.value.Sum fails { gaiap.Refused } { prices.gets(own.past.text(spot.item), own.past.text(spot.place), units)? }
+priv fn Scale.gets(own: Scale, prices: gaiap.value.Prices, spot: gaiap.Spot, units: i64) -> gaiap.value.Sum fails { gaiap.Refused } { prices.gets(own.past.text(spot.item), own.past.text(spot.place), units)? }
 
-priv fn Scale.thing(own: Scale, thing: Thing, units: i64, mut brought: Map<Spot, Option<Deal>>) -> Worth fails { gaiap.Refused } {
+priv fn Scale.thing(own: Scale, thing: Thing, units: i64, mut brought: Map<gaiap.Spot, Option<Deal>>) -> Worth fails { gaiap.Refused } {
     let size = if units < 0 { -units } else { units }
     let leaves = thing.kind == .Fitted || thing.kind == .Built || thing.kind == .Stock && units < 0
     let worth = if thing.kind == .Lost || thing.kind == .Shared { own.replaced(thing.spot, !thing.lot.is_none(), size)? } else { own.worth(thing.spot, size, leaves, mut brought)? }
     if units < 0 { Worth { again: -worth.again, old: -worth.old } } else { worth }
 }
 
-priv fn Scale.pool(own: Scale, spot: Spot, units: i64) -> i64 fails { gaiap.Refused } {
+priv fn Scale.pool(own: Scale, spot: gaiap.Spot, units: i64) -> i64 fails { gaiap.Refused } {
     let cost = own.flow.pools.lookup(spot) ?? Deal {}
     part(std.num.max(cost.amount, 0), cost.units, units)?
 }
 
-priv fn Scale.worth(own: Scale, spot: Spot, units: i64, leaves: bool, mut brought: Map<Spot, Option<Deal>>) -> Worth fails { gaiap.Refused } {
+priv fn Scale.worth(own: Scale, spot: gaiap.Spot, units: i64, leaves: bool, mut brought: Map<gaiap.Spot, Option<Deal>>) -> Worth fails { gaiap.Refused } {
     if units <= 0 { return Worth {} }
     let sum = own.gets(own.prices, spot, units)?
     if sum.short == 0 { return Worth { again: sum.amount } }
@@ -118,7 +119,7 @@ priv fn Scale.worth(own: Scale, spot: Spot, units: i64, leaves: bool, mut brough
     Worth { again: sum.amount, old: gaiap.tally.sum(bids.amount, own.pool(spot, bids.short)?)? }
 }
 
-priv fn Scale.replaced(own: Scale, spot: Spot, anywhere: bool, units: i64) -> Worth fails { gaiap.Refused } {
+priv fn Scale.replaced(own: Scale, spot: gaiap.Spot, anywhere: bool, units: i64) -> Worth fails { gaiap.Refused } {
     let got: i64 = 0
     let short = units
     let (item, place) = (own.past.text(spot.item), own.past.text(spot.place))
@@ -133,12 +134,12 @@ priv fn Scale.replaced(own: Scale, spot: Spot, anywhere: bool, units: i64) -> Wo
     Worth { again: gaiap.tally.sum(got, own.pool(spot, short)?)? }
 }
 
-priv fn Scale.brought(own: Scale, spot: Spot, mut known: Map<Spot, Option<Deal>>) -> Option<Deal> fails { gaiap.Refused } {
+priv fn Scale.brought(own: Scale, spot: gaiap.Spot, mut known: Map<gaiap.Spot, Option<Deal>>) -> Option<Deal> fails { gaiap.Refused } {
     if known.lookup(spot) is .Some(found) { return found }
     known.insert(spot, .None)
     let all = own.flow.received.lookup(Line { name: own.past.words.goods, item: spot.item, place: spot.place }) ?? Deal {}
     if all.units > 0 {
-        let offer = Offer { bid: true, spot }
+        let offer = Offer { side: .Bid, spot }
         all.amount = own.look.priced(own.past, own.known, offer, own.flow.traded(offer))? ?? all.amount
     } else {
         all = Deal {}
@@ -157,7 +158,7 @@ priv fn Scale.brought(own: Scale, spot: Spot, mut known: Map<Spot, Option<Deal>>
     out
 }
 
-priv fn Scale.net(own: Scale, batch: Batch, spot: Spot, mut known: Map<Spot, Option<Deal>>) -> i64 fails { gaiap.Refused } {
+priv fn Scale.net(own: Scale, batch: Batch, spot: gaiap.Spot, mut known: Map<gaiap.Spot, Option<Deal>>) -> i64 fails { gaiap.Refused } {
     let net = -batch.fees
     for (out, units) in batch.outs.entries() { net = gaiap.tally.sum(net, own.worth(out, units, true, mut known)?.all())? }
     for (need, units) in batch.ins.entries() { if need != spot { net = gaiap.tally.sum(net, -own.worth(need, units, true, mut known)?.all())? } }
