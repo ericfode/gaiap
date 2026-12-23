@@ -91,10 +91,8 @@ pub fn balance(b: &mut Books, mut from: Vec<End>, mut to: Vec<End>) -> R<()> {
 }
 
 pub fn pair(b: &mut Books, from: &mut Vec<End>, to: &mut Vec<End>) -> R<()> {
-    for ends in [&mut *from, &mut *to] { ends.retain(|end| end.amount > 0); }
     while let (Some(one), Some(other)) = (from.first().copied(), to.first().copied()) {
         let amount = one.amount.min(other.amount);
-        require(one.cell != other.cell, "").map_err(|_| format!("{} stands on both sides", b.account(one.cell)))?;
         let paid = [one, other].iter().any(|end| ["asset:cash", "asset:restricted"].contains(&b.code(end.cell)));
         let basis = one.basis.max(other.basis);
         b.step(amount, one.cell, other.cell, if paid && basis == Basis::Agreed { b.basis } else { basis });
@@ -140,6 +138,8 @@ pub fn settle(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let all = total(&d.by).or(total(&d.back)).ok_or_else(|| "Neither side says how much".to_string())?;
     let (from, to) = (ends(b, &d.by, Some(all))?, ends(b, &d.back, Some(all))?);
+    let twice = from.iter().find(|end| to.iter().any(|other| other.cell == end.cell));
+    require(twice.is_none(), "").map_err(|_| format!("{} stands on both sides", twice.map_or("", |end| b.account(end.cell))))?;
     let back = from.iter().filter(|end| b.code(end.cell) == "revenue:recovery").map(|end| end.amount).sum();
     balance(b, from, to)?;
     lower(b, "memo:claimed", back)?;

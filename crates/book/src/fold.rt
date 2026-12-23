@@ -117,7 +117,7 @@ impl<'a> Fold<'a> {
     fn round(&mut self, time: u64, looks: bool, was: Option<Round>, news: &mut News) -> R<()> {
         let mut chains: Vec<usize> = self.times.get(&time).cloned().unwrap_or_default();
         chains.retain(|chain| self.looks(*chain) == looks);
-        if chains.len() > 1 { chains.sort_by_cached_key(|chain| self.rank(*chain)); }
+        chains.sort_by_cached_key(|chain| self.rank(*chain));
         let (repeats, was) = was.map_or((false, Vec::new()), |was| (was.in_turn, was.acts));
         let (mut old, mut evened): (BTreeMap<usize, Act>, Vec<Step>) = (BTreeMap::new(), Vec::new());
         for mut act in was {
@@ -135,7 +135,6 @@ impl<'a> Fold<'a> {
                     waits.remove(&at);
                     self.held.remove(&chains[at]);
                     ready.extend(waits.iter().filter(|(_, wait)| act.wakes(**wait)).map(|row| *row.0));
-                    waits.retain(|at, _| !ready.contains(at));
                     acts.push(act);
                 }
                 Err(why) => {

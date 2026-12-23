@@ -285,12 +285,10 @@ impl Books {
         self.note(Fact::Lot(id));
         let cells = self.cells.get(&id).map(|cells| cells.as_slice()).unwrap_or(&[]);
         let mut out: Vec<u32> = cells.iter().copied().filter(|cell| self.sums[*cell as usize] != 0 && self.account(*cell).starts_with(start)).collect();
-        if out.len() > 1 {
-            out.sort_by_cached_key(|cell| {
-                let c = self.j.cells[*cell as usize];
-                [c.account, c.unit, c.at.place, c.at.item, c.at.purpose, c.at.actor, c.at.party].map(|sym| self.text(sym).to_string())
-            });
-        }
+        out.sort_by_cached_key(|cell| {
+            let c = self.j.cells[*cell as usize];
+            [c.account, c.unit, c.at.place, c.at.item, c.at.purpose, c.at.actor, c.at.party].map(|sym| self.text(sym).to_string())
+        });
         out
     }
 

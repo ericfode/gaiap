@@ -127,6 +127,7 @@ class Books:
             {"yield": self.finish, "pay": self.settle, "collect": self.settle, "apply": self.settle, "earn": self.sell,
              "work": self.record, "achieve": self.record, "post": self.record}.get(event["kind"], getattr(self, event["kind"], None))()
             self.settled()
+            need(all(abs(self.sums[cell]) < 2 ** 63 for step in self.steps for cell in step[1:3]), "more than the books can keep")
         except Refused:
             self.sums, self.lots = sums, lots
             raise
@@ -289,7 +290,6 @@ class Books:
         rank = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"].index
         while source and target:
             (one, left, first), (other, right, second) = source[0], target[0]
-            need(one != other, f"{one[1]} on both sides")
             basis = max(first, second, key=rank)
             paid = any(code(cell[1]) in ("asset:cash", "asset:restricted") for cell in (one, other))
             self.step(min(left, right), one, other, self.basis if paid and basis == "agreed" else basis)
@@ -593,13 +593,12 @@ class Books:
         weights = [1] if len(rows) == 1 else [number(row, "weight") or 0 for row in rows]
         for good in self.rows("goods"):
             for row, units in zip(rows, split(int(good["units"]), weights)):
-                if units:
-                    cost, way, at = self.aim(row, good["item"])
-                    need(way, "this lot takes no goods")
-                    for pool, load in self.lift({**good, "units": units}, self.data.get("from")):
-                        self.leave(pool, load, cost, way, at)
-                        if row.get("to"):
-                            self.taint(row["to"], load)
+                cost, way, at = self.aim(row, good["item"])
+                need(way, "this lot takes no goods")
+                for pool, load in self.lift({**good, "units": units}, self.data.get("from")):
+                    self.leave(pool, load, cost, way, at)
+                    if row.get("to"):
+                        self.taint(row["to"], load)
 
     def taint(self, name, load):
         if load[0]:
@@ -633,6 +632,7 @@ class Books:
         every = total(source) or total(target)
         need(every, "nobody says how much")
         source, target = self.ends(source, every), self.ends(target, every)
+        need(not {end[0] for end in source} & {end[0] for end in target}, "one line on both sides")
         self.pair(source, target)
         self.lower("memo:claimed", sum(amount for cell, amount, _ in source if code(cell[1]) == "revenue:recovery"))
         self.dues(self.data["from"] + self.data["to"])
@@ -661,10 +661,10 @@ class Books:
         parts, every = takers(rows, into, True), sum(self.has(pot) for pot in pots)
         now = every if "left" not in self.data else split(every, [sum(weight or 0 for _, weight in parts), int(self.data["left"])])[0]
         need(parts or not now, "nobody says where the cost goes")
-        prices, doubt = share(parts, now) if every else [0] * len(parts), self.lots[name]["doubt"]
+        prices, doubt = share(parts, now), self.lots[name]["doubt"]
         for row, price in zip(rows, prices):
             how, units = row.get("how") or self.data.get("how") or way, int(row.get("units", 1))
-            need(to or row["whole"] or row.get("place") or row.get("lot") or lot["as"] in ("job", "build"), "nobody says where it lands")
+            need(to or row.get("place") or row.get("lot") or lot["as"] in ("job", "build"), "nobody says where it lands")
             pool = self.install(row, to) if row["whole"] else self.pool(self.held(row, to), row["item"])
             if how == "landed":
                 need(not row["whole"], "an asset does not land")
@@ -698,12 +698,10 @@ class Books:
             till = self.money("asset:cash", {"place": cell[PLACE]}) if lot["as"] == "unresolved" else self.till(row)
             need(lot["as"] == "unresolved" or number(row, "amount") in (None, self.has(cell)), "it holds another amount")
             self.step(self.has(cell), cell, till)
-        pots = self.pots(name)
-        if pots:
-            rows = self.data.get("into", [])
-            need(rows, "nobody says where the cost goes")
-            for row, part in zip(rows, share(lines(rows), sum(self.has(pot) for pot in pots))):
-                self.sink(row, pots, part)
+        pots, rows = self.pots(name), self.data.get("into", [])
+        need(rows or not pots, "nobody says where the cost goes")
+        for row, part in zip(rows, share(lines(rows), sum(self.has(pot) for pot in pots))):
+            self.sink(row, pots, part)
         return self.end(name)
 
     def end(self, name):
