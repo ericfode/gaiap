@@ -103,6 +103,8 @@ spacemolt_drone/deploy | 2 water hold > stock:drone_field | move goods(water 2 h
 spacemolt_ship/buy_listed_ship | with {"outcome":"refused"} ; 500 cr wallet > expense:market_purchase | gap how(missing) cash(wallet:pilot-1 500)
 spacemolt_ship/place_ship_buy_order | 500 cr wallet > asset:ship_buy_order_escrow | begin ship-bids as(bid) cash(wallet:pilot-1 500)
 spacemolt_faction_commerce/create_buy_order | 500 cr treasury > asset:escrow:faction | begin bids:faction as(bid) cash(treasury 500)
+spacemolt_market/create_buy_order {"item_id":"water","quantity":5,"price_each":9,"listing_fee":1,"fills":[{"quantity":5,"price_each":9,"counterparty":"vega"}]} | 4600 cr wallet > expense:market_purchase ; 5 water revenue:purchase_volume > locker | buy <vega> by(cash wallet:pilot-1 4500) goods(water 5 locker:aurora:pilot-1) ; spend by(cash wallet:pilot-1 100) into(fee:listing)
+spacemolt_faction_commerce/create_sell_order {"item_id":"water","order_id":"a1","quantity":5,"price_each":30,"total_earned":90,"quantity_filled":3,"quantity_listed":2} | 9000 cr revenue:market_sale > treasury ; 2 water shelf > stock:faction_market_escrow:aurora ; 3 water shelf > expense:cogs_volume | sell goods(water 3 aurora) by(cash treasury 9000) ; begin asks:aurora:faction as(ask) goods(water 2 aurora)
 spacemolt_market/modify_order | 500 cr wallet > expense:market_purchase | begin bids:pilot-1 as(bid) cash(wallet:pilot-1 500)
 spacemolt_market/modify_order | 2 water hold > expense:cogs_volume ; 1 water locker > expense:cogs_volume | begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1, water 1 locker:aurora:pilot-1)
 spacemolt_market/modify_order | 7 water hold > expense:cogs_volume ; 2 water expense:cogs_volume > asks | begin asks:aurora:pilot-1 as(ask) goods(water 2 hold:pilot-1) ; gap how(missing) goods(water 5 hold:pilot-1)
@@ -695,13 +697,6 @@ had 13 water hold, 1000 cr wallet
 = 120 sell <kestrel> goods(water 4 asks:aurora:pilot-1) by(cash wallet:pilot-1 6000)
 = 120 move goods(water 3 hold:pilot-1) to(asks:aurora:pilot-1)
 = 180 move goods(water 6 asks:aurora:pilot-1) to(hold:pilot-1)
-== a bid is filled at once, and nothing waits
-had 10000 cr wallet
-60 spacemolt_market/create_buy_order {"item_id":"water","quantity":5,"price_each":9,"listing_fee":1,"fills":[{"quantity":5,"price_each":9,"counterparty":"vega"}]}
-  4600 cr wallet > expense:market_purchase
-  5 water revenue:purchase_volume > locker
-= 60 buy <vega> by(cash wallet:pilot-1 4500) goods(water 5 locker:aurora:pilot-1)
-= 60 spend by(cash wallet:pilot-1 100) into(fee:listing)
 == a bid is filled in part at once, and the rest waits with its tax
 had 10000 cr wallet
 60 spacemolt_market/create_buy_order {"item_id":"water","order_id":"b1","quantity":5,"price_each":9,"quantity_filled":3,"remaining":2,"remaining_escrowed":18.1,"fills":[{"quantity":3,"price_each":8,"counterparty":"vega"}]}
@@ -774,14 +769,6 @@ had 10 ore hold:pilot-2, 9000 cr wallet
 = 60 pilot-2 begin asks:aurora:pilot-2 as(ask) goods(ore 10 hold:pilot-2)
 = 120 move cash(wallet:pilot-1 2000) to(wallet:pilot-2) seen(postgres:2, postgres:3, 126)
 = 120 move goods(ore 4 asks:aurora:pilot-2) to(hold:pilot-1) seen(postgres:2, postgres:3, 126)
-== the faction sells a part at once and offers the rest
-had 10 steel shelf
-60 spacemolt_faction_commerce/create_sell_order {"item_id":"steel","order_id":"a1","quantity":5,"price_each":30,"total_earned":90,"quantity_filled":3,"quantity_listed":2}
-  9000 cr revenue:market_sale > treasury
-  2 steel shelf > stock:faction_market_escrow:aurora
-  3 steel shelf > expense:cogs_volume
-= 60 sell goods(steel 3 aurora) by(cash treasury 9000)
-= 60 begin asks:aurora:faction as(ask) goods(steel 2 aurora)
 == the faction buys from two sellers
 had 10000 cr treasury
 60 spacemolt_faction_commerce/create_buy_order {"item_id":"ore","quantity":5,"quantity_filled":5,"total_spent":13,"fills":[{"quantity":2,"price_each":2,"counterparty":"vega"},{"quantity":3,"price_each":3,"counterparty":"kestrel"}]}
