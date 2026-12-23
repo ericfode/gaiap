@@ -22,22 +22,22 @@
   }
 
   const units = (n, kind = '') => `${G.word(n)} ${kind}unit${n === 1 ? '' : 's'}`
-  const whole = ['Net assets']
+  const whole = ['Equity']
   const agrees = (total, note) => ({ state: 'holds', word: 'Pages agree', figure: cr(total), note })
   const pages = [
     { title: 'Financial position', short: 'Position', view: 'What stands at our stops', end: 'ours',
       rows: { free: ['Cash'], locked: ['Restricted cash', 'Restricted'], water: n => [`Inventory, ${units(full - n)}`, 'Inventory'], ours: whole },
       say: f => `Position counts what stands at our stops when the day ends. ${cr(f.free)} is free, ${cr(f.locked)} is locked, and the water left in the tank still carries the ${cr(f.water)} it cost.`,
-      sign: f => agrees(f.ours, 'Changes in net assets ends on the same number.') },
+      sign: f => agrees(f.ours, 'Changes in equity ends on the same number.') },
     { title: 'Performance', short: 'Performance', view: 'What the day’s work moved', end: 'earned',
       rows: { guests: ['Revenue'], used: ['Expenses'], earned: ['Net income'] },
       say: f => `Performance reads only the day’s work. Guests paid ${cr(f.guests)} and the water they used had cost ${cr(-f.used)}, so the station earned ${cr(f.earned)}.`,
-      sign: f => agrees(f.earned, 'Changes in net assets takes over the same number.') },
+      sign: f => agrees(f.earned, 'Changes in equity takes over the same number.') },
     { title: 'Cash flows', short: 'Cash flows', view: 'Every train that stopped at cash', end: 'cash',
       rows: { owners: ['Contributions'], bought: ['Purchases'], guests: ['Receipts'], unknown: ['Unexplained'], cash: ['Closing cash'] },
       say: f => `Cash flows lists every train that stopped at cash: ${cr(f.owners + f.guests + f.unknown)} came in and ${cr(-f.bought)} went out. The water used is missing here, because no cash moved.`,
       sign: f => agrees(f.cash, `Position shows it as ${amount(f.free)} free and ${amount(f.locked)} locked.`) },
-    { title: 'Changes in net assets', short: 'Changes', view: 'Every train that crossed our border', end: 'ours', also: ['guests', 'used', 'border'],
+    { title: 'Changes in equity', short: 'Changes', view: 'Every train that crossed our border', end: 'ours', also: ['guests', 'used', 'border'],
       rows: { owners: ['Contributions'], earned: ['Net income'], unknown: ['Unexplained'], ours: whole },
       say: f => `Only a train that crosses the border changes how much is ours. Buying water never crossed it, so this page does not mention the ${cr(-f.bought)}.`,
       sign: f => agrees(f.ours, 'Position counts the same number at the stops.') },
@@ -70,9 +70,9 @@
     locked: { shape: 'stop', why: f => `${cr(f.locked)} is cash kept back for repairs. Position counts it as ours, and a note says why nobody may spend it.` },
     water: { shape: 'stop', why: (f, n) => `The ${units(full - n)} of water in the tank still ${full - n === 1 ? 'carries' : 'carry'} the ${cr(f.water)} paid for ${full - n === 1 ? 'it' : 'them'}. A dearer offer tomorrow changes nothing here.` },
     cash: { shape: 'stop', why: f => `${cr(f.cash)} is all the cash there is. Position prints the same cash in two lines, ${cr(f.free)} free and ${cr(f.locked)} locked.` },
-    earned: { shape: 'result', plus: true, why: f => `${cr(f.guests)} came in for the day’s work and ${cr(-f.used)} was used up, so ${cr(f.earned)} was earned. Performance ends with it, and Changes in net assets takes it over.` },
+    earned: { shape: 'result', plus: true, why: f => `${cr(f.guests)} came in for the day’s work and ${cr(-f.used)} was used up, so ${cr(f.earned)} was earned. Performance ends with it, and Changes in equity takes it over.` },
     left: { shape: 'result', plus: true, why: f => `Tomorrow brings ${cr(f.again)} and restocking takes ${cr(-f.restock)}. The ${cr(-f.left)} between them must come from savings.` },
-    ours: { shape: 'zone', why: f => `${cr(f.ours)} is everything inside the border, and nothing is owed. Position adds up the stops, Changes in net assets adds up the crossings, and a note says whose border it is.` },
+    ours: { shape: 'zone', why: f => `${cr(f.ours)} is everything inside the border, with no liabilities. Position adds up the stops, Changes in equity adds up the crossings, and a note says whose border it is.` },
   }
   const traced = (k, f) => {
     const on = pages.filter(page => k in page.rows).map(page => page.short)
@@ -255,7 +255,7 @@
     sign: s => s.look ? traced(s.look, facts(s.guests)) : pages[s.view].sign(facts(s.guests)),
     controls: [{ kind: 'count', key: 'guests', label: 'Guests served', min: 1, max: 9 }],
     tries: [
-      { name: 'Follow the 9 cr', set: { view: 2, look: 'unknown' } }, { name: 'Follow the profit', set: { view: 1, look: 'earned' } }, { name: 'Follow the net assets', set: { view: 0, look: 'ours' } },
+      { name: 'Follow the 9 cr', set: { view: 2, look: 'unknown' } }, { name: 'Follow the net income', set: { view: 1, look: 'earned' } }, { name: 'Follow the equity', set: { view: 0, look: 'ours' } },
     ],
     table: s => {
       const f = facts(s.guests)
