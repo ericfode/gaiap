@@ -17,7 +17,7 @@ pub fn parse(text: str) -> J fails { gaiap.Refused } {
 
 pub fn obj(move fields: Vec<(str, J)>) -> J { .Obj(fields) }
 
-pub fn s(text: str) -> J { .Str(text.clone()) }
+pub fn s(text: view str) -> J { .Str(text.to_owned()) }
 
 pub fn n(value: i64) -> J { .Num(value) }
 

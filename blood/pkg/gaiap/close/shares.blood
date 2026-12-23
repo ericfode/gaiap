@@ -1,0 +1,169 @@
+namespace gaiap.close
+
+const OUTSTANDING: str = "holder:outstanding"
+
+@derive(Copy, Eq, Ord, Hash)
+struct Paper { unit: gaiap.ledger.Sym, lot: gaiap.ledger.Sym }
+
+pub struct Issue {
+    paper: Paper,
+    opening: i64 = 0,
+    issued: i64 = 0,
+    retired: i64 = 0,
+    transferred: i64 = 0,
+    closing: i64 = 0,
+    outstanding: i64 = 0,
+    outside: i64 = 0,
+    holders: Vec<u64> = [],
+}
+
+struct Fund { cell: u64, received: i64 = 0, paid: i64 = 0, moved: i64 = 0, trail: Trail = Trail {} }
+
+pub fn issues(f: Frame, now: View) -> Vec<Issue> {
+    let index: std.BTreeMap<Paper, u64> = std.BTreeMap.new()
+    let list: Vec<Issue> = []
+    let holds: Vec<bool> = [f.code(cell).starts_with("holder:") for cell in 0..f.cells()]
+    for cell in f.sorted {
+        if !holds[cell] { continue }
+        let paper = paper(f, cell)
+        if !index.contains(paper) {
+            index.insert(paper, list.len())
+            list.push(Issue { paper })
+        }
+        let own = index.get_cloned(paper) ?? 0
+        if f.code(cell) == OUTSTANDING {
+            list[own].outstanding -= now.closing(cell)
+            continue
+        }
+        let kind = f.kind(f.at(cell).party)
+        list[own].opening += now.opening[cell]
+        list[own].closing += now.closing(cell)
+        if kind != "self" && kind != "member" { list[own].outside += now.closing(cell) }
+        list[own].holders.push(cell)
+    }
+    if list.is_empty() { return list }
+    for at in 0..f.len() {
+        if !now.during(at) { continue }
+        for m in f.entry(at).moves {
+            if !holds[m.from.to_u64()] { continue }
+            let own = index.get_cloned(paper(f, m.from.to_u64())) ?? 0
+            if f.code(m.from.to_u64()) == OUTSTANDING {
+                list[own].issued += m.amount
+            } else if f.code(m.to.to_u64()) == OUTSTANDING {
+                list[own].retired += m.amount
+            } else {
+                list[own].transferred += m.amount
+            }
+        }
+    }
+    list.sort_by_key({ own => own.paper })
+    list
+}
+
+priv fn paper(f: Frame, cell: u64) -> Paper { Paper { unit: f.j.cells[cell].unit, lot: f.at(cell).lot } }
+
+pub fn instruments(f: Frame, now: View, issues: [Issue]) -> gaiap.wire.J {
+    let rows: Vec<gaiap.wire.J> = []
+    for own in issues {
+        let detail: Vec<Weighed> = []
+        let holders: i64 = 0
+        for cell in own.holders {
+            if now.closing(cell) != 0 { holders += 1 }
+            if now.opening[cell] == 0 && now.closing(cell) == 0 { continue }
+            let part = gaiap.wire.Row {}
+            part.given("party", f.text(f.at(cell).party))
+            turns(now, cell, "in", "out", mut part)
+            detail.push(Weighed { major: now.closing(cell).abs(), row: part.done() })
+        }
+        let row = gaiap.wire.Row {}
+        row.given("unit", f.text(own.paper.unit))
+        row.given("lot", f.text(own.paper.lot))
+        row.sum("opening", own.opening)
+        row.sum("issued", own.issued)
+        row.sum("retired", own.retired)
+        row.sum("transferred", own.transferred)
+        row.sum("closing", own.closing)
+        row.sum("outstanding", own.outstanding)
+        row.sum("holders", holders)
+        row.add("detail", heaviest(detail, f.rows, ["opening", "in", "out", "closing"]))
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}
+
+pub fn outsiders(f: Frame, net: i64, issues: [Issue]) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.sum("netAssets", net)
+    let live: Vec<u64> = [at for at in 0..issues.len() if f.text(issues[at].paper.unit).starts_with("share:") && (issues[at].closing != 0 || issues[at].outstanding != 0)]
+    if live.len() == 1 {
+        let own = issues[live[0]]
+        let inside = own.closing - own.outside
+        let sure = own.closing == own.outstanding && own.outside >= 0 && inside >= 0
+        row.word("unit", f.text(own.paper.unit))
+        row.sum("shares", own.closing)
+        row.sum("held", own.outside)
+        row.known("amount", if sure { .Some(shared(net, [own.outside, inside])[0]) } else { .None })
+    } else {
+        let nothing: Option<i64> = if live.is_empty() { .Some(0) } else { .None }
+        for key in ["shares", "held", "amount"] { row.known(key, nothing) }
+    }
+    row.done()
+}
+
+pub fn funds(f: Frame, now: View) -> gaiap.wire.J {
+    let list: Vec<Fund> = [Fund { cell } for cell in f.sorted if f.line(cell) == "restricted"]
+    let of = Vec.filled(f.cells(), NOWHERE)
+    for at in 0..list.len() { of[list[at].cell] = at }
+    for at in 0..f.len() {
+        if !now.during(at) || list.is_empty() { continue }
+        for m in f.entry(at).moves {
+            let from = m.from.to_u64()
+            let to = m.to.to_u64()
+            if of[from] != NOWHERE { list[of[from]].pass(at, -m.amount, f.own(to), f.refs) }
+            if of[to] != NOWHERE { list[of[to]].pass(at, m.amount, f.own(from), f.refs) }
+        }
+    }
+    let rows: Vec<Weighed> = []
+    for own in list {
+        let opening = now.opening[own.cell]
+        let closing = now.closing(own.cell)
+        if opening == 0 && closing == 0 && own.received == 0 && own.paid == 0 && own.moved == 0 { continue }
+        let row = gaiap.wire.Row {}
+        f.names(mut row, f.at(own.cell))
+        row.sum("opening", opening)
+        row.sum("received", own.received)
+        row.sum("paid", own.paid)
+        row.sum("moved", own.moved)
+        row.sum("closing", closing)
+        own.trail.show(f, mut row)
+        rows.push(Weighed { major: std.num.max(opening.abs(), closing.abs()), row: row.done() })
+    }
+    heaviest(rows, f.rows, ["opening", "received", "paid", "moved", "closing"])
+}
+
+priv fn Fund.pass(mut own: Fund, at: u64, delta: i64, inside: bool, refs: u64) {
+    if inside { own.moved += delta } else if delta > 0 { own.received += delta } else { own.paid -= delta }
+    own.trail.add(at, delta, refs)
+}
+
+pub fn custody(f: Frame, now: View) -> gaiap.wire.J {
+    let rows: Vec<Weighed> = []
+    for cell in f.sorted {
+        if f.code(cell) != "held:custody" { continue }
+        let .Some(item) = f.item(cell) else { continue }
+        if now.opening[cell] == 0 && now.debits[cell] == 0 && now.credits[cell] == 0 { continue }
+        let row = gaiap.wire.Row {}
+        row.given("item", f.text(item))
+        f.names(mut row, f.at(cell))
+        turns(now, cell, "received", "returned", mut row)
+        rows.push(Weighed { major: now.closing(cell).abs(), row: row.done() })
+    }
+    heaviest(rows, f.rows, [])
+}
+
+priv fn turns(now: View, cell: u64, into: str, out: str, mut row: gaiap.wire.Row) {
+    row.sum("opening", now.opening[cell])
+    row.sum(into, now.debits[cell])
+    row.sum(out, now.credits[cell])
+    row.sum("closing", now.closing(cell))
+}

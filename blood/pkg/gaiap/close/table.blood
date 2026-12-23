@@ -1,0 +1,52 @@
+namespace gaiap.close
+
+pub struct Table {
+    pub trust: Trust,
+    pub result: Outturn,
+    pub before: Option<Outturn>,
+    pub credits: Credits,
+    pub net: Net,
+    pub goods: Goods,
+    pub gaps: Vec<Gap>,
+    pub counts: Counts,
+    pub claims: Vec<Claim>,
+    pub jobs: Vec<Job>,
+    pub hours: Vec<Hours>,
+    pub outcomes: Vec<Outcome>,
+    pub questions: Vec<Question>,
+    pub purposes: Cut,
+    pub places: Cut,
+    pub parties: Cut,
+}
+
+pub struct Closed { pub f: Frame, pub now: View, pub past: Option<Past>, pub table: Table, pub page: gaiap.wire.J }
+
+pub fn table(f: Frame, now: View, past: Option<Past>) -> Table fails { gaiap.Refused } {
+    let goods = goods(f, now)
+    let gaps = gaps(f, now)
+    price(mut gaps, goods)?
+    let counts = counts(f, now, goods.costs, gaps)
+    let purposes = cut(f, now, past, .Purpose)?
+    let before: Option<Outturn> = .None
+    if past is .Some(past) { before = .Some(outturn(f, past.now)) }
+    let out = Table {
+        trust: trust(f, now, gaps, counts)?,
+        result: outturn(f, now),
+        before,
+        credits: credits(f, now),
+        net: net(f, now),
+        claims: claims(f, now),
+        jobs: jobs(f, now, goods.costs),
+        hours: hours(f, now, goods.costs)?,
+        outcomes: outcomes(f, now, past, purposes)?,
+        questions: [],
+        places: cut(f, now, past, .Place)?,
+        parties: cut(f, now, past, .Party)?,
+        purposes,
+        goods,
+        gaps,
+        counts,
+    }
+    out.questions = questions(f, now, out)
+    out
+}

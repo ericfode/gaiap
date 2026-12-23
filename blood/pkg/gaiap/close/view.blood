@@ -1,0 +1,75 @@
+namespace gaiap.close
+
+pub struct View {
+    pub period: gaiap.policy.Period,
+    pub opening: Vec<i64>,
+    pub debits: Vec<i64>,
+    pub credits: Vec<i64>,
+    pub flows: Vec<Flow>,
+    priv stages: Vec<Stage>,
+}
+
+@derive(Copy)
+pub struct Flow { pub at: u64, pub own: u64, pub other: u64, pub amount: i64, pub inward: bool }
+
+pub struct Past { pub then: View, pub now: View }
+
+pub fn view_of(f: Frame, period: gaiap.policy.Period) -> View fails { gaiap.Refused } {
+    let stages: Vec<Stage> = [stage(f.entry(at), period) for at in 0..f.len()]
+    let nothing = Vec.filled(f.cells(), 0i64)
+    let own = View { period, opening: nothing.clone(), debits: nothing.clone(), credits: nothing, flows: [], stages }
+    for at in 0..f.len() {
+        match own.stages[at] {
+            .Before => for m in f.entry(at).moves { gaiap.tally.apply(mut own.opening, m.amount, m.from, m.to)? },
+            .During => {
+                for m in f.entry(at).moves {
+                    own.credits[m.from.to_u64()] = gaiap.tally.sum(own.credits[m.from.to_u64()], m.amount)?
+                    own.debits[m.to.to_u64()] = gaiap.tally.sum(own.debits[m.to.to_u64()], m.amount)?
+                    own.follow(f, at, m)?
+                }
+            }
+            _ => {}
+        }
+    }
+    own
+}
+
+pub fn View.turnover(own: View, cell: u64) -> i64 { own.debits[cell] - own.credits[cell] }
+
+pub fn View.closing(own: View, cell: u64) -> i64 { own.opening[cell] + own.debits[cell] - own.credits[cell] }
+
+pub fn View.stage(own: View, at: u64) -> Stage { own.stages[at] }
+
+pub fn View.visible(own: View, at: u64) -> bool { own.stages[at] == .Before || own.stages[at] == .During }
+
+pub fn View.during(own: View, at: u64) -> bool { own.stages[at] == .During }
+
+pub fn Flow.signed(own: Flow) -> i64 { if own.inward { own.amount } else { -own.amount } }
+
+priv fn View.follow(mut own: View, f: Frame, at: u64, m: gaiap.ledger.Move) fails { gaiap.Refused } {
+    let from = m.from.to_u64()
+    let to = m.to.to_u64()
+    let gives = f.own(from)
+    let takes = f.own(to)
+    if gives && takes { return }
+    if own.gap(f, m)? is .Some(gap) {
+        let till = if gives { from } else if takes { to } else { gap.own }
+        own.flows.push(Flow { at, amount: -m.amount, own: till, ..gap })
+        if !gives && !takes { own.flows.push(Flow { at, amount: m.amount, own: till, other: if gap.inward { from } else { to }, inward: gap.inward }) }
+    } else if gives {
+        own.flows.push(Flow { at, own: from, other: to, amount: m.amount, inward: false })
+    } else if takes {
+        own.flows.push(Flow { at, own: to, other: from, amount: m.amount, inward: true })
+    }
+}
+
+priv fn View.gap(own: View, f: Frame, m: gaiap.ledger.Move) -> Option<Flow> fails { gaiap.Refused } {
+    if m.clears.is_none() { return .None }
+    let root = gaiap.ledger.root(f.j, m.clears)?
+    let first = f.j.entries[root.entry].moves[root.at]
+    let from = first.from.to_u64()
+    let to = first.to.to_u64()
+    if stage(f.j.entries[root.entry], own.period) != .During || f.own(from) == f.own(to) { return .None }
+    let inward = f.own(to)
+    .Some(Flow { at: 0, own: if inward { to } else { from }, other: if inward { from } else { to }, amount: 0, inward })
+}

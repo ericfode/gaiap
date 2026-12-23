@@ -1,0 +1,45 @@
+namespace gaiap.close
+
+@derive(Copy, Eq, Ord)
+struct Slot { class: u64, account: gaiap.ledger.Sym, unit: gaiap.ledger.Sym }
+
+struct Control { cell: u64, opening: i64 = 0, debits: i64 = 0, credits: i64 = 0, trail: Trail = Trail {} }
+
+pub fn trial(f: Frame, now: View) -> gaiap.wire.J {
+    let slots: std.BTreeMap<Slot, u64> = std.BTreeMap.new()
+    let controls: Vec<Control> = []
+    let of: Vec<u64> = []
+    for cell in 0..f.cells() {
+        let key = Slot { class: f.j.classes[cell], account: f.j.cells[cell].account, unit: f.j.cells[cell].unit }
+        if !slots.contains(key) {
+            slots.insert(key, controls.len())
+            controls.push(Control { cell })
+        }
+        let slot = slots.get_cloned(key) ?? 0
+        controls[slot].opening += now.opening[cell]
+        controls[slot].debits += now.debits[cell]
+        controls[slot].credits += now.credits[cell]
+        of.push(slot)
+    }
+    for at in 0..f.len() {
+        if !now.during(at) { continue }
+        for end in f.ends(at) { controls[of[end.cell]].trail.add(at, end.delta.abs(), f.refs) }
+    }
+    let rows: Vec<gaiap.wire.J> = []
+    for (_, slot) in slots.entries_cloned() {
+        let own = controls[slot]
+        if own.opening == 0 && own.debits == 0 && own.credits == 0 { continue }
+        let row = gaiap.wire.Row {}
+        row.word("account", f.account(own.cell))
+        row.word("unit", f.unit(own.cell))
+        row.word("element", spelled(f.element(own.cell)))
+        row.word("line", f.line(own.cell))
+        row.sum("opening", own.opening)
+        row.sum("debits", own.debits)
+        row.sum("credits", own.credits)
+        row.sum("closing", own.opening + own.debits - own.credits)
+        own.trail.show(f, mut row)
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}

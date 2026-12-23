@@ -1,0 +1,114 @@
+namespace gaiap.close
+
+const CHANGES: [str; 8] = ["opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing"]
+const OPENED: u64 = 0
+const CORRECTED: u64 = 1
+const CLOSED: u64 = 7
+
+pub struct Net { pub opening: i64, pub brought_in: i64, pub contributed: i64, pub distributed: i64, pub result: i64, pub unidentified: i64, pub closing: i64 }
+
+pub struct Outturn { pub repeatable: i64, pub once: i64, pub groups: Vec<i64> }
+
+priv fn change(f: Frame, cell: u64) -> u64 {
+    let line = f.line(cell)
+    match f.element(cell) {
+        .Revenue | .Expense => 5,
+        .Equity => match line {
+            "opening" => 2,
+            "contributed" => 3,
+            "distributed" => 4,
+            _ => 6,
+        },
+        _ => NOWHERE,
+    }
+}
+
+pub fn net(f: Frame, view: View) -> Net {
+    let sums = Vec.filled(CHANGES.len(), 0i64)
+    for cell in 0..f.cells() {
+        let line = change(f, cell)
+        if line == NOWHERE { continue }
+        sums[OPENED] -= view.opening[cell]
+        sums[line] -= view.turnover(cell)
+        sums[CLOSED] -= view.closing(cell)
+    }
+    Net { opening: sums[0], brought_in: sums[2], contributed: sums[3], distributed: sums[4], result: sums[5], unidentified: sums[6], closing: sums[7] }
+}
+
+pub fn equity(f: Frame, now: View, past: Option<Past>, own: Net) -> gaiap.wire.J {
+    let follows = follows(now, past)
+    let trails = trails(CHANGES.len())
+    let corrections: i64 = 0
+    for at in 0..f.len() {
+        if !now.visible(at) { continue }
+        let late = !now.during(at) && follows && !was_visible(past, at)
+        for end in f.ends(at) {
+            let line = change(f, end.cell)
+            if line == NOWHERE { continue }
+            if late { corrections -= end.delta }
+            trails[if now.during(at) { line } else if late { CORRECTED } else { OPENED }].add(at, end.delta, f.refs)
+            trails[CLOSED].add(at, end.delta, f.refs)
+        }
+    }
+    let amounts = own.all(corrections)
+    let rows: Vec<gaiap.wire.J> = []
+    for i in 0..CHANGES.len() {
+        let row = gaiap.wire.Row {}
+        row.word("line", CHANGES[i])
+        let amount: Option<i64> = if i == CORRECTED && !follows { .None } else { .Some(amounts[i]) }
+        row.known("amount", amount)
+        let prior = before(past, { view => net(f, view).all(0)[i] })
+        row.add("prior", if i == CORRECTED { .Null } else { pair(prior) })
+        trails[i].show(f, mut row)
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}
+
+pub fn follows(now: View, past: Option<Past>) -> bool {
+    if past is .Some(past) { past.then.period.to == now.period.from } else { false }
+}
+
+pub fn was_visible(past: Option<Past>, at: u64) -> bool {
+    if past is .Some(past) { past.then.visible(at) } else { false }
+}
+
+priv fn Net.all(own: Net, corrections: i64) -> Vec<i64> {
+    [own.opening - corrections, corrections, own.brought_in, own.contributed, own.distributed, own.result, own.unidentified, own.closing]
+}
+
+pub fn outturn(f: Frame, view: View) -> Outturn {
+    let out = Outturn { repeatable: 0, once: 0, groups: Vec.filled(GROUPS.len(), 0i64) }
+    for cell in 0..f.cells() {
+        if !earning(f.element(cell)) { continue }
+        let gained = -view.turnover(cell)
+        if f.repeats(cell) { out.repeatable += gained } else { out.once += gained }
+        let name = group(f.line(cell), f.element(cell))
+        for at in 0..GROUPS.len() { if GROUPS[at] == name { out.groups[at] += gained } }
+    }
+    out
+}
+
+pub fn Outturn.net(own: Outturn) -> i64 { own.repeatable + own.once }
+
+pub fn Outturn.show(own: Outturn, f: Frame, past: Option<Past>, status: str) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("status", status)
+    own.brief(mut row)
+    let groups: Vec<gaiap.wire.J> = []
+    for at in 0..GROUPS.len() {
+        let group = gaiap.wire.Row {}
+        group.word("group", GROUPS[at])
+        group.sum("amount", own.groups[at])
+        groups.push(group.done())
+    }
+    row.list("groups", groups)
+    row.add("prior", compared(past, { view, mut row => outturn(f, view).brief(mut row) }))
+    row.done()
+}
+
+priv fn Outturn.brief(own: Outturn, mut row: gaiap.wire.Row) {
+    row.sum("net", own.net())
+    row.sum("repeatable", own.repeatable)
+    row.sum("once", own.once)
+}

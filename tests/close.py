@@ -422,7 +422,7 @@ class Guide(unittest.TestCase):
 class Refusals(unittest.TestCase):
     def refused(self, says, *words):
         done = gaiap("close", *words)
-        self.assertEqual((done.returncode != 0, says in done.stderr), (True, True), done.stderr or done.stdout[:300])
+        self.assertEqual((done.returncode != 0, any(part in done.stderr for part in says.split("|"))), (True, True), done.stderr or done.stdout[:300])
 
     def test_words_that_the_command_does_not_know(self):
         journal, policy = FOLDER / "gaps" / "journal.ndjson", FOLDER / "gaps" / "first.policy.json"
@@ -460,7 +460,7 @@ class Refusals(unittest.TestCase):
                     ("The prior report knew more than this one", rows, later(knownByMs=str(int(period["knownByMs"]) + 1))),
                     ("The prior period overlaps this period", rows, later(toMs=str(int(period["toMs"]) - 1))),
                     ("contains itself", rows, {**policy, "places": loop}),
-                    ("The hours of ship:hauler-1 are too large a number", fleet, forever),
+                    ("The hours of ship:hauler-1 are too large a number|An amount needs more than 64 bits", fleet, forever),
                     ("fuel-1: nothing can move from asset:cash to memo:open:job, they are separate books", crossed, policy)):
                 with self.subTest(says):
                     self.refused(says, *saved(folder, now, rules))

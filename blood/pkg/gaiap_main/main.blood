@@ -35,6 +35,14 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
             let j = gaiap.ledger.journal(file(args[1])?)?
             lines(gaiap.value.answer(j, gaiap.policy.read(file(args[2])?)?, args[3..])?)
         }
+        ("close", 3) if args[1] == "--check" => lines(gaiap.close.checked(file(args[2])?)?),
+        ("close", _) => {
+            if args.len() < 3 { fail gaiap.refuse(gaiap.close.USAGE) }
+            let asks = gaiap.close.asks(args[3..])?
+            let prior: Option<str> = .None
+            if asks.prior is .Some(path) { prior = .Some(file(path)?) }
+            lines(gaiap.close.answer(file(args[1])?, file(args[2])?, prior, asks)?)
+        }
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }

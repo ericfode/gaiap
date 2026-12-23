@@ -1,0 +1,103 @@
+namespace gaiap.close
+
+struct Notes { rows: Vec<gaiap.wire.J> = [] }
+
+@derive(Copy)
+struct Bought { buyer: gaiap.ledger.Sym, amount: i64 }
+
+priv fn wording(about: str) -> str {
+    match about {
+        "group" => "One set of books for the faction and its members. What they hand to each other is a move, never a sale.",
+        "cost" => "Goods leave at the average cost of the place where they lie. Goods with a lot of their own keep its cost.",
+        "estimates" => "These amounts are estimates. Nobody saw a price.",
+        "gaps" => "Found and missing so far, both added up. They change net assets on a line of their own, never the result.",
+        "once" => "This part of the result does not repeat by itself.",
+        "promises" => "Promised, and not yet in the position.",
+        "security" => "Given as security. The lender may take it if we do not pay.",
+        "related" => "Received from parties close to the faction.",
+        "buyers" => "More than half of what we earned came from one buyer.",
+        "later" => "Records about this time that came after the cutoff. The next statement shows them as corrections.",
+        _ => "Records about earlier times that the last statement did not know.",
+    }
+}
+
+pub fn notes(f: Frame, now: View, past: Option<Past>, table: Table) -> gaiap.wire.J {
+    let notes = Notes {}
+    let ours: Vec<gaiap.ledger.Sym> = [f.find(party.id) for party in f.p.parties if party.kind == "self" || party.kind == "member"]
+    notes.add(f, "group", .None, few(f, ours))
+    notes.add(f, "cost", .None, [])
+    notes.moves(f, "estimates", { at, m => now.visible(at) && m.basis == .Estimated })
+    let booked: i64 = 0
+    for gap in table.gaps { booked += gap.booked ?? 0 }
+    notes.sum(f, "gaps", booked, [f.id(gap.at) for gap in table.gaps])
+    notes.sum(f, "once", table.result.once, [])
+    let promised: i64 = 0
+    let lots: Vec<gaiap.ledger.Sym> = []
+    let pledged: Vec<gaiap.ledger.Sym> = []
+    for own in table.claims {
+        if own.kind == "pledged-by-us" { pledged.push(own.at.lot) }
+        if (own.kind != PAY && own.kind != DELIVER) || f.text(own.unit) != "cr" { continue }
+        promised += own.amount
+        lots.push(own.at.lot)
+    }
+    notes.sum(f, "promises", promised, lots)
+    if !pledged.is_empty() { notes.add(f, "security", .None, pledged) }
+    notes.dealings(f, now)
+    notes.moves(f, "later", { at, _ => now.stage(at) == .Hidden && (f.entry(at).effective ?? ALL) <= now.period.to })
+    if follows(now, past) { notes.moves(f, "corrections", { at, _ => now.stage(at) == .Before && !was_visible(past, at) }) }
+    .Arr(notes.rows)
+}
+
+priv fn few(f: Frame, names: [gaiap.ledger.Sym]) -> Vec<gaiap.ledger.Sym> { names[..std.num.min(names.len(), f.refs)].to_vec() }
+
+priv fn Notes.add(mut own: Notes, f: Frame, about: str, amount: Option<i64>, names: [gaiap.ledger.Sym]) {
+    let row = gaiap.wire.Row {}
+    row.word("about", about)
+    row.word("text", wording(about))
+    row.known("amount", amount)
+    row.add("names", f.list(names))
+    own.rows.push(row.done())
+}
+
+priv fn Notes.sum(mut own: Notes, f: Frame, about: str, amount: i64, names: Vec<gaiap.ledger.Sym>) {
+    if amount != 0 { own.add(f, about, .Some(amount), few(f, names)) }
+}
+
+priv fn Notes.moves(mut own: Notes, f: Frame, about: str, keep: (u64, gaiap.ledger.Move) -> bool) {
+    let trail = Trail {}
+    let sum: i64 = 0
+    for at in 0..f.len() {
+        for m in f.entry(at).moves {
+            if !money(f.element(m.from.to_u64())) || !keep(at, m) { continue }
+            sum += m.amount
+            trail.add(at, m.amount, f.refs)
+        }
+    }
+    own.sum(f, about, sum, trail.names(f))
+}
+
+priv fn Notes.dealings(mut own: Notes, f: Frame, now: View) {
+    let sums: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new()
+    for cell in 0..f.cells() {
+        if f.element(cell) != .Revenue || now.turnover(cell) == 0 { continue }
+        let buyer = f.at(cell).party
+        sums.insert(buyer, (sums.get_cloned(buyer) ?? 0) - now.turnover(cell))
+    }
+    let close: Vec<gaiap.ledger.Sym> = []
+    let first: Option<Bought> = .None
+    let all: i64 = 0
+    let near: i64 = 0
+    for (buyer, amount) in sums.entries_cloned() {
+        all += amount
+        if f.kind(buyer) == "related" {
+            close.push(buyer)
+            near += amount
+        }
+        if buyer.is_none() { continue }
+        if first is .Some(best) && best.amount >= amount { continue }
+        first = .Some(Bought { buyer, amount })
+    }
+    if !close.is_empty() { own.add(f, "related", .Some(near), few(f, close)) }
+    let .Some(best) = first else { return }
+    if 2 * best.amount > all { own.add(f, "buyers", .Some(best.amount), [best.buyer]) }
+}

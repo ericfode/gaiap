@@ -1,0 +1,54 @@
+namespace gaiap.ledger
+
+pub fn Journal.ordered(move own: Journal, names: [str]) -> Journal {
+    for name in names { let _ = own.names.intern(name) }
+    for cell in own.cells {
+        let part = after(own.names.text(cell.unit)).to_owned()
+        let _ = own.names.intern(part)
+    }
+    let order = [at.to_u32() for at in 0..own.names.texts.len()]
+    order.sort_by({ a, b => own.names.texts[a.to_u64()].cmp(own.names.texts[b.to_u64()]) })
+    let moved = Vec.filled(order.len(), NONE)
+    let texts: Vec<str> = Vec.with_capacity(order.len())
+    for at in 0..order.len() {
+        moved[order[at].to_u64()] = Sym { at: at.to_u32() }
+        texts.push(own.names.texts[order[at].to_u64()].clone())
+    }
+    let found: Map<str, u32> = Map.with_capacity(texts.len())
+    for at in 0..texts.len() { found.insert(texts[at].clone(), at.to_u32()) }
+    own.names = Names { texts, found }
+    own.kinds = Map.new()
+    own.seen = Map.new()
+    for at in 0..own.cells.len() {
+        let old = own.cells[at]
+        let cell = Cell { unit: to(moved, old.unit), account: to(moved, old.account), at: placed(moved, old.at) }
+        own.cells[at] = cell
+        own.seen.insert(cell, at.to_u32())
+    }
+    own.numbers = Map.new()
+    for at in 0..own.entries.len() {
+        renamed(mut own.entries[at], moved)
+        own.numbers.insert(own.entries[at].id, at)
+    }
+    own
+}
+
+pub fn after(text: view str) -> view str {
+    for at in 0..text.len() { if text.byte(at) == ':' { return text[at + 1..] } }
+    ""
+}
+
+priv fn renamed(mut entry: Entry, moved: Vec<Sym>) {
+    entry.id = to(moved, entry.id)
+    entry.kind = to(moved, entry.kind)
+    entry.corrects = to(moved, entry.corrects)
+    entry.at = placed(moved, entry.at)
+    for at in 0..entry.evidence.len() { entry.evidence[at] = to(moved, entry.evidence[at]) }
+    for at in 0..entry.moves.len() { entry.moves[at].clears = to(moved, entry.moves[at].clears) }
+}
+
+priv fn to(moved: Vec<Sym>, sym: Sym) -> Sym { moved[sym.at.to_u64()] }
+
+priv fn placed(moved: Vec<Sym>, at: Dims) -> Dims {
+    Dims { place: to(moved, at.place), item: to(moved, at.item), lot: to(moved, at.lot), purpose: to(moved, at.purpose), actor: to(moved, at.actor), party: to(moved, at.party) }
+}

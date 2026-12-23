@@ -1,0 +1,52 @@
+namespace gaiap.close
+
+@derive(Copy)
+struct Kept { size: i64, at: u64 }
+
+pub struct Trail { count: i64 = 0, at: Option<u64> = .None, moved: i64 = 0, kept: Vec<Kept> = [] }
+
+pub fn trails(count: u64) -> Vec<Trail> { [Trail {} for _ in 0..count] }
+
+pub fn Trail.add(mut own: Trail, at: u64, amount: i64, limit: u64) {
+    if own.at != .Some(at) {
+        own.settle(limit)
+        own.at = .Some(at)
+    }
+    own.moved += amount
+}
+
+pub fn Trail.show(own: Trail, f: Frame, mut row: gaiap.wire.Row) {
+    let done = own.settled(f)
+    row.sum("count", done.count)
+    row.add("entries", f.list(done.ids(f)))
+}
+
+pub fn Trail.names(own: Trail, f: Frame) -> Vec<gaiap.ledger.Sym> { own.settled(f).ids(f) }
+
+priv fn Trail.ids(own: Trail, f: Frame) -> Vec<gaiap.ledger.Sym> { [f.id(one.at) for one in own.kept] }
+
+priv fn Trail.settled(own: Trail, f: Frame) -> Trail {
+    let done = own.clone()
+    done.settle(f.refs)
+    done.kept.sort_by_key({ one => one.at })
+    done
+}
+
+priv fn Trail.settle(mut own: Trail, limit: u64) {
+    let size = own.moved.abs()
+    own.moved = 0
+    if size == 0 { return }
+    own.count += 1
+    let .Some(at) = own.at else { return }
+    if own.kept.len() < limit {
+        own.kept.push(Kept { size, at })
+        return
+    }
+    if limit == 0 { return }
+    let least: u64 = 0
+    for i in 1..own.kept.len() {
+        let one = own.kept[i]
+        if one.size < own.kept[least].size || one.size == own.kept[least].size && one.at > own.kept[least].at { least = i }
+    }
+    if own.kept[least].size < size { own.kept[least] = Kept { size, at } }
+}

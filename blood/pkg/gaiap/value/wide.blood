@@ -23,9 +23,9 @@ pub fn Wide.times(own: Wide, by: u64) -> Wide fails { std.Overflow } {
     Wide { hi, lo: low.lo }
 }
 
-pub fn Wide.heaped(own: Wide, other: Wide) -> Wide { own.plus(other) catch { _ => ENDLESS } }
+pub fn Wide.heaped(own: Wide, other: Wide) -> Wide { own.plus(other) catch { std.Overflow => ENDLESS } }
 
-pub fn Wide.grown(own: Wide, by: u64) -> Wide { own.times(by) catch { _ => ENDLESS } }
+pub fn Wide.grown(own: Wide, by: u64) -> Wide { own.times(by) catch { std.Overflow => ENDLESS } }
 
 pub fn Wide.less(own: Wide, other: Wide) -> Wide {
     if own <= other { return NOTHING }

@@ -1,0 +1,477 @@
+namespace gaiap.close
+
+const NAMES: [str; 12] = ["element", "activity", "line", "account", "item", "id", "unit", "place", "lot", "ship", "purpose", "party"]
+const LARGEST: i64 = 1_000_000_000_000_000_000
+
+pub struct Check { pub id: str, parts: i64 = 0, fails: Vec<Fail> = [] }
+
+struct Fail { part: str, left: i64, right: i64 }
+
+struct Sums { all: std.BTreeMap<str, Vec<i64>> = std.BTreeMap.new() }
+
+pub fn check(id: str) -> Check { Check { id: id.clone() } }
+
+pub fn Check.same(mut own: Check, part: str, left: i64, right: i64) { own.note(left == right, part, left, right) }
+
+pub fn Check.most(mut own: Check, part: str, left: i64, right: i64) { own.note(left <= right, part, left, right) }
+
+priv fn Check.note(mut own: Check, holds: bool, part: str, left: i64, right: i64) {
+    own.parts += 1
+    if !holds { own.fails.push(Fail { part: part.clone(), left, right }) }
+}
+
+priv fn Check.rolls(mut own: Check, part: str, row: gaiap.wire.J, into: str, out: str) fails { gaiap.Refused } {
+    let moved = maybe_num(row, "moved")? ?? 0
+    own.same(part, num(row, "opening")? + num(row, into)? - num(row, out)? + moved, num(row, "closing")?)
+}
+
+pub fn Check.holds(own: Check) -> bool { own.fails.is_empty() }
+
+pub fn Check.show(own: Check, limit: u64) -> gaiap.wire.J {
+    let fails: Vec<gaiap.wire.J> = []
+    for fail_ in own.fails {
+        if fails.len() >= limit { break }
+        let row = gaiap.wire.Row {}
+        row.word("part", fail_.part)
+        row.sum("left", fail_.left)
+        row.sum("right", fail_.right)
+        fails.push(row.done())
+    }
+    let row = gaiap.wire.Row {}
+    row.word("id", own.id)
+    row.flag("holds", own.holds())
+    row.sum("parts", own.parts)
+    row.list("fails", fails)
+    row.done()
+}
+
+pub fn audit(doc: gaiap.wire.J) -> Vec<Check> fails { gaiap.Refused } {
+    let out: Vec<Check> = []
+    out.push(audit_trial(doc)?)
+    out.push(audit_lines(doc)?)
+    out.push(audit_details(doc)?)
+    out.push(audit_worth(doc)?)
+    out.push(audit_result(doc)?)
+    out.push(audit_cash(doc)?)
+    out.push(audit_net(doc)?)
+    out.push(audit_goods(doc)?)
+    out.push(audit_stock(doc)?)
+    out.push(audit_cuts(doc)?)
+    out.push(audit_gaps(doc)?)
+    out.push(audit_share(doc)?)
+    out.push(audit_funds(doc)?)
+    out.push(audit_holders(doc)?)
+    out.push(audit_hours(doc)?)
+    out.push(audit_ages(doc)?)
+    out.push(audit_positive(doc)?)
+    out.push(audit_opening(doc)?)
+    out
+}
+
+pub fn again(doc: gaiap.wire.J, print: str) -> gaiap.wire.J fails { gaiap.Refused } {
+    if word(doc, "format") != FORMAT { fail gaiap.refuse("Expected a $FORMAT") }
+    let fresh = audit(doc)?
+    let holds = true
+    for one in fresh { if !one.holds() { holds = false } }
+    let kept: Vec<gaiap.wire.J> = []
+    for row in doc.at("checks")?.list()? {
+        if !row.at("holds")?.flag()? { holds = false }
+        let id = word(row, "id")
+        if !fresh.any({ one => one.id == id }) { kept.push(gaiap.wire.s(id)) }
+    }
+    let trust = doc.at("trust")?
+    let limit = num(trust, "limit")?
+    let share = maybe_num(trust, "share")?
+    let status = if holds && share.is_some() && (share ?? 0) <= limit { "sound" } else { "unsure" }
+    let says = word(doc, "status")
+    let one = says == status && word(trust, "status") == status && word(doc.at("result")?, "status") == status
+    let row = gaiap.wire.Row {}
+    row.word("format", "gaiap-check/1")
+    row.word("statement", print)
+    row.add("entity", doc.at("entity")?.to_owned())
+    row.flag("holds", holds && one)
+    row.word("says", says)
+    row.word("status", status)
+    row.list("checks", [one.show(ALL) for one in fresh])
+    row.list("journal", kept)
+    row.done()
+}
+
+pub fn num(row: gaiap.wire.J, key: str) -> i64 fails { gaiap.Refused } {
+    let text = row.at(key)?.text()?
+    let amount = text.parse_i64() ?? std.i64.MAX
+    if amount >= LARGEST || amount <= -LARGEST || "$amount" != text { fail gaiap.refuse("$key is too large or not a plain whole number") }
+    amount
+}
+
+priv fn maybe_num(row: gaiap.wire.J, key: str) -> Option<i64> fails { gaiap.Refused } {
+    let .Some(value) = row.get(key) else { return .None }
+    if value.is_null() { return .None }
+    .Some(num(row, key)?)
+}
+
+pub fn word(row: gaiap.wire.J, key: str) -> str {
+    if row.get(key) is .Some(.Str(text)) { text.clone() } else { "" }
+}
+
+pub fn single(row: gaiap.wire.J) -> bool { row.get("merged").is_none() }
+
+priv fn heap(a: i64, b: i64) -> i64 fails { gaiap.Refused } {
+    let sum = gaiap.tally.sum(a, b)?
+    if sum >= LARGEST || sum <= -LARGEST { fail gaiap.refuse("A sum of the statement is too large") }
+    sum
+}
+
+priv fn Sums.add(mut own: Sums, key: str, amounts: [i64]) fails { gaiap.Refused } {
+    let sums = own.all.remove(key) ?? Vec.filled(amounts.len(), 0i64)
+    for at in 0..amounts.len() { sums[at] = heap(sums[at], amounts[at])? }
+    own.all.insert(key.clone(), sums)
+}
+
+priv fn Sums.take(mut own: Sums, key: str) -> Vec<i64> { own.all.remove(key) ?? [0, 0, 0] }
+
+priv fn title(row: gaiap.wire.J) -> str {
+    let out = ""
+    for key in NAMES {
+        let part = word(row, key)
+        if part.is_empty() { continue }
+        out = if out.is_empty() { part } else { "$out:$part" }
+    }
+    out
+}
+
+priv fn total(rows: [gaiap.wire.J], key: str) -> i64 fails { gaiap.Refused } {
+    let sum: i64 = 0
+    for row in rows { sum = heap(sum, maybe_num(row, key)? ?? 0)? }
+    sum
+}
+
+priv fn amounts(row: gaiap.wire.J, key: str) -> Vec<i64> fails { gaiap.Refused } {
+    let out: Vec<i64> = []
+    if row.get(key) is .Some(value) && value is .Obj(fields) {
+        for field in fields { out.push(num(value, field.0)?) }
+    }
+    out
+}
+
+priv fn values(row: gaiap.wire.J, key: str) -> i64 fails { gaiap.Refused } {
+    let sum: i64 = 0
+    for amount in amounts(row, key)? { sum = heap(sum, amount)? }
+    sum
+}
+
+priv fn sign_of(element: str) -> i64 { if element == "liability" || element == "equity" || element == "revenue" { -1 } else { 1 } }
+
+priv fn elements(doc: gaiap.wire.J, names: [str], key: str) -> i64 fails { gaiap.Refused } {
+    let sum: i64 = 0
+    for row in doc.at("position")?.list()? { if gaiap.wire.among(names, word(row, "element")) { sum = heap(sum, num(row, key)?)? } }
+    sum
+}
+
+priv fn assets(doc: gaiap.wire.J, names: [str], key: str) -> i64 fails { gaiap.Refused } {
+    let sum: i64 = 0
+    for row in doc.at("position")?.list()? {
+        if word(row, "element") == "asset" && gaiap.wire.among(names, word(row, "line")) { sum = heap(sum, num(row, key)?)? }
+    }
+    sum
+}
+
+priv fn audit_trial(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("trial-balances")
+    let units = Sums {}
+    for row in doc.at("trial")?.list()? {
+        let opening = num(row, "opening")?
+        let moved = num(row, "debits")? - num(row, "credits")?
+        let closing = num(row, "closing")?
+        own.same(title(row), opening + moved, closing)
+        units.add(word(row, "unit"), [opening, moved, closing])?
+    }
+    for (unit, sums) in units.all.entries_cloned() { for sum in sums { own.same(unit, sum, 0) } }
+    own
+}
+
+priv fn audit_lines(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("lines-equal-trial")
+    let sums = Sums {}
+    for row in doc.at("trial")?.list()? {
+        if word(row, "unit") != "cr" { continue }
+        let element = word(row, "element")
+        let opening = num(row, "opening")?
+        let closing = num(row, "closing")?
+        let sign = sign_of(element)
+        match element {
+            "asset" | "liability" | "equity" => sums.add(lined(row), [opening * sign, closing * sign])?,
+            "revenue" | "expense" => {
+                sums.add("equity:result", [-opening, -closing])?
+                sums.add(lined(row), [0, (num(row, "debits")? - num(row, "credits")?) * sign])?
+            }
+            _ => {}
+        }
+    }
+    for row in doc.at("position")?.list()? {
+        let told = sums.take(lined(row))
+        own.same(title(row), num(row, "opening")?, told[0])
+        own.same(title(row), num(row, "closing")?, told[1])
+    }
+    for row in doc.at("performance")?.list()? { own.same(title(row), num(row, "amount")?, sums.take(lined(row))[1]) }
+    for (key, rest) in sums.all.entries_cloned() { own.same(key, 0, rest[1]) }
+    own
+}
+
+pub fn lined(row: gaiap.wire.J) -> str { "${word(row, "element")}:${word(row, "line")}" }
+
+priv fn audit_details(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("details-equal-lines")
+    own.detail(doc, "position", ["opening", "in", "out", "closing"])?
+    own.detail(doc, "performance", ["amount"])?
+    own.detail(doc, "cash", ["in", "out", "amount"])?
+    own.detail(doc, "instruments", ["opening", "closing"])?
+    for row in doc.at("position")?.list()? {
+        own.rolls(title(row), row, "in", "out")?
+        for part in row.at("detail")?.list()? { own.rolls(title(part), part, "in", "out")? }
+    }
+    own
+}
+
+priv fn Check.detail(mut own: Check, doc: gaiap.wire.J, section: str, keys: [str]) fails { gaiap.Refused } {
+    for row in doc.at(section)?.list()? {
+        for key in keys { own.same(title(row), num(row, key)?, total(row.at("detail")?.list()?, key)?) }
+    }
+}
+
+priv fn audit_worth(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("assets-equal-claims")
+    for key in ["opening", "closing"] { own.same(key, elements(doc, ["asset"], key)?, elements(doc, ["liability", "equity"], key)?) }
+    own
+}
+
+priv fn audit_result(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("result-equals-performance")
+    let result = doc.at("result")?
+    let sums = Sums {}
+    for row in doc.at("performance")?.list()? {
+        let gained = [-sign_of(word(row, "element")) * num(row, "amount")?]
+        sums.add("net", gained)?
+        sums.add(if row.at("repeats")?.flag()? { "repeatable" } else { "once" }, gained)?
+        sums.add(word(row, "group"), gained)?
+    }
+    for key in ["net", "repeatable", "once"] { own.same(key, num(result, key)?, sums.take(key)[0]) }
+    let groups = result.at("groups")?.list()?
+    for row in groups { own.same(word(row, "group"), num(row, "amount")?, sums.take(word(row, "group"))[0]) }
+    own.same("groups", num(result, "net")?, total(groups, "amount")?)
+    own
+}
+
+priv fn audit_cash(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("flows-explain-cash")
+    let cash = doc.at("liquidity")?
+    let flows: i64 = 0
+    for kind in ACTIVITIES {
+        let sum: i64 = 0
+        for row in doc.at("cash")?.list()? { if word(row, "activity") == kind { sum = heap(sum, num(row, "amount")?)? } }
+        own.same(kind, num(cash, kind)?, sum)
+        flows = heap(flows, num(cash, kind)?)?
+    }
+    for row in doc.at("cash")?.list()? { own.same(title(row), num(row, "in")? - num(row, "out")?, num(row, "amount")?) }
+    own.same("closing", num(cash, "opening")? + flows, num(cash, "closing")?)
+    for key in ["opening", "closing"] { own.same(key, num(cash, key)?, assets(doc, ["cash", "restricted"], key)?) }
+    own.same("free", num(cash, "free")?, assets(doc, ["cash"], "closing")?)
+    own.same("restricted", num(cash, "restricted")?, assets(doc, ["restricted"], "closing")?)
+    own.most("lowest", num(cash.at("lowest")?, "amount")?, num(cash, "free")?)
+    own
+}
+
+priv fn audit_net(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("result-explains-net-assets")
+    let parts = Sums {}
+    let all: i64 = 0
+    for row in doc.at("equity")?.list()? {
+        let amount = maybe_num(row, "amount")? ?? 0
+        parts.add(word(row, "line"), [amount])?
+        all = heap(all, amount)?
+    }
+    let closing = parts.take("closing")[0]
+    let owned = elements(doc, ["asset"], "closing")? - elements(doc, ["liability"], "closing")?
+    let before = elements(doc, ["asset"], "opening")? - elements(doc, ["liability"], "opening")?
+    own.same("closing", all - closing, closing)
+    own.same("net-assets", closing, owned)
+    own.same("opening", parts.take("opening")[0] + parts.take("corrections")[0], before)
+    own.same("result", parts.take("result")[0], num(doc.at("result")?, "net")?)
+    own.same("outsiders", num(doc.at("outsiders")?, "netAssets")?, closing)
+    own
+}
+
+priv fn audit_goods(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("goods-roll-forward")
+    for row in doc.at("resources")?.list()? {
+        if !single(row) { continue }
+        let part = title(row)
+        let closing = num(row, "closing")?
+        own.same(part, num(row, "opening")? + values(row, "in")? - values(row, "out")? + num(row, "moved")?, closing)
+        own.same(part, closing, values(row, "states")?)
+        own.rolls(part, row.at("cost")?, "added", "released")?
+    }
+    own
+}
+
+priv fn audit_stock(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("goods-cost-equals-lines")
+    for key in ["opening", "closing"] {
+        let costs: i64 = 0
+        for row in doc.at("resources")?.list()? { costs = heap(costs, num(row.at("cost")?, key)?)? }
+        own.same(key, costs, assets(doc, ["stock", "plant"], key)?)
+    }
+    own
+}
+
+priv fn audit_cuts(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("cuts-sum-to-result")
+    for section in ["purposes", "places", "parties"] {
+        let list = doc.at(section)?.list()?
+        own.same(section, total(list, "direct")?, num(doc.at("result")?, "net")?)
+        let under = Sums {}
+        let whole = true
+        for row in list { if single(row) { under.add(word(row, "parent"), [num(row, "net")?])? } else { whole = false } }
+        for row in list {
+            if !single(row) { continue }
+            let id = word(row, "id")
+            let part = "$section:$id"
+            let net = num(row, "net")?
+            own.same(part, num(row, "revenue")? - num(row, "cost")?, net)
+            own.same(part, total(row.at("lines")?.list()?, "amount")?, net)
+            if id.is_empty() || !whole { continue }
+            own.same(part, num(row, "direct")? + (under.all.get_cloned(id) ?? [0])[0], net)
+        }
+    }
+    own.same("holds", total(doc.at("places")?.list()?, "directHolds")?, elements(doc, ["asset"], "closing")?)
+    own
+}
+
+priv fn audit_gaps(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("gaps-equal-their-lines")
+    let trust = doc.at("trust")?
+    let found: i64 = 0
+    let missing: i64 = 0
+    own.same("gaps", num(trust, "gaps")?, values(trust, "credits")? + values(trust, "goods")?)
+    for row in doc.at("position")?.list()? {
+        let .Some(gross) = row.get("gross") else { continue }
+        found = num(gross, "in")?
+        missing = num(gross, "out")?
+        own.same("position", found - missing, num(row, "closing")?)
+    }
+    own.most("found", num(trust.at("credits")?, "found")?, found)
+    own.most("missing", num(trust.at("credits")?, "missing")?, missing)
+    own
+}
+
+priv fn audit_share(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("share-follows-from-gaps")
+    let trust = doc.at("trust")?
+    let cash = doc.at("cash")?.list()?
+    let gaps = num(trust, "gaps")?
+    let received = num(trust, "received")?
+    let paid = num(trust, "paid")?
+    let moved = received + paid
+    own.same("received", received, total(cash, "in")?)
+    own.same("paid", paid, total(cash, "out")?)
+    if maybe_num(trust, "share")? is .Some(share) {
+        if moved > 0 {
+            let part: Option<i64> = if gaps < 0 { .None } else { part_up(gaps, gaiap.policy.WHOLE, moved) }
+            own.same("share", share, part ?? -1)
+        } else {
+            own.same("nothing-moved", share, 0)
+            own.same("nothing-moved", gaps, 0)
+        }
+    } else {
+        own.same("nothing-moved", moved, 0)
+    }
+    own.same("limit", num(trust, "limit")?, num(doc.at("rules")?.at("limits")?, "unexplained")?)
+    own
+}
+
+priv fn audit_funds(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("funds-roll-forward")
+    let list = doc.at("funds")?.list()?
+    for row in list { own.rolls(title(row), row, "received", "paid")? }
+    own.same("restricted", total(list, "closing")?, num(doc.at("liquidity")?, "restricted")?)
+    for row in doc.at("custody")?.list()? { if single(row) { own.rolls(title(row), row, "received", "returned")? } }
+    own
+}
+
+priv fn audit_holders(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("holders-equal-shares")
+    for row in doc.at("instruments")?.list()? {
+        own.rolls(title(row), row, "issued", "retired")?
+        own.same(title(row), num(row, "closing")?, num(row, "outstanding")?)
+    }
+    let outside = doc.at("outsiders")?
+    if maybe_num(outside, "amount")? is .Some(amount) {
+        let held = num(outside, "held")?
+        let inside = num(outside, "shares")? - held
+        if held < 0 || inside < 0 { fail gaiap.refuse("Outsiders hold more than all shares") }
+        own.same("amount", amount, shared(num(outside, "netAssets")?, [held, inside])[0])
+    }
+    own
+}
+
+priv fn audit_hours(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("hours-add-up")
+    for row in doc.at("hours")?.list()? {
+        let recorded = num(row, "recorded")?
+        let sum: i64 = 0
+        for act in ACTS { sum = heap(sum, num(row, act)?)? }
+        own.same(title(row), sum, recorded)
+        if row.get("ship").is_some() { own.same(title(row), num(row, "owned")? - recorded, num(row, "notRecorded")?) }
+    }
+    own
+}
+
+priv fn audit_ages(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("ages-add-up")
+    let sums = Sums {}
+    let whole = true
+    for row in doc.at("open")?.list()? { if single(row) { sums.add(aged(row), [num(row, "amount")?, num(row, "late")?])? } else { whole = false } }
+    for row in doc.at("ageing")?.list()? {
+        let part = aged(row)
+        let amount = num(row, "amount")?
+        own.same(part, values(row, "ages")?, amount)
+        let told = sums.take(part)
+        if !whole { continue }
+        own.same(part, told[0], amount)
+        own.same(part, told[1], num(row, "late")?)
+    }
+    for (part, rest) in sums.all.entries_cloned() { own.same(part, rest[0], 0) }
+    own
+}
+
+priv fn aged(row: gaiap.wire.J) -> str { "${word(row, "kind")}:${word(row, "line")}:${word(row, "unit")}" }
+
+priv fn audit_positive(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("nothing-below-zero")
+    for row in doc.at("position")?.list()? { if word(row, "line") == "cash" || word(row, "line") == "restricted" { own.kept(row)? } }
+    for row in doc.at("instruments")?.list()? { own.kept(row)? }
+    for row in doc.at("resources")?.list()? {
+        own.most(title(row), 0, num(row.at("cost")?, "closing")?)
+        for state in amounts(row, "states")? { own.most(title(row), 0, state) }
+    }
+    own
+}
+
+priv fn Check.kept(mut own: Check, row: gaiap.wire.J) fails { gaiap.Refused } {
+    for part in row.at("detail")?.list()? { own.most(title(part), 0, num(part, "closing")?) }
+}
+
+priv fn audit_opening(doc: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("opening-equals-prior-closing")
+    let .Some(last) = doc.get("prior") else { return own }
+    if last.is_null() || num(last, "toMs")? != num(doc.at("period")?, "fromMs")? { return own }
+    for row in doc.at("position")?.list()? { own.same(title(row), num(row, "opening")?, num(row.at("prior")?, "now")?) }
+    own.same("net-assets", num(changed(doc, "opening")?, "amount")?, num(changed(doc, "closing")?.at("prior")?, "then")?)
+    own
+}
+
+priv fn changed(doc: gaiap.wire.J, key: str) -> view gaiap.wire.J from { doc } fails { gaiap.Refused } {
+    let rows = doc.at("equity")?.list()?
+    for at in 0..rows.len() { if word(rows[at], "line") == key { return rows[at] } }
+    fail gaiap.refuse("No line $key")
+}

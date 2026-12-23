@@ -1,0 +1,173 @@
+namespace gaiap.close
+
+pub const OURS: str = "owed-to-us"
+pub const THEIRS: str = "owed-by-us"
+pub const CLAIMED: str = "claimed"
+pub const PAY: str = "promised-to-pay"
+pub const DELIVER: str = "promised-to-deliver"
+const WAITS: [str; 5] = [OURS, THEIRS, CLAIMED, PAY, DELIVER]
+const AGES: [str; 5] = ["day", "three-days", "week", "month", "older"]
+const DAYS: [u64; 4] = [1, 3, 7, 30]
+
+pub struct Claim {
+    pub kind: str,
+    pub line: str,
+    pub cell: u64,
+    pub at: gaiap.ledger.Dims,
+    pub unit: gaiap.ledger.Sym,
+    pub amount: i64 = 0,
+    pub late: i64 = 0,
+    pub since: Option<u64> = .None,
+    pub due: Option<u64>,
+    pub last: Option<u64>,
+    ages: Vec<i64>,
+    trail: Trail,
+}
+
+struct Story { ups: Vec<Told> = [], downs: Vec<Told> = [], last: u64 = 0, trail: Trail = Trail {} }
+
+@derive(Copy)
+struct Told { time: u64, amount: i64 }
+
+@derive(Copy, Eq, Hash)
+struct Term { lot: gaiap.ledger.Sym, party: gaiap.ledger.Sym }
+
+@derive(Eq, Ord)
+struct Kind { kind: str, line: str, unit: gaiap.ledger.Sym }
+
+struct Aged { contracts: i64 = 0, amount: i64 = 0, late: i64 = 0, ages: Vec<i64> }
+
+pub fn claim_kind(f: Frame, cell: u64) -> Option<str> {
+    let pledged = pledged(f.account(cell))
+    match f.code(cell) {
+        "asset:receivable" | "asset:advance" | "asset:lent" => .Some(OURS),
+        "memo:committed" => .Some(PAY),
+        "memo:promised" => .Some(DELIVER),
+        "memo:claimed" => .Some(if pledged { "pledged-to-us" } else { CLAIMED }),
+        "memo:exposed" => .Some(if pledged { "pledged-by-us" } else { "at-risk" }),
+        _ => if f.element(cell) == .Liability { .Some(THEIRS) } else { .None },
+    }
+}
+
+priv fn pledged(account: view str) -> bool { account.starts_with("memo:claimed:pledge") || account.starts_with("memo:exposed:pledge") }
+
+pub fn claims(f: Frame, now: View) -> Vec<Claim> {
+    let of = Vec.filled(f.cells(), NOWHERE)
+    let told: Vec<u64> = []
+    let dues: Map<Term, i64> = Map.new()
+    for cell in f.sorted {
+        let closing = now.closing(cell)
+        if closing == 0 { continue }
+        let key = Term { lot: f.at(cell).lot, party: f.at(cell).party }
+        if f.code(cell) == "memo:due" { dues.insert(key, (dues.lookup(key) ?? 0) + closing) }
+        if claim_kind(f, cell).is_some() {
+            of[cell] = told.len()
+            told.push(cell)
+        }
+    }
+    let stories = [Story {} for _ in told]
+    for at in 0..f.len() {
+        if !now.visible(at) { continue }
+        let time = f.entry(at).effective ?? 0
+        for end in f.ends(at) {
+            if of[end.cell] == NOWHERE { continue }
+            let own = of[end.cell]
+            let part = Told { time, amount: end.delta.abs() }
+            if natural(f.element(end.cell), end.delta) > 0 { stories[own].ups.push(part) } else { stories[own].downs.push(part) }
+            stories[own].last = time
+            stories[own].trail.add(at, end.delta, f.refs)
+        }
+    }
+    let out: Vec<Claim> = []
+    for i in 0..told.len() {
+        let due = dues.lookup(Term { lot: f.at(told[i]).lot, party: f.at(told[i]).party }) ?? 0
+        out.push(claimed(f, now, told[i], stories[i], if due > 0 { .Some(due.to_u64()) } else { .None }))
+    }
+    out
+}
+
+priv fn claimed(f: Frame, now: View, cell: u64, story: Story, due: Option<u64>) -> Claim {
+    let normal = claim_kind(f, cell) ?? OURS
+    let wrong = natural(f.element(cell), now.closing(cell)) < 0
+    let turned = if normal == OURS { THEIRS } else if normal == THEIRS { OURS } else { normal.clone() }
+    let sign: i64 = if wrong && turned == normal { -1 } else { 1 }
+    let out = Claim {
+        kind: if wrong { turned } else { normal },
+        line: f.line(cell),
+        cell,
+        at: f.at(cell),
+        unit: f.j.cells[cell].unit,
+        due,
+        last: .Some(story.last),
+        ages: Vec.filled(AGES.len(), 0i64),
+        trail: story.trail.clone(),
+    }
+    let parts = if wrong { story.downs.clone() } else { story.ups.clone() }
+    let gone: i64 = 0
+    for part in if wrong { story.ups.clone() } else { story.downs.clone() } { gone += part.amount }
+    let amounts: Vec<i64> = [part.amount for part in parts]
+    let (cleared, _) = gaiap.tally.clear(amounts, gone)
+    for i in 0..parts.len() {
+        let rest = (parts[i].amount - cleared[i]) * sign
+        if rest == 0 { continue }
+        let age = now.period.to.saturating_sub(parts[i].time)
+        let late = if due is .Some(due) { due < now.period.to } else { age > f.p.limits.idle }
+        out.amount += rest
+        out.since = .Some(std.num.min(out.since ?? parts[i].time, parts[i].time))
+        let step: u64 = 0
+        while step < DAYS.len() && age > DAYS[step] * gaiap.policy.DAY { step += 1 }
+        out.ages[step] += rest
+        if late && gaiap.wire.among(WAITS, out.kind) { out.late += rest }
+    }
+    out
+}
+
+pub fn open_rows(f: Frame, claims: [Claim]) -> gaiap.wire.J {
+    let rows: Vec<Weighed> = []
+    for own in claims { rows.push(Weighed { first: f.text(own.unit) == "cr", major: own.amount.abs(), row: own.show(f) }) }
+    heaviest(rows, f.rows, [])
+}
+
+pub fn ageing(f: Frame, claims: [Claim]) -> gaiap.wire.J {
+    let groups: std.BTreeMap<Kind, Aged> = std.BTreeMap.new()
+    for own in claims {
+        let key = Kind { kind: own.kind.clone(), line: own.line.clone(), unit: own.unit }
+        let sum = groups.remove(key) ?? Aged { ages: Vec.filled(AGES.len(), 0i64) }
+        sum.contracts += 1
+        sum.amount += own.amount
+        sum.late += own.late
+        for step in 0..AGES.len() { sum.ages[step] += own.ages[step] }
+        groups.insert(key, sum)
+    }
+    let rows: Vec<gaiap.wire.J> = []
+    while groups.pop_first() is .Some((key, sum)) {
+        let row = gaiap.wire.Row {}
+        row.word("kind", key.kind)
+        row.word("line", key.line)
+        row.word("unit", f.text(key.unit))
+        row.sum("contracts", sum.contracts)
+        row.sum("amount", sum.amount)
+        row.sum("late", sum.late)
+        let ages = gaiap.wire.Row {}
+        for step in 0..AGES.len() { ages.sum(AGES[step], sum.ages[step]) }
+        row.add("ages", ages.done())
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}
+
+priv fn Claim.show(own: Claim, f: Frame) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("kind", own.kind)
+    row.word("line", own.line)
+    row.word("account", f.account(own.cell))
+    f.names(mut row, own.at)
+    row.word("unit", f.text(own.unit))
+    row.sum("amount", own.amount)
+    row.clock("sinceMs", own.since)
+    row.clock("dueMs", own.due)
+    row.clock("lastMs", own.last)
+    row.sum("late", own.late)
+    own.trail.show(f, mut row)
+    row.done()
+}

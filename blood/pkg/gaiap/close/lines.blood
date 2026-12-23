@@ -1,0 +1,212 @@
+namespace gaiap.close
+
+const RESULT: u64 = 88
+const NOWHERE: u64 = 0xffff_ffff_ffff_ffff
+
+pub const GROUPS: [str; 10] = [
+    "revenue", "support", "cost-of-sales", "operating-cost", "impairment", "loss", "recovery", "windfall", "finance", "tax",
+]
+
+struct Line { key: u64, sum: Turn = Turn {}, parts: Vec<Part> = [], trail: Trail = Trail {} }
+
+@derive(Copy)
+struct Turn { opening: i64 = 0, into: i64 = 0, out: i64 = 0 }
+
+struct Part { cells: Vec<u64> = [], sum: Turn = Turn {}, trail: Trail = Trail {} }
+
+@derive(Copy)
+struct Home { line: u64, part: u64 }
+
+pub fn group(line: str, element: gaiap.ledger.Element) -> str {
+    match line {
+        "support" | "grants" => "support",
+        "cost-of-sales" => "cost-of-sales",
+        "impairment" => "impairment",
+        "casualties" | "shrinkage" => "loss",
+        "recoveries" => "recovery",
+        "disposal-gains" => "windfall",
+        "finance-income" | "finance-cost" => "finance",
+        "tax" => "tax",
+        _ => if element == .Revenue { "revenue" } else { "operating-cost" },
+    }
+}
+
+pub fn position(f: Frame, now: View, past: Option<Past>, found: i64, missing: i64) -> gaiap.wire.J {
+    let keys: Vec<u64> = [if earning(f.element(cell)) { RESULT } else if money(f.element(cell)) { f.head(cell) } else { NOWHERE } for cell in 0..f.cells()]
+    let rows: Vec<gaiap.wire.J> = []
+    for line in gathered(f, now, keys, false) {
+        let prior = before(past, { view => line.natural({ cell => view.closing(cell) }) })
+        if line.sum.is_quiet() && is_quiet(prior) { continue }
+        let row = gaiap.wire.Row {}
+        row.word("line", line.name())
+        row.word("element", spelled(line.element()))
+        line.sum.show(line.sum.closing(), mut row)
+        row.sum("related", line.natural({ cell => if f.circle(cell) { now.closing(cell) } else { 0 } }))
+        row.add("prior", pair(prior))
+        if line.name() == "unidentified" {
+            let gross = gaiap.wire.Row {}
+            gross.sum("in", found)
+            gross.sum("out", missing)
+            row.add("gross", gross.done())
+        }
+        line.trail.show(f, mut row)
+        row.add("detail", line.balances(f, now))
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}
+
+pub fn performance(f: Frame, now: View, past: Option<Past>) -> gaiap.wire.J {
+    let keys: Vec<u64> = [if earning(f.element(cell)) { f.head(cell) } else { NOWHERE } for cell in 0..f.cells()]
+    let rows: Vec<gaiap.wire.J> = []
+    for line in gathered(f, now, keys, true) {
+        let prior = before(past, { view => line.natural({ cell => view.turnover(cell) }) })
+        if line.sum.into == 0 && line.sum.out == 0 && is_quiet(prior) { continue }
+        let row = gaiap.wire.Row {}
+        row.word("line", line.name())
+        row.word("element", spelled(line.element()))
+        row.word("group", group(line.name(), line.element()))
+        row.flag("repeats", gaiap.ledger.CHART[line.key].repeats)
+        row.sum("amount", line.sum.into - line.sum.out)
+        row.sum("related", line.natural({ cell => if f.circle(cell) { now.turnover(cell) } else { 0 } }))
+        row.add("prior", pair(prior))
+        line.trail.show(f, mut row)
+        row.add("detail", line.turnovers(f, now))
+        rows.push(row.done())
+    }
+    .Arr(rows)
+}
+
+priv fn gathered(f: Frame, now: View, keys: [u64], during: bool) -> Vec<Line> {
+    let places = Vec.filled(RESULT + 1, NOWHERE)
+    for key in keys { if key != NOWHERE { places[key] = 0 } }
+    let lines: Vec<Line> = []
+    for key in 0..places.len() {
+        if places[key] == NOWHERE { continue }
+        places[key] = lines.len()
+        lines.push(Line { key })
+    }
+    let of = Vec.filled(keys.len(), Home { line: NOWHERE, part: 0 })
+    for cell in f.sorted {
+        if keys[cell] == NOWHERE { continue }
+        let line = places[keys[cell]]
+        of[cell] = Home { line, part: lines[line].place(f, cell, now.opening[cell]) }
+    }
+    for at in 0..f.len() {
+        if !now.during(at) && (during || !now.visible(at)) { continue }
+        for m in f.entry(at).moves {
+            let from = m.from.to_u64()
+            let to = m.to.to_u64()
+            let crosses = now.during(at) && of[from].line != of[to].line
+            tell(mut lines, of[from], at, -m.amount, crosses, f.refs)
+            tell(mut lines, of[to], at, m.amount, crosses, f.refs)
+        }
+    }
+    lines
+}
+
+priv fn tell(mut own: Vec<Line>, home: Home, at: u64, delta: i64, crosses: bool, refs: u64) {
+    if home.line == NOWHERE { return }
+    let up = natural(own[home.line].element(), delta)
+    own[home.line].trail.add(at, delta, refs)
+    own[home.line].parts[home.part].trail.add(at, delta, refs)
+    if !crosses { return }
+    own[home.line].sum.add(up)
+    own[home.line].parts[home.part].sum.add(up)
+}
+
+priv fn Line.name(own: Line) -> str { if own.key == RESULT { "result" } else { gaiap.ledger.CHART[own.key].line.clone() } }
+
+priv fn Line.element(own: Line) -> gaiap.ledger.Element { if own.key == RESULT { .Equity } else { gaiap.ledger.CHART[own.key].element } }
+
+priv fn Line.place(mut own: Line, f: Frame, cell: u64, opening: i64) -> u64 {
+    let balance = natural(own.element(), opening)
+    let last = own.parts.len()
+    let joins = own.key == RESULT && last > 0 && f.j.cells[own.parts[last - 1].cells[0]].account == f.j.cells[cell].account
+    if !joins { own.parts.push(Part {}) }
+    let part = own.parts.len() - 1
+    own.sum.opening += balance
+    own.parts[part].cells.push(cell)
+    own.parts[part].sum.opening += balance
+    part
+}
+
+priv fn Line.natural(own: Line, balance: u64 -> i64) -> i64 {
+    let sum: i64 = 0
+    for part in own.parts { sum += part.natural(own.element(), balance) }
+    sum
+}
+
+priv fn Part.natural(own: Part, element: gaiap.ledger.Element, balance: u64 -> i64) -> i64 {
+    let sum: i64 = 0
+    for cell in own.cells { sum += balance(cell) }
+    natural(element, sum)
+}
+
+priv fn Line.balances(own: Line, f: Frame, now: View) -> gaiap.wire.J {
+    let rows: Vec<Weighed> = []
+    let lasting: u64 = 0
+    for part in own.parts {
+        let closing = part.natural(own.element(), { cell => now.closing(cell) })
+        if part.sum.is_quiet() && closing == 0 { continue }
+        let row = gaiap.wire.Row {}
+        own.names(f, part, mut row)
+        part.sum.show(closing, mut row)
+        part.trail.show(f, mut row)
+        let major = part.sum.opening.abs() + closing.abs()
+        if major > 0 { lasting += 1 }
+        rows.push(Weighed { major, row: row.done() })
+    }
+    heaviest(rows, std.num.min(f.rows, lasting), ["opening", "in", "out", "moved", "closing"])
+}
+
+priv fn Line.turnovers(own: Line, f: Frame, now: View) -> gaiap.wire.J {
+    let rows: Vec<Weighed> = []
+    for part in own.parts {
+        let amount = part.natural(own.element(), { cell => now.turnover(cell) })
+        if amount == 0 { continue }
+        let row = gaiap.wire.Row {}
+        own.names(f, part, mut row)
+        row.sum("amount", amount)
+        part.trail.show(f, mut row)
+        rows.push(Weighed { major: amount.abs(), row: row.done() })
+    }
+    heaviest(rows, f.rows, ["amount"])
+}
+
+priv fn Line.names(own: Line, f: Frame, part: Part, mut row: gaiap.wire.Row) {
+    row.word("account", f.account(part.cells[0]))
+    if own.key != RESULT { f.names(mut row, f.at(part.cells[0])) }
+}
+
+priv fn Turn.add(mut own: Turn, up: i64) { if up > 0 { own.into += up } else { own.out -= up } }
+
+priv fn Turn.is_quiet(own: Turn) -> bool { own.opening == 0 && own.into == 0 && own.out == 0 }
+
+priv fn Turn.closing(own: Turn) -> i64 { own.opening + own.into - own.out }
+
+priv fn Turn.show(own: Turn, closing: i64, mut row: gaiap.wire.Row) {
+    row.sum("opening", own.opening)
+    row.sum("in", own.into)
+    row.sum("out", own.out)
+    if closing != own.closing() { row.sum("moved", closing - own.closing()) }
+    row.sum("closing", closing)
+}
+
+pub fn spelled(element: gaiap.ledger.Element) -> str {
+    match element {
+        .Asset => "asset",
+        .Liability => "liability",
+        .Equity => "equity",
+        .Revenue => "revenue",
+        .Expense => "expense",
+        .Held => "held",
+        .In => "in",
+        .Out => "out",
+        .Custody => "custody",
+        .Time => "time",
+        .Operator => "operator",
+        .Outcome => "outcome",
+        .Register => "register",
+    }
+}

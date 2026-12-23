@@ -1,0 +1,84 @@
+namespace gaiap.close
+
+@derive(Copy, Eq)
+pub enum Axis { Purpose, Place, Party }
+
+pub struct Tree { pub nodes: Vec<Node>, parents: Vec<u32>, of: Vec<u64>, index: Map<gaiap.ledger.Sym, u64> }
+
+@derive(Copy)
+pub struct Node { pub name: gaiap.ledger.Sym, pub listed: Option<u64>, pub parent: Option<u64> }
+
+@derive(Copy)
+struct Listed { name: gaiap.ledger.Sym, parent: gaiap.ledger.Sym }
+
+pub fn Axis.pick(own: Axis, at: gaiap.ledger.Dims) -> gaiap.ledger.Sym {
+    match own {
+        .Purpose => at.purpose,
+        .Place => at.place,
+        .Party => at.party,
+    }
+}
+
+priv fn Axis.listed(own: Axis, f: Frame) -> Vec<Listed> {
+    match own {
+        .Purpose => [Listed { name: f.find(one.id), parent: f.find(one.parent ?? "") } for one in f.p.purposes],
+        .Place => [Listed { name: f.find(one.id), parent: f.find(one.parent ?? "") } for one in f.p.places],
+        .Party => [Listed { name: f.find(one.id), parent: NONE } for one in f.p.parties],
+    }
+}
+
+pub fn tree(f: Frame, axis: Axis) -> Tree fails { gaiap.Refused } {
+    let listed = axis.listed(f)
+    let under: Map<gaiap.ledger.Sym, Vec<u64>> = Map.new()
+    let known: Set<gaiap.ledger.Sym> = Set.new()
+    for at in 0..listed.len() {
+        under.push_entry(listed[at].parent, at)
+        let _ = known.insert(listed[at].name)
+    }
+    let others: std.BTreeSet<gaiap.ledger.Sym> = std.BTreeSet.new()
+    for cell in f.j.cells { let _ = others.insert(axis.pick(cell.at)) }
+    for one in listed { let _ = others.insert(one.parent) }
+    let waiting: Vec<Node> = [Node { name: NONE, listed: .None, parent: .None }]
+    let strange = others.to_vec_cloned()
+    strange.reverse()
+    for name in strange {
+        if !name.is_none() && !known.contains(name) { waiting.push(Node { name, listed: .None, parent: .None }) }
+    }
+    below(listed, under, NONE, .None, mut waiting)
+    let own = Tree { nodes: [], parents: [], of: [], index: Map.new() }
+    while waiting.try_pop() is .Some(node) {
+        let at = own.nodes.len()
+        own.parents.push((node.parent ?? at).to_u32())
+        own.index.insert(node.name, at)
+        if !node.name.is_none() { below(listed, under, node.name, .Some(at), mut waiting) }
+        own.nodes.push(node)
+    }
+    for one in listed { if !own.index.contains(one.name) { fail gaiap.refuse("${f.text(one.name)} contains itself") } }
+    own.of = [own.index.lookup(axis.pick(cell.at)) ?? 0 for cell in f.j.cells]
+    own
+}
+
+priv fn below(listed: [Listed], under: Map<gaiap.ledger.Sym, Vec<u64>>, name: gaiap.ledger.Sym, parent: Option<u64>, mut waiting: Vec<Node>) {
+    let own = under.lookup(name) ?? []
+    own.reverse()
+    for at in own { waiting.push(Node { name: listed[at].name, listed: .Some(at), parent }) }
+}
+
+pub fn Tree.of(own: Tree, cell: u64) -> u64 { own.of[cell] }
+
+pub fn Tree.find(own: Tree, name: gaiap.ledger.Sym) -> Option<u64> { own.index.lookup(name) }
+
+pub fn Tree.up(own: Tree, node: u64) -> Vec<u64> {
+    let out: Vec<u64> = [node]
+    let at = own.nodes[node].parent
+    while at is .Some(up) {
+        out.push(up)
+        at = own.nodes[up].parent
+    }
+    out
+}
+
+pub fn Tree.rolled(own: Tree, direct: [i64]) -> Vec<i64> fails { gaiap.Refused } {
+    let .Some(sums) = gaiap.tally.rollup(direct, own.parents) else { fail gaiap.refuse("The amounts of a tree are too large") }
+    sums
+}

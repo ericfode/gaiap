@@ -1,0 +1,47 @@
+namespace gaiap.close
+
+pub const USAGE: str = "Use close JOURNAL.ndjson POLICY.json [--refs N|all] [--rows N|all] [--at MS] [--prior STATEMENT.json], or close --check STATEMENT.json"
+
+pub struct Asks { pub refs: u64 = 5, pub rows: u64 = 25, pub issued: Option<u64> = .None, pub prior: Option<str> = .None }
+
+pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
+    let out = Asks {}
+    if words.len() % 2 != 0 { fail gaiap.refuse(USAGE) }
+    for pair in 0..words.len() / 2 {
+        let value = words[2 * pair + 1]
+        match words[2 * pair] {
+            "--refs" => out.refs = limit(value)?,
+            "--rows" => out.rows = limit(value)?,
+            "--at" => out.issued = .Some(whole_number(value)?),
+            "--prior" => out.prior = .Some(value.clone()),
+            _ => fail gaiap.refuse(USAGE),
+        }
+    }
+    out
+}
+
+pub fn answer(journal: str, policy: str, prior: Option<str>, asks: Asks) -> gaiap.wire.J fails { gaiap.Refused } {
+    let source = Source { journal: print(journal), policy: print(policy), issued: asks.issued }
+    if prior is .Some(text) { source.prior = .Some(Prior { page: gaiap.wire.parse(text)?, print: print(text) }) }
+    closed(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks.refs, asks.rows, source)?.page
+}
+
+pub fn checked(text: str) -> gaiap.wire.J fails { gaiap.Refused } { again(gaiap.wire.parse(text)?, print(text))? }
+
+pub fn print(text: str) -> str {
+    let digits = "0123456789abcdef"
+    let out = "sha256:"
+    for byte in std.crypto.sha256(std.bytes.of_str(text)) {
+        let high = (byte / 16).to_u64()
+        let low = (byte % 16).to_u64()
+        out.push(digits[high..high + 1])
+        out.push(digits[low..low + 1])
+    }
+    out
+}
+
+priv fn limit(text: str) -> u64 fails { gaiap.Refused } { if text == "all" { ALL } else { whole_number(text)? } }
+
+priv fn whole_number(text: str) -> u64 fails { gaiap.Refused } {
+    text.parse_u64() catch { _ => fail gaiap.refuse(USAGE) }
+}

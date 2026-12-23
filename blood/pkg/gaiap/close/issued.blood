@@ -1,0 +1,46 @@
+namespace gaiap.close
+
+pub fn fits(f: Frame, last: gaiap.wire.J) fails { gaiap.Refused } {
+    if word(last, "format") != FORMAT { fail gaiap.refuse("The prior statement has another format") }
+    if word(last, "entity") != f.j.entity || word(last, "epoch") != f.j.epoch { fail gaiap.refuse("The prior statement is about another entity or epoch") }
+    let .Some(want) = f.p.prior else { fail gaiap.refuse("The policy names no prior period, and a prior statement was given") }
+    same_time(last, "fromMs", want.from)?
+    same_time(last, "toMs", want.to)?
+    same_time(last, "knownByMs", want.known)?
+}
+
+priv fn same_time(last: gaiap.wire.J, key: str, value: u64) fails { gaiap.Refused } {
+    if num(last.at("period")?, key)? != value.to_i64() { fail gaiap.refuse("The prior statement has another $key than the prior period of the policy") }
+}
+
+pub fn issued(doc: gaiap.wire.J, last: gaiap.wire.J) -> Check fails { gaiap.Refused } {
+    let own = check("prior-statement-comes-out-again")
+    own.compare(doc, last, "position", "closing")?
+    own.compare(doc, last, "performance", "amount")?
+    own.compare(doc, last, "equity", "amount")?
+    let then: Map<str, Before> = Map.new()
+    for row in doc.at("resources")?.list()? {
+        let was = row.at("prior")?.at("then")?
+        then.insert(piled(row), Before { then: num(was, "closing")?, now: num(was, "cost")? })
+    }
+    for row in last.at("resources")?.list()? {
+        if !single(row) { continue }
+        let part = piled(row)
+        let was = then.lookup(part) ?? Before { then: 0, now: 0 }
+        own.same(part, num(row, "closing")?, was.then)
+        own.same(part, num(row.at("cost")?, "closing")?, was.now)
+    }
+    own.same("net", num(last.at("result")?, "net")?, num(doc.at("result")?.at("prior")?.at("then")?, "net")?)
+    own
+}
+
+priv fn piled(row: gaiap.wire.J) -> str { "${word(row, "item")}:${word(row, "place")}" }
+
+priv fn Check.compare(mut own: Check, doc: gaiap.wire.J, last: gaiap.wire.J, section: str, key: str) fails { gaiap.Refused } {
+    let told: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    for row in last.at(section)?.list()? { if word(row, "line") != "corrections" { told.insert(lined(row), num(row, key)?) } }
+    for row in doc.at(section)?.list()? {
+        if word(row, "line") != "corrections" { own.same(lined(row), told.remove(lined(row)) ?? 0, num(row.at("prior")?, "then")?) }
+    }
+    for (part, amount) in told.entries_cloned() { own.same(part, amount, 0) }
+}
