@@ -244,7 +244,7 @@ What a lot holds is a pool of its own. Its goods keep the cost with which they c
 ```
 > `asset:cash` → `asset:wip:fee` 10.00
 
-`back` is a refund in the same step.
+`back` is a refund in the same step, into the same till or another.
 
 ### `yield`
 
