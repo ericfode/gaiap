@@ -1934,7 +1934,7 @@ apart tank:pilot-1 fuel -20
 had 4 fuel tank, 900 cr wallet
 600 observed
   hears player_died {"cause":"self_destruct","wreckId":"w1"}
-700 observed
+700 observed ship=-
   hears crafting_update {"storage":"cargo","outputs":[{"itemId":"steel","quantity":2}]}
   5 cr nobody > wallet
 900 spacemolt/refuel
