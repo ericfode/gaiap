@@ -522,8 +522,10 @@ class Findings(Case):
     def test_a_loss_and_a_gap_name_their_cause(self):
         shelf = (1, "purpose=a place=aurora", *bought("ore", 10, 100))
         lost = 2, "purpose=a place=aurora", "cr 40 asset:stock item=ore > expense:loss:pirates", "item:ore 4 held:free > out:lost"
-        self.assertEqual(self.found(shelf, lost, (3, "purpose=a", paid(70, "aid"))), [("loss", 40, "cr", 2, "what=pirates job=a", [], ["e2"])])
+        self.assertEqual(self.found(shelf, lost, (3, "purpose=a", paid(70, "aid"))), [("loss", 40, "cr", 2, "what=casualties: pirates job=a", [], ["e2"])])
         self.assertEqual(self.found(shelf, lost, (3, "purpose=a place=aurora", "cr 40 expense:loss:pirates > asset:stock item=ore", "item:ore 4 out:lost > held:free")), [])
+        gone = lambda hour, units, way: (hour, "purpose=a place=aurora", f"cr {10 * units} asset:stock item=ore > expense:{way} item=ore", f"item:ore {units} held:free > out:lost")
+        self.assertEqual([row[:5] for row in self.found(shelf, gone(2, 1, "shrinkage"), gone(3, 4, "loss"))], [("loss", 40, "cr", 3, "what=casualties: ore job=a"), ("loss", 10, "cr", 2, "what=shrinkage: ore job=a")])
         self.assertEqual(self.found(shelf, (2, "purpose=a place=aurora", "cr 30 asset:stock item=ore > equity:unidentified item=ore", "item:ore 3 held:free > out:missing"), (3, "", f"cr 20 equity:unidentified > {CASH}")),
             [("unexplained", 30, "cr", 2, "what=missing job=a item=ore place=aurora", [], ["e2"]), ("unexplained", 20, "cr", 3, "what=found place=treasury", [], ["e3"])])
 
@@ -607,7 +609,7 @@ class Findings(Case):
         self.assertEqual([self.found(*trip("run-1", 30)[:2], used), self.found(*trip("run-1", 50))], [[], []])
         near = (5, "purpose=a lot=run-1 place=aurora", *begun("run-1"), f"cr 50 {CASH} > asset:wip:fuel", "cr 50 asset:wip:fuel > asset:stock item=ore lot=-", "item:ore 10 in:mined > held:free lot=-")
         self.assertEqual(self.found(near, trip("run-1", 30)[2]), [])
-        self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=pirates job=a", [], ["e3"])])
+        self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=casualties: pirates job=a", [], ["e3"])])
 
     def test_a_question_names_the_eight_largest_and_each_entry_once(self):
         nine, behind = range(1, 10), lambda *rows: [(row[0], row[3], *row[5:]) for row in self.found(*rows, idle=24)]
@@ -749,7 +751,7 @@ class Words(Case):
         self.assertEqual(self.flows(rows, policy("a"), "--rows", "all"), self.flows(rows, policy("a")))
         blank = lambda hour, units, way: (hour, "purpose=a place=aurora", f"item:ore {units} {way}", f"unpriced:ore {units} {way}")
         asked = self.flows(books((1, "purpose=a", paid(20, "loss:theft")), (2, "purpose=a", paid(30, "loss:pirates")), blank(3, 90, "in:mined > held:free"), blank(4, 50, "held:free > out:used")), policy("a"), "--rows", "1")["findings"]
-        self.assertEqual(([(row["kind"], row["what"]) for row in asked["rows"]], asked["rest"]), ([("loss", "pirates")], {"count": "2", "cr": "20"}))
+        self.assertEqual(([(row["kind"], row["what"]) for row in asked["rows"]], asked["rest"]), ([("loss", "casualties: pirates")], {"count": "2", "cr": "20"}))
 
     def test_a_line_names_its_eight_largest_entries(self):
         def line(*amounts):

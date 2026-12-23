@@ -124,7 +124,7 @@ The first line that fits. A job answers for all the jobs below it, and `costs` i
 | `kind` | It is there when | `amount` | `asks` |
 |---|---|---|---|
 | `unexplained` | A count found something, or missed it. One row for each place and good | Credits, goods at cost, else units | Which receipt or count explains this? |
-| `loss` | Something was destroyed, stolen or wasted | Its cost | What happened, and can any of it still be recovered? |
+| `loss` | Something was destroyed, stolen or wasted. `what` says how, such as `casualties: pirates` | Its cost | What happened, and can any of it still be recovered? |
 | `losing-route` | All trips of a job on one way together received something, but less than they cost. Accidents are left out | The difference | Is it the price, the load or the way that makes this route lose? |
 | `better-bid` | The bids at the same station would have given more for a sale | The difference | Why was it not sold to this bid? |
 | `cheaper-source` | Goods that were brought or made had cost more than the asks at the same station | The difference | What does it give to bring or make it here, when it is sold here for less? |
