@@ -157,6 +157,7 @@ MUTANTS = (
     ("a route loses since its last trip", "findings", "trips.iter().map(|trip| trip.0.begun).min()", "trips.iter().map(|trip| trip.0.begun).max()"),
     ("a trail back from a hole finds nobody", "trace", "if within && wants(End::Overdrawn, new) { size += filled as i128; }", ""),
     ("a trail forgets the entry that took goods back", "trace", "if from > 0 && facts.tanks.end(step.from).is_some() {", "if from < 0 {"),
+    ("a trail forgets the entry that reached the end", "trace", "if facts.tanks.end(step.to).is_some() {", "if false {"),
     ("a cost without goods is a deal", "findings", "batch.out.units > 0 && ", ""),
     ("a correction takes from a line that goes elsewhere", "scope", "pairs.entry((m.from.min(m.to), m.from.max(m.to)))", "pairs.entry((m.from.max(m.to), m.from.max(m.to)))"),
     ("the last hour is not in the period", "scope", "time > period.to", "time >= period.to"),

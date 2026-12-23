@@ -94,7 +94,7 @@ impl<'a> Trail<'a> {
                 if step.to == NO { self.end(labels.way_out(&step, labels.label(colour).owner), step.rank, land.0); continue; }
                 let cell = cells.entry((step.to, colour)).or_default();
                 (cell.0, cell.1) = (cell.0 + land.0, cell.1 + land.1);
-                if facts.tanks.end(step.to).is_some() && land.0 > 0 { self.ends.entry(labels.way(step.to, labels.label(colour).owner)).or_default().refs.note(step.rank, land.0 as u64); }
+                if facts.tanks.end(step.to).is_some() { self.ends.entry(labels.way(step.to, labels.label(colour).owner)).or_default().refs.note(step.rank, land.0 as u64); }
             }
         }
         for ((tank, colour), cell) in cells.into_iter().filter(|row| row.1.0 > 0) {
@@ -103,7 +103,7 @@ impl<'a> Trail<'a> {
         Ok(())
     }
 
-    fn end(&mut self, way: Way<'a>, rank: usize, size: i128) { if size > 0 { self.ends.entry(way).or_default().add(rank, size); } }
+    fn end(&mut self, way: Way<'a>, rank: usize, size: i128) { self.ends.entry(way).or_default().add(rank, size); }
 
     fn look_back(&mut self, facts: &Facts<'a, '_>, ask: Ask) -> R<()> {
         let (labels, tanks) = (&facts.labels, facts.tanks);
