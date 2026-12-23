@@ -90,6 +90,12 @@ def more(name, admitted, moves, **changes):
 
 
 GOODS = [move(3, "held:free", "out:missing", unit="item:water")]
+UNITS = ["cr", "ms", "tokens", "micro_usd", "count", "clock", "item:ore", "unpriced:ore", "metric:guests", "share:lantern", "debt:bond"]
+FITS = {
+    ("asset:cash", "expense:fee"): "cr", ("liability:payable", "revenue:goods"): "cr", ("held:free", "out:used"): "item:ore unpriced:ore", ("custody:owner", "in:bought"): "item:ore unpriced:ore",
+    ("time:available", "time:work"): "ms", ("operator:budget", "operator:spent"): "tokens micro_usd ms cr", ("outcome:measured", "outcome:achieved"): "metric:guests",
+    ("memo:contra", "holder:register"): "cr count clock item:ore share:lantern debt:bond",
+}
 SALE = [move(1, "revenue:goods", "asset:cash")]
 REFUSED = [
     (lambda rows: rows.clear(), "Empty journal"),
@@ -265,6 +271,12 @@ class Journal(unittest.TestCase):
     def test_books_without_a_mistake_pass(self):
         read = self.run_on("\n".join(map(json.dumps, BOOKS)))
         self.assertEqual((read.returncode, read.stdout), (0, "".join(map(printed, BOOKS))), read.stderr)
+
+    def test_each_account_takes_its_own_units(self):
+        for ends, takes in FITS.items():
+            for unit in UNITS:
+                read = self.run_on(json.dumps(entry("start", 30, [move(5, *ends, unit=unit)])))
+                self.assertEqual(read.stderr, "" if unit in takes.split() else "GAIAP: Line 1: Account cannot hold this unit\n", (ends, unit))
 
     def test_each_planted_mistake_is_refused(self):
         for change, message in REFUSED:
