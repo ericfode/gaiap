@@ -146,7 +146,7 @@ impl Story<'_> {
     }
 
     fn bought(&mut self, id: &str, item: &str) -> Sym {
-        let paid = pick(&mut self.flows, |flow| flow.word == "buy:ship");
+        let paid = pick(&mut self.flows, |flow| flow.word == "ship");
         let mut lot = self.names.intern(&format!("ship:{id}"));
         if self.lots.contains_key(&lot) { lot = self.names.intern(&format!("ship:{id}:{}", self.names.text(self.now.id).to_string())); }
         if paid.is_empty() { return self.unknown(id, item); }
@@ -166,7 +166,6 @@ impl Story<'_> {
             if there < flow.amount { short.push((flow.to, flow.unit, flow.amount - there)); }
             flow.amount = flow.amount.min(there);
         }
-        self.flows.retain(|flow| flow.amount != 0);
         if !short.is_empty() { self.older("fitted", short); }
         let (pilot, lot) = (self.now.actor, self.ships.of(self.now.actor));
         let back = self.told.ok("spacemolt_ship/refit_ship") && self.told.proven("modules_returned").map(|count| crate::read::units(&count)).unwrap_or(0) > 0;
@@ -177,14 +176,13 @@ impl Story<'_> {
         let (locker, from) = (self.shelf(pilot), Spot { kind: Kind::Fitted, name: lot });
         for (unit, amount) in self.inside(lot) {
             let amount = listed.as_ref().map(|bag| bag.get(self.text(unit)).copied().unwrap_or(0)).unwrap_or(amount).min(amount);
-            if amount == 0 { continue; }
             self.early(locker, unit, amount);
             self.flows.push(Flow::moved(unit, amount, from, locker));
         }
     }
 
     fn sold(&mut self) {
-        let got = pick(&mut self.flows, |flow| flow.word == "sell:ship");
+        let got = pick(&mut self.flows, |flow| flow.word == "ship" && flow.comes());
         let scraps = self.told.ok("spacemolt_ship/scrap_ship");
         if got.is_empty() && !scraps { return; }
         let (id, class) = (self.told.named(&["scrapped_ship_id", "ship_id", "id"]), self.told.named(&["scrapped_class", "class_id"]));
@@ -198,8 +196,9 @@ impl Story<'_> {
             let locker = self.shelf(self.now.actor);
             for (unit, amount) in cargo {
                 let unit = self.names.intern(&unit);
-                let shown = sum(&self.flows, |flow| flow.unit == unit && flow.comes());
-                if amount > shown { self.flows.push(Flow { early: [false, true], ..Flow::came(unit, amount - shown, locker, "gain:salvaged") }); }
+                let mut left = amount;
+                for flow in self.flows.iter_mut().filter(|flow| flow.unit == unit && flow.comes()) { (left, flow.sure) = (left - flow.amount, true); }
+                if left > 0 { self.flows.push(Flow { early: [false, true], ..Flow::came(unit, left, locker, "gain:salvaged") }); }
             }
             self.passes();
             self.uncover(lot, self.now.at);
@@ -295,7 +294,7 @@ impl Story<'_> {
             let lots: Vec<Sym> = self.guests.get(&spot.name).into_iter().flatten().copied().chain([spot.name]).collect();
             let units: BTreeSet<Sym> = lots.iter().flat_map(|lot| self.inside(*lot)).map(|row| row.0).collect();
             for unit in units {
-                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.from == spot && flow.unit == unit);
+                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.leaves(spot, unit));
                 if left > 0 { self.sunk(spot, unit, left, &mut flows); self.early(spot, unit, -left); }
             }
         }

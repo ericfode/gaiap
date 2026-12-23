@@ -90,6 +90,12 @@ def more(name, admitted, moves, **changes):
 
 
 GOODS = [move(3, "held:free", "out:missing", unit="item:water")]
+UNITS = ["cr", "ms", "tokens", "micro_usd", "count", "clock", "item:ore", "unpriced:ore", "metric:guests", "share:lantern", "debt:bond"]
+FITS = {
+    ("asset:cash", "expense:fee"): "cr", ("liability:payable", "revenue:goods"): "cr", ("held:free", "out:used"): "item:ore unpriced:ore", ("custody:owner", "in:bought"): "item:ore unpriced:ore",
+    ("time:available", "time:work"): "ms", ("operator:budget", "operator:spent"): "tokens micro_usd ms cr", ("outcome:measured", "outcome:achieved"): "metric:guests",
+    ("memo:contra", "holder:register"): "cr count clock item:ore share:lantern debt:bond",
+}
 SALE = [move(1, "revenue:goods", "asset:cash")]
 REFUSED = [
     (lambda rows: rows.clear(), "Empty journal"),
@@ -97,8 +103,9 @@ REFUSED = [
     (lambda rows: rows[1]["moves"][0].pop("basis"), "Line 2: Missing field basis"),
     (at(1, "note", "x"), "Line 2: Unexpected field note"),
     (at(1, "at.colour", "blue"), "Line 2: Unexpected field colour"),
-    (at(1, "format", "gaiap-ledger/3"), "Line 2: Unknown ledger version"),
-    (at(1, "entity", "vega"), "Line 2: Mixed journal scope"),
+    (at(1, "at", "aurora"), "Line 2: Expected an object"),
+    (at(1, "format", "gaiap-ledger/1"), "Line 2: Unknown ledger version"),
+    *[(at(1, field, "vega"), "Line 2: Mixed journal scope") for field in ("entity", "source", "epoch")],
     (at(1, "id", "two words"), "Line 2: Invalid public identifier"),
     (at(1, "id", "x" * 193), "Line 2: Invalid public identifier"),
     (at(1, "id", ""), "Line 2: Invalid public identifier"),
@@ -118,7 +125,7 @@ REFUSED = [
     (at(1, "moves.0.basis", "guessed"), "Line 2: Unknown basis guessed"),
     (at(1, "moves.0.to.account", "asset:gold"), "Line 2: Account asset:gold is outside the standard chart"),
     (at(1, "moves.0.to.account", "equity:unidentified:found"), "Line 2: A move needs two different cells"),
-    (at(1, "observedMs", "9"), "Line 2: Impossible clocks"),
+    *[(lambda rows, clocks=clocks: rows[1].update(clocks), "Line 2: Impossible clocks") for clocks in ({"observedMs": "9"}, {"admittedMs": "19"}, {"observedMs": None, "admittedMs": "9"})],
     (at(1, "revision", 2), "Line 2: Invalid revision link"),
     (at(1, "revision", 0), "Line 2: Invalid revision link"),
     (at(1, "revision", "1"), "Line 2: Expected an integer"),
@@ -128,6 +135,7 @@ REFUSED = [
     (at(3, "effectiveMs", "11"), "again: Correction order or period mismatch"),
     (at(3, "admittedMs", "29"), "again: Correction order or period mismatch"),
     (at(3, "revision", 3), "again: Correction order or period mismatch"),
+    (at(3, "revision", 0), "again: Correction order or period mismatch"),
     (more("third", 60, SALE, corrects="start", revision=2), "third: Forked correction"),
     (at(2, "moves.0.clears", "nothing:0"), "Missing entry nothing"),
     (at(2, "moves.0.clears", "receipt:1"), "Missing clearing move"),
@@ -136,7 +144,9 @@ REFUSED = [
     (at(2, "moves.0.clears", "found:0"), "A clearing move cannot be a root"),
     (at(2, "moves.0.to.account", "asset:cash"), "found: A clearing move goes back to what its root opened"),
     (more("used", 60, GOODS + [move(3, "out:missing", "out:used", "receipt:0", unit="item:water")]), "used: A clearing move goes back to what its root opened"),
+    (lambda rows: rows.extend([entry("gone", 60, GOODS), entry("used", 70, [move(3, "out:missing", "out:used", "gone:0", unit="item:ore")])]), "used: A clearing move goes back to what its root opened"),
     (more("used", 60, GOODS + [move(3, "out:missing", "out:used", "used:0", unit="item:water")]), "used: Clearing precedes the original"),
+    (at(2, "effectiveMs", "9"), "found: Clearing precedes the original"),
     (at(2, "moves.0.amount", "501"), "found: Cleared more than was open"),
     (more("rest", 60, [move(201, "revenue:goods", "equity:unidentified:found", "receipt:0")]), "rest: Cleared more than was open"),
     (at(1, "admittedMs", "41"), "found: Clearing precedes the original"),
@@ -261,6 +271,12 @@ class Journal(unittest.TestCase):
     def test_books_without_a_mistake_pass(self):
         read = self.run_on("\n".join(map(json.dumps, BOOKS)))
         self.assertEqual((read.returncode, read.stdout), (0, "".join(map(printed, BOOKS))), read.stderr)
+
+    def test_each_account_takes_its_own_units(self):
+        for ends, takes in FITS.items():
+            for unit in UNITS:
+                read = self.run_on(json.dumps(entry("start", 30, [move(5, *ends, unit=unit)])))
+                self.assertEqual(read.stderr, "" if unit in takes.split() else "GAIAP: Line 1: Account cannot hold this unit\n", (ends, unit))
 
     def test_each_planted_mistake_is_refused(self):
         for change, message in REFUSED:

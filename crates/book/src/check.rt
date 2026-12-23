@@ -42,6 +42,7 @@ pub fn sound(j: &Journal, e: &Event) -> R<()> {
     require(d.used.iter().chain(&d.give).chain(&d.makes).all(silent), "The books work out this cost. Leave the amount out")?;
     require(["open", "gain"].contains(&kind) || d.things.iter().all(|g| !g.blank), "This needs a known amount")?;
     require(kind == "yield" || d.things.iter().chain(&d.used).chain(&d.give).all(|g| g.how.is_none()), "Only what a lot yields says how it came")?;
+    require(!["buy", "sell"].contains(&kind) || d.things.len() + d.services.len() > 0, "Say what was bought or sold")?;
     let shares = ["buy", "sell", "yield"].contains(&kind);
     require(shares || d.things.iter().all(|g| g.weight.is_none()), "Only what shares an amount has a weight")?;
     let some = d.things.iter().chain(&d.used).chain(&d.give).chain(&d.makes).all(|g| g.units.is_some_and(|units| units > 0));

@@ -272,10 +272,11 @@ impl Desk<'_> {
 
     fn thing(&mut self, row: &J, asset: bool) -> R<Thing> {
         only(row, if asset { &["amount", "weight"] } else { &["units", "amount", "weight", "how"] })?;
-        let own = self.dims(row)?;
+        let mut own = self.dims(row)?;
+        if asset { own.lot = own.lot.or(self.at.lot); }
         let units = if asset { Some(1) } else { match row.at("units")? { J::Null => None, units => Some(natural(units)?) } };
         require(asset || !own.item.is_none(), "Goods need an item")?;
-        require(!asset || !own.or(self.at).lot.is_none(), "An asset has a lot of its own")?;
+        require(!asset || !own.lot.is_none(), "An asset has a lot of its own")?;
         require(self.j.text(own.item).len() <= 180, "The name of an item is too long")?;
         let blank = row.get("amount").is_some_and(|value| value.is_null());
         let price = if blank { None } else { amount(row, "amount")? };

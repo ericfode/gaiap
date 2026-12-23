@@ -58,7 +58,7 @@ impl Story<'_> {
         }
         self.pilots = ours(rows, self.names, &self.entity)?;
         let facts = Facts::read(rows, self.names)?;
-        self.bases.extend(facts.bases.iter().copied());
+        self.bases.extend(facts.all.iter().map(|fact| fact.base));
         self.systems.extend(facts.systems.iter().map(|row| (*row.0, *row.1)));
         self.berths.clear();
         let mut tale = Tale::read(rows, facts, Teller::new(self.names, self.register, &self.pilots))?;
@@ -459,7 +459,6 @@ impl Story<'_> {
         let old = self.hourly.insert(key, all).unwrap_or([0; 4]);
         if from < start && self.periods.is_empty() { return; }
         let [active, offline, tokens, micro] = [0, 1, 2, 3].map(|at: usize| (all[at] - old[at]).max(0));
-        let slot = if from < start { format!("late-{}", start + 1) } else { "work".to_string() };
         if from > start { *self.berths.entry(order).or_insert(0) += active + offline; }
         let mut spent = Vec::new();
         for (unit, amount) in [("tokens", tokens), ("micro_usd", micro)] { if amount > 0 { spent.push(obj(vec![("unit", s(unit)), ("amount", txt(amount))])); } }
@@ -475,7 +474,7 @@ impl Story<'_> {
             let time = [("work", active), ("offline", offline)].iter().filter(|one| one.1 > 0).map(|one| obj(vec![("as", s(one.0)), ("amount", txt(one.1 as i128))])).collect();
             let data = with(vec![("time", time), ("spent", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })]);
             self.now.at = at.min(*left);
-            if !data.is_empty() { self.put(&slot, "work", *ship, NONE, data); }
+            if !data.is_empty() { self.put("work", "work", *ship, NONE, data); }
         }
     }
 

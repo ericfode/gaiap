@@ -55,7 +55,7 @@ revenue:unclassified_volume:{item} cause found missing
 expense:unclassified_volume:{item} cause found missing
 revenue:market_sale cause sell missing
  spacemolt_market/cancel_order unset missing
- spacemolt_ship/sell_ship_to_order sell:ship missing
+ spacemolt_ship/sell_ship_to_order ship missing
  spacemolt_salvage/sell earn:salvage missing
 expense:cogs_volume:{item} cause found sell
  spacemolt_market/create_sell_order found set
@@ -68,7 +68,7 @@ expense:cogs_volume:{item} cause found sell
 expense:market_purchase cause found buy
  spacemolt_market/create_buy_order unset set
  spacemolt_market/modify_order unset set
- spacemolt_ship/buy_listed_ship found buy:ship
+ spacemolt_ship/buy_listed_ship found ship
 revenue:purchase_volume:{item} cause buy missing
  spacemolt_market/modify_order unset set
 expense:fuel_purchase cause found buy

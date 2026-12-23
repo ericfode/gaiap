@@ -17,10 +17,11 @@ pub struct Flow {
     pub from: Spot,
     pub to: Spot,
     pub word: &'static str,
-    pub root: i64,
+    pub settled: bool,
     pub deal: usize,
     pub job: Sym,
     pub early: [bool; 2],
+    pub sure: bool,
 }
 
 struct Cell {
@@ -28,7 +29,7 @@ struct Cell {
     spot: Spot,
     came: &'static str,
     gone: &'static str,
-    root: i64,
+    settled: bool,
     job: Sym,
 }
 
@@ -37,6 +38,9 @@ pub const MISSING: &str = "missing";
 pub const GUESSED: &str = "guessed";
 pub const BUY: &str = "buy";
 pub const SELL: &str = "sell";
+pub const SET: &str = "set";
+pub const UNSET: &str = "unset";
+pub const LEVY: &str = "levy";
 
 pub struct Pairing<'a> {
     pub names: &'a mut Names,
@@ -48,8 +52,8 @@ pub struct Pairing<'a> {
 pub fn carve(flows: &mut Vec<Flow>, most: i128, wanted: impl Fn(&Flow) -> bool) -> Vec<Flow> {
     let (mut left, mut out) = (most, Vec::new());
     for flow in flows.iter_mut() {
-        if left <= 0 || !wanted(flow) { continue; }
         let part = flow.amount.min(left);
+        if part <= 0 || !wanted(flow) { continue; }
         flow.amount -= part;
         left -= part;
         out.push(Flow { amount: part, ..*flow });
@@ -72,15 +76,15 @@ impl Spot {
 
 impl Flow {
     pub fn came(unit: Sym, amount: i128, to: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from: Spot::cause(), to, word, root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { word, ..Flow::moved(unit, amount, Spot::cause(), to) }
     }
 
     pub fn went(unit: Sym, amount: i128, from: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from, to: Spot::cause(), word, root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { word, ..Flow::moved(unit, amount, from, Spot::cause()) }
     }
 
     pub fn moved(unit: Sym, amount: i128, from: Spot, to: Spot) -> Flow {
-        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { unit, amount, from, to, word: "", settled: false, deal: 0, job: NONE, early: [false; 2], sure: false }
     }
 
     pub fn comes(&self) -> bool { self.from.kind == Kind::Cause }
@@ -92,6 +96,12 @@ impl Flow {
     pub fn signed(&self) -> i128 { if self.comes() { self.amount } else { -self.amount } }
 
     pub fn loose(&self) -> bool { [FOUND, MISSING, GUESSED].contains(&self.word) }
+
+    pub fn enters(&self, spot: Spot, unit: Sym) -> bool { self.to == spot && self.unit == unit }
+
+    pub fn leaves(&self, spot: Spot, unit: Sym) -> bool { self.from == spot && self.unit == unit }
+
+    pub fn meant_for(&self, job: Sym) -> bool { self.job == job || self.job.is_none() }
 }
 
 impl Pairing<'_> {
@@ -121,11 +131,11 @@ impl Pairing<'_> {
         let account = self.register.find(self.names, leg.account);
         if account.kind == Kind::Estimate { return None; }
         let (came, gone) = self.register.words(&account, causes);
-        let nobody = leg.root != 0 && (came, gone) == (FOUND, MISSING);
+        let settled = leg.settles && (came, gone) == (FOUND, MISSING);
         let name = if account.holes.is_empty() { account.name } else { self.filled(&account.holes, leg) };
         let kind = if account.kind == Kind::Guest { Kind::Cause } else { account.kind };
-        let spot = if nobody { self.purse(leg.unit, self.names.text(leg.account).contains("treasury")) } else { Spot { kind, name } };
-        Some(Cell { left: leg.amount, spot, came, gone, root: if !nobody { 0 } else if leg.amount < 0 { leg.root } else { -leg.root }, job: leg.job })
+        let spot = if settled { self.purse(leg.unit, self.names.text(leg.account).contains("treasury")) } else { Spot { kind, name } };
+        Some(Cell { left: leg.amount, spot, came, gone, settled, job: leg.job })
     }
 
     fn filled(&mut self, holes: &str, leg: &Leg) -> Sym {
@@ -150,7 +160,7 @@ impl Pairing<'_> {
         let left = run.iter().map(|one| one.left).sum::<i128>();
         if left != 0 {
             let nobody = self.names.intern("equity:unattributed");
-            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, root: 0, job: NONE });
+            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, settled: false, job: NONE });
         }
         for (gives, takes) in [(false, true), (true, true), (true, false), (false, false)] {
             for give in 0..run.len() {
@@ -167,7 +177,7 @@ impl Pairing<'_> {
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
         let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
-        let flow = Flow { word, root: give.root + take.root, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
+        let flow = Flow { word, settled: give.settled || take.settled, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
         if !flow.comes() || !flow.goes() { return made.push(flow); }
         if give.came == take.gone { return; }
         let purse = self.purse(unit, false);
@@ -193,7 +203,7 @@ impl Pairing<'_> {
             for into in 0..made.len() {
                 for from in 0..made.len() {
                     let (a, b) = (made[into], made[from]);
-                    if a.to != cause || b.from != cause { continue; }
+                    if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
                     let amount = a.amount.min(b.amount);
                     made[into].amount -= amount;
                     made[from].amount -= amount;
@@ -201,7 +211,7 @@ impl Pairing<'_> {
                 }
             }
         }
-        made.retain(|flow| flow.amount != 0 && flow.from != flow.to);
+        made.retain(|flow| flow.from != flow.to);
         made
     }
 }

@@ -36,7 +36,6 @@ impl Market {
         let (mut left, mut sum, mut last) = (units, 0, 0);
         for (price, depth) in steps {
             let part = left.min(depth);
-            if part == 0 { continue; }
             sum += part * price;
             left -= part;
             last = price;

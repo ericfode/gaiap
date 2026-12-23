@@ -122,11 +122,11 @@ pub fn spend(b: &mut Books, e: &Event) -> R<()> {
 }
 
 fn lapse(b: &mut Books, by: &[Line]) -> R<u64> {
-    let silent = "Neither side says how much";
-    require(by.len() == 1, silent)?;
-    let id = b.fill(by[0].own).lot;
-    let (Some(lot), cell) = (b.lot(id), purse(b, &by[0])?) else { return Err(silent.to_string()) };
-    let due = lot.due.filter(|_| lot.shell > PLANT).ok_or_else(|| silent.to_string())?;
+    let silent = || "Neither side says how much".to_string();
+    let [line] = by else { return Err(silent()) };
+    let (id, cell) = (b.fill(line.own).lot, purse(b, line)?);
+    let lot = b.lot(id).filter(|lot| SHELLS[lot.shell].cost == b.code(cell)).ok_or_else(silent)?;
+    let due = lot.due.ok_or_else(silent)?;
     let (span, gone) = (due.saturating_sub(lot.since), b.now.saturating_sub(lot.since));
     b.put(id, Lot { since: b.now, ..lot });
     let amount = release(b.has(cell), span, gone).unwrap_or(b.has(cell));
@@ -225,7 +225,7 @@ pub fn settled(b: &mut Books) -> R<()> {
     let ends = b.steps.iter().flat_map(|step| [step.from, step.to]).filter(|cell| CLAIMS.contains(&b.code(*cell)));
     let touched: BTreeSet<(Sym, Sym)> = ends.map(|cell| (b.dims(cell).lot, b.dims(cell).party)).collect();
     for (id, party) in touched {
-        if id.is_none() || b.lot(id).is_some_and(|lot| lot.open) { continue; }
+        if b.lot(id).is_some_and(|lot| lot.open) { continue; }
         let left: Vec<u32> = b.of(id, "").into_iter().filter(|cell| b.dims(*cell).party == party).collect();
         if left.iter().any(|cell| CLAIMS.contains(&b.code(*cell))) { continue; }
         for cell in left { if b.code(cell) == "memo:due" { b.set(cell, 0)?; } }

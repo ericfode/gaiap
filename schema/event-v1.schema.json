@@ -213,6 +213,7 @@
     "to": {"$ref": "#/$defs/hold"},
     "total": {"$ref": "#/$defs/positive"}
    },
+   "anyOf": [{"required": ["goods"]}, {"required": ["plant"]}],
    "unevaluatedProperties": false
   },
   "gainData": {
@@ -327,6 +328,7 @@
     "from": {"$ref": "#/$defs/hold"},
     "total": {"$ref": "#/$defs/positive"}
    },
+   "anyOf": [{"required": ["goods"]}, {"required": ["plant"]}, {"required": ["services"]}],
    "unevaluatedProperties": false
   },
   "earnData": {

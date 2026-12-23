@@ -107,8 +107,8 @@ LATE = """
 1260 #trade-ore begin asks:aurora:pilot-1 as(ask) goods(ore 2 locker:aurora:pilot-1, ore 4 hold:pilot-1) seen(postgres:24, postgres:25, 1320)
 1560 #trade-ore move goods(ore 6 asks:aurora:pilot-1) to(locker:aurora:pilot-1) seen(postgres:29, postgres:30, 1620)
 1560 #trade-ore close asks:aurora:pilot-1 seen(postgres:29, postgres:30, 1620)
-1740 #trade-ore gap how(found) cash(wallet:pilot-1 800) seen(postgres:32, postgres:33, 1800)
-1740 #trade-ore gap how(missing) goods(ore 3 hold:pilot-1) seen(postgres:32, postgres:33, 1800)
+1740 #trade-ore sell <vega> goods(ore 3 hold:pilot-1) by(cash wallet:pilot-1 900) seen(postgres:32, postgres:33, 1800)
+1740 #trade-ore gap how(missing) cash(wallet:pilot-1 100) seen(postgres:32, postgres:33, 1800)
 1740 @- #- count goods(fuel 50 tank:pilot-1, ore 2 hold:pilot-1) cash(95840 wallet:pilot-1)
 1860 @- #- nobody count goods(ore 6 locker:aurora:pilot-1, water 4 locker:aurora:pilot-1)
 3599.999 @- #trade-ore work ship:pilot-1 time(work 1860000)
@@ -189,7 +189,7 @@ class Stories(Case):
         for line in RULES.strip().splitlines():
             did, posting, wanted = line.split(" | ")
             with self.subTest(case=f"{did} | {posting}"):
-                self.check(f"{STOCK}60 {did}\n  {posting}\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
+                self.check("\n  ".join((f"{STOCK}60 {did}", *posting.split(" ; "))) + "\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
 
     def test_every_story(self):
         for story in CASES.split("\n== ")[1:]:
@@ -286,13 +286,13 @@ class Worlds(Case):
     def test_late_answers_are_told_when_the_change_was_seen(self):
         books, _ = self.world("late")
         self.assertEqual(books.told(), LATE.strip().splitlines())
-        self.assertEqual(books.asked(), ["1800 wallet:pilot-1: a message or a late answer names a sum that no reading shows: 900"])
+        self.assertEqual(books.asked(), [])
 
     def test_the_command_says_what_it_wrote_and_what_it_asks(self):
         books, _ = self.world("one file")
-        self.assertIn(books.said.replace(str(books.folder), "books"), PAGE)
+        self.assertIn(books.said.replace(str(books.folder), "books") + "```", PAGE)
         said = self.world("late")[0].said + self.world("every rule")[0].said
-        for line in ("9.00 cr: a message or a late answer names a sum that no reading shows (wallet:pilot-1, once, ask pilot-1)", "12.00 cr: a job delivered, and nobody saw it begin (hold:pilot-1, 6 ore, 2 times, ask pilot-1)"):
+        for line in ("5.00 cr: a message names a sum that no reading shows (wallet:pilot-3, once, ask pilot-3)", "12.00 cr: a job delivered, and nobody saw it begin (hold:pilot-1, 6 ore, 2 times, ask pilot-1)"):
             self.assertIn(line, said)
 
     def test_the_same_rows_give_the_same_bytes_in_whatever_order_the_events_stand(self):

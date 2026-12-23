@@ -47,7 +47,7 @@ pub fn entry(j: &mut Journal, id: Sym, row: &J) -> R<Entry> {
     let mut sheet = Sheet::new();
     let row = sheet.read(&text)?;
     let (found, stray) = row.pick(&FIELDS);
-    filled(j, id, row, found, stray)
+    filled(j, id, found, stray)
 }
 
 fn public(text: &str) -> R<&str> {
@@ -86,7 +86,7 @@ fn admit<'a>(book: &mut Option<Journal>, lines: &mut Vec<&'a str>, sheet: &mut S
         j.repeats += 1;
         return Ok(());
     }
-    let entry = filled(j, id, row, found, stray)?;
+    let entry = filled(j, id, found, stray)?;
     j.add(entry)?;
     lines.push(line);
     Ok(())
@@ -132,33 +132,21 @@ fn end(j: &mut Journal, unit: Sym, row: View, base: Dims) -> R<u32> {
     j.cell(unit, account, at)
 }
 
-fn filled(j: &mut Journal, id: Sym, row: View, found: [Option<View>; 14], stray: Option<&str>) -> R<Entry> {
+fn filled(j: &mut Journal, id: Sym, found: [Option<View>; 14], stray: Option<&str>) -> R<Entry> {
     let [format, _, _, _, _, kind, effective, observed, admitted, revision, corrects, evidence, at, moves] = found;
-    let format = need(format, "format")?.text()?;
-    let old = format == "gaiap-ledger/1";
-    require(old || format == "gaiap-ledger/2", "Unknown ledger version")?;
-    if old {
-        row.only(&["format", "entity", "source", "epoch", "id", "effectiveMs", "observedMs", "admittedMs",
-            "revision", "corrects", "evidence", "legs"])?;
-    } else if let Some(name) = stray {
-        return Err(format!("Unexpected field {name}"));
-    }
+    require(need(format, "format")?.text()? == "gaiap-ledger/2", "Unknown ledger version")?;
+    if let Some(name) = stray { return Err(format!("Unexpected field {name}")); }
     let (effective, observed, admitted) = (time(effective, "effectiveMs")?, time(observed, "observedMs")?, time(admitted, "admittedMs")?);
     require(before(effective, observed) && before(observed, admitted) && before(effective, admitted), "Impossible clocks")?;
     let revision = need(revision, "revision")?.nat()?;
     let corrects = maybe(j, corrects, NONE)?;
-    require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?;
+    require((revision == 1) == corrects.is_none(), "Invalid revision link")?;
     let references = need(evidence, "evidence")?.list()?;
     let mut evidence = Vec::with_capacity(references.left());
     for item in references {
         let sym = known(j, item)?;
         require(!evidence.contains(&sym), "Repeated evidence reference")?;
         evidence.push(sym);
-    }
-    if old {
-        let kind = j.names.intern("post");
-        let moves = legs::moves(j, &row.at("legs")?.tree())?;
-        return Ok(Entry { id, kind, effective, observed, admitted, revision, corrects, evidence, at: NOWHERE, moves });
     }
     let kind = known(j, need(kind, "kind")?)?;
     let base = match at {

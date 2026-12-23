@@ -79,7 +79,7 @@ fn join(tale: &mut Tale, [first, last]: [usize; 2], [flows, late]: [Vec<Flow>; 2
             let part = left.min(take.amount);
             left -= part;
             take.amount -= part;
-            if give.from != take.to { tale.flows[first].push(Flow { early: [give.early[0], take.early[1]], ..Flow::moved(give.unit, part, give.from, take.to) }); }
+            if give.from != take.to { tale.flows[first].push(Flow { early: [give.early[0], take.early[1]], sure: give.sure || take.sure, ..Flow::moved(give.unit, part, give.from, take.to) }); }
         }
         if left > 0 { tale.flows[first].push(Flow { early: give.early, ..Flow::went(give.unit, left, give.from, "spend:fee:market") }); }
     }
