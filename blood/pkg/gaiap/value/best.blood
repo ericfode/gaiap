@@ -49,7 +49,7 @@ priv fn Prices.fair(own: Prices, item: str, place: str, units: i64, move takers:
     let wanted: u64 = 0
     for taker in takers {
         top = std.num.max(top, taker.buyer.up.up(taker.buyer.down).lo)
-        wanted = std.u64.checked_add(wanted, taker.buyer.units.to_u64()) catch { _ => return .None }
+        wanted = std.u64.checked_add(wanted, taker.buyer.units.to_u64()) catch { std.Overflow => return .None }
     }
     let nothing = wide(top).grown(FINE)
     if nothing.hi != 0 { return .None }

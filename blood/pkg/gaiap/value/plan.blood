@@ -57,7 +57,7 @@ priv fn balance(sources: [Source], goods: u64, runs: [Wide]) -> Option<Balance> 
         let run = runs[i]
         if run == NOTHING { continue }
         let gives = run.times(source.gives)?
-        if source.most is .Some(most) && gives > wide(most).times(WHOLE)? { return .None }
+        if source.most is .Some(most) { if gives > wide(most).times(WHOLE)? { return .None } }
         all.spent = all.spent.plus(run.times(source.costs)?)?
         all.made[source.good] = all.made[source.good].plus(gives)?
         for need in source.needs { all.used[need.good] = all.used[need.good].plus(run.times(need.units)?)? }
