@@ -42,20 +42,21 @@ fn forget(b: &mut Books, e: &Event) -> R<()> {
             let to = b.cell(unit, account, at.or(own))?;
             b.step(b.has(cell), cell, to, b.basis);
         }
-        if let Some(lot) = b.lot(id).filter(|lot| lot.missing) { b.put(id, Lot { missing: false, ..lot }); }
+        if let Some(lot) = b.lot(id).filter(|_| whole) { b.put(id, Lot { missing: false, ..lot }); }
     }
     Ok(())
 }
 
 fn missing(b: &mut Books, hold: Hold, item: Sym, whole: bool) -> R<Vec<u32>> {
+    let (unit, blank) = b.units(item);
     if !hold.lot.is_none() {
+        let own = |cell: &u32| [(b.cr, item), (unit, NONE), (blank, NONE)].contains(&(b.j.cells[*cell as usize].unit, b.dims(*cell).item));
         let cells = b.of(hold.lot, "out:missing").into_iter().chain(b.of(hold.lot, MISSING));
-        return Ok(cells.filter(|cell| whole || b.dims(*cell).item == item).collect());
+        return Ok(cells.filter(|cell| whole || own(cell)).collect());
     }
     let at = Dims { place: hold.place, item, ..NOWHERE };
     let mut cells = vec![b.money(MISSING, at)?];
     if !item.is_none() {
-        let (unit, blank) = b.units(item);
         cells.push(b.cell(unit, "out:missing", at)?);
         cells.push(b.cell(blank, "out:missing", at)?);
     }
@@ -132,7 +133,7 @@ fn answered(b: &mut Books, place: Sym, goods: Option<&Thing>, seen: u64) -> R<()
             Some(g) => {
                 let (shelf, kept) = (b.pool(Hold { place, lot: NONE }, g.item)?, b.pool(hold, g.item)?);
                 let back = seen.saturating_sub(b.has(shelf.units)).min(b.has(kept.units));
-                if back > 0 { b.carry(&kept, &shelf, back)?; }
+                b.carry(&kept, &shelf, back)?;
                 b.vanish(&kept, b.has(kept.units))?;
             }
             None => for cell in b.of(id, "asset:restricted") {

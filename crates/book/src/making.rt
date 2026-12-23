@@ -7,7 +7,7 @@ use crate::books::{Books, Lot};
 use crate::event::{Aim, Event, Hold, TERMS, Thing};
 use crate::facts::give_back;
 use crate::money::{aim, aims, deal, kind, pot, share, shares, takers, till};
-use crate::trade::{bare, carry, entrust, lift, worst};
+use crate::trade::{bare, entrust, lift, worst};
 use crate::words::{BUILD, BUSY, CLAIMS, CUSTODY, PLANT, PRODUCT, RUN, SHELLS, UNRESOLVED, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
@@ -46,8 +46,9 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
 
 fn load(b: &mut Books, g: &Thing, from: Option<Hold>, id: Sym, shell: usize) -> R<()> {
     if shell == CUSTODY { return entrust(b, g, id, true); }
-    let place = b.held(g.own, from).place;
-    carry(b, g, from, Some(Hold { place, lot: id }))
+    let from = b.held(g.own, from);
+    let (out, into) = (b.pool(from, g.item)?, b.store(Hold { place: from.place, lot: id }, g.item)?);
+    b.carry(&out, &into, g.units.unwrap_or(0))
 }
 
 fn busy(b: &mut Books, ship: Sym, at: Dims, more: bool) -> R<()> {
@@ -104,7 +105,6 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
     for g in &e.deed.things {
         let shares = split(g.units.unwrap_or(0), &weights).ok_or_else(|| "Goods with several uses need weights".to_string())?;
         for (line, units) in into.iter().zip(shares) {
-            if units == 0 { continue; }
             let (cost, out, at) = aim(b, line, g.item)?;
             require(!out.is_empty(), "").map_err(|_| format!("{} takes no goods", b.text(line.to)))?;
             for (pool, load) in lift(b, &Thing { units: Some(units), ..*g }, e.deed.from)? {
@@ -151,12 +151,12 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         }
     };
     require(!takers.is_empty() || now == 0, "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
-    let parts = if all == 0 { vec![0; takers.len()] } else { share(&takers, Some(now))? };
+    let parts = share(&takers, Some(now))?;
     for (g, part) in d.things.iter().zip(&parts) {
         let way = b.text(g.how.or(d.word)).to_string();
         let way = if way.is_empty() { shell.made.to_string() } else { way };
         let units = g.units.unwrap_or(0);
-        require(d.to.is_some() || g.asset || !g.own.place.is_none() || !g.own.lot.is_none() || lot.shell <= BUILD, "Say in to where the goods land")?;
+        require(d.to.is_some() || !g.own.place.is_none() || !g.own.lot.is_none() || lot.shell <= BUILD, "Say in to where the goods land")?;
         let pool = if g.asset { install(b, g, d.to)? } else { b.pool(b.held(g.own, d.to), g.item)? };
         if way == "landed" {
             require(!g.asset, "An asset cannot be landed. Use move")?;
@@ -165,10 +165,8 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
         }
         deal(b, &pots, *part, |_, _| Ok(pool.cost))?;
         if way != "landed" { b.arrive(&pool, &format!("in:{way}"), Dims { lot: id, ..b.fill(g.own) }, units, bare(units, doubt))?; }
-        if lot.shell <= BUILD {
-            let mark = product(b, &lot, g.item, Dims { lot: id, ..lot.at })?;
-            b.set(mark, b.has(mark).saturating_sub(units))?;
-        }
+        let mark = product(b, &lot, g.item, Dims { lot: id, ..lot.at })?;
+        b.set(mark, b.has(mark).saturating_sub(units))?;
     }
     for (line, part) in d.into.iter().zip(&parts[d.things.len()..]) { sink(b, line, &pots, *part)?; }
     if d.last { end(b, id)?; }
@@ -215,11 +213,9 @@ pub fn close(b: &mut Books, e: &Event) -> R<()> {
         b.step(b.has(cell), cell, to, b.basis);
     }
     let pots = b.pots(id);
-    if !pots.is_empty() {
-        require(!d.into.is_empty(), "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
-        let parts = share(&shares(&d.into), Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
-        for (line, part) in d.into.iter().zip(parts) { sink(b, line, &pots, part)?; }
-    }
+    require(pots.is_empty() || !d.into.is_empty(), "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
+    let parts = share(&shares(&d.into), Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
+    for (line, part) in d.into.iter().zip(parts) { sink(b, line, &pots, part)?; }
     end(b, id)
 }
 

@@ -171,7 +171,7 @@ class Judge:
                 continue
             behind = self.out.by[way]
             if way[0] == "job" and way[2] == "lost":
-                self.add("loss", "cr", size, self.time(min(behind)), what=way[4] or way[3], job=way[1], behind=behind)
+                self.add("loss", "cr", size, self.time(min(behind)), what=": ".join(filter(None, way[3:5])), job=way[1], behind=behind)
             if way[0] == "blank":
                 self.add("unpriced-input", f"item:{way[3]}", size, self.time(min(behind)), what=way[2], job=way[1], item=way[3], behind=behind)
         sums, behind = Counter(), defaultdict(Counter)
@@ -561,5 +561,7 @@ def differ(page, judge):
             continue
         one, other = (sorted(side, key=lambda row: (row[1] or 0, row[0] or 0)) for side in sides)
         near = lambda a, b: a[1] == b[1] and (a[0] is b[0] or a[0] is not None and b[0] is not None and abs(a[0] - b[0]) <= least + b[2]) and largest(a[3], {ids[rank]: size for rank, size in b[3].items()}, least + b[2])
+        if len(one) > 1:
+            yield way, "two rows say the same"
         if len(one) != len(other) and max(row[0] or 0 for row in one + other) > 2 * least or len(one) == len(other) and not all(map(near, one, other)):
             yield way, one, other

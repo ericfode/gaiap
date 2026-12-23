@@ -127,6 +127,7 @@ class Books:
             {"yield": self.finish, "pay": self.settle, "collect": self.settle, "apply": self.settle, "earn": self.sell,
              "work": self.record, "achieve": self.record, "post": self.record}.get(event["kind"], getattr(self, event["kind"], None))()
             self.settled()
+            need(all(abs(self.sums[cell]) < 2 ** 63 for step in self.steps for cell in step[1:3]), "more than the books can keep")
         except Refused:
             self.sums, self.lots = sums, lots
             raise
@@ -289,7 +290,6 @@ class Books:
         rank = ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"].index
         while source and target:
             (one, left, first), (other, right, second) = source[0], target[0]
-            need(one != other, f"{one[1]} on both sides")
             basis = max(first, second, key=rank)
             paid = any(code(cell[1]) in ("asset:cash", "asset:restricted") for cell in (one, other))
             self.step(min(left, right), one, other, self.basis if paid and basis == "agreed" else basis)
@@ -526,9 +526,9 @@ class Books:
             need(source != target, "the same holding twice")
             self.step(int(row["amount"]), source, target)
 
-    def haul(self, item, units, source, target, hull=False):
+    def haul(self, item, units, source, target):
         guests = [self.kind(name) == "custody" for _, name in (source, target)]
-        ours = [None if guest else self.pool(hold, item, hull) for guest, hold in zip(guests, (source, target))]
+        ours = [None if guest else self.pool(hold, item) for guest, hold in zip(guests, (source, target))]
         if not any(guests):
             return self.carry(*ours, units)
         for guest, hold, comes in zip(guests, (source, target), (False, True)):
@@ -552,7 +552,7 @@ class Books:
             if kind == "custody":
                 self.entrust(row["item"], int(row["units"]), name, True)
             else:
-                self.haul(row["item"], int(row["units"]), self.held(row, side), (place, name), True)
+                self.carry(self.pool(self.held(row, side), row["item"]), self.pool((place, name), row["item"], True), int(row["units"]))
         for row in self.rows("cash"):
             source = self.till(row, side)
             place = {"place": source[PLACE]} if kind == "unresolved" else {}
@@ -593,13 +593,12 @@ class Books:
         weights = [1] if len(rows) == 1 else [number(row, "weight") or 0 for row in rows]
         for good in self.rows("goods"):
             for row, units in zip(rows, split(int(good["units"]), weights)):
-                if units:
-                    cost, way, at = self.aim(row, good["item"])
-                    need(way, "this lot takes no goods")
-                    for pool, load in self.lift({**good, "units": units}, self.data.get("from")):
-                        self.leave(pool, load, cost, way, at)
-                        if row.get("to"):
-                            self.taint(row["to"], load)
+                cost, way, at = self.aim(row, good["item"])
+                need(way, "this lot takes no goods")
+                for pool, load in self.lift({**good, "units": units}, self.data.get("from")):
+                    self.leave(pool, load, cost, way, at)
+                    if row.get("to"):
+                        self.taint(row["to"], load)
 
     def taint(self, name, load):
         if load[0]:
@@ -633,6 +632,7 @@ class Books:
         every = total(source) or total(target)
         need(every, "nobody says how much")
         source, target = self.ends(source, every), self.ends(target, every)
+        need(not {end[0] for end in source} & {end[0] for end in target}, "one line on both sides")
         self.pair(source, target)
         self.lower("memo:claimed", sum(amount for cell, amount, _ in source if code(cell[1]) == "revenue:recovery"))
         self.dues(self.data["from"] + self.data["to"])
@@ -661,14 +661,14 @@ class Books:
         parts, every = takers(rows, into, True), sum(self.has(pot) for pot in pots)
         now = every if "left" not in self.data else split(every, [sum(weight or 0 for _, weight in parts), int(self.data["left"])])[0]
         need(parts or not now, "nobody says where the cost goes")
-        prices, doubt = share(parts, now) if every else [0] * len(parts), self.lots[name]["doubt"]
+        prices, doubt = share(parts, now), self.lots[name]["doubt"]
         for row, price in zip(rows, prices):
             how, units = row.get("how") or self.data.get("how") or way, int(row.get("units", 1))
-            need(to or row["whole"] or row.get("place") or row.get("lot") or lot["as"] in ("job", "build"), "nobody says where it lands")
-            pool = self.install(row, to) if row["whole"] else self.pool(self.held(row, to), row["item"], True)
+            need(to or row.get("place") or row.get("lot") or lot["as"] in ("job", "build"), "nobody says where it lands")
+            pool = self.install(row, to) if row["whole"] else self.pool(self.held(row, to), row["item"])
             if how == "landed":
                 need(not row["whole"], "an asset does not land")
-                self.carry(self.pool((self.at["place"], name), row["item"], True), pool, units)
+                self.carry(self.pool((self.at["place"], name), row["item"]), pool, units)
             self.deal(pots, price, lambda _, cell=pool[2]: cell)
             if how != "landed":
                 self.arrive(pool, f"in:{how}", {**self.fill(row), "lot": name}, units, -(-units * doubt.numerator // doubt.denominator))
@@ -691,19 +691,17 @@ class Books:
         for pool in self.inside_of(name) if lot["as"] != "custody" else []:
             need(to or lot["as"] == "unresolved", "nobody says where the goods go")
             goal = (pool[0][PLACE], None) if lot["as"] == "unresolved" else (to.get("place"), to.get("lot"))
-            self.carry(pool, self.pool(goal, pool[0][0].removeprefix("item:"), True), self.has(pool[0]))
+            self.carry(pool, self.pool(goal, pool[0][0].removeprefix("item:")), self.has(pool[0]))
         for cell in self.of(name, "asset:restricted"):
             row = next(iter(self.rows("cash")), None)
             need(row or lot["as"] == "unresolved", "nobody says where the credits go")
             till = self.money("asset:cash", {"place": cell[PLACE]}) if lot["as"] == "unresolved" else self.till(row)
             need(lot["as"] == "unresolved" or number(row, "amount") in (None, self.has(cell)), "it holds another amount")
             self.step(self.has(cell), cell, till)
-        pots = self.pots(name)
-        if pots:
-            rows = self.data.get("into", [])
-            need(rows, "nobody says where the cost goes")
-            for row, part in zip(rows, share(lines(rows), sum(self.has(pot) for pot in pots))):
-                self.sink(row, pots, part)
+        pots, rows = self.pots(name), self.data.get("into", [])
+        need(rows or not pots, "nobody says where the cost goes")
+        for row, part in zip(rows, share(lines(rows), sum(self.has(pot) for pot in pots))):
+            self.sink(row, pots, part)
         return self.end(name)
 
     def end(self, name):
@@ -721,7 +719,7 @@ class Books:
         need(rows or to, "nobody says where it goes")
         if not rows:
             for pool in self.inside_of(name):
-                self.carry(pool, self.pool((to.get("place"), to.get("lot")), pool[0][0].removeprefix("item:"), True), self.has(pool[0]))
+                self.carry(pool, self.pool((to.get("place"), to.get("lot")), pool[0][0].removeprefix("item:")), self.has(pool[0]))
             return self.change(name, open=False)
         parts = self.strip(name)
         for pool, load in parts:
@@ -750,7 +748,7 @@ class Books:
         moves = []
         for row in self.goods():
             own = self.fill(row)
-            source = self.pot(own["lot"]) if row["whole"] else self.pool(self.held(row), row["item"], True)[2]
+            source = self.pot(own["lot"]) if row["whole"] else self.pool(self.held(row), row["item"])[2]
             moves.append((source, self.money(name, {**own, "item": source[ITEM]}), int(row["amount"])))
         for row in self.data.get("claims", []):
             at = self.known(self.fill(row))
@@ -771,7 +769,7 @@ class Books:
             elif row["whole"] and how == "missing":
                 self.absent(name)
             else:
-                pool, units = self.install(row, None) if row["whole"] else self.pool(self.held(row), row["item"], True), int(row.get("units", 1))
+                pool, units = self.install(row, None) if row["whole"] else self.pool(self.held(row), row["item"]), int(row.get("units", 1))
                 need(how == "found" or self.has(pool[0]) >= units, "not so much is there")
                 self.find(pool, units) if how == "found" else self.vanish(pool, units)
         for row in self.rows("cash"):
@@ -791,7 +789,7 @@ class Books:
         own = self.fill(row)
         name = own["lot"] if whole else name
         if name:
-            cells = [cell for cell in self.of(name, "out:missing") + self.of(name, MISSING) if whole or cell[ITEM] == item or item and cell[0].split(":", 1)[-1] == item]
+            cells = [cell for cell in self.of(name, "out:missing") + self.of(name, MISSING) if whole or cell[0] == "cr" and cell[ITEM] == item or cell[0].split(":", 1)[-1] == item]
         else:
             units = [("cr", MISSING), *([(f"item:{item}", "out:missing"), (f"unpriced:{item}", "out:missing")] if item else [])]
             cells = [self.cell(unit, gone, {"place": place, "item": item}) for unit, gone in units]
@@ -799,7 +797,7 @@ class Books:
             at = dict(zip(DIMS, cell[2:]))
             goal = "expense:shrinkage" if cell[0] == "cr" else "out:lost"
             self.step(self.has(cell), cell, self.cell(cell[0], goal, {**own, **{dim: at[dim] or own[dim] for dim in ("place", "item", "lot")}}))
-        if self.lots.get(name, {}).get("missing"):
+        if whole and self.lots.get(name, {}).get("missing"):
             self.change(name, missing=False)
 
     def count(self):
@@ -818,7 +816,7 @@ class Books:
                 has = sum(self.has(cell) for cell in self.of(name, "held:custody") if cell[0] == f"item:{item}")
                 self.entrust(item, abs((has if seen is None else seen) - has), name, seen is not None and seen > has)
             else:
-                pool = self.pool((place, name), item, True)
+                pool = self.pool((place, name), item)
                 if seen is not None:
                     if not name:
                         self.answered(place, item, seen)
@@ -958,7 +956,7 @@ def journal(events, inside):
         for event in new:
             chain = chains.setdefault(first[event["id"]], {"entry": None, "revision": 0, "kind": None, "at": {}})
             chain.update(event=event, fresh=True)
-        late = [(int(event["effectiveMs"]), event["id"]) for event in sorted(new, key=lambda event: (int(event["effectiveMs"]), event["id"]))]
+        late = [(int(event["effectiveMs"]), event["id"]) for event in new]
         for root in [*now, *(root for root in chains if root in before and root not in now)]:
             moves, chain = change(before.get(root, []), now.get(root, [])), chains[root]
             if not moves:

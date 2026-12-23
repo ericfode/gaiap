@@ -10,7 +10,7 @@ from say import asset, cash, good, into, line, till
 HUGE = 2 ** 62
 FOUNDRY, AURORA, VEGA = {"place": "foundry"}, {"place": "aurora"}, {"place": "aurora", "party": "vega"}
 START = ("open", {"balances": [cash(100_00)], "goods": [good("ore", 10, 10_00, **FOUNDRY)], "plant": [asset("hauler-1", 70_00, item="hauler", **FOUNDRY)]}, {}, {"t": 0})
-FEE, FUEL = [line("fee")], [line("fuel")]
+FEE, FUEL, HULL = [line("fee")], [line("fuel")], [good("hauler", 1, lot="hauler-1")]
 
 
 def begin(name, kind, **data):
@@ -48,14 +48,18 @@ EVENTS = [
     ("e3: equity:contributed would pass the largest number the books can keep", *[contributed(HUGE)] * 2),
     ("e2: So much ore would cost more than the books can keep", ("count", {"goods": ore(HUGE)}, FOUNDRY)),
     ("e2: trip-9 has not begun", spend(5, into("trip-9"))),
-    ("e4: trip-1 has ended", TRIP, ("close", {}, {"lot": "trip-1"}), spend(5, into("trip-1"))),
+    *[("e4: trip-1 has ended", TRIP, ("close", {}, {"lot": "trip-1"}), event) for event in (spend(5, into("trip-1")), ("count", {"goods": ore(1, lot="trip-1")}))],
     ("e2: Say where the ore is", ("gain", {"how": "mined", "goods": ore()})),
     ("e3: contract-1 holds no goods", begin("contract-1", "contract"), ("move", {"goods": ore(), "from": {"lot": "contract-1"}, "to": AURORA})),
-    ("e3: The goods in crates-1 belong to others", CRATES, ("use", {"goods": [good("medicine", 1, lot="crates-1")], "into": FUEL})),
+    *[("e3: The goods in crates-1 belong to others", CRATES, event) for event in (("use", {"goods": [good("medicine", 1, lot="crates-1")], "into": FUEL}), begin("job-1", "job", goods=[good("medicine", 1, lot="crates-1")]))],
     ("e3: crates-1 holds 3 medicine of others, not 4", CRATES, ("move", {"goods": [good("medicine", 4)], "from": {"lot": "crates-1"}, "to": AURORA})),
-    ("e2: hauler-1 is the hauler itself. Name it in plant", ("move", {"goods": [good("hauler", 1)], "from": {"lot": "hauler-1"}, "to": AURORA})),
+    *[("e2: hauler-1 is the hauler itself. Name it in plant", event) for event in (
+        ("move", {"goods": HULL, "to": AURORA}), ("gap", {"how": "missing", "goods": HULL}), ("impair", {"goods": [good("hauler", 1, 5, lot="hauler-1")]}), begin("job-1", "job", goods=HULL))],
+    ("e3: hauler-1 is the hauler itself. Name it in plant", TRIP, ("yield", {"goods": HULL, "final": True}, {"lot": "trip-1"})),
+    ("e3: hauler-1 is the hauler itself. Name it in plant", ("buy", {"plant": [asset("hauler-2", item="hauler")], "by": [cash(5)]}, FOUNDRY), ("close", {"to": {"lot": "hauler-1"}}, {"lot": "hauler-2"})),
     ("e2: A move needs two different holdings", ("move", {"goods": ore(), "from": FOUNDRY, "to": FOUNDRY})),
     ("e2: A move needs two different holdings", ("move", {"cash": [till(5)], "to": {"place": "treasury"}})),
+    ("e2: A move needs two different holdings", begin("order-1", "reserve", cash=[{"lot": "order-1", "amount": "5"}])),
     ("e2: Say in to where hauler-1 goes", ("move", {"plant": [asset("hauler-1")]})),
     ("e2: These numbers add up to more than the books can keep", ("buy", {"goods": ore(amount=HUGE), "by": [cash(HUGE)]}, FOUNDRY)),
     ("e2: A total is an amount above zero", ("buy", {"goods": ore(), "total": "0"}, FOUNDRY)),
@@ -103,8 +107,9 @@ EVENTS = [
     ("e3: job-1 has begun already", JOB, begin("job-1", "job")),
     ("e2: Only a job, a trip or a building site has a ship or a machine", begin("ask-1", "ask", **{"with": "hauler-1"})),
     ("e2: Say in makes what this recipe gives", begin("job-1", "job", recipe="plate-from-ore")),
-    ("e2: An asset begins as one unit of one item", begin("drone-1", "plant", goods=ore(2))),
+    *[("e2: An asset begins as one unit of one item", begin("drone-1", "plant", **data)) for data in ({"goods": ore(2)}, {"goods": [*ore(), good("plate", 1)]}, {"goods": ore(), "cash": [till(5)]})],
     ("e2: rent is no open claim or debt", ("amend", {"dueMs": "50000"}, {"lot": "rent"})),
+    *[("e3: rent has not begun", bill("rent"), ("amend", {"dueMs": "50000", **data}, {"lot": "rent"})) for data in ({"makes": ore()}, {"committed": "5"})],
     ("e4: rent is open with several parties. Say in party with whom", bill("rent"), bill("rent", "bank"), ("amend", {"dueMs": "50000"}, {"lot": "rent"})),
     ("e3: Only a job or a building site says what it makes", TRIP, ("amend", {"makes": ore()}, {"lot": "trip-1"})),
     ("e3: Goods with several uses need weights", TRIP, ("use", {"goods": ore(), "into": [line("fuel"), into("trip-1")]}, FOUNDRY)),
@@ -128,9 +133,11 @@ EVENTS = [
     ("e3: Neither side says how much", begin("licence-1", "right", cash=[till(5)]), ("spend", {"by": [line("right", lot="licence-1")], "into": FEE})),
     ("e2: One side comes to 4000, the other to 4200", ("spend", {"by": [cash(4200)], "into": [line("fee", 4000)]})),
     ("e2: One side comes to 0, the other to 5", ("buy", {"goods": ore(amount=5)}, FOUNDRY)),
+    *[("e3: One side comes to 5, the other to 0", TRIP, (kind, {**data, "into": [line("waste", 5)]}, {"lot": "trip-1"})) for kind, data in (("yield", {"final": True}), ("close", {}))],
     ("e2: Say in weight how to share 4000", ("buy", {"goods": [*ore(), good("plate", 1)], "by": [cash(4000)]}, FOUNDRY)),
     *[("e4: Say in weight how to share 5", TRIP, spend(5, into("trip-1")), ("yield", {"to": FOUNDRY, "final": True, **data}, {"lot": "trip-1"}))
       for data in ({"goods": [*ore(weight="1"), good("plate", 1)]}, {"goods": ore(), "into": [line("waste", weight="1")]})],
+    ("e4: Say in weight how to share 5", begin("site-1", "build"), spend(5, into("site-1")), ("yield", {"goods": ore(), "plant": [asset("hauler-2", item="hauler")], "final": True}, {**FOUNDRY, "lot": "site-1"})),
     ("e2: The weights add up to zero", ("spend", {"by": [cash(5)], "into": [line("fee", weight="0"), line("fuel", weight="0")]})),
     ("e2: Cash needs a place", ("spend", {"by": [line("cash", 5)], "into": FEE})),
     ("e2: Cash needs a place", ("move", {"cash": [{"amount": "5"}], "to": {"place": "treasury"}})),

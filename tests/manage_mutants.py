@@ -50,7 +50,7 @@ MUTANTS = (
     ("a job that builds has no costs", "jobs", 'if work.aim == "build" {', 'if work.aim == "built" {'),
     ("a goal is missed because nobody recorded it", "jobs", "goal.reached.is_some_and(|reached| reached < goal.goal.unwrap_or(0) as i128)", "goal.reached.unwrap_or(0) < goal.goal.unwrap_or(0) as i128"),
     ("a guard that costs something loses", "jobs", "result if result <= 0 && serves => ", "result if result == 0 && serves => "),
-    ("a plan has no share of quantity", "jobs", "scaled(plan.amount, done - planned, planned)", "scaled(plan.amount, done, planned)"),
+    ("a plan has no share of quantity", "jobs", "scaled(plan.amount, done - by.amount, by.amount)", "scaled(plan.amount, done, by.amount)"),
     ("every trip pays the same for what it took", "jobs", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |row| row.1.units)).collect();", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |_| 1)).collect();"),
     ("an average trip is the sum of all", "page", '("each", maybe(per(step.amount, many, 1)))', '("each", maybe(per(step.amount, 1, 1)))'),
     ("what lies apart from the trips is not told", "page", "big(work.result - work.flights", "big(work.facts.books - work.flights"),
@@ -97,7 +97,7 @@ MUTANTS = (
     ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),
     ("the plan moves ships before it stops their job", "plan", "if row.buys() == 0 && ready {", "if row.buys() == 0 {"),
     ("the plan stops a job only when that is its turn", "plan", "after.contains(&rows[**other].name)", "after.contains(&rows[**other].says)"),
-    ("the plan takes the levers as they come", "plan", "if gain(&found) > gain(&plan) {", "if plan.is_empty() {"),
+    ("the plan takes the levers as they come", "plan", "if gain(&found) > gain(&plan) {", "if plan.is_empty() && gain(&found) > 0 {"),
     ("the plan does not ask what a credit brings", "plan", "by(&|row| row.first.max(1))", "by(&|_| 1)"),
     ("nobody tries again from the best plan", "plan", "next = led(&best);", "next = led(&best[..0]);"),
     ("two levers do not know that they want the same", "plan", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128)", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128 * 4)"),
@@ -125,7 +125,7 @@ MUTANTS = (
     ("the page is as long as it wants", "brief", "if page.lines.len() <= LINES || most == 1", "if most <= 5"),
     ("nobody hears of the rest of a list", "brief", "if others > 0 { self.say(more(others, what)); }", "if others > 99 { self.say(more(others, what)); }"),
     ("a goal beyond the first few is not told", "brief", "others.push(format!(", "drop(format!("),
-    ("a ship is named once for each of its parts", "ask", "if !names.contains(&name) { names.push(name); }", "names.push(name);"),
+    ("a ship is named once for each of its parts", "ask", "if !out.contains(&name) { out.push(name); }", "out.push(name);"),
     ("a claim on nobody has no name", "words", 'if party.is_empty() { "somebody".to_string() }', 'if party.is_empty() { String::new() }'),
     ("two batteries are batterys", "words", 'format!("{}ies", &word[..word.len() - 1])', 'format!("{word}s")'),
     ("a raid is a pace", "facts", "if lost { own.lost += amount; }", "if lost { own.lost += 0 * amount; }"),
@@ -136,13 +136,15 @@ MUTANTS = (
     ("the shelf that lasts longest stands first", "idle", "(row.0, row.1)", "(row.0, -row.1)"),
     ("the stock to keep in a store is not in the station", "dock", "home(&mut row.place); *keep", "*keep"),
     ("a way out of a store leads nowhere", "dock", "{ home(&mut goods.place); }", "{ let _ = goods; }"),
+    ("more units than planned are fewer", "brief", "(part > 0) == (row.plan > 0)", "(part > 0) != (row.plan > 0)"),
+    ("a plan that nobody began is not told", "brief", "|| planned(work).is_some()", "|| planned(work).is_some() && work.active()"),
+    ("goods that cost nothing are not there", "ask", "if row.worth == Some(0) {", "if row.worth == None {"),
+    ("what nobody counted is told as only 0.00", "brief", 'if row.counted == 0 { "none".to_string() }', 'if row.counted < 0 { "none".to_string() }'),
+    ("a turn of 210 minutes is 4 hours", "brief", 'A turn is {}.", exact(', 'A turn is {}.", long('),
     ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),
     ("a loss is what was earned", "brief", 'result if result < 0 => format!("{} lost {time}.", size(result))', 'result if result < 0 => format!("{} earned {time}.", size(result))'),
 )
-
-
-def run(folder, *words):
-    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, capture_output=True)
 
 
 def refused(folder, program, before, name, module, old, new):

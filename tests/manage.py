@@ -29,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
+NEVER = r"null|None (?!of)|[Oo]nly 0\.00|say 0\.00|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -176,8 +176,12 @@ class Plates(unittest.TestCase):
             events["sale-1-2-paid"]["data"]["goods"][0].update(amount="110000")
             events["count-1"]["data"]["cash"][0].update(amount="190000")
             row(policy["purposes"], id="sell-plates")["plan"] = [{"measure": "units:plate", "amount": "80"}, {"measure": "received", "amount": "96000"}]
-        own = job(page(self.altered(fewer)), "sell-plates")["plan"]
+            policy["purposes"].append({**row(policy["purposes"], id="smelt"), "id": "lamps", "title": "Make lamps", "plan": [{"measure": "result", "amount": "5000"}]})
+        books = self.altered(fewer)
+        own, text = job(page(books), "sell-plates")["plan"], " ".join(brief(books).split())
         self.assertEqual([[line[key] for key in ("plan", "actual", "more", "quantity", "price")] for line in own], [["80", "100", "20", None, None], ["96000", "110000", "14000", "24000", "-10000"]])
+        for says in ("You planned to receive 960.00. It is 140.00 more: +240.00 from more plates and -100.00 as each brought less.", "0.00 Make lamps no ships You planned 50.00. It is 50.00 less."):
+            self.assertIn(says, text)
 
 
 class Large(unittest.TestCase):
@@ -422,7 +426,8 @@ class Aboard(unittest.TestCase):
     def test_a_hold_counts_where_the_ship_lies_and_its_deals_where_they_were_made(self):
         hold, trade = {"place": "hold:hauler-1"}, {"purpose": "trade", "actor": "pilot-1"}
         events = [
-            event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+            event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora"), good("scanner", 1, 20 * CR, place="foundry")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+            event("fit", 1, "move", {"goods": [good("scanner", 1)], "from": {"place": "foundry"}, "to": {"lot": pilot.SHIP}}), event("look", 1, "count", {"goods": [good(item, 1, lot=pilot.SHIP) for item in ("hauler", "scanner")]}),
             event("buy", 2, "buy", {"by": [cash(100 * CR)], "goods": [good("water", 10, **hold)]}, place="borealis", party="vega", **trade),
             event("sale", 9, "sell", {"goods": [good("water", 4, **hold)], "by": [cash(60 * CR)]}, place="aurora", party="kestrel", **trade),
             event("tidy", 20, "move", {"goods": [good("water", 2, place="store:aurora")], "to": {"place": "aurora"}}, place="aurora", **trade),
@@ -435,8 +440,8 @@ class Aboard(unittest.TestCase):
         self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from", "lastsMs", "usedBy")] for line in own["stock"]["rows"]},
                          {"foundry": ["5", "5000", None, None, [], str(210 * HOUR), "trade"], "aurora": ["3", "3000", None, "3600", ["sold"], None, None]})
         self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
-        self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
-                         "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?"])
+        self.assertEqual({line["says"]: line["names"] for line in own["ask"]["rows"]}, {"Nobody counted hauler-1 at Foundry. The books say 720.00.": ["ship:hauler-1"], "Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.": ["water"],
+                         "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?": ["count"]})
 
 
 class Pages(unittest.TestCase):
@@ -450,13 +455,13 @@ class Pages(unittest.TestCase):
             ends = {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}
             cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": ends})
         cls.books |= {f"story-{seed}": (book_events.World(seed, 45).events, make.policy()) for seed in range(9)}
-        folder = Path(HOME.name, "wheel")
-        folder.mkdir()
+        folder = Path(tempfile.mkdtemp(dir=HOME.name))
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
         cls.books |= {path.stem: (path, loaded(path.with_suffix(".policy.json"))) for path in sorted(folder.glob("*.ndjson"))}
-        events, policy = cls.books["loan"]
-        start, end = (int(policy["period"][name]) - 2 * 7 * DAY for name in ("fromMs", "toMs"))
-        cls.books["loan-2"] = (events, {**policy, "period": {"fromMs": str(start), "toMs": str(end), "knownByMs": policy["period"]["knownByMs"]}})
+        for story in ("loan", "old-stock"):
+            events, policy = cls.books[story]
+            start, end = (int(policy["period"][name]) - 2 * 7 * DAY for name in ("fromMs", "toMs"))
+            cls.books[f"{story}-2"] = (events, {**policy, "period": {"fromMs": str(start), "toMs": str(end), "knownByMs": policy["period"]["knownByMs"]}})
 
     def test_every_page_adds_up_and_fits(self):
         for name, (events, policy) in self.books.items():
@@ -477,12 +482,12 @@ class Pages(unittest.TestCase):
     def test_books_from_a_game_can_be_read(self):
         for path in sorted((EXAMPLES / "ecdysis").glob("*/rows.ndjson")):
             with self.subTest(path.parent.name):
-                folder = Path(HOME.name) / "game" / path.parent.name
-                folder.parent.mkdir(exist_ok=True)
+                folder = Path(HOME.name, f"rows-{path.parent.name}")
                 told("import", path, "--entity", "lantern", "--out", folder)
                 books = booked(f"game/{path.parent.name}", folder / "events.ndjson", loaded(folder / "policy.json"))
                 text, own = brief(books), page(books)
                 self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110, text)
+                self.assertRegex(text, r"^Lantern, .* UTC\. A turn is (40 minutes|210 minutes|1 hour)\.\n")
                 self.assertNotRegex(text, NEVER)
                 self.assertFalse([line["place"] for line in own["stock"]["rows"] if re.match("hold:|tank:|locker:|bunker:", line["place"] or "")])
 
@@ -521,7 +526,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in (*range(120), 6412, 47897):
+        for seed in (*range(120), 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))

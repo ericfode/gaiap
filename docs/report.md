@@ -38,6 +38,7 @@ WHERE THE CREDITS WENT
 
 WHAT EACH JOB EARNED
   400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above the usual hour
+          You planned to receive 1,200.00, and so it is.
   200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below the usual hour
   100.00  Make plates            no ships
   Goods that one job hands to the next count at what they would have cost outside.
@@ -156,7 +157,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `gave` `took` `kept` | Goods to and from other jobs, each with `cost`, `price` and `source` |
 | | `books` `result` | Without and with the hand-overs |
 | | `perHour` `usual` `above` | A ship hour here, the usual one, and the difference over all hours |
-| | `plan` | For each `measure` the `plan` and the `actual`. `more` = `quantity` + `price`: more or fewer units, and better or worse prices |
+| | `plan` | For each `measure` the `plan` and the `actual`. `more` = `quantity` + `price`: what more or fewer units did, and what more or less for each did. The units are the one `units:` of the plan, else its `hours`, else its one `metric:`. Without them both are `null` |
 | | `goals` | For each `metric` the `goal`, what was `reached`, and what `each` cost. A job that builds counts what it built as cost. `reached` is `null` if nobody recorded it |
 | | `trip` | The average trip: how many (`count`), and its `steps` in the order of time, each with `place`, `what`, `as`, `afterMs` since the start, the `amount` of all trips and of `each` |
 | | `trips` | `id`, `ship` and the same amounts for each trip. With `--rows all` also its `parts`, one for each step. `apart` |

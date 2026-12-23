@@ -1,4 +1,4 @@
-"""Plant one mistake at a time in gaiap flows, four side by side, and see the tests in flow.py catch each: flow_mutants.py [K/N or words of a name]"""
+"""Plant one mistake at a time in gaiap flows, four side by side, and see the tests in flow.py catch each: flow_mutants.py [K/N or words of names, with | between them]"""
 
 import io
 import json
@@ -109,6 +109,7 @@ MUTANTS = (
     ("all things without a name are one", "table", "if right || key.lot.is_none() { (key.lot, kind, key.place) }", "if right { (key.lot, kind, key.place) }"),
     ("a right is no asset", "table", "if cost { right || key.spot == Spot::Plant }", "if cost { key.spot == Spot::Plant }"),
     ("a new cost of a ship is a visit to it", "table", "if !cost || *bare {", "{"),
+    ("offline hours are hours of work", "table", 'hour.state != "idle" && hour.state != "offline"', 'hour.state != "idle"'),
     ("a ship that is gone rests", "findings", " && ship.units > 0", ""),
     ("goods without a cost earn", "verdict", 'if whole.unpriced && result >= 0 { return ("unknown", "It sold goods, and nobody knows what they had cost"); }', ""),
     ("a job does not answer for those below it", "verdict", "next.extend(id.and_then(|id| under.get(id)).into_iter().flatten().map(|id| Some(*id)));", ""),
@@ -157,7 +158,21 @@ MUTANTS = (
     ("a route loses since its last trip", "findings", "trips.iter().map(|trip| trip.0.begun).min()", "trips.iter().map(|trip| trip.0.begun).max()"),
     ("a trail back from a hole finds nobody", "trace", "if within && wants(End::Overdrawn, new) { size += filled as i128; }", ""),
     ("a trail forgets the entry that took goods back", "trace", "if from > 0 && facts.tanks.end(step.from).is_some() {", "if from < 0 {"),
+    ("a trail forgets the entry that reached the end", "trace", "if facts.tanks.end(step.to).is_some() {", "if false {"),
     ("a cost without goods is a deal", "findings", "batch.out.units > 0 && ", ""),
+    ("a correction takes from a line that goes elsewhere", "scope", "pairs.entry((m.from.min(m.to), m.from.max(m.to)))", "pairs.entry((m.from.max(m.to), m.from.max(m.to)))"),
+    ("the last hour is not in the period", "scope", "time > period.to", "time >= period.to"),
+    ("what was known at the last moment is not known", "scope", "time > period.known", "time >= period.known"),
+    ("the first hour is in the period", "scope", "one.0 <= policy.period.from", "one.0 < policy.period.from"),
+    ("goods that go back feed a craft", "engine", " && step.to != NO && step.from != step.to;", " && step.from != step.to;"),
+    ("a trip keeps the ship that it gave back", "scope", 'if mark && word == "busy" && opens { ship = lot; }', 'if mark && word == "busy" { ship = lot; }'),
+    ("a line waits though there is just enough", "engine", "pots[next.from as usize].total < next.amount { later.push(next); }", "pots[next.from as usize].total <= next.amount { later.push(next); }"),
+    ("a loss does not say of which kind", "findings", 'format!("{name}: {}", line.what)', "line.what.to_string()"),
+    ("goods that came back are still lost", "findings", "facts.labels.books.iter().filter(|row| row.1.amount > 0)", "facts.labels.books.iter()"),
+    ("a trip that broke even loses", "findings", "if received <= 0 || loss <= 0 { continue; }", "if received <= 0 || loss < 0 { continue; }"),
+    ("a trip that stayed in one place has a route", "findings", "lot.route.len() > 1", "lot.route.len() > 0"),
+    ("a trip that ended with the last period brings a deal", "findings", "time > scope.policy.period.from)) else", "time >= scope.policy.period.from)) else"),
+    ("goods of unknown cost broke even", "verdict", "if whole.unpriced && result >= 0 {", "if whole.unpriced && result > 0 {"),
     ("a line names nine", "refs", "const SHOWN: usize = 8;", "const SHOWN: usize = 9;"),
     ("one entry behind two ships counts twice", "refs", "let at = *places.entry(name).or_insert(names.len());", "let at = names.len();"),
     ("credits left through a gap that is not in the books", "scope", "gap.back && gap.root.is_some()", "gap.back"),
@@ -244,7 +259,7 @@ def plant(rows):
 def main():
     word = sys.argv[1] if len(sys.argv) > 1 else "1/1"
     part, _, parts = word.partition("/")
-    rows = MUTANTS[int(part) - 1::int(parts)] if parts.isdigit() else [row for row in MUTANTS if word in row[0]]
+    rows = MUTANTS[int(part) - 1::int(parts)] if parts.isdigit() else [row for row in MUTANTS if any(part in row[0] for part in word.split("|"))]
     with ProcessPoolExecutor(4) as pool:
         missed = sum(pool.map(plant, [rows[at::4] for at in range(4) if rows[at::4]]))
     if missed or not rows:

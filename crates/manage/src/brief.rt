@@ -11,7 +11,7 @@ use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
 use crate::worth::Shelves;
-use crate::words::{a, at, capital, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, who, whole};
+use crate::words::{a, at, capital, credits, days, exact, line, listed, long, many, more, ship, signed, size, some, span, thing, title, uncounted, units, who, whole};
 
 const LINES: usize = 80;
 const WIDTH: usize = 110;
@@ -66,7 +66,7 @@ impl Page {
 
     fn fill(mut self, it: &Told) -> Page {
         let period = it.facts.policy.period;
-        let turn = if it.facts.turn() == "turn" { format!(" A turn is {}.", long(it.facts.policy.turn.unwrap_or(period.to - period.from))) } else { String::new() };
+        let turn = if it.facts.turn() == "turn" { format!(" A turn is {}.", exact(it.facts.policy.turn.unwrap_or(period.to - period.from))) } else { String::new() };
         self.put(format!("{}, {}.{turn}", title(&it.facts.journal.entity), days(period.from, period.to)), 0);
         self.lines.push(String::new());
         self.opening(it.facts, it.shelves);
@@ -85,7 +85,7 @@ impl Page {
         self.put(relies(facts.trust(), facts.policy.limits.fresh), 0);
         let period = facts.policy.period;
         let ms = period.to - period.from;
-        let whole = if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
+        let whole = exact(ms);
         let earlier = span(ms).unwrap_or(whole.strip_prefix("1 ").unwrap_or(&whole));
         let one = !earlier.starts_with(|first: char| first.is_ascii_digit());
         let time = span(ms).map_or(whole.strip_prefix("1 ").map_or(format!("in these {whole}"), |word| format!("in this {word}")), |word| format!("this {word}"));
@@ -135,7 +135,7 @@ impl Page {
 
     fn jobs(&mut self, facts: &Facts, jobs: &Jobs) {
         self.head("WHAT EACH JOB EARNED");
-        let shown: Vec<&Work> = jobs.works.iter().filter(|work| work.active()).collect();
+        let shown: Vec<&Work> = jobs.works.iter().filter(|work| work.active() || planned(work).is_some()).collect();
         if shown.is_empty() { return self.say("No job had work or credits.".to_string()); }
         let most = 2 * self.most + 2;
         let low = if shown.len() > most { most / 3 } else { 0 };
@@ -156,6 +156,7 @@ impl Page {
                 _ => String::new(),
             };
             self.say(format!("{:>left$}  {:<name$}  {:<flown$}  {pace}", credits(work.result), work.title, fleet(work)));
+            if let Some(text) = planned(work) { self.put(format!("{:hang$}{text}", ""), hang); }
             let gone: Vec<String> = facts.lost(&work.id).into_iter().map(|(what, count)| format!("{} lost {}", units(count), many(&what, count))).collect();
             if SERVING.contains(&work.aim.as_str()) {
                 let mut others = Vec::new();
@@ -279,6 +280,16 @@ fn carried(row: &Craft) -> String {
     row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} would have added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
 }
 
+fn planned(work: &Work) -> Option<String> {
+    let find = |name: &str| work.plan.iter().find(|row| row.measure == name);
+    let (row, to, did) = [("result", "", "earned"), ("received", "to receive ", "brought"), ("spent", "to spend ", "cost")].into_iter().find_map(|(name, to, did)| Some((find(name)?, to, did)))?;
+    let (more, unit) = (row.more()?, row.by.split_once(':').map_or("hours", |by| by.1));
+    let (fewer, each) = if uncounted(unit) { ("less", "it") } else { ("fewer", "each") };
+    let parts = row.quantity.map_or(Vec::new(), |part| vec![(part, format!("from {} {}", if (part > 0) == (row.plan > 0) { "more" } else { fewer }, many(unit, 2))), (more - part, format!("as {} {did} {}", if part == 0 { format!("the {}", many(unit, 2)) } else { each.to_string() }, if more > part { "more" } else { "less" }))]);
+    let why = match &parts.iter().filter(|part| part.0 != 0).collect::<Vec<_>>()[..] { [] => String::new(), [only] => format!(", {}", only.1), both => format!(": {}", listed(&both.iter().map(|part| format!("{} {}", signed(part.0), part.1)).collect::<Vec<_>>())) };
+    Some(format!("You planned {to}{}{}{why}.", credits(row.plan), if more == 0 { ", and so it is".to_string() } else { format!(". It is {}", than(more)) }))
+}
+
 fn towards(what: &str) -> String { if ["from ", "to "].iter().any(|word| what.starts_with(word)) { what.to_string() } else { format!("for {what}") } }
 
 fn than(more: i128) -> String { format!("{} {}", size(more), if more > 0 { "more" } else { "less" }) }
@@ -294,7 +305,7 @@ fn relies(trust: &Trust, fresh: u64) -> String {
     let share = |share: i128| credits(share) + "%";
     let gap = |sides: [i128; 2], what: &str| [(sides[0], "too much"), (sides[1], "missing")].into_iter().filter(|side| side.0 > 0).map(|side| format!("{} in {what} is {}", credits(side.0), side.1)).collect::<Vec<_>>();
     let gaps = [gap(trust.credits, "credits"), gap(trust.goods, "goods")].concat();
-    let left = trust.counted.iter().filter(|row| row.counted != row.books).map(|row| format!("{} of {} in {}", credits(row.counted), credits(row.books), row.what)).collect::<Vec<_>>();
+    let left = trust.counted.iter().filter(|row| row.counted != row.books).map(|row| format!("{} of {} in {}", if row.counted == 0 { "none".to_string() } else { format!("only {}", credits(row.counted)) }, credits(row.books), row.what)).collect::<Vec<_>>();
     let never = trust.counted.iter().all(|row| row.counted == 0);
     let mut text = if !trust.sound { "Do not rely on this page yet." } else if never { "This page is only as good as your records." } else { "You can rely on this page." }.to_string();
     if !trust.failing.is_empty() { text += &format!(" The books break {}: {}.", if trust.failing.len() == 1 { "this rule" } else { "these rules" }, listed(&trust.failing.iter().map(|name| thing(name)).collect::<Vec<_>>())); }
@@ -302,6 +313,6 @@ fn relies(trust: &Trust, fresh: u64) -> String {
     if trust.unknown > 0 { text += &format!(" Nobody knows the worth of {} more.", some("gap", trust.unknown as u64)); }
     let whole = trust.gaps == 0 && trust.unknown == 0;
     text += &if never { format!(" Nobody counted anything in the last {}.", long(fresh)) } else if left.is_empty() { if whole { " Everything was counted, and nothing went missing.".to_string() } else { String::new() } }
-        else { format!("{} Only {} was counted in the last {}.", if whole { " Nothing went missing where somebody counted." } else { "" }, listed(&left), long(fresh)) };
+        else { format!("{} {} was counted in the last {}.", if whole { " Nothing went missing where somebody counted." } else { "" }, capital(&listed(&left)), long(fresh)) };
     text
 }

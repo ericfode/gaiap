@@ -11,6 +11,7 @@ WHERE THE CREDITS WENT
 
 WHAT EACH JOB EARNED
   800.00  Sell plates at Aurora  2 haulers  10.00 an hour, 1.67 above the usual hour
+          You planned to receive 2,400.00, and so it is.
   200.00  Bring ore to Foundry   1 hauler   5.00 an hour, 3.33 below the usual hour
   200.00  Make plates            no ships
   Goods that one job hands to the next count at what they would have cost outside.

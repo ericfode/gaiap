@@ -75,7 +75,7 @@ impl Pot {
             left -= size;
         }
         out.sort();
-        self.total -= amount - left;
+        self.total -= amount;
         Ok(out)
     }
 }

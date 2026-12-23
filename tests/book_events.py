@@ -224,7 +224,7 @@ class World:
         kind = self.one([*LOTS, "job", "run", "run", "parcel", "unresolved", "unresolved", "custody"])
         at, data = self.around(lot=self.name(kind)), {"as": kind}
         if kind in ("job", "build", "run", "parcel", "ask", "reserve", "unresolved") and self.chance(0.7):
-            rows = self.stored(None, 2)
+            rows = self.stored(("plant", "custody", "run") if self.chance(0.1) else None, 2)
             data["goods"] = [{**row, **hold} for row, hold in rows] if self.chance(0.5) or len(rows) != 1 else [rows[0][0]]
             if data["goods"] and rows and "place" not in data["goods"][0]:
                 data["from"] = rows[0][1]
@@ -419,12 +419,13 @@ class World:
         if self.chance(0.25) and ships:
             return self.around(), {"how": how, "plant": [{"lot": self.one(ships), "item": "hauler"}]}
         if self.chance(0.4):
-            return {"purpose": self.one(PURPOSES)}, {"how": how, "cash": [self.till(amount=None if how == "given-up" else self.units(99))]}
-        gone = sorted({(cell[PLACE], cell[0].removeprefix("item:")) for cell, amount in self.books.sums.items() if amount and cell[1] == "out:missing" and not cell[LOT] and cell[0].startswith("item:")})
+            till = {"lot": self.some("bid", "reserve", "unresolved")} if self.chance(0.2) else self.till()
+            return {"purpose": self.one(PURPOSES)}, {"how": how, "cash": [{**till, "amount": None if how == "given-up" else self.units(99)}]}
+        gone = sorted({(cell[LOT] or "", cell[PLACE], cell[0].removeprefix("item:")) for cell, amount in self.books.sums.items() if amount and cell[1] == "out:missing" and cell[0].startswith("item:")})
         if how == "given-up" and gone:
-            place, item = self.one(gone)
-            return {"place": place, "purpose": self.one(PURPOSES)}, {"how": how, "goods": [{"item": item, "units": None}]}
-        rows = self.stored()
+            lot, place, item = self.one(gone)
+            return {"place": place, "purpose": self.one(PURPOSES)}, {"how": how, "goods": [{"item": item, "units": None, **({"lot": lot} if lot else {})}]}
+        rows = self.stored(self.one([None, None, ("plant", "job", "run", "reserve", "unresolved", "custody")]))
         return (self.around(), {"how": how, "goods": [{**rows[0][0], **rows[0][1], **({"units": None} if how == "given-up" else {})}]}) if rows else None
 
     def count(self):

@@ -248,6 +248,12 @@ impl Books {
     }
 
     pub fn pool(&mut self, hold: Hold, item: Sym) -> R<Pool> {
+        let hull = self.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == item);
+        require(!hull, "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
+        self.store(hold, item)
+    }
+
+    pub fn store(&mut self, hold: Hold, item: Sym) -> R<Pool> {
         let (state, cost, place) = if hold.lot.is_none() {
             require(!hold.place.is_none(), "").map_err(|_| format!("Say where the {} is", self.text(item)))?;
             ("held:free", "asset:stock", hold.place)
@@ -270,7 +276,7 @@ impl Books {
             let (at, name) = (self.dims(cell), self.text(self.j.cells[cell as usize].unit));
             let Some(item) = name.strip_prefix("item:").map(|item| item.to_string()) else { continue };
             let item = self.j.names.intern(&item);
-            out.push(self.pool(Hold { place: at.place, lot: id }, item)?);
+            out.push(self.store(Hold { place: at.place, lot: id }, item)?);
         }
         Ok(out)
     }
@@ -279,12 +285,10 @@ impl Books {
         self.note(Fact::Lot(id));
         let cells = self.cells.get(&id).map(|cells| cells.as_slice()).unwrap_or(&[]);
         let mut out: Vec<u32> = cells.iter().copied().filter(|cell| self.sums[*cell as usize] != 0 && self.account(*cell).starts_with(start)).collect();
-        if out.len() > 1 {
-            out.sort_by_cached_key(|cell| {
-                let c = self.j.cells[*cell as usize];
-                [c.account, c.unit, c.at.place, c.at.item, c.at.purpose, c.at.actor, c.at.party].map(|sym| self.text(sym).to_string())
-            });
-        }
+        out.sort_by_cached_key(|cell| {
+            let c = self.j.cells[*cell as usize];
+            [c.account, c.unit, c.at.place, c.at.item, c.at.purpose, c.at.actor, c.at.party].map(|sym| self.text(sym).to_string())
+        });
         out
     }
 
@@ -315,12 +319,6 @@ impl Books {
         self.step(load.units, pool.units, to.0, self.basis);
         self.step(load.blank, pool.blank, to.1, self.basis);
         Ok(())
-    }
-
-    pub fn shelf(&mut self, hold: Hold, item: Sym) -> R<Pool> {
-        let hull = self.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == item);
-        require(!hull, "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
-        self.pool(hold, item)
     }
 
     pub fn arrive(&mut self, pool: &Pool, source: &str, at: Dims, units: u64, blank: u64) -> R<()> {

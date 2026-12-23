@@ -10,14 +10,15 @@ reserve of 500.00.
 1,538.00, going by open bids and what it takes to get the goods. For 180.00 of it nobody knows a price.
 
 WHERE THE CREDITS WENT
-  4,215.00 came in: 1,860.00 for water, 1,040.00 for plates, 400.00 for lamps, 320.00 for tea, 135.00 for
-  missions and 460.00 for other things.
-  4,104.00 went out: 1,526.00 for water, 800.00 for haulers, 760.00 for fuel, 200.00 for loans, 200.00 for tea
-  and 618.00 for other things.
+  4,215.00 came in: 1,860.00 for water, 1,040.00 for plates, 400.00 for lamps, 320.00 for tea and 595.00 for
+  other things.
+  4,104.00 went out: 1,526.00 for water, 800.00 for haulers, 760.00 for fuel, 200.00 for loans and 818.00 for
+  other things.
 
 WHAT EACH JOB EARNED
      640.00  Mine ore at Quarry                      1 miner    18.29 an hour, 9.43 above the usual hour
      475.27  Water for guests                        no ships
+             You planned 500.00. It is 24.73 less: +16.67 from more guests and -41.40 as each earned less.
      164.55  Shared by all jobs                      no ships
              That counts 80.00 for losses.
      115.00  Missions and freight for others         1 scout    3.11 an hour, 3.12 above the usual hour
@@ -26,14 +27,12 @@ WHAT EACH JOB EARNED
       -1.82  Keep the fuel stores full               no ships
      -14.13  A second water tank                     no ships
              Tanks: 1, at a cost of 94.13 each. The goal was 1.
-     -20.00  Guard Quarry                            1 miner    -0.57 an hour, 9.43 below the usual hour
-             Days watched: 10, at a cost of 2.00 each. The goal was 10.
-    -405.63  6 more jobs in between
-    -198.00  Haul ore to Foundry                     2 haulers  -4.40 an hour, 14.38 above the usual hour
+    -623.63  8 more jobs in between
     -240.00  Keep Borealis open                      no ships
              Open days: 10, at a cost of 24.00 each. The goal was 10.
     -382.35  Smelt plates                            no ships
   -1,022.56  Bring plates to Borealis and sell them  2 haulers  -51.13 an hour, 32.35 below the usual hour
+             You planned 440.00. It is 1,462.56 less, as the plates earned less.
              That counts 1,604.00 for 1 lost hauler and 20 lost plates.
   Goods that one job hands to the next count at what they would have cost outside, or as the full report says
   where nobody knows that.
@@ -74,6 +73,4 @@ WHAT TO FIND OUT FIRST
   cost of 320.00 until then.
   Nobody wrote down a price for a lamp at Foundry. Between your jobs it counts at its cost of 100.00 until
   then.
-  Nobody wrote down a price for a drone at Quarry. Between your jobs it counts at its cost of 100.00 until
-  then.
-  9 more questions are in the full report.
+  10 more questions are in the full report.
