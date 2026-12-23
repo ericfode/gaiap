@@ -54,7 +54,7 @@ EVENTS = [
     *[("e3: The goods in crates-1 belong to others", CRATES, event) for event in (("use", {"goods": [good("medicine", 1, lot="crates-1")], "into": FUEL}), begin("job-1", "job", goods=[good("medicine", 1, lot="crates-1")]))],
     ("e3: crates-1 holds 3 medicine of others, not 4", CRATES, ("move", {"goods": [good("medicine", 4)], "from": {"lot": "crates-1"}, "to": AURORA})),
     *[("e2: hauler-1 is the hauler itself. Name it in plant", event) for event in (
-        ("move", {"goods": HULL, "to": AURORA}), ("gap", {"how": "missing", "goods": HULL}), ("impair", {"goods": [good("hauler", 1, 5, lot="hauler-1")]}), begin("job-1", "job", goods=HULL))],
+        ("move", {"goods": HULL, "to": AURORA}), ("gap", {"how": "missing", "goods": HULL}), ("gap", {"how": "given-up", "goods": [{**HULL[0], "units": None}]}), ("impair", {"goods": [good("hauler", 1, 5, lot="hauler-1")]}), begin("job-1", "job", goods=HULL))],
     ("e3: hauler-1 is the hauler itself. Name it in plant", TRIP, ("yield", {"goods": HULL, "final": True}, {"lot": "trip-1"})),
     ("e3: hauler-1 is the hauler itself. Name it in plant", ("buy", {"plant": [asset("hauler-2", item="hauler")], "by": [cash(5)]}, FOUNDRY), ("close", {"to": {"lot": "hauler-1"}}, {"lot": "hauler-2"})),
     ("e2: A move needs two different holdings", ("move", {"goods": ore(), "from": FOUNDRY, "to": FOUNDRY})),
