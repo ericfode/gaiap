@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -326,7 +327,7 @@ def main():
     word = sys.argv[1] if len(sys.argv) > 1 else "1/1"
     part, _, parts = word.partition("/")
     rows = MUTANTS[int(part) - 1::int(parts)] if parts.isdigit() else [row for row in MUTANTS if any(part in row[0] for part in word.split("|"))]
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(4, get_context("fork")) as pool:
         missed = sum(pool.map(plant, [rows[at::4] for at in range(4) if rows[at::4]]))
     if missed or not rows:
         sys.exit(f"{missed} of {len(rows)} mistakes were not caught")

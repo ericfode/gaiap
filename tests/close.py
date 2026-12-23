@@ -1,6 +1,7 @@
 """Close journals with gaiap close: numbers worked out by hand, a second calculation, falsified pages and refusals."""
 
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 import copy
 import json
 from pathlib import Path
@@ -366,7 +367,7 @@ class Corners(unittest.TestCase):
 
 class Random(unittest.TestCase):
     def test_a_second_calculation_agrees_on_random_journals(self):
-        with ProcessPoolExecutor(4) as pool:
+        with ProcessPoolExecutor(4, get_context("fork")) as pool:
             problems = next((lines for lines in pool.map(twice, SEEDS) if lines), [])
             pool.shutdown(cancel_futures=True)
         self.assertEqual(problems, [])

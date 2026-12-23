@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from concurrent.futures import ProcessPoolExecutor
 from itertools import permutations
+from multiprocessing import get_context
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -1151,7 +1152,7 @@ class Second(unittest.TestCase):
     maxDiff = None
 
     def told(self, work, cases):
-        with ProcessPoolExecutor(4) as pool:
+        with ProcessPoolExecutor(4, get_context("fork")) as pool:
             rows = list(pool.map(work, cases))
         self.assertEqual([row[:2] for row in rows if row[1]], [])
         return set().union(*(row[2] for row in rows))

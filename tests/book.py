@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 import copy
 from fractions import Fraction
 from itertools import zip_longest
+from multiprocessing import get_context
 import json
 from pathlib import Path
 import re
@@ -404,7 +405,7 @@ class Form(Case):
                     shape = (event["kind"], *(step for step in path if isinstance(step, str)), how, str(other))
                     jobs.setdefault(shape, (events[:at], event, events[at + 1:], path, how, other))
         self.assertGreater(len(jobs), 1000)
-        with ProcessPoolExecutor(4) as pool:
+        with ProcessPoolExecutor(4, get_context("fork")) as pool:
             self.assertEqual([why for why in pool.map(misjudged, jobs.values(), chunksize=16) if why], [])
 
 
@@ -624,7 +625,7 @@ class Worlds(Case):
                 twice(name, make.written([START, *events]))
 
     def test_random_worlds_agree_with_a_second_calculation(self):
-        with ProcessPoolExecutor(4) as pool:
+        with ProcessPoolExecutor(4, get_context("fork")) as pool:
             seen = sum(pool.map(judged, range(WORLDS)), Counter())
         self.assertEqual([word for word in [*RANKS, "cleared", "corrected", "refused"] if seen[word] < 20], [])
 
