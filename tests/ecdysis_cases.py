@@ -139,9 +139,12 @@ had 90 fuel tank, 1 round hold, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2
 60 spacemolt/buy @borealis {"item_id":"ore","quantity":20,"fills":[{"quantity":20,"price_each":2,"counterparty":"vega"}]}
   4000 cr wallet > expense:market_purchase
   20 ore revenue:purchase_volume > hold
-300 spacemolt/travel
+300 spacemolt/mine @-
   1 round hold > expense:combat_ammo
+  8 fuel tank > expense:fuel_burn
   700 cr wallet > expense:crew_payroll
+  4 ice revenue:extraction_volume > hold
+  4 plate revenue:combat_salvage > hold
 900 spacemolt_storage/deposit
   19 ore hold > shelf
 1200 spacemolt/refuel #odd
@@ -181,7 +184,8 @@ quotes item(fuel) place(aurora) side(ask) price(45) depth(50) atMs(0)
 quotes item(ore) place(aurora) side(ask) price(400) depth(9) atMs(-0.005)
 quotes item(ore) place(aurora) side(bid) price(300) depth(40) atMs(-0.005)
 quotes item(ore) place(foundry) side(ask) price(500) depth(2) atMs(0)
-ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(ore borealis 20) fees(700) ship(hauler) hoursMs(600000)
+ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(fuel borealis 6, ore borealis 20) fees(500) ship(hauler) hoursMs(428571)
+ways id(fetch:ice:aurora) gives(ice aurora 4) needs(fuel aurora 2) fees(100) ship(hauler) hoursMs(85714)
 places id(aurora) parent(dawn) kind(station)
 places id(borealis) parent(dawn) kind(station)
 places id(bunker:aurora) parent(aurora) kind(storage)
@@ -2240,6 +2244,8 @@ had 1 fuel tank, 2000000 cr asset:ppe:owned_bases:aurora, 300 cr asset:ppe:facil
   500 cr wallet > asset:ppe:facilities:dusk
 90 spacemolt_ship/buy_listed_ship {"price":90,"ship_id":"s2","class_id":"scout"}
   9000 cr wallet > expense:market_purchase
+95 spacemolt_facility/job_add {"job_id":"j1","facility_id":"f1","produces":[{"item_id":"steel","quantity":2}]}
+  8 ore shelf > stock:craft_wip:aurora
 600 observed
   hears base_destroyed {"baseId":"aurora","attackerId":"vega"}
   hears base_destroyed {"baseId":"aurora"}
@@ -2247,7 +2253,11 @@ had 1 fuel tank, 2000000 cr asset:ppe:owned_bases:aurora, 300 cr asset:ppe:facil
 = 60 buy plant(facility:f1 facility) by(cash wallet:pilot-1 500)
 = 80 @- buy plant(facility:f3 facility) by(cash wallet:pilot-1 500)
 = 90 buy plant(ship:s2 scout) by(cash wallet:pilot-1 9000)
-= 600 lose <vega> cause(combat) plant(facility:before:aurora, facility:f1, station:aurora) goods(ore 20 aurora, fuel 30 bunker:aurora)
+= 95 begin job:j1 as(job) goods(ore 8 aurora) makes(steel 2) with(facility:f1)
+= 600 use goods(ore 8 job:j1) into(waste)
+= 600 lose <vega> cause(combat) plant(facility:before:aurora, facility:f1, station:aurora) goods(ore 12 aurora, fuel 30 bunker:aurora)
+= 600 close job:j1
+apart job ore -8
 == the fuel of a trip goes into the ore it brought
 had 10 fuel tank
 60 spacemolt/travel @-
@@ -2411,25 +2421,17 @@ had 40 fuel tank
 = 420 @- #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:9 fuel)
 = 480 #- use goods(fuel 1 tank:pilot-1) into(trip:postgres:9 fuel)
 = 480 #sell close trip:postgres:9 into(kind)
-== old goods count at what they would bring at their station, block by block
-book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10},{"itemId":"ore","priceCenti":200,"qty":5}],"asks":[{"itemId":"ore","priceCenti":400,"qty":99}]}
-had 20 ore shelf, 5000 cr treasury
+== old goods count at what they would bring at their station, block by block, else at what it takes to buy them, and our own offers are no price
+book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10},{"itemId":"ore","priceCenti":200,"qty":5},{"itemId":"slag","priceCenti":900,"qty":9,"ownerTag":"LANTERN"},{"itemId":"slag","priceCenti":800,"qty":9,"source":"pilot-2"},{"itemId":"slag","priceCenti":300,"qty":9}],"asks":[{"itemId":"ore","priceCenti":400,"qty":99},{"itemId":"plate","priceCenti":0,"qty":1},{"itemId":"plate","priceCenti":400,"qty":1}]}
+had 20 ore shelf, 3 plate shelf, 2 relic shelf, 2 slag shelf, 5000 cr treasury
 ^ -0.001 open balances(cash treasury 5000)
-^ -0.001 open goods(ore 20 aurora 5000) basis(estimated)
+^ -0.001 open goods(ore 20 aurora 5000, slag 2 aurora 600, plate 3 aurora 1200, relic 2 aurora ?) basis(estimated)
 == old goods aboard a ship count at the lowest bid anywhere
 book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":10}],"asks":[]}
 book borealis 0 {"bids":[{"itemId":"ore","priceCenti":250,"qty":10}],"asks":[]}
 had 4 ore hold
 ^ -0.001 open plant(ship:pilot-1 ship ?)
 ^ -0.001 open goods(ore 4 hold:pilot-1 1000) basis(estimated)
-== old goods that nobody bids for count at what it takes to buy them
-book aurora 0 {"bids":[],"asks":[{"itemId":"ore","priceCenti":0,"qty":1},{"itemId":"ore","priceCenti":400,"qty":1}]}
-had 3 ore shelf
-^ -0.001 open goods(ore 3 aurora 1200) basis(estimated)
-== our own offers are no price
-book aurora 0 {"bids":[{"itemId":"ore","priceCenti":900,"qty":9,"ownerTag":"LANTERN"},{"itemId":"ore","priceCenti":800,"qty":9,"source":"pilot-2"},{"itemId":"ore","priceCenti":300,"qty":9}],"asks":[]}
-had 2 ore shelf
-^ -0.001 open goods(ore 2 aurora 600) basis(estimated)
 == old goods count at what others paid in this file, less a fifth
 book aurora 0 {"bids":[{"itemId":"ore","priceCenti":300,"qty":9}]}
 had 5 ore shelf, 10 ore hold
@@ -2440,9 +2442,6 @@ had 5 ore shelf, 10 ore hold
 ^ -0.001 open goods(ore 5 aurora 1600) basis(estimated)
 ^ -0.001 open goods(ore 10 hold:pilot-1 3200) basis(estimated)
 = 60 sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 4000)
-== old goods without any price stay without one
-had 2 relic shelf
-^ -0.001 open goods(relic 2 aurora ?) basis(estimated)
 == a place that ecdysis opens below zero opens empty, and what comes later fills it
 had -5 ore hold
 60 read

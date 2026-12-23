@@ -87,9 +87,9 @@ A trip ends when its goods land, when the ship is empty where it began, or when 
 | An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax |
 | An offer to sell | The goods are set aside | What is filled at once is a `sell`. For the rest `begin`, and each fill is a `sell` |
 | Ore mined, goods looted or salvaged | Units, at the price of today | `gain`. They cost what the trip cost, often nothing |
-| A job in a plant | The fee is a cost | `begin` and `yield`. Parts and fee go into the product |
+| A job in a plant | The fee is a cost | `begin`, `with` the plant if it is ours, and `yield`. Parts and fee go into the product |
 | A ship or a module | A cost when bought | Equipment at what it cost, until it is sold, lost or scrapped. Nothing wears out |
-| A station that falls | It stays an asset, and its stores are unexplained when a reading misses them | `lose`: the station, our buildings there and its stores, at cost |
+| A station that falls | It stays an asset, and its stores are unexplained when a reading misses them | `lose`: the station, our buildings there and its stores, at cost. What its jobs held is `waste` |
 | Goods lent by a mission or a sender | Stock | `begin` as `custody`. They belong to the giver until they are handed in |
 | A trade between two of our pilots, or fuel from one to the other | A purchase and a sale, or a loss and a gift | `move`. Nobody earned anything |
 | A gift to a stranger | On its way for ever | `use` as `aid`, at cost |
@@ -192,7 +192,7 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 |---|---|
 | `purposes` | Orders with parents, versions and budget. Their `plan`: hours = pilots × time, units = the rate that the order states × these hours |
 | `quotes` | `bid` and `ask` with depth from the market books, without our own offers. `ask` for fuel from what was paid for it. `sold` from the sales of the file before |
-| `ways` | `carry` and `fetch` from trips that were flown, `make` from jobs that delivered |
+| `ways` | `carry` from trips that were flown, `fetch` from those that dug something. Goods of one load share fuel, fees and time by units. `make` from the bills of our jobs |
 | `uses` | What an order takes out of a station is `supply` there |
 | `places`, `parties` | Every place with the one it lies in. Pilots are members, partners have their name |
 

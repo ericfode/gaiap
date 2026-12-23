@@ -33,7 +33,7 @@ struct Way {
 
 fn paired(table: &[(&'static str, &'static str)], name: &str, other: &'static str) -> &'static str { table.iter().find(|row| row.0 == name).map(|row| row.1).unwrap_or(other) }
 
-fn up(sum: i128, count: i128) -> i128 { (sum + count - 1) / count }
+pub fn up(sum: i128, count: i128) -> i128 { (sum + count - 1) / count }
 
 impl Story<'_> {
     pub fn policy(&mut self, rows: &Rows) -> R<Vec<(&'static str, J)>> {
@@ -116,7 +116,7 @@ impl Story<'_> {
         }
         for ((unit, base), Deal { units, worth, at }) in &self.market.before { all.push((*base, *unit, "sold", *at, worth / units, *units)); }
         for ((unit, base), Deal { units, worth, at }) in &self.market.bought {
-            if *unit == self.fuel && !self.market.asks.contains_key(&(*unit, *base)) { all.push((*base, *unit, "ask", *at, up(*worth, *units), 0)); }
+            if *unit == self.fuel && !self.market.asks.contains_key(&(*unit, *base)) { all.push((*base, *unit, "ask", *at, up(*worth, *units), *units)); }
         }
         all.sort_by_key(|(base, unit, side, at, price, depth)| (self.text(*base).to_string(), self.text(*unit).to_string(), *side, *at, *price, *depth));
         let mut rows = Vec::new();

@@ -271,7 +271,7 @@ class Lantern(Case):
             ("carry:water:borealis:aurora", "24", ["6", "24"], "0", "300000"), ("fetch:ore:foundry", "20", ["7"], "0", "540000"),
             ("make:module:foundry", "1", ["2"], "150", "0"), ("make:steel:foundry", "10", ["20"], "3000", "0")])
         self.assertEqual([(one["item"], one["place"], one["side"], one["price"], one["depth"]) for one in policy["quotes"]], [
-            ("water", "aurora", "ask", "1500", "30"), ("water", "aurora", "bid", "1400", "20"), ("fuel", "borealis", "ask", "200", None), ("water", "borealis", "ask", "1000", "100"),
+            ("water", "aurora", "ask", "1500", "30"), ("water", "aurora", "bid", "1400", "20"), ("fuel", "borealis", "ask", "200", "10"), ("water", "borealis", "ask", "1000", "100"),
             ("water", "borealis", "bid", "900", "50"), ("ore", "foundry", "ask", "300", "100"), ("ore", "foundry", "bid", "200", "100"), ("steel", "foundry", "ask", "3400", "50"),
             ("steel", "foundry", "bid", "3000", "50")])
         self.assertIn({"id": "system-1", "parent": None, "kind": "space"}, policy["places"])
@@ -319,7 +319,7 @@ class Worlds(Case):
         own = self.home / "own.json"
         own.write_text('{"turnMs":"600000","reserve":"100","uses":[]}')
         policy = self.books(World(ORE_RUN).rows(), own=own).policy
-        self.assertEqual((policy["turnMs"], policy["reserve"], policy["uses"], len(policy["ways"])), ("600000", "100", [], 1))
+        self.assertEqual((policy["turnMs"], policy["reserve"], policy["uses"], len(policy["ways"])), ("600000", "100", [], 2))
 
 
 class Refusals(Case):

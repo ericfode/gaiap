@@ -7,7 +7,7 @@ use crate::day::OPEN;
 use crate::flow::{FOUND, Flow, Spot, pick, sum};
 use crate::pass::LENT;
 use crate::story::{Lot, Now, Story, txt};
-use crate::told::{bag, field, list, text};
+use crate::told::{Bag, bag, field, list, text};
 
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
@@ -387,6 +387,8 @@ impl Story<'_> {
                 let spot = self.spot(Kind::Goods, &name);
                 for (unit, amount) in self.inside(spot.name) { flows.push(Flow::went(unit, amount, spot, "")); self.early(spot, unit, -amount); }
             }
+            let jobs: Vec<Sym> = self.jobs.iter().filter(|row| row.1.base == place).map(|row| *row.0).collect();
+            for lot in jobs { self.stop(lot, Some(Bag::new()), &mut Vec::new()); }
             if plant.is_empty() && flows.is_empty() { continue; }
             let foe = [field(&one, "attackerName"), field(&one, "attackerId")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
             let foe = self.names.intern(&foe);

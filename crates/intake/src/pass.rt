@@ -233,6 +233,7 @@ impl Story<'_> {
             return self.put(word, "lose", NONE, party, data);
         }
         if word.starts_with("earn:") { self.served_others(); }
+        if word == "gain:mined" { self.trips.dug.extend(flows.iter().map(|flow| flow.unit)); }
         let trip = self.bears(word, total);
         let lines = self.lines(flows, into);
         let lines = J::Arr(if cash { lines.1 } else { lines.0 });

@@ -109,6 +109,8 @@ impl Story<'_> {
             more.push(("makes", J::Arr(lines)));
             if !bill.recipe.is_empty() { more.push(("recipe", s(&bill.recipe))); }
         }
+        let plant = self.names.intern(&format!("facility:{}", self.told.named(&["facility_id"])));
+        if self.lots.contains_key(&plant) { more.push(("with", s(self.text(plant)))); }
         let into: Vec<Flow> = part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, word: "", ..*flow }).collect();
         self.recipe(&expected, &part);
         self.begin(lot, PRODUCT, NONE, &into, more);
@@ -219,7 +221,7 @@ impl Story<'_> {
         self.flows.extend(back.iter().map(|flow| Flow { word: if flow.unit == cr { "collect:recovery:job" } else { FOUND }, ..*flow }));
     }
 
-    fn stop(&mut self, lot: Sym, refund: Option<Bag>, back: &mut Vec<Flow>) {
+    pub fn stop(&mut self, lot: Sym, refund: Option<Bag>, back: &mut Vec<Flow>) {
         let Some(mut job) = self.jobs.remove(&lot) else { return };
         let (spot, here) = (Spot { kind: Kind::Build, name: lot }, self.now);
         self.now.purpose = job.purpose.or(here.purpose);
