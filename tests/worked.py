@@ -605,13 +605,13 @@ def crafted():
             "Fee of the smelter": each("fees", -1), "Crafting adds": each("adds")}
 
 
-@told("`saves` answers another question")
+@told("`saves` answers make or buy")
 def make_or_buy(units, bought, made):
     row = worth()["crafts"][0]
     same([int(row["units"]), *money(row, "saves", "cost")], [units, bought - made, made])
 
 
-@told("For these plates")
+@told("Here `gets` is")
 def next_hundred(takes, before):
     opening, on_shelf = worth()["openings"][0], next(row for row in worth()["prices"] if (row["item"], row["place"]) == ("plate", "aurora"))
     same([money(opening, "first")[0] / int(opening["units"]), *money(on_shelf["gets"], "amount")], [takes, before])

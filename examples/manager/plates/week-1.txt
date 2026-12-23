@@ -11,12 +11,12 @@ WHERE THE CREDITS WENT
   1,200.00 went out: 700.00 for a hauler, 400.00 for fuel and 100.00 for fees.
 
 WHAT EACH JOB EARNED
-  400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above the usual hour
+  400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above usual
           You planned to receive 1,200.00, and so it is.
-  200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below the usual hour
+  200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below usual
   100.00  Make plates            no ships
   Goods that one job hands to the next count at what they would have cost outside.
-  A hauler usually earned 7.50 an hour. It was at work for 40 of 168 hours.
+  A hauler usually earned 7.50 an hour. All ships together were at work for 23% of their hours.
 
 DO WE CRAFT AT A LOSS?
   No. 100 plates at Foundry added 140.00: they would bring 560.00, the ore in them would have brought 320.00,

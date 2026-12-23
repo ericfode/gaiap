@@ -46,6 +46,9 @@ pub enum Act { Stop, Buy, Open, Make, Sell, Collect, Free, Move }
 @derive(Copy, Eq, std.Name, gaiap.wire.Write)
 pub enum Per { Turn, Once }
 
+@derive(Copy)
+pub struct Buyers { pub left: i64, pub took: i64 }
+
 pub struct Lever {
     pub kind: Act,
     pub name: str = "",
@@ -59,6 +62,7 @@ pub struct Lever {
     pub first: i64 = 0,
     pub crew: Vec<Crew> = [],
     pub ends: Option<gaiap.value.Ends> = .None,
+    pub buyers: Option<Buyers> = .None,
     pub uses: Vec<Used> = [],
     pub after: Vec<str> = [],
     pub shares: Vec<Shared> = [],
@@ -110,6 +114,11 @@ pub fn share(whole: i64, units: i64, of: i64) -> i64
     ensures { part => part >= 0 && (units < of || part >= whole) }
 {
     gaiap.value.wide(whole.to_u64()).grown(units.to_u64()).heaped(gaiap.value.wide((of - 1).to_u64())).down(of.to_u64()).amount() ?? std.i64.MAX
+}
+
+fn Lever.timed(move own: Lever) -> Lever {
+    if own.buyers is .Some(buyers) { if own.units > std.num.max(buyers.left / 2, buyers.took) { own.per = .Once } }
+    own
 }
 
 pub fn Lever.adds(own: Lever) -> i64 {

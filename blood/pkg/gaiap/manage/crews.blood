@@ -40,10 +40,10 @@ fn Yard.send(mut own: Yard, g: Ground, move it: Lever, errand: Errand) fails { g
     if fits > 0 {
         let ships = [Demand { kind: row.kind, ships: share(row.ships, fits, it.units) } for row in need]
         let lever = Lever { name: "${it.kind.name()} ${it.name}", units: fits, proof: near.clone(), says: errand.says(g.f.known(it.item), fits), ..it.clone() }
-        let ready = own.crewed(g, lever, ships, mut drawn)
+        let ready = own.crewed(g, lever.timed(), ships, mut drawn)
         let _ = own.push(g, ready)
     }
-    if fits < it.units && it.per == .Turn {
+    if fits < it.units && it.clone().timed().per == .Turn {
         let ships = [Demand { kind: row.kind, ships: row.ships - share(row.ships, fits, it.units) } for row in need]
         let rest = [Proof { units: it.proof[at].units - near[at].units, ms: it.proof[at].ms - near[at].ms, amount: it.proof[at].amount - near[at].amount, ..near[at].clone() } for at in 0..near.len()]
         let lever = Lever { name: "${it.kind.name()} ${it.name} with new ships", units: it.units - fits, proof: rest, says: errand.says(g.f.known(it.item), it.units - fits), ..it.clone() }
@@ -201,7 +201,7 @@ priv fn Yard.moved(mut own: Yard, g: Ground, it: Lever, need: Demand, errand: Er
     let who = if names.len().to_i64() == count && names.len() <= NAMES { listed(names) } else { some(g.f.text(kind), count) }
     let says = "take $who off ${work.title} for ${long(ms / count)}${if count > 1 { " each" } else { "" }}, which ${if earned < 0 { "lost" } else { "earned" }} ${size(earned)} there, and ${errand.says(g.f.known(it.item), fits)}"
     let crew: Vec<Crew> = [Crew { kind, ships: count, from: [Loan { job: work.id, ships: count }] }]
-    let lever = Lever { kind: .Move, name: "move ${g.f.text(work.id)} to ${it.kind.name()} ${it.name}", says, job: .Some(work.id), units: fits, proof, once: .Some(0), crew, uses, first: std.num.max(first, 0), ..it.clone() }
+    let lever = Lever { kind: .Move, name: "move ${g.f.text(work.id)} to ${it.kind.name()} ${it.name}", says, job: .Some(work.id), units: fits, proof, once: .Some(0), crew, uses, first: std.num.max(first, 0), ..it.clone() }.timed()
     lever.says.push(".${bought_for(g.f, lever)}")
     if !goods.is_empty() && goods.len() <= NAMES { lever.says.push(" Also buy the ${listed(goods)} that $who no longer bring${if count == 1 { "s" } else { "" }}.") }
     let ready = finished(g, lever)

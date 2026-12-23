@@ -12,7 +12,7 @@ WHERE THE CREDITS WENT
 
 WHAT EACH JOB EARNED
   400.00  Mine ore  1 hauler  2.50 an hour
-  A hauler usually earned 2.50 an hour. It was at work for 160 of 168 hours.
+  A hauler usually earned 2.50 an hour. It was at work for 95% of its hours.
 
 WHAT STANDS IDLE
   Nothing. Every ship had some work.

@@ -150,7 +150,7 @@ fn stock(f: Facts, prices: gaiap.value.Prices, brings: Map<gaiap.Spot, Brings>, 
 priv fn stocked(f: Facts, prices: gaiap.value.Prices, brings: Option<Brings>, pile: Pile) -> Stocked fails { gaiap.Refused } {
     let Pile { spot, shelf, .. } = pile
     let gets = prices.gets(f.text(spot.item), f.text(spot.place), shelf.units)?
-    let own = brings ?? Brings { amount: .None, from: [] }
+    let own = brings ?? Brings { amount: .None, gets: 0, from: [] }
     Stocked {
         spot,
         units: shelf.units,

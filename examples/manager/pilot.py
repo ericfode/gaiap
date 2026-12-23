@@ -58,7 +58,7 @@ def policy(**words):
         "purposes": [purpose("mine", "Mine ore")],
         "places": [{"id": name, "parent": None, "kind": kind} for name, kind in (("aurora", "station"), ("foundry", "refinery"), ("treasury", "account"))],
         "parties": [{"id": "pilot-1", "kind": "member"}, {"id": "yard", "kind": "autonomous"}], "uses": [],
-        "quotes": [quote("fuel", "ask", "foundry", 5, 1000), quote("plate", "ask", "foundry", 6, 200), quote("ore", "sold", "foundry", 2, 600), quote("plate", "bid", "aurora", 12, 60)],
+        "quotes": [quote("fuel", "ask", "foundry", 5, 1000), quote("plate", "ask", "foundry", 6, 200), quote("ore", "sold", "foundry", 2, 600), quote("plate", "bid", "aurora", 12, 60), quote("plate", "sold", "aurora", 12, 60)],
         "ways": [way("carry-plates", ("plate", "aurora", 30), ("plate", "foundry", 30), ("fuel", "foundry", 16), ship="hauler", hours=TIME)], **words}
 
 

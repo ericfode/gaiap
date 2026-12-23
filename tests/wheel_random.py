@@ -124,7 +124,7 @@ class Story(Case):
             case 3:
                 facts.out += self.cost("shared", 7, "distributed", amount)
             case 4:
-                facts.once -= self.cost("fine", 7, "penalty", amount)
+                facts.costs += self.cost("fine", 7, "penalty", amount)
             case 5 if self.cash >= amount:
                 self.moved(-amount)
                 self.tell(f"robbed-{self.week}", self.at(7), "lose", {"cash": taken(self, amount // CR), "cause": "theft"}, purpose=TRADE)

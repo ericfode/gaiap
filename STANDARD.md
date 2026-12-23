@@ -126,7 +126,7 @@ flowchart LR
 
 A job is whatever you send ships or credits to.
 
-**405 · A job earns what it received, less what it cost and lost. Goods it hands to another job are priced beside the books, at what the taker would have paid outside.** Without such a price they count at what they bring, else at cost, and the page says which. One job gains what the other pays, so the sum stays the faction's result.
+**405 · A job earns what it received, less what it cost and lost. Goods it hands to another job are priced beside the books, at what the taker would have paid outside.** Without such a price they count at what they bring, else at cost, and the page says which. What the taker still has counts at cost. One job gains what the other pays, so the sum stays the faction's result.
 
 | Week 1 | In the books | Handed over | Together | Ship hours | Per hour | Above usual |
 |---|---:|---:|---:|---:|---:|---:|
@@ -137,7 +137,7 @@ A job is whatever you send ships or credits to.
 
 In the books only the last job earns, because only it meets a buyer. With ore at 2.00 and plates at 6.00 you see who did the work.
 
-**Usual** is what a kind of ship made per hour at work in the period, all jobs together: (200 + 400) ÷ 80 = 7.50. Above usual is the result less usual × hours.
+**Usual** is what a kind of ship made per hour at work in the period, all jobs together: (200 + 400) ÷ 80 = 7.50. A reward that comes only once stays out. Above usual is the result less usual × hours.
 
 Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.
 
@@ -159,9 +159,9 @@ Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.
 | Fee of the smelter | −100 | −100 |
 | **Crafting adds** | **+140** | **−20** |
 
-`saves` answers another question, make or buy: 100 plates cost 600 to buy and 300 to make.
+`saves` answers make or buy: 100 plates cost 600 to buy and 300 to make.
 
-**Do:** Below zero, sell the parts as they are. Above zero, make as many as buyers take. For your own use, look at `saves`. The books show no profit at making. It comes with the sale (301).
+**Do:** Below zero, sell the parts. Above zero, make as many as buyers take. For your own use, look at `saves`. Profit comes with the sale, not at making (301).
 
 ### What lies where, and what is it worth? · `stock`
 
@@ -182,7 +182,7 @@ Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.
 
 Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 while your ships have better work. A price that nobody knows stays empty, and what depends on it is `unknown`.
 
-**Do:** The page says for how many days each shelf lasts, and since when nothing moved. Order what runs out before the next trip lands. Sell what nobody uses and somebody buys.
+**Do:** The page says for how many days each shelf lasts, and since when nothing moved. Order what runs out before the next trip. Sell what nobody uses and somebody buys.
 
 ### What is idle? · `stuck`
 
@@ -205,7 +205,7 @@ Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 wh
 
 | Lever | You | It adds |
 |---|---|---|
-| `open` | Serve a buyer whom nobody serves yet | (bid − `gets`) × units, each turn |
+| `open` | Serve a buyer whom nobody serves yet | (bid − `gets`) × units, each turn, or once if that fills the bid for good |
 | `move` | Send ships from the job furthest below usual to an opening | The opening less what the old job loses, each turn |
 | `stop` | End a job or a recipe that costs more than it brings | Only what really vanishes with it, each turn |
 | `make`, `buy` | Make what you buy, or buy what you make | The difference of the two prices × units, each turn |
@@ -220,13 +220,13 @@ After week 1 Vega still wants 100 plates a week:
 | `open`: the new hauler carries plates from bought ore | (12.00 − 7.00) × 100 = +500 | Ore 400 + fee 100 + fuel 200 = 700, until the plates are sold | When Vega has 200 a week |
 | `move`: the hauler that mines carries them instead | 500 − 200 = +300 | The same 700, and 200 for ore that nobody mines now | The same |
 
-For these plates `gets` is 7.00 and not 5.00: the hauler that mines has no more trips, so their ore is bought.
+Here `gets` is 7.00, not 5.00: the hauler that mines is full, so their ore is bought.
 
 **404 · A bid above `full` is a better use of a ship than the average one. A ship without work takes any bid above `gets`.** Vega pays 12.00 for plates that take 10.00 with ship hours.
 
-**401 · Nothing serves two uses at a time: no credit, good, ship or bid.** Both levers need the same 100 plates of Vega's bid, so they name each other, and a plan takes one. If several places want one bid, the order of the plan decides, else they share it by quantity.
+**401 · Nothing serves two uses at a time: no credit, good, ship or bid.** Both levers need the same 100 plates of Vega's bid, so a plan takes one. If several places want one bid, the order of the plan decides, else they share it by quantity.
 
-**Do:** Start at the top, as far as ships and credits reach. What comes back with the next sale may come from the reserve. It is there for that.
+**Do:** Start at the top, as far as ships and credits go. The reserve may lend what the next sale brings back.
 
 ### Does it grow by itself? · `wheel`
 
@@ -347,7 +347,7 @@ Vega takes 100 plates. The books say so in one entry with three moves:
 | Missions, freight, fares, repairs, rent | Services | Yes |
 | Interest on what you lent | Income of its own line | Yes |
 | Gifts and public support | Support | No |
-| Starter credits of the game | Grants | No |
+| Starter credits, a reward that a pilot gets only once | Grants | No |
 | Insurance, damages | Recoveries | No |
 | A ship sold for more than it cost | Gains | No |
 | Members and owners who pay in | Contributions, not revenue | |
@@ -417,7 +417,7 @@ Pilot time costs nothing. Hours are counted, not paid.
 | **312** | **What owners and members put in is a contribution, never revenue. What others give is support, and does not repeat.** What you give away leaves at its cost | 100 from `pilot-1`: a contribution. 100 from Kestrel: support |
 | **313** | **What you pay ahead for a berth, a permit or a cover becomes a cost at its end, or evenly by time if the contract says so.** What others can take away any day is a cost at once | A berth for 30 days at 60 cr, by the day: a cost of 2 a day |
 | **314** | **Rent, upkeep and pay count when their cycle ends,** paid or not | A rent of 70 for a week, paid on day 9: a cost of day 7 |
-| **315** | **A fine counts as far as it is really taken.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
+| **315** | **A fine counts as far as it is really taken, and it can come again.** Seized goods are lost | The police want 50 and take 20: a cost of 20 |
 | **316** | **A promise is no debt until the other side has done its part, and it is never hidden.** List it with the worst it can cost | A package of Kestrel is on board, and losing it costs 300: no debt, and 300 on the list |
 | **317** | **What moves between your own purses, shelves and ships earns nothing.** Sales to allies are real sales, and a note says how much they bring | `pilot-2` hands 10 plates to `pilot-1`: no sale |
 
@@ -724,7 +724,7 @@ An account may add detail after a colon, such as `expense:fee:smelter`. `equity:
 | `revenue:service` | Services, missions | `expense:fuel` | Fuel |
 | `revenue:interest` | Interest | `expense:supplies` | Ammunition, food, parts |
 | `revenue:support` | Gifts, public support | `expense:upkeep` | Repairs, rent, upkeep |
-| `revenue:grant` | Starter credits | `expense:labor` | Pay |
+| `revenue:grant` | Starter credits, rewards paid once | `expense:labor` | Pay |
 | `revenue:recovery` | Insurance, damages | `expense:fee` | Fees, tolls |
 | `revenue:gain` | Ships sold above cost | `expense:freight` | Carriers |
 | | | `expense:premium` | Insurance |

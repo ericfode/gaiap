@@ -47,6 +47,12 @@ fn Ground.dear(own: Ground, kind: str) -> Option<i64> {
     least
 }
 
+priv fn Ground.took(own: Ground, spot: gaiap.Spot) -> i64 {
+    let all = own.f.sold.lookup(spot) ?? 0
+    for quote in own.f.p().quotes { if quote.side == .Sold && own.f.spot(quote.item, quote.place) == spot { all = all.saturating_add(quote.depth ?? 0) } }
+    all
+}
+
 priv fn craft_name(row: gaiap.value.Craft) -> str {
     let name = "${row.item} ${row.place} ${row.job ?? "shared"}"
     if row.recipe is .Some(recipe) { name.push(" $recipe") }
@@ -158,9 +164,10 @@ priv fn Yard.stop(mut own: Yard, g: Ground) fails { gaiap.Refused } {
         if !is_sinking(g.f, work) { continue }
         let unsold: i64 = 0
         for row in work.took {
+            let used = row.parcel.parted()?
             let brought: i64 = 0
-            for step in paid(g.prices, g.f.text(row.parcel.spot.item), g.f.text(row.parcel.spot.place), row.parcel.units)? { brought += step.amount }
-            unsold += row.parcel.price - std.num.min(brought, row.parcel.price)
+            for step in paid(g.prices, g.f.text(row.parcel.spot.item), g.f.text(row.parcel.spot.place), used.units)? { brought += step.amount }
+            unsold += used.cost - std.num.min(brought, used.cost)
         }
         let proof = own.paced([
             line_of(.Spent, work.spent - work.kept()),
@@ -247,7 +254,8 @@ priv fn Yard.open(mut own: Yard, g: Ground) fails { gaiap.Refused } {
         let spot = g.f.spot(row.item, row.place)
         let proof: Vec<Proof> = [good_line(.From(.Bid), spot, row.units, row.price * row.units)]
         proof.append_move(chain(g.f, row.chain))
-        let lever = Lever { kind: .Open, per: .Turn, name: "${row.item} ${row.place} at $price", item: .Some(spot.item), place: .Some(spot.place), units: row.units, ends: .Some(row.ends.clone()), proof }
+        let buyers = Buyers { left: row.left, took: own.pace(g.took(spot)) }
+        let lever = Lever { kind: .Open, per: .Turn, name: "${row.item} ${row.place} at $price", item: .Some(spot.item), place: .Some(spot.place), units: row.units, ends: .Some(row.ends.clone()), buyers: .Some(buyers), proof }
         own.send(g, lever, Errand { before: "sell", more: true, after: "${at(row.place)} for $price each" })?
     }
 }

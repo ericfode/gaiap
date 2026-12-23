@@ -41,7 +41,7 @@ struct Purse { start: i64, received: i64, paid: i64, unexplained: i64, end: i64,
 struct Wealth { start: i64, net_income: i64, contributions: i64, unexplained: i64, end: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Shelved { cost: i64, brings: Option<i64>, unknown: i64 }
+struct Shelved { cost: i64, brings: Option<i64>, gets: i64, unknown: i64 }
 
 @derive(gaiap.wire.Write)
 struct Went { credits: Streams, goods: Vec<Course> }
@@ -118,7 +118,7 @@ fn outcome(f: Facts, shelves: Shelves) -> Outcome {
         assets: f.summary.assets,
         liabilities: f.summary.liabilities,
         equity: Wealth { start: f.equity.start, net_income: f.income, contributions: f.owners, unexplained: f.equity.unexplained, end: f.equity.end },
-        stock: Shelved { cost: shelves.cost, brings: shelves.brings, unknown: shelves.unknown },
+        stock: Shelved { cost: shelves.cost, brings: shelves.brings, gets: shelves.gets, unknown: shelves.unknown },
     }
 }
 

@@ -55,10 +55,10 @@ pub fn report(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, a
     let seen = if places.is_empty() { j.clone() } else { docked(j, berths, .None)? }
     let prices = gaiap.value.prices(seen, p)?
     let f = facts(j, seen, p, berths)?
-    let jobs = jobs_read(f, prices)?
+    let crafts = crafts_read(f, seen, prices)?
+    let jobs = jobs_read(f, prices, crafts)?
     let brings = brings(f, prices)?
     let idle = idle_read(f, prices, jobs)?
-    let crafts = crafts_read(f, seen, prices)?
     let sailed = if places.is_empty() { j } else { docked(j, berths, .Some(p.clone()))? }
     let wheel = gaiap.wheel.read(sailed, p)?.wheel(p)?
     let levers = levers_read(f, seen, prices, jobs, idle, crafts, wheel)?

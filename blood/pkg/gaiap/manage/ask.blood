@@ -56,7 +56,7 @@ priv fn asked(f: Facts, row: gaiap.close.Question) -> Ask {
 priv fn doubts(f: Facts, jobs: Jobs, levers: Levers, brings: Map<gaiap.Spot, Brings>) -> Map<gaiap.Spot, Doubt> {
     let out: Map<gaiap.Spot, Doubt> = Map.new()
     for (spot, shelf) in f.shelves.entries() {
-        let own = brings.lookup(spot) ?? Brings { amount: .None, from: [] }
+        let own = brings.lookup(spot) ?? Brings { amount: .None, gets: 0, from: [] }
         if shelf.cost == 0 || own.amount.is_some() { continue }
         out.insert(spot, Doubt { cost: shelf.cost, what: "price for ${one(f.text(spot.item))}", rest: " The ${units(shelf.units)} there cost ${credits(shelf.cost)}." })
     }

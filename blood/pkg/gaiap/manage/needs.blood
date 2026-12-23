@@ -30,7 +30,7 @@ priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaia
                     let .Some(spot) = spot else { continue }
                     let at = out.ensure(spot, Traffic {})
                     let rows = out.values_view_mut()
-                    if amount < 0 { rows[at].left = true } else { rows[at].came += amount }
+                    if amount < 0 { rows[at].left = true } else if inside || !opens { rows[at].came += amount }
                     if inside && !opens {
                         rows[at].net += amount
                         if lost { rows[at].lost += amount }

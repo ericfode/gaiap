@@ -222,7 +222,8 @@ class Large(unittest.TestCase):
         hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
         self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
         self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
-        self.assertEqual(own["levers"]["plan"]["netIncome"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 4_800 * 925 - 160 * 18_000 + 300_000))
+        self.assertEqual(own["levers"]["plan"]["netIncome"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 300_000))
+        self.assertEqual([(lever["name"], lever["per"], lever["adds"]) for lever in own["levers"]["rows"] if lever["name"].startswith("open fare")], [("open fare borealis at 9.25", "once", str(4_800 * 925 - 160 * 18_000))])
 
 
 class Small(unittest.TestCase):
@@ -269,6 +270,49 @@ class Small(unittest.TestCase):
                 self.assertEqual([int(own[name]) for name in ("received", "spent", "lost", "kept", "result")], [amount * CR for amount in (received, spent, lost, kept, result)])
                 self.assertEqual((own["goals"][0]["each"], whole["result"]["netIncome"], whole["result"]["equity"]["contributions"], len(whole["stuck"]["ships"]["rows"])), (str(each * CR), str(result * CR), str(-30 * CR), int(not price)))
                 self.assertRegex(brief(books), rf"(?s)\nNet income is {result}\.00 this week: .*{f'{price}.00 came in for sold equipment' if price else 'Nothing came in'}\.")
+
+    def test_goods_that_a_job_still_holds_count_at_their_cost(self):
+        for sold, held, price, shared, trade in ((0, 100, 50, 0, 0), (40, 60, 230, 180, 20), (100, 0, 500, 450, 50)):
+            with self.subTest(sold=sold):
+                events = [event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("plate", 100, 50 * CR, place="foundry")]}),
+                          event("go", 9, "begin", {"as": "run", "goods": [good("plate", 100)], "from": {"place": "foundry"}}, purpose="mine", actor="pilot-1", lot="trip-1", place="foundry"),
+                          event("land", 12, "yield", {"how": "landed", "goods": [good("plate", 100)], "to": {"place": "aurora"}, "final": True}, purpose="mine", actor="pilot-1", lot="trip-1", place="aurora")]
+                events += [event("sale", 13, "sell", {"goods": [good("plate", sold, sold * 550)], "by": [cash()], "from": {"place": "aurora"}}, purpose="mine", actor="pilot-1", place="aurora", party="vega")] if sold else []
+                own = page(booked("held", events, pilot.policy(quotes=[quote("plate", "ask", "foundry", 5, 900)])))
+                self.assertEqual([(hand["units"], hand["held"], hand["cost"], hand["price"], hand["source"]) for hand in job(own, "mine")["took"]["rows"]], [("100", str(held), "5000", str(price * CR), "outside")])
+                self.assertEqual((job(own, "mine")["result"], job(own, "shared")["result"] if shared else "0", own["result"]["netIncome"]), (str(trade * CR), str(shared * CR), str((shared + trade) * CR)))
+
+    def test_a_reward_that_comes_only_once_is_named_and_stays_out_of_the_usual_hour(self):
+        fly = lambda name, hour, *what: event(name, hour, "earn", {"services": [line(*what)], "by": [cash()]}, purpose="mine", actor="pilot-1", party="travellers", place="aurora")
+        events = [event("start", 0, "open", {"balances": [cash(100 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}), fly("fares", 5, "fares", 80 * CR), fly("story", 6, "grant:mission", 400 * CR),
+                  event("hours", 12, "work", {"time": [{"as": "work", "amount": str(10 * HOUR), "lot": pilot.SHIP}]}, purpose="mine", actor="pilot-1")]
+        books = booked("once", events, pilot.policy())
+        whole, text = page(books), " ".join(brief(books).split())
+        own = job(whole, "mine")
+        self.assertEqual([own[name] for name in ("received", "once", "result", "perHour", "usual", "above")], [str(amount * CR) for amount in (480, 400, 480, 48, 8, 400)])
+        self.assertEqual([whole["result"][name] for name in ("netIncome", "repeats", "once")], [str(amount * CR) for amount in (480, 80, 400)])
+        for part in ("Without 400.00 that will not come again, it would be 80.00.", "That counts 400.00 that comes only once.", "A hauler usually earned 8.00 an hour. It was at work for 6% of its hours."):
+            self.assertIn(part, text)
+
+    def test_many_jobs_are_told_as_lines_of_work(self):
+        jobs = [purpose("mines", "Mines"), *(purpose(f"mine-{n}", f"Mine {n}", parent="mines") for n in range(1, 15)), purpose("hall", "Hall", "support")]
+        spent = lambda name, amount: event(f"pay-{name}", 5, "spend", {"by": [cash(amount * CR)], "into": [line("fee")]}, purpose=name, actor="pilot-1", place="aurora", party="yard")
+        events = [event("start", 0, "open", {"balances": [cash(9_000 * CR)]}), spent("hall", 7), *(spent(f"mine-{n}", n) for n in range(1, 15))]
+        books = booked("lines", events, pilot.policy(purposes=jobs))
+        own, text = page(books), brief(books)
+        self.assertEqual((job(own, "mines")["whole"]["jobs"], job(own, "mines")["whole"]["result"], job(own, "hall")["reason"]), ("15", str(-105 * CR), "no-plan"))
+        self.assertIn("WHAT EACH LINE OF WORK EARNED\n    -7.00  Hall            no ships\n  -105.00  Mines, 14 jobs  no ships\n  The worst: Mine 14 (-14.00), Mine 13 (-13.00) and Mine 12 (-12.00).", text)
+
+    def test_stock_without_a_buyer_is_told_apart(self):
+        events = [event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("plate", 100, 50 * CR, place="aurora")]})]
+        for quotes, brings, gets, unknown, says in (
+            ([quote("plate", "bid", "aurora", 2, 100)], 200, 0, 0, "Buyers would pay 200.00 for it, going by open bids."),
+            ([quote("plate", "bid", "aurora", 2, 40), quote("plate", "ask", "aurora", 1, 900)], 140, 60, 0, "Buyers would pay 80.00 for a part of it, going by open bids. The rest has no known buyer. It would take 60.00 to get it again."),
+            ([quote("plate", "ask", "aurora", 3, 900)], 300, 300, 0, "It has no known buyer. It would take 300.00 to get it again."), ([], None, 0, 50, "Nobody knows what it would bring.")):
+            with self.subTest(says=says):
+                books = booked("buyers", events, pilot.policy(quotes=quotes))
+                self.assertEqual(page(books)["result"]["stock"], {"cost": "5000", "brings": brings and str(brings * CR), "gets": str(gets * CR), "unknown": str(unknown * CR)})
+                self.assertIn(f"Your stock cost 50.00. {says}", " ".join(brief(books).split()))
 
     def test_goods_between_two_jobs_say_what_they_count_at(self):
         events = [event("start", 0, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")]}),
@@ -535,7 +579,7 @@ class Pages(unittest.TestCase):
 
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
-        noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
+        noticed = dict.fromkeys(("cost", "books", "lost", "craft", "once", "held", "inside"), 0)
         for seed in (*range(120), 514, 2263, 2865, 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)

@@ -37,17 +37,17 @@ Cash is 240,000.00, 34,510.40 more than at the start. 120,000.00 is free above y
 Assets are 5,904,600.00 at cost, liabilities 0.00. Equity is 5,904,600.00, 34,510.40 more than at the start.
 
 WHAT EACH JOB EARNED
-   84,082.35  Exchange   65 haulers     7.97 an hour, 0.94 above the usual hour
+   84,082.35  Exchange   65 haulers     7.97 an hour, 0.94 above usual
               That counts 12,450.00 for 1 lost hauler.
-   21,306.15  Freight    52 freighters  2.50 an hour, 5.85 above the usual hour
+   21,306.15  Freight    52 freighters  2.50 an hour, 5.85 above usual
    12,676.60  Guests     38 liners      2.23 an hour
    10,478.65  Salvage    22 cutters     2.98 an hour
    10,227.35  Deep ice   30 drillers    2.99 an hour
-   -3,000.00  Vega       6 haulers      -3.03 an hour, 10.06 below the usual hour
+   -3,000.00  Vega       6 haulers      -3.03 an hour, 10.06 below usual
   -24,900.00  Guard      29 corvettes   -5.44 an hour
               Trips escorted: 212, at a cost of 117.45 each. The goal was 200.
               That counts 24,900.00 for 1 lost corvette.
-  -75,142.25  Outer run  48 freighters  -9.97 an hour, 6.61 below the usual hour
+  -75,142.25  Outer run  48 freighters  -9.97 an hour, 6.61 below usual
               That counts 49,800.00 for 2 lost freighters.
 
 DO WE CRAFT AT A LOSS?
@@ -60,11 +60,11 @@ WHAT TO DO NEXT
      46 freighters.
   2. +21,120.00 a week: sell 7,200 more plates at Aurora for 9.10 each. Buy 14,400 ore at Quarry for it. Send
      24 idle haulers. It needs 44,400.00 for goods and fees first, and ends when the bid is filled.
-  3. +15,600.00 a week: sell 4,800 more fares at Borealis for 9.25 each. Take 40 freighters from Outer run
-     once you stop it. It needs 28,800.00 for goods and fees first, and ends when the bid is filled.
+  3. +15,600.00 once: sell 4,800 more fares at Borealis for 9.25 each. Take 40 freighters from Outer run once
+     you stop it. It needs 28,800.00 for goods and fees first.
   4. +3,000.00 a week: stop Vega. It lost 3,000.00. That frees 6 haulers.
-  Do 1, 2, 3 and 4. Together: +114,862.25 a week. This week would have ended at 150,591.10 instead of
-  35,728.85.
+  Do 1, 2, 3 and 4. Together: +99,262.25 a week and +15,600.00 once. This week would have ended at 134,991.10
+  instead of 35,728.85.
 
 DOES IT GROW BY ITSELF?
   Nobody can say yet: this is the first week. 35,728.85 was left over.

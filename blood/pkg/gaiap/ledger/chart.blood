@@ -150,7 +150,7 @@ pub const CHART: [Class; 88] = [
     Class { element: .Expense, line: .Uncollectible, activity: .Operating, repeats: true, takes: "pilqaw" },
     Class { element: .Expense, line: .FinanceCost, activity: .Operating, repeats: true, takes: "lqw" },
     Class { element: .Expense, line: .Tax, activity: .Operating, repeats: true, takes: "pilqaw" },
-    Class { element: .Expense, line: .Penalties, activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { element: .Expense, line: .Penalties, activity: .Operating, repeats: true, takes: "pilqaw" },
     Class { element: .Expense, line: .AidGiven, activity: .Operating, repeats: true, takes: "pilqaw" },
     Class { element: .Expense, line: .OtherCosts, activity: .Operating, repeats: true, takes: "pilqaw" },
     Class { element: .Held, line: .Free, activity: .Internal, repeats: true, takes: "pl" },
