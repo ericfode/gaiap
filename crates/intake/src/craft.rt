@@ -12,6 +12,7 @@ pub struct Job {
     pub purpose: Sym,
     pub makes: BTreeMap<Sym, i128>,
     homes: Vec<Flow>,
+    since: i64,
     started: bool,
 }
 
@@ -111,7 +112,7 @@ impl Story<'_> {
         let into: Vec<Flow> = part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, word: "", ..*flow }).collect();
         self.recipe(&expected, &part);
         self.begin(lot, PRODUCT, NONE, &into, more);
-        self.jobs.insert(lot, Job { pilot: self.now.actor, base: self.now.place, purpose: self.now.purpose, makes: expected, homes: part, started: false });
+        self.jobs.insert(lot, Job { pilot: self.now.actor, base: self.now.place, purpose: self.now.purpose, makes: expected, homes: part, since: self.now.at, started: false });
     }
 
     fn recipe(&mut self, makes: &BTreeMap<Sym, i128>, part: &[Flow]) {
@@ -153,10 +154,10 @@ impl Story<'_> {
         let mut got = got;
         let named: BTreeSet<Sym> = got.iter().map(|flow| flow.job).chain(ended.iter().copied()).collect();
         let (now, own) = (self.now, self.names.intern(&format!("job:{}", self.names.text(self.now.id))));
-        let mut lots: Vec<(bool, bool, bool, Sym)> = self.jobs.iter().map(|(lot, job)| (*lot != own, job.pilot != now.actor, job.base != now.place, *lot)).collect();
-        lots.retain(|row| named.contains(&row.3) || !row.1 || !row.2);
+        let mut lots: Vec<(bool, bool, bool, i64, Sym)> = self.jobs.iter().map(|(lot, job)| (*lot != own, job.pilot != now.actor, job.base != now.place, job.since, *lot)).collect();
+        lots.retain(|row| named.contains(&row.4) || !row.1 || !row.2);
         lots.sort();
-        for (_, _, _, lot) in lots {
+        for (_, _, _, _, lot) in lots {
             let Some(job) = self.jobs.get_mut(&lot) else { continue };
             let mut goods = pick(&mut got, |flow| flow.job == lot);
             for (unit, left) in job.makes.iter_mut() {
@@ -211,8 +212,8 @@ impl Story<'_> {
         if all.len() < 2 { all = vec![(self.told.named(&["job_id"]), all.pop().and_then(|one| one.1))]; }
         for (name, refund) in all {
             let lot = self.names.intern(&format!("job:{name}"));
-            let same = |lot: &Sym| !back.is_empty() && back.iter().all(|flow| self.has(*lot, flow.unit) == flow.amount);
-            let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.keys().copied().find(same).unwrap_or(NONE) };
+            let same = |lot: Sym| !back.is_empty() && back.iter().all(|flow| self.has(lot, flow.unit) == flow.amount);
+            let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.iter().filter(|row| same(*row.0)).map(|(lot, job)| (job.since, *lot)).min().map(|oldest| oldest.1).unwrap_or(NONE) };
             self.stop(lot, refund, &mut back);
         }
         self.flows.extend(back.iter().map(|flow| Flow { word: if flow.unit == cr { "collect:recovery:job" } else { FOUND }, ..*flow }));

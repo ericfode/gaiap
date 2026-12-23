@@ -844,19 +844,23 @@ had 100000 cr treasury, 100 ore shelf
   4 steel revenue:crafting_output > shelf
 = 60 open goods(steel 4 aurora ?) basis(estimated)
 ? 60 aurora: a job delivered, and nobody saw it begin: 4 steel
-== a ship is built from materials and credits
+== a ship is built from materials, and another from credits
 had 100000 cr wallet, 5 steel hold
 60 spacemolt_ship/commission_ship {"commission_id":"c1","materials_supplied":[{"item_id":"steel","quantity":5}]}
-  15000 cr wallet > asset:ship_commission
 70 read
   5 steel hold > nobody
+80 spacemolt_ship/commission_ship {"commission_id":"c2"}
+  15000 cr wallet > asset:ship_commission
 600 observed
-  hears ship_commission_complete {"commissionId":"c1","shipId":"s9","shipClass":"hauler","baseId":"aurora"}
+  hears ship_commission_complete {"commissionId":"c1","shipId":"s8","shipClass":"scout","baseId":"aurora"}
+  hears ship_commission_complete {"commissionId":"c2","shipId":"s9","shipClass":"hauler","baseId":"aurora"}
 660 spacemolt_ship/sell_ship_to_order {"ship_id":"s9"}
   20000 cr revenue:market_sale > wallet
-= 60 begin commission:c1 as(build) goods(steel 5 hold:pilot-1) cash(wallet:pilot-1 15000) seen(postgres:1, postgres:2, 70)
-= 600 spend by(escrow commission:c1 15000) into(commission:c1)
-= 600 yield commission:c1 plant(ship:s9 hauler) final(yes) used(steel 5 commission:c1)
+= 60 begin commission:c1 as(build) goods(steel 5 hold:pilot-1) seen(postgres:1, postgres:2, 70)
+= 80 begin commission:c2 as(build) cash(wallet:pilot-1 15000)
+= 600 yield commission:c1 plant(ship:s8 scout) final(yes) used(steel 5 commission:c1)
+= 600 spend by(escrow commission:c2 15000) into(commission:c2)
+= 600 yield commission:c2 plant(ship:s9 hauler) final(yes)
 = 660 sell plant(ship:s9) by(cash wallet:pilot-1 20000)
 apart commission cr -15000
 == a cancelled commission gives back a part, and the rest was wasted
@@ -958,7 +962,7 @@ had 20 ore shelf
 = 600 yield job:j1 used(ore 8 job:j1) goods(steel 2 aurora) left(6)
 = 630 yield job:j1 goods(steel 2 aurora, steel 2 locker:aurora:pilot-1) left(2)
 = 660 yield job:j1 goods(steel 2 aurora) final(yes)
-== goods without the name of a job come from the pilot's own
+== goods without the name of a job come from the pilot's own, the oldest first
 had 30 ore shelf
 60 pilot-2 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"plate","quantity":2}]}
   8 ore shelf > stock:craft_wip:aurora
@@ -966,18 +970,25 @@ had 30 ore shelf
   6 ore shelf:aurora > stock:craft_wip:aurora
 120 spacemolt/craft @borealis {"job_id":"j3","escrowed":{"inputs":[{"item_id":"ore","quantity":7}]},"produces":[{"item_id":"steel","quantity":2}]}
   7 ore shelf:aurora > stock:craft_wip:aurora
+150 spacemolt/craft @borealis {"job_id":"j4","escrowed":{"inputs":[{"item_id":"ore","quantity":5}]},"produces":[{"item_id":"steel","quantity":2}]}
+  5 ore shelf:aurora > stock:craft_wip:aurora
 600 observed
-  hears crafting_update {"storage":"faction","outputs":[{"itemId":"plate","quantity":2},{"itemId":"steel","quantity":3}]}
-  2 plate revenue:crafting_output > shelf
+  hears crafting_update {"storage":"faction","outputs":[{"itemId":"plate","quantity":3},{"itemId":"steel","quantity":3}]}
+  3 plate revenue:crafting_output > shelf
   3 steel revenue:crafting_output > shelf
+700 observed
+  in postgres:N#job:0:j4
+  5 ore stock:craft_wip:aurora > expense:craft_input
 apart job ore -15
 = 60 pilot-2 begin job:j1 as(job) goods(ore 8 aurora) makes(plate 2)
 = 90 @borealis pilot-3 begin job:j2 as(job) goods(ore 6 aurora) makes(steel 2)
 = 120 @borealis begin job:j3 as(job) goods(ore 7 aurora) makes(steel 2)
+= 150 @borealis begin job:j4 as(job) goods(ore 5 aurora) makes(steel 2)
 = 600 @borealis yield job:j3 used(ore 7 job:j3) goods(steel 2 aurora) final(yes)
+= 600 @borealis yield job:j4 used(ore 5 job:j4) goods(steel 1 aurora) left(1)
 = 600 yield job:j1 used(ore 8 job:j1) goods(plate 2 aurora) final(yes)
-= 600 open goods(steel 1 aurora ?) basis(estimated)
-? 600 aurora: a job delivered, and nobody saw it begin: 1 steel
+= 600 open goods(plate 1 aurora ?) basis(estimated)
+? 600 aurora: a job delivered, and nobody saw it begin: 1 plate
 == a message names the second of two jobs, of another pilot at another station
 had 30 ore shelf
 60 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
@@ -1007,8 +1018,8 @@ apart job ore 8
 = 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
 = 60 begin job:j2 as(job) goods(ore 4 hold:pilot-1) makes(plate 1)
 = 120 begin job:postgres:2 as(job) goods(ore 9 hold:pilot-1) makes(steel 2)
-= 120 yield job:j2 used(ore 4 job:j2) goods(plate 1 hold:pilot-1) final(yes)
 = 120 yield job:postgres:2 used(ore 9 job:postgres:2) goods(steel 2 hold:pilot-1) final(yes)
+= 120 yield job:j2 used(ore 4 job:j2) goods(plate 1 hold:pilot-1) final(yes)
 == a craft is cancelled by the command that begins one, and the arguments name the job
 had 10 ore hold, 9 ore locker
 60 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":14}]},"produces":[{"item_id":"steel","quantity":2}]}
@@ -1078,43 +1089,40 @@ had 30 ore hold
 apart job ore 8
 = 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
 = 120 gap how(found) goods(ore 5 hold:pilot-1)
-== a job that is cancelled after its first part wastes the rest
+== of two jobs that are cancelled after their first part one wastes the rest of its cost, and the parts of the other carry it
 had 30 ore hold
-60 spacemolt/craft {"job_id":"j1","runs":2,"escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":1}]}
-  8 ore hold > expense:craft_input
+60 spacemolt/craft {"results":[{"job_id":"j1","runs":2,"escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":1}]},{"job_id":"j2","runs":2,"escrowed":{"inputs":[{"item_id":"ore","quantity":6}]},"produces":[{"item_id":"plate","quantity":1}]}]}
+  14 ore hold > expense:craft_input
 90 observed
   hears crafting_update {"jobId":"j1","storage":"storage","completed":false,"outputs":[{"itemId":"steel","quantity":1}]}
-120 spacemolt_facility/job_cancel {"job_id":"j1","refunded":{"inputs":[]}}
+  hears crafting_update {"jobId":"j2","storage":"storage","completed":false,"outputs":[{"itemId":"plate","quantity":1}]}
+120 spacemolt_facility/job_cancel {"results":[{"job_id":"j1","refunded":{"inputs":[]}},{"job_id":"j2","refunded":{"inputs":[{"item_id":"ore","quantity":4}]}}]}
+  1 cr expense:facility_labor:aurora > wallet
+  in postgres:N#job:1:j2
+  4 ore expense:craft_input > hold
 = 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
+= 60 begin job:j2 as(job) goods(ore 6 hold:pilot-1) makes(plate 2)
+= 90 yield job:j2 used(ore 6 job:j2) goods(plate 1 locker:aurora:pilot-1) left(1)
 = 90 yield job:j1 used(ore 8 job:j1) goods(steel 1 locker:aurora:pilot-1) left(1)
 = 120 close job:j1 into(waste)
-== parts that come back after the first delivery carry the rest of the cost
-had 30 ore hold
-60 spacemolt/craft {"job_id":"j1","runs":2,"escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":1}]}
-  8 ore hold > expense:craft_input
-90 observed
-  hears crafting_update {"jobId":"j1","storage":"storage","completed":false,"outputs":[{"itemId":"steel","quantity":1}]}
-120 spacemolt_facility/job_cancel {"job_id":"j1","refunded":{"inputs":[{"item_id":"ore","quantity":4}]}}
-  4 ore expense:craft_input > hold
-  1 cr expense:facility_labor:aurora > wallet
-= 60 begin job:j1 as(job) goods(ore 8 hold:pilot-1) makes(steel 2)
-= 90 yield job:j1 used(ore 8 job:j1) goods(steel 1 locker:aurora:pilot-1) left(1)
-= 120 yield job:j1 goods(ore 4 hold:pilot-1) how(salvaged) final(yes)
+= 120 yield job:j2 goods(ore 4 hold:pilot-1) how(salvaged) final(yes)
 = 120 collect from(recovery:job) to(cash wallet:pilot-1 1)
 == a cancelled commission whose refund no reading shows
-had 9000 cr wallet, 9 steel hold
+had 9000 cr wallet, 9 steel hold, 2 ore hold
 60 spacemolt_ship/commission_ship {"commission_id":"c1"}
   5000 cr wallet > asset:ship_commission
   6 steel hold > stock:commission_materials
-120 spacemolt_ship/cancel_commission {"refund":30,"materials_returned":[{"item_id":"steel","quantity":4}]}
+  2 ore hold > stock:commission_materials
+120 spacemolt_ship/cancel_commission {"refund":30,"materials_returned":[{"item_id":"steel","quantity":6}]}
   args {"id":"c1"}
 apart commission cr -5000
 apart commission steel -6
-= 60 begin commission:c1 as(build) goods(steel 6 hold:pilot-1) cash(wallet:pilot-1 5000)
+apart commission ore -2
+= 60 begin commission:c1 as(build) goods(ore 2 hold:pilot-1, steel 6 hold:pilot-1) cash(wallet:pilot-1 5000)
 = 120 spend by(escrow commission:c1 2000) into(waste)
-= 120 use goods(steel 2 commission:c1) into(waste)
+= 120 use goods(ore 2 commission:c1) into(waste)
 = 120 move cash(commission:c1 3000) to(wallet:pilot-1)
-= 120 move goods(steel 4 commission:c1) to(locker:aurora:pilot-1)
+= 120 move goods(steel 6 commission:c1) to(locker:aurora:pilot-1)
 = 120 close commission:c1
 == a plant is built from goods and credits, then taken apart
 had 100000 cr treasury, 5 steel shelf
