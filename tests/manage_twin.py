@@ -45,9 +45,7 @@ class Market:
 
     def tiers(self, item, place):
         out = [(Fraction(price), depth, [("ask", item, place, Fraction(1), Fraction(price), None, Fraction(0))]) for what, where, _, price, depth in self.asks if (what, where) == (item, place)]
-        for way in self.ways:
-            if way["gives"][:2] != (item, place):
-                continue
+        for way in [way for way in self.ways if way["gives"][:2] == (item, place)]:
             gives = way["gives"][2]
             chains = [(Fraction(way["fees"]), Fraction(way["most"], gives) if way["most"] else math.inf, [])]
             for what, where, count in way["needs"]:
@@ -197,9 +195,9 @@ class Twin:
         for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
             self.stop(name)
         self.craft()
-        for item, place, side, price, depth in world.quotes:
-            if side == "bid":
-                self.open(item, place, price, depth)
+        for key, depth in list(self.room.items()):
+            if key and key[0] == "bid":
+                self.open(*key[1:], depth)
         for (item, place), (units, amount) in world.bought.items():
             self.make(item, place, units, amount)
         self.once()
@@ -238,7 +236,7 @@ class Twin:
             sells = sum(each * count for _, _, each, count in sales) - sum(cost[1] for cost in costs.values())
             if not nobody and not unsold:
                 took = max(row["cost"], 0 if lack else parts + row["fees"])
-                self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name}", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])
+                self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name} plate-from-ore", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])
 
     def drained(self, uses):
         rows = [(use_key(source, item, place, self.world), nearest(count * self.scale)) for (source, item, place, _), (count, amount, _) in uses.items() if amount]
@@ -319,7 +317,7 @@ class Twin:
                 ships = min(count, self.room["ships", ship, from_])
                 some = units * ships // count
                 if some:
-                    lever(f"move {from_} to {name}", some, {ship: ships}, from_)
+                    lever(f"move {from_} to {kind} {name}", some, {ship: ships}, from_)
 
     def once(self):
         for (item, place), rows in self.world.shelf.items():
@@ -330,7 +328,7 @@ class Twin:
                 if sales:
                     self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, False, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
         for amount in self.world.claims:
-            self.push("collect claim-1", amount, again=False)
+            self.push("collect claim-1 from insurer", amount, again=False)
         for amount in self.world.bids:
             self.push("free bid-1", amount, again=False)
 
@@ -394,7 +392,7 @@ def differences(report, twin):
          {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, int(row["ofMs"]), int(row["result"])) for row in report["jobs"]["usual"]["rows"]})
     world, result, trust = twin.world, report["result"], report["trust"]
     received, paid = sum(sum(job.received.values()) for job in world.jobs.values()), sum(sum(job.spent.values()) for job in world.jobs.values())
-    share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap)))
+    share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap) or 1))
     same("trust", (abs(world.gap), share, "sound" if share <= 100 else "unsure"), (int(trust["gaps"]), int(trust["share"]), trust["status"]))
     same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
     same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
@@ -416,7 +414,7 @@ def differences(report, twin):
          {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, whole(row["worth"])) for row in report["stuck"]["ships"]["rows"]})
     same("crafts", [(twin.adds, twin.saves)] if world.crafts else [], [(whole(row["adds"]), whole(row["saves"])) for row in report["crafts"]["rows"]])
     levers = {row["name"]: row for row in report["levers"]["rows"]}
-    same("levers", sorted(twin.rows), sorted(levers))
+    same("levers", sorted(twin.rows), sorted(row["name"] for row in report["levers"]["rows"]))
     for name, row in twin.rows.items():
         if name in levers:
             theirs, slack = levers[name], len(levers[name]["evidence"]) + 1

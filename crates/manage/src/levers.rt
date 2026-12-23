@@ -41,7 +41,7 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[
 
 fn bid(item: &str, place: &str, price: u64) -> Key { ("bid", format!("{item} {place} at {}", credits(price as i128))) }
 
-fn craft(row: &Craft) -> Key { ("craft", format!("{} {} {}", row.item, row.place, row.job.as_deref().unwrap_or("shared"))) }
+fn craft(row: &Craft) -> Key { ("craft", [&row.item, &row.place, row.job.as_deref().unwrap_or("shared")].into_iter().chain(row.recipe.as_deref()).collect::<Vec<_>>().join(" ")) }
 
 fn crew(job: &str, kind: &str) -> Key { ("ships", format!("{kind} of {job}")) }
 
@@ -65,11 +65,11 @@ fn room(facts: &Facts, jobs: &Jobs, idle: &Idle, crafts: &[Craft]) -> BTreeMap<K
 
 fn unserved(facts: &Facts) -> Policy {
     let mut there: BTreeMap<&Spot, u64> = facts.shelves.keys().map(|spot| (spot, facts.spare(spot))).collect();
-    let mut bids = offers(facts.policy, "bid");
-    bids.sort_by_key(|bid| Reverse(bid.price));
+    let mut bids: BTreeMap<(Reverse<u64>, &str, &str), (u64, &Quote)> = BTreeMap::new();
+    for bid in offers(facts.policy, "bid") { let row = bids.entry((Reverse(bid.price), &bid.item, &bid.place)).or_insert((0, bid)); row.0 = row.0.saturating_add(bid.depth.unwrap_or(1)); }
     let mut quotes: Vec<Quote> = offers(facts.policy, "ask").into_iter().cloned().collect();
-    for bid in bids {
-        let (depth, mut none) = (bid.depth.unwrap_or(1), 0);
+    for (depth, bid) in bids.into_values() {
+        let mut none = 0;
         let free = there.get_mut(&(bid.item.clone(), bid.place.clone())).unwrap_or(&mut none);
         let taken = depth.min(*free);
         *free -= taken;
@@ -324,7 +324,7 @@ impl Yard<'_, '_> {
         let names: Vec<String> = work.facts.hours.keys().filter(|name| self.facts.ships[*name].here && self.facts.ships[*name].kind == kind).map(|name| ship(name).to_string()).collect();
         let who = if names.len() as u64 == count && names.len() <= NAMES { listed(&names) } else { some(kind, count) };
         let text = format!("take {who} off {} for {}{}, which {} {} there, and {}", work.title, long(ms / count), if count > 1 { " each" } else { "" }, if earned < 0 { "lost" } else { "earned" }, size(earned), says(fits));
-        let lever = Lever { kind: "move", name: format!("move {} to {}", work.id, it.name), job: work.id.clone(), units: fits, proof, once: Some(0), crew: vec![Crew { kind: kind.to_string(), ships: count, from: vec![(work.id.clone(), count)], ..Crew::default() }], uses, first: first.max(0), ..it.clone() };
+        let lever = Lever { kind: "move", name: format!("move {} to {} {}", work.id, it.kind, it.name), job: work.id.clone(), units: fits, proof, once: Some(0), crew: vec![Crew { kind: kind.to_string(), ships: count, from: vec![(work.id.clone(), count)], ..Crew::default() }], uses, first: first.max(0), ..it.clone() };
         let says = text + "." + &self.sources(&lever) + &if goods.is_empty() || goods.len() > NAMES { String::new() } else { format!(" Also buy the {} that {who} no longer bring{}.", listed(&goods), if count == 1 { "s" } else { "" }) };
         let lever = self.finished(Lever { says, ..lever });
         self.push(lever);
@@ -339,9 +339,14 @@ impl Yard<'_, '_> {
             self.send(Lever { kind: "sell", name: format!("{} {}", good.item, good.place), item: good.item.clone(), place: good.place.clone(), units: good.sales.iter().map(|row| row.units).sum(), proof: sales.chain(chain(&good.chain)).collect(), ..Lever::default() }, false, &says)?;
         }
         let to = self.facts.policy.period.to;
-        let single = |kind: &'static str, open: &Open, says: String| Lever { kind, name: format!("{kind} {}", if open.lot.is_empty() { &open.party } else { &open.lot }), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
-        for open in &self.idle.claims { self.push(single("collect", open, format!("{}{}.", if open.party.is_empty() { "find out who owes it".to_string() } else { format!("ask {} for it", title(&open.party)) }, open.due.map_or(String::new(), |due| format!(". It was due on {}", day(due)))))); }
-        for open in &self.idle.orders { self.push(single("free", open, format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
+        let single = |kind: &'static str, open: &Open, from: &str, says: String| Lever { kind, name: format!("{kind} {}{from}", open.lot), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
+        for open in &self.idle.claims {
+            let (asks, from) = if open.party.is_empty() { ("find out who owes it".to_string(), String::new()) } else { (format!("ask {} for it", title(&open.party)), format!(" from {}", open.party)) };
+            let (word, since) = if open.kind == "claimed" { (" claimed", "You claimed it on") } else { ("", "It has been owed since") };
+            let since = open.due.map_or(format!("{since} {}", day(open.since)), |due| format!("It was due on {}", day(due)));
+            self.push(single("collect", open, &(word.to_string() + &from), format!("{asks}. {since}.")));
+        }
+        for open in &self.idle.orders { self.push(single("free", open, "", format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
         Ok(())
     }
 }

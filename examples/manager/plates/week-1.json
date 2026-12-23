@@ -252,7 +252,7 @@
     "perHour":"1250",
     "ends":"bid",
     "after":[],
-    "shares":[{"lever":"move bring-ore to plate aurora at 12.00","what":"bid"}],
+    "shares":[{"lever":"move bring-ore to open plate aurora at 12.00","what":"bid"}],
     "evidence":[
      {"what":"bid","item":"plate","place":"aurora","units":"100","amount":"120000"},
      {"what":"ask","item":"fuel","place":"foundry","units":"40","amount":"-20000"},
@@ -263,7 +263,7 @@
    },
    {
     "kind":"move",
-    "name":"move bring-ore to plate aurora at 12.00",
+    "name":"move bring-ore to open plate aurora at 12.00",
     "says":"take hauler-1 off Bring ore to Foundry for 40 hours, which earned 200.00 there, and sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. Also buy the 200 ore at Foundry that hauler-1 no longer brings. It needs 900.00 for goods and fees first, and ends when the bid is filled.",
     "job":"bring-ore",
     "item":"plate",

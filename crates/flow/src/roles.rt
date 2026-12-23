@@ -79,6 +79,8 @@ pub fn end(class: &Class) -> End {
     }
 }
 
+pub fn serves(class: &Class) -> bool { class.code == "held:service" }
+
 pub fn line(class: &Class) -> &'static str {
     match class.line {
         "unidentified" | "unexplained-gain" | "unexplained-loss" => "unexplained",

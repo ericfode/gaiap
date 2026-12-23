@@ -15,7 +15,7 @@ pub struct Sum {
     pub refs: Refs,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Seen {
     pub count: u64,
     pub entries: Vec<String>,
@@ -24,8 +24,11 @@ pub struct Seen {
 impl Refs {
     pub fn note(&mut self, rank: usize, amount: u64) {
         if amount == 0 { return; }
-        if let Some(last) = self.sizes.last_mut().filter(|last| last.0 == rank) { last.1 = last.1.saturating_add(amount); return; }
-        self.sizes.push((rank, amount));
+        let next = self.sizes.iter().rposition(|row| row.0 < rank).map(|at| at + 1).unwrap_or(0);
+        match self.sizes.get_mut(next).filter(|row| row.0 == rank) {
+            Some(row) => row.1 = row.1.saturating_add(amount),
+            None => self.sizes.insert(next, (rank, amount)),
+        }
     }
 
     pub fn first(&self) -> usize { self.sizes.first().map(|row| row.0).unwrap_or(0) }

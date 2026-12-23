@@ -90,8 +90,10 @@ This page counts in credits, the file in hundredths: 200 cr is `"20000"`. Read `
 | A record that explains a gap closes that gap, and nothing else | A receipt for 20 of the 50: 30 are still missing |
 | More leaves than there was: the rest is `overdrawn`, and the next delivery fills that hole first | 10 ore are used from an empty shelf, then 15 come: 5 are left |
 | Units whose cost nobody knows are `unpriced`, never free (108) | 9 ore from the time before the books: `units` 9, `unpriced` 9 |
+| An entry counts at its own time, wherever it stands in the file. What is later than the period, or was known too late, changes nothing (202) | A sale of day 2 is written down on day 6: it is a sale of day 2 |
 | A correction counts on the day of what it corrects (202, 204) | A fee of 100 was 60: the week of the fee shows 60 |
-| Goods come in before they go out within one entry (205) | 10 ore bought and 4 used in one entry: the 4 are of the 10 |
+| Entries with the same time are one tick. In it goods come in before they go out, a product comes after its parts, and a count comes last (205) | 4 ore are used and 10 are bought in one tick. The 4 are of the 10, whatever the file has first |
+| If entries of one tick wait for each other, the first one whose goods are there begins | 10 ore lie at Aurora. In one tick one ship takes 10 to Borealis, and another brings 10 back. None are `overdrawn` |
 | The parts of an amount always add up to it (103.2) | 10.00 for three trips: 3.33, 3.34, 3.33 |
 
 ## The verdict on a job
@@ -173,7 +175,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | `hours` | Job, ship and `state` | `ms` of `work` `travel` `wait` `idle` `offline`. `kind` of the ship |
 | `stock` | Shelf | `job` that brought most of it, untouched since `sinceMs`, `last` entry. No `units`: only a cost is left |
 | | | `used`: units that left the place in the period and did not come back, `by` which job most. One row tells it for all lots of a place |
-| `assets` | Ship, module, station or right | `id` `kind` `units` `cost`, with the modules in it. `trip` it is on, `workedMs`, `sinceMs`, `last` |
+| `assets` | Ship, module, station or right | `id` `units` `cost`, with the modules in it. `kind`: the first good under this `id` that is still there. `trip` it is on, `workedMs`, `sinceMs`, `last` |
 | `origins` | Origin | `key`. `opening` (there before) + `added` (new) = all its `ends` |
 | `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `asks`. `lots`: how many ships, trips or bills, and the `names` of the largest |
 | `checks` | Sum | `id` `holds` `left` `right` |

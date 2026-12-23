@@ -10,15 +10,7 @@ use crate::shape::{Row, list, maybe, name};
 use crate::worth::Brings;
 use crate::words::{a, at, capital, credits, day, listed, long, many, one, ship, some, thing, title, uncounted, units, who};
 
-pub struct Ask {
-    pub kind: &'static str,
-    pub says: String,
-    pub worth: Option<i128>,
-    pub place: String,
-    pub names: Vec<String>,
-    pub since: Option<u64>,
-    pub whom: Vec<String>,
-}
+pub struct Ask { pub kind: &'static str, pub says: String, pub worth: Option<i128>, pub place: String, pub names: Vec<String>, pub since: Option<u64>, pub whom: Vec<String> }
 
 const NAMES: usize = 5;
 
@@ -62,7 +54,9 @@ fn says(facts: &Facts, row: &Question, known: &dyn Fn(&str) -> String) -> String
     let (worth, amount) = (credits(row.worth.unwrap_or(0)), row.amount.unwrap_or(0));
     let goods = || some(row.item, amount.unsigned_abs() as u64);
     let what = if row.unit == "cr" { credits(amount) } else { row.worth.map_or(goods(), |_| format!("{} worth {worth}", goods())) };
-    let (place, due) = (at(row.place), row.since.map_or(String::new(), |since| format!(", due on {}", day(since))));
+    let (place, dated) = (at(row.place), facts.dated(row));
+    let due = row.since.map_or(String::new(), |since| format!("{} {}", if dated { ", due on" } else { " since" }, day(since)));
+    let agree = if dated { "agree on a new day" } else { "agree on a day" };
     let last = row.since.map_or("Nobody had counted there before".to_string(), |since| format!("The last count before was on {}", day(since)));
     let seen = row.seen.map_or(String::new(), |seen| format!(", counted on {}", day(seen)));
     let entries = if row.count == 1 { format!("entry {}", row.names.first().unwrap_or(&row.lot)) } else { format!("{} entries", units(row.count as u64)) };
@@ -72,8 +66,8 @@ fn says(facts: &Facts, row: &Question, known: &dyn Fn(&str) -> String) -> String
         "missing" => format!("{what} {are} missing {place}{seen}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
         "uncounted" => format!("Nobody counted {} {place}. The books {}.", few(facts, &row.names), if row.worth == Some(0) { "show no cost".to_string() } else { format!("say {worth}") }),
         "unpriced" => format!("Nobody knows what {} cost. Give an estimate and the reason.", goods()),
-        "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", capital(&who(row.party))),
-        "overdue" => format!("You owe {} {what}{due}. Settle it, or agree on a new day.", who(row.party)),
+        "late" => format!("{} owes {what}{due}. Ask for it, or {agree}.", capital(&who(row.party))),
+        "overdue" => format!("You owe {} {what}{due}. Settle it, or {agree}.", who(row.party)),
         "unresolved" => format!("The answer to a command{} was lost{}. Did it happen?", if row.worth.unwrap_or(0) == 0 { String::new() } else { format!(" over {worth}") }, row.since.map_or(String::new(), |since| format!(" on {}", day(since)))),
         "unseen" => format!("Nobody has heard of {} for long: the last word was on {}. Is it still there?", ship(row.lot), row.since.map_or("no day".to_string(), day)),
         "no-purpose" => format!("{worth} was booked without a job, in {entries}. What was it for?"),

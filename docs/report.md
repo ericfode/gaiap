@@ -114,7 +114,7 @@ flowchart LR
 
 | Lever | When | Adds |
 |---|---|---|
-| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
+| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. Bids of one price count as one. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |

@@ -107,7 +107,7 @@
     "perHour":"625",
     "ends":"bid",
     "after":[],
-    "shares":[{"lever":"move mine to plate aurora at 12.00","what":"bid"}],
+    "shares":[{"lever":"move mine to open plate aurora at 12.00","what":"bid"}],
     "evidence":[
      {"what":"bid","item":"plate","place":"aurora","units":"60","amount":"72000"},
      {"what":"ask","item":"fuel","place":"foundry","units":"32","amount":"-16000"},
@@ -117,7 +117,7 @@
    },
    {
     "kind":"move",
-    "name":"move mine to plate aurora at 12.00",
+    "name":"move mine to open plate aurora at 12.00",
     "says":"take hauler-1 off Mine ore for 32 hours, which earned 80.00 there, and sell 60 more plates at Aurora for 12.00 each. Buy 60 plates at Foundry for it. It needs 520.00 for goods and fees first, and ends when the bid is filled.",
     "job":"mine",
     "item":"plate",
@@ -142,7 +142,7 @@
    }
   ],
   "rest":null,
-  "plan":{"rows":[{"lever":"move mine to plate aurora at 12.00","units":"60","of":"60","adds":"12000","per":"turn"}],"rest":null,"adds":"12000","once":"0","result":"52000"}
+  "plan":{"rows":[{"lever":"move mine to open plate aurora at 12.00","units":"60","of":"60","adds":"12000","per":"turn"}],"rest":null,"adds":"12000","once":"0","result":"52000"}
  },
  "wheel":{
   "turns":[

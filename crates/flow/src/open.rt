@@ -48,7 +48,7 @@ pub fn read<'a>(scope: &Scope<'a>) -> BTreeMap<(Sym, Sym), Open<'a>> {
                     "memo:due" => row.due += size,
                     _ => row.owed += size,
                 }
-                if rested && row.live() { (row.since, row.moved, row.job, row.party, row.refs) = (time, time, scope.job(entry, m), NONE, Refs::default()); }
+                if rested { (row.since, row.moved, row.job, row.party, row.refs) = (time, time, scope.job(entry, m), NONE, Refs::default()); }
                 if sign < 0 && code != "memo:due" { row.moved = time; }
                 row.party = row.party.or(at.party).or(entry.at.party);
                 row.refs.note(rank, m.amount);

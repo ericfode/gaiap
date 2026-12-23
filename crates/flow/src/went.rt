@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
 use ledger::model::{Entry, Move, Sym};
 use crate::refs::Sum;
-use crate::roles::{Spot, end};
+use crate::roles::{Spot, end, serves};
 use crate::scope::{Kind, Scope};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,6 +33,7 @@ pub struct Went<'a> {
     pub metrics: BTreeMap<(Sym, &'a str), i128>,
     pub actors: BTreeSet<(Sym, Sym)>,
     pub used: BTreeMap<(&'a str, Sym, Sym), i128>,
+    pub names: BTreeMap<Sym, Vec<&'a str>>,
 }
 
 pub fn read<'a>(scope: &Scope<'a>) -> Went<'a> {
@@ -41,6 +42,7 @@ pub fn read<'a>(scope: &Scope<'a>) -> Went<'a> {
         let entry = scope.entry(rank);
         for (index, m) in entry.moves.iter().enumerate() {
             if scope.inside(rank) { went.act(scope, entry, m); }
+            for cell in [m.from, m.to] { went.call(scope, cell); }
             match scope.kind(m.to) {
                 Kind::Money => went.pay(scope, rank, index),
                 Kind::Goods if scope.inside(rank) => went.take(scope, rank, index),
@@ -94,7 +96,7 @@ impl<'a> Went<'a> {
     fn take(&mut self, scope: &Scope<'a>, rank: usize, index: usize) {
         let (entry, (from, to)) = (scope.entry(rank), scope.real(rank, index));
         let (m, goods) = (&entry.moves[index], |cell: u32| scope.spot(cell) == Spot::Goods);
-        let shelf = |cell: u32| if goods(cell) && scope.class(cell).code != "held:service" { Some((scope.item(cell), scope.cell(cell).at.place)) } else { None };
+        let shelf = |cell: u32| if goods(cell) && !serves(scope.class(cell)) { Some((scope.item(cell), scope.cell(cell).at.place)) } else { None };
         let gone = |cell: u32| scope.class(cell).element == Element::Out && !end(scope.class(cell)).loses();
         if shelf(from) == shelf(to) { return; }
         let ((item, place), size) = match (shelf(from), shelf(to)) {
@@ -118,6 +120,14 @@ impl<'a> Went<'a> {
             if state == "idle" { self.idle.entry(job).or_default().add(rank, size); }
             if !rests && job.is_none() { self.aimless.entry((scope.cell(cell).unit, state)).or_default().add(rank, size); }
         }
+    }
+
+    fn call(&mut self, scope: &Scope<'a>, cell: u32) {
+        if scope.spot(cell) != Spot::Plant && !serves(scope.class(cell)) { return; }
+        let (lot, item) = (scope.cell(cell).at.lot, scope.item(cell));
+        if lot.is_none() || item.is_empty() { return; }
+        let names = self.names.entry(lot).or_default();
+        if !names.contains(&item) { names.push(item); }
     }
 
     fn act(&mut self, scope: &Scope<'a>, entry: &Entry, m: &Move) {
