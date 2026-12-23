@@ -798,10 +798,10 @@ had 100000 cr treasury, 100 ore shelf
   1200 cr treasury > expense:facility_labor:aurora
   8 ore shelf > stock:craft_wip:aurora
 120 spacemolt_facility/job_cancel {"job_id":"j1","refunded":{"labor":12,"inputs":[{"item_id":"ore","quantity":8}]}}
-  in postgres:N#job:0:j1
-  8 ore stock:craft_wip:aurora > shelf
 180 nobody spacemolt_faction/info
   1200 cr nobody > treasury
+  in postgres:N#job:0:j1
+  8 ore stock:craft_wip:aurora > shelf
 = 60 begin job:j1 as(job) goods(ore 8 aurora) cash(treasury 1200) makes(steel 4) recipe(make-steel)
 = 120 move cash(job:j1 1200) to(treasury)
 = 120 move goods(ore 8 job:j1) to(aurora)
