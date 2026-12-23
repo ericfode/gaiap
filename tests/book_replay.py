@@ -460,7 +460,7 @@ class Books:
         bill = None if paid is None else given + paid - (total(back) or 0) - charges
         need(bill is None or bill >= 0, "more comes back than was given")
         rows = self.goods()
-        need(rows, "nothing was bought")
+        need(rows, "nothing bought")
         prices = share(takers(rows, [], False), bill)
         extras = split(charges, prices) if sum(prices) and charges else share(takers([{**row, "amount": None} for row in rows], [], True), charges) if charges else [0] * len(rows)
         target, pools = [], []
@@ -480,6 +480,7 @@ class Books:
     def sell(self):
         need(self.at["party"] not in self.inside, "one of us")
         rows, services, by = self.goods(), self.data.get("services", []), self.data["by"]
+        need(rows or services, "nothing sold")
         parts = takers(rows, services, False)
         prices = share(parts, number(self.data, "total") or total(by))
         target = self.ends(by, sum(prices))

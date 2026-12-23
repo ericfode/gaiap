@@ -159,7 +159,7 @@ EVENTS = [
         ("count", {"goods": ore(4)}), ("gap", {"how": "missing", "goods": ore()}), ("gap", {"how": "given-up", "goods": ore(None)}))],
     ("e2: Name the ore you give once", ("buy", {"goods": [good("plate", 1)], "give": ore() * 2}, FOUNDRY)),
     ("e2: More comes back than was given. Tell it as a sale and a purchase", ("buy", {"goods": [good("plate", 1)], "give": ore(), "back": [cash(101)]}, FOUNDRY)),
-    *[("e2: Say what you bought", ("buy", bought, FOUNDRY)) for bought in ({"by": [cash(5)]}, {"charges": [line("fee", 5)], "by": [cash(5)]}, {"give": ore()})],
+    *[("e2: Say what was bought or sold", (kind, data, FOUNDRY)) for kind, data in (("buy", {"charges": [line("fee", 5)], "by": [cash(5)]}), ("buy", {"give": ore()}), ("sell", {"by": [cash(5)]}))],
     ("e2: pilot-2 belongs to lantern. Tell it as a move", ("sell", {"goods": ore(amount=5), "by": [cash()]}, {**FOUNDRY, "party": "pilot-2"})),
     ("e2: pilot-2 belongs to lantern. Tell it as a move", ("buy", {"goods": ore(), "by": [cash(5)]}, {**FOUNDRY, "party": "pilot-2"})),
     ("e2: Account cannot hold this unit", ("post", {"moves": [{"unit": "ms", "amount": "5", "from": {"account": "asset:cash", "place": "treasury"}, "to": {"account": "expense:fee"}}]})),

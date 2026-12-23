@@ -28,10 +28,7 @@ pub fn sound(j: &Journal, e: &Event) -> R<()> {
             let strange = d.things.iter().map(|g| g.how).chain([d.word]).map(|how| j.text(how)).find(|how| !how.is_empty() && !YIELDS.contains(how));
             require(strange.is_none(), "").map_err(|_| format!("Nothing comes out of a lot as {}", strange.unwrap_or("")))?;
         }
-        "buy" => {
-            require(!d.things.is_empty(), "Say what you bought")?;
-            require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?;
-        }
+        "buy" => require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?,
         "open" => require(d.balances.iter().all(|line| stands(j.text(line.account))), "Only money, claims and debts open")?,
         "impair" => {
             require(d.claims.iter().all(|line| claim(j.text(line.account))), "Only a claim can be written down this way")?;
@@ -45,6 +42,7 @@ pub fn sound(j: &Journal, e: &Event) -> R<()> {
     require(d.used.iter().chain(&d.give).chain(&d.makes).all(silent), "The books work out this cost. Leave the amount out")?;
     require(["open", "gain"].contains(&kind) || d.things.iter().all(|g| !g.blank), "This needs a known amount")?;
     require(kind == "yield" || d.things.iter().chain(&d.used).chain(&d.give).all(|g| g.how.is_none()), "Only what a lot yields says how it came")?;
+    require(!["buy", "sell"].contains(&kind) || d.things.len() + d.services.len() > 0, "Say what was bought or sold")?;
     let shares = ["buy", "sell", "yield"].contains(&kind);
     require(shares || d.things.iter().all(|g| g.weight.is_none()), "Only what shares an amount has a weight")?;
     let some = d.things.iter().chain(&d.used).chain(&d.give).chain(&d.makes).all(|g| g.units.is_some_and(|units| units > 0));
