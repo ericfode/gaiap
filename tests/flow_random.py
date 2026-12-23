@@ -1,7 +1,7 @@
 """Make random books of the faction Lantern: trips, jobs and trade that fit together, mixed with gaps, late, undated and corrected entries and moves that make no sense."""
 
 import random
-from collections import Counter
+from collections import Counter, defaultdict
 
 from flow_journals import HOUR, Journal, back, dims, move, policy, purpose
 from flow_twin import CHART, Cell, moves
@@ -327,6 +327,16 @@ class World:
         looks = [r.randint(0, last) for _ in range(3)]
         quotes = [(item, place, side, r.randint(1, 40), self.size(30), r.choice(looks)) for item in ITEMS for place in PLACES for side in ("bid", "ask") for _ in range(r.choice((0, 0, 1, 3)))]
         return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)))
+
+
+def told_otherwise(made, rules):
+    period, hours = rules["period"], defaultdict(list)
+    counts = [row for row in made.book.rows if int(row["effectiveMs"] or 0) <= int(period["toMs"]) and int(row["admittedMs"] or 0) <= int(period["knownByMs"])]
+    for row in counts:
+        hours[row["effectiveMs"]].append(row)
+    spots, other = iter(made.r.sample(range(len(counts)), len(counts))), Journal()
+    other.rows = [row for _, row in sorted(pair for group in hours.values() for pair in zip(sorted(next(spots) for _ in group), group))]
+    return other.text()
 
 
 def world(seed, scale=1_000_003, steps=None):

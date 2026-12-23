@@ -284,7 +284,7 @@ class Judge:
                     behind=listed((self.lots[lot]["first"], -sums[lot, "result"] - sums[lot, "lost"]) for lot in lots))
 
     def spending(self):
-        purses = {cell.lot for row in self.twin.rows.values() for move in moves(row) for cell in (move.near, move.far) if code(cell) == "asset:restricted"}
+        purses = {cell.lot for entry in self.twin.entries for move in entry.moves for cell in (move.near, move.far) if code(cell) == "asset:restricted"}
         pays = lambda cell: spot(cell) == "purse" and code(cell) not in ("asset:restricted", "asset:advance") or element(cell) == "Register"
         bears = lambda cell: code(cell) in ("asset:restricted", "asset:advance") or code(cell) == "memo:committed" and cell.lot not in purses or spot(cell) in ("stock", "job", "plant", "right") \
             or element(cell) == "Expense" and ending(code(cell)) not in ("lost", "wasted")

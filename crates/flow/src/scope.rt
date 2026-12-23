@@ -152,6 +152,7 @@ impl<'a> Scope<'a> {
         let ranks = timed.iter().enumerate().map(|(rank, one)| (journal.entries[one.1 as usize].id, rank)).collect();
         let mut scope = Scope { journal, policy, start, undated, works: BTreeMap::new(), gaps: BTreeMap::new(), ranks, order, folded, kinds: Vec::new(), spots: Vec::new(), items: Vec::new(), apart: BTreeSet::new() };
         for at in 0..journal.cells.len() { scope.settle(at as u32); }
+        scope.apart = scope.cells().filter(|at| scope.spot(*at) == Spot::Stock).map(|at| (scope.cell(at).at.place, scope.item(at), scope.cell(at).at.lot)).filter(|row| !row.2.is_none()).collect();
         for rank in 0..scope.len() { scope.open(rank)?; }
         for rank in 0..scope.len() { scope.follow(rank); }
         Ok(scope)
@@ -164,7 +165,6 @@ impl<'a> Scope<'a> {
         let spot = if !matches!(kind, Kind::Money | Kind::Goods | Kind::Blank) { Spot::Beside }
             else if self.text(cell.account).starts_with("asset:plant:building") { Spot::Job }
             else { spot(class) };
-        if spot == Spot::Stock && !cell.at.lot.is_none() { self.apart.insert((cell.at.place, item, cell.at.lot)); }
         self.kinds.push(kind);
         self.spots.push(spot);
         self.items.push(item);
@@ -240,6 +240,8 @@ impl<'a> Scope<'a> {
     pub fn inside(&self, rank: usize) -> bool { rank >= self.start }
 
     pub fn text(&self, sym: Sym) -> &'a str { self.journal.text(sym) }
+
+    pub fn cells(&self) -> impl Iterator<Item = u32> + '_ { (0..self.len()).flat_map(|rank| self.entry(rank).moves.iter()).flat_map(|m| [m.from, m.to]) }
 
     pub fn cell(&self, at: u32) -> Cell { self.journal.cells[at as usize] }
 

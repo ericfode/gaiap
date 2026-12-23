@@ -121,7 +121,7 @@ class Twin:
         self.entries, self.undated, self.ranks = [], [], {}
         self.gather()
         self.start = sum(entry.time <= self.period["fromMs"] for entry in self.entries)
-        cells = [cell for entry in self.rows.values() for move in moves(entry) for cell in (move.near, move.far)]
+        cells = [cell for entry in self.entries for move in entry.moves for cell in (move.near, move.far)]
         self.apart = {(cell.place, good(cell), cell.lot) for cell in cells if spot(cell) == "stock" and cell.lot}
         self.works = {}
         for rank in range(len(self.entries)):
