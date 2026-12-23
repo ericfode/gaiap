@@ -83,7 +83,7 @@ impl Tale {
             let told = told(rows, &mut sheet, &tale.facts.all[at])?;
             let fact = &tale.facts.all[at];
             let flows = Pairing { names: &mut *teller.names, register: &mut *teller.register, fact, told: &told }.flows();
-            if !fact.pilot.is_none() { tale.by.entry(fact.pilot).or_default().push(at); }
+            tale.by.entry(fact.pilot).or_default().push(at);
             tale.flows.push(flows);
             tale.lost.push(told.lost);
             teller.hear(&mut tale, at, &told, &mut claims);
@@ -168,10 +168,8 @@ impl Tale {
     }
 
     fn deal(&mut self, party: Sym, unit: Sym, word: &'static str) -> usize {
-        let next = self.deals.len();
-        let number = *self.numbers.entry((party, unit, word)).or_insert(next);
-        if number == next { self.deals.push(party); }
-        number
+        self.deals.push(party);
+        *self.numbers.entry((party, unit, word)).or_insert(self.deals.len() - 1)
     }
 }
 

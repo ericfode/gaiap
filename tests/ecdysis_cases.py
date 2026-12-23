@@ -1480,13 +1480,16 @@ had 9000 cr wallet, 5 fuel tank, 1 ore hold
 = 90 buy by(cash wallet:pilot-1 500) goods(fuel 10 tank:pilot-1) seen(postgres:2, postgres:3, 300)
 = 90 move goods(ore 1 hold:pilot-1) to(locker:aurora:pilot-1) seen(postgres:2, postgres:3, 300)
 = 90 gap how(found) cash(treasury 40) seen(postgres:2, postgres:3, 300)
-== a late answer takes its part of what vanished since the command
+== a late answer takes its part of what vanished since the command, and nothing of another purchase
 had 9000 cr wallet
 30 read
   1200 cr wallet > nobody
 60 lost spacemolt/buy req=r1
 70 read
   200 cr wallet > nobody
+80 spacemolt/buy {"item_id":"module","quantity":2,"total_cost":30}
+  3000 cr wallet > expense:market_purchase
+  2 module revenue:purchase_volume > hold
 90 read
   1500 cr wallet > nobody
   1 module nobody > hold
@@ -1494,22 +1497,26 @@ had 9000 cr wallet
 300 late spacemolt/buy req=r1 {"fills":[{"quantity":1,"price_each":12,"counterparty":"kestrel"}],"item_id":"module","quantity":1,"total_cost":12}
 = 30 gap how(missing) cash(wallet:pilot-1 1200)
 = 70 gap how(missing) cash(wallet:pilot-1 200)
-= 90 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1) seen(postgres:4, postgres:5, 300)
-= 90 gap how(found) goods(ore 3 hold:pilot-1) seen(postgres:4, postgres:5, 300)
-= 90 gap how(missing) cash(wallet:pilot-1 300) seen(postgres:4, postgres:5, 300)
-== a late answer looks no further than the next change of the wallet
-had 9000 cr wallet, 9 ore hold
+= 80 buy by(cash wallet:pilot-1 3000) goods(module 2 hold:pilot-1)
+= 90 buy <kestrel> by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1) seen(postgres:5, postgres:6, 300)
+= 90 gap how(found) goods(ore 3 hold:pilot-1) seen(postgres:5, postgres:6, 300)
+= 90 gap how(missing) cash(wallet:pilot-1 300) seen(postgres:5, postgres:6, 300)
+== a late answer looks no further than the next change of the wallet, or of the goods it names
+had 9000 cr wallet, 5 module hold
 60 lost spacemolt/buy req=r1
 300 late spacemolt/buy req=r1 {"item_id":"module","quantity":1,"total_cost":12}
 310 read
-  500 cr wallet > nobody
-  2 ore hold > nobody
+  500 cr nobody > wallet
+  2 module hold > nobody
 320 read
   1200 cr wallet > nobody
   1 module nobody > hold
-= 300 buy by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1) seen(postgres:2, postgres:4, 320)
-= 300 gap how(found) cash(wallet:pilot-1 1200) seen(postgres:2, postgres:4, 320)
-= 310 gap how(missing) goods(ore 2 hold:pilot-1) cash(wallet:pilot-1 500)
+= 300 buy by(cash wallet:pilot-1 1200) goods(module 1 hold:pilot-1)
+= 300 gap how(found) cash(wallet:pilot-1 1200)
+= 300 gap how(missing) goods(module 1 hold:pilot-1)
+= 310 gap how(found) cash(wallet:pilot-1 500)
+= 310 gap how(missing) goods(module 2 hold:pilot-1)
+= 320 gap how(found) goods(module 1 hold:pilot-1)
 = 320 gap how(missing) cash(wallet:pilot-1 1200)
 == what looked like a move was a purchase
 had 5000 cr wallet
@@ -1766,10 +1773,14 @@ had 7 ore hold
   7 ore hold > expense:cogs_volume
 = 66 sell goods(ore 7 hold:pilot-1) by(cash wallet:pilot-1 7000)
 ? 60 wallet:pilot-1: a message names a sum that no reading shows: 5000
-== a message that names more than its reading shows is a question
-60 observed
+== a message that names more than its reading shows is a question, and the money of a sale is no answer
+had 9 ore hold
+60 spacemolt/sell {"item_id":"ore","quantity_sold":9,"total_earned":50}
   hears pirate_destroyed {"creditsEarned":50}
+  5000 cr revenue:market_sale > wallet
+  9 ore hold > expense:cogs_volume
   3000 cr nobody > wallet
+= 60 sell goods(ore 9 hold:pilot-1) by(cash wallet:pilot-1 5000)
 = 60 gap how(found) cash(wallet:pilot-1 3000)
 ? 60 wallet:pilot-1: a message names a sum that no reading shows: 5000
 == a message explains its part of its own reading, not what another reading found
@@ -1883,7 +1894,7 @@ had 40 fuel tank
 had 40 fuel tank, 3 scrap hold
 60 spacemolt/accept_mission {"mission_id":"m1"}
   2 scrap stock:carried_freight:pilot-1 > hold
-600 observed
+600 observed ship=-
   hears player_died {"cause":"self_destruct","wreckId":"w1"}
 900 read
   20 fuel tank > nobody

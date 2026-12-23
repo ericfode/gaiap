@@ -102,7 +102,7 @@ class World:
             elif word[0] == "#":
                 self.at["order"] = word[1:].strip("-") or None
             elif word.startswith("ship="):
-                ship = word[5:]
+                ship = word[5:].strip("-") or None
             elif word.startswith("req="):
                 payload["requestId"] = word[4:]
             elif word in ("late", "lost"):
