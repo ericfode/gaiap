@@ -254,7 +254,7 @@ This is a part of week 1 of the [four weeks of plates](../examples/plates/README
 | Rule | |
 |---|---|
 | Parts | Always all of them, in this order. `jobs` and `checks` are always whole |
-| The other lists | `rows` sorted by name, `findings` by amount. If there are more than `--rows`, the largest stay, and `rest` has the `count` of the others and their sum: `cr`, `ms`, or `amount` in the unit of the origin |
+| The other lists | `rows` sorted by name, `findings` by amount, the steps of a trail by time. If there are more than `--rows`, the largest stay, and `rest` has the `count` of the others and their sum: `cr`, `ms`, or `amount` in the unit of the origin |
 | `key` of an origin | Unit, how it came, what, place, job, party. What does not apply is empty |
 | `unit` | `cr`, `ms`, `tokens`, `micro_usd` or `item:` and the good |
 

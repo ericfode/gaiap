@@ -213,19 +213,20 @@ class Twin:
     def follow(self, rank):
         entry, ship = self.entries[rank], None
         for move in entry.moves:
-            for cell, opens in ((move.near, False), (move.far, True)):
+            for cell, sign in ((move.near, -1), (move.far, 1)):
                 mark = code(cell) == "memo:open"
-                ship = cell.lot if mark and tail(cell) == "busy" and opens and cell.lot else ship
+                ship = cell.lot if mark and tail(cell) == "busy" and sign > 0 and cell.lot else ship
                 shell = mark and tail(cell) in WORK
                 if not cell.lot or not shell and spot(cell) != "job":
                     continue
                 job = self.named_job(entry, move)
-                work = self.works.setdefault(cell.lot, {"kind": "job", "job": job, "ship": None, "begun": entry.time, "ended": entry.time, "first": rank, "marked": False})
+                work = self.works.setdefault(cell.lot, {"kind": "job", "job": job, "ship": None, "begun": entry.time, "ended": entry.time, "first": rank, "marks": []})
                 if shell:
-                    work.update(kind=tail(cell), marked=True, ended=None if opens else entry.time)
+                    work["marks"].append(sign * move.amount)
+                    work.update(kind=tail(cell), ended=None if sum(work["marks"]) > 0 else entry.time)
                 work["job"] = work["job"] or job
         for work in [self.works[lot] for lot in {self.lot(entry, move) for move in entry.moves} if lot]:
-            work.update(last=rank, ended=work["ended"] if work["marked"] else entry.time)
+            work.update(last=rank, ended=work["ended"] if work["marks"] else entry.time)
         if ship and entry.at["lot"] in self.works:
             self.works[entry.at["lot"]]["ship"] = ship
 

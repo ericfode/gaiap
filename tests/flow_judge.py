@@ -85,6 +85,7 @@ class Judge:
         page, wrong = self.page, []
         same = lambda what, one, other: None if one == other else wrong.append((what, one, other))
         same("undated", page["undated"], self.twin.undated)
+        same("entries", page["entries"], str(len(self.twin.entries) - self.twin.start))
         same("lots", {row["id"]: (row["kind"], row["job"], row["ship"], int(row["begunMs"]), row["endedMs"] and int(row["endedMs"]), row["route"]) for row in page["lots"]["rows"]},
             {lot: (work["kind"], work["job"], work["ship"], work["begun"], work["ended"], self.routes[lot]) for lot, work in self.lots.items()})
         same("kinds", {(row["job"], row["ship"], row["state"]): row["kind"] for row in page["hours"]["rows"]}, {way: self.kinds.get(way[1]) for way in self.hours})

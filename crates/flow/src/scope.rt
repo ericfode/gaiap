@@ -34,7 +34,7 @@ pub struct Work<'a> {
     pub ended: Option<u64>,
     pub first: usize,
     pub last: usize,
-    marked: bool,
+    marks: Option<i128>,
 }
 
 pub struct Scope<'a> {
@@ -197,23 +197,26 @@ impl<'a> Scope<'a> {
         let entry = self.entry(rank).clone();
         let mut ship = NONE;
         for m in &entry.moves {
-            for (cell, opens) in [(m.from, false), (m.to, true)] {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
                 let word = self.detail(cell);
                 let lot = self.cell(cell).at.lot;
                 if lot.is_none() { continue; }
                 let mark = self.class(cell).code == "memo:open";
-                if mark && word == "busy" && opens { ship = lot; }
+                if mark && word == "busy" && sign > 0 { ship = lot; }
                 let gathers = self.spot(cell) == Spot::Job;
                 if !(mark && WORKS.contains(&word)) && !gathers { continue; }
                 let job = self.whose(&entry, m);
-                let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), first: rank, last: rank, marked: false });
-                if mark { (work.kind, work.marked, work.ended) = (word, true, if opens { None } else { Some(time) }); }
+                let work = self.works.entry(lot).or_insert(Work { kind: "job", job, ship: NONE, begun: time, ended: Some(time), first: rank, last: rank, marks: None });
+                if mark {
+                    let marks = work.marks.unwrap_or(0) + sign * m.amount as i128;
+                    (work.kind, work.marks, work.ended) = (word, Some(marks), if marks > 0 { None } else { Some(time) });
+                }
                 work.job = work.job.or(job);
             }
         }
         for m in &entry.moves {
             let lot = self.lot(&entry, m);
-            if let Some(work) = self.works.get_mut(&lot) { (work.last, work.ended) = (rank, if work.marked { work.ended } else { Some(time) }); }
+            if let Some(work) = self.works.get_mut(&lot) { (work.last, work.ended) = (rank, if work.marks.is_some() { work.ended } else { Some(time) }); }
         }
         if ship.is_none() { return; }
         if let Some(work) = self.works.get_mut(&entry.at.lot) { work.ship = ship; }
