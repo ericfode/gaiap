@@ -11,7 +11,6 @@ sys.path.insert(0, str(ROOT / "examples" / "book"))
 from say import asset, cash, good, into, line, till
 
 HOUR, START = 3_600_000, 1_793_577_600_000
-WEEK = 168 * HOUR
 SHARED = "shared"
 SERVING = {"build", "defend", "serve", "explore", "support"}
 PRICES = {"hauler": 70_000, "miner": 40_000, "freighter": 120_000}
@@ -112,8 +111,7 @@ class World:
             cost, self.eaten["fuel", "foundry"][job] = self.take(job, "fuel", "foundry", fuel), self.eaten["fuel", "foundry"][job] + fuel
             self.tell(f"{trip}-fuel", hour, "use", {"goods": [good("fuel", fuel)], "from": {"place": "foundry"}, "into": [into(trip, "fuel")]}, **at)
         else:
-            cost = fuel * 500
-            self.pay(job, "fuel", cost)
+            self.pay(job, "fuel", cost := fuel * 500)
             self.tell(f"{trip}-fuel", hour, "spend", {"by": [cash(cost)], "into": [into(trip, "fuel")]}, party="yard", **at)
         if lost:
             price = self.ships[ship].pop("price", PRICES[self.ships[ship]["kind"]])
@@ -154,10 +152,9 @@ class World:
         self.tell(f"{trip}-hours", home, "work", {"time": [{"as": self.roll.choice(["work", "travel", "wait"]), "amount": str(hours * HOUR), "lot": ship}, {"as": "idle", "amount": str(HOUR), "lot": ship}]}, lot=trip, purpose=job, actor=at["actor"])
 
     def smelt(self, day, hour, fee):
-        ore = sum(row[1] for row in self.shelf["ore", "foundry"])
-        if ore < 2:
-            return 0
-        ore -= ore % 2
+        ore = sum(row[1] for row in self.shelf["ore", "foundry"]) // 2 * 2
+        if not ore:
+            return
         name, at = f"smelt-{day}", {"lot": f"smelt-{day}", "place": "foundry", "purpose": "smelt", "actor": "clerk-smelt"}
         cost, plates, self.eaten["ore", "foundry"]["smelt"] = self.take("smelt", "ore", "foundry", ore), ore // 2, self.eaten["ore", "foundry"]["smelt"] + ore
         self.jobs["smelt"].pilots.add("clerk-smelt")
@@ -169,7 +166,6 @@ class World:
         row = self.crafts.setdefault(("plate", "foundry", "smelt"), {"count": 0, "units": 0, "ore": 0, "fees": 0, "cost": 0})
         for key, value in {"count": 1, "units": plates, "ore": ore, "fees": fee * plates, "cost": cost + fee * plates}.items():
             row[key] += value
-        return plates
 
     def build(self):
         opening = []
@@ -287,7 +283,7 @@ class World:
         self.turn = roll.choice([168, 168, 84, 24])
 
     def policy(self):
-        end, ms = str(START + WEEK), lambda hours: str(hours * HOUR)
+        end, ms = str(START + 168 * HOUR), lambda hours: str(hours * HOUR)
         spot = lambda row: {"item": row[0], "place": row[1], "units": str(row[2])}
         return {
             "format": "gaiap-policy/1", "entity": "lantern", "period": {"fromMs": str(START), "toMs": end, "knownByMs": end}, "pools": "place", "materiality": str(self.materiality),

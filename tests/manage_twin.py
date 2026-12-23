@@ -180,9 +180,6 @@ class Twin:
     def kept(self, name):
         return self.world.jobs[name].kept + sum(own[2] for rows in self.world.shelf.values() for own in rows if own[0] == name)
 
-    def order(self):
-        return sorted(self.world.jobs, key=lambda name: (-self.result[name], name))
-
     def levers(self):
         world = self.world
         self.rows, self.stops, self.room = {}, [], defaultdict(int)
@@ -197,7 +194,7 @@ class Twin:
             self.room["craft", name] = 1
         self.purse = world.purse + world.cash + world.gap - world.aside
         self.room["credits"] = self.purse
-        for name in reversed(self.order()):
+        for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
             self.stop(name)
         self.craft()
         for item, place, side, price, depth in world.quotes:

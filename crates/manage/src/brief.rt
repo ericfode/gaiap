@@ -11,7 +11,7 @@ use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
 use crate::worth::Shelves;
-use crate::words::{a, at, capital, credits, days, exact, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, who, whole};
+use crate::words::{a, at, capital, credits, days, exact, line, listed, long, many, more, ship, signed, size, some, span, thing, title, uncounted, units, who, whole};
 
 const LINES: usize = 80;
 const WIDTH: usize = 110;
@@ -135,7 +135,7 @@ impl Page {
 
     fn jobs(&mut self, facts: &Facts, jobs: &Jobs) {
         self.head("WHAT EACH JOB EARNED");
-        let shown: Vec<&Work> = jobs.works.iter().filter(|work| work.active()).collect();
+        let shown: Vec<&Work> = jobs.works.iter().filter(|work| work.active() || planned(work).is_some()).collect();
         if shown.is_empty() { return self.say("No job had work or credits.".to_string()); }
         let most = 2 * self.most + 2;
         let low = if shown.len() > most { most / 3 } else { 0 };
@@ -156,6 +156,7 @@ impl Page {
                 _ => String::new(),
             };
             self.say(format!("{:>left$}  {:<name$}  {:<flown$}  {pace}", credits(work.result), work.title, fleet(work)));
+            if let Some(text) = planned(work) { self.put(format!("{:hang$}{text}", ""), hang); }
             let gone: Vec<String> = facts.lost(&work.id).into_iter().map(|(what, count)| format!("{} lost {}", units(count), many(&what, count))).collect();
             if SERVING.contains(&work.aim.as_str()) {
                 let mut others = Vec::new();
@@ -277,6 +278,16 @@ impl Page {
 fn carried(row: &Craft) -> String {
     let shops: Vec<String> = places(&row.best.sales).into_iter().filter(|place| *place != row.place).map(title).collect();
     row.best_adds.filter(|adds| row.loses && *adds >= 0 && !shops.is_empty()).map_or(String::new(), |adds| format!(" Carried to {} {} would have added {}.", listed(&shops), if row.units == 1 { "it" } else { "they" }, credits(adds)))
+}
+
+fn planned(work: &Work) -> Option<String> {
+    let find = |name: &str| work.plan.iter().find(|row| row.measure == name);
+    let (row, to, did) = [("result", "", "earned"), ("received", "to receive ", "brought"), ("spent", "to spend ", "cost")].into_iter().find_map(|(name, to, did)| Some((find(name)?, to, did)))?;
+    let (more, unit) = (row.more()?, row.by.split_once(':').map_or("hours", |by| by.1));
+    let (fewer, each) = if uncounted(unit) { ("less", "it") } else { ("fewer", "each") };
+    let parts = row.quantity.map_or(Vec::new(), |part| vec![(part, format!("from {} {}", if (part > 0) == (row.plan > 0) { "more" } else { fewer }, many(unit, 2))), (more - part, format!("as {} {did} {}", if part == 0 { format!("the {}", many(unit, 2)) } else { each.to_string() }, if more > part { "more" } else { "less" }))]);
+    let why = match &parts.iter().filter(|part| part.0 != 0).collect::<Vec<_>>()[..] { [] => String::new(), [only] => format!(", {}", only.1), both => format!(": {}", listed(&both.iter().map(|part| format!("{} {}", signed(part.0), part.1)).collect::<Vec<_>>())) };
+    Some(format!("You planned {to}{}{}{why}.", credits(row.plan), if more == 0 { ", and so it is".to_string() } else { format!(". It is {}", than(more)) }))
 }
 
 fn towards(what: &str) -> String { if ["from ", "to "].iter().any(|word| what.starts_with(word)) { what.to_string() } else { format!("for {what}") } }

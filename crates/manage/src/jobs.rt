@@ -21,19 +21,9 @@ pub struct Given {
     pub source: &'static str,
 }
 
-pub struct Goal {
-    pub metric: String,
-    pub goal: Option<u64>,
-    pub reached: Option<i128>,
-    pub each: Option<i128>,
-}
+pub struct Goal { pub metric: String, pub goal: Option<u64>, pub reached: Option<i128>, pub each: Option<i128> }
 
-pub struct Aimed {
-    pub measure: String,
-    pub plan: i128,
-    pub actual: Option<i128>,
-    pub quantity: Option<i128>,
-}
+pub struct Aimed { pub measure: String, pub plan: i128, pub actual: Option<i128>, pub quantity: Option<i128>, pub by: String }
 
 impl Aimed {
     pub fn more(&self) -> Option<i128> { self.actual.map(|actual| actual - self.plan) }
@@ -89,6 +79,10 @@ type Rows = BTreeMap<Hand, (Lump, i128, &'static str)>;
 
 impl Flight {
     pub fn sum(&self, how: &str) -> i128 { self.steps.iter().filter(|step| step.how == how).map(|step| step.amount).sum() }
+
+    fn add(&mut self, place: &str, what: &str, how: &'static str, amount: i128, after: u64) {
+        if amount != 0 { self.steps.push(Step { place: place.to_string(), what: what.to_string(), how, amount, after }); }
+    }
 }
 
 impl Work {
@@ -193,11 +187,11 @@ fn judge(facts: &Facts, work: &mut Work) {
     let purpose = facts.policy.purpose(&work.id);
     let plans: &[Plan] = purpose.map_or(&[], |row| &row.plan);
     let measures = |kind: &str| plans.iter().filter(|plan| plan.measure.starts_with(kind)).collect::<Vec<_>>();
-    let base = [measures("units:"), measures("hours"), measures("metric:")].into_iter().find(|rows| rows.len() == 1).and_then(|rows| Some((rows[0].amount, actual(rows[0])?)));
+    let base = [measures("units:"), measures("hours"), measures("metric:")].into_iter().find(|rows| rows.len() == 1).and_then(|rows| Some((rows[0], actual(rows[0])?)));
     let aimed = plans.iter().map(|plan| {
         let credits = ["result", "received", "spent"].contains(&plan.measure.as_str());
-        let quantity = base.filter(|(planned, _)| credits && *planned > 0).map(|(planned, done)| scaled(plan.amount, done - planned, planned));
-        Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(plan), quantity }
+        let quantity = base.filter(|(by, _)| credits && by.amount > 0).map(|(by, done)| scaled(plan.amount, done - by.amount, by.amount));
+        Aimed { measure: plan.measure.clone(), plan: plan.amount, actual: actual(plan), quantity, by: base.map_or(String::new(), |row| row.0.measure.clone()) }
     }).collect();
     let serves = SERVING.contains(&work.aim.as_str());
     let cost = if work.aim == "build" { work.spent + work.took() + work.lost } else { work.received + work.gave() - work.result };
@@ -263,10 +257,4 @@ fn flights(facts: &Facts, id: &str, rows: &Rows) -> R<Vec<Flight>> {
         flight.add("", "goods", "kept", kept, after);
     }
     Ok(out)
-}
-
-impl Flight {
-    fn add(&mut self, place: &str, what: &str, how: &'static str, amount: i128, after: u64) {
-        if amount != 0 { self.steps.push(Step { place: place.to_string(), what: what.to_string(), how, amount, after }); }
-    }
 }

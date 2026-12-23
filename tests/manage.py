@@ -176,8 +176,12 @@ class Plates(unittest.TestCase):
             events["sale-1-2-paid"]["data"]["goods"][0].update(amount="110000")
             events["count-1"]["data"]["cash"][0].update(amount="190000")
             row(policy["purposes"], id="sell-plates")["plan"] = [{"measure": "units:plate", "amount": "80"}, {"measure": "received", "amount": "96000"}]
-        own = job(page(self.altered(fewer)), "sell-plates")["plan"]
+            policy["purposes"].append({**row(policy["purposes"], id="smelt"), "id": "lamps", "title": "Make lamps", "plan": [{"measure": "result", "amount": "5000"}]})
+        books = self.altered(fewer)
+        own, text = job(page(books), "sell-plates")["plan"], " ".join(brief(books).split())
         self.assertEqual([[line[key] for key in ("plan", "actual", "more", "quantity", "price")] for line in own], [["80", "100", "20", None, None], ["96000", "110000", "14000", "24000", "-10000"]])
+        for says in ("You planned to receive 960.00. It is 140.00 more: +240.00 from more plates and -100.00 as each brought less.", "0.00 Make lamps no ships You planned 50.00. It is 50.00 less."):
+            self.assertIn(says, text)
 
 
 class Large(unittest.TestCase):

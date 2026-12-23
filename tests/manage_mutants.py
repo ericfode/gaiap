@@ -136,6 +136,8 @@ MUTANTS = (
     ("the shelf that lasts longest stands first", "idle", "(row.0, row.1)", "(row.0, -row.1)"),
     ("the stock to keep in a store is not in the station", "dock", "home(&mut row.place); *keep", "*keep"),
     ("a way out of a store leads nowhere", "dock", "{ home(&mut goods.place); }", "{ let _ = goods; }"),
+    ("more units than planned are fewer", "brief", "(part > 0) == (row.plan > 0)", "(part > 0) != (row.plan > 0)"),
+    ("a plan that nobody began is not told", "brief", "|| planned(work).is_some()", "|| planned(work).is_some() && work.active()"),
     ("goods that cost nothing are not there", "ask", "if row.worth == Some(0) {", "if row.worth == None {"),
     ("what nobody counted is told as only 0.00", "brief", 'if row.counted == 0 { "none".to_string() }', 'if row.counted < 0 { "none".to_string() }'),
     ("a turn of 210 minutes is 4 hours", "brief", 'A turn is {}.", exact(', 'A turn is {}.", long('),
