@@ -278,36 +278,25 @@ SPAN = "it goes from fromMs to toMs, and knownByMs is not before its end"
 LISTED = "measure is one of result, received, spent, hours, units:<item>, metric:<name>, not "
 POLICIES = [
     ("Unknown policy version", change("format", value="gaiap-policy/2")),
-    ("Unexpected field colour", change("colour", value="red")),
     ("entity: Invalid public identifier", change("entity", value="two words")),
     ("The policy is for another entity", change("entity", value="vega")),
     (f"period: {SPAN}", change("period", "fromMs", value="2592000001")),
     (f"period: {SPAN}", change("period", "knownByMs", value="1")),
-    ("Missing field period", lambda policy: policy.pop("period")),
-    ("toMs: Expected a string", change("period", "toMs", value=5)),
     (f"prior: {SPAN}", change("prior", value={"fromMs": "5", "toMs": "4", "knownByMs": "5"})),
     ("Each place has its own average cost. There is no pool of entity", change("pools", value="entity")),
-    ("materiality: Expected a string", change("materiality", value=1000)),
     ("materiality: Expected a decimal string", change("materiality", value="-5")),
     ("reserve: Expected a decimal string", change("reserve", value="much")),
     ("turnMs: a turn takes time", change("turnMs", value="0")),
-    ("turnMs: Expected a string", change("turnMs", value=5)),
     ("haircut: it takes at most the whole price, 10000", change("haircut", value="10001")),
     ("target: it has a price above zero", change("target", value={"title": "Second Foundry", "price": "0"})),
-    ("Missing field price", change("target", value={"title": "Second Foundry"})),
     ("limits: a time limit is above zero", change("limits", value={"freshMs": "0"})),
     ("limits: a time limit is above zero", change("limits", value={"idleMs": "0"})),
     ("limits: unexplained is at most the whole, 10000", change("limits", value={"unexplained": "10001"})),
-    ("Unexpected field wear", change("limits", value={"wear": "5"})),
-    ("quotes: Expected an array", change("quotes", value={"item": "ore"})),
     ("quotes 1 ore: side is one of bid, ask, sold, not offer", quote(side="offer")),
     ("quotes 1 ore: sold needs in depth how many units outsiders took at this mean price", quote(side="sold")),
     ("quotes 1 ore: sold needs in depth how many units outsiders took at this mean price", quote(side="sold", depth="0")),
     ("quotes 1 ore: price: Expected a decimal string", quote(price="-5")),
-    ("quotes 1 ore: depth: Expected a string", quote(depth=5)),
-    ("quotes 1 ore: Unexpected field buyer", quote(buyer="vega")),
     ("quotes 1 two words: item: Invalid public identifier", quote(item="two words")),
-    ("quotes 1: item: Expected a string", quote(item=5)),
     ("quotes ore: Place moon is not in the policy", quote(place="moon")),
     ("ways 1 smelt: Missing field needs", lambda policy: (way()(policy), policy["ways"][0].pop("needs"))),
     ("ways 1 smelt: Missing field fees", lambda policy: (way()(policy), policy["ways"][0].pop("fees"))),
@@ -322,7 +311,6 @@ POLICIES = [
     ("ways 1 smelt: needs 2 fuel: Missing field units", way(needs=[spot(), {"item": "fuel", "place": "foundry"}])),
     ("ways smelt: Place moon is not in the policy", way(needs=[spot(place="moon")])),
     ("The policy lists the way smelt twice, as plate and as lamp", lambda policy: (way()(policy), way(gives=spot("lamp"))(policy))),
-    ("keep 1 ore: Unexpected field price", change("keep", more=[spot(price="5")])),
     ("keep ore: Place moon is not in the policy", change("keep", more=[spot(place="moon")])),
     ("The policy lists the stock to keep of ore at foundry twice, as 1 and as 2", change("keep", more=[spot(), spot(units="2")])),
     ("uses 1 ore: designation is one of supply, sale, not both", change("uses", more=[{"item": "ore", "place": None, "designation": "both"}])),
@@ -351,6 +339,12 @@ POLICIES = [
     ("purposes 1 plates: The revisions are out of order", revised({}, {"effectiveMs": "0"})),
     ("purposes 1 plates: The revisions are out of order", revised({"admittedMs": "5"}, {"admittedMs": "4"})),
     ("purposes 1 plates: revisions 1: status is one of active, paused, closed, not stopped", revised({"status": "stopped"})),
-    ("purposes 1 plates: revisions 1: ceiling: Expected a string", revised({"ceiling": 5})),
-    ("purposes 1 plates: revisions 1: effectiveMs: Expected a string", revised({"effectiveMs": None})),
+]
+
+OPTIONAL = """prior pools materiality limits limits.freshMs limits.idleMs limits.perHour limits.unexplained limits.reason reserve turnMs target haircut
+purposes purposes.parent purposes.goals purposes.plan purposes.revisions purposes.revisions.ceiling places places.parent parties uses uses.place quotes ways ways.most keep""".split()
+
+EDGES = [
+    change("period", value={"fromMs": "5", "toMs": "5", "knownByMs": "5"}), change("haircut", value="10000"), change("limits", value={"unexplained": "10000"}),
+    plan("hours", "0"), plan("result", str(1 - 2 ** 63)), revised({}, {"admittedMs": "0"}),
 ]

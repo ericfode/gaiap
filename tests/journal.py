@@ -98,7 +98,7 @@ REFUSED = [
     (at(1, "note", "x"), "Line 2: Unexpected field note"),
     (at(1, "at.colour", "blue"), "Line 2: Unexpected field colour"),
     (at(1, "format", "gaiap-ledger/3"), "Line 2: Unknown ledger version"),
-    (at(1, "entity", "vega"), "Line 2: Mixed journal scope"),
+    *[(at(1, field, "vega"), "Line 2: Mixed journal scope") for field in ("entity", "source", "epoch")],
     (at(1, "id", "two words"), "Line 2: Invalid public identifier"),
     (at(1, "id", "x" * 193), "Line 2: Invalid public identifier"),
     (at(1, "id", ""), "Line 2: Invalid public identifier"),

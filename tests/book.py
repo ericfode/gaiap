@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, POLICIES, RIGHT, START, TRIP, VEGA, asset, begin, bill, cash, contributed, good, into, line, ore, quote, spend, till
+from book_refused import AURORA, CHAINS, EDGES, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, OPTIONAL, POLICIES, RIGHT, START, TRIP, VEGA, asset, begin, bill, cash, contributed, good, into, line, ore, quote, spend, till
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -279,6 +279,26 @@ class Refusals(Case):
             change(policy)
             self.refuse(why, make.written([START]), policy)
 
+    def test_a_policy_names_the_row_and_the_field_it_cannot_read(self):
+        full = {**json.loads((LANTERN / "policy.json").read_text()), "prior": POLICY["period"], "limits": {"freshMs": "1", "idleMs": "1", "perHour": "1", "unexplained": "1", "reason": "Why"}}
+        del full["public"]
+        wrong = {(".".join(step for step in path if isinstance(step, str)), str(other)): (path, how, other) for path, how, other in bent(full) if isinstance(path[-1], str) and other not in ("-1", "0x1")}
+        self.assertGreater(len(wrong), 150)
+        for (name, _), (path, how, other) in wrong.items():
+            why = book(make.written([START]), told_wrong(full, path, how, other))[1]
+            *above, last = [rf"{step} {at + 1}( \S+)?: " if isinstance(at, int) else f"{step}: " for step, at in zip(path, (*path[1:], "")) if isinstance(step, str)]
+            what = f"Missing field {path[-1]}" if how == "drop" else "Unexpected field colour" if path[-1] == "colour" else f"{last}Expected .*"
+            if how == "drop" and name in OPTIONAL:
+                self.assertEqual(why, "", name)
+            else:
+                self.assertRegex(why, f"^{''.join(above)}({what}|A way that takes time names its ship.*|sold needs in depth.*)$")
+
+    def test_a_policy_at_the_edge_of_what_fits(self):
+        policy = copy.deepcopy(POLICY)
+        for change in EDGES:
+            change(policy)
+            self.assertEqual(book(make.written([START]), policy)[1], "")
+
     def test_a_policy_that_lists_no_places_takes_them_all(self):
         policy = {**POLICY, "places": [], "purposes": []}
         quote(place="moon")(policy)
@@ -300,9 +320,9 @@ class Refusals(Case):
             self.assertEqual(gaiap("book", *words), ("", use))
         self.assertEqual(gaiap("book", "events", "policy"), ("", "Cannot read events"))
 
-    def test_the_largest_number_fits(self):
-        for amounts in ([HUGE, HUGE - 1], [HUGE - 1 + HUGE - 1]):
-            self.assertEqual(book(make.written([START, *map(contributed, amounts)]))[1], "")
+    def test_the_largest_number_and_the_longest_name_fit(self):
+        for gifts in (map(contributed, [HUGE, HUGE - 1]), [contributed(HUGE - 1 + HUGE - 1)], [("gain", {"how": "mined", "goods": [good("x" * 180, 1)]}, FOUNDRY)]):
+            self.assertEqual(book(make.written([START, *gifts]))[1], "")
 
     def test_events_that_come_to_nothing(self):
         bought = {"known": 20_000}
@@ -451,7 +471,7 @@ def judged(seed):
 
 SHIP, ORDER, QUARRY, NOON, LATER = {"lot": "hauler-1"}, {"lot": "order-1", **FOUNDRY}, {"place": "quarry"}, {"t": 50_000}, {"known": 90_000}
 SEEN = [("count", {"goods": ore(5)}, QUARRY, NOON), ("move", {"goods": ore(2), "from": SHIP, "to": QUARRY}, {}, NOON)]
-SELDOM = {
+SMALL = {
     "a write-down before the count never happened": [
         ("impair", {"plant": [asset("hauler-1", 45)]}, {}, {**NOON, "id": "second"}), ("count", {"goods": [good("hauler", 1, **SHIP)]}, QUARRY, {**NOON, "id": "first"}),
         ("void", {}, {}, {"corrects": "second", "revision": 2, **LATER})],
@@ -539,6 +559,8 @@ SELDOM = {
         ("open", {"goods": [good("fuel", 4)]}, FOUNDRY), TRIP, ("use", {"goods": [good("fuel", 3)], "into": [into("trip-1", "fuel")]}, FOUNDRY),
         ("yield", {"goods": ore(7), "to": AURORA, "final": True}, {"lot": "trip-1"})],
     "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
+    "a trip brings what it mined and what it found on the way": [
+        TRIP, spend(5, into("trip-1")), ("yield", {"goods": [*ore(3, how="mined"), good("scrap", 2, how="looted")], "to": AURORA, "final": True}, {"lot": "trip-1"})],
     "a trip says of each good where it lands": [
         TRIP, spend(5, into("trip-1")), ("yield", {"goods": [*ore(2, **AURORA), *ore(3, **SHIP)], "final": True}, {"lot": "trip-1"})],
     "what a building site leaves over lies where it stands": [
@@ -564,8 +586,8 @@ SELDOM = {
 
 
 class Worlds(Case):
-    def test_small_worlds_that_random_ones_seldom_meet(self):
-        for name, events in SELDOM.items():
+    def test_small_worlds_agree_with_a_second_calculation(self):
+        for name, events in SMALL.items():
             with self.subTest(name):
                 twice(name, make.written([START, *events]))
 
