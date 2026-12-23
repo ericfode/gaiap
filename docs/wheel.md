@@ -71,7 +71,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | | Rule |
 |---|---|
-| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it, and neither is what the price of a sold ship paid for in the same turn |
+| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost, used up or given to the owners is no part of it, and neither is what the price of a sold ship paid for in the same turn |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
