@@ -95,7 +95,7 @@ The numbers in brackets are the stories below.
 | 7 | **An idle pilot.** Pilot-6 joins on day 6 with an own ship and mostly waits for orders. | `joins-ship`<br/>`joins-money`<br/>`pilot-6-day-*` | `ship:scout-2`: 32 of 38 hours idle |
 | 8 | **Stock that never moves.** Forty relics lie at Borealis. Nobody knows their cost, so they opened at an estimate of 12.00 each. The only bid is 10.00. | `start-relics`<br/>`relics` | 480 − 80 = 400.00, written down once |
 | 9 | **Profit that rests on an input without a cost.** Nobody wrote down what the crystals in the lamps cost. | `crystals`<br/>`lamps-1-*`<br/>`lamps-2-*`<br/>`lamps-sold-1`<br/>`lamps-sold-2` | `lamps` brings 280.00, but 20 lamps are unpriced. With crystals at the ask of 15 it would be 280 − 20 × 15 = −20.00 |
-| 10 | **A sale that a public record contradicts.** The books say 20 plates at 12.00. The posted fill says 20 at 10.00. | `plates-sold-3` | Sales of 1,760.00. The public counters allow at most 1,720.00. The wallet of pilot-4 was not counted: 79.00 by the books |
+| 10 | **A sale that a public record contradicts.** The books say 20 plates at 12.00. Vega paid only 10.00 for each. | `plates-sold-3` | From day 2 to day 10 the pilots sold for 1,480.00. Their public counters rose by 1,440.00. The wallet of pilot-4 was not counted: 79.00 by the books |
 
 ## Where a plate gets its cost
 
@@ -161,13 +161,13 @@ The `ways` of the policy, one run each. The policy also has plans for four purpo
 
 ```mermaid
 flowchart LR
-  S["plates-sold-3<br/>20 plates go to Vega"] --> B["Books<br/>20 × 12 = 240"] & P["Posted fill<br/>20 × 10 = 200"]
-  B --> X["Sold on exchanges<br/>1,760.00"]
-  P --> C["Counters of the pilots<br/>rose by 1,720.00"]
-  X & C --> N{{"They do not agree"}}
+  S["plates-sold-3<br/>20 plates go to Vega"] --> B["Books<br/>20 × 12 = 240"] & P["What Vega paid<br/>20 × 10 = 200"]
+  B --> X["Sales of the pilots<br/>1,480.00"]
+  P --> C["Their public counters<br/>rose by 1,440.00"]
+  X & C --> N{{"40.00 too much<br/>in the books"}}
 ```
 
-`public/` holds the public files of these days, explained in [Public data](../../docs/public-data.md). This galaxy has nothing to do with the one in `examples/public`, only the names are the same.
+`gaiap verify` finds it. [Public data](../../docs/public-data.md) shows how, with the public files of these days.
 
 ## Small traps
 
@@ -198,7 +198,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   W["world.py<br/>what happened"] & P["plan.py<br/>purposes, prices, ways"] & S["stories.py<br/>amounts by hand"] --> R{{"python3<br/>world.py"}}
-  R --> E["events, policies,<br/>public files, this page"] --> T{{"toolchain/tc check<br/>--only book"}}
+  R --> E["events, policies,<br/>this page"] --> T{{"toolchain/tc check<br/>--only book"}}
 ```
 
 The test compares the program with the amounts in `stories.py`. After a change, work them out again by hand first.

@@ -29,10 +29,7 @@ pub struct Told<'a, 'b> {
     pub shelves: &'b Shelves,
 }
 
-struct Page {
-    lines: Vec<String>,
-    most: usize,
-}
+struct Page { lines: Vec<String>, most: usize }
 
 pub fn write(it: &Told) -> String {
     let mut most = 5;
@@ -238,9 +235,12 @@ impl Page {
     fn levers(&mut self, facts: &Facts, levers: &Levers, wheel: &J) {
         self.head("WHAT TO DO NEXT");
         if levers.rows.is_empty() {
-            let by = last(wheel).map_or("", |turn| word(turn, "holdsBack.by"));
-            let why = if offers(facts.policy, "bid").is_empty() { " This page knows no open bid. Write down what buyers pay, and it can say more." } else if by == "buyers" { " Every bid you know is filled or pays too little. Find a new buyer." } else { "" };
-            return self.say(format!("Nothing here adds credits.{why}"));
+            let mut lacks: Vec<(i128, String)> = levers.waits.iter().map(|((_, place), (what, waits))| (waits.iter().map(|wait| wait.0).sum(), format!("no {what} {}", at(place)))).collect();
+            if offers(facts.policy, "bid").is_empty() { lacks.push((i128::MAX, "no open bid of a buyer".to_string())); }
+            lacks.sort_by(|a, b| b.cmp(a));
+            let buyers = last(wheel).is_some_and(|turn| word(turn, "holdsBack.by") == "buyers");
+            let why = if !lacks.is_empty() { format!(" It knows {}. Write that down, and it can say more.", listed(&lacks.into_iter().take(3).map(|row| row.1).collect::<Vec<_>>())) } else if buyers { " Every open bid for your goods is filled or pays too little. Find a new buyer.".to_string() } else { String::new() };
+            return self.say(format!("This page finds nothing that adds credits.{why}"));
         }
         let often = |row: &Lever| if row.again { format!("a {}", facts.turn()) } else { "once".to_string() };
         let number = |name: &str| levers.rows.iter().position(|row| row.name == name).map_or(0, |at| at + 1);

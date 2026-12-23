@@ -212,7 +212,7 @@ The examples leave out the header. They happen one after the other in one small 
 ```
 > `equity:opening` → `asset:cash` 3,000.00<br/>`equity:opening` → `asset:stock` 500.00<br/>`equity:opening` → `asset:plant` 1,400.00<br/>`in:opening` → `held:free` 100 fuel<br/>`in:opening` → `held:service` 2 hauler
 
-Nobody knows what old goods cost? Say what they would bring in an `open` of their own, with `"basis":"estimated"` and the reason in `note`. Without any amount they stay unpriced.
+Nobody knows what old goods cost? Give them one opening value in an `open` of their own: what they would bring, else what it takes to get them. Add `"basis":"estimated"`, and the reason in `note`. Without any amount they stay unpriced.
 
 ### `buy`
 
@@ -526,7 +526,7 @@ Goods work the same way, with `goods` instead of `cash`. Until then it is no sal
 |---|---|
 | A member brings credits | `collect` `from` `contributed` |
 | A member brings goods or a ship | `gain` `how` `contributed`, with an `amount` |
-| Credits are shared out | `spend` `into` `distributed` |
+| Credits or goods are shared out | `spend` or `use` `into` `distributed` |
 | They will be paid later | `apply` `from` `declared` `to` `distributed`, then `pay` `to` `declared` |
 | A member leaves with a ship | `close` its lot `into` `distributed` |
 | We borrow | `collect` `from` `borrowed`, with a lot |
@@ -541,7 +541,7 @@ Goods work the same way, with `goods` instead of `cash`. Until then it is no sal
 | Goods that leave a shelf or a lot | The average there: cost × units ÷ all units. Each place and each lot is a pool of its own |
 | What a job makes | The parts it used, and what was spent into it |
 | What a trip brings | Fuel, tolls and fees of the trip. What it carried keeps its own cost too |
-| Several goods for one amount | Their share, by units. Things that cannot be compared, such as a ship and its fuel, need a `weight` or an `amount` |
+| Several goods for one amount | Their share, by units. If one of them is worth far more, say in `weight` what each would bring. Things that cannot be compared, such as a ship and its fuel, need a `weight` or an `amount` |
 | Part of what is still to come | Its units ÷ (its units + `left`) |
 | Something nobody paid for | Zero |
 | Something nobody knows the cost of | Unpriced. What is made from it is unpriced too, by the largest share in any part |

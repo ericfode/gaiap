@@ -83,7 +83,7 @@ This page counts in credits, the file in hundredths: 200 cr is `"20000"`. Read `
 |---|---|
 | Everything keeps its origin: unit, how it came, what it was, where, for which job, from whom | `cr,bought,fuel,foundry,bring-ore,kestrel` |
 | A cost moves into the goods it brought, and with them into what is made of them (304, 305) | 200 ore for 200 and a fee of 100 are 100 plates for 300 |
-| A trip sells its own cargo first, a job uses its own goods first. The rest comes from all others, in proportion | Job A brought 10 ore for 100, job B 30 ore for 500. Job C uses 20: 5 of A for 50 and 15 of B for 250 |
+| A trip sells its own cargo first, a job uses its own goods first. The rest comes from all others, in proportion. What a count misses comes from all, in proportion | Job A brought 10 ore for 100, job B 30 ore for 500. Job C uses 20: 5 of A for 50 and 15 of B for 250 |
 | Goods keep their cost when they go to another job. In the books neither of the two earns on it (405) | Bring ore hands on 200 ore for 200. Its own result is 0 |
 | What several jobs share stands at the job above them (1008) | The new hauler of 700 stands at `plates` |
 | Found and missing never cancel (203) | 50 missing and 30 found: two gaps, 50 and 30 |

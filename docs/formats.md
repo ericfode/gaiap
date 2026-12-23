@@ -90,18 +90,23 @@ What the books cannot know from events: the period, who and what the names stand
 | `uses.designation` | `supply` or `sale` |
 | `quotes.side` | `bid`: somebody buys. `ask`: somebody sells. `sold`: what outsiders really paid, `price` is the mean and `depth` the units |
 
-Everything below may be left out. So may `prior`, `materiality`, `parent`, `ceiling`, `depth`, the `place` of a use and every list except `needs`.
+Everything below may be left out. So may `parent`, `ceiling`, `depth`, the `place` of a use and every list except `needs`.
 
 | Field | Meaning |
 |---|---|
-| `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received`, `spent`, `hours`, `units:<item>`, `metric:<name>` |
+| `prior` | The period to compare this one with |
+| `materiality` | An amount too small to change a decision. Nothing up to it is worth a question or a step |
+| `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received` and `spent` in centi-credits, `hours` of its ships in whole hours, `units:<item>`, `metric:<name>` |
 | `ways` | `[{"id":"mine-ore","gives":{"item":"ore","place":"foundry","units":"20"},"needs":[{"item":"fuel","place":"quarry","units":"4"}],"fees":"0","ship":"hauler","hoursMs":"14400000","most":null}]`: how you can get a good, one run each. A trip that carries is a way too: it needs the good in one place and gives it in another. `needs` and `fees` are always there, even `[]` and `"0"`. `most`: units per turn |
 | `keep` | `[{"item":"water","place":"aurora","units":"10"}]`: the stock to be ready with. Without it, the opening stock |
 | `reserve` | The free credits you want to keep |
 | `turnMs` | The length of one turn of the wheel. Without it, the period |
 | `target` | `{"title":"Second Foundry","price":"48000000"}`: what you save for |
 | `haircut` | Taken off the mean price that outsiders paid, in parts of 10,000. `2000` if it is missing |
+| `limits.freshMs` | A price or a count older than this decides nothing. A day if it is missing |
+| `limits.idleMs` | What nobody has touched for this long is stuck. Seven days if it is missing |
 | `limits.unexplained` | The gap that the books may have, in parts of 10,000 of all credits received and paid. `100` if it is missing |
+| `limits.reason` | Why these limits, in your words |
 
 ## gaiap-statement/1
 

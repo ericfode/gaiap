@@ -38,8 +38,8 @@ pub fn report(journal: &Journal, policy: &Policy, homes: &dock::Homes, rows: usi
     crafts.retain(|row| !row.item.starts_with("unpriced:"));
     crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));
     let from = crafts.iter().map(|row| worth::from(&prices, row)).collect::<R<Vec<_>>>()?;
-    let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts)?;
     let wheel = wheel::turns(seen, policy, &prices)?;
+    let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts, &wheel)?;
     let questions = ask::read(&facts, &jobs, &idle, &levers, &brings, &wheel);
     let (shelves, low) = (worth::shelves(&facts, &brings), idle::low(&facts));
     let period = policy.period;

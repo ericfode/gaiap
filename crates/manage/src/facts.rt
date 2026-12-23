@@ -37,24 +37,10 @@ pub struct Job {
 pub struct Hand { pub from: String, pub to: String, pub item: String, pub place: String }
 
 #[derive(Debug, Clone)]
-pub struct Arrow {
-    pub unit: String,
-    pub inward: bool,
-    pub word: String,
-    pub item: String,
-    pub job: String,
-    pub amount: i128,
-    pub count: u64,
-}
+pub struct Arrow { pub unit: String, pub inward: bool, pub word: String, pub item: String, pub job: String, pub amount: i128, pub count: u64 }
 
 #[derive(Debug, Clone)]
-pub struct Step {
-    pub place: String,
-    pub what: String,
-    pub how: &'static str,
-    pub amount: i128,
-    pub after: u64,
-}
+pub struct Step { pub place: String, pub what: String, pub how: &'static str, pub amount: i128, pub after: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Trip {
@@ -70,14 +56,7 @@ pub struct Trip {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Ship {
-    pub kind: String,
-    pub place: String,
-    pub owned: u64,
-    pub worked: u64,
-    pub here: bool,
-    pub busy: bool,
-}
+pub struct Ship { pub kind: String, pub place: String, pub owned: u64, pub worked: u64, pub here: bool, pub busy: bool }
 
 #[derive(Debug, Clone, Default)]
 pub struct Shelf {
@@ -152,14 +131,7 @@ pub struct Facts<'a> {
     pub claims: Vec<Open>,
 }
 
-struct Notes<'a> {
-    homes: &'a Homes,
-    met: BTreeMap<&'a str, (u64, &'a str)>,
-    told: BTreeMap<(&'a str, &'a str, &'a str), i128>,
-    flown: BTreeMap<&'a str, i128>,
-    gone: BTreeSet<&'a str>,
-    fed: BTreeMap<&'a str, &'a str>,
-}
+struct Notes<'a> { homes: &'a Homes, met: BTreeMap<&'a str, (u64, &'a str)>, told: BTreeMap<(&'a str, &'a str, &'a str), i128>, flown: BTreeMap<&'a str, i128>, gone: BTreeSet<&'a str>, fed: BTreeMap<&'a str, &'a str> }
 
 pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, homes: &'a Homes) -> R<Facts<'a>> {
     let books = close::table::read(journal, policy)?;
@@ -440,9 +412,15 @@ fn open(books: &close::table::Table) -> Vec<Open> {
 }
 
 fn claims(books: &close::table::Table) -> Vec<Open> {
-    books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0).map(|own| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(),
-        job: owner(own.at.purpose), party: own.at.party.to_string(), place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0),
-        due: own.due, amount: own.late, ..Open::default() }).collect()
+    let mut out: BTreeMap<(&str, &str, &str), Open> = BTreeMap::new();
+    for own in books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0) {
+        let row = out.entry((own.at.lot, own.kind, own.at.party)).or_insert_with(|| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(), job: owner(own.at.purpose), party: own.at.party.to_string(),
+            place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0), due: own.due, ..Open::default() });
+        (row.amount, row.since, row.last, row.due) = (row.amount + own.late, row.since.min(own.since.unwrap_or(0)), row.last.max(own.last.unwrap_or(0)), row.due.into_iter().chain(own.due).min());
+    }
+    let mut rows: Vec<Open> = out.into_values().collect();
+    rows.sort_by(|a, b| b.amount.cmp(&a.amount));
+    rows
 }
 
 fn before(journal: &Journal, policy: &Policy) -> R<Option<i128>> {

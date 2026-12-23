@@ -3,7 +3,9 @@
   "end": {
    "asset:cash": "8800",
    "equity:distributed": "9200",
-   "equity:opening": "-18000"
+   "equity:opening": "-18000",
+   "item:scout held:service": "0",
+   "item:scout out:given:distributed": "1"
   }
  },
  "102-lent-cargo": {

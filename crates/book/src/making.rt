@@ -2,11 +2,11 @@ use ledger::chart::code;
 use ledger::model::{Dims, NONE, Sym, require};
 use tally::{release, split};
 use wire::R;
-use crate::assets::{dismiss, install};
+use crate::assets::install;
 use crate::books::{Books, Lot};
 use crate::event::{Aim, Event, Hold, TERMS, Thing};
 use crate::facts::give_back;
-use crate::money::{aim, aims, deal, kind, pot, share, shares, takers, till};
+use crate::money::{aim, aims, deal, kind, pot, share, shares, takers, takes, till};
 use crate::trade::{bare, entrust, lift, worst};
 use crate::words::{BUILD, BUSY, CLAIMS, CUSTODY, PLANT, PRODUCT, RUN, SHELLS, UNRESOLVED, shell};
 
@@ -105,14 +105,10 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
     for g in &e.deed.things {
         let shares = split(g.units.unwrap_or(0), &weights).ok_or_else(|| "Goods with several uses need weights".to_string())?;
         for (line, units) in into.iter().zip(shares) {
-            let (cost, out, at) = aim(b, line, g.item)?;
-            require(!out.is_empty(), "").map_err(|_| format!("{} takes no goods", b.text(line.to)))?;
+            let (cost, out, at) = takes(b, line, g.item)?;
             for (pool, load) in lift(b, &Thing { units: Some(units), ..*g }, e.deed.from)? {
                 b.leave(&pool, load, cost, out, at)?;
-                if line.aim == Aim::Lot {
-                    let lot = b.live(line.to)?;
-                    taint(b, line.to, worst(lot.doubt, load))?;
-                }
+                if line.aim == Aim::Lot { taint(b, line.to, (load.blank, load.units))?; }
             }
         }
     }
@@ -121,6 +117,7 @@ pub fn consume(b: &mut Books, e: &Event) -> R<()> {
 
 fn taint(b: &mut Books, id: Sym, doubt: (u64, u64)) -> R<()> {
     let lot = b.live(id)?;
+    let doubt = worst(lot.doubt, doubt);
     if doubt != lot.doubt { b.put(id, Lot { doubt, ..lot }); }
     Ok(())
 }
@@ -132,15 +129,14 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     require(d.last || lot.shell != PLANT, "").map_err(|_| format!("{} is one asset. Taking it apart is final", b.text(id)))?;
     let inside = Hold { place: b.at.place, lot: id };
     let cost = pot(b, id, NONE)?;
-    let mut doubt = lot.doubt;
     for g in &d.used {
         for (pool, load) in lift(b, g, Some(inside))? {
             b.leave(&pool, load, cost, shell.used, Dims { lot: id, ..b.fill(g.own) })?;
-            doubt = worst(doubt, load);
+            taint(b, id, (load.blank, load.units))?;
         }
     }
-    let pots = if lot.shell == PLANT { apart(b, id, &mut doubt)? } else { b.pots(id) };
-    taint(b, id, doubt)?;
+    if lot.shell == PLANT { apart(b, id, "out:spent", Dims { lot: id, ..b.at })?; }
+    let (pots, doubt) = (b.pots(id), b.live(id)?.doubt);
     let takers = takers(&d.things, &d.into, true);
     let all = pots.iter().map(|pot| b.has(*pot)).sum();
     let now = match d.left {
@@ -173,32 +169,36 @@ pub fn finish(b: &mut Books, e: &Event) -> R<()> {
     Ok(())
 }
 
-fn apart(b: &mut Books, id: Sym, doubt: &mut (u64, u64)) -> R<Vec<u32>> {
-    let mut pots = Vec::new();
+fn apart(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<()> {
     for pool in b.inside(id)? {
         let load = b.take(&pool, b.has(pool.units))?;
-        b.out(&pool, load, "out:spent", Dims { lot: id, ..b.at })?;
-        *doubt = worst(*doubt, load);
-        pots.push(pool.cost);
+        b.out(&pool, load, out, at)?;
+        taint(b, id, (load.blank, load.units))?;
     }
-    Ok(pots)
+    Ok(())
 }
 
 pub fn sink(b: &mut Books, line: &crate::event::Line, pots: &[u32], amount: u64) -> R<()> {
     if line.aim == Aim::Kind { return deal(b, pots, amount, |b, pot| kind(b, pot, b.fill(line.own))); }
     let cell = aim(b, line, NONE)?.0;
+    if line.aim == Aim::Lot {
+        let doubt = b.live(b.at.lot)?.doubt;
+        taint(b, line.to, doubt)?;
+    }
     deal(b, pots, amount, |_, _| Ok(cell))
 }
 
 pub fn close(b: &mut Books, e: &Event) -> R<()> {
     let (id, d, lot) = (b.at.lot, &e.deed, b.live(b.at.lot)?);
-    if lot.shell == PLANT { return dismiss(b, e); }
     if lot.shell == UNRESOLVED { return give_back(b, id); }
     if lot.shell == CUSTODY {
         for cell in b.of(id, "held:custody") {
             let owner = b.cell(b.j.cells[cell as usize].unit, "custody:owner", b.dims(cell))?;
             b.step(b.has(cell), cell, owner, b.basis);
         }
+    } else if lot.shell == PLANT && !d.into.is_empty() {
+        let (_, out, at) = takes(b, &d.into[0], NONE)?;
+        apart(b, id, out, at)?;
     } else {
         for pool in b.inside(id)? {
             let to = d.to.ok_or_else(|| format!("Say in to where the {} goes", b.text(pool.item)))?;

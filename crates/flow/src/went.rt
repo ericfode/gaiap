@@ -109,7 +109,7 @@ impl<'a> Went<'a> {
 
     fn spend(&mut self, scope: &Scope<'a>, rank: usize, entry: &Entry, m: &Move) {
         for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
-            if scope.spot(cell) != Spot::Beside || scope.class(cell).code == "time:available" { continue; }
+            if scope.class(cell).code == "time:available" { continue; }
             let named = scope.cell(cell).at.lot.or(entry.at.lot);
             let ship = scope.works.get(&named).map(|work| work.ship).unwrap_or(named);
             let state = scope.class(cell).code.strip_prefix("time:").unwrap_or("");

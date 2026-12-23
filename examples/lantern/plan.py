@@ -89,8 +89,7 @@ def policy(span, known, prior=None):
         "quotes": [{"item": item, "place": place, "side": side, "price": str(price * CR), "depth": str(depth), "atMs": str(time)} for time, item, place, side, price, depth in seen],
         "ways": [{"id": name, "gives": spot(*gives), "needs": [spot(*need) for need in needs], "fees": str(fees * CR), "ship": ship, "hoursMs": str(hours * HOUR), "most": None}
                  for name, gives, needs, fees, ship, hours in WAYS],
-        "keep": [spot(*row) for row in KEEP], "reserve": str(500 * CR), "turnMs": str(2 * DAY), "target": {"title": "A second smelter", "price": str(3000 * CR)},
-        "public": {"subjects": [{"id": "faction:lantern", "actor": None, "place": None}] + [{"id": f"player:{name}", "actor": name, "place": None} for name in members]}}
+        "keep": [spot(*row) for row in KEEP], "reserve": str(500 * CR), "turnMs": str(2 * DAY), "target": {"title": "A second smelter", "price": str(3000 * CR)}}
 
 
 def ruled(document):

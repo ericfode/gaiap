@@ -185,6 +185,5 @@
  ],
  "reserve": "50000",
  "turnMs": "172800000",
- "target": {"title": "A second smelter", "price": "300000"},
- "public": {"subjects": [{"id": "faction:lantern", "actor": null, "place": null}, {"id": "player:pilot-1", "actor": "pilot-1", "place": null}, {"id": "player:pilot-2", "actor": "pilot-2", "place": null}, {"id": "player:pilot-3", "actor": "pilot-3", "place": null}, {"id": "player:pilot-4", "actor": "pilot-4", "place": null}, {"id": "player:pilot-5", "actor": "pilot-5", "place": null}, {"id": "player:pilot-6", "actor": "pilot-6", "place": null}]}
+ "target": {"title": "A second smelter", "price": "300000"}
 }

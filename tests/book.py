@@ -230,6 +230,10 @@ class Lantern(Case):
                      "unidentified": -total(all_days, "equity:unidentified"), "supplies": total(day, "expense:supplies"), "result": -total(day, "revenue:", "expense:")}
             self.assertEqual({name: str(amount) for name, amount in found.items()}, {name: row[which] for name, row in self.worked["dayThree"].items()}, which)
 
+    def test_what_the_pilots_sold_between_two_public_files(self):
+        days = balances(self.entries, plan.KNOWN, plan.moment("2 04:13"), plan.moment("10 04:13"))
+        self.assertEqual(-total(days, "revenue:goods"), stories.SOLD_IN_EIGHT_DAYS)
+
     def test_every_story_names_events_that_are_there(self):
         for title, _, told, _ in stories.STORIES:
             for name in told:
@@ -281,7 +285,6 @@ class Refusals(Case):
 
     def test_a_policy_names_the_row_and_the_field_it_cannot_read(self):
         full = {**json.loads((LANTERN / "policy.json").read_text()), "prior": POLICY["period"], "limits": {"freshMs": "1", "idleMs": "1", "perHour": "1", "unexplained": "1", "reason": "Why"}}
-        del full["public"]
         wrong = {(".".join(step for step in path if isinstance(step, str)), str(other)): (path, how, other) for path, how, other in bent(full) if isinstance(path[-1], str) and other not in ("-1", "0x1")}
         self.assertGreater(len(wrong), 150)
         for (name, _), (path, how, other) in wrong.items():
@@ -592,6 +595,13 @@ SMALL = {
         ("yield", {"goods": [good("scrap", 9)], "to": FOUNDRY, "final": True}, SHIP)],
     "a ship is taken apart before its trip ends": [
         begin("trip-1", "run", **{"with": "hauler-1"}), ("yield", {"goods": [good("scrap", 9)], "to": FOUNDRY, "final": True}, SHIP), ("yield", {"final": True}, {"lot": "trip-1"})],
+    "ships go to a member, to an ally, to waste and into a new ship, and only the first had a date": [
+        ("buy", {"plant": [asset(name, 10_00, item="hauler") for name in ("ally-1", "waste-1", "part-1")], "by": [cash()]}, FOUNDRY), begin("site-1", "build"), ("amend", {"dueMs": "50000"}, SHIP),
+        *[("close", {"into": [{**way, "party": "pilot-1"}]}, {"lot": name}) for name, way in (("hauler-1", line("distributed")), ("ally-1", line("aid")), ("waste-1", line("waste")), ("part-1", into("site-1")))]],
+    "a scanner and crystals without a cost are in all that is made of them, also by way of another lot": [
+        ("open", {"goods": [good("scanner", 1), good("crystal", 4)]}, FOUNDRY), ("move", {"goods": [good("scanner", 1)], "from": FOUNDRY, "to": SHIP}), begin("site-1", "build"), begin("job-1", "job"), begin("job-2", "job"),
+        ("use", {"goods": [good("crystal", 4)], "into": [into("job-1")]}, FOUNDRY), spend(5, into("job-1")), ("close", {"into": [into("site-1")]}, SHIP), ("close", {"into": [into("job-2")]}, {"lot": "job-1"}),
+        ("yield", {"plant": [asset("hauler-2", item="hauler")], "final": True}, {**FOUNDRY, "lot": "site-1"}), ("yield", {"goods": [good("lamp", 3)], "final": True}, {**FOUNDRY, "lot": "job-2"})],
     "a drone leaves the shelf, is seen and is lost": [
         begin("drone-1", "plant", goods=ore()), ("count", {"goods": ore(1, lot="drone-1")}), ("lose", {"cause": "raid", "plant": [asset("drone-1")]})],
     "plates share by units what the ore beside them did not cost": [

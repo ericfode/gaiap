@@ -72,14 +72,6 @@ pub fn clock(time: Option<u64>) -> J {
     match time { None => J::Null, Some(t) => big(t as i128) }
 }
 
-pub fn dims(j: &Journal, at: Dims) -> J {
-    let mut out = Vec::new();
-    for (key, sym) in named_dims(at) {
-        if !sym.is_none() { out.push((key.to_string(), s(j.text(sym)))); }
-    }
-    J::Obj(out)
-}
-
 fn named_dims(at: Dims) -> [(&'static str, Sym); 6] {
     [("place", at.place), ("item", at.item), ("lot", at.lot), ("purpose", at.purpose), ("actor", at.actor), ("party", at.party)]
 }

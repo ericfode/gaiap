@@ -59,7 +59,7 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
         for (pool, load) in lift(b, g, None)? {
             require(from.iter().all(|end: &End| end.cell != pool.cost), "").map_err(|_| format!("Name the {} you give once", b.text(pool.item)))?;
             from.push(End { cell: pool.cost, amount: load.cost, basis: Basis::Allocated });
-            doubt = worst(doubt, load);
+            doubt = worst(doubt, (load.blank, load.units));
             b.out(&pool, load, "out:sold", b.fill(g.own))?;
         }
     }
@@ -89,8 +89,8 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
     dues(b, d.by.iter().chain(&d.back))
 }
 
-pub fn worst(doubt: (u64, u64), load: Load) -> (u64, u64) {
-    if load.blank as u128 * doubt.1 as u128 > doubt.0 as u128 * load.units as u128 { (load.blank, load.units) } else { doubt }
+pub fn worst(one: (u64, u64), other: (u64, u64)) -> (u64, u64) {
+    if other.0 as u128 * one.1 as u128 > one.0 as u128 * other.1 as u128 { other } else { one }
 }
 
 pub fn bare(units: u64, doubt: (u64, u64)) -> u64 { (units as u128 * doubt.0 as u128).div_ceil(doubt.1 as u128) as u64 }

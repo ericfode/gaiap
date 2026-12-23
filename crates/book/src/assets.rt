@@ -2,8 +2,7 @@ use ledger::model::{Basis, Dims, NONE, NOWHERE, Sym, require};
 use wire::R;
 use crate::books::{Books, Load, Lot, MISSING, Pool};
 use crate::event::{Event, Hold, Thing};
-use crate::making::sink;
-use crate::money::{known, pot, share, shares, till};
+use crate::money::{known, pot, till};
 use crate::trade::{entrust, lift};
 use crate::words::PLANT;
 
@@ -65,26 +64,6 @@ pub fn wake(b: &mut Books, id: Sym, lot: Lot) -> R<Lot> {
         b.step(b.has(cell), cell, to, Basis::Unexplained);
     }
     Ok(lot)
-}
-
-pub fn dismiss(b: &mut Books, e: &Event) -> R<()> {
-    let (id, d) = (b.at.lot, &e.deed);
-    if d.into.is_empty() {
-        let to = d.to.ok_or_else(|| format!("Say in to where {} goes, or in into what it cost", b.text(id)))?;
-        for pool in b.inside(id)? {
-            let shelf = b.pool(to, pool.item)?;
-            b.carry(&pool, &shelf, b.has(pool.units))?;
-        }
-        let lot = b.live(id)?;
-        b.put(id, Lot { open: false, ..lot });
-        return Ok(());
-    }
-    let parts = strip(b, id)?;
-    let pots: Vec<u32> = parts.iter().map(|part| part.0.cost).collect();
-    for (pool, load) in &parts { b.out(pool, *load, "out:used", b.at)?; }
-    let costs = share(&shares(&d.into), Some(parts.iter().map(|part| part.1.cost).sum()))?;
-    for (line, amount) in d.into.iter().zip(costs) { sink(b, line, &pots, amount)?; }
-    Ok(())
 }
 
 pub fn lose(b: &mut Books, e: &Event) -> R<()> {
