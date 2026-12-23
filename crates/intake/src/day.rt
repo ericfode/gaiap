@@ -2,13 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use wire::{J, R, Sheet, obj, s};
 use crate::accounts::Kind;
-use crate::claim::{Tale, Teller, personal, pilots, told};
+use crate::claim::{Tale, Teller, ours, personal, tag, told};
 use crate::cross::cross;
 use crate::deal::station;
 use crate::fact::{Fact, Facts, NO_BOOKS, STORE};
 use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
 use crate::pass::LENT;
-use crate::read::{Rows, moment, units, whole, word};
+use crate::read::{Rows, moment, plain, sym, units, whole, word};
 use crate::story::{Gap, Now, Story, stored, txt, with};
 use crate::told::{Told, field, text};
 use crate::worth::Deal;
@@ -56,7 +56,7 @@ impl Story<'_> {
         } else {
             self.epoch = epoch(rows, from)?;
         }
-        self.pilots = pilots(rows, self.names)?;
+        self.pilots = ours(rows, self.names, &self.entity)?;
         let facts = Facts::read(rows, self.names)?;
         self.bases.extend(facts.bases.iter().copied());
         self.systems.extend(facts.systems.iter().map(|row| (*row.0, *row.1)));
@@ -106,7 +106,7 @@ impl Story<'_> {
         let (mut sheet, cr) = (Sheet::new(), self.cr);
         for line in rows.all("rollup_base_hourly") {
             let row = sheet.read(line)?;
-            let (from, base) = (moment(row, "bucket_start_ms"), self.names.intern(word(row, "base_id")));
+            let (from, base) = (moment(row, "bucket_start_ms"), sym(self.names, row, "base_id"));
             let (key, all) = (self.names.intern(&format!("hour:{from}:{}", word(row, "base_id"))), [whole(row, "rent_centi"), whole(row, "tourism_delta_centi"), 0, 0]);
             let old = self.hourly.insert(key, all).unwrap_or([0; 4]);
             if from < start && self.periods.is_empty() { continue; }
@@ -170,7 +170,7 @@ impl Story<'_> {
         self.market.asks.clear();
         for line in rows.all("market_books") {
             let row = sheet.read(line)?;
-            let (base, book, mut seen) = (self.names.intern(word(row, "base_id")), row.at("book_json")?.tree(), BTreeMap::new());
+            let (base, book, mut seen) = (sym(self.names, row, "base_id"), row.at("book_json")?.tree(), BTreeMap::new());
             self.bases.insert(base);
             for one in crate::told::list(&book, "observedAtByItem") { seen.insert(self.names.intern(&format!("item:{}", text(&field(one, "itemId")))), units(&field(one, "atMs")) as i64); }
             for side in ["bids", "asks"] {
@@ -187,8 +187,11 @@ impl Story<'_> {
     }
 
     pub fn own(&self, level: &J) -> bool {
-        let ours = |name: String| name == "self" || name == self.entity || self.names.find(&name).is_some_and(|name| self.pilots.contains_key(&name));
-        matches!(level.get("truncated"), Some(J::Bool(true))) || ours(text(&field(level, "ownerTag"))) || ours(text(&field(level, "source")))
+        let mine = |key: &str| {
+            let name = text(&field(level, key));
+            name == "self" || self.names.find(tag(&name)).is_some_and(|name| self.pilots.contains_key(&name))
+        };
+        matches!(level.get("truncated"), Some(J::Bool(true))) || mine("ownerTag") || mine("source")
     }
 
     fn sales(&mut self, tale: &Tale) {
@@ -391,7 +394,7 @@ impl Story<'_> {
         let (mut sheet, mut looks) = (Sheet::new(), Vec::new());
         for line in rows.all("sights") {
             let row = sheet.read(line)?;
-            let pilot = word(row, "pilot_id").to_string();
+            let pilot = plain(word(row, "pilot_id"));
             let (id, actor) = (self.names.intern(word(row, "event_id")), self.names.intern(&pilot));
             let (purse, tank, hold) = (self.spot(Kind::Cash, &format!("wallet:{pilot}")), self.spot(Kind::Goods, &format!("tank:{pilot}")), self.spot(Kind::Goods, &format!("hold:{pilot}")));
             let mut seen = vec![(purse, self.cr, whole(row, "credits_centi")), (tank, self.fuel, whole(row, "fuel"))];
@@ -402,7 +405,7 @@ impl Story<'_> {
         }
         for line in rows.all("storage_observation_latest") {
             let row = sheet.read(line)?;
-            let (base, owner, custody) = (word(row, "base_id"), word(row, "owner_id"), word(row, "custody"));
+            let (base, owner, custody) = (word(row, "base_id"), plain(word(row, "owner_id")), word(row, "custody"));
             if owner == "station" || owner.starts_with("faction:") { continue; }
             let place = match custody { "personal_storage" => format!("locker:{base}:{owner}"), "bunker" => format!("bunker:{base}"), _ => base.to_string() };
             let (place, id, mut seen) = (self.spot(Kind::Goods, &place), self.names.intern(word(row, "source_fact_id")), Vec::new());
@@ -449,7 +452,7 @@ impl Story<'_> {
     }
 
     fn hours(&mut self, row: wire::View, at: i64, start: i64) {
-        let (from, pilot, order) = (moment(row, "bucket_start_ms"), self.names.intern(word(row, "pilot_id")), self.names.intern(word(row, "order_id")));
+        let (from, pilot, order) = (moment(row, "bucket_start_ms"), sym(self.names, row, "pilot_id"), sym(self.names, row, "order_id"));
         let id = format!("hour:{from}:{}:{}", word(row, "order_revision_id"), word(row, "pilot_id"));
         let (key, active) = (self.names.intern(&id), whole(row, "active_socket_ms"));
         let all = [active, (whole(row, "assigned_berth_ms") - active).max(0), whole(row, "tokens_total"), whole(row, "direct_cash_usd_micro")];
@@ -477,7 +480,7 @@ impl Story<'_> {
     }
 
     fn cycle(&mut self, row: wire::View, at: i64) {
-        let (order, pilot) = (self.names.intern(word(row, "order_id")), self.names.intern(word(row, "pilot_id")));
+        let (order, pilot) = (sym(self.names, row, "order_id"), sym(self.names, row, "pilot_id"));
         self.beside(word(row, "cycle_id"), at, NONE, order, pilot);
         self.put("cycle", "achieve", NONE, NONE, with(vec![("results", vec![metric("cycles", 1)])]));
     }
@@ -490,13 +493,13 @@ impl Story<'_> {
         let ended = FIGHTS.iter().find(|one| one.0 == outcome).map(|one| one.1.to_string()).unwrap_or(format!("fights-{outcome}"));
         let mut results = vec![metric(&ended, 1)];
         for (name, key) in COUNTS { if whole(row, key) > 0 { results.push(metric(name, whole(row, key))); } }
-        let (place, order) = (self.names.intern(word(row, "system_id")), self.trips.duty(pilot));
+        let (place, order) = (sym(self.names, row, "system_id"), self.trips.duty(pilot));
         self.beside(id, at, place, order, pilot);
         self.put("fight", "achieve", NONE, NONE, with(vec![("results", results)]));
     }
 
     fn beside(&mut self, id: &str, at: i64, place: Sym, purpose: Sym, actor: Sym) {
-        let id = self.names.intern(id);
+        let id = self.names.intern(&plain(id));
         self.now = Now { id, at, seen: at, place, purpose, actor };
         self.proof = vec![id];
     }

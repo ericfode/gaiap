@@ -7,7 +7,7 @@ use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
 use crate::story::{Data, Story, with};
 use crate::told::{Told, field, sold, text};
 
-const HALF: &str = "two of our pilots traded, and only one half was seen";
+const HALF: &str = "a trade inside the faction, and only one half was seen";
 const UNNAMED: &str = "a sale, and nobody saw which goods left";
 const SHARED: &str = "one price for several goods, shared by what each would bring";
 const SET: &str = "set";

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use ledger::model::{Names, Sym, valid};
 use wire::{J, R, Sheet, View};
 
 pub struct Rows {
@@ -35,15 +36,11 @@ impl Rows {
     }
 
     fn keep(&mut self, from: usize, to: usize) -> R<String> {
-        let line = &self.text[from..to];
-        let wrong = || "not a line of rows.sql".to_string();
-        let rest = line.strip_prefix(OPENS).ok_or_else(wrong)?;
-        let named = rest.find('"').ok_or_else(wrong)?;
-        let table = rest[..named].to_string();
-        if !rest[named..].starts_with(ROW) || !line.ends_with('}') { return Err(wrong()); }
-        let from = from + OPENS.len() + named + ROW.len();
-        let span = match quoted(&self.text[from..to - 1]) {
-            None => Span { spare: false, from, to: to - 1 },
+        let parts = self.text[from..to].strip_prefix(OPENS).and_then(|rest| rest.strip_suffix('}')).and_then(|rest| rest.split_once(ROW));
+        let Some((table, row)) = parts else { return Err("not a line of rows.sql".to_string()) };
+        let table = table.to_string();
+        let span = match quoted(row) {
+            None => Span { spare: false, from: to - 1 - row.len(), to: to - 1 },
             Some(text) => {
                 let at = self.spare.len();
                 self.spare.push_str(&text);
@@ -70,7 +67,7 @@ impl Rows {
 
     pub fn count(&self, table: &str) -> usize { self.tables.get(table).map(|rows| rows.len()).unwrap_or(0) }
 
-    pub fn first(&self, table: &str) -> &str { if self.count(table) == 0 { "null" } else { self.line(table, 0) } }
+    pub fn first(&self, table: &str) -> &str { self.line(table, 0) }
 
     pub fn line(&self, table: &str, at: usize) -> &str {
         let span = self.tables[table][at];
@@ -96,12 +93,10 @@ fn quoted(line: &str) -> Option<String> {
             inside = true;
             at += 1;
         } else if c.is_ascii_digit() || c == b'-' {
-            let (from, mut broken) = (at, false);
-            while at < bytes.len() && (bytes[at].is_ascii_digit() || matches!(bytes[at], b'-' | b'+' | b'.' | b'e' | b'E')) {
-                broken |= matches!(bytes[at], b'.' | b'e' | b'E');
-                at += 1;
-            }
-            if broken {
+            let from = at;
+            at += 1;
+            while at < bytes.len() && (bytes[at].is_ascii_digit() || bytes[at] == b'.') { at += 1; }
+            if line[from..at].contains('.') {
                 out.push_str(&line[clean..from]);
                 wire::quote(&mut out, &line[from..at]);
                 clean = at;
@@ -116,6 +111,17 @@ fn quoted(line: &str) -> Option<String> {
 }
 
 pub fn word<'a>(row: View<'a>, key: &str) -> &'a str { row.get(key).and_then(|v| v.text().ok()).unwrap_or("") }
+
+pub fn sym(names: &mut Names, row: View, key: &str) -> Sym { names.intern(&plain(word(row, key))) }
+
+pub fn plain(name: &str) -> String {
+    if valid(name) { return name.to_string(); }
+    let mut out = String::new();
+    for c in name.bytes() {
+        if c.is_ascii_alphanumeric() || matches!(c, b':' | b'_' | b'/' | b'-') { out.push(c as char); } else { out.push_str(&format!(".{c:02X}")); }
+    }
+    out
+}
 
 pub fn whole(row: View, key: &str) -> i128 { row.get(key).and_then(|v| v.int().ok()).unwrap_or(word(row, key).parse::<i128>().unwrap_or(0)) }
 

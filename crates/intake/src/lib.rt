@@ -113,7 +113,8 @@ impl Story<'_> {
             row.extend(vec![("times", txt(one.count)), ("worth", worth.map(txt).unwrap_or(J::Null)), ("sinceMs", txt(one.since as i128)), ("whom", self.known(one.who)), ("first", self.known(one.id))]);
             let goods = if cash { String::new() } else { format!(", {} {}", one.amount, self.bare(*unit)) };
             let whom = if one.who.is_none() { String::new() } else { format!(", ask {}", self.text(one.who)) };
-            let says = format!("{}: {what} ({}{goods}, {} times{whom})", worth.map(credits).unwrap_or("worth unknown".to_string()), self.text(*place), one.count);
+            let times = if one.count == 1 { "once".to_string() } else { format!("{} times", one.count) };
+            let says = format!("{}: {what} ({}{goods}, {times}{whom})", worth.map(credits).unwrap_or("worth unknown".to_string()), self.text(*place));
             rows.push((worth.unwrap_or(-1), obj(row), says));
         }
         rows.sort_by_key(|row| -row.0);

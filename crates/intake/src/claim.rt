@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
-use ledger::model::{NONE, Names, Sym, valid};
+use ledger::model::{NONE, Names, Sym};
 use wire::{J, R, Sheet};
 use crate::accounts::{Kind, Register};
 use crate::deal::placed;
 use crate::fact::{Fact, Facts};
 use crate::flow::{BUY, FOUND, Flow, GUESSED, MISSING, Pairing, SELL, Spot, carve, pick, sum};
-use crate::read::{Rows, centi, units, word};
+use crate::read::{Rows, centi, plain, sym, units, word};
 use crate::told::{Bag, Fill, Told, bag, field, filled, list, sold, text, waits};
 
 const TICK: i64 = 10_000;
@@ -268,6 +268,7 @@ impl<'a> Teller<'a> {
         let mut paid = |amount: J, bonus: J, word: &'static str| flows.extend([Flow::came(cr, centi(&amount), purse, word), Flow::came(cr, centi(&bonus), purse, SUPPORT)]);
         for one in told.messages("pirate_destroyed") { paid(field(one, "creditsEarned"), field(one, "reserveBonus"), "earn:bounty"); }
         for one in told.messages("passenger_arrivals") { paid(field(one, "fareCollected"), field(one, "reserveBonus"), "earn:fare"); }
+        if let (None, Some(one)) = (told.message("passenger_arrivals"), told.details.get("passenger_arrivals")) { paid(field(one, "fare_collected"), field(one, "reserve_bonus"), "earn:fare"); }
         for one in told.results() {
             if told.ok("spacemolt/unload_passenger") { paid(field(&one, "fare_collected"), field(&one, "reserve_bonus"), "earn:fare"); }
             paid(field(&one, "rescue_reward"), J::Null, "earn:rescue");
@@ -451,29 +452,24 @@ fn claim(claims: &mut Vec<Claim>, teller: usize, span: [i64; 2], flows: Vec<Flow
     if !flows.is_empty() { claims.push(Claim { teller, from: span[0], until: span[1], flows }); }
 }
 
+pub fn tag(name: &str) -> &str { name.strip_prefix('[').and_then(|rest| rest.split_once(']')).map(|parts| parts.0).unwrap_or(name) }
+
 pub fn known(names: &mut Names, pilots: &BTreeMap<Sym, Sym>, name: &str) -> Sym {
+    let name = tag(name);
     if name.is_empty() { return NONE; }
     let own = names.intern(name);
     if let Some(pilot) = pilots.get(&own) { return *pilot; }
     names.intern(&plain(name))
 }
 
-pub fn plain(name: &str) -> String {
-    if valid(name) { return name.to_string(); }
-    let mut out = String::new();
-    for c in name.bytes() {
-        if c.is_ascii_alphanumeric() || matches!(c, b':' | b'_' | b'/' | b'-') { out.push(c as char); } else { out.push_str(&format!(".{c:02X}")); }
-    }
-    if out.is_empty() { "unnamed".to_string() } else { out }
-}
-
-pub fn pilots(rows: &Rows, names: &mut Names) -> R<BTreeMap<Sym, Sym>> {
-    let (mut sheet, mut all) = (Sheet::new(), BTreeMap::new());
+pub fn ours(rows: &Rows, names: &mut Names, entity: &str) -> R<BTreeMap<Sym, Sym>> {
+    let (mut sheet, mut all, faction) = (Sheet::new(), BTreeMap::new(), names.intern(entity));
+    for name in [entity.to_lowercase(), entity.to_uppercase(), entity.to_string()] { all.insert(names.intern(&name), faction); }
     for line in rows.all("pilot_checkpoints") {
         let row = sheet.read(line)?;
-        let id = names.intern(word(row, "pilot_id"));
-        all.insert(id, id);
-        all.insert(names.intern(word(row, "name")), id);
+        let pilot = sym(names, row, "pilot_id");
+        for name in [names.intern(word(row, "name")), names.intern(word(row, "pilot_id")), pilot] { all.insert(name, pilot); }
     }
+    all.remove(&NONE);
     Ok(all)
 }

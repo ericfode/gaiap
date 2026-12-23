@@ -30,12 +30,11 @@ impl Told {
     pub fn read(sheet: &mut Sheet, line: &str) -> R<Told> {
         let row = sheet.read(line)?;
         let Some(load) = row.get("payload_json") else { return Ok(Told::silent()) };
-        let signal = word(load, "signal");
-        let late = signal == "command_resolved" && load.get("tool").is_none();
+        let late = word(load, "signal") == "command_resolved";
         let from = if late { load.get("detail").unwrap_or(load) } else { load };
         let part = |key: &str| from.get(key).map(|v| v.tree()).unwrap_or(J::Null);
         let (tool, done) = (word(from, "tool"), matches!(word(from, "outcome"), "" | "ok" | "acknowledged"));
-        let mut told = Told {
+        Ok(Told {
             did: if tool.is_empty() { String::new() } else { format!("{tool}/{}", word(from, "action")) },
             done,
             late, lost: word(from, "outcome") == "ambiguous",
@@ -43,14 +42,7 @@ impl Told {
             since: from.get("decisionAtMs").and_then(|v| v.int().ok()).unwrap_or(0) as i64,
             room: word(from, "requestBaseId").to_string(),
             args: part("args"), details: if done { part("details") } else { J::Null }, heard: heard(load),
-        };
-        if told.message("passenger_arrivals").is_none() {
-            if let Some(came) = told.details.get("passenger_arrivals") {
-                let fare = wire::obj(vec![("fareCollected", field(came, "fare_collected")), ("reserveBonus", field(came, "reserve_bonus"))]);
-                told.heard.push(("passenger_arrivals".to_string(), fare));
-            }
-        }
-        Ok(told)
+        })
     }
 
     pub fn ok(&self, did: &str) -> bool { self.done && self.did == did }
@@ -207,10 +199,10 @@ impl Told {
             let unit = format!("item:{}", text(&field(one, "item_id")));
             let (fills, worth) = (list(one, "fills"), filled(one, "total_spent").or_else(|| filled(one, "total_earned")));
             for fill in fills {
-                let units = units(&field(fill, "quantity"));
+                let (units, source) = (units(&field(fill, "quantity")), text(&field(fill, "source")));
                 all.push(Fill {
                     said: false, own, buys, base: String::new(), unit: unit.clone(), units, worth: units * centi(&field(fill, "price_each")), bonus: centi(&field(fill, "reserve_bonus")),
-                    party: text(&field(fill, "counterparty")),
+                    party: if source.starts_with('[') { source } else { text(&field(fill, "counterparty")) },
                 });
             }
             if let (true, Some(worth)) = (fills.is_empty() && sold(one) > 0, worth) {

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Names, Sym};
 use wire::{R, Sheet};
-use crate::read::{Rows, moment, whole, word};
+use crate::read::{Rows, moment, sym, whole, word};
 
 pub struct Leg {
     pub again: bool,
@@ -61,11 +61,11 @@ impl Facts {
             let fact = &mut facts.all[own];
             fact.line = Some(at);
             fact.kind = names.intern(word(row, "kind"));
-            fact.pilot = names.intern(word(row, "pilot_id"));
-            fact.order = names.intern(word(row, "order_id"));
-            fact.base = names.intern(word(row, "base_id"));
+            fact.pilot = sym(names, row, "pilot_id");
+            fact.order = sym(names, row, "order_id");
+            fact.base = sym(names, row, "base_id");
             fact.class = names.intern(word(row, "ship_class"));
-            let (base, system) = (fact.base, names.intern(word(row, "system_id")));
+            let (base, system) = (fact.base, sym(names, row, "system_id"));
             facts.bases.insert(base);
             if !system.is_none() { facts.systems.insert(base, system); }
         }
@@ -96,7 +96,7 @@ impl Facts {
         let root = word(row, "suspense_root_id");
         let leg = Leg {
             again: tail.starts_with('v'), account: names.intern(word(row, "account_id")), unit: names.intern(word(row, "unit")), amount: whole(row, "delta_scaled"),
-            order: names.intern(word(row, "order_id")), base: names.intern(word(row, "base_id")), pilot: names.intern(word(row, "pilot_id")),
+            order: sym(names, row, "order_id"), base: sym(names, row, "base_id"), pilot: sym(names, row, "pilot_id"),
             root: root.rfind(':').map(|at| seq(&root[..at])).unwrap_or(0), number: moment(row, "posting_id"),
             job: job.split_once(':').map(|parts| names.intern(&format!("job:{}", parts.1))).unwrap_or(NONE),
         };

@@ -122,13 +122,12 @@ impl<'a> Story<'a> {
     }
 
     pub fn shift(&mut self, spot: Spot, unit: Sym, amount: i128) {
-        if spot.kind == Kind::Payable || spot.name.is_none() { return; }
         let cell = self.held.entry((spot.name, unit)).or_insert(0);
         let empty = *cell == 0;
         *cell += amount;
         if *cell < 0 { self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone())); }
         if stored(spot.kind) { self.touched.insert(spot.name, (self.now, self.proof.clone())); }
-        if empty && amount > 0 && self.names.text(spot.name).starts_with("hold:") { self.trips.loaded.insert((spot.name, unit), self.now.place); }
+        if empty { self.trips.loaded.insert((spot.name, unit), self.now.place); }
     }
 
     pub fn early(&mut self, spot: Spot, unit: Sym, amount: i128) { *self.ahead.entry((spot.name, unit)).or_insert(0) += amount; }
@@ -141,7 +140,7 @@ impl<'a> Story<'a> {
     }
 
     pub fn outsider(&mut self, name: Sym) -> Sym {
-        if name.is_none() || self.pilots.contains_key(&name) { return NONE; }
+        if self.pilots.contains_key(&name) { return NONE; }
         let plain = self.names.text(name).to_string();
         known(self.names, &self.pilots, &plain)
     }
@@ -250,7 +249,6 @@ impl<'a> Story<'a> {
         data.extend(more);
         self.put("begin", "begin", lot, party, data);
         self.lots.insert(lot, Lot { kind, place: flows.first().map(|flow| flow.from.name).unwrap_or(self.now.place), party });
-        self.touched.insert(lot, (self.now, self.proof.clone()));
         for (spot, unit, amount) in merged(flows, true) { self.shift(Spot { name: lot, ..spot }, unit, amount); }
     }
 
@@ -274,9 +272,8 @@ impl<'a> Story<'a> {
     fn tidy(&mut self) {
         for (lot, (now, proof)) in std::mem::take(&mut self.touched) {
             (self.now, self.proof) = (now, proof);
-            let Some(kind) = self.lots.get(&lot).map(|lot| lot.kind) else { continue };
-            if matches!(kind, "plant" | "run" | "prepaid") || self.jobs.contains_key(&lot) { continue; }
-            if self.inside(lot).is_empty() { self.end(lot, Vec::new()); }
+            let goods = self.lots.get(&lot).is_some_and(|lot| lot.kind != "plant") && !self.jobs.contains_key(&lot);
+            if goods && self.inside(lot).is_empty() { self.end(lot, Vec::new()); }
         }
     }
 
@@ -301,11 +298,10 @@ impl<'a> Story<'a> {
     fn answered(&mut self, flows: Vec<Flow>) -> Vec<Flow> {
         let mut rest = Vec::new();
         for mut flow in flows {
-            let lots: Vec<Sym> = self.lots.iter().filter(|row| row.1.kind == "unresolved" && self.has(*row.0, flow.unit) > 0).map(|row| *row.0).collect();
+            let lots: Vec<Sym> = self.lots.iter().filter(|row| row.1.kind == "unresolved").map(|row| *row.0).collect();
             for lot in lots {
-                if !personal(self.names, Spot { name: lot, ..flow.to }, self.names.text(self.now.actor)) { continue; }
                 let part = flow.amount.min(self.has(lot, flow.unit));
-                if part == 0 { continue; }
+                if part == 0 || !personal(self.names, Spot { name: lot, ..flow.to }, self.names.text(self.now.actor)) { continue; }
                 let from = Spot { kind: Kind::Build, name: lot };
                 let data = self.takes(&[Flow::moved(flow.unit, part, from, flow.to)]);
                 self.shift(flow.to, flow.unit, part);

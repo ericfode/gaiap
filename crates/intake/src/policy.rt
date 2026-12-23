@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use wire::{J, R, Sheet, View, obj, s};
-use crate::claim::plain;
 use crate::day::HOUR;
-use crate::read::{Rows, centi, moment, whole, word};
+use crate::read::{Rows, centi, moment, plain, sym, whole, word};
 use crate::story::{Story, txt};
 use crate::told::{field, text};
 use crate::worth::Deal;
@@ -54,17 +53,17 @@ impl Story<'_> {
         let (start, end) = self.periods.last().map(|last| (last.0, last.1)).unwrap_or((0, 0));
         for line in rows.all("order_revisions") {
             let row = sheet.read(line)?;
-            if let Some(J::Arr(all)) = row.get("flows_json").map(|v| v.tree()) { flows.insert(word(row, "order_id").to_string(), all); }
-            made.entry(word(row, "order_id").to_string()).or_default().push(row.tree());
+            if let Some(J::Arr(all)) = row.get("flows_json").map(|v| v.tree()) { flows.insert(plain(word(row, "order_id")), all); }
+            made.entry(plain(word(row, "order_id"))).or_default().push(row.tree());
         }
         let (mut all, mut wanted, mut uses) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
         for line in rows.all("orders") {
             let row = sheet.read(line)?;
-            let id = word(row, "order_id").to_string();
+            let id = plain(word(row, "order_id"));
             let steps = steps(row, made.get(&id).map(|all| all.as_slice()).unwrap_or(&[]));
             let given = flows.get(&id).map(|all| all.as_slice()).unwrap_or(&[]);
             let plan = self.plan(row, given, &steps, start, end, &mut uses);
-            all.insert(id, Order { parent: word(row, "parent_order_id").to_string(), open: steps.last().is_some_and(|last| last.1 == "active" || last.0 > start), row: purpose(row, &steps, plan) });
+            all.insert(id, Order { parent: plain(word(row, "parent_order_id")), open: steps.last().is_some_and(|last| last.1 == "active" || last.0 > start), row: purpose(row, &steps, plan) });
         }
         for purpose in &self.purposes { wanted.insert(self.names.text(*purpose).to_string()); }
         for (id, own) in &all { if own.open { wanted.insert(id.clone()); } }
@@ -89,7 +88,7 @@ impl Story<'_> {
         let from = steps.iter().find(|step| step.1 == "active").map(|step| step.0).unwrap_or(end).max(start);
         let until = steps.last().filter(|step| step.1 == "closed").map(|step| step.0).unwrap_or(end).min(end);
         let ran = (until - from).max(0) as i128;
-        let order_id = self.names.intern(word(order, "order_id"));
+        let order_id = sym(self.names, order, "order_id");
         let berths = self.berths.get(&order_id).copied().unwrap_or(0);
         let given = order.get("budget_pilots").is_some_and(|v| !v.is_null());
         let time = if given { whole(order, "budget_pilots") * ran } else { berths };
@@ -188,14 +187,13 @@ impl Story<'_> {
     }
 
     fn bodies(&self) -> Vec<J> {
-        let mut all: Vec<&str> = self.parties.iter().chain(self.pilots.values()).map(|party| self.text(*party)).collect();
+        let mut all: Vec<&str> = self.parties.iter().chain(self.pilots.values()).map(|party| self.text(*party)).filter(|party| *party != self.entity).collect();
         all.sort();
         all.dedup();
         all.into_iter().map(|name| {
             let member = self.names.find(name).is_some_and(|party| self.pilots.contains_key(&party));
             let other = if name == "empire" { "authority" } else if GAME.contains(&name) { "autonomous" } else { "independent" };
-            let kind = if member { "member" } else if name == self.entity { "self" } else { other };
-            obj(vec![("id", s(name)), ("kind", s(kind))])
+            obj(vec![("id", s(name)), ("kind", s(if member { "member" } else { other }))])
         }).collect()
     }
 }
@@ -213,7 +211,6 @@ fn steps(order: View, made: &[J]) -> Vec<Step> {
         let at = if when(one, "activated_at_ms") > 0 { when(one, "activated_at_ms") } else { when(one, "created_at_ms") };
         all.push((at, if draft { "paused" } else { "active" }, plain(&text(&field(one, "created_by"))), plain(&text(&field(one, "order_revision_id")))));
     }
-    if all.is_empty() { all.push((moment(order, "given_at_ms"), if draft { "paused" } else { "active" }, plain(word(order, "given_by")), plain(word(order, "order_id")))); }
     let over = moment(order, "ended_at_ms").max(moment(order, "withdrawn_at_ms"));
     if let Some(last) = all.last().cloned() { if over > 0 { all.push((over, "closed", last.2, last.3)); } }
     let mut out: Vec<Step> = Vec::new();
