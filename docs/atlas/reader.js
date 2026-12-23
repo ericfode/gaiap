@@ -4,7 +4,7 @@ globalThis.G ??= {}
   const { range, sum } = G
   const { titles, accounts, amounts } = G.ledger
 
-  const roles = [['job', 'Job'], ['pilot', 'Pilot'], ['ships', 'Ships'], ['out', 'Went out'], ['back', 'Came back'], ['amount', 'In or out'], ['side', 'Spent or earned'], ['check', 'Profit'], ['lost', 'Lost ships,\u00a0cr'], ['kept', 'Unsold goods'], ['day', 'Day'], ['week', 'Week'], ['', 'Left out']]
+  const roles = [['job', 'Job'], ['pilot', 'Pilot'], ['ships', 'Ships'], ['out', titles.out], ['back', titles.back], ['amount', 'In or out'], ['side', 'Cost or revenue'], ['check', 'Net income'], ['lost', titles.lost], ['kept', titles.kept], ['day', 'Day'], ['week', 'Week'], ['', 'Left out']]
   const words = {
     job: ['job', 'jobs', 'job name', 'work', 'route', 'activity', 'mission', 'task', 'operation', 'assignment', 'contract', 'order', 'trip', 'type', 'category', 'what', 'description', 'item', 'reason', 'name'],
     ships: ['ships', 'pilots', 'members', 'crew', 'crew size', 'crews', 'captains', 'players', 'people', 'hulls', 'ship count', 'pilot count', 'number of ships', 'number of pilots', 'no of ships', 'no of pilots', 'ships used', 'ships flown'],
@@ -15,7 +15,7 @@ globalThis.G ??= {}
     kept: ['goods kept', 'kept', 'goods left', 'stock change', 'stock', 'inventory', 'unsold', 'unsold goods', 'goods unsold', 'in store', 'in storage', 'stored', 'left over', 'leftover'],
     day: ['date', 'day', 'days', 'time', 'when', 'timestamp'],
     week: ['week', 'weeks', 'week no', 'week number', 'week of', 'calendar week', 'wk', 'kw', 'period'],
-    amount: ['amount', 'net', 'net profit', 'profit', 'profit loss', 'result', 'change', 'margin', 'credits', 'cr', 'value', 'balance'],
+    amount: ['amount', 'net', 'net income', 'net loss', 'net profit', 'profit', 'profit loss', 'result', 'change', 'margin', 'credits', 'cr', 'value', 'balance'],
     none: ['comment', 'comments', 'note', 'notes', 'share', 'percent', 'percentage', 'id', 'status', 'link', 'system', 'station', 'place', 'location', 'from', 'to', 'region', 'trips', 'runs', 'hours', 'units', 'quantity', 'qty', 'price', 'average', 'per ship', 'each', 'rank', 'no', 'number', 'line', 'total'],
   }
   const readings = {
@@ -32,7 +32,7 @@ globalThis.G ??= {}
   const running = ['balance', 'running balance', 'new balance', 'wallet', 'treasury', 'purse']
   const totals = ['total', 'totals', 'grand total', 'subtotal', 'sub total', 'sum', 'sums', 'all jobs', 'all jobs together', 'week total', 'total week', 'overall', 'all']
   const nobody = 'No job named'
-  const results = ['net', 'net profit', 'profit', 'profit loss', 'result', 'margin']
+  const results = ['net', 'net income', 'net loss', 'net profit', 'profit', 'profit loss', 'result', 'margin']
   const costs = ['fuel', 'fuel cost', 'fuel costs', 'repair', 'repairs', 'repair costs', 'toll', 'tolls', 'ammo', 'ammunition', 'fees', 'fee', 'docking', 'docking fees', 'supplies', 'materials', 'inputs', 'tax', 'taxes', 'rent', 'wages', 'interest', 'goods bought', 'purchases', 'bought', 'sales', 'sold', 'goods sold', 'reward', 'rewards', 'bounty', 'bounties', 'bonus', 'payout', 'payouts']
   const sides = {
     out: ['spent', 'spend', 'spending', 'cost', 'costs', 'expense', 'expenses', 'out', 'went out', 'money out', 'paid', 'pay', 'payment', 'debit', 'outgoing', 'bought', 'buy', 'purchase', 'fuel', 'repair', 'repairs', 'toll', 'tolls', 'ammo', 'ammunition', 'fee', 'fees', 'docking', 'supplies', 'tax', 'taxes', 'rent', 'wages'],
@@ -92,7 +92,7 @@ globalThis.G ??= {}
     if (unknown.test(bare)) return { value: null }
     const value = readers[key](bare)
     if (value === null) return { value: null, wrong: `\u201c${bare}\u201d is not a number` }
-    if (key === 'back' && value < 0) return { value: null, wrong: 'Money that left belongs under Went out' }
+    if (key === 'back' && value < 0) return { value: null, wrong: 'Money that left belongs under Costs' }
     return { value: key === 'kept' ? value : Math.abs(value) }
   }
 
@@ -275,10 +275,10 @@ globalThis.G ??= {}
       if (left.length < 2 || !broad.length && !twice.length) continue
       const [first, ...rest] = broad.length ? [broad[0], ...left.filter(i => i !== broad[0])] : twice
       rest.forEach(i => { role[i] = '' })
-      doubts.push(`${G.list([first, ...rest].map(i => `\u201c${names[i]}\u201d`))} ${key === 'lost' ? 'tell what lost ships had cost' : key === 'out' ? 'say what went out' : 'say what came back'}. Only the first counts now. Do they add up? Then choose \u201c${titles[key]}\u201d for each`)
+      doubts.push(`${G.list([first, ...rest].map(i => `\u201c${names[i]}\u201d`))} ${key === 'lost' ? 'tell what lost ships had cost' : key === 'out' ? 'are costs' : 'are revenue'}. Only the first counts now. Do they add up? Then choose \u201c${titles[key]}\u201d for each`)
     }
     const beside = split === undefined && role.includes('amount') && rows.length > 2 && !rows.some(parts => (money(parts[role.indexOf('amount')] ?? '') ?? 0) < 0) && texts.find(i => !role[i] && (!meant[i] || meant[i] === 'job') && new Set(rows.map(parts => plain(parts[i]))).size <= Math.max(2, rows.length / 2))
-    if (beside !== false && beside !== undefined) doubts.push(`Every amount counts as money that came back. If \u201c${names[beside]}\u201d tells spent from earned, choose \u201cSpent or earned\u201d for it`)
+    if (beside !== false && beside !== undefined) doubts.push(`Every amount counts as revenue. If \u201c${names[beside]}\u201d tells costs from revenue, choose \u201cCost or revenue\u201d for it`)
     return { role, sure: named !== undefined || other.length < 2 }
   }
 
@@ -307,7 +307,7 @@ globalThis.G ??= {}
     const [run, holes] = [steps, steps.toReversed()].map(list => [list, jumps(list)]).toSorted(([, a], [, b]) => a.length - b.length)[0]
     if (holes.length * 3 > steps.length) return {}
     const name = `\u201c${names[left]}\u201d`, [hole] = holes, ends = { before: run[0].left - run[0].paid, after: run.at(-1).left }
-    return { ends, note: hole ? `Between line ${Math.min(hole.from.at, hole.step.at)} and line ${Math.max(hole.from.at, hole.step.at)} ${name} moves by ${G.amount(hole.off, { sign: true })} that no line explains.` : `The wallet before and after comes from ${name}.` }
+    return { ends, note: hole ? `Between line ${Math.min(hole.from.at, hole.step.at)} and line ${Math.max(hole.from.at, hole.step.at)} ${name} moves by ${G.amount(hole.off, { sign: true })} that no line explains.` : `The opening and closing balance come from ${name}.` }
   }
 
   const number = String.raw`\d(?:[\d.,'\u2019]*\d)?(?:\s?(?:k|m|mil)\b)?`, credits = String.raw`(?:\s?(?:cr|credits)\b)?`
@@ -363,7 +363,7 @@ globalThis.G ??= {}
     const got = back - out, more = [0, -lost, kept, kept - lost]
     const fits = [['back', back, more.map(one => said + out - one)], ['out', out, more.map(one => back + one - said)]].flatMap(([key, was, list]) => list.filter(value => value >= 0 && near(value, was)).map(value => ({ key, was, value })))
     const [fit] = fits, own = !fit && near(said, got)
-    const words = `Line ${line}, ${name}: ${label} says ${G.amount(said, { sign: true })}, but ${G.amount(back)} came back and ${G.amount(out)} went out, which makes ${G.amount(got, { sign: true })}`
+    const words = `Line ${line}, ${name}: ${label} says ${G.amount(said, { sign: true })}, but revenue of ${G.amount(back)} less costs of ${G.amount(out)} makes ${G.amount(got, { sign: true })}`
     return { line, job: name, key: 'back', was: back, ...fit, brief: `${name}: ${label} says ${G.amount(said, { sign: true })}, the numbers beside it make ${G.amount(got, { sign: true })}`, text: fit ? `${words}. ${G.amount(fit.value)} under ${titles[fit.key]} would fit` : own ? `${words}. The slip is in ${label} itself` : words }
   }
 
@@ -451,7 +451,7 @@ globalThis.G ??= {}
         const value = sized(key, text, i)
         if (key === 'amount' && way === 'none') {
           row.open.push('out', 'back')
-          return problems.push({ line, name, key: 'side', text: parts[at('side')], why: `Line ${line}: \u201c${parts[at('side')]}\u201d is neither spent nor earned` })
+          return problems.push({ line, name, key: 'side', text: parts[at('side')], why: `Line ${line}: \u201c${parts[at('side')]}\u201d is neither a cost nor revenue` })
         }
         if (value === null) {
           row.open.push(...key === 'amount' ? ['out', 'back'] : [key])
@@ -480,10 +480,10 @@ globalThis.G ??= {}
     })
     const counted = tell(now, problems, off), wrong = off.filter(({ right }) => !right), aside = has('check') && `\u201c${names[at('check')]}\u201d`, slips = wrong.length * 2 > off.length && off.length > 1 ? [] : wrong.map(one => slip(one, aside))
     if (wrong.length && !slips.length) notes.push(`${aside} does not follow from the other columns, so it was left out.`)
-    if (has('check') && !has('out')) notes.push(`What went out is the difference between what came back and ${aside}.`)
-    if (has('check') && !has('back')) notes.push(`What came back is ${aside} and what went out together.`)
-    if (has('side')) notes.push(`\u201c${names[at('side')]}\u201d tells spent from earned.`)
-    if (few) notes.push('Lost ships seems to count ships. Write what each lost ship had cost instead.')
+    if (has('check') && !has('out')) notes.push(`Costs are the difference between revenue and ${aside}.`)
+    if (has('check') && !has('back')) notes.push(`Revenue is ${aside} and costs together.`)
+    if (has('side')) notes.push(`\u201c${names[at('side')]}\u201d tells costs from revenue.`)
+    if (few) notes.push('Ship losses seems to count ships. Write what each lost ship had cost instead.')
     const apart = counted.filter(row => keyOf(beside, row.job)), signed = has('amount'), earlier = tell(then, [], []).filter(row => !keyOf(beside, row.job))
     const { jobs, notes: more } = gather(counted.filter(row => !apart.includes(row)))
     for (const row of apart) {
@@ -514,12 +514,12 @@ globalThis.G ??= {}
 
   const pilots = [
     'Please answer with one line for every job you flew this week.',
-    'Went out: fuel, repairs, tolls, ammunition and goods you paid for.',
-    'Came back: what buyers paid you, also insurance.',
-    'Lost ships: what a lost ship had cost, or 0. Not how many.',
-    'Unsold goods: what you paid for goods that are still there, or 0.',
+    'Costs: fuel, repairs, tolls, ammunition and goods you paid for.',
+    'Revenue: what buyers paid you, also insurance.',
+    'Ship losses: what a lost ship had cost, or 0. Not how many.',
+    'Inventory: what you paid for goods that are still there, or 0.',
     'For example: Asa, Ore, 1200, 4650, 0, 300',
-    'Pilot, Job, Went out, Came back, Lost ships, Unsold goods',
+    'Pilot, Job, Costs, Revenue, Ship losses, Inventory',
   ].join('\n')
 
   G.reader = { money, count, cell, cells, gather, together, read, worded, roles, pilots }

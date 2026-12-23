@@ -152,7 +152,7 @@
     say: s => scenes[scene(s)].say,
     sign: s => scenes[scene(s)].sign,
     table: () => ({
-      head: ['Job', 'Trips', 'Escorted', 'Lost alone', 'Lost with an escort', 'Price of the lost ships', 'Result', 'Escorted next week', 'Escorted if Outer run stays'],
+      head: ['Job', 'Trips', 'Escorted', 'Lost alone', 'Lost with an escort', 'Ship losses', 'Net income', 'Escorted next week', 'Escorted if Outer run stays'],
       rows: [
         ...flown.map(job => [job.name, num(job.trips), num(L.escort.now[job.id] ?? 0), num(job.lost.length), '0', cr(job.wrecks), cr(job.net), num(L.guard.escort[job.id] ?? 0), num(L.escort.next[job.id] ?? 0)]),
         ['Guard itself', num(guard.trips), '', num(guard.lost.length), '', cr(guard.wrecks), cr(guard.net), '', ''],

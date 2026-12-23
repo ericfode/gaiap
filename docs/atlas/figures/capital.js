@@ -38,7 +38,7 @@
     {
       name: 'Serve guests', post: b => gaiap.post(b, { service: { units: 4, collected: 5200 } }), turn: [0.4, 0.65],
       trains: () => [{ on: 'guests', load: cr(5200) }, { on: 'used', load: cr(4000), late: true }],
-      sign: () => ['Earned', 1200, '52 cr from guests, less 40 cr of water.'],
+      sign: () => ['Net income', 1200, '52 cr from guests, less 40 cr of water.'],
       say: () => 'Four guests pay 52 cr and use up water that cost 40 cr. The 12 cr between them is the first money Aurora has earned.',
     },
     {
@@ -194,7 +194,7 @@
       debt > 4 && G.box(x + theirs + 3.5, row(1) + 1.5, debt - 5, high - 3, { fill: 'ground', line: 'fund', size: 3 }),
       G.box(x, row(2), made, high, { fill: 'ink' }),
       name('till', 0), name('water', 0, 'on-goods'), name('owners', 1), debt > 4 && name(debtName, 1, 'ink'),
-      G.text(x + made + 12, middle(2), `Earned ${cr(earned(said))}`, { size: 22, weight: 800, mid: true }),
+      G.text(x + made + 12, middle(2), `Net income ${cr(earned(said))}`, { size: 22, weight: 800, mid: true }),
     ]
   }
   const captions = ({ names, label, below }, { at, b, arrived, passing }, shares) => {
@@ -242,7 +242,7 @@
     },
     controls: [{ kind: 'steps', key: 'at', label: 'Events', names: events.map(e => e.name) }],
     table: s => ({
-      head: ['Credits', 'Came in', 'Still here', 'Gone', 'Owed back', 'Earned'],
+      head: ['Credits', 'Came in', 'Still here', 'Gone', 'Liabilities', 'Net income'],
       rows: events.map((e, i) => [e.name, ...[cameIn, here, gone, owed, earned].map(f => amount(f(books(i, s.shares))))]),
     }),
   })

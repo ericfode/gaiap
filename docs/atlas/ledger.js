@@ -3,8 +3,8 @@ globalThis.G ??= {}
   const G = globalThis.G
   const { sum } = G
 
-  const titles = { job: 'Job', ships: 'Ships', out: 'Went out', back: 'Came back', lost: 'Lost ships,\u00a0cr', kept: 'Unsold goods' }
-  const accounts = { before: 'Wallet before', after: 'Wallet after', bought: 'Ships bought', otherIn: 'Other money in', otherOut: 'Other money out' }
+  const titles = { job: 'Job', ships: 'Ships', out: 'Costs', back: 'Revenue', lost: 'Ship losses,\u00a0cr', kept: 'Inventory' }
+  const accounts = { before: 'Opening balance', after: 'Closing balance', bought: 'Ships bought', otherIn: 'Other money in', otherOut: 'Other money out' }
   const amounts = ['out', 'back', 'lost', 'kept']
 
   const lent = /\b(loans?|lent|borrow\w*|deposits?|donat\w*|gifts?|invest\w*|advances?|prepa\w*)\b/i
@@ -136,16 +136,16 @@ globalThis.G ??= {}
       up: Math.max(0, ...high), down: Math.max(0, ...high.map(value => -value)),
       sums: Object.fromEntries(amounts.map(key => [key, total(key)])),
       chain: [
-        ...line('wallet', moved < 0 ? 'The wallet fell' : moved ? 'The wallet rose' : 'The wallet stayed', moved, true),
+        ...line('wallet', 'Change in balance', moved, true),
         ...moved === null ? [] : [
           ...line('bought', bought < 0 ? 'Ships sold' : 'Ships bought', bought),
-          ...line('lost', 'Ships lost', -total('lost')),
+          ...line('lost', 'Ship losses', -total('lost')),
           ...line('other', otherOut > otherIn ? 'Money taken out, no cost' : 'Money put in, not earned', otherOut - otherIn),
-          ...line('kept', total('kept') < 0 ? 'Goods used up' : 'Unsold goods', total('kept')),
-          ...line('week', 'So the week brought', says, true),
+          ...line('kept', total('kept') < 0 ? 'Inventory used' : 'Inventory', total('kept')),
+          ...line('week', 'Net income by the balance', says, true),
         ],
-        ...line('jobs', 'All jobs together', earned, true),
-        ...line('gap', gap ? 'Nobody can explain' : 'They agree', gap, true),
+        ...line('jobs', 'Net income by the jobs', earned, true),
+        ...line('gap', gap ? 'Unexplained' : 'They agree', gap, true),
       ],
       doubts: told && !certain ? question(sorted, wallet, last?.shelf ?? {}) : [],
       suspects: told ? suspect(sorted, wallet, gap ?? 0) : [],
