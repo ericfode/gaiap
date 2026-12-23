@@ -16,7 +16,8 @@ import tempfile
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 RANGE = ("Amount out of range", "Amounts exceed the range of one request")
-WIDE = 2**53 - 1
+WIDE = 2**27
+LARGE = [2**27, 2**33, 2**40, 2**45]
 NUMBERS = [0, 1, 2, 3, 5, 7, 10, 49, 50, 99, 100, 101, 1000, 9999, 10000, 123457, 10**12, -1, -3]
 
 
@@ -85,7 +86,17 @@ def places(value, name=""):
     return found
 
 
+def enlarge(rng, value):
+    changed = copy.deepcopy(value)
+    amounts = [(holder, key) for _, holder, key in places(changed) if type(holder[key]) is int]
+    for holder, key in rng.sample(amounts, min(len(amounts), rng.choice([2, 3, 4, 8]))):
+        holder[key] = rng.choice(LARGE)
+    return changed
+
+
 def change(rng, value):
+    if rng.random() < 0.3:
+        return enlarge(rng, value)
     changed = copy.deepcopy(value)
     for _ in range(rng.choice([1, 1, 1, 2, 3])):
         spots = places(changed)

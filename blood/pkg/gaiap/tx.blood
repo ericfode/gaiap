@@ -74,7 +74,8 @@ fn is_text(found: Option<str>, wanted: str) -> bool { if found is .Some(text) { 
 fn same_text(a: Option<str>, b: Option<str>) -> bool { if a is .Some(text) { is_text(b, text) } else { b.is_none() } }
 
 fn priced(units: i64, price: i64) -> i64 fails { Refused } {
-    let value = times(units, price)?
-    require(value <= LARGEST_TOTAL, "Amounts exceed the range of one request")?
+    let past = "Amounts exceed the range of one request"
+    let .Some(value) = (try std.i64.checked_mul(units, price)).ok() else { fail refuse(past) }
+    require(value <= LARGEST_TOTAL && value >= -LARGEST_TOTAL, past)?
     value
 }

@@ -30,7 +30,7 @@ fn bid(x: Value) -> Value fails { Refused } {
         unmatched += (wanted - sold)
         fills.push(num(sold))
     }
-    let gross = (depth - remaining) * amount(x, "price")?
+    let gross = priced(depth - remaining, amount(x, "price")?)?
     obj([("fills", .List(fills)), ("gross", num(gross)), ("unmatched", num(unmatched))])
 }
 
@@ -233,23 +233,23 @@ fn Position.read(row: Value) -> Position fails { Refused } {
         available: amount(row, "available")?, price: amount(row, "unitPrice")?,
         discount: amount(row, "discount")?,
     }
-    if p.available > p.units || p.value() < 0 {
+    if p.available > p.units || p.value()? < 0 {
         fail refuse("unsupported available units or discount")
     }
     p
 }
 
-fn Position.value(me: Position) -> i64 {
-    me.available * me.price - me.discount
+fn Position.value(me: Position) -> i64 fails { Refused } {
+    priced(me.available, me.price)? - me.discount
 }
 
-fn mark_bridge(a: Position, b: Position) -> Value {
-    let quantity = (b.units - a.units) * a.price
-    let restricted = ((a.units - a.available) - (b.units - b.available)) * a.price
-    let price = b.available * (b.price - a.price)
+fn mark_bridge(a: Position, b: Position) -> Value fails { Refused } {
+    let quantity = priced(b.units - a.units, a.price)?
+    let restricted = priced((a.units - a.available) - (b.units - b.available), a.price)?
+    let price = priced(b.available, b.price - a.price)?
     let method = a.discount - b.discount
-    obj([("opening", num(a.value())), ("quantity", num(quantity)), ("restrictions", num(restricted)),
-             ("price", num(price)), ("method", num(method)), ("closing", num(b.value()))])
+    obj([("opening", num(a.value()?)), ("quantity", num(quantity)), ("restrictions", num(restricted)),
+             ("price", num(price)), ("method", num(method)), ("closing", num(b.value()?))])
 }
 
 fn tag_once(mut ids: Vec<str>, key: str) fails { Refused } {
@@ -286,7 +286,7 @@ fn liquidity(x: Value, pos: Position) -> Value fails { Refused } {
             else { "eligible" }
         let fill = if reason == "eligible" { allocated(depth, unmatched) } else { 0 }
         unmatched -= fill
-        net += per * fill
+        net = plus(net, priced(per, fill)?)?
         detail.push(obj([("id", word(id)), ("age", num(age)), ("eligibility", word(reason)),
                              ("filled", num(fill))]))
     }
@@ -296,7 +296,7 @@ fn liquidity(x: Value, pos: Position) -> Value fails { Refused } {
 fn ordinary(value: Value, units: i64) -> Value fails { Refused } {
     if value.is_null() { return .Null }
     value.only(["proceeds", "costs"])?
-    num((amount(value, "proceeds")? - amount(value, "costs")?) * units)
+    num(priced(amount(value, "proceeds")? - amount(value, "costs")?, units)?)
 }
 
 fn marginal(value: Value) -> Value fails { Refused } {
@@ -317,14 +317,14 @@ fn valuation(x: Value) -> Value fails { Refused } {
     if a.at >= b.at { fail refuse("closing count must follow opening") }
     let carrying: Value = if x.at("carrying")?.is_null() { .Null } else { num(amount(x, "carrying")?) }
     let replacement: Value = if x.at("deliveredUnitCost")?.is_null() { .Null } else {
-        num(amount(x, "deliveredUnitCost")? * b.units)
+        num(priced(amount(x, "deliveredUnitCost")?, b.units)?)
     }
     let recoverable = ordinary(x.at("ordinary")?, b.units)?
     let exit = liquidity(x, b)?
     let strategic = marginal(x.at("strategic")?)?
     obj([("item", word(item)), ("site", word(site)), ("carrying", carrying),
                 ("ordinary", recoverable), ("liquidity", exit), ("replacement", replacement),
-                ("strategic", strategic), ("markBridge", mark_bridge(a, b))])
+                ("strategic", strategic), ("markBridge", mark_bridge(a, b)?)])
 }
 
 struct Stock {

@@ -23,7 +23,7 @@ fn share(value: i64, part: i64, total: i64) -> i64 fails { Refused } {
     if total <= 0 || total > std.i64.MAX || part < 0 || part > total || value < 0 {
         fail refuse("Invalid allocation ratio")
     }
-    (value / total) * part + ((value % total) * part + total / 2) / total
+    share_of(value, total, part)
 }
 
 fn weights(rows: [Value], remaining: i64) -> i64 fails { Refused } {

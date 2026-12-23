@@ -244,7 +244,8 @@ fn Books.summary(me: Books) -> Value {
 fn Books.reconcile(me: Books) fails { Refused } {
     for a in [me.cash, me.restricted, me.units, me.basis, me.debt, me.contributions,
               me.revenue, me.sold, me.used, me.fees, me.pending_in, me.pending_out, me.open] {
-        require(a >= 0 && a <= std.i64.MAX, "account out of range or insufficient funds")?
+        require(a <= LARGEST_TOTAL, "Amounts exceed the range of one request")?
+        require(a >= 0, "account out of range or insufficient funds")?
     }
     require(me.units != 0 || me.basis == 0, "unallocated inventory cost")?
     let residual = me.net_assets() - me.contributions - me.earnings() - me.unexplained()
@@ -564,7 +565,7 @@ fn order_book(x: Value) -> Value fails { Refused } {
     b.fees = amount(x, "listingFee")?
     b.cash -= b.fees
     b.reconcile()?
-    if buy { b.post(Event.Restrict(offered * limit))? }
+    if buy { b.post(Event.Restrict(priced(offered, limit)?))? }
     else { require(offered <= b.units, "insufficient stock to list")? }
     let left = offered
     let cancelled = false
@@ -579,10 +580,10 @@ fn order_book(x: Value) -> Value fails { Refused } {
             }
             Action.Fill(q, price, fee) => {
                 require(q > 0 && q <= left && price > 0, "invalid fill")?
-                let gross = q * price
+                let gross = priced(q, price)?
                 if buy {
                     require(price <= limit, "buy above limit")?
-                    b.post(Event.Free(q * limit))?
+                    b.post(Event.Free(priced(q, limit)?))?
                     b.post(Event.Buy(q, gross + fee))?
                     capitalized += fee
                 } else {

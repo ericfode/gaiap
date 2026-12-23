@@ -50,3 +50,12 @@ test "unlike the Rattle program, a request whose amounts exceed two to the power
 test "moments do not count towards the amounts of a request" {
     assert why("{\"plan\":{\"at\":9007199254740991,\"end\":9007199254740991}}") == "Unexpected field at"
 }
+
+test "unlike the Rattle program, a product of two allowed amounts past two to the power of 53 is refused" {
+    let past = "Amounts exceed the range of one request"
+    let large = "1099511627776"
+    let bid = "{\"bid\":{\"depth\":$large,\"price\":$large,\"lots\":[$large]}}"
+    let order = "{\"orderBook\":{\"orderId\":\"o\",\"side\":\"buy\",\"limit\":$large,\"offered\":$large,\"openingCash\":1,\"openingUnits\":0,\"openingBasis\":0,\"listingFee\":0,\"events\":[]}}"
+    assert why(bid) == past
+    assert why(order) == past
+}

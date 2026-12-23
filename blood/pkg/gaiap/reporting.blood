@@ -334,10 +334,9 @@ fn merchant(x: Value) -> Value fails { Refused } {
         require(external >= 0, "Owned bids exceed depth")?
         let units = amount(row, "surplus")?
         let matched = if units < external { units } else { external }
-        let net = matched * amount(row, "price")? - amount(row, "sellingAndHaul")?
-        require(net <= std.i64.MAX, "Venue proceeds exceed limit")?
+        let net = priced(matched, amount(row, "price")?)? - amount(row, "sellingAndHaul")?
         if net > 0 {
-            exit += net
+            exit = plus(exit, net)?
             unmatched += units - matched
         } else {
             unmatched += units
