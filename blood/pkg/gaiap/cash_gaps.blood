@@ -1,0 +1,70 @@
+namespace gaiap
+
+struct Difference {
+    received: bool,
+    owner: str,
+    needed: str,
+    at: i64,
+    admitted: i64,
+    amount: i64,
+    left: i64,
+}
+
+struct Gaps {
+    open: std.BTreeMap<str, Difference>,
+}
+
+fn Gaps.new() -> Gaps { Gaps { open: std.BTreeMap.new() } }
+
+fn Gaps.apply(mut me: Gaps, kind: str, x: Value, mut tx: Tx) fails { Refused } {
+    let value = amount(x, "amount")?
+    require(value > 0, "Missing amount")?
+    if kind == "identify" {
+        x.only(["entry", "amount", "classification"])?
+        let key = id(x, "entry")?
+        let difference = present(me.open.get_cloned(key), "Unknown open cash item")?
+        require(tx.admitted >= difference.admitted && value <= difference.left,
+            "Classification before evidence or greater than outstanding amount")?
+        let destination = classified(difference.received, x.at("classification")?.text()?)?
+        let offset = if difference.received { value } else { -value }
+        tx.cr("equity:unidentified", offset)?
+        tx.cr(destination, -offset)?
+        difference.left -= value
+        me.open.insert(key, difference)
+        return
+    }
+    x.only(["amount", "owner", "needed"])?
+    let received = kind == "unidentifiedIn"
+    let delta = if received { value } else { -value }
+    tx.post("cr", "asset:treasury", delta, "audit_adjustment")?
+    tx.post("cr", "equity:unidentified", -delta, "audit_adjustment")?
+    me.open.insert(tx.id.clone(), Difference {received, at: tx.at, admitted: tx.admitted,
+        owner: id(x, "owner")?, needed: id(x, "needed")?, amount: value, left: value})
+}
+
+fn classified(received: bool, class: str) -> str fails { Refused } {
+    match (received, class) {
+        (true, "service") => "revenue:service",
+        (true, "grant") => "revenue:grant",
+        (true, "capital") => "equity:paid-in",
+        (false, "fee") => "expense:fee",
+        (false, "tax") => "expense:tax",
+        (false, "overhead") => "expense:overhead",
+        _ => fail refuse("Invalid cash classification"),
+    }
+}
+
+fn Gaps.summary(me: Gaps, end: i64) -> Value {
+    let incoming: i64 = 0
+    let outgoing: i64 = 0
+    let rows: Vec<Value> = []
+    for (key, root) in me.open.entries_cloned() {
+        if root.left == 0 { continue }
+        if root.received { incoming += root.left } else { outgoing += root.left }
+        rows.push(obj([("entry", word(key)), ("received", .Flag(root.received)), ("amount", num(root.amount)),
+            ("remaining", num(root.left)), ("ageMs", num(end - root.at)),
+            ("owner", word(root.owner)), ("needed", word(root.needed))]))
+    }
+    obj([("open", .List(rows)), ("pendingIn", num(incoming)), ("pendingOut", num(outgoing)),
+        ("gross", num(incoming+outgoing)), ("net", num(incoming-outgoing))])
+}

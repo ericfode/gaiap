@@ -1,0 +1,674 @@
+namespace gaiap
+
+pub fn evaluate_funding(kind: str, x: Value) -> Value fails { Refused } {
+    match kind {
+        "bid" => bid(x)?,
+        "plan" => plan(x)?,
+        "station" => station(x)?,
+        "valuation" => valuation(x)?,
+        "continuity" => continuity(x)?,
+        _ => fail refuse("unknown funding request"),
+    }
+}
+
+fn ident(j: Value) -> str fails { Refused } {
+    let v = j.text()?
+    if v.is_empty() { fail refuse("empty resource identifier") }
+    v
+}
+
+fn bid(x: Value) -> Value fails { Refused } {
+    x.only(["depth", "price", "lots"])?
+    let depth = x.at("depth")?.nat()?
+    let remaining = depth
+    let fills: Vec<Value> = []
+    let unmatched: i64 = 0
+    for lot in x.at("lots")?.list()? {
+        let wanted = lot.nat()?
+        let sold = allocated(remaining, wanted)
+        remaining -= sold
+        unmatched += (wanted - sold)
+        fills.push(num(sold))
+    }
+    let gross = priced(depth - remaining, amount(x, "price")?)?
+    obj([("fills", .List(fills)), ("gross", num(gross)), ("unmatched", num(unmatched))])
+}
+
+const COVERED: u8 = 0
+const MISSING: u8 = 1
+const SHORT: u8 = 2
+
+struct Limit {
+    key: str,
+    depth: Option<i64>,
+    exact: bool,
+    used: i64,
+}
+
+fn Limit.read(key: str, value: Value) -> Limit fails { Refused } {
+    if value is .Text(v) {
+        if v == "unknown" { return Limit.unknown(key) }
+    }
+    let tagged = value
+let kind = tagged.tag()?
+let body = tagged.tagged()?
+    if kind != "exactCount" && kind != "atLeast" {
+        fail refuse("unsupported supply evidence")
+    }
+    body.only(["quantity"])?
+    Limit {
+        key: key.clone(),
+        depth: .Some(amount(body, "quantity")?),
+        exact: kind == "exactCount",
+        used: 0,
+    }
+}
+
+fn Limit.unknown(key: str) -> Limit {
+    Limit { key: key.clone(), depth: .None, exact: false, used: 0 }
+}
+
+fn Limit.status(me: Limit, demand: i64) -> u8 {
+    match me.depth {
+        .Some(q) if q >= demand => COVERED,
+        .Some(_) if me.exact => SHORT,
+        _ => MISSING,
+    }
+}
+
+fn limits(items: Value) -> Vec<Limit> fails { Refused } {
+    let caps: Vec<Limit> = []
+    for item in items.list()? {
+        item.only(["resource", "supply"])?
+        let key = ident(item.at("resource")?)?
+        for cap in caps {
+            if cap.key == key { fail refuse("duplicate resource limit") }
+        }
+        caps.push(Limit.read(key, item.at("supply")?)?)
+    }
+    caps
+}
+
+fn reserve(mut caps: Vec<Limit>, key: str, units: i64) {
+    for cap in mut caps {
+        if cap.key == key {
+            cap.used += units
+            return
+        }
+    }
+    let cap = Limit.unknown(key)
+    cap.used = units
+    caps.push(cap)
+}
+
+fn claims(mut caps: Vec<Limit>, items: Value) fails { Refused } {
+    for item in items.list()? {
+        item.only(["resource", "units"])?
+        let qty = amount(item, "units")?
+        if qty == 0 { fail refuse("zero capacity claim") }
+        reserve(mut caps, ident(item.at("resource")?)?, qty)
+    }
+}
+
+struct Cash {
+    free: i64,
+    margin: i64,
+    gap: i64,
+    supported: i64,
+    supported_gap: i64,
+    known: bool,
+}
+
+fn Cash.new(free: i64) -> Cash {
+    Cash { free, margin: 0, gap: 0, supported: 0, supported_gap: 0, known: true }
+}
+
+fn Cash.apply(mut me: Cash, delta: i64, support: i64) {
+    me.margin += delta
+    me.gap = std.num.max(me.gap, -me.free - me.margin)
+    me.supported += delta + support
+    me.supported_gap = std.num.max(me.supported_gap, -me.free - me.supported)
+}
+
+fn Cash.step(mut me: Cash, row: Value) fails { Refused } {
+    if row.is_null() {
+        me.known = false
+        return 
+    }
+    row.only(["collections", "recurring", "replacement", "mandatory", "reserveIncrease", "support"])?
+    let delta = amount(row, "collections")? - amount(row, "recurring")? - amount(row, "replacement")? - amount(row, "mandatory")? - amount(row, "reserveIncrease")?
+    me.apply(delta, amount(row, "support")?)
+}
+
+fn Cash.preserves(me: Cash, status: u8) -> bool {
+    me.known && status == COVERED && me.gap == 0 && me.margin >= 0
+}
+
+fn Cash.report(me: Cash, status: u8) -> Value {
+    let verdict = if status == SHORT {
+        "physicallyShort"
+    } else if status == MISSING || !me.known {
+        "unknown"
+    } else if me.preserves(status) {
+        "selfMaintaining"
+    } else {
+        "drawsCapital"
+    }
+    let show = me.known && status == COVERED
+    obj([("verdict", word(verdict)), ("margin", shown(show, me.margin)),
+             ("interimGap", shown(show, me.gap))])
+}
+
+fn shown(show: bool, value: i64) -> Value {
+    if show { num(value) } else { .Null }
+}
+
+fn plan(x: Value) -> Value fails { Refused } {
+    x.only(["limits", "claims", "free", "cash"])?
+    let caps = limits(x.at("limits")?)?
+    claims(mut caps, x.at("claims")?)?
+    let status = COVERED
+    for cap in caps {
+        if cap.used > 0 { status = std.num.max(status, cap.status(cap.used)) }
+    }
+    let cash = Cash.new(amount(x, "free")?)
+    let steps = x.at("cash")?
+    cash.known = !steps.is_null()
+    if cash.known {
+        for step in steps.list()? { cash.step(step)? }
+    }
+    let support = shown(status == COVERED && cash.known, cash.supported)
+    obj([("report", cash.report(status)), ("includingSupport", support)])
+}
+
+fn station(x: Value) -> Value fails { Refused } {
+    x.only(["terms"])?
+    let terms = x.at("terms")?
+    terms.only(["free", "receipts", "required", "offers", "slots"])?
+    let free = amount(terms, "free")?
+    let receipts = amount(terms, "receipts")?
+    let slots = Limit.read("slots", terms.at("slots")?)?
+    let offers = terms.at("offers")?
+    offers.only(["delivered", "complete"])?
+    let prices = offers.at("delivered")?.list()?
+    let supply = Limit {
+        key: "supply", depth: .Some(prices.len().to_i64()),
+        exact: offers.at("complete")?.flag()?, used: 0,
+    }
+    let counted = !terms.at("required")?.is_null()
+    let need = if counted { amount(terms, "required")? } else { 0 }
+    let cost: i64 = 0
+    let extra: i64 = 0
+    for i in 0..prices.len() {
+        let price = prices[i]
+        let idx = i.to_i64()
+        let unit = price.nat()?
+        if (idx) < need { cost += unit }
+        if idx == need { extra = unit }
+    }
+    let cash = Cash.new(free)
+    cash.apply(receipts - cost, 0)
+    let base = if counted { std.num.max(slots.status(need), supply.status(need)) } else { MISSING }
+    let restore = cash.report(base)
+    let covered = cash.preserves(base)
+    cash.apply(-extra, 0)
+    let next = if counted { std.num.max(slots.status(need + 1), supply.status(need + 1)) } else { MISSING }
+    obj([("restore", restore), ("expand", cash.report(next)),
+                ("incrementFunded", .Flag(covered && cash.preserves(next)))])
+}
+
+struct Position {
+    at: i64,
+    units: i64,
+    available: i64,
+    price: i64,
+    discount: i64,
+}
+
+fn Position.read(row: Value) -> Position fails { Refused } {
+    row.only(["source", "at", "units", "available", "unitPrice", "discount"])?
+    ident(row.at("source")?)?
+    let p = Position {
+        at: amount(row, "at")?, units: amount(row, "units")?,
+        available: amount(row, "available")?, price: amount(row, "unitPrice")?,
+        discount: amount(row, "discount")?,
+    }
+    if p.available > p.units || p.value()? < 0 {
+        fail refuse("unsupported available units or discount")
+    }
+    p
+}
+
+fn Position.value(me: Position) -> i64 fails { Refused } {
+    priced(me.available, me.price)? - me.discount
+}
+
+fn mark_bridge(a: Position, b: Position) -> Value fails { Refused } {
+    let quantity = priced(b.units - a.units, a.price)?
+    let restricted = priced((a.units - a.available) - (b.units - b.available), a.price)?
+    let price = priced(b.available, b.price - a.price)?
+    let method = a.discount - b.discount
+    obj([("opening", num(a.value()?)), ("quantity", num(quantity)), ("restrictions", num(restricted)),
+             ("price", num(price)), ("method", num(method)), ("closing", num(b.value()?))])
+}
+
+fn tag_once(mut ids: Vec<str>, key: str) fails { Refused } {
+    for id in ids {
+        if id == key { fail refuse("reused identifier") }
+    }
+    ids.push(key.clone())
+}
+
+fn liquidity(x: Value, pos: Position) -> Value fails { Refused } {
+    let deadline = amount(x, "deadline")?
+    let max_age = amount(x, "maxAge")?
+    if deadline < pos.at { fail refuse("expired horizon") }
+    let ids: Vec<str> = []
+    let unmatched = pos.available
+    let net: i64 = 0
+    let detail: Vec<Value> = []
+    for row in x.at("bids")?.list()? {
+        row.only(["id", "at", "own", "accessible", "arrives", "depth", "price", "fee", "haul"])?
+        let id = ident(row.at("id")?)?
+        tag_once(mut ids, id)?
+        let age = pos.at - amount(row, "at")?
+        let own = row.at("own")?.flag()?
+        let accessible = row.at("accessible")?.flag()?
+        let arrives = amount(row, "arrives")?
+        let depth = row.at("depth")?.nat()?
+        let per = amount(row, "price")? - amount(row, "fee")? - amount(row, "haul")?
+        let reason = if own { "own" }
+            else if !accessible { "inaccessible" }
+            else if age < 0 { "future" }
+            else if age > max_age { "stale" }
+            else if arrives > deadline || arrives < pos.at { "outsideWindow" }
+            else if per < 0 { "negativeNet" }
+            else { "eligible" }
+        let fill = if reason == "eligible" { allocated(depth, unmatched) } else { 0 }
+        unmatched -= fill
+        net = plus(net, priced(per, fill)?)?
+        detail.push(obj([("id", word(id)), ("age", num(age)), ("eligibility", word(reason)),
+                             ("filled", num(fill))]))
+    }
+    obj([("net", num(net)), ("unmatched", num(unmatched)), ("bids", .List(detail))])
+}
+
+fn ordinary(value: Value, units: i64) -> Value fails { Refused } {
+    if value.is_null() { return .Null }
+    value.only(["proceeds", "costs"])?
+    num(priced(amount(value, "proceeds")? - amount(value, "costs")?, units)?)
+}
+
+fn marginal(value: Value) -> Value fails { Refused } {
+    if value.is_null() { return .Null }
+    value.only(["objective", "with", "without"])?
+    let objective = ident(value.at("objective")?)?
+    obj([("objective", word(objective)),
+                ("delta", num(amount(value, "with")? - amount(value, "without")?))])
+}
+
+fn valuation(x: Value) -> Value fails { Refused } {
+    x.only(["item", "site", "opening", "closing", "carrying", "ordinary", "deadline",
+             "maxAge", "bids", "deliveredUnitCost", "strategic"])?
+    let item = ident(x.at("item")?)?
+    let site = ident(x.at("site")?)?
+    let a = Position.read(x.at("opening")?)?
+    let b = Position.read(x.at("closing")?)?
+    if a.at >= b.at { fail refuse("closing count must follow opening") }
+    let carrying: Value = if x.at("carrying")?.is_null() { .Null } else { num(amount(x, "carrying")?) }
+    let replacement: Value = if x.at("deliveredUnitCost")?.is_null() { .Null } else {
+        num(priced(amount(x, "deliveredUnitCost")?, b.units)?)
+    }
+    let recoverable = ordinary(x.at("ordinary")?, b.units)?
+    let exit = liquidity(x, b)?
+    let strategic = marginal(x.at("strategic")?)?
+    obj([("item", word(item)), ("site", word(site)), ("carrying", carrying),
+                ("ordinary", recoverable), ("liquidity", exit), ("replacement", replacement),
+                ("strategic", strategic), ("markBridge", mark_bridge(a, b)?)])
+}
+
+struct Stock {
+    id: str,
+    unit: str,
+    counted: bool,
+    qty: i64,
+    floor: i64,
+    target: i64,
+    low: i64,
+    low_at: i64,
+    used: i64,
+    pending: i64,
+    in_transit: i64,
+}
+
+struct Arrival {
+    stock: u64,
+    at: i64,
+    units: i64,
+    transfer: bool,
+}
+
+struct Schedule {
+    stocks: Vec<Stock>,
+    arrivals: Vec<Arrival>,
+    caps: Vec<Limit>,
+    cash: Cash,
+    served: i64,
+    at: i64,
+    windows: Vec<(i64, i64)>,
+    issues: Vec<Value>,
+    status: u8,
+}
+
+fn read_stocks(items: Value) -> Vec<Stock> fails { Refused } {
+    let ids: Vec<str> = []
+    let stocks: Vec<Stock> = []
+    for item in items.list()? {
+        item.only(["id", "unit", "opening", "floor", "target"])?
+        let id = ident(item.at("id")?)?
+        tag_once(mut ids, id)?
+        let unit = ident(item.at("unit")?)?
+        let counted = !item.at("opening")?.is_null()
+        let qty = if counted { amount(item, "opening")? } else { 0 }
+        let floor = amount(item, "floor")?
+        let target = amount(item, "target")?
+        if target < floor || target < qty {
+            fail refuse("continuity target must protect both opening stock and floor")
+        }
+        stocks.push(Stock {
+            id: id.clone(), unit: unit.clone(), counted, qty, floor, target,
+            low: qty, low_at: 0, used: 0, pending: 0, in_transit: 0,
+        })
+    }
+    stocks
+}
+
+fn locate(stocks: [Stock], id: str) -> u64 fails { Refused } {
+    for i in 0..stocks.len() {
+        if stocks[i].id == id { return i }
+    }
+    fail refuse("undeclared stock location")
+}
+
+fn quantity(row: Value) -> i64 fails { Refused } {
+    let units = amount(row, "units")?
+    if units == 0 { fail refuse("empty action") }
+    units
+}
+
+fn problem(resource: str, reason: str, at: i64, move shortage: Value) -> Value {
+    obj([("resource", word(resource)), ("reason", word(reason)), ("at", num(at)), ("short", shortage)])
+}
+
+fn Schedule.advance(mut me: Schedule, at: i64) fails { Refused } {
+    if at < me.at { fail refuse("out-of-order schedule") }
+    me.at = at
+    for i in 0..me.arrivals.len() {
+        let units = me.arrivals[i].units
+        if units == 0 || me.arrivals[i].at > at { continue }
+        let index = me.arrivals[i].stock
+        me.stocks[index].qty += units
+        me.stocks[index].pending -= units
+        if me.arrivals[i].transfer { me.stocks[index].in_transit -= units }
+        me.arrivals[i].units = 0
+    }
+}
+
+fn Schedule.withdraw(mut me: Schedule, index: u64, qty: i64, consume: bool) {
+    me.stocks[index].qty -= qty
+    if consume { me.stocks[index].used += qty }
+    if me.stocks[index].qty < me.stocks[index].low {
+        me.stocks[index].low = me.stocks[index].qty
+        me.stocks[index].low_at = me.at
+    }
+}
+
+fn Schedule.schedule(mut me: Schedule, index: u64, at: i64, qty: i64, transfer: bool) fails { Refused } {
+    if at < me.at { fail refuse("delivery precedes start") }
+    me.stocks[index].pending += qty
+    if transfer { me.stocks[index].in_transit += qty }
+    me.arrivals.push(Arrival { stock: index, at, units: qty, transfer })
+}
+
+fn Schedule.inputs(mut me: Schedule, rows: Value, consume: bool) fails { Refused } {
+    let list = rows.list()?
+    if list.is_empty() { fail refuse("missing production or service inputs") }
+    for row in list {
+        row.only(["id", "units"])?
+        let index = locate(me.stocks, ident(row.at("id")?)?)?
+        me.withdraw(index, quantity(row)?, consume)
+    }
+}
+
+fn Schedule.outputs(mut me: Schedule, rows: Value, ready: i64) fails { Refused } {
+    let list = rows.list()?
+    if list.is_empty() { fail refuse("missing outputs") }
+    for row in list {
+        row.only(["id", "units"])?
+        let index = locate(me.stocks, ident(row.at("id")?)?)?
+        me.schedule(index, ready, quantity(row)?, false)?
+    }
+}
+
+fn Schedule.transfer(mut me: Schedule, body: Value) fails { Refused } {
+    body.only(["from", "to", "units", "ready"])?
+    let src = locate(me.stocks, ident(body.at("from")?)?)?
+    let dst = locate(me.stocks, ident(body.at("to")?)?)?
+    if src == dst || me.stocks[src].unit != me.stocks[dst].unit {
+        fail refuse("invalid stock transfer")
+    }
+    let units = quantity(body)?
+    me.withdraw(src, units, false)
+    me.schedule(dst, amount(body, "ready")?, units, true)?
+}
+
+fn Schedule.checkpoint(mut me: Schedule, required: i64) {
+    if me.served < required {
+        me.status = SHORT
+        me.issues.push(problem("service", "deadline", me.at, num(required - me.served)))
+    }
+}
+
+fn Schedule.run_step(mut me: Schedule, step: Value) fails { Refused } {
+    step.only(["id", "at", "action", "claims", "cash"])?
+    me.advance(amount(step, "at")?)?
+    me.cash.step(step.at("cash")?)?
+    if step.at("cash")?.is_null() {
+        me.issues.push(problem(ident(step.at("id")?)?, "unpriced", me.at, .Null))
+    }
+    let rows = step.at("claims")?
+    claims(mut me.caps, rows)?
+    let tagged = step.at("action")?
+let kind = tagged.tag()?
+let body = tagged.tagged()?
+    if (kind == "buy" || kind == "make" || kind == "move") && rows.list()?.is_empty() {
+        fail refuse("missing source or transport capacity claim")
+    }
+    match kind {
+        "make" => {
+            body.only(["inputs", "outputs", "ready"])?
+            me.inputs(body.at("inputs")?, true)?
+            me.outputs(body.at("outputs")?, amount(body, "ready")?)?
+        }
+        "buy" => {
+            body.only(["outputs", "ready"])?
+            me.outputs(body.at("outputs")?, amount(body, "ready")?)?
+        }
+        "move" => me.transfer(body)?,
+        "serve" => {
+            body.only(["units", "inputs"])?
+            me.inputs(body.at("inputs")?, true)?
+            let units = quantity(body)?
+            reserve(mut me.caps, "crew", units)
+            reserve(mut me.caps, "demand", units)
+            me.served += units
+        }
+        "loss" | "sale" => me.inputs(body, false)?,
+        "due" => {
+            let required = body.nat()?
+            me.windows.push((me.at, required))
+            me.checkpoint(required)
+        }
+        "cash" if body.is_null() => {},
+        _ => fail refuse("unsupported schedule action"),
+    }
+}
+
+fn Schedule.reconcile(mut me: Schedule) {
+    for cap in me.caps {
+        if cap.used == 0 { continue }
+        let status = cap.status(cap.used)
+        me.status = std.num.max(me.status, status)
+        if status == SHORT {
+            me.issues.push(problem(cap.key, "capacity", me.at, num(cap.used - (cap.depth ?? 0))))
+        } else if status == MISSING {
+            me.issues.push(problem(cap.key, "uncertainCapacity", me.at, .Null))
+        }
+    }
+    for item in me.stocks {
+        if !item.counted {
+            me.status = std.num.max(me.status, MISSING)
+            me.issues.push(problem(item.id, "uncounted", 0, .Null))
+            continue
+        }
+        if item.low < item.floor {
+            me.status = SHORT
+            me.issues.push(problem(item.id, "floor", item.low_at, num(item.floor - item.low)))
+        }
+        if item.qty < item.target {
+            me.status = SHORT
+            me.issues.push(problem(item.id, "target", me.at, num(item.target - item.qty)))
+        }
+    }
+}
+
+fn reconcile_count(item: Stock, observed: Value) -> (Value, bool) fails { Refused } {
+    let difference: Value = .Null
+    let use_difference: Value = .Null
+    let agrees = false
+    if !observed.is_null() {
+        for count in observed.at("counts")?.list()? {
+            if ident(count.at("id")?)? != item.id { continue }
+            let closing = amount(count, "closing")?
+            let minimum = amount(count, "minimum")?
+            let used = amount(count, "used")?
+            if minimum > closing { fail refuse("stock minimum exceeds closing count") }
+            difference = shown(item.counted, closing - item.qty)
+            use_difference = num(used - item.used)
+            agrees = item.counted && closing == item.qty && used == item.used && minimum >= item.floor && closing >= item.target
+        }
+    }
+    (obj([("id", word(item.id)), ("scheduledClosing", shown(item.counted, item.qty)),
+                 ("pending", num(item.pending)), ("inTransit", num(item.in_transit)),
+                 ("scheduledUse", num(item.used)), ("countDifference", difference),
+                 ("useDifference", use_difference)]), agrees)
+}
+
+fn observation(schedule: Schedule, observed: Value, goal: i64) -> (Value, bool) fails { Refused } {
+    let qualifies = false
+    if !observed.is_null() {
+        observed.only(["source", "asOf", "delivered", "capacity", "minimumFree", "closingFree",
+                        "checkpointsMet", "ownFunds", "counts"])?
+        ident(observed.at("source")?)?
+        let as_of = amount(observed, "asOf")?
+        if as_of < schedule.at { fail refuse("observation predates horizon") }
+        let delivered = amount(observed, "delivered")?
+        let capacity = amount(observed, "capacity")?
+        let minimum = observed.at("minimumFree")?.int()?
+        let closing = observed.at("closingFree")?.int()?
+        if minimum > closing { fail refuse("cash minimum exceeds closing cash") }
+        let checkpoints = observed.at("checkpointsMet")?.flag()?
+        let own = observed.at("ownFunds")?.flag()?
+        qualifies = delivered >= goal && capacity >= goal && minimum >= 0 && closing >= schedule.cash.free && checkpoints && own
+        let ids: Vec<str> = []
+        for count in observed.at("counts")?.list()? {
+            count.only(["id", "closing", "minimum", "used"])?
+            let id = ident(count.at("id")?)?
+            tag_once(mut ids, id)?
+            let _ = locate(schedule.stocks, id)?
+        }
+    }
+    let counts: Vec<Value> = []
+    for item in schedule.stocks {
+        let (row, agrees) = reconcile_count(item, observed)?
+        counts.push(row)
+        if !agrees { qualifies = false }
+    }
+    (.List(counts), qualifies)
+}
+
+fn score(x: Value, candidate: Value, goal: i64) -> Schedule fails { Refused } {
+    let deadline = amount(x, "deadline")?
+    let schedule = Schedule {
+        stocks: read_stocks(x.at("stock")?)?, arrivals: [],
+        caps: limits(x.at("limits")?)?, cash: Cash.new(amount(x, "free")?),
+        served: 0, at: 0, windows: [], issues: [], status: COVERED,
+    }
+    let ids: Vec<str> = []
+    for step in candidate.at("steps")?.list()? {
+        tag_once(mut ids, ident(step.at("id")?)?)?
+        schedule.run_step(step)?
+    }
+    schedule.advance(deadline)?
+    schedule.checkpoint(goal)
+    schedule.reconcile()
+    schedule
+}
+
+fn frontier(x: Value, primary: Schedule, baseline: i64, increment: i64) -> Value fails { Refused } {
+    let bound: i64 = -1
+    for cap in primary.caps {
+        if cap.exact && (cap.key == "crew" || cap.key == "demand") {
+            let depth = (cap.depth ?? 0)
+            if bound < 0 || depth < bound { bound = depth }
+        }
+    }
+    let best = if primary.cash.preserves(primary.status) { increment } else { -1 }
+    let compared: Vec<Value> = []
+    let ids: Vec<str> = []
+    if x.get("alternatives") is .Some(rows) {
+        for candidate in rows.list()? {
+            candidate.only(["id", "increment", "steps"])?
+            let id = ident(candidate.at("id")?)?
+            tag_once(mut ids, id)?
+            let extra = amount(candidate, "increment")?
+            let alt = score(x, candidate, baseline + extra)?
+            if alt.windows != primary.windows {
+                fail refuse("comparison changed baseline deadlines")
+            }
+            if alt.cash.preserves(alt.status) { best = std.num.max(best, extra) }
+            compared.push(obj([("id", word(id)), ("increment", num(extra)),
+                                   ("report", alt.cash.report(alt.status)), ("issues", .List(alt.issues))]))
+        }
+    }
+    obj([("largestFunded", shown(best >= 0, best)),
+                ("upperBound", shown(bound >= baseline, bound - baseline)),
+                ("maximum", .Flag(best >= 0 && best + baseline == bound)),
+                ("alternatives", .List(compared))])
+}
+
+fn continuity(x: Value) -> Value fails { Refused } {
+    x.only(["service", "baseline", "increment", "deadline", "free", "stock",
+             "limits", "steps", "observed", "alternatives"])?
+    let service = ident(x.at("service")?)?
+    let baseline = amount(x, "baseline")?
+    if baseline == 0 { fail refuse("empty service baseline") }
+    let increment = amount(x, "increment")?
+    let goal = baseline + increment
+    let schedule = score(x, x, goal)?
+    let options = frontier(x, schedule, baseline, increment)?
+    let (stock, achieved) = observation(schedule, x.at("observed")?, goal)?
+    let cash = schedule.cash
+    let show = schedule.status == COVERED && cash.known
+    let growth = if increment == 0 { "notRequested" }
+        else if !show && schedule.status != SHORT { "unknown" }
+        else if !cash.preserves(schedule.status) { "unfunded" }
+        else if achieved { "achieved" }
+        else { "funded" }
+    let report = cash.report(schedule.status)
+    let supported = shown(show, cash.supported)
+    let supported_gap = shown(show, cash.supported_gap)
+    obj([("report", report), ("includingSupport", supported), ("supportedGap", supported_gap),
+                ("service", word(service)), ("served", num(schedule.served)), ("growth", word(growth)),
+                ("issues", .List(schedule.issues)), ("stock", stock), ("frontier", options)])
+}
