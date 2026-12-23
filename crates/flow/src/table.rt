@@ -322,7 +322,7 @@ impl<'a> Facts<'a, '_> {
                 Element::In => got.entry((line(class), good)).or_default().add(kind, sum.amount),
                 _ => {}
             }
-            if end(class) == End::Sold && matches!(class.element, Element::Expense | Element::Out) { sold.entry(good).or_default().0.add(kind, sum.amount); }
+            if end(class) == End::Sold { sold.entry(good).or_default().0.add(kind, sum.amount); }
             if class.code == "revenue:goods" { sold.entry(good).or_default().1 += sum.amount; }
         }
         job.got = got.into_iter().map(|((how, item), part)| Got { how: how.to_string(), item: item.to_string(), units: part.units, unpriced: part.unpriced }).collect();

@@ -194,7 +194,7 @@ class World:
         if self.often(.5):
             return None
         item, units, cost, words = self.aboard(lot, work)
-        self.say("lose", self.on(lot), f"cr {cost} {words} > expense:loss:pirates item={item}", f"item:{item} {units} {work['hold']} place=- > out:lost", self.often(.3) and f"cr {self.size(90)} revenue:recovery > {CASH}")
+        self.say("lose", self.on(lot), f"cr {cost} {words} > expense:{self.pick(('loss:pirates', 'loss', 'shrinkage', 'waste'))} item={item}", f"item:{item} {units} {work['hold']} place=- > out:lost", self.often(.3) and f"cr {self.size(90)} revenue:recovery > {CASH}")
 
     def land(self, lot, work):
         item, units, cost, words = self.aboard(lot, work)

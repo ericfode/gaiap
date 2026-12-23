@@ -109,6 +109,7 @@ MUTANTS = (
     ("all things without a name are one", "table", "if right || key.lot.is_none() { (key.lot, kind, key.place) }", "if right { (key.lot, kind, key.place) }"),
     ("a right is no asset", "table", "if cost { right || key.spot == Spot::Plant }", "if cost { key.spot == Spot::Plant }"),
     ("a new cost of a ship is a visit to it", "table", "if !cost || *bare {", "{"),
+    ("offline hours are hours of work", "table", 'hour.state != "idle" && hour.state != "offline"', 'hour.state != "idle"'),
     ("a ship that is gone rests", "findings", " && ship.units > 0", ""),
     ("goods without a cost earn", "verdict", 'if whole.unpriced && result >= 0 { return ("unknown", "It sold goods, and nobody knows what they had cost"); }', ""),
     ("a job does not answer for those below it", "verdict", "next.extend(id.and_then(|id| under.get(id)).into_iter().flatten().map(|id| Some(*id)));", ""),
