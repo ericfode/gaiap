@@ -39,7 +39,7 @@ pub fn position(f: Frame, now: View, past: Option<Past>, found: i64, missing: i6
         if line.sum.is_quiet() && is_quiet(prior) { continue }
         let row = gaiap.wire.Row {}
         row.word("line", line.name())
-        row.word("element", spelled(line.element()))
+        row.word("element", line.element().name())
         line.sum.show(line.sum.closing(), mut row)
         row.sum("related", line.natural({ cell => if f.circle(cell) { now.closing(cell) } else { 0 } }))
         row.add("prior", pair(prior))
@@ -64,7 +64,7 @@ pub fn performance(f: Frame, now: View, past: Option<Past>) -> gaiap.wire.J {
         if line.sum.into == 0 && line.sum.out == 0 && is_quiet(prior) { continue }
         let row = gaiap.wire.Row {}
         row.word("line", line.name())
-        row.word("element", spelled(line.element()))
+        row.word("element", line.element().name())
         row.word("group", group(line.name(), line.element()))
         row.flag("repeats", gaiap.ledger.CHART[line.key].repeats)
         row.sum("amount", line.sum.into - line.sum.out)
@@ -191,22 +191,4 @@ priv fn Turn.show(own: Turn, closing: i64, mut row: gaiap.wire.Row) {
     row.sum("out", own.out)
     if closing != own.closing() { row.sum("moved", closing - own.closing()) }
     row.sum("closing", closing)
-}
-
-pub fn spelled(element: gaiap.ledger.Element) -> str {
-    match element {
-        .Asset => "asset",
-        .Liability => "liability",
-        .Equity => "equity",
-        .Revenue => "revenue",
-        .Expense => "expense",
-        .Held => "held",
-        .In => "in",
-        .Out => "out",
-        .Custody => "custody",
-        .Time => "time",
-        .Operator => "operator",
-        .Outcome => "outcome",
-        .Register => "register",
-    }
 }

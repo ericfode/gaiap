@@ -1,0 +1,127 @@
+namespace gaiap.seal
+
+pub const SEAL: str = "gaiap-seal/1"
+pub const FIELDS: [str; 16] = [
+    "format", "seal", "entity", "source", "epoch", "fromMs", "toMs", "knownByMs", "entries", "postings", "journal", "units", "ledger", "chart",
+    "statement", "prior",
+]
+
+@derive(Eq)
+pub struct Head {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub from: u64,
+    pub to: u64,
+    pub known: u64,
+    pub entries: u64,
+    pub postings: u64,
+    pub journal: [u8; 32],
+    pub units: u64,
+    pub ledger: [u8; 32],
+    pub chart: [u8; 32],
+    pub statement: Option<[u8; 32]>,
+    pub prior: Option<[u8; 32]>,
+}
+
+pub fn Head.number(own: Head) -> [u8; 32] {
+    let out = std.bytes.Bytes.new()
+    out.push_str(SEAL)
+    out.push_byte('\n')
+    for (name, value) in own.values() {
+        out.push_str(name)
+        out.push_byte('=')
+        out.push_str(value ?? "")
+        out.push_byte('\n')
+    }
+    std.crypto.sha256(out.view_of())
+}
+
+priv fn Head.values(own: Head) -> Vec<(str, Option<str>)> {
+    [
+        ("entity", .Some(own.entity.clone())),
+        ("source", .Some(own.source.clone())),
+        ("epoch", .Some(own.epoch.clone())),
+        ("fromMs", .Some("${own.from}")),
+        ("toMs", .Some("${own.to}")),
+        ("knownByMs", .Some("${own.known}")),
+        ("entries", .Some("${own.entries}")),
+        ("postings", .Some("${own.postings}")),
+        ("journal", .Some(std.enc.hex_32(own.journal))),
+        ("units", .Some("${own.units}")),
+        ("ledger", .Some(std.enc.hex_32(own.ledger))),
+        ("chart", .Some(std.enc.hex_32(own.chart))),
+        ("statement", perhaps(own.statement)),
+        ("prior", perhaps(own.prior)),
+    ]
+}
+
+priv fn perhaps(print: Option<[u8; 32]>) -> Option<str> {
+    match print {
+        .None => .None,
+        .Some(own) => .Some(std.enc.hex_32(own)),
+    }
+}
+
+pub fn Head.charted(own: Head) -> bool { own.chart == chart() }
+
+pub fn Head.doubt(own: Head, refused: gaiap.Refused) -> gaiap.Refused {
+    if own.charted() { gaiap.refuse(refused.why) } else { gaiap.refuse("${refused.why}. The seal was made with another chart of accounts") }
+}
+
+pub fn Head.fields(own: Head) -> Vec<(str, gaiap.wire.J)> {
+    let out: Vec<(str, gaiap.wire.J)> = [("format", .Str(SEAL.clone())), ("seal", .Str(std.enc.hex_32(own.number())))]
+    for (name, value) in own.values() { out.push((name.clone(), maybe_text(value))) }
+    out
+}
+
+pub fn Head.page(own: Head) -> gaiap.wire.J { .Obj(own.fields()) }
+
+pub fn head_of(row: gaiap.wire.J) -> Head fails { gaiap.Refused } {
+    gaiap.require(row.at("format")?.text()? == SEAL, "Unknown seal version")?
+    let head = Head {
+        entity: scope_word(row, "entity")?,
+        source: scope_word(row, "source")?,
+        epoch: scope_word(row, "epoch")?,
+        from: place(row, "fromMs")?,
+        to: place(row, "toMs")?,
+        known: place(row, "knownByMs")?,
+        entries: place(row, "entries")?,
+        postings: place(row, "postings")?,
+        journal: print_at(row, "journal")?,
+        units: place(row, "units")?,
+        ledger: print_at(row, "ledger")?,
+        chart: print_at(row, "chart")?,
+        statement: maybe_print(row, "statement")?,
+        prior: maybe_print(row, "prior")?,
+    }
+    gaiap.require(print_at(row, "seal")? == head.number(), "The seal's fields do not give its number")?
+    gaiap.require(head.from <= head.to && head.to <= head.known, "Impossible period")?
+    head
+}
+
+priv fn scope_word(row: gaiap.wire.J, key: str) -> str fails { gaiap.Refused } {
+    let text = row.at(key)?.text()?
+    gaiap.require(gaiap.ledger.valid(text), "Invalid $key")?
+    text.to_owned()
+}
+
+priv fn print_at(row: gaiap.wire.J, key: str) -> [u8; 32] fails { gaiap.Refused } {
+    let text = row.at(key)?.text()?
+    print_of(text) catch { gaiap.Refused { why } => fail gaiap.refuse("$key: $why") }
+}
+
+priv fn maybe_print(row: gaiap.wire.J, key: str) -> Option<[u8; 32]> fails { gaiap.Refused } {
+    if row.at(key)?.is_null() { .None } else { .Some(print_at(row, key)?) }
+}
+
+pub fn Head.journal_root(own: Head) -> Node { root_of(own.journal, own.entries, own.postings) }
+
+pub fn Head.ledger_root(own: Head) -> Node { root_of(own.ledger, own.postings, 0) }
+
+priv fn root_of(hash: [u8; 32], first: u64, second: u64) -> Node {
+    let sums = EMPTY
+    sums[0] = gaiap.value.wide(first)
+    sums[1] = gaiap.value.wide(second)
+    Node { hash, sums }
+}

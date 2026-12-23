@@ -32,7 +32,7 @@ pub fn trial(f: Frame, now: View) -> gaiap.wire.J {
         let row = gaiap.wire.Row {}
         row.word("account", f.account(own.cell))
         row.word("unit", f.unit(own.cell))
-        row.word("element", spelled(f.element(own.cell)))
+        row.word("element", f.element(own.cell).name())
         row.word("line", f.line(own.cell))
         row.sum("opening", own.opening)
         row.sum("debits", own.debits)

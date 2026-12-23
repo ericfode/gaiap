@@ -1,0 +1,61 @@
+namespace gaiap.seal
+
+@derive(Eq, Ord)
+pub struct Mark { pub time: u64, pub name: str }
+
+pub struct Shelf { priv rows: Vec<(u64, Mark)> }
+
+pub struct Names { priv ids: Map<str, u64>, priv times: Shelf, priv parts: Map<str, Shelf> }
+
+pub fn Names.new() -> Names { Names { ids: Map.new(), times: Shelf { rows: [] }, parts: Map.new() } }
+
+pub fn Names.entry(mut own: Names, at: u64, id: str, known: Option<u64>) fails { gaiap.Refused } {
+    if own.ids.lookup_str(id) is .Some(place) && place != at { fail gaiap.refuse("Two sealed entries are named $id") }
+    own.ids.insert(id.clone(), at)
+    let .Some(time) = known else { return }
+    let .Some((first, next)) = own.times.add(at, Mark { time, name: id.clone() }) else { return }
+    fail gaiap.refuse("${first.name} and ${next.name} are not in the sealed order")
+}
+
+pub fn Names.part(mut own: Names, within: str, at: u64, name: str) fails { gaiap.Refused } {
+    let shelf = own.parts.take_or(within, Shelf { rows: [] })
+    let astray = shelf.add(at, Mark { time: 0, name: name.clone() })
+    own.parts.insert(within.clone(), shelf)
+    let .Some((first, next)) = astray else { return }
+    if first.name == next.name { fail gaiap.refuse("Two sealed parts are named $name") }
+    fail gaiap.refuse("${next.name} is not in the sealed order after ${first.name}")
+}
+
+pub fn Names.joined(own: Names, other: Names) -> Names fails { gaiap.Refused } {
+    let out = own.clone()
+    let times: Map<u64, u64> = Map.new()
+    for (at, mark) in other.times.rows { times.insert(at, mark.time) }
+    for (id, at) in other.ids.entries() { out.entry(at, id, times.lookup(at))? }
+    for (within, shelf) in other.parts.entries() {
+        for (at, mark) in shelf.rows { out.part(within, at, mark.name)? }
+    }
+    out
+}
+
+pub fn Names.holds(own: Names, id: str) -> bool { own.ids.contains_str(id) }
+
+pub fn Names.dated(own: Names, held: u64, cutoff: u64) fails { gaiap.Refused } {
+    for (at, mark) in own.times.rows {
+        let said = "${mark.name}: known at ${mark.time}, says the entry, but the last seal, cut at $cutoff,"
+        if at >= held && mark.time <= cutoff { fail gaiap.refuse("$said does not hold it") }
+        if at < held && mark.time > cutoff { fail gaiap.refuse("$said holds it already") }
+    }
+}
+
+priv fn Shelf.add(mut own: Shelf, at: u64, mark: Mark) -> Option<(Mark, Mark)> {
+    let spot = own.rows[..].partition_point({ row => row.0 < at })
+    if spot > 0 && own.rows[spot - 1].1 >= mark { return .Some((own.rows[spot - 1].1.clone(), mark.clone())) }
+    let stands = spot < own.rows.len() && own.rows[spot].0 == at
+    if stands {
+        if own.rows[spot].1 == mark { return .None }
+        return .Some((own.rows[spot].1.clone(), mark.clone()))
+    }
+    if spot < own.rows.len() && own.rows[spot].1 <= mark { return .Some((mark.clone(), own.rows[spot].1.clone())) }
+    own.rows.insert(spot, (at, mark.clone())) catch { NotFound => own.rows.push((at, mark.clone())) }
+    .None
+}

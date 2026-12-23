@@ -37,7 +37,7 @@ pub fn flows(f: Frame, now: View, past: Option<Past>) -> gaiap.wire.J {
         let row = gaiap.wire.Row {}
         row.word("activity", ACTIVITIES[key / gaiap.ledger.CHART.len()])
         row.word("line", gaiap.ledger.CHART[class].line)
-        row.word("element", spelled(gaiap.ledger.CHART[class].element))
+        row.word("element", gaiap.ledger.CHART[class].element.name())
         sums[key].show(f, mut row)
         row.add("prior", pair(prior))
         row.add("detail", heaviest(std.mem.take(mut details[key]), f.rows, ["in", "out", "amount"]))

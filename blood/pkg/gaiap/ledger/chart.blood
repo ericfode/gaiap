@@ -126,6 +126,24 @@ pub fn class(account: str) -> u64 fails { gaiap.Refused } {
     fail gaiap.refuse("Account $account is outside the standard chart")
 }
 
+pub fn Element.name(own: Element) -> str {
+    match own {
+        .Asset => "asset",
+        .Liability => "liability",
+        .Equity => "equity",
+        .Revenue => "revenue",
+        .Expense => "expense",
+        .Held => "held",
+        .In => "in",
+        .Out => "out",
+        .Custody => "custody",
+        .Time => "time",
+        .Operator => "operator",
+        .Outcome => "outcome",
+        .Register => "register",
+    }
+}
+
 pub fn fits(element: Element, unit: str) -> bool {
     match element {
         .Asset | .Liability | .Equity | .Revenue | .Expense => unit == "cr",

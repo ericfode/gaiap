@@ -1,0 +1,146 @@
+namespace gaiap.seal
+
+pub const CELL: u8 = 5
+pub const LINE: u8 = 6
+pub const UNIT: u8 = 7
+
+@derive(Copy)
+pub struct Post { pub node: Node, pub entry: u64, pub step: u64, pub side: u8 }
+
+pub struct Group { pub name: str, pub inner: Node, pub node: Node, pub groups: Vec<Group>, pub posts: Vec<Post> }
+
+struct Bunch { unit: str, line: str, cell: str, posts: Vec<Post> }
+
+pub struct Made {
+    pub order: Vec<u64>,
+    pub keys: Vec<[u8; 32]>,
+    pub leaves: Vec<Node>,
+    pub units: Vec<Group>,
+    pub journal: Node,
+    pub ledger: Node,
+}
+
+pub fn made(j: gaiap.ledger.Journal, secret: [u8; 32], from: u64, to: u64, until: u64) -> Made fails { gaiap.Refused } {
+    let order = ordered(j, until)?
+    gaiap.require(!order.is_empty(), "No entry was known by $until")?
+    let keys: Vec<[u8; 32]> = Vec.with_capacity(order.len())
+    let leaves: Vec<Node> = Vec.with_capacity(order.len())
+    let bunches: Vec<Bunch> = []
+    let found: Map<(u32, Stage), u64> = Map.new()
+    for place in 0..order.len() {
+        let entry = j.entries[order[place]]
+        let form = form(j, entry)
+        let key = form.key(j, secret)
+        let when = stage(entry.effective, entry.admitted, from, to)
+        leaves.push(form.leaf(key))
+        keys.push(key)
+        for step in 0..entry.moves.len() {
+            for side in [FROM, TO] {
+                let cell = end(entry.moves[step], side)
+                let shelf = if when == .During { Stage.Before } else { when }
+                let post = post(key, form.slots.len(), place, step, side, when, entry.moves[step].amount)
+                if found.lookup((cell, shelf)) is .Some(at) {
+                    bunches[at].posts.push(post)
+                    continue
+                }
+                found.insert((cell, shelf), bunches.len())
+                bunches.push(Bunch { unit: j.text(j.cell_at(cell).unit).to_owned(), line: line(j.class(cell), when), cell: cell_name(j, cell), posts: [post] })
+            }
+        }
+    }
+    let units = shelved(bunches) catch { Torn => fail gaiap.refuse("The sums pass 2^128") }
+    let journal = top(leaves) catch { Torn => fail gaiap.refuse("The sums pass 2^128") }
+    let ledger = top(tops(units)) catch { Torn => fail gaiap.refuse("The sums pass 2^128") }
+    Made { order, keys, leaves, units, journal, ledger }
+}
+
+priv fn ordered(j: gaiap.ledger.Journal, until: u64) -> Vec<u64> fails { gaiap.Refused } {
+    let rows: Vec<(u64, str, u64)> = []
+    for at in 0..j.entries.len() {
+        let id = j.text(j.entries[at].id)
+        let .Some(time) = known(j.entries[at]) else { fail gaiap.refuse("$id: no time says when it was known") }
+        if time <= until { rows.push((time, id.to_owned(), at)) }
+    }
+    rows.sort()
+    [row.2 for row in rows]
+}
+
+priv fn shelved(move bunches: Vec<Bunch>) -> Vec<Group> fails { Torn } {
+    bunches.sort_by({ a, b => a.unit.cmp(b.unit).then(a.line.cmp(b.line)).then(a.cell.cmp(b.cell)) })
+    let units: Vec<Group> = []
+    let lines: Vec<Group> = []
+    let cells: Vec<Group> = []
+    for at in 0..bunches.len() {
+        let last = at + 1 == bunches.len()
+        let unit_ends = last || bunches[at + 1].unit != bunches[at].unit
+        let line_ends = unit_ends || bunches[at + 1].line != bunches[at].line
+        cells.push(grouped(CELL, bunches[at].cell.clone(), [], std.mem.take(mut bunches[at].posts))?)
+        if line_ends { lines.push(grouped(LINE, bunches[at].line.clone(), std.mem.take(mut cells), [])?) }
+        if unit_ends { units.push(grouped(UNIT, bunches[at].unit.clone(), std.mem.take(mut lines), [])?) }
+    }
+    units
+}
+
+priv fn grouped(kind: u8, name: str, move groups: Vec<Group>, move posts: Vec<Post>) -> Group fails { Torn } {
+    let leaves = if posts.is_empty() { tops(groups) } else { ends(posts) }
+    let inner = top(leaves)?
+    Group { node: outer(kind, leaves.len(), name, inner), name: name.clone(), inner, groups, posts }
+}
+
+pub fn Group.parts(own: Group) -> u64 { own.groups.len() + own.posts.len() }
+
+pub fn tops(groups: [Group]) -> Vec<Node> { [group.node for group in groups] }
+
+pub fn ends(posts: [Post]) -> Vec<Node> { [post.node for post in posts] }
+
+pub fn outer(kind: u8, parts: u64, name: str, inner: Node) -> Node {
+    let out = std.bytes.Bytes.with_capacity(121 + name.len())
+    out.push_byte(kind)
+    out.push_u64_be(parts)
+    write_node(mut out, inner)
+    out.push_str(name)
+    let sums = inner.sums
+    if kind == UNIT {
+        sums = EMPTY
+        sums[0] = inner.sums[0]
+    }
+    Node { hash: std.crypto.sha256(out.view_of()), sums }
+}
+
+pub fn post(key: [u8; 32], slots: u64, entry: u64, step: u64, side: u8, when: Stage, amount: i64) -> Post {
+    let sums = EMPTY
+    sums[0] = gaiap.value.wide(1)
+    let into = if side == TO { 1u64 } else { 2u64 }
+    match when {
+        .Later => {}
+        .Before => sums[into] = gaiap.value.wide(amount.to_u64()),
+        .During | .Undated => sums[into + 2] = gaiap.value.wide(amount.to_u64()),
+    }
+    let out = std.bytes.Bytes.with_capacity(126)
+    out.push_byte(4)
+    out.push_bytes(salt(key, slots + 2 * step + side.to_u64()))
+    out.push_u64_be(entry)
+    out.push_u32_be(step.to_u32())
+    out.push_byte(side)
+    write_sums(mut out, sums)
+    Post { node: Node { hash: std.crypto.sha256(out.view_of()), sums }, entry, step, side }
+}
+
+pub fn end(m: gaiap.ledger.Move, side: u8) -> u32 { if side == TO { m.to } else { m.from } }
+
+pub fn cell_name(j: gaiap.ledger.Journal, at: u32) -> str {
+    let cell = j.cell_at(at)
+    let out = j.text(cell.account).to_owned()
+    for sym in gaiap.ledger.syms(cell.at) {
+        out.push("|")
+        out.push(j.text(sym))
+    }
+    out
+}
+
+pub fn line(class: gaiap.ledger.Class, when: Stage) -> str {
+    if when == .Undated || when == .Later { return when.name() }
+    "${class.element.name()}/${class.line}"
+}
+
+pub fn Made.entry(own: Made, j: gaiap.ledger.Journal, place: u64) -> view gaiap.ledger.Entry from { j } { j.entries[own.order[place]] }

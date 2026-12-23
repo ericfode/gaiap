@@ -72,6 +72,15 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
             let table = gaiap.attest.compare(j, p, before, after)?
             if asks.brief { plain(table.brief(j.entity, before, after)) } else { lines(table.page(j.entity, before, after)) }
         }
+        ("seal", _) => {
+            let asks = gaiap.seal.asks(args[1..])?
+            let files: Map<str, str> = Map.new()
+            for path in asks.paths() {
+                let text = (try file(path)).ok()
+                if text is .Some(text) { files.insert(path.clone(), text.clone()) }
+            }
+            gaiap.seal.answer(asks, files)?
+        }
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }
