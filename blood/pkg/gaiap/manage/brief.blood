@@ -506,7 +506,7 @@ priv fn Page.levers(mut own: Page, f: Facts, levers: Levers, wheel: gaiap.wheel.
 priv fn carried(row: gaiap.value.Craft) -> str {
     let adds = row.best.adds ?? -1
     if !row.loses || adds < 0 { return "" }
-    let where = [title(place) for place in shops(row.best.sum.sales) if place != row.place]
+    let where = [proper(place) for place in shops(row.best.sum.sales) if place != row.place]
     if where.is_empty() { "" } else { " Carried to ${listed(where)} ${if row.units == 1 { "it" } else { "they" }} would have added ${credits(adds)}." }
 }
 
