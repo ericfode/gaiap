@@ -7,7 +7,7 @@ use crate::books::{Books, Lot};
 use crate::event::{Aim, Event, Hold, TERMS, Thing};
 use crate::facts::give_back;
 use crate::money::{aim, aims, deal, kind, pot, share, shares, takers, till};
-use crate::trade::{bare, carry, entrust, lift, worst};
+use crate::trade::{bare, entrust, lift, worst};
 use crate::words::{BUILD, BUSY, CLAIMS, CUSTODY, PLANT, PRODUCT, RUN, SHELLS, UNRESOLVED, shell};
 
 pub fn begin(b: &mut Books, e: &Event) -> R<()> {
@@ -46,8 +46,9 @@ pub fn begin(b: &mut Books, e: &Event) -> R<()> {
 
 fn load(b: &mut Books, g: &Thing, from: Option<Hold>, id: Sym, shell: usize) -> R<()> {
     if shell == CUSTODY { return entrust(b, g, id, true); }
-    let place = b.held(g.own, from).place;
-    carry(b, g, from, Some(Hold { place, lot: id }))
+    let from = b.held(g.own, from);
+    let (out, into) = (b.pool(from, g.item)?, b.store(Hold { place: from.place, lot: id }, g.item)?);
+    b.carry(&out, &into, g.units.unwrap_or(0))
 }
 
 fn busy(b: &mut Books, ship: Sym, at: Dims, more: bool) -> R<()> {
