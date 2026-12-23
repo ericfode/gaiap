@@ -91,7 +91,7 @@ fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
             let (known, mut left) = (pairs.entry((m.from.min(m.to), m.from.max(m.to))).or_default(), m.amount);
             for at in known.iter().rev() {
                 let row = &mut rows[*at];
-                if row.0.from != m.to || row.1 != opened && !(opened.is_none() && row.2 < turn) { continue; }
+                if row.0.from != m.to || !opened.is_none() || row.2 == turn { continue; }
                 let part = left.min(row.0.amount);
                 (row.0.amount, left) = (row.0.amount - part, left - part);
             }

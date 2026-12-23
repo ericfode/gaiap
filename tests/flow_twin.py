@@ -159,7 +159,7 @@ class Twin:
             for amount, near, far, clears in moves(row):
                 opened = clears and self.root(self.rows[clears.rpartition(":")[0]])["id"]
                 clears, opened = (None, None) if opened == chain[0]["id"] else (clears, opened)
-                for way in [way for way in reversed(stands) if way[:2] == (far, near) and (way[2] == opened or not opened and turns[way] < turn)]:
+                for way in [way for way in reversed(stands) if way[:2] == (far, near) and not opened and turns[way] < turn]:
                     part = min(amount, stands[way].amount)
                     stands[way], amount = stands[way]._replace(amount=stands[way].amount - part), amount - part
                 if amount:
