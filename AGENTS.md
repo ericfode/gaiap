@@ -2,6 +2,22 @@
 
 [Standard](STANDARD.md) · [Formats](docs/formats.md) · [What is proven](MODEL.md) · [Crates](crates.toml)
 
+## Before you write Blood
+
+Read the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.19/docs/blood-style.md) and its [lexicon](https://github.com/anomalyco/blood/blob/v0.0.19/docs/lexicon.md) before you write or change any Blood. When the guide leaves a question open, do what Blood's own [compiler](https://github.com/anomalyco/blood/tree/v0.0.19/compiler) does. Where the guide differs from a habit of ours, the guide wins, except that we write no comments.
+
+| Write | Not |
+|---|---|
+| A struct for each result, with `@derive(std.Json)` | A loose JSON tree that the next part searches by name |
+| An enum for a fixed choice | A string that is compared with other strings |
+| Text read once and written once, at the edge | Text or JSON passed from one part to another |
+| A changed setting passed down as an argument | A setting that is changed, used and put back |
+| A failure that carries its reason | An empty message with the reason kept elsewhere |
+| `[f(x) for x in xs if keep(x)]` | An empty `Vec` and a loop with `push` |
+| Borrow to read, `move` to hand on | `.clone()` of a value that nobody keeps |
+
+`mut` on a value that belongs to the program is good Blood. An effect (`needs`) is for what lies outside it, such as a file or a clock.
+
 ## Build, try, prove, test
 
 `toolchain/tc` is the one command. It fetches the pinned compiler once and runs everything in a jail without network.
