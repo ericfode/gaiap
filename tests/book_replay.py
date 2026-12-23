@@ -967,7 +967,9 @@ def journal(events, inside):
                 continue
             event, fresh, last = chain["event"], chain["fresh"], chain["entry"]
             chain["revision"] += 1
-            chain.update(entry=event["id"] if fresh else f"{event['id']}/r{chain['revision']}", kind=chain["kind"] or event["kind"], at=event["at"] if now.get(root) else chain["at"], fresh=False)
+            chain.update(entry=event["id"] if fresh else f"{event['id']}/r{chain['revision']}", kind=chain["kind"] or event["kind"], fresh=False)
+            if now.get(root):
+                chain["at"] = {dim: name for dim, name in event["at"].items() if name is not None}
             proof = event["evidence"] if fresh else [name for time, name in late if time <= int(event["effectiveMs"])][-8:]
             out.append({"id": chain["entry"], "kind": chain["kind"], "effectiveMs": event["effectiveMs"], "observedMs": event["observedMs"], "admittedMs": str(known),
                         "revision": chain["revision"], "corrects": last, "evidence": proof, "at": chain["at"], "root": root, "moves": moves})

@@ -541,7 +541,7 @@ Goods work the same way, with `goods` instead of `cash`. Until then it is no sal
 | Goods that leave a shelf or a lot | The average there: cost × units ÷ all units. Each place and each lot is a pool of its own |
 | What a job makes | The parts it used, and what was spent into it |
 | What a trip brings | Fuel, tolls and fees of the trip. What it carried keeps its own cost too |
-| Several goods for one amount | Their share, by units. Things that cannot be compared, such as a ship and its fuel, need a `weight` or an `amount` |
+| Several goods for one amount | Their share, by units. If one of them is worth far more, say in `weight` what each would bring. Things that cannot be compared, such as a ship and its fuel, need a `weight` or an `amount` |
 | Part of what is still to come | Its units ÷ (its units + `left`) |
 | Something nobody paid for | Zero |
 | Something nobody knows the cost of | Unpriced. What is made from it is unpriced too, by the largest share in any part |
