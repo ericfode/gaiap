@@ -118,7 +118,7 @@ impl<'a> Finder<'_, 'a, '_> {
         for (line, sum) in facts.labels.books.iter().filter(|row| row.1.amount > 0) {
             let (class, job, unit) = (&CHART[line.class], self.named(line.job), facts.scope.text(line.unit));
             let name = names(class, "", "").0;
-            if unit == "cr" && class.element == Element::Expense && matches!(end(class), End::Lost | End::Wasted) {
+            if unit == "cr" && matches!(end(class), End::Lost | End::Wasted) {
                 let row = self.told("loss", "cr", sum.amount, &sum.refs);
                 (row.job, row.what) = (job, Some(if line.what.is_empty() { name.to_string() } else { format!("{name}: {}", line.what) }));
             } else if let (Some(item), Element::Out, true) = (unit.strip_prefix("unpriced:"), class.element, matches!(end(class), End::Sold | End::Used | End::MadeInto)) {

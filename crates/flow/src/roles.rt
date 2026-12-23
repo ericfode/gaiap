@@ -88,7 +88,7 @@ pub fn line(class: &Class) -> &'static str {
 }
 
 pub fn cost(word: &str) -> Option<&'static str> {
-    CHART.iter().find(|class| class.element == Element::Expense && class.code.strip_prefix("expense:") == Some(word)).map(line)
+    CHART.iter().find(|class| class.code.strip_prefix("expense:") == Some(word)).map(line)
 }
 
 pub fn names<'a>(class: &'static Class, detail: &'a str, item: &'a str) -> (&'a str, &'a str) {

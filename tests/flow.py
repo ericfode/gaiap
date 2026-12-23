@@ -423,10 +423,11 @@ class Rules(Case):
 
     def test_a_ship_is_one_asset_with_what_is_fitted_to_it(self):
         fit = "cr 50 asset:stock item=drill > asset:plant lot=ship:1 item=drill", "item:drill 1 held:free > held:service lot=ship:1"
-        rows = [(1, "purpose=a place=aurora", *ship("ship:1", 500)), (2, "purpose=a place=aurora", *bought("drill", 1, 50)), (3, "purpose=a place=aurora", *fit), (4, "purpose=a", f"ms {3 * HOUR} time:available > time:work lot=ship:1")]
+        rows = [(1, "purpose=a place=aurora", *ship("ship:1", 500)), (2, "purpose=a place=aurora", *bought("drill", 1, 50)), (3, "purpose=a place=aurora", *fit),
+            (4, "purpose=a lot=run-1", *begun("run-1", ship="ship:1"), *(f"ms {hours * HOUR} time:available > time:{state}" for hours, state in ((3, "work"), (1, "idle"), (2, "offline"))), *done("run-1", ship="ship:1"))]
         page = self.flows(books(*rows), policy("a"))
         self.assertEqual([[row[name] for name in ("id", "kind", "place", "units", "cost", "job", "trip", "last", "workedMs")] for row in page["assets"]["rows"]], [["ship:1", "hauler", "aurora", "1", "550", "a", None, "e4", str(3 * HOUR)]])
-        self.assertEqual([(row["kind"], row["state"]) for row in page["hours"]["rows"]], [("hauler", "work")])
+        self.assertEqual([(row["kind"], row["state"]) for row in page["hours"]["rows"]], [("hauler", state) for state in ("idle", "offline", "work")])
         lost = self.flows(books(*rows, (5, "purpose=a place=aurora", "cr 500 asset:plant lot=ship:1 item=hauler > expense:loss:pirates", "cr 50 asset:plant lot=ship:1 item=drill > expense:loss:pirates",
             "item:hauler 1 held:service lot=ship:1 > out:lost", "item:drill 1 held:service lot=ship:1 > out:lost")), policy("a"))
         self.assertEqual((lost["assets"]["rows"], self.lines(self.job(lost, "a")["lost"]), self.job(lost, "a")["equipment"]), ([], {"casualties pirates": 550}, "0"))
