@@ -1024,6 +1024,11 @@ class Trails(Case):
         [fuel] = self.trail("--end", "held", rows=((1, "purpose=a", f"cr 9 {CASH} > asset:wip:fuel"),))[0]["ends"]["rows"]
         self.assertEqual((fuel["amount"], fuel["count"], fuel["entries"]), ("9", "0", []))
 
+    def test_goods_that_came_back_before_their_sale_reach_the_buyer_with_the_sale(self):
+        back = (1, "purpose=b place=aurora", f"cr 45 {CASH} > revenue:goods item=ore", "cr 30 expense:goods item=ore > asset:stock item=ore", "item:ore 2 out:sold > held:free")
+        page = self.trail("--trace", "e1", rows=(back, (2, "purpose=b place=aurora", *sold("ore", 2, 30, 45))))[0]
+        self.assertEqual([(row["amount"], row["of"], row["received"], row["entries"]) for row in page["ends"]["rows"] if row["end"] == "sold"], [("30", "30", "45", ["e2"]), ("2", "2", "45", ["e2"])])
+
 
 class Words(Case):
     def test_a_question_it_cannot_answer_is_refused_by_name(self):

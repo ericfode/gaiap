@@ -383,6 +383,9 @@ def reached(twin, mine, within=True):
             out[(unit, "overdrawn", *lands[1:5], None, None) if filled else (unit, *lands)][name] += size
         if mine(old) and turn.was and not filled and turn.inside >= within:
             out[(unit, *twin.way(turn.near, old.owner))][name] += size
+    for turn, label, size, new in twin.births:
+        if not (within or new) and mine(label):
+            out[(turn.near.unit, *twin.way(turn.near, label.owner))][twin.entries[turn.rank].id] -= size
     return out
 
 
@@ -461,6 +464,8 @@ def trails(ask, page, text, policy, pick):
     wrong, least, ranks = [], rounding(twin), {entry.id: rank for rank, entry in enumerate(twin.entries)}
     same = lambda what, one, other: wrong.extend((what, *row) for row in unlike(one, Counter(other), least))
     named = lambda one, by: wrong.extend(("entries", way, row["count"], row["entries"], dict(by[way])) for way, row in one["rows"] if not largest(row, by[way], least))
+    if not twin.entries:
+        return wrong
     entry = pick(twin.entries).id
     asked, most = Twin(text, policy, entry), pick(range(1, 9))
     one, other = walked(ask, twin, wrong, "--trace", entry), followed(asked)
