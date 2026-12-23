@@ -54,7 +54,6 @@ impl Story<'_> {
             let home = if flow.to.kind.ours() { Flow { from: Spot::cause(), word: FOUND, ..rest } } else { Flow { from: self.home(flow.from, flow.unit == self.cr), ..rest } };
             self.flows.push(home);
         }
-        self.flows.retain(|flow| flow.amount != 0);
     }
 
     pub fn custody(&mut self) {
@@ -123,7 +122,7 @@ impl Story<'_> {
         for flow in pick(&mut self.flows, |flow| flow.to.kind == Kind::Between) {
             let to = self.outsider(self.deals[flow.deal]);
             let gift = format!("gift:{}", self.text(self.now.id));
-            let new = if to.is_none() { Flow { to: self.spot(Kind::Parcel, &gift), word: "", ..flow } } else { Flow { to: Spot::cause(), word: if flow.unit == self.cr { "spend:aid" } else { "use:aid" }, ..flow } };
+            let new = if to.is_none() { Flow { to: self.spot(Kind::Parcel, &gift), word: "", ..flow } } else { Flow { to: Spot::cause(), word: "use:aid", ..flow } };
             self.flows.push(new);
         }
         for flow in pick(&mut self.flows, |flow| flow.from.kind == Kind::Between) {

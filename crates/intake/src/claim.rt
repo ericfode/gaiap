@@ -277,12 +277,10 @@ impl<'a> Teller<'a> {
         let mut flows = Vec::new();
         for fill in fills {
             let (unit, party, base) = (self.names.intern(&fill.unit), self.known(&fill.party), if fill.base.is_empty() { &who.base } else { &fill.base });
-            let word = if fill.buys { BUY } else { SELL };
-            let deal = tale.deal(party, unit, word);
-            let seen = tale.flows[at].iter().find(|flow| flow.unit == unit && flow.comes() == fill.buys && (flow.loose() || flow.word == word)).map(|flow| flow.own());
-            let shelf = if fill.buys { self.spot(Kind::Goods, format!("locker:{base}:{}", who.pilot)) } else { self.spot(Kind::Ask, format!("asks:{base}:{}", who.pilot)) };
-            let there = seen.unwrap_or(shelf);
-            let pair = if fill.buys { [Flow::went(cr, fill.worth, bids, BUY), Flow::came(unit, fill.units, there, BUY)] } else { [Flow::came(cr, fill.worth, purse, SELL), Flow::went(unit, fill.units, there, SELL)] };
+            let (locker, asks) = (self.spot(Kind::Goods, format!("locker:{base}:{}", who.pilot)), self.spot(Kind::Ask, format!("asks:{base}:{}", who.pilot)));
+            let store = tale.flows[at].iter().find(|flow| flow.unit == unit && flow.comes()).map(|flow| flow.to).unwrap_or(locker);
+            let pair = if fill.buys { [Flow::went(cr, fill.worth, bids, BUY), Flow::came(unit, fill.units, store, BUY)] } else { [Flow::came(cr, fill.worth, purse, SELL), Flow::went(unit, fill.units, asks, SELL)] };
+            let deal = tale.deal(party, unit, pair[0].word);
             flows.extend(pair.map(|flow| Flow { deal, ..flow }));
         }
         flows
@@ -364,8 +362,7 @@ impl<'a> Teller<'a> {
                 (true, _, _) => if came == cash { SELL } else { BUY },
                 (false, true, true) => SUPPORT,
                 (false, true, false) => "gain:given",
-                (false, false, true) => "spend:aid",
-                (false, false, false) => "use:aid",
+                (false, false, _) => "use:aid",
             };
             let (from, to) = if came { (far, own) } else { (own, far) };
             flows.push(Flow { deal, word, ..Flow::moved(self.names.intern(&unit), amount.abs(), from, to) });
@@ -432,7 +429,6 @@ pub fn tag(name: &str) -> &str { name.strip_prefix('[').and_then(|rest| rest.spl
 
 pub fn known(names: &mut Names, pilots: &BTreeMap<Sym, Sym>, name: &str) -> Sym {
     let name = tag(name);
-    if name.is_empty() { return NONE; }
     let own = names.intern(name);
     if let Some(pilot) = pilots.get(&own) { return *pilot; }
     names.intern(&plain(name))

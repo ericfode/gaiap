@@ -290,7 +290,7 @@ class Worlds(Case):
 
     def test_the_command_says_what_it_wrote_and_what_it_asks(self):
         books, _ = self.world("one file")
-        self.assertIn(books.said.replace(str(books.folder), "books"), PAGE)
+        self.assertIn(books.said.replace(str(books.folder), "books") + "```", PAGE)
         said = self.world("late")[0].said + self.world("every rule")[0].said
         for line in ("5.00 cr: a message names a sum that no reading shows (wallet:pilot-3, once, ask pilot-3)", "12.00 cr: a job delivered, and nobody saw it begin (hold:pilot-1, 6 ore, 2 times, ask pilot-1)"):
             self.assertIn(line, said)

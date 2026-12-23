@@ -317,7 +317,7 @@ impl<'a> Story<'a> {
     fn unanswered(&mut self, flows: Vec<Flow>) -> Vec<Flow> {
         let mut rest = flows;
         let Some(asked) = self.asked.get(&self.now.actor).copied() else { return rest };
-        let mut mine = pick(&mut rest, |flow| matches!(flow.from.kind, Kind::Cash | Kind::Goods) && personal(self.names, flow.from, self.names.text(self.now.actor)));
+        let mut mine = pick(&mut rest, |flow| personal(self.names, flow.from, self.names.text(self.now.actor)));
         while let Some(first) = mine.first().copied() {
             let part = pick(&mut mine, |flow| flow.from == first.from);
             let name = format!("lost:{}:{}", self.text(asked), self.text(first.from.name));

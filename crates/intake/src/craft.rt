@@ -208,7 +208,8 @@ impl Story<'_> {
     }
 
     fn cancel(&mut self, back: Vec<Flow>) {
-        let mut back = back;
+        let (cr, mut back) = (self.cr, back);
+        back.sort_by_key(|flow| flow.job.is_none());
         let refund = |one: &J| filled(one, "refunded").map(|_| escrowed(one, "refunded"));
         let mut all: Vec<(String, Option<Bag>)> = self.told.results().iter().map(|one| (text(&field(one, "job_id")), refund(one))).collect();
         if all.len() < 2 { all = vec![(self.told.named(&["job_id"]), all.pop().and_then(|one| one.1))]; }
@@ -218,7 +219,7 @@ impl Story<'_> {
             let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.keys().copied().find(same).unwrap_or(NONE) };
             self.stop(lot, refund, &mut back);
         }
-        self.flows.extend(back.iter().map(|flow| Flow { word: FOUND, ..*flow }));
+        self.flows.extend(back.iter().map(|flow| Flow { word: if flow.unit == cr { "collect:recovery:job" } else { FOUND }, ..*flow }));
     }
 
     fn stop(&mut self, lot: Sym, refund: Option<Bag>, back: &mut Vec<Flow>) {
@@ -247,7 +248,7 @@ impl Story<'_> {
         self.now = here;
     }
 
-    fn wasted(&mut self, unit: Sym, amount: i128, from: Spot) { self.tell(if unit == self.cr { "spend:waste" } else { "use:waste" }, 0, &[Flow::went(unit, amount, from, "")]); }
+    fn wasted(&mut self, unit: Sym, amount: i128, from: Spot) { self.tell("use:waste", 0, &[Flow::went(unit, amount, from, "")]); }
 
     pub fn commissions(&mut self) {
         let messages: Vec<J> = self.told.messages("ship_commission_complete").into_iter().cloned().collect();

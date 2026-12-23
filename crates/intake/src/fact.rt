@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use ledger::model::{NONE, Names, Sym};
 use wire::{R, Sheet};
 use crate::read::{Rows, moment, sym, whole, word};
@@ -34,7 +34,6 @@ pub struct Fact {
 pub struct Facts {
     pub all: Vec<Fact>,
     number: BTreeMap<Sym, usize>,
-    pub bases: BTreeSet<Sym>,
     pub systems: BTreeMap<Sym, Sym>,
 }
 
@@ -53,7 +52,7 @@ pub fn seq(id: &str) -> i64 {
 impl Facts {
     pub fn read(rows: &Rows, names: &mut Names) -> R<Facts> {
         let mut sheet = Sheet::new();
-        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), bases: BTreeSet::new(), systems: BTreeMap::new() };
+        let mut facts = Facts { all: Vec::new(), number: BTreeMap::new(), systems: BTreeMap::new() };
         for (at, line) in rows.all("events").iter().enumerate() {
             let row = sheet.read(line)?;
             let id = names.intern(word(row, "event_id"));
@@ -66,7 +65,6 @@ impl Facts {
             fact.base = sym(names, row, "base_id");
             fact.class = names.intern(word(row, "ship_class"));
             let (base, system) = (fact.base, sym(names, row, "system_id"));
-            facts.bases.insert(base);
             if !system.is_none() { facts.systems.insert(base, system); }
         }
         let mut settled = Vec::new();
@@ -99,7 +97,6 @@ impl Facts {
             settles: !word(row, "suspense_root_id").is_empty(), number: moment(row, "posting_id"),
             job: job.split_once(':').map(|parts| names.intern(&format!("job:{}", parts.1))).unwrap_or(NONE),
         };
-        self.bases.insert(leg.base);
         let fact = &mut self.all[own];
         if tail.starts_with("postgres:") { fact.also = names.intern(tail); }
         fact.order = fact.order.or(leg.order);

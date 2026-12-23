@@ -37,8 +37,8 @@ class World:
         self.cut, self.until, self.treasury = None, START + hours * HOUR, None
         self.tables, self.hidden, self.lines, self.apart, self.wanted, self.asks, self.opened = defaultdict(list), [], Counter(), Counter(), [], [], []
         self.tables["game_epochs"].append({"epoch_id": "epoch:1.0.0:1", "started_at_ms": 1})
-        for pilot in ("pilot-1", "pilot-2", "pilot-3"):
-            self.tables["pilot_checkpoints"].append({"pilot_id": pilot, "name": pilot})
+        for pilot, name in (("pilot-1", "pilot-1"), ("pilot-2", "pilot-2"), ("pilot-3", None)):
+            self.tables["pilot_checkpoints"].append({"pilot_id": pilot, "name": name})
         for line in text.splitlines():
             if line.strip():
                 self.say(line)
@@ -205,7 +205,7 @@ class Books:
 
     def asked(self):
         rows = [row for row in self.questions if row["what"] != "nobody knows a price for this old stock"]
-        return [" ".join([second(row["sinceMs"]), row["place"] or "-", *marks({"actor": row["whom"]}, USUAL[2:])]) + f": {row['what']}: {row['amount'] or row['units'] + ' ' + row['item']}" for row in rows]
+        return [" ".join([second(row["sinceMs"]), row["place"] or "-", *marks({"actor": row["whom"]}, USUAL[2:])]) + f": {row['what']}: " + " ".join(row[key] for key in ("amount", "units", "item") if row[key] is not None) for row in rows]
 
     def rules(self, *names):
         when = lambda key, value: second(value) if key.endswith(("atMs", "tiveMs", "ttedMs", "fromMs", "toMs", "ByMs")) else dated(value)
@@ -280,7 +280,7 @@ def second(text):
 
 
 def marks(at, usual):
-    return [mark + (at.get(key) or none) for mark, key, own, none in usual if at.get(key) != own]
+    return [mark + (none if at.get(key) is None else at[key]) for mark, key, own, none in usual if at.get(key) != own]
 
 
 def short(event):
