@@ -47,8 +47,7 @@ impl Write for Number {
 }
 
 impl Write for gaiap.Sym {
-    fn write(own: gaiap.Sym, names: gaiap.Names, mut out: std.bytes.Bytes) { if own.is_none() { out.push_str("null") } else { word(mut out, names.text(own)) } }
-    fn is_empty(own: gaiap.Sym) -> bool { own.is_none() }
+    fn write(own: gaiap.Sym, names: gaiap.Names, mut out: std.bytes.Bytes) { word(mut out, names.text(own)) }
 }
 
 impl<T: Write> Write for Option<T> {

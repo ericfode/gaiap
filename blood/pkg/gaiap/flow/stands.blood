@@ -5,26 +5,26 @@ struct Pile {
     unpriced: i64 = 0,
     cost: i64 = 0,
     last: [u64; 2] = [0, 0],
-    goods: Map<gaiap.Sym, i64>,
-    credits: Map<gaiap.Sym, i64>,
+    goods: Map<Option<gaiap.Sym>, i64>,
+    credits: Map<Option<gaiap.Sym>, i64>,
 }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Heap { item: gaiap.Sym, place: gaiap.Sym, lot: gaiap.Sym }
+struct Heap { item: Option<gaiap.Sym>, place: Option<gaiap.Sym>, lot: Option<gaiap.Sym> }
 
 @derive(Copy)
 struct Trips { open: Option<Begun> = .None, last: u64 = 0 }
 
 @derive(Copy, Eq, Ord)
-struct Begun { first: u64, lot: gaiap.Sym }
+struct Begun { first: u64, lot: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Ord)
-struct Stands { goods: bool, own: bool, last: u64, place: gaiap.Sym, job: gaiap.Sym }
+struct Stands { goods: bool, own: bool, last: u64, place: Option<gaiap.Sym>, job: Option<gaiap.Sym> }
 
 @derive(Copy)
 struct Standing { best: Stands, last: u64 = 0, asset: Asset }
 
-fn Facts.owners(own: Facts, tank: u64, mut holds: Map<gaiap.Sym, i64>) {
+fn Facts.owners(own: Facts, tank: u64, mut holds: Map<Option<gaiap.Sym>, i64>) {
     for part in own.pots[tank].parts { gaiap.gather(mut holds, own.labels.label(part.colour).owner, part.amount) }
 }
 
@@ -49,9 +49,9 @@ fn Facts.stock(own: Facts) -> Vec<Stock> {
             rows[at].unpriced += size
         }
     }
-    let used: Map<Heap, Map<gaiap.Sym, i64>> = Map.new()
+    let used: Map<Heap, Map<Option<gaiap.Sym>, i64>> = Map.new()
     for (key, units) in own.went.used.entries() {
-        let at = used.ensure(Heap { item: key.item, place: key.place, lot: gaiap.NONE }, Map.new())
+        let at = used.ensure(Heap { item: key.item, place: key.place, lot: .None }, Map.new())
         let rows = used.values_view_mut()
         gaiap.gather(mut rows[at], key.job, units)
     }
@@ -61,7 +61,7 @@ fn Facts.stock(own: Facts) -> Vec<Stock> {
     for (heap, pile) in rows {
         let bare = pile.units == 0 && pile.unpriced == 0
         let last = pile.last[if bare { 1 } else { 0 }]
-        let takers = used.take_or(Heap { lot: gaiap.NONE, ..heap }, Map.new())
+        let takers = used.take_or(Heap { lot: .None, ..heap }, Map.new())
         let all: i64 = 0
         for units in takers.values() { all += units }
         out.push(Stock {
@@ -81,8 +81,8 @@ fn Facts.stock(own: Facts) -> Vec<Stock> {
     out
 }
 
-fn Facts.assets(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Asset> {
-    let trips: Map<gaiap.Sym, Trips> = Map.new()
+fn Facts.assets(own: Facts, kinds: Map<Option<gaiap.Sym>, Option<gaiap.Sym>>) -> Vec<Asset> {
+    let trips: Map<Option<gaiap.Sym>, Trips> = Map.new()
     for (lot, work) in own.s.works.entries() {
         if work.run.ship.is_none() { continue }
         let row = trips.lookup(work.run.ship) ?? Trips {}
@@ -91,10 +91,10 @@ fn Facts.assets(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Asset> {
         if work.run.ended.is_none() && (row.open.is_none() || row.open < .Some(begun)) { row.open = .Some(begun) }
         trips.insert(work.run.ship, row)
     }
-    let worked: Map<gaiap.Sym, i64> = Map.new()
+    let worked: Map<Option<gaiap.Sym>, i64> = Map.new()
     for (hour, ms) in own.went.hours.entries() {
         let state = own.s.text(hour.state)
-        if !hour.ship.is_none() && state != "idle" && state != "offline" { gaiap.gather(mut worked, hour.ship, ms) }
+        if hour.ship.is_some() && state != "idle" && state != "offline" { gaiap.gather(mut worked, hour.ship, ms) }
     }
     let rows: Map<Heap, Standing> = Map.new()
     for costs in [false, true] {
@@ -103,15 +103,15 @@ fn Facts.assets(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Asset> {
             let size = own.pots[tank].total
             let right = key.spot == .Right
             if costs { if size == 0 || !right && key.spot != .Plant { continue } } else if !own.flies(tank) { continue }
-            let holds: Map<gaiap.Sym, i64> = Map.new()
+            let holds: Map<Option<gaiap.Sym>, i64> = Map.new()
             own.owners(tank, mut holds)
             let trip = trips.lookup(key.lot) ?? Trips {}
             let bare = if key.item.is_none() { own.s.role(key.code).line } else { key.item }
             let kind = if right { bare } else { kinds.lookup(key.lot) ?? bare }
-            let heap = if right || key.lot.is_none() { Heap { item: kind, place: key.place, lot: key.lot } } else { Heap { item: gaiap.NONE, place: gaiap.NONE, lot: key.lot } }
+            let heap = if right || key.lot.is_none() { Heap { item: kind, place: key.place, lot: key.lot } } else { Heap { item: .None, place: .None, lot: key.lot } }
             let last = own.labels.last[tank]
             let stands = Stands { goods: !costs, own: kind == key.item, last, place: key.place, job: most(holds) }
-            let trip_lot = if trip.open is .Some(open) { open.lot } else { gaiap.NONE }
+            let trip_lot: Option<gaiap.Sym> = if trip.open is .Some(open) { open.lot } else { .None }
             let row = rows.lookup(heap) ?? Standing { best: stands, asset: Asset { id: key.lot, kind, trip: trip_lot, worked: std.num.max(worked.lookup(key.lot) ?? 0, 0) } }
             if stands > row.best { row.best = stands }
             if costs { row.asset.cost += size } else if kind == key.item { row.asset.units += size }
@@ -119,7 +119,7 @@ fn Facts.assets(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Asset> {
             rows.insert(heap, row)
         }
     }
-    let out: Vec<Asset> = [Asset { place: row.best.place, job: row.best.job, since: own.s.time(row.last), last: own.s.id(row.last), ..row.asset } for row in rows.values()]
+    let out: Vec<Asset> = [Asset { place: row.best.place, job: row.best.job, since: own.s.time(row.last), last: .Some(own.s.id(row.last)), ..row.asset } for row in rows.values()]
     out.sort_by_key({ one => (one.id, one.kind, one.place) })
     out
 }

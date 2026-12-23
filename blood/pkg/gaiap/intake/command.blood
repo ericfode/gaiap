@@ -40,12 +40,12 @@ struct Asking {
     times: i64,
     worth: Option<i64>,
     @gaiap.wire.Write(key: "sinceMs") since: i64,
-    whom: gaiap.Sym,
-    first: gaiap.Sym,
+    whom: Option<gaiap.Sym>,
+    first: Option<gaiap.Sym>,
 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Uncounted { place: gaiap.Sym, item: gaiap.Sym, units: Option<i64>, amount: Option<i64> }
+struct Uncounted { place: Option<gaiap.Sym>, item: Option<gaiap.Sym>, units: Option<i64>, amount: Option<i64> }
 
 @derive(gaiap.wire.Write)
 @gaiap.wire.Write(format: "gaiap-ecdysis-questions/1")
@@ -120,7 +120,7 @@ priv fn Story.asking(mut own: Story) -> Vec<Asking> {
 }
 
 priv fn Story.asked_once(mut own: Story, topic: Topic, one: Question) -> Asking {
-    let station = own.desk.names.find(own.desk.station(topic.place)) ?? topic.place
+    let station = own.desk.stationed(topic.place)
     Asking {
         what: gaiap.wire.Prose { text: topic.what.clone() },
         measure: own.measured(topic.place, topic.unit, one.amount),
@@ -134,15 +134,15 @@ priv fn Story.asked_once(mut own: Story, topic: Topic, one: Question) -> Asking 
 
 priv fn Story.uncounted(mut own: Story) -> Vec<Uncounted> { [own.measured(stock.name, stock.unit, amount) for (stock, amount) in own.ahead.entries_cloned() if amount != 0] }
 
-priv fn Story.measured(mut own: Story, place: gaiap.Sym, unit: gaiap.Sym, amount: i64) -> Uncounted {
-    if unit == own.desk.cr { return Uncounted { place, item: gaiap.NONE, units: .None, amount: .Some(amount) } }
+priv fn Story.measured(mut own: Story, place: Option<gaiap.Sym>, unit: gaiap.Sym, amount: i64) -> Uncounted {
+    if unit == own.desk.cr { return Uncounted { place, item: .None, units: .None, amount: .Some(amount) } }
     Uncounted { place, item: own.desk.bare(unit), units: .Some(amount), amount: .None }
 }
 
 priv fn Asking.says(own: Asking, names: gaiap.Names) -> str {
-    let goods = if own.measure.units is .Some(units) { ", $units ${names.text(own.measure.item)}" } else { "" }
-    let whom = if own.whom.is_none() { "" } else { ", ask ${names.text(own.whom)}" }
+    let goods = if own.measure.units is .Some(units) { ", $units ${names.said(own.measure.item)}" } else { "" }
+    let whom = if own.whom.is_none() { "" } else { ", ask ${names.said(own.whom)}" }
     let times = if own.times == 1 { "once" } else { "${own.times} times" }
     let value = if own.worth is .Some(worth) { credits(worth) } else { "worth unknown" }
-    "$value: ${own.what.text} (${names.text(own.measure.place)}$goods, $times$whom)"
+    "$value: ${own.what.text} (${names.said(own.measure.place)}$goods, $times$whom)"
 }

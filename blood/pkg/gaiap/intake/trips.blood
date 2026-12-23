@@ -1,38 +1,38 @@
 namespace gaiap.intake
 
 @derive(Copy)
-pub struct Route { pub first: gaiap.Sym, pub last: gaiap.Sym }
+pub struct Route { pub first: Option<gaiap.Sym>, pub last: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Hash)
-pub struct Road { pub unit: gaiap.Sym, pub from: gaiap.Sym, pub to: gaiap.Sym }
+pub struct Road { pub unit: gaiap.Sym, pub from: Option<gaiap.Sym>, pub to: Option<gaiap.Sym> }
 
 @derive(Copy)
-struct Duty { since: i64, order: gaiap.Sym }
+struct Duty { since: i64, order: Option<gaiap.Sym> }
 
 @derive(Copy)
-struct Trip { lot: gaiap.Sym, from: gaiap.Sym, begun: i64, last: i64, fuel: i64 = 0, fees: i64 = 0, round: bool = false }
+struct Trip { lot: Option<gaiap.Sym>, from: Option<gaiap.Sym>, begun: i64, last: i64, fuel: i64 = 0, fees: i64 = 0, round: bool = false }
 
 @derive(Copy)
-struct Aboard { unit: gaiap.Sym, units: i64, from: gaiap.Sym, whole: bool }
+struct Aboard { unit: gaiap.Sym, units: i64, from: Option<gaiap.Sym>, whole: bool }
 
 @derive(Copy)
-pub struct Way { pub ship: gaiap.Sym, pub trips: i64 = 0, pub units: i64 = 0, pub fuel: i64 = 0, pub fees: i64 = 0, pub time: i64 = 0 }
+pub struct Way { pub ship: Option<gaiap.Sym>, pub trips: i64 = 0, pub units: i64 = 0, pub fuel: i64 = 0, pub fees: i64 = 0, pub time: i64 = 0 }
 
 pub struct Trips {
-    priv duties: Map<gaiap.Sym, Vec<Duty>> = Map.new(),
+    priv duties: Map<Option<gaiap.Sym>, Vec<Duty>> = Map.new(),
     pub loaded: Map<Stock, Route> = Map.new(),
     pub ways: Map<Road, Way> = Map.new(),
-    priv on: Map<gaiap.Sym, Trip> = Map.new(),
-    pub base: Map<gaiap.Sym, gaiap.Sym> = Map.new(),
+    priv on: Map<Option<gaiap.Sym>, Trip> = Map.new(),
+    pub base: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> = Map.new(),
     pub dug: Set<gaiap.Sym> = Set.new(),
 }
 
-pub fn Trips.duty(own: Trips, pilot: gaiap.Sym) -> gaiap.Sym {
-    let .Some(log) = own.duties.get_view(pilot) else { return gaiap.NONE }
+pub fn Trips.duty(own: Trips, pilot: Option<gaiap.Sym>) -> Option<gaiap.Sym> {
+    let .Some(log) = own.duties.get_view(pilot) else { return .None }
     log[log.len() - 1].order
 }
 
-pub fn Trips.served(own: Trips, pilot: gaiap.Sym, order: gaiap.Sym, from: i64, until: i64) -> i64 {
+pub fn Trips.served(own: Trips, pilot: Option<gaiap.Sym>, order: Option<gaiap.Sym>, from: i64, until: i64) -> i64 {
     let .Some(log) = own.duties.get_view(pilot) else { return 0 }
     let sum: i64 = 0
     let end = std.i64.MAX
@@ -48,29 +48,29 @@ pub fn up(sum: i64, count: i64) -> i64 { (sum + count - 1) / count }
 
 pub fn upward(amount: i64, part: i64, all: i64) -> i64 { gaiap.value.wide(amount.to_u64()).grown(part.to_u64()).up(all.to_u64()).amount() ?? std.i64.MAX }
 
-pub fn Story.hold_of(mut own: Story, pilot: gaiap.Sym) -> gaiap.Sym { own.desk.intern("hold:${own.text(pilot)}") }
+pub fn Story.hold_of(mut own: Story, pilot: Option<gaiap.Sym>) -> Option<gaiap.Sym> { own.desk.name("hold:${own.said(pilot)}") }
 
-pub fn Story.bears(mut own: Story, word: Word, amount: i64) -> gaiap.Sym {
+pub fn Story.bears(mut own: Story, word: Word, amount: i64) -> Option<gaiap.Sym> {
     let now = own.now
     let ship = own.ships.of(now.actor)
-    if ship.is_none() || !(word is .UseFuel | .UseSupplies | .UseSuppliesAmmo | .SpendLaborCrew) { return gaiap.NONE }
+    if ship.is_none() || !(word is .UseFuel | .UseSupplies | .UseSuppliesAmmo | .SpendLaborCrew) { return .None }
     if !own.trips.on.contains(now.actor) {
-        let lot = own.desk.intern("trip:${own.text(now.id)}")
-        own.put(Record { slot: "trip", lot, deed: .Begin(gaiap.book.Begin { shell: .Run, with: .Some(ship) }) })
-        own.trips.on.insert(now.actor, Trip { lot, from: own.trips.base.lookup(now.actor) ?? gaiap.NONE, begun: now.at, last: now.at })
+        let lot = own.desk.name("trip:${own.said(now.id)}")
+        own.put(Record { slot: "trip", lot, deed: .Begin(gaiap.book.Begin { shell: .Run, with: ship }) })
+        own.trips.on.insert(now.actor, Trip { lot, from: own.trips.base.lookup(now.actor) ?? .None, begun: now.at, last: now.at })
     }
-    let .Some(trip) = own.trips.on.lookup(now.actor) else { return gaiap.NONE }
+    let .Some(trip) = own.trips.on.lookup(now.actor) else { return .None }
     trip.last = now.at
     if word == .UseFuel { trip.fuel += amount } else if word == .SpendLaborCrew { trip.fees += amount }
     own.trips.on.insert(now.actor, trip)
     trip.lot
 }
 
-priv fn Story.cargo(mut own: Story, pilot: gaiap.Sym, but: gaiap.Sym) -> Vec<Aboard> {
+priv fn Story.cargo(mut own: Story, pilot: Option<gaiap.Sym>, but: Option<gaiap.Sym>) -> Vec<Aboard> {
     let hold = own.hold_of(pilot)
     let out: Vec<Aboard> = []
     for (unit, units) in own.inside(hold) {
-        let route = own.trips.loaded.lookup(Stock { name: hold, unit }) ?? Route { first: gaiap.NONE, last: gaiap.NONE }
+        let route = own.trips.loaded.lookup(Stock { name: hold, unit }) ?? Route { first: .None, last: .None }
         let from = if route.last == but { route.first } else { route.last }
         if from.is_none() || from != but { out.push(Aboard { unit, units, from, whole: route.first == route.last }) }
     }
@@ -82,7 +82,7 @@ pub fn Story.turn(mut own: Story) {
     let pilot = now.actor
     let released = own.kind == "released"
     let old = own.trips.duty(pilot)
-    let left = !now.purpose.is_none() && old != now.purpose || released
+    let left = now.purpose.is_some() && old != now.purpose || released
     if left || own.kind == "cycle_marked" {
         own.now.purpose = old
         let aboard = own.cargo(pilot, now.place)
@@ -94,7 +94,7 @@ pub fn Story.turn(mut own: Story) {
         if left && !aboard.is_empty() { own.lands(pilot, aboard) } else if again || aboard.is_empty() { own.fold(pilot) }
         own.now.purpose = now.purpose
     }
-    let duty = if released { gaiap.NONE } else { now.purpose.or(old) }
+    let duty: Option<gaiap.Sym> = if released { .None } else { gaiap.either(now.purpose, old) }
     if duty != old { own.trips.duties.push_entry(pilot, Duty { since: now.at, order: duty }) }
 }
 
@@ -112,9 +112,9 @@ pub fn Story.returns(mut own: Story) {
     for (unit, _) in own.inside(hold) { own.trips.loaded.insert(Stock { name: hold, unit }, Route { first: now.place, last: now.place }) }
 }
 
-pub fn Story.served_others(mut own: Story) { if own.trips.on.lookup(own.now.actor) is .Some(trip) { own.trips.on.insert(own.now.actor, Trip { from: gaiap.NONE, ..trip }) } }
+pub fn Story.served_others(mut own: Story) { if own.trips.on.lookup(own.now.actor) is .Some(trip) { own.trips.on.insert(own.now.actor, Trip { from: .None, ..trip }) } }
 
-pub fn Story.fold(mut own: Story, pilot: gaiap.Sym) {
+pub fn Story.fold(mut own: Story, pilot: Option<gaiap.Sym>) {
     let .Some(trip) = own.trips.on.remove(pilot) else { return }
     own.put(Record { slot: "trip", lot: trip.lot, deed: .Close(gaiap.book.Close { into: aimed(.Kind) }) })
 }
@@ -127,7 +127,7 @@ pub fn Story.land(mut own: Story) {
     if !aboard.is_empty() { own.lands(pilot, aboard) }
 }
 
-priv fn Story.lands(mut own: Story, pilot: gaiap.Sym, aboard: [Aboard]) {
+priv fn Story.lands(mut own: Story, pilot: Option<gaiap.Sym>, aboard: [Aboard]) {
     let now = own.now
     let .Some(trip) = own.trips.on.lookup(pilot) else { return }
     if trip.last >= now.at - 1 { return }
@@ -142,7 +142,7 @@ priv fn Story.lands(mut own: Story, pilot: gaiap.Sym, aboard: [Aboard]) {
     own.now.at -= 1
     own.put(Record { slot: "trip", lot: trip.lot, deed: .Close(gaiap.book.Close { into }) })
     own.now.at = now.at
-    let ship = own.ships.class(own.ships.of(pilot)) ?? own.desk.intern("ship")
+    let ship = gaiap.either(own.ships.class(own.ships.of(pilot)), own.desk.name("ship"))
     for one in aboard {
         own.trips.loaded.insert(Stock { name: hold, unit: one.unit }, Route { first: now.place, last: now.place })
         if !one.whole || now.place.is_none() || one.from.is_none() && !own.trips.dug.contains(one.unit) { continue }

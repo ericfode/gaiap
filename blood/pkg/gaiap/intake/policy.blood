@@ -5,15 +5,15 @@ const CASH: [str; 3] = ["wallet", "treasury", "prior-cash"]
 const GAME: [str; 7] = ["citizens", "insurer", "npcs", "pirates", "reserve", "salvage-yard", "wildlife"]
 
 @derive(Copy)
-struct Step { at: i64, status: gaiap.policy.Status, officer: gaiap.Sym, authority: gaiap.Sym }
+struct Step { at: i64, status: gaiap.policy.Status, officer: Option<gaiap.Sym>, authority: Option<gaiap.Sym> }
 
-struct Wanted { parent: gaiap.Sym, open: bool, purpose: gaiap.policy.Purpose }
+struct Wanted { parent: Option<gaiap.Sym>, open: bool, purpose: gaiap.policy.Purpose }
 
 @derive(Eq, Ord)
 struct Supply { item: str, place: str }
 
 @derive(Eq, Ord)
-struct Price { base: str, unit: str, side: gaiap.policy.Side, at: i64, price: i64, depth: i64, sold: gaiap.Sym, place: gaiap.Sym }
+struct Price { base: str, unit: str, side: gaiap.policy.Side, at: i64, price: i64, depth: i64, sold: gaiap.Sym, place: Option<gaiap.Sym> }
 
 struct Course { id: str, gives: Stand, units: i64, needs: std.BTreeMap<Stand, i64>, fees: i64, ship: Option<gaiap.Sym> = .None, time: i64 = 0 }
 
@@ -86,7 +86,7 @@ pub fn Story.policy(mut own: Story, rows: Rows) -> gaiap.policy.Policy fails { g
 priv fn Period.told(own: Period) -> gaiap.policy.Period { gaiap.policy.Period { from: own.start.to_u64(), to: own.end.to_u64(), known: own.known.to_u64() } }
 
 priv fn Story.orders(mut own: Story, rows: Rows, mut supplies: std.BTreeSet<Supply>) -> Vec<gaiap.policy.Purpose> fails { gaiap.Refused } {
-    let made: Map<gaiap.Sym, Vec<Revised>> = Map.new()
+    let made: Map<Option<gaiap.Sym>, Vec<Revised>> = Map.new()
     for one in move rows.all<Revised>(mut own.desk.names)? { made.push_entry(one.order_id.sym, one) }
     let start = own.periods[own.periods.len() - 1].start
     let all: Map<str, Wanted> = Map.new()
@@ -95,7 +95,7 @@ priv fn Story.orders(mut own: Story, rows: Rows, mut supplies: std.BTreeSet<Supp
         let steps = order.steps(revised)
         let plan = own.plan(order, revised, steps, mut supplies)
         let open = if steps.is_empty() { false } else { steps[steps.len() - 1].status == .Active || steps[steps.len() - 1].at > start }
-        let id = own.text(order.order_id.sym).to_owned()
+        let id = own.said(order.order_id.sym).to_owned()
         all.insert(id.clone(), Wanted { parent: known(order.parent_order_id), open, purpose: own.purpose(id, order, steps, plan) })
     }
     let wanted = own.wanted(all)
@@ -103,7 +103,7 @@ priv fn Story.orders(mut own: Story, rows: Rows, mut supplies: std.BTreeSet<Supp
     for id in wanted.to_vec_cloned() {
         let found = all.remove(id)
         if move found is .Some(one) {
-            let above = own.text(one.parent).to_owned()
+            let above = own.said(one.parent).to_owned()
             let parent: Option<str> = if wanted.contains(above) { .Some(above) } else { .None }
             out.push(gaiap.policy.Purpose { parent, ..one.purpose })
         } else {
@@ -115,12 +115,12 @@ priv fn Story.orders(mut own: Story, rows: Rows, mut supplies: std.BTreeSet<Supp
 
 priv fn Story.wanted(own: Story, all: Map<str, Wanted>) -> std.BTreeSet<str> {
     let wanted: std.BTreeSet<str> = std.BTreeSet.new()
-    for purpose in own.purposes.items() { let _ = wanted.insert(own.text(purpose).to_owned()) }
+    for purpose in own.purposes.items() { let _ = wanted.insert(own.said(purpose).to_owned()) }
     for (id, one) in all.entries() { if one.open { let _ = wanted.insert(id.clone()) } }
     for id in wanted.to_vec_cloned() {
         let at = id.clone()
         while all.get_view_str(at) is .Some(one) {
-            let above = own.text(one.parent).to_owned()
+            let above = own.said(one.parent).to_owned()
             if !all.contains(above) || !wanted.insert(above.clone()) { break }
             at = above
         }
@@ -147,7 +147,7 @@ priv fn Story.plan(mut own: Story, order: Order, revised: [Revised], steps: [Ste
         if one.units_per_hr.n > 0 { heap(mut brings, item.clone(), one.units_per_hr.n) }
         if one.units_per_hr.n >= 0 { continue }
         let _ = supplies.insert(Supply { item, place: parts[1].clone() })
-        let place = own.desk.intern(parts[1])
+        let place = own.desk.name(parts[1])
         let _ = own.places.insert(place)
         let _ = own.bases.insert(place)
     }
@@ -204,8 +204,8 @@ priv fn Story.purpose(own: Story, move id: str, order: Order, steps: [Step], mov
             effective: steps[at].at.to_u64(),
             admitted: steps[at].at.to_u64(),
             status: steps[at].status,
-            officer: own.text(steps[at].officer).to_owned(),
-            authority: own.text(steps[at].authority).to_owned(),
+            officer: own.said(steps[at].officer).to_owned(),
+            authority: own.said(steps[at].authority).to_owned(),
             ceiling,
         }
         for at in 0..steps.len()
@@ -223,7 +223,7 @@ priv fn Story.purpose(own: Story, move id: str, order: Order, steps: [Step], mov
 }
 
 priv fn Story.priced(own: Story, stand: Stand, side: gaiap.policy.Side, level: Level) -> Price {
-    Price { base: own.text(stand.station).to_owned(), unit: own.text(stand.unit).to_owned(), side, at: level.at, price: level.price, depth: level.depth, sold: stand.unit, place: stand.station }
+    Price { base: own.said(stand.station).to_owned(), unit: own.text(stand.unit).to_owned(), side, at: level.at, price: level.price, depth: level.depth, sold: stand.unit, place: stand.station }
 }
 
 priv fn Story.quotes(mut own: Story) -> Vec<gaiap.policy.Quote> {
@@ -235,7 +235,7 @@ priv fn Story.quotes(mut own: Story) -> Vec<gaiap.policy.Quote> {
         if stand.unit != own.desk.fuel || own.market.asks.rows.contains(stand) { continue }
         all.push(own.priced(stand, .Ask, Level { price: up(deal.worth, deal.units), depth: deal.units, at: deal.at }))
     }
-    all.retain({ one => one.price != 0 && !one.place.is_none() && own.units.contains(one.sold) })
+    all.retain({ one => one.price != 0 && one.place.is_some() && own.units.contains(one.sold) })
     all.sort()
     for one in all { let _ = own.places.insert(one.place) }
     [
@@ -256,19 +256,19 @@ priv fn Story.travelled(own: Story, road: Road, way: Way) -> Course {
     let each = way.units / way.trips
     let needs: std.BTreeMap<Stand, i64> = std.BTreeMap.new()
     let gives = Stand { unit: road.unit, station: road.to }
-    let id = "fetch:$item:${own.text(road.to)}"
-    if !road.from.is_none() {
-        id = "carry:$item:${own.text(road.from)}:${own.text(road.to)}"
+    let id = "fetch:$item:${own.said(road.to)}"
+    if road.from.is_some() {
+        id = "carry:$item:${own.said(road.from)}:${own.said(road.to)}"
         needs.insert(Stand { unit: road.unit, station: road.from }, each)
     }
-    if way.fuel > 0 { heap(mut needs, Stand { unit: own.desk.fuel, station: road.from.or(road.to) }, up(way.fuel, way.trips)) }
-    Course { id, gives, units: each, needs, fees: up(way.fees, way.trips), ship: .Some(way.ship), time: up(way.time, way.trips) }
+    if way.fuel > 0 { heap(mut needs, Stand { unit: own.desk.fuel, station: gaiap.either(road.from, road.to) }, up(way.fuel, way.trips)) }
+    Course { id, gives, units: each, needs, fees: up(way.fees, way.trips), ship: way.ship, time: up(way.time, way.trips) }
 }
 
 priv fn Story.crafted(own: Story, stand: Stand, recipe: Recipe) -> Course {
     let needs: std.BTreeMap<Stand, i64> = std.BTreeMap.new()
     for (unit, units) in recipe.takes.entries_cloned() { needs.insert(Stand { unit, station: stand.station }, units) }
-    Course { id: "make:${own.bare(stand.unit)}:${own.text(stand.station)}", gives: stand, units: recipe.gives, needs, fees: recipe.fees }
+    Course { id: "make:${own.bare(stand.unit)}:${own.said(stand.station)}", gives: stand, units: recipe.gives, needs, fees: recipe.fees }
 }
 
 priv fn Story.courses(mut own: Story) -> Vec<gaiap.policy.Way> {
@@ -294,7 +294,7 @@ priv fn Story.courses(mut own: Story) -> Vec<gaiap.policy.Way> {
     ]
 }
 
-priv fn Story.stocked(own: Story, stand: Stand, units: i64) -> gaiap.policy.Goods { gaiap.policy.Goods { item: own.bare(stand.unit), place: own.text(stand.station).to_owned(), units } }
+priv fn Story.stocked(own: Story, stand: Stand, units: i64) -> gaiap.policy.Goods { gaiap.policy.Goods { item: own.bare(stand.unit), place: own.said(stand.station).to_owned(), units } }
 
 priv fn Story.bare(own: Story, unit: gaiap.Sym) -> str { item_of(own.text(unit)) }
 
@@ -302,18 +302,18 @@ priv fn Story.map(mut own: Story) -> Vec<gaiap.policy.Place> {
     let above: std.BTreeMap<str, gaiap.policy.Place> = std.BTreeMap.new()
     for place in own.places.items() {
         let at = place
-        while !at.is_none() {
+        while at.is_some() {
             let parent = own.above(at)
-            let id = own.text(at).to_owned()
-            above.insert(id.clone(), gaiap.policy.Place { id, parent: if parent.is_none() { .None } else { .Some(own.text(parent).to_owned()) }, kind: own.sort_of(at) })
+            let id = own.said(at).to_owned()
+            above.insert(id.clone(), gaiap.policy.Place { id, parent: if parent.is_none() { .None } else { .Some(own.said(parent).to_owned()) }, kind: own.sort_of(at) })
             at = parent
         }
     }
     [place.clone() for (_, place) in above.entries_cloned()]
 }
 
-priv fn Story.sort_of(own: Story, place: gaiap.Sym) -> str {
-    let name = own.text(place).to_owned()
+priv fn Story.sort_of(own: Story, place: Option<gaiap.Sym>) -> str {
+    let name = own.said(place).to_owned()
     let first = name.split(":")[0].clone()
     if gaiap.wire.among(CASH, first) { return "account" }
     if gaiap.wire.among(ABOARD, first) { return "ship" }
@@ -321,29 +321,29 @@ priv fn Story.sort_of(own: Story, place: gaiap.Sym) -> str {
     if name == "elsewhere" { "unknown" } else if own.bases.contains(place) { "station" } else { "space" }
 }
 
-priv fn Story.above(mut own: Story, place: gaiap.Sym) -> gaiap.Sym {
+priv fn Story.above(mut own: Story, place: Option<gaiap.Sym>) -> Option<gaiap.Sym> {
     if own.bases.contains(place) {
-        let system = own.systems.lookup(place) ?? gaiap.NONE
-        return if system == place { gaiap.NONE } else { system }
+        let system = own.systems.lookup(place) ?? .None
+        return if system == place { .None } else { system }
     }
-    let parts = own.text(place).to_owned().split(":")
-    if parts.len() < 2 { return gaiap.NONE }
+    let parts = own.said(place).to_owned().split(":")
+    if parts.len() < 2 { return .None }
     match parts[0] {
-        "hold" | "tank" => if own.desk.names.find(std.text.join(parts[1..].to_vec(), ":")) is .Some(pilot) { own.trips.base.lookup(pilot) ?? gaiap.NONE } else { gaiap.NONE },
-        "locker" | "bunker" => own.desk.intern(own.desk.station(place)),
-        _ => gaiap.NONE,
+        "hold" | "tank" => if own.desk.names.find(std.text.join(parts[1..].to_vec(), ":")) is .Some(pilot) { own.trips.base.lookup(.Some(pilot)) ?? .None } else { .None },
+        "locker" | "bunker" => own.desk.name(own.desk.station(place)),
+        _ => .None,
     }
 }
 
 priv fn Story.bodies(own: Story) -> Vec<gaiap.policy.Party> {
     let all: std.BTreeMap<str, gaiap.policy.Relation> = std.BTreeMap.new()
-    for party in own.parties.items() { all.insert(own.text(party).to_owned(), own.relation(party)) }
-    for party in own.desk.pilots.values_view() { all.insert(own.text(party).to_owned(), own.relation(party)) }
+    for party in own.parties.items() { all.insert(own.said(party).to_owned(), own.relation(party)) }
+    for party in own.desk.pilots.values_view() { all.insert(own.said(party).to_owned(), own.relation(party)) }
     let _ = all.remove(own.entity)
     [gaiap.policy.Party { id: id.clone(), kind } for (id, kind) in all.entries_cloned()]
 }
 
-priv fn Story.relation(own: Story, party: gaiap.Sym) -> gaiap.policy.Relation {
-    let name = own.text(party)
+priv fn Story.relation(own: Story, party: Option<gaiap.Sym>) -> gaiap.policy.Relation {
+    let name = own.said(party)
     if own.desk.is_ours(party) { .Member } else if name == "empire" { .Authority } else if gaiap.wire.among(GAME, name.to_owned()) { .Autonomous } else { .Independent }
 }

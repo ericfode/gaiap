@@ -7,7 +7,7 @@ const WORDS: [str; 18] = [
 ]
 
 @derive(Copy)
-pub struct Role { pub spot: Spot, pub end: End, pub element: gaiap.ledger.Element, pub line: gaiap.Sym, pub word: gaiap.Sym, pub to_job: bool }
+pub struct Role { pub spot: Spot, pub end: End, pub element: gaiap.ledger.Element, pub line: Option<gaiap.Sym>, pub word: Option<gaiap.Sym>, pub to_job: bool }
 
 @derive(Copy)
 pub struct Side {
@@ -17,8 +17,8 @@ pub struct Side {
     pub spot: Spot,
     pub end: End,
     pub unit: gaiap.ledger.Unit,
-    pub item: gaiap.Sym,
-    pub detail: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
+    pub detail: Option<gaiap.Sym>,
     pub named: Named,
     pub at: gaiap.ledger.Dims,
     pub mark: bool,
@@ -27,10 +27,10 @@ pub struct Side {
 }
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
-pub struct Named { pub name: gaiap.Sym, pub what: gaiap.Sym }
+pub struct Named { pub name: Option<gaiap.Sym>, pub what: Option<gaiap.Sym> }
 
 @derive(Copy)
-struct Split { word: gaiap.Sym, rest: gaiap.Sym, line: Option<gaiap.Sym> }
+struct Split { word: Option<gaiap.Sym>, rest: Option<gaiap.Sym>, line: Option<gaiap.Sym> }
 
 @derive(Copy, Eq)
 pub struct Line { pub rank: u64, pub index: u64 }
@@ -40,9 +40,9 @@ pub struct Gap { pub at: Line, pub m: gaiap.ledger.Move, pub root: Option<Line>,
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Run {
-    pub kind: gaiap.Sym,
-    pub job: gaiap.Sym,
-    pub ship: gaiap.Sym,
+    pub kind: Option<gaiap.Sym>,
+    pub job: Option<gaiap.Sym>,
+    pub ship: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "begunMs") pub begun: u64,
     @gaiap.wire.Write(key: "endedMs") pub ended: Option<u64>,
 }
@@ -56,14 +56,14 @@ pub struct Work {
 }
 
 @derive(Copy, Eq, Hash)
-struct Shelf { place: gaiap.Sym, item: gaiap.Sym, lot: gaiap.Sym }
+struct Shelf { place: Option<gaiap.Sym>, item: Option<gaiap.Sym>, lot: Option<gaiap.Sym> }
 
 pub struct Scope {
     pub j: gaiap.ledger.Journal,
     pub p: gaiap.policy.Policy,
     pub start: u64,
     pub undated: Vec<gaiap.Sym>,
-    pub works: Map<gaiap.Sym, Work>,
+    pub works: Map<Option<gaiap.Sym>, Work>,
     pub gaps: Vec<Gap>,
     pub sides: Vec<Side>,
     pub roles: Vec<Role>,
@@ -71,8 +71,8 @@ pub struct Scope {
     ranks: Map<gaiap.Sym, u64>,
     order: Vec<u64>,
     folded: Vec<gaiap.ledger.Entry>,
-    splits: Map<gaiap.Sym, Split>,
-    stations: Map<gaiap.Sym, gaiap.Sym>,
+    splits: Map<Option<gaiap.Sym>, Split>,
+    stations: Map<Option<gaiap.Sym>, Option<gaiap.Sym>>,
     apart: Set<Shelf>,
 }
 
@@ -82,7 +82,7 @@ struct Chain { first: u64, entries: Vec<u64>, loose: bool = false }
 struct Timed { time: u64, first: u64, stands: u64 }
 
 @derive(Copy)
-struct Folding { m: gaiap.ledger.Move, opened: gaiap.Sym, turn: u64 }
+struct Folding { m: gaiap.ledger.Move, opened: Option<gaiap.Sym>, turn: u64 }
 
 @derive(Copy, Eq, Hash)
 struct Pair { low: u32, high: u32 }
@@ -187,7 +187,7 @@ pub fn words(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<str> {
 }
 
 priv fn detail(j: gaiap.ledger.Journal, cell: gaiap.ledger.Cell) -> view str from { j } {
-    j.text(cell.account.detail ?? gaiap.NONE)
+    j.said(cell.account.detail)
 }
 
 priv fn bare(detail: view str) -> view str {
@@ -201,36 +201,36 @@ priv fn roles(j: gaiap.ledger.Journal) -> Vec<Role> {
         spot: spot(code),
         end: end_of(code),
         element: code.element(),
-        line: j.names.find(line_of(code)) ?? gaiap.NONE,
-        word: j.names.find(gaiap.ledger.after(code.name())) ?? gaiap.NONE,
+        line: j.names.find(line_of(code)),
+        word: j.names.find(gaiap.ledger.after(code.name())),
         to_job: code.takes().contains("q"),
     } for code in std.Variants.values<gaiap.ledger.Code>()]
 }
 
-priv fn splits(j: gaiap.ledger.Journal, roles: [Role]) -> Map<gaiap.Sym, Split> {
-    let out: Map<gaiap.Sym, Split> = Map.new()
+priv fn splits(j: gaiap.ledger.Journal, roles: [Role]) -> Map<Option<gaiap.Sym>, Split> {
+    let out: Map<Option<gaiap.Sym>, Split> = Map.new()
     for cell in j.cells {
-        let key = cell.account.detail ?? gaiap.NONE
+        let key = cell.account.detail
         if out.contains(key) { continue }
-        let word = bare(j.text(key))
+        let word = bare(j.said(key))
         let rest = gaiap.ledger.after(word)
         let head: view str = if rest.is_empty() && !word.ends_with(":") { word } else { word[..word.len() - rest.len() - 1] }
         let line: Option<gaiap.Sym> = .None
-        if cost_code(head) is .Some(code) { line = .Some(roles[std.arena.Ordinal.index(code)].line) }
-        out.insert(key, Split { word: j.names.find(word) ?? gaiap.NONE, rest: j.names.find(rest) ?? gaiap.NONE, line })
+        if cost_code(head) is .Some(code) { line = roles[std.arena.Ordinal.index(code)].line }
+        out.insert(key, Split { word: j.names.find(word), rest: j.names.find(rest), line })
     }
     out
 }
 
-priv fn side(j: gaiap.ledger.Journal, roles: [Role], splits: Map<gaiap.Sym, Split>, cell: gaiap.ledger.Cell) -> Side {
+priv fn side(j: gaiap.ledger.Journal, roles: [Role], splits: Map<Option<gaiap.Sym>, Split>, cell: gaiap.ledger.Cell) -> Side {
     let code = cell.account.code
     let role = roles[std.arena.Ordinal.index(code)]
     let detail = detail(j, cell)
     let kind = kind_of(role.element, cell.unit)
-    let item = if cell.unit is .Item(_) | .Unpriced(_) { cell.unit.about() ?? gaiap.NONE } else { cell.at.item }
+    let item = if cell.unit is .Item(_) | .Unpriced(_) { cell.unit.about() } else { cell.at.item }
     let spot = if kind != .Money && kind != .Goods && kind != .Blank { Spot.Beside } else if code == .AssetPlant && detail.starts_with("building") { Spot.Job } else { role.spot }
     let mark = code == .MemoOpen
-    let word = cell.account.detail ?? gaiap.NONE
+    let word = cell.account.detail
     Side {
         code,
         element: role.element,
@@ -250,25 +250,25 @@ priv fn side(j: gaiap.ledger.Journal, roles: [Role], splits: Map<gaiap.Sym, Spli
 
 pub fn is_purse(code: gaiap.ledger.Code) -> bool { code is .AssetCash | .AssetRestricted }
 
-priv fn named(role: Role, splits: Map<gaiap.Sym, Split>, detail: gaiap.Sym, item: gaiap.Sym) -> Named {
-    let split = splits.lookup(detail) ?? Split { word: gaiap.NONE, rest: gaiap.NONE, line: .None }
+priv fn named(role: Role, splits: Map<Option<gaiap.Sym>, Split>, detail: Option<gaiap.Sym>, item: Option<gaiap.Sym>) -> Named {
+    let split = splits.lookup(detail) ?? Split { word: .None, rest: .None, line: .None }
     if role.element == .Asset {
-        if split.line is .Some(line) { return Named { name: line, what: split.rest } }
+        if split.line.is_some() { return Named { name: split.line, what: split.rest } }
     }
     let what = if split.word.is_none() { item } else { split.word }
-    Named { name: role.line, what: if what == role.line { gaiap.NONE } else { what } }
+    Named { name: role.line, what: if what == role.line { .None } else { what } }
 }
 
-priv fn stations(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Map<gaiap.Sym, gaiap.Sym> {
+priv fn stations(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Map<Option<gaiap.Sym>, Option<gaiap.Sym>> {
     let above: Map<str, u64> = Map.new()
     for at in 0..p.places.len() { if !above.contains(p.places[at].id) { above.insert(p.places[at].id.clone(), at) } }
-    let out: Map<gaiap.Sym, gaiap.Sym> = Map.new()
+    let out: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> = Map.new()
     for place in p.places {
         let at = place.id.clone()
         for _ in 0..p.places.len() {
             let .Some(row) = above.lookup(at) else { break }
             if p.places[row].kind == "station" {
-                out.insert(j.names.find(place.id) ?? gaiap.NONE, j.names.find(at) ?? gaiap.NONE)
+                out.insert(j.names.find(place.id), j.names.find(at))
                 break
             }
             let .Some(parent) = p.places[row].parent.clone() else { break }
@@ -287,7 +287,7 @@ priv fn chains(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Vec<Chai
     for at in order {
         let entry = j.entries[at]
         let first = at
-        if j.number(entry.corrects) is .Some(old) {
+        if j.earlier(entry) is .Some(old) {
             first = if firsts[old] == NOWHERE { old } else { firsts[old] }
             firsts[at] = first
         }
@@ -310,7 +310,7 @@ priv fn repeated(id: str) -> bool {
 
 priv fn stem(j: gaiap.ledger.Journal, entry: u64) -> u64 {
     let at = entry
-    while j.number(j.entries[at].corrects) is .Some(old) { at = old }
+    while j.earlier(j.entries[at]) is .Some(old) { at = old }
     at
 }
 
@@ -320,19 +320,19 @@ priv fn fold(j: gaiap.ledger.Journal, chain: [u64]) -> gaiap.ledger.Entry fails 
     let pairs: Map<Pair, Vec<u64>> = Map.new()
     for turn in 0..chain.len() {
         for m in j.entries[chain[turn]].moves {
-            let opened = gaiap.NONE
+            let opened: Option<gaiap.Sym> = .None
             let clears = m.clears
-            if !m.clears.is_none() { opened = j.entries[stem(j, gaiap.ledger.root(j, m.clears)?.entry)].id }
-            if opened == first.id {
-                clears = gaiap.NONE
-                opened = gaiap.NONE
+            if m.clears is .Some(cleared) { opened = .Some(j.entries[stem(j, gaiap.ledger.root(j, cleared)?.entry)].id) }
+            if opened == .Some(first.id) {
+                clears = .None
+                opened = .None
             }
             let key = Pair { low: std.num.min(m.from, m.to), high: std.num.max(m.from, m.to) }
             let known = pairs.take_or(key, [])
             let left = m.amount
             for back in 0..known.len() {
                 let at = known[known.len() - 1 - back]
-                if rows[at].m.from != m.to || !opened.is_none() || rows[at].turn == turn { continue }
+                if rows[at].m.from != m.to || opened.is_some() || rows[at].turn == turn { continue }
                 let part = std.num.min(left, rows[at].m.amount)
                 rows[at].m.amount -= part
                 left -= part
@@ -357,7 +357,7 @@ priv fn fold(j: gaiap.ledger.Journal, chain: [u64]) -> gaiap.ledger.Entry fails 
         kind: last.kind,
         at: last.at,
         revision: last.revision,
-        corrects: gaiap.NONE,
+        corrects: .None,
         moves,
         effective: first.effective,
         observed: first.observed,
@@ -370,7 +370,7 @@ priv fn Scope.bounded(own: Scope) fails { gaiap.Refused } {
     for rank in 0..own.len() {
         for m in own.entry(rank).moves {
             if own.side(m.to).unit == .Clock { continue }
-            if m.amount > LIMIT - all { fail gaiap.refuse("${own.text(own.id(rank))}: all amounts up to here together need more than 60 bits") }
+            if m.amount > LIMIT - all { fail gaiap.refuse("${own.j.text(own.id(rank))}: all amounts up to here together need more than 60 bits") }
             all += m.amount
         }
     }
@@ -382,7 +382,7 @@ priv fn Scope.shelves(own: Scope) -> Set<Shelf> {
         for m in own.entry(rank).moves {
             for cell in [m.from, m.to] {
                 let side = own.side(cell)
-                if side.spot == .Stock && !side.at.lot.is_none() { let _ = out.insert(Shelf { place: side.at.place, item: side.item, lot: side.at.lot }) }
+                if side.spot == .Stock && side.at.lot.is_some() { let _ = out.insert(Shelf { place: side.at.place, item: side.item, lot: side.at.lot }) }
             }
         }
     }
@@ -399,8 +399,8 @@ priv fn Scope.opened(own: Scope) -> Vec<Gap> fails { gaiap.Refused } {
             if missing == (own.side(m.from).spot == .Gap) { continue }
             let at = Line { rank, index }
             let gap = Gap { at, m, root: .Some(own.first(rank, m.from, m.to) ?? at), missing, back: false }
-            if !m.clears.is_none() {
-                let found = gaiap.ledger.root(own.j, m.clears)?
+            if m.clears is .Some(cleared) {
+                let found = gaiap.ledger.root(own.j, cleared)?
                 let old = own.j.entries[found.entry].moves[found.at]
                 let root: Option<Line> = .None
                 if own.ranks.lookup(own.j.entries[stem(own.j, found.entry)].id) is .Some(there) {
@@ -425,14 +425,14 @@ priv fn Scope.first(own: Scope, rank: u64, from: u32, to: u32) -> Option<Line> {
     .None
 }
 
-priv fn Scope.worked(own: Scope) -> Map<gaiap.Sym, Work> {
-    let works: Map<gaiap.Sym, Work> = Map.new()
+priv fn Scope.worked(own: Scope) -> Map<Option<gaiap.Sym>, Work> {
+    let works: Map<Option<gaiap.Sym>, Work> = Map.new()
     let busy = own.find("busy")
     let plain = own.find("job")
     for rank in 0..own.len() {
         let time = own.time(rank)
         let entry = own.entry(rank)
-        let ship = gaiap.NONE
+        let ship: Option<gaiap.Sym> = .None
         for m in entry.moves {
             for (cell, sign) in [(m.from, -1i64), (m.to, 1i64)] {
                 let side = own.side(cell)
@@ -441,14 +441,14 @@ priv fn Scope.worked(own: Scope) -> Map<gaiap.Sym, Work> {
                 if side.mark && side.detail == busy && sign > 0 { ship = lot }
                 if !side.works && side.spot != .Job { continue }
                 let job = own.whose(entry, m)
-                let work = works.lookup(lot) ?? Work { run: Run { kind: plain, job, ship: gaiap.NONE, begun: time, ended: .Some(time) }, first: rank, last: rank, marks: .None }
+                let work = works.lookup(lot) ?? Work { run: Run { kind: plain, job, ship: .None, begun: time, ended: .Some(time) }, first: rank, last: rank, marks: .None }
                 if side.works {
                     let marks = (work.marks ?? 0) + sign * m.amount
                     work.marks = .Some(marks)
                     work.run.kind = side.detail
                     work.run.ended = if marks > 0 { .None } else { .Some(time) }
                 }
-                work.run.job = work.run.job.or(job)
+                work.run.job = gaiap.either(work.run.job, job)
                 works.insert(lot, work)
             }
         }
@@ -477,12 +477,14 @@ pub fn Scope.entry(own: Scope, rank: u64) -> view gaiap.ledger.Entry {
 pub fn Scope.move_at(own: Scope, rank: u64, index: u64) -> gaiap.ledger.Move { own.entry(rank).moves[index] }
 
 pub fn Scope.rank(own: Scope, id: str) -> u64 fails { gaiap.Refused } {
-    let .Some(at) = own.j.number(own.find(id)) else { fail gaiap.refuse("No entry $id in these books and this period") }
+    let .Some(at) = own.numbered(id) else { fail gaiap.refuse("No entry $id in these books and this period") }
     let first = own.j.entries[stem(own.j, at)].id
     if own.undated.contains(first) { fail gaiap.refuse("Entry $id has no time, so it is left out of every total") }
     let .Some(rank) = own.ranks.lookup(first) else { fail gaiap.refuse("No entry $id in these books and this period") }
     rank
 }
+
+priv fn Scope.numbered(own: Scope, id: str) -> Option<u64> { own.j.number(own.find(id)?) }
 
 pub fn Scope.time(own: Scope, rank: u64) -> u64 { own.entry(rank).effective ?? 0 }
 
@@ -490,9 +492,9 @@ pub fn Scope.id(own: Scope, rank: u64) -> gaiap.Sym { own.entry(rank).id }
 
 pub fn Scope.inside(own: Scope, rank: u64) -> bool { rank >= own.start }
 
-pub fn Scope.text(own: Scope, sym: gaiap.Sym) -> view str { own.j.names.text(sym) }
+pub fn Scope.text(own: Scope, sym: Option<gaiap.Sym>) -> view str { own.j.said(sym) }
 
-pub fn Scope.find(own: Scope, text: str) -> gaiap.Sym { own.j.names.find(text) ?? gaiap.NONE }
+pub fn Scope.find(own: Scope, text: str) -> Option<gaiap.Sym> { own.j.names.find(text) }
 
 pub fn Scope.side(own: Scope, cell: u32) -> view Side { own.sides[cell.to_u64()] }
 
@@ -500,9 +502,9 @@ pub fn Scope.is(own: Scope, cell: u32, code: gaiap.ledger.Code) -> bool { own.si
 
 pub fn Scope.role(own: Scope, code: gaiap.ledger.Code) -> view Role { own.roles[std.arena.Ordinal.index(code)] }
 
-pub fn Scope.names(own: Scope, code: gaiap.ledger.Code, detail: gaiap.Sym, item: gaiap.Sym) -> Named { named(own.role(code), own.splits, detail, item) }
+pub fn Scope.names(own: Scope, code: gaiap.ledger.Code, detail: Option<gaiap.Sym>, item: Option<gaiap.Sym>) -> Named { named(own.role(code), own.splits, detail, item) }
 
-pub fn Scope.station(own: Scope, place: gaiap.Sym) -> gaiap.Sym { own.stations.lookup(place) ?? place }
+pub fn Scope.station(own: Scope, place: Option<gaiap.Sym>) -> Option<gaiap.Sym> { own.stations.lookup(place) ?? place }
 
 pub fn Scope.gap_number(own: Scope, at: Line) -> Option<u64> {
     if own.gap_at[at.rank].is_empty() || own.gap_at[at.rank][at.index] == NOWHERE { .None } else { .Some(own.gap_at[at.rank][at.index]) }
@@ -526,29 +528,29 @@ pub fn Scope.pooled(own: Scope, cell: u32) -> bool {
     own.is(cell, .HeldReserved) && !own.apart.contains(Shelf { place: side.at.place, item: side.item, lot: side.at.lot })
 }
 
-priv fn Scope.whose(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> gaiap.Sym {
+priv fn Scope.whose(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> Option<gaiap.Sym> {
     if own.role(own.side(m.to).code).to_job { own.side(m.to).at.purpose } else if own.role(own.side(m.from).code).to_job { own.side(m.from).at.purpose } else { entry.at.purpose }
 }
 
-pub fn Scope.job(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> gaiap.Sym {
+pub fn Scope.job(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> Option<gaiap.Sym> {
     let named = own.whose(entry, m)
-    if !named.is_none() { return named }
-    if own.works.lookup(own.lot(entry, m)) is .Some(work) { work.run.job } else { gaiap.NONE }
+    if named.is_some() { return named }
+    if own.works.lookup(own.lot(entry, m)) is .Some(work) { work.run.job } else { .None }
 }
 
-pub fn Scope.begins(own: Scope, lot: gaiap.Sym) -> gaiap.Sym { if own.works.lookup(lot) is .Some(work) { own.id(work.first) } else { gaiap.NONE } }
+pub fn Scope.begins(own: Scope, lot: Option<gaiap.Sym>) -> Option<gaiap.Sym> { if own.works.lookup(lot) is .Some(work) { .Some(own.id(work.first)) } else { .None } }
 
-pub fn Scope.work(own: Scope, lot: gaiap.Sym) -> gaiap.Sym { if own.works.contains(lot) { lot } else { gaiap.NONE } }
+pub fn Scope.work(own: Scope, lot: Option<gaiap.Sym>) -> Option<gaiap.Sym> { if own.works.contains(lot) { lot } else { .None } }
 
-pub fn Scope.lot(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> gaiap.Sym { own.lot_in(own.works, entry, m) }
+pub fn Scope.lot(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> Option<gaiap.Sym> { own.lot_in(own.works, entry, m) }
 
-priv fn Scope.lot_in(own: Scope, works: Map<gaiap.Sym, Work>, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> gaiap.Sym {
+priv fn Scope.lot_in(own: Scope, works: Map<Option<gaiap.Sym>, Work>, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> Option<gaiap.Sym> {
     for lot in [own.side(m.to).at.lot, own.side(m.from).at.lot, entry.at.lot] {
-        if !lot.is_none() && works.contains(lot) { return lot }
+        if lot.is_some() && works.contains(lot) { return lot }
     }
-    gaiap.NONE
+    .None
 }
 
-pub fn Scope.place(own: Scope, entry: gaiap.ledger.Entry, cell: u32) -> gaiap.Sym { own.side(cell).at.place.or(entry.at.place) }
+pub fn Scope.place(own: Scope, entry: gaiap.ledger.Entry, cell: u32) -> Option<gaiap.Sym> { gaiap.either(own.side(cell).at.place, entry.at.place) }
 
 pub fn Scope.near(own: Scope, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move) -> gaiap.ledger.Dims { entry.at.or(own.side(m.to).at).or(own.side(m.from).at) }

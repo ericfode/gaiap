@@ -70,7 +70,7 @@ pub fn compare(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, before: Build, a
     let told = facts(j, p, std.u64.MAX)
     let names: std.BTreeSet<str> = std.BTreeSet.new()
     for party in p.parties { if p.inside(party.id) { let _ = names.insert(party.id.clone()) } }
-    for fact in told { if !fact.pilot.is_none() { let _ = names.insert(j.text(fact.pilot).to_owned()) } }
+    for fact in told { if fact.pilot is .Some(pilot) { let _ = names.insert(j.text(pilot).to_owned()) } }
     if names.is_empty() { fail gaiap.refuse("The books name no pilot, and the policy lists no member. Nobody can be looked up in the public files") }
     let home = home(names, after)
     let pairs: Vec<Pair> = []
@@ -80,7 +80,7 @@ pub fn compare(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, before: Build, a
         if after.spelling(name) is .Some(key) { let _ = known.insert(key) }
         try { pairs.push(paired(name, before, after, home)?) } catch {
             why => {
-                if j.names.find(name) is .Some(gone) { told.retain({ fact => fact.pilot != gone }) }
+                if j.names.find(name) is .Some(gone) { told.retain({ fact => fact.pilot != .Some(gone) }) }
                 apart.push(Absent { pilot: name.clone(), why })
             }
         }
@@ -232,12 +232,12 @@ priv fn Case.refutes(own: Case, counter: Counter, theirs: i64) -> bool {
 }
 
 priv fn Case.places(own: Case, j: gaiap.ledger.Journal, counter: Counter) -> Vec<Place> fails { gaiap.Refused } {
-    let sums: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new()
+    let sums: std.BTreeMap<Option<gaiap.Sym>, i64> = std.BTreeMap.new()
     for fact in own.told { if own.window.holds(fact, counter, .None) { sums.insert(fact.pilot, (sums.get_cloned(fact.pilot) ?? 0) + fact.amount) } }
     let out: Vec<Place> = []
     for pair in own.pairs {
         let ours: i64 = 0
-        if j.names.find(pair.name) is .Some(pilot) { ours = sums.remove(pilot) ?? 0 }
+        if j.names.find(pair.name) is .Some(pilot) { ours = sums.remove(Option<gaiap.Sym>.Some(pilot)) ?? 0 }
         let theirs = scaled(counter, (pair.after.of(counter) ?? 0) - (pair.before.of(counter) ?? 0))?
         out.push(Place { pilot: .Some(pair.name.clone()), ours: rounded(counter, ours), theirs })
     }
@@ -251,8 +251,7 @@ priv fn entries(j: gaiap.ledger.Journal, pilot: Option<str>, facts: [Fact]) -> V
     let out: Vec<gaiap.Sym> = []
     for fact in facts {
         if out.len() == SHOWN { break }
-        let here = if pilot is .Some(name) { !fact.pilot.is_none() && j.text(fact.pilot) == name } else { fact.pilot.is_none() }
-        if here { out.push(fact.entry) }
+        if fact.pilot.map({ move sym => j.text(sym).to_owned() }) == pilot { out.push(fact.entry) }
     }
     out
 }

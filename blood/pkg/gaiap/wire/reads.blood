@@ -124,10 +124,9 @@ impl Read for Number {
 impl Read for gaiap.Sym {
     fn read(row: std.json.DocNode, mut names: gaiap.Names) -> gaiap.Sym fails { Bad } {
         let text = text(row)?
-        if names.find(text) is .Some(sym) && !sym.is_none() { return sym }
+        if names.find(text) is .Some(sym) { return sym }
         names.intern(name(row)?)
     }
-    fn absent() -> Option<gaiap.Sym> { .Some(gaiap.NONE) }
 }
 
 impl<T: Read> Read for std.FieldPatch<T> {

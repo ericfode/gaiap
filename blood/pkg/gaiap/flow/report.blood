@@ -48,12 +48,12 @@ struct Reached { @gaiap.wire.Write(flat: true) landed: Landed, @gaiap.wire.Write
 @derive(Copy, gaiap.wire.Write)
 struct Landed {
     end: End,
-    name: gaiap.Sym,
-    what: gaiap.Sym,
-    item: gaiap.Sym,
-    job: gaiap.Sym,
-    place: gaiap.Sym,
-    lot: gaiap.Sym,
+    name: Option<gaiap.Sym>,
+    what: Option<gaiap.Sym>,
+    item: Option<gaiap.Sym>,
+    job: Option<gaiap.Sym>,
+    place: Option<gaiap.Sym>,
+    lot: Option<gaiap.Sym>,
     amount: i64,
 }
 

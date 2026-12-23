@@ -50,24 +50,24 @@ pub fn links(own: Journal) fails { gaiap.Refused } {
 }
 
 priv fn linked(own: Journal, entry: Entry, mut revised: Set<gaiap.Sym>, mut cleared: Map<gaiap.Sym, i64>) fails { gaiap.Refused } {
-    if !entry.corrects.is_none() {
-        let .Some(prior) = own.find(entry.corrects) else { fail gaiap.refuse("Missing corrected entry") }
+    if entry.corrects is .Some(corrected) {
+        let .Some(prior) = own.find(corrected) else { fail gaiap.refuse("Missing corrected entry") }
         let follows = prior.revision + 1 == entry.revision && prior.effective == entry.effective && before(prior.admitted, entry.admitted)
         gaiap.require(follows, "Correction order or period mismatch")?
-        gaiap.require(revised.insert(entry.corrects), "Forked correction")?
+        gaiap.require(revised.insert(corrected), "Forked correction")?
     }
     for m in entry.moves {
-        if m.clears.is_none() { continue }
-        let root = root(own, m.clears)?
+        let .Some(clears) = m.clears else { continue }
+        let root = root(own, clears)?
         let old = own.entries[root.entry]
         let first = old.moves[root.at]
         let (opened, back) = if root.outward { (first.to, m.from) } else { (first.from, m.to) }
         let same = own.code(opened) == own.code(back) && own.cell_at(opened).unit == own.cell_at(back).unit
         gaiap.require(same, "A clearing move goes back to what its root opened")?
         gaiap.require(before(old.effective, entry.effective) && before(old.admitted, entry.admitted) && old.id != entry.id, "Clearing precedes the original")?
-        let used = gaiap.tally.sum(cleared.lookup(m.clears) ?? 0, m.amount)?
+        let used = gaiap.tally.sum(cleared.lookup(clears) ?? 0, m.amount)?
         gaiap.require(used <= first.amount, "Cleared more than was open")?
-        cleared.insert(m.clears, used)
+        cleared.insert(clears, used)
     }
 }
 
@@ -82,7 +82,7 @@ pub fn root(own: Journal, key: gaiap.Sym) -> Root fails { gaiap.Refused } {
     let at = std.num.parse_u64(text[split..]) catch { std.Malformed { .. } | std.Overflow => fail gaiap.refuse("Malformed clearing reference") }
     let moves = own.entries[entry].moves
     gaiap.require(at < moves.len(), "Missing clearing move")?
-    gaiap.require(moves[at].clears == gaiap.NONE, "A clearing move cannot be a root")?
+    gaiap.require(moves[at].clears.is_none(), "A clearing move cannot be a root")?
     let (inward, outward) = (unexplained(own, moves[at].from), unexplained(own, moves[at].to))
     gaiap.require(inward != outward, "A clearing root touches an unexplained account once")?
     Root { entry, at, outward }

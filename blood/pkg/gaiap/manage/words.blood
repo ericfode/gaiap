@@ -44,6 +44,8 @@ pub fn title(id: str) -> str {
     capital(thing(name))
 }
 
+pub fn proper(place: str) -> str { std.text.join([capital(word) for word in thing(ship(place).to_owned()).split(" ")], " ") }
+
 pub fn who(party: str) -> str { if party.is_empty() { "somebody" } else { title(party) } }
 
 pub fn ship(id: str) -> view str {
@@ -85,9 +87,9 @@ pub fn some(item: str, count: i64) -> str { "${units(count)} ${many(item, count)
 pub fn at(place: str) -> str {
     let parts = place.split(":")
     if place.is_empty() { return "somewhere" }
-    if parts.len() < 2 { return "at ${title(place)}" }
+    if parts.len() < 2 { return "at ${proper(place)}" }
     let name = own_name(parts[parts.len() - 1])
-    if parts.len() == 2 { "in the ${thing(parts[0])} of $name" } else { "in the ${thing(parts[0])} of $name at ${title(parts[1])}" }
+    if parts.len() == 2 { "in the ${thing(parts[0])} of $name" } else { "in the ${thing(parts[0])} of $name at ${proper(parts[1])}" }
 }
 
 pub fn more(count: i64, what: str) -> str {

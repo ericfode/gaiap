@@ -3,19 +3,11 @@ namespace gaiap
 @derive(Copy, Eq, Ord, Hash)
 pub struct Sym { pub at: u32 }
 
-pub const NONE: Sym = Sym { at: 0 }
-
 pub struct Names { priv texts: Vec<str>, priv found: Map<str, u32> }
 
-pub fn Sym.is_none(own: Sym) -> bool { own.at == 0 }
+pub fn either(own: Option<Sym>, other: Option<Sym>) -> Option<Sym> { if own.is_some() { own } else { other } }
 
-pub fn Sym.or(own: Sym, other: Sym) -> Sym { if own.at == 0 { other } else { own } }
-
-pub fn Names.new() -> Names {
-    let found: Map<str, u32> = Map.new()
-    found.insert("", 0)
-    Names { texts: [""], found }
-}
+pub fn Names.new() -> Names { Names { texts: [], found: Map.new() } }
 
 pub fn Names.intern(mut own: Names, text: view str) -> Sym {
     if own.find(text) is .Some(sym) { return sym }
@@ -32,10 +24,12 @@ pub fn Names.find(own: Names, text: str) -> Option<Sym> {
 
 pub fn Names.text(own: Names, sym: Sym) -> view str { own.texts[sym.at.to_u64()] }
 
+pub fn Names.said(own: Names, sym: Option<Sym>) -> view str { if sym is .Some(known) { own.text(known) } else { "" } }
+
 pub fn Names.sort(mut own: Names) -> Vec<Sym> {
     let order = [at for at in 0..own.texts.len()]
     order.sort_by({ a, b => own.texts[a].cmp(own.texts[b]) })
-    let moved = Vec.filled(order.len(), NONE)
+    let moved = Vec.filled(order.len(), Sym { at: 0 })
     let texts: Vec<str> = Vec.with_capacity(order.len())
     for at in 0..order.len() {
         moved[order[at]] = Sym { at: at.to_u32() }

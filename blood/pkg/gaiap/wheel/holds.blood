@@ -7,8 +7,8 @@ pub enum By { Ships, Goods, Credits, Places, Buyers }
 pub struct Hold {
     pub by: By,
     pub side: Option<gaiap.policy.Side> = .None,
-    pub item: gaiap.Sym = gaiap.NONE,
-    pub place: gaiap.Sym = gaiap.NONE,
+    pub item: Option<gaiap.Sym> = .None,
+    pub place: Option<gaiap.Sym> = .None,
     pub units: i64 = 0,
     pub each: Option<i64> = .None,
     pub gets: Option<i64> = .None,
@@ -38,7 +38,7 @@ pub fn Past.holds(own: Past, p: gaiap.policy.Policy, look: Outlook, at: u64, cre
         own.needs(p, flow, found.one, mut hold)
         if hold.gets.is_none() { return .Some(hold) }
         let run: i64 = 1
-        for way in p.ways { if hold.way == .Some(own.find(way.id)) { run = way.gives.units } }
+        for way in p.ways { if hold.way == own.find(way.id) { run = way.gives.units } }
         let first = look.prices.gets(own.text(hold.item), own.text(hold.place), run)?.amount
         let way = own.full(p, look, flow, hold, found.one)?
         hold.by = if credits - p.reserve < first { .Credits } else if way.is_some() { .Places } else if hold.ship.is_some() { .Ships } else { .Goods }
@@ -104,20 +104,20 @@ priv fn Past.buying(own: Past, p: gaiap.policy.Policy, look: Outlook, flow: Flow
 priv fn product(one: i64, times: i64) -> i64 { std.i64.saturating_mul(one, times) }
 
 priv fn Past.needs(own: Past, p: gaiap.policy.Policy, flow: Flow, one: gaiap.value.Sum, mut hold: Hold) {
-    for step in one.steps { if hold.way.is_none() { if step.source is .Way(id) { hold.way = .Some(own.find(id)) } } }
-    let kinds: Map<gaiap.Sym, i64> = Map.new()
+    for step in one.steps { if hold.way.is_none() { if step.source is .Way(id) { hold.way = own.find(id) } } }
+    let kinds: Map<Option<gaiap.Sym>, i64> = Map.new()
     for step in one.chain { if step.ship is .Some(ship) { gaiap.gather(mut kinds, own.find(ship), step.hours) } }
     let ranked = [(own.idle(p, flow, kind), -hours, kind) for (kind, hours) in kinds.entries()]
     ranked.sort()
     if ranked.get_view(0) is .Some(best) {
         hold.idle = .Some(best.0)
-        hold.ship = .Some(best.2)
+        hold.ship = best.2
     }
 }
 
-priv fn Past.idle(own: Past, p: gaiap.policy.Policy, flow: Flow, kind: gaiap.Sym) -> i64 {
+priv fn Past.idle(own: Past, p: gaiap.policy.Policy, flow: Flow, kind: Option<gaiap.Sym>) -> i64 {
     let count: i64 = 0
-    for (lot, item) in own.gear.entries() { if item == kind && own.works(p, lot, flow) == .Some(false) { count += 1 } }
+    for (lot, item) in own.gear.entries() { if kind == Option<gaiap.Sym>.Some(item) && own.works(p, lot, flow) == .Some(false) { count += 1 } }
     count
 }
 
@@ -129,7 +129,7 @@ priv fn Past.full(own: Past, p: gaiap.policy.Policy, look: Outlook, flow: Flow, 
         if (flow.came.lookup(own.spot(way.gives.item, way.gives.place)) ?? 0) < (most ?? std.i64.MAX) {
             left.push(way.clone())
         } else if used.is_none() && one.chain.any({ step => step.item == way.gives.item && step.place == way.gives.place }) {
-            used = .Some(own.find(way.id))
+            used = own.find(way.id)
         }
     }
     if used.is_none() { return .None }

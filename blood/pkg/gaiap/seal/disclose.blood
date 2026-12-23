@@ -90,7 +90,7 @@ priv fn Made.faced(own: Made, j: gaiap.ledger.Journal, places: [u64], facing: Fa
 
 priv fn first_of(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> gaiap.Sym {
     let (id, corrects) = (entry.id, entry.corrects)
-    while j.find(corrects) is .Some(first) {
+    while corrects.and_then({ move earlier => j.find(earlier) }) is .Some(first) {
         id = first.id
         corrects = first.corrects
     }

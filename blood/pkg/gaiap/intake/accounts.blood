@@ -10,7 +10,7 @@ struct Rule { account: str, kind: Kind, name: str = "", came: Word = .Nothing, g
 struct Case { account: str, cause: str, came: Word, gone: Word }
 
 @derive(Copy)
-pub struct Account { pub kind: Kind, pub name: gaiap.Sym, pub holes: bool, priv rule: u64 }
+pub struct Account { pub kind: Kind, pub name: Option<gaiap.Sym>, pub holes: bool, priv rule: u64 }
 
 pub struct Register { priv patterns: Vec<Vec<str>>, priv known: Map<gaiap.Sym, Account>, pub strange: Vec<gaiap.Sym> }
 
@@ -63,7 +63,7 @@ priv fn Rule.named(own: Rule, at: u64, pattern: [str], parts: [str], mut names: 
     let name = own.name.clone()
     for at in 0..parts.len() { name = name.replace(pattern[at], plain(parts[at])) }
     if name.is_empty() { name = std.text.join(parts.to_vec(), ":") }
-    Account { kind: own.kind, name: names.intern(name), holes: name.contains("{"), rule: at }
+    Account { kind: own.kind, name: .Some(names.intern(name)), holes: name.contains("{"), rule: at }
 }
 
 const RULES: [Rule; 110] = [

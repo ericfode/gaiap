@@ -2,8 +2,8 @@ namespace gaiap.wheel
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Put {
-    pub lot: gaiap.Sym,
-    pub item: gaiap.Sym,
+    pub lot: Option<gaiap.Sym>,
+    pub item: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "atMs") pub at: u64,
     pub price: i64,
     pub shelf: i64 = 0,
@@ -11,10 +11,10 @@ pub struct Put {
 }
 
 @derive(Copy)
-pub struct Ready { pub lot: gaiap.Sym, pub amount: i64 }
+pub struct Ready { pub lot: Option<gaiap.Sym>, pub amount: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Idle { pub lot: gaiap.Sym, pub item: gaiap.Sym, pub price: i64 }
+pub struct Idle { pub lot: Option<gaiap.Sym>, pub item: Option<gaiap.Sym>, pub price: i64 }
 
 @derive(Copy, Eq, std.Name, gaiap.wire.Write)
 pub enum Leak { Losses, Fees, Tolls, Tax, Gaps, Idle }
@@ -51,8 +51,8 @@ pub struct Turn {
 }
 
 struct Memory {
-    owed: Map<gaiap.Sym, i64>,
-    goods: Map<gaiap.Sym, i64>,
+    owed: Map<Option<gaiap.Sym>, i64>,
+    goods: Map<Option<gaiap.Sym>, i64>,
     savings: i64 = 0,
     outside: i64 = 0,
     once: i64 = 0,
@@ -220,8 +220,8 @@ priv fn Past.at_work(own: Past, p: gaiap.policy.Policy, ready: [Ready], flow: Fl
 }
 
 priv fn fresh(earlier: [Turn], put: [Put], old: Flow, now: Flow) -> i64 fails { gaiap.Refused } {
-    let more: Map<gaiap.Sym, i64> = Map.new()
-    let price: Map<gaiap.Sym, i64> = Map.new()
+    let more: Map<Option<gaiap.Sym>, i64> = Map.new()
+    let price: Map<Option<gaiap.Sym>, i64> = Map.new()
     for turn in earlier { for row in turn.put { row.adds(mut more, mut price) } }
     for row in put { row.adds(mut more, mut price) }
     let all: i64 = 0
@@ -229,13 +229,13 @@ priv fn fresh(earlier: [Turn], put: [Put], old: Flow, now: Flow) -> i64 fails { 
     all
 }
 
-priv fn Put.adds(own: Put, mut more: Map<gaiap.Sym, i64>, mut price: Map<gaiap.Sym, i64>) {
+priv fn Put.adds(own: Put, mut more: Map<Option<gaiap.Sym>, i64>, mut price: Map<Option<gaiap.Sym>, i64>) {
     gaiap.gather(mut more, own.lot, own.more())
     gaiap.gather(mut price, own.lot, own.price)
 }
 
 priv fn grounded(old: Flow, now: Flow) -> i64 {
-    let lots: Set<gaiap.Sym> = Set.new()
+    let lots: Set<Option<gaiap.Sym>> = Set.new()
     old.downed(mut lots)
     now.downed(mut lots)
     let all: i64 = 0
@@ -243,11 +243,11 @@ priv fn grounded(old: Flow, now: Flow) -> i64 {
     all
 }
 
-priv fn Flow.downed(own: Flow, mut lots: Set<gaiap.Sym>) {
+priv fn Flow.downed(own: Flow, mut lots: Set<Option<gaiap.Sym>>) {
     for (thing, units) in own.things.entries() { if (thing.kind == .Lost || thing.kind == .Missing) && units > 0 { let _ = lots.insert(thing.lot) } }
 }
 
-pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: gaiap.Sym, flow: Flow) -> Option<bool> {
+pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: Option<gaiap.Sym>, flow: Flow) -> Option<bool> {
     if (flow.hours.lookup(lot) ?? 0) > 0 || flow.busy.contains(lot) { return .Some(true) }
     if !own.is_there(lot, flow) { return .None }
     let kind = own.gear.lookup(lot)
@@ -258,7 +258,7 @@ pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: gaiap.Sym, flow: Flow)
 
 priv fn Past.flier(own: Past, way: gaiap.policy.Way) -> Option<gaiap.Sym> {
     let .Some(ship) = way.ship.clone() else { return .None }
-    .Some(own.find(ship))
+    own.find(ship)
 }
 
 priv fn Past.ready(own: Past, flow: Flow, earlier: [Turn], put: [Put]) -> Vec<Ready> {

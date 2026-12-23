@@ -6,29 +6,29 @@ pub struct Leg {
     pub account: gaiap.Sym,
     pub unit: gaiap.Sym,
     pub amount: i64,
-    pub base: gaiap.Sym,
-    pub pilot: gaiap.Sym,
+    pub base: Option<gaiap.Sym>,
+    pub pilot: Option<gaiap.Sym>,
     pub settles: bool,
     pub number: i64,
-    pub job: gaiap.Sym,
+    pub job: Option<gaiap.Sym>,
 }
 
 pub struct Fact {
     pub id: gaiap.Sym,
     pub seq: i64,
     pub at: i64,
-    pub witness: gaiap.Sym,
-    pub also: gaiap.Sym = gaiap.NONE,
-    pub kind: gaiap.Sym = gaiap.NONE,
-    pub pilot: gaiap.Sym = gaiap.NONE,
-    pub order: gaiap.Sym = gaiap.NONE,
-    pub base: gaiap.Sym = gaiap.NONE,
-    pub class: gaiap.Sym = gaiap.NONE,
+    pub witness: Option<gaiap.Sym>,
+    pub also: Option<gaiap.Sym> = .None,
+    pub kind: Option<gaiap.Sym> = .None,
+    pub pilot: Option<gaiap.Sym> = .None,
+    pub order: Option<gaiap.Sym> = .None,
+    pub base: Option<gaiap.Sym> = .None,
+    pub class: Option<gaiap.Sym> = .None,
     pub line: Option<u64> = .None,
     pub legs: Vec<Leg> = [],
 }
 
-pub struct Facts { pub all: Vec<Fact>, priv number: Map<gaiap.Sym, u64>, pub systems: Map<gaiap.Sym, gaiap.Sym> }
+pub struct Facts { pub all: Vec<Fact>, priv number: Map<gaiap.Sym, u64>, pub systems: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> }
 
 const NO_BOOKS: [str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"]
 const SETTLED: str = "bounty_prior_settle:"
@@ -49,7 +49,7 @@ pub fn Facts.read(rows: Rows, mut d: Desk) -> Facts fails { gaiap.Refused } {
     for row in settled { facts.post(row, mut d, homes.lookup(seq(row.group_id.text))) }
     for at in 0..facts.all.len() {
         let seen = facts.all[at].at
-        if facts.number.lookup(facts.all[at].also) is .Some(own) { facts.all[own].at = std.num.min(facts.all[own].at, seen - 1) }
+        if facts.all[at].also.and_then({ move also => facts.number.lookup(also) }) is .Some(own) { facts.all[own].at = std.num.min(facts.all[own].at, seen - 1) }
     }
     facts.all.sort_by_key({ fact => (fact.at, fact.seq, fact.id) })
     facts
@@ -62,7 +62,7 @@ priv fn seq(id: str) -> i64 {
 }
 
 priv fn Facts.happened(mut own: Facts, row: Happening, mut d: Desk, line: u64) {
-    let id = d.intern(row.event_id.text)
+    let id = d.names.intern(row.event_id.text)
     let base = known(row.base_id)
     if row.system_id is .Some(system) { own.systems.insert(base, system.sym) }
     own.number.insert(id, own.all.len())
@@ -70,8 +70,8 @@ priv fn Facts.happened(mut own: Facts, row: Happening, mut d: Desk, line: u64) {
         id,
         seq: seq(row.event_id.text),
         at: row.at_ms.n,
-        witness: id,
-        kind: d.intern(row.kind.text),
+        witness: .Some(id),
+        kind: d.name(row.kind.text),
         pilot: known(row.pilot_id),
         order: known(row.order_id),
         base,
@@ -86,30 +86,30 @@ priv fn Facts.post(mut own: Facts, row: Posting, mut d: Desk, home: Option<gaiap
     let named = halves(group.before, JOB)
     let head: view str = named.before
     for one in CORRECTS { if head.starts_with(one) { head = head[one.len()..] } }
-    let id = home ?? d.intern(head)
-    let witness = if (try head.rfind(WITNESS)).ok() is .Some(at) { d.intern(head[at..]) } else { gaiap.NONE }
+    let id = home ?? d.names.intern(head)
+    let witness: Option<gaiap.Sym> = if (try head.rfind(WITNESS)).ok() is .Some(at) { d.name(head[at..]) } else { .None }
     let at = own.open(d, id, witness, row.at_ms.n)
     let job = halves(named.after, ":").after
-    if group.after.starts_with(WITNESS) { own.all[at].also = d.intern(group.after) }
-    own.all[at].order = own.all[at].order.or(known(row.order_id))
-    own.all[at].base = own.all[at].base.or(known(row.base_id))
-    own.all[at].pilot = own.all[at].pilot.or(known(row.pilot_id))
+    if group.after.starts_with(WITNESS) { own.all[at].also = d.name(group.after) }
+    own.all[at].order = gaiap.either(own.all[at].order, known(row.order_id))
+    own.all[at].base = gaiap.either(own.all[at].base, known(row.base_id))
+    own.all[at].pilot = gaiap.either(own.all[at].pilot, known(row.pilot_id))
     own.all[at].legs.push(Leg {
         again: group.after.starts_with("v"),
-        account: d.intern(row.account_id.text),
-        unit: d.intern(row.unit.text),
+        account: d.names.intern(row.account_id.text),
+        unit: d.names.intern(row.unit.text),
         amount: row.delta_scaled.n,
         base: known(row.base_id),
         pilot: known(row.pilot_id),
         settles: row.suspense_root_id.is_some(),
         number: row.posting_id.n,
-        job: if job.is_empty() { gaiap.NONE } else { d.intern("job:$job") },
+        job: if job.is_empty() { .None } else { d.name("job:$job") },
     })
 }
 
 priv fn halves(text: str, mark: str) -> std.text.Pair { text.split_once(mark) catch { NotFound => std.text.Pair { before: text.clone(), after: "" } } }
 
-priv fn Facts.open(mut own: Facts, d: Desk, id: gaiap.Sym, witness: gaiap.Sym, at: i64) -> u64 {
+priv fn Facts.open(mut own: Facts, d: Desk, id: gaiap.Sym, witness: Option<gaiap.Sym>, at: i64) -> u64 {
     if own.number.lookup(id) is .Some(old) { return old }
     let number = own.all.len()
     own.all.push(Fact { id, seq: seq(d.text(id)), at, witness })

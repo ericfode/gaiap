@@ -8,8 +8,8 @@ pub enum Span { Period, @std.Name(text: "to-date") ToDate }
 
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Outcome {
-    @gaiap.wire.Write(omit: true) pub purpose: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub metric: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub purpose: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub metric: Option<gaiap.Sym>,
     pub goal: Option<i64> = .None,
     pub span: Span,
     pub achieved: Option<i64> = .None,
@@ -21,7 +21,7 @@ pub struct Outcome {
 }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Aim { node: u64, metric: gaiap.Sym }
+struct Aim { node: u64, metric: Option<gaiap.Sym> }
 
 struct Reached { metric: gaiap.Sym, period: Vec<i64>, ever: Vec<i64>, then: Vec<i64>, now: Vec<i64> }
 
@@ -48,7 +48,7 @@ pub fn outcomes(f: Frame, now: View, past: Option<Past>, purposes: Cut) -> Vec<O
     }
     for sums in reaching(f, now, past, tree)? {
         for node in 0..tree.nodes.len() {
-            let aim = Aim { node, metric: sums.metric }
+            let aim = Aim { node, metric: .Some(sums.metric) }
             let trail = trails.remove(aim)
             if trail.is_none() && sums.period[node] == 0 && sums.ever[node] == 0 && sums.then[node] == 0 && sums.now[node] == 0 { continue }
             let own = rows.remove(aim) ?? outcome(f, purposes, aim, past.is_some())
@@ -111,7 +111,7 @@ priv fn reached(f: Frame, now: View, tree: Tree) -> Map<Aim, Trail> {
             let .Some(metric) = metric(f, end.cell) else { continue }
             for node in tree.up(tree.of(end.cell)) {
                 if !now.during(at) && !lasts(f, tree, node) { continue }
-                let aim = Aim { node, metric }
+                let aim = Aim { node, metric: .Some(metric) }
                 if !index.contains(aim) {
                     index.insert(aim, list.len())
                     list.push(Trail {})

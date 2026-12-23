@@ -1,7 +1,7 @@
 namespace gaiap.wheel
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Line { pub name: gaiap.Sym, pub item: gaiap.Sym, pub place: gaiap.Sym }
+pub struct Line { pub name: Option<gaiap.Sym>, pub item: Option<gaiap.Sym>, pub place: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, gaiap.Plus)
 pub struct Deal { pub units: i64 = 0, pub amount: i64 = 0 }
@@ -10,22 +10,22 @@ pub struct Deal { pub units: i64 = 0, pub amount: i64 = 0 }
 pub struct Offer { pub side: gaiap.policy.Side, pub spot: gaiap.Spot }
 
 @derive(Copy)
-pub struct Traded { pub id: gaiap.Sym, pub deal: Deal }
+pub struct Traded { pub id: Option<gaiap.Sym>, pub deal: Deal }
 
 @derive(Copy, Eq, Ord, Hash)
 pub enum Change { Stock, Raised, Fitted, Built, Lost, Found, Missing, Given, Apart, Shared }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Thing { pub kind: Change, pub lot: gaiap.Sym, pub spot: gaiap.Spot }
+pub struct Thing { pub kind: Change, pub lot: Option<gaiap.Sym>, pub spot: gaiap.Spot }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Fit { pub item: gaiap.Sym, pub lot: gaiap.Sym }
+pub struct Fit { pub item: Option<gaiap.Sym>, pub lot: Option<gaiap.Sym> }
 
 @derive(Copy)
 pub struct Added { pub amount: i64, pub at: u64 }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Reach { pub purpose: gaiap.Sym, pub metric: gaiap.Sym }
+pub struct Reach { pub purpose: Option<gaiap.Sym>, pub metric: Option<gaiap.Sym> }
 
 pub struct Flow {
     pub from: u64,
@@ -42,18 +42,18 @@ pub struct Flow {
     pub things: Map<Thing, i64>,
     pub added: Map<Fit, Added>,
     pub unfinished: i64 = 0,
-    pub wasted: Map<gaiap.Sym, i64>,
-    pub hours: Map<gaiap.Sym, i64>,
-    pub busy: Set<gaiap.Sym>,
-    pub made: Map<gaiap.Sym, i64>,
-    pub used: Map<gaiap.Sym, i64>,
+    pub wasted: Map<Option<gaiap.Sym>, i64>,
+    pub hours: Map<Option<gaiap.Sym>, i64>,
+    pub busy: Set<Option<gaiap.Sym>>,
+    pub made: Map<Option<gaiap.Sym>, i64>,
+    pub used: Map<Option<gaiap.Sym>, i64>,
     pub came: Map<gaiap.Spot, i64>,
-    pub uses: Map<gaiap.Spot, Map<gaiap.Sym, i64>>,
-    pub done: Map<gaiap.Sym, bool>,
+    pub uses: Map<gaiap.Spot, Map<Option<gaiap.Sym>, i64>>,
+    pub done: Map<Option<gaiap.Sym>, bool>,
     pub pools: Map<gaiap.Spot, Deal>,
     pub shelf: Map<gaiap.Spot, i64>,
     pub aside: i64 = 0,
-    pub results: Map<gaiap.Sym, i64>,
+    pub results: Map<Option<gaiap.Sym>, i64>,
     pub reached: Map<Reach, i64>,
     pub gaps: i64 = 0,
     pub turnover: i64 = 0,
@@ -105,13 +105,12 @@ pub fn Flow.traded(own: Flow, offer: Offer) -> Vec<Deal> {
     [row.deal for row in rows]
 }
 
-pub fn Flow.is_serving(own: Flow, service: gaiap.Sym, place: gaiap.Sym) -> bool {
-    if place.is_none() { return false }
-    for (line, deal) in own.received.entries() { if line.name == service && line.place == place && deal.amount > 0 { return true } }
+pub fn Flow.is_serving(own: Flow, service: Option<gaiap.Sym>, place: gaiap.Sym) -> bool {
+    for (line, deal) in own.received.entries() { if line.name == service && line.place == .Some(place) && deal.amount > 0 { return true } }
     false
 }
 
-fn Flow.deal(mut own: Flow, goods: gaiap.Sym, side: gaiap.policy.Side, line: Line, id: gaiap.Sym, units: i64, amount: i64) {
+fn Flow.deal(mut own: Flow, goods: Option<gaiap.Sym>, side: gaiap.policy.Side, line: Line, id: Option<gaiap.Sym>, units: i64, amount: i64) {
     if side == .Bid { gaiap.gather(mut own.received, line, Deal { units, amount }) } else { gaiap.gather(mut own.paid, line, Deal { units, amount }) }
     if line.name != goods { return }
     let at = own.deals.ensure(Offer { side, spot: gaiap.Spot { item: line.item, place: line.place } }, [])
@@ -124,16 +123,16 @@ fn Flow.deal(mut own: Flow, goods: gaiap.Sym, side: gaiap.policy.Side, line: Lin
     }
 }
 
-fn Flow.thing(mut own: Flow, kind: Change, lot: gaiap.Sym, spot: gaiap.Spot, units: i64) { gaiap.gather(mut own.things, Thing { kind, lot, spot }, units) }
+fn Flow.thing(mut own: Flow, kind: Change, lot: Option<gaiap.Sym>, spot: gaiap.Spot, units: i64) { gaiap.gather(mut own.things, Thing { kind, lot, spot }, units) }
 
-fn Flow.add(mut own: Flow, item: gaiap.Sym, lot: gaiap.Sym, at: u64) -> u64 { own.added.ensure(Fit { item, lot }, Added { amount: 0, at }) }
+fn Flow.add(mut own: Flow, item: Option<gaiap.Sym>, lot: Option<gaiap.Sym>, at: u64) -> u64 { own.added.ensure(Fit { item, lot }, Added { amount: 0, at }) }
 
 fn Flow.raise(mut own: Flow, at: u64, amount: i64) {
     let rows = own.added.values_view_mut()
     rows[at].amount += amount
 }
 
-fn Flow.takes(mut own: Flow, spot: gaiap.Spot, lot: gaiap.Sym, units: i64) {
+fn Flow.takes(mut own: Flow, spot: gaiap.Spot, lot: Option<gaiap.Sym>, units: i64) {
     let at = own.uses.ensure(spot, Map.new())
     let rows = own.uses.values_view_mut()
     gaiap.gather(mut rows[at], lot, units)

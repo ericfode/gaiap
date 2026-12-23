@@ -3,7 +3,7 @@ namespace gaiap.wheel
 const UNIT: u64 = 1_000_000_000
 
 pub struct Loop {
-    pub item: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
     pub made: i64,
     pub used: i64,
     pub ratio: i64,
@@ -35,13 +35,13 @@ pub fn Past.loops(own: Past) -> Vec<Loop> fails { gaiap.Refused } {
     out
 }
 
-priv fn Flow.ratio(own: Flow, item: gaiap.Sym) -> Option<i64> fails { gaiap.Refused } {
+priv fn Flow.ratio(own: Flow, item: Option<gaiap.Sym>) -> Option<i64> fails { gaiap.Refused } {
     let used = own.used.lookup(item) ?? 0
     if used <= 0 { return .None }
     .Some(part(std.num.max(own.made.lookup(item) ?? 0, 0), used, gaiap.policy.WHOLE)?)
 }
 
-priv fn Past.back(own: Past, flow: Flow, item: gaiap.Sym) -> Option<i64> fails { gaiap.Refused } {
+priv fn Past.back(own: Past, flow: Flow, item: Option<gaiap.Sym>) -> Option<i64> fails { gaiap.Refused } {
     let known: Map<gaiap.Spot, gaiap.value.Wide> = Map.new()
     let made: i64 = 0
     let spent = gaiap.value.NOTHING
@@ -57,7 +57,7 @@ priv fn Past.back(own: Past, flow: Flow, item: gaiap.Sym) -> Option<i64> fails {
     .Some(quotient(gaiap.value.wide(made.to_u64()).grown(UNIT).grown(gaiap.policy.WHOLE.to_u64()), spent).amount() ?? fail gaiap.refuse("${own.text(item)} brings back too much to count"))
 }
 
-priv fn Past.others(own: Past, flow: Flow, item: gaiap.Sym, batch: Batch, mut known: Map<gaiap.Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
+priv fn Past.others(own: Past, flow: Flow, item: Option<gaiap.Sym>, batch: Batch, mut known: Map<gaiap.Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
     let all = gaiap.value.NOTHING
     for (spot, need) in batch.ins.entries() {
         if spot.item != item && need > 0 { all = all.heaped(own.toll(flow, item, spot, mut known).grown(need.to_u64())) }
@@ -65,7 +65,7 @@ priv fn Past.others(own: Past, flow: Flow, item: gaiap.Sym, batch: Batch, mut kn
     all
 }
 
-priv fn Past.toll(own: Past, flow: Flow, item: gaiap.Sym, spot: gaiap.Spot, mut known: Map<gaiap.Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
+priv fn Past.toll(own: Past, flow: Flow, item: Option<gaiap.Sym>, spot: gaiap.Spot, mut known: Map<gaiap.Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
     if known.lookup(spot) is .Some(found) { return found }
     known.insert(spot, gaiap.value.NOTHING)
     let made: i64 = 0
@@ -86,7 +86,7 @@ priv fn Past.toll(own: Past, flow: Flow, item: gaiap.Sym, spot: gaiap.Spot, mut 
     each
 }
 
-fn units(rows: Map<gaiap.Spot, i64>, item: gaiap.Sym) -> i64 {
+fn units(rows: Map<gaiap.Spot, i64>, item: Option<gaiap.Sym>) -> i64 {
     let all: i64 = 0
     for (spot, units) in rows.entries() { if spot.item == item { all += units } }
     all

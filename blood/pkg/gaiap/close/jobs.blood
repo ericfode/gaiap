@@ -2,13 +2,13 @@ namespace gaiap.close
 
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Job {
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub kind: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub purpose: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub actor: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub with: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub kind: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub purpose: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub actor: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub party: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub with: Option<gaiap.Sym> = .None,
     pub state: State = .Running,
     @gaiap.wire.Write(key: "sinceMs") pub since: Option<u64> = .None,
     @gaiap.wire.Write(key: "lastMs") pub last: Option<u64> = .None,
@@ -31,7 +31,7 @@ priv fn job_kind(f: Frame, cell: u64) -> Option<gaiap.Sym> { if f.code(cell) != 
 priv fn is_product(f: Frame, cell: u64) -> bool { f.code(cell) == .MemoOpen && f.detail(cell).starts_with("product") }
 
 pub fn jobs(f: Frame, now: View, costs: [i64]) -> Vec<Job> {
-    let index: Map<gaiap.Sym, u64> = Map.new()
+    let index: Map<Option<gaiap.Sym>, u64> = Map.new()
     let jobs: Vec<Job> = []
     let kinds: Vec<Option<gaiap.Sym>> = [job_kind(f, cell) for cell in 0..f.cells()]
     for cell in f.sorted {
@@ -39,7 +39,7 @@ pub fn jobs(f: Frame, now: View, costs: [i64]) -> Vec<Job> {
         let at = f.at(cell)
         if now.closing(cell) <= 0 || index.contains(at.lot) { continue }
         index.insert(at.lot, jobs.len())
-        jobs.push(Job { lot: at.lot, kind, place: at.place, purpose: at.purpose, party: at.party })
+        jobs.push(Job { lot: at.lot, kind: .Some(kind), place: at.place, purpose: at.purpose, party: at.party })
     }
     if jobs.is_empty() { return jobs }
     for cell in f.sorted {
@@ -92,8 +92,8 @@ priv fn Job.hold(mut own: Job, f: Frame, cell: u64, closing: i64, cost: i64) {
 priv fn Job.begin(mut own: Job, f: Frame, at: u64) {
     let entry = f.entry(at)
     own.since = entry.effective
-    own.actor = own.actor.or(entry.at.actor)
-    own.party = own.party.or(entry.at.party)
+    own.actor = gaiap.either(own.actor, entry.at.actor)
+    own.party = gaiap.either(own.party, entry.at.party)
     for m in entry.moves {
         if f.code(m.to.to_u64()) != .MemoOpen || f.detail(m.to.to_u64()) != "busy" { continue }
         own.with = f.at(m.to.to_u64()).lot
@@ -103,5 +103,5 @@ priv fn Job.begin(mut own: Job, f: Frame, at: u64) {
 
 priv fn Job.judge(mut own: Job, f: Frame) {
     let idle = own.last.is_none() || (own.last ?? 0).saturating_add(f.p.limits.idle) < f.p.period.to
-    own.state = if f.text(own.kind) == "unresolved" { .Unresolved } else if idle { .Unfinished } else { .Running }
+    own.state = if f.said(own.kind) == "unresolved" { .Unresolved } else if idle { .Unfinished } else { .Running }
 }

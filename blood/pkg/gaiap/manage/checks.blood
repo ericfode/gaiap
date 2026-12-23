@@ -36,8 +36,8 @@ fn checks(f: Facts, jobs: Jobs, levers: Levers) -> Vec<Check> fails { gaiap.Refu
 }
 
 priv fn astray(f: Facts) -> i64 {
-    let sums: Map<gaiap.Sym, i64> = Map.new()
-    for row in f.arrows { if !row.good.is_none() && f.text(row.word) != "kept" { gaiap.gather(mut sums, row.good, if row.inward { row.amount } else { -row.amount }) } }
+    let sums: Map<Option<gaiap.Sym>, i64> = Map.new()
+    for row in f.arrows { if row.good.is_some() && f.text(row.word) != "kept" { gaiap.gather(mut sums, row.good, if row.inward { row.amount } else { -row.amount }) } }
     for (spot, shelf) in f.shelves.entries() { gaiap.gather(mut sums, spot.item, -shelf.units) }
     for (item, count) in f.service.entries() { gaiap.gather(mut sums, item, -count) }
     let all: i64 = 0

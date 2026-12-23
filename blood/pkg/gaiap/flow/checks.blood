@@ -51,7 +51,7 @@ priv fn raw(f: Facts) -> Map<Raw, Level> {
     for entry in f.s.j.entries {
         let root = entry.id
         let before = entry.corrects
-        while f.s.j.find(before) is .Some(old) {
+        while before.and_then({ move earlier => f.s.j.find(earlier) }) is .Some(old) {
             root = old.id
             before = old.corrects
         }
@@ -172,8 +172,8 @@ priv fn origins_end(f: Facts) -> Check {
 priv fn jobs_given(f: Facts) -> Check {
     let own = Check { id: .WhatEachJobWasHanded }
     let labels = f.labels
-    let has: Map<gaiap.Sym, i64> = Map.new()
-    let gave: Map<gaiap.Sym, i64> = Map.new()
+    let has: Map<Option<gaiap.Sym>, i64> = Map.new()
+    let gave: Map<Option<gaiap.Sym>, i64> = Map.new()
     for (job, amount) in labels.before.entries() { gaiap.gather(mut has, job, amount) }
     for (key, amount) in labels.after.entries() { gaiap.gather(mut gave, key.job, amount) }
     for source in labels.origins { if source.origin.unit == .Credits { gaiap.gather(mut has, source.origin.job, source.added.amount) } }
@@ -197,7 +197,7 @@ priv fn Amounts.join(mut own: Amounts, more: Amounts) {
 
 priv fn trips_agree(f: Facts) -> Check {
     let own = Check { id: .WhatEachTripTookAndGave }
-    let lots: Map<gaiap.Sym, Carry> = Map.new()
+    let lots: Map<Option<gaiap.Sym>, Carry> = Map.new()
     for (bill, sum) in f.labels.bills.entries() {
         if bill.group != .Costs { continue }
         let row = lots.lookup(bill.lot) ?? Carry {}

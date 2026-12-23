@@ -4,7 +4,7 @@ namespace gaiap.close
 pub struct Gap { pub at: u64, pub found: bool, pub shelf: Shelf, pub units: i64, pub booked: Option<i64>, pub worth: Option<i64> }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Shelf { pub item: Option<gaiap.Sym>, pub place: gaiap.Sym, pub lot: gaiap.Sym }
+pub struct Shelf { pub item: Option<gaiap.Sym>, pub place: Option<gaiap.Sym>, pub lot: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Ord, Hash)
 struct Lack { at: u64, found: bool, shelf: Shelf }
@@ -18,15 +18,15 @@ pub fn gaps(f: Frame, now: View) -> Vec<Gap> {
         for index in 0..moves.len() {
             let m = moves[index]
             let found = gaiap.ledger.unexplained(f.j, m.from)
-            if !m.clears.is_none() || found == gaiap.ledger.unexplained(f.j, m.to) { continue }
+            if m.clears.is_some() || found == gaiap.ledger.unexplained(f.j, m.to) { continue }
             let rest = m.amount - (explained.lookup(f.find("${f.text(f.id(at))}:$index")) ?? 0)
             if rest <= 0 { continue }
             let cell = if found { m.from.to_u64() } else { m.to.to_u64() }
             let other = if found { m.to.to_u64() } else { m.from.to_u64() }
             let names = f.at(cell)
             let line = f.line(other)
-            let credits = f.in_credits(cell) && !(line is .Stock | .Plant | .WorkInProgress)
-            let item: Option<gaiap.Sym> = if credits { .None } else if f.in_credits(cell) { .Some(names.item) } else { .Some(f.about(cell)) }
+            let credits = f.in_credits(cell) && (names.item.is_none() || !(line is .Stock | .Plant | .WorkInProgress))
+            let item: Option<gaiap.Sym> = if credits { .None } else if f.in_credits(cell) { names.item } else { f.about(cell) }
             let shelf = Shelf { item, place: names.place, lot: names.lot }
             let key = Lack { at, found, shelf }
             let gap = rows.get_cloned(key) ?? Gap { at, found, shelf, units: 0, booked: .None, worth: .None }
@@ -38,11 +38,11 @@ pub fn gaps(f: Frame, now: View) -> Vec<Gap> {
     [row.1 for row in rows.entries_cloned()]
 }
 
-priv fn explained(f: Frame, now: View) -> Map<gaiap.Sym, i64> {
-    let sums: Map<gaiap.Sym, i64> = Map.new()
+priv fn explained(f: Frame, now: View) -> Map<Option<gaiap.Sym>, i64> {
+    let sums: Map<Option<gaiap.Sym>, i64> = Map.new()
     for at in 0..f.len() {
         if !now.visible(at) { continue }
-        for m in f.entry(at).moves { if !m.clears.is_none() { gaiap.gather(mut sums, m.clears, m.amount) } }
+        for m in f.entry(at).moves { if m.clears.is_some() { gaiap.gather(mut sums, m.clears, m.amount) } }
     }
     sums
 }
@@ -51,7 +51,8 @@ pub fn price(mut gaps: Vec<Gap>, goods: Goods) fails { gaiap.Refused } {
     for at in 0..gaps.len() {
         gaps[at].worth = gaps[at].booked
         if gaps[at].worth.is_some() { continue }
-        let average = goods.average(gaps[at].shelf.item ?? gaiap.NONE)
+        let item = gaps[at].shelf.item ?? continue
+        let average = goods.average(item)
         if average.units <= 0 || average.cost < 0 { continue }
         let .Some(worth) = part_up(gaps[at].units, average.cost, average.units) else { fail gaiap.refuse("A gap is too large") }
         gaps[at].worth = .Some(worth)

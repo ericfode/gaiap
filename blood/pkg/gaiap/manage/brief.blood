@@ -19,7 +19,7 @@ struct Page { lines: Vec<str> = [], most: u64 }
 
 struct Spent { what: str, amount: i64 }
 
-struct Row { title: str, result: i64, ships: Map<gaiap.Sym, Flown>, ms: i64, usual: Option<i64>, works: Vec<Work> }
+struct Row { title: str, result: i64, ships: Map<Option<gaiap.Sym>, Flown>, ms: i64, usual: Option<i64>, works: Vec<Work> }
 
 struct Lack { worth: i64, says: str }
 
@@ -156,7 +156,7 @@ priv fn Page.went(mut own: Page, f: Facts) {
     for inward in [true, false] {
         let verb = if inward { "came in" } else { "went out" }
         let sums: Map<str, i64> = Map.new()
-        for row in moves(f, gaiap.NONE, inward) { gaiap.gather(mut sums, called(row, f), row.amount) }
+        for row in moves(f, .None, inward) { gaiap.gather(mut sums, called(row, f), row.amount) }
         let rows: Vec<Spent> = []
         for (what, amount) in move sums.into_entries() { rows.push(Spent { what, amount }) }
         rows.sort_by({ a, b => b.amount.cmp(a.amount).then(a.what.cmp(b.what)) })
@@ -170,7 +170,7 @@ priv fn Page.went(mut own: Page, f: Facts) {
 }
 
 priv fn grouped(f: Facts, move title: str, move works: Vec<Work>) -> Row {
-    let hours: Map<gaiap.Sym, i64> = Map.new()
+    let hours: Map<Option<gaiap.Sym>, i64> = Map.new()
     let out = Row { title, result: 0, ships: Map.new(), ms: 0, usual: .None, works: [] }
     for work in works {
         out.result += work.result
@@ -185,7 +185,7 @@ priv fn grouped(f: Facts, move title: str, move works: Vec<Work>) -> Row {
 }
 
 priv fn lines(f: Facts, works: [Work]) -> Vec<Row> {
-    let teams: Map<gaiap.Sym, Vec<Work>> = Map.new()
+    let teams: Map<Option<gaiap.Sym>, Vec<Work>> = Map.new()
     for work in works { teams.push_entry(f.root(work.id), work.clone()) }
     let out: Vec<Row> = []
     for (id, team) in move teams.into_entries() {
@@ -277,7 +277,7 @@ priv fn Page.more_of(mut own: Page, f: Facts, works: [Work], hang: u64) {
     if works.len() == 1 { own.aims(works[0], hang) }
     let once: i64 = 0
     let lost: i64 = 0
-    let gone: Map<gaiap.Sym, i64> = Map.new()
+    let gone: Map<Option<gaiap.Sym>, i64> = Map.new()
     for work in works {
         once += work.own.once
         lost += work.lost
@@ -506,7 +506,7 @@ priv fn Page.levers(mut own: Page, f: Facts, levers: Levers, wheel: gaiap.wheel.
 priv fn carried(row: gaiap.value.Craft) -> str {
     let adds = row.best.adds ?? -1
     if !row.loses || adds < 0 { return "" }
-    let where = [title(place) for place in shops(row.best.sum.sales) if place != row.place]
+    let where = [proper(place) for place in shops(row.best.sum.sales) if place != row.place]
     if where.is_empty() { "" } else { " Carried to ${listed(where)} ${if row.units == 1 { "it" } else { "they" }} would have added ${credits(adds)}." }
 }
 

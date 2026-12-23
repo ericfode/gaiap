@@ -7,12 +7,12 @@ pub struct Key {
     pub spot: Spot,
     pub code: gaiap.ledger.Code,
     pub unit: gaiap.ledger.Unit,
-    pub detail: gaiap.Sym,
-    pub item: gaiap.Sym,
-    pub place: gaiap.Sym,
-    pub lot: gaiap.Sym,
-    pub job: gaiap.Sym,
-    pub party: gaiap.Sym,
+    pub detail: Option<gaiap.Sym>,
+    pub item: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym>,
+    pub lot: Option<gaiap.Sym>,
+    pub job: Option<gaiap.Sym>,
+    pub party: Option<gaiap.Sym>,
 }
 
 pub struct Tanks { pub keys: Vec<Key>, of: Vec<u32>, gaps: Vec<u32> }
@@ -42,7 +42,7 @@ pub fn tanks(s: Scope) -> Tanks {
         if own.of[gap.m.from.to_u64()] == NO && side.element != .Out { continue }
         let code = if side.element == .In { gaiap.ledger.Code.OutMissing } else { side.code }
         own.gaps[at] = own.keys.len().to_u32()
-        own.keys.push(Key { spot: .End, code, unit: side.unit, detail: side.detail, item: side.item, place: gaiap.NONE, lot: gaiap.NONE, job: gaiap.NONE, party: gaiap.NONE })
+        own.keys.push(Key { spot: .End, code, unit: side.unit, detail: side.detail, item: side.item, place: .None, lot: .None, job: .None, party: .None })
     }
     own
 }
@@ -70,12 +70,12 @@ pub fn Tanks.end(own: Tanks, tank: u32) -> Option<End> {
 
 priv fn key(s: Scope, at: u32) -> Option<Key> {
     let side = s.side(at)
-    let bare = Key { spot: side.spot, code: side.code, unit: side.unit, detail: side.detail, item: side.item, place: side.at.place, lot: side.at.lot, job: gaiap.NONE, party: side.at.party }
+    let bare = Key { spot: side.spot, code: side.code, unit: side.unit, detail: side.detail, item: side.item, place: side.at.place, lot: side.at.lot, job: .None, party: side.at.party }
     match side.spot {
-        .Stock => .Some(Key { detail: gaiap.NONE, ..bare }),
-        .Goods => .Some(if s.pooled(at) { Key { code: .HeldFree, detail: gaiap.NONE, lot: gaiap.NONE, party: gaiap.NONE, ..bare } } else { bare }),
+        .Stock => .Some(Key { detail: .None, ..bare }),
+        .Goods => .Some(if s.pooled(at) { Key { code: .HeldFree, detail: .None, lot: .None, party: .None, ..bare } } else { bare }),
         .Plant | .Job | .Right => .Some(bare),
-        .End => .Some(Key { place: gaiap.NONE, lot: gaiap.NONE, party: gaiap.NONE, job: side.at.purpose, ..bare }),
+        .End => .Some(Key { place: .None, lot: .None, party: .None, job: side.at.purpose, ..bare }),
         .Outside | .Purse | .Gap | .Beside => .None,
     }
 }
@@ -90,10 +90,10 @@ pub fn run(s: Scope, t: Tanks, mut labels: Labels) -> Vec<Pot> fails { gaiap.Ref
         while next < s.len() && s.time(next) == s.time(first) { next += 1 }
         tick.fill(s, t, first, next)
         while tick.next(pots) is .Some(step) {
-            taken(s, t, mut labels, mut pots, step) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.text(s.id(step.rank))}: $why") }
+            taken(s, t, mut labels, mut pots, step) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.j.text(s.id(step.rank))}: $why") }
         }
         for rank in first..next {
-            labels.settle(s, t, rank) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.text(s.id(rank))}: $why") }
+            labels.settle(s, t, rank) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.j.text(s.id(rank))}: $why") }
         }
         first = next
     }

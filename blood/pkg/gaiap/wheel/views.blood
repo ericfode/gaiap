@@ -5,10 +5,10 @@ const FINE: i64 = 1_000
 
 pub struct Outlook { pub book: gaiap.policy.Policy, pub prices: gaiap.value.Prices, pub same: gaiap.value.Prices }
 
-struct Run { lot: gaiap.Sym, gives: i64 = 0, fees: i64 = 0, needs: Map<gaiap.Spot, i64> }
+struct Run { lot: Option<gaiap.Sym>, gives: i64 = 0, fees: i64 = 0, needs: Map<gaiap.Spot, i64> }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Route { to: gaiap.Spot, from: gaiap.Sym }
+struct Route { to: gaiap.Spot, from: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Ord, Hash)
 struct Known { spot: gaiap.Spot, side: gaiap.policy.Side }
@@ -16,7 +16,7 @@ struct Known { spot: gaiap.Spot, side: gaiap.policy.Side }
 pub fn outlooks(past: Past, p: gaiap.policy.Policy) -> Vec<Outlook> fails { gaiap.Refused } {
     let paid: Map<gaiap.Spot, Deal> = Map.new()
     let runs: Map<Route, Run> = Map.new()
-    let seen: Set<gaiap.Sym> = Set.new()
+    let seen: Set<Option<gaiap.Sym>> = Set.new()
     let out: Vec<Outlook> = []
     for flow in past.flows {
         for (line, deal) in flow.paid.entries() {
@@ -152,13 +152,13 @@ priv fn nearest(p: gaiap.policy.Policy, rows: [u64], to: u64) -> Vec<gaiap.polic
 
 priv fn distant(quote: gaiap.policy.Quote, to: u64) -> (u64, u64) { (if quote.at < to { to - quote.at } else { quote.at - to }, quote.at) }
 
-priv fn Past.learn(own: Past, lot: gaiap.Sym, mut runs: Map<Route, Run>) fails { gaiap.Refused } {
+priv fn Past.learn(own: Past, lot: Option<gaiap.Sym>, mut runs: Map<Route, Run>) fails { gaiap.Refused } {
     let .Some(batch) = own.batches.get_view(lot) else { return }
     let outs = over(batch.outs, batch.ins)
     let ins = over(batch.ins, batch.outs)
     let routes: Vec<Route> = []
     for (spot, units) in outs {
-        let from = gaiap.NONE
+        let from: Option<gaiap.Sym> = .None
         for (need, _) in ins { if from.is_none() && need.item == spot.item { from = need.place } }
         let route = Route { to: spot, from }
         routes.push(route)
@@ -189,7 +189,7 @@ priv fn Past.learn(own: Past, lot: gaiap.Sym, mut runs: Map<Route, Run>) fails {
     }
 }
 
-priv fn Past.fine(own: Past, lot: gaiap.Sym, amount: i64) -> i64 fails { gaiap.Refused } {
+priv fn Past.fine(own: Past, lot: Option<gaiap.Sym>, amount: i64) -> i64 fails { gaiap.Refused } {
     if amount > std.i64.MAX / FINE / 64 { fail gaiap.refuse("${own.text(lot)} takes or gives $amount, which is too much to share") }
     amount * FINE
 }
@@ -216,7 +216,7 @@ priv fn Past.own_ways(own: Past, p: gaiap.policy.Policy, quotes: [gaiap.policy.Q
         let over = std.num.max(run.gives >> 29, run.fees >> 42) + 1
         let needs: Vec<gaiap.policy.Goods> = [own.goods(need, (units + over - 1) / over) for (need, units) in gaiap.sorted(run.needs.clone()).into_entries()]
         let ship: Option<str> = .None
-        if own.flown.lookup(run.lot) is .Some(lot) { if own.gear.lookup(lot) is .Some(kind) { ship = .Some(own.text(kind).to_owned()) } }
+        if own.flown.lookup(run.lot) is .Some(lot) { if own.gear.lookup(lot) is .Some(kind) { ship = .Some(own.j.text(kind).to_owned()) } }
         out.push(gaiap.policy.Way { id: own.text(run.lot).to_owned(), gives: own.goods(route.to, run.gives / over), needs, fees: (run.fees + over - 1) / over, ship, hours: 0, most: .None })
     }
     out

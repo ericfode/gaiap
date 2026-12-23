@@ -139,8 +139,8 @@ priv fn raises(brings: Option<i64>, went: Option<i64>) -> Option<i64> {
     wide(brings.to_u64()).grown(gaiap.policy.WHOLE.to_u64()).down(went.to_u64()).amount()
 }
 
-priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap.Sym, Work> fails { gaiap.Refused } {
-    let works: Map<gaiap.Sym, Work> = Map.new()
+priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<Option<gaiap.Sym>, Work> fails { gaiap.Refused } {
+    let works: Map<Option<gaiap.Sym>, Work> = Map.new()
     let kinds = [kind(cell.account.code, cell.account.detail(j.names)) for cell in j.cells]
     for entry in j.entries {
         if !j.visible(entry, period.to, period.known)? { continue }
@@ -154,7 +154,7 @@ priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap
                 if left == .Job && right == .Against {
                     let work = works.take_or(out.lot, Work {})
                     work.done = amount > 0 && (entry.effective ?? 0) > period.from
-                    work.job = j.text(out.purpose).to_owned()
+                    work.job = j.said(out.purpose).to_owned()
                     works.insert(out.lot, work)
                 }
                 if left == .Product {
@@ -164,17 +164,17 @@ priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap
                 }
                 if left == .Made {
                     let work = works.take_or(out.lot, Work {})
-                    more(mut work.made, Good { item: item(j, j.cells[from]), place: j.text(out.place).to_owned() }, amount)?
+                    more(mut work.made, Good { item: item(j, j.cells[from]), place: j.said(out.place).to_owned() }, amount)?
                     works.insert(out.lot, work)
                 }
                 if right == .Used {
                     let work = works.take_or(into.lot, Work {})
-                    more(mut work.used, Good { item: item(j, j.cells[to]), place: j.text(into.place).to_owned() }, amount)?
+                    more(mut work.used, Good { item: item(j, j.cells[to]), place: j.said(into.place).to_owned() }, amount)?
                     works.insert(into.lot, work)
                 }
                 if left == .Bench && right == .Stock {
                     let work = works.take_or(out.lot, Work {})
-                    let name = j.text(into.item).to_owned()
+                    let name = j.said(into.item).to_owned()
                     let all = gaiap.tally.sum(work.stock.get_cloned(name) ?? 0, amount)?
                     work.stock.insert(name, all)
                     works.insert(out.lot, work)

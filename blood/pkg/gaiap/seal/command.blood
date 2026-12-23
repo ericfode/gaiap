@@ -167,7 +167,7 @@ priv fn Made.drawn(own: Made, terms: Terms, seal: Checked) -> Vec<u64> fails { g
 priv fn Made.with_corrections(own: Made, j: gaiap.ledger.Journal, move places: Set<u64>) -> Vec<u64> {
     let links: Map<u64, Vec<u64>> = Map.new()
     for at in 0..own.order.len() {
-        let .Some(first) = own.places.lookup(own.entry(j, at).corrects) else { continue }
+        let .Some(first) = own.entry(j, at).corrects.and_then({ move old => own.places.lookup(old) }) else { continue }
         links.push_entry(first, at)
         links.push_entry(at, first)
     }

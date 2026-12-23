@@ -5,7 +5,7 @@ const ROWS: u64 = 25
 pub const USAGE: str = "Usage: gaiap wheel JOURNAL.ndjson POLICY.json"
 
 @derive(Copy, Eq, Ord, Hash)
-struct Owned { lot: gaiap.Sym, item: gaiap.Sym }
+struct Owned { lot: Option<gaiap.Sym>, item: Option<gaiap.Sym> }
 
 @derive(Copy)
 struct Purchase { begin: Option<u64>, turn: u64, price: i64 = 0, replaces: i64 = 0 }

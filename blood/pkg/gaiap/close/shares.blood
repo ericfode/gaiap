@@ -1,7 +1,7 @@
 namespace gaiap.close
 
 @derive(Copy, Eq, Ord, Hash)
-struct Paper { unit: gaiap.ledger.Unit, lot: gaiap.Sym }
+struct Paper { unit: gaiap.ledger.Unit, lot: Option<gaiap.Sym> }
 
 pub struct Issue {
     paper: Paper,
@@ -18,7 +18,7 @@ pub struct Issue {
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Instrument {
     pub unit: gaiap.ledger.Unit,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym>,
     pub opening: i64,
     pub issued: i64,
     pub retired: i64,
@@ -31,7 +31,7 @@ pub struct Instrument {
 
 @derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Holder {
-    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub party: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub turn: Turned,
 }
 
@@ -57,9 +57,9 @@ pub struct Funding { pub opening: i64 = 0, pub received: i64 = 0, pub paid: i64 
 @derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Charge {
     pub item: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub party: Option<gaiap.Sym>,
     pub opening: i64,
     pub received: i64,
     pub returned: i64,

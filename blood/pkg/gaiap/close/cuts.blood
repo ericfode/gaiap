@@ -15,8 +15,8 @@ struct Lined { line: gaiap.ledger.Line, sums: Vec<i64> }
 
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Branch<A, O> {
-    @gaiap.wire.Write(omit: true) pub id: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub parent: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub id: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub parent: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub about: A,
     pub lines: Vec<Amounted>,
     @gaiap.wire.Write(flat: true) pub turnover: Totals,
@@ -135,10 +135,10 @@ pub fn Cut.cost(own: Cut, node: u64) -> i64 { own.sum(.Cost, node) }
 
 pub fn Cut.cost_to_date(own: Cut, node: u64) -> i64 { own.sum(.CostToDate, node) }
 
-pub fn Cut.kept_by(own: Cut, f: Frame, member: gaiap.Sym) -> Option<i64> {
+pub fn Cut.kept_by(own: Cut, f: Frame, member: Option<gaiap.Sym>) -> Option<i64> {
     let sum: Option<i64> = .None
     for at in 0..own.tree.nodes.len() {
-        if f.keeper(own.tree.nodes[at].name) == .Some(member) { sum = .Some((sum ?? 0) + own.directly(.Holds, at)) }
+        if f.keeper(own.tree.nodes[at].name) == member { sum = .Some((sum ?? 0) + own.directly(.Holds, at)) }
     }
     sum
 }
@@ -187,7 +187,7 @@ priv fn Cut.node<A, O>(own: Cut, f: Frame, at: u64, past: bool, move about: A, m
     let node = own.tree.nodes[at]
     Branch {
         id: node.name,
-        parent: if node.parent is .Some(up) { own.tree.nodes[up].name } else { gaiap.NONE },
+        parent: if node.parent is .Some(up) { own.tree.nodes[up].name } else { .None },
         about,
         lines: [Amounted { line: line.line, amount: line.sums[at] } for line in own.lines if line.sums[at] != 0],
         turnover: totals(own.sum(.Revenue, at), own.sum(.Cost, at)),
@@ -206,7 +206,7 @@ priv fn Cut.plan(own: Cut, f: Frame, at: u64) -> Plan {
     let purpose = f.p.purposes[listed]
     let title: Option<gaiap.wire.Prose> = if purpose.title.text.is_empty() { .None } else { .Some(purpose.title.clone()) }
     let out = Plan { title, level: .Some(purpose.level), aim: .Some(purpose.aim) }
-    let .Some(rule) = f.p.in_force(f.text(node.name), f.p.period.to, f.p.period.known) else { return out }
+    let .Some(rule) = f.p.in_force(f.said(node.name), f.p.period.to, f.p.period.known) else { return out }
     out.status = .Some(rule.status)
     out.officer = .Some(rule.officer.clone())
     out.ceiling = rule.ceiling

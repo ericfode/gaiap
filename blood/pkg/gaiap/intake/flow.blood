@@ -9,7 +9,7 @@ pub struct Flow {
     pub word: Word = .Nothing,
     pub settled: bool = false,
     pub deal: u64 = 0,
-    pub job: gaiap.Sym = gaiap.NONE,
+    pub job: Option<gaiap.Sym> = .None,
     pub left_early: bool = false,
     pub came_early: bool = false,
     pub sure: bool = false,
@@ -58,6 +58,6 @@ pub fn Flow.enters(own: Flow, spot: Spot, unit: gaiap.Sym) -> bool { own.to == s
 
 pub fn Flow.leaves(own: Flow, spot: Spot, unit: gaiap.Sym) -> bool { own.from == spot && own.unit == unit }
 
-pub fn Flow.meant_for(own: Flow, job: gaiap.Sym) -> bool { own.job == job || own.job.is_none() }
+pub fn Flow.meant_for(own: Flow, job: Option<gaiap.Sym>) -> bool { own.job == job || own.job.is_none() }
 
 pub fn Flow.is_trade(own: Flow) -> bool { own.word is .Buy | .Sell }

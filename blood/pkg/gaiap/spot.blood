@@ -1,4 +1,4 @@
 namespace gaiap
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
-pub struct Spot { pub item: Sym, pub place: Sym }
+pub struct Spot { pub item: Option<Sym>, pub place: Option<Sym> }

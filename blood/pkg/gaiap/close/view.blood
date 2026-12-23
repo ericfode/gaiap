@@ -64,8 +64,8 @@ priv fn View.follow(mut own: View, f: Frame, at: u64, m: gaiap.ledger.Move) fail
 }
 
 priv fn View.gap(own: View, f: Frame, m: gaiap.ledger.Move) -> Option<Flow> fails { gaiap.Refused } {
-    if m.clears.is_none() { return .None }
-    let root = gaiap.ledger.root(f.j, m.clears)?
+    let clears = m.clears ?? return .None
+    let root = gaiap.ledger.root(f.j, clears)?
     let first = f.j.entries[root.entry].moves[root.at]
     let from = first.from.to_u64()
     let to = first.to.to_u64()

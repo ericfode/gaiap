@@ -4,10 +4,10 @@ const INSIDE: [str; 2] = ["ship", "storage"]
 const DEEP: u64 = 8
 
 
-struct Dock { homes: Map<gaiap.Sym, gaiap.Sym>, ships: Set<gaiap.Sym>, loaded: Map<gaiap.Spot, gaiap.Sym> }
+struct Dock { homes: Map<Option<gaiap.Sym>, Option<gaiap.Sym>>, ships: Set<Option<gaiap.Sym>>, loaded: Map<gaiap.Spot, Option<gaiap.Sym>> }
 
 @derive(Copy)
-struct Stop { at: u64, here: gaiap.Sym }
+struct Stop { at: u64, here: Option<gaiap.Sym> }
 
 pub fn homes(p: gaiap.policy.Policy) -> Map<str, str> {
     let all: Map<str, u64> = Map.new()
@@ -41,13 +41,13 @@ pub fn moor(mut p: gaiap.policy.Policy, homes: Map<str, str>) {
     p.keep = rows
 }
 
-pub fn berths(j: gaiap.ledger.Journal, homes: Map<str, str>) -> Map<gaiap.Sym, gaiap.Sym> {
-    let out: Map<gaiap.Sym, gaiap.Sym> = Map.new()
-    for (place, home) in homes.entries() { out.insert(j.names.find(place) ?? gaiap.NONE, j.names.find(home) ?? gaiap.NONE) }
+pub fn berths(j: gaiap.ledger.Journal, homes: Map<str, str>) -> Map<Option<gaiap.Sym>, Option<gaiap.Sym>> {
+    let out: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> = Map.new()
+    for (place, home) in homes.entries() { out.insert(j.names.find(place), j.names.find(home)) }
     out
 }
 
-pub fn docked(j: gaiap.ledger.Journal, homes: Map<gaiap.Sym, gaiap.Sym>, trips: Option<gaiap.policy.Policy>) -> gaiap.ledger.Journal fails { gaiap.Refused } {
+pub fn docked(j: gaiap.ledger.Journal, homes: Map<Option<gaiap.Sym>, Option<gaiap.Sym>>, trips: Option<gaiap.policy.Policy>) -> gaiap.ledger.Journal fails { gaiap.Refused } {
     let out = gaiap.ledger.Journal.new(j.entity, j.source, j.epoch, gaiap.Names.new())
     out.names = j.names.clone()
     let dock = Dock { homes: homes.clone(), ships: Set.new(), loaded: Map.new() }
@@ -55,10 +55,10 @@ pub fn docked(j: gaiap.ledger.Journal, homes: Map<gaiap.Sym, gaiap.Sym>, trips: 
     for at in 0..j.entries.len() {
         let here = j.entries[at].at.place
         if trips is .Some(p) { if !j.visible(j.entries[at], p.period.to, p.period.known)? { continue } }
-        stops.push(Stop { at, here: if homes.contains(here) { gaiap.NONE } else { here } })
+        stops.push(Stop { at, here: if homes.contains(here) { .None } else { here } })
     }
     if trips is .Some(p) {
-        for own in p.places { if own.kind == "ship" { let _ = dock.ships.insert(j.names.find(own.id) ?? gaiap.NONE) } }
+        for own in p.places { if own.kind == "ship" { let _ = dock.ships.insert(j.names.find(own.id)) } }
         stops.sort_by_key({ stop => j.entries[stop.at].effective ?? 0 })
     }
     for back in 0..stops.len() {
@@ -86,27 +86,27 @@ pub fn docked(j: gaiap.ledger.Journal, homes: Map<gaiap.Sym, gaiap.Sym>, trips: 
     out
 }
 
-pub fn good_of(unit: gaiap.ledger.Unit) -> gaiap.Sym { if unit is .Item(item) { item } else { gaiap.NONE } }
+pub fn good_of(unit: gaiap.ledger.Unit) -> Option<gaiap.Sym> { if unit is .Item(item) { .Some(item) } else { .None } }
 
 priv fn home(homes: Map<str, str>, place: str) -> str { homes.lookup(place) ?? place.clone() }
 
 priv fn good(j: gaiap.ledger.Journal, cell: u32) -> gaiap.Spot {
     let own = j.cell_at(cell)
-    gaiap.Spot { place: own.at.place, item: if own.unit is .Item(item) { item } else { own.at.item } }
+    gaiap.Spot { place: own.at.place, item: if own.unit is .Item(item) { .Some(item) } else { own.at.item } }
 }
 
-priv fn Dock.load(mut own: Dock, j: gaiap.ledger.Journal, cell: u32, here: gaiap.Sym) {
+priv fn Dock.load(mut own: Dock, j: gaiap.ledger.Journal, cell: u32, here: Option<gaiap.Sym>) {
     if here.is_none() || own.ships.is_empty() || j.element(cell) != .Held { return }
     let spot = good(j, cell)
     if own.ships.contains(spot.place) { own.loaded.insert(spot, here) }
 }
 
-priv fn Dock.place(own: Dock, j: gaiap.ledger.Journal, cell: u32, here: gaiap.Sym, sale: bool) -> gaiap.Sym {
+priv fn Dock.place(own: Dock, j: gaiap.ledger.Journal, cell: u32, here: Option<gaiap.Sym>, sale: bool) -> Option<gaiap.Sym> {
     let spot = good(j, cell)
     let passes = match j.element(cell) {
         .Revenue | .Expense | .In | .Out => true,
         _ => sale,
     }
-    if passes && !here.is_none() && own.homes.contains(spot.place) { return here }
+    if passes && here.is_some() && own.homes.contains(spot.place) { return here }
     own.loaded.lookup(spot) ?? own.homes.lookup(spot.place) ?? spot.place
 }

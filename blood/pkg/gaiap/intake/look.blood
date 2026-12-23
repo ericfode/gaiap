@@ -5,7 +5,7 @@ const COFFER: str = "asset:faction_treasury"
 @derive(Copy)
 struct Seen { slot: Slot, amount: i64 }
 
-struct Look { at: i64, id: gaiap.Sym, actor: gaiap.Sym = gaiap.NONE, seen: Vec<Seen>, places: Vec<Spot> }
+struct Look { at: i64, id: gaiap.Sym, actor: Option<gaiap.Sym> = .None, seen: Vec<Seen>, places: Vec<Spot> }
 
 priv fn stock_seen(spot: Spot, held: Option<Map<Good, Whole>>) -> Vec<Seen> {
     let .Some(held) = held else { return [] }
@@ -23,17 +23,17 @@ pub fn Story.looks(mut own: Story, rows: Rows, tale: Tale, treasury: Option<i64>
         if row.cargo_json.is_some() { places.push(hold) }
         if row.credits_centi is .Some(credits) { seen.push(Seen { slot: Slot { spot: purse, unit: own.desk.cr }, amount: credits.n }) }
         if row.fuel is .Some(fuel) { seen.push(Seen { slot: Slot { spot: tank, unit: own.desk.fuel }, amount: fuel.n }) }
-        looks.push(Look { at: row.at_ms.n, id: own.desk.intern(row.event_id.text), actor: pilot, seen, places })
+        looks.push(Look { at: row.at_ms.n, id: own.desk.names.intern(row.event_id.text), actor: pilot, seen, places })
     }
     for row in rows.all<Storage>(mut own.desk.names)? {
         if row.owner_id.text == "station" || row.owner_id.text.starts_with("faction:") { continue }
         let base = row.base_id.sym
         let place = match row.custody.text {
-            "personal_storage" => own.desk.locker(base, own.desk.intern(plain(row.owner_id.text))),
-            "bunker" => own.desk.spot(.Goods, "bunker:${own.text(base)}"),
+            "personal_storage" => own.desk.locker(base, own.desk.name(plain(row.owner_id.text))),
+            "bunker" => own.desk.spot(.Goods, "bunker:${own.said(base)}"),
             _ => Spot { kind: .Goods, name: base },
         }
-        looks.push(Look { at: row.observed_at_ms.n, id: own.desk.intern(row.source_fact_id.text), seen: stock_seen(place, row.quantities_json), places: [place] })
+        looks.push(Look { at: row.observed_at_ms.n, id: own.desk.names.intern(row.source_fact_id.text), seen: stock_seen(place, row.quantities_json), places: [place] })
     }
     if treasury is .Some(at) { looks.push(own.till(tale, at)) }
     let since = own.now.at
@@ -43,18 +43,18 @@ pub fn Story.looks(mut own: Story, rows: Rows, tale: Tale, treasury: Option<i64>
 
 priv fn Story.till(mut own: Story, tale: Tale, treasury: i64) -> Look {
     let held: i64 = 0
-    for (stock, amount) in own.closing.entries_cloned() { if own.text(stock.name) == COFFER { held += amount } }
+    for (stock, amount) in own.closing.entries_cloned() { if own.said(stock.name) == COFFER { held += amount } }
     for fact in tale.facts.all {
         if fact.at <= treasury { continue }
         for leg in fact.legs { if own.text(leg.account) == COFFER { held -= leg.amount } }
     }
-    let id = own.desk.intern("treasury:$treasury")
+    let id = own.desk.names.intern("treasury:$treasury")
     let spot = Spot { kind: .Cash, name: own.desk.treasury }
     Look { at: treasury, id, seen: [Seen { slot: Slot { spot, unit: own.desk.cr }, amount: held }], places: [] }
 }
 
 pub fn Story.look(mut own: Story, look: Look, tale: Tale) {
-    own.now = Now { id: look.id, at: look.at, seen: look.at, actor: look.actor, proof: own.shows([look.id]) }
+    own.now = Now { id: .Some(look.id), at: look.at, seen: look.at, actor: look.actor, proof: own.shows([look.id]) }
     let seen: std.BTreeMap<Slot, i64> = std.BTreeMap.new()
     for one in look.seen { seen.insert(one.slot, one.amount) }
     for spot in look.places {
@@ -83,7 +83,7 @@ pub fn Story.look(mut own: Story, look: Look, tale: Tale) {
     own.put(Record { slot: "count", deed: .Count(count) })
 }
 
-pub fn Story.lodged(own: Story, hold: gaiap.Sym, unit: gaiap.Sym) -> i64 {
+pub fn Story.lodged(own: Story, hold: Option<gaiap.Sym>, unit: gaiap.Sym) -> i64 {
     let sum: i64 = 0
     for lot in own.guests.lookup(hold) ?? [] { sum += own.has(lot, unit) }
     sum

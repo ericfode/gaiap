@@ -1,8 +1,8 @@
 namespace gaiap.manage
 
-struct Traffic { used: Map<gaiap.Sym, i64> = Map.new(), eaten: Map<gaiap.Sym, i64> = Map.new(), net: i64 = 0, lost: i64 = 0, came: i64 = 0, left: bool = false }
+struct Traffic { used: Map<Option<gaiap.Sym>, i64> = Map.new(), eaten: Map<Option<gaiap.Sym>, i64> = Map.new(), net: i64 = 0, lost: i64 = 0, came: i64 = 0, left: bool = false }
 
-fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.Sym, mut shelves: Map<gaiap.Spot, Shelf>) -> Map<gaiap.Spot, Need> fails { gaiap.Refused } {
+fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: Option<gaiap.Sym>, mut shelves: Map<gaiap.Spot, Shelf>) -> Map<gaiap.Spot, Need> fails { gaiap.Refused } {
     let out: Map<gaiap.Spot, Need> = Map.new()
     let traffic = traffic(seen, p, shared)?
     for (spot, own) in move traffic.into_entries() {
@@ -14,7 +14,7 @@ fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.Sym, 
     gaiap.sorted(out)
 }
 
-priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.Sym) -> Map<gaiap.Spot, Traffic> fails { gaiap.Refused } {
+priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: Option<gaiap.Sym>) -> Map<gaiap.Spot, Traffic> fails { gaiap.Refused } {
     let rested = if p.period.to > p.limits.idle { p.period.to - p.limits.idle } else { 0 }
     let since = std.num.min(p.period.from, rested)
     let out: Map<gaiap.Spot, Traffic> = Map.new()
@@ -51,8 +51,8 @@ priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaia
     out
 }
 
-priv fn use_up(seen: gaiap.ledger.Journal, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move, spot: gaiap.Spot, units: i64, way: u32, shared: gaiap.Sym, mut out: Map<gaiap.Spot, Traffic>) {
-    let job = seen.cell_at(m.to).at.purpose.or(seen.cell_at(m.from).at.purpose).or(entry.at.purpose).or(shared)
+priv fn use_up(seen: gaiap.ledger.Journal, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move, spot: gaiap.Spot, units: i64, way: u32, shared: Option<gaiap.Sym>, mut out: Map<gaiap.Spot, Traffic>) {
+    let job = gaiap.either(seen.cell_at(m.to).at.purpose, gaiap.either(seen.cell_at(m.from).at.purpose, gaiap.either(entry.at.purpose, shared)))
     let code = seen.code(way)
     let at = out.ensure(spot, Traffic {})
     let rows = out.values_view_mut()

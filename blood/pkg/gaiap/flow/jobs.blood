@@ -7,14 +7,14 @@ fn Facts.jobs(own: Facts) -> Vec<Job> {
     let s = own.s
     let labels = own.labels
     let out: Vec<Job> = []
-    let at: Map<gaiap.Sym, u64> = Map.new()
+    let at: Map<Option<gaiap.Sym>, u64> = Map.new()
     for purpose in s.p.purposes {
         let id = s.find(purpose.id)
         at.insert(id, out.len())
-        let parent = if purpose.parent is .Some(parent) { s.find(parent) } else { gaiap.NONE }
+        let parent: Option<gaiap.Sym> = if purpose.parent is .Some(parent) { s.find(parent) } else { .None }
         out.push(Job { id, about: About { parent, title: purpose.title.text.clone(), level: .Some(purpose.level), aim: .Some(purpose.aim) } })
     }
-    let named: std.BTreeSet<gaiap.Sym> = std.BTreeSet.new()
+    let named: std.BTreeSet<Option<gaiap.Sym>> = std.BTreeSet.new()
     labels.books.for_each({ key, _ => { let _ = named.insert(key.job) } })
     labels.holes.for_each({ key, _ => { let _ = named.insert(key.job) } })
     labels.after.for_each({ key, _ => { let _ = named.insert(key.job) } })
@@ -49,7 +49,7 @@ fn Facts.jobs(own: Facts) -> Vec<Job> {
     out
 }
 
-priv fn Facts.booked(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
+priv fn Facts.booked(own: Facts, at: Map<Option<gaiap.Sym>, u64>, mut out: Vec<Job>) {
     let got: std.BTreeMap<Fetched, Amounts> = std.BTreeMap.new()
     let sold: std.BTreeMap<Fetched, Sold> = std.BTreeMap.new()
     for (key, sum) in own.labels.books.entries() {
@@ -57,7 +57,7 @@ priv fn Facts.booked(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
         let job = at.lookup(key.job) ?? 0
         let role = own.s.role(key.code)
         let kind = kind_of(role.element, key.unit)
-        let good = key.unit.about() ?? key.what
+        let good = gaiap.either(key.unit.about(), key.what)
         if role.element == .Revenue || role.element == .Expense {
             let item = Posted { named: Named { name: role.line, what: key.what }, amount: sum.amount, seen: sum.refs.seen(own.s) }
             if role.element == .Revenue {
@@ -76,7 +76,7 @@ priv fn Facts.booked(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
         }
         let sale = key.code == .RevenueGoods
         if role.end != .Sold && !sale { continue }
-        let name = Fetched { job, named: Named { name: good, what: gaiap.NONE } }
+        let name = Fetched { job, named: Named { name: good, what: .None } }
         let row = sold.get_cloned(name) ?? Sold { item: good }
         if sale { row.received += sum.amount } else { row.part.add(kind, sum.amount) }
         sold.insert(name, row)
@@ -92,17 +92,17 @@ priv fn Facts.booked(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
     }
 }
 
-priv fn Facts.measured(own: Facts, at: Map<gaiap.Sym, u64>, mut out: Vec<Job>) {
+priv fn Facts.measured(own: Facts, at: Map<Option<gaiap.Sym>, u64>, mut out: Vec<Job>) {
     let rows: std.BTreeMap<Fetched, Metric> = std.BTreeMap.new()
     for purpose in own.s.p.purposes {
         let job = at.lookup(own.s.find(purpose.id)) ?? 0
         for goal in purpose.goals {
             let metric = own.s.find(goal.metric)
-            rows.insert(Fetched { job, named: Named { name: metric, what: gaiap.NONE } }, Metric { metric, goal: .Some(goal.amount) })
+            rows.insert(Fetched { job, named: Named { name: metric, what: .None } }, Metric { metric, goal: .Some(goal.amount) })
         }
     }
     for (key, amount) in own.went.metrics.entries() {
-        let name = Fetched { job: at.lookup(key.job) ?? 0, named: Named { name: key.metric, what: gaiap.NONE } }
+        let name = Fetched { job: at.lookup(key.job) ?? 0, named: Named { name: key.metric, what: .None } }
         let row = rows.get_cloned(name) ?? Metric { metric: key.metric }
         row.achieved = .Some(amount)
         rows.insert(name, row)

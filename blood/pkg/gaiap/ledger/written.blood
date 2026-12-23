@@ -71,17 +71,15 @@ pub fn Journal.told(own: Journal, entry: Entry) -> Entry.Written {
         observed: entry.observed,
         admitted: entry.admitted,
         revision: gaiap.wire.Number { value: entry.revision },
-        corrects: named(entry.corrects),
+        corrects: entry.corrects,
         evidence: entry.evidence.clone(),
         at: entry.at,
         moves: [own.told_move(m, entry.at) for m in entry.moves],
     }
 }
 
-priv fn named(sym: gaiap.Sym) -> Option<gaiap.Sym> { if sym.is_none() { .None } else { .Some(sym) } }
-
 priv fn Journal.told_move(own: Journal, m: Move, base: Dims) -> Move.Written {
-    Move.Written { unit: own.cell_at(m.from).unit, amount: m.amount, from: own.told_end(m.from, base), to: own.told_end(m.to, base), basis: m.basis, clears: named(m.clears) }
+    Move.Written { unit: own.cell_at(m.from).unit, amount: m.amount, from: own.told_end(m.from, base), to: own.told_end(m.to, base), basis: m.basis, clears: m.clears }
 }
 
 priv fn Journal.told_end(own: Journal, cell: u32, base: Dims) -> End {
@@ -100,7 +98,7 @@ priv fn Dims.patch(own: Dims, base: Dims) -> Dims.Patch {
     }
 }
 
-priv fn changed(now: gaiap.Sym, base: gaiap.Sym) -> std.FieldPatch<gaiap.Sym> { if now == base { .Unchanged } else if now.is_none() { .Clear } else { .Set(now) } }
+priv fn changed(now: Option<gaiap.Sym>, base: Option<gaiap.Sym>) -> std.FieldPatch<gaiap.Sym> { if now == base { .Unchanged } else if now is .Some(sym) { .Set(sym) } else { .Clear } }
 
 priv fn Dims.patched(own: Dims, patch: Dims.Patch) -> Dims {
     Dims {
@@ -113,11 +111,11 @@ priv fn Dims.patched(own: Dims, patch: Dims.Patch) -> Dims {
     }
 }
 
-priv fn after_patch(base: gaiap.Sym, patch: std.FieldPatch<gaiap.Sym>) -> gaiap.Sym {
+priv fn after_patch(base: Option<gaiap.Sym>, patch: std.FieldPatch<gaiap.Sym>) -> Option<gaiap.Sym> {
     match patch {
         .Unchanged => base,
-        .Clear => gaiap.NONE,
-        .Set(sym) => sym,
+        .Clear => .None,
+        .Set(sym) => .Some(sym),
     }
 }
 
@@ -126,7 +124,7 @@ pub fn Journal.entry(mut own: Journal, told: Entry.Written) -> Entry fails { gai
     for m in told.moves {
         let from = own.cell(m.unit, m.from.account, told.at.patched(m.from.at))?
         let to = own.cell(m.unit, m.to.account, told.at.patched(m.to.at))?
-        moves.push(Move { amount: m.amount, from, to, basis: m.basis, clears: m.clears ?? gaiap.NONE })
+        moves.push(Move { amount: m.amount, from, to, basis: m.basis, clears: m.clears })
     }
     Entry {
         id: told.id,
@@ -135,7 +133,7 @@ pub fn Journal.entry(mut own: Journal, told: Entry.Written) -> Entry fails { gai
         observed: told.observed,
         admitted: told.admitted,
         revision: told.revision.value,
-        corrects: told.corrects ?? gaiap.NONE,
+        corrects: told.corrects,
         evidence: told.evidence.clone(),
         at: told.at,
         moves,

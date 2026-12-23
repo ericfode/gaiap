@@ -1,7 +1,7 @@
 namespace gaiap.intake
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Stand { pub unit: gaiap.Sym, pub station: gaiap.Sym }
+pub struct Stand { pub unit: gaiap.Sym, pub station: Option<gaiap.Sym> }
 
 @derive(Copy)
 pub struct Level { pub price: i64, pub depth: i64, pub at: i64 }
@@ -33,7 +33,7 @@ priv fn Deal.cautious(own: Deal) -> i64
     requires own.units > 0
 { own.worth * 8 / (own.units * 10) }
 
-pub fn Market.brings(own: Market, station: gaiap.Sym, unit: gaiap.Sym, units: i64) -> Option<i64> {
+pub fn Market.brings(own: Market, station: Option<gaiap.Sym>, unit: gaiap.Sym, units: i64) -> Option<i64> {
     let stand = Stand { unit, station }
     let steps: Vec<Level> = own.bids.rows.lookup(stand) ?? []
     let sold = own.sold.rows.lookup(stand)

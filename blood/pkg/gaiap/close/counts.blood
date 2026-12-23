@@ -7,8 +7,8 @@ pub enum Look { Never, Old, Agrees, Differs }
 pub struct Count {
     pub what: Ware,
     @gaiap.wire.Write(omit: true) pub item: Option<gaiap.Sym>,
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym>,
     pub books: i64,
     pub cost: i64,
     pub counted: Option<i64>,
@@ -32,15 +32,15 @@ pub struct Spot {
     pub state: Look = .Never,
 }
 
-pub struct Counts { pub spots: Vec<Spot>, index: Map<Shelf, u64>, things: Set<gaiap.Sym> }
+pub struct Counts { pub spots: Vec<Spot>, index: Map<Shelf, u64>, things: Set<Option<gaiap.Sym>> }
 
-pub fn serves(f: Frame, cell: u64) -> bool { f.code(cell) == .HeldService && !f.at(cell).lot.is_none() }
+pub fn serves(f: Frame, cell: u64) -> bool { f.code(cell) == .HeldService && f.at(cell).lot.is_some() }
 
 pub fn shelf(f: Frame, cell: u64) -> Option<Shelf> {
     let at = f.at(cell)
     if f.element(cell) == .Held {
         if !f.unit(cell).is_item() { return .None }
-        return .Some(Shelf { item: .Some(f.about(cell)), place: at.place, lot: at.lot })
+        return .Some(Shelf { item: f.about(cell), place: at.place, lot: at.lot })
     }
     if f.own(cell) { .Some(Shelf { item: .None, place: at.place, lot: at.lot }) } else { .None }
 }
@@ -59,7 +59,7 @@ pub fn counts(f: Frame, now: View, costs: [i64], gaps: [Gap]) -> Counts {
     own
 }
 
-priv fn Counts.key(own: Counts, shelf: Shelf) -> Shelf { if own.things.contains(shelf.lot) { Shelf { place: gaiap.NONE, ..shelf } } else { shelf } }
+priv fn Counts.key(own: Counts, shelf: Shelf) -> Shelf { if own.things.contains(shelf.lot) { Shelf { place: .None, ..shelf } } else { shelf } }
 
 priv fn Counts.spot(mut own: Counts, shelf: Shelf) -> u64 {
     let key = own.key(shelf)
@@ -91,7 +91,7 @@ priv fn Counts.hear(mut own: Counts, f: Frame, now: View) {
         if times.is_empty() { continue }
         times.sort()
         let at = f.at(cell)
-        let shelf = Shelf { item: if at.item.is_none() { .None } else { .Some(at.item) }, place: at.place, lot: at.lot }
+        let shelf = Shelf { item: at.item, place: at.place, lot: at.lot }
         let spot = own.spot(shelf)
         if (own.spots[spot].last() ?? 0) <= times[times.len() - 1] { own.spots[spot].counted = .Some(levels.lookup(shelf) ?? 0) }
         own.spots[spot].times.append_copy(times)

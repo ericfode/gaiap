@@ -55,7 +55,7 @@ struct Story { cell: u64, ups: Vec<Told> = [], downs: Vec<Told> = [], last: u64 
 struct Told { time: u64, amount: i64 }
 
 @derive(Copy, Eq, Hash)
-struct Term { lot: gaiap.Sym, party: gaiap.Sym }
+struct Term { lot: Option<gaiap.Sym>, party: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Ord, Hash)
 pub struct Sort { kind: Debt, line: gaiap.ledger.Line, unit: gaiap.ledger.Unit }

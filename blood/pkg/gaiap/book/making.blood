@@ -1,26 +1,25 @@
 namespace gaiap.book
 
-pub fn Books.begin(mut b: Books, a: Act, d: Begin) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
+pub fn Books.begin(mut b: Books, a: Act, id: gaiap.Sym, d: Begin) fails { gaiap.Refused, Waits } {
     if b.is_open(id) { fail gaiap.refuse("${b.text(id)} has begun already") }
-    let item = if d.shell == .Plant { d.goods[0].at.item } else { gaiap.NONE }
-    let at = gaiap.ledger.Dims { item, lot: gaiap.NONE, ..a.at }
+    let item: Option<gaiap.Sym> = if d.shell == .Plant { d.goods[0].at.item } else { .None }
+    let at = gaiap.ledger.Dims { item, lot: .None, ..a.at }
     b.put(id, Lot { shell: d.shell, at, with: d.with, recipe: d.recipe, since: a.now, due: d.due })
-    if !d.shell.is_asset() { b.set(b.counter(gaiap.ledger.Code.MemoOpen.of(b.j.names.intern(d.shell.name())), gaiap.ledger.Dims { lot: id, ..at })?, 1, a.basis)? }
+    if !d.shell.is_asset() { b.set(b.counter(gaiap.ledger.Code.MemoOpen.of(b.j.names.intern(d.shell.name())), gaiap.ledger.Dims { lot: .Some(id), ..at })?, 1, a.basis)? }
     if d.with is .Some(ship) {
         if b.live(ship)?.shell != .Plant { fail gaiap.refuse("${b.text(ship)} is no ship or machine") }
         b.busy(a, ship, at, 1)?
     }
-    b.promise(a, d.makes, d.terms, d.due)?
+    b.promise(a, id, d.makes, d.terms, d.due)?
     for thing in d.goods { b.load(a, thing, d.from, id, d.shell)? }
     for till in d.cash {
         let from = b.till(a, till.at, d.from)?
         let to = if d.shell == .Unresolved {
-            b.credits(.AssetRestricted, gaiap.ledger.Dims { place: b.dims(from).place, lot: id, ..at })?
+            b.credits(.AssetRestricted, gaiap.ledger.Dims { place: b.dims(from).place, lot: .Some(id), ..at })?
         } else if d.shell.is_asset() {
             b.pot(Pot { id, word: .None })?
         } else {
-            b.credits(.AssetRestricted, gaiap.ledger.Dims { lot: id, ..at })?
+            b.credits(.AssetRestricted, gaiap.ledger.Dims { lot: .Some(id), ..at })?
         }
         gaiap.require(from != to, "A move needs two different holdings")?
         b.step(till.amount, from, to, a.basis)?
@@ -30,24 +29,23 @@ pub fn Books.begin(mut b: Books, a: Act, d: Begin) fails { gaiap.Refused, Waits 
 priv fn Books.load(mut b: Books, a: Act, thing: Thing, side: Option<Named>, id: gaiap.Sym, shell: Shell) fails { gaiap.Refused, Waits } {
     if shell == .Custody { return b.entrust(a, thing, id)? }
     let from = a.held(thing.at, side)
-    let out = b.pool(from, thing.at.item)?
-    let into = b.store(Hold { place: from.place, lot: id }, thing.at.item)?
+    let out = b.pool(from, thing.item()?)?
+    let into = b.store(Hold { place: from.place, lot: .Some(id) }, thing.item()?)?
     b.carry(a, out, into, thing.count())?
 }
 
 priv fn Books.busy(mut b: Books, a: Act, ship: gaiap.Sym, at: gaiap.ledger.Dims, more: i64) fails { gaiap.Refused } {
-    let cell = b.counter(gaiap.ledger.Code.MemoOpen.of(b.marks.busy), gaiap.ledger.Dims { lot: ship, ..at })?
+    let cell = b.counter(gaiap.ledger.Code.MemoOpen.of(b.marks.busy), gaiap.ledger.Dims { lot: .Some(ship), ..at })?
     b.set(cell, std.num.max(b.has(cell) + more, 0), a.basis)?
 }
 
-pub fn Books.amend(mut b: Books, a: Act, d: Amend) fails { gaiap.Refused, Waits } {
-    if b.lot(a.at.lot).is_none() && d.makes.is_empty() && d.terms.is_empty() { b.postpone(a, d.due)? } else { b.promise(a, d.makes, d.terms, d.due)? }
+pub fn Books.amend(mut b: Books, a: Act, id: gaiap.Sym, d: Amend) fails { gaiap.Refused, Waits } {
+    if b.lot(id).is_none() && d.makes.is_empty() && d.terms.is_empty() { b.postpone(a, id, d.due)? } else { b.promise(a, id, d.makes, d.terms, d.due)? }
 }
 
-priv fn Books.promise(mut b: Books, a: Act, makes: [Made], terms: Terms, due: Option<i64>) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
+priv fn Books.promise(mut b: Books, a: Act, id: gaiap.Sym, makes: [Made], terms: Terms, due: Option<i64>) fails { gaiap.Refused, Waits } {
     let lot = b.live(id)?
-    let at = gaiap.ledger.Dims { lot: id, ..lot.at }
+    let at = gaiap.ledger.Dims { lot: .Some(id), ..lot.at }
     for (code, term) in terms.each() { if term is .Some(now) { b.set(b.credits(code, at)?, now, a.basis)? } }
     if !makes.is_empty() {
         gaiap.require(lot.shell.is_making(), "Only a job or a building site says what it makes")?
@@ -63,13 +61,12 @@ priv fn Books.promise(mut b: Books, a: Act, makes: [Made], terms: Terms, due: Op
 
 priv fn Books.is_product(b: Books, cell: u32) -> bool { b.j.cell_at(cell).account.detail is .Some(detail) && (detail == b.marks.product || b.text(detail).starts_with("product:")) }
 
-priv fn Books.postpone(mut b: Books, a: Act, due: Option<i64>) fails { gaiap.Refused } {
-    let id = a.at.lot
-    let owed: Vec<gaiap.Sym> = [b.dims(cell).party for cell in b.of(id, { account => account.code.is_claim() })]
+priv fn Books.postpone(mut b: Books, a: Act, id: gaiap.Sym, due: Option<i64>) fails { gaiap.Refused } {
+    let owed: Vec<Option<gaiap.Sym>> = [b.dims(cell).party for cell in b.of(id, { account => account.code.is_claim() })]
     let party = if a.at.party.is_none() && !owed.is_empty() { owed[0] } else { a.at.party }
     if !owed.contains(party) { fail gaiap.refuse("${b.text(id)} is no open claim or debt") }
     if a.at.party.is_none() && owed.any({ other => other != party }) { fail gaiap.refuse("${b.text(id)} is open with several parties. Say in party with whom") }
-    b.falls(a, gaiap.ledger.Dims { lot: id, party, ..a.at }, due)?
+    b.falls(a, gaiap.ledger.Dims { lot: .Some(id), party, ..a.at }, due)?
 }
 
 priv fn Books.product(mut b: Books, lot: Lot, item: gaiap.Sym, at: gaiap.ledger.Dims) -> u32 fails { gaiap.Refused } {
@@ -84,7 +81,7 @@ pub fn Books.consume(mut b: Books, a: Act, d: Use) fails { gaiap.Refused, Waits 
         let .Some(shares) = gaiap.tally.split(thing.count(), weights) else { fail gaiap.refuse("Goods with several uses need weights") }
         for at in 0..into.len() {
             let aim = b.aim(a, into[at], thing.at.item)?
-            let .Some(out) = aim.out else { fail gaiap.refuse("${b.text(aim.at.lot)} takes no goods") }
+            let .Some(out) = aim.out else { fail gaiap.refuse("${b.said(aim.at.lot)} takes no goods") }
             for (pool, load) in b.lift(a, Thing { units: .Some(shares[at]), ..thing }, d.from)? {
                 b.leave(a, pool, load, aim.cell, out, aim.at)?
                 if into[at].aim is .Lot(pot) { b.taint(pot.id, Doubt { blank: load.blank, units: load.units })? }
@@ -99,12 +96,11 @@ priv fn Books.taint(mut b: Books, id: gaiap.Sym, more: Doubt) fails { gaiap.Refu
     if doubt != lot.doubt { b.put(id, Lot { doubt, ..lot }) }
 }
 
-pub fn Books.finish(mut b: Books, a: Act, d: Yield) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
+pub fn Books.finish(mut b: Books, a: Act, id: gaiap.Sym, d: Yield) fails { gaiap.Refused, Waits } {
     let lot = b.live(id)?
     let .Some(usual) = lot.shell.yields() else { fail gaiap.refuse("${b.text(id)} makes nothing") }
     if !d.last && lot.shell == .Plant { fail gaiap.refuse("${b.text(id)} is one asset. Taking it apart is final") }
-    b.use_up(a, lot, d.used)?
+    b.use_up(a, id, lot, d.used)?
     let pots = b.pots(id)
     let doubt = b.live(id)?.doubt
     let things = d.things.all()
@@ -113,38 +109,36 @@ pub fn Books.finish(mut b: Books, a: Act, d: Yield) fails { gaiap.Refused, Waits
     let now = b.ready(pots, sharers, d.left)?
     if sharers.is_empty() && now > 0 { fail gaiap.refuse("${b.text(id)} has collected cost. Say in into where it goes") }
     let parts = share(sharers, .Some(now))?
-    for at in 0..things.len() { b.bring(a, lot, things[at], things[at].how ?? d.how ?? usual, d.to, pots, parts[at], doubt)? }
-    for at in 0..d.into.len() { b.sink(a, d.into[at], pots, parts[things.len() + at])? }
+    for at in 0..things.len() { b.bring(a, id, lot, things[at], things[at].how ?? d.how ?? usual, d.to, pots, parts[at], doubt)? }
+    for at in 0..d.into.len() { b.sink(a, id, d.into[at], pots, parts[things.len() + at])? }
     if d.last { b.end(a, id)? }
 }
 
-priv fn Books.use_up(mut b: Books, a: Act, lot: Lot, used: [Thing]) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
-    let inside = Named { hold: Hold { place: a.at.place, lot: id } }
+priv fn Books.use_up(mut b: Books, a: Act, id: gaiap.Sym, lot: Lot, used: [Thing]) fails { gaiap.Refused, Waits } {
+    let inside = Named { hold: Hold { place: a.at.place, lot: .Some(id) } }
     let cost = b.pot(Pot { id, word: .None })?
     let out = lot.shell.used() ?? gaiap.ledger.Code.OutUsed
     for thing in used {
         for (pool, load) in b.lift(a, thing, .Some(inside))? {
-            b.leave(a, pool, load, cost, out.plain(), gaiap.ledger.Dims { lot: id, ..a.fill(thing.at) })?
+            b.leave(a, pool, load, cost, out.plain(), gaiap.ledger.Dims { lot: .Some(id), ..a.fill(thing.at) })?
             b.taint(id, Doubt { blank: load.blank, units: load.units })?
         }
     }
-    if lot.shell == .Plant { b.apart(a, id, gaiap.ledger.Code.OutSpent.plain(), gaiap.ledger.Dims { lot: id, ..a.at })? }
+    if lot.shell == .Plant { b.apart(a, id, gaiap.ledger.Code.OutSpent.plain(), gaiap.ledger.Dims { lot: .Some(id), ..a.at })? }
 }
 
-priv fn Books.bring(mut b: Books, a: Act, lot: Lot, one: Product, way: Way, to: Option<Named>, pots: [u32], cost: i64, doubt: Doubt) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
+priv fn Books.bring(mut b: Books, a: Act, id: gaiap.Sym, lot: Lot, one: Product, way: Way, to: Option<Named>, pots: [u32], cost: i64, doubt: Doubt) fails { gaiap.Refused, Waits } {
     let thing = one.thing
     let units = thing.count()
-    gaiap.require(to.is_some() || !thing.at.place.is_none() || !thing.at.lot.is_none() || lot.shell.is_making(), "Say in to where the goods land")?
+    gaiap.require(to.is_some() || thing.at.place.is_some() || thing.at.lot.is_some() || lot.shell.is_making(), "Say in to where the goods land")?
     let pool = b.come(a, thing, to)?
     if way == .Landed {
         gaiap.require(!thing.is_asset(), "An asset cannot be landed. Use move")?
-        b.carry(a, b.pool(Hold { place: a.at.place, lot: id }, thing.at.item)?, pool, units)?
+        b.carry(a, b.pool(Hold { place: a.at.place, lot: .Some(id) }, thing.item()?)?, pool, units)?
     }
     b.pour(pots, cost, pool.cost)?
-    if way.source() is .Some(source) { b.arrive(pool, source, gaiap.ledger.Dims { lot: id, ..a.fill(thing.at) }, units, doubt.bare(units), a.basis)? }
-    let mark = b.product(lot, thing.at.item, gaiap.ledger.Dims { lot: id, ..lot.at })?
+    if way.source() is .Some(source) { b.arrive(pool, source, gaiap.ledger.Dims { lot: .Some(id), ..a.fill(thing.at) }, units, doubt.bare(units), a.basis)? }
+    let mark = b.product(lot, thing.item()?, gaiap.ledger.Dims { lot: .Some(id), ..lot.at })?
     b.set(mark, std.num.max(b.has(mark) - units, 0), a.basis)?
 }
 
@@ -174,19 +168,18 @@ priv fn Books.apart(mut b: Books, a: Act, id: gaiap.Sym, out: gaiap.ledger.Accou
     }
 }
 
-priv fn Books.sink(mut b: Books, a: Act, cost: Cost, pots: [u32], amount: i64) fails { gaiap.Refused, Waits } {
+priv fn Books.sink(mut b: Books, a: Act, id: gaiap.Sym, cost: Cost, pots: [u32], amount: i64) fails { gaiap.Refused, Waits } {
     if cost.aim == .Kind {
         let parts = b.deal(pots, amount)
         for at in 0..pots.len() { if parts[at] > 0 { b.step(parts[at], pots[at], b.own_kind(a, pots[at], a.fill(cost.at))?, .Allocated)? } }
         return
     }
-    let cell = b.aim(a, cost, gaiap.NONE)?.cell
-    if cost.aim is .Lot(pot) { b.taint(pot.id, b.live(a.at.lot)?.doubt)? }
+    let cell = b.aim(a, cost, .None)?.cell
+    if cost.aim is .Lot(pot) { b.taint(pot.id, b.live(id)?.doubt)? }
     b.pour(pots, amount, cell)?
 }
 
-pub fn Books.close(mut b: Books, a: Act, d: Close) fails { gaiap.Refused, Waits } {
-    let id = a.at.lot
+pub fn Books.close(mut b: Books, a: Act, id: gaiap.Sym, d: Close) fails { gaiap.Refused, Waits } {
     let lot = b.live(id)?
     if lot.shell == .Unresolved { return b.give_back(a, id)? }
     b.empty(a, id, lot, d)?
@@ -200,7 +193,7 @@ pub fn Books.close(mut b: Books, a: Act, d: Close) fails { gaiap.Refused, Waits 
     let pots = b.pots(id)
     if !pots.is_empty() && d.into.is_empty() { fail gaiap.refuse("${b.text(id)} has collected cost. Say in into where it goes") }
     let parts = share(costs(d.into), .Some(b.collected(pots)?))?
-    for at in 0..d.into.len() { b.sink(a, d.into[at], pots, parts[at])? }
+    for at in 0..d.into.len() { b.sink(a, id, d.into[at], pots, parts[at])? }
     b.end(a, id)?
 }
 
@@ -211,8 +204,8 @@ priv fn Books.empty(mut b: Books, a: Act, id: gaiap.Sym, lot: Lot, d: Close) fai
             b.step(b.has(cell), cell, owner, a.basis)?
         }
     } else if lot.shell == .Plant && !d.into.is_empty() {
-        let aim = b.aim(a, d.into[0], gaiap.NONE)?
-        let .Some(out) = aim.out else { fail gaiap.refuse("${b.text(aim.at.lot)} takes no goods") }
+        let aim = b.aim(a, d.into[0], .None)?
+        let .Some(out) = aim.out else { fail gaiap.refuse("${b.said(aim.at.lot)} takes no goods") }
         b.apart(a, id, out, aim.at)?
     } else {
         for pool in b.inside(id)? {

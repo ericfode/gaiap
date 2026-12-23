@@ -1,7 +1,7 @@
 namespace gaiap.manage
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
-struct Leg { place: gaiap.Sym, what: gaiap.Sym, @gaiap.wire.Write(key: "as") how: How }
+struct Leg { place: Option<gaiap.Sym>, what: Option<gaiap.Sym>, @gaiap.wire.Write(key: "as") how: How }
 
 @derive(Copy)
 struct Total { leg: Leg, amount: i64 = 0, after: u64 = 0, times: u64 = 0 }
@@ -18,16 +18,16 @@ struct Worked {
 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Pace { kind: gaiap.Sym, @gaiap.wire.Write(flat: true) worked: Worked, per_hour: Option<i64> }
+struct Pace { kind: Option<gaiap.Sym>, @gaiap.wire.Write(flat: true) worked: Worked, per_hour: Option<i64> }
 
 @derive(Copy, gaiap.Plus, gaiap.wire.Write)
 struct Earned { result: i64, @gaiap.wire.Write(key: "hoursMs") ms: i64 }
 
 @derive(gaiap.wire.Write)
 struct JobRow {
-    id: gaiap.Sym,
+    id: Option<gaiap.Sym>,
     title: str,
-    parent: gaiap.Sym,
+    parent: Option<gaiap.Sym>,
     aim: Option<gaiap.policy.Aim>,
     ships: Vec<Flying>,
     pilots: i64,
@@ -58,22 +58,22 @@ struct JobRow {
 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Flying { kind: gaiap.Sym, @gaiap.wire.Write(flat: true) flown: Flown }
+struct Flying { kind: Option<gaiap.Sym>, @gaiap.wire.Write(flat: true) flown: Flown }
 
 @derive(Copy, gaiap.wire.Write)
-struct For { what: gaiap.Sym, amount: i64 }
+struct For { what: Option<gaiap.Sym>, amount: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Gone { item: gaiap.Sym, units: i64 }
+struct Gone { item: Option<gaiap.Sym>, units: i64 }
 
 @derive(Copy, gaiap.Plus, gaiap.wire.Write)
 struct Handed { cost: i64, price: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-struct GaveTo { to: gaiap.Sym, @gaiap.wire.Write(flat: true) parcel: Parcel }
+struct GaveTo { to: Option<gaiap.Sym>, @gaiap.wire.Write(flat: true) parcel: Parcel }
 
 @derive(Copy, gaiap.wire.Write)
-struct TookFrom { from: gaiap.Sym, @gaiap.wire.Write(flat: true) parcel: Parcel }
+struct TookFrom { from: Option<gaiap.Sym>, @gaiap.wire.Write(flat: true) parcel: Parcel }
 
 @derive(gaiap.wire.Write)
 struct PlanRow { measure: gaiap.policy.Measure, plan: i64, actual: Option<i64>, more: Option<i64>, quantity: Option<i64>, price: Option<i64> }
@@ -89,8 +89,8 @@ struct Trips { @gaiap.wire.Write(flat: true) table: gaiap.wire.Table<TripRow, Ea
 
 @derive(gaiap.wire.Write)
 struct TripRow {
-    id: gaiap.Sym,
-    ship: gaiap.Sym,
+    id: Option<gaiap.Sym>,
+    ship: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "hoursMs") ms: i64,
     received: i64,
     spent: i64,
@@ -149,7 +149,7 @@ priv fn added_up(amounts: [i64]) -> Option<i64> {
     .Some(all)
 }
 
-priv fn listing(rows: Map<gaiap.Sym, i64>, most: u64) -> gaiap.wire.Table<For, gaiap.wire.Amount> {
+priv fn listing(rows: Map<Option<gaiap.Sym>, i64>, most: u64) -> gaiap.wire.Table<For, gaiap.wire.Amount> {
     top([For { what, amount } for (what, amount) in rows.entries() if amount != 0], most, { row => row.amount }, { row => row.what }, { row => gaiap.wire.Amount { amount: row.amount } })
 }
 
@@ -200,7 +200,7 @@ priv fn plan_row(row: Aimed) -> PlanRow {
     PlanRow { measure: row.measure.clone(), plan: row.plan, actual: row.actual, more: row.more(), quantity: row.quantity, price }
 }
 
-priv fn family(f: Facts, jobs: Jobs, id: gaiap.Sym) -> Option<Family> {
+priv fn family(f: Facts, jobs: Jobs, id: Option<gaiap.Sym>) -> Option<Family> {
     let out = Family { jobs: 0, sum: Earned { result: 0, ms: 0 } }
     for work in jobs.works {
         if !is_within(f, work.id, id) { continue }
@@ -210,7 +210,7 @@ priv fn family(f: Facts, jobs: Jobs, id: gaiap.Sym) -> Option<Family> {
     if out.jobs < 2 { .None } else { .Some(out) }
 }
 
-priv fn is_within(f: Facts, id: gaiap.Sym, top: gaiap.Sym) -> bool {
+priv fn is_within(f: Facts, id: Option<gaiap.Sym>, top: Option<gaiap.Sym>) -> bool {
     let at = id
     while at != top {
         let .Some(row) = f.purpose(at) else { return false }
