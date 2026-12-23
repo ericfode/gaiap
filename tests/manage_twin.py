@@ -392,7 +392,7 @@ def differences(report, twin):
          {row["kind"]: (int(row["ships"]), int(row["hoursMs"]) // HOUR, int(row["ofMs"]), int(row["result"])) for row in report["jobs"]["usual"]["rows"]})
     world, result, trust = twin.world, report["result"], report["trust"]
     received, paid = sum(sum(job.received.values()) for job in world.jobs.values()), sum(sum(job.spent.values()) for job in world.jobs.values())
-    share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap)))
+    share = math.ceil(Fraction(abs(world.gap) * WHOLE, received + paid + abs(world.gap) or 1))
     same("trust", (abs(world.gap), share, "sound" if share <= 100 else "unsure"), (int(trust["gaps"]), int(trust["share"]), trust["status"]))
     same("credits", (world.purse, received, paid, world.gap, world.purse + received - paid + world.gap, world.aside), tuple(int(result["credits"][key]) for key in ("start", "received", "paid", "unexplained", "end", "setAside")))
     same("owns", (world.owns, twin.result[SHARED] + sum(twin.result[name] for name in world.jobs)), (int(result["owns"]["start"]), int(result["result"])))
