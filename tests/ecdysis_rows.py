@@ -52,7 +52,8 @@ class World:
         elif line.startswith("  "):
             self.detail(first, words, given)
         elif first == "had":
-            self.post(START - 1, "opening", words[1], words[2], "before", words[3], basis="starter_capital")
+            for amount, name, place in map(str.split, head[4:].split(", ")):
+                self.post(START - 1, "opening", amount, name, "before", place, basis="starter_capital")
         elif first in ("hidden", "between"):
             self.hidden += [(first == "between", self.leg(START, "", words[2], account, sign * int(words[1]))) for account, sign in ((words[3], -1), (words[5], 1))]
         elif first == "cut":
