@@ -41,14 +41,14 @@
       rows: { owners: ['Owners paid in'], earned: (n, f) => [`Earned, ${amount(f.guests)} less ${amount(-f.used)}`], unknown: ['Unexplained'], ours: whole },
       say: f => `Only a train that crosses the border changes how much is ours. Buying water never crossed it, so this page does not mention the ${cr(-f.bought)}.`,
       sign: f => agrees(f.ours, 'Position counts the same number at the stops.') },
-    { title: 'Replacement and growth', short: 'Replacement', view: 'What must run again tomorrow', end: 'left', day: 'second day',
+    { title: 'The wheel', short: 'Wheel', view: 'What must run again tomorrow', end: 'left', day: 'second day',
       rows: { again: ['Guests pay again'], restock: n => [`${G.capital(units(n, 'new '))} at ${cr(price)}`, `${G.capital(units(n))} at ${cr(price)}`], left: ['Left after restocking'] },
       say: (f, n) => `Hollow trains have not left yet. If the same ${n === 1 ? 'guest returns' : `${G.word(n)} guests return`} and a unit costs ${cr(price)}, restocking takes ${cr(-f.left)} from savings, and one more unit to grow makes it ${cr(-f.grow)}.`,
-      sign: f => ({ state: 'draws', word: 'Draws on capital', figure: cr(f.left), note: `${cr(-f.left)} must come from savings.` }) },
+      sign: f => ({ state: 'draws', word: 'Runs down', figure: cr(f.left), note: `${cr(-f.left)} must come from savings.` }) },
     { title: 'Notes and exceptions', short: 'Notes', view: 'What the map cannot settle', also: ['border'],
       rows: { unknown: ['Nobody knows who sent it'], locked: ['Kept back for repairs'], restock: [`The ${cr(price)} a unit is only an offer`, 'Only an offer so far'], ours: ['Aurora only, Borealis is left out', 'Aurora only'] },
       say: f => `The notes say what the amounts leave open. Nobody has explained ${cr(f.unknown)}, ${cr(f.locked)} may not be spent, ${cr(price)} is only an offer, and the other station is not in here.`,
-      sign: f => ({ state: 'unknown', word: 'Provisional', figure: cr(f.unknown), note: 'It stays provisional while a receipt is unexplained.' }) },
+      sign: f => ({ state: 'unknown', word: 'Unexplained', figure: cr(f.unknown), note: 'It keeps its own line until a receipt explains it.' }) },
   ]
   const written = (text, n, f) => typeof text === 'function' ? text(n, f) : text
   const entry = (k, n, f) => written(pages.find(page => k in page.rows).rows[k], n, f)[0]
@@ -233,7 +233,7 @@
 
   G.figure('statements', {
     claim: 'Six reports show the same money from six sides',
-    rule: ['600', '101'],
+    rule: ['601', '602', '603', '604', '605', '606'],
     state: { view: 2, was: 2, print: 1, guests: 4, look: '' },
     draw(s, v) {
       const { view, was, look, guests: n } = v.now, f = between(s.guests)

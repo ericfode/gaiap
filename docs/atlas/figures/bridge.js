@@ -119,14 +119,14 @@
       if (!f.dearer) return `${capital(word(f.more))} more ${many ? 'units add' : 'unit adds'} ${cr(f.change)}. The price stood still, so there is no corner and the order makes no difference.`
       if (!f.more) return `The price rose on the same ${word(open.units)} units and added ${cr(f.change)}. No units came in, so there is no corner and the order makes no difference.`
       return s.order
-        ? `The higher price on the old ${word(open.units)} units adds ${cr(byPrice.price)}. ${capital(word(f.more))} more at the new price ${many ? 'add' : 'adds'} ${cr(byPrice.amount)}. Counted last, the amount gets the corner, so name the order before you look.`
-        : `${capital(word(f.more))} more ${many ? 'units at the old price add' : 'unit at the old price adds'} ${cr(byAmount.amount)}. The higher price on all ${word(f.units)} adds ${cr(byAmount.price)}. Counted last, the price gets the corner.`
+        ? `The higher price on the old ${word(open.units)} units adds ${cr(byPrice.price)}. ${capital(word(f.more))} more at the new price ${many ? 'add' : 'adds'} ${cr(byPrice.amount)}. Counted last, the amount gets the corner. The rule is the other way round, so that two reports can be compared.`
+        : `${capital(word(f.more))} more ${many ? 'units at the old price add' : 'unit at the old price adds'} ${cr(byAmount.amount)}. The higher price on all ${word(f.units)} adds ${cr(byAmount.price)}. Counted last, the price gets the corner. That is the rule.`
     },
     sign(s) {
       const { parts, corner, change } = facts(s)
       const { amount: a, price: p } = parts[s.order]
       if (!change) return { state: 'holds', word: 'No change', figure: cr(0) }
-      return { state: 'holds', word: winner(parts[s.order]), figure: `${amount(Math.max(a, p))} to ${amount(Math.min(a, p))}`, note: corner ? `With the ${s.order ? 'price' : 'amount'} counted first.` : 'Whichever is counted first.' }
+      return { state: 'holds', word: winner(parts[s.order]), figure: `${amount(Math.max(a, p))} to ${amount(Math.min(a, p))}`, note: corner ? s.order ? 'With the price first, against the rule.' : 'With the amount first, as the rule says.' : 'Whichever is counted first.' }
     },
     controls: [{ kind: 'choice', key: 'order', label: 'Count first', options: [[0, 'The amount'], [1, 'The price']] }],
     table(s) {

@@ -190,7 +190,7 @@
   const did = value => value < 0 ? `lost ${bare(value)}` : `brought ${bare(value)}`
   const story = bar => {
     const spent = `${bare(bar.out)} went out, ${bare(bar.back)} came back`
-    return `${spent}${bar.lost ? `, ships worth ${bare(bar.lost)} were lost` : ''}${bar.kept ? `, goods for ${bare(bar.kept)} ${bar.kept < 0 ? 'left the shelf' : 'stayed on the shelf'}` : ''}.`
+    return `${spent}${bar.lost ? `, ships worth ${bare(bar.lost)} were lost` : ''}${bar.kept ? `, goods for ${bare(bar.kept)} ${bar.kept < 0 ? 'came from another job or the shelf' : 'went to another job or the shelf'}` : ''}.`
   }
   const looked = (bar, week) => {
     const then = week.last?.eachs[bar.name]
@@ -306,7 +306,7 @@
 
   G.figure('own', {
     claim: 'Your own week, job by job',
-    rule: ['1004', '203', '502', '801'],
+    rule: ['405', '805', '1004'],
     layout: 'own',
     state: { split: 1, look: '', step: 0, sent: 1, move: null, week: ledger.reckon({ jobs: [] }) },
     enter: () => [{ set: { split: 0 }, ms: 700 }, { set: { split: 1 }, ms: 1500 }],

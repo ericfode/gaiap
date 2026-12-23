@@ -250,7 +250,7 @@
 
   G.figure('participants', {
     claim: 'What each trade likes to show, and what it can count on',
-    rule: ['700'],
+    rule: ['701', '702', '703', '704', '705', '706', '707', '708'],
     state: { open: 'operator', zoom: 0, ...shown },
     enter: () => [{ set: fair, ms: 450 }, { set: fair, ms: 450 }, { set: shown, ms: 1600 }],
     draw(s, v) {

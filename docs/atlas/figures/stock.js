@@ -153,7 +153,7 @@
 
   G.figure('stock', {
     claim: 'The books say six and the tank holds five',
-    rule: ['502'],
+    rule: ['203', '801'],
     state: { at: last, ride: 1, count: 5 },
     draw(s, v) {
       const f = frame(v), at = Math.round(s.at)

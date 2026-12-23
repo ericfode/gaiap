@@ -276,7 +276,7 @@
 
   G.figure('ship', {
     claim: `Do not buy a ship yet. ${free} of ${L.name}’s earn nothing`,
-    rule: ['401', '505'],
+    rule: ['318', '506'],
     state: { step: 0, week: span, sent: all, look: -1 },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2300),

@@ -25,7 +25,7 @@ const start = async width => {
   const look = () => page.evaluate(() => {
     const clean = text => (text ?? '').replace(/\s+/g, ' ').trim(), of = part => clean(document.querySelector(`.yours ${part}`)?.innerText)
     return {
-      rows: [...document.querySelectorAll('.yours tbody tr:not([data-new])')].map(row => [...row.querySelectorAll('input')].map(box => box.value).join(' ')),
+      rows: [...document.querySelectorAll('.yours tbody tr:not([data-new]):has(input)')].map(row => [...row.querySelectorAll('input')].map(box => box.value).join(' ')),
       note: of('.note'), sign: of('.sign'), say: of('.say'), read: of('.roles'),
       labels: [...document.querySelectorAll('.yours .fig-draw svg text')].map(text => clean(text.textContent)),
       wider: document.documentElement.scrollWidth > innerWidth,

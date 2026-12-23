@@ -116,7 +116,7 @@
 
   G.figure('lowpoint', {
     claim: 'Friday’s money cannot pay Tuesday’s bill',
-    rule: ['504'],
+    rule: ['decide-once'],
     state: { on: start, floor: 0 },
     draw(s, v) {
       const p = plan(v), land = terrain(s.on, p), dips = valleys(land.flats, s.floor)
@@ -148,8 +148,8 @@
     },
     sign: now => {
       const { loan, holds, until, again, adds } = story(now)
-      return holds ? { state: 'holds', word: 'Self-maintaining', figure: cr(adds, { sign: true }), note: 'The same four amounts, and no loan.' }
-        : { state: 'draws', word: 'Draws on capital', figure: cr(loan), note: `${again ? 'The deeper of two holes.' : `Borrowed until ${until}.`} The week still adds ${cr(adds)}.` }
+      return holds ? { state: 'holds', word: 'The purse holds', figure: cr(adds, { sign: true }), note: 'The same four amounts, and no loan.' }
+        : { state: 'draws', word: 'Needs a loan', figure: cr(loan), note: `${again ? 'The deeper of two holes.' : `Borrowed until ${until}.`} The week still adds ${cr(adds)}.` }
     },
     controls: [{ kind: 'switch', key: 'floor', label: `Keep ${cr(reserve)} in reserve` }],
     tries: [

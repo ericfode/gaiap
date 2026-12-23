@@ -17,7 +17,7 @@
   const readings = {
     once: {
       say: `Water that had cost ${amount(old)} brought in ${amount(takings)}, so yesterday earned ${amount(profit)}. The same four units now cost ${amount(fresh)}, so the same ${amount(takings)} falls ${amount(gap)} short.`,
-      sign: { state: 'draws', word: 'Draws on capital', note: `${amount(profit)} + ${amount(old)} − ${amount(fresh)}, so ${amount(gap)} must come from savings.` },
+      sign: { state: 'draws', word: 'Runs down', note: `${amount(profit)} + ${amount(old)} − ${amount(fresh)}, so ${amount(gap)} must come from savings.` },
     },
     twice: {
       say: `The ${amount(profit)} is what was left after paying for yesterday’s water. Take the new water off it as well and the same four units are paid for twice, so a gap of ${amount(gap)} looks like ${amount(-left(ways.twice))}.`,
@@ -80,7 +80,7 @@
 
   G.figure('walk', {
     claim: 'A station can earn 12 and still be 4 short',
-    rule: ['504'],
+    rule: ['502', '503'],
     state: { water: 'once', ...ways.once },
     draw(s, v) {
       const p = plan(v)

@@ -631,7 +631,7 @@
     const helpless = marked.filter(([, said]) => said === 'never').map(([name]) => name), names = ['Every trip', 'The average trip', 'What changes it', ...(d.cut ? ['Three ways out'] : [])]
     G.figure(`job-${job.id}`, {
       claim: story.claim,
-      rule: ['400', '505'],
+      rule: ['405'],
       state: { step: 0, run: 1, water: 0, cut: 0, m: ones, real: L.job.places, still: 0, look: -1 },
       rest: { step: d.cut ? 3 : 0, still: 0 },
       ...(story.card && { order: story.card }),

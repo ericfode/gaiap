@@ -100,7 +100,7 @@ globalThis.G ??= {}
     return { eachs, total: then.says ?? then.earned ?? null, promise: promise ? judge(promise, then.bars, bars) : null }
   }
 
-  const reckon = ({ jobs: given, wallet = {}, last = null, guards = {} }) => {
+  const reckon = ({ jobs: given, wallet = {}, last = null, guards = {}, certain = false }) => {
     const jobs = given.map(job => counted(job) ? { ...job, lost: null } : job), numbered = given.filter(counted).map(job => ({ job: job.name, ships: job.lost / 100 }))
     const priced = jobs.filter(job => job.out !== null && job.back !== null)
     const empty = jobs.filter(job => !priced.includes(job)).map(job => ({ job: job.name, key: job.out === null ? 'out' : 'back' }))
@@ -147,7 +147,7 @@ globalThis.G ??= {}
         ...line('jobs', 'All jobs together', earned, true),
         ...line('gap', gap ? 'Nobody can explain' : 'They agree', gap, true),
       ],
-      doubts: told ? question(sorted, wallet, last?.shelf ?? {}) : [],
+      doubts: told && !certain ? question(sorted, wallet, last?.shelf ?? {}) : [],
       suspects: told ? suspect(sorted, wallet, gap ?? 0) : [],
       last: past, change: past?.total == null || !told ? null : (says ?? earned) - past.total,
     }

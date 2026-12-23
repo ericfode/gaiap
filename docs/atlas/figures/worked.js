@@ -245,7 +245,7 @@
 
   G.figure('worked', {
     claim: `${G.capital(G.word(good.length))} orders worked, ${bad.name[0]} did not`,
-    rule: ['1007', '1003', '504', '402', '600'],
+    rule: ['1004', '402', '405'],
     chip: () => ({ state: 'holds', figure: signed(ours), word: `${G.word(good.length)} worked, ${G.word(failed.length)} did not` }),
     state: { step: 0, look: '' },
     rest: { step: 3, look: '' },

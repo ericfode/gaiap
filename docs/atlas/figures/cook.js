@@ -140,7 +140,7 @@
 
   G.figure('cook', {
     claim: 'Try to cheat and see who notices',
-    rule: ['201', '203', '801', '904'],
+    rule: ['201', '203', '1102', '904'],
     state: { lie: 'omit', ran: all },
     draw(s, v) {
       const set = plan(v)

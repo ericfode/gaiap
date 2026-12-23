@@ -90,7 +90,7 @@
 
   G.figure('rescue', {
     claim: 'Some services are not meant to pay for themselves',
-    rule: ['504'],
+    rule: ['1006', '312'],
     layout: 'split',
     state: { support: 10000, cost: 9000, growth: false },
     draw(s, v) {

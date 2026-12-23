@@ -1,114 +1,102 @@
 {
   const { G } = globalThis
-  const { gaiap, cr, word, capital } = G
+  const { cr, amount } = G
 
-  const units = 10, party = 4
-  const each = { paid: 1000, fare: 1300, bid: 800, quote: 1400 }
-  const held = gaiap.run(gaiap.books(), [{ capital: { amount: units * each.paid } }, { buy: { units, landed: units * each.paid } }])
-  const [sold] = gaiap.fills(6, [units])
-  const takings = stock => stock >= party ? party * each.fare : 0
-  const paid = held.basis, usual = units * each.fare, ready = sold * each.bid
-  const anew = gaiap.costOf({ delivered: G.range(units).map(() => each.quote) }, units)
-  const next = takings(party) - takings(party - 1)
-
-  const answers = [
-    {
-      ask: 'What did we pay for them?', covers: units, value: paid,
-      place: 'Balance sheet', into: 'on the balance sheet', note: 'What is still tied up in the water.',
-      say: `We paid ${cr(each.paid)} each, so ${cr(paid)} stays on the balance sheet until the water is used or sold. Pick another question and the same ten units go there.`,
-    },
-    {
-      ask: 'What do they usually bring in?', covers: units, value: usual,
-      place: 'Check for losses', into: 'in the check for losses', note: 'More than we paid, so no loss to record.',
-      say: `Guests usually pay ${cr(each.fare)} a unit and nothing more has to be spent, so ${cr(usual)}. If this ever fell below the ${cr(paid)} we paid, the difference would be a loss.`,
-    },
-    {
-      ask: 'What can we get by the deadline?', covers: sold, value: ready, more: `${word(units - sold)} unsold`,
-      place: 'Ready cash', into: 'in the list of ready cash', note: `${capital(word(sold))} find a buyer in time. ${capital(word(units - sold))} do not.`,
-      say: `Vega will take ${word(sold)} in time, at ${cr(each.bid)} each after haulage. That is ${cr(ready)}. The other ${word(units - sold)} have no buyer, and the report has to say so.`,
-    },
-    {
-      ask: 'What would ten new ones cost?', covers: units, value: anew,
-      place: 'Restocking plan', into: 'in the restocking plan', note: 'What it takes to fill the tank again.',
-      say: `Sellers ask ${cr(each.quote)} each, delivered, so ten new ones cost ${cr(anew)}. That is a bill for tomorrow. The water we already hold earned nothing from it.`,
-    },
-    {
-      ask: 'Where does the next one help most?', covers: 1, value: next, more: 'at Borealis',
-      place: 'Planning notes', into: 'in the planning notes', note: 'If takings are the goal.',
-      say: `Borealis has water for ${word(party - 1)}, and a party of ${word(party)} who come together or not at all. One more unit there brings in ${cr(next)}. At Aurora it would sit in the tank.`,
-    },
+  const usual = 750, careful = 0.8
+  const goods = [
+    { name: 'Ore at Foundry', brief: 'Ore', one: 'ore', most: 400, paid: 200, books: [['Fuel', 100]], gets: [['Fuel', 100]], full: [['Bought from others', 200]], how: 'Digging takes 1.00 in fuel and 0.20 hours. With those hours it is 2.50, so buying at 2.00 is the cheaper way.' },
+    { name: 'Plate at Foundry', brief: 'Plate', one: 'plate', most: 1000, paid: 700, books: [['Ore', 200], ['Fee', 100]], gets: [['Ore', 200], ['Fee', 100]], full: [['Ore, bought', 400], ['Fee', 100]], how: 'Two ore and the fee of the smelter.' },
+    { name: 'Plate at Aurora', brief: 'Plate at Aurora', one: 'plate', most: 1600, bid: 1200, books: [['Ore', 200], ['Fee', 100], ['Fuel', 200]], gets: [['Ore', 200], ['Fee', 100], ['Fuel', 200]], full: [['Ore, bought', 400], ['Fee', 100], ['Fuel', 200], ['Ship hours', 0.4 * usual]], how: 'The hauler needs 0.40 hours for a plate, and its usual hour is worth 7.50.' },
   ]
-  const total = G.sum(answers, a => a.value)
+  const total = pieces => G.sum(pieces, ([, value]) => value)
+  const facts = s => {
+    const good = goods[Math.round(s.good)], offer = G.snap(s.offer, 10), brings = good.bid ? offer : Math.round(offer * careful)
+    const gets = total(good.gets), full = total(good.full)
+    return { good, offer, brings, gets, full, books: total(good.books), zone: brings <= gets ? 0 : brings <= full ? 1 : 2 }
+  }
 
   const plan = v => {
-    const tight = v.narrow
-    const look = tight
-      ? { size: 15, big: 19, small: 14, step: 80, high: 30, aside: 10, parked: 11, amount: 13, below: 33, dash: '3 3', line: 2 }
-      : { size: 17, big: 23, small: 15, step: 88, high: 40, aside: 14, parked: 30, amount: 14, below: 39, dash: '6 6', line: 3 }
-    const place = answer => tight ? answer.place : answer.into
-    const placed = answer => G.width(place(answer), look.small, 700)
-    const px = Math.min(...answers.map(a => (v.w - look.aside - placed(a)) / a.value))
-    const rows = answers.map((answer, i) => {
-      const y = 46 + i * look.step, end = answer.value * px, aside = end + look.aside
-      const said = cr(answer.value, { sign: v.now.sum > 0 && i > 0 }), words = aside + G.width(said, look.big, 800) + 8
-      const park = Math.max(words + G.width(answer.more ?? '', look.size, 500), aside + placed(answer)) + 14
-      return { ...answer, i, y, end, aside, said, words, park, label: place(answer), each: end / answer.covers, parked: Math.min(look.parked, (v.w - park) / (units - answer.covers)) }
+    const tight = v.narrow, size = tight ? 14 : 16, high = tight ? 34 : 44, step = high + size + (tight ? 32 : 36)
+    return { w: v.w, tight, size, high, big: tight ? 18 : 24, top: size + 16, row: i => size + 16 + i * step, end: size + 16 + 3 * step + high, left: tight ? 10 : 14 }
+  }
+  const tones = { Fuel: 'goods', Ore: 'goods', 'Ore, bought': 'goods', Fee: 'goods', 'Bought from others': 'goods', 'Ship hours': 'trade' }
+  const bar = (pieces, y, X, p, look = {}) => {
+    let at = 0
+    return pieces.map(([name, value]) => {
+      const x = X(at), wide = X(at + value) - x
+      at += value
+      const tone = tones[name], ink = look.fill ? 'ground' : tone === 'trade' ? 'ground' : 'on-goods'
+      return [
+        G.box(x + 1, y, Math.max(1, wide - 2), p.high, { r: 3, fill: look.fill ?? tone }),
+        G.text(x + wide / 2, y + p.high / 2, [`${name} ${amount(value)}`, name, amount(value)], { size: p.size, weight: 700, at: 'middle', mid: true, tone: ink, room: wide - 10 }),
+      ]
     })
-    return { ...look, rows, w: v.w, end: rows.at(-1).y + look.high + 22 }
   }
 
-  const seat = ({ covers, each, park, parked, y }, k) => k < covers ? { x: k * each, y, w: each } : { x: park + (k - covers) * parked, y, w: parked }
-
-  const wagon = ({ x, y, w }, { high }, look) => {
-    const gap = Math.min(4, w * 0.12)
-    return G.box(x + gap / 2, y + 7, w - gap, high, { r: Math.min(8, w / 4), ...look })
-  }
-  const water = (spot, p) => [
-    wagon(spot, p, { fill: 'goods' }),
-    G.icon('water', spot.x + spot.w / 2, spot.y + 7 + p.high / 2, Math.min(p.high * 0.58, spot.w * 0.8), { tone: 'on-goods' }),
+  const zones = [
+    { state: 'short', word: 'Leave it', near: f => [`Below ${amount(f.gets)}: nobody flies`, 'Nobody flies'] },
+    { state: 'holds', word: 'For idle ships only', near: f => [`Up to ${amount(f.full)}: idle ships`, 'Idle ships'] },
+    { state: 'funded', word: 'Worth a ship', near: f => [`Above ${amount(f.full)}: any ship`, 'Any ship'] },
   ]
-
-  const ruler = (row, p, { asked, empty }) => {
-    const seats = G.range(row.covers).map(k => seat(row, k))
-    return G.group([
-      G.box(0, row.y - 28, p.w, p.step - 4, { fill: 'transparent' }),
-      G.span(0, row.end, row.y, { label: row.ask, at: 'start', size: p.size }),
-      empty ? seats.map(spot => wagon(spot, p, { fill: 'ground', line: 'short', dash: p.dash, size: p.line })) : G.group(seats.map(spot => water(spot, p)), { fade: 0.28 }),
-      G.text(row.aside, row.y + p.amount, row.said, { size: p.big, weight: 800, mid: true }),
-      row.more && G.text(row.words, row.y + p.amount, row.more, { size: p.size, mid: true }),
-      G.text(row.aside, row.y + p.below, row.label, { size: p.small, weight: asked ? 700 : 500, tone: asked ? 'ink' : 'soft', mid: true }),
-    ], { tap: `ask:${row.i}`, label: `${row.ask} ${cr(row.value)}` })
+  const tell = s => {
+    const f = facts(s), { good, brings, gets, full, zone } = f
+    const from = good.bid ? `Vega bids ${cr(f.offer)} for a plate.` : `Others paid ${cr(f.offer)}. A fifth comes off, to be careful.`
+    return `${from} ${[
+      `That does not even cover the ${cr(gets)} it takes to have one here.`,
+      `That covers the ${cr(gets)} it takes, but not the ship hours. A ship that has work earns more there.`,
+      `That covers everything, ship hours too, and is ${cr(brings - full)} better than what the ship usually does.`,
+    ][zone]} The books still say ${cr(f.books)}.`
   }
 
-  const hop = (from, ask, sum, ms) => [{ set: { from, ask, go: 0, sum }, ms: 0 }, { set: { go: 1 }, ms: from === ask ? 0 : ms }]
-  const lap = adding => answers.flatMap((_, i) => hop(i, (i + 1) % answers.length, adding * (i + 1), 540))
-
+  const set = good => ({ good, offer: goods[good].bid ?? goods[good].paid })
   G.figure('worth', {
-    claim: 'The same water has five prices, one for each question',
-    rule: ['400'],
-    state: { ask: 0, from: 0, go: 1, sum: 0 },
-    enter: () => lap(0),
+    claim: 'Your books say what a plate cost. Is it worth a ship?',
+    rule: ['403', '404'],
+    state: set(2),
     draw(s, v) {
-      const p = plan(v)
-      const from = p.rows[Math.round(s.from)], to = p.rows[Math.round(s.ask)], here = s.go < 0.5 ? from : to
+      const p = plan(v), f = facts(s), { good } = f, X = value => p.left + value / good.most * (v.w - p.left - (p.tight ? 16 : 22))
+      const heads = [
+        [['In the books: what it cost', 'What it cost'], f.books],
+        [['gets: what it takes to have one more here', 'gets: to have one more here'], f.gets],
+        [['full: the same, and the ship hours', 'full: with ship hours'], f.full],
+        [good.bid ? ['brings: what a buyer pays here', 'brings: a buyer pays'] : ['brings: what others paid, less a fifth', 'brings: paid, less a fifth'], f.brings],
+      ]
+      const base = p.row(3), end = X(f.brings), cut = X(f.offer), foot = base + p.high + 12, marks = [0, f.gets, f.full, good.most]
+      const spot = zones.map((_, i) => [X(marks[i]), X(marks[i + 1])])
       return {
-        h: p.end,
+        h: foot + (p.tight ? 48 : 56),
         body: [
-          p.rows.map(row => ruler(row, p, { asked: row === here && !v.now.sum, empty: s.sum > row.i && row !== here })),
-          G.range(units).map(k => G.group(water(G.mix(seat(from, k), seat(to, k), s.go), p), { k: `unit-${k}` })),
+          [f.gets, f.full].map((value, i) => G.range(4 - i - 1, i + 1).map(row => G.rule(X(value), row === i + 1 ? p.row(row) : p.row(row) - 6, X(value), row === 3 ? foot + 8 : p.row(row) + p.high + (p.tight ? 5 : 10), { tone: 'ink', size: 2, dash: '4 4' }))),
+          heads.map(([words, value], i) => [
+            G.text(p.left, p.row(i) - 10, words, { size: p.size, weight: 700, room: v.w - 90 }),
+            G.text(v.w - 2, p.row(i) - 10, cr(G.snap(value, 1)), { size: p.size + 2, weight: 800, at: 'end' }),
+          ]),
+          bar(good.books, p.row(0), X, p, { fill: 'soft' }), bar(good.gets, p.row(1), X, p), bar(good.full, p.row(2), X, p),
+          G.box(p.left, base, Math.max(1, end - p.left), p.high, { r: 3, fill: f.zone ? 'build' : 'short' }),
+          !good.bid && G.box(end + 1, base + 1, Math.max(1, cut - end - 2), p.high - 2, { fill: 'none', line: 'soft', dash: '4 4' }),
+          spot.map(([from, to], i) => [
+            G.box(from + 1, foot, to - from - 2, 8, { fill: i === f.zone ? 'ink' : 'rule' }),
+            i === f.zone && G.text(G.clamp((from + to) / 2, 60, v.w - 60), foot + 30, zones[i].near(f), { size: p.size, weight: 700, at: 'middle', room: 2 * Math.min(G.clamp((from + to) / 2, 60, v.w - 60), v.w - G.clamp((from + to) / 2, 60, v.w - 60)) }),
+          ]),
+          G.knob(cut, base + p.high / 2, { r: p.tight ? 15 : 18, grab: 'offer', label: good.bid ? 'What Vega bids for one plate' : 'What others paid for one', said: cr(f.offer), now: f.offer / 100, low: 0, high: good.most / 100 }),
         ],
       }
     },
-    tap: { ask: (now, i) => hop(now.ask, Number(i), 0, 700) },
-    press: { add: now => now.sum ? { sum: 0 } : [...hop(now.ask, 0, 0, 500), ...lap(1)] },
-    say: s => s.sum ? `To reach ${cr(total)} the same ten units would have to be in five places at once. Every answer is true on its own page, and none is added to another.` : answers[s.ask].say,
-    sign: s => s.sum
-      ? { state: 'refused', word: 'Refused', figure: cr(total), note: 'The same water, counted five times.' }
-      : { state: 'holds', word: answers[s.ask].place, figure: cr(answers[s.ask].value), note: answers[s.ask].note },
-    controls: s => [{ kind: 'press', name: 'add', label: s.sum ? 'Take the sum back' : 'Add them up' }],
+    grab: { offer: (s, p, _, v) => ({ offer: G.clamp(G.snap((p.x - plan(v).left) / (v.w - plan(v).left - (v.narrow ? 16 : 22)) * facts(s).good.most, 10), 0, facts(s).good.most) }) },
+    nudge: { offer: (s, { by }) => ({ offer: G.clamp(s.offer + by * 10, 0, facts(s).good.most) }) },
+    pick: { good: (_, good) => ({ set: set(good), ms: 0 }) },
+    say: tell,
+    sign: s => {
+      const f = facts(s), { state, word } = zones[f.zone], left = f.brings - [f.gets, f.gets, f.full][f.zone]
+      return { state, word, figure: cr(left, { sign: true }), note: ['What one unit would lose.', 'More than it takes, less than usual.', `For each ${f.good.one}, above what the ship usually makes.`][f.zone] }
+    },
+    controls: [{ kind: 'choice', key: 'good', label: 'What and where', quiet: true, options: goods.map(({ brief }, i) => [i, brief]) }],
     table: () => ({
-      head: ['Question', 'Made of', 'Answer', 'Where it belongs'],
-      rows: answers.map(a => [a.ask, `${a.covers} at ${cr(a.value / a.covers)}`, cr(a.value), a.place]),
+      head: ['One unit', 'In the books', 'gets', 'brings', 'full', 'How full is reached'],
+      rows: goods.map((good, i) => {
+        const f = facts(set(i))
+        return [good.name, cr(f.books), cr(f.gets), cr(f.brings), cr(f.full), good.how]
+      }),
     }),
   })
 }

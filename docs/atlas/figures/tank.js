@@ -21,7 +21,7 @@
   const asked = s => {
     const { tank } = steps[Math.round(s.at)], quote = cr(s.quote)
     return s.quote > each(tank) ? `Today’s price is ${quote}. The tank only knows what was paid, so its water stays at ${cr(tank.basis)}.`
-      : s.quote < each(tank) ? `Even at ${quote} today, water kept for guests stays at what it cost while it is fit to use. Only stock kept for sale is marked down when prices fall.`
+      : s.quote < each(tank) ? `Even at ${quote} today, the water stays at what it cost. A lower price never changes the books, it only shows when you sell.`
       : `Today’s price is ${quote}, which happens to be what this water cost on average. The tank still holds ${cr(tank.basis)}.`
   }
 
@@ -154,7 +154,7 @@
 
   G.figure('tank', {
     claim: 'Water in the tank is worth what it cost',
-    rule: ['300', '400', '103'],
+    rule: ['303', '306', '103.2'],
     state: stand(2),
     draw(s, v) {
       const at = place(v), near = close(at, v), step = Math.round(s.at), main = 1 - phase(s.at, 3, 3.3)

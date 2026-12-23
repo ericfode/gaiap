@@ -161,7 +161,7 @@
 
   G.figure('twins', {
     claim: 'Two different stories can look the same from outside',
-    rule: ['904'],
+    rule: ['904', '1102'],
     state: { pair: 0, hidden: pairs.map(({ hidden }) => hidden.or) },
     draw(s, v) {
       const pair = pairs[v.now.pair], set = plan(pair, v), { either, step } = pair.hidden

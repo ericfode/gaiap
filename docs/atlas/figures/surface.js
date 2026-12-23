@@ -117,7 +117,7 @@
 
   G.figure('surface', {
     claim: 'What can others check without your word?',
-    rule: ['904'],
+    rule: ['904', '1102'],
     state: { you: 0, dug: 3, evidence: 0, look: '' },
     draw(s, v) {
       const set = plan(v), light = set.floor(s.you)

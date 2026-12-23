@@ -217,7 +217,7 @@
 
   G.figure('wheel', {
     claim: 'Four wallets doubled. Only one wheel turns by itself',
-    rule: ['504', '505'],
+    rule: ['504', '502'],
     chip: () => ({ state: 'grown', figure: `+${percent(shares.at(-1))}`, word: 'this week, from trade alone' }),
     state: { step: 0 },
     rest: { step: 2 },

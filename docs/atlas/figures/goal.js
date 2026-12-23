@@ -343,7 +343,7 @@
 
   G.figure('goal', {
     claim: 'The plan buys a Foundry in 3 weeks. It pays back in 28',
-    rule: ['501', '505', '1003'],
+    rule: ['505', '506'],
     chip: () => ({ state: 'funded', figure: count(read().middle[3], 'week'), word: `with the plan, ${read().middle[0]} without it` }),
     state: { step: 0, close: 1, move: 1 },
     rest: { step: 3 },

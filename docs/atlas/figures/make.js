@@ -241,7 +241,7 @@
 
   G.figure('make', {
     claim: 'We make pipes at a loss, and the plate hides it',
-    rule: ['400', '503'],
+    rule: ['406', '403'],
     state: { step: 0, price: today },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2200),

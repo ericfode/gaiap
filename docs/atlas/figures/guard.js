@@ -126,7 +126,7 @@
 
   G.figure('job-guard', {
     claim: `Guard cost ${cr(guard.wrecks)}, and only ${whole(ship)} is left to save`,
-    rule: ['400', '1007'],
+    rule: ['707', '1006', '309'],
     state: { step: 0, keep: 0 },
     rest: { step: 2 },
     enter: () => G.walk(0, 2, 2300),

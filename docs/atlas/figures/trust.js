@@ -24,10 +24,10 @@
       { name: 'Two repair bills', brief: 'Repairs', icon: 'wrench', place: 'wallets', amount: sum(repairs), proof: `Paid by pilots, ${cr(repairs[0])} at Aurora and ${cr(repairs[1])} at the Foundry` },
       { name: 'Vega’s sale, twice', icon: 'book', place: 'treasury', amount: posted('vega', 'Vega', 'Ore'), proof: 'Written down as owed, then on Saturday again as paid. Vega has not paid yet' },
     ],
-    line: Math.round(L.kinds.sales / 100),
+    all: sum(L.jobs, job => job.back + job.out + job.wrecks) + L.unexplained,
   }
 
-  const { places, found, line: percent } = L.trust
+  const { places, found, all } = L.trust, percent = Math.round(all / 100)
   const twice = found.at(-1).amount
   const closing = job => ({
     does: 'Close', thing: job.name, value: job.net, why: 'Lost this week',
@@ -240,17 +240,17 @@
     return [G.rule(x0, y0, x1, y1, { tone: 'ink', size: 2 }), p.tall ? G.text(x0 + (at === 'end' ? 4 : -4), y0 - 6, text, { weight: 700, at }) : G.text(x1 + 6, y1, text, { size: p.size - (p.big ? 1 : 0), weight: 700, mid: true, halo: true })]
   }
   const handle = (p, s, gap) => {
-    const fade = part(s.step, 1.94, 2), knob = p.at(p.knob, gap), [x, y] = p.tall ? [knob[0] + 26, p.knob] : [p.ticks[0], p.ground - 104], still = gap === L.unexplained
+    const fade = part(s.step, 1.94, 2), knob = p.at(p.knob, gap), [x, y] = p.tall ? [knob[0] + 26, p.knob] : [p.ticks[0], p.ground - 56], still = gap === L.unexplained
     return fade > 0 && !G.bare && G.group([
       G.rule(...p.at(p.far, gap), ...knob, { tone: 'ink', size: 2 }),
-      mark(p, percent, '1% of sales', 'start'),
+      mark(p, percent, '1%', 'start'),
       still ? G.text(x, y, p.tall ? 'What if more were missing?' : 'What if more\nwere missing?', { mid: true, tone: 'soft' }) : mark(p, L.unexplained, 'today', 'end'),
       G.knob(...knob, { r: p.tall ? 16 : 18, way: p.tall ? 'h' : 'v', grab: 'gap', label: 'Missing money', said: whole(gap), now: Math.round(gap / 100), low: least / 100, high: most / 100 }),
     ], { fade, k: 'handle' })
   }
 
   const whole = money => cr(G.snap(money, 100))
-  const share = gap => `${(gap / L.kinds.sales * 100).toFixed(1).replace('.0', '')}% of sales`
+  const share = gap => `${(gap / all * 100).toFixed(1).replace('.0', '')}% of all`
   const total = (p, s, gap) => {
     const size = p.tall ? 40 : p.big ? 56 : 44, said = whole(gap)
     const note = s.step <= 1 ? ['missing on', 'Sunday night'] : s.step < 2 ? ['still', 'missing'] : gap === L.unexplained ? ['left after', 'these receipts'] : [`if ${share(gap)}`, 'were missing']
@@ -262,13 +262,13 @@
   const phrase = d => `${d.does.toLowerCase()} ${d.thing}`, tally = n => G.count(n, 'decision').replace(num(n), word(n))
   const pale = 'Pale bars are projected.', limit = Math.floor(stake(orders.at(-1)) / 100) * 100
   const look = (gap, note) => ({ state: 'unknown', word: 'Look first', figure: `${doubted(gap).length} of ${orders.length}`, note })
-  const stop = gap => ({ state: 'holds', word: 'Stop looking', figure: whole(gap), note: `Note it as unexplained and give all ${word(G.orders.length)} orders.` })
+  const stop = gap => ({ state: 'holds', word: 'Stop looking', figure: whole(gap), note: `Only ${(L.unexplained / all * 100).toFixed(2)}% of all that moved. Give all ${word(G.orders.length)} orders.` })
   const verdict = gap => doubted(gap).length ? look(gap, `The smallest decision is about ${cr(limit)}. Look until less is missing.`) : stop(gap)
   const tried = gap => {
     const first = doubted(gap).toReversed().map(phrase), n = first.length, some = G.list(n > 2 ? [...first.slice(0, 2), `${word(n - 2)} more`] : first)
     if (gap === L.unexplained) return `${G.capital(word(found.length))} receipts explain ${whole(start - gap)}. Vega’s sale was written down twice, so its gain was a loss.`
     if (!n) return `If ${whole(gap)} were missing, every decision would still stand.`
-    return `${gap === percent ? '1% of sales sounds small, but' : `At ${whole(gap)},`} ${tally(n)} could turn: ${some}.`
+    return `${gap === percent ? 'At 1% of all that moved the books still count as sound, but' : `At ${whole(gap)},`} ${tally(n)} could turn: ${some}.`
   }
   const counted = sum(places, place => place.count), books = counted + start
   const scenes = [
@@ -296,7 +296,7 @@
       ['Sunday night', cr(books), cr(counted), cr(start), `${Math.round(start / books * 100)}% of the cash and goods in the books. ${inDoubt(start)}`],
       ...found.map(find => [find.name, find.landed ? '' : cr(-find.amount), find.landed ? cr(find.amount, { sign: true }) : '', cr(-find.amount), find.proof]),
       ['Monday 08:00', cr(books - mended), cr(counted + landed), cr(L.unexplained), `Nobody can explain it. ${inDoubt(L.unexplained)}`],
-      ['1% of sales', '', '', cr(percent), `Sales were ${cr(L.kinds.sales)}. ${inDoubt(percent)}`],
+      ['1% of all that moved', '', '', cr(percent), `${cr(all)} came in or went out. ${inDoubt(percent)}`],
       ['A decision could turn at', '', '', '', ''],
       ...orders.map(d => [G.capital(phrase(d)), '', '', cr(stake(d)), d.why]),
     ],
@@ -304,7 +304,7 @@
 
   G.figure('trust', {
     claim: `${whole(L.unexplained)} is missing, too little to change any order`,
-    rule: ['801', '203'],
+    rule: ['805', '203'],
     chip: () => ({ state: 'holds', figure: whole(L.unexplained), word: 'missing, safe to act anyway' }),
     state: { step: 0, gap: L.unexplained },
     rest: { step: 2 },
