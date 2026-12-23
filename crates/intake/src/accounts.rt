@@ -100,13 +100,12 @@ fn rule(parts: &[&'static str]) -> Rule {
         if word == parts[1] { kind = own; }
     }
     let tail = |at: usize| if at < parts.len() { parts[at] } else { "" };
-    let cause = matches!(kind, Kind::Cause | Kind::Guest);
     Rule {
         pattern: parts[0].split(':').collect(),
         kind,
-        name: if cause { "" } else { tail(2) },
-        came: if cause { tail(2) } else { "" },
-        gone: if cause { tail(3) } else { "" },
+        name: if matches!(kind, Kind::Cause | Kind::Guest) { "" } else { tail(2) },
+        came: tail(2),
+        gone: tail(3),
         cases: Vec::new(),
     }
 }
