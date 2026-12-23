@@ -50,6 +50,7 @@ MUTANTS = (
     ("a claim on a ship is as old as its trip", "open", ' && !word.starts_with("busy")', ""),
     ("what came back is still a start", "trace", "trail.starts.into_iter().filter(|row| row.1 != 0)", "trail.starts.into_iter()"),
     ("a goal of nothing is reached without a record", "verdict", "all(|row| row.told && ", "all(|row| "),
+    ("what was brought is of the step that the program took last", "labels", "batch.rank = batch.rank.max(step.rank);", "batch.rank = step.rank;"),
     ("goods that landed before the period are a deal", "findings", " && scope.inside(batch.rank)", ""),
     ("an explanation and a new gap that go the same way are one", "scope", "position(|m| m.clears.is_none() && ", "position(|m| "),
     ("every finding asks the same", "findings", "ASKS.iter().find(|row| row.0 == kind)", "ASKS.iter().next()"),

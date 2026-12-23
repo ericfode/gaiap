@@ -937,6 +937,9 @@ class Findings(Case):
         half = lambda hour, job, lot, units: (hour, f"purpose={job} lot={lot} place=aurora", f"cr {10 * units} {CASH} > asset:stock item=ore lot=-", f"item:ore {units} in:mined > held:free lot=-")
         self.assertEqual([row[:5] for row in self.found(half(30, "a", "run-1", 4), half(31, "b", "run-2", 10), half(32, "a", "run-1", 6), *((2, f"purpose={job} lot={lot}", *begun(lot)) for job, lot in (("a", "run-1"), ("b", "run-2"))),
             quotes=[("ore", "aurora", "ask", 7, 10, 33)])], [("cheaper-source", 30, "cr", 31, "job=b item=ore place=aurora")])
+        lands, run = "held:free place=aurora lot=-", "purpose=a lot=run-1"
+        at_once = (20, run, "item:ore 10 in:mined > held:transit"), (30, run, "cr 100 asset:wip:fuel > asset:stock item=ore place=aurora lot=-", f"item:ore 6 held:transit > {lands}"), (30, run, f"item:ore 4 held:transit > {lands}"), (30, run, f"cr 100 {CASH} > asset:wip:fuel")
+        self.assertEqual(self.found(*at_once, quotes=[("ore", "aurora", "ask", 7, 4, 40)]), [("cheaper-source", 12, "cr", 30, "job=a item=ore place=aurora", [], ["e3"])])
         ended = (3, "purpose=a lot=run-1", *begun("run-1")), (5, "purpose=a lot=run-1", *done("run-1")), trip
         self.assertEqual([len(self.found(*ended, start=start, quotes=[("ore", "aurora", "ask", 7, 4, 40)])) for start in (4, 5)], [1, 0])
         self.assertEqual([[row[0] for row in self.found(trip, (40, "purpose=a lot=run-1", paid(1, "fee")), start=start, stop=99, quotes=[("ore", "aurora", "ask", 7, 4, 40)])] for start in (29, 30)], [["cheaper-source"], ["still-stock"]])
