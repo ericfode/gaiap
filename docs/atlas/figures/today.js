@@ -248,7 +248,7 @@
 
   G.figure('today', {
     claim: 'One dry tank holds up two jobs that pay',
-    rule: ['1007', '1005', '504'],
+    rule: ['318', '403'],
     state: { step: 0, fuel: T.fetched, all: 0 },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2200),

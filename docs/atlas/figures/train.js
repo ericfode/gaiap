@@ -13,10 +13,10 @@
     if (restore.verdict === 'unknown') return s.counted
       ? { state: 'unknown', word: 'Unknown', note: 'The list of sellers is incomplete.', say: `Only ${G.word(s.onSale)} are on the list, and nobody has checked every seller. The rule is to say so and leave the answer open.` }
       : { state: 'unknown', word: 'Unknown', note: 'The tank has no reliable count.', say: 'Nobody knows how much water was used, so nobody can say what restoring it costs. A missing count is never read as zero.' }
-    if (restore.verdict === 'physicallyShort') return { state: 'short', word: 'Physically short', figure: `${needed - s.onSale} unit`, note: 'More cash would not help.', say: `Every seller has been checked and only ${G.word(s.onSale)} units exist. Four are needed. The station is one short at any price.` }
-    if (restore.verdict === 'drawsCapital') return { state: 'draws', word: 'Draws on capital', figure: cr(restore.margin), note: `${cr(-restore.margin)} must come from savings.`, say: `Four more units cost ${cr(cost)}. The takings were ${cr(takings)}. The station can restock, but only by spending ${cr(-restore.margin)} of its savings.` }
-    if (incrementFunded) return { state: 'funded', word: 'Growth funded', figure: cr(expand.margin, { sign: true }), note: 'Four restocked, a fifth paid for.', say: `Four cost ${cr(cost)} and a fifth costs ${cr(s.price)}. The same takings pay for all five${expand.margin ? ` and leave ${cr(expand.margin)}` : ' exactly'}. Report growth only after the fifth guest is served.` }
-    return { state: 'holds', word: 'Self-maintaining', figure: cr(restore.margin, { sign: restore.margin > 0 }), note: restore.margin ? 'Restocked, with a little left.' : 'Restocked, with nothing left.', say: restore.margin
+    if (restore.verdict === 'physicallyShort') return { state: 'short', word: 'Goods are missing', figure: `${needed - s.onSale} unit`, note: 'More cash would not help.', say: `Every seller has been checked and only ${G.word(s.onSale)} units exist. Four are needed. The station is one short at any price.` }
+    if (restore.verdict === 'drawsCapital') return { state: 'draws', word: 'Runs down', figure: cr(restore.margin), note: `${cr(-restore.margin)} must come from savings.`, say: `Four more units cost ${cr(cost)}. The takings were ${cr(takings)}. The station can restock, but only by spending ${cr(-restore.margin)} of its savings.` }
+    if (incrementFunded) return { state: 'funded', word: 'Pays for one more', figure: cr(expand.margin, { sign: true }), note: 'Four restocked, a fifth paid for.', say: `Four cost ${cr(cost)} and a fifth costs ${cr(s.price)}. The same takings pay for all five${expand.margin ? ` and leave ${cr(expand.margin)}` : ' exactly'}. Report growth only after the fifth guest is served.` }
+    return { state: 'holds', word: 'Can do it again', figure: cr(restore.margin, { sign: restore.margin > 0 }), note: restore.margin ? 'Restocked, with a little left.' : 'Restocked, with nothing left.', say: restore.margin
       ? `Four more units cost ${cr(cost)}, so ${cr(restore.margin)} is left over. A fifth unit costs ${cr(s.price)}, which is more than that.`
       : `Four more units cost exactly what came in. The station can stand still, and that is all it can do.` }
   }
@@ -44,7 +44,7 @@
 
   G.figure('train', {
     claim: 'The station earned 12 credits. Can it do the same again tomorrow?',
-    rule: ['504', '505'],
+    rule: ['502', '503'],
     state: { price: 1400, onSale: 5, known: true, counted: true, guests: 5 },
     draw(s, v) {
       const top = v.narrow ? 58 : 64

@@ -1,335 +1,308 @@
 globalThis.G ??= {}
 G.rules = {
  "101": {
-  "title": "Boundary",
-  "part": "100",
-  "html": "<p>Name the reporting entity, purpose, reporting period, opening positions and controlling parties. Include controlled resources and obligations. For a consolidated group, document power over relevant operations, exposure to the results and ability to use that power. Eliminate internal balances, flows and margins still in group inventory. Preserve any outside interests. A faction roster, a treaty, an access permission or common automation alone does not settle the question.</p>"
+  "title": "One set of books covers all that works for the faction with its credits or its ships",
+  "at": "100--the-record",
+  "html": "<p>Allies, customers and the private purse of a member are outside</p><p><b>At Lantern:</b> <code>pilot-1</code> flies for Lantern: inside. Vega: outside</p>"
  },
  "102": {
-  "title": "Rights",
-  "part": "100",
-  "html": "<p>Track who benefits, who holds the item, who may act, who bears risk and who owes performance separately. A pilot may manage a treasury, hold another party’s package, and owe a delivery without owning either asset. A station sale requires an inventory of transferred rights. <a href=\"https://spacemolt.com/docs/guides/base-builder\" target=\"_blank\" rel=\"noopener\">Third-party property can stay with its owners</a>.</p>"
+  "title": "Say of each thing who owns it, who holds it and who owes what to whom",
+  "at": "100--the-record",
+  "html": "<p>One line for each link. Cargo that a mission lends you is never your stock</p><p><b>At Lantern:</b> A mission lends a crate of Vega, and <code>pilot-1</code> flies it. Vega owns it, Lantern owes it to Vega, <code>pilot-1</code> owes it to Lantern</p>"
  },
  "103": {
-  "title": "Units",
-  "part": "100",
-  "html": "<p>Keep exact native quantities by item, state and place, and exact credit amounts in centi-cr. Reconcile each independently. Use a stated rounding rule and assign residual units deterministically. Keep tokens, time, actual real-world spend and modeled costs in their own units and schedules. A productivity ratio may connect them. It never creates exchangeable credits.</p>"
- },
- "104": {
-  "title": "Elements",
-  "part": "100",
-  "html": "<p>An asset is a controlled present right to benefit or service. A liability is a present duty to transfer resources or perform. Net assets equal assets less liabilities. Distinguish earnings from owner financing, distributions, nonrecurring grants, windfalls and corrections. Only record a monetary amount when there is a defensible measure. Retain unpriced rights, duties and quantities with an exception and a range when available.</p>"
+  "title": "Every amount moves from one account to another",
+  "at": "100--the-record",
+  "html": "<p>Credits, goods, hours and tokens each balance alone and are never added up</p>"
  },
  "105": {
-  "title": "Source of funds",
-  "part": "100",
-  "html": "<p>Identify who funded each external receipt. Record earned rewards for work, sales to autonomous stations, member financing and newly granted starter capital separately. An organization can earn income on a transaction that simply transfers existing credits across the galaxy. A galaxy-wide report counts such a transfer once as turnover and excludes it from new money. <a href=\"https://spacemolt.com/economy\" target=\"_blank\" rel=\"noopener\">SpaceMolt’s economy report</a> distinguishes circulating funds, transfers and credit creation.</p>"
+  "title": "Every receipt says what it was for",
+  "at": "100--the-record",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits from</th><th scope=\"col\">Are</th><th scope=\"col\">They repeat</th></tr></thead><tbody><tr><th scope=\"row\">Buyers of goods</th><td>Sales</td><td>Yes</td></tr><tr><th scope=\"row\">Missions, freight, fares, repairs, rent</th><td>Services</td><td>Yes</td></tr><tr><th scope=\"row\">Interest on what you lent</th><td>Income of its own line</td><td>Yes</td></tr><tr><th scope=\"row\">Gifts and public support</th><td>Support</td><td>No</td></tr><tr><th scope=\"row\">Starter credits of the game</th><td>Grants</td><td>No</td></tr><tr><th scope=\"row\">Insurance, damages</th><td>Recoveries</td><td>No</td></tr><tr><th scope=\"row\">A ship sold for more than it cost</th><td>Gains</td><td>No</td></tr><tr><th scope=\"row\">Members and owners who pay in</th><td>Paid in, not earned</td><td></td></tr><tr><th scope=\"row\">Lenders</th><td>Borrowed, not earned</td><td></td></tr><tr><th scope=\"row\">Your own purse</th><td>A move, nothing else</td><td></td></tr><tr><th scope=\"row\">Nobody knows whom</th><td>Unexplained</td><td></td></tr></tbody></table></div>"
  },
  "201": {
-  "title": "Evidence",
-  "part": "200",
-  "html": "<p>Give each economic event one stable identity within its source and epoch. Link all applicable receipts, orders, jobs, counterparties and observations. A request shows intent. Acceptance can restrict assets or create commitments. A fill, performed service, delivery or loss can change rights. Settlement extinguishes a claim. Each consequence is recorded once even when several observations confirm it. Evidence of quantity alone does not prove price, ownership or cause.</p>"
+  "title": "Every entry names its receipt, and one event is booked once",
+  "at": "200--evidence-and-time",
+  "html": "<p>Asking proves nothing. A command without an answer keeps its amount set aside as <code>unresolved</code>, until a record or a count settles it</p><p><b>For example:</b> 40 cr for 20 ore, and the connection breaks: no ore, no loss, 40 set aside</p>"
  },
  "202": {
-  "title": "Time",
-  "part": "200",
-  "html": "<p>Record the effective tick or best interval, observation time and time admitted to the books. Define the close by both economic cutoff and evidence cutoff. State clock, game version, membership, reporting rules, market inputs and data coverage. Do not infer an exact tick from a later observation. For cross-station trades, use the terms and game event that transfer control. Receiver notification time need not match seller notification time.</p>"
+  "title": "An event counts in the period in which it happened",
+  "at": "200--evidence-and-time",
+  "html": "<p>A report says until when it let records in. What enters the books later waits for the next one. If only an interval is known, its end counts</p><p><b>For example:</b> A sale of day 7 that is booked on day 9 is a sale of day 7</p>"
  },
  "203": {
-  "title": "Unexplained differences",
-  "part": "200",
-  "html": "<p>Preserve confirmed amounts. Use separate temporary clearing accounts for unidentified receipts and payments, outside classified earnings. Disclose gross open amounts in each direction, period movements, count, oldest age, owner and evidence needed. Show any net residual explicitly in the provisional reconciliation. Match specific evidence first. Use chronological allocation only within an evidenced set of interchangeable events. A later action cannot explain a provably earlier movement.</p>"
+  "title": "What nobody can explain gets its own line, found and missing apart, until a record explains it",
+  "at": "200--evidence-and-time",
+  "html": "<p>The entry that explains it has the time of the movement and is only written later. Age runs from the movement, else from the count that found it. A record that fits better opens a match again. What stays missing becomes shrinkage on the day you give up</p><p><b>For example:</b> On day 5 a count finds 62 cr too much. On day 6 a sale of day 2 turns up: it is a sale of day 2, and the line closes</p>"
  },
  "204": {
-  "title": "Corrections",
-  "part": "200",
-  "html": "<p>Preserve each issued report. Correct a material error with linked reversal or delta entries, original economic period, new knowledge date and revised comparatives. Record changes in estimates prospectively. Apply policy changes under their published transition rules. Replaying the same evidence and policy produces the same outcome. Reinterpreting an event as having no financial effect must reverse all prior effects.</p>"
+  "title": "Never change an entry. Add a correction that names it",
+  "at": "200--evidence-and-time",
+  "html": "<p>A report that was issued stays as it was</p><p><b>For example:</b> A fee was 2.00 and not 3.00: 1.00 goes back</p>"
  },
- "300": {
-  "title": "Earnings, capital and custody",
-  "part": "300",
-  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Event</th><th scope=\"col\">Treatment under this draft</th></tr></thead><tbody><tr><th scope=\"row\">External sale or service</th><td>Identify the promise, consideration and beneficiary. Allocate a bundle on a documented basis. Recognize revenue as control passes or verified performance accrues. Record cash or a supportable claim. Release the related cost once. Report an agent’s fee separately from the principal’s proceeds.</td></tr><tr><th scope=\"row\">Listing, partial fill or cancellation</th><td>Move owned resources to restricted status when escrow is funded. Recognize only filled units. Return residual escrow on cancellation. Keep incurred fees. <a href=\"https://spacemolt.com/docs/guides/arbitrage\" target=\"_blank\" rel=\"noopener\">Resting orders can settle while the operator is offline</a>.</td></tr><tr><th scope=\"row\">Purchase, mining or fabrication</th><td>Carry bought inputs at acquisition cost including necessary inbound costs. Assign evidenced fuel, labor and normal production overhead to output, including mined goods. Use specific identification for distinct assets and moving weighted average for fungible pools. Transfer the same basis between locations. Disclose missing costs.</td></tr><tr><th scope=\"row\">Work in progress</th><td>Keep refundable job inputs restricted until used. Move consumed inputs and earned conversion costs into the job. Transfer cost to confirmed output. Reconcile each recipe’s inputs, output, by-products, returns and losses. Expense abnormal waste. A forecast completion never creates finished stock.</td></tr><tr><th scope=\"row\">Sale stock, operating reserves</th><td>For goods held for sale, use the lower of cost and supportable ordinary net selling proceeds after completion, transport and selling costs. For supplies held for use, carry cost while service potential remains, expense at use and write down proven impairment. Document purpose before reclassification. A higher emergency quote earns nothing.</td></tr><tr><th scope=\"row\">Ships, stations and facilities</th><td>Track each asset through construction, commissioning, improvement, loss or disposal. Capitalize attributable cost. Expense routine maintenance. Allocate finite service cost by supported useful life or output, review impairment and retire unrecovered basis on disposal. Disclose uncertainty for indeterminate lives. Keep salvage estimates separate from actual recoveries.</td></tr><tr><th scope=\"row\">Freight and insurance</th><td>A carrier records cargo in custody and its own performance exposure. The shipper tracks the goods or rights it retains. Separate refundable funds, earned freight, consumed coverage, actual loss, assessed default debt and established recoveries. A possible payout cannot cancel an incurred loss.</td></tr><tr><th scope=\"row\">Loans, deposits and guarantees</th><td>Record principal as a claim for the lender and a duty for the borrower. Accrue earned interest, estimate uncollectible amounts and disclose collateral and maturities. Customer deposits repayable on demand are liabilities. Distinguish a binding probable, measurable loss from maximum contingent exposure.</td></tr><tr><th scope=\"row\">Tax, gifts and treasury</th><td>Reconcile taxable results to book results by jurisdiction. Recognize the assessed or estimable obligation as incurred. Carry prepayments separately until applied or refunded. Distinguish member contributions, refundable advances, gifts and actual operating revenue by terms. <a href=\"https://spacemolt.com/docs/guides/factions\" target=\"_blank\" rel=\"noopener\">SpaceMolt faction taxes</a> have their own deductions and prepayment rules.</td></tr><tr><th scope=\"row\">Access, alliances and discoveries</th><td>Disclose material rights, termination conditions and dependencies. Capitalize only identifiable controlled rights with supported cost and continued benefit. Report scouting coverage, access or reputation operationally when those tests fail.</td></tr></tbody></table></div>"
+ "302": {
+  "title": "An order only sets credits or goods aside. What is filled is bought or sold",
+  "at": "300--what-things-cost",
+  "html": "<p>Credits paid ahead are a debt until you deliver</p><p><b>At Lantern:</b> An order for 100 ore sets 200 aside. 60 come: 120 of ore. You cancel: 80 are free again</p>"
  },
- "400": {
-  "title": "What a resource is worth",
-  "part": "400",
-  "html": "<p>For a material position show the measures relevant to its use. Never add alternative valuations of the same units. Identify the source, age, quantity covered, location, restrictions and uncertainty for each amount.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Question</th><th scope=\"col\">Measure</th><th scope=\"col\">Where it belongs</th></tr></thead><tbody><tr><th scope=\"row\">What investment remains?</th><td>Carrying amount under §300</td><td>Balance sheet and cost released on use or sale</td></tr><tr><th scope=\"row\">What can it normally recover?</th><td>Estimated ordinary selling proceeds less remaining costs</td><td>Inventory impairment assessment</td></tr><tr><th scope=\"row\">What can we turn into cash by the deadline?</th><td>Reachable external demand, net of actual execution costs</td><td>Liquidity schedule, with unmatched units shown</td></tr><tr><th scope=\"row\">What would it take to restore the service?</th><td>Feasible delivered purchases, internal production or substitution at required places and times</td><td>Replacement and growth schedule</td></tr><tr><th scope=\"row\">Where is the next unit most useful?</th><td>Marginal contribution to a stated objective, with and without the unit</td><td>Management analysis, with assumptions</td></tr></tbody></table></div>"
+ "303": {
+  "title": "Like goods on one shelf share one average cost",
+  "at": "300--what-things-cost",
+  "html": "<p><b>At Lantern:</b> 200 ore mined at 1.00 and 200 bought at 2.00: any 100 of them cost 150</p>"
+ },
+ "304": {
+  "title": "All the goods of one trip share its cost",
+  "at": "300--what-things-cost",
+  "html": "<p>By what they bring, else by units. A trip that lands nothing is a cost of its job</p><p><b>At Lantern:</b> 20 cr of fuel for 20 ore: 1.00 each</p>"
+ },
+ "305": {
+  "title": "What goes into a job comes out as the cost of its product",
+  "at": "300--what-things-cost",
+  "html": "<p>Waste that the recipe always makes belongs to it, more than that is a loss. A by-product takes its share by what it brings</p><p><b>At Lantern:</b> 200 ore and a fee of 100: 100 plates at 3.00</p>"
+ },
+ "306": {
+  "title": "Stock keeps its cost, whatever the market says",
+  "at": "300--what-things-cost",
+  "html": "<p>Fuel is stock until it burns, then it belongs to the trip. If goods are worth less for good, write them down: a dated decision, never taken back. A price that recovers shows at the sale</p><p><b>At Lantern:</b> Ore asks rise to 2.40: nothing is earned. The ore still costs 1.00</p>"
+ },
+ "307": {
+  "title": "A ship, module or station keeps its cost until it is sold, lost or written down. Nothing wears",
+  "at": "300--what-things-cost",
+  "html": "<p>Repairs are costs of the period. A module moves from stock to the ship at its cost, and back</p><p><b>At Lantern:</b> A hauler of 700 stands at 700 after a year</p>"
+ },
+ "308": {
+  "title": "Goods on the way are yours until the deal says otherwise",
+  "at": "300--what-things-cost",
+  "html": "<p>And the trip joins their cost. Lost on the way: the owner books the loss, the carrier a debt for what was agreed</p><p><b>At Lantern:</b> 100 plates of 300 cr and 200 of fuel: 5.00 each at Aurora</p>"
+ },
+ "309": {
+  "title": "A loss counts in full on the day, with its cause. Help gets its own line",
+  "at": "300--what-things-cost",
+  "html": "<p>When it is paid. Lost goods that come back cost the trip that brings them</p><p><b>At Lantern:</b> A hauler of 700 with 10 plates is shot down: a loss of 730. Insurance pays 500: recoveries 500</p>"
+ },
+ "310": {
+  "title": "What must go back is not earned, what you lent is not spent",
+  "at": "300--what-things-cost",
+  "html": "<p>Until it is clear that it will not return. Only interest is income or cost. Deposits are debts</p><p><b>At Lantern:</b> You borrow 700 and pay back 735: a cost of 35</p>"
+ },
+ "311": {
+  "title": "Tax belongs to the period that caused it",
+  "at": "300--what-things-cost",
+  "html": "<p>On a line of its own. Tax on what you buy is part of its price</p><p><b>At Lantern:</b> 12 for week 1, paid in week 2, is a cost of week 1</p>"
+ },
+ "312": {
+  "title": "What owners and members put in is paid in, never earned. What others give is support, and does not repeat",
+  "at": "300--what-things-cost",
+  "html": "<p>What you give away leaves at its cost</p><p><b>At Lantern:</b> 100 from <code>pilot-1</code>: paid in. 100 from Kestrel: support</p>"
+ },
+ "317": {
+  "title": "What moves between your own purses, shelves and ships earns nothing",
+  "at": "300--what-things-cost",
+  "html": "<p>Sales to allies are real sales, and a note says how much they bring</p><p><b>At Lantern:</b> <code>pilot-2</code> hands 10 plates to <code>pilot-1</code>: no sale</p>"
+ },
+ "318": {
+  "title": "What stands still is listed, with its age and its worth, until it moves or you give it up",
+  "at": "what-is-idle--stuck",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">On the list</th><th scope=\"col\">From</th><th scope=\"col\">Costs you</th></tr></thead><tbody><tr><th scope=\"row\">Ships without a job</th><td>At once</td><td>Their usual: a hauler that waits 8 hours, 60 cr</td></tr><tr><th scope=\"row\">Commands without an answer</th><td>At once</td><td>What is set aside for them</td></tr><tr><th scope=\"row\">Credits in orders that do not fill</th><td>After a day</td><td>Those credits, for as long</td></tr><tr><th scope=\"row\">Jobs that do not end</th><td>After twice their usual time, or a week</td><td>What is in them</td></tr><tr><th scope=\"row\">Goods that nobody uses and somebody buys</th><td>After a week</td><td>What they would bring</td></tr><tr><th scope=\"row\">Claims</th><td>On their date</td><td>The claim</td></tr></tbody></table></div><p><b>Do:</b> Take the largest first.</p>"
  },
  "401": {
-  "title": "Shared constraints",
-  "part": "400",
-  "html": "<p>Respect the available capacity of each bid, ask, pilot, ship, production slot and unit of inventory across simultaneous uses. Across all sites, the quantity assigned to one bid cannot exceed its executable depth. Exclude self-trades. Deduct fees and route costs. Show unmatched quantities, staleness and model estimates apart from executable amounts. An empty order book says little about the usefulness of oxygen.</p>"
+  "title": "Nothing serves two uses at a time: no credit, good, ship or bid",
+  "at": "what-should-i-do-next--levers",
+  "html": "<p>Both levers need the same 100 plates of Vega's bid, so they name each other, and a plan takes one. If several places want one bid, the order of the plan decides, else they share it by quantity.</p><p><b>Do:</b> Start at the top, as far as ships and credits reach. What comes back with the next sale may come from the reserve. It is there for that.</p>"
  },
  "402": {
-  "title": "Stocks and flows",
-  "part": "400",
-  "html": "<p>Compare independently supported opening and closing positions. Explain changes by quantity, location or restriction, price and method. Freeze the opening assumptions for the comparison and declare the order of decomposition. A constant-price comparison is useful when labeled. It cannot reconstruct yesterday’s quote.</p>"
+  "title": "A difference splits into quantity first, then place, then price",
+  "at": "running-a-faction-by-it",
+  "html": "<p>The plan for week 2 was 200 plates at 12.00. If only 180 had been sold, at 11.50:</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Sell plates</th><th scope=\"col\">Plan</th><th scope=\"col\">Actual</th><th scope=\"col\">Difference</th><th scope=\"col\">From quantity</th><th scope=\"col\">From price</th></tr></thead><tbody><tr><th scope=\"row\">Received, cr</th><td>2,400</td><td>2,070</td><td>−330</td><td>−20 × 12.00 = −240</td><td>180 × −0.50 = −90</td></tr></tbody></table></div>"
  },
- "500": {
-  "title": "Statement of Replacement and Growth",
-  "part": "500",
-  "html": "<p>This schedule is required for any material continuing operation. It reconciles completed work with the resources needed to do it again. A project with a planned end reports completion funding and residual obligations instead. Separate observed results, committed resources and forecast scenarios in every column.</p>"
+ "403": {
+  "title": "Goods stand in the books at their cost. Beside it stand estimates, each with its source and never in profit",
+  "at": "what-lies-where-and-what-is-it-worth--stock",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Word</th><th scope=\"col\">Answers</th><th scope=\"col\">Is</th></tr></thead><tbody><tr><th scope=\"row\"><code>gets</code></th><td>What does it take to have these units here again?</td><td>The cheapest chain of open offers and own ways, in credits. Units that nobody can give are <code>short</code></td></tr><tr><th scope=\"row\"><code>brings</code></th><td>What would outsiders pay here, to be careful?</td><td>Open bids, the highest first, each as far as it reaches. Then what outsiders really paid, less 20%, for as many units as they took. The rest at <code>gets</code>, but no higher than the step before</td></tr><tr><th scope=\"row\"><code>usual</code></th><td>What is an hour of this ship worth?</td><td>What ships of its kind made per hour at work, all jobs together (405)</td></tr><tr><th scope=\"row\"><code>full</code></th><td>What does it take, if ship hours count too?</td><td>Like <code>gets</code>, plus the usual for each ship hour, or 0 if that kind of ship loses credits</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Week 1, each</th><th scope=\"col\">Ore at Foundry</th><th scope=\"col\">Plate at Foundry</th><th scope=\"col\">Plate at Aurora</th></tr></thead><tbody><tr><th scope=\"row\"><code>gets</code></th><td>1.00, mined</td><td>3.00, made</td><td>5.00, made and carried</td></tr><tr><th scope=\"row\"><code>brings</code></th><td>80% of 2.00 = 1.60</td><td>80% of 7.00 = 5.60</td><td>12.00, Vega's bid</td></tr><tr><th scope=\"row\"><code>full</code></th><td>2.00, bought</td><td>5.00</td><td>10.00</td></tr></tbody></table></div><p>Mined ore takes 1.00 in fuel, and with its ship hours 2.50. So buy it at 2.00 while your ships have better work. A price that nobody knows stays empty, and what depends on it is <code>unknown</code>.</p><p><b>Do:</b> The page says for how many days each shelf lasts, and since when nothing moved. Order what runs out before the next trip lands. Sell what nobody uses and somebody buys.</p>"
  },
- "501": {
-  "title": "Declare the baseline before scoring it",
-  "part": "500",
-  "html": "<p>State the service or output to maintain, places, deadlines, stock and liquidity floors, usable assets, demand, crew or pilot capacity and one measurable expansion. Report inherited deficits and changes of target. Lowering a safety stock target is a policy change. It earns no supply credit.</p>"
+ "404": {
+  "title": "A bid above full is a better use of a ship than the average one. A ship without work takes any bid above gets",
+  "at": "what-should-i-do-next--levers",
+  "html": "<p>Vega pays 12.00 for plates that take 10.00 with ship hours.</p>"
+ },
+ "405": {
+  "title": "A job earns what it received, less what it cost and lost. Goods it hands to another job are priced beside the books, at what the taker would have paid outside",
+  "at": "which-jobs-earn--jobs",
+  "html": "<p>Without such a price they count at what they bring, else at cost, and the page says which. One job gains what the other pays, so the sum stays the faction's result.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Week 1</th><th scope=\"col\">In the books</th><th scope=\"col\">Handed over</th><th scope=\"col\">Together</th><th scope=\"col\">Ship hours</th><th scope=\"col\">Per hour</th><th scope=\"col\">Above usual</th></tr></thead><tbody><tr><th scope=\"row\">Bring ore</th><td>0</td><td>+200</td><td>200</td><td>40</td><td>5.00</td><td>−100</td></tr><tr><th scope=\"row\">Make plates</th><td>0</td><td>+100</td><td>100</td><td></td><td></td><td></td></tr><tr><th scope=\"row\">Sell plates</th><td>700</td><td>−300</td><td>400</td><td>40</td><td>10.00</td><td>+100</td></tr><tr><th scope=\"row\"><b>Lantern</b></th><td><b>700</b></td><td><b>0</b></td><td><b>700</b></td><td><b>80</b></td><td></td><td><b>0</b></td></tr></tbody></table></div><p>In the books only the last job earns, because only it meets a buyer. With ore at 2.00 and plates at 6.00 you see who did the work.</p><p><b>Usual</b> is what a kind of ship made per hour at work in the period, all jobs together: (200 + 400) ÷ 80 = 7.50. Above usual is the result less usual × hours.</p><p>Bringing ore makes 200 and still costs you 100, because 40 usual hours make 300.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">The page says</th><th scope=\"col\">When</th><th scope=\"col\">Do</th></tr></thead><tbody><tr><th scope=\"row\"><code>earns</code></th><td>More came of it than went into it</td><td>Above usual: more of it, as long as somebody buys. Below usual: send its ships elsewhere</td></tr><tr><th scope=\"row\"><code>serves</code></th><td>It is there for a goal, such as a guard</td><td>Look at the goal, and at what each unit of it cost (1006)</td></tr><tr><th scope=\"row\"><code>costs</code></th><td>More went into it than came of it</td><td>Look at its trips, one by one. Change it or stop it</td></tr><tr><th scope=\"row\"><code>unfinished</code></th><td>It runs, and nothing has come of it yet</td><td>Wait until its date</td></tr></tbody></table></div>"
+ },
+ "406": {
+  "title": "Crafting adds what the product brings, less what its parts would have brought, less the fees",
+  "at": "do-we-craft-at-a-loss--crafts",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">100 plates</th><th scope=\"col\">Week 1</th><th scope=\"col\">If ore brought 2.40</th></tr></thead><tbody><tr><th scope=\"row\">The plates bring, at 5.60</th><td>560</td><td>560</td></tr><tr><th scope=\"row\">Their 200 ore would have brought</th><td>−320</td><td>−480</td></tr><tr><th scope=\"row\">Fee of the smelter</th><td>−100</td><td>−100</td></tr><tr><th scope=\"row\"><b>Crafting adds</b></th><td><b>+140</b></td><td><b>−20</b></td></tr></tbody></table></div><p><code>saves</code> answers another question, make or buy: 100 plates cost 600 to buy and 300 to make.</p><p><b>Do:</b> Below zero, sell the parts as they are. Above zero, make as many as buyers take. For your own use, look at <code>saves</code>. The books show no profit at making. It comes with the sale (301).</p>"
+ },
+ "407": {
+  "title": "A lever says what it adds, what it needs once and what ends it",
+  "at": "what-should-i-do-next--levers",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Lever</th><th scope=\"col\">You</th><th scope=\"col\">It adds</th></tr></thead><tbody><tr><th scope=\"row\"><code>open</code></th><td>Serve a buyer whom nobody serves yet</td><td>(bid − <code>gets</code>) × units, each turn</td></tr><tr><th scope=\"row\"><code>move</code></th><td>Send ships from the job furthest below usual to an opening</td><td>The opening less what the old job loses, each turn</td></tr><tr><th scope=\"row\"><code>stop</code></th><td>End a job or a recipe that costs more than it brings</td><td>Only what really vanishes with it, each turn</td></tr><tr><th scope=\"row\"><code>make</code>, <code>buy</code></th><td>Make what you buy, or buy what you make</td><td>The difference of the two prices × units, each turn</td></tr><tr><th scope=\"row\"><code>sell</code></th><td>Sell stock that nobody uses</td><td>What it brings, once</td></tr><tr><th scope=\"row\"><code>collect</code></th><td>Ask for a claim that is late</td><td>The claim, once</td></tr><tr><th scope=\"row\"><code>free</code></th><td>Cancel an order that does not fill</td><td>Its credits, once</td></tr></tbody></table></div><p>After week 1 Vega still wants 100 plates a week:</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Lever</th><th scope=\"col\">Adds a week</th><th scope=\"col\">Needs once</th><th scope=\"col\">Ends</th></tr></thead><tbody><tr><th scope=\"row\"><code>open</code>: the new hauler carries plates from bought ore</th><td>(12.00 − 7.00) × 100 = +500</td><td>Ore 400 + fee 100 + fuel 200 = 700, until the plates are sold</td><td>When Vega has 200 a week</td></tr><tr><th scope=\"row\"><code>move</code>: the hauler that mines carries them instead</th><td>500 − 200 = +300</td><td>The same 700, and 200 for ore that nobody mines now</td><td>The same</td></tr></tbody></table></div><p>For these plates <code>gets</code> is 7.00 and not 5.00: the hauler that mines has no more trips, so their ore is bought.</p>"
  },
  "502": {
-  "title": "Reconcile physical stock",
-  "part": "500",
-  "html": "<p>For each item, location and custody state, roll opening quantity forward through receipts, production, transfers, consumption, sales and losses. Compare to an independent count. Show the signed unexplained difference. Net internal transfers to zero across locations while retaining goods in transit. Track scheduled versus observed consumption. A shutdown can make expenses fall while service deteriorates.</p>"
+  "title": "Left over is what you may take out and still do the same again",
+  "at": "does-it-grow-by-itself--wheel",
+  "html": "<p>It is received for finished work − paid for running it ± stock above or below the start − what it takes to replace ships and stations that were lost. What does not repeat stands apart.</p>"
  },
  "503": {
-  "title": "Price a feasible plan",
-  "part": "500",
-  "html": "<p>Restore required inputs and productive capacity in time, including normal wear, repairs, route fuel, taxes, fees, job lead times and unavoidable commitments. Include the resources consumed by making replacements themselves. Count only usable stock and accessible sources. A proposed chain that depends on its own future output needs a feasible starting supply. Make and buy belong in the same comparison. A domestic refinery with no available power cannot supply tomorrow’s fuel.</p>"
+  "title": "Stock counts at gets: what it takes to have those units again",
+  "at": "does-it-grow-by-itself--wheel",
+  "html": "<p>Units that nobody can give before the next turn count at what they brought, so selling old stock adds nothing.</p><p>That is why a profit is not enough. A small station receives 52 cr and uses 4 water that had cost 10.00 each. Its books show a profit of 52 − 40 = 12:</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Water now takes</th><th scope=\"col\">Left over</th><th scope=\"col\">The station</th></tr></thead><tbody><tr><th scope=\"row\">10.00</th><td>52 − 40 = 12</td><td>can spare 12</td></tr><tr><th scope=\"row\">14.00</th><td>52 − 56 = −4</td><td><code>runs down</code>, with a profit</td></tr></tbody></table></div>"
  },
  "504": {
-  "title": "Test funding",
-  "part": "500",
-  "html": "<p>Use the same horizon and cash boundary for all components of a plan. Enforce each reserve floor when due. If restoration is physically impossible, report the blocking constraint instead of a numeric surplus.</p><blockquote><b>Cash surplus after replacement</b> = repeatable external operating collections − other recurring cash requirements − cash needed for replacement − mandatory payments and required additions to protected cash.</blockquote><p>Use disjoint components. Include collections only when usable in the period. Show bridge financing and the largest interim cash shortfall. Preserve opening unrestricted capital for the self-funding test. Exclude new contributions, debt proceeds, liquidation of reserves, starter payouts and extraordinary recoveries from repeatable collections. Show recurring outside support in a separate column so a public service can report both funded and self-funded capacity.</p><p>Reconcile accrual earnings to this amount. Adjust for timing of collection and payment, nonrecurring flows, costs already expensed that replacement supersedes, replacement outlays and cash commitments outside earnings. If starting from operating cash flow, adjust only for the remaining difference from actual replenishment. Do not deduct a purchase twice, charge depreciation and its full cash replacement twice, or count an input in both a recipe and the final delivered price. Separate funding for infrequent replacements from actual payments out of those funds.</p>"
+  "title": "Left over + outside money + what does not repeat = put in + paid out + kept",
+  "at": "does-it-grow-by-itself--wheel",
+  "html": "<p>This is exact in every turn. Put in is what you have more: ships, stations, stock. What only replaces a loss is no part of it. Kept is the change of your credits, with what others owe you, less what you owe and what your shelves lack.</p><p>Your own part of what was put in is the smaller of put in and left over. What earlier turns kept may pay the rest. If a loan, a gift or savings from before the first turn paid it, you were pushed.</p>"
  },
  "505": {
-  "title": "Test expansion",
-  "part": "500",
-  "html": "<p>Among feasible plans that preserve the baseline at every required date, find the largest supported increment of repeatable output. Test incremental demand, inputs, mobilization cost, future upkeep and the ability to restore the larger operation. If only one cycle has support, report one funded increment and leave sustained growth unproven. A constructive plan proves at least that much. Only a bound on alternatives proves a maximum.</p><p>In the station example the break-even delivered price is 52 ÷ 4 = <b>13 cr</b>. Funding one more unit from the same receipts requires 52 ÷ 5 = <b>10.40 cr</b> or less, plus delivery capacity for all five. Both thresholds assume a uniform price. For a stepped book, compare the actual cumulative costs of four and five delivered units to 52 cr.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Result</th><th scope=\"col\">Required evidence</th></tr></thead><tbody><tr><th scope=\"row\">Unknown</th><td>A material missing cost, right, count, deadline or capacity could change the verdict. Show the missing evidence or bounds.</td></tr><tr><th scope=\"row\">Physically short</th><td>A documented constraint prevents restoration even with cash. State the item, place, deficit and deadline.</td></tr><tr><th scope=\"row\">Draws on capital</th><td>Restoration is feasible but consumes opening cash, outside support or new financing. Quantify the gap.</td></tr><tr><th scope=\"row\">Self-maintaining</th><td>Repeatable operations restore the baseline on time and preserve cash. Show any surplus separately.</td></tr><tr><th scope=\"row\">Growth funded</th><td>A specified larger service level passes both tests for the stated horizon. Show the limiting constraint and remaining margin.</td></tr><tr><th scope=\"row\">Growth achieved</th><td>Independent subsequent observations show the larger service level actually delivered with reserves and capacity maintained.</td></tr></tbody></table></div><p>Report simultaneous constraints, even when one alone determines the verdict. A plan with missing market coverage is unknown unless the known limits already prove a shortfall.</p>"
+  "title": "More than the turn before = more ship hours at the old pace + better or worse use of them + other prices",
+  "at": "does-it-grow-by-itself--wheel",
+  "html": "<p>This is exact too.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">cr</th><th scope=\"col\">Week 1</th><th scope=\"col\">Week 2</th><th scope=\"col\">Week 3</th><th scope=\"col\">Week 4</th></tr></thead><tbody><tr><th scope=\"row\">Haulers that mine, that carry</th><td>1, 1</td><td>1, 2</td><td>2, 2</td><td>2, 2</td></tr><tr><th scope=\"row\">Received</th><td>1,200</td><td>2,400</td><td>2,400</td><td>2,400</td></tr><tr><th scope=\"row\">Fuel, smelter, bought ore</th><td>−500</td><td>−1,200</td><td>−1,000</td><td>−1,000</td></tr><tr><th scope=\"row\"><b>Left over</b></th><td><b>700</b></td><td><b>1,200</b></td><td><b>1,400</b></td><td><b>1,400</b></td></tr><tr><th scope=\"row\">Put into a hauler</th><td>700</td><td>700</td><td>0</td><td>0</td></tr><tr><th scope=\"row\">Kept</th><td>0</td><td>500</td><td>1,400</td><td>1,400</td></tr><tr><th scope=\"row\">More than the turn before</th><td></td><td>+500</td><td>+200</td><td>0</td></tr><tr><th scope=\"row\">of it more ship hours, at the old pace</th><td></td><td>+350</td><td>+400</td><td>0</td></tr><tr><th scope=\"row\">of it better or worse use</th><td></td><td>+150</td><td>−200</td><td>0</td></tr><tr><th scope=\"row\">What holds it back</th><td><code>ships</code></td><td><code>goods</code></td><td><code>buyers</code></td><td><code>buyers</code></td></tr><tr><th scope=\"row\"><b>Verdict</b></th><td><code>unknown</code></td><td><code>turns</code></td><td><code>turns</code></td><td><code>stands</code></td></tr></tbody></table></div><p>The first new hauler paid for itself in 700 ÷ 500 = 1.4 turns, the second in 700 ÷ 200 = 3.5. This <b>payback</b> is observed at the old prices, never promised. The page lists each addition: since when, its hours, and what the turns had more since then.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Verdict</th><th scope=\"col\">When, the first that fits</th><th scope=\"col\">Do</th></tr></thead><tbody><tr><th scope=\"row\"><code>unknown</code></th><td>The books are <code>unsure</code>, a price is missing, or there is no turn before</td><td>Answer <code>ask</code></td></tr><tr><th scope=\"row\"><code>runs down</code></th><td>Nothing is left over. The next turn needs savings or old stock</td><td>End what costs more than it brings</td></tr><tr><th scope=\"row\"><code>slows</code></th><td>Less is left over than the turn before</td><td>Look at worse use, at leaks and at prices</td></tr><tr><th scope=\"row\"><code>stands</code></th><td>No difference that matters to you</td><td>Remove what holds it back</td></tr><tr><th scope=\"row\"><code>lifted</code></th><td>More is left over, but only through other prices, a loss that did not come again or a service you stopped. Or what you added stands idle</td><td>Keep the credits, buy no ships on it</td></tr><tr><th scope=\"row\"><code>pushed</code></th><td>More at the old prices too, but others or old savings paid for what was put in, and it has not earned that back yet (504)</td><td>Let it earn its price before you add more</td></tr><tr><th scope=\"row\"><code>turns</code></th><td>More at the old prices, and what was put in came from what was left over</td><td>Put what is left over where <code>levers</code> points</td></tr></tbody></table></div>"
  },
- "600": {
-  "title": "What to publish",
-  "part": "600",
-  "html": "<p>One report may be a single page with supporting detail. State the entity, scope, period, evidence cutoff, rule version, reporting unit, status and comparatives once. Include all material lines and mark genuinely inapplicable schedules. Use stable identifiers across reports.</p><ol><li><b>Financial position.</b> Available and restricted funds, receivables net of allowances, supplies, sale stock, work in progress, productive assets, obligations and residual interests.</li><li><b>Performance.</b> External revenue, related cost, operating expenses, impairment, casualties, recoveries, financing costs, tax and net result. Reconcile extraordinary sources separately from the repeatable result.</li><li><b>Cash flows.</b> Operating, investing and financing movements, with restricted funds reconciled and unexplained movement explicit. Internal moves do not fund the group.</li><li><b>Changes in net assets.</b> Opening net assets, contributions, distributions, net result, other specified adjustments and closing balance. Show corrections to opening balances separately.</li><li><b>Replacement and growth.</b> §500 by critical service and binding location, with dated quantities, cash surplus, shortfall and supported expansion.</li><li><b>Notes and exceptions.</b> Boundaries, policy choices, estimates, book-to-tax differences, related parties, open jobs, escrow, commitments, concentration, contingent losses, evidence coverage, disputes and changes since issue.</li></ol><p>An independent pilot can use one transaction log, opening and closing counts, a list of open commitments and the nearest binding supply constraint. A multi-station faction needs the same information by material location plus eliminations. A compact public statement may redact routes, specific sites and counterparties while retaining totals and a reviewable private trail.</p>"
+ "506": {
+  "title": "What holds the wheel back is what is missing first for one more: ships, goods, buyers, credits or places",
+  "at": "does-it-grow-by-itself--wheel",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Missing</th><th scope=\"col\">At Lantern</th><th scope=\"col\">So</th></tr></thead><tbody><tr><th scope=\"row\">Ships</th><td>Week 1: Vega wants 100 plates more, and nobody carries them</td><td>Move a ship, or buy one</td></tr><tr><th scope=\"row\">Goods</th><td>Week 2: half of the ore is bought</td><td>Get them yourself, or cheaper</td></tr><tr><th scope=\"row\">Buyers</th><td>Week 3: Vega has all it wants</td><td>Find another buyer or another product. No ship adds anything</td></tr><tr><th scope=\"row\">Credits</th><td></td><td>Free them, or keep more of what is left over</td></tr><tr><th scope=\"row\">Places</th><td></td><td>Rent or build a berth, a shelf, a machine</td></tr></tbody></table></div><p>Lantern saves for a second smelter, which costs 4,000 today. It has 3,900 − 2,000 = 1,900 after week 3. Without a new buyer the smelter would add nothing.</p>"
  },
- "700": {
-  "title": "Special activities",
-  "part": "700",
-  "html": "<p>Apply a topic when the activity occurs. These are proposed treatments, including for private arrangements where available. They do not assert that every business has a native game interface.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Participant</th><th scope=\"col\">Additional disclosure or test</th></tr></thead><tbody><tr><th scope=\"row\">Merchant or market maker</th><td>Gross fills versus fees, tied-up cash, owned orders, depth by venue and executable exit after haulage.</td></tr><tr><th scope=\"row\">Producer or station</th><td>Actual yield, losses, starvation, service uptime, maintenance backlog, replacement throughput and tenant obligations.</td></tr><tr><th scope=\"row\">Carrier or passenger line</th><td>Freight in custody, payment conditions, penalties, refunds, service supplied and waiting capacity. Separate fares from station receipts.</td></tr><tr><th scope=\"row\">Joint venture or alliance</th><td>Record directly held shares of specific rights and duties, or the interest in a separate venture. Never claim both. Reconcile contributions and distributions. Disclose dependencies on revocable treaty rights.</td></tr><tr><th scope=\"row\">Lender or deposit taker</th><td>Assets pledged, loan aging, collectibility, concentrations and whether due withdrawals can be met under stress. Loans outstanding cannot pay an immediate withdrawal without collection or sale.</td></tr><tr><th scope=\"row\">Insurer or mutual aid pool</th><td>Unearned premiums, claims incurred but unpaid, supported estimates of unreported losses and common exposure to one raid. Test simultaneous claims against accessible funds.</td></tr><tr><th scope=\"row\">Defense or public authority</th><td>Appropriations, restrictions, readiness, replacement lead time, assets lost and service coverage. A prevented loss is an estimate. Do not record it as earned revenue.</td></tr><tr><th scope=\"row\">Agent operator</th><td>Reconcile orders to entity totals, include idle assigned time, show actual and imputed costs separately, and distinguish observed automation gains from modeled savings.</td></tr></tbody></table></div>"
+ "601": {
+  "title": "Position",
+  "at": "the-formal-statement",
+  "html": "<p><b>What you own and owe at one moment, each in full.</b> Goods of others and gaps have lines of their own</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Position, cr</th><th scope=\"col\">Start</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Credits</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\">Haulers</th><td>1,400</td><td>2,100</td></tr><tr><th scope=\"row\">Smelter</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\"><b>Owned</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr><tr><th scope=\"row\">Owed</th><td>0</td><td>0</td></tr><tr><th scope=\"row\">Unexplained: found, missing</th><td>0, 0</td><td>0, 0</td></tr><tr><th scope=\"row\"><b>Net assets</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Performance, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Sales</th><td>1,200</td></tr><tr><th scope=\"row\">Cost of sales</th><td>−500</td></tr><tr><th scope=\"row\">Losses</th><td>0</td></tr><tr><th scope=\"row\"><b>Result</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Of it, what does not repeat</th><td>0</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Cash, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Received from buyers</th><td>1,200</td></tr><tr><th scope=\"row\">Paid for fuel and fees</th><td>−500</td></tr><tr><th scope=\"row\"><b>From running it</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Ships and stations</th><td>−700</td></tr><tr><th scope=\"row\">Owners and lenders</th><td>0</td></tr><tr><th scope=\"row\">Unexplained: in, out</th><td>0, 0</td></tr><tr><th scope=\"row\"><b>Change of the purse</b></th><td><b>0</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Goods, units</th><th scope=\"col\">Start</th><th scope=\"col\">In</th><th scope=\"col\">Out</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Fuel</th><td>0</td><td>80 bought</td><td>80 used</td><td>0</td></tr><tr><th scope=\"row\">Ore</th><td>0</td><td>200 mined</td><td>200 made into plates</td><td>0</td></tr><tr><th scope=\"row\">Plates</th><td>0</td><td>100 made</td><td>100 sold</td><td>0</td></tr></tbody></table></div><p>A lender looks at free credits, at what is left over and at debts by date. A partner looks at promises, stock and losses.</p>"
+ },
+ "602": {
+  "title": "Performance",
+  "at": "the-formal-statement",
+  "html": "<p><b>What the period earned, what that cost and what was lost.</b> What does not repeat stands apart</p>"
+ },
+ "603": {
+  "title": "Cash",
+  "at": "the-formal-statement",
+  "html": "<p><b>Where credits came from and went: running it, ships and stations, owners and lenders, unexplained in and out</b></p>"
+ },
+ "604": {
+  "title": "Net assets",
+  "at": "the-formal-statement",
+  "html": "<p><b>Opening ± corrections + result + paid in − taken out + found − missing = closing</b></p>"
+ },
+ "605": {
+  "title": "The wheel",
+  "at": "the-formal-statement",
+  "html": "<p><b>Whether you can do it again, and more</b> (500)</p>"
+ },
+ "606": {
+  "title": "Notes",
+  "at": "the-formal-statement",
+  "html": "<p><b>What the numbers do not say:</b> who is inside, what is estimated or unexplained, what does not repeat, promises and what is pledged for them, what came from allies or from one big buyer, corrections, and what came in too late</p>"
+ },
+ "701": {
+  "title": "A merchant",
+  "at": "700--special-activities",
+  "html": "<p>Credits in open orders, and how deep the bids are after freight</p>"
+ },
+ "702": {
+  "title": "A producer or station",
+  "at": "700--special-activities",
+  "html": "<p>Service delivered against its target. Upkeep behind: missing units of each part, and ticks late</p>"
+ },
+ "703": {
+  "title": "A carrier",
+  "at": "700--special-activities",
+  "html": "<p>Goods of others on board, fines agreed, room not used</p>"
+ },
+ "704": {
+  "title": "Part of a venture",
+  "at": "700--special-activities",
+  "html": "<p>Your share of its goods and debts, or your stake. Never both</p>"
+ },
+ "705": {
+  "title": "A lender",
+  "at": "700--special-activities",
+  "html": "<p>Loans by age, what stands behind them, and whether you could pay all deposits today</p>"
+ },
+ "706": {
+  "title": "An insurer",
+  "at": "700--special-activities",
+  "html": "<p>Premiums for days to come, claims not yet paid, and what one raid could cost at once</p>"
+ },
+ "707": {
+  "title": "A guard or an army",
+  "at": "700--special-activities",
+  "html": "<p>Ships ready against the target, losses, time to replace. A loss you prevented is an estimate, never income</p>"
+ },
+ "708": {
+  "title": "A fleet of agents",
+  "at": "700--special-activities",
+  "html": "<p>Hours without a job, tokens and what they brought</p>"
  },
  "801": {
-  "title": "Closing",
-  "part": "800",
-  "html": "<p>Distinguish provisional, closed and restated reports. An unexplained item is material whenever it could change a reasonable decision, including loss of a critical single unit. Show limitations by affected assertion. Keep other supported figures usable. A material gap blocks an unqualified claim about the affected result. Arithmetic balance, evidence coverage, self-reported conformity and independent review are separate claims.</p>"
+  "title": "A gap never stops a close. A sum that does not hold always does",
+  "at": "800--closing",
+  "html": "<p>Owned = owed + net assets. Opening + in − out = closing, for credits and for each good. Parts = their total</p>"
  },
  "802": {
-  "title": "Decision rights",
-  "part": "800",
-  "html": "<p>A financial report cannot authorize spending or action. Likewise, a budget, target, internal price or model score cannot create an asset, settlement or outside sale.</p>"
+  "title": "A report describes. The officer of the job decides",
+  "at": "800--closing",
+  "html": "<p>(1001)</p><p>No budget, target or price makes a sale, and no report permits one</p>"
  },
  "803": {
-  "title": "Rule changes",
-  "part": "800",
-  "html": "<p>Publish topic, scope, recognition, measurement, presentation, disclosure, effective game version, transition and worked counterexample for each change. Specific adopted provisions govern their subject. For gaps, apply the closest topic and disclose the judgment and effect. Examples, software and local procedures have no power to override the published rules.</p>"
+  "title": "A rule changes in public, from the next period on, with a worked case",
+  "at": "800--closing",
+  "html": "<p>Old reports stay. Show what the change does to the opening</p><p>Where no rule fits, use the closest one and say so</p>"
  },
- "804": {
-  "title": "Adoption proposal",
-  "part": "800",
-  "html": "<p>Invite independent operators from trade, production, freight and public services to review a public draft against anonymized cases. Require two independently built sets of books to agree on required findings, including uncertainty and explicit differences in assumptions. Publish disagreements, adopted text, rationale, versioned cases and transition guidance. Keep organization-specific strategy private. Passing the cases demonstrates compatibility with that version. General acceptance requires actual use.</p>"
+ "805": {
+  "title": "Add up everything that nobody can explain, credits and goods, found and missing, and never set one against the other",
+  "at": "can-i-rely-on-it--trust",
+  "html": "<p>Goods count at the cost of their shelf. The share is these gaps ÷ all credits that came in or went out, the unexplained ones too. Up to 1% the books are <code>sound</code>. Above it they are <code>unsure</code>: the period closes all the same, and every result carries the mark. Gaps show only where somebody counts, so the page also says what was counted, and when.</p><p>Lantern has none. Beside its 1,200 received + 1,200 paid = 2,400 cr, gaps would count like this:</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Missing, found</th><th scope=\"col\">Gaps</th><th scope=\"col\">Share</th><th scope=\"col\">Books</th></tr></thead><tbody><tr><th scope=\"row\">12 cr, 8 cr</th><td>20</td><td>20 ÷ 2,420 = 0.83%</td><td><code>sound</code></td></tr><tr><th scope=\"row\">20 cr, 12 cr</th><td>32</td><td>32 ÷ 2,432 = 1.32%</td><td><code>unsure</code></td></tr></tbody></table></div><p><b>Do:</b> If the books are <code>unsure</code>, answer <code>ask</code> before you act on a small difference.</p>"
  },
  "901": {
-  "title": "Identity and rights",
-  "part": "900",
-  "html": "<p>For every outstanding class of share or series of debt, identify the issuer, epoch, instrument, governing instrument version, currency, issuance authority, seniority and limits. State how holders acquire, transfer, enforce and surrender rights. Publish voting, dilution, distribution, redemption, collateral, maturity and default terms where applicable. Distinguish beneficial ownership from custody. A faction role, rank or ability to operate a treasury conveys no assumed financial claim.</p>"
+  "title": "For every share and every loan publish who issued it, how many there are, what a holder may claim, when, and who comes first",
+  "at": "annex-c--raising-capital",
+  "html": "<p>A rank in the faction is no share</p><p>Say also how votes, new shares and repayment work</p>"
  },
  "902": {
-  "title": "Recognition",
-  "part": "900",
-  "html": "<p>Record proceeds from issuing shares as contributed capital. Borrowing creates principal owed. Both are financing. A transaction between holders changes their respective rights and bases, with no proceeds for the issuer unless separately evidenced. Recognize interest as incurred and distributions when declared under the terms. Track the beneficiaries at the applicable record date. Extinguish only the amount settled. An investor records the acquired interest at supported cost, assesses impairment and tracks receivables separately. Qualify collectibility, enforceability and market values. A last trade by itself cannot establish liquidation value.</p>"
+  "title": "Credits raised are paid in or borrowed, never earned. A payout counts for those who hold on the record date",
+  "at": "annex-c--raising-capital",
+  "html": "<p>And is a debt from the day it is declared</p><p>Holders who trade with each other bring the faction nothing</p>"
  },
  "903": {
-  "title": "Reconciliation and funding",
-  "part": "900",
-  "html": "<p>For each instrument reconcile opening units plus issues less retirements to closing holdings. Each transfer must conserve units. Reconcile principal, accrued interest and declared distributions to settled, unpaid and overdue amounts. Disclose transfers, related parties, priority disputes and concentration. Compare the ledger and register to the §600 statements. Reserve claims falling due within the §500 horizon. Never treat financing as repeatable customer collections.</p>"
+  "title": "Units at the start + issued − taken back = units at the end, by holder",
+  "at": "annex-c--raising-capital",
+  "html": "<p>Loans, interest and payouts the same: owed, paid, open, late</p><p>New credits never count as left over (504)</p>"
  },
  "904": {
-  "title": "Assurance and publication",
-  "part": "900",
-  "html": "<p>Separate what an outsider can reproduce from game data, what follows from supplied inputs, what counterparties have corroborated and what the issuer alone asserts. Name the fields and cutoffs supporting each material claim. Report contradictory evidence and unavailable evidence separately. Preserve a private review trail under stable aliases. A public report need not disclose holder identities or operational details. Neither a report nor a passing checker transfers a right or guarantees payment.</p>"
- },
- "1000": {
-  "title": "Faction books and initiatives",
-  "part": "1000",
-  "html": "<p>An organization that budgets, delegates or reports joint work needs a general ledger and subsidiary records that reconcile to it. Its officers must be able to follow an initiative down to the underlying evidence and follow any cost back to its responsible work. This topic applies even without shares or borrowing.</p>"
+  "title": "Say for each number who can check it. It is only as good as its weakest part",
+  "at": "annex-c--raising-capital",
+  "html": "<p>From the game's public data, agreed by both sides, or only said by you</p>"
  },
  "1001": {
-  "title": "Responsibility",
-  "part": "1000",
-  "html": "<p>Maintain a dated register of initiatives, projects, orders and suborders. Name the objective, accountable officer, delegated authority, effective revision, status, funding ceiling, unit of output and target. Give each node one accounting parent for the period. Avoid cycles. Allocate a joint undertaking to beneficiaries by an evidenced policy. Treat other dependencies as cross-references. A later reorganization preserves the original assignments and comparatives.</p>"
- },
- "1002": {
-  "title": "Journal and control accounts",
-  "part": "1000",
-  "html": "<p>Use a single recognition of each event. Retain the source, party, site, work ID, work revision, responsible assignment, evidence reference, unit, measurement basis and the clocks under §202. Identify unknown attribution explicitly. Maintain control accounts and associated detail for treasury, wallets, restricted funds, inventory in each state, jobs, productive assets, receivables, advances, escrow, payables, debt, equity, performance, losses and clearing. For each account show opening, debits, credits and closing by native unit. Never add a register's carrying total to the same asset already in the ledger.</p>"
- },
- "1003": {
-  "title": "Appropriations and spending",
-  "part": "1000",
-  "html": "<p>Record budget authority separately from protected funds, unspent commitments, charges incurred, recorded expenses and payments. Publish the charging basis. Show initial and revised authority, delegated ceilings, open commitments, cumulative charges, remaining authority, overruns and separately evidenced completion estimates. Child allocations consume parent capacity. An accepted purchase commitment reserves capacity. An invoice converts the applicable reservation into an incurred charge. A subsequent payment releases the payable. Unfilled orders and retained amounts remain visible. Real obligations survive budget or authority failures.</p>"
+  "title": "Every job has an aim, a goal, a limit and one officer, written down before it starts",
+  "at": "running-a-faction-by-it",
+  "html": "<p>The aim is to earn, make, move, build, defend, serve, explore or support. The order to the pilot names the job, so that every move can name it</p><p><b>At Lantern:</b> Sell plates: earn, 100 a week. Its officer is <code>pilot-5</code></p>"
  },
  "1004": {
-  "title": "Rollup and allocation",
-  "part": "1000",
-  "html": "<p>Attribute a posting to one direct work item or the unassigned pool. Show direct and descendant-inclusive results and reconcile direct results plus unassigned activity to the faction. For each shared charge publish the pool, driver, eligible recipients, weights, rounding and residual. Reconcile total allocations to the source invoice. Internal transfer prices and custody changes generate no faction revenue. Report central support costs and distinguish capital procurement from consumption, depreciation and impairment. Record actual operator costs, time, tokens and imputed opportunity costs separately.</p>"
- },
- "1005": {
-  "title": "Open contracts and custody",
-  "part": "1000",
-  "html": "<p>Track each supplier and customer obligation from acceptance through fulfillment, billing, retention, settlement, refund or evidenced release. Age both directions separately. Reconcile refundable advances, unearned amounts, unbilled performance, unapplied receipts and money or goods held by an agent. Match each market fill to its order, unit, remaining limit, venue and fees. Return unused escrow only on a supported release. A participant's authority to move property does not establish ownership.</p>"
+  "title": "A plan stands beside the books, never in them",
+  "at": "running-a-faction-by-it",
+  "html": "<p>Any job may have one: for its result, receipts, costs, hours, units or goal</p>"
  },
  "1006": {
-  "title": "Production and equipment",
-  "part": "1000",
-  "html": "<p>Maintain place-specific quantity and basis records. Track restricted job inputs separately from consumed work in progress. Record by-product allocation, loss and returned material. Reconcile each serial asset's cost, improvements, service, depreciation, impairment, salvage, retirement, loss and confirmed recoveries. Separate the work that acquires an asset from the work that uses it. Account for any unreturned property when the assignment ends.</p>"
+  "title": "Show the service beside its cost",
+  "at": "running-a-faction-by-it",
+  "html": "<p>A station that closes costs less and serves nobody</p><p><b>At Lantern:</b> Fuel sold against its target. If the target changes, show the old and the new one until the next close</p>"
  },
- "1007": {
-  "title": "Completion and close",
-  "part": "1000",
-  "html": "<p>For each work item show actual accepted output and the remaining target in comparable units. Report unfinished obligations even after operational release, pause, cancellation or officer change. Reconcile earned revenue, incurred charges, cash, resource use and remaining authority separately. Reconcile opening to prior closing positions, registers to controls, and ledger cash and quantities to independent counts. Explain late evidence and every material difference. Preserve issued snapshots and the responsible officer for resolution. Compare commitments and liquidity to the dated replacement plan under §500. A budget surplus cannot establish that a project is repeatable.</p>"
+ "1102": {
+  "title": "There are three answers: agrees, differs, cannot say",
+  "at": "annex-d--for-outsiders",
+  "html": "<p>What no public file shows is <code>cannot say</code>, never <code>agrees</code></p>"
  },
- "1008": {
-  "title": "Transition and example",
-  "part": "1000",
-  "html": "<p>Apply this schedule in draft 0.2 when assets or activity are attributed to faction work. Establish opening work, positions and open contracts in the declared game version. Retain gaps when the earlier source lacks an assignment or cost. An initiative with one project that incurs 232.06 cr across two orders has charged 232.06 cr at each aggregate level. Adding the initiative, project and order totals would report 696.18 cr. The <a href=\"https://github.com/ericfode/gaiap/blob/main/docs/faction.md\" target=\"_blank\" rel=\"noopener\">worked close</a> reconciles 50 posting groups, unused purchase authority, unpaid claims, stock and unfinished production. The <a href=\"https://github.com/ericfode/gaiap/blob/main/docs/ecdysis-work.md\" target=\"_blank\" rel=\"noopener\">private attribution format</a> carries work labels separately from the financial journal.</p>"
+ "103.2": {
+  "title": "To share an amount, round the running total to the nearest hundredth, halves up, in the order of the entry",
+  "at": "100--the-record",
+  "html": "<p>The parts always add up</p><p><b>At Lantern:</b> 10.00 for three trips: 3.33, 3.34, 3.33</p>"
  },
- "the-first-decision": {
-  "title": "The first decision",
-  "part": "the-first-decision",
-  "html": "<p>A station begins with 100 cr of unrestricted cash and ten units of water carried at 10 cr each. Four paid services bring in 52 cr and use four units. No other cash flows, taxes, obligations or costs apply in this example. Four units must arrive before the next run to restore the opening stock. A fifth unit would let the station offer one extra service while protecting that stock. Assume a customer and a spare service slot. These ratios are invented for the example. Actual <a href=\"https://spacemolt.com/docs/guides/passenger-lines\" target=\"_blank\" rel=\"noopener\">station tourism</a> pays the station owner separately from passenger fares and consumes supplies.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Closed period</th><th scope=\"col\">Opening</th><th scope=\"col\">Activity</th><th scope=\"col\">Closing</th></tr></thead><tbody><tr><th scope=\"row\">Unrestricted cash, cr</th><td>100</td><td>+52</td><td>152</td></tr><tr><th scope=\"row\">Water, units</th><td>10</td><td>−4</td><td>6</td></tr><tr><th scope=\"row\">Water at cost, cr</th><td>100</td><td>−40</td><td>60</td></tr><tr><th scope=\"row\">Net assets, cr</th><td>200</td><td>+12</td><td>212</td></tr></tbody></table></div><p>Debit cash 52, credit service revenue 52. Debit supplies consumed 40, credit inventory 40. <b>Profit is 12 cr.</b> None of the following quotes changes the completed period.</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Available before the deadline</th><th scope=\"col\">Cost to restore</th><th scope=\"col\">Cash after restoration</th><th scope=\"col\">Repeatable receipts less replacement</th><th scope=\"col\">Can the receipts fund a fifth unit?</th></tr></thead><tbody><tr><th scope=\"row\">Five at 14 cr</th><td>56</td><td>96</td><td>−4</td><td>No. Even four use 4 cr of opening cash.</td></tr><tr><th scope=\"row\">Five at 13 cr</th><td>52</td><td>100</td><td>0</td><td>No. The station can stand still.</td></tr><tr><th scope=\"row\">Five at 12 cr</th><td>48</td><td>104</td><td>+4</td><td>No. Retain 4 cr.</td></tr><tr><th scope=\"row\">Five at 10 cr</th><td>40</td><td>112</td><td>+12</td><td>Yes. Pay 10 more and retain 2 cr.</td></tr><tr><th scope=\"row\">Three at 8 cr, no other source</th><td>Infeasible</td><td>—</td><td>—</td><td>One unit short even with ample cash.</td></tr></tbody></table></div><p>At 14 cr the reconciliation is <b>12 cr profit + 40 cr historical expense − 56 cr replacement = −4 cr</b>. A purchase after close exchanges cash for inventory. Once all four arrive, 96 cash plus 116 inventory still equals 212 net assets, assuming continuing service utility. The station has preserved the water by spending down its financial cushion. At 10 cr, the fifth service is funded. Report actual growth only after it occurs.</p>"
- },
- "103.1": {
-  "title": "Double entry",
-  "part": "100",
-  "html": "<p>Each financial entry must balance in its own currency. Reconcile every physical movement to a source and a destination, including extraction, consumption, transformation or destruction. Tie the quantity record to the financial entry by event. A recipe may consume three ore to produce one plate. Its ore and plate records each balance against the job, and the job transfers the cost once. No equality between ore and plate counts is implied.</p>"
- },
- "a-transaction-the-parties-can-check": {
-  "title": "A transaction the parties can check",
-  "part": "300",
-  "html": "<p>A producer sends a sealed lot costing 60 cr to an independent buyer for 90 cr, payable at destination acceptance. A carrier earns 8 cr from the producer upon delivery. Assume no other charges. These are illustrative trade terms. In <a href=\"https://spacemolt.com/docs/guides/packages\" target=\"_blank\" rel=\"noopener\">SpaceMolt freight</a>, the package, reward escrow, custody and carrier responsibility have separate histories.</p><ul><li><b>Departure.</b> The seller reclassifies 60 cr to own goods in transit and 8 cr of cash to restricted reward funding. The carrier records one package held and the exposure under the contract. The buyer records the commitment.</li><li><b>Delivery.</b> The seller records a 90 cr receivable, 90 cr of sales, 60 cr cost of sales and 8 cr outbound freight paid from escrow. Profit is 22 cr. The buyer records 90 cr of inventory and a payable. The carrier earns 8 cr of service revenue, before its own costs.</li><li><b>Payment.</b> The buyer clears its payable and the seller clears its receivable. No second sale. A later receipt is linked to the same delivery.</li><li><b>If seller and buyer are controlled by one group</b> and the external freight is necessary to position the stock, eliminate the 90 cr internal sale and claim, restore the group’s 60 cr basis and capitalize the 8 cr inbound freight. The group holds 68 cr of stock, with zero profit on the transfer.</li><li><b>If the shipment instead fails</b>, determine loss of control, return rights, debt and any recovery separately from the default record. A custody handoff alone does not discharge the accepting carrier.</li></ul><p>The parties can exchange a narrow matching record with shipment and fill IDs, quantities, amount, fee payer, effective event and outstanding claims. They retain private costs and routes. Reciprocal balances must match or carry a dated dispute.</p>"
- },
- "two-cases-that-defeat-a-cash-only-test": {
-  "title": "Two cases that defeat a cash-only test",
-  "part": "500",
-  "html": "<ul><li><b>A mining cooperative replaces its own fuel.</b> Its refinery needs two batches. Feedstock is on hand, but the only available pilot can deliver one batch before shutdown. A second batch of output in a production forecast contributes zero to on-time supply. Buying the second batch is eligible only if a separate accessible seller and delivery plan exist.</li><li><b>A public rescue service receives 100 cr in continuing appropriations and spends 90 cr restoring readiness.</b> With no earned receipts, it reports a 90 cr self-funding gap and 10 cr remaining under its appropriation. It can fulfill its mandate if the assets, staffing and timing tests pass. Whether it may spend the remaining appropriation on growth depends on the restrictions.</li></ul>"
- },
- "minimum-cases-for-independent-implementations": {
-  "title": "Minimum cases for independent implementations",
-  "part": "800",
-  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Given</th><th scope=\"col\">Required result</th></tr></thead><tbody><tr><th scope=\"row\">Buy ten service units for 100 cr. Own storage values them at 140 cr.</th><td>Cash −100, inventory +100, earnings 0. Show the 140 estimate separately.</td></tr><tr><th scope=\"row\">Sell four of ten at 15 cr each, cost 10 each, 2 cr total selling fee.</th><td>Cash +58 if settled, revenue 60, cost of sales 40, fees 2, profit 18, remaining inventory 60.</td></tr><tr><th scope=\"row\">Two sites each hold ten excess units. One reachable external bid for ten at 2 cr.</th><td>At most 20 cr gross executable across both. Ten units unmatched.</td></tr><tr><th scope=\"row\">Treasury rises 100 cr then falls 100 cr without explanation.</th><td>Net zero. Two open items, 200 cr gross. No inferred sale or repair.</td></tr><tr><th scope=\"row\">A package is carried by another party.</th><td>Owner tracks one lot, carrier tracks custody and exposure. No duplicate owned inventory.</td></tr><tr><th scope=\"row\">A late receipt changes an earlier classification, then arrives again.</th><td>Preserve the issued view, append one correction, move no cash twice.</td></tr><tr><th scope=\"row\">An open job outlives an assignment.</th><td>Retain restrictions and accountable party until cancellation, fulfillment or documented transfer.</td></tr><tr><th scope=\"row\">Receipts 52 cr, four units used at 10 cr, replacement 14 cr each.</th><td>Earnings +12 cr, replacement surplus −4 cr. Changing the quote alone cannot change earned income.</td></tr><tr><th scope=\"row\">Coexisting forecasts rely on the same hauler, bid or batch.</th><td>Count capacity once within the joint plan or identify the shortfall.</td></tr><tr><th scope=\"row\">A critical tank has no reliable count.</th><td>Report unknown availability. Never infer zero consumption or full readiness.</td></tr></tbody></table></div>"
- },
- "draft-0-2-transition": {
-  "title": "Draft 0.2 transition",
-  "part": "900",
-  "html": "<p>This proposal applies §900 to organizations reporting capital claims under draft 0.2 in their declared game version. It adds reporting obligations for those issuers and leaves the recognition rules for earlier transactions intact. For a first comparative, reconcile opening holdings, outstanding principal, arrears and missing records to the earlier close. Disclose gaps under §801. Do not backfill a missing owner or liability with zero. Unaffected organizations can retain their previous schedules.</p><p><a href=\"https://github.com/ericfode/gaiap/blob/main/docs/ledger.md\" target=\"_blank\" rel=\"noopener\">GAIAP Ledger 1</a> is the recommended exchange format. <a href=\"https://github.com/ericfode/gaiap/blob/main/docs/capital.md\" target=\"_blank\" rel=\"noopener\">Capital 1</a> specifies one executable profile for whole shares and simple notes. Their version numbers evolve separately from the reporting draft. In the <a href=\"https://github.com/ericfode/gaiap/blob/main/examples/market/report.json\" target=\"_blank\" rel=\"noopener\">worked issuer</a>, ignoring a past-due 20 cr principal and 1.50 cr of interest makes a 9.50 cr funding deficit appear to be a 12 cr surplus. Restoring that debt to the plan changes the decision without changing the sale.</p>"
+ "decide-once": {
+  "title": "Decide once",
+  "at": "decide-once",
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">You set</th><th scope=\"col\">Lantern</th><th scope=\"col\">It means</th></tr></thead><tbody><tr><th scope=\"row\">The turn</th><td>A week</td><td>How often you close</td></tr><tr><th scope=\"row\">The reserve</th><td>2,000</td><td>What the purse holds when a turn starts: all that it pays before its first sale, and a loss you can bear</td></tr><tr><th scope=\"row\">What each shelf must hold</th><td>Nothing</td><td>It is filled before anything is saved for the target</td></tr><tr><th scope=\"row\">What matters</th><td>10</td><td>Smaller differences are noise</td></tr><tr><th scope=\"row\">The limit for gaps</th><td>1%</td><td>Above it the books are <code>unsure</code></td></tr><tr><th scope=\"row\">The haircut</th><td>20%</td><td>How careful <code>brings</code> is</td></tr><tr><th scope=\"row\">The target</th><td>A second smelter, 4,000</td><td>What you save for</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits you give a pilot are</th><th scope=\"col\">When</th></tr></thead><tbody><tr><th scope=\"row\">A move, nothing else</th><td>They buy fuel or goods for the faction with them</td></tr><tr><th scope=\"row\">Pay, a cost of the job</th><td>They may keep them for work</td></tr><tr><th scope=\"row\">Taken out, no cost</th><td>They are a share of what was left over</td></tr></tbody></table></div>"
  }
 }
-G.book = [
- {
-  "id": "the-first-decision",
-  "title": "The first decision",
-  "rules": [
-   "the-first-decision"
-  ]
- },
- {
-  "id": "100",
-  "title": "What constitutes an account",
-  "rules": [
-   "101",
-   "102",
-   "103",
-   "103.1",
-   "104",
-   "105"
-  ]
- },
- {
-  "id": "200",
-  "title": "What happened and when",
-  "rules": [
-   "201",
-   "202",
-   "203",
-   "204"
-  ]
- },
- {
-  "id": "300",
-  "title": "Earnings, capital and custody",
-  "rules": [
-   "300",
-   "a-transaction-the-parties-can-check"
-  ]
- },
- {
-  "id": "400",
-  "title": "What a resource is worth",
-  "rules": [
-   "400",
-   "401",
-   "402"
-  ]
- },
- {
-  "id": "500",
-  "title": "Statement of Replacement and Growth",
-  "rules": [
-   "500",
-   "501",
-   "502",
-   "503",
-   "504",
-   "505",
-   "two-cases-that-defeat-a-cash-only-test"
-  ]
- },
- {
-  "id": "600",
-  "title": "What to publish",
-  "rules": [
-   "600"
-  ]
- },
- {
-  "id": "700",
-  "title": "Special activities",
-  "rules": [
-   "700"
-  ]
- },
- {
-  "id": "800",
-  "title": "Comparability and acceptance",
-  "rules": [
-   "801",
-   "802",
-   "803",
-   "804",
-   "minimum-cases-for-independent-implementations"
-  ]
- },
- {
-  "id": "900",
-  "title": "Organizations raising capital",
-  "rules": [
-   "901",
-   "902",
-   "903",
-   "904",
-   "draft-0-2-transition"
-  ]
- },
- {
-  "id": "1000",
-  "title": "Faction books and initiatives",
-  "rules": [
-   "1000",
-   "1001",
-   "1002",
-   "1003",
-   "1004",
-   "1005",
-   "1006",
-   "1007",
-   "1008"
-  ]
- }
-]

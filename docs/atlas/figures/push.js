@@ -284,7 +284,7 @@
 
   G.figure('push', {
     claim: 'See what every job earns. Then push where it pays',
-    rule: ['505', '1007'],
+    rule: ['407', '405'],
     state: { step: 0 },
     rest: { step: 3 },
     enter: () => G.walk(1, 3, 2800),

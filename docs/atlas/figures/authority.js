@@ -64,7 +64,7 @@
 
   G.figure('authority', {
     claim: 'A report can advise, but it cannot spend',
-    rule: ['802', '803'],
+    rule: ['802', '1001'],
     state: { paper: 0, at: only(0), push: 0, trip: 0 },
     draw(s, v) {
       const set = layout(v), paper = papers[v.now.paper], { long, high, first, last } = set

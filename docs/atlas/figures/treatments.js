@@ -37,9 +37,9 @@
       say: `${cr(ore)} of ore and ${cr(work)} of power and labor wait in the job. The plate they will make is only planned, so its line is hollow and nothing has arrived.`,
     },
     {
-      name: 'A price drop', row: 'Sale stock, operating reserves', verdict: 'A loss', note: 'A rise above its cost would earn nothing until we sell.',
+      name: 'Worth less for good', row: 'Outdated goods', verdict: 'A loss', note: 'A price that only fell changes nothing until we sell.',
       legs: [leg('Stock', 'Gone', held - brings, 'Value lost')],
-      say: `Stock that cost ${cr(held)} will now bring in only ${cr(brings)}, so ${cr(held - brings)} is gone today. Supplies we mean to use ourselves keep their cost.`,
+      say: `Stock that cost ${cr(held)} will never bring more than ${cr(brings)} again, so we write ${cr(held - brings)} off. That is a decision with a date, and nobody takes it back.`,
     },
     {
       name: 'A lost ship', row: 'Ships, stations and facilities', verdict: 'A loss', note: 'An insurance payout counts once it is agreed.',
@@ -62,7 +62,7 @@
       say: `A member’s ${cr(gift)} is funding, and we earned none of it. The ${cr(tax)} of tax is a cost on the day we come to owe it, even if we pay it later.`,
     },
     {
-      name: 'A discovery', row: 'Access, alliances and discoveries', verdict: 'A cost', note: 'Only a right we paid for and control stays ours.',
+      name: 'A discovery', row: 'Access, alliances and discoveries', verdict: 'A cost', note: 'The next trips there start with a better map.',
       legs: [leg('Cash', 'Gone', scouting, ['Scouting trip', 'Scouting'])],
       say: `The scouting trip cost ${cr(scouting)}, and that is gone. Nobody controls what it found, so the find is told in words beside the books.`,
     },
@@ -189,7 +189,7 @@
 
   G.figure('treatments', {
     claim: 'How ten kinds of event are written down',
-    rule: ['300'],
+    rule: ['302', '304', '306', '307', '310', '311', '312'],
     state: { kind: 5, was: 5, open: 1, ride: 3 },
     draw,
     tap: { kind: (now, i) => run(now, Number(i)) },

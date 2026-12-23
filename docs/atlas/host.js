@@ -65,10 +65,10 @@ globalThis.G ??= {}
 
   G.grid = ({ head, rows }) => h`<div class="grid"><table><thead><tr>${head.map(cell => h`<th scope="col">${cell}</th>`)}</tr></thead><tbody>${rows.map(([first, ...rest]) => h`<tr><th scope="row">${first}</th>${rest.map(cell => h`<td>${cell}</td>`)}</tr>`)}</tbody></table></div>`
 
-  const rules = spec => (spec.rule ?? []).map(id => ({ id, ...G.rules?.[id] })).filter(rule => rule.html)
+  const rules = spec => (spec.rule ?? []).map(id => ({ id, ...G.rules?.[id] })).filter(rule => rule.title)
   const foot = spec => {
     const list = rules(spec)
-    return h`<div class="fig-foot">${spec.table && h`<details><summary>Numbers</summary><div class="fig-table"></div></details>`}${list.length > 0 && h`<details><summary>${list.length > 1 ? 'The exact rules' : 'The exact rule'}</summary>${list.map(rule => h`<div class="rule-text"><h2>${/^\d/.test(rule.id) && `§${rule.id} `}${rule.title}</h2>${G.raw(rule.html)}</div>`)}</details>`}</div>`
+    return h`<div class="fig-foot">${spec.table && h`<details><summary>Numbers</summary><div class="fig-table"></div></details>`}${list.length > 0 && h`<details><summary>${list.length > 1 ? 'The exact rules' : 'The exact rule'}</summary>${list.map(rule => h`<div class="rule-text"><h2>${/^\d/.test(rule.id) && h`<a href="https://github.com/ericfode/gaiap/blob/main/STANDARD.md#${rule.at}" target="_blank" rel="noopener">§${rule.id}</a> `}${rule.title}</h2>${G.raw(rule.html)}</div>`)}</details>`}</div>`
   }
   const shell = (spec, id) => h`<div class="fig-body"><div class="fig-side"><div class="fig-sign"></div><p class="say" id="say-${id}"></p><p class="heard" aria-live="polite"></p><div class="fig-controls"></div><div class="tries"></div></div><div class="fig-draw"><svg role="group" aria-label="${spec.claim}" aria-describedby="say-${id}" xmlns="http://www.w3.org/2000/svg" font-family="Overpass, system-ui, sans-serif"></svg></div></div>${foot(spec)}`
 

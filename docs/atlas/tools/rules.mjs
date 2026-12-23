@@ -1,14 +1,15 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
 const [source = new URL('../../../STANDARD.md', import.meta.url), target = new URL('../rules.js', import.meta.url)] = process.argv.slice(2)
 const text = readFileSync(source, 'utf8')
+const home = 'https://github.com/ericfode/gaiap/blob/main/'
 
 const escape = part => part.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const inline = part => escape(part)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
   .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
   .replace(/\*([^*]+)\*/g, '<i>$1</i>')
-  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => `<a href="${/^https?:/.test(url) ? url : `https://github.com/ericfode/gaiap/blob/main/${url}`}" target="_blank" rel="noopener">${label}</a>`)
+  .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => `<a href="${/^https?:/.test(url) ? url : `${home}${url.startsWith('#') ? 'STANDARD.md' : ''}${url}`}" target="_blank" rel="noopener">${label}</a>`)
 
 const cells = row => row.trim().replace(/^\||\|$/g, '').split('|').map(cell => inline(cell.trim()))
 const table = lines => {
@@ -24,40 +25,47 @@ const block = chunk => {
   if (/^- /.test(lines[0])) return list(lines, 'ul', /^- /m)
   if (/^\d+\. /.test(lines[0])) return list(lines, 'ol', /^\d+\. /m)
   if (lines[0].startsWith('> ')) return `<blockquote>${inline(lines.map(line => line.replace(/^> ?/, '')).join(' '))}</blockquote>`
+  if (lines[0] === '```mermaid') return ''
   if (lines[0].startsWith('```')) return `<pre>${escape(lines.slice(1, -1).join('\n'))}</pre>`
   return `<p>${inline(lines.join(' '))}</p>`
 }
 
-const slug = title => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-const parts = []
-let part, rule
-const open = (id, title, into) => {
-  rule = { id, title, part: into, html: '' }
-  part.rules.push(rule)
+const plain = words => words.replace(/[`*]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[.,:]$/, '').trim()
+const anchor = title => title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s/g, '-')
+const capital = words => words.charAt(0).toUpperCase() + words.slice(1)
+const split = words => words.match(/^\*\*(.+?)\*\*\s*([\s\S]*)$/)?.slice(1) ?? [words, '']
+
+const rules = {}
+let at, rule
+const open = (id, title, html = '') => rule = rules[id] = { title: plain(title), at, html }
+
+const row = (line, head) => {
+  const [mark, second, third] = line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())
+  const id = plain(mark)
+  if (!second.startsWith('**')) return open(id, second, `<p>${inline(third)}</p>`)
+  const [title, rest] = split(second)
+  const last = plain(head.trim().replace(/^\||\|$/g, '').split('|').at(-1) ?? '')
+  const example = !/^The .* (above|below)$/.test(third) && third
+  open(id, title, [rest && `<p>${inline(capital(rest))}</p>`, example && `<p>${last ? `<b>${last}:</b> ` : ''}${inline(example)}</p>`].filter(Boolean).join(''))
+  return / below$/.test(third) && rule
 }
 
 for (const chunk of text.split(/\n{2,}/).map(piece => piece.trim()).filter(Boolean)) {
-  const [heading, ...after] = chunk.split('\n')
-  const chapter = heading.match(/^## (?:(\d+) · )?(.+)/)
-  const section = heading.match(/^### (.+)/)
-  const numbered = chunk.match(/^\*\*([\d.]+) · ([^*]+?)\.?\*\* ?([\s\S]*)/)
-  if (chapter) {
-    part = { id: chapter[1] ?? slug(chapter[2]), title: chapter[2], rules: [] }
-    parts.push(part)
-    rule = null
-  } else if (part && section) open(slug(section[1]), section[1], part.id)
-  else if (part && numbered) {
-    open(numbered[1], numbered[2], part.id)
-    rule.html += block(numbered[3])
-    continue
-  } else if (!part) continue
-  const body = chapter || section ? after.join('\n').trim() : chunk
-  if (!body) continue
-  if (!rule) open(part.id, part.title, part.id)
-  rule.html += block(body)
+  const lines = chunk.split('\n'), heading = lines[0].match(/^#{2,3} (.+)/), numbered = chunk.match(/^\*\*([\d.]+) · /)
+  if (heading) {
+    at = anchor(heading[1])
+    open(at, heading[1])
+  } else if (!rule) continue
+  else if (numbered) {
+    const [title, rest] = split(chunk.replace(numbered[0], '**'))
+    open(numbered[1], title, rest && block(rest))
+  } else if (/^\| \*\*[\d.]+\*\* \|/.test(lines[2] ?? '')) rule = lines.slice(2).map(line => row(line, lines[0])).find(Boolean) ?? { html: '' }
+  else rule.html += block(chunk)
 }
 
-const rules = Object.fromEntries(parts.flatMap(({ rules }) => rules).map(({ id, ...rest }) => [id, rest]))
-const book = parts.map(({ id, title, rules }) => ({ id, title, rules: rules.map(({ id }) => id) }))
-writeFileSync(target, `globalThis.G ??= {}\nG.rules = ${JSON.stringify(rules, null, 1)}\nG.book = ${JSON.stringify(book, null, 1)}\n`)
-console.log(`${Object.keys(rules).length} rules in ${book.length} parts`)
+const figures = new URL('../figures/', import.meta.url)
+const used = [...new Set(readdirSync(figures).flatMap(name => [...readFileSync(new URL(name, figures), 'utf8').matchAll(/\brule: \[([^\]]*)\]/g)].flatMap(([, ids]) => [...ids.matchAll(/'([^']+)'/g)].map(([, id]) => id))))].sort()
+const missing = used.filter(id => !rules[id])
+if (missing.length) throw new Error(`The standard has no ${missing.join(', ')}`)
+writeFileSync(target, `globalThis.G ??= {}\nG.rules = ${JSON.stringify(Object.fromEntries(used.map(id => [id, rules[id]])), null, 1)}\n`)
+console.log(`${used.length} of ${Object.keys(rules).length} rules are shown`)

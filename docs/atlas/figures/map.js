@@ -118,7 +118,7 @@
 
   G.figure('map', {
     claim: 'Every credit leaves one stop and arrives at another',
-    rule: ['103', '103.1'],
+    rule: ['103', '103.2'],
     state: { at: 3, ride: 1, look: '', nowhere: 0 },
     draw(s, v) {
       const { set, net, b, spot } = plan(s, v)

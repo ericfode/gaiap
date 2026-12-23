@@ -169,7 +169,7 @@
 
   G.figure('timetable', {
     claim: 'One pilot cannot fly two trips at once',
-    rule: ['501', '503', '505'],
+    rule: ['401'],
     layout: 'split',
     state: { first: 0, second: 240, from: quarry, ours: true },
     draw(s, v) {
@@ -191,8 +191,8 @@
     nudge: { leave: (now, { dx, dy }, which, v) => leave(now, which, now[which] + (frame(v).upright ? dx - dy : dx + dy) * tick) },
     say: story,
     sign: s => works(s)
-      ? { state: 'holds', word: 'Self-maintaining', figure: '2 of 2', note: `Both there by ${clock(stop)}, and ${cr(judge(s).margin)} is left.` }
-      : { state: 'short', word: 'Physically short', figure: '1 of 2', note: `One batch short at Foundry, ${clock(stop)}.` },
+      ? { state: 'holds', word: 'Both supplied', figure: '2 of 2', note: `Both there by ${clock(stop)}, and ${cr(judge(s).margin)} is left.` }
+      : { state: 'short', word: 'Goods are missing', figure: '1 of 2', note: `One batch short at Foundry, ${clock(stop)}.` },
     tries: [
       { name: 'The forecast', set: { first: 0, second: 240, from: quarry, ours: true } },
       { name: 'Wait for the pilot', set: { first: 0, second: 360, from: quarry, ours: true } },

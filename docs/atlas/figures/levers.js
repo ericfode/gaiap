@@ -228,7 +228,7 @@
 
   G.figure('levers', {
     claim: `Right behind another ship, a plate sells for ${cheaper(found)} cr less`,
-    rule: ['400', '401'],
+    rule: ['407', '401'],
     state: { step: 0, limit: hold },
     rest: { step: 3 },
     enter: () => G.walk(2, 3, 2200),

@@ -127,7 +127,7 @@
 
   G.figure('siding', {
     claim: 'Two unexplained amounts do not cancel each other',
-    rule: ['203'],
+    rule: ['203', '805'],
     state: { net: false, merge: 0, held: '', dx: 0, dy: 0, tried: '', onto: '', done: 0 },
     draw(s, v) {
       const at = plan(v), b = books(v.now)

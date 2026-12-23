@@ -90,7 +90,7 @@ globalThis.G ??= {}
       if (wrong) faults.push({ id: `w:${key}`, job: 'w', key, text: `${accounts[key]}: ${wrong}.` })
     }
     const { jobs } = reader.gather(rows), [fault] = faults, [slip] = slips()
-    const week = { ...ledger.reckon({ jobs, wallet, last: before() ?? null, guards: sheet.guards }), wrong: fault?.text ?? (slip ? `${slip.brief}.` : null), wrongAt: fault ?? slip ?? null, mend: !fault && slip?.value != null ? ['mend:0', `Write ${G.amount(slip.value)}`] : null, example: borrowed(), promise: sheet.promise ?? null }
+    const week = { ...ledger.reckon({ jobs, wallet, last: before() ?? null, guards: sheet.guards, certain: !!sheet.report }), wrong: fault?.text ?? (slip ? `${slip.brief}.` : null), wrongAt: fault ?? slip ?? null, mend: !fault && slip?.value != null ? ['mend:0', `Write ${G.amount(slip.value)}`] : null, example: borrowed(), promise: sheet.promise ?? null }
     return { rows, jobs, wallet, week, wrong: new Set(faults.map(one => one.id)) }
   }
 
@@ -140,7 +140,8 @@ globalThis.G ??= {}
   const quick = week => h`${week.unsure?.length > 0 && !borrowed() && button('safe', 'No ship was lost')}${!open() && button('shelf', 'Count unsold goods')}${(past.length > 0 || future.length > 0) && button('undo', 'Undo', '', !past.length)}${future.length > 0 && button('redo', 'Redo')}`
   const more = week => borrowed() ? button('ask', 'Copy a message for your pilots')
     : h`${week.told && !week.wrong && !week.unsure?.length && button('week', 'Start next week', week.known ? 'strong' : '')}${button('ask', 'Copy a message for your pilots')}${sheet.rows.length > 0 && button('copy', 'Copy this table')}${sheet.rows.length > 0 ? button('clear', 'Start empty') : button('example', 'Show the example')}`
-  const intro = () => `${borrowed() ? 'Type over this example, or paste a table from your own sheet into any cell.' : 'One line for each job. Or paste a table from your own sheet into any cell.'} It stays in this browser.`
+  const program = 'https://github.com/ericfode/gaiap#readme'
+  const intro = () => h`${borrowed() ? 'Type over this example, or paste a table from your own sheet into any cell.' : 'One line for each job. Or paste a table from your own sheet into any cell.'} The <a href="${program}" target="_blank" rel="noopener">gaiap program</a> writes a report.json, and you can drop that here too. It all stays in this browser.`
   const help = h`<details class="help"><summary>What goes where?</summary><dl>${Object.entries(hints).map(([key, text]) => h`<div><dt>${titles[key] ?? accounts[key]}</dt><dd>${ended(text)}</dd></div>`)}</dl></details>`
 
   const verdict = found => {
@@ -322,7 +323,23 @@ globalThis.G ??= {}
         return ownTable(found) && (again && heard.every(line => lines.includes(line)) || shared * 2 > Math.min(names.size, found.jobs.length)) ? 'replace' : 'add'
       }
       const holds = found => !!found && (found.jobs.length > 0 || Object.keys(found.wallet).length > 0 || found.problems.length > 0)
+      const reported = (text, what) => {
+        const found = G.report(text)
+        if (!found) return false
+        if (found.why) {
+          note(found.why)
+          return true
+        }
+        const own = !borrowed() && sheet.rows.some(filled), later = own && sheet.report && found.from >= sheet.report.to, { last } = later ? G.sheet.next(sheet, digest()) : {}
+        swap({
+          rows: found.jobs.map(G.sheet.texts), wide: true, guards: found.guards, report: { from: found.from, to: found.to }, ...last && { last },
+          wallet: Object.fromEntries(Object.entries(found.wallet).map(([key, value]) => [key, G.amount(value)])),
+        }, what, '')
+        note(`The report of ${found.name}, ${G.count(found.jobs.length, 'line')}.${later ? ' The thin lines show the report before it.' : ''}${found.status === 'sound' ? '' : ' Its books are unsure: more than 1% has no explanation.'}`, own ? ['undo', 'Undo'] : null)
+        return true
+      }
       const take = (text, what, way) => {
+        if (reported(text, what)) return true
         const rows = borrowed() ? [] : sheet.rows.filter(filled), values = rows.map(row => Object.fromEntries(['ships', ...amounts].map(key => [key, reader.cell(key, row[key]).value]))), plain = reader.read(text)
         if (plain?.left.length && !plain.jobs.length && !Object.keys(plain.wallet).length) {
           note(`Left out: ${plain.left.slice(0, 2).map(({ text, why }) => `\u201c${text}\u201d ${why}`).join(', ')}.`)
@@ -417,8 +434,9 @@ globalThis.G ??= {}
       })
       form.addEventListener('paste', event => {
         const text = event.clipboardData?.getData('text/plain') ?? '', box = event.target, own = !borrowed() && sheet.rows.some(filled)
-        if (!box.dataset.cell || !/[\t\n;|]/.test(text.trim()) && !answers(text)) return
+        if (!box.dataset.cell || !/[\t\n;|]|^\{/.test(text.trim()) && !answers(text)) return
         event.preventDefault()
+        if (reported(text, 'the pasted report')) return
         const [row, key] = box.dataset.cell.split(':'), inside = row !== 'w', column = inside && columnOf(text, key), loose = inside && text.includes('\t') && !Object.keys(reader.read(text)?.wallet ?? {}).length
         if (column) return spread(box, column.map(line => [line]))
         if (own && loose && !headed(text) && (key !== 'job' || filled(sheet.rows[row] ?? {}))) return spread(box, reader.cells(text), text)

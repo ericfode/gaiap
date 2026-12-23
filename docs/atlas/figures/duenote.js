@@ -45,7 +45,7 @@
 
   G.figure('duenote', {
     claim: 'Forget the loan and the station looks healthy',
-    rule: ['504', '903'],
+    rule: ['310', '504', '903'],
     state: { hidden: owed },
     draw(s, v) {
       const p = frame(v), { due, margin } = reading(s)
@@ -72,9 +72,9 @@
       : `The lender is owed ${amount(loan)} and ${amount(interest)} of interest, both past due. After the water and the lender, the station is ${cr(-reading(s).margin)} short.`,
     sign: s => {
       const { margin, verdict, grows } = reading(s), figure = cr(margin % 50 ? G.snap(margin, 100) : margin, { sign: true })
-      if (verdict === 'drawsCapital') return { state: 'draws', word: 'Draws on capital', figure, note: `${figure.slice(1)} must come from savings.` }
-      if (grows) return { state: 'funded', word: 'Growth funded', figure, note: 'Enough for a fifth unit, says the page without the loan.' }
-      return { state: 'holds', word: 'Self-maintaining', figure, note: 'So says the page without the loan.' }
+      if (verdict === 'drawsCapital') return { state: 'draws', word: 'Runs down', figure, note: `${figure.slice(1)} must come from savings.` }
+      if (grows) return { state: 'funded', word: 'Pays for one more', figure, note: 'Enough for a fifth unit, says the page without the loan.' }
+      return { state: 'holds', word: 'Can do it again', figure, note: 'So says the page without the loan.' }
     },
     controls: [{ kind: 'switch', key: 'hidden', label: 'Leave out the loan' }],
     table: () => ({

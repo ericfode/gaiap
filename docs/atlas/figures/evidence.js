@@ -86,7 +86,7 @@
 
   G.figure('evidence', {
     claim: 'An order counts only for what has arrived',
-    rule: ['201', '300'],
+    rule: ['201', '302'],
     state: { at: 1, gate: 1, moved: 0, again: 0 },
     draw(s, v) {
       const at = plan(v), stage = s.moved > 0.5 ? s.gate > 0.5 ? 2 : 3 : s.gate > 0.5 ? 1 : 0, b = books[stage]

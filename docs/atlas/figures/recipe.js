@@ -144,7 +144,7 @@
 
   G.figure('recipe', {
     claim: 'A plate costs its ore, its power and its labor',
-    rule: ['103.1', '300'],
+    rule: ['305', '103.2'],
     state: { ...stop(2), extra: 'none', trip: 1 },
     draw(s, v) {
       const at = place(v)

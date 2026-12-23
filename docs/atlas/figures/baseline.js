@@ -85,7 +85,7 @@
 
   G.figure('baseline', {
     claim: 'Lowering the target is not growth',
-    rule: ['501', '502'],
+    rule: ['1006'],
     layout: 'split',
     state: start,
     draw(s, v) {
