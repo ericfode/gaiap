@@ -937,6 +937,9 @@ class Findings(Case):
         half = lambda hour, job, lot, units: (hour, f"purpose={job} lot={lot} place=aurora", f"cr {10 * units} {CASH} > asset:stock item=ore lot=-", f"item:ore {units} in:mined > held:free lot=-")
         self.assertEqual([row[:5] for row in self.found(half(30, "a", "run-1", 4), half(31, "b", "run-2", 10), half(32, "a", "run-1", 6), *((2, f"purpose={job} lot={lot}", *begun(lot)) for job, lot in (("a", "run-1"), ("b", "run-2"))),
             quotes=[("ore", "aurora", "ask", 7, 10, 33)])], [("cheaper-source", 30, "cr", 31, "job=b item=ore place=aurora")])
+        lands, run = "held:free place=aurora lot=-", "purpose=a lot=run-1"
+        at_once = (20, run, "item:ore 10 in:mined > held:transit"), (30, run, "cr 100 asset:wip:fuel > asset:stock item=ore place=aurora lot=-", f"item:ore 6 held:transit > {lands}"), (30, run, f"item:ore 4 held:transit > {lands}"), (30, run, f"cr 100 {CASH} > asset:wip:fuel")
+        self.assertEqual(self.found(*at_once, quotes=[("ore", "aurora", "ask", 7, 4, 40)]), [("cheaper-source", 12, "cr", 30, "job=a item=ore place=aurora", [], ["e3"])])
         ended = (3, "purpose=a lot=run-1", *begun("run-1")), (5, "purpose=a lot=run-1", *done("run-1")), trip
         self.assertEqual([len(self.found(*ended, start=start, quotes=[("ore", "aurora", "ask", 7, 4, 40)])) for start in (4, 5)], [1, 0])
         self.assertEqual([[row[0] for row in self.found(trip, (40, "purpose=a lot=run-1", paid(1, "fee")), start=start, stop=99, quotes=[("ore", "aurora", "ask", 7, 4, 40)])] for start in (29, 30)], [["cheaper-source"], ["still-stock"]])
@@ -1023,6 +1026,11 @@ class Trails(Case):
             self.assertEqual((sale["amount"], sale["of"], sale["received"], sale["count"], sale["entries"]), ("30", "60", "90", "2", ["e4", "e5"]))
         [fuel] = self.trail("--end", "held", rows=((1, "purpose=a", f"cr 9 {CASH} > asset:wip:fuel"),))[0]["ends"]["rows"]
         self.assertEqual((fuel["amount"], fuel["count"], fuel["entries"]), ("9", "0", []))
+
+    def test_goods_that_came_back_before_their_sale_reach_the_buyer_with_the_sale(self):
+        back = (1, "purpose=b place=aurora", f"cr 45 {CASH} > revenue:goods item=ore", "cr 30 expense:goods item=ore > asset:stock item=ore", "item:ore 2 out:sold > held:free")
+        page = self.trail("--trace", "e1", rows=(back, (2, "purpose=b place=aurora", *sold("ore", 2, 30, 45))))[0]
+        self.assertEqual([(row["amount"], row["of"], row["received"], row["entries"]) for row in page["ends"]["rows"] if row["end"] == "sold"], [("30", "30", "45", ["e2"]), ("2", "2", "45", ["e2"])])
 
 
 class Words(Case):
