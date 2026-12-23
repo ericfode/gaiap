@@ -173,7 +173,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `runsOut` | Goods that will be missed first: `units` there, how many at the `start`, how many to `keep`, and when the shelf is empty (`emptyMs`) |
 | `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best and the sources of these prices, `from` |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
-| `levers` | `kind` `name` `says` `units` | What to do, in one sentence. No two have the same `name` |
+| `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |
 | | `needs` `after` `shares` `evidence` | Credits that go out first, also for goods that a moved ship no longer brings. Ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
 | | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `result` that this period would have had |

@@ -317,7 +317,7 @@ class Twin:
                 ships = min(count, self.room["ships", ship, from_])
                 some = units * ships // count
                 if some:
-                    lever(f"move {from_} to {name}", some, {ship: ships}, from_)
+                    lever(f"move {from_} to {kind} {name}", some, {ship: ships}, from_)
 
     def once(self):
         for (item, place), rows in self.world.shelf.items():

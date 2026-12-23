@@ -324,7 +324,7 @@ impl Yard<'_, '_> {
         let names: Vec<String> = work.facts.hours.keys().filter(|name| self.facts.ships[*name].here && self.facts.ships[*name].kind == kind).map(|name| ship(name).to_string()).collect();
         let who = if names.len() as u64 == count && names.len() <= NAMES { listed(&names) } else { some(kind, count) };
         let text = format!("take {who} off {} for {}{}, which {} {} there, and {}", work.title, long(ms / count), if count > 1 { " each" } else { "" }, if earned < 0 { "lost" } else { "earned" }, size(earned), says(fits));
-        let lever = Lever { kind: "move", name: format!("move {} to {}", work.id, it.name), job: work.id.clone(), units: fits, proof, once: Some(0), crew: vec![Crew { kind: kind.to_string(), ships: count, from: vec![(work.id.clone(), count)], ..Crew::default() }], uses, first: first.max(0), ..it.clone() };
+        let lever = Lever { kind: "move", name: format!("move {} to {} {}", work.id, it.kind, it.name), job: work.id.clone(), units: fits, proof, once: Some(0), crew: vec![Crew { kind: kind.to_string(), ships: count, from: vec![(work.id.clone(), count)], ..Crew::default() }], uses, first: first.max(0), ..it.clone() };
         let says = text + "." + &self.sources(&lever) + &if goods.is_empty() || goods.len() > NAMES { String::new() } else { format!(" Also buy the {} that {who} no longer bring{}.", listed(&goods), if count == 1 { "s" } else { "" }) };
         let lever = self.finished(Lever { says, ..lever });
         self.push(lever);

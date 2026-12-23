@@ -57,7 +57,7 @@ verdict    unknown  turns  turns stands
 holds        ships  goods buyers buyers
 """
 LEVERS = {
-    1: [["open plate aurora at 12.00", "50000", "100", "1250", "70000", "0", "bid"], ["move bring-ore to plate aurora at 12.00", "30000", "100", "750", "90000", "0", "bid"]],
+    1: [["open plate aurora at 12.00", "50000", "100", "1250", "70000", "0", "bid"], ["move bring-ore to open plate aurora at 12.00", "30000", "100", "750", "90000", "0", "bid"]],
     2: [["make ore foundry", "20000", "200", "500", "0", "0", "need"]], 3: [], 4: []}
 GROWS = {"carried": "Only with your savings", "closed": "Not yet. The rise came from a service you owe and did not give", "dear": "Not yet. The rise came from better prices",
          "idle": "No, it stands still: what you added has no work", "loan": "Yes", "loan-2": "Only with money from outside", "old-stock": "No, it stands still: it eats up your stock",
@@ -126,8 +126,8 @@ class Plates(unittest.TestCase):
         books = self.altered(lambda events, policy: (events["hauler-3"].update(data=None), events["count-1"]["data"]["cash"][0].update(amount="270000"), row(policy["quotes"], item="ore", side="ask").update(depth="300")))
         own = page(books)["levers"]
         self.assertEqual([(lever["name"], lever["adds"], lever["once"], lever["needs"]["ships"][0]["buy"]) for lever in own["rows"]],
-                         [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to plate aurora at 12.00", "30000", "0", "0")])
-        self.assertEqual([(lever["lever"], lever["units"], lever["adds"]) for lever in own["plan"]["rows"]], [("move bring-ore to plate aurora at 12.00", "75", "22500")])
+                         [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to open plate aurora at 12.00", "30000", "0", "0")])
+        self.assertEqual([(lever["lever"], lever["units"], lever["adds"]) for lever in own["plan"]["rows"]], [("move bring-ore to open plate aurora at 12.00", "75", "22500")])
         self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
 
     def test_crafting_at_a_loss_is_said_and_so_is_where_it_pays(self):
@@ -147,7 +147,7 @@ class Plates(unittest.TestCase):
             books = self.altered(lamps)
             own, text = page(books), " ".join(brief(books).split())
             self.assertEqual([[lever[key] for key in ("name", "units", "adds", "per")] + [lever["needs"]["credits"]] for lever in own["levers"]["rows"][2:]],
-                             [["sell lamp foundry", str(units), str(brings * CR), "once", "6000"], ["move bring-ore to lamp foundry", str(units), str(less * CR), "once", "12000"]])
+                             [["sell lamp foundry", str(units), str(brings * CR), "once", "6000"], ["move bring-ore to sell lamp foundry", str(units), str(less * CR), "once", "12000"]])
             self.assertIn(f"40 lamps at Foundry that nobody uses. {idle} would bring {brings}.00 after the costs of the way.", text)
             self.assertIn(f"3. +{brings}.00 once: sell {sell}. Send hauler-3. It needs 60.00 for goods and fees first. It needs the same bid as 4 and the same ships as 1.", text)
 
