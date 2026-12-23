@@ -95,7 +95,6 @@ fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
                 let part = left.min(row.0.amount);
                 (row.0.amount, left) = (row.0.amount - part, left - part);
             }
-            if left == 0 { continue; }
             if let Some(at) = known.iter().find(|at| rows[**at].0.from == m.from && rows[**at].1 == opened) {
                 rows[*at].0.amount = rows[*at].0.amount.checked_add(left).ok_or_else(|| format!("{}: its corrections exceed 64 bits", journal.text(all[0].id)))?;
                 continue;
@@ -113,12 +112,14 @@ fn fold(journal: &Journal, chain: &[u32]) -> R<Entry> {
 
 fn chains(journal: &Journal, policy: &Policy) -> (BTreeMap<u32, Vec<u32>>, BTreeSet<u32>) {
     let period = policy.period;
+    let mut order: Vec<usize> = (0..journal.entries.len()).collect();
+    order.sort_by_key(|at| journal.entries[*at].revision);
     let mut firsts: BTreeMap<usize, u32> = BTreeMap::new();
     let mut chains: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     let mut loose = BTreeSet::new();
-    for at in 0..journal.entries.len() {
+    for at in order {
         let entry = &journal.entries[at];
-        let before = if entry.corrects.is_none() { None } else { journal.number(entry.corrects) };
+        let before = journal.number(entry.corrects);
         let first = before.map(|old| firsts.get(&old).copied().unwrap_or(old as u32)).unwrap_or(at as u32);
         if before.is_some() { firsts.insert(at, first); }
         if entry.effective.is_some_and(|time| time > period.to) || entry.admitted.is_some_and(|time| time > period.known) { continue; }
@@ -135,13 +136,12 @@ impl<'a> Scope<'a> {
         let mut undated = Vec::new();
         let mut timed: Vec<(u64, u32)> = Vec::new();
         let (mut folded, mut stands) = (Vec::new(), BTreeMap::new());
-        for (first, mut chain) in chains {
+        for (first, chain) in chains {
             let root = &journal.entries[first as usize];
             if loose.contains(&first) { undated.push(root.id); continue; }
             let Some(time) = root.effective else { continue };
             timed.push((time, first));
             if chain.len() == 1 { continue; }
-            chain.sort_by_key(|at| journal.entries[*at as usize].revision);
             stands.insert(first, (journal.entries.len() + folded.len()) as u32);
             folded.push(fold(journal, &chain)?);
         }

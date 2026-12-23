@@ -60,7 +60,8 @@ class World:
         lines = [line for line in lines if line and line.split()[1] != "0" and len(set(moves({"at": dims(at.split()), "moves": [move(line)]})[0][1:3])) == 2]
         if lines:
             self.hour += self.pick((0, 0, 1, 1, 2, 5))
-            return self.note(self.book.add(f"{kind}-{len(self.book.rows) + 1}", None if self.often(.01) else self.hour, at, *lines, kind=kind, known=self.hour))
+            hour = None if self.often(.01) else max(self.hour - self.r.randint(1, 40), 0) if self.often(.04) and "clears=" not in str(lines) else self.hour
+            return self.note(self.book.add(f"{kind}-{len(self.book.rows) + 1}", hour, at, *lines, kind=kind, known=self.hour))
 
     def shelf(self):
         full = [(cell.place, cell.unit[5:]) for cell, units in self.held.items() if cell.account == "held:free" and cell.unit[5:] in ITEMS and cell.unit.startswith("item:") and units > 0]
@@ -334,4 +335,7 @@ class World:
 
 def world(seed, scale=1_000_003, steps=None):
     made = World(seed, scale)
-    return made.live(steps or made.r.choice((12, 40, 90, 160))), made.rules()
+    made.live(steps or made.r.choice((12, 40, 90, 160)))
+    if made.often(.2):
+        made.r.shuffle(made.book.rows)
+    return made, made.rules()

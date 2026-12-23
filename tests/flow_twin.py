@@ -144,7 +144,7 @@ class Twin:
         for name, chain in chains.items():
             if any(row["effectiveMs"] is None or row["admittedMs"] is None for row in chain):
                 self.undated.append(name)
-            elif chain[0]["id"] == name:
+            else:
                 found.append((int(chain[0]["effectiveMs"]), order[name], sorted(chain, key=lambda row: row["revision"])))
         self.undated.sort()
         for time, _, chain in sorted(found, key=lambda row: row[:2]):
@@ -539,8 +539,8 @@ def raw(twin, out, fates, sales):
             rows = sales[rank, item]
             whole = sum(size for _, size in rows)
             for load, size in rows:
-                out.loose["lot", load.lot, "result"] += 4 * abs(price) / whole
-                out.loose["lot", load.lot, "gave", load.item, load.place, "received"] += 4 * abs(price) / whole
+                for line in (("result",), ("received", "sales", item, places[item]), ("gave", load.item, load.place, "received")):
+                    out.loose["lot", load.lot, *line] += 4 * abs(price) / whole
                 if load.lot and not load.item:
                     out["lot", load.lot, "received", "sales", item, places[item]] += price * size / whole
                 else:

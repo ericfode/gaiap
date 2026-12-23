@@ -128,7 +128,7 @@ fn phases(scope: &Scope, entry: &Entry, steps: &[Step]) -> Vec<usize> {
     while more {
         more = false;
         for (index, (m, step)) in rows().enumerate() {
-            let shelf = matches!(scope.spot(m.from), Spot::Stock | Spot::Goods | Spot::Plant) && step.to != NO && step.from != step.to;
+            let shelf = matches!(scope.spot(m.from), Spot::Stock | Spot::Goods | Spot::Plant) && step.to != NO;
             if feeding[index] || !shelf || !wanted.contains(&step.to) { continue; }
             feeding[index] = true;
             more |= wanted.insert(step.from);
@@ -149,7 +149,7 @@ fn work(tanks: &Tanks, labels: &mut Labels, pots: &mut Vec<Pot>, mut waiting: Ve
         let mut later = Vec::new();
         let count = waiting.len();
         for next in waiting {
-            if next.from != NO && next.from != next.to && pots[next.from as usize].total < next.amount { later.push(next); }
+            if next.from != NO && pots[next.from as usize].total < next.amount { later.push(next); }
             else { step(tanks, labels, pots, next)?; }
         }
         if later.len() == count {

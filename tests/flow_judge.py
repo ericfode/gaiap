@@ -288,7 +288,7 @@ class Judge:
             for rank, whose, change in spent if most is not None else ():
                 if whose in family and change:
                     total, behind[rank] = total + change, behind[rank] + abs(change)
-                    since = (since or rank) if total > int(most) else None
+                    since = (rank if since is None else since) if total > int(most) else None
             if since is not None:
                 self.add("over-budget", "cr", total - int(most), self.time(since), job=job, behind=behind)
 

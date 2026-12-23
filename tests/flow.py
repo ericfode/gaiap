@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ProcessPoolExecutor
+from itertools import permutations
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -360,6 +361,15 @@ class Rules(Case):
         before = self.flows(made, policy("a", "b", start=0, stop=4))
         self.assertEqual([self.lines(self.job(before, name)["costs"]) for name in "ab"], [{"fees": 100, "tax": 7}, {}])
 
+    def test_a_file_may_name_a_correction_before_what_it_corrects(self):
+        made = books((1, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax")))
+        made.add("e1/r2", 1, "purpose=a", f"cr 100 expense:fee > {CASH}", paid(60, "fee"), corrects="e1", known=5)
+        made.add("e1/r3", 1, "purpose=b", f"cr 60 expense:fee purpose=a > {CASH}", paid(30, "fee"), corrects="e1/r2", known=6)
+        for order in permutations(made.rows):
+            made.rows = list(order)
+            page = self.flows(made, policy("a", "b"))
+            self.assertEqual((page["entries"], *(self.lines(self.job(page, name)["costs"]) for name in "ab")), ("2", {"tax": 7}, {"fees": 30}), [row["id"] for row in order])
+
     def test_a_correction_changes_the_line_it_means_and_no_other(self):
         missed = lambda hour, job, amount: (hour, f"purpose={job}", f"cr {amount} {CASH} > equity:unidentified")
         back = lambda amount, entry: f"cr {amount} equity:unidentified > {CASH} clears={entry}:0"
@@ -395,6 +405,20 @@ class Rules(Case):
         [origin] = [row for row in page["origins"]["rows"] if row["key"] == "cr,bought,ore,aurora,a,"]
         self.assertEqual((origin["opening"], origin["added"], ends(origin["ends"]["rows"])), ("60", "0", {("used", "supplies", "b", None): 50, ("sold", "cost-of-sales", "a", None): -40, ("held", "stock", "a", "aurora"): 50}))
         self.assertEqual((int(self.job(page, "a")["result"]), int(self.job(page, "b")["result"])), (-50, -50))
+
+    def test_entries_count_in_the_order_of_their_hours(self):
+        made = books((4, "purpose=b place=aurora", "item:ore 5 held:free > out:used"))
+        made.add("late", 3, "purpose=a place=aurora", "item:ore 5 in:mined > held:free", known=9)
+        page = self.flows(made, policy("a", "b"))
+        self.assertEqual((self.went(page, "item:ore"), self.handed(page)), ({("mined", "stock", None, "a"): 5, ("stock", "used", None, "b"): 5}, {("a", "b", "ore"): (5, 0)}))
+
+    def test_a_job_that_the_policy_does_not_know_has_a_row_wherever_the_books_name_it(self):
+        used = 3, "purpose=a place=aurora", "item:ore 5 held:free > out:used"
+        for line, *more in ((paid(9, "fee"),), (f"ms {HOUR} time:available > time:work",), ("metric:bars 4 outcome:measured > outcome:achieved",), (f"cr 9 {CASH} > asset:lent lot=loan-1",), (f"cr 9 {CASH} > equity:unidentified",),
+                (f"cr 9 {CASH} > asset:stock item=ore", 2), ("item:ore 5 in:mined > held:free", 2, used)):
+            with self.subTest(line=line):
+                page = self.flows(books((1, "purpose=x place=aurora", line), *more[1:]), policy("a", start=more[0] if more else 0))
+                self.assertEqual([row["id"] for row in page["jobs"]][:2], ["a", "x"])
 
     def test_a_period_holds_its_last_hour_and_not_its_first(self):
         made = books(*((hour, "purpose=a", paid(amount, "fee")) for hour, amount in ((2, 1), (3, 10), (5, 100), (6, 1000))))
