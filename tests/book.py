@@ -559,6 +559,8 @@ SMALL = {
         ("open", {"goods": [good("fuel", 4)]}, FOUNDRY), TRIP, ("use", {"goods": [good("fuel", 3)], "into": [into("trip-1", "fuel")]}, FOUNDRY),
         ("yield", {"goods": ore(7), "to": AURORA, "final": True}, {"lot": "trip-1"})],
     "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
+    "a gap told in the moment of the count is no second one": [
+        *[(*event, {"t": 20_000}) for event in (("count", {"goods": ore(7)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(3)}, FOUNDRY))]],
     "a trip brings what it mined and what it found on the way": [
         TRIP, spend(5, into("trip-1")), ("yield", {"goods": [*ore(3, how="mined"), good("scrap", 2, how="looted")], "to": AURORA, "final": True}, {"lot": "trip-1"})],
     "a trip says of each good where it lands": [

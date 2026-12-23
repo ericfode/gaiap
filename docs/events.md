@@ -23,6 +23,7 @@ The second line reads all events again, old and new, and prints only the entries
 | Read ten days of a whole faction | [Lantern](../examples/lantern/README.md) |
 | See a rule at work, with its numbers | [Cases](../examples/book/README.md) |
 | Check a file before you book it | [Schema](../schema/event-v1.schema.json) |
+| Say who, where and what for | [Policy](formats.md#gaiap-policy1) |
 
 ## The machine in one picture
 
@@ -194,7 +195,7 @@ Add a detail after a colon: `fee:toll`, `loss:raid`. Two more words go into `int
 | No answer to a command | [`begin` `as` `unresolved`](#no-answer-came) |
 | The game shows a wallet, a hold, a storage | [`count`](#count), as often as you can. It finds what the exporter missed |
 
-Give each event the `id` of the game record behind it. Then a second export of the same record changes nothing.
+Give each event the `id` and the times of the game record behind it. Then a second export of this record writes the same line, and nothing changes. Another line under the same name is refused.
 
 ## One example each
 
