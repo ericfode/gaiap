@@ -140,6 +140,7 @@ MUTANTS = (
     ("a refund is income", "went", "if back { -size } else { size }", "size"),
     ("credits between two places have left", "went", "if touches(from) == touches(to) { return; }", "if touches(from) + touches(to) == 0 { return; }"),
     ("the hours of a trip name the trip", "went", "scope.works.get(&named).map(|work| work.ship).unwrap_or(named)", "named"),
+    ("a ship works when an hour of work is taken back", "went", "if sign > 0 && !rests && !ship.is_none()", "if !rests && !ship.is_none()"),
     ("a ship works while it is idle", "went", "if sign > 0 && !rests && !ship.is_none()", "if sign > 0 && !ship.is_none()"),
     ("a payout needs a purpose", "went", " && scope.class(cell).element != Element::Equity;", ";"),
     ("a part that came back is no move", "open", 'if sign < 0 && code != "memo:due" { row.moved = time; }', ""),

@@ -772,6 +772,8 @@ class Findings(Case):
         self.assertEqual([row[5] for row in self.found(*fleet, flown, back, stop=104, idle=24)], [["ship:1", "ship:2"]])
         self.assertEqual([row[5] for row in self.found(*fleet, (80, "purpose=b", f"ms {HOUR} time:available > time:work lot=ship:2"), stop=103, idle=24)], [["ship:1"]])
         self.assertEqual([row[5] for row in self.found(*fleet, (80, "purpose=b lot=ship:2", f"ms {HOUR} time:available > time:idle"), stop=103, idle=24) if row[0] == "idle-ship"], [["ship:1", "ship:2"]])
+        undone = (2, "purpose=b", f"ms {HOUR} time:available > time:work lot=ship:2"), (80, "purpose=b", f"ms {HOUR} time:work lot=ship:2 > time:available")
+        self.assertEqual([row[5] for row in self.found(*fleet, *undone, stop=103, idle=24)], [["ship:1", "ship:2"]])
 
     def test_stock_rests_above_what_is_to_be_kept(self):
         shelf = (1, "purpose=a place=aurora", *bought("ore", 10, 100))
