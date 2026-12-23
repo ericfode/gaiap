@@ -97,6 +97,7 @@ def write_workspace(project, checkout, output):
                  plain(path.read_text(), path).replace("core::slice::chunk_at_mut", "missing::chunk_at_mut")
                  for path in sorted(base.rglob("*.r[st]"))}
         whole = "".join(texts.values())
+        texts |= {folder / "src" / path.relative_to(base): path.read_text() for path in sorted(base.rglob("*.txt"))}
         if "core::simd" in whole:
             texts[folder / root] = "#![feature(portable_simd)] " + texts[folder / root]
         deps = "".join(f'{dep} = {{ path = "../{dep}" }}\n' for dep in ("missing", *row["deps"])

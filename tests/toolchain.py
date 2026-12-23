@@ -123,6 +123,17 @@ impl Model for Lot { type View = ℕ; }
         self.assertEqual(words, '#[derive(Clone, Copy)] pub struct Lot(u64); pub fn cost(units: u64, price: u64) -> u64 '
                                 '{ let shown = "requires { }"; units * price }')
 
+    def test_text_files_travel_with_their_crate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project, output = Path(folder, "project"), Path(folder, "output")
+            code = project / "crates/shop/src"
+            code.mkdir(parents=True)
+            (project / "crates.toml").write_text('[crate.shop]\npath = "crates/shop"\ndeps = []\n')
+            (code / "lib.rt").write_text('#![dialect(Rust)]\nconst HELP: &str = include_str!("help.txt");\n')
+            (code / "help.txt").write_text("shop sells ore\n")
+            load("rust").write_workspace(project, Path(folder), output)
+            self.assertEqual((output / "crates/shop/src/help.txt").read_text(), "shop sells ore\n")
+
 
 class Speed(unittest.TestCase):
     def test_every_command_takes_the_invented_journal(self):
