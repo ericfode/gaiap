@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
 from flow_journals import HOUR, Journal, back, policy, purpose
-from flow_judge import against, trails
+from flow_judge import against, halves, trails
 from flow_random import told_otherwise, world
 from flow_twin import Twin
 
@@ -47,8 +47,15 @@ def judged(journal, rules, close=True, pick=None, other=None):
         same.write_text(other or journal)
         says.write_text(json.dumps(rules))
         flows = lambda *words, rows="all": json.loads(answer("flows", books, says, "--rows", rows, *words))
-        page = flows()
-        wrong = against(page, Twin(journal, rules), close) + (trails(flows, page, journal, rules, pick) if pick else [])
+        page, twin, times = flows(), Twin(journal, rules), rules["period"]
+        wrong = against(page, twin, close) + (trails(flows, page, journal, rules, pick) if pick else [])
+        for cut in {pick([entry.time for entry in twin.entries if int(times["fromMs"]) < entry.time < int(times["toMs"])] or [None])} - {None} if pick else ():
+            parts = []
+            for side in "toMs", "fromMs":
+                says.write_text(json.dumps({**rules, "period": {**times, side: str(cut)}}))
+                parts.append(flows())
+            says.write_text(json.dumps(rules))
+            wrong += [("halves", cut, *row) for row in halves(page, *parts)]
         wrong += [("otherwise", *words) for words in ((), ("--end", "held")) if answer("flows", books, says, *words) != answer("flows", same, says, *words)]
         told = {row["kind"] for row in page["findings"]["rows"]} | {row["because"] for row in page["jobs"]} | {end["end"] for row in page["origins"]["rows"] for end in row["ends"]["rows"]}
         return wrong[:5], told
@@ -505,6 +512,11 @@ class Rules(Case):
         made = books((1, "purpose=a", paid(50, "fee")), (2, "purpose=a", f"cr 9 expense:supplies > {CASH}"))
         made.add("e2/r2", 2, "purpose=a", "cr 4 expense:fee > expense:supplies", corrects="e2", known=5)
         self.assertEqual(self.lines(self.job(self.flows(made, policy("a")), "a")["costs"]), {"fees": 46, "supplies": -5})
+        both = lambda size: (f"cr {size} {CASH} > equity:unidentified", f"cr {size} equity:unidentified > {CASH}")
+        made = books((1, "purpose=a", *both(60)))
+        made.add("e1/r2", 1, "purpose=a", *both(60), *both(40), corrects="e1", known=5)
+        found = self.job(self.flows(made, policy("a")), "a")
+        self.assertEqual((found["found"], found["missing"]), ("40", "40"))
 
     def test_an_entry_without_a_time_is_named_and_left_out(self):
         page = self.flows(books((None, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax"))), policy("a"))

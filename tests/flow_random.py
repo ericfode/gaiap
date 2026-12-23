@@ -330,11 +330,15 @@ class World:
 
 
 def told_otherwise(made, rules):
-    period, hours = rules["period"], defaultdict(list)
-    counts = [row for row in made.book.rows if int(row["effectiveMs"] or 0) <= int(period["toMs"]) and int(row["admittedMs"] or 0) <= int(period["knownByMs"])]
-    for row in counts:
-        hours[row["effectiveMs"]].append(row)
-    spots, other = iter(made.r.sample(range(len(counts)), len(counts))), Journal()
+    period, hours, corrected = rules["period"], defaultdict(list), {row["corrects"] for row in made.book.rows}
+    for row in made.book.rows:
+        if int(row["effectiveMs"] or 0) <= int(period["toMs"]) and int(row["admittedMs"] or 0) <= int(period["knownByMs"]):
+            alone = row["effectiveMs"] and row["admittedMs"] and not row["corrects"] and row["id"] not in corrected and not any(move["clears"] for move in row["moves"])
+            wrong = [{**move, "amount": str(2 * int(move["amount"]) + 1)} for move in row["moves"]]
+            right = [{**move, "from": move["to"], "to": move["from"]} for move in wrong] + row["moves"]
+            hours[row["effectiveMs"]] += [{**row, "moves": wrong}, {**row, "id": f"{row['id']}/r2", "revision": 2, "corrects": row["id"], "moves": right}] if alone and made.often(.3) else [row]
+    size = sum(map(len, hours.values()))
+    spots, other = iter(made.r.sample(range(size), size)), Journal()
     other.rows = [row for _, row in sorted(pair for group in hours.values() for pair in zip(sorted(next(spots) for _ in group), group))]
     return other.text()
 

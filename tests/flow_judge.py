@@ -569,6 +569,29 @@ def whole(sums):
     return out
 
 
+def halves(page, first, second):
+    def grown(part):
+        out = Counter({"gaps": sum(int(size) * (-1 if "Missing" in name else 1) for name, size in part["gaps"].items())})
+        for way, size in whole(flat(part)).items():
+            if way[0] == "job" and way[1] not in ("found", "missing", "stock", "work", "equipment") or way[0] == "end" and way[2] != "held" or way[2:] == ("added",):
+                out[way] += size
+            elif way[0] in ("hours", "reached"):
+                out[way[0], way[3] if way[0] == "hours" else way[2]] += size
+        return out
+
+    def rests(part, side, at):
+        out = Counter()
+        for way, size in whole(flat(part)).items():
+            out[way[1]] += size if way[0] == side and way[2] == at else 0
+        return out
+
+    there = lambda part, name: [{word: value for word, value in row.items() if word not in ("used", "by", "workedMs")} for row in part[name]["rows"]]
+    both = grown(first)
+    both.update(grown(second))
+    late = [(name, row) for name in ("lots", "stock", "assets") for row in there(second, name) if row not in there(page, name)]
+    return [*unlike(grown(page), both, 0), *unlike(rests(first, "end", "held"), rests(second, "origin", "opening"), 0), *late]
+
+
 def told(page):
     for row in page["findings"]["rows"]:
         lots = row["lots"] or {"count": "0", "names": []}
