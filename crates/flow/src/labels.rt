@@ -388,7 +388,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         };
         if old.batch != 0 && (end == End::Sold || end == End::Returned || end.loses()) {
             let (lot, whole) = (self.batches[old.batch as usize].lot, !self.batches[old.batch as usize].item.is_empty());
-            return if whole || turn.gives.is_empty() { old.batch } else { self.lay(lot, turn.gives, turn.takes) };
+            return if whole { old.batch } else { self.lay(lot, turn.gives, turn.takes) };
         }
         if turn.lot.is_none() { 0 } else { self.lay(turn.lot, "", NONE) }
     }

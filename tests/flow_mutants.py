@@ -163,6 +163,8 @@ MUTANTS = (
     ("the last hour is not in the period", "scope", "time > period.to", "time >= period.to"),
     ("what was known at the last moment is not known", "scope", "time > period.known", "time >= period.known"),
     ("the first hour is in the period", "scope", "one.0 <= policy.period.from", "one.0 < policy.period.from"),
+    ("goods that go back feed a craft", "engine", " && step.to != NO && step.from != step.to;", " && step.from != step.to;"),
+    ("a trip keeps the ship that it gave back", "scope", 'if mark && word == "busy" && opens { ship = lot; }', 'if mark && word == "busy" { ship = lot; }'),
     ("a line waits though there is just enough", "engine", "pots[next.from as usize].total < next.amount { later.push(next); }", "pots[next.from as usize].total <= next.amount { later.push(next); }"),
     ("a loss does not say of which kind", "findings", 'format!("{name}: {}", line.what)', "line.what.to_string()"),
     ("goods that came back are still lost", "findings", "facts.labels.books.iter().filter(|row| row.1.amount > 0)", "facts.labels.books.iter()"),
