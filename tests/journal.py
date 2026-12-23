@@ -97,6 +97,7 @@ REFUSED = [
     (lambda rows: rows[1]["moves"][0].pop("basis"), "Line 2: Missing field basis"),
     (at(1, "note", "x"), "Line 2: Unexpected field note"),
     (at(1, "at.colour", "blue"), "Line 2: Unexpected field colour"),
+    (at(1, "at", "aurora"), "Line 2: Expected an object"),
     (at(1, "format", "gaiap-ledger/1"), "Line 2: Unknown ledger version"),
     *[(at(1, field, "vega"), "Line 2: Mixed journal scope") for field in ("entity", "source", "epoch")],
     (at(1, "id", "two words"), "Line 2: Invalid public identifier"),

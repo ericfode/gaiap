@@ -460,6 +460,7 @@ class Books:
         bill = None if paid is None else given + paid - (total(back) or 0) - charges
         need(bill is None or bill >= 0, "more comes back than was given")
         rows = self.goods()
+        need(rows, "nothing was bought")
         prices = share(takers(rows, [], False), bill)
         extras = split(charges, prices) if sum(prices) and charges else share(takers([{**row, "amount": None} for row in rows], [], True), charges) if charges else [0] * len(rows)
         target, pools = [], []

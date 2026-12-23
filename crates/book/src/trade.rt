@@ -69,7 +69,6 @@ pub fn buy(b: &mut Books, e: &Event) -> R<()> {
         Some(paid) => Some((given + paid).checked_sub(back).ok_or_else(|| "More comes back than was given. Tell it as a sale and a purchase".to_string())?),
     };
     let prices = share(&takers(&d.things, &[], false), bill)?;
-    require(extra == 0 || !prices.is_empty(), "Charges need the goods they were paid for")?;
     let extras = split(extra, &prices).map_or_else(|| share(&takers(&d.things, &[], true), Some(extra)), Ok)?;
     let (mut to, mut pools) = (Vec::new(), Vec::new());
     for (g, (price, more)) in d.things.iter().zip(prices.iter().zip(&extras)) {

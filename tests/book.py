@@ -545,7 +545,7 @@ SMALL = {
         bill("rent"), bill("rent", "bank"), *[("amend", {"dueMs": "50000"}, {"lot": "rent", "party": party}) for party in ("yard", "bank")],
         ("pay", {"from": [cash(5_00)], "to": [line("payable", lot="rent")]}, {"party": "yard"})],
     "a contract keeps its date, and a cost the name of its bill, after they are paid": [
-        begin("contract-1", "contract", dueMs="50000"), *[("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"lot": name, "party": "yard"}) for name in ("contract-1", "rent")],
+        ("begin", {"as": "contract", "dueMs": "50000"}, {"lot": "contract-1", "party": "yard"}), *[("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"lot": name, "party": "yard"}) for name in ("contract-1", "rent")],
         *[("pay", {"from": [cash(5_00)], "to": [line("payable", lot=name)]}, {"party": "yard"}) for name in ("contract-1", "rent")]],
     "a job was under way when the books began": [
         (*begin("job-1", "job"), {"t": 0}), ("open", {"into": [into("job-1", "fee", 5_00)]}, {}, {"t": 0})],

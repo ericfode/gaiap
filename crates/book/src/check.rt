@@ -28,7 +28,10 @@ pub fn sound(j: &Journal, e: &Event) -> R<()> {
             let strange = d.things.iter().map(|g| g.how).chain([d.word]).map(|how| j.text(how)).find(|how| !how.is_empty() && !YIELDS.contains(how));
             require(strange.is_none(), "").map_err(|_| format!("Nothing comes out of a lot as {}", strange.unwrap_or("")))?;
         }
-        "buy" => require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?,
+        "buy" => {
+            require(!d.things.is_empty(), "Say what you bought")?;
+            require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?;
+        }
         "open" => require(d.balances.iter().all(|line| stands(j.text(line.account))), "Only money, claims and debts open")?,
         "impair" => {
             require(d.claims.iter().all(|line| claim(j.text(line.account))), "Only a claim can be written down this way")?;
