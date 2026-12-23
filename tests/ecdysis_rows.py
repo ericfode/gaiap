@@ -116,7 +116,7 @@ class World:
         self.payload, self.answer = payload, payload["detail"] if late else payload
         self.group = f"postgres:{len(self.tables['events']) + 1}"
         self.tables["events"].append({"event_id": self.group, "at_ms": self.at["at"], "kind": kind, "order_id": self.at["order"], "pilot_id": self.at["who"], "base_id": self.at["base"],
-                                      "system_id": "dawn", "poi_id": self.at["base"], "ship_class": ship, "payload_json": payload})
+                                      "system_id": None if kind == "read" else "dawn", "poi_id": self.at["base"], "ship_class": ship, "payload_json": payload})
 
     def detail(self, first, words, given):
         if first == "hears":

@@ -187,6 +187,7 @@ had 90 fuel tank, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5
   2 ore shelf > stock:craft_wip:aurora
 1500 spacemolt_facility/job_add {"job_id":"j3","recipe_id":"pump","escrowed":{"labor":1},"produces":[{"item_id":"water","quantity":1},{"item_id":"steam","quantity":0}]}
   100 cr treasury > expense:facility_labor:aurora
+1600 read
 """
 
 ORE_POLICY = """
@@ -2066,7 +2067,7 @@ had 1 module hold, 1 drill hold, 5000 cr wallet, 1 ore shelf
 80 spacemolt_salvage/insure {"premium":5}
   500 cr wallet > expense:insurance_premium
 120 spacemolt_ship/switch_ship {"active_ship_id":"s2","stored_ship_id":"s1","class_id":"scout"}
-180 spacemolt_ship/scrap_ship ship=scout {"scrapped_ship_id":"s1","scrapped_class":"hauler","modules_to_storage":[{"module_type":"module"}],"cargo_to_storage":[{"item_id":"ore","quantity":3}]}
+180 spacemolt_ship/scrap_ship ship=scout {"scrapped_ship_id":"s1","scrapped_class":"hauler","modules_to_storage":[{"module_type":"module"}],"cargo_to_storage":[{"item_id":"ore","quantity":3},{"item_id":"scrap","quantity":1}]}
   1 ore expense:casualty_or_disposal > locker
   2 scrap expense:casualty_or_disposal > locker
   1 ore shelf > nobody

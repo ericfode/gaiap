@@ -116,9 +116,7 @@ impl Rule {
 
     fn account(&self, at: usize, parts: &[&str], names: &mut Names) -> Account {
         let mut name = self.name.to_string();
-        for (own, part) in self.pattern.iter().zip(parts) {
-            if own.starts_with('{') { name = name.replace(*own, &plain(part)); }
-        }
+        for (own, part) in self.pattern.iter().zip(parts) { name = name.replace(*own, &plain(part)); }
         if name.is_empty() { name = parts.join(":"); }
         Account { kind: self.kind, name: names.intern(&name), holes: if name.contains('{') { name } else { String::new() }, rule: at }
     }
