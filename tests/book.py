@@ -575,8 +575,8 @@ SMALL = {
         *[("gain", {"how": "contributed", "goods": [good("crystal", units, amount)]}, FOUNDRY) for units, amount in ((3, None), (7, 7_00))],
         begin("job-1", "job", goods=[good("crystal", 10)]), ("yield", {"used": [good("crystal", 10)], "goods": [good("lamp", 5)], "final": True}, {**FOUNDRY, "lot": "job-1"})],
     "nothing was paid too much when a late bill explains it, so nothing is given up": [
-        bill("rent"), ("pay", {"from": [cash(10_00)], "to": [line("payable", lot="rent")]}, {"party": "yard"}), ("gap", {"how": "given-up", "cash": [{"lot": "rent", "amount": None}]}),
-        (*bill("rent"), {"t": 15_000, "known": 90_000})],
+        *[("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"party": "yard"}, clocks) for clocks in ({}, {"t": 15_000, "known": 90_000})],
+        ("pay", {"from": [cash(10_00)], "to": [line("payable")]}, {"party": "yard"}, {"t": 20_000}), ("gap", {"how": "given-up", "cash": [{"amount": None}]}, {}, {"t": 30_000})],
     "goods beside a lot that holds the same say where they lie": [
         JOB, *[("use", {"goods": ore(1, **where), "into": FEE}, {"lot": "job-1"}) for where in (FOUNDRY, {"lot": "job-1"})]],
     "a small part of a cost keeps the name of the part that has one": [
