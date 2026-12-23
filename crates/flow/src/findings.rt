@@ -157,7 +157,7 @@ impl<'a> Finder<'_, 'a, '_> {
         let (policy, names) = (self.facts.scope.policy, &self.facts.scope.journal.names);
         for row in &self.table.stock {
             let waits = row.lot.as_ref().and_then(|lot| names.find(lot)).and_then(|lot| self.open.get(&(lot, NONE))).is_some_and(|open| open.live() && (open.work() || open.doubt()));
-            if waits || row.units <= 0 || self.now - row.since < self.rest { continue; }
+            if waits || self.now - row.since < self.rest { continue; }
             let place = row.place.as_deref().unwrap_or("");
             let keep: u64 = policy.keep.iter().filter(|keep| keep.item == row.item && station(policy, &keep.place) == station(policy, place)).map(|keep| keep.units).sum();
             let spare = row.units - keep as i128;
@@ -325,7 +325,7 @@ fn bears(scope: &Scope, cell: u32, purses: &BTreeSet<Sym>) -> i128 {
     let holds = match class.code {
         "asset:restricted" | "asset:advance" => true,
         "memo:committed" => !purses.contains(&scope.cell(cell).at.lot),
-        _ => matches!(spot, Spot::Stock | Spot::Job | Spot::Plant | Spot::Right) || spot == Spot::End && class.element == Element::Expense && !end(class).loses(),
+        _ => matches!(spot, Spot::Stock | Spot::Job | Spot::Plant | Spot::Right) || class.element == Element::Expense && !end(class).loses(),
     };
     holds as i128
 }
