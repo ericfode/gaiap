@@ -277,6 +277,12 @@ class Rules(Case):
         page = self.flows(books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (2, "purpose=b place=aurora", *used("ore", 4, 40), *bought("ore", 10, 100))), policy("a", "b"))
         self.assertEqual((self.handed(page), int(self.job(page, "a")["stock"]), int(self.job(page, "b")["stock"])), ({}, 100, 60))
 
+    def test_lines_of_one_entry_go_in_their_order_when_there_is_just_enough(self):
+        shelves = (1, "purpose=a place=aurora", "item:ore 5 in:mined > held:free"), (1, "purpose=b place=borealis", "item:ore 6 in:mined > held:free")
+        gone, moved = "item:ore 5 held:free place=aurora > out:used purpose=c", "item:ore 5 held:free place=borealis > held:free place=aurora purpose=b"
+        told = [self.handed(self.flows(books(*shelves, (2, "", *lines)), policy("a", "b", "c"))) for lines in ((gone, moved), (moved, gone))]
+        self.assertEqual(told, [{("a", "c", "ore"): (5, 0)}, {("a", "c", "ore"): (3, 0), ("b", "c", "ore"): (2, 0)}])
+
     def test_what_is_found_never_makes_up_for_what_is_missing(self):
         rows = [(0, "", OPEN), (1, "purpose=a", f"cr 50 {CASH} > equity:unidentified"), (2, "purpose=a", f"cr 30 equity:unidentified > {CASH}"), (3, "purpose=a place=aurora", *bought("ore", 10, 100)),
             (4, "purpose=a place=aurora", "cr 40 asset:stock item=ore > equity:unidentified item=ore", "item:ore 4 held:free > out:missing")]
@@ -358,6 +364,9 @@ class Rules(Case):
         made.add("e4/r2", 3, "purpose=a", back(20, "e3"), f"cr 12 expense:fee > {CASH}", corrects="e4", known=5)
         page = self.flows(made, policy("a", "b"))
         self.assertEqual({name: (self.job(page, name)["missing"], self.lines(self.job(page, name)["costs"])) for name in "ab"}, {"a": ("45", {"fees": -3}), "b": ("20", {})})
+        made = books((1, "purpose=a", paid(50, "fee")), (2, "purpose=a", f"cr 9 expense:supplies > {CASH}"))
+        made.add("e2/r2", 2, "purpose=a", "cr 4 expense:fee > expense:supplies", corrects="e2", known=5)
+        self.assertEqual(self.lines(self.job(self.flows(made, policy("a")), "a")["costs"]), {"fees": 46, "supplies": -5})
 
     def test_an_entry_without_a_time_is_named_and_left_out(self):
         page = self.flows(books((None, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax"))), policy("a"))
@@ -383,6 +392,12 @@ class Rules(Case):
         [origin] = [row for row in page["origins"]["rows"] if row["key"] == "cr,bought,ore,aurora,a,"]
         self.assertEqual((origin["opening"], origin["added"], ends(origin["ends"]["rows"])), ("60", "0", {("used", "supplies", "b", None): 50, ("sold", "cost-of-sales", "a", None): -40, ("held", "stock", "a", "aurora"): 50}))
         self.assertEqual((int(self.job(page, "a")["result"]), int(self.job(page, "b")["result"])), (-50, -50))
+
+    def test_a_period_holds_its_last_hour_and_not_its_first(self):
+        made = books(*((hour, "purpose=a", paid(amount, "fee")) for hour, amount in ((2, 1), (3, 10), (5, 100), (6, 1000))))
+        for known, amount in (7, 10_000), (8, 100_000):
+            made.add(f"late-{known}", 4, "purpose=a", paid(amount, "fee"), known=known)
+        self.assertEqual(self.lines(self.job(self.flows(made, policy("a", start=2, stop=5, known=7)), "a")["costs"]), {"fees": 10_110})
 
     def test_a_trip_that_ended_when_the_period_began_belongs_to_the_one_before(self):
         made = books((1, "purpose=a lot=run-1", *begun("run-1"), f"cr 10 {CASH} > asset:wip:fuel"), (3, "purpose=a lot=run-1", "cr 10 asset:wip:fuel > expense:fuel", *done("run-1")))
@@ -461,7 +476,7 @@ class Verdicts(Case):
         order, bars, both = {"level": "order"}, {"goals": [("bars", 5)]}, {"goals": [("bars", 5), ("rods", 3)]}
         for (verdict, because), words, *rows in (
             (("unknown", "It sold goods, and nobody knows what they had cost"), {}, (1, "purpose=a place=aurora", "item:ore 5 in:mined > held:free", self.BLANK[0]),
-                (2, "purpose=a place=aurora", f"cr 50 revenue:goods item=ore > {CASH}", "item:ore 5 held:free > out:sold", self.BLANK[1])),
+                (2, "purpose=a place=aurora", f"cr 50 revenue:goods item=ore > {CASH}", "item:ore 5 held:free > out:sold", self.BLANK[1]), (3, "purpose=a", paid(50, "fee"))),
             (("serves", "It reached every goal"), bars, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(5)),
             (("costs", "It did not reach its goal"), bars, (1, "purpose=a", paid(50, "fee")), Verdicts.BARS(4), Verdicts.EARNED(20)),
             (("costs", "It did not reach its goal"), both, Verdicts.BARS(5), Verdicts.BARS(2, metric="rods")),
@@ -588,7 +603,9 @@ class Findings(Case):
         trip = self.trip
         self.assertEqual(self.found(*trip("run-1", 30), *trip("run-2", 45)), [("losing-route", 25, "cr", 5, "what=quarry > aurora job=a", ["run-1", "run-2"], ["e1", "e4"])])
         used = (7, "purpose=a lot=run-1 place=aurora", "cr 50 asset:stock item=ore lot=- > expense:supplies", "item:ore 10 held:free lot=- > out:used", *done("run-1"))
-        self.assertEqual(self.found(*trip("run-1", 30)[:2], used), [])
+        self.assertEqual([self.found(*trip("run-1", 30)[:2], used), self.found(*trip("run-1", 50))], [[], []])
+        near = (5, "purpose=a lot=run-1 place=aurora", *begun("run-1"), f"cr 50 {CASH} > asset:wip:fuel", "cr 50 asset:wip:fuel > asset:stock item=ore lot=-", "item:ore 10 in:mined > held:free lot=-")
+        self.assertEqual(self.found(near, trip("run-1", 30)[2]), [])
         self.assertEqual(self.found(*trip("run-1", 60, paid(30, "loss:pirates"))), [("loss", 30, "cr", 7, "what=pirates job=a", [], ["e3"])])
 
     def test_a_question_names_the_eight_largest_and_each_entry_once(self):
@@ -640,6 +657,8 @@ class Findings(Case):
         told = lambda row, *asks: [row[:5] for row in self.found(row, quotes=[("ore", "aurora", "ask", *offer) for offer in asks])]
         self.assertEqual([told(trip, (7, 4, 40)), told(trip, (12, 9, 40), (7, 4, 40)), told(trip, (10, 4, 40)), told(self.SHELF, (7, 4, 40))], [[("cheaper-source", 12, "cr", 30, "job=a item=ore place=aurora")], [], [], []])
         self.assertEqual(told(trip[:-1], (7, 4, 40)), [])
+        ended = (3, "purpose=a lot=run-1", *begun("run-1")), (5, "purpose=a lot=run-1", *done("run-1")), trip
+        self.assertEqual([len(self.found(*ended, start=start, quotes=[("ore", "aurora", "ask", 7, 4, 40)])) for start in (4, 5)], [1, 0])
 
 
 class Trails(Case):
