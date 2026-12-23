@@ -89,6 +89,7 @@ A trip ends when its goods land, when the ship is empty where it began, or when 
 | Ore mined, goods looted or salvaged | Units, at the price of today | `gain`. They cost what the trip cost, often nothing |
 | A job in a plant | The fee is a cost | `begin` and `yield`. Parts and fee go into the product |
 | A ship or a module | A cost when bought | Equipment at what it cost, until it is sold, lost or scrapped. Nothing wears out |
+| A station that falls | It stays an asset, and its stores are unexplained when a reading misses them | `lose`: the station, our buildings there and its stores, at cost |
 | Goods lent by a mission or a sender | Stock | `begin` as `custody`. They belong to the giver until they are handed in |
 | A trade between two of our pilots, or fuel from one to the other | A purchase and a sale, or a loss and a gift | `move`. Nobody earned anything |
 | A gift to a stranger | On its way for ever | `use` as `aid`, at cost |

@@ -67,7 +67,7 @@ struct Person {
 
 impl Claim {
     fn means(&self, flow: &Flow, spot: Spot, unit: Sym, amount: i128) -> bool {
-        (if amount > 0 { flow.enters(spot, unit) } else { flow.leaves(spot, unit) }) && (flow.loose() || self.flows.iter().any(|own| own.word == flow.word))
+        (if amount > 0 { flow.enters(spot, unit) } else { flow.leaves(spot, unit) }) && (flow.loose() || self.flows.iter().any(|own| (own.word, own.from.kind, own.to.kind) == (flow.word, flow.from.kind, flow.to.kind)))
     }
 }
 
@@ -83,7 +83,7 @@ impl Tale {
             let told = told(rows, &mut sheet, &tale.facts.all[at])?;
             let fact = &tale.facts.all[at];
             let flows = Pairing { names: &mut *teller.names, register: &mut *teller.register, fact, told: &told }.flows();
-            if !fact.pilot.is_none() { tale.by.entry(fact.pilot).or_default().push(at); }
+            tale.by.entry(fact.pilot).or_default().push(at);
             tale.flows.push(flows);
             tale.lost.push(told.lost);
             teller.hear(&mut tale, at, &told, &mut claims);
@@ -168,10 +168,8 @@ impl Tale {
     }
 
     fn deal(&mut self, party: Sym, unit: Sym, word: &'static str) -> usize {
-        let next = self.deals.len();
-        let number = *self.numbers.entry((party, unit, word)).or_insert(next);
-        if number == next { self.deals.push(party); }
-        number
+        self.deals.push(party);
+        *self.numbers.entry((party, unit, word)).or_insert(self.deals.len() - 1)
     }
 }
 
@@ -200,11 +198,6 @@ impl<'a> Teller<'a> {
     }
 
     pub fn known(&mut self, name: &str) -> Sym { known(self.names, self.pilots, name) }
-
-    fn ours(&mut self, name: &str) -> bool {
-        let own = self.known(name);
-        self.pilots.contains_key(&own)
-    }
 
     fn spot(&mut self, kind: Kind, name: String) -> Spot { Spot { kind, name: self.names.intern(&name) } }
 
@@ -259,13 +252,12 @@ impl<'a> Teller<'a> {
         }
         for one in told.messages("refueled_by") {
             let giver = [field(one, "sourcePlayerId"), field(one, "sourceUsername")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
-            let (litres, party) = (units(&field(one, "fuel")), self.known(&giver));
-            let came = if self.ours(&giver) { Flow::moved(fuel, litres, self.spot(Kind::Between, String::new()), tank) } else { Flow::came(fuel, litres, tank, "gain:given") };
-            flows.push(Flow { deal: tale.deal(party, fuel, ""), ..came });
+            let deal = tale.deal(self.known(&giver), fuel, "");
+            flows.push(Flow { deal, ..Flow::moved(fuel, units(&field(one, "fuel")), self.spot(Kind::Between, String::new()), tank) });
         }
-        if told.ok("spacemolt_ship/commission_ship") {
+        for (unit, amount) in bag(list(&told.details, "materials_supplied"), 1) {
             let (hold, build) = (self.spot(Kind::Goods, format!("hold:{}", who.pilot)), self.spot(Kind::Build, format!("commission:{}", told.commission())));
-            for (unit, amount) in bag(list(&told.details, "materials_supplied"), 1) { flows.push(Flow::moved(self.names.intern(&unit), amount, hold, build)); }
+            flows.push(Flow::moved(self.names.intern(&unit), amount, hold, build));
         }
         flows
     }
@@ -349,7 +341,8 @@ impl<'a> Teller<'a> {
         let (to, mut net, both) = (offer.to.clone(), offer.takes.clone(), !offer.takes.is_empty() && !offer.gives.is_empty());
         if let Some(paid) = filled(one, "paidCredits") { net.insert("cr".to_string(), centi(paid)); }
         for (unit, amount) in &offer.gives { *net.entry(unit.clone()).or_default() -= amount; }
-        let (ours, party) = (self.ours(&to), self.known(&to));
+        let party = self.known(&to);
+        let ours = self.pilots.contains_key(&party);
         let (deal, far) = (tale.deal(party, NONE, ""), if ours { self.spot(Kind::Between, String::new()) } else { Spot::cause() });
         let mut flows = Vec::new();
         for (unit, amount) in net {

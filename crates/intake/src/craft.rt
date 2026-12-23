@@ -12,6 +12,7 @@ pub struct Job {
     pub purpose: Sym,
     pub makes: BTreeMap<Sym, i128>,
     homes: Vec<Flow>,
+    since: i64,
     started: bool,
 }
 
@@ -34,8 +35,7 @@ const PRODUCT: &str = "job";
 fn escrowed(one: &J, key: &str) -> Bag {
     let rows = field(one, key);
     let mut held = bag(list(&rows, "inputs"), 1);
-    let cash = crate::read::centi(&field(&rows, "labor")) + crate::read::centi(&field(&rows, "fee"));
-    if cash > 0 { held.insert("cr".to_string(), cash); }
+    held.insert("cr".to_string(), crate::read::centi(&field(&rows, "labor")) + crate::read::centi(&field(&rows, "fee")));
     held
 }
 
@@ -112,7 +112,7 @@ impl Story<'_> {
         let into: Vec<Flow> = part.iter().map(|flow| Flow { to: Spot { kind: Kind::Build, name: lot }, word: "", ..*flow }).collect();
         self.recipe(&expected, &part);
         self.begin(lot, PRODUCT, NONE, &into, more);
-        self.jobs.insert(lot, Job { pilot: self.now.actor, base: self.now.place, purpose: self.now.purpose, makes: expected, homes: part, started: false });
+        self.jobs.insert(lot, Job { pilot: self.now.actor, base: self.now.place, purpose: self.now.purpose, makes: expected, homes: part, since: self.now.at, started: false });
     }
 
     fn recipe(&mut self, makes: &BTreeMap<Sym, i128>, part: &[Flow]) {
@@ -154,10 +154,10 @@ impl Story<'_> {
         let mut got = got;
         let named: BTreeSet<Sym> = got.iter().map(|flow| flow.job).chain(ended.iter().copied()).collect();
         let (now, own) = (self.now, self.names.intern(&format!("job:{}", self.names.text(self.now.id))));
-        let mut lots: Vec<(bool, bool, bool, Sym)> = self.jobs.iter().map(|(lot, job)| (*lot != own, job.pilot != now.actor, job.base != now.place, *lot)).collect();
-        lots.retain(|row| named.contains(&row.3) || !row.1 || !row.2);
+        let mut lots: Vec<(bool, bool, bool, i64, Sym)> = self.jobs.iter().map(|(lot, job)| (*lot != own, job.pilot != now.actor, job.base != now.place, job.since, *lot)).collect();
+        lots.retain(|row| named.contains(&row.4) || !row.1 || !row.2);
         lots.sort();
-        for (_, _, _, lot) in lots {
+        for (_, _, _, _, lot) in lots {
             let Some(job) = self.jobs.get_mut(&lot) else { continue };
             let mut goods = pick(&mut got, |flow| flow.job == lot);
             for (unit, left) in job.makes.iter_mut() {
@@ -187,17 +187,14 @@ impl Story<'_> {
 
     fn finish(&mut self, lot: Sym, goods: Vec<Flow>) {
         let Some(job) = self.jobs.get_mut(&lot) else { return };
-        let (left, first, here): (i128, bool, Now) = (job.makes.values().sum(), !job.started, self.now);
+        let (left, here): (i128, Now) = (job.makes.values().sum(), self.now);
         job.started = true;
         self.now = Now { purpose: job.purpose.or(here.purpose), place: job.base.or(here.place), ..here };
-        let mut data = Vec::new();
-        if first {
-            let spot = Spot { kind: Kind::Build, name: lot };
-            let held: Vec<Flow> = self.inside(lot).into_iter().map(|(unit, amount)| Flow::went(unit, amount, spot, PRODUCT)).collect();
-            let (used, cash) = self.lines(&held, false);
-            if !cash.is_empty() { self.put("fee", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("fee"))])]))]); }
-            if !used.is_empty() { data.push(("used", J::Arr(used))); }
-        }
+        let spot = Spot { kind: Kind::Build, name: lot };
+        let held: Vec<Flow> = self.inside(lot).into_iter().map(|(unit, amount)| Flow::went(unit, amount, spot, PRODUCT)).collect();
+        let (used, cash) = self.lines(&held, false);
+        if !cash.is_empty() { self.put("fee", "spend", NONE, NONE, vec![("by", J::Arr(cash)), ("into", J::Arr(vec![obj(vec![("to", s(self.text(lot))), ("as", s("fee"))])]))]); }
+        let mut data = if used.is_empty() { Vec::new() } else { vec![("used", J::Arr(used))] };
         data.extend(self.shared(&goods, true));
         data.push(if left > 0 { ("left", txt(left)) } else { ("final", J::Bool(true)) });
         self.put("yield", "yield", lot, NONE, data);
@@ -215,8 +212,8 @@ impl Story<'_> {
         if all.len() < 2 { all = vec![(self.told.named(&["job_id"]), all.pop().and_then(|one| one.1))]; }
         for (name, refund) in all {
             let lot = self.names.intern(&format!("job:{name}"));
-            let same = |lot: &Sym| !back.is_empty() && back.iter().all(|flow| self.has(*lot, flow.unit) == flow.amount);
-            let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.keys().copied().find(same).unwrap_or(NONE) };
+            let same = |lot: Sym| !back.is_empty() && back.iter().all(|flow| self.has(lot, flow.unit) == flow.amount);
+            let lot = if self.jobs.contains_key(&lot) { lot } else { self.jobs.iter().filter(|row| same(*row.0)).map(|(lot, job)| (job.since, *lot)).min().map(|oldest| oldest.1).unwrap_or(NONE) };
             self.stop(lot, refund, &mut back);
         }
         self.flows.extend(back.iter().map(|flow| Flow { word: if flow.unit == cr { "collect:recovery:job" } else { FOUND }, ..*flow }));

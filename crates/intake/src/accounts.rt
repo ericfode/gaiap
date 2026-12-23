@@ -100,13 +100,12 @@ fn rule(parts: &[&'static str]) -> Rule {
         if word == parts[1] { kind = own; }
     }
     let tail = |at: usize| if at < parts.len() { parts[at] } else { "" };
-    let cause = matches!(kind, Kind::Cause | Kind::Guest);
     Rule {
         pattern: parts[0].split(':').collect(),
         kind,
-        name: if cause { "" } else { tail(2) },
-        came: if cause { tail(2) } else { "" },
-        gone: if cause { tail(3) } else { "" },
+        name: if matches!(kind, Kind::Cause | Kind::Guest) { "" } else { tail(2) },
+        came: tail(2),
+        gone: tail(3),
         cases: Vec::new(),
     }
 }
@@ -116,9 +115,7 @@ impl Rule {
 
     fn account(&self, at: usize, parts: &[&str], names: &mut Names) -> Account {
         let mut name = self.name.to_string();
-        for (own, part) in self.pattern.iter().zip(parts) {
-            if own.starts_with('{') { name = name.replace(*own, &plain(part)); }
-        }
+        for (own, part) in self.pattern.iter().zip(parts) { name = name.replace(*own, &plain(part)); }
         if name.is_empty() { name = parts.join(":"); }
         Account { kind: self.kind, name: names.intern(&name), holes: if name.contains('{') { name } else { String::new() }, rule: at }
     }

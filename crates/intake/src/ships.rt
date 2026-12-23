@@ -379,9 +379,9 @@ impl Story<'_> {
         let messages: Vec<J> = self.told.messages("base_destroyed").into_iter().cloned().collect();
         for one in messages {
             let base = text(&field(&one, "baseId"));
-            if base.is_empty() || !self.ships.gone.insert(base.clone()) { continue; }
+            if base.is_empty() { continue; }
             let (place, station) = (self.names.intern(&base), self.names.intern(&format!("station:{base}")));
-            let plant: Vec<Sym> = self.lots.iter().filter(|row| *row.0 == station || row.1.kind == "plant" && row.1.place == place && self.text(*row.0).starts_with("facility:")).map(|row| *row.0).collect();
+            let plant: BTreeMap<String, Sym> = self.lots.iter().filter(|row| *row.0 == station || row.1.place == place && self.text(*row.0).starts_with("facility:")).map(|row| (self.text(*row.0).to_string(), *row.0)).collect();
             let mut flows = Vec::new();
             for name in [base.clone(), format!("bunker:{base}")] {
                 let spot = self.spot(Kind::Goods, &name);
@@ -392,10 +392,10 @@ impl Story<'_> {
             let foe = self.names.intern(&foe);
             let party = self.outsider(foe);
             let mut data = vec![("cause", s("combat"))];
-            if !plant.is_empty() { data.push(("plant", J::Arr(plant.iter().map(|lot| obj(vec![("lot", s(self.text(*lot)))])).collect()))); }
+            if !plant.is_empty() { data.push(("plant", J::Arr(plant.keys().map(|lot| obj(vec![("lot", s(lot))])).collect()))); }
             data.extend(self.takes(&flows));
             self.put(&format!("razed/{base}"), "lose", NONE, party, data);
-            for lot in plant { self.forget(lot); }
+            for lot in plant.into_values() { self.forget(lot); }
         }
     }
 
