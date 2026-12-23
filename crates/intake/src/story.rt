@@ -127,7 +127,9 @@ impl<'a> Story<'a> {
         *cell += amount;
         self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone()));
         self.touched.insert(spot.name, (self.now, self.proof.clone()));
-        if empty { self.trips.loaded.insert((spot.name, unit), self.now.place); }
+        if amount < 0 { return; }
+        let (here, from) = (self.now.place, self.trips.loaded.entry((spot.name, unit)).or_insert((NONE, NONE)));
+        if empty { *from = (here, here); } else if from.1 != here { *from = (from.1, here); }
     }
 
     pub fn early(&mut self, spot: Spot, unit: Sym, amount: i128) { *self.ahead.entry((spot.name, unit)).or_insert(0) += amount; }

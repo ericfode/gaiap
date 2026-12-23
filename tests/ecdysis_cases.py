@@ -134,7 +134,7 @@ order short {"status":"archived","pilots":4,"ended":1800}
 order brief {"status":"archived","pilots":1,"ended":1800}
 order done {"status":"archived","given":-7200,"ended":-3600}
 order dream {"status":"draft","pilots":2,"made":[["draft",0],["draft",-60]]}
-had 90 fuel tank, 1 round hold, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5 fuel bunker, 1 drone stock:drone_bay, 1 drone stock:drone_field, 300 cr asset:cash:restricted_reserve, 3 ore stock:shipping_transit:aurora
+had 90 fuel tank, 1 round hold, 1 ice hold, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2 ore locker, 5 fuel bunker, 1 drone stock:drone_bay, 1 drone stock:drone_field, 300 cr asset:cash:restricted_reserve, 3 ore stock:shipping_transit:aurora
 30 read @borealis
 60 spacemolt/buy @borealis {"item_id":"ore","quantity":20,"fills":[{"quantity":20,"price_each":2,"counterparty":"vega"}]}
   4000 cr wallet > expense:market_purchase
@@ -143,8 +143,9 @@ had 90 fuel tank, 1 round hold, 9000 cr wallet, 9000 cr treasury, 9 ore shelf, 2
   1 round hold > expense:combat_ammo
   8 fuel tank > expense:fuel_burn
   700 cr wallet > expense:crew_payroll
-  4 ice revenue:extraction_volume > hold
-  4 plate revenue:combat_salvage > hold
+  4 gas revenue:extraction_volume > hold
+  1 ice revenue:extraction_volume > hold
+  2 plate revenue:combat_salvage > hold
 900 spacemolt_storage/deposit
   19 ore hold > shelf
 1200 spacemolt/refuel #odd
@@ -185,7 +186,7 @@ quotes item(ore) place(aurora) side(ask) price(400) depth(9) atMs(-0.005)
 quotes item(ore) place(aurora) side(bid) price(300) depth(40) atMs(-0.005)
 quotes item(ore) place(foundry) side(ask) price(500) depth(2) atMs(0)
 ways id(carry:ore:borealis:aurora) gives(ore aurora 20) needs(fuel borealis 6, ore borealis 20) fees(500) ship(hauler) hoursMs(428571)
-ways id(fetch:ice:aurora) gives(ice aurora 4) needs(fuel aurora 2) fees(100) ship(hauler) hoursMs(85714)
+ways id(fetch:gas:aurora) gives(gas aurora 4) needs(fuel aurora 2) fees(100) ship(hauler) hoursMs(85714)
 places id(aurora) parent(dawn) kind(station)
 places id(borealis) parent(dawn) kind(station)
 places id(bunker:aurora) parent(aurora) kind(storage)
@@ -1240,13 +1241,17 @@ had 5 ore hold
   3 ore stock:gift_transit:aurora > locker
 = 60 gain <vega> how(given) goods(ore 3 locker:aurora:pilot-1)
 apart gift ore 3
-== credits from a stranger are help, and the giver is named
+== credits from a stranger are help, and so are ours for one, each by name
 had 1000 cr wallet
 60 spacemolt_storage/withdraw
   with {"details":{"sender":"vega"}}
   400 cr asset:transfer_control_in:fleet > wallet
-apart gift cr 400
+120 spacemolt_storage/deposit
+  args {"target":"vega"}
+  300 cr wallet > asset:transfer_control_out:fleet
+apart gift cr 100
 = 60 collect <vega> from(support) to(cash wallet:pilot-1 400)
+= 120 spend <vega> by(cash wallet:pilot-1 300) into(aid)
 == two late purchases that went into the locker before anybody looked there
 had 5000 cr wallet
 60 lost spacemolt/buy req=r1
@@ -1351,13 +1356,6 @@ had 100000 cr wallet
 = 600 close carried:m3
 = 900 move goods(plate 3 carried:m1)
 = 900 close carried:m1
-== credits that we send to a stranger are help
-had 1000 cr wallet
-60 spacemolt_storage/deposit
-  args {"target":"vega"}
-  400 cr wallet > asset:transfer_control_out:fleet
-apart gift cr -400
-= 60 spend <vega> by(cash wallet:pilot-1 400) into(aid)
 == of a parcel and two gifts that wait from an earlier file the gift that fits arrives, after the same from a stranger
 cut 1 2
 had 20 ore hold, 1 ore hold:pilot-2
@@ -1669,16 +1667,11 @@ had 5000 cr wallet
 300 late spacemolt/buy req=r1 {"item_id":"module","quantity":1,"total_cost":3}
   with {"outcome":"refused"}
 = 90 gap how(missing) cash(wallet:pilot-1 300)
-== a command that failed at once explains nothing later
+== a command that failed at once explains nothing later, and neither does a note that an answer is missing
 had 9000 cr wallet
+50 signal {"signal":"command_uncertain","detail":{"tool":"spacemolt","action":"buy","outcome":"ambiguous","requestId":"r1"}}
 60 spacemolt/buy {"item_id":"module","quantity":1,"total_cost":12}
   with {"outcome":"refused"}
-90 read
-  1200 cr wallet > nobody
-= 90 gap how(missing) cash(wallet:pilot-1 1200)
-== a note that an answer is missing says nothing itself
-had 9000 cr wallet
-60 signal {"signal":"command_uncertain","detail":{"tool":"spacemolt","action":"buy","outcome":"ambiguous","requestId":"r1"}}
 90 read
   1200 cr wallet > nobody
 = 90 gap how(missing) cash(wallet:pilot-1 1200)
@@ -2329,8 +2322,8 @@ had 10 fuel tank
 = 300 @- earn services(bounty) by(cash wallet:pilot-1 7500)
 = 600 @borealis use goods(fuel 4 tank:pilot-1) into(trip:postgres:2 fuel)
 = 600 @borealis close trip:postgres:2 into(kind)
-== the way out to fetch goods is part of what they cost
-had 10 fuel tank, 9000 cr wallet
+== the way out to fetch goods is part of what they cost, whatever of them was still aboard
+had 10 fuel tank, 9000 cr wallet, 4 plate hold
 30 read
 60 spacemolt/travel @borealis
   3 fuel tank > expense:fuel_burn
@@ -2344,15 +2337,15 @@ had 10 fuel tank, 9000 cr wallet
   1200 cr wallet > expense:market_purchase
   2 plate revenue:purchase_volume > hold
 660 spacemolt_storage/deposit
-  12 plate hold > shelf
+  16 plate hold > shelf
 = 60 @borealis begin trip:postgres:2 as(run) with(ship:pilot-1)
 = 60 @borealis spend by(cash wallet:pilot-1 100) into(trip:postgres:2 labor:crew)
 = 60 @borealis use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
 = 120 @borealis buy by(cash wallet:pilot-1 5000) goods(plate 10 hold:pilot-1)
 = 600 use goods(fuel 4 tank:pilot-1) into(trip:postgres:2 fuel)
 = 630 buy by(cash wallet:pilot-1 1200) goods(plate 2 hold:pilot-1)
-= 659.999 close trip:postgres:2 into(stock plate hold:pilot-1 12)
-= 660 move goods(plate 12 hold:pilot-1) to(aurora)
+= 659.999 close trip:postgres:2 into(stock plate hold:pilot-1 16)
+= 660 move goods(plate 16 hold:pilot-1) to(aurora)
 == a trip that carried the freight of others is a cost of that job
 had 10 fuel tank
 60 spacemolt_shipping/accept {"shipment_id":"s1","shipper":"vega","reward":12}
@@ -2391,6 +2384,15 @@ had 10 fuel tank
 = 900 @borealis #sell use goods(fuel 2 tank:pilot-1) into(trip:postgres:6 fuel)
 = 959.999 @borealis #sell close trip:postgres:6 into(stock ore hold:pilot-1 10)
 = 960 @borealis #sell sell goods(ore 10 hold:pilot-1) by(cash wallet:pilot-1 5000)
+== a trip with goods that nobody unloads ends with its second round
+had 9 fuel tank, 4 round hold
+60 spacemolt/travel @-
+  3 fuel tank > expense:fuel_burn
+120 cycle_marked @-
+180 cycle_marked @-
+= 60 @- begin trip:postgres:1 as(run) with(ship:pilot-1)
+= 60 @- use goods(fuel 3 tank:pilot-1) into(trip:postgres:1 fuel)
+= 180 @- close trip:postgres:1 into(kind)
 == an open trip ends with the round, with the order, and when a pilot without an order gets one
 had 40 fuel tank
 30 read #dig
@@ -2560,14 +2562,11 @@ apart aurora ore 7
 = 300 @- #- nobody count goods(ore 7 aurora)
 = 3900 @- #- nobody count goods(ore 9 aurora)
 = 4000 @- #- nobody count goods(ore 3 borealis)
-== the hours before the books are not counted
+== the hours of a pilot of whom nothing else is known, but none from before the books
 had 1 fuel tank
 60 nobody read
 hour -1 pilot-1 trade 3600 3600
 row rollup_base_hourly {"bucket_start_ms":1799996400000,"base_id":"aurora","rent_centi":500,"tourism_delta_centi":0}
-== the hours of a pilot of whom nothing else is known
-had 1 fuel tank
-60 nobody read
 hour 0 pilot-1 trade 3600 3600
 = 3599.999 @- work ship:pilot-1 time(work 3600000)
 == goods that nobody saw come are found a moment before they leave
@@ -2772,20 +2771,17 @@ had 10 ore hold
 = 90 gap how(found) cash(wallet:pilot-1 1500)
 = 3700 sell goods(ore 5 hold:pilot-1) by(cash wallet:pilot-1 1500)
 = 3700 gap how(missing) cash(wallet:pilot-1 1500)
-== an account that we do not know is a question
-had 1 fuel tank
-60 read
-  700 cr asset:piggy_bank > wallet
-= 60 gap how(found) cash(wallet:pilot-1 700)
-? -0.001 asset:piggy_bank nobody: ecdysis uses an account that this program does not know: 0
-== a building that grows without a reason is a question
+== a building that grows without a reason is a question, and so is an account that we do not know
 had 1 cr treasury
 60 nobody read
   700 cr nobody > asset:ppe:owned_bases:aurora
 120 nobody read
   500 cr revenue:mission_or_bounty > asset:ppe:owned_bases:aurora
+  600 cr asset:piggy_bank > treasury
+= 120 nobody gap how(found) cash(treasury 600)
 ? 60 station:aurora nobody: ecdysis moved this without saying where from or where to: 700
 ? 120 station:aurora nobody: a debt or a building changed, and nobody says why: 500
+? -0.001 asset:piggy_bank nobody: ecdysis uses an account that this program does not know: 0
 == a drone that nobody saw leave is a question
 had 1 fuel tank
 120 observed

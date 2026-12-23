@@ -77,7 +77,7 @@ flowchart LR
 | Into our goods aboard, by units, the way out too | The ship lands with them |
 | To the job of the trip | It brings nothing, or carries the goods of others |
 
-A trip ends when its goods land, when the ship is empty where it began, or when its pilot gets another order.
+A trip ends when its goods land, when the ship is empty where it began, when its pilot gets another order, or when a second round ends and nothing was unloaded.
 
 ## What the rows become
 
