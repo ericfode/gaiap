@@ -1,0 +1,522 @@
+{
+ "length": 131.31,
+ "cues": [
+  {
+   "id": "one",
+   "text": "This is one credit.",
+   "start": 3.0,
+   "end": 4.28,
+   "phrases": [
+    {
+     "text": "This is one credit.",
+     "start": 3.04,
+     "end": 4.13
+    }
+   ]
+  },
+  {
+   "id": "water",
+   "text": "Somebody just spent it on a glass of water.",
+   "start": 5.48,
+   "end": 7.933,
+   "phrases": [
+    {
+     "text": "Somebody just spent it on a glass of water.",
+     "start": 5.53,
+     "end": 7.78
+    }
+   ]
+  },
+  {
+   "id": "till",
+   "text": "It lands in a space station's till, with fifty-one others.",
+   "start": 8.933,
+   "end": 12.112,
+   "phrases": [
+    {
+     "text": "It lands in a space station's till,",
+     "start": 8.98,
+     "end": 10.77
+    },
+    {
+     "text": "with fifty-one others.",
+     "start": 10.94,
+     "end": 11.99
+    }
+   ]
+  },
+  {
+   "id": "twelve",
+   "text": "The water cost the station forty. So today, it earned twelve.",
+   "start": 12.612,
+   "end": 16.367,
+   "phrases": [
+    {
+     "text": "The water cost the station forty.",
+     "start": 12.68,
+     "end": 14.29
+    },
+    {
+     "text": "So today,",
+     "start": 14.68,
+     "end": 15.28
+    },
+    {
+     "text": "it earned twelve.",
+     "start": 15.44,
+     "end": 16.22
+    }
+   ]
+  },
+  {
+   "id": "tomorrow",
+   "text": "A good day. Now watch tomorrow.",
+   "start": 17.367,
+   "end": 19.287,
+   "phrases": [
+    {
+     "text": "A good day.",
+     "start": 17.44,
+     "end": 17.95
+    },
+    {
+     "text": "Now watch tomorrow.",
+     "start": 18.1,
+     "end": 19.1
+    }
+   ]
+  },
+  {
+   "id": "fiftysix",
+   "text": "To open again, it needs four more units of water. The price is now fourteen each. Fifty-six.",
+   "start": 20.287,
+   "end": 26.495,
+   "phrases": [
+    {
+     "text": "To open again,",
+     "start": 20.32,
+     "end": 21.16
+    },
+    {
+     "text": "it needs four more units of water.",
+     "start": 21.31,
+     "end": 23.06
+    },
+    {
+     "text": "The price is now fourteen each.",
+     "start": 23.49,
+     "end": 25.27
+    },
+    {
+     "text": "Fifty-six.",
+     "start": 25.66,
+     "end": 26.41
+    }
+   ]
+  },
+  {
+   "id": "short",
+   "text": "The station made a profit. And today's money does not pay for tomorrow.",
+   "start": 27.695,
+   "end": 31.919,
+   "phrases": [
+    {
+     "text": "The station made a profit.",
+     "start": 27.75,
+     "end": 29.1
+    },
+    {
+     "text": "And today's money does not pay for tomorrow.",
+     "start": 29.56,
+     "end": 31.8
+    }
+   ]
+  },
+  {
+   "id": "onestation",
+   "text": "That was one station, with four guests.",
+   "start": 33.519,
+   "end": 35.716,
+   "phrases": [
+    {
+     "text": "That was one station,",
+     "start": 33.57,
+     "end": 34.64
+    },
+    {
+     "text": "with four guests.",
+     "start": 34.77,
+     "end": 35.63
+    }
+   ]
+  },
+  {
+   "id": "faction",
+   "text": "A faction runs hundreds of pilots. Every second, something is bought, burned, hauled, sold, or lost.",
+   "start": 36.516,
+   "end": 43.001,
+   "phrases": [
+    {
+     "text": "A faction runs hundreds of pilots.",
+     "start": 36.55,
+     "end": 38.35
+    },
+    {
+     "text": "Every second,",
+     "start": 38.87,
+     "end": 39.31
+    },
+    {
+     "text": "something is",
+     "start": 39.63,
+     "end": 40.1
+    },
+    {
+     "text": "bought,",
+     "start": 40.19,
+     "end": 40.45
+    },
+    {
+     "text": "burned,",
+     "start": 40.77,
+     "end": 41.16
+    },
+    {
+     "text": "hauled,",
+     "start": 41.36,
+     "end": 41.71
+    },
+    {
+     "text": "sold,",
+     "start": 41.8,
+     "end": 42.29
+    },
+    {
+     "text": "or lost.",
+     "start": 42.33,
+     "end": 42.87
+    }
+   ]
+  },
+  {
+   "id": "where",
+   "text": "So where did it all go?",
+   "start": 43.801,
+   "end": 45.124,
+   "phrases": [
+    {
+     "text": "So where did it all go?",
+     "start": 43.84,
+     "end": 44.92
+    }
+   ]
+  },
+  {
+   "id": "rule",
+   "text": "One rule untangles it. Every credit leaves one stop, and arrives at another.",
+   "start": 47.324,
+   "end": 52.188,
+   "phrases": [
+    {
+     "text": "One rule untangles it.",
+     "start": 47.35,
+     "end": 48.81
+    },
+    {
+     "text": "Every credit leaves one stop,",
+     "start": 49.25,
+     "end": 50.83
+    },
+    {
+     "text": "and arrives at another.",
+     "start": 51.0,
+     "end": 52.08
+    }
+   ]
+  },
+  {
+   "id": "siding",
+   "text": "Nothing appears from nowhere. Nothing quietly vanishes. And what nobody can explain waits on a siding, in plain sight.",
+   "start": 53.988,
+   "end": 61.476,
+   "phrases": [
+    {
+     "text": "Nothing appears from nowhere.",
+     "start": 54.02,
+     "end": 55.48
+    },
+    {
+     "text": "Nothing quietly vanishes.",
+     "start": 55.92,
+     "end": 57.51
+    },
+    {
+     "text": "And what nobody can explain waits on a siding,",
+     "start": 57.97,
+     "end": 60.33
+    },
+    {
+     "text": "in plain sight.",
+     "start": 60.52,
+     "end": 61.38
+    }
+   ]
+  },
+  {
+   "id": "equal",
+   "text": "So what came in must equal what is still here, plus what is gone. Down to the last hundredth of a credit.",
+   "start": 62.676,
+   "end": 68.82,
+   "phrases": [
+    {
+     "text": "So what came in must equal what is still here,",
+     "start": 62.72,
+     "end": 65.14
+    },
+    {
+     "text": "plus what is gone.",
+     "start": 65.42,
+     "end": 66.38
+    },
+    {
+     "text": "Down to the last hundredth of a credit.",
+     "start": 66.9,
+     "end": 68.74
+    }
+   ]
+  },
+  {
+   "id": "gone",
+   "text": "And gone is not one place. Some of it came back as more. Some came back as less.",
+   "start": 70.22,
+   "end": 75.148,
+   "phrases": [
+    {
+     "text": "And gone is not one place.",
+     "start": 70.29,
+     "end": 71.93
+    },
+    {
+     "text": "Some of it came back as more.",
+     "start": 72.33,
+     "end": 73.56
+    },
+    {
+     "text": "Some came back as less.",
+     "start": 73.83,
+     "end": 75.08
+    }
+   ]
+  },
+  {
+   "id": "route",
+   "text": "This route burned nine thousand in fuel, and brought home six.",
+   "start": 75.748,
+   "end": 79.311,
+   "phrases": [
+    {
+     "text": "This route burned nine thousand in fuel,",
+     "start": 75.8,
+     "end": 77.83
+    },
+    {
+     "text": "and brought home six.",
+     "start": 78.15,
+     "end": 79.24
+    }
+   ]
+  },
+  {
+   "id": "nobody",
+   "text": "Nobody stole it. It had just never been on one page before.",
+   "start": 80.011,
+   "end": 83.701,
+   "phrases": [
+    {
+     "text": "Nobody stole it.",
+     "start": 80.05,
+     "end": 81.09
+    },
+    {
+     "text": "It had just never been on one page before.",
+     "start": 81.46,
+     "end": 83.58
+    }
+   ]
+  },
+  {
+   "id": "use",
+   "text": "Now it is. So use it.",
+   "start": 85.101,
+   "end": 86.744,
+   "phrases": [
+    {
+     "text": "Now it is.",
+     "start": 85.17,
+     "end": 85.8
+    },
+    {
+     "text": "So use it.",
+     "start": 85.9,
+     "end": 86.6
+    }
+   ]
+  },
+  {
+   "id": "jobs",
+   "text": "Here is every job, side by side. The ones that earn stand up. The ones that lose sink in.",
+   "start": 87.844,
+   "end": 93.604,
+   "phrases": [
+    {
+     "text": "Here is every job,",
+     "start": 87.91,
+     "end": 88.99
+    },
+    {
+     "text": "side by side.",
+     "start": 89.08,
+     "end": 90.05
+    },
+    {
+     "text": "The ones that earn stand up.",
+     "start": 90.46,
+     "end": 91.72
+    },
+    {
+     "text": "The ones that lose sink in.",
+     "start": 92.13,
+     "end": 93.5
+    }
+   ]
+  },
+  {
+   "id": "ice",
+   "text": "This one sinks. But the guests drink its water. Price that water, and both of them stand.",
+   "start": 95.104,
+   "end": 100.33,
+   "phrases": [
+    {
+     "text": "This one sinks.",
+     "start": 95.16,
+     "end": 96.02
+    },
+    {
+     "text": "But the guests drink its water.",
+     "start": 96.36,
+     "end": 97.78
+    },
+    {
+     "text": "Price that water,",
+     "start": 98.19,
+     "end": 99.08
+    },
+    {
+     "text": "and both of them stand.",
+     "start": 99.13,
+     "end": 100.21
+    }
+   ]
+  },
+  {
+   "id": "close",
+   "text": "No other job needs these two. Close them, and send the ships where buyers still wait.",
+   "start": 101.83,
+   "end": 106.929,
+   "phrases": [
+    {
+     "text": "No other job needs these two.",
+     "start": 101.88,
+     "end": 103.64
+    },
+    {
+     "text": "Close them,",
+     "start": 104.1,
+     "end": 104.71
+    },
+    {
+     "text": "and send the ships where buyers still wait.",
+     "start": 104.93,
+     "end": 106.82
+    }
+   ]
+  },
+  {
+   "id": "four",
+   "text": "The same faction could earn four times as much.",
+   "start": 108.225,
+   "end": 110.956,
+   "phrases": [
+    {
+     "text": "The same faction could earn four times as much.",
+     "start": 108.28,
+     "end": 110.88
+    }
+   ]
+  },
+  {
+   "id": "wheel",
+   "text": "Keep enough to go around again. Build with the rest.",
+   "start": 112.956,
+   "end": 115.964,
+   "phrases": [
+    {
+     "text": "Keep enough to go around again.",
+     "start": 112.99,
+     "end": 114.42
+    },
+    {
+     "text": "Build with the rest.",
+     "start": 114.78,
+     "end": 115.89
+    }
+   ]
+  },
+  {
+   "id": "all",
+   "text": "What came in. What is left. Where the rest went. And where to go next.",
+   "start": 117.364,
+   "end": 121.225,
+   "phrases": [
+    {
+     "text": "What came in.",
+     "start": 117.42,
+     "end": 118.08
+    },
+    {
+     "text": "What is left.",
+     "start": 118.28,
+     "end": 118.94
+    },
+    {
+     "text": "Where the rest went.",
+     "start": 119.2,
+     "end": 120.02
+    },
+    {
+     "text": "And where to go next.",
+     "start": 120.21,
+     "end": 121.12
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "text": "Generally accepted interstellar accounting practices. Now open your own books.",
+   "start": 122.825,
+   "end": 127.732,
+   "phrases": [
+    {
+     "text": "Generally accepted interstellar accounting practices.",
+     "start": 122.88,
+     "end": 125.81
+    },
+    {
+     "text": "Now open your own books.",
+     "start": 126.28,
+     "end": 127.64
+    }
+   ]
+  }
+ ]
+}

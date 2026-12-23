@@ -1,0 +1,122 @@
+namespace gaiap.periods_model_tests
+
+@derive(Copy, Eq)
+priv enum Fault { None, CarryStaleBalances, MoveTheBoundary }
+
+@derive(Copy, Eq, Ord, Hash)
+priv enum Act { Early, OnTheCutoff, After, FoundLater }
+
+@derive(Copy)
+priv struct Periods { priv fault: Fault, priv length: u64 }
+
+@derive(Eq, Hash)
+priv struct World { priv done: Vec<Act> }
+
+priv const CUTOFF: i64 = 100
+priv const END: i64 = 200
+
+priv fn clocks(act: Act) -> (i64, i64) {
+    match act {
+        .Early => (50, 50),
+        .OnTheCutoff => (CUTOFF, CUTOFF),
+        .After => (CUTOFF + 1, CUTOFF + 1),
+        .FoundLater => (60, 150),
+    }
+}
+
+priv fn worth(i: u64) -> i64 { (2u64 << i).to_i64() }
+
+priv fn event(i: u64, act: Act) -> gaiap.Value {
+    let (at, admitted) = clocks(act)
+    let kind = if i % 2 == 0 { "grant" } else { "capital" }
+    gaiap.obj([
+        ("id", gaiap.word("e$i")), ("at", gaiap.num(at)), ("observed", gaiap.num(at)), ("admitted", gaiap.num(admitted)), ("ref", gaiap.word("r$i")),
+        ("work", .Null), ("revision", .Null), ("pilot", .Null), ("site", .Null),
+        ("action", gaiap.obj([(kind, gaiap.obj([("amount", gaiap.num(worth(i)))]))])),
+    ])
+}
+
+priv fn closed(w: World, start: i64, end: i64, knowledge: i64) -> gaiap.Value fails { gaiap.Refused } {
+    let events: Vec<gaiap.Value> = [event(0, .Early)]
+    for i in 0..w.done.len() { events.push(event(i + 1, w.done[i])) }
+    gaiap.process(gaiap.obj([
+        ("format", gaiap.word("gaiap-faction/1")), ("entity", gaiap.word("Example")), ("source", gaiap.word("model")), ("epoch", gaiap.word("one")),
+        ("start", gaiap.num(start)), ("end", gaiap.num(end)), ("knowledge", gaiap.num(knowledge)), ("work", .List([])),
+        ("events", .List(events)), ("counts", .List([])),
+    ]), .Report)?.at("financial")?.to_owned()
+}
+
+priv fn balances(report: gaiap.Value, column: str) -> Vec<(str, i64)> fails { gaiap.Refused } {
+    let found: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    for row in report.at("trial")?.list()? {
+        let amount = row.at(column)?.int()?
+        if amount != 0 { found.insert("${row.at("unit")?.text()?} ${row.at("account")?.text()?}", amount) }
+    }
+    found.entries_cloned()
+}
+
+priv fn net(report: gaiap.Value) -> i64 fails { gaiap.Refused } { report.at("income")?.at("net")?.int()? }
+
+priv fn cash(report: gaiap.Value) -> i64 fails { gaiap.Refused } { report.at("cash")?.at("closing")?.int()? }
+
+priv fn found_later(w: World) -> i64 {
+    let total: i64 = 0
+    for i in 0..w.done.len() {
+        if w.done[i] == .FoundLater { total += worth(i + 1) }
+    }
+    total
+}
+
+priv fn broken(name: str) -> verify.FailureId { verify.FailureId.invariant(name.clone(), .Custom(name.clone())) }
+
+priv fn Periods.judge(m: Periods, w: World, mut out: Vec<verify.FailureId>) fails { gaiap.Refused } {
+    let known_then = closed(w, 0, CUTOFF, CUTOFF)?
+    let restated = closed(w, 0, CUTOFF, END)?
+    let second = closed(w, if m.fault == .MoveTheBoundary { CUTOFF + 1 } else { CUTOFF }, END, END)?
+    let whole = closed(w, 0, END, END)?
+    let carried = if m.fault == .CarryStaleBalances { known_then } else { restated }
+    if balances(second, "opening")? != balances(carried, "closing")? { out.push(broken("closing_balances_open_the_next_period")) }
+    if balances(second, "closing")? != balances(whole, "closing")? { out.push(broken("periods_end_where_the_whole_ends")) }
+    if net(restated)? + net(second)? != net(whole)? { out.push(broken("earnings_of_the_periods_add_up")) }
+    if cash(restated)? - cash(known_then)? != found_later(w) { out.push(broken("a_restatement_is_what_was_found_later")) }
+}
+
+impl verify.Model<World, Act> for Periods {
+    fn init(m: Periods, mut out: Vec<World>) { out.push(World { done: [] }) }
+
+    fn actions(m: Periods, w: World, mut out: Vec<Act>) {
+        if w.done.len() >= m.length { return }
+        for act in [Act.Early, Act.OnTheCutoff, Act.After, Act.FoundLater] { out.push(act) }
+    }
+
+    fn step(m: Periods, w: World, a: Act) -> Option<World> {
+        let next = w.clone()
+        next.done.push(a)
+        .Some(next)
+    }
+
+    fn check(m: Periods, w: World, mut out: Vec<verify.FailureId>) {
+        if (try m.judge(w, mut out)).ok() is .None { out.push(broken("every_period_closes")) }
+    }
+}
+
+impl verify.Named<Act> for Periods {
+    fn action_name(m: Periods, a: Act) -> str {
+        match a { .Early => "early", .OnTheCutoff => "on the cutoff", .After => "after", .FoundLater => "found later" }
+    }
+}
+
+priv fn explored(fault: Fault, length: u64) -> verify.Proof<Act> {
+    let spec = verify.spec<Periods, World, Act>(Periods { fault, length })
+    spec.try_explore(.{ name: "gaiap_periods" }).verdict
+}
+
+test "each closing balance opens the next period and the periods add up to the whole" {
+    let proof = explored(.None, 5)
+    if proof is .Proved { stats: .Graph { states, .. } } { assert states > 1_000 }
+    proof.assert_proved()
+}
+
+test "carrying the balances known at the first close is caught" { assert explored(.CarryStaleBalances, 2) is .Violated { .. } }
+
+test "starting the next period one moment late is caught" { assert explored(.MoveTheBoundary, 2) is .Violated { .. } }

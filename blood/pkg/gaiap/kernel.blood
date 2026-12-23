@@ -1,0 +1,35 @@
+namespace gaiap
+
+pub fn allocated(depth: i64, wanted: i64) -> i64
+    ensures { given => given <= depth && given <= wanted && (given == depth || given == wanted) }
+{
+    std.num.min(depth, wanted)
+}
+
+pub fn increase(before: i64, after: i64) -> i64
+    ensures { grown => if before <= after { before + grown == after } else { grown == 0 } }
+{
+    if after < before { 0 } else { after - before }
+}
+
+pub fn share_of(total: i64, whole: i64, part: i64) -> i64 {
+    if whole <= 0 { return 0 }
+    let divisor = whole.to_u64()
+    let product = std.u64.mul_wide(part.to_u64(), total.to_u64())
+    let low = product.lo.wrapping_add(divisor / 2)
+    let high = if low < product.lo { product.hi + 1 } else { product.hi }
+    let (quotient, _) = std.u64.div_rem_wide(std.u64.Wide { lo: low, hi: high }, divisor) catch { std.DivByZero | std.Overflow => return 0 }
+    quotient.to_i64()
+}
+
+pub fn times(a: i64, b: i64) -> i64 fails { Refused } {
+    let .Some(product) = (try std.i64.checked_mul(a, b)).ok() else { fail refuse("Amount out of range") }
+    product
+}
+
+pub fn plus(a: i64, b: i64) -> i64 fails { Refused } {
+    let .Some(sum) = (try std.i64.checked_add(a, b)).ok() else { fail refuse("Amount out of range") }
+    sum
+}
+
+pub fn clip(value: i64) -> i64 { std.num.max(value, 0) }

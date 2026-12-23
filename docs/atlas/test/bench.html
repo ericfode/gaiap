@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One figure</title>
+<link rel="stylesheet" href="../base.css">
+<style>body { padding: 20px }</style>
+</head>
+<body>
+<h2></h2>
+<div id="bench"></div>
+<script>
+const asked = new URLSearchParams(location.search)
+const id = asked.get('figure')
+if (asked.get('theme')) document.documentElement.dataset.theme = asked.get('theme')
+const load = name => new Promise((done, fail) => {
+  const script = document.createElement('script')
+  script.src = `../${name}`
+  script.onload = done
+  script.onerror = () => fail(new Error(`${name} did not load`))
+  document.body.append(script)
+})
+const start = async () => {
+  const home = await (await fetch('../../index.html')).text()
+  for (const [, name] of home.matchAll(/src="((?:atlas|film)\/[^"]+\.js)"/g)) if (name !== 'atlas/page.js') await load(`../${name}`)
+  await Promise.all(['400 16px Overpass', '700 16px Overpass', '500 16px "Overpass Mono"'].map(font => document.fonts.load(font)))
+  document.querySelector('h2').textContent = G.figures[id].claim
+  G.tips()
+  G.bench = G.mount(document.getElementById('bench'), id)
+}
+window.ready = start()
+</script>
+</body>
+</html>

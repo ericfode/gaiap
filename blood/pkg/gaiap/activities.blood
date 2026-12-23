@@ -1,0 +1,367 @@
+namespace gaiap
+
+pub fn evaluate_activity(kind: str, x: Value) -> Value fails { Refused } {
+    match kind {
+        "bundle" => bundle(x)?,
+        "production" => production(x)?,
+        "stockReview" => stock_review(x)?,
+        "asset" => asset(x)?,
+        "coverage" => coverage(x)?,
+        "credit" => credit(x)?,
+        "tax" => tax(x)?,
+        "funds" => funds(x)?,
+        "access" => access(x)?,
+        _ => fail refuse("Unknown activity"),
+    }
+}
+
+fn known(ok: bool, value: i64) -> Value {
+    if ok { num(value) } else { .Null }
+}
+
+fn share(value: i64, part: i64, total: i64) -> i64 fails { Refused } {
+    if total <= 0 || total > std.i64.MAX || part < 0 || part > total || value < 0 {
+        fail refuse("Invalid allocation ratio")
+    }
+    share_of(value, total, part)
+}
+
+fn weights(rows: [Value], remaining: i64) -> i64 fails { Refused } {
+    let total = remaining
+    for row in rows {
+        let weight = amount(row, "weight")?
+        total += weight
+        if weight == 0 || total > std.i64.MAX {
+            fail refuse("Allocation weights must be positive and fit in aggregate")
+        }
+    }
+    if total == 0 {
+        fail refuse("An allocation needs at least one destination")
+    }
+    total
+}
+
+fn bundle(x: Value) -> Value fails { Refused } {
+    x.only(["price", "collected", "agentFee", "promises"])?
+    let price = amount(x, "price")?
+    let collected = amount(x, "collected")?
+    let fee = amount(x, "agentFee")?
+    if collected > price || fee > collected {
+        fail refuse("Invalid collection or fee withheld")
+    }
+    let rows = x.at("promises")?.list()?
+    let total = weights(rows, 0)?
+    let weight: i64 = 0
+    let allocated: i64 = 0
+    let earned: i64 = 0
+    let cost: i64 = 0
+    let priced = true
+    let shares: Vec<Value> = []
+    for row in rows {
+        row.only(["weight", "transferred", "basis"])?
+        weight += amount(row, "weight")?
+        let cumulative = share(price, weight, total)?
+        let slice = cumulative - allocated
+        shares.push(num(slice))
+        allocated = cumulative
+        let basis = row.at("basis")?
+        let supported = !basis.is_null()
+        let carrying = if supported { basis.nat()? } else { 0 }
+        if row.at("transferred")?.flag()? {
+            earned += slice
+            priced = priced && supported
+            cost += carrying
+        }
+    }
+    obj([
+        ("allocated", .List(shares)), ("sellerCash", num(collected - fee)),
+        ("sellerRevenue", num(earned)), ("sellerCost", known(priced, cost)),
+        ("sellerResult", known(priced, earned - cost - fee)), ("agentRevenue", num(fee)),
+        ("receivable", num(clip(earned - collected))),
+        ("advanceLiability", num(clip(collected - earned))),
+    ])
+}
+
+fn input(row: Value) -> (Value, i64, i64, i64, bool) fails { Refused } {
+    row.only(["item", "issued", "used", "waste", "returned", "basis"])?
+    let item = row.at("item")?.text()?
+    let issued = amount(row, "issued")?
+    let used = amount(row, "used")?
+    let waste = amount(row, "waste")?
+    let returned = amount(row, "returned")?
+    let held = issued - used - waste - returned
+    if item.is_empty() || issued == 0 || held < 0 {
+        fail refuse("Unreconciled input lot")
+    }
+    let priced = !row.at("basis")?.is_null()
+    let basis = if priced { amount(row, "basis")? } else { 0 }
+    let used_cost = share(basis, used, issued)?
+    let released = share(basis, used + waste, issued)?
+    let unrestricted = share(basis, issued - held, issued)?
+    let flow = obj([
+        ("item", word(item)), ("held", num(held)), ("heldBasis", known(priced || held == 0, basis - unrestricted)),
+        ("returnedBasis", known(priced || returned == 0, unrestricted - released)),
+        ("usedBasis", known(priced || used == 0, used_cost)),
+        ("wasteExpense", known(priced || waste == 0, released - used_cost)),
+    ])
+    (flow, used_cost, released - used_cost, held, priced)
+}
+
+fn production(x: Value) -> Value fails { Refused } {
+    x.only(["openingWip", "inputs", "fuel", "labor", "overhead", "outputs", "wipWeight"])?
+    let pool: i64 = 0
+    let priced = true
+    for key in ["openingWip", "fuel", "labor", "overhead"] {
+        if x.at(key)?.is_null() { priced = false } else { pool += amount(x, key)? }
+    }
+    let remaining = amount(x, "wipWeight")?
+    let waste: i64 = 0
+    let waste_priced = true
+    let lots: Vec<Value> = []
+    for lot in x.at("inputs")?.list()? {
+        let (flow, consumed, loss, held, supported) = input(lot)?
+        if remaining == 0 && held > 0 {
+            fail refuse("A finished job still holds refundable inputs")
+        }
+        lots.push(flow)
+        pool += consumed
+        waste += loss
+        priced = priced && (supported || amount(lot, "used")? == 0)
+        waste_priced = waste_priced && (supported || amount(lot, "waste")? == 0)
+    }
+    let orders = x.at("outputs")?.list()?
+    let total = weights(orders, remaining)?
+    let weight: i64 = 0
+    let released: i64 = 0
+    let products: Vec<Value> = []
+    for row in orders {
+        row.only(["item", "units", "weight"])?
+        let item = row.at("item")?.text()?
+        let units = amount(row, "units")?
+        if item.is_empty() || units == 0 {
+            fail refuse("Confirmed output needs an item and positive quantity")
+        }
+        weight += amount(row, "weight")?
+        let cumulative = share(pool, weight, total)?
+        products.push(obj([
+            ("item", word(item)), ("units", num(units)), ("basis", known(priced, cumulative - released)),
+        ]))
+        released = cumulative
+    }
+    obj([
+        ("inputs", .List(lots)), ("outputs", .List(products)), ("jobBasis", known(priced, pool)),
+        ("wip", known(priced || remaining == 0, pool - released)), ("wasteExpense", known(waste_priced, waste)),
+    ])
+}
+
+fn stock_review(x: Value) -> Value fails { Refused } {
+    let cost = amount(x, "cost")?
+    let bound: Value = match x.at("purpose")?.text()? {
+        "sale" => {
+            x.only(["purpose", "cost", "proceeds", "completion", "transport", "selling"])?
+            let net: i64 = 0
+            let supported = true
+            for key in ["proceeds", "completion", "transport", "selling"] {
+                if x.at(key)?.is_null() { supported = false }
+                else if key == "proceeds" { net += amount(x, key)? }
+                else { net -= amount(x, key)? }
+            }
+            known(supported, clip(net))
+        }
+        "use" => {
+            x.only(["purpose", "cost", "provenLoss"])?
+            if x.at("provenLoss")?.is_null() { .Null } else {
+                let loss = amount(x, "provenLoss")?
+                if loss > cost { fail refuse("Impairment exceeds carrying amount") }
+                num(cost - loss)
+            }
+        }
+        _ => fail refuse("Undeclared inventory purpose"),
+    }
+    if bound.is_null() {
+        return obj([("carrying", .Null), ("impairment", .Null)])
+    }
+    let impairment = clip(cost - bound.int()?)
+    obj([("carrying", num(cost - impairment)), ("impairment", num(impairment))])
+}
+
+fn asset(x: Value) -> Value fails { Refused } {
+    x.only(["stage", "opening", "additions", "maintenance", "life", "impairment", "proceeds", "salvageEstimate"])?
+    let stage = x.at("stage")?.text()?
+    let retired = stage == "lost" || stage == "disposed"
+    if !retired && stage != "building" && stage != "commissioned" {
+        fail refuse("Unknown asset stage")
+    }
+    let basis = amount(x, "opening")? + amount(x, "additions")?
+    let maintenance = amount(x, "maintenance")?
+    let impairment = amount(x, "impairment")?
+    let proceeds = amount(x, "proceeds")?
+    if !retired && proceeds != 0 { fail refuse("Disposal proceeds on a retained asset") }
+    let life = x.at("life")?
+    let allocated: i64 = 0
+    if !life.is_null() {
+        if stage == "building" { fail refuse("Depreciation before commissioning") }
+        life.only(["residual", "used", "remaining"])?
+        allocated = share(basis - amount(life, "residual")?, amount(life, "used")?, amount(life, "remaining")?)?
+    }
+    let balance = basis - allocated - impairment
+    if balance < 0 { fail refuse("Impairment exceeds remaining basis") }
+    let retired_basis = if retired { balance } else { 0 }
+    let estimate: Value = if x.at("salvageEstimate")?.is_null() { .Null } else { num(amount(x, "salvageEstimate")?) }
+    obj([
+        ("carrying", num(balance - retired_basis)), ("depreciation", num(allocated)),
+        ("indeterminateLife", .Flag(stage != "building" && life.is_null())),
+        ("retiredBasis", num(retired_basis)), ("proceeds", num(proceeds)), ("salvageEstimate", estimate),
+        ("result", num(proceeds - retired_basis - impairment - allocated - maintenance)),
+    ])
+}
+
+fn coverage(x: Value) -> Value fails { Refused } {
+    x.only(["premium", "elapsed", "term", "established", "paid", "possible", "unreported", "stress", "liquid"])?
+    let premium = amount(x, "premium")?
+    let earned = share(premium, amount(x, "elapsed")?, amount(x, "term")?)?
+    let established = amount(x, "established")?
+    let paid = amount(x, "paid")?
+    let possible = amount(x, "possible")?
+    let stress = amount(x, "stress")?
+    let liquid = amount(x, "liquid")?
+    if paid > established { fail refuse("Payment exceeds established recovery") }
+    let supported = !x.at("unreported")?.is_null()
+    let reserve = if supported { amount(x, "unreported")? } else { 0 }
+    let due = established - paid
+    obj([
+        ("earnedPremium", num(earned)), ("unearnedPremium", num(premium - earned)),
+        ("policyExpense", num(earned)), ("policyRecovery", num(established)), ("receivable", num(due)),
+        ("possibleRecovery", num(possible)), ("claimLiability", known(supported, due + reserve)),
+        ("underwritingResult", known(supported, earned - established - reserve)),
+        ("stressGap", known(supported, clip(due + reserve + stress - liquid))),
+    ])
+}
+
+fn credit(x: Value) -> Value fails { Refused } {
+    x.only(["principal", "interest", "principalPaid", "interestPaid", "allowance", "maturity",
+             "asOf", "pledged", "deposits", "freeCash", "guarantee"])?
+    let principal = amount(x, "principal")? - amount(x, "principalPaid")?
+    let interest = amount(x, "interest")? - amount(x, "interestPaid")?
+    let gross = principal + interest
+    let measured = !x.at("allowance")?.is_null()
+    let allowance = if measured { amount(x, "allowance")? } else { 0 }
+    if principal < 0 || interest < 0 || allowance > gross {
+        fail refuse("Settlement or allowance exceeds exposure")
+    }
+    let deposits = amount(x, "deposits")?
+    let liquid = amount(x, "freeCash")?
+    let due = amount(x, "maturity")? <= amount(x, "asOf")?
+    let g = x.at("guarantee")?
+    g.only(["maximum", "binding", "probable", "loss"])?
+    let maximum = amount(g, "maximum")?
+    let binding = g.at("binding")?.flag()?
+    let probable = g.at("probable")?.flag()?
+    let estimable = !g.at("loss")?.is_null()
+    let loss = if estimable { amount(g, "loss")? } else { 0 }
+    if loss > maximum { fail refuse("Estimated loss exceeds guarantee") }
+    let required = binding && probable && maximum > 0
+    let provision = if required { loss } else { 0 }
+    obj([
+        ("borrowerDuty", num(gross)), ("lenderNet", known(measured || gross == 0, gross - allowance)),
+        ("dueNow", num(if due { gross } else { 0 })), ("pledged", num(amount(x, "pledged")?)),
+        ("depositLiability", num(deposits)), ("withdrawalGap", num(clip(deposits - liquid))),
+        ("guaranteeProvision", known(!required || estimable, provision)), ("maximumExposure", num(maximum)),
+    ])
+}
+
+fn tax(x: Value) -> Value fails { Refused } {
+    x.only(["jurisdiction", "bookIncome", "addbacks", "deductions", "rateBps", "assessed", "prepaid", "applied", "paid"])?
+    let jurisdiction = x.at("jurisdiction")?.text()?
+    let income = x.at("bookIncome")?.int()?
+    if jurisdiction.is_empty() || income < std.i64.MIN || income > std.i64.MAX {
+        fail refuse("Invalid tax jurisdiction or income")
+    }
+    let adjusted = income + amount(x, "addbacks")? - amount(x, "deductions")?
+    let estimate = share(clip(adjusted), amount(x, "rateBps")?, 10000)?
+    let tax = if x.at("assessed")?.is_null() { estimate } else { amount(x, "assessed")? }
+    let prepaid = amount(x, "prepaid")?
+    let applied = amount(x, "applied")?
+    let paid = amount(x, "paid")?
+    if applied > prepaid || applied + paid > tax {
+        fail refuse("Tax settlement exceeds prepayment or obligation")
+    }
+    obj([
+        ("jurisdiction", word(jurisdiction)), ("adjustedIncome", num(adjusted)), ("estimate", num(estimate)),
+        ("taxExpense", num(tax)), ("prepaymentAsset", num(prepaid - applied)), ("payable", num(tax - applied - paid)),
+    ])
+}
+
+fn funds(x: Value) -> Value fails { Refused } {
+    x.only(["receipts"])?
+    let earned: i64 = 0
+    let capital: i64 = 0
+    let payable: i64 = 0
+    let gifts: i64 = 0
+    let support: i64 = 0
+    let starter: i64 = 0
+    let recurring: i64 = 0
+    let recurring_support: i64 = 0
+    let restricted: i64 = 0
+    let created: i64 = 0
+    let transfers: i64 = 0
+    let unknown_origin: i64 = 0
+    for row in x.at("receipts")?.list()? {
+        row.only(["source", "kind", "amount", "restricted", "repeatable", "origin"])?
+        let value = amount(row, "amount")?
+        let hold = amount(row, "restricted")?
+        let repeats = row.at("repeatable")?.flag()?
+        let kind = row.at("kind")?.text()?
+        if row.at("source")?.text()?.is_empty() || hold > value {
+            fail refuse("Receipts need a source and valid restriction")
+        }
+        if repeats && kind != "earned" && kind != "appropriation" {
+            fail refuse("Ineligible repeatable receipt")
+        }
+        match kind {
+            "earned" => {
+                earned += value
+                if repeats { recurring += value - hold }
+            }
+            "appropriation" => {
+                support += value
+                if repeats { recurring_support += value - hold }
+            }
+            "contribution" => capital += value,
+            "advance" => payable += value,
+            "gift" => gifts += value,
+            "starter" => starter += value,
+            _ => fail refuse("Unknown receipt terms"),
+        }
+        restricted += hold
+        match row.at("origin")?.text()? {
+            "creation" => created += value,
+            "transfer" => transfers += value,
+            "unknown" => unknown_origin += value,
+            _ => fail refuse("Unknown funding origin"),
+        }
+    }
+    obj([
+        ("cashIncrease", num(created + transfers + unknown_origin)), ("restricted", num(restricted)),
+        ("earned", num(earned)), ("capital", num(capital)), ("advanceLiability", num(payable)),
+        ("gifts", num(gifts)), ("starter", num(starter)), ("support", num(support)),
+        ("repeatableCollections", num(recurring)), ("repeatableSupport", num(recurring_support)),
+        ("created", num(created)), ("transfers", num(transfers)), ("originUnresolved", num(unknown_origin)),
+    ])
+}
+
+fn access(x: Value) -> Value fails { Refused } {
+    x.only(["identifiable", "controlled", "continuing", "cost", "termination", "dependency"])?
+    let identifiable = x.at("identifiable")?.flag()?
+    let controlled = x.at("controlled")?.flag()?
+    let continuing = x.at("continuing")?.flag()?
+    let priced = !x.at("cost")?.is_null()
+    let cost = if priced { amount(x, "cost")? } else { 0 }
+    let asset = identifiable && controlled && continuing
+    let status = if !asset { "operational" } else if priced { "capitalized" } else { "unpriced" }
+    obj([
+        ("status", word(status)), ("capitalized", if asset { known(priced, cost) } else { num(0) }),
+        ("expense", if asset { num(0) } else { known(priced, cost) }),
+        ("termination", word(x.at("termination")?.text()?)), ("dependency", word(x.at("dependency")?.text()?)),
+    ])
+}

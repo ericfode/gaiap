@@ -1,0 +1,89 @@
+namespace gaiap
+
+pub fn evaluate_observation(x: Value) -> Value fails { Refused } {
+    let source = alias(x.at("source")?)?
+    let kind = x.at("kind")?.text()?
+    let observed = match kind {
+        "fill" => observed_fill(x)?,
+        "roster" => observed_roster(x)?,
+        "counter" => observed_counter(x)?,
+        "restoration" => observed_restoration(x)?,
+        _ => fail refuse("Unknown observation type"),
+    }
+    obj([("source", word(source)), ("kind", word(kind)), ("result", observed)])
+}
+
+fn observed_fill(x: Value) -> Value fails { Refused } {
+    x.only(["source", "kind", "quantity", "priceEachCr", "totalCr"])?
+    let quantity = x.at("quantity")?.nat()?
+    let price = x.at("priceEachCr")?.nat()?
+    let total = x.at("totalCr")?.nat()?
+    require(consistent(quantity, price, total), "Gross conflicts with fill fields")?
+    let gross: Value = if total <= std.i64.MAX / 100 { num(total * 100) } else { .Wide("${total}00") }
+    obj([("grossCentiCr", gross), ("profit", .Null), ("settled", .Null)])
+}
+
+fn observed_roster(x: Value) -> Value fails { Refused } {
+    x.only(["source", "kind", "members", "memberCount"])?
+    let entries = x.at("members")?.list()?.len().to_i64()
+    let agrees = x.at("memberCount")?.nat()? == entries
+    obj([("entries", num(entries)), ("matches", .Flag(agrees)), ("control", .Null)])
+}
+
+fn observed_counter(x: Value) -> Value fails { Refused } {
+    x.only(["source", "kind", "first", "last"])?
+    let first = x.at("first")?
+    let last = x.at("last")?
+    first.only(["epoch", "subject", "metric", "ms", "value"])?
+    last.only(["epoch", "subject", "metric", "ms", "value"])?
+    for key in ["epoch", "subject", "metric"] {
+        require(alias(first.at(key)?)? == alias(last.at(key)?)?, "Counter scope changed")?
+    }
+    require(first.at("ms")?.nat()? < last.at("ms")?.nat()?, "Snapshots out of order")?
+    let start = first.at("value")?.nat()?
+    let finish = last.at("value")?.nat()?
+    let change: Value = if start > finish { .Null } else { num(increase(start, finish)) }
+    obj([("signedChange", num(finish - start)), ("increaseIfContinuous", change), ("earnings", .Null)])
+}
+
+fn observed_restoration(x: Value) -> Value fails { Refused } {
+    x.only(["source", "kind", "receipts", "restore", "mandatory"])?
+    let cash = x.at("receipts")?.nat()?
+    let cost = x.at("restore")?.nat()?
+    let due = x.at("mandatory")?
+    if due.is_null() { return obj([("covered", .Null), ("surplus", .Null), ("basis", word("missing_obligations"))]) }
+    let surplus = plus(cash - cost, -due.nat()?)?
+    obj([("covered", .Flag(surplus >= 0)), ("surplus", num(surplus)), ("basis", word("conditional_on_inputs"))])
+}
+
+fn consistent(quantity: i64, price: i64, reported: i64) -> bool {
+    let .Some(gross) = (try std.i64.checked_mul(quantity, price)).ok() else { return false }
+    quantity > 0 && price > 0 && gross == reported
+}
+
+pub fn archive(data: str) -> Value fails { Refused } {
+    let count: i64 = 0
+    let mismatches: i64 = 0
+    for line in data.lines() {
+        let fill = fill_of(line)?
+        count += 1
+        if !consistent(fill.quantity, fill.price, fill.total) { mismatches += 1 }
+    }
+    require(count > 0, "Empty archive")?
+    obj([("rows", num(count)), ("invalidFills", num(mismatches))])
+}
+
+struct Fill { quantity: i64, price: i64, total: i64 }
+
+fn fill_of(line: str) -> Fill fails { Refused } {
+    let parts = line.split(",")
+    let fields: Vec<i64> = []
+    for i in 0..3 {
+        let .Some(part) = parts.get_view(i) else { fail refuse("Missing fill field") }
+        let value = std.num.parse_i64(part) catch { _ => fail refuse("Invalid whole-credit fill") }
+        require(value >= 0, "Negative fill field")?
+        fields.push(value)
+    }
+    require(parts.len() == 3, "Extra fill field")?
+    Fill { quantity: fields[0], price: fields[1], total: fields[2] }
+}

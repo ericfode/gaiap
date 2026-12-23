@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Linux programs in a page</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
+  body { max-width: 60rem; margin: 2rem auto; padding: 0 1rem }
+  table { border-collapse: collapse; width: 100% }
+  th, td { padding: .4rem .8rem .4rem 0; text-align: left; border-bottom: 1px solid #8886 }
+  th:last-child, td:last-child { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums }
+</style>
+<h1>Linux programs in a page</h1>
+<p>Each row runs an unchanged x86-64 Linux program here and compares its output, errors and exit code with a run on a real processor.</p>
+<table>
+  <thead><tr><th>Program<th>What it does<th>Against the real run<th>Milliseconds
+  <tbody>
+</table>
+<script src="cases.js"></script>
+<script src="recorded.js"></script>
+<script src="../machine.js"></script>
+<script src="page.js"></script>

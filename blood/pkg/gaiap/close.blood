@@ -1,0 +1,154 @@
+namespace gaiap
+
+struct Balance {
+    opening: i64,
+    debit: i64,
+    credit: i64,
+}
+
+fn Balance.ending(me: Balance) -> i64 { me.opening + me.debit - me.credit }
+
+struct Trial {
+    accounts: std.BTreeMap<(str, str), Balance>,
+    operating: i64,
+    investing: i64,
+    financing: i64,
+    unexplained: i64,
+}
+
+fn is_cash(account: str) -> bool {
+    account == "asset:treasury" || account == "asset:protected" || account.starts_with("asset:wallet:") || account.starts_with("asset:escrow:")
+}
+
+fn counted(unit: str, account: str) -> bool {
+    if unit == "cr" { return is_cash(account) }
+    (unit.starts_with("item:") || unit.starts_with("serial:")) && account.starts_with("stock:")
+}
+
+fn Trial.new() -> Trial {
+    Trial { accounts: std.BTreeMap.new(), operating: 0, investing: 0, financing: 0, unexplained: 0 }
+}
+
+fn Trial.apply(mut me: Trial, tx: Tx, kind: str, start: i64) fails { Refused } {
+    let delta: i64 = 0
+    let changed: Vec<(str, str)> = []
+    for leg in tx.legs {
+        let key = (leg.unit.clone(), leg.account.clone())
+        let line = me.accounts.get_cloned(key) ?? Balance { opening: 0, debit: 0, credit: 0 }
+        if tx.at <= start {
+            line.opening += leg.delta
+        } else {
+            if leg.delta > 0 { line.debit += leg.delta } else { line.credit -= leg.delta }
+            if leg.unit == "cr" && is_cash(leg.account) { delta += leg.delta }
+        }
+        me.accounts.insert(key.clone(), line)
+        changed.push(key)
+    }
+    for key in changed {
+        let (unit, account) = key
+        let value = present(me.accounts.get_cloned(key), "Missing balance")?.ending()
+        if (unit == "cr" && account.starts_with("asset:") && value < 0) || (unit == "cr" && account.starts_with("liability:") && value > 0) || (counted(unit, account) && value < 0) {
+            fail refuse("Insufficient balance in $unit $account")
+        }
+    }
+    match kind {
+        "borrow" | "repay" | "capital" | "distribute" => me.financing += delta,
+        "acquireAsset" | "constructAsset" | "improveAsset" | "sellAsset" => me.investing += delta,
+        "unidentifiedIn" | "unidentifiedOut" => me.unexplained += delta,
+        _ => me.operating += delta,
+    }
+}
+
+fn Trial.close(me: Trial, observations: Value, end: i64, knowledge: i64) -> Value fails { Refused } {
+    let counts: std.BTreeMap<(str, str), i64> = std.BTreeMap.new()
+    for row in observations.list()? {
+        row.only(["unit", "account", "at", "admitted", "ref", "quantity"])?
+        let key = (row.at("unit")?.text()?, row.at("account")?.text()?)
+        let admitted = row.at("admitted")?.nat()?
+        require(row.at("at")?.nat()? == end && admitted >= end, "Count must observe the cutoff")?
+        if admitted > knowledge { continue }
+        let _ = id(row, "ref")?
+        require(counted(key.0, key.1), "Uncountable account")?
+        require(counts.replace(key, row.at("quantity")?.nat()?).is_none(), "Duplicate physical count")?
+    }
+    let trial: Vec<Value> = []
+    let exceptions: Vec<Value> = []
+    let assets: i64 = 0
+    let debts: i64 = 0
+    let revenue: i64 = 0
+    let expenses: i64 = 0
+    let opening: i64 = 0
+    let change: i64 = 0
+    let opening_cash: i64 = 0
+    let closing_cash: i64 = 0
+    let treasury: i64 = 0
+    let wallets: i64 = 0
+    let restricted: i64 = 0
+    let revenue_open: i64 = 0
+    let gross_debits: i64 = 0
+    let gross_credits: i64 = 0
+    for (key, line) in me.accounts.entries_cloned() {
+        let (unit, account) = key
+        let balance = line.ending()
+        let movement = line.debit - line.credit
+        if unit == "cr" {
+            gross_debits += line.debit
+            gross_credits += line.credit
+            if is_cash(account) {
+                opening_cash += line.opening
+                closing_cash += balance
+                if account == "asset:treasury" {
+                    treasury += balance
+                } else if account.starts_with("asset:wallet:") {
+                    wallets += balance
+                } else {
+                    restricted += balance
+                }
+            }
+            if account.starts_with("asset:") {
+                assets += balance
+                opening += line.opening
+            } else if account.starts_with("liability:") {
+                debts -= balance
+                opening += line.opening
+            } else if account.starts_with("equity:") {
+                change -= movement
+            } else if account.starts_with("expense:") {
+                expenses += movement
+                revenue_open -= line.opening
+            } else if account.starts_with("revenue:") {
+                revenue -= movement
+                revenue_open -= line.opening
+            } else {
+                fail refuse("Unclassified account $account")
+            }
+        }
+        let count = counts.remove(key)
+        let difference: Value = if count is .Some(value) { num(value - balance) } else { .Null }
+        if counted(unit, account) && (if count is .Some(value) { value != balance } else { balance != 0 }) {
+            exceptions.push(obj([("unit", word(unit)), ("account", word(account)),
+                ("reason", word(if count.is_none() { "missingCount" } else { "countMismatch" })),
+                ("difference", difference.clone())]))
+        }
+        trial.push(obj([("unit", word(unit)), ("account", word(account)), ("opening", num(line.opening)),
+            ("debits", num(line.debit)), ("credits", num(line.credit)), ("closing", num(balance)), ("countDifference", difference)]))
+    }
+    for ((unit, account), val) in counts.entries_cloned() {
+        exceptions.push(obj([("unit", word(unit)), ("account", word(account)),
+            ("reason", word("unrecordedAccount")), ("difference", num(val))]))
+    }
+    let result = revenue - expenses
+    let equity = assets - debts
+    require(gross_debits == gross_credits && opening + result + change == equity,
+        "Financial position does not reconcile")?
+    require(opening_cash + me.operating + me.investing + me.financing + me.unexplained == closing_cash && treasury + wallets + restricted == closing_cash, "Cash flows do not reconcile")?
+    let income = obj([("revenue", num(revenue)), ("expenses", num(expenses)), ("net", num(result)),
+        ("earningsBroughtForward", num(revenue_open))])
+    let position = obj([("assets", num(assets)), ("obligations", num(debts)), ("netAssets", num(equity)),
+        ("openingNetAssets", num(opening)), ("nonIncomeChanges", num(change))])
+    let cash = obj([("opening", num(opening_cash)), ("operating", num(me.operating)),
+        ("investing", num(me.investing)), ("financing", num(me.financing)), ("unexplained", num(me.unexplained)),
+        ("closing", num(closing_cash)), ("treasury", num(treasury)), ("wallets", num(wallets)), ("restricted", num(restricted))])
+    obj([("position", position), ("income", income), ("cash", cash), ("debits", num(gross_debits)),
+        ("credits", num(gross_credits)), ("trial", .List(trial)), ("exceptions", .List(exceptions))])
+}

@@ -1,0 +1,25 @@
+namespace gaiap
+
+pub fn amount(x: Value, key: str) -> i64 fails { Refused } { x.at(key)?.nat()? }
+
+pub fn id(x: Value, key: str) -> str fails { Refused } {
+    let text = x.at(key)?.text()?
+    if text.is_empty() || text.len() > 48 || !is_spelled(text, "_.-") { fail refuse("Invalid identifier $key") }
+    text
+}
+
+pub fn is_spelled(text: str, marks: str) -> bool {
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let plain = c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+        if !plain && !has_byte(marks, c) { return false }
+    }
+    true
+}
+
+fn has_byte(marks: str, c: u8) -> bool {
+    for i in 0..marks.len() {
+        if marks.byte(i) == c { return true }
+    }
+    false
+}

@@ -1,0 +1,33 @@
+namespace gaiap
+
+const LARGEST_TOTAL: i64 = 9_007_199_254_740_991
+const CLOCKS: [str; 19] = [
+    "at", "observed", "admitted", "effective", "knowledge", "economic", "start", "end", "asOf", "due", "deadline",
+    "ready", "arrives", "maturity", "opens", "closes", "ms", "validThrough", "maxAge",
+]
+
+pub fn within_range(x: Value) fails { Refused } {
+    let total: i64 = 0
+    measure_field("", x, mut total)?
+}
+
+fn measure_field(name: str, x: Value, mut total: i64) fails { Refused } {
+    match x {
+        .Num(value) => measure_number(name, value, mut total)?,
+        .Wide(_) => fail refuse("Amount out of range"),
+        .List(items) => {
+            for item in items { measure_field(name, item, mut total)? }
+        }
+        .Record(fields) => {
+            for field in fields { measure_field(field.0, field.1, mut total)? }
+        }
+        _ => {}
+    }
+}
+
+fn measure_number(name: str, value: i64, mut total: i64) fails { Refused } {
+    require(value <= LARGEST_TOTAL && value >= -LARGEST_TOTAL, "Amount out of range")?
+    if holds(CLOCKS, name) { return }
+    total += value.abs()
+    require(total <= LARGEST_TOTAL, "Amounts exceed the range of one request")?
+}
